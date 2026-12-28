@@ -354,7 +354,8 @@ export function buildDocket(
     // what their leaving took from your cash, off the engine's own line for the month (leasingmonth.rs "Lease expiry")
     const paid = (game.news ?? []).filter((n) => outs.some((e) => e.m === n.q) && n.text.startsWith(`Lease expiry · ${addr(bbl)} · `))
       .flatMap((n) => { const x = /\$(\d+)K make-ready · (\d+) month/.exec(n.text); return x ? [{ k: Number(x[1]), mo: Number(x[2]) }] : []; });
-    const paidK = paid.reduce((a, x) => a + x.k, 0);
+    // (a partner in the building has paid its share of it)
+    const paidK = Math.round(paid.reduce((a, x) => a + x.k, 0) * (1 - Math.max(0, h.jv?.share ?? 0)));
     const bill = !paid.length ? "" : `. ${paidK > 0 ? `Make-ready $${paidK.toLocaleString()}K paid` : "Make-ready"}, ${Math.max(...paid.map((x) => x.mo))} mo until it can be leased`;
     items.push({
       key: `out:${bbl}:${first.m}`,

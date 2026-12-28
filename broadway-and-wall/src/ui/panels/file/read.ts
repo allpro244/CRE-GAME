@@ -118,18 +118,14 @@ export function outlookLine(o: LeaseOutlook, use: string): string {
 }
 export function outlookWhy(o: LeaseOutlook): string | null {
   if (!(o.fit > 0)) return o.looking > 0 ? "All need more space than this." : null;
-  const gap = o.res + o.bills + o.move - o.worth;
-  if (!(gap > 0)) return null;
-  // worth no more to them than it costs to come: the typical one signs at no rent, so a cut is not offered as the cure
-  if (o.worth - Math.max(0, o.bills) - o.move < 0.05) {
-    const against = [o.worth < 0 ? `staff and customer trips cost them $${o.travel.toFixed(2)}/sf` : o.worth < 0.05 ? "their sales leave nothing for rent" : `worth $${o.worth.toFixed(2)}/sf to them`,
-      ...(o.move > 0.05 ? [`moving costs $${o.move.toFixed(2)}`] : []), ...(o.bills > 0.05 ? [`OpEx above market $${o.bills.toFixed(2)}`] : [])];
-    return `The typical tenant would sign at no rent: ${against.join(", ")}. A lower rent reaches only the others.`;
-  }
-  // what stands in the way, then what to do about it (first time player 27: "your minimum" was never set by the player)
-  const parts = [`worth $${o.worth.toFixed(2)}/sf to the typical tenant`, `your asking rent needs $${o.res.toFixed(2)}`,
-    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(o.bills > 0.05 ? [`OpEx above market $${o.bills.toFixed(2)}`] : [])];
-  return `$${gap.toFixed(2)}/sf too expensive: ${parts.join(", ")}. Lower the rent or offer free months.`;
+  // The most the typical firm would sign at, what that is made of, and what your ask needs. No advice to cut the rent: where
+  // the space is worth next to nothing to them no cut cures it, and the dial beside this line shows what a cut brings.
+  const most = o.worth - o.bills - o.move;
+  if (!(o.res > most)) return null;
+  const trips = o.travel > 0.05 && o.worth + o.travel > 0;
+  const parts = [o.worth >= 0.05 ? `worth $${o.worth.toFixed(2)}/sf to them` : o.worth > -0.05 ? "their sales leave nothing for rent" : trips ? `staff and customer trips cost them $${o.travel.toFixed(2)}/sf` : "wrong location for their trade",
+    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(Math.abs(o.bills) > 0.05 ? [`OpEx $${Math.abs(o.bills).toFixed(2)} ${o.bills > 0 ? "above" : "below"} market`] : [])];
+  return `The typical tenant would ${most < 0.05 ? "not sign at any rent" : `pay at most $${most.toFixed(2)}/sf`}: ${parts.join(", ")}. Your asking rent needs $${o.res.toFixed(2)}.`;
 }
 
 export interface FlatsRead {

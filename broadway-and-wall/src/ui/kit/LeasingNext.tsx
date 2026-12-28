@@ -79,7 +79,7 @@ export function LeasingExpiring() {
       <StatStrip>
         <Stat label="Ending in 3 yrs"><Figure value={rows.length} fmt="n" text={`${rows.length} lease${rows.length === 1 ? "" : "s"}`} /></Stat>
       </StatStrip>
-      <DataTable id="leasing-roll" cols={cols} rows={rows} rowKey={(r) => r.key} initialSort={{ col: "end", dir: 1 }} empty="No lease ends in the next three years"
+      <DataTable id="leasing-roll" cols={cols} rows={rows} rowKey={(r) => r.key} initialSort={{ col: "end", dir: 1 }} empty="No lease ends in the next three years" maxHeight={560}
         onRow={(r) => sel(r.bbl)}
         actions={(r) => <button type="button" className="btn" disabled={!ext.get(r.key) || tooDear(r)}
           title={tooDear(r) ? `The commission is ${fmtFig(ext.get(r.key)!.cost, "usd")}. ${purseWords(game, r.bbl)}: ${fmtFig(Math.max(0, haveOn(r.bbl)), "usd")}.`

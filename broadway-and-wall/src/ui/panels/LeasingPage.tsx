@@ -115,8 +115,8 @@ export function LeasingPage() {
     const empty = vac + flats;
     // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
     return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty,
-      // a unit or a suite to let: occupancy is a share, and 2 sf of it is not a vacancy
-      vacant: vac - or.remainderSf > 0.5 || (flats > 0 && flats >= avgUnitSf(rec) / 2) }];
+      // a unit or a suite to let: under 100 sf is rounding (as strandedSf counts it), and 2 sf of a flat is not a vacancy
+      vacant: vac - or.remainderSf >= 100 || (flats > 0 && flats >= avgUnitSf(rec) / 2) }];
   }), [parcels]);
   // biggest building first (owner, Oct 2026); a copy, so the cached order is never disturbed
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
@@ -381,7 +381,7 @@ function Buildings({ rows, none, go }: { rows: BookRow[]; none: string; go: (bbl
   ];
   return (
     <DataTable id="leasing-bldgs" cols={cols} rows={rows} rowKey={(r) => r.h.bbl}
-      initialSort={{ col: "vac", dir: -1 }} empty={none} onRow={(r) => go(r.h.bbl)}
+      initialSort={{ col: "vac", dir: -1 }} empty={none} maxHeight={560} onRow={(r) => go(r.h.bbl)}
       actions={(r) => (r.h.broker
         ? <button type="button" className="btn btn-mini" title={`New leases go back to ${pct0(TENANT_REP_FEE)} of rent. Fewer tours.`}
             onClick={() => broker(r.h.bbl, false)}>Drop broker</button>

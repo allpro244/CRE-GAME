@@ -155,8 +155,8 @@ export function openingNe(loi: LOI): number {
   const ti = loi.openTiPsf ?? loi.tiPsf;
   const free = loi.openFreeM ?? loi.freeM;
   const bump = loi.openBumpPct ?? bumpOf(loi);
-  // Build a view of the opener so TI delta is zeroed (open vs open).
-  const view = { ...loi, tiPsf: ti, openTiPsf: ti, freeM: free, bumpPct: bump, openBumpPct: bump };
+  // Build a view of the opener so TI delta is zeroed (open vs open), over the term it opened at (respond.rs ne_open).
+  const view = { ...loi, termM: loi.openTermM ?? loi.termM, tiPsf: ti, openTiPsf: ti, freeM: free, bumpPct: bump, openBumpPct: bump };
   return netEffectivePsf(view, rent, ti, free, bump);
 }
 

@@ -94,6 +94,12 @@ fn a_tenants_leaving_costs_what_its_letter_said() {
     assert_eq!(paid.len(), said.len());
     let (q, p) = (quotes.iter().sum::<f64>() / 1000.0, paid.iter().sum::<f64>());
     assert!((q - p).abs() <= 0.5 * paid.len() as f64 + 0.02 * q, "said ${q}K, paid ${p}K");
+
+    // a partner in the building pays its share of it
+    game["holdings"][&said[0]]["jv"] = json!({ "partner": "A trust", "share": 0.6, "sinceM": 0, "price": 1e5 });
+    assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+    let yours = read("moveOutCost", json!([said[0], 0])).as_f64().unwrap();
+    assert!((yours - 0.4 * quotes[0]).abs() <= 1.0, "{yours} of {}", quotes[0]);
 }
 
 #[cfg_attr(test, test)]

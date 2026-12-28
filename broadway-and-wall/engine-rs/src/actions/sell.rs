@@ -58,7 +58,7 @@ fn set_sale_instructions(s: &mut GameState, bbl: &str, ins: &Value) -> Answer {
     let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
     let (ca, cd) = (clean(a), clean(d));
     sale.instructions = if ca.is_none() && cd.is_none() { None } else { Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) };
-    if let Some(o) = sale.offer.as_mut() { o.held = None; }
+    if let Some(o) = sale.offer.as_mut() { o.held = None; o.heldWhy = None; }
     Answer::ok()
 }
 
@@ -169,7 +169,7 @@ fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
 fn month_label(m: f64) -> String { crate::month::econ::month_label(m) }
 fn idx_of(a: &[Value], i: usize) -> Option<usize> { arg_num(a, i).filter(|x| *x >= 0.0 && x.fract() == 0.0).map(|x| x as usize) }
 fn empty_offer(price: f64, expires: f64, from: &str, firm_id: Option<String>) -> HoldingSaleOffer {
-    HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: firm_id, retrade: None, held: None, contract: None,
+    HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: firm_id, retrade: None, held: None, heldWhy: None, contract: None,
         pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None }
 }
 
@@ -222,11 +222,17 @@ fn counter_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &
     }
     let h = s.holdings.get_mut(bbl).unwrap();
     let was_unsolicited = h.sale.as_ref().unwrap().unsolicited == Some(true);
-    h.sale.as_mut().unwrap().offer = None;
+    let gone = h.sale.as_mut().unwrap().offer.take();
     if was_unsolicited { h.sale = None; }
     news(s, NewsItemKind::Warn, format!("{who} walked · {} · {}{}", rec.address,
         if mv.why == "pursuit" { format!("pursuing other deals at your {}.", money(px)) } else { format!("your {} is above their value.", money(px)) },
         if was_unsolicited { " Unsolicited offer withdrawn." } else { "" }));
+    if let Some(gone) = gone.filter(|_| !was_unsolicited) {
+        if crate::month::sales::backup_steps_up(s, p, bbl, &gone) {
+            let c = gone.cover.unwrap();
+            return Answer::msg(format!("Buyer walked. {} is next at {}.", c.from, money(c.price.0)));
+        }
+    }
     Answer::msg("Buyer walked.")
 }
 
@@ -355,6 +361,8 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     let rec = rec_of(s, p, bbl);
     let addr = rec.map_or(bbl.to_string(), |r| r.address);
     let m = s.month.0;
+    // (the next best bidder is asked if this one does not close: sales.rs backup_steps_up)
+    let next = bids0.iter().enumerate().find(|(k, x)| *k != i && x.dropped != Some(true) && x.name != b.name).map(|(_, x)| HoldingSaleOfferCover { from: x.name.clone(), price: x.price });
     let answer = crate::month::sales::answer_to_yes(s, p, bbl, b.firmId.as_deref(), b.price.0);
     if let crate::month::sales::Answered::Walks { money: purse } = answer {
         let why = withdrew_why(s, p, bbl, b.firmId.as_deref(), b.price.0, purse);
@@ -373,9 +381,11 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
         let mut o = empty_offer(walk, m + 2.0, &b.name, b.firmId.clone());
         o.retrade = Some(reason.clone());
         o.max = Some(JsNum(walk));
+        o.cover = next;
         ns.offer = Some(o);
         ns.bids = None;
         news(s, NewsItemKind::Warn, format!("{} has cut its price on {addr}: {reason}. Now {}, down from {}. Accept, counter or decline.", b.name, money(walk), money(b.price.0)));
+        crate::month::sales::best_in_front(s, p, bbl);
         return Answer::msg("Buyer retraded.");
     }
     crate::month::sales::note_taken(s, b.firmId.as_deref(), false, false);
@@ -383,6 +393,7 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     let mut o = empty_offer(b.price.0, close_m, &b.name, b.firmId.clone());
     o.contract = Some(true);
+    o.cover = next;
     ns.offer = Some(o);
     ns.bids = None;
     news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}. Early close and 1031 available.", b.name, money(b.price.0), month_label(close_m)));

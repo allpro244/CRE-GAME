@@ -915,6 +915,8 @@ const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
 
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => placeName(useStore.getState().parcels?.[bbl]?.address, bbl);
+/** The backup buyer that has become the offer, in the words after "declined." */
+const nextInLine = (g: GameState, bbl: string): string => { const o = g.holdings[bbl]?.sale?.offer; return o ? ` Next: ${usdShort(o.price)} from ${o.from ?? "the backup"}.` : ""; };
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
 const cashMoved = (a: GameState, b: GameState) => b.cash - a.cash + ((a.loc?.balance ?? 0) - (b.loc?.balance ?? 0));
 /** The same for the purse that pays for this building: the fund's, when the fund owns it. A call that tops the purse up,
@@ -3100,7 +3102,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = await gameAfter(declineSaleOffer, [game, bbl]);
     if (!next) return;
     set({ game: next });
-    toast(`Offer for ${addressOf(bbl)} declined.${next.holdings[bbl]?.sale ? " Still listed." : ""}`);
+    toast(`Offer for ${addressOf(bbl)} declined.${nextInLine(next, bbl) || `${game.holdings[bbl]?.sale?.offer?.cover ? " The backup has gone too." : ""}${next.holdings[bbl]?.sale ? " Still listed." : ""}`}`);
     void persist(next);
   },
 
@@ -3111,7 +3113,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!next) return;
     set({ game: next });
     const sale = next.holdings[bbl]?.sale;
-    if (sale && !sale.unsolicited) toast(`${addressOf(bbl)} is back on the market at ${usdShort(sale.ask)}.`);
+    if (sale && !sale.unsolicited) toast(`${addressOf(bbl)} is back on the market at ${usdShort(sale.ask)}.${nextInLine(next, bbl)}`);
     void persist(next);
   },
 

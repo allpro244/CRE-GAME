@@ -13,4 +13,4 @@
 /* Deals: what a sale leaves you with, beside the button that takes it. */
 .deal-net { align-self: center; font-size: 13px; color: var(--text-3); }
 /* The card you were sent to Deals for, outlined while you find it. */
-.deal-lit { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: 3px; }
+.deal-lit { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--radius); }

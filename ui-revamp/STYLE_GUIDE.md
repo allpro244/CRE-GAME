@@ -71,9 +71,47 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 2. Color means gain, loss or warning.
 3. No gradients, glows, colored side stripes, pill badges, decorative glyphs, oversized headings or idle space.
    Exception: the red, amber and gray distress tags on the For sale list stay. Their color carries meaning.
-4. Type 11, 12, 13, 15, 20. Text inside a page is one step larger: 12, 13, 14, 15, headings 17 and 20. Spacing 4, 8, 12, 16, 24. Radius 3. All from `src/ui/system/tokens.css`.
+4. Type 11, 12, 13, 15, 20. Text inside a page is one step larger: 12, 13, 14, 15, headings 17 and 20. All from `src/ui/system/tokens.css`.
 5. One solid button per decision, the rest outlined. One table style, one input style.
 6. Check at 1920x1080 and 1280x720.
+
+## Spacing, lines and corners
+
+| Step | Use |
+|---|---|
+| 1, 2 | A nudge between a figure and its label |
+| 4 | Above and below the text of a row, a button or a box to type in |
+| 8 | Between things that belong together: two buttons, an icon and its word. The sides of a button |
+| 12 | Between two controls that do different things. Inside a card |
+| 16 | Between two blocks of one subject |
+| 24 | Between two subjects, and the sides of a page |
+| 32, 48 | Between the parts of a page |
+
+- A line is 1 px `--border`; 1 px `--border-strong` round what is pressed or typed in; 2 px for what is chosen.
+- One corner, `--radius`. A dot is 50%. No pills.
+- Small buttons, boxes to type in and lists to pick from are `--control` high, so a row of them is level.
+- Space first, then a line, then a box. One box deep.
+
+## Each element
+
+| Element | Class or piece | When |
+|---|---|---|
+| Main action | `.btn.btn-buy` | One a decision |
+| Button | `.btn`, `.btn-sm` in rows and tables | Everything else that acts |
+| Selling, ending, what cannot be undone | `.btn-sell`, `.btn-danger` | Names the cost, or asks first |
+| Quiet button | `Menu quiet` | The same button on every row: underlined words |
+| Menu | `Menu`, `ColumnsMenu` | Rare controls and switches |
+| Link | `.tb-link`, `.linkish` | Opens a page or a desk |
+| Tabs | `.desk-tab`, then `ViewSwitch` | Two levels at most |
+| Key figures | `KeyFigures` | The top of a page, four at most |
+| Table | `.tb`; `.tbl` where rows open something | Lists to compare |
+| Warning | `OneWarning` | One on a row or card, then "+2" |
+
+**What can be pressed looks it:** a box or an underline. Nothing else is underlined, but for a dotted line under a term the
+glossary has.
+
+`node tools/css-scale.mjs` (in `smoke`) fails on a value off the scale, a third line width, another corner, and a colour name that
+does not exist. A line that has to stay carries `scale-ok: <why>`.
 
 ## Before and after, from the buying page
 

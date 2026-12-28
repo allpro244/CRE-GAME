@@ -54,6 +54,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   // WHAT WAS ASKED, NOT WHAT CAME BACK: the engine answers a moment after the click, and the answer kept from the click
   // itself was an empty one (price $0, nothing short, Buy live). So the terms are read again until they are this month's.
   const [asked, setAsked] = useState<string | null>(null);
+  const [partsAsked, setPartsAsked] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const room = useRef<HTMLDivElement>(null);
@@ -75,10 +76,12 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   // loans use up room on the line of credit, so all cash can close where they do not: say when it does
   const { value: inCash, pending: inCashLate } = useMemo(() => withReadStatus(() => (t && t.short > 0 && financing === "debt" ? takePrivateTerms(game, parcels, q!, price, "cash") : null)),
     [nativeReadsVersion(), game, parcels, t, price, financing]);
-  // (a closing and a round of bids for each building, so only for the firm whose card is open)
-  const { value: parts, pending: partsLate } = useMemo(() => withReadStatus(() => (open && q?.available ? takePrivateParts(game, parcels, firmId) : null)),
-    [nativeReadsVersion(), game, parcels, firmId, open, q?.available]);
-  const bidOn = (bbl: string) => parts?.bids.find((b) => b.bbl === bbl)?.bid ?? 0;
+  // (a closing and a round of bids for each building, seconds on a large firm, so only when asked, like the terms)
+  const wantsParts = !!q?.available && partsAsked === `${game.month}:${firmId}`;
+  const { value: parts, pending: partsLate } = useMemo(() => withReadStatus(() => (wantsParts ? takePrivateParts(game, parcels, firmId) : null)),
+    [nativeReadsVersion(), game, parcels, firmId, wantsParts]);
+  const offers = wantsParts && !partsLate && parts && !parts.why ? parts : null;
+  const bidOn = (bbl: string) => offers?.bids.find((b) => b.bbl === bbl)?.bid ?? 0;
   const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
   if (!q) return null;
   const bid = game.takePrivate?.bids?.find((b) => b.firmId === firmId);
@@ -109,7 +112,10 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>
               <tr><td>Asking price plus debt, less cash</td><td className="n">{usd(q.ask + q.debt - q.cash)}</td></tr>
               {q.listed > 0 && <tr><td className="i">Listed separately, {q.listed} of {q.deeds.length} properties</td><td className="n">{usd(q.listedAsk)}</td></tr>}
-              {q.available && (partsLate || parts) && <tr><td>Net to its owners, sold individually at today's best bids</td><td className="n">{partsLate || !parts ? "Calculating" : usd(parts.net)}</td></tr>}
+              {q.available && <tr><td>Net to its owners, sold individually at likely offers</td><td className="n">
+                {offers ? usd(offers.net) : parts?.why && wantsParts ? <span className="neg">{plain(parts.why)}</span>
+                  : <button type="button" className="tb-link" disabled={wantsParts} onClick={() => setPartsAsked(`${game.month}:${firmId}`)}>{wantsParts ? "Calculating" : "Calculate"}</button>}
+              </td></tr>}
               {q.partsDue > 0 && <tr><td>Parts past due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>
@@ -117,7 +123,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
 
           <div className="tb-scroll"><table className="tb">
             <thead>
-              <tr><th>Building</th><th>Type</th><th className="n">Area</th><th className="n">Leased</th><th className="n">NOI</th><th className="n">Value</th>{q.available && <th className="n">Best bid</th>}</tr>
+              <tr><th>Building</th><th>Type</th><th className="n">Area</th><th className="n">Leased</th><th className="n">NOI</th><th className="n">Value</th>{offers && <th className="n">Likely offer</th>}</tr>
             </thead>
             <tbody>
               {q.deeds.slice(0, 12).map((d) => (
@@ -128,11 +134,11 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                   <td className="n">{d.land ? "" : `${(d.occ * 100).toFixed(0)}%`}</td>
                   <td className="n">{d.land ? "" : usd(d.noi)}</td>
                   <td className="n">{usd(d.value)}</td>
-                  {q.available && <td className="n">{partsLate || !parts ? "" : bidOn(d.bbl) > 0 ? usd(bidOn(d.bbl)) : "None"}</td>}
+                  {offers && <td className="n">{bidOn(d.bbl) > 0 ? usd(bidOn(d.bbl)) : "None"}</td>}
                 </tr>
               ))}
               {q.deeds.length > 12 && (
-                <tr><td colSpan={5}>{q.deeds.length - 12} more</td><td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + d.value, 0))}</td>{q.available && <td className="n">{partsLate || !parts ? "" : usd(q.deeds.slice(12).reduce((a, d) => a + bidOn(d.bbl), 0))}</td>}</tr>
+                <tr><td colSpan={5}>{q.deeds.length - 12} more</td><td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + d.value, 0))}</td>{offers && <td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + bidOn(d.bbl), 0))}</td>}</tr>
               )}
             </tbody>
           </table></div>

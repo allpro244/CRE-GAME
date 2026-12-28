@@ -200,7 +200,7 @@ fn the_parts_are_counted_at_what_bidders_would_pay() {
             offer(&id, n(&q, "ask"));
             assert!(yours(&id));
             for (b, d) in bids.iter().zip(q["deeds"].as_array().unwrap()) {
-                if !d["work"].is_null() { continue; }
+                if !d["work"].is_null() { assert_eq!(n(b, "bid"), n(&d["work"], "sells")); continue; }
                 let now = ask("streetBestBid", json!([d["bbl"], { "ask": d["value"] }]));
                 assert!((now.as_f64().unwrap() - n(b, "bid")).abs() <= 1.0, "{}: said {}, and it is {now}", d["address"], b["bid"]);
             }

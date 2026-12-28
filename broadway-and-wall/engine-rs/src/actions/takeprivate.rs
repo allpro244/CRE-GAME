@@ -294,7 +294,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { t.offer = None; } }
         let pn = tp::poss(&q.name);
         // the board says what beats the offer
-        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation == Situation::Distressed { "from selling the buildings at their appraisals" } else { "without a sale" });
+        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation != Situation::Distressed { "without a sale" } else if s.rivals.iter().any(|r| r.id == firm_id && tp::time_to_sell(r)) { "from an ordinary sale of the buildings" } else { "from a quick sale of the buildings" });
         news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No new talks for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
         return Outcome {
             msg: Some(format!("Refused. {why} No talks for {}.", if insult { "2 yr" } else { "1 yr" })),
@@ -365,10 +365,13 @@ fn parts_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let Some(q) = quote(s, p, firm_id) else { return Value::Null };
     let mut rich = s.clone();
     rich.cash = JsNum(max(0.0, rich.cash.0) + 10.0 * (q.gross + q.debt + max(0.0, q.cash)));
-    let (Ok(mut own), _) = run_close(&rich, p, firm_id, &q, q.ask, "cash") else { return Value::Null };
+    let mut own = match run_close(&rich, p, firm_id, &q, q.ask, "cash") {
+        (Ok(own), _) => own,
+        (Err(why), _) => return serde_json::json!({ "bids": [], "net": 0, "why": why }),
+    };
     let mut net = q.cash - q.debt;
     let bids: Vec<Value> = q.deed_rows.iter().map(|(bbl, _, value, _)| {
-        let bid = if own.developments.get(bbl).is_some() { q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1) } else {
+        let bid = if tp::job_on(s, firm_id, bbl).is_some() { q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1) } else {
             let rec = lots::resolve_rec(p, &own, &mut TownSnap::new(&own, p), bbl);
             rec.map_or(0.0, |rec| crate::month::sales::best_bid_today(&mut own, p, &rec, bbl, *value))
         };

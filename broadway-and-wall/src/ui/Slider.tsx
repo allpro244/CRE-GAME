@@ -21,7 +21,7 @@ export default function Slider({
   hint?: string;
   marks?: { at: number; label: string }[];
   disabled?: boolean;
-  /** Show a number field; use "price" for $ / comma / 2.75M typing, "psf" for dollars and cents beside its reading. */
+  /** Show a number field; use "price" for $ / comma / 2.75M typing, "psf" for dollars and cents, with `format` the words after the box. */
   editable?: boolean | "price" | "psf";
   /** Type-in floor/ceiling — wider than the track so a mouse stays useful. */
   typedMin?: number;
@@ -29,7 +29,8 @@ export default function Slider({
 }) {
   const id = useId();
   const labelId = `${id}-label`;
-  const valueText = format ? format(value) : String(value);
+  const reading = format ? format(value) : String(value);
+  const valueText = editable === "psf" ? `$${value.toFixed(2)}${reading}` : reading;
   const lo = typedMin ?? min;
   const hi = typedMax ?? max;
   const trackValue = Math.max(min, Math.min(max, value));
@@ -50,8 +51,7 @@ export default function Slider({
       <div className="slider-head">
         <span className="slider-label" id={labelId}>{label}</span>
         {editable === "psf" ? (
-          <span className="slider-value mono">
-            <input type="text" className="slider-psf mono" inputMode="decimal" aria-labelledby={labelId} disabled={disabled}
+          <span className="slider-value mono">$ <input type="text" className="slider-psf mono" inputMode="decimal" aria-labelledby={labelId} disabled={disabled}
               value={draft ?? value.toFixed(2)}
               onFocus={(e) => openForTyping(e.target, setDraft, value.toFixed(2))}
               onChange={(e) => {
@@ -60,7 +60,7 @@ export default function Slider({
                 if (raw >= lo && raw <= hi) onChange(cents(raw));
               }}
               onBlur={() => { const raw = psfTyped(draft ?? ""); if (Number.isFinite(raw)) onChange(cents(raw)); setDraft(null); }}
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /> {valueText}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />{reading}
           </span>
         ) : editable ? (
           <input

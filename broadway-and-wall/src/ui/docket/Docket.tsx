@@ -157,10 +157,10 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
                       onClick={() => useStore.getState().respondLoi(it.leaseId!, "decline")}>Decline</button>
                     {it.signOff && <span className="docket-off">{it.signOff}</span>}
                   </span>
-                ) : it.askFix !== undefined ? (
+                ) : it.askFix !== undefined || it.viewLoi ? (
                   <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go"
-                      onClick={() => { onGo?.(); useStore.getState().openProperty(it.askFix!, "ask"); }}>Set asking rent</button>
+                    {it.askFix !== undefined && <button type="button" className="year-rail-go"
+                      onClick={() => { onGo?.(); useStore.getState().openProperty(it.askFix!, "ask"); }}>Set asking rent</button>}
                     <button type="button" className="year-rail-go"
                       onClick={() => {
                         onGo?.();

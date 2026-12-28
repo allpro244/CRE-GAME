@@ -323,7 +323,7 @@ export function LoiCounterDraft({
         editable="psf"
         typedMin={0.01}
         typedMax={+(rentMax * 2).toFixed(2)}
-        format={(v) => `$${v.toFixed(2)}/sf, ${pctSigned(v / ask - 1, 0)} vs asking`}
+        format={(v) => `/sf, ${pctSigned(v / ask - 1, 0)} vs asking`}
         marks={marksApart([
           { at: loi.rentPsf, label: "offer" },
           { at: +ask.toFixed(2), label: "asking" },

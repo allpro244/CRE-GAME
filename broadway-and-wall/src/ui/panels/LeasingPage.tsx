@@ -18,7 +18,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
-import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
+import { avgUnitSf, isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
@@ -56,6 +56,8 @@ interface BookRow {
   occ: number; or: ReturnType<typeof occRead>; rentRoll: number; rolling: number; mkt: number;
   /** Empty space to let: shops, offices and industrial, and with the empty flats counted too. */
   toLet: number; empty: number;
+  /** on the Vacant list, and in its count */
+  vacant: boolean;
 }
 
 interface LeaseRow {
@@ -109,9 +111,12 @@ export function LeasingPage() {
     const rolling = commercial ? h.tenants.filter((t) => t.endM - q <= 12).reduce((a, t) => a + t.sf, 0) : 0;
     const mkt = roll.mktPsf || marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
     const vac = vacantSf(rec, h);
-    const empty = vac + (h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf)));
+    const flats = h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf));
+    const empty = vac + flats;
     // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
-    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty }];
+    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty,
+      // a unit or a suite to let: occupancy is a share, and 2 sf of it is not a vacancy
+      vacant: vac - or.remainderSf > 0.5 || (flats > 0 && flats >= avgUnitSf(rec) / 2) }];
   }), [parcels]);
   // biggest building first (owner, Oct 2026); a copy, so the cached order is never disturbed
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
@@ -136,7 +141,7 @@ export function LeasingPage() {
   })));
   const expiring = leases.filter((l) => l.t.endM - q <= EXPIRING_M).length;
   // the same lettable basis as the occupancy above, flats counted
-  const vacant = rows.filter((r) => r.empty - r.or.remainderSf > 0.5);
+  const vacant = rows.filter((r) => r.vacant);
   // the industries in a downturn, added up from the rows that say so
   const shrinking = ind.rows.filter((r) => r.phase === "bust").reduce((a, r) => a + r.share, 0);
 

@@ -67,6 +67,8 @@ export interface DocketItem {
    * M5): no one-click Sign; the row opens the ask instead.
    */
   askFix?: string;
+  /** A letter far under market: the row opens it, and does not sign it in one click. */
+  viewLoi?: boolean;
   /** A one-click fix the row offers — the rail's Apply button. */
   apply?: { label: string; buyBox?: import("@/shared/types/engine/buybox").BuyBox };
 }
@@ -272,6 +274,7 @@ export function buildDocket(
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
       askFix: low?.askLow ? letter!.bbl : undefined,
+      viewLoi: low?.far || undefined,
       due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
       askOff: ask && parcels && have() < ASK_FEE_MIN

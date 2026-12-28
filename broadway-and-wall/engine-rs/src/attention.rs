@@ -23,8 +23,10 @@ pub struct Item {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub critical: Option<bool>,
     /// What it costs, $, for a list that adds several up.
     #[serde(skip_serializing_if = "Option::is_none", default)] pub cost: Option<f64>,
+    /// The part of `cost` for jobs that do not earn it back.
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub lose: Option<f64>,
 }
-fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None, cost: None } }
+fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None, cost: None, lose: None } }
 /// `critical: cond || undefined`
 fn crit_or_none(c: bool) -> Option<bool> { if c { Some(true) } else { None } }
 
@@ -406,8 +408,18 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                     }
                 }
             }
-            let worn = match (p, snap.as_mut()) {
-                (Some(p), Some(sn)) => crate::month::lots::resolve_rec(p, s, sn, &h.bbl).map_or_else(Vec::new, |rec| crate::month::devmonth::parts_past_due(s, &rec, h)),
+            // (each part due, its price, what replacing it alone leaves over that, and whether it pays beside the others)
+            let worn: Vec<(&str, f64, f64, bool)> = match (p, snap.as_mut()) {
+                (Some(p), Some(sn)) => crate::month::lots::resolve_rec(p, s, sn, &h.bbl).map_or_else(Vec::new, |rec| {
+                    let due = crate::month::devmonth::parts_past_due(s, &rec, h);
+                    if due.is_empty() { return Vec::new(); }
+                    let mk = crate::month::land::market_kept(&s.econ);
+                    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_deref());
+                    let hv = crate::month::holding::HoldView::of(h);
+                    let now = crate::month::appraise::holding_value_parts(&lp, &rec, &s.econ, &hv, Some(month));
+                    let done = crate::month::renovation::counted(s, &lp, &rec, &hv, &now).0;
+                    due.into_iter().map(|(id, cost, part)| (id, cost, crate::month::renovation::part_left(s, &lp, &rec, h, part, cost), done >> part & 1 == 1)).collect()
+                }),
                 _ => Vec::new(),
             };
             if !worn.is_empty() {
@@ -417,8 +429,12 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let names = if many { format!("{} and {}", ids[..ids.len() - 1].join(", "), ids[ids.len() - 1]) } else { ids[0].to_string() };
                 let names = format!("{}{}", names[..1].to_uppercase(), &names[1..]);
                 let cost: f64 = worn.iter().map(|w| w.1).sum();
-                out.push(Item { soft: Some(true), cost: Some(cost), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
-                    format!("{names} past due at {a}. {} to replace", money(cost))) });
+                let lose: f64 = worn.iter().filter(|w| w.2 < 0.0 && !w.3).map(|w| w.1).sum();
+                let pays = if !many && worn[0].2 < 0.0 && worn[0].3 { "a gain with other parts".to_string() }
+                    else if !many { format!("{} after cost {}", if lose > 0.0 { "loss" } else { "gain" }, money(worn[0].2.abs())) }
+                    else if lose <= 0.0 { "all at a gain".to_string() } else if lose >= cost { "all at a loss".to_string() } else { format!("{} of it at a loss", money(lose)) };
+                out.push(Item { soft: Some(true), cost: Some(cost), lose: Some(lose), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
+                    format!("{names} due at {a}. {} to replace, {pays}", money(cost))) });
             }
             if h.planCutM.map(|v| v.0) == Some(month) {
                 out.push(item(format!("capital-plan:{}:{}", h.bbl, ns(h.planCutSinceM.or(h.planCutM).unwrap().0)),
@@ -773,7 +789,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         return Some(Item {
             key: format!("{kind}:{}", ns(a.id.0)),
             label: if kind != "swan" { a.title.clone() } else { format!("{}: {}", if good { "Good news for the city" } else { "City shock" }, a.title) },
-            last_m: None, soft: None, critical: Some(kind == "swan" && !good), cost: None,
+            last_m: None, soft: None, critical: Some(kind == "swan" && !good), cost: None, lose: None,
         });
     }
     let items = attention_items(cur, p);

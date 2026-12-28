@@ -223,8 +223,8 @@ export function PortfolioPage() {
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);
-    return q && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
-  }).sort((a, b) => b.annualSavings - a.annualSavings);
+    return q && q.worth > 0 && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
+  }).sort((a, b) => b.worth - a.worth);
   // One header cell, the same idiom the Marketplace tape uses. `desc` is the
   // direction a column WANTS on first click: money and area read biggest-first,
   // an address reads A-Z.
@@ -723,7 +723,7 @@ export function PortfolioPage() {
           appeals already filed. This is the pointer, not a second list. */}
       {assessmentWatch.length > 0 && (
         <div className="hint" style={{ marginTop: 12 }}>
-          Property tax appeals open on {count(assessmentWatch.length, "building")}, saving up to {usd(assessmentWatch.reduce((a, w) => a + w.annualSavings, 0))}/yr.{" "}
+          Property tax appeals open on {count(assessmentWatch.length, "building")}, saving you up to {usd(assessmentWatch.reduce((a, w) => a + w.yours, 0))}/yr.{" "}
           <button type="button" className="linkish" onClick={() => setPage("books", "Property tax appeals")}>View appeals</button>
         </div>
       )}

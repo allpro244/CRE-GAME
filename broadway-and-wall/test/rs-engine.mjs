@@ -282,7 +282,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
             if (k < 0) fail(name, `a row not in the state's ${kind.slice(6)}`);
             out.push(k); lastRef = null; break;
           }
-          out.push(v === undefined ? UNDEF : v); lastRef = null;
+          // JSON writes a number that is not one as null, which an action reads as left out (actions/mod.rs given): it crosses as its mark
+          out.push(v === undefined ? UNDEF : typeof v === "number" && !Number.isFinite(v) ? `\u0000${v}` : v); lastRef = null;
       }
     }
     while (out.length && out[out.length - 1] === UNDEF) out.pop();

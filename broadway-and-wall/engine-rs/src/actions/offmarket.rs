@@ -388,7 +388,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // counterOffMarket(s, parcels, adjacency, bbl, offerPx?): an absent price is the default counter, a present
         // one that is not a number is refused
         "counterOffMarket" => {
-            let offer = match a.get(1) { None => None, Some(v) => Some(v.as_f64().unwrap_or(f64::NAN)) };
+            let offer = super::given(a, 1).map(|v| v.as_f64().unwrap_or(f64::NAN));
             lots::with_parcels(|p| counter_off_market(s, p, &bbl, offer))
         }
         _ => return None,

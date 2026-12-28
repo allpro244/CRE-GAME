@@ -131,6 +131,9 @@ pub fn jn(x: f64) -> Value {
 }
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
+/// An argument the call may leave out. The page writes one it leaves out as null, so null is left out too; a number that is not
+/// one (NaN) never arrives as null: the page does not send it, and a test sends it as a marked string.
+pub fn given(args: &[Value], i: usize) -> Option<&Value> { args.get(i).filter(|v| !v.is_null()) }
 
 thread_local! {
     /// The action's arguments as sent: an object argument read through `Value` comes back with its keys sorted, and

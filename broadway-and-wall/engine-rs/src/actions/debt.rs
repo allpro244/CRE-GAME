@@ -357,6 +357,8 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
         l.balance = JsNum(max(0.0, l.balance.0 - (amt - behind)));
         crate::month::signing::recast_payment(l, month);
     }
+    // an open default file asks for what is owed now: the button stood at $1.81M with $1.66M owed, and off until cash covered it
+    crate::month::playerworkout::refresh_cure_amount(s, dv, p, snap, bbl);
     crate::month::playerloans::sync_file_due(s, bbl);
     let h = s.holdings.get(bbl).unwrap().clone();
     let loan = h.loan.val().unwrap().clone();

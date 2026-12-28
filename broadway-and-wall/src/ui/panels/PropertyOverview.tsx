@@ -42,6 +42,7 @@ import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from 
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
+import { renewalAhead } from "@/ui/renewalAhead";
 import { ValueBridgeFold, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { WhyButton } from "@/ui/WhyChain";
 import { Gloss } from "@/ui/Glossary";
@@ -426,7 +427,7 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
               const rc = recoveryOf(t);
               return (
                 <tr key={t.name + i}>
-                  <td><BizLink t={t} />{t.freeUntilM !== undefined && month < t.freeUntilM && <span className="dim">, free rent to {monthLabel(t.freeUntilM)}</span>}</td>
+                  <td><BizLink t={t} />{t.freeUntilM !== undefined && month < t.freeUntilM && <span className="dim">, free rent to {monthLabel(t.freeUntilM)}</span>}{t.renewal && <span className="dim">, renewed: {renewalAhead(t)}</span>}</td>
                   <td className="num">{Math.round(t.sf).toLocaleString()}</td>
                   <td className="num">${t.rentPsf.toFixed(2)}</td>
                   <td className={"num" + (d < -0.1 ? " v-bad" : "")}>{pctSigned(d, 0)}</td>

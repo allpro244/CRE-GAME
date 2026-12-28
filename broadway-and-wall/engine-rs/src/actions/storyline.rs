@@ -56,9 +56,6 @@ fn trouble(s: &GameState, town: &crate::month::maturities::Town, r: &Rival) -> O
 }
 #[derive(Clone, Copy)]
 enum Trouble { Behind(f64), Short(f64, f64) }
-/// The places on the list for firms in trouble. The table above the list already names every firm in default, so one place
-/// goes to the longest behind and the rest to the firms about to be.
-const TROUBLE_PLACES: usize = 3;
 
 /// storyline.ts headliners(s, parcels, max)
 pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
@@ -109,7 +106,10 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     };
     let mut taken = vec![false; live.len()];
     let mut out: Vec<Value> = Vec::new();
+    // FIRMS IN TROUBLE, half the list of six. The table above it already names every firm in default, so one place goes to
+    // the longest behind and the rest to the firms about to be.
     {
+        let places = (max / 2.0).floor() as usize;
         let town = crate::month::maturities::Town::new(s, p);
         let (mut behind, mut short): (Vec<(usize, f64)>, Vec<(usize, f64, f64)>) = (Vec::new(), Vec::new());
         for (i, r) in live.iter().enumerate() {
@@ -119,9 +119,9 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
         // the largest part of its bills it has no money for
         js_sort_by(&mut short, |a, b| b.1 / b.2 - a.1 / a.2);
         let late = |x: &(usize, f64)| (x.0, format!("Behind on its loans, {} mo", ns(x.1)));
-        let mut picks: Vec<(usize, String)> = behind.iter().take(1).map(late).collect();
-        picks.extend(short.iter().take(TROUBLE_PLACES - picks.len()).map(|x| (x.0, format!("{} short of its next 12 months of bills", money(x.1)))));
-        picks.extend(behind.iter().skip(1).take(TROUBLE_PLACES - picks.len()).map(late));
+        let mut picks: Vec<(usize, String)> = behind.iter().take(places.min(1)).map(late).collect();
+        picks.extend(short.iter().take(places - picks.len()).map(|x| (x.0, format!("{} short of its next 12 months of bills", money(x.1)))));
+        picks.extend(behind.iter().skip(1).take(places - picks.len()).map(late));
         for (i, why) in picks {
             taken[i] = true;
             out.push(headline(s, p, &snap, live[i], Some(Role::Trouble), marks[i].1, Some(&why)));

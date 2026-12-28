@@ -3,9 +3,8 @@
 use crate::state::types::{FirmTalk, GameState, LoanLine};
 use crate::state::JsNum;
 
-/// Lines kept of each: a page's memory, not a rule. The deals themselves stay on the buildings' own record.
-const KEEP: usize = 200;
-fn keep<T>(log: &mut Vec<T>, x: T) { log.push(x); if log.len() > KEEP { let n = log.len() - KEEP; log.drain(0..n); } }
+/// The last 200 lines of each stay in the save, as the exits do. The deals themselves stay on the buildings' own record.
+fn keep<T>(log: &mut Vec<T>, x: T) { log.push(x); if log.len() > 200 { let n = log.len() - 200; log.drain(0..n); } }
 
 /// A turn of a talk with a firm; `bbl` None when it is the whole firm you asked for.
 pub fn note_talk(s: &mut GameState, firm: String, bbl: Option<&str>, k: &str, yours: Option<f64>, theirs: Option<f64>, until: Option<f64>) {

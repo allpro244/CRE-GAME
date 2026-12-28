@@ -81,7 +81,7 @@ export function RaceChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 8).filter((h) => h.role !== "trouble").slice(0, 5), [parcels]);
+  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 10).filter((h) => h.role !== "trouble").slice(0, 5), [parcels]);
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
   const years = Math.max(marks.length, ...cast.map((h) => h.r.eqHist?.length ?? 0));
   if (years < 2) return null;

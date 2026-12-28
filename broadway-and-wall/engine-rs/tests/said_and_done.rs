@@ -89,3 +89,36 @@ fn the_firms_to_watch_have_the_ones_in_trouble() {
     assert!(rows[1..].iter().all(|r| r.1.ends_with("short of its next 12 months of bills")));
     assert!(v.as_array().unwrap().len() <= 6);
 }
+
+/// Every dollar a test took from you is on the record, by building and month, and a test you leave uncured is there too.
+#[cfg_attr(test, test)]
+fn your_loans_troubles_are_on_the_record() {
+    for uncured in [false, true] {
+        town(YEAR_10);
+        look(|s| { s.loanLog = None; s.noAutoCure = Some(uncured); });
+        let month = || { let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap(); assert!(run["at"].is_null()); };
+        for m in 0..24 {
+            if m < 3 {
+                let list: Vec<(String, f64)> = look(|s| { s.cash = JsNum(4e8); s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect() });
+                for (b, px) in list { let _ = act("executePurchase", json!([b, px, "harborFloat", true, 1])); }
+                // nobody leases them, so income falls and the loans begin to fail their tests
+                look(|s| for h in s.holdings.0.iter_mut() { h.1.leasingHold = Some(true); });
+            }
+            month();
+        }
+        let (paid, swept) = look(|s| {
+            let log = s.loanLog.clone().unwrap_or_default();
+            let mut paid = 0;
+            for (b, h) in s.holdings.0.iter() {
+                let Some(l) = h.loan.val() else { continue };
+                let on_log: f64 = log.iter().filter(|x| &x.bbl == b && x.k == "paid" && x.m.0 >= l.originM.0).map(|x| x.amt.unwrap().0).sum();
+                assert!((on_log - l.curedPaid.map_or(0.0, |v| v.0)).abs() < 1.0, "{b}: {on_log} on the record");
+                if on_log > 0.0 { paid += 1; }
+                if l.sweep { assert!(log.iter().any(|x| &x.bbl == b && x.k == "swept"), "{b} holds its cash and the record is silent"); }
+            }
+            (paid, log.iter().filter(|x| x.k == "swept").count())
+        });
+        println!("uncured {uncured}: {paid} loans paid down, {swept} tests failed and left");
+        if uncured { assert!(paid == 0 && swept > 0); } else { assert!(paid > 0); }
+    }
+}

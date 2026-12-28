@@ -87,7 +87,7 @@ fn the_owner_is_told_once_of_a_part_past_due() {
         h.parts = Some(engine_rs::month::parts::to([0.45, 0.8, 0.8, 0.3]));
         let mine = |s: &mut GameState| due(s).into_iter().find(|x| x.0.contains("1002870008"));
         let one = mine(s).expect("the roof and the lobby are past due");
-        assert!(one.1.starts_with("Roof and lobby past due at ") && one.1.ends_with(" to replace"), "{}", one.1);
+        assert!(one.1.starts_with("Roof and lobby due at ") && one.1.ends_with(" of it at a loss"), "{}", one.1);
         // a month on, the same line
         s.month = JsNum(s.month.0 + 1.0);
         assert_eq!(mine(s).unwrap().0, one.0);

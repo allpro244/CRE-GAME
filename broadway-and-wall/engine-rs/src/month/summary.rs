@@ -73,8 +73,9 @@ pub fn portfolio_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut T
 // ---------------------------------------------------------------- goals.ts
 
 /// goals.ts goalProgress: the 0..1 share of the goal met and the line printed; None with no goal.
-pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<(f64, String)> {
-    let g = s.goal.as_ref()?;
+pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<(f64, String)> { progress_of(s, s.goal.as_ref()?, p, snap) }
+/// goal_progress on a goal not (or not yet) the run's own.
+pub fn progress_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<(f64, String)> {
     let last_nw = || s.nwHistory.last().map_or(0.0, |v| v.0);
     Some(match g.id {
         GoalId::Street => {
@@ -88,6 +89,7 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
             let nw = last_nw();
             (max(0.0, min(1.0, nw / cap)), format!("${}M of {word}", to_fixed(nw / 1e6, 1)))
         }
+        GoalId::Block | GoalId::Double | GoalId::Firm => super::towngoals::progress(s, g, p),
         GoalId::Builder | GoalId::Developer => {
             let want = if g.id == GoalId::Builder { 5.0 } else { 15.0 };
             let n = max(0.0, s.delivered.map_or(0.0, |v| v.0) - g.base.map_or(0.0, |v| v.0));
@@ -121,10 +123,11 @@ pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Optio
     })
 }
 /// goals.ts goalVerdict: "done" when the goal has just been met, "failed" past its deadline, None otherwise.
-pub fn goal_verdict(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<&'static str> {
-    let g = s.goal.as_ref()?;
+pub fn goal_verdict(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<&'static str> { verdict_of(s, s.goal.as_ref()?, p, snap) }
+/// goal_verdict on a goal not (or not yet) the run's own.
+pub fn verdict_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<&'static str> {
     if g.doneM.is_some() || g.failedM.is_some() { return None; }
-    let share = goal_progress(s, p, snap).map(|x| x.0);
+    let share = progress_of(s, g, p, snap).map(|x| x.0);
     let met = if g.id == GoalId::Street {
         s.yearMarks.iter().flatten().any(|m| m.y.0 >= 0.0 && m.m.0 >= g.setM.0 && m.rank.0 == 1.0)
     } else {

@@ -15,6 +15,7 @@ import { fundName } from "@/ui/kit/Owner";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
+import { POOL } from "@/state/moneyAhead";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -25,6 +26,7 @@ import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import Career from "@/ui/why/Career";
+import Goals from "@/ui/why/Goals";
 import FirmStanding from "@/ui/FirmStanding";
 import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
@@ -56,7 +58,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "tenant" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "loan" | "milestone" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -226,6 +228,16 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     });
   });
 
+  // WHAT YOUR LOANS DID, a line a building a year for each kind, as the engine keeps them
+  for (const x of game.loanLog ?? []) {
+    const pool = x.bbl === POOL;
+    push({
+      key: `loan:${x.k}:${x.bbl}:${x.m}`, m: x.m, bbl: pool ? undefined : x.bbl, cat: "loan", tone: x.k === "missed" ? "danger" : "plain",
+      text: `${x.k === "paid" ? "Paid down loan to pass its test" : x.k === "swept" ? "Failed loan test, lender holds the cash" : "Missed loan payment"}: ${pool ? "portfolio facility" : addr(x.bbl)}${x.n > 1 ? `, ${x.n} times` : ""}`,
+      amount: x.amt ? usd(-x.amt) : undefined, amountNeg: !!x.amt,
+    });
+  }
+
   for (const [id, m] of Object.entries(game.milestones ?? {})) {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
@@ -330,6 +342,7 @@ export default function FirmTimeline() {
           onClick={() => useStore.getState().setPage("market")}>
           Open Market
         </button>
+        <Goals />
         {/* The street's year is the town's, not the firm's: a shop with no
             deed yet still watches who broke ground and who folded. */}
         {game.month >= 12 && <StreetYear game={game} />}
@@ -348,6 +361,7 @@ export default function FirmTimeline() {
 
   return (
     <div>
+      <Goals />
       <Career />
 
       <BuilderRecordSection game={game} parcels={parcels} />

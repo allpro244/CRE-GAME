@@ -608,9 +608,9 @@ pub fn tick_programs(s: &mut GameState) {
 fn part_cost(rec: &ParcelRecord, id: &str, cost_psf: f64, part: usize, cost_idx: f64) -> f64 {
     round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(rec, part)) * cost_idx)
 }
-/// The parts of a building of yours that are past due with nobody replacing them, and what they cost like for like: none
+/// The parts of a building of yours that are past due with nobody replacing them, their price like for like and their place: none
 /// where a standing order replaces them, or the building is being rebuilt or is on ground you let.
-pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64)> {
+pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64, usize)> {
     let month = s.month.0;
     let firm = super::standingorders::replaces(s, 0.0) && !by_hand(s, h);
     if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
@@ -619,7 +619,7 @@ pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'
     PROGRAMS.iter().filter(|(id, _, part)| {
         let q = parts[*part];
         !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
-    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0))).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
+    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0), part)).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
 }
 /// A deed no order works on: a fund's, one shared with it or with partners, or one on ground you let. Its parts are replaced
 /// by hand.

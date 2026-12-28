@@ -156,8 +156,11 @@ function debtAlarms(game: GameState, parcels: ParcelTable, secured: number, wall
     // sim's insolvency clock: a building goes in the sixth month below zero, and one a month after that
     const left = Math.max(1, 6 - (game.insolventMs ?? 0));
     const seized = !game.setup?.sandbox && Object.keys(game.holdings).length > 0;
+    // (they had their chance and found nothing that would pay them: insolvency.rs nothing_to_take)
+    const spared = (game.insolventMs ?? 0) >= 6 && !(game.exits ?? []).some((e) => e.soldM === game.month && e.takenBy === "creditors");
+    const ends = Math.max(1, 24 - (game.underwaterMs ?? 0));
     out.push({
-      text: `Cash is ${usd(Math.round(game.cash))}.${seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.` : ""}`,
+      text: `Cash is ${usd(Math.round(game.cash))}.${seized && spared ? ` The game ends ${ends === 1 ? "next month" : `in ${ends} mo`} unless cash is above zero.` : seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.` : ""}`,
       act: "Open portfolio", go: () => st.setPage("portfolio"),
     });
   }

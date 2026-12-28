@@ -68,7 +68,7 @@ import { planSpec } from "@/iface/gen/types";
 import { gaAddedYr, gaSavedYr } from "@/iface/gen/sim";
 import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
-import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
+import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { approvalWait, buildNow } from "@/ui/kit/scheme";
 import { landmarkHardship } from "@/iface/gen/zoning";
@@ -500,7 +500,7 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
         {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td /><td /></tr>}
-        {!known && due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
+        {!known && due.length > 0 && <tr><td>Parts due</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
         {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
         {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
@@ -543,6 +543,8 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   // the same land residual the Market's Land table reads (landRead)
   const read = landRead(rec, game.econ);
   const pay = Math.max(0, read.builder) * rec.lotArea, best = buildNow(read);
+  // what the lot earns while it is only a lot, as the Income page of your own lots says it
+  const lot = lotStatementYr(rec, game.econ, siteAtWork(game, rec.bbl));
   // YOUR OWN SCHEME, BEFORE YOU PAY FOR THE LOT: the same plan the Build desk prices once you own it, with the land at the price typed.
   // It opens on the building that pays now, or on the best size where none pays.
   const legal = legalUses(rec, game.econ);
@@ -559,6 +561,8 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0, profit = plan && plan.exitYield > 0 ? tierProfit(plan) : null;
   return (<>
     <table className="tb"><tbody>
+      {lot.park > 0 && <tr><td>Parking income</td><td className="n">{usd(lot.park)}/yr</td></tr>}
+      <tr><td>Tax and insurance</td><td className="n">−{usd(lot.carry)}/yr</td></tr>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
       <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, not worth building"}</b></td></tr>
       {pay > 0 && best && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(best.use, best.floors))}</td></tr>}

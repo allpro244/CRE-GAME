@@ -1305,8 +1305,11 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     // one that had signed for other space before the player sold this building (`sign_ahead`) goes when its lease here ends
     if let Some(next) = t.next.as_ref().filter(|_| mine.is_none()) {
         if !over { return true; }
+        // (what it signed for may be going up still)
+        let to = next.bbl.clone();
+        if super::devlease::waits_for_job(s, &mut t, m + 2.0) { put(s, &t); return true; }
         if move_in(s, v.p, &t) {
-            let to = lots::resolve_rec(v.p, s, &mut v.snap.clone(), &next.bbl).map(|r| r.address);
+            let to = lots::resolve_rec(v.p, s, &mut v.snap.clone(), &to).map(|r| r.address);
             s.econ.streetFailed.get_or_insert_with(Vec::new).push(EconStreetFailedItem { m: JsNum(m), bbl: bbl.into(), name: t.name.clone(), fid: t.fid, sf: t.sf,
                 r#use: as_enum(ks), why: Some(EconStreetFailedItemWhy::Left), reloc: None, to, credit: None, whyId: None });
             vacate(s, mo, ri, ks, t.sf.0);
@@ -2323,7 +2326,7 @@ pub(super) fn owners_settle_on_closing(t: &Tenant, u: f64, fail: f64) -> bool {
     street::use_of(t) == "office" && u >= fail && u < fail + SOLVENT_CLOSE_YR / 12.0 && t.nonRenewM.is_none()
 }
 /// Settled: the reason stands on the tenant (`nonRenewWhy`), and its landlord hears it with the notice (`nonRenewM`), not before.
-pub(super) fn is_closing(t: &Tenant) -> bool { t.nonRenewWhy.as_deref() == Some(CLOSING) }
+pub(crate) fn is_closing(t: &Tenant) -> bool { t.nonRenewWhy.as_deref() == Some(CLOSING) }
 /// The odds, to a landlord that has heard nothing, that an office tenant settled on closing at some time in a lease as long as it signs for today.
 pub(super) fn closing_odds(e: &Econ, t: &Tenant) -> f64 {
     if street::use_of(t) != "office" { return 0.0; }

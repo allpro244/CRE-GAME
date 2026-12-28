@@ -114,7 +114,7 @@ pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<Parcel
         let Some(hr) = p.get(&h.bbl) else { continue };
         for (ti, t) in h.tenants.iter().enumerate() {
             let tu = t.r#use.as_ref().map_or(hr.class.as_str(), |u| u.as_str());
-            if tu != use_ || t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
+            if tu != use_ || t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) || t.next.is_some() || t.renewal.is_some() { continue; }
             if t.endM.0 < deliver_m - 6.0 || t.endM.0 > deliver_m + 18.0 || t.sf.0 < 4000.0 || t.sf.0 > sf * 1.1 { continue; }
             if let Some(pk) = &pick { if t.sf.0 <= pk.2 { continue; } }
             // the read is of the space the street has to let; one with no room to grow where it is goes if the new building has it
@@ -124,11 +124,17 @@ pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<Parcel
         }
     }
     let Some((k, ti, _, addr)) = pick else { return };
+    // it signs a lease there, if the job has the room for it
+    let ji = s.cityJobs.iter().flatten().position(|j| j.bbl == rec.bbl);
+    let t = s.holdings.get(&k).unwrap().tenants[ti].clone();
+    let next = ji.and_then(|ji| super::devlease::sign_for_job(s, p, ji, &t, use_));
+    if ji.is_some() && next.is_none() { return; }
     let r = &s.rivals[i];
     let text_leaving = format!("signed at {} new building, {}", super::takeprivate::poss(&r.name), rec.address);
     let h = s.holdings.get_mut(&k).unwrap();
     let t = &mut h.tenants[ti];
     t.leavingFor = Some(text_leaving);
+    t.next = next.map(std::boxed::Box::new);
     let text = format!("{} signed with {} for a build-to-suit at {}. Not renewing at {}, lease expires {}.",
         t.name, s.rivals[i].name, rec.address, addr, super::econ::month_label(t.endM.0));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });

@@ -68,7 +68,7 @@ import { planSpec } from "@/iface/gen/types";
 import { gaAddedYr, gaSavedYr } from "@/iface/gen/sim";
 import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
-import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
+import { rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { approvalWait, buildNow } from "@/ui/kit/scheme";
 import { landmarkHardship } from "@/iface/gen/zoning";
@@ -460,10 +460,15 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   // them (useVacantSf); flats are let by occupancy, not by lease, so their
   // empty share is the roll's own `occ`. Space under the smallest suite or
   // unit a use lets (minLettableSf) is a remnant, not space to let.
-  let vac = 0, remnant = 0, comm: BuiltClass | null = null;
+  let vac = 0, remnant = 0, remnantTo = Infinity, comm: BuiltClass | null = null;
   if (ip.h) for (const u of usesOf(rec)) {
     const v = u === "multifamily" ? useRentableSf(rec, u) * Math.max(0, 1 - (ip.h.occ ?? 0)) : useVacantSf(rec, ip.h, u, game.month);
-    if (v < minLettableSf(rec, u)) { remnant += v; continue; }
+    if (v < minLettableSf(rec, u)) {
+      remnant += v;
+      // let with the space beside it, once that lease ends: the wait the appraisal counts too (value.rs strand_wait_months)
+      if (v >= 1 && u !== "multifamily") for (const t of ip.h.tenants) if ((t.use ?? rec.class) === u) remnantTo = Math.min(remnantTo, t.endM);
+      continue;
+    }
     vac += v;
     if (u !== "multifamily" && !comm) comm = u;
   }
@@ -492,14 +497,14 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
       <thead><tr><th>{known ? "Per rent roll" : "Estimated, no rent roll"}</th><th className="n">In place</th><th className="n">Market</th><th className="n">Spread</th></tr></thead>
       <tbody>
         <tr><td><Gloss term="NOI" /></td><td className={"n" + (ip.noi < 0 ? " pf-bad" : "")}><b>{usd(ip.noi)}</b></td><td /><td /></tr>
-        <tr><td>Occupancy</td><td className={"n" + (memo.occ < 0.75 ? " pf-bad" : "")}>{pc(memo.occ, 0)}</td><td /><td /></tr>
+        <tr><td>{remnant >= 0.005 * rentableSf(rec) && vac <= 0.5 ? "Occupancy, leasable space" : "Occupancy"}</td><td className={"n" + (memo.occ < 0.75 ? " pf-bad" : "")}>{pc(memo.occ, 0)}</td><td /><td /></tr>
         {split?.comm && rent(split.flats ? "Commercial rent" : "Rent", split.comm.paid, split.comm.mark)}
         {split?.flats && rent(split.comm ? "Apartment rent" : "Rent", split.flats.paid, split.flats.mark)}
         {!split?.comm && !split?.flats && (memo.inPlaceRent !== null && memo.marketOnLet ? rent("Rent", memo.inPlaceRent, memo.marketOnLet)
           : <tr><td>Rent</td><td className="n">{known ? "None" : "Not disclosed"}</td><td className="n">{psf(memo.marketRent)}</td><td /></tr>)}
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
-        {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td /><td /></tr>}
+        {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Until a lease beside it ends, ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>}
         {!known && due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
         {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
@@ -1207,6 +1212,8 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
+  // months the leases in place have given away in the first year: the NOI above counts them as paid, the lender's first year will not
+  const free12 = ip?.h ? Math.max(0, remainingAbatement(ip.h, game.month) - remainingAbatement(ip.h, game.month + 12)) : 0;
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   // the part of your cheque the credit line pays is borrowed too (a deal you share with the fund: that is your side's, not the deal's)
   const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
@@ -1227,7 +1234,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max, % of price</th></tr></thead>
         <tbody>
           {choices.filter((p) => showAll || real(p.id) || p.id === picked)
             .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
@@ -1258,7 +1265,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         <div className="pf-fin-lev">
           <span>Loan</span>
           <input className="pf-range" type="range" min={0} max={1} step={0.02} value={lev} aria-label="Loan size" onChange={(e) => setLev(Number(e.target.value))} />
-          <b>{pending ? "Updating" : principal > 0 ? `${usd(principal)}, ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV` : lev === 0 ? "None" : "Below minimum loan"}</b>
+          <b>{pending ? "Updating" : principal > 0 ? `${usd(principal)}, ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price${(selected.appraised ?? 0) > 0 ? `, ${((100 * principal) / selected.appraised!).toFixed(0)}% of appraisal` : ""}` : lev === 0 ? "None" : "Below minimum loan"}</b>
         </div>
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
@@ -1288,6 +1295,8 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
                 {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
+                {free12 > 0 && <tr><td>Free rent, first 12 mo</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
+                {free12 > 0 && dscrNow !== null && <tr><td>DSCR, first 12 mo</td><td className={"n" + (noi - free12 < annualDs ? " pf-bad" : "")}>{fixed((noi - free12) / annualDs, 2)}x</td></tr>}
                 {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
                 {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}
                 {cov && <tr><td>Tested</td><td className="n">{cov.every}</td></tr>}

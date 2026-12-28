@@ -313,7 +313,7 @@ pub struct DealView {
     pub k: &'static str, pub cond: &'static str, pub cond_idx: f64, pub noi_pre: f64, pub stab_pre: f64, pub tau: f64,
     pub lease_cap: f64, pub cx: f64, pub catch_up: f64, pub debt_a: f64, pub debt_cap: f64, pub rd: f64,
     pub rd_curve: Option<Vec<(f64, f64)>>, pub prod: f64, pub land: f64, pub loc_prem: f64, pub loc_g: f64, pub occ: f64, pub clearing: f64,
-    pub roll: Option<holding::RollTerms>, pub vac_gap: Option<f64>, pub to_let_y: Option<f64>, pub abate: Option<f64>,
+    pub roll: Option<holding::RollTerms>, pub vac_gap: Option<f64>, pub to_let_y: Option<f64>, pub strand_y: f64, pub abate: Option<f64>,
     /// the commission to let the empty space, present with vac_gap (value.ts letGapCommission)
     pub fill: Option<f64>,
     /// the building's rent roll if it were ordinary, read with `roll` (value.ts ordinaryRollRent)
@@ -327,6 +327,9 @@ pub struct DealView {
     pub plant: Option<std::sync::Arc<Plant>>,
 }
 impl DealView {
+    /// The years its empty space waits, for a firm that lets at `pace` times the market's months: the pace is the firm's own,
+    /// the years before a strand's neighbour leaves are nobody's (value.rs strand_wait_months).
+    pub fn let_years(&self, pace: f64) -> f64 { self.strand_y + (self.to_let_y.unwrap_or(0.0) - self.strand_y) * pace }
     /// The same deal with jobs on its parts done. The leases in place run to their ends; the empty space lets at the better
     /// building's rent.
     fn with_works(&self, e: &Econ, f: &Improved) -> DealView {
@@ -497,7 +500,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let roll = match &hv { Some(h) if !stabilised && !h.ground_leased => Some(holding::roll_terms(rec, e, h, month)), _ => None };
     let ord_rent = roll.as_ref().map(|_| value::ordinary_roll_rent(rec, e, c, Some(q)));
     let g_f = roll.as_ref().map_or(0.0, |r| r.flat_gap);
-    let (mut vac_gap, mut to_let_y, mut fill) = (None, None, None);
+    let (mut vac_gap, mut to_let_y, mut fill, mut strand_y) = (None, None, None, 0.0);
     if let Some(h) = &hv {
         if !stabilised && noi_pre - g_f < stab_pre {
             let gap = max(0.0, value::stabilised_occupancy(rec, e) - in_occ.unwrap_or(f64::NAN));
@@ -506,6 +509,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
                 let mixed = super::appraise::empty_mixed(rec, e, h, 0.0);
                 vac_gap = Some(min(stab_pre - noi_pre + g_f, mixed.map_or_else(|| holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec)), |x| x.0)));
                 to_let_y = Some(mixed.map_or_else(|| value::own_to_let_months(rec, e, k, Some(q), h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0)) / 12.0, |x| x.1));
+                strand_y = mixed.map_or_else(|| value::strand_wait_months(rec, e, k, h.tenants) / 12.0, |x| x.3);
                 fill = Some(if let Some(x) = mixed { x.2 } else { value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)) });
             }
         }
@@ -523,7 +527,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
+        roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
     })
 }
 
@@ -710,7 +714,7 @@ fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -
     let g_f = v.roll.as_ref().map_or(0.0, |t| t.flat_gap);
     let vac = match (v.vac_gap, v.to_let_y) { (Some(g), Some(_)) => min(g, max(0.0, v.stab_pre - v.noi_pre + g_f)), _ => 0.0 };
     let g_c = v.noi_pre - v.stab_pre + vac - g_f;
-    val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * value::waited_years(v.to_let_y.unwrap_or(0.0) / max(0.25, b.lease), den(r - g + load));
+    val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * value::waited_years(v.strand_y + (v.to_let_y.unwrap_or(0.0) - v.strand_y) / max(0.25, b.lease), den(r - g + load));
     // a signed lease is worth more than the market's rent (value.ts contractPremiumValue)
     if let Some(t) = &v.roll { val += value::contract_premium_value(e, v.k, &t.leases, v.ord_rent.unwrap_or(0.0), r); }
     val -= works + v.abate.unwrap_or(0.0);

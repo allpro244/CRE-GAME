@@ -350,6 +350,21 @@ fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) 
 }
 /// Whether the game has opened. (A town being dealt has no month yet.)
 pub fn played(e: &Econ) -> bool { e.m.is_some_and(|m| m.0 >= 1.0) }
+/// The months before a use's empty space can be let at all. Less than the smallest suite the use lets (street.rs
+/// min_lettable_sf) is no space to lease until a neighbour's lease ends and the two are let together: the wait is to the first
+/// of those leases to end. Such a strand was valued as let in the usual months, so a page that called 1,630 sf unleasable
+/// added $154K for letting it. Flats are let one at a time and never wait. (Nor does space before the game opens, still lived the old way.)
+pub(super) fn strand_wait_months(rec: &ParcelRecord, e: &Econ, use_: &str, tenants: &[crate::state::types::Tenant]) -> f64 {
+    if use_ == "multifamily" || tenants.is_empty() || !played(e) { return 0.0; }
+    let (mut on, mut first) = (0.0, f64::INFINITY);
+    for t in tenants {
+        if t.r#use.map_or(class_str(rec), |u| u.as_str()) == use_ { on += t.sf.0; first = min(first, t.endM.0); }
+    }
+    let empty = lots::use_rentable_sf(rec, use_) - on;
+    // (no smallest suite is over COMMERCIAL_SUITE_MIN: most empty space stops here)
+    if !first.is_finite() || !(empty > 0.0) || empty >= T::COMMERCIAL_SUITE_MIN || empty >= super::street::min_lettable_sf(rec, use_) { return 0.0; }
+    max(0.0, first - e.m.map_or(first, |m| m.0))
+}
 /// The months empty space of one use of a building waits for a tenant: the town's own clock, however long it has stood dark. The
 /// months dark were added on, on the guess that space no one had taken was space no one wanted, and leases say otherwise: over 4
 /// towns' 15 years a shop dark for two years or more let in 9 months and one dark for under a month in 9, where the guess came to
@@ -357,7 +372,7 @@ pub fn played(e: &Econ) -> bool { e.m.is_some_and(|m| m.0 >= 1.0) }
 /// empty, and `tenants`, its roll: opening land prices would move.)
 pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
     let market = market_wait(rec, e, use_, cond_idx);
-    if played(e) { return market; }
+    if played(e) { return market + strand_wait_months(rec, e, use_, tenants); }
     let (Some(at), Some(m)) = (since, e.m) else { return market };
     let dark = m.0 - at;
     if !(dark > 0.0) { return market; }

@@ -34,11 +34,20 @@ fn a_lots_price_a_foot_is_its_appraisal() {
     let lots: Vec<(String, f64)> = look(|s| lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, s, &mut snap, b))
         .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none() && !s.cityJobs.iter().flatten().any(|j| j.bbl == r.bbl)).map(|r| (r.bbl.clone(), r.lotArea.0)).collect() }));
     assert!(lots.len() > 50, "{}", lots.len());
+    let mut priced = 0;
     for (b, feet) in lots {
         let a = ask("cityAppraisal", json!([b]));
         let mid = ask("appraise", json!([b, a["v"]]))["mid"].as_f64().unwrap();
         assert!((a["land"].as_f64().unwrap() * feet - mid).abs() < 2.0 + mid * 1e-5, "{b}: {a} on {feet} sf, {mid}");
+        // and the building it was priced on, struck the same day, is the one landRead has (landRead: today, which is that day)
+        let now = ask("landRead", json!([b]));
+        if now["scheme"].is_null() { continue; }
+        assert_eq!(a["use"], now["scheme"]["use"], "{b}");
+        let far = now["scheme"]["usable"].as_f64().unwrap();
+        assert!((a["usable"].as_f64().unwrap() / far - 1.0).abs() < 1e-3, "{b}: {a}, {far}");
+        priced += 1;
     }
+    assert!(priced > 20, "{priced} priced on a building");
 }
 /// Each property's figure as a page asks for it, by what it is: its value and its land a foot. The player's own are left out.
 fn shown() -> BTreeMap<String, (u64, u64, f64, u64)> {

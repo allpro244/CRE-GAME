@@ -44,7 +44,7 @@ impl BuiltClassOrLand {
 }
 
 /// One property's appraisal (GameState.cityAppr): its value, its land a foot, the month struck, what the property was
-/// (cityappr.rs key), and for a lot the class it is priced on and the feet that scheme lets.
+/// (cityappr.rs key), and for a lot the class it is priced on and that scheme's feet for each foot of lot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct CityAppraisal {

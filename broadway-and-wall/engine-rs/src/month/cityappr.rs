@@ -55,7 +55,7 @@ fn strike(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, key: f64, books
     let scheme = if land && rec.lotArea.0 > 0.0 { lp.market().and_then(|m| land::residual_scheme(rec, &s.econ, m).ok().flatten()) } else { None };
     CityAppraisal {
         v: JsNum(if v.is_finite() { v } else { 0.0 }), land: JsNum(if psf.is_finite() { appr::js_num(&crate::fmt::to_precision(psf, 6)) } else { 0.0 }), m: s.month, k: JsNum(key),
-        r#use: scheme.as_ref().map(|x| land::class_of(x.use_).to_string()), usable: scheme.as_ref().map(|x| JsNum(round(x.usable))),
+        r#use: scheme.as_ref().map(|x| land::class_of(x.use_).to_string()), usable: scheme.as_ref().map(|x| JsNum(appr::js_num(&crate::fmt::to_precision(x.usable, 4)))),
     }
 }
 

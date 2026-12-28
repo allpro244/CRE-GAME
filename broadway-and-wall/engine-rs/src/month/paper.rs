@@ -58,7 +58,7 @@ pub fn fund_cheque(s: &mut GameState, town: &Town, i: usize, need: f64) -> f64 {
 pub fn paper_buyers(s: &GameState, town: &Town, px: f64, performing: bool, obligor_id: Option<&str>, rec: Option<&ParcelRecord>) -> Vec<usize> {
     let mut out = Vec::new();
     for (i, r) in s.rivals.iter().enumerate() {
-        if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || Some(r.id.as_str()) == obligor_id { continue; }
+        if r.failedM.is_some() || super::room::buys_no_more(s, r) || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || Some(r.id.as_str()) == obligor_id { continue; }
         let m = mind::mind_of(s, r);
         let debt = m.r#box.plans.iter().any(|p| p.as_str() == "buy_debt");
         if !debt && !(performing && m.capital == CapitalSource::PensionSma) { continue; }

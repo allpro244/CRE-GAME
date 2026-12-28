@@ -174,6 +174,7 @@ fn service_of(s: &GameState, p: &P, lp: &super::value::LandPx, recs: room::Recs,
     let (Some(rec), Some(held)) = (rec, held.filter(|h| !deskcalls::owner_firm(s, bbl) && Some(&h.id) == party_id(&n.seller).as_ref())) else { return Over(NegotiationState::SoldElsewhere, None, false) };
     if s.holderExit.as_ref().and_then(|m| m.get(&held.id)).map_or(f64::NEG_INFINITY, |v| v.0) >= n.openedM.0 { return Over(NegotiationState::Expired, Some(NegotiationWhy::Situation), false); }
     if t > ask_m(n) + T::CLOSE_WINDOW_M - 1.0 { return Over(NegotiationState::Expired, None, true); }
+    if room::buys_no_more(s, &s.rivals[ri]) { return Over(NegotiationState::Walked, Some(NegotiationWhy::Situation), false); }
     if room::deal_room(s, &s.rivals[ri], Some(bbl), None) <= 0.0 { return Wait; }
     let b0 = pv.b0.map_or(0.0, |v| v.0);
     let a = standing_price(n, NegOfferBy::Seller);
@@ -397,6 +398,7 @@ fn quiet_turn(s: &GameState, recs: room::Recs, id: &str) -> QuietTurn {
     let ri = party_id(&n.buyer).and_then(|b| rival_by_id(s, &b));
     let (Some(ri), Some(rec)) = (ri.filter(|&i| s.rivals[i].failedM.is_none()), recs(&n.bbl).filter(|_| n.r#priv.is_some())) else { return QuietTurn::Over(situation, true) };
     if s.month.0 > n.T.0 { return QuietTurn::Over(None, true); }
+    if room::buys_no_more(s, &s.rivals[ri]) { return QuietTurn::Over(situation, true); }
     if room::deal_room(s, &s.rivals[ri], Some(&n.bbl), None) <= 0.0 { return QuietTurn::Wait; }
     QuietTurn::Moves(ri, rec, standing_price(n, NegOfferBy::Seller).unwrap_or(n.A0.0))
 }

@@ -4235,6 +4235,8 @@ export interface Rival {
     }>;
     /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
     ownYr?: number;
+    /** the month it last took in money of its own kind (a listed company's share offering) */
+    ownRaisedM?: number;
     /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
     wave?: boolean;
     homeBy?: number;

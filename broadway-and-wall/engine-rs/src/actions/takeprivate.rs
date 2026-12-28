@@ -328,7 +328,9 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
         let job = tp::job_on(s, firm_id, bbl);
         let cls = if *land { Value::from("land") } else { serde_json::to_value(rec.class).unwrap_or(Value::Null) };
         serde_json::json!({ "bbl": bbl, "address": address, "cls": cls, "sf": if *land { n(0.0) } else { n(rec.bldgArea.0) }, "land": land,
-            "work": job.map(|j| serde_json::json!({ "done": n(crate::month::orphans::half_built_of(j).progress.0), "left": n(round(crate::month::orphans::to_finish(j))), "opensM": n(j.deliverM.0), "stopped": j.orphaned == Some(true) })),
+            "work": job.map(|j| serde_json::json!({ "done": n(crate::month::orphans::half_built_of(j).progress.0), "left": n(round(crate::month::orphans::to_finish(j))), "opensM": n(j.deliverM.0), "stopped": j.orphaned == Some(true),
+                // what the town's builders would pay for it as it stands: most of what its owners ask over net worth
+                "sells": n(q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1)) })),
             "value": n(*value), "noi": n(dn), "occ": n(occ), "deposits": n(dep) })
     }).collect();
     let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };

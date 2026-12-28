@@ -15,8 +15,8 @@ export interface TakePrivateDeed {
     noi: number;
     occ: number;
     deposits: number;
-    /** A job on the lot, running or stopped: how far along (0 to 1), what is left to spend, the month it opens. `value` counts the work at cost. */
-    work?: { done: number; left: number; opensM: number; stopped: boolean } | null;
+    /** A job on the lot, running or stopped: how far along (0 to 1), what is left to spend, the month it opens, what builders would pay for it as it stands. `value` counts the work at cost. */
+    work?: { done: number; left: number; opensM: number; stopped: boolean; sells: number } | null;
 }
 export interface TakePrivateQuote {
     firmId: string;

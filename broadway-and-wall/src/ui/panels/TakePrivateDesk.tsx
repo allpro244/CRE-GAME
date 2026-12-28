@@ -95,6 +95,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr><td>Situation</td><td className={"n" + (q.situation === "distressed" ? " neg" : "")}>{SIT_WORD[q.situation]}</td></tr>
               {q.situation !== "healthy" && <tr><td className="i" colSpan={2}>{plain(q.situationWhy)}</td></tr>}
               <tr><td>Appraised value, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
+              {q.deeds.some((d) => d.work) && <tr><td className="i">Its projects, counted at land and cost to date</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work ? d.value : 0), 0))}</td></tr>}
+              {q.deeds.some((d) => d.work) && <tr><td className="i">What builders would pay for them now</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work?.sells ?? 0), 0))}</td></tr>}
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(q.noi)}{q.gross > 0 ? `, ${((q.noi / q.gross) * 100).toFixed(1)}% cap` : ""}</td></tr>
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>

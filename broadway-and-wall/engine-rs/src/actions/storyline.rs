@@ -18,11 +18,12 @@ type P = JsMap<ParcelRecord>;
 /// The cast's arm; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     match name {
-        // (s, parcels, max = 6)
+        // (s, parcels, max = 6, trouble = true: with the firms in trouble; the net worth chart is of the others that matter)
         "headliners" => {
             let max = args.first().and_then(Value::as_f64).unwrap_or(6.0);
+            let with_trouble = args.get(1).and_then(Value::as_bool).unwrap_or(true);
             let s: &GameState = s;
-            Some(Outcome { ret: Some(lots::with_parcels(|p| headliners(s, p, max))), ..Default::default() })
+            Some(Outcome { ret: Some(lots::with_parcels(|p| headliners(s, p, max, with_trouble))), ..Default::default() })
         }
         _ => None,
     }
@@ -35,16 +36,30 @@ fn plural(k: f64) -> &'static str { if k == 1.0 { "" } else { "s" } }
 fn plans_include(s: &GameState, r: &Rival, plan: &str) -> bool { mind::mind_of(s, r).r#box.plans.iter().any(|p| p.as_str() == plan) }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Role { Nemesis, Neighbour, HighFlyer, Circling, Upstart }
+enum Role { Trouble, Nemesis, Neighbour, HighFlyer, Circling, Upstart }
 const ROLES: [Role; 5] = [Role::Nemesis, Role::Neighbour, Role::HighFlyer, Role::Circling, Role::Upstart];
 impl Role {
     fn key(self) -> &'static str {
-        match self { Role::Nemesis => "nemesis", Role::Neighbour => "neighbour", Role::HighFlyer => "highFlyer", Role::Circling => "circling", Role::Upstart => "upstart" }
+        match self { Role::Trouble => "trouble", Role::Nemesis => "nemesis", Role::Neighbour => "neighbour", Role::HighFlyer => "highFlyer", Role::Circling => "circling", Role::Upstart => "upstart" }
     }
 }
 
+/// A firm that cannot pay its way: months behind on its loans, or else what the next twelve months ask of it over all it can
+/// find for them (rent, cash, its credit line, money its investors still owe it). `reserve` counts a loan falling due at what
+/// a new one would not cover, so a refinance that will not go through is in it.
+fn trouble(s: &GameState, town: &crate::month::maturities::Town, r: &Rival) -> Option<Trouble> {
+    let behind = r.stressMs.map_or(0.0, |v| v.0);
+    if behind > 0.0 { return Some(Trouble::Behind(behind)); }
+    if !(r.debt.0 > 0.0) { return None; }
+    let q = crate::month::position::position_of(s, Some(town), r);
+    let short = q.reserve - (q.cash + q.line + q.uncalled);
+    if short > 0.0 { Some(Trouble::Short(short, q.reserve)) } else { None }
+}
+#[derive(Clone, Copy)]
+enum Trouble { Behind(f64), Short(f64, f64) }
+
 /// storyline.ts headliners(s, parcels, max)
-pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
+pub fn headliners(s: &GameState, p: &P, max: f64, with_trouble: bool) -> Value {
     let live: Vec<&Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
     if live.is_empty() { return Value::Array(Vec::new()); }
     let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
@@ -66,6 +81,7 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     let score = |role: Role, i: usize| -> f64 {
         let r = live[i];
         match role {
+            Role::Trouble => 0.0,   // (picked on its own, below)
             Role::Nemesis => {
                 let t = s.street.as_ref().and_then(|m| m.get(&r.id));
                 let paper = s.firmHeldLoans.iter().flatten().filter(|x| x.firmId == r.id).count() as f64 * 10.0;
@@ -91,7 +107,29 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     };
     let mut taken = vec![false; live.len()];
     let mut out: Vec<Value> = Vec::new();
+    // FIRMS IN TROUBLE, half the list of six. The table above it already names every firm in default, so one place goes to
+    // the longest behind and the rest to the firms about to be.
+    if with_trouble {
+        let places = (max / 2.0).floor() as usize;
+        let town = crate::month::maturities::Town::new(s, p);
+        let (mut behind, mut short): (Vec<(usize, f64)>, Vec<(usize, f64, f64)>) = (Vec::new(), Vec::new());
+        for (i, r) in live.iter().enumerate() {
+            match trouble(s, &town, r) { Some(Trouble::Behind(n)) => behind.push((i, n)), Some(Trouble::Short(x, need)) => short.push((i, x, need)), None => {} }
+        }
+        js_sort_by(&mut behind, |a, b| b.1 - a.1);
+        // the largest part of its bills it has no money for
+        js_sort_by(&mut short, |a, b| b.1 / b.2 - a.1 / a.2);
+        let late = |x: &(usize, f64)| (x.0, format!("Behind on its loans, {} mo", ns(x.1)));
+        let mut picks: Vec<(usize, String)> = behind.iter().take(places.min(1)).map(late).collect();
+        picks.extend(short.iter().take(places - picks.len()).map(|x| (x.0, format!("{} short of its next 12 months of bills", money(x.1)))));
+        picks.extend(behind.iter().skip(1).take(places - picks.len()).map(late));
+        for (i, why) in picks {
+            taken[i] = true;
+            out.push(headline(s, p, &snap, live[i], Some(Role::Trouble), marks[i].1, Some(&why)));
+        }
+    }
     for role in ROLES {
+        if out.len() as f64 >= max { break; }
         let (mut best, mut bs) = (None, 0.0);
         for i in 0..live.len() {
             if taken[i] { continue; }
@@ -116,7 +154,11 @@ fn headline(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r: 
     let mut o = Map::new();
     o.insert("r".into(), serde_json::to_value(r).unwrap_or(Value::Null));
     if let Some(role) = role { o.insert("role".into(), Value::String(role.key().into())); }
-    o.insert("arc".into(), Value::String(arc_of(s, r, ltv).into()));
+    o.insert("arc".into(), Value::String(match arc_of(s, r, ltv) {
+        // it cannot pay the year ahead: that is not steady, whatever its leverage
+        "steady" | "deploying" | "raising" if role == Some(Role::Trouble) => "strained",
+        a => a,
+    }.into()));
     let why = match (why, role) { (Some(w), _) => w.to_string(), (None, Some(role)) => why_line(s, r, role), _ => String::new() };
     o.insert("why".into(), Value::String(why));
     o.insert("coming".into(), Value::Array(coming_for(s, p, snap, r, ltv).into_iter().map(Value::String).collect()));
@@ -150,6 +192,7 @@ fn label_of(s: &GameState, r: &Rival) -> String {
 fn why_line(s: &GameState, r: &Rival, role: Role) -> String {
     let t = s.street.as_ref().and_then(|m| m.get(&r.id));
     match role {
+        Role::Trouble => String::new(),   // (said where it is picked)
         Role::Nemesis => match t {
             Some(t) => format!("Beat you {} time{}{}", ns(t.beats.0), plural(t.beats.0),
                 if truthy(t.insults.0) { format!(", and you have insulted them {}", ns(t.insults.0)) } else { String::new() }),

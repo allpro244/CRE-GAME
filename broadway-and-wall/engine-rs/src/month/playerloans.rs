@@ -116,15 +116,15 @@ pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64
         Some(l) if !(junior && mezz.is_some()) => loan_lender(l),
         _ => mezz.unwrap().holder.clone().unwrap_or_else(|| CORDAGE.to_string()),
     };
-    // (the interest its default ran up is owed on the mezzanine loan still, once its file has made way for the mortgage's)
-    let ran_up = s.workouts.as_ref().and_then(|w| w.get(bbl)).and_then(|w| w.accrued).map_or(0.0, |v| v.0);
-    if ran_up > 0.0 { if let Some(Nullable::Val(m)) = s.holdings.get_mut(bbl).and_then(|h| h.mezz.as_mut()) { miss_payment(m, ran_up); } }
     let w = Workout {
         bbl: bbl.to_string(), lender: lender.clone(), startM: s.month, stage: WorkoutStage::Notice, cause,
         junior: if junior && mezz.is_some() { Some(true) } else { None },
         cure: JsNum(round(cure)), decideM: JsNum(s.month.0 + NOTICE_M), asks: JsNum(0.0),
         servicing: None, servicedMs: None, missedMs: JsNum(0.0), saleM: None, accrued: None,
     };
+    // (the interest its default ran up is owed on the mezzanine loan still, once its file has made way for the mortgage's)
+    let ran_up = s.workouts.as_ref().and_then(|w| w.get(bbl)).and_then(|w| w.accrued).map_or(0.0, |v| v.0);
+    if ran_up > 0.0 { if let Some(Nullable::Val(m)) = s.holdings.get_mut(bbl).and_then(|h| h.mezz.as_mut()) { miss_payment(m, ran_up); } }
     s.workouts.get_or_insert_with(JsMap::new).set(bbl, w);
     sync_file_due(s, bbl);
     bump_lender_rel(s, &lender, -6.0);
@@ -156,7 +156,7 @@ fn catch_up(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
         if (w.junior == Some(true)) == junior { return true; }
         // (with the other loan in default, money goes in only where that default would be paid too: playerworkout.rs auto_cure_if_funded)
         if s.noAutoCure == Some(true) { return false; }
-        let (h, rec) = (holding(s, bbl), lots::resolve_rec(p, s, snap, bbl));
+        let (h, rec) = (holding(s, bbl), super::lots::resolve_rec(p, s, snap, bbl));
         if rec.is_some_and(|rec| over_worth(s, dv, &rec, &h).is_some()) { return false; }
     }
     if cr::fundable_on(s, dv, p, snap, true, bbl) < behind + also { return false; }

@@ -43,6 +43,19 @@ impl BuiltClassOrLand {
     }
 }
 
+/// One property's appraisal (GameState.cityAppr): its value, its land a foot, the month struck, what the property was
+/// (cityappr.rs key), and for a lot the class it is priced on and that scheme's feet for each foot of lot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct CityAppraisal {
+    pub v: JsNum,
+    pub land: JsNum,
+    pub m: JsNum,
+    pub k: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#use: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub usable: Option<JsNum>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct GameState {
@@ -117,6 +130,8 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landKept: Option<JsMap<(JsNum, JsNum)>>,
     /// What a builder would pay a foot for the site under each building, kept as landKept is (apprmonth.rs tick_land_kept).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub siteKept: Option<JsMap<(JsNum, JsNum)>>,
+    /// Every property's appraisal, struck each January and kept until the next (month/cityappr.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cityAppr: Option<JsMap<CityAppraisal>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmStock0: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dryHist: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmLive0: Option<JsNum>,

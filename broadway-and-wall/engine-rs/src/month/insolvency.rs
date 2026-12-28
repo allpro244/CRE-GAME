@@ -12,6 +12,7 @@ use super::fund::log_books_deed;
 use super::{comps, credit, deedexit, lots, sale, signing, streetmonth};
 use super::lots::TownSnap;
 use super::maturities::Town;
+use super::tables::NOTICE_M;
 use super::streetmonth::DeskViews;
 
 fn news(s: &mut GameState, text: String) {
@@ -103,8 +104,6 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     out
 }
 
-/// The month below zero from which creditors take buildings.
-const CREDITORS_ACT_M: f64 = 6.0;
 /// sim.ts insolvencyMonth.
 pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.setup.as_ref().is_some_and(|g| g.sandbox) { s.insolventMs = JsNum(0.0); s.underwaterMs = Some(JsNum(0.0)); return; }
@@ -114,12 +113,12 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // five was never touched. A month with every bill paid takes back one month below zero.
     if !(s.cash.0 < 0.0) {
         s.underwaterMs = Some(JsNum(max(0.0, s.underwaterMs.map_or(0.0, |v| v.0) - 1.0)));
-        s.insolventMs = JsNum(max(0.0, min(CREDITORS_ACT_M, s.insolventMs.0) - 1.0));
+        s.insolventMs = JsNum(max(0.0, min(NOTICE_M, s.insolventMs.0) - 1.0));
         return;
     }
-    // (they may act from the sixth, and it counts no higher)
-    let was_waiting = s.insolventMs.0 >= CREDITORS_ACT_M;
-    s.insolventMs = JsNum(min(CREDITORS_ACT_M, s.insolventMs.0 + 1.0));
+    // (they act from the month a lender would file, and it counts no higher)
+    let was_waiting = s.insolventMs.0 >= NOTICE_M;
+    s.insolventMs = JsNum(min(NOTICE_M, s.insolventMs.0 + 1.0));
     s.underwaterMs = Some(JsNum(s.underwaterMs.map_or(0.0, |v| v.0) + 1.0));
     if s.insolventMs.0 == 3.0 { news(s, "Your cash has been below zero for 3 months. In 3 more, creditors start seizing your buildings.".into()); }
     if s.underwaterMs.map_or(0.0, |v| v.0) >= 24.0 {
@@ -127,7 +126,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         news(s, "Game over: cash below zero for 24 months. Creditors foreclosed on the portfolio.".into());
         return;
     }
-    if !(s.insolventMs.0 >= CREDITORS_ACT_M) { return; }
+    if !(s.insolventMs.0 >= NOTICE_M) { return; }
     let mut snap = TownSnap::new(s, p);
     let mut dv = streetmonth::DeskViews::new(p);
     credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);

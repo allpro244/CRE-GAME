@@ -83,6 +83,7 @@ pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence:
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid, or who said it was not selling.
 pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("That owner has not asked you for an offer.") };
     let unasked = a.refused && a.no.is_some();
     if (a.refused && !unasked) || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("That owner has not asked you for an offer."); }
@@ -155,6 +156,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
 /// actions.ts counterOffMarket: your counter to the number an owner named (once; their answer is final).
 fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let a = s.approaches.get(bbl).cloned();
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) };
     if let Some(a) = a.as_ref() {

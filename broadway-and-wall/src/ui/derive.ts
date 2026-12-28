@@ -66,7 +66,7 @@ export function derive<T>(game: object, key: string, fn: () => T, deps: readonly
   const got = aside(fn);
   let { value, owed } = got;
   // (a state does not change: what was once answered on it is its value still)
-  if (owed && hit && !hit.owed) { value = hit.value as T; owed = false; }
+  if (owed && hit && !hit.owed && same(hit.deps.slice(0, -1), deps)) { value = hit.value as T; owed = false; }
   if (owed) again++;
   if (keep) {
     const now = game as GameState;

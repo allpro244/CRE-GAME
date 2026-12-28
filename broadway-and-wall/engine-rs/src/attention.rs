@@ -721,7 +721,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }
     }
     for b in s.takePrivate.iter().filter_map(|t| t.lapsed.as_ref()).flatten() {
-        if month > b.m.0 + crate::month::takeovers::OPEN_AGAIN_M || !s.rivals.iter().any(|r| r.id == b.firmId && r.failedM.is_none()) { continue; }
+        if !crate::month::takeovers::open_again(b, month) || !s.rivals.iter().any(|r| r.id == b.firmId && r.failedM.is_none()) { continue; }
+        // (only while its board will hear from you: a firm worth no more than its debt has nothing to sell)
+        if !p.and_then(|p| crate::month::takeprivate::quote_now(s, p, &b.firmId)).is_some_and(|q| q.available) { continue; }
         out.push(item(format!("take-private:{}:{}:open", b.firmId, ns(b.m.0)),
             format!("{} withdrew its ${} bid for {}: {}. You can offer again", b.by, crate::fmt::to_locale_string(round(b.price.0)), b.name, b.why.as_deref().unwrap_or(""))));
     }

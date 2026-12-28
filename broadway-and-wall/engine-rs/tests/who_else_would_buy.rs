@@ -184,37 +184,11 @@ fn main() {
     the_terms_say_what_is_left_after();
     a_price_its_own_cash_covers_is_refused_in_those_words();
     a_listed_building_counts_at_no_more_than_its_listing();
-    what_becomes_of_the_bids();
     a_bid_its_board_took_is_paid_for_and_closes();
     a_bid_that_falls_through_is_told_and_the_firm_can_be_bid_for_again();
 }
 
 fn month() { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "{r}"); }
-fn whole(id: &str) -> (usize, bool, String) { look(|s| { let r = s.rivals.iter().find(|r| r.id == id).unwrap(); (r.bbls.len(), r.failedM.is_some(), r.takenOverBy.clone().unwrap_or_default()) }) }
-
-/// What becomes of each bid over yours in the months after it: `-- --ignored --nocapture`.
-#[cfg_attr(test, test)]
-#[cfg_attr(test, ignore)]
-fn what_becomes_of_the_bids() {
-    for (m, state) in [(60, M060), (120, M120), (239, M239)] {
-        town(state);
-        let start = look(|s| s.clone());
-        for id in ids() {
-            look(|s| { *s = start.clone(); s.cash = JsNum(1e9); });
-            let q = ask("takePrivateQuote", json!([id]));
-            if q["available"] != true { continue; }
-            offer(&id, (n(&q, "keep") * 0.95 / 1000.0).floor() * 1000.0);
-            let Some((by, price)) = bid() else { continue };
-            let deeds = whole(&id).0;
-            let have = look(|s| lots::with_parcels(|p| { let ti = s.rivals.iter().position(|r| r.id == id).unwrap(); let q = engine_rs::month::corporate::quote_of(s, p, ti); takeovers::most_others_pay(s, p, ti, &q).into_iter().find(|x| s.rivals[x.0].id == by).map(|x| x.1) }));
-            month();
-            let after = whole(&id);
-            let said = look(|s| s.news.iter().filter(|x| x.text.contains("withdrew its bid")).map(|x| x.text.clone()).next());
-            println!("m{m} {} deeds {deeds} asks {:.0} bid {price:.0} of {have:?}: {} {said:?} deeds now {}", q["name"], n(&q, "ask"), if after.2 == by { "CLOSED" } else { "LOST" }, after.0);
-        }
-    }
-}
-
 /// A low offer for a firm that another would pay more for, on the town as saved: the firm, the bidder, its price.
 fn outbid() -> (String, String, f64) {
     town(M239);
@@ -249,6 +223,11 @@ fn a_bid_its_board_took_is_paid_for_and_closes() {
     let bbl = look(|s| s.rivals.iter().find(|r| r.id == id).unwrap().bbls[0].clone());
     let said: Value = serde_json::from_str(engine_rs::actions::act_held("approachOwner", &json!([bbl]).to_string()).unwrap().split('\u{1}').next().unwrap()).unwrap();
     assert!(said["err"].as_str().is_some_and(|x| x.contains("is buying")), "{said}");
+    // ...nor its price agreed: that deed would have gone to you and the bidder paid for it
+    look(|s| s.listings.push(serde_json::from_value(json!({ "bbl": bbl, "ask": 1e8, "listedM": s.month.0, "expiresM": s.month.0 + 6.0, "sellerId": id })).unwrap()));
+    let said: Value = serde_json::from_str(engine_rs::actions::act_held("negotiate", &json!([bbl, 1e8]).to_string()).unwrap().split('\u{1}').next().unwrap()).unwrap();
+    assert!(said["err"].as_str().is_some_and(|x| x.contains("is buying")), "{said}");
+    look(|s| s.listings.retain(|l| l.bbl != bbl));
     month();
     assert!(look(|s| s.rivals.iter().any(|r| r.id == id && r.takenOverBy.as_deref() == Some(by.as_str()) && r.distributed.is_some_and(|v| v.0 >= price))), "the bid did not close");
     assert_eq!((talks(&id).pop().unwrap(), talks(&by).pop().unwrap()), ("lost".to_string(), "won".to_string()));

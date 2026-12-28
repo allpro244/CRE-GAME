@@ -78,15 +78,15 @@ pub fn sold_to<'a>(s: &'a GameState, firm_id: &str) -> Option<&'a GameStateTakeP
     s.takePrivate.as_ref()?.bids.as_ref()?.iter().find(|b| b.firmId == firm_id)
 }
 
-/// What such a firm answers you about one building.
+/// What such a firm answers you about one building. (A receiver sells what it holds whoever is buying the firm.)
 pub fn sold_answer(s: &GameState, bbl: &str) -> Option<String> {
+    if s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some()) { return None; }
     let b = sold_to(s, &s.rivals[crate::state::firm_of(&s.rivals, bbl)?].id)?;
     Some(format!("{} is buying {} and every building it owns. It closes next month unless you offer more for the firm.", b.by, b.name))
 }
 
-/// How long a bid that fell through is on your list, months: as long as a board that rings you waits for an answer
-/// (takeprivate.rs tick_take_private_approach).
-pub const OPEN_AGAIN_M: f64 = 4.0;
+/// A bid that fell through is on your list for as long as a building stays on the market.
+pub fn open_again(b: &GameStateTakePrivateBid, month: f64) -> bool { month < b.m.0 + super::tables::LISTING_TERM_M }
 
 /// A COMPETITOR'S BID OVER YOURS CLOSES THE MONTH AFTER, at the price it named, where you have not beaten it: the board took it, so
 /// only a bidder that cannot pay any more, or a company with nothing left to buy, stops it. It closes before any firm does
@@ -95,7 +95,7 @@ pub const OPEN_AGAIN_M: f64 = 4.0;
 pub fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
     let Some(t) = s.takePrivate.as_mut() else { return };
-    if let Some(l) = t.lapsed.as_mut() { l.retain(|b| month <= b.m.0 + OPEN_AGAIN_M); if l.is_empty() { t.lapsed = None; } }
+    if let Some(l) = t.lapsed.as_mut() { l.retain(|b| open_again(b, month)); if l.is_empty() { t.lapsed = None; } }
     let Some(bids) = t.bids.take() else { return };
     let (due, wait): (Vec<_>, Vec<_>) = bids.into_iter().partition(|b| month > b.m.0);
     if !wait.is_empty() { t.bids = Some(wait); }
@@ -104,6 +104,7 @@ pub fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let Some(ti) = at(s, &bid.firmId) else { continue };
         let q = corporate::quote_of(s, p, ti);
         let ready = match at(s, &bid.byId) {
+            None if s.rivals.iter().any(|r| r.id == bid.byId && (r.takenPrivateM.is_some() || r.takenOverBy.is_some())) => Err("it has been bought itself"),
             None => Err("it has gone out of business"),
             Some(_) if q.property_equity <= 0.0 => Err("the buildings are worth no more than their debt"),
             Some(ri) if s.rivals[ri].stressMs.is_some_and(|v| v.0 > 0.0) => Err("it is behind on its own loans"),

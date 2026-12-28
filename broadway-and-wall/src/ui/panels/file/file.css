@@ -451,14 +451,14 @@
 .pf-sale { gap: 8px; }
 
 /* the price line */
-.pf-pl { display: flex; flex-direction: column; gap: 2px; user-select: none; }
+.pf-pl { display: flex; flex-direction: column; gap: 4px; user-select: none; }
 .pf-pl-pins { position: relative; height: 22px; }
 .pf-pl-pin { position: absolute; bottom: 0; width: 12px; height: 12px; margin-left: -6px; padding: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--pf-card); background: var(--accent); cursor: pointer; }
 .pf-pl-pin.pf-pl-offer { background: var(--teal); }
 .pf-pl-pin.pf-pl-dropped { background: var(--pf-bar); }
 .pf-pl-pin.on { box-shadow: 0 0 0 2px var(--text); z-index: 2; }
 .pf-pl-pin span { position: absolute; left: 14px; bottom: 8px; transform: rotate(45deg); transform-origin: left bottom; font-size: 11px; white-space: nowrap; color: var(--text); background: var(--pf-card); padding: 0 4px; border-radius: var(--radius); pointer-events: none; }
-.pf-pl-track { position: relative; height: 14px; border-radius: var(--radius); background: var(--pf-soft); cursor: pointer; touch-action: none; margin-bottom: 16px; }
+.pf-pl-track { position: relative; height: 14px; border-radius: var(--radius); background: var(--pf-soft); cursor: pointer; touch-action: none; margin-bottom: 24px; }
 .pf-pl-track > i { position: absolute; top: 0; bottom: 0; font-style: normal; }
 .pf-pl-cheque { left: 0; border-radius: var(--radius) 0 0 var(--radius); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--neg) 55%, transparent) 0 4px, transparent 4px 8px); }
 .pf-pl-band { background: color-mix(in srgb, var(--teal) 30%, transparent); }

@@ -15,8 +15,16 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e
 const files = walk(src), bad = [];
 const bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
 
-/** A mark set in its middle: a negative margin of half its own width or height. (.pf-pin-right turns .pf-pin's round.) */
-const centred = (t, at, half) => { const rule = t.slice(t.lastIndexOf("}", at) + 1, t.indexOf("}", at)); return [...rule.matchAll(/(?:width|height):\s*([\d.]+)px/g)].some((d) => Number(d[1]) === 2 * half) || (/pf-pin-right i/.test(rule) && half === 4.5); };
+/** A mark set in its middle: a negative margin of half its own width at a side, or of half its height above or below.
+ *  (.pf-pin-right turns .pf-pin's round, and reads its width there.) */
+const centred = (t, at, m, value) => {
+  const rule = t.slice(t.lastIndexOf("}", at) + 1, t.indexOf("}", at)), half = Math.abs(Number(value));
+  const is = (side) => { const d = new RegExp(`(?<![-\\w])${side}\\s*:\\s*([\\d.]+)px`).exec(rule); return !!d && Number(d[1]) === 2 * half; };
+  if (/pf-pin-right i/.test(rule)) return half === 4.5;
+  if (/^margin-(left|right|inline)/.test(m[1])) return is("width");
+  if (/^margin-(top|bottom|block)/.test(m[1])) return is("height");
+  return m[1] === "margin" && is("width") && is("height");
+};
 const all = files.filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => [f, fs.readFileSync(f, "utf8")]);
 // set in a sheet (`--name: x`), in a style object ("--name": x) or by a script (setProperty("--name", x)); not where it is only used
 const set = new Set(all.flatMap(([f, t]) => [...(f.endsWith(".css") ? bare(t).matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)
@@ -28,7 +36,7 @@ for (const [f, text] of all) {
   for (const m of t.matchAll(/var\((--[\w-]+)\s*[,)]/g)) if (!set.has(m[1])) say(m.index, `${m[1]} is never set`);
   if (LATER.includes(name)) continue;
   for (const m of t.matchAll(/(?<![-\w])((?:padding|margin)(?:-[a-z-]+)?|(?:row-|column-)?gap)\s*:\s*([^;{}]+)/g))
-    for (const x of m[2].replace(/var\(--[\w-]+,\s*[^()]*\)/g, "").matchAll(/(?<![\w.#-])-?(\d*\.?\d+)px/g)) if (Number(x[1]) <= 56 && !SCALE.has(Number(x[1])) && !(x[0][0] === "-" && centred(t, m.index, Number(x[1])))) say(m.index, `${m[1]}: ${m[2].trim()} (${x[1]}px)`);
+    for (const x of m[2].replace(/var\(--[\w-]+,\s*[^()]*\)/g, "").matchAll(/(?<![\w.#-])-?(\d*\.?\d+)px/g)) if (Number(x[1]) <= 56 && !SCALE.has(Number(x[1])) && !(x[0][0] === "-" && centred(t, m.index, m, x[1]))) say(m.index, `${m[1]}: ${m[2].trim()} (${x[1]}px)`);
   for (const m of t.matchAll(/(?<![-\w])border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:\s*([^;{}]+)/g))
     if (/\d*\.?\d+px/.test(m[1])) say(m.index, `corner ${m[1].trim()}, use var(--radius) or 50%`);
   for (const m of t.matchAll(/(?<![-\w])(?:border(?:-(?:top|right|bottom|left))?(?:-width)?|outline)\s*:\s*(\d*\.?\d+)px([^;{}]*)/g))

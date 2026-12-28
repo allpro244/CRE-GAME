@@ -9,11 +9,12 @@ import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/iface/gen/value";
-import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/iface/gen/debt";
+import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, ltv as loanLtv, statedLtv, ltvTested, lenderValue } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { fundableNow, lineCovenant, locRate, spendable } from "@/iface/gen/credit";
 import type { FacilityQuote, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
+import { dscrNow, lenderTest, uncovered } from "@/ui/dscrNow";
 import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/shared/facility";
 import { mostCash } from "@/ui/debtAhead";
@@ -258,15 +259,15 @@ export function DebtPage() {
     let bal = 0, wRate = 0, wam = 0, flo = 0, wall36 = 0, ds = 0, noi = 0, val = 0, recourseBal = 0;
     let ioBal = 0, n = 0;
     let mezzBal = 0;
-    // THE COVENANT'S OWN COVERAGE (playtest M3): the figure each loan is tested
-    // on is the last 12 months' NOI over its senior payment (`dscr`), not the
-    // in-place roll. Summed over the senior loans, it is what the lenders read.
+    // LAST MONTH'S DSCR (`dscrNow`), the senior loans summed: what the loan table prints of each. What each
+    // lender tests is in its own row.
     // Both are in the leverage table: in place counts every payment, this one the senior loans.
-    let covNoi = 0, covDs = 0;
+    let monthNoi = 0, monthDs = 0;
     for (const { h, v, noi: nn, rec } of rows) {
       val += v; noi += nn;
       const l = h.loan;
-      if (l && rec && l.monthlyPmt > 0) { covNoi += covenantNoiYr(game, rec, h); covDs += l.monthlyPmt * 12; }
+      const dNow = l && rec ? dscrNow(rec, game, h) : null;
+      if (l && dNow !== null) { monthNoi += dNow * l.monthlyPmt; monthDs += l.monthlyPmt; }
       const m = h.mezz && h.mezz.balance > 0 ? h.mezz : null;
       if (!l && !m) continue;
       if (l) {
@@ -332,7 +333,7 @@ export function DebtPage() {
       ltv: val > 0 ? total / val : 0,
       dscr: ds + consPaid + locDs > 0 ? noi / (ds + consPaid + locDs) : null,
       dy: total > 0 ? noi / total : null,
-      covDscr: covDs > 0 ? covNoi / covDs : null,
+      monthDscr: monthDs > 0 ? monthNoi / monthDs : null,
     };
   })();
 
@@ -412,7 +413,7 @@ export function DebtPage() {
           agg.rate > 0 && ["Average rate", `${agg.rate.toFixed(2)}%`],
           agg.val > 0 && [<Gloss term="LTV" />, pc(agg.ltv), agg.ltv > 0.75 ? "warn" : ""],
           [<><Gloss term="DSCR" />, leases in place</>, times(agg.dscr), agg.dscr !== null && under(agg.dscr, 1) ? "neg" : agg.dscr !== null && under(agg.dscr, 1.25) ? "warn" : ""],
-          agg.covDscr !== null && ["DSCR, mortgages, last 12 mo", times(agg.covDscr)],
+          agg.monthDscr !== null && ["DSCR, mortgages, last month", times(agg.monthDscr), uncovered(agg.monthDscr) ? "neg" : ""],
           agg.dy !== null && [<Gloss term="debt yield">Debt yield</Gloss>, pc(agg.dy, 1), agg.dy < 0.08 ? "neg" : ""],
           [<><Gloss term="NOI" />/yr</>, usd(Math.round(agg.noi))],
           ["Debt service/yr", usd(Math.round(agg.ds))],
@@ -433,8 +434,8 @@ export function DebtPage() {
 
       {/* ---- every loan, one row each ---------------------------------- */}
       {/* FIRST, because it is the page: each loan against its own covenants
-          (the engine's `dscr` / `ltv`, the same reads the quarterly test
-          makes), when it comes due, whether it is swept, and what leaving
+          (last month's DSCR, and under it what the lender tests: the engine's
+          `dscr` / `ltv`), when it comes due, whether it is swept, and what leaving
           early costs today (`payOffDue`). Soonest maturity first, until a heading is clicked. */}
       <div className="page-section">Loans</div>
         <div className="tb-scroll">
@@ -442,7 +443,7 @@ export function DebtPage() {
           <thead>
             <tr>
               {th("name", "Building", true)}{th("lender", "Lender", true)}{th("bal", "Balance")}{th("rate", "Rate")}
-              {th("dscr", <><Gloss term="DSCR" />, min</>)}{th("ltv", <><Gloss term="LTV" />, max</>)}
+              {th("dscr", <><Gloss term="DSCR" />,<br />last month</>)}{th("ltv", <><Gloss term="LTV" />, max</>)}
               {th("due", "Matures", true)}<th>Status</th>
               <th className="n"><Gloss term="prepayment penalty">Prepayment</Gloss></th><th></th>
             </tr>
@@ -452,7 +453,7 @@ export function DebtPage() {
             ...rows.filter((r) => r.h.loan).map(({ h, rec }): LoanRow => {
               const l = h.loan!;
               const mz = h.mezz && h.mezz.balance > 0 ? h.mezz : null;
-              const d = rec ? loanDscr(rec, game, h) : null;
+              const d = rec ? dscrNow(rec, game, h) : null, test = rec ? lenderTest(rec, game, h) : null;
               const lv = rec ? loanLtv(rec, game, h, parcels) : null;
               const left = l.maturityM - game.month;
               const near = left <= 24;
@@ -485,8 +486,8 @@ export function DebtPage() {
                     {l.curedPaid ? <div className="debt-sub">{usd(l.curedPaid)} paid to cure</div> : null}</td>
                   <td className="n">{l.ratePct.toFixed(2)}%<div className="debt-sub">{floating ? "Floating" : "Fixed"}</div></td>
                   <td className="n">
-                    <span className={d !== null && l.minDSCR > 0 && under(d, l.minDSCR) ? "neg" : ""}>{times(d)}</span>
-                    <div className="debt-sub">{l.minDSCR > 0 ? `Min ${l.minDSCR.toFixed(2)}x` : "Not tested"}</div>
+                    <span className={uncovered(d) ? "neg" : ""}>{times(d)}</span>
+                    {test ? <><div className="debt-sub">{test.label.replace("Lender's test", "Test")}</div><div className={"debt-sub" + (test.failing ? " neg" : "")}>{times(test.at)}</div><div className="debt-sub">Min {test.min.toFixed(2)}x</div></> : <div className="debt-sub">Not tested</div>}
                   </td>
                   <td className="n">
                     <span className={ltvTested(l) && lv !== null && lv > l.maxLTV ? "neg" : ""}>{lv !== null ? pc(lv) : ""}</span>
@@ -583,7 +584,7 @@ export function DebtPage() {
                 <td className="n">{fac.ratePct.toFixed(2)}%<div className="debt-sub">{fac.floating ? "Floating" : "Fixed"}</div></td>
                 <td className="n">
                   <span className={facM.dscr !== null && under(facM.dscr, fac.minDSCR) ? "neg" : ""}>{times(facM.dscr)}</span>
-                  <div className="debt-sub">Min {fac.minDSCR.toFixed(2)}x</div>
+                  <div className="debt-sub">NOI today</div><div className="debt-sub">Min {fac.minDSCR.toFixed(2)}x</div>
                 </td>
                 <td className="n">
                   <span className={facM.ltv !== null && facM.ltv > fac.maxLTV ? "neg" : ""}>{facM.ltv !== null ? pc(facM.ltv) : ""}</span>

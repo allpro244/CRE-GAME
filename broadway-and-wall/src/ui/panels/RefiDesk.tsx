@@ -22,6 +22,7 @@ import { annualPayment, Row, Verdict } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
+import { dscrMortgageLabel, dscrNow } from "@/ui/dscrNow";
 import { Gloss } from "@/ui/Glossary";
 
 /** What both liens charge to be repaid today, an open default file's charges included: what `refinance` adds to the fee. */
@@ -333,7 +334,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const cfAfter = noi - annualDs;
         const lentV = Math.max(1, lentOn(game, game.holdings[bbl], q, value));
         const ltvNow = value > 0 ? curBal / value : 0;
-        const dscrNow = curDs > 0 ? noi / curDs : null;
+        const own = game.holdings[bbl], last = own && refiRec ? dscrNow(refiRec, game, own) : null;
         const dscrAfter = annualDs > 0 ? noi / annualDs : null;
         const dyAfter = proceeds > 0 ? noi / proceeds : null;
         const cell = (k: string, now: string, after: string, bad?: boolean) => (
@@ -354,7 +355,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
                 {cell("LTV", `${(ltvNow * 100).toFixed(0)}%`,
                   `${((proceeds / lentV) * 100).toFixed(0)}%`,
                   q.ltvMaintenance !== false && proceeds / lentV > q.maxLTV)}
-                {cell("DSCR", x2(dscrNow), x2(dscrAfter), dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter))}
+                {last !== null && cell(dscrMortgageLabel(own), x2(last), "")}
+                {cell("DSCR, new loan", "", x2(dscrAfter), dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter))}
                 {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "None",
                   dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "None",
                   dyAfter !== null && dyAfter < 0.08)}

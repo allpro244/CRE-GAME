@@ -55,16 +55,16 @@ import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
 import { usd, sf, cover } from "@/ui/format";
-import { nextCovenantTestMonth } from "@/shared/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { jobMoney, returnsSoFar } from "@/ui/deedMarks";
+import { dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
 import { Gloss } from "@/ui/Glossary";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead } from "@/ui/panels/shared";
-import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, covenantLive, dscrLabel, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -658,7 +658,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // FREE RENT ON ITS OWN: the NOI is on contract rents; while a tenant pays none, the building brings in less
   const freeTo = m ? Math.max(0, ...f.tenants.filter((x) => x.free).map((x) => x.t.freeUntilM!)) : 0;
   const cfFree = freeTo > 0 ? ownedHoldingNoiYr(game, parcels, h) - debt.dsYr : cf;
-  const debtAll = debt.balance + debt.mezz + debt.facility;
+  const debtAll = debt.balance + debt.mezz + debt.facility, test = lenderTest(rec, game, h);
   const job = game.developments[bbl];
   const { spent: inJob, loan: jobLoan } = jobMoney(game, bbl);
   const equity = (value + inJob - jobLoan - debtAll) * (1 - (h.jv?.share ?? 0));
@@ -728,11 +728,11 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         </Vital>
       ) : (
         <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
-          k={h.loan ? <>{h.loan.ratePct.toFixed(2)}% {(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}{debt.dscr !== null && <>, <Gloss term="DSCR" /> {cover(debt.dscr, "x")}</>}</> : debt.facility > 0 ? "Share of portfolio facility" : null}
+          k={h.loan ? <>{h.loan.ratePct.toFixed(2)}% {(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}{debt.now !== null && <>, <Gloss term="DSCR" /> <span className={uncovered(debt.now) ? "pf-bad" : ""}>{cover(debt.now, "x")}</span>{dscrNowLabel(h).slice(5)}</>}</> : debt.facility > 0 ? "Share of portfolio facility" : null}
           v={debtAll > 0 ? usd(debtAll) : "No debt"}
-          bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr && covenantLive(h.loan, game.month))}
+          bad={debt.sweep || !!test?.failing}
           sub={h.loan ? <>
-            {debt.dscr !== null && debt.minDscr !== null && <>Min {debt.minDscr.toFixed(2)}x. </>}
+            {test && <><span className={test.failing ? "pf-bad" : test.under ? "pf-warn" : ""}>{test.label}: {test.words}</span>. </>}
             {debt.ltv !== null && <><Gloss term="LTV" /> {pc0(debt.ltv)}. </>}
             <span className={debt.monthsToMaturity !== null && debt.monthsToMaturity <= 12 ? "pf-warn" : ""}>{(debt.monthsToMaturity ?? 0) > 0 ? `Due in ${yrs(debt.monthsToMaturity!)}` : "Due now"}</span>
           </> : debt.facility > 0 && game.facility ? `${game.facility.bbls.length} buildings, due ${monthLabel(game.facility.maturityM)}` : undefined}>
@@ -1242,13 +1242,14 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
 function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; onBench: OpenBench }) {
   useNativeReads();
   const { h, debt, memo: m, bbl } = f;
-  const loan = h.loan, tested = covenantLive(loan, game.month);
+  const loan = h.loan, test = lenderTest(f.rec, game, h);
   // one walk of the book's ledgers, when this deed changes
   const ret = useMemo(() => returnsSoFar(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const job = game.developments[bbl];
-  // what the last twelve months hide: income has fallen since, and the loan's test will see it
+  // what the test's twelve months hide: NOI last month, or on the leases in place, is already under its minimum
   const nowCover = m ? inPlaceCover(loan, m.noi) : null;
-  const fallen = nowCover !== null && debt.minDscr !== null && debt.dscr !== null && debt.dscr >= debt.minDscr && nowCover < debt.minDscr;
+  const low = (d: number | null | undefined) => !!test && !test.under && d !== null && d !== undefined && d < test.min;
+  const fallen = low(debt.now) || low(nowCover);
   const life = loan ? Math.max(1, loan.maturityM - loan.originM) : 1;
   const done = loan ? Math.max(0, Math.min(1, (game.month - loan.originM) / life)) : 0;
   const returns: Parameters<typeof KV>[0]["rows"] = ret ? [
@@ -1273,12 +1274,15 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
       ) : loan ? (
         <>
           <div className="pf-gauges">
-            {debt.dscr !== null && debt.minDscr !== null && (
+            {debt.now !== null && (
               <div className="pf-gauge">
-                <div className="pf-gauge-top"><span>{dscrLabel(h)}</span><b className={debt.dscr < debt.minDscr ? (tested ? "pf-bad" : "pf-warn") : ""}>{cover(debt.dscr, "x")}</b></div>
-                <Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={tested && debt.dscr < debt.minDscr} />
-                <div className="pf-gauge-sub">{debt.dscr < debt.minDscr ? "Below min" : "Min"} {debt.minDscr.toFixed(2)}x, {tested ? `tested ${loan.testM ? "each December" : "quarterly"}` : `first test ${monthLabel(nextCovenantTestMonth(game.month, loan))}`}{!fallen && debt.dscr >= debt.minDscr ? `. NOI cushion ${pc0(1 - debt.minDscr / debt.dscr)}` : ""}</div>
-                {fallen && <div className="pf-gauge-sub pf-warn">{cover(nowCover!, "x")} on in-place NOI, below min</div>}
+                <div className="pf-gauge-top"><span>{dscrNowLabel(h)}</span><b className={uncovered(debt.now) ? "pf-bad" : ""}>{cover(debt.now, "x")}</b></div>
+                {test ? <>
+                  <div className="pf-gauge-top"><span>{test.label}</span><b className={test.failing ? "pf-bad" : test.under ? "pf-warn" : ""}>{cover(test.at, "x")}</b></div>
+                  <Meter v={test.at} mark={test.min} max={Math.max(2.5, test.at * 1.1)} bad={test.failing} />
+                  <div className="pf-gauge-sub">{test.under ? "Below min" : "Min"} {test.min.toFixed(2)}x, {test.when}{!fallen && !test.under ? `. NOI cushion ${pc0(1 - test.min / test.at)}` : ""}</div>
+                </> : <div className="pf-gauge-sub">No DSCR covenant</div>}
+                {fallen && <div className="pf-gauge-sub pf-warn">{low(debt.now) ? "Last month below min" : `${cover(nowCover!, "x")} on in-place NOI, below min`}</div>}
               </div>
             )}
             {debt.ltv !== null && (

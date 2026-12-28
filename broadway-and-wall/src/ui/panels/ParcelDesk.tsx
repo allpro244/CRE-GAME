@@ -37,7 +37,8 @@ import { whyNoRaze } from "@/ui/panels/file/read";
 import { stacksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import { supportableOcc } from "@/iface/gen/absorption";
-import { dscr, ltv, rateCapCost, capStrikeFor, paydownDue, equityCureNeed, ltvTested } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
+import { ltv, rateCapCost, capStrikeFor, paydownDue, equityCureNeed, ltvTested } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { demandNow } from "@/iface/gen/demand";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
@@ -49,7 +50,7 @@ import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from 
 import { USE_WORD } from "@/shared/mix";
 import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
-import { afterCost, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
+import { afterCost, cover, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
@@ -154,7 +155,7 @@ function ParcelPanelInner({
   // (on a copy of the roll: a screen must never stamp the store, plates.ts blocksRead)
   const rollFloors = holding && commercial ? holding.tenants.map((t) => ({ ...t })) : [];
   if (holding && commercial) assignTenantFloors(rec, rollFloors);
-  const d = holding ? dscr(rec, game, holding) : null;
+  const d = holding ? dscrNow(rec, game, holding) : null, test = holding ? lenderTest(rec, game, holding) : null;
   const l = holding ? ltv(rec, game, holding, parcels) : null;
   const taxAppeal = holding ? taxAppealQuote(game, parcels, selectedBBL) : null;
   // No tab means the docked card on the map. It used to run every section of
@@ -867,7 +868,8 @@ function ParcelPanelInner({
                 bad
               />
             )}
-            {d !== null && <Row k="DSCR, T12" v={`${d.toFixed(2)}x, ${holding.loan.minDSCR > 0 ? `min ${holding.loan.minDSCR.toFixed(2)}x, tested ${holding.loan.testM ? "each December" : "quarterly"}` : "not tested"}`} bad={d < holding.loan.minDSCR} />}
+            {d !== null && <Row k={dscrNowLabel(holding)} v={cover(d, "x")} bad={uncovered(d)} />}
+            {d !== null && <Row k={test?.label ?? "Lender's test"} v={test ? `${test.words}, ${test.when}` : "No DSCR covenant"} bad={!!test?.failing} />}
             {l !== null && (ltvTested(holding.loan)
               ? <Row k="LTV" v={(l * 100).toFixed(0) + "%, max " + (holding.loan.maxLTV * 100).toFixed(0) + "%"} bad={l > holding.loan.maxLTV} />
               : <Row k="LTV" v={(l * 100).toFixed(0) + "%, not tested"} />)}

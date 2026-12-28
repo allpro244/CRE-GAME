@@ -52,6 +52,11 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     uwBasis: number;
     overpay: number;
     allInPct: number;
+    /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
+    keepsDSCR?: number;
+    testM?: number;
+    /** The penalty for repaying the loan the day it closes. */
+    prepayNow?: number;
     sheetWhy: string | undefined;
     advanceWhy: string | undefined;
     guarantorWhy: string | undefined;
@@ -78,6 +83,11 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     uwBasis: number;
     overpay: number;
     allInPct: number;
+    /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
+    keepsDSCR?: number;
+    testM?: number;
+    /** The penalty for repaying the loan the day it closes. */
+    prepayNow?: number;
     /** How today's sheet was built, and why the loan is under it when it is. */
     sheetWhy?: undefined;
     advanceWhy?: undefined;
@@ -101,6 +111,11 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     advanceWhy: string | undefined;
     /** What the money costs a year, all in — see allInCostPct. */
     allInPct: number;
+    /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
+    keepsDSCR?: number;
+    testM?: number;
+    /** The penalty for repaying the loan the day it closes. */
+    prepayNow?: number;
     guarantorWhy: string | undefined;
     /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
     haircut: number;
@@ -998,6 +1013,8 @@ export declare function closingCheck(s: GameState, parcels: ParcelTable, action:
     principal?: number;
     ratePct?: number;
     allInPct?: number;
+    /** the credit line as this closing leaves it, when any of it is drawn: the new loan counts against its limit */
+    line?: { drawn: number; limit: number };
 };
 /** What has moved this lender's loan on a building under contract since the price was agreed, with the figures; null when nothing has. */
 export declare function loanSinceAgreed(s: GameState, parcels: ParcelTable, bbl: string, product: string): string | null;

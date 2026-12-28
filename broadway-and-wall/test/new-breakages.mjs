@@ -74,6 +74,15 @@ w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
 
+// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out, and its cash was too high by what settles it
+const late = g({ workouts: { [a]: { bbl: a, cause: "balloon", cure: 3e6 } }, holdings: { [a]: { bbl: a, loan: loan({ balance: 2.8e6 }), tenants: [] } } });
+assert.deepEqual(M.pastDue(late), { n: 1, owed: 2.8e6, pay: 3e6 });
+assert.equal(M.debtAhead(late, parcels).years[0].cash, M.debtAhead({ ...late, workouts: {} }, parcels).years[0].cash - 3e6);
+// what you pay on a loan due if the building is worth 15% less: the most a lender lends falls with it
+const dueLoan = (x) => ({ owed: 1e6, loan: 1e6, net: 0.97e6, most: 1e6, mine: 1, ...x });
+assert.equal(Math.round(M.shortIfFalls(dueLoan())), 180_000);
+assert.equal(Math.round(M.shortIfFalls(dueLoan({ most: 2e6 }))), 30_000, "with room to spare, only the fee");
+
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;
 assert.equal(M.debtAhead(g({ exchanges: [{ deadlineM: 14, t: 374_000 }, { deadlineM: 15, t: 333_000 }] }), parcels).years[0].tax, 707_000);

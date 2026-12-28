@@ -88,6 +88,7 @@ import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
+import { OwnAppraisal } from "@/ui/panels/PropertyOverview";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
@@ -673,6 +674,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // (landValue), the number January's appraisal will strike on a plain lot.
   const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
+  const sold = h.sale?.offer?.contract ? h.sale.offer.price : null;
   const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
@@ -682,7 +684,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{sold !== null && sold < value && <><br />Net worth counts the {usd(sold)} contract</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
         sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}
@@ -1395,6 +1397,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
  */
 function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead; onEmpty: () => void }) {
   useNativeReads();
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const tabs: DeskTab[] = f.leasedFee ? ["summary", "money"] : ["summary"];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -1409,6 +1412,7 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
         </div>
         <div className="pf-drawer-body">
           <div className="prop-page"><div className="prop-cols"><ParcelPanel embedded tab={tab} onEmpty={onEmpty} /></div></div>
+          {f.built && tab === "summary" && parcels && <OwnAppraisal game={game} parcels={parcels} rec={f.rec} h={f.h} />}
         </div>
       </aside>
     </div>,

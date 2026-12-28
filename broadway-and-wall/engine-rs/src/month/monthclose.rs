@@ -54,7 +54,7 @@ pub fn portfolio_gav(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = streetmonth::DeskViews::new(p);
     let mut gav = 0.0;
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
-    for h in &hs { gav += credit::owned_holding_value(s, &mut dv, p, &mut snap, h); }
+    for h in &hs { gav += credit::carried_value(s, &mut dv, p, &mut snap, h).0; }
     for d in s.developments.0.iter().map(|(_, d)| d) { gav += d.costTotal.0; }
     gav
 }
@@ -236,8 +236,8 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) { portfolio_mark_seen(s, p, &mut |_| ()) }
 /// A term of the mark, as it goes in (month/nwwhy.rs reads them).
 pub(crate) enum Term<'a> {
-    /// a deed: its value, its loans, and the part of the equity that is the player's
-    Deed(&'a Holding, f64, f64, f64),
+    /// a deed: its value, how far a signed sale holds that under the appraisal, its loans, and the part of the equity that is the player's
+    Deed(&'a Holding, f64, f64, f64, f64),
     /// a job: the money sunk in it past its loan, and the player's part
     Job(&'a str, f64, f64),
     /// lent out, in escrow, or due from a failed bank
@@ -270,22 +270,22 @@ pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, se
     };
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &hs {
-        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        let (v, cut) = credit::carried_value(s, &mut dv, p, &mut snap, h);
         gav += v;
         let eq = v - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
         if credit::fund_purse(s, Some(h)) { fund_nav += eq; continue; }
         let co = super::fund::co_share_on(s, h);
-        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); seen(Term::Deed(h, v, v - eq, eq * (1.0 - co))); continue; }
+        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); seen(Term::Deed(h, v, cut, v - eq, eq * (1.0 - co))); continue; }
         if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
             let mut t = deal.clone();
             let eq_all = eq + cip_equity(s, &h.bbl);
             let yours = sponsor_position(&mut t, eq_all, m, true);
             nw += yours;
-            seen(Term::Deed(h, v, v - eq, yours));
+            seen(Term::Deed(h, v, cut, v - eq, yours));
             continue;
         }
         nw += eq * (1.0 - partner(s, h));
-        seen(Term::Deed(h, v, v - eq, eq * (1.0 - partner(s, h))));
+        seen(Term::Deed(h, v, cut, v - eq, eq * (1.0 - partner(s, h))));
     }
     for (_, d) in &s.developments.0 {
         let h = s.holdings.get(&d.bbl);
@@ -602,7 +602,7 @@ pub(crate) fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &hs {
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
-        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        let v = credit::carried_value(s, &mut dv, p, &mut snap, h).0;
         let debt = h.loan.val().map_or(0.0, |l| l.balance.0);
         let junior = h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
         if credit::fund_purse(s, Some(h)) { fund_nav += v - debt - junior; fund_deeds += 1.0; continue; }

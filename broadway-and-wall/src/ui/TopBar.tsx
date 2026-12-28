@@ -9,7 +9,7 @@ import { nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
 import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
-import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
+import { barCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
@@ -143,6 +143,7 @@ function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   return () => ro.disconnect();
 }
 
+const SLIM = "(max-width: 960px)";
 export default function TopBar() {
   useNativeReads();
   // the "End this game?" card, and whether its button takes a press yet
@@ -161,7 +162,14 @@ export default function TopBar() {
   // Labels unless the player asks for icons: a rail of bare symbols at
   // laptop widths left people guessing what each one opened. Narrow windows
   // get a slimmer labelled rail instead (shell.css).
-  const railCompact = railPref === "compact";
+  // (under 960px the wide rail leaves the bar no room for the firm's own figures: the narrow one, until the player chooses)
+  const [slim, setSlim] = useState(() => window.matchMedia(SLIM).matches);
+  useEffect(() => {
+    const q = window.matchMedia(SLIM), on = () => setSlim(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const railCompact = railPref === "compact" || (railPref === "auto" && slim);
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);
@@ -216,7 +224,7 @@ export default function TopBar() {
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const firmCf = (g: typeof deferredGame) => barCfMonthly(g, parcels!);
     const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
@@ -541,7 +549,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
+                title={`Cash flow. NOI and interest earned less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax. Construction interest is paid from the loan.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -589,7 +597,7 @@ export default function TopBar() {
                 // fixed loans, mezzanine and prepayment price off, and the one
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
-                value={`Base rate ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
+                value={`Base rate ${pct(game.econ.indexRate)}, jobs: ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
                 drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
@@ -603,7 +611,7 @@ export default function TopBar() {
                     title="Change from a year ago"
                   />
                 ) : null}
-                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}.`}
+                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. Jobs phase: dated from the city's job count, some months after it turns. Rents and prices can turn first.`}
               />
             </span>
             {/* The firm's own trouble, only when there is some. */}

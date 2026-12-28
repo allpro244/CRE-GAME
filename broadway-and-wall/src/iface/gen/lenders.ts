@@ -5,6 +5,7 @@ import type * as T from "@/shared/types/engine/lenders";
 import { via } from "../runtime";
 
 export const capitalRatio: typeof T.capitalRatio = via("capitalRatio", {"ret":"read","args":["json"],"none":0});
+export const cashInterestMonthly: typeof T.cashInterestMonthly = via("cashInterestMonthly", {"ret":"read","args":["state","json","json"],"none":0});
 export const cashSplit: typeof T.cashSplit = via("cashSplit", {"ret":"read","args":["state"],"none":{"sweep":false,"keep":0,"atBank":0,"inBills":0,"insured":0,"exposed":0}});
 export const depositApy: typeof T.depositApy = via("depositApy", {"ret":"read","args":["part:nat.policy","json"],"none":0});
 export const insuredLimit: typeof T.insuredLimit = via("insuredLimit", {"ret":"read","args":["state"],"none":0});

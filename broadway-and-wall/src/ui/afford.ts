@@ -29,6 +29,8 @@ export interface CashToClose {
   cash: number;
   /** the least equity any open acquisition loan needs; null when none will lend */
   loan: number | null;
+  /** the same, bridge loans left out */
+  bankLoan: number | null;
   /** that lender and product */
   lender: string | null;
   label: string | null;
@@ -117,15 +119,16 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
     // (not on the credit line: it costs more than the loans turned down)
     if (allNegLev && (split > 0 ? spendable(game, parcels).total : game.cash) >= Math.round(price * 1.02)) usual = null;
   }
-  return { best, usual, why, cheap, offers: real.length };
+  const bank = least(quotes.filter((x) => !x.p.bridge), (x) => x.q.equity);
+  return { best, bank, usual, why, cheap, offers: real.length };
 }
 
 export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, price: number): CashToClose {
   const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
-  const { best, usual, cheap, offers } = purchaseQuotes(game, parcels, bbl, price);
+  const { best, bank, usual, cheap, offers } = purchaseQuotes(game, parcels, bbl, price);
   return {
     cheapId: cheap?.p.id ?? null, offers,
-    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
+    cash, loan: best?.q.equity ?? null, bankLoan: bank?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
     bridge: !!best?.p.bridge, usual: usual?.q.equity ?? null,
     usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null, usualId: usual?.p.id ?? null,
   };

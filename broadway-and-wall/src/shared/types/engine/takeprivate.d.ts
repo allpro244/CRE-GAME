@@ -15,6 +15,8 @@ export interface TakePrivateDeed {
     noi: number;
     occ: number;
     deposits: number;
+    /** A job on the lot, running or stopped: how far along (0 to 1), what is left to spend, the month it opens, what builders would pay for it as it stands. `value` counts the work at cost. */
+    work?: { done: number; left: number; opensM: number; stopped: boolean; sells: number } | null;
 }
 export interface TakePrivateQuote {
     firmId: string;
@@ -87,10 +89,13 @@ export interface TakePrivateTerms {
     transferTax: number;
     loans: number;
     deposits: number;
-    /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in. Short, what it would take with its loans. */
+    /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in, and `toBuild`. Short, what it would take with its loans. */
     need: number;
     purse: number;
     short: number;
+    /** The jobs under way that come with it, and the equity they ask of you as they are built, after new construction loans. You must have it at the closing; it is spent later. */
+    jobs: number;
+    toBuild: number;
     /** Once it has closed: your cash, your line's balance, and what the two still raise with the new buildings behind the line. */
     after?: { cash: number; line: number; left: number };
     /** Why no closing is possible: a deed that cannot be conveyed, or a price the firm's own cash covers. */

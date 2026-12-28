@@ -109,7 +109,7 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
 /// How many more months below zero end the firm: two years of them do.
 pub fn end_in(s: &GameState) -> f64 { max(0.0, 24.0 - s.underwaterMs.map_or(0.0, |v| v.0)) }
 /// Whether your creditors had their chance this month and found nothing that would pay them: what ends the firm now is time
-/// (attention.rs, deskreads.rs and the Debt page say so).
+/// (deskreads.rs and the Debt page say so).
 pub fn nothing_to_take(s: &GameState) -> bool {
     s.cash.0 < 0.0 && s.insolventMs.0 >= NOTICE_M && !s.exits.iter().any(|e| e.soldM == s.month && e.takenBy.as_deref() == Some("creditors"))
 }

@@ -93,16 +93,24 @@ pub fn takeover_equity_need(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, h
 }
 
 /// dev.ts takeoverDevelopment: the stalled job becomes yours, at the cost to finish it and a slow restart.
-pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &ListingHalfBuilt) {
-    if s.developments.get(bbl).is_some() { return; }
-    let Some((rec, floors, plan)) = takeover_plan(s, p, bbl, half) else { return };
+pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &ListingHalfBuilt) { take_on(s, p, bbl, half, None); }
+
+/// A job bought with the company that is building it. Still running, its contractor, its price, its opening month and the leases
+/// signed on it all stand; its construction loan was paid off at the closing, so the work left is on a new one. Stopped, it
+/// starts again as one bought with its site does.
+/// Returns the equity finishing it asks of you (None: no lender can size it, and nothing has changed).
+pub fn assume_job(s: &mut GameState, p: &JsMap<ParcelRecord>, j: &GameStateCityJobsItem) -> Option<f64> { take_on(s, p, &j.bbl, &super::orphans::half_built_of(j), Some(j).filter(|j| j.orphaned != Some(true))) }
+
+fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &ListingHalfBuilt, running: Option<&GameStateCityJobsItem>) -> Option<f64> {
+    if s.developments.get(bbl).is_some() { return None; }
+    let (rec, floors, plan) = takeover_plan(s, p, bbl, half)?;
     let m = s.month.0;
     let done = max(0.0, min(0.95, half.progress.0));
-    let (cost, bid) = takeover_price(s, bbl, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0));
+    let (cost, bid) = if running.is_some() { (round(half.costToComplete.0), None) } else { takeover_price(s, bbl, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0)) };
     // the work left, and a contingency on it: what is not called on comes back at delivery
-    let contingency = round(cost * tb::CONTINGENCY);
+    let contingency = running.and_then(|j| j.contingency).map_or_else(|| round(cost * tb::CONTINGENCY), |v| max(0.0, round(v.0)));
     let remaining = cost + contingency + plan.lease_up;
-    let months = max(3.0, round(plan.months * (1.0 - done)) + 2.0);
+    let months = match running { Some(j) => max(1.0, j.deliverM.0 - m), None => max(3.0, round(plan.months * (1.0 - done)) + 2.0) };
     let commitment = round(remaining * max(0.35, plan.ltc - 0.12));
     let land_basis = s.holdings.get(bbl).map_or(plan.land_basis, super::credit::cost_paid);
     let mut j = serde_json::json!({
@@ -120,6 +128,11 @@ pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &st
     // (a firm's conversion: the building it works in)
     d.shell = s.cityJobs.iter().flatten().find(|j| j.bbl == bbl).and_then(|j| j.shell.clone());
     d.design = super::devmonth::design_of(&d.shell);
+    if let Some(j) = running {
+        (d.gc, d.gcBid, d.net, d.spec, d.product, d.draw, d.preletAcc) = (j.gc, j.gcBid, j.net, j.spec, j.product.clone(), j.draw, j.preletAcc);
+        if let Some(mix) = &j.mix { d.mix = mix.clone(); }
+        d.signed = Some(j.signed.clone().unwrap_or_default());
+    }
     s.developments.set(bbl, d);
     sign_contract_player(s, bbl, bid.as_ref());
     super::cityjobs::reschedule_supply_project(s, bbl, m + months);
@@ -128,4 +141,5 @@ pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &st
     s.cityJobs = Some(cj);
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text: format!("Construction takeover · {} · {}% built, ${}M to complete, delivery {}.",
         rec.address, to_fixed(done * 100.0, 0), to_fixed(remaining / 1e6, 1), super::econ::month_label(m + months)), bbl: None, why: None, lease: None });
+    Some(max(0.0, remaining - commitment) + round(remaining * 0.06))
 }

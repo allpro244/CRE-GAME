@@ -247,7 +247,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let gross = round(round(bal * (1.0 - 0.35 * pressure)));
     let senior_claim = if loan_of(&h).is_some() { round(senior_bal + if junior { 0.0 } else { accrued }) } else { 0.0 };
     let mezz_claim = bal - senior_claim;
-    let net = sale::sale_tax_quote(&h, gross, s).0;
+    let net = sale::auction_net(gross, s);
     let shortfall = max(0.0, bal - net);
     let tax = sale::surrender_tax(s, &h, net, &[(senior_claim, loan_of(&h).is_some_and(|l| l.recourse == Some(true))), (mezz_claim, mezz_of(&h).is_some_and(|m| m.recourse == Some(true)))], 0.0, 0.0);
     sale::pay_surrender_tax(s, tax);

@@ -143,6 +143,9 @@ pub fn sale_fee_rate(h: &Holding, s: &GameState) -> f64 {
 }
 /// A building its owner put up and sells within a year of its opening.
 fn built_to_sell(h: &Holding, s: &GameState) -> bool { h.deliveredM.is_some_and(|d| s.month.0 - d.0 < 12.0) }
+/// What a foreclosure auction leaves of its price: the transfer tax and the sale's own costs, and no broker, since nobody is paid
+/// to find a buyer for a lender that bids its own loan.
+pub fn auction_net(price: f64, s: &GameState) -> f64 { round(price * (1.0 - super::firmplans::transfer_tax_rate(s) - T::SALE_FRICTION)) }
 /// actions.ts saleTaxQuote: (net, gain, tax, recapture, appreciation).
 pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64, f64, f64) {
     let net = round(price * (1.0 - sale_fee_rate(h, s) - super::firmplans::transfer_tax_rate(s) - T::SALE_FRICTION));

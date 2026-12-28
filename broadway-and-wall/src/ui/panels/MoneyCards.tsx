@@ -1,6 +1,6 @@
 import { useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
-import { cardHolds, type MoneyCard } from "@/state/moneyCards";
+import { cardHolds, testHolds, type MoneyCard } from "@/state/moneyCards";
 import { loanName, POOL, ratioOf } from "@/state/moneyAhead";
 import { loanLender } from "@/iface/gen/debt";
 import { monthLabel } from "@/shared/types";
@@ -15,7 +15,7 @@ import { capFirst, endStop, usd, usdSigned } from "@/ui/format";
  * notice is not: a deposit or a paydown is gone whether or not anyone was told.
  */
 export default function MoneyCards({ tests = false }: { tests?: boolean }) {
-  const mine = (x: MoneyCard, g: GameState) => (x.kind === "test") === tests && cardHolds(x, g);
+  const mine = (x: MoneyCard, g: GameState) => (x.kind === "test" || x.kind === "tests") === tests && cardHolds(x, g);
   const c = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.find((x) => mine(x, s.game!)) : undefined));
   const waiting = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.filter((x) => mine(x, s.game!)).length : 0));
   return c ? <Card key={c.key} c={c} waiting={waiting} /> : null;
@@ -37,6 +37,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   const purse = fund ? `${owner!.label}, cash and uncalled` : "Cash";
   const lender = pool ? pool.lender : loan ? loanLender(game.holdings[c.bbl].loan!) : "";
   const left = (m: number) => (m <= game.month ? "this month" : `${m - game.month} mo`);
+  // whose money several loans' paydowns come from: a fund's own building is paid for by the fund
+  const purses = (bbls: string[]): Fact[] => {
+    const own = bbls.map((b) => (b === POOL ? null : ownerOf(game, game.holdings[b]))), byFund = own.find((o) => o?.kind === "fund");
+    return [own.some((o) => o?.kind !== "fund") && ["Cash", usd(game.cash)], byFund && game.fund && [`${byFund.label}, cash and uncalled`, usd(Math.max(0, game.fund.cash) + game.fund.uncalled)]];
+  };
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
     title = c.kind === "signed" ? `Offer accepted, ${at}` : `Last month to close, ${at}`;
@@ -51,14 +56,14 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
     const t = c.test, short = t.need > t.have;
-    title = `${c.next ? "Loan test next month" : "Loan forecast to fail its test"}, ${at}`;
+    title = `${c.next ? "Loan test next month" : "Loan failing its test"}, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
     sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
       : `The paydown comes out of ${whose} unless income or value recovers first. You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
-      [`${t.kind} forecast`, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
+      [t.kind, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
       [t.rough ? "Paydown, rough estimate" : "Paydown, about", usd(t.need), "neg"],
       [purse, usd(t.have)],
       loan && ["Loan balance", usd(loan.balance)],
@@ -66,18 +71,43 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],
     ];
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
+  } else if (c.kind === "tests") {
+    const due = c.tests.filter((t) => testHolds(t.bbl, game)), months = new Set(due.map((t) => t.testM)), all = due.reduce((n, t) => n + t.need, 0);
+    title = `${due.length} ${c.next ? "loan tests next month" : `loan${due.length === 1 ? "" : "s"} failing a test`}`;
+    sub = "Each paydown is automatic unless income or value recovers first. If cash is short, nothing is paid and the lender sweeps cash flow.";
+    // a dozen rows is a screen; the rest are on the Debt page the button opens
+    rows = [
+      ...due.slice(0, 12).map((t): Fact => [loanName(t.bbl, (b) => placeName(parcels?.[b]?.address, b)),
+        `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}${months.size > 1 ? `, ${monthLabel(t.testM)}` : ""}, ${usd(t.need)}${t.need > t.have ? `, ${usd(t.have)} available` : ""}`, t.need > t.have ? "neg" : ""]),
+      due.length > 12 && [`${due.length - 12} more`, usd(due.slice(12).reduce((n, t) => n + t.need, 0))],
+      [due.some((t) => t.rough) ? "Paydowns, rough estimate" : "Paydowns, about", usd(all), "neg"],
+      ...purses(due.map((t) => t.bbl)),
+      ["If automatic paydown is off", "Cash sweep instead, on every loan"],
+    ];
+    acts = [["Open debt", () => { done(); st.setPage("debt"); }], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
+  } else if (c.kind === "paids") {
+    title = `${c.loans.length} loans paid down`;
+    sub = "The loans failed a test.";
+    rows = [...c.loans.map((x): Fact => [placeName(parcels?.[x.bbl]?.address, x.bbl), usd(x.paid), "neg"]), ["Total", usd(c.loans.reduce((n, x) => n + x.paid, 0)), "neg"], ...purses(c.loans.map((x) => x.bbl))];
+    acts = [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
     // nobody outbid them, so they hold it: what it resells for over this price comes to you (insolvency.rs)
     const held = !!one && creditors && game.listings.some((l) => l.bbl === one.bbl && l.reoSurplus?.kept);
-    const gap = one && creditors ? one.price - one.owed - c.cash : 0;
+    // what a guarantee was billed: the unpaid interest and the sale's costs, over what the price paid of the loan
+    const billed = one && !creditors ? game.sponsor.events.find((e) => e.kind === "deficiency" && e.m === c.m && e.address === one.address)?.amount ?? 0 : 0;
+    const gap = !one ? 0 : creditors ? one.price - one.owed - c.cash : billed > 0 ? one.price - one.owed + billed : 0;
+    // the tenants' deposits and the open leasing bills go with the building, whoever pays the loan
+    const bills = one && !creditors ? -c.cash - billed : 0;
+    const owes = game.listings.some((l) => l.reoSurplus?.owner === "player" && c.lost.some((x) => x.bbl === l.bbl));
     title = `${creditors ? "Taken by your creditors" : "Foreclosed"}, ${one ? one.address : `${c.lost.length} buildings`}`;
     if (!creditors) kicker = `${c.by}, ${kicker}`;
-    sub = creditors ? "Your cash was below zero for 6 months or more." : "The loan was in default and was not paid off before the auction.";
+    sub = creditors ? "Your cash was below zero for 6 months or more." : "The loan was in default and was not paid off before the auction." + (owes ? " If the lender resells for more than it was owed and its selling costs, the rest is yours." : "");
     rows = [
       ...(one ? [[held ? "Taken for" : "Sold at", usd(one.price)] as Fact, one.owed > 0 && (["Loans on it", usd(one.owed)] as Fact)] : c.lost.map((x): Fact => [x.address, usd(x.price)])),
       // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
-      one && gap >= 1000 && ["Tax and selling costs", usdSigned(-gap)],
+      one && gap >= 1000 && [creditors ? "Tax and selling costs" : "Unpaid interest, transfer tax, sale costs", usdSigned(-gap)],
+      bills >= 1000 && ["Tenant deposits and open bills", usdSigned(-bills)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
       held && ["If they resell it for more", "The rest is yours, less tax"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],

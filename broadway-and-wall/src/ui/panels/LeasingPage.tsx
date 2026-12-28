@@ -27,6 +27,7 @@ import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
 import { MAJOR_LEASES } from "@/ui/advisor";
 import { letterRead, signingWords } from "@/ui/panels/LoiNegotiate";
 import { usd, sf } from "@/ui/format";
+import { renewalAhead } from "@/ui/renewalAhead";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
 import { LoiGrid } from "@/ui/panels/DealsPage";
 import { useLabel, occRead, occLabel, occTitle, Big, ViewSwitch, useDeskView } from "@/ui/panels/shared";
@@ -227,7 +228,7 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
   const cols: Col<LeaseRow>[] = [
     {
       id: "tenant", label: "Tenant", get: (r) => r.t.name,
-      cell: (r) => <span title={`${tenantTrade(game, r.t)}${r.t.quality !== undefined ? `, quality ${r.t.quality}/100` : ""}`}><BizLink t={r.t} /></span>,
+      cell: (r) => <span title={`${tenantTrade(game, r.t)}${r.t.quality !== undefined ? `, quality ${r.t.quality}/100` : ""}`}><BizLink t={r.t} />{r.t.renewal && <span className="dim" title={`Renewed: ${renewalAhead(r.t)}`}>, renewed</span>}</span>,
     },
     { id: "addr", label: "Building", get: (r) => r.addr },
     { id: "sector", label: "Industry", get: (r) => tenantTrade(game, r.t), hidden: true },

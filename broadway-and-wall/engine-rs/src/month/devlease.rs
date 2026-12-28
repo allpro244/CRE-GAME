@@ -427,7 +427,7 @@ pub fn gen_anchor_tenant(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     let mut t = Tenant { zSeen: None, tasteU: None, name, fid: None, ind: Some(JsNum(ind as f64)), hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(&use_), sector: Sector::from_js(sector).unwrap(), credit: JsNum(credit), sf: JsNum(sf_anchor), rentPsf: JsNum(rent), bumpPct: None,
         net: basis == "nnn", recovery: TenantRecovery::from_js(basis), baseStopPsf: Some(JsNum(crate::jsnum::fixed(stop, 2))), expPsf: Some(JsNum(crate::jsnum::fixed(exp_psf, 2))),
-        startM: JsNum(month), endM: JsNum(month + round(term)), freeUntilM: None, fitM: None, defaulted: None, deposit: None, staff: None,
+        startM: JsNum(month), endM: JsNum(month + round(term)), freeUntilM: None, fitM: None, rentM: None, renewal: None, defaulted: None, deposit: None, staff: None,
         fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, next: None, strainedM: None, floorLo: None, floorHi: None };
     if let Some(st) = &stack { if !super::signing::place_on_stack(rec, &mut h.tenants, &mut t, st) { return false; } }
     h.tenants.push(t);

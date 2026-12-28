@@ -5,6 +5,7 @@
 //! rent still to run (remainingAbatement), and the disclosed roll shaped like
 //! a holding (asIfOwned). One view, `HoldView`, reads a holding and a
 //! disclosure alike.
+use crate::state::JsNum;
 use super::pows::pow;
 use crate::jsnum::{max, min};
 use crate::state::types::{AssetClass, Econ, GameState, Holding, ParcelRecord, Tenant};
@@ -270,8 +271,29 @@ pub fn holding_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, current_q: f64
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return value::lot_statement_noi(rec, e); }
     operating_noi(rec, e, h, current_q)
 }
+/// THE ROLL AS SIGNED, for a price or a loan: each renewal signed ahead (`Tenant.renewal`) as if it had started today. None where
+/// there is none, and the roll as it stands is the one to read.
+pub fn signed_roll(tenants: &[Tenant], month: f64) -> Option<Vec<Tenant>> {
+    if !tenants.iter().any(|t| t.renewal.is_some()) { return None; }
+    Some(tenants.iter().map(|t| {
+        let mut t = t.clone();
+        if let Some(r) = t.renewal.take() {
+            (t.rentPsf, t.sf, t.bumpPct, t.rentM) = (r.rentPsf, r.sf, Some(r.bumpPct), Some(JsNum(month)));
+            t.freeUntilM = (r.freeM.0 > 0.0).then_some(JsNum(month + r.freeM.0));
+        }
+        t
+    }).collect())
+}
+/// What a tenant has still to pay to the end of its lease: today's rent until a renewal signed ahead starts, then the renewal's.
+pub fn rent_left(t: &Tenant, month: f64) -> f64 {
+    let left = max(0.0, t.endM.0 - month);
+    let now = t.renewal.as_ref().map_or(left, |r| min(left, max(0.0, r.fromM.0 - month)));
+    let then = t.renewal.as_ref().map_or(0.0, |r| (r.rentPsf.0 * r.sf.0 / 12.0) * (left - now));
+    (t.rentPsf.0 * t.sf.0 / 12.0) * now + then
+}
 /// contractNoiYr: every lease at its contract rent; a gut still reads as one.
 pub fn contract_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
+    if let Some(roll) = signed_roll(h.tenants, month) { return contract_noi_yr(rec, e, &HoldView { tenants: &roll, ..h.clone() }, month); }
     let in_gut = h.renovating_until.is_some_and(|r| month < r);
     holding_noi_yr(rec, e, h, if in_gut { month } else { f64::INFINITY })
 }
@@ -298,7 +320,7 @@ pub fn vacant_possession_cost(rec: &ParcelRecord, e: &Econ, h: &HoldView, month:
     let mut c = 0.0;
     for t in h.tenants {
         if t.defaulted == Some(true) { continue; }
-        c += (t.rentPsf.0 * t.sf.0 / 12.0) * max(0.0, t.endM.0 - month) * T::BUYOUT_PREMIUM;
+        c += rent_left(t, month) * T::BUYOUT_PREMIUM;
     }
     let res_sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.unwrap_or(0.0);
     if res_sf > 0.0 { c += res_sf * rent::use_rent_psf_yr(rec, e, h.condition, "multifamily", h.cond_idx) * T::BUYOUT_PREMIUM; }

@@ -290,6 +290,8 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
         let Some(rec) = lot.rec.as_ref().filter(|_| !has) else { continue };
         if let Some(sold) = s.econ.heldTenants.as_ref().and_then(|m| m.get(bbl)).cloned() {
             let book = s.econ.heldBooks.as_ref().and_then(|m| m.get(bbl)).cloned();
+            // (a renewal signed ahead starts with the new owner)
+            let sold = super::holding::signed_roll(&sold, month).unwrap_or(sold);
             let mut roll = StreetRoll { t: sold.into_iter().filter(|t| t.r#use != Some(TenantUse::Multifamily)).collect(), vac: None, vsf: None, ready: None, ask: None, broker: None };
             if let Some(b) = book {
                 roll.ask = b.ask.map(|a| serde_json::from_value(serde_json::to_value(a).unwrap()).expect("an asking book"));

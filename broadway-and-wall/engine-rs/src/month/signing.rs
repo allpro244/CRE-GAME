@@ -405,6 +405,44 @@ pub(super) fn no_renewal(s: &mut GameState, l: &LOI, why: &str) {
     t.nonRenewM = Some(m);
     t.nonRenewWhy = Some(why.into());
 }
+/// The space held for a renewal that takes more room (`sign_loi`), let go: it starts, or the tenant is no more.
+pub(super) fn release_held(h: &mut Holding, t: &Tenant) {
+    let Some(r) = t.renewal.as_ref().filter(|r| r.sf.0 > t.sf.0) else { return };
+    let Some(v) = h.makeReady.as_mut() else { return };
+    if let Some(i) = v.iter().position(|x| x.r#use == t.r#use && x.readyM.0 == r.fromM.0 + 1.0 && x.sf.0 == r.sf.0 - t.sf.0) { v.remove(i); }
+    if v.is_empty() { h.makeReady = None; }
+}
+/// The renewals whose month has come (`Tenant.renewal`): the rent, the raise, the free months and the space are the new lease's
+/// from here, and space given back is made ready to let.
+pub(super) fn renewals_start(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
+    let month = s.month.0;
+    let dom = lr::dominant_use(rec);
+    for i in 0..s.holdings.get(bbl).map_or(0, |h| h.tenants.len()) {
+        let was = s.holdings.get(bbl).unwrap().tenants[i].clone();
+        let Some(r) = was.renewal.clone().filter(|r| r.fromM.0 <= month) else { continue };
+        let use_ = was.r#use.map_or(dom.clone(), |u| u.as_str().to_string());
+        let h = s.holdings.get_mut(bbl).unwrap();
+        release_held(h, &was);
+        let free = max(0.0, lr::use_vacant_sf(rec, h, &use_, Some(month)));
+        let sf = if r.sf.0 > was.sf.0 { was.sf.0 + min(r.sf.0 - was.sf.0, free) } else { r.sf.0 };
+        if sf != was.sf.0 {
+            let t = &mut h.tenants[i];
+            t.sf = JsNum(sf);
+            let f = min(suite_fit(t), if sf < was.sf.0 { 1.0 } else { 1.05 });
+            set_suite_fit(t, f);
+            if sf < was.sf.0 {
+                let block = ld::block_id_for_sf(rec, h, &use_, was.sf.0 - sf);
+                h.makeReady.get_or_insert_with(Vec::new).push(HoldingMakeReadyItem { sf: JsNum(was.sf.0 - sf), readyM: JsNum(month + lr::make_ready_months(&use_)), r#use: was.r#use, blockId: block.map(JsNum) });
+            } else { use_up_shell(h, &use_, sf - was.sf.0); }
+            note_tenant_sf_change(s, &use_, was.sf.0 - sf);
+        }
+        let stop = { let h = s.holdings.get(bbl).unwrap(); stop_psf_now(rec, &s.econ, h, was.r#use.map(|u| u.as_str())) };
+        let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
+        (t.rentPsf, t.bumpPct, t.rentM, t.renewal) = (r.rentPsf, Some(r.bumpPct), Some(r.fromM), None);
+        t.freeUntilM = (r.freeM.0 > 0.0).then_some(JsNum(r.fromM.0 + r.freeM.0));
+        if recovery_of(t) == "base" { t.baseStopPsf = Some(JsNum(fixed(stop, 2))); }
+    }
+}
 /// A firm moves into one of the player's buildings on the lease it signed there with the last owner (streetmonth.rs
 /// `move_in`), and brings its deposit. False where the building no longer holds the space for it.
 pub(super) fn move_in(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, mut t: Tenant, use_: &str, ready_m: f64) -> bool {
@@ -431,6 +469,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
     let month = s.month.0;
     let mut paid = 0.0;
     let mut signed_sf = l.sf.0;
+    // a renewal starts when the lease it follows ends
+    let mut starts = month;
     let mut charge = |s: &mut GameState, l: &LOI, sf_signed: f64| {
         signed_sf = sf_signed;
         let scale = if l.sf.0 > 0.0 { max(0.0, min(1.0, sf_signed / l.sf.0)) } else { 1.0 };
@@ -500,29 +540,13 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let add = max(0.0, min(l.sf.0 - tsf, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month)))));
         if l.sf.0 > tsf { l.sf = JsNum(tsf + add); }
         charge(s, l, l.sf.0);
-        if l.sf.0 < tsf {
-            let freed = tsf - l.sf.0;
-            note_tenant_sf_change(s, &use_, freed);
-            let tuse = s.holdings.get(bbl).unwrap().tenants[i].r#use;
-            {
-                let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
-                t.sf = l.sf;
-                let f = min(suite_fit(t), 1.0);
-                set_suite_fit(t, f);
-            }
-            let block = {
-                let h = s.holdings.get_mut(bbl).unwrap();
-                ld::block_id_for_sf(rec, h, &use_, freed)
-            };
-            s.holdings.get_mut(bbl).unwrap().makeReady.get_or_insert_with(Vec::new).push(HoldingMakeReadyItem { sf: JsNum(freed), readyM: JsNum(month + lr::make_ready_months(&use_)), r#use: tuse, blockId: block.map(JsNum) });
-        } else if add > 0.0 {
+        let from = max(month, s.holdings.get(bbl).unwrap().tenants[i].endM.0);
+        starts = from;
+        // more room is held for it until then, as space signed for is
+        if from > month && add > 0.0 {
             let h = s.holdings.get_mut(bbl).unwrap();
-            let t = &mut h.tenants[i];
-            t.sf = JsNum(t.sf.0 + add);
-            let f = min(suite_fit(t), 1.05);
-            set_suite_fit(t, f);
-            use_up_shell(h, &use_, add);
-            note_tenant_sf_change(s, &use_, -add);
+            let u = h.tenants[i].r#use;
+            h.makeReady.get_or_insert_with(Vec::new).push(HoldingMakeReadyItem { sf: JsNum(add), readyM: JsNum(from + 1.0), r#use: u, blockId: None });
         }
         {
             let (lo, hi) = { let h = s.holdings.get(bbl).unwrap(); ld::ti_band_psf_yr(&s.econ, rec, h, &use_) };
@@ -532,16 +556,14 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
             let fit = t.fitM.unwrap_or(t.startM).0;
             if share > 0.0 { t.fitM = Some(JsNum(round(fit + (month - fit) * share))); }
         }
-        let stop = { let h = s.holdings.get(bbl).unwrap(); stop_psf_now(rec, &s.econ, h, h.tenants[i].r#use.map(|u| u.as_str())) };
-        let (rent_t, sf_t, cr_t, dep_t) = {
+        let (cr_t, dep_t) = {
             let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
-            t.rentPsf = l.rentPsf;
-            t.endM = JsNum(month + l.termM.0 + max(0.0, l.freeM.0));
-            t.bumpPct = Some(JsNum(bump_of(l.bumpPct)));
-            t.freeUntilM = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { Some(JsNum(month + l.freeM.0)) } else { None };
-            if recovery_of(t) == "base" { t.baseStopPsf = Some(JsNum(fixed(stop, 2))); }
-            (t.rentPsf.0, t.sf.0, t.credit.0, t.deposit.map_or(0.0, |v| v.0))
+            t.endM = JsNum(from + l.termM.0 + max(0.0, l.freeM.0));
+            t.renewal = Some(TenantRenewal { fromM: JsNum(from), rentPsf: l.rentPsf, sf: l.sf, freeM: JsNum(max(0.0, l.freeM.0)), bumpPct: JsNum(bump_of(l.bumpPct)) });
+            (t.credit.0, t.deposit.map_or(0.0, |v| v.0))
         };
+        let (rent_t, sf_t) = (l.rentPsf.0, l.sf.0);
+        renewals_start(s, rec, bbl);
         let wanted = lr::deposit_for(rent_t, sf_t, cr_t);
         move_deposit(s, bbl, wanted - dep_t);
         s.holdings.get_mut(bbl).unwrap().tenants[i].deposit = Some(JsNum(wanted));
@@ -627,7 +649,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
     }
     s.holdings.get_mut(bbl).unwrap().darkMs = Some(JsNum(0.0));
     let occ_pct = 100.0 * lettable_occ(rec, s.holdings.get(bbl).unwrap());
-    let free_note = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { format!(" Free rent through {}; not yet in NOI.", econ::month_label(month + l.freeM.0)) } else { String::new() };
+    let free_note = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { format!(" Free rent through {}; not yet in NOI.", econ::month_label(starts + l.freeM.0)) } else { String::new() };
+    let free_note = if starts > month { format!(" Starts {}, when the current lease ends.{free_note}", econ::month_label(starts)) } else { free_note };
     let text = format!("Signed: {}, {} sf at {}, ${}/sf, {} yrs, {}%/yr{}. Building {}% leased. TI and commission: {}.{}",
         l.name, to_locale_string(round(signed_sf)), rec.address, to_fixed(l.rentPsf.0, 0), to_fixed(l.termM.0 / 12.0, 0), to_fixed(bump_of(l.bumpPct), 2),
         if kind(l) == "renewal" { " (renewal)" } else { "" }, to_fixed(occ_pct, 0), super::demand::money(paid), free_note);

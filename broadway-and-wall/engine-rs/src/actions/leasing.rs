@@ -190,7 +190,8 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
 pub struct BlendQuote { pub idx: usize, pub name: String, pub sf: f64, pub current: f64, pub market: f64, pub new_rent: f64, pub add_m: f64, pub new_end_m: f64, pub give_up: f64, pub cost: f64 }
 pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f64) -> Option<BlendQuote> {
     let i = if idx >= 0.0 && idx.fract() == 0.0 { idx as usize } else { return None };
-    let t = h.tenants.get(i)?;
+    // (one that has just renewed has made its bargain)
+    let t = h.tenants.get(i).filter(|t| t.renewal.is_none())?;
     let left = (t.endM.0 - s.month.0) / 12.0;
     if left <= 0.75 || left > 6.0 { return None; }
     let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
@@ -222,8 +223,10 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "leasing", true, Some(bbl));
+    let month = s.month;
     let t = &mut s.holdings.get_mut(bbl).unwrap().tenants[i];
     t.rentPsf = JsNum(new_rent);
+    t.rentM = Some(month);
     t.endM = JsNum(new_end);
     let name = t.name.clone();
     news(s, format!("{} lease extended early: {}, ${}/sf from ${}, {} yr added, to {}.",
@@ -244,7 +247,7 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Answer::err("Unknown parcel.") };
     let h0 = s.holdings.get(bbl).unwrap();
     let month = s.month.0;
-    let q_cost: f64 = h0.tenants.iter().map(|t| round((t.rentPsf.0 * t.sf.0 / 12.0) * max(0.0, t.endM.0 - month) * T::BUYOUT_PREMIUM)).sum();
+    let q_cost: f64 = h0.tenants.iter().map(|t| round(holding::rent_left(t, month) * T::BUYOUT_PREMIUM)).sum();
     let q_sf: f64 = h0.tenants.iter().map(|t| t.sf.0).sum();
     let deposits: f64 = h0.tenants.iter().map(|t| t.deposit.map_or(0.0, |v| v.0)).sum();
     let occ = h0.occ.map_or(0.0, |v| v.0);

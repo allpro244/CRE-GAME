@@ -183,7 +183,8 @@ fn asks_again(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap,
             if !(read > 0.0) { return None; }
             let mut li = li.clone();
             super::tapetalk::ask_on_plan(&mut li, month, read, anchored_ask(st, rec, read));
-            // (and no less than its broker's opinion, as when it listed: price_new)
+            // (where that is less than it asks now, no less than its broker's opinion, as when it listed: price_new)
+            if li.ask.0 >= st.listings[relet[k]].ask.0 { return Some((li.read?.0, li.ask.0)); }
             let lot = mk.and_then(|m| firmplans::lot_of(st, rec, m));
             let says = round(super::bidround::building_opinion(st, lp, recs, rec, li.ask.0, lot.as_ref()) / 1000.0) * 1000.0;
             Some((li.read?.0, max(li.ask.0, says)))

@@ -1,9 +1,10 @@
-//! What the Build desk and the pages beside it say to build: the wait for the city is in the plan, the building named best is
+//! What the Build desk and the pages beside it say to build: the building named best is
 //! the one that pays an owner best today, and a conversion can be studied before the building is cleared for it.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions::{dev, valuereads};
-use engine_rs::month::{lots, with_held};
+use engine_rs::land;
+use engine_rs::month::{self, lots, with_held};
 use engine_rs::state::types::GameState;
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -29,30 +30,11 @@ fn bare_lots() -> Vec<String> {
     lots::with_parcels(|p| p.0.iter().filter(|(_, r)| !(r.bldgArea.0 > 0.0) && r.lotArea.0 > 4000.0).map(|(b, _)| b.clone()).collect())
 }
 
-/// A lot bought today is carried through the city's 19 months and the building's, not the building's alone.
-#[cfg_attr(test, test)]
-fn the_land_is_carried_while_the_city_answers() {
-    town();
-    let mut seen = 0;
-    for b in bare_lots() {
-        let plan = |custom: Value| ask("planDevelopment", json!([b, "multifamily", 3, 0.6, "gmp", null, custom, "Construction desk", 0.5, 1_000_000.0]));
-        let (now, later) = (plan(json!({})), plan(json!({ "leadM": 19 })));
-        let Some(carry) = now["landCarry"].as_f64() else { continue };
-        let (months, waited) = (now["months"].as_f64().unwrap(), later["landCarry"].as_f64().unwrap());
-        // the same yearly rate, for 19 months more
-        let want = ((1.0 + carry / 1e6).powf((months + 19.0) / months) - 1.0) * 1e6;
-        assert!((waited - want).abs() < 5.0, "{b}: {months} months cost {carry}, with 19 more {waited}, not {want}");
-        assert_eq!(now["hardCost"], later["hardCost"]);
-        seen += 1;
-        if seen == 20 { break; }
-    }
-    assert!(seen > 0, "no lot to plan on");
-}
-
-/// `best` is the use whose bid for the land is highest before the discount for the lots built ahead of it; the price keeps its own.
+/// `best` is the use whose bid for the land is highest for a start this month, before the discount for the lots built ahead of it.
+/// The price keeps its own: a builder's, whose plans come first.
 #[cfg_attr(test, test)]
 fn the_best_building_waits_behind_nobody() {
-    let (mut lots, mut other) = (0, 0);
+    let (mut lots, mut other, mut wait) = (0, 0, 0);
     for state in [&include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..]] {
         town_at(state);
         // a long line of lots for flats ahead of every one of these: the price of the land falls, what pays best here does not
@@ -63,18 +45,51 @@ fn the_best_building_waits_behind_nobody() {
             }); }
             for b in bare_lots() {
                 let read = ask("landRead", json!([b]));
-                let Some(all) = read["scheme"]["all"].as_array() else { continue };
-                let bid = |x: &Value| x["psf"].as_f64().unwrap() / x["scheme"]["work"]["queue"].as_f64().unwrap_or(f64::NAN);
-                let top = all.iter().filter(|x| bid(x) > 0.0).max_by(|x, y| bid(x).total_cmp(&bid(y))).unwrap();
-                assert_eq!(read["best"]["use"], top["use"], "{b}");
-                assert_eq!(read["best"]["floors"], top["scheme"]["floors"], "{b}");
+                if read["scheme"].is_null() || read["best"].is_null() { continue; }
+                let (now, planned) = look(|s| lots::with_parcels(|p| {
+                    let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b).unwrap();
+                    let (kr, mk) = (month::land::rec_of(&rec, &s.econ).unwrap(), month::land::market_of(&s.econ).unwrap());
+                    let bids = |cx: land::Ctx| land::residual_scheme(&kr, &cx).map_or(vec![], |sc| sc.all.iter().filter_map(|(u, psf, us)| us.as_ref().map(|us| (*u, us.floors, psf / us.work.queue))).collect::<Vec<_>>());
+                    let top = |v: Vec<(usize, f64, f64)>| v.into_iter().max_by(|x, y| x.2.total_cmp(&y.2)).map(|x| (month::land::class_of(x.0), x.1));
+                    (top(bids(land::Ctx::start_now(&mk))).unwrap(), top(bids(land::Ctx::new(&mk))))
+                }));
+                assert_eq!(read["best"]["use"], now.0, "{b}");
+                assert_eq!(read["best"]["floors"].as_f64(), Some(now.1), "{b}");
+                if planned != Some(now) { wait += 1; }
                 lots += 1;
                 if read["best"]["use"] != read["scheme"]["use"] { other += 1; }
             }
         }
     }
-    println!("{lots} lots, {other} priced on another use");
+    println!("{lots} lots, {other} priced on another use, {wait} where the wait for plans would change the building");
     assert!(other > 0, "the line of lots turned no price: nothing was tested");
+    assert!(wait > 0, "the wait for a builder's plans changes no building here: the start this month was not tested");
+}
+
+/// Whether a lot is worth its ask is judged on the building named for it, started now.
+#[cfg_attr(test, test)]
+fn what_a_lot_pays_is_what_its_building_leaves() {
+    let mut seen = 0;
+    let states = [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..]];
+    for state in states {
+        town_at(state);
+        let desk = |name: &str, args: Value| look(|s| engine_rs::actions::buybox::run(name, s, args.as_array().unwrap())).unwrap().ret.unwrap();
+        for b in bare_lots() {
+            let best = ask("landRead", json!([b]))["best"].clone();
+            let lot = look(|s| lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b).unwrap().lotArea.0));
+            let at = |psf: f64| desk("landPencils", json!([b, psf * lot]));
+            let Some(pays) = best["psf"].as_f64() else { assert_eq!(at(1.0)["pencils"], false, "{b}"); continue };
+            assert_eq!(at(pays)["builderPsf"].as_f64(), Some(pays), "{b}");
+            assert!(at(pays * 0.9)["pencils"] == true && at(pays)["pencils"] == false, "{b}: its closing costs count too");
+            seen += 1;
+        }
+        for x in desk("sitesThatPencil", json!([999])).as_array().unwrap() {
+            let best = ask("landRead", json!([x["bbl"]]))["best"].clone();
+            assert_eq!((&x["use"], &x["floors"], &x["builderPsf"]), (&best["use"], &best["floors"], &best["psf"]), "{}", x["bbl"]);
+        }
+    }
+    println!("{seen} lots pay");
+    assert!(seen > 0, "no lot is worth building on");
 }
 
 /// A loan and tenants stop a conversion from starting, not from being worked out.

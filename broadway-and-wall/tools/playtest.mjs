@@ -639,14 +639,9 @@ await flow("studio", async () => {
   check(await js(`return !!document.querySelector(".pf-st-floor");`), "picking a use draws a scheme");
   if (await js(`return document.querySelector(".pf-bench .pf-lever-head")?.getAttribute("aria-expanded") === "true";`)) await lever("Use");
   check(await inView(".pf-ground") && await inView(".pf-strip-figs"), "the result strip and Break ground are on screen with the studio open");
-  // THE CITY ANSWERS FIRST: the button files the plans, then says when ground can break. The answer is brought forward here.
-  const groundSays = () => js(`return __pt.norm(document.querySelector(".pf-ground")?.textContent ?? "");`);
-  check(await groundSays() === "File plans", "a lot whose plans are not in offers to file them", await groundSays());
-  await screen("studio-file-plans", ".pf");
-  await js(`document.querySelector(".pf-ground").click(); return true;`); await sleep(900);
-  check(/^City answers /.test(await groundSays()), "then it says when the city answers", await groundSays());
-  await screen("studio-plans-in", ".pf");
-  await js(`const s = window.__store.getState(), g = s.game; g.holdings[${S(bbl)}].plansM = g.month; s.changeGame({ holdings: { ...g.holdings } }); return true;`); await sleep(900);
+  // ONE BUTTON: it breaks ground this month, with nothing to file and nobody to wait for
+  const groundSays = await js(`return __pt.norm(document.querySelector(".pf-ground")?.textContent ?? "");`);
+  check(/^(Break ground, |Short )/.test(groundSays), "a lot you own offers to break ground at once", groundSays);
   note(`use: ${use ?? "the lot's first legal use"}`);
   if (!check(await js(`return !!document.querySelector(".pf-st-h rect");`), "a street building has a roof to drag")) return;
 

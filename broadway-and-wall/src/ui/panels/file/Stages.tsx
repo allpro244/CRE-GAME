@@ -10,7 +10,7 @@ import type { DevPlan } from "@/shared/types/engine/dev";
 import { CONSTRUCTION_LENDER, monthLabel } from "@/shared/types";
 import { planDevelopment } from "@/iface/gen/dev";
 import { landRead } from "@/iface/gen/value";
-import { approvalWait, buildNow } from "@/ui/kit/scheme";
+import { buildNow } from "@/ui/kit/scheme";
 import { usd } from "@/ui/format";
 
 /** The market's months from opening to 95% leased, for a building of this many spaces (engine devplan.rs let_by). */
@@ -30,13 +30,13 @@ export function stagesOf(p: DevPlan, hedge = 0, leaseUpM = marketLeaseUp(p)) {
   return { land, build: total - land - lease, buildM: p.months, lease, leaseM: leaseUpM, total };
 }
 
-export function StageTable({ p, hedge, leaseUpM, from, waitM = 0 }: { p: DevPlan; hedge?: number; leaseUpM?: number; /** this month: each stage's end is dated */ from?: number; /** months until the city answers and ground can break */ waitM?: number }) {
-  const s = stagesOf(p, hedge, leaseUpM), built = waitM + s.buildM, all = built + (s.leaseM ?? 0);
-  const row = (k: string, m: number | undefined, end: number, cost: number | undefined, total = false) => (
+export function StageTable({ p, hedge, leaseUpM, from }: { p: DevPlan; hedge?: number; leaseUpM?: number; /** ground breaks this month: each stage's end is dated */ from?: number }) {
+  const s = stagesOf(p, hedge, leaseUpM), all = s.buildM + (s.leaseM ?? 0);
+  const row = (k: string, m: number | undefined, end: number, cost: number, total = false) => (
     <tr className={total ? "pf-total" : undefined}>
       <td>{k}</td><td className="n">{m === undefined ? "" : `${m} mo`}</td>
       {from !== undefined && <td className="n">{m === undefined ? "" : monthLabel(from + end)}</td>}
-      <td className="n">{cost === undefined ? "" : usd(cost)}</td>
+      <td className="n">{usd(cost)}</td>
     </tr>
   );
   return (
@@ -44,8 +44,7 @@ export function StageTable({ p, hedge, leaseUpM, from, waitM = 0 }: { p: DevPlan
       <thead><tr><th>Stage</th><th className="n">Length</th>{from !== undefined && <th className="n">Done</th>}<th className="n">Cost</th></tr></thead>
       <tbody>
         {row("Land, incl. carry", undefined, 0, s.land)}
-        {waitM > 0 && row("City approval", waitM, waitM, undefined)}
-        {row(p.demo > 0 ? "Demolition, construction" : "Construction", s.buildM, built, s.build)}
+        {row(p.demo > 0 ? "Demolition, construction" : "Construction", s.buildM, s.buildM, s.build)}
         {row("Lease-up to 95%", s.leaseM, all, s.lease)}
         {row("Total", all, all, s.total, true)}
       </tbody>
@@ -57,5 +56,5 @@ export function StageTable({ p, hedge, leaseUpM, from, waitM = 0 }: { p: DevPlan
 export function lotPlan(g: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number): DevPlan | null {
   const s = buildNow(landRead(rec, g.econ));
   return s && planDevelopment(g, parcels, rec.bbl, s.use as DevUse, s.floors, s.coverage, "gmp", undefined,
-    { groundRetail: "auto", leadM: approvalWait(g, rec.bbl), ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, price);
+    { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, price);
 }

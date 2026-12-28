@@ -137,7 +137,7 @@ Main `8f372ee`, after five more changes (land, warehouses, part empty buildings,
 
 ## The second draft: approvals and tax the same for everybody
 
-In the game since 27 December 2026. Your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
+In the game since 27 December 2026. **Your half of the wait was taken out on 28 December: you file nothing, and ground breaks the month you click.** Competitors still wait, and the tax stays for everybody. As it stood on the 27th: your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
 
 | | #2091 | Second draft | Luck |
 |---|---|---|---|
@@ -153,12 +153,9 @@ In the game since 27 December 2026. Your plans go to the city first and ground b
 
 - It makes building safer and rarer. A third fewer flats get started, the opposite of what was asked for.
 - **Added before it went in** (`engine-rs/tests/one_rule_for_approvals.rs`):
-  - The Build desk says "File plans", then when the city answers, then "Break ground". Plans can go in while the old building stands and earns, as a competitor's do.
   - A competitor files for its own lot only if building pays with the 19 months still to come, as for a site it signs for. It judged the lot as if ground broke that day.
-  - **The city's answer stands while a competitor holds the lot, as yours does.** A job it could not pay for in the very month of the answer was thrown away, and it asked again and waited 19 months more: 151 of 425 plans on one Great City map in ten years. Curing it took starts there from 250 to 304 in ten years.
-  - A tenant that signs for your building waits for the city and a year more. It gave you 12 months, and the city takes 19.
-  - A raise left open in an older save starts its job as promised.
-- **Not cured:** one filing covers the lot whatever you then build, for you and for a competitor's later job. In life another use would go in again. A town opens with no plans filed for lots firms already own, so fewer buildings start in its first two or three years.
+  - **The city's answer stands while a competitor holds the lot.** A job it could not pay for in the very month of the answer was thrown away, and it asked again and waited 19 months more: 151 of 425 plans on one Great City map in ten years. Curing it took starts there from 250 to 304 in ten years.
+- **Not cured:** one filing covers the lot whatever a competitor then builds. In life another use would go in again. A town opens with no plans filed for lots firms already own, so fewer buildings start in its first two or three years.
 - Nobody played a holder in these runs, only a builder, and Great City was one run of three maps.
 
 ## With the other changes approved the same day

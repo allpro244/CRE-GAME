@@ -414,7 +414,7 @@ function playStrategy(name, ms, base = city(CITY_SEED)) {
         // keep that visible instead of letting the row read as a verdict on
         // speculative development.
         const r = E.startDevelopment(g, parcels, h.bbl, b.use, b.floors, 0.6, "gmp", 0.65);
-        if (!r.err) { g = r.s; if (g.developments[h.bbl]) builtN++; }
+        if (!r.err) { g = r.s; builtN++; }
         break;
       }
     }

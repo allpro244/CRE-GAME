@@ -850,7 +850,7 @@ function ParcelPanelInner({
             <Row k="Balance" v={usd(holding.loan.balance)} strong />
             <Row k="Rate" v={pct(holding.loan.ratePct) + ((holding.loan.floating ?? holding.loan.product === "float") ? " floating" : " fixed")} />
             {holding.loan.holder && <Row k="Lender" v={holding.loan.holder} />}
-            {game.month < holding.loan.ioUntilM && <Row k={<Gloss term="IO" />} v={"to " + monthLabel(holding.loan.ioUntilM)} />}
+            {game.month < holding.loan.ioUntilM && <Row k={<Gloss term="IO" />} v={holding.loan.ioUntilM >= holding.loan.maturityM ? "To maturity" : "to " + monthLabel(holding.loan.ioUntilM)} />}
             <Row k="Debt service" v={usd(holding.loan.monthlyPmt * 12) + "/yr"} strong />
             {(holding.loan.leaseUpRoom ?? 0) > 0 && !holding.fundOwned && (
               <Row

@@ -164,6 +164,49 @@ pub fn auto_accept(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) ->
     let accept_ne = ask_ne * pow(1.0 + im, -wait_m) - carry_psf * annuity(wait_m) / annuity(max(1.0, l.termM.0));
     AutoAccept { ask_psf, ask_ne, accept_ne, accept_psf: if ask_ne > 0.0 { max(0.0, ask_psf * accept_ne / ask_ne) } else { 0.0 }, wait_m, rate_pct, carry_psf }
 }
+/// WHAT A TENANT'S REQUEST FOR A LOWER RENT IS WORTH, YES AND NO, each a net effective $/sf a year over the lease it offers: the rent it
+/// would pay for as long as its money lasts at that rent, by each of the two readings of its books (tenant.rs lasts_m, lasts_least_m), and
+/// where the money goes first, its deposit; then the space let again. What a new tenant is worth is the least this desk would sign one for
+/// at the market (auto_accept), after the months the space would stand empty, less the commission and the work a tenant that stays saves.
+/// `wait_m`: those months; `cost`: what letting it again takes from the owner's cash, fit-out and all, $.
+pub struct Relief { pub yes: f64, pub no: f64, pub market: f64, pub wait_m: f64, pub cost: f64 }
+pub fn relief_read(s: &mut GameState, rec: &ParcelRecord, bbl: &str, t: &Tenant, ask_psf: f64, term_m: f64) -> Relief {
+    let use_ = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
+    // (at the market, whatever the owner has posted)
+    let posted = s.holdings.get_mut(bbl).unwrap().ask.take();
+    let mut l = auto_probe_loi(s, rec, s.holdings.get(bbl).unwrap(), &use_);
+    (l.sf, l.termM, l.rentPsf, l.bumpPct, l.net, l.recovery) = (t.sf, JsNum(term_m), JsNum(ask_psf), t.bumpPct, t.net, t.recovery);
+    let rule = auto_accept(s, rec, bbl, &l);
+    let h = s.holdings.get(bbl).unwrap();
+    let (market, ti) = (holding_market(s, rec, bbl, &use_), street_package(s, rec, h, &l).0);
+    let (sf, years) = (max(1.0, t.sf.0), max(1.0, term_m / 12.0));
+    let fee = rule.ask_psf * years * signing::exclusive_fee_rate(Some(h), None).unwrap_or(signing::TENANT_REP_FEE);
+    // a base-year tenant that is granted starts on the costs of today: what it pays over its old ones goes too (answer_ask)
+    let over = if recovery_of(t) == "base" { max(0.0, signing::stop_psf_now(rec, &s.econ, h, Some(&use_)) - t.baseStopPsf.map_or(f64::INFINITY, |v| v.0)) } else { 0.0 };
+    // a tenant that goes under leaves the space as it stands; one whose lease runs out leaves it to be turned (leasingmonth.rs)
+    let one = std::slice::from_ref(t);
+    let (merge, turn) = (ld::recombination_cost(rec, t, s.econ.costIdx.0) / sf, super::leasingmonth::make_ready_cost(rec, one, s.econ.costIdx.0) / sf);
+    let wait_m = rule.wait_m + lr::make_ready_months(&use_);
+    let im = max(1e-6, rule.rate_pct / 100.0 / 12.0);
+    let annuity = |n: f64| (1.0 - pow(1.0 + im, -n)) / im;
+    let new = rule.ask_ne * pow(1.0 + im, -wait_m) - rule.carry_psf * annuity(wait_m) / annuity(max(1.0, term_m));
+    let bill = super::tenant::rent_bill(t, s.month.0);
+    let worth = |rent: f64, bill: f64, cap: f64| {
+        let by = |lasts: f64| {
+            let (stays, fails) = (min(cap, lasts), lasts < cap);
+            let relet = max(0.0, new - (fee + if fails { merge } else { turn }) / years);
+            (rent * stays + relet * (term_m - stays)) / max(1.0, term_m) + if fails { t.deposit.map_or(0.0, |d| d.0) / sf / years } else { 0.0 }
+        };
+        (by(super::tenant::lasts_least_m(&s.econ, t, bill)) + by(super::tenant::lasts_m(&s.econ, t, bill))) / 2.0
+    };
+    let out = Relief {
+        yes: worth(loi_mandate_score(&l, 1.0), bill - (t.rentPsf.0 - ask_psf) * t.sf.0, term_m) - amend_legal(&s.econ, ask_psf * t.sf.0) / sf / years,
+        no: worth(t.rentPsf.0 + over, bill, max(0.0, min(term_m, t.endM.0 - s.month.0))),
+        market, wait_m, cost: round((ti + fee + merge) * t.sf.0),
+    };
+    s.holdings.get_mut(bbl).unwrap().ask = posted;
+    out
+}
 /// autoProbeLoi: a standard letter for the space
 fn auto_probe_loi(s: &GameState, rec: &ParcelRecord, h: &Holding, use_: &str) -> LOI {
     let ask = lr::current_ask_psf_yr(rec, &s.econ, h, use_);
@@ -602,8 +645,11 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
             if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
             continue;
         }
-        let r = auto_accept_today(s, &rec, &a.bbl);
-        let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || r.is_some_and(|r| a.askPsf.0 + 0.005 >= r.accept_psf);
+        // (a lower rent is taken where it beats the full rent until the money is gone and then a new tenant: the rule it asked by)
+        let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || {
+            let t = s.holdings.get(&a.bbl).unwrap().tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0).cloned();
+            t.is_some_and(|t| { let r = relief_read(s, &rec, &a.bbl, &t, a.askPsf.0, t.endM.0 - s.month.0 + a.addM.0); r.yes + 0.005 >= r.no })
+        };
         // answerAsk works on a copy, and a refusal is dropped with it
         credit::loc_memo_clear();
         let mut next = s.clone();

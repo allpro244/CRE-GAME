@@ -40,17 +40,33 @@ export type MoneyCard = { key: string; m: number; bbl: string } & (
   /** A fund raise that came to nothing, and why. `legal`: the lawyers' bill, not known for a raise begun before it was kept. */
   | { kind: "noFund"; target: number; legal?: number; why: string }
   /** Buildings a lender or your creditors took: `cash` is what they left you, or less than nothing where you guaranteed a loan. */
-  | { kind: "taken"; by: string; lost: { bbl: string; address: string; price: number; owed: number }[]; cash: number });
+  | { kind: "taken"; by: string; lost: Lost[]; cash: number; /** Owed on the portfolio facility they were all pledged to. */ pool?: number });
+type Lost = { bbl: string; address: string; price: number; owed: number; /** What this one left you, or cost you. */ cash: number };
+/** Why buildings sold for so much left or cost you what they did: `sale`, what went to unpaid interest, selling costs and tax
+ *  before you; `off`, what the lender lost instead of you; `bills`, what left with the deeds besides. A building at a time, or the
+ *  one that left you money hides what another cost. `billed`: what a guarantee was charged on each. */
+export function takenSums(c: { by: string; lost: Lost[]; cash: number; pool?: number }, billed: (address: string) => number): { sale: number; off: number; bills: number } {
+  const out = { sale: 0, off: 0, bills: 0 }, gap = (x: number) => { if (x > 0) out.sale += x; else out.off -= x; };
+  if (c.pool !== undefined) { gap(c.lost.reduce((n, x) => n + x.price, 0) - c.pool - c.cash); return out; }
+  for (const x of c.lost) {
+    const b = c.by === "creditors" ? 0 : billed(x.address);
+    if (c.by === "creditors") out.sale += Math.max(0, x.price - x.owed - x.cash);
+    else if (x.cash > 0) gap(x.price - x.owed - x.cash);
+    else { if (b > 0) gap(x.price - x.owed + b); out.bills += -x.cash - b; }
+  }
+  return out;
+}
 /** A line for Open items that holds for the month it is about (`m`), or to the month after it (`stay`: gone from the state, so nothing else would say it). */
 export interface MonthNote { key: string; m: number; title: string; sub?: string; bbl?: string; stay?: boolean }
 export const noteShows = (n: MonthNote, month: number): boolean => n.m === month || (!!n.stay && n.m === month - 1);
 
 type Loans = Map<string, { originM: number; paid: number; owed: number }>;
 export interface Facts { seed: number; month: number; cash: number; talks: NonNullable<GameState["talks"]>; loans: Loans; band?: string;
-  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"]; line: number; late: Set<string> }
+  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"]; line: number; late: Set<string>; pool?: { bbls: string[]; owed: number } }
 const loanFacts = (h: { mezz?: { balance: number } | null }, l: Loan) => ({ originM: l.originM, paid: l.curedPaid ?? 0, owed: l.balance + (h.mezz?.balance ?? 0) });
 export const factsOf = (g: GameState): Facts => ({
   seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund, line: g.loc?.balance ?? 0, late: lateFirms(g),
+  pool: g.facility ? { bbls: g.facility.bbls, owed: g.facility.balance } : undefined,
   loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h, h.loan)] as const] : []))),
 });
 
@@ -95,9 +111,11 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
   // one card for all that went to the same hands in the same month, as a pool does
   const taken = new Map<string, Extract<MoneyCard, { kind: "taken" }>>();
   for (const e of g.exits ?? []) if (e.takenBy && e.soldM > a.month && e.soldM <= m) {
-    const key = `taken:${e.takenBy}:${e.soldM}`;
+    // (its pool is sold for one debt, and a building it held a mortgage on for another)
+    const pooled = e.takenBy !== "creditors" && !!a.pool?.bbls.includes(e.bbl), key = `taken:${e.takenBy}:${e.soldM}${pooled ? ":pool" : ""}`;
     const c = taken.get(key) ?? { key, kind: "taken" as const, m: e.soldM, bbl: "", by: e.takenBy, lost: [], cash: 0 };
-    c.lost.push({ bbl: e.bbl, address: e.address, price: e.price, owed: a.loans.get(e.bbl)?.owed ?? 0 });
+    c.lost.push({ bbl: e.bbl, address: e.address, price: e.price, owed: a.loans.get(e.bbl)?.owed ?? 0, cash: e.takenCash ?? 0 });
+    if (pooled) c.pool = a.pool!.owed;
     c.cash += e.takenCash ?? 0;
     taken.set(key, c);
   }

@@ -10,10 +10,11 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { inTerm } from "@/state/moneyAhead";
-import { dscr, loansDue as renewals, loanTestAhead, ltv, ltvTested, refiQuotes } from "@/iface/gen/debt";
+import type { LoanDue } from "@/shared/types/engine/debt";
+import { dscr, loansDue as renewals, loanTestAhead, ltv, ltvTested } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
 import { locAvailable, locRate } from "@/iface/gen/credit";
-import { capPremiumOn, nextCovenantTestMonth, PRODUCTS } from "@/shared/debt";
+import { nextCovenantTestMonth, PRODUCTS } from "@/shared/debt";
 import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
 import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
@@ -26,7 +27,9 @@ const NEAR_DSCR = 1.1, NEAR_LTV = 0.05;
 /** A loan coming due. `net` is what the best new loan leaves for repaying it, after its fees; null: no lender would. */
 export interface DueLoan { bbl: string | null; mezz?: boolean; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number;
   /** A month's payment on the loan due, today; and on the new one: interest only for `ioM` months, then paid down. */
-  was: number; next: Payment | null }
+  was: number; next: Payment | null;
+  /** What it would take from cash if the income, the value or the rates moved (a building's mortgage). */
+  ifs?: NonNullable<LoanDue["ifs"]> }
 export interface Payment { io: number; full: number; ioM: number }
 export interface NearLimit { bbl: string; kind: "DSCR" | "LTV"; at: number; limit: number; failing: boolean;
   /** The loan's next test, and what the first one it fails would take (0: it passes; null: no paydown passes it). */
@@ -43,19 +46,20 @@ export interface DebtYear { toM: number; due: number; owed: number; loans: numbe
 /** The line of credit today: owed, what is left to draw, and its rate. */
 export interface Line { owed: number; room: number; ratePct: number }
 
-/** The fall in value the second figure is struck at: between the 11% and the 22% US commercial buildings lost from
- *  their 2022 peak to the end of 2023 on the RCA and Green Street price indexes. A display figure beside today's, never the forecast's own. */
-export const VALUE_FALL = 0.15;
 /** What you pay of a loan due that its replacement does not. */
 export const shortOf = (d: Pick<DueLoan, "owed" | "net" | "mine">): number => Math.max(0, d.owed - Math.max(0, d.net ?? 0)) * d.mine;
 
-/** The same if the building is worth VALUE_FALL less by then: every limit on a new loan, value or income, falls with it, and the
- *  lender that then leaves you the least to pay writes it. */
-export function shortIfFalls(g: GameState, parcels: ParcelTable, d: DueLoan): number {
-  const offers = d.mezz ? [] : d.bbl === null ? (d.net === null ? [] : [{ most: d.loan, feePct: (d.loan - d.net) / Math.max(1, d.loan), floating: false }])
-    : refiQuotes(g, parcels, d.bbl).quotes.filter((q) => q.available && q.maxProceeds > 0).map((q) => ({ most: q.maxProceeds, feePct: 0.01 + q.points, floating: q.floating }));
-  const net = offers.map((q) => { const loan = Math.min(d.owed, q.most * (1 - VALUE_FALL)); return loan * (1 - q.feePct) - (q.floating ? capPremiumOn(loan) : 0); });
-  return Math.max(shortOf(d), shortOf({ ...d, net: Math.max(0, ...net) }));
+/** What moves a renewal's cash, and by how much where the engine has not said (a portfolio facility's row). */
+export type IfMoves = "leases" | "noi" | "value" | "rates";
+export const IF_FALLS = 0.15, IF_POINTS = 1;
+/** Your part of a loan due if one thing moved by then and the rest stayed (the engine's own ladder, creditreads.rs renewal_ifs);
+ *  null where it is not worked out. A facility's largest loan falls with its buildings' income or value alike. */
+export function shortIf(d: DueLoan, k: IfMoves): number | null {
+  if (d.ifs) { const v = d.ifs[k]; return v === null ? null : Math.max(0, v) * d.mine; }
+  if (d.mezz) return shortOf(d);   // never renewed: all of it is yours to pay, whatever moves
+  if (d.bbl !== null || d.net === null || k === "rates" || k === "leases") return null;
+  const fee = (d.loan - d.net) / Math.max(1, d.loan);
+  return Math.max(shortOf(d), shortOf({ ...d, net: Math.min(d.owed, d.loan * (1 - IF_FALLS)) * (1 - fee) }));
 }
 
 /** A month's payment on a new loan of `loan`, as the engine sets it (debt.rs): interest only first, then the paydown, if it has one. */
@@ -83,7 +87,7 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
     const r = d.renew, mezz = d.mezzPaid !== undefined, loan = r ? (r.covers ? d.balance : r.most) : 0;
     const p = r && PRODUCTS.find((x) => x.lender === r.lender && x.floating === r.floating && x.termM === r.termM);
     out.push({ bbl: d.bbl, mezz, dueM: d.dueM, owed: d.balance, loan, net: r ? loan - r.fee : mezz ? 0 : null, lender: r?.lender ?? "", ratePct: r?.ratePct ?? null, wasPct: d.ratePct,
-      mine: yourPart(g, h), was: l.monthlyPmt, next: r ? paymentOn(loan, { ratePct: r.ratePct, termM: r.termM, amortYears: p?.amortYears ?? 30, ioM: p?.ioM ?? 0 }) : null });
+      ...(d.ifs ? { ifs: d.ifs } : {}), mine: yourPart(g, h), was: l.monthlyPmt, next: r ? paymentOn(loan, { ratePct: r.ratePct, termM: r.termM, amortYears: p?.amortYears ?? 30, ioM: p?.ioM ?? 0 }) : null });
   }
   const f = g.facility;
   if (f && f.balance > 0 && f.accelM === undefined && f.maturityM <= last) {

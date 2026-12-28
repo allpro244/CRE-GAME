@@ -194,6 +194,11 @@ pub fn offer_words(old: &Loan, lad: &Ladder, jump: f64) -> String {
 pub struct Ladder { pub write: f64, pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
 pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64) -> Ladder {
     let coll = debt_collateral(s, dv, p, snap, h, rec);
+    ladder_on(s, dv, p, snap, h, rec, balance, coll)
+}
+/// The same on a building read as earning and worth so much (creditreads.rs: what a renewal would take if either fell).
+#[allow(clippy::too_many_arguments)]
+pub fn ladder_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64, coll: Collateral) -> Ladder {
     let guarantor = networth::net_worth(s, dv, p, snap);
     let cond = h.condition.as_str();
     let spec = rec.buildSpec.map(|v| v.0);

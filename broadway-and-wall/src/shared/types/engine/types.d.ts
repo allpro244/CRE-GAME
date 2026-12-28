@@ -970,6 +970,8 @@ export interface Holding {
     stance?: number;
     /** A mixed-use building's ask by use, same unit, over the building's `stance` where set (owner, 2026-12-01: "you should be able to set different rents for each asset class"). */
     stanceBy?: Partial<Record<BuiltClass, number>>;
+    /** A use's ask as its sitting tenants have come to know it, same unit, while a raise of it is still new to them (leasedesk.rs renewal_post). */
+    stanceSeen?: Partial<Record<BuiltClass, number>>;
     /**
      * AUTO-LEASE: every letter at this building — new tenants, renewals,
      * expansions, and tenants' relief or give-back requests — is answered for

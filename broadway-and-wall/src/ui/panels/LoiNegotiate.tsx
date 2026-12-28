@@ -435,7 +435,7 @@ export function LoiCounterDraft({
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
           {!funds.ok ? cannotSign(funds)
             : same ? "Terms match the LOI."
-              : <><CounterNote game={game} loi={loi} />{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
+              : <><CounterNote game={game} loi={loi} /> Ask for more than your posted rent and far more than they can pay, and their first offer stands.{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
         </div>
         {same ? (
           <button type="button" className="btn btn-buy" disabled={!!off} title={off ?? sign.title} onClick={sign.go}>{sign.label}</button>
@@ -506,6 +506,8 @@ export function LoiTermsGrid({
   const firstNe = ownerEffectivePsf(opener, offer, loi.openTiPsf ?? loi.tiPsf, loi.openFreeM ?? loi.freeM, loi.openBumpPct ?? bump);
   const rises = (p: number) => `${+p.toFixed(2)}%/yr increases`;
   const free = (m: number) => (m > 0 ? `${monthsFree(m)} free` : "no free rent");
+  // a final offer worth no more than the first: that was the most they would pay (respond.rs tenant_answer)
+  const held = isFinal && ownerEffectivePsf(loi, said, loi.counterTiPsf ?? loi.tiPsf, loi.counterFreeM ?? loi.freeM, loi.counterBumpPct ?? bump) <= firstNe + 0.05;
   const termAsked = loi.askedTermM !== undefined && loi.askedTermM !== (loi.openTermM ?? loi.termM);
 
   return (
@@ -550,6 +552,7 @@ export function LoiTermsGrid({
               termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(", ")}
             strong
           />
+          {held && <Row k="Against their first offer" v="Worth no more to you. They will not go higher." />}
           {loi.counterWhy && <Row k="Why" v={loi.counterWhy} />}
         </>
       )}

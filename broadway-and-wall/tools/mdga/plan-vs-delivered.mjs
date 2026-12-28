@@ -57,7 +57,7 @@ for (const at of SAMPLES) {
     const pk = bestPlan(g, b);
     if (!pk) continue;
     const p = pk.p;
-    const r = E.startApproved(g, parcels, b, pk.use, pk.fl, pk.cov, "gmp");
+    const r = E.startDevelopment(g, parcels, b, pk.use, pk.fl, pk.cov, "gmp");
     if (r.err) { rows.push({ at, b, err: r.err }); continue; }
     g = r.s;
     const u = pk.use === "mixed" ? "office" : pk.use;

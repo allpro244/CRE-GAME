@@ -87,7 +87,7 @@ function siteWithAJob(runIndex, lender) {
     // job — too late to seize a desk in the middle of. Asking for the most
     // the desk will lend (it clamps to its own ceiling) starts the draws
     // early enough that the seizure lands with real undrawn room behind it.
-    const r = E.startApproved(bought.s, parcels, rec.bbl, "office", 26, 0.6, "gmp", 0.8, undefined, lender);
+    const r = E.startDevelopment(bought.s, parcels, rec.bbl, "office", 26, 0.6, "gmp", 0.8, undefined, lender);
     const d = r.s?.developments?.[rec.bbl];
     const len = (d?.doneM ?? d?.deliverM ?? 0) - (r.s?.month ?? 0);
     if (!r.err && len > bestLen) { bestLen = len; bestSite = { g: r.s, parcels, bbls, adjacency, bbl: rec.bbl }; }

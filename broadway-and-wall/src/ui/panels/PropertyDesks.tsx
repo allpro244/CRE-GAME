@@ -558,7 +558,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
         <Row k="Priced as" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors`} strong />
         <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />
         <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />
-        <Row k="Residual land value" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
+        <Row k="A builder pays" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
         <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
       </div>
     );
@@ -568,7 +568,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
       <Row k="Priced as" v={s ? `${USE_LABEL[s.use] ?? s.use}, not worth building` : "None worth building"} strong />
       {s && <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />}
       {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
-      {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}
+      {s && <Row k="A builder pays" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}
       <Row k="Hold value" v={`${usd(Math.round(read.holder * lot))}, $${read.holder.toFixed(0)}/sf`} />
       <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
     </div>

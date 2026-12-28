@@ -163,9 +163,7 @@ check(bts.credit >= 1 && bts.termM >= 180, "bankable tenant signs long paper bef
 check(bts.rentPsf > 0, "commitment carries fixed rent");
 check(bts.use === use && bts.floors === floors, "the anchor signs for the programme that was listed");
 const START_WINDOW_M = 12;
-// a year past the day ground may break: the city's answer on the plans, 19 months from today where none are filed (#2124)
-const APPROVALS_M = 19, answer = g.holdings[bbl].plansM ?? bts.signedM + APPROVALS_M;
-check(bts.startByM === Math.max(bts.signedM, answer) + START_WINDOW_M, `the lease carries an outside date for groundbreak (${START_WINDOW_M} months after the city's answer)`);
+check(bts.startByM === bts.signedM + START_WINDOW_M, `the lease carries an outside date for groundbreak (${START_WINDOW_M} months)`);
 
 const anchored = E.planDevelopment(g, parcels, bbl, use, floors, 0.62, "gmp",
   undefined, { bts });
@@ -196,14 +194,14 @@ check(anchored.ltcMax >= specNow.ltcMax, `signed lease supports at least as much
   delete sold.holdings[bbl];
   E.tickBuildToSuit(sold, parcels);
   check(!sold.btsProspects?.[bbl], "terms do not outlive the site they were signed on");
-  const forged = E.startApproved(structuredClone(g), parcels, bbl, use, floors, 0.62, "gmp",
+  const forged = E.startDevelopment(structuredClone(g), parcels, bbl, use, floors, 0.62, "gmp",
     undefined, { bts: { ...bts, name: "Nobody Signed Ltd" } });
   check(!forged.err && !forged.s.developments[bbl]?.bts, "a commitment that is not on the book builds spec");
 }
 
 // ---- break ground -----------------------------------------------------------
 const devBefore = prev.books.dev;
-const started = E.startApproved(g, parcels, bbl, use, floors, 0.62, "gmp",
+const started = E.startDevelopment(g, parcels, bbl, use, floors, 0.62, "gmp",
   anchored.ltcMax, { bts });
 if (started.err) die(`BTS project breaks ground: ${started.err}`);
 g = started.s;

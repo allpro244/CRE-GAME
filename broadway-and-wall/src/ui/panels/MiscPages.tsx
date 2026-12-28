@@ -1,8 +1,8 @@
 import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
-import { useEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
+import { overPage } from "@/ui/kit/overPage";
 import "@/ui/cleanup-leasing.css";
 import { useStore, rewindPrefix } from "@/state/store";
 import { describeGame } from "@/state/city";
@@ -361,9 +361,6 @@ function YearlySaves() {
     </div>
   );
 }
-
-/** A card over the whole window: drawn inside the page it sat under the rail, which cut its left edge on a small window. */
-const overPage = (card: ReactNode) => createPortal(card, document.querySelector(".app") ?? document.body);
 
 // Named saves are deliberate snapshots; the live game is also protected by
 // a debounced idle autosave that stays out of this list.

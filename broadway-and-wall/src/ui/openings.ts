@@ -28,7 +28,7 @@ import { deadlineText } from "@/ui/panels/CompetitorCards";
 import { leastNeed, MOST_LENT } from "@/ui/panels/TakePrivateDesk";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { WHY_SELL } from "@/ui/panels/OwnersDesk";
-import { buildNow, deskScheme } from "@/ui/kit/scheme";
+import { buildNow, deskScheme, payNow } from "@/ui/kit/scheme";
 import { cashToClose } from "@/ui/afford";
 import { placeName } from "@/ui/placeName";
 import { capFirst, usd } from "@/ui/format";
@@ -132,7 +132,7 @@ function* aLot(game: GameState, parcels: ParcelTable, purse: number): Read {
     const rec = resolveRec(parcels, game, l.bbl);
     if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !landPencils(rec, game.econ, l.ask).pencils) continue;
     const r = landRead(rec, game.econ), s = buildNow(r);
-    if (s && s.floors > 0) sites.push({ bbl: l.bbl, px: l.ask, pay: r.builder * rec.lotArea, use: s.use, floors: s.floors, listed: true });
+    if (s && s.floors > 0) sites.push({ bbl: l.bbl, px: l.ask, pay: payNow(r) * rec.lotArea, use: s.use, floors: s.floors, listed: true });
   }
   for (const p of sitesThatPencil(game, parcels, 999)) if (!game.approaches[p.bbl]) sites.push({ bbl: p.bbl, px: p.value, pay: p.builderPsf * p.lotArea, use: p.use, floors: p.floors, listed: false });
   for (const x of sites.filter((x) => x.px < purse).sort((a, b) => Number(b.listed) - Number(a.listed) || b.pay / b.px - a.pay / a.px).slice(0, TRIES)) {

@@ -198,8 +198,6 @@ fn a_groundbreaking_says_what_the_loan_covers() {
     let mut seen = 0;
     for (b, _) in bare {
         if act("executePurchase", json!([b, 100_000.0, "cash", true, 1])).is_err() { continue; }
-        // (its plans went to the city long enough ago)
-        look(|s| s.holdings.get_mut(&b).unwrap().plansM = Some(s.month));
         for u in ["multifamily", "industrial", "retail"] {
             if act("startDevelopment", json!([b, u, 3, 0.6, "gmp"])).is_ok() { break; }
         }

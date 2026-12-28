@@ -6,6 +6,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
+import { payNow } from "@/ui/kit/scheme";
 
 export type DevelopableSite = {
   bbl: string;
@@ -40,8 +41,8 @@ export function developableSites(game: GameState, parcels: ParcelTable): Develop
     out.push({
       bbl,
       address: rec.address,
-      pencils: read.winner === "builder" && read.builder > 0 && (dirt || read.builder > standingPsf),
-      residualPsf: read.builder,
+      pencils: read.winner === "builder" && payNow(read) > 0 && (dirt || payNow(read) > standingPsf),
+      residualPsf: payNow(read),
       winner: read.winner,
       room,
     });

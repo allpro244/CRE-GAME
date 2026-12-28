@@ -778,7 +778,7 @@ impl<'p> View<'p> {
         let Some(b) = budget else { return min(most, tm::worth_of(firm, ks, mkt, sc, take, dist, fr, cap) + if k == 0 { cap * (1.0 - tm::chosen_liking(ks)) * self.address(s, firm, place) } else { 0.0 }) };
         let idx = self.places(s, k).idx;
         if most.is_finite() {
-            // its books say the most it can pay, its budget which place is worth paying more for (a shop sells to the people here: it has no other town to go to)
+            // its books say the most it can pay, its budget which place is worth paying more for (a shop sells to the people here. What it would pay to stay is held to the cost of going, `tm::stay_most`)
             let own = idx * cap * b;
             return min(most, most * (1.0 - tm::chosen_liking(ks)) + own * log(max(1e-6, place / max(1e-6, idx) * tm::foot_factor(ks, fr)) / max(1e-6, b)) - dist / max(1.0, take));
         }
@@ -2388,7 +2388,8 @@ fn looks(k: usize, must_move: bool) -> usize { if must_move { (HOLDOVER_M - SEAR
 /// returned. Where another building is, it signs there today for when its lease here ends (`firm.next`), and why it goes is
 /// returned. One the building has no room for looks as long as a street firm does, takes the best it is shown, and with
 /// nowhere to go stays in the room it has, as a street firm does when its search finds nothing. The street's month has run by
-/// now, so each building is read as the month left it. (The player's other buildings are not among the options, as in the
+/// now, so each building is read as the month left it. However little there is to be shown, it pays no more than like space and the
+/// move to it would cost (`tm::stay_most`). (The player's other buildings are not among the options, as in the
 /// desk's other offers.)
 pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant, rec: &ParcelRecord, c: &RenewalCase) -> Result<Offer, Goes> {
     let Some(k) = comm_ix(&c.use_).filter(|_| c.post > 0.0 && c.mkt > 0.0) else { return Ok(Offer { bid: 1.0, ..Default::default() }) };

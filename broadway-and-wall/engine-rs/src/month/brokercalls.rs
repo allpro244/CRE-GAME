@@ -208,6 +208,7 @@ pub fn tick_broker_calls(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
     s.approaches.set(&bbl, a);
     super::leasingmonth::stamp_approach(s, &best, &bbl);
     if !worth_the_call(s, p, snap, &best, &bbl, ask, value) { s.approaches.remove(&bbl); return; }
+    super::talklog::note_deed_talk(s, &bbl, "offer", None, Some(ask), None);
     let q = s.month;
     let text = format!("Off-market · {} · {} sf · ask {}, value about {}. {}", best.address, to_locale_string(best.bldgArea.0),
         super::demand::money(ask), super::demand::money(value), who);

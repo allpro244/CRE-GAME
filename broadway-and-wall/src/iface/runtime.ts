@@ -1009,12 +1009,18 @@ const nr = {
 /** Why the native engine refused a read when filling (test/native-reads.mjs reports it). */
 export const nativeReadsRefused = (): Map<string, string> => nr.refused;
 export const nativeReadsOn = (): boolean => NATIVE_READS;
+/** Reads given their empty value because no answer has come yet, on this state or any before it. */
+let emptyReads = 0;
+/** How many reads so far drew an empty value for an answer on its way: more after a render than before it, and the render holds a
+ *  $0 or a "None" that nobody worked out. (A read with last month's answer to show, or one the engine refuses, is not counted.) */
+export const readsEmpty = (): number => emptyReads;
 // A refused argument or absent engine can yield a placeholder without a cache miss.
 let unansweredReads = 0, refusedReads = 0;
-/** Only synchronous reads within the callback count. */
+/** Only synchronous reads within the callback count. (Whoever asks this way is told, and draws no empty value: not in readsEmpty.) */
 export function withReadStatus<T>(read: () => T) {
-  const before = nr.misses, unanswered = unansweredReads;
+  const before = nr.misses, unanswered = unansweredReads, empty = emptyReads;
   const value = read();
+  emptyReads = empty;
   return { value, pending: nr.misses !== before, placeholder: unansweredReads !== unanswered };
 }
 /** How many reads so far had no answer yet: the same before and after some reads, there is nothing more to wait for. */
@@ -1071,6 +1077,7 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
   if (last !== undefined) return { v: readValue(name, spec, last, a, s, c), stale: true } as Answer;
   // Never substitute another parcel's record or quote. A dependent read would
   // send that other BBL back to Rust and show its income against this asking price.
+  emptyReads++;
   return { why: nr.s === s ? "not filled" : "another state" };
 }
 /**

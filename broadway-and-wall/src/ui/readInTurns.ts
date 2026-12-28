@@ -11,10 +11,10 @@
 import { useEffect, useState } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { ifaceAhead, nativeReadsVersion } from "@/iface/runtime";
+import { ifaceAhead, nativeReadsVersion, nativeReadsWanted } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { afterPaint } from "@/ui/afterPaint";
-import { lastReadings as last } from "@/ui/derive";
+import { figuresOwed, lastReadings as last } from "@/ui/derive";
 
 /** [K] One turn's work, ms: well inside a frame at 60 a second. */
 const TURN_MS = 8;
@@ -35,17 +35,20 @@ export function useReadInTurns<T>(name: string, game: GameState, read: () => Gen
   useEffect(() => {
     if (done) return;
     const work = read();
-    let timer = 0, waits = 0;
+    let timer = 0, waits = 0, short = false;
     const turn = () => {
       // the engine answers for the game on the page and no other: this reading is dropped, and the next draw starts one on
       // the new game (a star leaves every one of `deps` as it was)
       if (useStore.getState().game !== game) return;
       // the next month's answers are already on the page and this month is about to go: reading it would bring it back whole
       if (ifaceAhead(game) && waits++ < 40) { timer = window.setTimeout(turn, 50); return; }
-      const until = performance.now() + TURN_MS;
+      const until = performance.now() + TURN_MS, before = figuresOwed();
       do {
         const r = work.next();
+        if (figuresOwed() !== before) short = true;
         if (!r.done) continue;
+        // (some lots were not answered yet: none of the city's was "worth building on". Their answers start the next reading)
+        if (short && nativeReadsWanted()) return;
         let m = kept.get(deps[0]);
         if (!m) kept.set(deps[0], m = new Map());
         m.set(name, { deps: all, got: r.value });

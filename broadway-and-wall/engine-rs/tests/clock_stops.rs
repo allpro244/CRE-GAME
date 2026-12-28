@@ -93,6 +93,8 @@ fn approved_plans_stop_the_clock_and_stay() {
     assert!(plans(-1.0).is_none(), "the city has not answered");
     assert!(plans(0.0).unwrap().1, "the answer went by");
     assert!(plans(10.0).is_some(), "ten months on nothing says the lot can be built");
+    let b = mine[0].clone();
+    assert!(row("plans:", move |s| { let m = s.month; s.holdings.get_mut(&b).unwrap().plansM = Some(m); let l = json!({ (b.as_str()): m.0 }); s.landmarks = Some(serde_json::from_value(l).unwrap()); }).is_none(), "a landmark cannot be replaced");
 }
 
 #[cfg_attr(test, test)]
@@ -111,6 +113,9 @@ fn a_signed_build_to_suit_has_a_date() {
     let (it, stops) = bts(6.0, true);
     assert!(stops && it.key.ends_with(":start:near") && it.label.contains("Break ground by") && it.label.ends_with("or it leaves"), "{}", it.label);
     assert!(!bts(12.0, false).0.label.contains("or it leaves"), "plans filed now come back too late, and it does not say so");
+    let late = row("bts:", { let b = mine[0].clone(); move |s| { let m = s.month.0; s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(m + 19.0));
+        s.btsProspects = Some(serde_json::from_value(json!({ (b.as_str()): { "name": "Heron", "sector": "logistics", "credit": 1, "use": "industrial", "sf": 6100, "rentPsf": 20, "termM": 120, "tiPsf": 0, "recovery": "nnn", "signedM": m, "startByM": m + 12.0 } })).unwrap()); } }).unwrap().0;
+    assert!(late.label.contains("It leaves after") && !late.label.contains("Break ground by"), "filed too late: {}", late.label);
 }
 
 #[cfg_attr(test, test)]
@@ -127,6 +132,9 @@ fn a_failed_subcontractor_stops_the_clock_and_stays() {
     assert!(set("delay", 0.0, 0.0, 3.0).unwrap().1, "a quarter late and the clock ran on");
     assert!(!set("change", 0.0, 0.0, 0.0).unwrap().1, "a change order the contingency covers is a notice");
     assert!(set("sub", 5.0, 72_000.0, 1.0).is_some_and(|x| x.0.critical.is_none()), "gone from the list with the job still under way");
+    assert!(set("change", 1.0, 0.0, 0.0).is_none(), "a covered change order is one month's notice");
+    let (gc, stops) = set("gc", 0.0, 0.0, 4.0).unwrap();
+    assert!(stops && gc.label.contains("contractor failed"), "{}", gc.label);
 }
 
 #[cfg(not(test))]

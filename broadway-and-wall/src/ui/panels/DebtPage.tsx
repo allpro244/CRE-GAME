@@ -112,18 +112,19 @@ function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; p
   most?: FacilityQuote }) {
   return (
     <table className="tb tb-pick">
-      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
       <tbody>
         {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
-            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? `Most cash to you, ${usd(x.netToYou)}` : `Least cash due, ${usd(-x.netToYou)}`}` : ""}</div></span></label></td>
+            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
               {/* the 1% facility fee and the lender's points, both on the amount borrowed */}
               <td className="n">{(1 + x.points * 100).toFixed(2)}</td>
-              <td className="n">{pc(x.advance)}</td>
-            </> : <td colSpan={3} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
+              <td className="n">{usd(x.base)}</td>
+              <td className={"n" + (x.netToYou < 0 ? " neg" : "")}>{x.netToYou < 0 ? `You pay ${usd(-x.netToYou)}` : usd(x.netToYou)}</td>
+            </> : <td colSpan={4} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
           </tr>
         ))}
       </tbody>
@@ -809,7 +810,7 @@ export function DebtPage() {
                         <div className="btn-row">
                           <button className="btn btn-buy" disabled={!rqt.available || payIn > purse}
                             onClick={() => { refiFacility?.(rqt.productId, refiLev); setRefiFac(false); }}>
-                            Refinance {usd(draw)} at {rqt.ratePct.toFixed(2)}%
+                            Refinance {usd(draw)} at {rqt.ratePct.toFixed(2)}%{payIn > 0 ? `, pay ${usd(payIn)}` : ""}
                           </button>
                           {needs(payIn)}
                         </div>
@@ -936,7 +937,7 @@ export function DebtPage() {
               <div className="btn-row">
                 <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS || -toYou > purse || !!poolNo}
                   onClick={() => { useStore.getState().openFacility(pool, qt.productId, lev); setBuilding(false); }}>
-                  {fac ? "Refinance" : "Borrow"} {usd(Math.floor(qt.base * lev))}
+                  {fac ? "Refinance" : "Borrow"} {usd(Math.floor(qt.base * lev))}{toYou < 0 ? `, pay ${usd(-toYou)}` : ""}
                 </button>
                 <button className="btn" onClick={() => setBuilding(false)}>Cancel</button>
                 {needs(-toYou)}

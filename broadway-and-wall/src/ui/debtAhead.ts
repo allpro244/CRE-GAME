@@ -107,8 +107,10 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     // one row a loan: the limit it is further over, or nearer to
     // (a test it will fail comes first: a coverage test taking $583K stood here as "LTV 76.1%, max 82.0%")
     const byDscr = t.fails ? t.fails.kind === "DSCR" : cov <= lev;
-    const early = t.firstM === null;
-    const testM = t.fails?.testM ?? t.firstM ?? (!byDscr ? Math.max(g.month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : nextCovenantTestMonth(g.month, l));
+    // (this limit's own test: `firstM` is the first of any kind, and a December coverage test stood under the next month's LTV test)
+    const testM = t.fails?.testM ?? (byDscr ? nextCovenantTestMonth(g.month, l) : Math.max(g.month + 1, Math.ceil(l.holidayUntilM ?? l.originM + 12)));
+    if (testM > l.maturityM) continue;   // repaid or renewed first
+    const early = testM > g.month + 12;
     out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, ...(t.fails && !failsD && !failsV ? { then: t.fails.at } : {}), limit: byDscr ? l.minDSCR : l.maxLTV,
       testM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev),
       ...(early ? { early } : {}) });

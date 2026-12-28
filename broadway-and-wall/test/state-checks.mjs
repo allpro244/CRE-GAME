@@ -589,7 +589,8 @@ export function checkInvariants(E, s, parcels, prev) {
             const d = t.deposit ?? 0;
             if (d < 0 || !fin(d))
                 bad("deposit", `${h.bbl} ${t.name}`, `deposit ${d}`);
-            const monthly = (t.rentPsf * t.sf) / 12;
+            // A renewal signed ahead posts its deposit at signing, on the rent it starts at, while the old rent still runs.
+            const monthly = Math.max(t.rentPsf * t.sf, t.renewal ? t.renewal.rentPsf * t.renewal.sf : 0) / 12;
             if (monthly > 0 && d > monthly * 3.2) {
                 bad("deposit", `${h.bbl} ${t.name}`, `deposit is ${(d / monthly).toFixed(1)} months of rent`);
             }

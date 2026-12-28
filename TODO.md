@@ -3,7 +3,7 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
-- [x] @FIXED@ of 174 fixed on 2026-12-28; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
+- [x] 160 of 174 fixed on 2026-12-28; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
 - [ ] The 14 on selling a building wait for the owner: #2142 first, then W04's other fixes and APPRAISAL-GAP-a and b.
 - [ ] Not tested by anyone: joining lots, buying a loan in default, tenant buyouts, Ironman.
 
@@ -67,6 +67,9 @@ Left by the repairs, each with the pull request that says more:
 - [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
 - [ ] A local bank (First Harbor, Alden, Tidewater) has no parent, so a loan it quotes in January 2000 can still shrink by February; the page says so and why, #2178
 - [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179
+- [ ] "Fund has $X uninvested, 6 months left" is meant to stop the clock and never does (attention.rs, fund-idle), #2180
+- [ ] With Offer cards off, sales and fund closings still stop the clock, #2180
+- [ ] An old save keeps the record points of funds that closed before the change, #2181
 - [ ] "Outgrow the median competitor" moves its own line: the median jumps when weak firms die (+50% in one January, +7% the next).
 - [ ] A January review without a goal is one line in the messages, so its openings are easy to miss.
 - [ ] At $2.5M one falling building decides a career, and its owner has little to do for years.

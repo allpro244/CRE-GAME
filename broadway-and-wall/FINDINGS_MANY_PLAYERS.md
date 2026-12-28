@@ -2,7 +2,7 @@
 
 ## What became of them (28 December 2026)
 
-**@FIXED@ of the 174 board entries (the 169 findings, some split in two) are fixed.** 18 workers did it, seven testers then played the result by hand, and nine more repair jobs took what those testers found. Per finding: `node broadway-and-wall/docs/many-players/fix/board.mjs`. What was left is in `TODO.md`. The rest of this page is as it was found on 27 December.
+**160 of the 174 board entries (the 169 findings, some split in two) are fixed.** 18 workers did it, seven testers then played the result by hand, and nine more repair jobs took what those testers found. Per finding: `node broadway-and-wall/docs/many-players/fix/board.mjs`. What was left is in `TODO.md`. The rest of this page is as it was found on 27 December.
 
 **The other 14** are the pages for selling a building and wait for the owner's word on #2142: BESTBID-a and b, APPRAISAL-GAP-a and b, BACKUP, FROZEN-BID-a, RIVAL-FLIP-a, TIES, LEASEHOLD, LANDSALE, LOT-PRICE, SALEPAGE-a and b, STALE-SALE.
 

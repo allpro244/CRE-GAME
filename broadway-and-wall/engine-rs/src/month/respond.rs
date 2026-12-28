@@ -306,7 +306,14 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let room = max(0.0, res - ne_open);
             let far_off = ne_ask > res + room;
             let took = matches!(ans, Answer::Took);
-            if due && !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
+            // WHAT YOU POST IS A PRICE, AND MORE THAN THAT IS TALK. Asked for the posted rent, a tenant that cannot meet it halfway gives
+            // the most it can. Asked for more, and more than it could meet halfway, it reads that there is no deal to be had by moving: it
+            // goes to the building it was weighed against, or its first offer stands as its last word. (It came back at its very limit to
+            // any ask, so the highest number on the slider was always the best counter.)
+            let (face, pkg) = if loi.kind == LOIKind::Renewal { super::leasedesk::renewal_post(&s.econ, &rec, &h, &use_k) } else { super::leasedesk::letter_post(&s.econ, &rec, &h, &use_k) };
+            let bluff = far_off && you_net > face * (1.0 - pkg) + 0.005;
+            let ans = match ans { Answer::Countered(_) if bluff => Answer::Countered(ne_open), a => a };
+            if (due || bluff) && !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
                 remove_loi(s, id);
                 loi.termM = JsNum(ot);
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);

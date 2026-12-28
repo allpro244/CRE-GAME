@@ -76,6 +76,8 @@ pub fn loi_market(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> 
     let u = l.r#use.map(|u| u.as_str().to_string()).or_else(|| ld::leasable_uses(rec).into_iter().next());
     let h = s.holdings.get(bbl).unwrap();
     let ask = match &u {
+        // (a sitting tenant is asked what it has seen posted)
+        Some(u) if l.kind == LOIKind::Renewal => ld::renewal_post(&s.econ, rec, h, u).0,
         Some(u) => lr::current_ask_psf_yr(rec, &s.econ, h, u),
         // no leg to read (a letter with no use on a building with nothing but flats): the building's blend
         None => respond::market_rent(rec, &s.econ, h, None) * super::flats::stale_discount(h.darkMs.map_or(f64::NAN, |v| v.0)),
@@ -102,7 +104,7 @@ pub fn street_package(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &LOI) -
             None => 0.5,
         }
     } else { 1.0 + (ld::FIRST_GEN_TI_MULT - 1.0) * ld::shell_share(rec, h, &use_, s.month.0) };
-    let (face, pkg) = ld::letter_post(&s.econ, rec, h, &use_);
+    let (face, pkg) = if renewal { ld::renewal_post(&s.econ, rec, h, &use_) } else { ld::letter_post(&s.econ, rec, h, &use_) };
     let eff = face * (1.0 - pkg);
     let ti_mid = ((lo + hi) / 2.0) * years * gen;
     let free_share = if renewal { gen } else { 1.0 };
@@ -145,7 +147,8 @@ pub struct AutoAccept { pub ask_psf: f64, pub ask_ne: f64, pub accept_ne: f64, p
 pub fn auto_accept(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> AutoAccept {
     let use_ = use_of(rec, l);
     let market = loi_market(s, rec, bbl, l);
-    let ask_psf = lr::current_ask_psf_yr(rec, &s.econ, s.holdings.get(bbl).unwrap(), &use_);
+    let h = s.holdings.get(bbl).unwrap();
+    let ask_psf = if l.kind == LOIKind::Renewal { ld::renewal_post(&s.econ, rec, h, &use_).0 } else { lr::current_ask_psf_yr(rec, &s.econ, h, &use_) };
     let ask_ne = market_deal_share(s, rec, bbl, l) * market;
     let h = s.holdings.get(bbl).unwrap();
     let wait_m = auto_wait_months(s, rec, h, &use_);

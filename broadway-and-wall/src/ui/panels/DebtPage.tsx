@@ -302,12 +302,15 @@ export function DebtPage() {
     // Construction facilities are debt too, and they are the debt most likely
     // to be forgotten: they are drawn a bit at a time and they balloon on
     // delivery, which is exactly when the building earns nothing.
-    let cons = 0, consDs = 0, consOf = 0;
+    let cons = 0, consDs = 0, consOf = 0, consPaid = 0;
     for (const d of Object.values(game.developments ?? {})) {
       val += jobMoney(game, d.bbl).spent;   // the loan on it is in the total, so what it bought is too
       cons += d.loanBalance;
       consOf += d.commitment;
-      consDs += (d.loanBalance * d.ratePct) / 100;
+      const interest = (d.loanBalance * d.ratePct) / 100;
+      consDs += interest;
+      // the loan pays its own interest and grows by it, so Books has none of it: yours only once its lender stops funding (devmonth.rs)
+      if (d.repudiatedM !== undefined) consPaid += interest;
     }
     const loc = game.loc?.balance ?? 0;
     const locDs = (loc * locRate(game)) / 100;
@@ -321,9 +324,9 @@ export function DebtPage() {
       ioShare: bal > 0 ? ioBal / bal : 0,
       recourseShare: bal > 0 ? recourseBal / bal : 0,
       wall36, val, noi,
-      ds: ds + consDs + locDs,
+      ds: ds + consPaid + locDs, consSelf: consDs - consPaid,
       ltv: val > 0 ? total / val : 0,
-      dscr: ds + consDs + locDs > 0 ? noi / (ds + consDs + locDs) : null,
+      dscr: ds + consPaid + locDs > 0 ? noi / (ds + consPaid + locDs) : null,
       dy: total > 0 ? noi / total : null,
       covDscr: covDs > 0 ? covNoi / covDs : null,
     };
@@ -409,6 +412,7 @@ export function DebtPage() {
           agg.dy !== null && [<Gloss term="debt yield">Debt yield</Gloss>, pc(agg.dy, 1), agg.dy < 0.08 ? "neg" : ""],
           [<><Gloss term="NOI" />/yr</>, usd(Math.round(agg.noi))],
           ["Debt service/yr", usd(Math.round(agg.ds))],
+          agg.consSelf >= 1 && ["Construction interest/yr, from its loan", usd(Math.round(agg.consSelf))],
           ["Cash flow after debt/yr", usd(Math.round(agg.noi - agg.ds)), agg.noi - agg.ds < 0 ? "neg" : ""],
         ]} />
         {agg.bal > 0 && <Facts head="Exposure, share of mortgage debt" rows={[

@@ -239,14 +239,11 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             let (lien, fee) = super::facility::stack_payoff(&h, s.month.0, &s.econ);
             let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b);
             if !(pays_at(s, &h, liens, v, false) > 0.0) { continue; }
-            // A BID UNDER WHAT HOLDING OUT SHOULD BRING IS TURNED DOWN. They sell for you as well as themselves, and with no bid at
-            // all they keep the building, clear the overdraft and give you the rest of what it resells for. One bidder at $60,000
-            // took a building worth $250,000 for good. It is the price any owner in default holds out for, and a court sells no
-            // lower either: a receiver's private sale is not confirmed under two thirds of the appraised value (28 USC 2001(b)).
-            // https://www.law.cornell.edu/uscode/text/28/2001
-            let hold = court_price(s, &h, &rec, v);
-            let (bid, low) = match if syndicate { None } else { best_bid(s, p, &h, &rec, v) } { Some(b) if b.0 >= hold => (Some(b), None), b => (None, b.map(|b| b.0)) };
-            let price = if syndicate { round(v * 0.97) } else { bid.map_or(hold, |x| x.0) };
+            // A BID NO COURT WOULD CONFIRM IS TURNED DOWN. They sell for you as well as themselves, and with no bid at all they keep
+            // the building, clear the overdraft and give you the rest of what it resells for. One bidder at $60,000 took a
+            // building worth four times as much for good.
+            let (bid, low) = match if syndicate { None } else { best_bid(s, p, &h, &rec, v) } { Some(b) if b.0 >= CONFIRMED_AT * v => (Some(b), None), b => (None, b.map(|b| b.0)) };
+            let price = if syndicate { round(v * 0.97) } else { bid.map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
             let pays = pays_at(s, &h, liens, price, syndicate || bid.is_some());
             if !(pays > 0.0) { continue; }
             let better = best.as_ref().is_none_or(|(t, was)| match (pays >= hole, *was >= hole) { (true, true) => v < t.v, (false, false) => pays > *was, (x, _) => x });
@@ -264,8 +261,13 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
 fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, h: &Holding, rec: &ParcelRecord, v: f64) -> Option<(f64, usize)> {
     Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(rec); super::bidround::best_sealed_bid(s, lp, recs, rec, &h.bbl, v, (h.condition.as_str(), h.condIdx.map(|q| q.0)), lot.as_ref()) })
 }
-/// What they hold out for: what a court's sale would net, as an owner in default does.
-pub(super) fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
+/// The least of its appraisal a building sold for all who have a claim on it goes for. [S: "No private sale shall be confirmed at a
+/// price less than two-thirds of the appraised value", 28 USC 2001(b), on sales by receivers. Ohio asks the same of a
+/// foreclosure sale, ORC 2329.20. https://www.law.cornell.edu/uscode/text/28/2001] Not what an owner in default holds out for, about
+/// 90%: a building kept for that sold months later at the bid it had turned down.
+pub(super) const CONFIRMED_AT: f64 = 2.0 / 3.0;
+/// Where nobody would bid enough today: what a court's sale would net, as an owner in default holds out for.
+fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
     let rate = h.loan.val().map_or_else(|| super::pricing::loc_rate(s), |l| l.ratePct.0);
     min(v, super::holderbooks::default_floor(s, Some(rate), rec, v, Some(credit::owned_holding_noi_yr_from_rec(s, rec, h))))
 }
@@ -367,7 +369,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
         format!("The creditors took {} by credit bid at {}{}: {}. If its resale brings more, the rest is yours. {} ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds title)"), _ => String::new() },
             if gross < pick_v { format!("the debt owed, {under}% under appraisal") } else { "appraised value".into() },
-            if let Some(low) = take.low { format!("They turned down the best bid, {}, as under what a later sale should bring.", money(low)) } else if bids { "Nobody bid.".into() } else { "The high bidder could not close.".to_string() })
+            if let Some(low) = take.low { format!("They turned down the best bid, {}, as under two thirds of the appraisal.", money(low)) } else if bids { "Nobody bid.".into() } else { "The high bidder could not close.".to_string() })
     };
     let liens = if liens > 0.0 {
         format!("Loans of ${}M repaid, {} surplus to you. ", to_fixed((lien + release) / 1e6, 2), money(max(0.0, to_borrower)))

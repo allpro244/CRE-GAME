@@ -308,11 +308,11 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
         if gross >= need { released += 1; continue; }
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
-        // A receiver sells for everyone with a claim, the owner too, so a bidder pays at least what holding out for a sale should
-        // bring (insolvency.rs court_price). A lone one paid what was still owed on the pool, however much more the building was
+        // A receiver sells for everyone with a claim, the owner too, so a bidder pays at least what a court would confirm
+        // (insolvency.rs CONFIRMED_AT). A lone one paid what was still owed on the pool, however much more the building was
         // worth, where with no bidder the lender took it and the rest of its resale was the owner's.
         let claim = need - gross;
-        let hold = super::insolvency::court_price(s, &h, &rec, mark);
+        let hold = super::insolvency::CONFIRMED_AT * mark;
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
             super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())

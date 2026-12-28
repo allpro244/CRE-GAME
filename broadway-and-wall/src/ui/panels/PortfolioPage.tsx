@@ -19,7 +19,8 @@ import { demandNow } from "@/iface/gen/demand";
 import { unitStatus, portfolioOccupancy, walt } from "@/iface/gen/leasing";
 import { payoffQuote } from "@/iface/gen/notes";
 import { fundableNow } from "@/iface/gen/credit";
-import { paydownDue, dscr } from "@/iface/gen/debt";
+import { paydownDue } from "@/iface/gen/debt";
+import { dscrNow, lenderTest, uncovered, type LenderTest } from "@/ui/dscrNow";
 import { portfolioQuote, portfolioSettlement, onFundBook } from "@/iface/gen/portfolio";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
@@ -46,10 +47,14 @@ const FILTER_FROM = 6;
 /** Nothing picked: the package desk then shows only a sale already running. */
 const NO_ROWS: string[] = [];
 
-/** The lender's test looks back a year: today's income can already be under it (the building's debt card says the same). */
-function fallenCover({ h, noi, dscr: cover }: { h: Holding; noi: number; dscr: number | null }): boolean {
-  const now = inPlaceCover(h.loan, noi);
-  return now !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && now < h.loan!.minDSCR;
+/** Worth a line under the address: the lender's test is failing or close, or last month was under the minimum and the test's twelve
+ *  months do not show it yet. The column alone reads fine in the first case. */
+const testNote = ({ test, dscr: d }: { test: LenderTest | null; dscr: number | null }): LenderTest | null =>
+  test && (test.close || (d !== null && d < test.min)) ? test : null;
+/** Neither last month nor the test shows it yet: the leases in place are under the minimum (the building's debt card says the same). */
+function fallenCover(r: { h: Holding; noi: number; test: LenderTest | null; dscr: number | null }): boolean {
+  const now = inPlaceCover(r.h.loan, r.noi);
+  return !!r.test && !r.test.under && now !== null && now < r.test.min && !(r.dscr !== null && r.dscr < r.test.min);
 }
 
 export function PortfolioPage() {
@@ -168,7 +173,7 @@ export function PortfolioPage() {
       // its dirt does not have a basis per foot of anything; it sorts last.
       basisPsf: rec && rec.bldgArea > 0 ? costPaid(h) / rec.bldgArea : 0,
       // COVERAGE AND TERM, the two numbers a lender reads first — the
-      // engine's own `dscr` (mortgage only, as the building file prints it)
+      // last month's DSCR (mortgage only, as the building file prints it)
       // and `walt`, the same readers the new shell's holdings table uses.
       // DEMAND AND THE BUILDING'S SCORE, BACK ON THE BOOK (owner, 2026-12-01):
       // the location's demand (demand.ts demandNow) and the score a tenant
@@ -177,7 +182,8 @@ export function PortfolioPage() {
       dmd: rec ? demandNow(game, rec) : -1,
       score: rec && !fee && rec.class !== "land" && rec.bldgArea > 0 ? scoreParts(rec, game.econ, undefined, h.condIdx).score : -1,
       // a building in the portfolio facility has no loan of its own: the lender reads the facility's buildings together
-      dscr: rec && !fee && h.loan ? dscr(rec, game, h) : pool && game.facility!.bbls.includes(h.bbl) ? pool.dscr : null,
+      dscr: rec && !fee && h.loan ? dscrNow(rec, game, h) : pool && game.facility!.bbls.includes(h.bbl) ? pool.dscr : null,
+      test: rec && !fee ? lenderTest(rec, game, h) : null,
       walt: !fee && h.tenants.length ? walt(h, game.month) : null,
       gain: v - cost,
       debt,
@@ -214,7 +220,7 @@ export function PortfolioPage() {
   const types = [...new Set(rows.map((r) => r.cls))].sort();
   const type = types.includes(only.type) ? only.type : "";
   const alarm = (r: PRow) => (needs.get(r.h.bbl)?.length ?? 0) > 0 || !!game.workouts?.[r.h.bbl] || !!r.h.loan?.sweep
-    || fallenCover(r) || (r.dscr !== null && r.dscr < 1) || r.cf < 0;
+    || !!testNote(r) || fallenCover(r) || uncovered(r.dscr) || r.cf < 0;
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
   const needs = needsByBbl(docket);
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
@@ -478,7 +484,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI/yr" num />
             <H k="v" label="Value" num title="Appraised value." />
             <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />
-            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. NOI of the last 12 mo, or since you bought it, / annual debt service." />
+            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Last month's NOI / debt service." />
             <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />
             <H k="walt" label="WALT" num />
             <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />
@@ -487,7 +493,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {listed.map(({ h, rec, v, noi, cf, or, debt, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
+          {listed.map(({ h, rec, v, noi, cf, or, debt, dscr: cover, test, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -499,7 +505,7 @@ export function PortfolioPage() {
               && !h.groundLeased
               && !game.groundLeases?.[h.bbl]
               && !dv;
-            const fallen = fallenCover({ h, noi, dscr: cover }), nowCover = inPlaceCover(h.loan, noi);
+            const tested = testNote({ test, dscr: cover }), fallen = fallenCover({ h, noi, test, dscr: cover });
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what
             // they pay, over the feet let. The market is weighted the same way and is
@@ -512,7 +518,7 @@ export function PortfolioPage() {
             const plans = plansAt(game, h.bbl);
             const bits = [
               wk ? lowerFirst(dueWords(game, wk)) : null,
-              fallen ? `DSCR ${coverFmt(nowCover, "x")} on current NOI, min ${h.loan!.minDSCR.toFixed(2)}x` : null,
+              fallen ? `DSCR ${coverFmt(inPlaceCover(h.loan, noi), "x")} on current NOI, min ${test!.min.toFixed(2)}x` : tested ? `${lowerFirst(tested.label)}: ${tested.words}` : null,
               dv ? `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}` : null,
               h.loan?.sweep && !asks.some((n) => n.label === "Cash sweep") ? "cash sweep" : null,
               h.sale ? `for sale at ${usd(h.sale.ask)}` : null,
@@ -602,7 +608,7 @@ export function PortfolioPage() {
                 <div className="book-prop-in">
                 <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</span>
                 <span className="book-under">
-                {bits && <span className={"book-bits " + (wk || fallen ? "neg" : "dim")}>{bits[0].toUpperCase() + bits.slice(1)}</span>}
+                {bits && <span className={"book-bits " + (wk || fallen || tested?.failing ? "neg" : "dim")}>{bits[0].toUpperCase() + bits.slice(1)}</span>}
                 {/* NEEDS YOU (§5): the docket's rows for this building, a link each */}
                 {asks.map((n) => (
                   <button key={n.key} type="button" className={"tb-link" + (n.red ? " neg" : "")}
@@ -622,7 +628,7 @@ export function PortfolioPage() {
               <td className={"num book-trend" + (noi < 0 ? " neg" : "")}><Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />{usd(noi)}</td>
               <td className="num">{usd(v)}</td>
               <td className="num">{debt > 0 ? usd(debt) : ""}</td>
-              <td className={"num" + (cover !== null && cover < 1 ? " neg" : cover !== null && (cover < 1.2 || fallen) ? " warn" : "")}>
+              <td className={"num" + (uncovered(cover) ? " neg" : cover !== null && (cover < 1.2 || tested || fallen) ? " warn" : "")}>
                 {cover === null ? "" : coverFmt(cover, "x")}
               </td>
               <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>

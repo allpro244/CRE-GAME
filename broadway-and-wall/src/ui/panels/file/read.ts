@@ -27,6 +27,7 @@ import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/iface/gen/mix";
 import { dscr, ltv, ltvTested, lenderValue, loanTestAhead } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, testLabel } from "@/ui/dscrNow";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { consentFor } from "@/iface/gen/vehicles";
 import { programCost, programEffect } from "@/iface/gen/dev";
@@ -152,7 +153,8 @@ export interface DebtRead {
   facility: number;
   /** a year of payments on all of it, the facility's share included (deedMarks.ts deedDebtService) */
   dsYr: number;
-  dscr: number | null; minDscr: number | null;
+  /** what the lender tests, twelve months of NOI (`dscr`), and its minimum; `now` is last month's (`dscrNow`), the building's DSCR on a page */
+  dscr: number | null; minDscr: number | null; now: number | null;
   ltv: number | null; maxLtv: number | null; ltvTested: boolean;
   /** The value the LTV is struck on: the lender's own appraisal (`lenderValue`), not the file's Value. */
   lenderV: number | null;
@@ -202,15 +204,6 @@ export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; 
 
 /** Asking exactly what other landlords ask (the market ask, 0%): their ask sits over the rent leases sign at too. */
 export const atMarketAsk = (h: Holding, u: BuiltClass) => askPctOfStance(stanceOf(h, u)) === 0;
-
-/** Whether the loan's DSCR test is running: a new loan is not tested for its first year, or for longer on a construction takeout. */
-export const covenantLive = (l: Holding["loan"], month: number): boolean => !!l && month >= (l.holidayUntilM ?? l.originM + 12);
-/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year, else the leases in
- *  place over the twelve months to come, as the closing page has it (credit.rs covenant_noi_yr). */
-export function dscrLabel(h: Holding): string {
-  const n = h.noi12?.length ?? 0;
-  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, first 12 mo";
-}
 
 /** "4 yr 9 mo", "3 yr", "8 mo". */
 export function longFor(months: number): string {
@@ -517,7 +510,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     balance: loan?.balance ?? 0, mezz: h.mezz?.balance ?? 0,
     facility: owed.debt - (loan?.balance ?? 0) - (h.mezz?.balance ?? 0),
     dsYr: owed.dsMo * 12,
-    dscr: d, minDscr: loan && loan.minDSCR > 0 ? loan.minDSCR : null,
+    dscr: d, minDscr: loan && loan.minDSCR > 0 ? loan.minDSCR : null, now: dscrNow(rec, game, h),
     ltv: l, maxLtv: loan ? loan.maxLTV : null, ltvTested: loan ? ltvTested(loan) : false,
     lenderV: loan ? lenderValue(game, rec, h, parcels) : null,
     maturityM: loan ? loan.maturityM : null, monthsToMaturity: loan ? loan.maturityM - month : null,
@@ -583,7 +576,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   const { h, rec, bbl, debt, memo } = f;
   const month = game.month;
   const out: Move[] = [];
-  const cover = debt.dscr !== null && debt.minDscr !== null ? `${dscrLabel(h)} ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
+  const cover = debt.dscr !== null && debt.minDscr !== null ? `${testLabel(h)}: ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
   // a sweep names the limit the loan is over: one LTV started read "DSCR 1.99x, min 0.90x", which passes
   const l0 = h.loan, overLtv = !!l0 && ltvTested(l0) && debt.ltv !== null && debt.ltv > l0.maxLTV;
   const swept = !overLtv ? cover : `${debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr ? cover : ""}LTV ${ratioOf("LTV", debt.ltv!)}, max ${ratioOf("LTV", l0!.maxLTV)}. `;
@@ -650,7 +643,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({
       key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
       line: `${usd(h.loan ? balloonOf(h.loan, month) : debt.balance)} due ${monthLabel(debt.maturityM!)}, ${debt.monthsToMaturity} mo`,
-      why: debt.ltv !== null ? `LTV ${Math.round(debt.ltv * 100)}% on the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.dscr === null ? "" : debt.dscr > 0 ? `, DSCR ${debt.dscr.toFixed(2)}x` : ", negative trailing NOI"}` : undefined,
+      why: debt.ltv !== null ? `LTV ${Math.round(debt.ltv * 100)}% on the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.now === null ? "" : `, DSCR ${coverage(debt.now)} ${dscrNowLabel(h).slice(6)}`}` : undefined,
       act: { kind: "bench", mode: "debt", lever: "refi", label: "View lenders" },
     });
   }

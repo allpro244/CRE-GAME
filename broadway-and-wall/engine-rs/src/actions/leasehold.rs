@@ -133,6 +133,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 s.cash = JsNum(s.cash.0 - q.tax);
                 s.taxesPaid = JsNum(s.taxesPaid.0 + q.tax);
                 fund::log_books(s, "taxes", q.tax);
+                crate::month::sale::note_sale_tax(s, q.tax / T::CAP_GAINS_RATE, q.tax);
             }
             // the ground investor: a hash of the lot (JavaScript's arithmetic, in floats)
             let mut acc = 7.0_f64;

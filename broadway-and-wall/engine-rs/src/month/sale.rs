@@ -174,6 +174,40 @@ pub fn sponsors_sale_tax(s: &GameState, h: &Holding, price: f64) -> f64 {
     if matches!(vehicle_of(s, h), Some(Vehicle::Fund) | Some(Vehicle::Co(_))) || syn { return round(tax * tax_share(s, h)); }
     tax
 }
+/// Your part of the gain the tax at the close is on (below 0: your loss).
+pub fn sponsors_gain(s: &GameState, h: &Holding, price: f64) -> f64 {
+    let g = sale_gains(s, h, price).0;
+    if matches!(vehicle_of(s, h), Some(Vehicle::Fund) | Some(Vehicle::Co(_)) | Some(Vehicle::Syn(_))) { g * tax_share(s, h) } else { g }
+}
+/// A sale's gain or loss goes on the year's return. The tax taken at the close is on that sale alone; the return nets the
+/// year's sales (26 USC 1231(a)). How much of the gain was taxed at each of the two rates follows from the tax.
+pub fn note_sale_tax(s: &mut GameState, gain: f64, tax: f64) {
+    if gain == 0.0 || gain.is_nan() { return; }
+    let yr = (s.month.0 / 12.0).floor();
+    let (lo, hi) = (T::CAP_GAINS_RATE, T::INCOME_TAX_RATE);
+    let high = if gain > 0.0 { max(0.0, min(gain, (tax - lo * gain) / (hi - lo))) } else { 0.0 };
+    let rows = s.salesTax.get_or_insert_with(Vec::new);
+    if rows.last().is_none_or(|r| r.yr.0 != yr) { rows.push(SalesTaxYear { yr: JsNum(yr), loss: JsNum(0.0), gainLow: JsNum(0.0), gainHigh: JsNum(0.0) }); }
+    let r = rows.last_mut().unwrap();
+    if gain < 0.0 { r.loss.0 -= gain; } else { r.gainLow.0 += gain - high; r.gainHigh.0 += high; }
+}
+/// The year's losses on sales against its gains, once the year is over: (the tax taken at the closings that comes back, the
+/// loss left for the year's other income). The loss comes off the gains taxed at 20% first: gain taxed as recapture is
+/// capped at the year's net gain on such sales (Schedule D's Unrecaptured Section 1250 Gain Worksheet, line 17,
+/// https://www.irs.gov/instructions/i1040sd).
+pub fn net_year_sales(s: &mut GameState, last_yr: f64) -> (f64, f64) {
+    let Some(rows) = s.salesTax.as_mut() else { return (0.0, 0.0) };
+    let (mut back, mut left) = (0.0, 0.0);
+    for r in rows.iter().filter(|r| r.yr.0 <= last_yr) {
+        let low = min(r.loss.0, r.gainLow.0);
+        let high = min(r.loss.0 - low, r.gainHigh.0);
+        back += low * T::CAP_GAINS_RATE + high * T::INCOME_TAX_RATE;
+        left += r.loss.0 - low - high;
+    }
+    rows.retain(|r| r.yr.0 > last_yr);
+    if rows.is_empty() { s.salesTax = None; }
+    (round(back), round(left))
+}
 /// actions.ts saleClosesIntoExchange.
 pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !built_to_sell(h, s) && !exchange_needs_consent(s, h) }   // (nor may stock be exchanged: 1031(a)(2))
 

@@ -264,6 +264,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     }
     let into_fund = !live.is_empty() && on_fund_book(s, &live[0]);
     let exchange = !into_fund;
+    let taxed: f64 = book.legs.iter().map(|l| l.p.tax).sum();
     let (mut cash_to_you, mut tax_total, mut gain_total, mut to_fund) = (0.0, 0.0, 0.0, 0.0);
     if into_fund && s.fund.as_ref().and_then(|f| f.val()).is_some() {
         let net = book.legs.iter().fold(0.0, |a, l| a + l.p.to_seller);
@@ -282,6 +283,8 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
             if f.balance.0 <= 0.0 { s.facility = None; }
         }
         gain_total += leg.p.gain;
+        // (losses closing into an exchange are not recognised either: 26 USC 1031(c))
+        if !(exchange && taxed > 0.0) { let g = crate::month::sale::sponsors_gain(s, &h, leg.price); crate::month::sale::note_sale_tax(s, g, leg.p.tax); }
         tax_total += leg.p.tax;
         crate::month::fund::log_books_deed(s, "sold", leg.p.to_seller + leg.p.kick + leg.p.break_fee, bbl, into_fund);
         if leg.p.kick + leg.p.break_fee > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", leg.p.kick + leg.p.break_fee, bbl, into_fund); }

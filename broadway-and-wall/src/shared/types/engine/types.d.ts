@@ -2186,7 +2186,7 @@ export interface NewsItem {
 }
 export type PropertyEventKind = "trade" | "build-start" | "delivered" | "demolished" | "converted" | "default" | "major-lease" | "planning"
 /** A tenant of the player's left: at term (outcome: why it did not renew) or dark (playtest I1). */
- | "tenant-out";
+ | "replaced" | "tenant-out";
 /** Sparse permanent deed history; rolling news remains prose and may expire. */
 export interface PropertyEvent {
     m: number;
@@ -5881,6 +5881,8 @@ export interface GameState {
      * unused loss. Absent on older saves and read as zero.
      */
     taxLossCarry?: number;
+    /** Your sales by the year they closed, until January's return: the losses, and the gains taxed at the close, by rate. */
+    salesTax?: { yr: number; loss: number; gainLow: number; gainHigh: number }[];
     /**
      * Deposit interest earned since the last January, in dollars. Money-fund
      * interest is ordinary income; it joins the taxable base when the taxman

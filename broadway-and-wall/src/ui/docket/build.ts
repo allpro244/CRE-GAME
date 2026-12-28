@@ -25,7 +25,7 @@ import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSayin
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { usd } from "@/ui/format";
+import { loseWords, usd } from "@/ui/format";
 import type { Page } from "@/state/store";
 
 export type DocketCat = "capital" | "deals" | "assets" | "world";
@@ -205,7 +205,7 @@ export function buildDocket(
   const looks: { label: string; due?: number; attnKey: string }[] = [];
   // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
   const unpaid: { bbl: string; label: string; key: string }[] = [];
-  const worn: { bbl: string; label: string; key: string; cost: number }[] = [];
+  const worn: { bbl: string; label: string; key: string; cost: number; lose: number }[] = [];
   // BANK-OWNED LISTINGS FOLD: six came up in one month and pushed the player's own buildings under "Show more"
   const reo: { bbl: string; label: string; key: string }[] = [];
   // YOUR LEASING TEAM'S ANSWER IS NOT YOURS: it turned down the renewal of a building's only tenant, and the row said "you declined"
@@ -234,7 +234,7 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
-    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0 }); continue; }
+    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0, lose: a.lose ?? 0 }); continue; }
     if (head === "capital-plan") { unpaid.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "reo") { reo.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
@@ -257,8 +257,7 @@ export function buildDocket(
       // bank) cannot be snoozed: "Later" on it hid a three-month receiver window.
       urgent: urgentKey(a.key) || a.critical || (letter?.referred || (deal && contractLastM(deal) <= month) ? true : undefined),
       title: head === "nonrenew" ? declined(a.key.split(":")[1], a.label)
-        // (the engine's row rounds a small firm to "$0.4M")
-        : head === "take-private" && game.takePrivate?.offer ? a.label.replace(/\$[\d.]+M/, usd(game.takePrivate.offer.ask)) : a.label,
+        : a.label,
       // THE TERMS ON THE ROW. Sign / Counter / Decline sat on a line that
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
@@ -437,7 +436,7 @@ export function buildDocket(
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
-    title: `Parts past due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
+    title: `Parts due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace, ${loseWords(worn.reduce((n, w) => n + w.lose, 0), worn.reduce((n, w) => n + w.cost, 0))}`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
   });
   if (unpaid.length === 1) items.push({ key: unpaid[0].key, cat: "assets", title: unpaid[0].label, attnKey: unpaid[0].key, bbl: unpaid[0].bbl });
   else if (unpaid.length) items.push({
@@ -586,9 +585,9 @@ export function buildDocket(
       live.push({
         key,
         cat: "deals",
-        title: "No buy box: brokers call about every building you can afford",
+        title: "No buying criteria: brokers call about every building you can afford",
         sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}${box.minCap ? `, going-in cap ${box.minCap}% or more` : ""}`,
-        apply: { label: "Set buy box", buyBox: box },
+        apply: { label: "Set buying criteria", buyBox: box },
         page: "market",
       });
     }
@@ -622,7 +621,7 @@ export function buildDocket(
   // urgent, then anything with a deadline, soonest first; the rest after, in
   // the causal order. The rail draws the two groups from this order.
   // Your own buildings and contracts before what is only offered to you, whatever its date (first time player 11).
-  const offered = (it: DocketItem) => /^(early-looks?|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
+  const offered = (it: DocketItem) => /^(early-looks?|firm-offer|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
   const owed = (it: DocketItem) => it.urgent ? 0 : (it.due !== undefined ? 1 : 3) + (offered(it) ? 1 : 0);
   live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
     || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);

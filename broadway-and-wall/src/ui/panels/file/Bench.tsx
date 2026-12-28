@@ -49,7 +49,7 @@ import { rentExposure, shortInd } from "@/ui/econView";
 import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
-import { afterCost, usd, sf } from "@/ui/format";
+import { afterCost, usd, usdSigned, sf } from "@/ui/format";
 import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, whyNoSale, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
@@ -489,12 +489,12 @@ function RenewLever({ f, game, parcels }: P) {
                 <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>to</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>to</i><b>{monthLabel(e.newEndM)}</b></div>
               </div>
-              <div className="pf-renew-sub">{extendRead(e)} Market rent {psf2(x.mkt)}. Commission {usd(e.cost)}, paid today. WALT {w0.toFixed(1)} to {w1.toFixed(1)} yr. {sf(Math.round(x.t.sf))}</div>
+              <div className="pf-renew-sub">{extendRead(e)} A renewal would be {psf2(e.renewAt)} after free rent and TI. Commission {usd(e.cost)}, paid today. WALT {w0.toFixed(1)} to {w1.toFixed(1)} yr. {sf(Math.round(x.t.sf))}</div>
             </div>
           );
         })}
       </div>
-      <div className="pf-lever-text pf-dim">Blend and extend. Above-market rent comes down; below-market rent stays.</div>
+      <div className="pf-lever-text pf-dim">Blend and extend. The new rent blends the current rent and what a renewal would be. Rent already below a renewal stays.</div>
     </>
   );
 }
@@ -701,8 +701,11 @@ export function WorksLever({ f, game, parcels }: P) {
   const { rec, h, bbl } = f;
   // the grade each part would be replaced at: like for like unless picked (PR 14)
   const [pick, setPick] = useState<Record<string, number>>({});
+  // the parts the appraisal already counts as replaced, priced together: one can lose alone and pay beside another
+  const now = programEffect(game, rec, h, PROGRAMS[0]).counted, inValue = PROGRAMS.filter((p) => now?.ids.includes(p.id));
   return (
     <div className="pf-rows">
+      {inValue.length > 0 && <div className="pf-lever-text">Best together: {inValue.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}. Cost {usd(now.cost)}, gain {usd(now.gain)}{h.yrApprY !== undefined && ", already in the appraisal"}.</div>}
       {PROGRAMS.map((p) => {
         const grades = partGrades(rec, p.part);
         const g = pick[p.id];
@@ -720,7 +723,8 @@ export function WorksLever({ f, game, parcels }: P) {
             <div>
               <b>{p.label}</b>
               <span>{what}, {due}, {p.months} mo</span>
-              {!isNew && e.state !== "running" && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)}</span>}
+              {!isNew && e.state !== "running" && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)} against leaving it</span>}
+              {!isNew && e.state !== "running" && h.yrApprY !== undefined && <span>Appraisal {usdSigned(e.adds)} once done</span>}
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}
               {e.state !== "running" && !isNew && !h.program && cost > purse && <span className="pf-bad">{has} {usd(purse)}.</span>}
               {e.state !== "running" && (
@@ -795,7 +799,8 @@ function TaxLever({ f, game, parcels }: P) {
             { k: "Assessed value", a: usd(q.assessed), b: usd(q.target) },
             { k: "Property tax/yr", a: usd(bill), b: after(bill, bill2 - bill), tone: "good" },
             ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined }] : []),
-          ]} note={`If won. ${Math.round(q.odds * 100)}% odds, decided in ${q.months} mo. Fee not refundable.`} />
+          ]} note={`If won: the assessment must still be over value by more than 5% when decided, in ${q.months} mo. Savings end ${monthLabel(q.untilM)}, when the city reassesses. Fee not refundable.`} />
+          {q.worth <= 0 && <div className="pf-lever-text pf-bad">Loses {usd(-q.worth)} after the fee, even if won.</div>}
           {game.cash < q.fee && <div className="pf-lever-text pf-bad">Fee {usd(q.fee)}, cash {usd(game.cash)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={game.cash < q.fee} onClick={() => useStore.getState().appealTax(bbl)}>Appeal, {usd(q.fee)}</button>
@@ -893,7 +898,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
     const taxSub = [
       bill - mine > 1 ? `${usd(bill - mine)} recovered from tenants` : "",
-      h.taxAppeal ? `appeal decision ${monthLabel(h.taxAppeal.decideM)}` : appeal ? `appeal could save ${usd(appeal.annualSavings)}/yr` : "",
+      h.taxAppeal ? `appeal decision ${monthLabel(h.taxAppeal.decideM)}` : appeal && appeal.worth > 0 ? `appeal could save you ${usd(appeal.yours)}/yr` : "",
     ].filter(Boolean).join(", ");
     rows.push(L("tax", "Property tax", `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
     const ex = commercial && h.tenants.length > 0 ? rentExposure(game, h) : null;
@@ -909,7 +914,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }));
     const running = PROGRAMS.find((x) => x.id === h.program?.id);
     const dueN = PROGRAMS.filter((x) => programEffect(game, rec, h, x).state === "due").length;
-    rows.push(L("works", "Capital replacements", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
+    rows.push(L("works", "Parts due", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length}` : "None", <WorksLever {...p} />, {
       sub: running ? `Complete ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanical systems, lobby",
     }));
     if (h.condition !== "good") rows.push(L("gut", "Full renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: "Vacant until complete" }));

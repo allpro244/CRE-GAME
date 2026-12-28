@@ -26,6 +26,7 @@ import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import Career from "@/ui/why/Career";
+import Goals from "@/ui/why/Goals";
 import FirmStanding from "@/ui/FirmStanding";
 import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
@@ -341,6 +342,7 @@ export default function FirmTimeline() {
           onClick={() => useStore.getState().setPage("market")}>
           Open Market
         </button>
+        <Goals />
         {/* The street's year is the town's, not the firm's: a shop with no
             deed yet still watches who broke ground and who folded. */}
         {game.month >= 12 && <StreetYear game={game} />}
@@ -359,6 +361,7 @@ export default function FirmTimeline() {
 
   return (
     <div>
+      <Goals />
       <Career />
 
       <BuilderRecordSection game={game} parcels={parcels} />

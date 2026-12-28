@@ -12,7 +12,7 @@ import { useStore } from "@/state/store";
 import type { BuiltClass } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
-import { blendExtendQuote, marketRentFor } from "@/iface/gen/leasing";
+import { blendExtendQuote, marketRentFor, noExtension } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
 import { DataTable, Stat, StatStrip, type Col, rollTone } from "./DataTable";
 import { Figure, fmtFig } from "./Figure";
@@ -53,7 +53,7 @@ export function LeasingExpiring() {
   const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > haveOn(r.bbl);
   const noExt = (r: RollRow) => r.endM - game.month <= 9
     ? "Too close to the end of the lease to extend early. The tenant will write to you about renewing."
-    : "This tenant would not sign an early extension today";
+    : noExtension(game, resolveRec(parcels, game, r.bbl)!, game.holdings[r.bbl], r.idx);
   const cols: Col<RollRow>[] = [
     { id: "name", label: "Tenant", get: (r) => r.name, cell: (r) => <span className="nx-strong-cell"><BizLink t={r} /></span> },
     { id: "addr", label: "Building", get: (r) => r.addr },
@@ -68,7 +68,7 @@ export function LeasingExpiring() {
         return q
           ? <span className="mono lz-ext" title={`${r.name} would sign today: $${q.newRent.toFixed(2)}/sf (now $${q.current.toFixed(2)}) and ${Math.round(q.addM / 12)} more years, to ${monthLabel(q.newEndM)}. The commission of ${fmtFig(q.cost, "usd")} is paid now.${
               q.giveUp <= 0 ? "" : q.newRent < q.current ? ` The lower rent costs you ${fmtFig(q.giveUp, "usd")} until the old lease would have ended.`
-                : ` The rent is under market: over the added years that is ${fmtFig(q.giveUp, "usd")} less than market rent pays.`}`}>
+                : ` Over the added years that is ${fmtFig(q.giveUp, "usd")} less than a renewal would pay.`}`}>
               ${q.newRent.toFixed(2)}/sf · {Math.round(q.addM / 12)} more yrs · costs {fmtFig(q.cost, "usd")}
             </span>
           : <span className="nx-dim" title={noExt(r)}>None</span>;

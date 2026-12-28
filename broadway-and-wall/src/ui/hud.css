@@ -26,7 +26,7 @@
 .app .topbar-summary, .app .topbar-vital { flex-wrap: nowrap; min-width: 0; }
 .app .topbar-vital .nw-pair, .app .topbar-vital .vital-pair { gap: 0; }
 
-.app .topbar .tstat-label { display: flex; align-items: baseline; gap: 6px; }
+.app .topbar .tstat-label { display: flex; align-items: baseline; gap: 8px; }
 .app .tstat-delta { display: inline-flex; align-items: baseline; }
 .app .tstat-of {
   font: 500 11px/1.3 var(--font-ui);
@@ -50,7 +50,7 @@ text-transform: none;
 /* The Back button names where it goes on wide screens; below that it is an
    arrow with the name in its tooltip, so it never costs a readout. */
 @media (max-width: 1439px) {
-  .app .nav-back { padding: 0 10px; }
+  .app .nav-back { padding: 0 8px; }
 }
 /* (fitVitals: the bar is full, and a street address here costs a figure) */
 .app .topbar-tight .nav-back { max-width: 84px; }
@@ -104,12 +104,12 @@ text-transform: none;
   position: fixed; z-index: 95;
   bottom: 16px; left: 50%; transform: translateX(-50%);   /* (at the top it lay over the month's message) */
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 12px;
+  padding: 4px 12px;
   font: 600 var(--fs-xs)/1.2 var(--font-ui);
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-2);
   pointer-events: none;
 }
@@ -137,7 +137,7 @@ text-transform: none;
 /* Baseline alignment let the 24px Later button hang 20px below a two-line
    title; every snoozable row was a line taller than its words. */
 .app .docket-list {
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
@@ -166,8 +166,8 @@ text-transform: none;
 .app .panel-cta {
   position: sticky; bottom: -16px; z-index: 3;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 14px -18px -16px;
-  padding: 10px 18px 12px;
+  margin: 12px -16px -16px;
+  padding: 8px 16px 12px;
   background: var(--surface-1);
   border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius);
@@ -178,7 +178,7 @@ text-transform: none;
 .app .panel-cta-txt { display: flex; flex-direction: column; min-width: 0; }
 .app .panel-cta-price { font: 600 var(--fs-md)/1.2 var(--font-ui); color: var(--text); }
 .app .panel-cta-sub { font-size: var(--fs-xs); color: var(--text-3); }
-@media (max-width: 1100px) { .app .panel-cta { margin-inline: -18px; } }
+@media (max-width: 1100px) { .app .panel-cta { margin-inline: -16px; } }
 
 /* ---------- a map that could not draw ----------------------------------- */
 .app .map-fault {
@@ -231,8 +231,8 @@ text-transform: none;
 .app .seg > .btn.btn-on { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 
 .app .lease-ctl {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-top: 5px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 4px;
 }
 .app .lease-ctl-label {
   font: 600 11px/1 var(--font-ui);color: var(--text-3);
@@ -256,7 +256,7 @@ text-transform: none;
 }
 .app .switch-track {
   position: relative; width: 36px; height: 20px; flex: none;
-  border-radius: 3px; background: var(--surface-3);
+  border-radius: var(--radius); background: var(--surface-3);
   border: 1px solid var(--border-strong);
 }
 .app .switch-knob {
@@ -311,7 +311,7 @@ text-transform: none;
 .app .start-inner { margin: 4vh 0 auto; }
 
 /* The month turning, shown where the month is. */
-.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease); border-radius: 3px; }
+.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease); border-radius: var(--radius); }
 @keyframes tstat-turn {
   0% { background: color-mix(in srgb, var(--accent-bright) 35%, transparent); }
   100% { background: transparent; }
@@ -330,10 +330,10 @@ text-transform: none;
 .app .big-value.v-bad { color: var(--neg); }
 
 /* ---------- a fold that still says the gist ---------------------------- */
-.app .loi-terms-fold { grid-column: 1 / -1; margin: 6px 0 2px; }
+.app .loi-terms-fold { grid-column: 1 / -1; margin: 4px 0 2px; }
 .app .loi-terms-fold > summary {
-  display: flex; align-items: baseline; gap: 10px; cursor: pointer;
-  padding: 6px 0; list-style: none;
+  display: flex; align-items: baseline; gap: 8px; cursor: pointer;
+  padding: 4px 0; list-style: none;
   font-size: var(--fs-xs); color: var(--text-2);
   border-top: 1px dashed var(--border);
 }
@@ -344,12 +344,12 @@ text-transform: none;
   font: 600 11px/1 var(--font-ui);color: var(--text-3);
 }
 .app .loi-terms-fold > .grid { margin-top: 2px; }
-.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 6px; font-size: 15px; line-height: 1; justify-self: end; }
+.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 8px; font-size: 15px; line-height: 1; justify-self: end; }
 
 /* ---------- why a desk's badge is lit --------------------------------- */
 .app .desk-alarm {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 0 14px; padding: 9px 12px;
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 12px; padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent);
   background: var(--neg-soft); border-radius: var(--radius);
   font-size: var(--fs-sm); color: var(--text);
@@ -363,7 +363,7 @@ text-transform: none;
 /* A long card keeps its verbs on screen. */
 .app .modal .counter-actions {
   position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2;
-  margin: 12px calc(-1 * var(--sp-5)) 0; padding: 10px var(--sp-5);
+  margin: 12px calc(-1 * var(--sp-5)) 0; padding: 8px var(--sp-5);
   background: var(--surface-2); border-top: 1px solid var(--border);
 }
 /* Tall cards start below the queue pill rather than under it. */
@@ -385,7 +385,7 @@ text-transform: none;
 }
 
 /* A setting: its name, the choice, and what it reads as today. */
-.app .ops-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0; }
+.app .ops-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; margin: 8px 0; }
 .app .ops-choice-k {
   min-width: 92px;
   font: 600 11px/1.2 var(--font-ui);color: var(--text-3);
@@ -413,22 +413,22 @@ text-transform: none;
   .app .page-backdrop .refi-split > .refi-intro { grid-column: 1 / -1; }
   .app .page-backdrop .refi-split > .refi-terms { position: sticky; top: 8px; }
 }
-.app .refi-intro { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: baseline; margin-bottom: 6px; }
+.app .refi-intro { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; margin-bottom: 4px; }
 .app .refi-intro > .hint { margin: 0 !important; }
 .app .refi-pick .tbl tbody tr[tabindex="0"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A folded hint showed a sliver of its third line: the clamp hides overflow
    below the box's content edge, and the 6px bottom padding sat under it. */
-.app .page .hint.hint-fold { padding-bottom: 0; margin-bottom: 6px; }
+.app .page .hint.hint-fold { padding-bottom: 0; margin-bottom: 4px; }
 @media (min-width: 900px) {
   .app .page-backdrop .panel-embed {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-auto-rows: 4px; column-gap: 28px; row-gap: 0; align-items: start;
+    grid-auto-rows: 4px; column-gap: 24px; row-gap: 0; align-items: start;
   }
   .app .page-backdrop .panel-embed > .deal-wide,
   .app .page-backdrop .panel-embed > .chip-row,
   .app .page-backdrop .panel-embed > .solo { grid-column: 1 / -1; }
   /* the one section on a tab: across the room, its parts in two columns */
-  .app .page-backdrop .panel-embed > .solo { columns: 2; column-gap: 28px; }
+  .app .page-backdrop .panel-embed > .solo { columns: 2; column-gap: 24px; }
   .app .page-backdrop .panel-embed > .solo > * { break-inside: avoid; }
   .app .page-backdrop .panel-embed > .solo > .deal-head { column-span: all; }
 }
@@ -442,7 +442,7 @@ text-transform: none;
 @media (min-width: 900px) {
   .app .page-backdrop .prop-page > .page-section:has(> .grid) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 28px; align-items: start;
+    column-gap: 24px; align-items: start;
   }
   .app .page-backdrop .prop-page > .page-section:has(> .grid) > * { grid-column: 2; justify-self: start; }
   .app .page-backdrop .prop-page > .page-section:has(> .grid) > .hint { justify-self: stretch; }
@@ -462,7 +462,7 @@ text-transform: none;
    variation like an excel sheet".) One pair a row below 1,000px: rows are
    children 2i-1, 2i, and every other row is 4n+3, 4n+4. */
 .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) { gap: 0; grid-template-columns: fit-content(48%) minmax(0, max-content); justify-content: start; }
-.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v { padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v { padding: 4px 8px; border-bottom: 1px solid var(--border); }
 /* the number starts where its label ends: no stretch of white between them (owner, 2026-11-12) */
 .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v { text-align: left; padding-left: 4px; }
 .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: color-mix(in srgb, var(--text) 4%, transparent); }
@@ -489,9 +489,9 @@ text-transform: none;
    belongs to. Inside a .deal it ranks below the card's own head. */
 .app .deal .page-section-head,
 .app .deal .page-section:not(:has(*)) {
-  font-size: var(--fs-base); margin-bottom: 6px;
+  font-size: var(--fs-base); margin-bottom: 4px;
 }
-.app .deal .page-section { margin-top: 14px; }
+.app .deal .page-section { margin-top: 12px; }
 .app .topbar-vital.tstat-tight .tstat-delta,
 .app .topbar-vital.tstat-tight .tstat-of { display: none; }
 /* A failed autosave is a warning, not a nicety: it stays when the bar is tight. */
@@ -505,7 +505,7 @@ text-transform: none;
 .app .hint.short-by { color: var(--text-2); align-self: center; }
 /* Four answers on a letter card wrapped "Pass" onto a line of its own at
    1440px ("Counter to my terms" is now "My terms", its tooltip says the rest). */
-.app .loi-grid .btn-row { gap: 6px; }
+.app .loi-grid .btn-row { gap: 8px; }
 .app :not(.btn-row) > .hint.short-by { display: block; margin-top: 4px; }
 
 /* ---------- a kept desk is a wrapper, not a box ------------------------
@@ -525,7 +525,7 @@ text-transform: none;
 }
 .app .clock-progress {
   position: absolute; left: 0; right: 0; bottom: -6px; height: 3px;
-  border-radius: 2px; overflow: hidden; pointer-events: none;
+  border-radius: var(--radius); overflow: hidden; pointer-events: none;
   background: color-mix(in srgb, var(--text-3) 22%, transparent);
 }
 .app .clock-progress-fill {
@@ -547,7 +547,7 @@ text-transform: none;
    holds figures instead of white. Each column is a single list of label and
    number, every other row tinted (rows are children 2i-1, 2i). Below 1,100px
    they stack. */
-.app .page-backdrop .stat-cols { display: grid; grid-template-columns: 1fr; column-gap: 28px; align-items: start; }
+.app .page-backdrop .stat-cols { display: grid; grid-template-columns: 1fr; column-gap: 24px; align-items: start; }
 @media (min-width: 1100px) { .app .page-backdrop .stat-cols { grid-template-columns: repeat(3, minmax(0, max-content)); } }
 @media (min-width: 1000px) {
   .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) { grid-template-columns: fit-content(60%) minmax(0, max-content); }
@@ -576,14 +576,14 @@ text-transform: none;
   background: var(--surface-1); color: inherit;
   border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-3);
-  padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.35;
+  padding: 8px 12px; font: inherit; font-size: 12px; line-height: 1.35;
   animation: lease-toast-in 180ms ease-out;
 }
 .app .lease-toast-tag { font-size: 11px;opacity: 0.7; }
 .app .lease-toast-who { font-weight: 600; font-size: 13px; margin-top: 2px; }
-.app .lease-toast-where { opacity: 0.7; margin-bottom: 6px; }
+.app .lease-toast-where { opacity: 0.7; margin-bottom: 4px; }
 .app .lease-toast-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; }
-.app .lease-toast-kv div { display: flex; justify-content: space-between; gap: 6px; }
+.app .lease-toast-kv div { display: flex; justify-content: space-between; gap: 8px; }
 .app .lease-toast-kv dt { opacity: 0.7; }
 .app .lease-toast-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 /* the banner's place while it is up: the cards lay over it and its Hide */
@@ -595,22 +595,22 @@ text-transform: none;
 /* ---------- performance panel (PerfPanel.tsx) ------------------------------ */
 .app .perf-dock {
   position: fixed; left: calc(var(--rail-w, 0px) + 12px); bottom: 12px; z-index: 76;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none;
 }
 .app .perf-toggle, .app .perf-panel { pointer-events: auto; }
 .app .perf-toggle {
   font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
-  padding: 3px 8px; border-radius: 3px; color: inherit; opacity: 0.75;
+  padding: 2px 8px; border-radius: var(--radius); color: inherit; opacity: 0.75;
   background: var(--surface-1); border: 1px solid var(--border);
 }
 .app .perf-toggle:hover, .app .perf-toggle.is-on { opacity: 1; }
 .app .perf-panel {
-  width: min(290px, calc(100vw - 32px)); padding: 10px 12px; font-size: 12px; line-height: 1.4;
+  width: min(290px, calc(100vw - 32px)); padding: 8px 12px; font-size: 12px; line-height: 1.4;
   background: var(--surface-1); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-3);
 }
-.app .perf-title { font-size: 11px;opacity: 0.7; margin-bottom: 6px; }
-.app .perf-panel dl { margin: 0; display: grid; gap: 3px; }
+.app .perf-title { font-size: 11px;opacity: 0.7; margin-bottom: 4px; }
+.app .perf-panel dl { margin: 0; display: grid; gap: 2px; }
 .app .perf-panel dl div { display: flex; justify-content: space-between; gap: 12px; }
 .app .perf-panel dt { opacity: 0.7; }
 .app .perf-panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }

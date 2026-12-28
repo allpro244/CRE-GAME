@@ -64,8 +64,8 @@
 .docket-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-top: 7px;
+  gap: 4px;
+  margin-top: 8px;
   /* ten rows and a tail at most, but small laptops still get a scroll
      inside the rail rather than a rail over the whole map */
   max-height: min(46vh, 440px);
@@ -75,7 +75,7 @@
 .docket-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 7px;
+  gap: 8px;
   align-items: baseline;
 }
 .docket-lease-actions {

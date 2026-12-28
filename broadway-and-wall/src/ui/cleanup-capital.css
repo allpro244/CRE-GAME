@@ -1,5 +1,5 @@
 /* Capital pages (Debt, Lenders, Loans, Books): plain .tb tables, side by side where they fit. */
-.app .cap-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px 28px; align-items: start; margin-bottom: 12px; }
+.app .cap-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px 24px; align-items: start; margin-bottom: 12px; }
 .app .cap-cols > * { min-width: 0; }
 .app .cap-cols.cap-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
 .app .cap-cols > .cap-all { grid-column: 1 / -1; }
@@ -25,13 +25,13 @@
 .app .debt-loans > tbody > tr > td:first-child { min-width: 110px; }
 .app .debt-loans > tbody > tr > td.debt-act { white-space: normal; min-width: 200px; }
 .app .debt-loans > tbody > tr > td.debt-behind { padding-left: 16px; }
-.app .debt-refi-open { margin: 8px 0 14px; padding: 8px 0 12px; border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); max-width: 100%; overflow-wrap: anywhere; }
+.app .debt-refi-open { margin: 8px 0 12px; padding: 8px 0 12px; border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); max-width: 100%; overflow-wrap: anywhere; }
 /* opened from a button or a bar, it scrolls to its first line: that line stops below the top bar and the section tabs */
 .app .debt-refi-open { scroll-margin-top: calc(var(--topbar-h, 56px) + 60px); }
 .app .debt-refi-open .tbl { max-width: 100%; }
 .app .debt-refi-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* a private lender's offer for one loan */
-.app .refi-offer { margin-bottom: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.app .refi-offer { margin-bottom: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 @media (max-width: 1500px) {
   .app .debt-loans > tbody > tr > td.debt-act { min-width: 128px; }
 }

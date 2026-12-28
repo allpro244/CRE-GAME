@@ -35,9 +35,10 @@ base.month = 24;
   };
   const k = keys(g);
   check(k.has("loi:1"), "tenant LOI stops the clock");
-  // A relief letter is on the docket but is soft: it never stops the clock.
+  // A relief letter is on the docket but is soft until its last month, when it would run out unanswered.
   const ask = E.attentionItems(g).find((x) => x.key === "tenant-ask:2");
   check(!!ask && ask.soft === true, "tenant relief request is on the docket and does not stop the clock");
+  check(E.attentionItems({ ...g, month: 26 }).find((x) => x.key === "tenant-ask:2")?.soft === false, "in its last month it does");
   check([...k].some((x) => x.startsWith("talks:100:")), "seller counter stops the clock");
   check(k.has("contract:101"), "unfunded acquisition contract stops the clock");
 }

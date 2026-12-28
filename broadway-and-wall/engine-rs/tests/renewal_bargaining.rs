@@ -236,19 +236,22 @@ fn an_ask_raised_for_a_month_is_no_news_to_a_sitting_tenant() {
             let mut h = s.holdings.get(b).unwrap().clone();
             let at = |h: &Holding| leasedesk::renewal_post(&s.econ, &rec, h, &u).0;
             let (posted, before) = (|h: &Holding| leasereads::current_ask_psf_yr(&rec, &s.econ, h, &u), at(&h));
-            leasedesk::ask_changes(&mut h, &["office", "retail", "industrial"]);
+            leasedesk::ask_changes(&mut h);
             h.stance = Some(JsNum(1.25));
-            leasedesk::ask_stood(&mut h, 0.0);
             assert!((posted(&h) / before - 1.1).abs() < 1e-6 && (at(&h) - before).abs() < 1e-6, "{b}: raised today, it is asked of the tenant today");
             leasedesk::ask_stood(&mut h, 1.0);
             assert!(at(&h) > before && at(&h) < before * 1.02);
             for _ in 0..60 { leasedesk::ask_stood(&mut h, 1.0); }
             assert!(h.stanceSeen.is_none() && (at(&h) / before - 1.1).abs() < 1e-6, "a raise that stands is never asked of the tenant");
             // a cut counts at once
-            leasedesk::ask_changes(&mut h, &["office", "retail", "industrial"]);
+            leasedesk::ask_changes(&mut h);
             h.stance = Some(JsNum(0.0));
-            leasedesk::ask_stood(&mut h, 0.0);
-            assert!(h.stanceSeen.is_none() && (at(&h) - before).abs() < 1e-6);
+            assert!((at(&h) - before).abs() < 1e-6);
+            leasedesk::ask_stood(&mut h, 1.0);
+            assert!(h.stanceSeen.is_none());
+            // put down and up again on one day, it is as it was
+            for st in [-0.625, 0.0] { leasedesk::ask_changes(&mut h); h.stance = Some(JsNum(st)); }
+            assert!((at(&h) - before).abs() < 1e-6);
         }
     });
 }

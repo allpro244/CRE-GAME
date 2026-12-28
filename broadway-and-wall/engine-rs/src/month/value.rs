@@ -465,7 +465,9 @@ pub fn income_value_as_is(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
     match (street, e.m) {
         (Some(street), Some(em)) => {
             let em = em.0;
-            for t in &street.t {
+            // (a renewal signed ahead is read as started, as on a held deed: holding.rs `signed_roll`)
+            let signed = super::holding::signed_roll(&street.t, em);
+            for t in signed.as_deref().unwrap_or(&street.t) {
                 let use_ = t.r#use.map_or("office", |u| u.as_str());
                 let m = match mkt_rent.iter().find(|(k, _)| *k == use_) {
                     Some((_, v)) => *v,

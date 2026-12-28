@@ -1321,7 +1321,8 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     // the feet it would stay on
     let keeps = if mine.is_some() || over { hc * street::lvl_now(&mut s.econ, ks) * street::stay_spw(&mut s.econ, ks, spw) } else { need };
     // most firms, most months: a lease still running and room enough
-    if mine.is_none() && !over && (!(need > sf * 1.5) || is_closing(&roll(s, ri).t[i])) { return true; }
+    // (one with a renewal signed ahead has settled its room till that starts)
+    if mine.is_none() && !over && (roll(s, ri).t[i].renewal.is_some() || !(need > sf * 1.5) || is_closing(&roll(s, ri).t[i])) { return true; }
     let mut t = roll(s, ri).t[i].clone();
     // one that had signed for other space before the player sold this building (`sign_ahead`) goes when its lease here ends
     if let Some(next) = t.next.as_ref().filter(|_| mine.is_none()) {

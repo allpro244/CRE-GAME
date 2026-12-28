@@ -126,9 +126,10 @@ pub fn renewal_post(e: &Econ, rec: &ParcelRecord, h: &Holding, use_: &str) -> (f
     let now = holding::stance_of(&holding::HoldView::of(h), Some(use_));
     (face * (1.0 + T::ASK_STEP * min(seen.0, now)) / (1.0 + T::ASK_STEP * now), pkg)
 }
-/// The owner is about to post another ask for these uses: what its tenants have seen until now is kept (`renewal_post`).
-pub fn ask_changes(h: &mut Holding, uses: &[&str]) {
-    for u in uses {
+/// The owner is about to post another ask: what its tenants have seen until now is kept (`renewal_post`), to the month's end at least,
+/// so that asks put up and taken down again within a month leave nothing behind.
+pub fn ask_changes(h: &mut Holding) {
+    for u in ["office", "retail", "industrial"] {
         if h.stanceSeen.as_ref().is_some_and(|m| m.get(u).is_some()) { continue; }
         let was = holding::stance_of(&holding::HoldView::of(h), Some(u));
         h.stanceSeen.get_or_insert_with(JsMap::new).set(u, JsNum(was));

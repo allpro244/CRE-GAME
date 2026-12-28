@@ -49,15 +49,12 @@ fn runner_up_open(s: &GameState, bbl: &str, use_: &str) -> bool {
 }
 
 pub enum Answer { Took, Countered(f64), Walked }
-/// tenantAnswer: takes what it can pay, and comes halfway where halfway is within its reach. An ask so high that halfway is past the
-/// most it would pay tells it there is no deal to be had by moving: its first offer stands, as its last word. (It came back at its
-/// very limit to any such ask, so the highest number on the slider was always the best counter.)
+/// tenantAnswer
 pub fn tenant_answer(l: &LOI, ne_open: f64, ne_ask: f64, best_final: bool, term_cost: f64) -> Answer {
     let res = l.resNE.map_or(ne_open, |v| v.0) - max(0.0, term_cost);
     if ne_ask <= res + 1e-6 { return Answer::Took; }
     if best_final { return Answer::Walked; }
-    let half = (ne_open + ne_ask) / 2.0;
-    Answer::Countered(if half <= res { max(ne_open, half) } else { ne_open })
+    Answer::Countered(max(ne_open, min((ne_open + ne_ask) / 2.0, res)))
 }
 
 /// rentForNE
@@ -309,8 +306,14 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let room = max(0.0, res - ne_open);
             let far_off = ne_ask > res + room;
             let took = matches!(ans, Answer::Took);
-            // (one with no month left to tour in knows the other building too: it was weighed against it when it wrote)
-            if !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
+            // WHAT YOU POST IS A PRICE, AND MORE THAN THAT IS TALK. Asked for the posted rent, a tenant that cannot meet it halfway gives
+            // the most it can. Asked for more, and more than it could meet halfway, it reads that there is no deal to be had by moving: it
+            // goes to the building it was weighed against, or its first offer stands as its last word. (It came back at its very limit to
+            // any ask, so the highest number on the slider was always the best counter.)
+            let (face, pkg) = if loi.kind == LOIKind::Renewal { super::leasedesk::renewal_post(&s.econ, &rec, &h, &use_k) } else { super::leasedesk::letter_post(&s.econ, &rec, &h, &use_k) };
+            let bluff = far_off && you_net > face * (1.0 - pkg) + 0.005;
+            let ans = match ans { Answer::Countered(_) if bluff => Answer::Countered(ne_open), a => a };
+            if (due || bluff) && !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
                 remove_loi(s, id);
                 loi.termM = JsNum(ot);
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);

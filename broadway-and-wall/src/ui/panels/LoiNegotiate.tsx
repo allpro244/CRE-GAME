@@ -399,7 +399,7 @@ export function LoiCounterDraft({
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
           {!funds.ok ? cannotSign(funds)
             : same ? "Terms match the LOI."
-              : <>One counter. If accepted, the lease is signed at once. They may send a final offer or walk. Ask for far more than they can pay and they do not move.{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
+              : <>One counter. If accepted, the lease is signed at once. They may send a final offer or walk. Ask for more than your posted rent and far more than they can pay, and their first offer stands.{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
         </div>
         {same ? (
           <button type="button" className="btn btn-buy" disabled={!!off} title={off ?? sign.title} onClick={sign.go}>{sign.label}</button>

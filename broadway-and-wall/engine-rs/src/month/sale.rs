@@ -163,6 +163,38 @@ pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64,
 fn gain_parts(gain: f64, depr: f64) -> (f64, f64) { let r = max(0.0, min(depr, gain)); (r, max(0.0, gain - r)) }
 /// The tax on a gain: the depreciation taken back at its own rate, the rest at `rate`.
 pub fn gain_tax(gain: f64, depr: f64, rate: f64) -> f64 { let (r, a) = gain_parts(gain, depr); round(r * T::RECAPTURE_RATE + a * rate) }
+/// GIVING UP A BUILDING FOR ITS DEBT IS A SALE. Where you signed for none of it, the price is the whole debt it carried,
+/// whatever the building is worth (26 CFR 1.1001-2(a)(1) and (4)(i); Commissioner v. Tufts, 461 U.S. 300). Where you did, the
+/// price is the building's worth, and debt cleared over that is income (1.1001-2(a)(2)) but for as much as you were insolvent
+/// by (26 USC 108(a)(1)(B), (a)(3)). It was never taxed. `price`: what a sale would net; `owed`: (the debt, signed for?);
+/// `cleared`: what of the debt you signed for is forgiven; `worth`: your net worth before.
+/// https://www.law.cornell.edu/cfr/text/26/1.1001-2 https://www.law.cornell.edu/uscode/text/26/108
+pub fn surrender_tax(s: &GameState, h: &Holding, price: f64, owed: &[(f64, bool)], cleared: f64, worth: f64) -> Surrender {
+    let free = owed.iter().filter(|x| !x.1).fold(0.0, |a, x| a + x.0);
+    let signed = owed.iter().filter(|x| x.1).fold(0.0, |a, x| a + x.0);
+    // (a surplus over the debt is part of the price too)
+    let got = max(price, free + min(signed, max(0.0, price - free)));
+    let mine = 1.0 - partner_share(s, h);
+    let depr = h.deprTaken.map_or(0.0, |v| v.0);
+    let gain = got * mine - (h.costBasis.0 + h.renovationInProgress.map_or(0.0, |v| v.0) - depr);
+    let part = if partner_share(s, h) > 0.0 { 1.0 } else { tax_share(s, h) };
+    let income = max(0.0, cleared - max(0.0, -worth)) * mine;
+    let (on_sale, on_debt) = (gain_tax(gain, depr, if built_to_sell(h, s) { T::INCOME_TAX_RATE } else { T::CAP_GAINS_RATE }) * part, income * T::INCOME_TAX_RATE * part);
+    Surrender { gain: gain * part, on_sale: round(on_sale), on_debt: round(on_debt) }
+}
+/// Your part of the gain, the tax on it, and the tax on debt forgiven as income.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Surrender { pub gain: f64, pub on_sale: f64, pub on_debt: f64 }
+impl Surrender { pub fn tax(&self) -> f64 { self.on_sale + self.on_debt } }
+/// It is paid from your cash and the gain or loss goes on the year's return, as a sale's is.
+pub fn pay_surrender_tax(s: &mut GameState, x: Surrender) {
+    if x.tax() > 0.0 {
+        s.cash = JsNum(s.cash.0 - x.tax());
+        s.taxesPaid = JsNum(s.taxesPaid.0 + x.tax());
+        super::fund::log_books(s, "taxes", x.tax());
+    }
+    note_sale_tax(s, x.gain, x.on_sale);
+}
 /// What is taxed again if a building already sold at `price` brings its owner more later: the gain at `price`, the depreciation, the rate.
 pub fn taxed_at(s: &GameState, h: &Holding, price: f64) -> (f64, f64, f64) {
     let gain = sale_tax_quote(h, round(price * (1.0 - partner_share(s, h))), s).1;

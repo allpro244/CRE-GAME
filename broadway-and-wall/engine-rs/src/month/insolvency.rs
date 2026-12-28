@@ -198,14 +198,17 @@ struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bi
 
 /// WHAT A SALE AT `px` PAYS TOWARDS YOUR DEBTS: your part after selling costs, everything owed on the building (`liens`), your
 /// tax on the gain, the tenants' deposits that go with the deed and the leasing bills due on it. The claim used to leave out the tax, and the hole stayed open.
-fn pays_at(s: &GameState, h: &Holding, liens: f64, px: f64) -> f64 {
-    let left = sale::sale_tax_quote(h, px, s).0 - liens;
+/// `sold`: a buyer pays it, found by a broker. Creditors that take it on their own bid pay none, as a lender does not (sale.rs auction_net).
+fn pays_at(s: &GameState, h: &Holding, liens: f64, px: f64, sold: bool) -> f64 {
+    let net = net_of(s, h, px, sold);
+    let left = net - liens;
     let yours = match s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
         Some(w) => left - sale::investors_take_of_exit(w, left, s.month.0),
         None => super::playerexit::route_proceeds(s, Some(h), left).0,
     };
-    yours - sale::sponsors_sale_tax(s, h, px) - deedexit::deposits_on(h) - sale::owed_on_deed(s, h).1
+    yours - sale::surrender_tax(s, h, net, &[], 0.0, 0.0).tax() - deedexit::deposits_on(h) - sale::owed_on_deed(s, h).1
 }
+fn net_of(s: &GameState, h: &Holding, px: f64, sold: bool) -> f64 { if sold { sale::sale_tax_quote(h, px, s).0 } else { sale::auction_net(px, s) } }
 
 /// WHICH BUILDING THE CREDITORS TAKE: the least valuable whose sale pays what you owe them; if none does, the one that pays the most;
 /// and never one that would pay them nothing, which stays yours and its lender's. They took the most valuable, whatever it owed:
@@ -225,10 +228,10 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             let v = credit::owned_holding_value(s, dv, p, snap, &h);
             let (lien, fee) = super::facility::stack_payoff(&h, s.month.0, &s.econ);
             let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b);
-            if !(pays_at(s, &h, liens, v) > 0.0) { continue; }
+            if !(pays_at(s, &h, liens, v, false) > 0.0) { continue; }
             let bid = if syndicate { None } else { best_bid(s, p, &h, &rec, v) };
             let price = if syndicate { round(v * 0.97) } else { bid.map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
-            let pays = pays_at(s, &h, liens, price);
+            let pays = pays_at(s, &h, liens, price, syndicate || bid.is_some());
             if !(pays > 0.0) { continue; }
             let better = best.as_ref().is_none_or(|(t, was)| match (pays >= hole, *was >= hole) { (true, true) => v < t.v, (false, false) => pays > *was, (x, _) => x });
             if better { best = Some((Take { bbl: b.clone(), rec, v, price, liens, bid, syndicate }, pays)); }
@@ -275,26 +278,21 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     // everyone and never over what they expect to get for it
     let fsale = if gp_out { None } else if let Some((px, who)) = take.bid.filter(|_| bids) { Some((px, true, Some(who))) } else {
         let (mut lo, mut hi) = (0.0, take.price.ceil());
-        while hi - lo > 1.0 { let mid = ((lo + hi) / 2.0).floor(); if pays_at(s, &ph, liens, mid) >= -cash0 { hi = mid } else { lo = mid } }
+        while hi - lo > 1.0 { let mid = ((lo + hi) / 2.0).floor(); if pays_at(s, &ph, liens, mid, false) >= -cash0 { hi = mid } else { lo = mid } }
         Some((round(min(take.price, hi)), false, None))
     };
     let loan_for = fsale.filter(|f| f.1).map(|f| super::closing::AcqLoan::new(s, p, &rec, f.0));
     let gross = match fsale { Some((px, _, _)) => px, None => take.price };
-    let net = sale::sale_tax_quote(&ph, gross, s).0;
-    let taxed = sale::taxed_at(s, &ph, gross);
+    let net = net_of(s, &ph, gross, fsale.is_none_or(|f| f.1));
+    let due = sale::surrender_tax(s, &ph, net, &[], 0.0, 0.0);
+    let (_, depr, rate) = sale::taxed_at(s, &ph, gross);
     let share = 1.0 - sale::partner_share(s, &ph);
     let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(&ph), net - lien - break_fee - release);
     let to_borrower = to_sponsor + to_vehicle;
     s.cash = JsNum(s.cash.0 + to_borrower);
     if to_borrower >= 0.0 { log_books_deed(s, "sold", to_borrower, &pick, false); } else { log_books_deed(s, "debtSvc", -to_borrower, &pick, false); }
-    let yours = sale::sponsors_gain(s, &ph, gross);
-    let owed = sale::sponsors_sale_tax(s, &ph, gross);
-    if owed > 0.0 {
-        s.cash = JsNum(s.cash.0 - owed);
-        s.taxesPaid = JsNum(s.taxesPaid.0 + owed);
-        super::fund::log_books(s, "taxes", owed);
-    }
-    sale::note_sale_tax(s, yours, owed);
+    let owed = due.tax();
+    sale::pay_surrender_tax(s, due);
     let loan = ph.loan.val().cloned();
     let mezz = ph.mezz.as_ref().and_then(|m| m.val()).cloned();
     let lender_of = |l: &Loan| l.holder.clone().unwrap_or_else(|| super::quote::product_by_id(&l.product).map(|x| x.lender.to_string()).unwrap_or_default());
@@ -333,7 +331,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
             let claimed = if net > 0.0 { min(1.0, max(0.0, own_claim) / net) } else { 1.0 };
             let holds = mortgagee.clone().filter(|m| lien > 0.0 && !m.is_empty()).unwrap_or_else(|| CREDITORS.into());
             let reo = Reo { lender: holds, loan_basis: None, reserve: take.price, reo_loss: 0.0, share: Some(claimed),
-                kept: Some(ReoSurplusKept { share: JsNum(share), gain: JsNum(taxed.0), depr: JsNum(taxed.1), rate: JsNum(taxed.2) }) };
+                kept: Some(ReoSurplusKept { share: JsNum(share), gain: JsNum(due.gain), depr: JsNum(depr), rate: JsNum(rate) }) };
             fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo, loan_for);
             if bid && fire_buyer.is_none() { return false; }
         }

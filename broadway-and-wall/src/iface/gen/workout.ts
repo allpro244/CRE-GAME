@@ -9,4 +9,4 @@ export const deedInLieu: typeof T.deedInLieu = via("deedInLieu", {"ret":"act","a
 export const deskCondition: typeof T.deskCondition = via("deskCondition", {"ret":"read","args":["lender"],"none":{"healthy":false,"stretched":false}});
 export const requestForbearance: typeof T.requestForbearance = via("requestForbearance", {"ret":"act","args":["state","parcels","bbl"]});
 export const serviceWorkout: typeof T.serviceWorkout = via("serviceWorkout", {"ret":"act","args":["state","bbl","json","parcels"]});
-export const workoutMood: typeof T.workoutMood = via("workoutMood", {"ret":"read","args":["state","json","json"],"none":{"willExtend":false,"why":"","feePct":0,"bumpPct":0,"paydownPct":0}});
+export const workoutMood: typeof T.workoutMood = via("workoutMood", {"ret":"read","args":["state","json","json"],"none":{"willExtend":false,"why":"","feePct":0,"bumpPct":0,"paydownPct":0,"handBackTax":0,"handBackLoss":0}});

@@ -154,6 +154,8 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let mut out = Vec::new();
     for id in FACILITY_DESKS {
         let Some(pr) = qt::product_by_id(id) else { continue };
+        // (the same lenders turn away the same borrower, whether it pledges one building or ten)
+        let closed = pq::closed_why(s, &pr);
         let open = qt::window_open(s, &pr);
         let single = pq::quote(s, &pr, value, noi, None, None, None, None, None);
         let off_class = !pr.classes.is_empty() && classes.iter().any(|c| c.is_some_and(|c| !pr.classes.split(',').any(|x| x == c)));
@@ -176,6 +178,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let classes_list = || pr.classes.split(',').map(pq::kind_word).collect::<Vec<_>>().join(", ");
         let why = if caller { Some(format!("{} has accelerated this facility and will not refinance it. Use another lender.", pr.lender)) }
             else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings.")) }
+            else if closed.is_some() { closed }
             else if off_class { Some(format!("{} lends on {} only. This pool includes buildings that are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
             else if !open { Some(format!("{label} is not making new loans.")) }
             else if !(by_room > 0.0) { room_why.map(|w| w.1) }
@@ -357,6 +360,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }
     } else if short > 0.0 {
         rivaldebt::charge_lender_loss(s, &lender, short, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: None, cls: LossClass::Income, how: Some("receiver sale".into()), why: None }));
+        if taken > 0 { super::playerexit::lenders_lost(s, &[(&lender, short)]); }
         let book = reo.iter().fold(0.0, |a, x| a + x.1);
         for (b, px) in &reo {
             if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == *b && l.receiverFor.as_deref() == Some(lender.as_str())) {

@@ -409,6 +409,24 @@ for (const seed of SEEDS) {
           if (!r.err) { g = r.s; lhN++; break; }
         }
       }
+      // (its own buildings carry mortgages bigger than their land, and nobody buys land for more than the whole property is
+      // worth or for a rent it does not earn (leasehold.rs leasehold_quote): so it buys one for cash whose land will sell)
+      if (!lhDone && m >= 100) {
+        const on = g.listings.filter((l) => {
+          const rec = E.resolveRec(parcels, g, l.bbl);
+          return rec && rec.class !== "land" && rec.bldgArea > 0 && !l.halfBuilt && !g.holdings[l.bbl] && l.ask < g.cash * 0.6;
+        }).sort((a, b) => a.ask - b.ask);
+        for (const li of on) {
+          const tried = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+          if (tried.err || !E.leaseholdQuote(tried.s, parcels, li.bbl).ok) continue;
+          const b = act("executePurchase", (s) => E.executePurchase(s, parcels, li.bbl, li.ask, "cash", false, 1));
+          if (b.err) continue;
+          g = b.s;
+          const r = act("sellLandLeaseBack", (s) => E.sellLandLeaseBack(s, parcels, li.bbl));
+          if (!r.err) { g = r.s; lhDone = true; lhN++; }
+          break;
+        }
+      }
       for (const bbl of own) {
         const h = g.holdings[bbl];
         if (!h?.loan || h.loan.balance < 400_000 || g.cash < START * 0.5) continue;

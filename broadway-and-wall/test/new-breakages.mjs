@@ -63,8 +63,31 @@ w.loanTestAhead = { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 0, at: -
 assert.equal(M.nearLimits(held, parcels)[0].cure, null, "a building that loses money is not \"None\" to pay");
 w.loanTestAhead = { firstM: null, fails: null };
 assert.deepEqual(M.nearLimits(g({ holdings: { [a]: { bbl: a, loan: loan({ holidayUntilM: 30 }), tenants: [] } } }), parcels).map((r) => [r.early, r.testM, r.cure]), [[true, 32, 0]], "a new building, leasing up: its first test's date, and nothing to pay yet");
+// EACH LIMIT HAS ITS OWN TEST: LTV is read next month and coverage in December. The coverage row said next month
+w.loanTestAhead = { firstM: 13, fails: null }; w.dscr = 1.0; w.ltvTested = true; w.ltv = 0.5;
+const both = (x = {}) => g({ month: 12, holdings: { [a]: { bbl: a, loan: loan({ originM: -12, testM: 12, ...x }), tenants: [] } } });
+assert.deepEqual(M.nearLimits(both(), parcels).map((r) => [r.kind, r.testM, !!r.early]), [["DSCR", 23, false]]);
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels), [], "and a loan repaid before its test has none");
+w.ltv = 0.78;
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels).map((r) => [r.kind, r.testM]), [["LTV", 13]], "but its value, tested before it falls due, still has its row");
+w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
+
+// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out
+const late = g({ workouts: { [a]: { bbl: a, cause: "balloon", cure: 3e6 } }, holdings: { [a]: { bbl: a, loan: loan({ balance: 2.8e6 }), tenants: [] } } });
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6 }]);
+late.workouts[a].stage = "forbearance"; late.workouts[a].decideM = 20;
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6, byM: 20 }], "an extended loan is due on its date, not now");
+const called = g({ facility: { balance: 9e6, bbls: [a, b], accelM: 9, maturityM: 20, ratePct: 6, monthlyPmt: 1 } });
+assert.deepEqual([M.pastDue(called).map((x) => x.owed), M.loansDue(called, parcels).length], [[9e6], 0], "a facility its lender has called is owed now, not renewed");
+// what you pay on a loan due if the building is worth 15% less: what every lender lends falls with it, and the best of them writes it
+const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 1 }, lends = (maxProceeds) => ({ available: true, maxProceeds, points: 0, floating: false });
+w.refiQuotes = { quotes: [lends(1e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
+w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
+w.refiQuotes = { quotes: [] };
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

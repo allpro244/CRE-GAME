@@ -392,6 +392,16 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       if (current === g) current = s;
       return s;
     },
+    /** `read()` on the month after `g` as it stood when the entry `until` was about to run. The next call holds its own state again. */
+    midMonth(g, until, read) {
+      hold(g);
+      try {
+        const r = rs.month_run_held(JSON.stringify({ prologue: true, until }), 0);
+        if (r.startsWith("error")) fail("month_run_held", r);
+        if (JSON.parse(r).at === null) fail("month", `it never came to ${until}`);
+        return read();
+      } finally { heldObj = null; }
+    },
     /** Round-trip the exact native payload. Parsing through JS first changes
      * decimal tokens in untyped fields and invalidates byte-level comparisons. */
     checkpoint(s) { hold(s); return rs.state_held(); },

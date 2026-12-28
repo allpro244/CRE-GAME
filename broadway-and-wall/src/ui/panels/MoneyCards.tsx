@@ -51,14 +51,14 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
     const t = c.test, short = t.need > t.have;
-    title = `${c.next ? "Loan test next month" : "Loan failing its test"}, ${at}`;
+    title = `${c.next ? "Loan test next month" : "Loan forecast to fail its test"}, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
     sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
       : `The paydown comes out of ${whose} unless income or value recovers first. You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
-      [t.kind, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
+      [`${t.kind} forecast`, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
       [t.rough ? "Paydown, rough estimate" : "Paydown, about", usd(t.need), "neg"],
       [purse, usd(t.have)],
       loan && ["Loan balance", usd(loan.balance)],

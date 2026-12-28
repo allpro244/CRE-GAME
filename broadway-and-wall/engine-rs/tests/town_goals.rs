@@ -149,7 +149,7 @@ fn a_goal_is_measured_from_where_you_started_and_says_its_pace() {
         assert!(pace(&low, &g).unwrap().text.ends_with("you lost 7.4% a year"), "{}", pace(&low, &g).unwrap().text);
         // nobody in town ever did it
         let gone = pace(&later(1e6, 108), &g).unwrap();
-        assert!(gone.out && gone.text.starts_with("Out of reach: needs 1300% a year from here. No firm ") && gone.text.contains(" here has grown more than ") && gone.text.ends_with(" a year over 1 yr"), "{}", gone.text);
+        assert!(gone.out && gone.text.starts_with("Unlikely: needs 1300% a year from here. No firm ") && gone.text.contains(" here has grown more than ") && gone.text.ends_with(" a year over 1 yr"), "{}", gone.text);
     });
 }
 
@@ -246,5 +246,72 @@ fn out_of_reach_is_read_off_the_firms_of_the_town() {
         // for the largest firm in town it is all there is to go by
         for x in c.rivals[0].record.as_mut().unwrap().yr.chunks_exact_mut(3) { x[1] = JsNum(1e6); }
         assert!(!pace(&c, &big).unwrap().out);
+    });
+}
+
+/// A GOAL STARTS FROM WHAT YOU ARE WORTH THE DAY YOU PICK IT, a deal made that month in it, and its line says the same figure
+/// as the top bar: $2.52M stood beside a net worth of $2.50M.
+#[cfg_attr(test, test)]
+fn a_goal_reads_todays_net_worth() {
+    town();
+    look(|s| s.cash = JsNum(s.cash.0 + 7e6));
+    let nw = ask("netWorth", json!([])).as_f64().unwrap().round();
+    let closed = look(|s| s.nwHistory.last().unwrap().0);
+    assert!(nw > closed + 6e6, "{nw} against {closed}");
+    let g = ask("newGoal", json!(["double", 120, true]));
+    assert_eq!((g["base"].as_f64(), g["aim"].as_f64()), (Some(nw), Some(nw * 2.0)));
+    look(|s| s.goal = Some(serde_json::from_value(g).unwrap()));
+    let p = ask("goalProgress", json!([]));
+    assert_eq!(p["share"].as_f64(), Some(0.0), "{p}");
+    assert!(p["text"].as_str().unwrap().starts_with(&engine_rs::month::demand::money(nw)), "{p}");
+    assert_eq!(look(|s| s.nwHistory.last().unwrap().0), closed, "the reading moves nothing");
+}
+
+/// Between the firm above and the standard list: outgrow the median competitor over five years, and as much space as the next
+/// larger firm. Both are drawn from the town's firms and from you.
+#[cfg_attr(test, test)]
+fn goals_for_a_firm_in_the_middle() {
+    town();
+    look(|s| {
+        let mut c = s.clone();
+        let g = offer(&c, GoalId::Beat).expect("ten years on record");
+        assert_eq!((g.deadlineM.0 % 12.0, g.deadlineM.0 - (c.month.0 / 12.0).floor() * 12.0), (0.0, 60.0));
+        // five Januaries on: every firm half as large again, and you more, then less
+        let y0 = (c.month.0 / 12.0).floor();
+        for r in c.rivals.iter_mut() { if let Some(h) = r.eqHist.as_mut() { if let Some(a) = h.iter().find(|x| x.0 .0 == y0).map(|x| x.1 .0) { h.push((JsNum(y0 + 5.0), JsNum(a * 1.5))); } } }
+        let from = c.nwHistory[(y0 * 12.0) as usize].0;
+        c.nwHistory.resize(((y0 + 5.0) * 12.0) as usize + 1, JsNum(from));
+        c.month = g.deadlineM;
+        assert!(from > 0.0);
+        *c.nwHistory.last_mut().unwrap() = JsNum(from * 1.6);
+        assert_eq!(verdict(&c, &g), Some("done"));
+        assert_eq!(text(&c, &g).split(", since").next(), Some("You +60%, median competitor +50%"));
+        *c.nwHistory.last_mut().unwrap() = JsNum(from * 1.4);
+        assert_eq!(verdict(&c, &g), Some("failed"));
+        c.month = JsNum(g.deadlineM.0 - 1.0);
+        *c.nwHistory.last_mut().unwrap() = JsNum(from * 9.0);
+        assert_eq!(verdict(&c, &g), None, "decided at the end of its years, not before");
+    });
+    look(|s| {
+        let c = s.clone();
+        let g = offer(&c, GoalId::Space).expect("a larger firm");
+        assert!(g.aim.unwrap().0 > g.base.unwrap().0);
+        assert_eq!((share(&c, &g), verdict(&c, &g)), (0.0, None));
+        assert_eq!(verdict(&c, &Goal { aim: g.base, ..g.clone() }), Some("done"));
+    });
+}
+
+/// A fund already running does not count towards a new fund, and the line says so: it said "no fund raised yet" beside Fund I.
+#[cfg_attr(test, test)]
+fn a_fund_from_before_the_goal_is_named() {
+    town();
+    look(|s| {
+        let mut c = s.clone();
+        let g = towngoals::blank(GoalId::Manager, c.month.0);
+        let say = |c: &GameState| summary::progress_of(c, &g, None, None).unwrap().1;
+        c.fund = None;
+        assert_eq!(say(&c), "no fund raised yet");
+        c.fund = Some(serde_json::from_value(json!({ "raisedM": 60, "size": 1e7, "called": 0, "distributed": 0, "cash": 0, "uncalled": 1e7, "gpCommit": 1e5, "investUntilM": 100, "endM": 180, "prefAccrued": 0, "feePct": 1.5 })).unwrap());
+        assert_eq!(say(&c), "only a fund raised after you picked this counts");
     });
 }

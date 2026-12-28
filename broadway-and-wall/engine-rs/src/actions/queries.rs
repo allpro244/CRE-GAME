@@ -224,7 +224,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });
             ans(serde_json::json!({ "mo": n(mo), "left": n(left), "until": n(until) }))
         }
-        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
+        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| crate::month::towngoals::today(s, p, |s| {
+            let s = &*s;
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
             else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| {
@@ -234,7 +235,7 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
                 if let Some(a) = s.goal.as_ref().and_then(|g| crate::month::towngoals::pace(s, g, p, &mut snap)) { out["pace"] = a.text.into(); if a.out { out["out"] = true.into(); } }
                 out
             }) }
-        })),
+        }))),
         // (s, y, milestoneList, startYear)
         "yearReview" => {
             let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();

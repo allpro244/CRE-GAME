@@ -8307,6 +8307,7 @@ pub struct Goal {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalId {
+    #[serde(rename = "beat")] Beat,
     #[serde(rename = "block")] Block,
     #[serde(rename = "builder")] Builder,
     #[serde(rename = "developer")] Developer,
@@ -8316,11 +8317,13 @@ pub enum GoalId {
     #[serde(rename = "manager")] Manager,
     #[serde(rename = "nw100")] Nw100,
     #[serde(rename = "nw500")] Nw500,
+    #[serde(rename = "space")] Space,
     #[serde(rename = "street")] Street,
 }
 impl GoalId {
     pub fn as_str(&self) -> &'static str {
         match self {
+            GoalId::Beat => "beat",
             GoalId::Block => "block",
             GoalId::Builder => "builder",
             GoalId::Developer => "developer",
@@ -8330,12 +8333,14 @@ impl GoalId {
             GoalId::Manager => "manager",
             GoalId::Nw100 => "nw100",
             GoalId::Nw500 => "nw500",
+            GoalId::Space => "space",
             GoalId::Street => "street",
         }
     }
     /// The member a JavaScript string names.
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
+            "beat" => Some(GoalId::Beat),
             "block" => Some(GoalId::Block),
             "builder" => Some(GoalId::Builder),
             "developer" => Some(GoalId::Developer),
@@ -8345,6 +8350,7 @@ impl GoalId {
             "manager" => Some(GoalId::Manager),
             "nw100" => Some(GoalId::Nw100),
             "nw500" => Some(GoalId::Nw500),
+            "space" => Some(GoalId::Space),
             "street" => Some(GoalId::Street),
             _ => None,
         }

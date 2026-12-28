@@ -15,6 +15,16 @@ pub fn blank(id: GoalId, m: f64) -> Goal {
     let years = crate::actions::stories::goal_def(id.as_str()).3;
     Goal { id, setM: JsNum(m), deadlineM: JsNum(m + years * 12.0), doneM: None, failedM: None, base: None, target: None, aim: None, label: None, detail: None, droppedM: None, result: None }
 }
+/// `f` on the state with today's net worth in the place of the month's close: a deal made since moves it, and the goal's line
+/// said $2.52M beside a net worth of $2.50M. Every read of a goal asks through here; the month itself judges on its close.
+pub fn today<R>(s: &mut GameState, p: &P, f: impl FnOnce(&mut GameState) -> R) -> R {
+    let Some(closed) = s.nwHistory.last().copied() else { return f(s) };
+    let nw = round(monthclose::portfolio_mark(s, p).0);
+    *s.nwHistory.last_mut().unwrap() = JsNum(nw);
+    let out = f(s);
+    *s.nwHistory.last_mut().unwrap() = closed;
+    out
+}
 fn nw_now(s: &GameState) -> f64 { s.nwHistory.last().map_or(s.cash.0, |v| v.0) }
 
 /// Yours, on its own or as part of a site you joined. A fund's building is its investors'.
@@ -65,6 +75,44 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
         ..blank(GoalId::Block, s.month.0) })
 }
 
+/// The space you own, your part of each building, and what each firm does.
+fn owned_sf(s: &GameState, p: &P) -> f64 {
+    let mut snap = lots::TownSnap::new(s, p);
+    s.holdings.0.iter().filter(|(_, h)| !sale::purse_is_fund(s, h)).filter_map(|(b, h)| Some(lots::resolve_rec(p, s, &mut snap, b)?.bldgArea.0 * (1.0 - sale::partner_share(s, h)))).sum()
+}
+/// The least space a firm larger than you by it owns: the goal between your size and the standard list's 500,000 sf.
+fn space_offer(s: &GameState, p: &P) -> Option<Goal> {
+    let own = round(owned_sf(s, p));
+    let mut snap = lots::TownSnap::new(s, p);
+    let (aim, name) = s.rivals.iter().filter(|r| r.failedM.is_none())
+        .map(|r| (round(r.bbls.iter().filter_map(|b| lots::resolve_rec(p, s, &mut snap, b)).map(|x| x.bldgArea.0).sum::<f64>()), &r.name))
+        .filter(|x| x.0 > own).reduce(|a, b| if b.0 < a.0 { b } else { a })?;
+    Some(Goal { aim: Some(JsNum(aim)), base: Some(JsNum(own)), label: Some(format!("Own {} sf", to_locale_string(aim))),
+        detail: Some(format!("As much as {name} in {}. You own {} sf", month_label(s.month.0), to_locale_string(own))), ..blank(GoalId::Space, s.month.0) })
+}
+/// Your growth and the median competitor's from the January the goal counts from to the last one closed, and that January's
+/// year: each firm against itself, on the net worth each January keeps (the review's "Median competitor").
+fn growths(s: &GameState, from: f64) -> Option<(f64, f64, f64)> {
+    let y = (s.month.0 / 12.0).floor();
+    let at = |r: &Rival, y: f64| r.eqHist.iter().flatten().find(|x| x.0 .0 == y).map(|x| x.1 .0);
+    let mut all: Vec<f64> = s.rivals.iter().filter_map(|r| Some((at(r, from).filter(|a| *a > 0.0)?, at(r, y)?))).map(|(a, z)| z / a - 1.0).collect();
+    if all.is_empty() { return None; }
+    all.sort_by(f64::total_cmp);
+    let nw = |y: f64| s.nwHistory.get((y * 12.0) as usize).map(|v| v.0);
+    Some((nw(y)? / nw(from).filter(|a| *a > 0.0)? - 1.0, all[(all.len() - 1) / 2], y))
+}
+fn beat_from(g: &Goal) -> f64 { (g.setM.0 / 12.0).floor() }
+/// Whether you have outgrown the median competitor so far.
+pub fn ahead(s: &GameState, g: &Goal) -> bool { growths(s, beat_from(g)).is_some_and(|(you, med, _)| you > med) }
+/// To grow faster than the median competitor from one January to the same month five years on: open to a firm of any size.
+fn beat_offer(s: &GameState) -> Option<Goal> {
+    let y = (s.month.0 / 12.0).floor();
+    growths(s, y)?;
+    let g = blank(GoalId::Beat, s.month.0);
+    let years = (g.deadlineM.0 - g.setM.0) / 12.0;
+    Some(Goal { deadlineM: JsNum((y + years) * 12.0), detail: Some(format!("Net worth, {} to {}", month_label(y * 12.0), month_label((y + years) * 12.0))), ..g })
+}
+
 /// The goals this town offers today.
 pub fn offers(s: &GameState, p: &P) -> Vec<Goal> {
     if s.setup.as_ref().is_some_and(|g| g.sandbox) { return Vec::new(); }
@@ -74,14 +122,16 @@ pub fn offers(s: &GameState, p: &P) -> Vec<Goal> {
     if let Some((name, eq, _)) = b.i.checked_sub(1).map(|i| &b.board[i]) {
         if let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.name == *name) {
             out.push(Goal { target: Some(r.id.clone()), aim: Some(JsNum(round(*eq))), label: Some(format!("Pass {name}")),
-                detail: Some(format!("Net worth above theirs, {} in {when}", demand::money(*eq))), ..blank(GoalId::Firm, m) });
+                detail: Some(format!("Net worth above theirs, {} in {when}", demand::money(*eq))), base: Some(JsNum(nw)), ..blank(GoalId::Firm, m) });
         }
     }
     if nw > 0.0 {
         let aim = round(nw * 2.0);
         out.push(Goal { aim: Some(JsNum(aim)), label: Some("Double your net worth".into()),
-            detail: Some(format!("{}, from {} in {when}", demand::money(aim), demand::money(nw))), ..blank(GoalId::Double, m) });
+            detail: Some(format!("{}, from {} in {when}", demand::money(aim), demand::money(nw))), base: Some(JsNum(nw)), ..blank(GoalId::Double, m) });
     }
+    out.extend(beat_offer(s));
+    out.extend(space_offer(s, p));
     out.extend(block_offer(s, p));
     out
 }
@@ -92,8 +142,8 @@ pub fn left(s: &GameState, g: &Goal, p: &P) -> Vec<String> {
     block_lots(&demand::demand_model(p), t).iter().filter(|b| !yours(s, b)).cloned().collect()
 }
 
-/// Your net worth as the month the goal was picked closed.
-fn began(s: &GameState, g: &Goal) -> f64 { s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0) }
+/// Your net worth when you picked it (a goal picked before this was kept: as that month closed).
+pub fn began(s: &GameState, g: &Goal) -> f64 { g.base.map(|v| v.0).unwrap_or_else(|| s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0)) }
 /// The way covered from where you stood when you picked it, 0 to 1. Short of the target is never 1.
 pub fn way(from: f64, now: f64, to: f64) -> f64 {
     if now >= to { 1.0 } else if to > from { max(0.0, min(1.0 - 1e-9, (now - from) / (to - from))) } else { 0.0 }
@@ -123,14 +173,21 @@ pub fn progress(s: &GameState, g: &Goal, p: Option<&P>) -> (f64, String) {
             let share = if nw > eq { 1.0 } else { min(1.0 - 1e-9, way(began(s, g) - aim, nw - eq, 0.0)) };
             (share, format!("{} against {}{}", demand::money(nw), demand::money(eq), if open { "" } else { " when picked, firm closed since" }))
         }
+        GoalId::Space => { let own = round(owned_sf(s, p)); (way(g.base.map_or(0.0, |v| v.0), own, aim), format!("{} of {} sf", to_locale_string(own), to_locale_string(aim))) }
+        // (the bar is the years gone: who is ahead is decided at the end of them)
+        GoalId::Beat => match growths(s, beat_from(g)) {
+            Some((you, med, y)) => (min(1.0 - 1e-9, (y - beat_from(g)) * 12.0 / (g.deadlineM.0 - beat_from(g) * 12.0)), format!("You {}, median competitor {}, since {}", signed(you), signed(med), month_label(beat_from(g) * 12.0))),
+            None => (0.0, "No competitor on record that long".into()),
+        },
         _ => (if aim > 0.0 { way(began(s, g), nw, aim) } else { 0.0 }, format!("{} of {}", demand::money(nw), demand::money(aim))),
     }
 }
 
-/// Whether a goal can still be met at the pace so far, in words. `out`: it has slipped out of reach.
+/// Whether a goal can still be met at the pace so far, in words. `out`: it cannot be done, or nobody here has done as much: another is offered.
 pub struct Pace { pub text: String, pub out: bool }
 
 fn pct(x: f64) -> String { format!("{}%", to_fixed(x.abs() * 100.0, if x.abs() < 0.0995 { 1 } else { 0 })) }
+fn signed(x: f64) -> String { format!("{}{}", if x < 0.0 { "\u{2212}" } else { "+" }, pct(x)) }
 fn span(m: f64) -> String { if m < 24.0 { format!("{} mo", to_fixed(m, 0)) } else { format!("{} yr", to_fixed((m / 12.0).floor(), 0)) } }
 /// A year's growth, of `from` to `to` in `m` months.
 fn yearly(from: f64, to: f64, m: f64) -> f64 { pow(to / from, 12.0 / m) - 1.0 }
@@ -164,7 +221,7 @@ fn fastest(s: &GameState, nw: f64, k: f64, on: Option<&Rival>) -> Option<(f64, b
 fn money_pace(s: &GameState, g: &Goal, to: f64, firm: Option<(&Rival, Option<f64>)>) -> Option<Pace> {
     let (nw, left, gone, from) = (nw_now(s), g.deadlineM.0 - s.month.0, s.month.0 - g.setM.0, began(s, g));
     if nw >= to || left <= 0.0 { return None; }
-    if nw <= 0.0 { return Some(Pace { text: "Out of reach: net worth is below zero".into(), out: true }); }
+    if nw <= 0.0 { return Some(Pace { text: "Unlikely: net worth is below zero".into(), out: true }); }
     let year = left >= 12.0;
     let need = if year { yearly(nw, to, left) } else { to / nw - 1.0 };
     let by = if year { "a year".to_string() } else { format!("in {}", span(left)) };
@@ -174,7 +231,7 @@ fn money_pace(s: &GameState, g: &Goal, to: f64, firm: Option<(&Rival, Option<f64
     if let Some((best, sized)) = fastest(s, nw, years, firm.map(|f| f.0)).filter(|b| b.0 > 0.0 && need > b.0) {
         let who = if sized { "No firm your size or larger here" } else { "No firm here" };
         let rec = match firm { Some((r, _)) => format!("gained more than {} a year on {}", pct(best), r.name), None => format!("grown more than {} a year", pct(best)) };
-        return Some(Pace { text: format!("Out of reach: {ask}. {who} has {rec} over {} yr", to_fixed(years, 0)), out: true });
+        return Some(Pace { text: format!("Unlikely: {ask}. {who} has {rec} over {} yr", to_fixed(years, 0)), out: true });
     }
     // what you made so far, or gained on them
     let was = match firm { Some((_, then)) => then.filter(|t| *t > 0.0), None => Some(1.0) }.filter(|_| from > 0.0 && gone > 0.0);
@@ -232,7 +289,8 @@ pub fn pace(s: &GameState, g: &Goal, p: &P, snap: &mut lots::TownSnap) -> Option
             a.text = format!("{}. Appraised at {}", a.text, of_nw(worth(s, p, &refs), nw_now(s)));
             Some(a)
         }
-        GoalId::Manager => None,
+        GoalId::Space => { let own = round(owned_sf(s, p)); count_pace(s, g, g.aim?.0 - own, g.base.map(|b| own - b.0), " sf", "added") }
+        GoalId::Beat | GoalId::Manager => None,
     }
 }
 

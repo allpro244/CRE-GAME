@@ -94,7 +94,7 @@ fn sign_both(s: &mut GameState, p: &P, lot: &str) -> Vec<LOI> {
     signed
 }
 
-#[test]
+#[cfg_attr(test, test)]
 fn a_company_that_signs_ahead_waits_and_comes_with_its_books() {
     let (lot, signed) = when(|s, p, lot| { let l = sign_both(s, p, lot); (l.len() == 2).then_some(l) });
     with_held(|s| lots::with_parcels(|p| {
@@ -133,7 +133,25 @@ fn a_company_that_signs_ahead_waits_and_comes_with_its_books() {
     })).unwrap();
 }
 
-#[test]
+/// A letter the listing broker brought pays its fee, whether or not it has been let go by the day it is signed (month/signing.rs
+/// `exclusive_fee_rate`). Nobody listed the building for the second one.
+#[cfg_attr(test, test)]
+fn a_broker_let_go_is_still_owed_for_its_letter() {
+    let (lot, bare) = when(|s, _, lot| { let bare = s.clone(); letter(s, lot).map(|_| bare) });
+    with_held(|s| lots::with_parcels(|p| {
+        for (listed, fee) in [(true, Some(JsNum(0.06))), (false, None)] {
+            *s = bare.clone();
+            s.holdings.get_mut(&lot).unwrap().broker = listed.then_some(true);
+            let l = letter(s, &lot).unwrap();
+            s.holdings.get_mut(&lot).unwrap().broker = None;
+            answer(s, p, l.id.0, respond::Action::Accept);
+            assert_eq!(s.developments.get(&lot).unwrap().signed.as_ref().unwrap().last().unwrap().fee, fee, "listed with a broker: {listed}");
+        }
+        Ok(())
+    })).unwrap();
+}
+
+#[cfg_attr(test, test)]
 fn the_deal_ends_with_the_company_the_letter_or_the_job() {
     let (lot, bare) = when(|s, _, lot| { let bare = s.clone(); letter(s, lot).map(|_| bare) });
     with_held(|s| lots::with_parcels(|p| {
@@ -181,7 +199,7 @@ fn the_deal_ends_with_the_company_the_letter_or_the_job() {
     })).unwrap();
 }
 
-#[test]
+#[cfg_attr(test, test)]
 fn the_other_builders_tenants_are_the_towns_too() {
     town();
     let mut waiting: HashMap<u64, String> = HashMap::new();
@@ -224,4 +242,13 @@ fn a_tower_going_up_signs_for_the_room_it_will_have() {
         assert!(room(None) > 42_000.0, "the old rule gives a tower no more than this one has: the test says nothing");
         Ok(())
     })).unwrap();
+}
+
+#[cfg(not(test))]
+fn main() {
+    a_company_that_signs_ahead_waits_and_comes_with_its_books();
+    a_broker_let_go_is_still_owed_for_its_letter();
+    the_deal_ends_with_the_company_the_letter_or_the_job();
+    the_other_builders_tenants_are_the_towns_too();
+    a_tower_going_up_signs_for_the_room_it_will_have();
 }

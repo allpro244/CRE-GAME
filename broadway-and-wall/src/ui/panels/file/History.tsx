@@ -40,7 +40,7 @@ const KIND: Record<string, { c: string; w: string }> = {
   trade: { c: "pf-ev-trade", w: "Sale" }, "build-start": { c: "pf-ev-build", w: "Construction start" }, delivered: { c: "pf-ev-build", w: "Completion" },
   converted: { c: "pf-ev-build", w: "Conversion" }, "major-lease": { c: "pf-ev-lease", w: "Major lease" }, planning: { c: "pf-ev-plan", w: "Planning" },
   demolished: { c: "pf-ev-bad", w: "Demolished" }, default: { c: "pf-ev-bad", w: "Default" },
-  "tenant-out": { c: "pf-ev-bad", w: "Move-out" },
+  replaced: { c: "pf-ev-build", w: "Replacement" }, "tenant-out": { c: "pf-ev-bad", w: "Move-out" },
 };
 
 /** Which event is lit: shared by the stage and the card. */

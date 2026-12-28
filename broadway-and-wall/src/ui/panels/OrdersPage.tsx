@@ -6,6 +6,7 @@ import { useNativeReads } from "@/state/nativeReads";
 import { monthLabel } from "@/shared/types";
 import type { StandingDid, StandingOrders } from "@/shared/types/engine/dev";
 import { autoLeaseYear } from "@/iface/gen/leasing";
+import { attentionItems } from "@/iface/gen/sim";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
@@ -48,6 +49,12 @@ export function OrdersPage() {
   );
   const at = (b?: string) => (b ? placeName(resolveRec(parcels, game, b)?.address, b) : "");
   const auto = Object.values(game.holdings).filter((h) => h.autoLease).length, yr = autoLeaseYear(game);
+  // the parts due that cost more than the order's limit (the order leaves them; Open items counts the same ones)
+  const over = o.parts && parcels ? attentionItems(game, parcels).flatMap((a) => {
+    const [head, b, ids] = a.key.split(":"), h = game.holdings[b];
+    return head === "parts-due" && h && !h.fundOwned && !h.fundShare && !h.jv && !game.syndications?.[b] ? [{ n: ids.split("+").length, cost: a.cost ?? 0 }] : [];
+  }) : [];
+  const overN = over.reduce((n, x) => n + x.n, 0);
   const renew = o.renewAt !== undefined, parts = !!o.parts, keep = o.keep !== undefined;
   return (
     <div>
@@ -70,7 +77,7 @@ export function OrdersPage() {
               <td><b>Replace parts when due</b><div className="why-sub">From cash and credit, one a building at a time. Not fund or partner buildings</div></td>
               <td>{flip(parts, "Replace parts when due", () => set({ parts: !parts, partsMax: parts ? undefined : 100e3 }))}</td>
               <td>{parts && <span className="order-lims"><label>Cost <Steps name="Most a part may cost" value={o.partsMax} menu={PARTS_MAX} show={(v) => `Up to ${usd(v)}`} none="Any cost" set={(v) => set({ partsMax: v })} /></label></span>}</td>
-              <td>{said("parts", "part", "parts", "")}</td>
+              <td>{said("parts", "part", "parts", "")}{overN > 0 && <div className="why-sub">{overN} due over the limit, {usd(over.reduce((n, x) => n + x.cost, 0))}</div>}</td>
             </tr>
             <tr>
               <td><b>Keep cash from the credit line</b><div className="why-sub">Cash over one month of debt service pays the line down. This keeps more</div></td>

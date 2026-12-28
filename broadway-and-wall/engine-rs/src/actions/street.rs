@@ -106,11 +106,11 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),
         // answered under Deals, Your sales
         "offer" | "sale-bids" | "sale-off" | "contract-close" => to("deals", second),
-        "nonrenew" | "lease-roll" | "tenant-dark" => to("leasing", second),
+        "nonrenew" | "leaving" | "lease-roll" | "tenant-dark" => to("leasing", second),
         "capital-plan" | "parts-due" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
-        "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" => to("property", second),
+        "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" | "plans" | "bts" => to("property", second),
         "contract" | "talks" => to("deals", second),
         "exchange" | "exchange-open" => to("portfolio", None),
         "note" | "npl" | "private-ask" | "private-borrow" => to("notes", None),

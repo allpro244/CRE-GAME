@@ -106,10 +106,8 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     out
 }
 
-/// The months below zero that end the firm.
-const END_M: f64 = 24.0;
-/// How many more months below zero end it.
-pub fn end_in(s: &GameState) -> f64 { max(1.0, END_M - s.underwaterMs.map_or(0.0, |v| v.0)) }
+/// How many more months below zero end the firm: two years of them do.
+pub fn end_in(s: &GameState) -> f64 { max(0.0, 24.0 - s.underwaterMs.map_or(0.0, |v| v.0)) }
 /// Whether your creditors had their chance this month and found nothing that would pay them: what ends the firm now is time
 /// (attention.rs, deskreads.rs and the Debt page say so).
 pub fn nothing_to_take(s: &GameState) -> bool {
@@ -142,7 +140,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     s.insolventMs = JsNum(min(NOTICE_M, s.insolventMs.0 + 1.0));
     s.underwaterMs = Some(JsNum(s.underwaterMs.map_or(0.0, |v| v.0) + 1.0));
     if s.insolventMs.0 == 3.0 { news(s, "Your cash has been below zero for 3 months. In 3 more, creditors start seizing your buildings.".into()); }
-    if s.underwaterMs.map_or(0.0, |v| v.0) >= END_M {
+    if end_in(s) <= 0.0 {
         s.gameOver = Nullable::Val(GameStateGameOver { cause: "Insolvency: cash below zero for 24 months. Creditors took over the firm. Game over.".into(), complete: None });
         news(s, "Game over: cash below zero for 24 months. Creditors foreclosed on the portfolio.".into());
         return;

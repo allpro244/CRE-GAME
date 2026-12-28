@@ -43,7 +43,7 @@ export const LEVERAGE = [0, 0.5, 1] as const;
 
 type Draft = Partial<DevDraft>;
 
-function mixFor(use: DevUse, floors: number, split: { retail: number; office: number; multifamily: number } = MIXED): UseMix | undefined {
+export function mixFor(use: DevUse, floors: number, split: { retail: number; office: number; multifamily: number } = MIXED): UseMix | undefined {
   if (use !== "mixed") return undefined;
   const cap = Math.max(0, Math.floor(maxRetailShare(floors) * 100));
   const retail = Math.min(split.retail, cap);

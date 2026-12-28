@@ -34,12 +34,14 @@ fn memory_of(k: SellerKind) -> f64 {
 
 /// owners.ts hangUpWithHolder: every open conversation with this holder ends (signed contracts stand).
 fn hang_up_with_holder(s: &mut GameState, p: &P, id: &str) {
+    let month = s.month;
     let until = s.holderRel.as_ref().and_then(|m| m.get(id)).and_then(|r| r.coldUntilM).map_or(s.month.0 + 1.0, |v| v.0);
     let bbls: Vec<String> = s.approaches.0.iter().map(|(b, _)| b.clone()).collect();
     for b in bbls {
         let hid = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, &b).map(|h| h.id) };
         if hid.as_deref() != Some(id) || s.talks.as_ref().and_then(|t| t.get(&b)).is_some_and(|t| t.agreed == Some(true)) { continue; }
         let a = s.approaches.get_mut(&b).unwrap();
+        if !a.refused { a.endM = Some(month); }
         a.refused = true;
         (a.no, a.say, a.wants, a.callM) = (None, None, None, None);
         a.coldUntilM = Some(JsNum(max(a.coldUntilM.map_or(0.0, |v| v.0), until)));
@@ -72,7 +74,7 @@ fn offend(s: &mut GameState, p: &P, id: &str, months: f64) {
 pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f64, bool) {
     let month = s.month.0;
     let cold = month + round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence));
-    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; (a.no, a.say, a.wants, a.callM) = (None, None, None, None); a.coldUntilM = Some(JsNum(cold)); }
+    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; a.endM = Some(s.month); (a.no, a.say, a.wants, a.callM) = (None, None, None, None); a.coldUntilM = Some(JsNum(cold)); }
     let held = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, bbl) };
     match held {
         Some(h) => { offend(s, p, &h.id, round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence))); (cold, true) }
@@ -156,6 +158,8 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
             na.est = est;
             (na.refused, na.coldUntilM, na.no, na.callM, na.say, na.q) = (false, None, None, None, None, JsNum(month));
             na.holds = Some(true);
+            // (its books of today, not the ones an earlier call was shown)
+            (na.roll, na.occ, na.cond, na.condIdx, na.resRentPsf, na.seenM) = (None, None, None, None, None, None);
             if let Some(rec) = rec.as_ref() { crate::month::leasingmonth::stamp_approach(s, rec, bbl); }
         }
         crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(price), Some(ask), None);
@@ -169,7 +173,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         return msg("Owner declined.");
     }
     let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, gap - 0.10) * 2.0 + 0.15 * (probes - 1.0));
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.reserve = None; na.ask = None; } }
+    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.reserve = None; } }
     crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(price), None, Some(cold));
     news(s, NewsItemKind::Warn, format!("{ad}: owner ended talks{}", if cold - month > 18.0 { " for 18+ months." } else { "." }));
     msg("Owner ended talks.")
@@ -226,8 +230,8 @@ fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -
         news(s, NewsItemKind::Info, format!("{}: owner held at {}. Final.", rec.address, money(ask)));
         return msg("Owner held firm.");
     }
-    let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, cut - 0.12) * 2.4);
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.ask = None; } }
+    if let Some(na) = s.approaches.get_mut(bbl) { na.lastBid = Some(JsNum(px)); }
+    let (cold, _) = shut_door_with_owner(s, p, bbl, max(0.0, cut - 0.12) * 2.4);
     crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(px), None, Some(cold));
     let shut_for = cold - month;
     news(s, if shut_for > 18.0 { NewsItemKind::Warn } else { NewsItemKind::Info },
@@ -288,6 +292,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     }
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve)
     s.monthReserve = None;
+    let seen = s.approaches.get(bbl).filter(|a| a.roll.is_some() || a.occ.is_some()).cloned();
     let est = estimate_of(s, p, &rec, bbl);
     let pressure = crate::month::deskcalls::assemblage_pressure(s, bbl, None);
     let owner = owner_ix(s, bbl);
@@ -331,7 +336,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let number = st.map_or(0.0, |st| stance::number(st.lowest, pressure));
     let Some(st) = st.filter(|st| !st.why.refuses() && number > 0.0) else {
         let say = st.map_or_else(|| "It isn't for sale.".to_string(), |st| stance::says(&st, held.as_ref().filter(|_| owner.is_none()), false));
-        let mut a = approach(month, true);
+        // (what it showed you before is no less known for a no today)
+        let mut a = seen.map_or_else(|| approach(month, true), |x| Approach { roll: x.roll, occ: x.occ, cond: x.cond, condIdx: x.condIdx, resRentPsf: x.resRentPsf, est: x.est, seenM: Some(x.seenM.unwrap_or(x.q)), ..approach(month, true) });
         // it takes the next call when it said it would, or in a year where that is sooner: nothing is lost by asking early
         a.coldUntilM = Some(JsNum(min(month + NO_M, st.and_then(|st| st.call_m).unwrap_or(f64::INFINITY))));
         a.no = st.map(|st| st.why.as_str().to_string());

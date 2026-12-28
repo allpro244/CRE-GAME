@@ -251,6 +251,48 @@ pub fn loans_when_agreed(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, b
             ltvCap: JsNum(q.ltv_cap), noi: JsNum(q.uw_noi), appraised: JsNum(q.appraised) })
     }).collect()
 }
+/// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender short of capital that would write it asks its parent for
+/// the rest, as it does for a competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month
+/// is struck (lenders.rs parentCall): the closing comes later than the handshake. Ten of twelve loans quoted on a building the
+/// day its price was agreed in the first month were gone a month later, with the deposit paid. A lender another one beats on
+/// both size and cost has no loan to find the money for. A local bank has no parent, and lends what it has.
+pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
+    use super::{quote as qt, rivaldebt};
+    let deals: Vec<(String, f64)> = s.talks.iter().flat_map(|t| &t.0).filter(|(_, t)| t.agreed == Some(true)).filter_map(|(b, t)| Some((b.to_string(), t.agreedPrice?.0))).collect();
+    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::capital_left(l)))).collect();
+    // what your deals want of each lender, all of them together: two that count the same money left one short
+    let mut wants: Vec<f64> = vec![0.0; desks.len()];
+    if deals.is_empty() { return; }
+    let mut c = with_parents(s, deals.iter().fold(0.0, |a, d| max(a, d.1)));
+    for (bbl, price) in &deals {
+        // (lender, loan, what it costs all in)
+        let loans: Vec<(usize, f64, f64)> = qt::products().filter(|pr| !pr.mezz).filter_map(|pr| {
+            let k = desks.iter().position(|d| d.0 == pr.lender)?;
+            let q = buy_quote(&mut c, p, bbl, *price, pr.id, 1.0);
+            (q.principal > 0.0).then(|| (k, q.principal, qt::spread_of(s, pr.id, q.rate_pct) + qt::over_of(s, &pr, q.rate_pct, super::tables::HOLD_YR)))
+        }).collect();
+        let mut most: Vec<f64> = vec![0.0; desks.len()];
+        for &(k, loan, cost) in loans.iter().filter(|x| national(&desks[x.0].0)) {
+            if loans.iter().any(|o| (national(&desks[o.0].0) || desks[o.0].1 >= o.1) && o.1 >= loan && o.2 <= cost && (o.1 > loan || o.2 < cost)) { continue; }
+            most[k] = max(most[k], loan);
+        }
+        for (w, m) in wants.iter_mut().zip(most) { *w += m; }
+    }
+    for ((name, left), want) in desks.iter().zip(wants).filter(|x| x.1 > x.0.1) {
+        if let Some(l) = s.lenders.iter_mut().flatten().find(|l| l.name == *name) { l.parentCall = Some(crate::state::JsNum(max(l.parentCall.map_or(0.0, |v| v.0), round(want - left)))); }
+    }
+}
+/// A lender that is one line of a national company, which can put more capital behind it.
+fn national(lender: &str) -> bool { super::tables::get(super::tables::LENDER_PARENT, lender).is_some() }
+/// The town as a purchase at this price will find it at its closing: each national lender's parent has put up what the loan takes.
+fn with_parents(s: &GameState, price: f64) -> GameState {
+    let mut c = s.clone();
+    for l in c.lenders.iter_mut().flatten().filter(|l| l.failedM.is_none() && national(&l.name)) {
+        let k = super::rivaldebt::target_capital(&l.name);
+        l.capital = crate::state::JsNum(max(l.capital.0, k * l.book.0) + k * price);
+    }
+    c
+}
 /// What has moved this lender's loan since the price was agreed, in words with the figures; None where nothing has to speak of.
 pub fn loan_since_agreed(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, product: &str) -> Option<String> {
     use super::demand::money;

@@ -103,7 +103,7 @@ export function covenantTest(p: Product, q: Quote, month: number, noi: number): 
 }
 
 /** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */
-const REFUSED: Record<string, string> = {
+export const REFUSED: Record<string, string> = {
   closed: "Not lending now", condition: "Poor condition", minloan: "Below minimum loan", classes: "Apartments only",
   capital: "Short of capital", borrower: "At its limit for you", guarantor: "Net worth too low",
 };

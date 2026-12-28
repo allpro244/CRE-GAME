@@ -236,22 +236,23 @@ pub fn portfolio_occupancy(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 /// quote, and the tallest that could stand is a number nobody would build.
 pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
     let (kr, mk) = super::land::rec_of(rec, e).zip(super::land::market_kept(e))?;
-    let sc = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk));
-    let Some((_, b)) = sc.as_ref().and_then(built_now) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
+    let Some((_, _, b)) = built_now(&kr, &mk) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
     Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
 }
 /// WHAT TO BUILD ON A LOT NOW: the use, and its scheme, that leaves the most for the land once it is built and the builder
-/// has its margin. The land's price also discounts each use's bid for the lots that would be built before it (land
-/// queue_factor); an owner who builds today waits behind nobody, so the bids are compared before it.
-pub fn built_now(sc: &crate::land::ResidualScheme) -> Option<(usize, &crate::land::UseScheme)> {
-    let mut top: Option<(f64, usize, &crate::land::UseScheme)> = None;
-    for (u, _, us) in &sc.all {
-        let Some(us) = us.as_ref() else { continue };
+/// has its margin, for an owner who breaks ground this month. The land's price waits for a builder's plans (land PLAN_LEAD_M)
+/// and discounts each use's bid for the lots that would be built before it (queue_factor); you wait for neither.
+/// With it, what it leaves for the land, $/sf: what the lot is worth to you to build on.
+pub fn built_now(kr: &crate::land::market::Rec, mk: &crate::land::market::Market) -> Option<(f64, usize, crate::land::UseScheme)> {
+    let sc = crate::land::residual_scheme(kr, &crate::land::Ctx::start_now(mk))?;
+    let mut top: Option<(f64, usize, crate::land::UseScheme)> = None;
+    for (u, _, us) in sc.all {
+        let Some(us) = us else { continue };
         let w = &us.work;
         let bid = (w.stab_noi / (w.exit_yield_pct / 100.0) / (1.0 + crate::land::value::DEV_MARGIN) - us.cost_psf * us.built.bldg_area - w.forgone) / (1.0 + w.carry);
-        if top.is_none_or(|t| bid > t.0) { top = Some((bid, *u, us)); }
+        if top.as_ref().is_none_or(|t| bid > t.0) { top = Some((bid, u, us)); }
     }
-    top.map(|t| (t.1, t.2))
+    top.filter(|t| t.0 > 0.0).map(|(bid, u, us)| (bid / kr.lot_area, u, us))
 }
 
 // ---------------------------------------------------------------- space.ts

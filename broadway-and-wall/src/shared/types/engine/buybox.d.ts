@@ -13,8 +13,8 @@ import type { ParcelRecord } from "@/data/types";
 import type { GameState, BuiltClass, Econ } from "./types";
 /**
  * DOES THE DIRT PENCIL — the ask plus closing set against the trade's own
- * residual (landRead: what a builder can pay for this lot after cost, carry
- * and margin at today's rents). One answer, read by the buy box and by the
+ * residual (landRead's best: what the best building started now leaves for the
+ * lot after cost, carry and margin at today's rents). One answer, read by the buy box and by the
  * Marketplace's PENCILS chip alike.
  */
 export declare function landPencils(rec: ParcelRecord, econ: Econ, ask: number): {

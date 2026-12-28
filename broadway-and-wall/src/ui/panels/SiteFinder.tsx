@@ -28,7 +28,7 @@ import { glossFor } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
 import { openFrom } from "@/ui/listOrder";
 import { useSort } from "@/ui/kit/sort";
-import { buildNow } from "@/ui/kit/scheme";
+import { buildNow, payNow } from "@/ui/kit/scheme";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
@@ -53,9 +53,9 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
     if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;
     vacant++;
     const read = landRead(rec, game.econ);
-    const pay = Math.max(0, read.builder) * rec.lotArea;
+    const pay = payNow(read) * rec.lotArea;
     // the engine's own test (sitesThatPencil): the builder is the land's top bidder, and covers the closing costs too
-    const pencils = read.winner === "builder" && read.builder > 0 && !!read.scheme && landPencils(rec, game.econ, Math.round(landValue(rec, game.econ))).pencils;
+    const pencils = read.winner === "builder" && landPencils(rec, game.econ, Math.round(landValue(rec, game.econ))).pencils;
     const ask = asks.get(bbl);
     if (pencils) { pencilAtMarket++; if (ask === undefined && game.approaches[bbl]) pencilTalks++; }
     if (ask === undefined) continue;

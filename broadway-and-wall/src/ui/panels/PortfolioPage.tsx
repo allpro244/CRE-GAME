@@ -34,7 +34,6 @@ import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
-import { plansAt } from "@/ui/kit/scheme";
 import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
@@ -244,7 +243,7 @@ export function PortfolioPage() {
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
   const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r)) && (!among || among.includes(r.h.bbl))
     && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
-  const schemes = holdings.filter((h) => h.devDraft && h.plansM === undefined && !game.developments[h.bbl]);
+  const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);
@@ -494,7 +493,6 @@ export function PortfolioPage() {
             const tested = testNote({ test, dscr: cover }), fallen = fallenCover({ h, noi, test, dscr: cover });
             const signedSf = (dv?.signed ?? []).reduce((a, x) => a + x.sf, 0);
             const asks = needs.get(h.bbl) ?? [], asked = (l: string) => asks.some((n) => n.label === l);
-            const plans = plansAt(game, h.bbl);
             // ONE LINE UNDER THE ADDRESS, the worst; the rest behind its "+2" (DECLUTTER.md rule 4). What costs money first,
             // then what waits for an answer, then what is going on there.
             const say = (label: string | null | false | undefined, tab: PropertyTab = "summary", bad = false): Warn[] =>
@@ -512,7 +510,7 @@ export function PortfolioPage() {
               ...say(h.program && "capital work under way", "works"),
               ...say(game.btsProspects?.[h.bbl] ? !asked("Build-to-suit signed") && "build-to-suit signed" : h.btsOffer && "build-to-suit offered"),
               ...say(game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer && "ground lease offered"),
-              ...say(!dv && (plans.stage === "ready" ? !asked("Plans approved") && "plans approved" : plans.stage === "wait" ? `plans in review to ${monthLabel(plans.at)}` : h.devDraft && "draft plan"), "build"),
+              ...say(!dv && h.devDraft && "draft plan", "build"),
               ...say(siteDeeds(game, h.bbl).length > 1 && "assembled site"),
               ...say(!h.loan && game.facility?.bbls.includes(h.bbl) && "in portfolio facility"),
             ];
@@ -1149,7 +1147,7 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "no-bids" ? "No bids" : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "plans" ? "Plans approved" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+      : head === "no-bids" ? "No bids" : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
     const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);

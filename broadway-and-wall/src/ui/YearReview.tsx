@@ -4,7 +4,8 @@ import { yearReview } from "@/iface/gen/standing";
 import { MILESTONES } from "@/shared/sim";
 import { goalProgress } from "@/iface/gen/goals";
 import { GoalNow, GoalPick, goalDetail, goalLabel } from "@/ui/why/Goals";
-import { cashShare, isLive, yearsAtRank } from "@/shared/goals";
+import { isLive, yearsAtRank } from "@/shared/goals";
+import { nwOf } from "@/ui/derive";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { nth, usd, pctSigned } from "@/ui/format";
@@ -36,7 +37,7 @@ export default function YearReview() {
   const latest = Math.max(...(game.yearMarks ?? []).map((k) => k.y)), first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
   const by = m ? [...m.deeds].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).slice(0, MATTERED) : [];
   const ahead = y === latest ? comingUp(game, parcels) : [];
-  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1, same = yearsAtRank(game.yearMarks, y), idle = cashShare(game);
+  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1, same = yearsAtRank(game.yearMarks, y), worth = y === latest ? nwOf(game, parcels) : 0;
   const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
   const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
   const turn = (to: number) => useStore.getState().openYearReview(to);
@@ -54,10 +55,10 @@ export default function YearReview() {
           <span>Net worth <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(nw0 > 0 ? nw1 / nw0 - 1 : 0)}</b></span>
           <span>Median competitor <b>{pctSigned(r.streetPct / 100)}</b></span>
           <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(r.rank1) : `${nth(r.rank0)} to ${nth(r.rank1)}`}</b> of {r.of}{same > 1 && `, same for ${same} yr`}</span>
-          {y === latest && idle !== null && <span>Cash <b>{usd(game.cash)}</b>, {Math.round(idle * 100)}% of net worth</span>}
+          {worth > 0 && <span>Cash now <b>{usd(game.cash)}</b>, {Math.round((game.cash / worth) * 100)}% of net worth</span>}
           {r.milestones.length > 0 && <span>Reached <b>{r.milestones.join(", ").replace(/\.$/, "")}</b></span>}
         </div>
-        {y === latest && !game.setup?.sandbox && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick />}</div>}
+        {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick />}</div>}
         <div className="yr-cols">
           {m && <Causes key={y} m={m} start={sp.start} end={sp.end} compact />}
           <div>

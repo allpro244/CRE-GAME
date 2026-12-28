@@ -24,7 +24,8 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 /// goals.ts GOALS: (id, label, detail, years), in the order the screens list them.
 const GOALS: [(GoalId, &str, &str, f64); 10] = [
     // the town fills these three in: which firm, how much, whose block (month/towngoals.rs). Twice in ten years is 7.2% a
-    // year; five buildings left alone in five small towns made 2% to 4% (FINDINGS_DETAIL.md IDLE-SAFE)
+    // year; five buildings left alone in five small towns made 2% to 4% (FINDINGS_DETAIL.md IDLE-SAFE). The years are
+    // the terms of a wager the player takes, like those below: they decide what a card says, never what the town does
     (GoalId::Firm, "Pass a competitor", "Net worth above the firm ranked just over you", 10.0),
     (GoalId::Double, "Double your net worth", "Twice your net worth the day you picked it", 10.0),
     (GoalId::Block, "Own a block", "Every lot on one block", 20.0),

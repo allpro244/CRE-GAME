@@ -46,7 +46,7 @@ import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalProgress, goalVerdict } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
-import { cashShare, isLive, yearsAtRank } from "@/shared/goals";
+import { isLive, yearsAtRank } from "@/shared/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
@@ -670,8 +670,8 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
     if (r) {
-      const same = yearsAtRank(next.yearMarks, last.y), idle = cashShare(next), aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
-      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${idle !== null ? ` Cash ${Math.round(idle * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
+      const same = yearsAtRank(next.yearMarks, last.y), table = useStore.getState().parcels, nw = table ? nwOf(next, table) : 0, aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
+      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${nw > 0 ? ` Cash ${Math.round((next.cash / nw) * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
       out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
     }
   }
@@ -1741,6 +1741,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     if (game.setup?.sandbox) { toast("Sandbox games have no goals.", "err"); return; }
+    if (game.spectator) return;
     // (asked and used in one breath it was the empty answer: another goal, due in month 0, and failed at once)
     const goal = id && await settleReads(() => newGoal(id, game.month, game), () => get().game === game);
     if (id && !goal) { toast("This goal is not open any more.", "err"); return; }
@@ -1878,7 +1879,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           await pendingNativeReads();
           // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and opens the year's review. Without one
           // a January has nothing to decide, and the run goes on (test/quiet-clock.mjs).
-          const playing = spanOffThread(game, parcels, bbls, adjacency, isLive(game.goal) ? 12 - (game.month % 12) : 36, get().cardSeen);
+          // (from a December, whose review is already out, a year further on)
+          const toJan = 12 - (game.month % 12);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, isLive(game.goal) ? (toJan === 1 ? 13 : toJan) : 36, get().cardSeen);
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {

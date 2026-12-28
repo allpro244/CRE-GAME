@@ -23,7 +23,7 @@ fn yours(s: &GameState, bbl: &str) -> bool {
 fn block_lots<'a>(model: &'a demand::DemandModel, block: &str) -> &'a [String] { model.block_ix.get(block).map_or(&[], |&i| &model.blocks[i].bbls) }
 
 /// The block you are furthest into: the largest share of its lots yours, then the fewest left. With one lot to go it
-/// is a purchase, not a goal; one with a house or the city's own land on it cannot be bought whole.
+/// is a purchase, not a goal; one with a house, the city's own land or a city ground lease on it cannot be bought whole.
 fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
     let model = demand::demand_model(p);
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
@@ -31,7 +31,8 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
         let Some(r) = p.get(bbl) else { continue };
         if seen.contains_key(r.block.as_str()) { continue; }
         let lots = block_lots(&model, &r.block);
-        let shut = |b: &String| p.get(b).is_none_or(|r| r.class == AssetClass::House) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some());
+        let shut = |b: &String| p.get(b).is_none_or(|r| r.class == AssetClass::House) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some())
+            || s.cityGroundLeases.as_ref().is_some_and(|c| c.get(b).is_some());
         let own = lots.iter().filter(|b| yours(s, b)).count();
         if own > 0 && lots.len() > own + 1 && !lots.iter().any(shut) { seen.insert(&r.block, own); }
     }

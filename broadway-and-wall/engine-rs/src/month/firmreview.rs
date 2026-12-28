@@ -394,6 +394,9 @@ pub fn firm_dev_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Stri
     for i in 0..firms.len() {
         let ri = firms[(i + month as usize) % firms.len()];
         if truthy(s.rivals[ri].stressMs) { continue; }
+        // (every lot it would look at is somebody else's: a firm that buys no more signs for none. A fund two years past its
+        // buying years went on signing for lots to build on, a month's review at a time)
+        if super::room::buys_no_more(s, &s.rivals[ri]) { continue; }
         let Some(looks) = team_looks(s, &s.rivals[ri]) else { continue };
         let r = &mut s.rivals[ri];
         r.devLooks = Some(JsNum(r.devLooks.map_or(0.0, |v| v.0) + looks));

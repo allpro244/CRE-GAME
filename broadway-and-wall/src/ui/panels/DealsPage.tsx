@@ -25,7 +25,7 @@ import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
-import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, saleOfferRead, vsAsk } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RESTS_ON, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
@@ -761,7 +761,10 @@ export function DealsPage() {
                         </>
                       )}
                       <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}`} />
-                      {read && <Row k="Tenant's money" v={moneyLasts(a, read)} bad={read.lastsM !== null && read.lastsM < 12} />}
+                      {read && <Row k="Tenant's money, est." v={moneyLasts(a, read)} title={MONEY_RESTS_ON} bad={read.leastM !== null && read.leastM < 12} />}
+                      {read && read.market !== null && <Row k="Market rent" v={`$${read.market.toFixed(2)}/sf`} />}
+                      {read && read.no !== null && <Row k="Re-letting, est." v={`${usd(read.reletCost ?? 0)}, ${Math.round(read.waitM ?? 0)} mo empty`} />}
+                      {read && read.no !== null && <Row k="Avg net rent, est." v={`$${(read.yes ?? 0).toFixed(2)}/sf granted, $${read.no.toFixed(2)} declined`} title="Over the lease offered: the rent while the tenant's money lasts, then the space re-let." />}
                       {read && <Row k="Credit" v={CREDIT_LABEL[read.credit]} />}
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>

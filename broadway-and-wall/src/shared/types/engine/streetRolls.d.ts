@@ -158,6 +158,8 @@ export interface LeaseOutlook {
     /** median of what the firm's trade can pay against the market rent (tenantBooks.ts rentCapacity), and the market rent here */
     capacity: number;
     mkt: number;
+    /** median of what getting there costs the firms, $/sf/yr, already off `worth`: their people's and customers' trips (tenantmkt.rs place_cost) */
+    travel: number;
 }
 /**
  * WHY NOBODY TOURS (playtest 2026-12-07). The lever read "134 firms looking
@@ -176,8 +178,9 @@ export interface LeaseOutlook {
  * Gumbel tail, no new number]. Reads only; draws nothing.
  *
  * With `price`, a building you do not own, as it would convey at that price: null unless its rent roll is shown.
+ * With `draft`, your building as it would stand (a changed asking rent), in the deed's place for this read.
  */
-export declare function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass, price?: number): LeaseOutlook | null;
+export declare function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass, price?: number, draft?: Holding): LeaseOutlook | null;
 /** The firm a player's-desk tour is for (it chose the building: shop → e.playerTours): in talks there from now. */
 export declare function seekerFirm(s: GameState, fid: number, want: number): {
     firm: Tenant;

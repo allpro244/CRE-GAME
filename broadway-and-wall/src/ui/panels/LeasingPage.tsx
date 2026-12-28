@@ -18,7 +18,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
-import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
+import { avgUnitSf, isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
@@ -37,7 +37,7 @@ import { whyGet } from "@/iface/gen/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
 import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
-import { LeasingExpiring } from "@/ui/kit/LeasingNext";
+import { EXPIRING_M, LeasingExpiring } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
@@ -56,6 +56,8 @@ interface BookRow {
   occ: number; or: ReturnType<typeof occRead>; rentRoll: number; rolling: number; mkt: number;
   /** Empty space to let: shops, offices and industrial, and with the empty flats counted too. */
   toLet: number; empty: number;
+  /** on the Vacant list, and in its count */
+  vacant: boolean;
 }
 
 interface LeaseRow {
@@ -109,9 +111,12 @@ export function LeasingPage() {
     const rolling = commercial ? h.tenants.filter((t) => t.endM - q <= 12).reduce((a, t) => a + t.sf, 0) : 0;
     const mkt = roll.mktPsf || marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
     const vac = vacantSf(rec, h);
-    const empty = vac + (h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf)));
+    const flats = h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf));
+    const empty = vac + flats;
     // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
-    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty }];
+    return [{ h, rec, commercial, leased, notReady, occ, or, rentRoll, rolling, mkt, toLet: Math.max(0, vac - or.remainderSf), empty,
+      // a unit or a suite to let: under 100 sf is rounding (as strandedSf counts it), and 2 sf of a flat is not a vacancy
+      vacant: vac - or.remainderSf >= 100 || (flats > 0 && flats >= avgUnitSf(rec) / 2) }];
   }), [parcels]);
   // biggest building first (owner, Oct 2026); a copy, so the cached order is never disturbed
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
@@ -134,9 +139,9 @@ export function LeasingPage() {
     key: `${r.h.bbl}:${idx}`, bbl: r.h.bbl, addr: r.rec.address || r.h.bbl, t, idx, mkt: marketRentFor(game.econ, r.rec, r.h, (t.use ?? dominantUse(r.rec)) as BuiltClass, "effective"),
     loi: desk.find((l) => l.bbl === r.h.bbl && l.tenantIdx === idx),
   })));
-  const rolling12 = leases.filter((l) => l.t.endM - q <= 12).length;
+  const expiring = leases.filter((l) => l.t.endM - q <= EXPIRING_M).length;
   // the same lettable basis as the occupancy above, flats counted
-  const vacantN = rows.filter((r) => r.empty - r.or.remainderSf > 0.5).length;
+  const vacant = rows.filter((r) => r.vacant);
   // the industries in a downturn, added up from the rows that say so
   const shrinking = ind.rows.filter((r) => r.phase === "bust").reduce((a, r) => a + r.share, 0);
 
@@ -161,8 +166,8 @@ export function LeasingPage() {
         set={setView}
         views={[
           { id: "roll", label: "Rent roll", n: leases.length },
-          { id: "expiring", label: "Expiring", n: rolling12 },
-          { id: "vacant", label: "Vacant", n: vacantN },
+          { id: "expiring", label: "Expiring", n: expiring },
+          { id: "vacant", label: "Vacant", n: vacant.length },
           { id: "letters", label: "LOIs", n: desk.length },
           { id: "policy", label: "Policy" },
         ]}
@@ -211,7 +216,7 @@ export function LeasingPage() {
           <Rollover />
         </>
       )}
-      {view === "vacant" && <Buildings rows={rows} go={go} />}
+      {view === "vacant" && <Buildings rows={vacant} none={rows.length ? "No vacant space" : NO_BUILDINGS} go={go} />}
       {view === "letters" && <Letters desk={desk} go={go} />}
       {view === "policy" && <Policy rows={rows} go={go} />}
     </div>
@@ -327,8 +332,8 @@ function AskCell({ r }: { r: BookRow }) {
 }
 const USE_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartments", industrial: "industrial" };
 
-/** Each building: occupancy, empty space, rent in place against market. */
-function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
+/** Each building with space to let: occupancy, empty space, rent in place against market. */
+function Buildings({ rows, none, go }: { rows: BookRow[]; none: string; go: (bbl: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const { broker } = useStore.getState();
@@ -376,7 +381,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   ];
   return (
     <DataTable id="leasing-bldgs" cols={cols} rows={rows} rowKey={(r) => r.h.bbl}
-      initialSort={{ col: "vac", dir: -1 }} empty={NO_BUILDINGS} onRow={(r) => go(r.h.bbl)}
+      initialSort={{ col: "vac", dir: -1 }} empty={none} maxHeight={560} onRow={(r) => go(r.h.bbl)}
       actions={(r) => (r.h.broker
         ? <button type="button" className="btn btn-mini" title={`New leases go back to ${pct0(TENANT_REP_FEE)} of rent. Fewer tours.`}
             onClick={() => broker(r.h.bbl, false)}>Drop broker</button>

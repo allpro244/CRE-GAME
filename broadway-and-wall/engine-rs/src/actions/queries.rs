@@ -66,6 +66,16 @@ fn read(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let rec = with_rec(s, &b, |rec, _| rec.clone());
             or_null(rec.map(|rec| lots::with_parcels(|p| n(crate::month::planning::market_appraisal(s, p, &rec, &b, g)))))
         }
+        // (s, bbl): the property's appraisal as every page shows it, January's (month/cityappr.rs)
+        "cityAppraisal" => {
+            let rec = with_rec(s, &b, |rec, _| rec.clone());
+            or_null(rec.map(|rec| lots::with_parcels(|p| {
+                let a = crate::month::cityappr::read(s, p, &rec);
+                let mut v = serde_json::json!({ "v": n(a.v), "land": n(a.land), "m": n(a.m), "cost": a.cost });
+                if let Some((u, sf)) = a.scheme { v["use"] = u.into(); v["usable"] = n(sf); }
+                v
+            })))
+        }
         "useRentableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(lots::use_rentable_sf(rec, &u)))) }
         "marketRentPsfYr" => { let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2)); or_null(with_rec(s, &b, |rec, _| n(value::market_rent_psf_yr(rec, &s.econ, c, i)))) }
         "flatsRollPsf" => or_null(with_held(s, &b, |rec, h| n(holding::flats_roll_psf(rec, &s.econ, &holding::HoldView::of(h))))),

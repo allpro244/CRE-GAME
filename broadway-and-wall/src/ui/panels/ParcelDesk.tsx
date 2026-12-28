@@ -13,7 +13,7 @@ import { approachLive, approachLastM } from "@/iface/gen/acquire";
 //   DevelopDesk   ground-up + adaptive reuse (Programme · Design · Financing)
 import { AskNudge } from "./AskNudge";
 import { consentFor } from "@/iface/gen/vehicles";
-import { marketAppraisal } from "@/iface/gen/value";
+import { cityAppraisal } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M } from "@/shared/value";
 import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
@@ -54,7 +54,7 @@ import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, Assemble
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
-import { useLabel, occRead, occLabel, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
+import { appraisedLabel, useLabel, occRead, occLabel, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { Gloss } from "@/ui/Glossary";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
@@ -140,7 +140,7 @@ function ParcelPanelInner({
   // no sale, no lender and no mark ever paid, so it disagreed with the page
   // header above it by the premium on every corner, waterfront and high street
   // lot, and the sale desk below priced your listing against it.
-  const value = marketAppraisal(game, rec, selectedBBL, cond, parcels);
+  const value = cityAppraisal(game, selectedBBL).v;
   // The property page's header carries the appraisal, NOI, occupancy, size,
   // demand and WALT for every building (UI clean-up, 2026-11), owned or not.
   const dupe = embedded;
@@ -299,7 +299,7 @@ function ParcelPanelInner({
         const lotPsf = (x: number) => `$${x.toFixed(0)}/sf`;
         const hint = dirt
           ? (pencils ? `Residual land value ${lotPsf(read.builder)}.` : `Land value to hold ${lotPsf(read.holder)}.`)
-          : `${read.builder > 0 ? `Residual land value ${lotPsf(read.builder)}` : `Land value ${lotPsf(read.psf)}`}, as is ${lotPsf(standingPsf)} of land.`;
+          : `${read.builder > 0 ? `Residual land value ${lotPsf(read.builder)}` : `Land value ${lotPsf(cityAppraisal(game, selectedBBL).land)}`}, as is ${lotPsf(standingPsf)} of land.`;
         return (
           <div className="deal" style={{ marginTop: 0, marginBottom: 10 }}>
             <div className="deal-head">{head}</div>
@@ -383,7 +383,7 @@ function ParcelPanelInner({
           printed each of them a second time underneath. `dupe` drops them
           there and only there — the map card has no tiles. */}
       {on("summary") && !memoed && <div className="grid">
-        {!dupe && <Row k="Appraised value" v={band(selectedBBL, value)} strong
+        {!dupe && <Row k={appraisedLabel(game, selectedBBL)} v={band(selectedBBL, value)} strong
           why={isBuilt ? <WhyButton id={capWhy(game, dominantUse(rec))} lead={valueLead(game, dominantUse(rec), value, goingIn(game, selectedBBL, value).noi)} /> : undefined} />}
         {(() => {
           const prem = rec.locPremium ?? 1;

@@ -24,7 +24,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr } from "@/iface/gen/value";
+import { initialCondIdx, resolveRec, cityAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { DEV_MARGIN, costPaid } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
@@ -48,7 +48,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { Gloss } from "@/ui/Glossary";
 import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
-import { Neighbourhood, occRead, occLabel, useLabel, band, apMid } from "@/ui/panels/shared";
+import { Neighbourhood, occRead, occLabel, useLabel, apMid, appraisedLabel } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
@@ -79,13 +79,13 @@ export interface MemoRead {
   demand: number;
 }
 
-export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string): MemoRead {
+export function readMemo(game: GameState, _parcels: ParcelTable, rec: ParcelRecord, bbl: string): MemoRead {
   const h = game.holdings[bbl];
   const listing = h ? undefined : game.listings.find((l) => l.bbl === bbl);
   const { value: { cond, value }, pending: appraisalPending } = withReadStatus(() => {
     // today's condition, not the one its age suggests (rivals.rs grade_of): what sellers and lenders price off
     const cond = h?.condition ?? gradeOf(game, rec);
-    return { cond, value: marketAppraisal(game, rec, bbl, cond, parcels) };
+    return { cond, value: cityAppraisal(game, bbl).v };
   });
   const ask = listing?.ask ?? null;
   const price = ask ?? value;
@@ -179,7 +179,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
   }, [nativeReadsVersion(), game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);
   return (
     <div className="stat-strip key-figs">
-      <KeyFig label="Appraised value" value={usd(m.value)}
+      <KeyFig label={appraisedLabel(game, bbl)} value={usd(apMid(bbl, m.value))}
         sub={<>{reads.read > 0 ? `Your value ${usd(reads.read)}` : `${psf0(m.value / Math.max(1, m.rentable))}/RSF`}, best bid {reads.best > 0 ? usd(reads.best) : "none"}{m.ask !== null && `, ask ${usd(m.ask)}`}</>}
         why={<WhyButton id={capWhy(game, use)} lead={valueLead(game, use, m.value, m.noi)} />} />
       <KeyFig label="NOI" value={usd(m.noi)} bad={m.noi < 0} est={m.estimate}
@@ -585,7 +585,7 @@ export function OwnAppraisal({ game, parcels, rec, h }: { game: GameState; parce
         <thead><tr><th>At today's market</th><th className="num">Amount</th></tr></thead>
         <tbody>
           {br.steps.map((st, i) => <tr key={st.key}><td>{bridgeLine(st.key, br, leaseRentVsMarket(game.econ, rec, h), isMixedUse(rec))}</td><td className="num">{i === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}
-          <tr className="is-rule"><td className="v-strong">Appraised value</td><td className="num v-strong">{usd(br.total)}</td></tr>
+          <tr className="is-rule"><td className="v-strong">Value today</td><td className="num v-strong">{usd(br.total)}</td></tr>
         </tbody>
       </table>
     </Section>
@@ -605,7 +605,7 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
   return (
     <Section title="Valuation">
       <KV rows={[
-        ["Appraised value", usd(value), { strong: true }],
+        [appraisedLabel(game, bbl), usd(value), { strong: true }],
         ["Appraised value/sf", `${psf0(value / Math.max(1, rec.bldgArea))} GSF, ${psf0(value / Math.max(1, m.rentable))} RSF`],
         m.ask === null && [<Gloss key="cap" term="cap rate">Cap rate</Gloss>, pc1(cap)],
         m.ask !== null && ["Asking price", `${usd(m.ask)}, ${pc1(m.noi / m.ask)} going-in cap, ${Math.abs(m.ask / value - 1) < 0.005 ? "at appraisal" : `${Math.abs((m.ask / value - 1) * 100).toFixed(0)}% ${m.ask > value ? "above" : "below"} appraisal`}`, { strong: true }],
@@ -618,7 +618,7 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
           : ["Last sale", "None on record"],
         h && ["Assessed value", usd(h.assessed ?? h.costBasis)],
       ]} />
-      <ValueBridgeFold mixed={isMixedUse(rec)} br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
+      <ValueBridgeFold mixed={isMixedUse(rec)} br={marketValueBridge(game, rec, bbl, m.cond, parcels)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
     </Section>
   );
 }

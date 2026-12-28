@@ -293,7 +293,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table></div>
       <div className="mt-key">
-        Rents per sf a year. Land per buildable sf. Construction per sf. Development spread: yield on cost less cap rate, before loan interest and leasing costs.
+        Rents per sf a year. Land per buildable sf, as appraised in January. Construction per sf. Development spread: yield on cost less cap rate, before loan interest and leasing costs.
       </div>
 
       <div className="mt-row">

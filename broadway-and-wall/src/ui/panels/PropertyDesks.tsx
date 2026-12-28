@@ -6,7 +6,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable, Adjacency } from "@/data/types";
-import { ownedHoldingValue, resolveRec, landPsfNow, landRead, plateEfficiency } from "@/iface/gen/value";
+import { cityAppraisal, ownedHoldingValue, resolveRec, landPsfNow, landRead, plateEfficiency } from "@/iface/gen/value";
 import { workoutMood } from "@/iface/gen/workout";
 import { fundableNow } from "@/iface/gen/credit";
 import { sponsorStanding } from "@/iface/gen/sponsor";
@@ -548,7 +548,8 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   if (!rec || !rec.lotArea) return null;
   const read = landRead(rec, game.econ);
   const s = read.scheme;
-  const lot = Math.max(1, rec.lotArea);
+  const lot = Math.max(1, rec.lotArea), at = cityAppraisal(game, bbl);
+  const land = <Row k={`Land appraisal, ${monthLabel(at.m)}`} v={`${usd(Math.round(at.land * lot))}, $${at.land.toFixed(0)}/sf`} />;
   const USE_LABEL: Record<string, string> = {
     office: "Office", multifamily: "Apartments", retail: "Retail", industrial: "Industrial",
   };
@@ -559,7 +560,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
         <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />
         <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />
         <Row k="Residual land value" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
-        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
+        {land}
       </div>
     );
   }
@@ -570,7 +571,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
       {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
       {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}
       <Row k="Hold value" v={`${usd(Math.round(read.holder * lot))}, $${read.holder.toFixed(0)}/sf`} />
-      <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))}, $${read.psf.toFixed(0)}/sf`} />
+      {land}
     </div>
   );
 }

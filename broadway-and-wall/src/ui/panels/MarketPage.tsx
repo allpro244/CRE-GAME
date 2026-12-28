@@ -1,4 +1,4 @@
-import { marketAppraisal } from "@/iface/gen/value";
+import { cityAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
@@ -8,7 +8,7 @@ import { coldOwner, derive, figuresOwed, ownerName } from "@/ui/derive";
 import { keepOrder } from "@/ui/listOrder";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, marketValueBridge } from "@/iface/gen/value";
+import { marketRentPsfYr, resolveRec, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, marketValueBridge } from "@/iface/gen/value";
 import type { ScoreParts, ValueBridge } from "@/shared/types/engine/value";
 import { buyBoxSet, inBuyBox, landPencils } from "@/iface/gen/buybox";
 import type { BuyBox } from "@/shared/types/engine/buybox";
@@ -92,7 +92,7 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   // drift to; everyone else's on the street's grade, as before.
   const cond = h?.condition ?? gradeOf(game, rec);
   // the value the building's own page shows
-  const val = h ? marketAppraisal(game, rec, bbl, cond, parcels) : appraisedAt(game, parcels, bbl);
+  const val = h ? cityAppraisal(game, bbl).v : appraisedAt(game, parcels, bbl);
   // NOI from the actual roll wherever there is one — yours, or the one the
   // seller has disclosed on a building that is for sale. For the rest of
   // the town's stock, which nobody has shown you and you cannot buy, it is
@@ -200,7 +200,7 @@ export function BuildingDatabase() {
             <H k="rent" label="Rent $/sf" num title="In-place rent. ~ market estimate" />
             <H k="noi" label="NOI/yr" num title={`${TIP.noi} ~ estimate, rent roll not disclosed`} />
             <H k="dmd" label="Demand" num title={TIP.dmd} />
-            <H k="val" label="Value" num title="~ estimate, rent roll not disclosed" />
+            <H k="val" label="Value" num title="Appraised each January. ~ estimate, rent roll not disclosed" />
             <H k="psf" label="$/sf" num title="~ estimate, rent roll not disclosed" />
             <H k="owner" label="Owner" />
           </tr>
@@ -303,7 +303,7 @@ export const MARKET_COLS: { key: string; label: string; tip?: string; num?: bool
   { key: "area", label: "Size sf", tip: "GSF, or lot area for land", num: true, desc: true },
   { key: "ask", label: "Asking", tip: "Asking price", num: true, desc: true },
   { key: "psf", label: "$/sf", tip: "Asking price per GSF, or per lot sf for land", num: true },
-  { key: "vs", label: "vs appraisal", tip: "Asking price against appraised value", num: true },
+  { key: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true },
   { key: "noi", label: "NOI/yr", tip: TIP.noi, num: true, desc: true },
   // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
   { key: "cap", label: "Cap rate", tip: "NOI / asking price. * repairs or lease expirations will lower it", num: true, desc: true },
@@ -391,7 +391,8 @@ export function MarketPage() {
       {streetBooks.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           {streetBooks.map((p) => {
-            const disc = p.gross > 0 ? (1 - p.ask / p.gross) * 100 : 0;
+            const gross = p.bbls.reduce((a, b) => a + appraisedAt(game, parcels, b), 0);
+            const disc = gross > 0 ? (1 - p.ask / gross) * 100 : 0;
             const withClosing = (px: number) => px + Math.round(px * 0.02);
             const need = withClosing(p.ask);
             // cash and the undrawn line — the engine's own purse (buyPortfolio)
@@ -424,7 +425,7 @@ export function MarketPage() {
                 {open && <>
                 <div className="grid">
                   <Row k="Asking price" v={usd(p.ask)} strong />
-                  <Row k="Appraised value" v={usd(p.gross)} />
+                  <Row k="Appraised value, January" v={usd(gross)} />
                   <div className="k">{disc >= 0 ? "Below appraisal" : "Above appraisal"}</div>
                   <div className="v mono" style={{ color: disc >= 1 ? "var(--pos)" : disc <= -1 ? "var(--neg)" : undefined }}>{Math.abs(disc).toFixed(0)}%</div>
                   <Row
@@ -446,7 +447,7 @@ export function MarketPage() {
                   />
                   <Row
                     k="Cap rate, appraisal"
-                    v={st.yieldOnGross !== null ? pct(st.yieldOnGross * 100) : "None"}
+                    v={st.yieldOnGross !== null && gross > 0 ? pct((st.noi / gross) * 100) : "None"}
                   />
                   <Row k="Building area" v={st.totSf ? sf(st.totSf) : "Land only"} />
                   {st.askPsf !== null && <Row k="Asking/sf" v={`$${st.askPsf.toFixed(0)}`} />}
@@ -466,7 +467,7 @@ export function MarketPage() {
                         <th className="num">Occupancy</th>
                         <th className="num" title={TIP.noi}>NOI/yr</th>
                         <th className="num">Appraised value</th>
-                        <th className="num" title="Package price split by appraised value">Share of price</th>
+                        <th className="num" title="Package price split by value today">Share of price</th>
                         <th className="num">Cap rate</th>
                       </tr>
                     </thead>
@@ -484,7 +485,7 @@ export function MarketPage() {
                             <td className={"num" + (a.noi <= 0 && !a.land ? " neg" : "")}>
                               {a.land ? "" : usd(a.noi)}
                             </td>
-                            <td className="num">{usd(a.val)}</td>
+                            <td className="num">{usd(appraisedAt(game, parcels, a.bbl))}</td>
                             <td className="num">{usd(a.askShare)}</td>
                             <td className="num">{shareCap !== null ? pct(shareCap) : ""}</td>
                           </tr>
@@ -637,14 +638,14 @@ export function BrokersPage() {
  * of that was visible either.
  */
 interface LandPrices { quarter: number; middle: number; dearest: number; best: number | null; outskirts: number | null }
-/** Today's land price per foot across the city, and at the best ground in it: the spread between them is what "location"
+/** The land price a foot across the city, as each lot was appraised last January, and at the best ground in it: the spread between them is what "location"
  *  is worth in dollars. */
 function* readLandPrices(game: GameState, parcels: ParcelTable): Generator<void, LandPrices> {
   const psf: { psf: number; d: number }[] = [];
   for (const b of Object.keys(parcels)) {
     yield;
     const rec = resolveRec(parcels, game, b);
-    if (rec && rec.lotArea > 0) psf.push({ psf: landPsfNow(rec, game.econ), d: rec.demandScore });
+    if (rec && rec.lotArea > 0) psf.push({ psf: cityAppraisal(game, b).land, d: rec.demandScore });
   }
   psf.sort((a, b) => a.psf - b.psf);
   const q = (f: number) => psf.length ? psf[Math.min(psf.length - 1, Math.floor(psf.length * f))].psf : 0;
@@ -715,6 +716,7 @@ export function LandValueChart() {
         {yrsRow("1 yr", 12)}
         {yrsRow("5 yr", 60)}
         {yrsRow("20 yr", 240)}
+        <Row k="As appraised in January" v="" />
         {psfRow("Bottom quartile", (l) => (l.quarter < 1 ? perSf(l.quarter) : `up to ${perSf(l.quarter)}`))}
         {psfRow("Median lot", (l) => perSf(l.middle), { strong: true })}
         {psfRow("Top decile", (l) => `from ${perSf(l.dearest)}`)}
@@ -863,7 +865,7 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
     if (!rec) { waiting ||= noRec; return null; }
     const worth = once(() => withReadStatus(() => {
       const h = game.holdings[li0.bbl];
-      return h ? marketAppraisal(game, rec, h.bbl, h.condition ?? gradeOf(game, rec), parcels) : appraisedAt(game, parcels, li0.bbl);
+      return h ? cityAppraisal(game, h.bbl).v : appraisedAt(game, parcels, li0.bbl);
     }));
     // NOBODY HAS NAMED A PRICE on an unlisted one: its appraisal stands in, for the filters and its running costs
     const off = "trouble" in li0 ? li0 : null;

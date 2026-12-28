@@ -6,6 +6,5 @@ import { via } from "../runtime";
 
 export const goalDef: typeof T.goalDef = via("goalDef", {"ret":"read","args":["json"],"none":{"id":"developer","label":"","detail":"","years":0}});
 export const goalProgress: typeof T.goalProgress = via("goalProgress", {"ret":"read","args":["state","parcels"],"none":null});
-export const goalVerdict: typeof T.goalVerdict = via("goalVerdict", {"ret":"read","args":["state","parcels"],"none":null});
 export const goalsOpen: typeof T.goalsOpen = via("goalsOpen", {"ret":"read","args":["state","parcels"],"none":[]});
 export const newGoal: typeof T.newGoal = via("newGoal", {"ret":"read","args":["json","json","flag"],"none":{"id":"developer","setM":0,"deadlineM":0}});

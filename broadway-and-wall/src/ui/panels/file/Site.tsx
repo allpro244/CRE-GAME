@@ -29,7 +29,7 @@ import { useStore } from "@/state/store";
 import type { GameState, GroundReview } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
-import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
+import { cityAppraisal, resolveRec, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
 import { landmarkHardship } from "@/iface/gen/zoning";
@@ -253,7 +253,7 @@ function useBlock(game: GameState, parcels: ParcelTable, bbl: string) {
       return {
         bbl: b, rec, paths, cx: cx / Math.max(1, n), cy: cy / Math.max(1, n),
         who: whoOwns(game, parcels, b),
-        psf: rec ? landPsfNow(rec, game.econ) : 0,
+        psf: rec ? cityAppraisal(game, rec.bbl).land : 0,
         far: own && own.lotArea > 0 && !vacant ? (rec?.bldgArea ?? 0) / Math.max(1, rec?.lotArea ?? own.lotArea) : 0,
         vacant, mine: !!game.holdings[game.merged?.[b] ?? b], site: siteSet.has(b),
       };
@@ -394,7 +394,7 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
     );
   }
 
-  const read = landRead(rec, game.econ);
+  const land = cityAppraisal(game, bbl);
   const lot = Math.max(1, rec.lotArea);
   const gl = game.groundLeases?.[bbl];
   const vacant = rec.class === "land" && rec.bldgArea === 0;
@@ -402,8 +402,8 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
     <div className="pf-bench">
       {ctx.pick && <NextDoor b={ctx.pick} game={game} parcels={parcels} siteBbl={bbl} />}
       <table className="tb"><tbody>
-        <tr><td>Land value</td><td className="n"><b>{usd(Math.round(read.psf * lot))}</b></td></tr>
-        <tr><td>Land value/sf</td><td className="n">${Math.round(read.psf).toLocaleString()}</td></tr>
+        <tr><td>Land appraisal, {monthLabel(land.m)}</td><td className="n"><b>{usd(Math.round(land.land * lot))}</b></td></tr>
+        <tr><td>Land appraisal/sf</td><td className="n">${Math.round(land.land).toLocaleString()}</td></tr>
         <tr><td>Lot</td><td className="n">{sf(rec.lotArea)}</td></tr>
       </tbody></table>
       <LandComps game={game} parcels={parcels} bbl={bbl} />
@@ -439,12 +439,12 @@ function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; p
   const no = blocked.find((x) => x.bbl === root);
   const on = ctx.joins.includes(root);
   const st = useStore.getState();
-  const psf = landPsfNow(r, game.econ);
+  const at = cityAppraisal(game, r.bbl), psf = at.land;
   return (
     <div className="pf-site-pick">
       <div className="pf-site-pick-h"><b>{r.address}</b><button type="button" className="pf-link" onClick={() => ctx.setPick(null)} aria-label="Close">×</button></div>
       <div className="pf-site-pick-l">{vac ? "Vacant" : useLabel(r)}, {sf(r.lotArea)} lot{!vac ? `, ${Math.round(r.bldgArea).toLocaleString()} GSF` : ""}. {who.name}</div>
-      <div className="pf-site-pick-l">Land {usd(Math.round(psf * r.lotArea))}, ${Math.round(psf).toLocaleString()}/sf</div>
+      <div className="pf-site-pick-l">Land appraised {monthLabel(at.m)}, {usd(Math.round(psf * r.lotArea))}, ${Math.round(psf).toLocaleString()}/sf</div>
       {no && <div className="pf-site-pick-l pf-dim">Cannot assemble: {whyNot(no.why)}.</div>}
       <Acts>
         {can && <button type="button" className={"btn btn-sm" + (on ? " on" : "")} onClick={() => ctx.setJoins(on ? ctx.joins.filter((x) => x !== root) : [...ctx.joins, root])}>{on ? "Remove" : "Add to site"}</button>}

@@ -45,7 +45,7 @@ import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { resolveRec, cityAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { loanLender } from "@/iface/gen/debt";
@@ -644,7 +644,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
   const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
-  const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
+  const value = m ? m.value : cityAppraisal(game, bbl).v;
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
@@ -671,14 +671,14 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // $2.03M" beside "Land value $1.16M" with nothing saying which counts). Value
   // is the appraisal of record (value.ts ownedHoldingValueFromRec): struck each
   // January and held all year, a deed bought since carried at what it cost
-  // until its first January. Land value is today's live read of the dirt
-  // (landValue), the number January's appraisal will strike on a plain lot.
+  // until its first January. Land value is the city's January appraisal of the
+  // ground alone (cityAppraisal `land`).
   const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
   const sold = h.sale?.offer?.contract ? h.sale.offer.price : null;
   const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
-  const landNow = landValue(rec, game.econ);
+  const land = cityAppraisal(game, bbl), landNow = land.land * rec.lotArea;
   const noSale = whyNoSale(game, bbl, h);
   return (
     <div className="pf-vitals">
@@ -717,7 +717,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, today`} v={usd(landNow)} />
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, ${monthLabel(land.m)} appraisal`} v={usd(landNow)} />
       )}
       {job && !h.loan ? (
         // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised

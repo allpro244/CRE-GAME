@@ -4,7 +4,7 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/iface/gen/value";
+import { landRead, resolveRec, cityAppraisal } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 
 export type DevelopableSite = {
@@ -36,7 +36,7 @@ export function developableSites(game: GameState, parcels: ParcelTable): Develop
     // own card said "A rebuild does not pencil here today".
     const dirt = rec.class === "land" || !rec.bldgArea;
     const standingPsf = dirt ? 0
-      : marketAppraisal(game, rec, bbl, h.condition ?? initialCondition(rec), parcels) / Math.max(1, rec.lotArea);
+      : cityAppraisal(game, bbl).v / Math.max(1, rec.lotArea);
     out.push({
       bbl,
       address: rec.address,

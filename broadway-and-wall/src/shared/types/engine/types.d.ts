@@ -5259,6 +5259,8 @@ export interface GameState {
     landKept?: Record<string, [number, number]>;
     /** What a builder would pay a foot for the site under each building, kept as landKept is. */
     siteKept?: Record<string, [number, number]>;
+    /** Every property's appraisal, struck each January and kept until the next (cityappr.rs): read it through value.ts cityAppraisal. */
+    cityAppr?: Record<string, { v: number; land: number; m: number; k: number; use?: string; usable?: number }>;
     /** The town's built floor area when the street's firm ceiling was first read (rivals.ts firmCeiling). */
     firmStock0?: number;
     /** The street's dry-powder ratio at each month's close since the game began (rivals.ts recordDryPowder); marketAppetite reads the latest over its median. */

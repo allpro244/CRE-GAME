@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { BridgeKey, BuiltClass, Econ, Holding, ValueBridge as Bridge } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
 import { dominantUse } from "@/iface/gen/mix";
@@ -10,8 +9,7 @@ import { usd, usdSigned } from "@/ui/format";
  * appraises at its in-place NOI over the market's own cap unless a named,
  * sourced adjustment explains the gap, and the screen says which. The steps
  * are the engine's own (value.ts valueBridge): each is a difference of two
- * terms of the mark, so they sum to the centre of the appraisal band shown
- * beside them. This file only words them.
+ * terms of the mark, so they sum to what a lender's appraiser finds today. This file only words them.
  */
 const CLASS_WORD: Record<string, string> = { office: "office", retail: "retail", multifamily: "apartment", industrial: "industrial" };
 const pct = (x: number, d = 2) => `${(100 * x).toFixed(d)}%`;
@@ -70,20 +68,19 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null, m
     case "leaving": return "Known move-outs";
     case "rollover": return "Re-leasing costs, next 12 mo";
     case "sales": return "Recent sales";
-    case "appraiser": return "Appraiser judgment";
     case "other": return "Other";
   }
 }
 
-/** The bridge as a fold: the summary is whatever the caller already showed (the appraisal band), the lines open under it. */
-export function ValueBridgeFold({ br, summary, rentVs, mixed }: { br: Bridge | null; summary: ReactNode; rentVs?: number | null; mixed?: boolean }) {
-  if (!br) return <div className="hint">{summary}</div>;
+/** What a lender's appraiser makes of the building today, on the roll disclosed (your own on its leases), as a fold: the lines open under it. The city's appraisal is January's (cityAppraisal). */
+export function ValueBridgeFold({ br, rentVs, mixed }: { br: Bridge | null; rentVs?: number | null; mixed?: boolean }) {
+  if (!br) return null;
   return (
     <details className="loi-terms-fold value-bridge">
-      <summary><span className="loi-terms-label">Appraisal</span><span>{summary}</span></summary>
+      <summary><span className="loi-terms-label">Lender's appraisal, today</span><span>{usd(br.total)}</span></summary>
       <table className="tb">
         <tbody>{br.steps.map((st, n) => <tr key={st.key}><td>{bridgeLine(st.key, br, rentVs, mixed)}</td><td className="n">{n === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}</tbody>
-        <tfoot><tr><td>Appraised value</td><td className="n">{usd(br.total)}</td></tr></tfoot>
+        <tfoot><tr><td>Lender's appraisal, today</td><td className="n">{usd(br.total)}</td></tr></tfoot>
       </table>
     </details>
   );

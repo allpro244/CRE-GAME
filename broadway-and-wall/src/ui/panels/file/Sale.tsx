@@ -31,7 +31,7 @@ import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
+import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
@@ -746,9 +746,9 @@ function LandLever({ f, game, parcels }: P) {
 
 export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
   useNativeReads();
-  const { h, rec, bbl } = f;
+  const { h, bbl } = f;
   const p: P = { f, game, parcels };
-  const value = f.memo?.value ?? marketAppraisal(game, rec, bbl, h.condition, parcels);
+  const value = f.memo?.value ?? cityAppraisal(game, bbl).v;
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   const rows: ReactNode[] = [];
   const syn = !!game.syndications?.[bbl];

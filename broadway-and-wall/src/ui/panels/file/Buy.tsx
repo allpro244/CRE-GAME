@@ -32,7 +32,7 @@ import type { GameState, BuiltClass, Approach, DevUse, Talks } from "@/shared/en
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { openForTyping } from "@/ui/selectAll";
-import { resolveRec, marketValueBridge, capRateFor, capPlanBillMo, condWear, remainingAbatement, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
+import { cityAppraisal, resolveRec, marketValueBridge, capRateFor, capPlanBillMo, condWear, remainingAbatement, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
 import type { ValueBridge } from "@/shared/types/engine/value";
 import { maxBuildable, planDevelopment, programCost, programEffect, replacementCost, takeoverEquityNeed, tierProfit } from "@/iface/gen/dev";
 import { PROGRAMS } from "@/shared/dev";
@@ -87,7 +87,7 @@ import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/Fun
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { LocSplitHint, appraisal, occRead, useLabel } from "@/ui/panels/shared";
+import { LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -310,7 +310,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const value = memo.value;
   // A new disclosure can change the appraisal. Never enable a blind bid
   // using the previous valuation while this one is still in flight.
-  const ap = { ...appraise(bbl, value), pending: memo.appraisalPending };
+  const ap = { ...appraise(bbl, value), m: cityAppraisal(game, bbl).m, pending: memo.appraisalPending };
   const anchor = anchorOf(phase, listing?.ask, ap.mid);
   const grade = gradeOf(game, rec);
   const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [nativeReadsVersion(), game, rec, bbl, grade, parcels, built]);
@@ -369,7 +369,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
       <div className="pf-card pf-buy-col">
         {priceReady ? <PriceLine
           lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || only !== null || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
-          ap={ap} apLabel="Appraisal"
+          ap={ap} apLabel={`Appraisal, ${monthLabel(ap.m)}`}
           ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
           askLabel={namedMode ? "Owner" : "Asking"}
           their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
@@ -377,7 +377,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : only !== null ? (talks ? "Seller" : namedMode ? "Owner" : "Asking") : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" || only !== null ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
-        {built && <Estimated rec={rec} game={game} bbl={bbl} ap={ap} known={memo.disclosed} />}
+        {built && <Estimated rec={rec} game={game} bbl={bbl} known={memo.disclosed} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
@@ -412,7 +412,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
 
 // ---------------------------------------------------------------- the tables
 
-type Ap = { lo: number; mid: number; hi: number; pending: boolean };
+type Ap = { lo: number; mid: number; hi: number; /** the month it was struck */ m: number; pending: boolean };
 type Seller = ReturnType<typeof sellerOf>;
 
 /** Your price against the seller's and the appraisal. */
@@ -424,32 +424,32 @@ function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabe
   // the income at each price: a sale resets the property tax to what was paid
   const noiAt = (p: number) => (p === px ? noi : inPlace(rec, game, rec.bbl, p).noi);
   const cap = (p: number) => { const n = noiAt(p); return p > 0 && n > 0 ? pc(n / p) : "None"; };
-  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: "Appraisal", p: ap.mid }] : [])];
-  return (
+  const apprK = `Appraisal, ${monthLabel(ap.m)}`, since = ap.mid > 0 ? sinceAppraised(game, rec, rec.bbl) : null;
+  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: apprK, p: ap.mid }] : [])];
+  return (<>
     <table className="tb">
       <thead><tr><th />{cols.map((c) => <th key={c.k} className="n">{c.k}</th>)}{built && <th className="n">Market</th>}</tr></thead>
       <tbody>
         <tr><td>Price</td>{cols.map((c) => <td key={c.k} className="n"><b>{usd(c.p)}</b></td>)}{built && <td />}</tr>
         <tr><td>{built ? "Price/GSF" : "Price/sf land"}</td>{cols.map((c) => <td key={c.k} className="n">${c.p / area < 100 ? (c.p / area).toFixed(2) : Math.round(c.p / area).toLocaleString("en-US")}</td>)}{built && <td />}</tr>
         {built && <tr><td><Gloss term="going-in cap">Going-in cap</Gloss></td>{cols.map((c) => <td key={c.k} className="n">{cap(c.p)}</td>)}<td className="n">{mktCap.toFixed(2)}%</td></tr>}
-        {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === "Appraisal" ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
+        {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === apprK ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
         {ap.mid > 0 && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
       </tbody>
     </table>
-  );
+    {since && <div className="pf-buy-small">{since}</div>}
+  </>);
 }
 
-/** Until the owner opens the books the appraisal is an estimate; once they are open, what it was and what moved it. */
-function Estimated({ rec, game, bbl, ap, known }: { rec: ParcelRecord; game: GameState; bbl: string; ap: Ap; known: boolean }) {
+/** Until the owner opens the books a lender's appraisal is a guess; once they are open, what the income was taken to be. */
+function Estimated({ rec, game, bbl, known }: { rec: ParcelRecord; game: GameState; bbl: string; known: boolean }) {
   useNativeReads();
-  if (!known) return ap.mid > 0 ? <div className="pf-buy-small">Appraisal is an estimate on market rents and occupancy. The owner's rent roll can move it.</div> : null;
+  if (!known) return <div className="pf-buy-small">Appraised on market rents and occupancy. A lender appraises it again on the rent roll.</div>;
   const est = game.approaches[bbl]?.est;
-  // (as this page gave it that day: the appraiser's own figure, not the value it was read off)
-  const was = est ? appraisal(bbl, est.v).mid : 0;
-  if (!est || !(ap.mid > 0) || !(was > 0) || Math.abs(ap.mid / was - 1) < 0.01) return null;
-  // (both at the same price: a sale resets the property tax. An income that moved the other way did not move the value)
-  const noi = inPlace(rec, game, bbl, est.v).noi, income = noi > est.noi === ap.mid > was && Math.abs(noi - est.noi) >= 1000;
-  return <div className="pf-buy-small">Appraised at {usd(was)} before the rent roll. {income ? `NOI was estimated at ${usd(est.noi)}, ${usd(noi)} on the roll.` : "The leases and parts it really has moved it, line by line under Appraisal."}</div>;
+  if (!est) return null;
+  // (both at the same price: a sale resets the property tax)
+  const noi = inPlace(rec, game, bbl, est.v).noi;
+  return Math.abs(noi - est.noi) >= 1000 ? <div className="pf-buy-small">NOI was estimated at {usd(est.noi)}, {usd(noi)} on the roll.</div> : null;
 }
 
 /** The building in place against its market. */
@@ -716,9 +716,9 @@ function FundCashTable({ game, parcels, ways, split, others }: { game: GameState
 function AppraisalTable({ br, rentVs, mixed }: { br: ValueBridge; rentVs: number | null; mixed: boolean }) {
   return (
     <table className="tb">
-      <thead><tr><th>Appraisal</th><th className="n">Amount</th></tr></thead>
+      <thead><tr><th>Lender's appraisal, today</th><th className="n">Amount</th></tr></thead>
       <tbody>{br.steps.map((st, n) => <tr key={st.key}><td>{bridgeLine(st.key, br, rentVs, mixed)}</td><td className="n">{n === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}</tbody>
-      <tfoot><tr><td>Appraised value</td><td className="n">{usd(br.total)}</td></tr></tfoot>
+      <tfoot><tr><td>Lender's appraisal</td><td className="n">{usd(br.total)}</td></tr></tfoot>
     </table>
   );
 }

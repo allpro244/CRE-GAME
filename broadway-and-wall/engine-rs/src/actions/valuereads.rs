@@ -132,7 +132,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                     match lens.as_str() {
                         "land" => {
                             if !(lot > 0.0) { continue; }
-                            if let Some(v) = land_read_json(s, &rec).and_then(|j| j.get("psf").and_then(Value::as_f64)) { raw.push((bbl, v)); }
+                            raw.push((bbl, crate::month::cityappr::of(s, p, &rec).land.0));
                         }
                         "zoning" => {
                             if !(lot > 0.0) { continue; }
@@ -334,13 +334,13 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
     let mark = raw_mark * sales;
     raw.push(("sales", mark - raw_mark));
     let (lo, mid, hi) = screens::appraise(bbl, mark);
-    raw.push(("appraiser", mid - mark));
+    // (the steps end on the mark, which is what a lender lends on: buy.rs `appraised`)
     let small = max(1000.0, mark.abs() * 0.005);
     let mut steps: Vec<(&str, f64)> = Vec::new();
     let mut other = 0.0;
     for (k, v) in raw {
         let start = k == "anchor" || k == "stabilised";
-        let named = k == "buildingCap" || k == "appraiser";
+        let named = k == "buildingCap";
         if start || (named && v != 0.0) || v.abs() >= small { steps.push((k, v)); } else { other += v; }
     }
     if other.abs() >= 0.5 { steps.push(("other", other)); } else if other != 0.0 { steps[0].1 += other; }

@@ -35,19 +35,6 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   color: var(--start-ink);
 }
-.app .start-goals-label { font: 650 var(--fs-2xs)/1.3 var(--font-ui);color: var(--start-dim); }
-.app .start .start-goal {
-  padding: 10px 12px;
-  color: var(--start-ink);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--start-rule);
-  border-radius: var(--radius-md);
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
-.app .start .start-goal:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(216, 169, 74, 0.6); }
-.app .start .start-goal-on { background: rgba(208, 161, 69, 0.16); border-color: #d0a145; box-shadow: inset 0 0 0 1px #d0a145; }
-.app .start .start-goal strong { font: 600 var(--fs-md)/1.25 var(--font-display); }
-.app .start .start-goal span { color: var(--start-dim); font-size: var(--fs-xs); }
 
 .app .start-col {
   padding: 12px;
@@ -129,14 +116,6 @@
 .app .delivery-stamp .tb .n { white-space: normal; }
 .app .delivery-stamp .btn-row { justify-content: flex-start; margin-top: 16px; }
 .app .year-review-card > .btn-row { position: sticky; bottom: -22px; z-index: 1; margin-bottom: -22px; padding: 8px 0 22px; background: var(--surface-1); }
-.app .next-goals-row .start-goal {
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-.app .next-goals-row .start-goal span { color: var(--text-3); }
-.app .next-goals-row .start-goal:hover { border-color: var(--accent-line); background: var(--accent-soft); }
 .app .goal-bar span { background: var(--accent-bright); }
 
 /* ---------- game over ---------- */

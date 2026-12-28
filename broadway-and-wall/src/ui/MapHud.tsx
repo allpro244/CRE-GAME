@@ -2,7 +2,8 @@ import { memo, useDeferredValue, useMemo } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeReadsVersion } from "@/iface/runtime";
-import { goalProgress, goalDef } from "@/iface/gen/goals";
+import { goalProgress } from "@/iface/gen/goals";
+import { goalLabel } from "@/ui/why/Goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
 import { developableSites } from "@/ui/developable";
@@ -200,7 +201,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
         const left = Math.max(0, Math.ceil((g.deadlineM - game.month) / 12));
         return (
           <div className="map-hud-block">
-            <div className="map-hud-label">Goal: {goalDef(g.id).label}</div>
+            <div className="map-hud-label">Goal: {goalLabel(g)}</div>
             {g.doneM !== undefined || g.failedM !== undefined ? (
               <button type="button" className="map-hud-row"
                 onClick={() => useStore.setState({ goalCard: g.doneM !== undefined ? "done" : "failed" })}>

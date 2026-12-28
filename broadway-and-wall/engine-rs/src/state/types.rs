@@ -8268,12 +8268,24 @@ pub struct Goal {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub doneM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub failedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub base: Option<JsNum>,
+    /// the firm (its id) or the block the goal is about (month/towngoals.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub target: Option<String>,
+    /// the money it is measured against: the net worth to reach, or the firm's when the goal was picked
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aim: Option<JsNum>,
+    /// what the screens call it, where the town named it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub detail: Option<String>,
+    /// given up for another goal
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub droppedM: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalId {
+    #[serde(rename = "block")] Block,
     #[serde(rename = "builder")] Builder,
     #[serde(rename = "developer")] Developer,
+    #[serde(rename = "double")] Double,
+    #[serde(rename = "firm")] Firm,
     #[serde(rename = "landlord")] Landlord,
     #[serde(rename = "manager")] Manager,
     #[serde(rename = "nw100")] Nw100,
@@ -8283,8 +8295,11 @@ pub enum GoalId {
 impl GoalId {
     pub fn as_str(&self) -> &'static str {
         match self {
+            GoalId::Block => "block",
             GoalId::Builder => "builder",
             GoalId::Developer => "developer",
+            GoalId::Double => "double",
+            GoalId::Firm => "firm",
             GoalId::Landlord => "landlord",
             GoalId::Manager => "manager",
             GoalId::Nw100 => "nw100",
@@ -8295,8 +8310,11 @@ impl GoalId {
     /// The member a JavaScript string names.
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
+            "block" => Some(GoalId::Block),
             "builder" => Some(GoalId::Builder),
             "developer" => Some(GoalId::Developer),
+            "double" => Some(GoalId::Double),
+            "firm" => Some(GoalId::Firm),
             "landlord" => Some(GoalId::Landlord),
             "manager" => Some(GoalId::Manager),
             "nw100" => Some(GoalId::Nw100),

@@ -253,6 +253,8 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         };
         let wm = wkm(s, bbl);
         wm.stage = WorkoutStage::Forbearance;
+        // (an auction it had filed for is off: the old date stood in Open items as the month this one was due)
+        (wm.saleM, wm.wasSaleM) = (None, None);
         wm.decideM = JsNum(mat);
         wm.asks = JsNum(max(wm.asks.0, 1.0));
         wm.servicedMs = Some(JsNum(0.0));
@@ -296,6 +298,25 @@ fn holdover_spent_on_filing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     true
 }
 
+/// THE MONTH THIS FILE COMES TO A HEAD AS THINGS STAND, the one date every page and Open items show: the auction once it is
+/// filed, the end of an extension, else the first month the lender can file. A borrower who can make the payment is waited
+/// for, on a loan past its date for a year (`tick_workouts`), and otherwise with no date (None). `pays`: he can.
+pub struct Head { pub m: Option<f64>, pub pays: bool }
+pub fn comes_to_a_head(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<Head> {
+    let w = wk(s, bbl)?.clone();
+    let l = fl(s, bbl)?;
+    let pays = coupon_fundable(s, dv, p, snap, bbl, l.monthlyPmt.0);
+    let next = s.month.0 + 1.0;
+    let year = (w.cause == WorkoutCause::Balloon).then_some(max(next, l.maturityM.0 + 12.0));
+    let m = match w.stage {
+        WorkoutStage::Foreclosure => Some(w.saleM.unwrap_or(w.decideM).0),
+        WorkoutStage::Forbearance => Some(w.decideM.0),
+        WorkoutStage::Notice if pays => year,
+        WorkoutStage::Notice => Some(min(max(next, w.decideM.0), year.unwrap_or(f64::INFINITY))),
+    };
+    Some(Head { m, pays })
+}
+
 /// workout.ts reinstateFundedForeclosures
 pub fn reinstate_funded_foreclosures(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     let Some(ws) = s.workouts.as_ref() else { return };
@@ -312,7 +333,7 @@ pub fn reinstate_funded_foreclosures(s: &mut GameState, dv: &mut DeskViews, p: &
         let m = s.month.0;
         let wm = wkm(s, bbl);
         wm.stage = WorkoutStage::Notice;
-        wm.saleM = None;
+        wm.wasSaleM = wm.saleM.take();
         wm.decideM = JsNum(m + NOTICE_M);
         let lender = wm.lender.clone();
         file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
@@ -442,7 +463,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, bbl, pmt) {
             let wm = wkm(s, bbl);
             wm.stage = WorkoutStage::Notice;
-            wm.saleM = None;
+            wm.wasSaleM = wm.saleM.take();
             wm.decideM = JsNum(month + NOTICE_M);
             file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
             news(s, NewsItemKind::Info, format!("{lender} paused the foreclosure on {addr}. You can cover debt service. Pay what is owed to close the default file."));

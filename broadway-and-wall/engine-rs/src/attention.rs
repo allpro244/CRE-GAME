@@ -652,33 +652,34 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     }
     let workouts: Vec<Workout> = s.workouts.as_ref().map(|w| w.0.iter().map(|(_, x)| x.clone()).collect()).unwrap_or_default();
     for w in &workouts {
-        let left = max(0.0, w.saleM.unwrap_or(w.decideM).0 - month);
         let stage = w.stage.as_str();
         let servicing = w.servicing == Some(true);
         let a = addr(s, p, &mut snap, &w.bbl);
-        // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE (playerworkout.rs tick): not over a covenant, and on a loan past its maturity not
-        // for a year (it decides as the twelfth month opens, so the eleventh is the last to act). The row said "within 1 month" for seven months running. The date it can act, or none.
-        let paid_up: Option<Option<f64>> = if stage != "notice" || servicing || !matches!(w.cause, WorkoutCause::Balloon | WorkoutCause::Covenant) { None } else {
-            let loan = s.holdings.get(&w.bbl).and_then(|h| if w.junior == Some(true) { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() }).map(|l| (l.monthlyPmt.0, l.maturityM.0));
-            match (loan, p, snap.as_mut(), dv.as_mut()) {
-                (Some((pmt, due)), Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::coupon_fundable(s, dv, p, sn, &w.bbl, pmt).then_some((w.cause == WorkoutCause::Balloon).then_some(due + 11.0)),
-                _ => None,
-            }
-        };
-        let label = if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}", w.lender, in_months(left)) }
+        // (playerworkout.rs comes_to_a_head: the one date, as the pages have it)
+        let head = match (p, snap.as_mut(), dv.as_mut()) {
+            (Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::comes_to_a_head(s, dv, p, sn, &w.bbl),
+            _ => None,
+        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false });
+        let left = head.m.map_or(f64::INFINITY, |m| max(0.0, m - month));
+        // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE: the row said "within 1 month" for seven months running
+        let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());
+        let before = |m: f64| month_label(m - 1.0);
+        let was = w.wasSaleM.filter(|m| Some(*m) != w.saleM).map_or(String::new(), |m| format!(", moved from {}", month_label(m.0)));
+        let label = if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}{was}", w.lender, month_label(head.m.unwrap_or(w.decideM.0))) }
+            else if stage == "forbearance" { format!("{}: loan on {a} extended to {}. {} due then", w.lender, month_label(w.decideM.0), money(w.cure.0)) }
             else if servicing { format!("{a}: loan in default, payments current ({} months paid)", ns(w.servicedMs.map_or(0.0, |v| v.0))) }
-            else if let Some(by) = paid_up {
-                match by {
-                    Some(by) => format!("{}: {} past due on {a}. Repay, refinance or sell by {}, or it can foreclose. Sooner if a payment is missed", w.lender, money(w.cure.0), month_label(by)),
-                    None => format!("{} wants {} paid down on {a}. It forecloses if a payment is missed", w.lender, money(w.cure.0)),
+            else if waits {
+                match head.m {
+                    Some(m) => format!("{}: {} past due on {a}. Repay, refinance or sell by {}, or it can foreclose. Sooner if a payment is missed", w.lender, money(w.cure.0), before(m)),
+                    None => format!("{} wants {} {} on {a}. It forecloses if a payment is missed", w.lender, money(w.cure.0), if w.cause == WorkoutCause::Arrears { "of missed payments" } else { "paid down" }),
                 }
             }
-            else { format!("{}: {} due on {a} {}, or it forecloses", w.lender, money(w.cure.0), within(left)) };
+            else { format!("{}: {} due on {a} by {}, or it can foreclose", w.lender, money(w.cure.0), head.m.map_or_else(|| month_label(month), before)) };
         // still on file the month before: he asked to be asked, or his firm cannot pay it. He is stopped once more
         let last = stage == "foreclosure" && left <= 1.0;
-        let late = matches!(paid_up, Some(Some(by)) if month >= by);
+        let late = waits && left <= 1.0;
         let label = if last { format!("{label}. Pay {} to keep it", money(w.cure.0)) } else { label };
-        out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else if paid_up.is_some() { ":met" } else { "" }, if last || late { ":last" } else { "" }), label) });
+        out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else if waits { ":met" } else { "" }, if last || late { ":last" } else { "" }), label) });
     }
     let talks: Vec<Talks> = s.talks.as_ref().map(|t| t.0.iter().map(|(_, x)| x.clone()).collect()).unwrap_or_default();
     for t in &talks {

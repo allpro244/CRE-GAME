@@ -286,7 +286,7 @@ fn a_test_ahead_of_a_building_that_loses_money_takes_nothing() {
             let next = lots::with_parcels(|p| {
                 let (mut snap, mut dv) = (lots::TownSnap::new(s, p), DeskViews::new(p));
                 let (rec, h) = (lots::resolve_rec(p, s, &mut snap, DEED).unwrap(), s.holdings.get(DEED).unwrap().clone());
-                loantest::ahead(s, &mut dv, &rec, &h, 12.0).fails.expect("it is over its limit")
+                loantest::ahead(s, &mut dv, &rec, &h, 12.0, 0.0).fails.expect("it is over its limit")
             });
             assert_eq!((next.dscr, next.test_m), (false, m + 1.0));
             let regular = loan(s).monthlyPmt.0;

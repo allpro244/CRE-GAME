@@ -1,3 +1,4 @@
+import { dueWords } from "@/ui/workoutDate";
 import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
@@ -24,7 +25,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
 import type { PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
-import { usd, usdSigned, pctSigned, cover as coverFmt } from "@/ui/format";
+import { usd, usdSigned, pctSigned, cover as coverFmt, lowerFirst } from "@/ui/format";
 import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -34,7 +35,6 @@ import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/share
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
-import { defaultedLoan } from "@/ui/advisor";
 import { whyNoSale } from "@/ui/panels/file/read";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import "@/ui/cleanup-portfolio.css";
@@ -311,18 +311,13 @@ export function PortfolioPage() {
             <tbody>
               {defaults.map((w) => {
                 const r = resolveRec(parcels, game, w.bbl);
-                const loan = game.holdings[w.bbl] ? defaultedLoan(w, game.holdings[w.bbl]) : null;
-                const couponOk = !!loan && fundableNow(game, parcels, { bbl: w.bbl }) >= loan.monthlyPmt;
                 const q = payoffQuote(game, parcels, w.bbl);
                 const has = fundableNow(game, parcels, { bbl: w.bbl });
                 return (
                   <tr key={w.bbl}>
                     <td><button type="button" className="tb-link" onClick={() => open(w.bbl)}>{r?.address ?? w.bbl}</button></td>
                     <td>{w.lender}</td>
-                    <td className="neg">{w.stage === "foreclosure" ? `Foreclosure filed. Auction ${monthLabel(w.decideM)}`
-                      : w.stage === "forbearance" ? `Loan extended to ${monthLabel(w.decideM)}`
-                        : couponOk ? "In default. No foreclosure while payments are made"
-                          : `In default. Lender can file for foreclosure from ${monthLabel(w.decideM)}`}</td>
+                    <td className="neg">{dueWords(game, w)}</td>
                     <td className="n">{usd(w.cure)}
                       {q?.open && <>{" "}<button type="button" className="btn btn-sm" disabled={has < q.px}
                         title={has < q.px ? `${purseWords(game, w.bbl)} ${usd(has)}` : undefined}
@@ -505,7 +500,6 @@ export function PortfolioPage() {
               && !game.groundLeases?.[h.bbl]
               && !dv;
             const fallen = fallenCover({ h, noi, dscr: cover }), nowCover = inPlaceCover(h.loan, noi);
-            const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what
             // they pay, over the feet let. The market is weighted the same way and is
@@ -517,10 +511,7 @@ export function PortfolioPage() {
             const asks = needs.get(h.bbl) ?? [];
             const plans = plansAt(game, h.bbl);
             const bits = [
-              wk ? (wk.stage === "foreclosure" ? `foreclosure filed, auction ${monthLabel(wk.decideM)}`
-                : wk.stage === "forbearance" ? `loan extended to ${monthLabel(wk.decideM)}`
-                : wkPaid ? "in default, payments made"
-                : `in default, foreclosure from ${monthLabel(wk.decideM)}`) : null,
+              wk ? lowerFirst(dueWords(game, wk)) : null,
               fallen ? `DSCR ${coverFmt(nowCover, "x")} on current NOI, min ${h.loan!.minDSCR.toFixed(2)}x` : null,
               dv ? `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}` : null,
               h.loan?.sweep && !asks.some((n) => n.label === "Cash sweep") ? "cash sweep" : null,

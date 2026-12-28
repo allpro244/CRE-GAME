@@ -7568,6 +7568,8 @@ pub struct Workout {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub servicedMs: Option<JsNum>,
     pub missedMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub saleM: Option<JsNum>,
+    /// The auction it called off, once it filed for another or while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wasSaleM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub accrued: Option<JsNum>,
 }
 

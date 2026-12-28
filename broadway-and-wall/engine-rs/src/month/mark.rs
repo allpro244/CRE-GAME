@@ -152,9 +152,11 @@ pub fn deed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
 /// wipOf: work in place on the firm's jobs, at cost.
 pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     let mut w = 0.0;
-    for j in super::room::jobs_of(s, &r.id) { w += max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)); }
+    for j in super::room::jobs_of(s, &r.id) { w += work_on(j); }
     w
 }
+/// The work on one job, at cost: what has been spent on it less its land.
+pub fn work_on(j: &crate::state::types::GameStateCityJobsItem) -> f64 { max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)) }
 /// markRival's totals: aum, noi, cash, land and work in place, ltv.
 pub struct BookMark { pub aum: f64, pub noi: f64, pub cash: f64, pub land_v: f64, pub ltv: f64, pub by: Vec<(String, f64, f64, f64)>, pub run: super::manage::Run }
 pub fn mark_rival(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> BookMark {

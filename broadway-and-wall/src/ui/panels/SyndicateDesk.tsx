@@ -160,7 +160,7 @@ export function SyndicateDesk() {
                 return (
                   <tr key={t.id}>
                     <td>{t.label}</td><td>{usd(cap)}</td><td>{usd(used)}</td>
-                    <td style={{ color: open ? undefined : "var(--muted, #888)" }}>{open ? usd(Math.max(0, cap - used) * terms.reach) : `Opens at ${t.band}`}</td>
+                    <td style={{ color: open ? undefined : "var(--text-3)" }}>{open ? usd(Math.max(0, cap - used) * terms.reach) : `Opens at ${t.band}`}</td>
                   </tr>
                 );
               })}

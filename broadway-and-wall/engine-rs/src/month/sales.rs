@@ -283,6 +283,21 @@ pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRe
     best
 }
 
+/// The same estimate for a building you do not own, as if it were yours on the rent roll its seller shows: what you could
+/// sell it for, before you buy. None where no roll is shown.
+pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> Option<f64> {
+    if !is_built(rec) || s.holdings.get(bbl).is_some() { return None; }
+    let mut h: Holding = {
+        let d = super::holding::disclosure_for(s, bbl)?;
+        serde_json::from_value(super::screens::as_if_owned_json(s, bbl, ask, &d, rec)).ok()?
+    };
+    super::playernotes::take_street_listing_of(s, rec, &mut h);
+    s.holdings.set(bbl, h);
+    let best = best_bid_today(s, p, rec, bbl, ask);
+    s.holdings.remove(bbl);
+    Some(best)
+}
+
 /// A firm's view of your deed today, run through `f` with its plan's number and the cheque it can write: None when there
 /// is no firm to ask or nothing to price. The deal is read at your asking price, or `at` a price of its own.
 fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri: usize, price: f64, at: Option<f64>, f: impl FnOnce(&super::dealview::DealView, &dyn Fn(&super::dealview::DealView) -> (f64, f64)) -> T) -> Option<T> {

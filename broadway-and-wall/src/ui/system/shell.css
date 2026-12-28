@@ -46,7 +46,7 @@
 }
 .app .rail-brand .firm-id { margin: 0; max-width: none; display: flex; flex-direction: column; }
 .app .rail-brand .firm-name {
-  font: 600 var(--fs-md)/1.2 var(--font-display);
+  font: 600 var(--fs-md)/1.2 var(--font-ui);
   color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -70,17 +70,6 @@
   overflow-y: auto; overflow-x: hidden;
   padding: 8px 8px 12px;
 }
-.app .rail-group { display: flex; flex-direction: column; gap: 1px; margin-bottom: 10px; }
-.app .rail-group-label {
-  padding: 8px 10px 4px;
-  font: 650 var(--fs-2xs)/1.2 var(--font-ui);
-  color: var(--text-3);
-}
-.app .siderail-compact .rail-group-label {
-  font-size: 0; padding: 6px 0; margin: 0 10px;
-  border-top: 1px solid var(--border);
-}
-.app .siderail-compact .rail-group:first-child .rail-group-label { border-top: 0; }
 
 .app .rail-item {
   position: relative;
@@ -92,7 +81,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
@@ -115,14 +104,13 @@
   flex: none;
   min-width: 20px; height: 18px; padding: 0 6px;
   display: inline-grid; place-items: center;
-  font: 650 11px/1 var(--font-mono);
+  font: 650 11px/1 var(--font-ui);
   color: var(--text);
   background: transparent;
   font-variant-numeric: tabular-nums;
 }
 .app .rail-badge-warn { color: var(--neg); }
 .app .rail-danger:hover, .app .rail-danger.on { color: var(--neg); background: var(--neg-soft); }
-.app .rail-lens.on { background: var(--teal-soft); }
 
 .app .siderail-compact .rail-item { justify-content: center; padding: 6px 0; gap: 0; }
 .app .siderail-compact .rail-label { font-size: 11px; text-align: center; }
@@ -132,20 +120,6 @@
   position: absolute; top: 8px; right: 6px;
   min-width: 0; height: 15px; padding: 0; font-size: 11px;
 }
-
-/* The street readouts — market, era, book, lots — sit in the rail as a
-   compact two-column block: the city, not the firm, so off the status bar. */
-.app .rail-city .topbar-stats {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px;
-  margin: 2px 6px 0; padding: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  border-left: 1px solid var(--border);
-}
-.app .rail-city .tstat { min-width: 0 !important; max-width: none !important; display: flex; }
-.app .rail-city .tstat-value { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.app .siderail-compact .rail-city { display: none; }
 
 .app .rail-foot {
   flex: none;
@@ -163,10 +137,10 @@
   font-size: var(--fs-sm); color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
 }
-.app .end-game strong { font: 600 var(--fs-md)/1.2 var(--font-display); }
+.app .end-game strong { font: 600 var(--fs-md)/1.2 var(--font-ui); }
 .app .end-game p { margin: 6px 0 10px; color: var(--text-2); }
 .app .end-game .btn-row { margin: 0; flex-wrap: nowrap; }
 .app:has(.end-game) .perf-dock { display: none; }
@@ -200,7 +174,7 @@
   color: var(--text-2);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-1);
 }
 .app .nav-back:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); box-shadow: var(--shadow-1); }
@@ -230,32 +204,24 @@
   white-space: nowrap;
 }
 .app .tstat-value {
-  font: 560 var(--fs-base)/1.35 var(--font-mono);
+  font: 560 var(--fs-base)/1.35 var(--font-ui);
   color: var(--text);
   white-space: nowrap;
 }
 /* The date: the clock, in the display face. */
 .app .tstat-wide .tstat-label {
-  font: 600 var(--fs-md)/1.2 var(--font-display);
+  font: 600 var(--fs-md)/1.2 var(--font-ui);
 text-transform: none;
   color: var(--text);
 }
 .app .tstat-wide .tstat-value { font-size: var(--fs-xs); color: var(--text-3); }
-.app .tstat-btn { border-radius: var(--radius-xs); }
+.app .tstat-btn { border-radius: var(--radius); }
 .app .tstat-btn:hover { background: var(--surface-3); }
-.app .vital-extra { display: none; }
-@media (min-width: 1440px) {
-  .app .vital-extra { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; }
-}
-.app .delta-chip { font-family: var(--font-mono); border-radius: var(--radius-xs); }
-.app .delta-good { color: var(--pos); background: var(--pos-soft); border-color: transparent; }
-.app .delta-bad { color: var(--neg); background: var(--neg-soft); border-color: transparent; }
-.app .delta-flat { color: var(--text-3); background: var(--surface-2); border-color: transparent; }
 .app .nw-pop {
   top: calc(var(--topbar-h, 56px) + 8px);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
   padding: 14px 16px;
 }
@@ -276,7 +242,7 @@ text-transform: none;
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-1);
   cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -295,7 +261,7 @@ text-transform: none;
   border-color: var(--primary);
 }
 .app .advance-btn.advance-main:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
-.app .advance-unit { font: 500 var(--fs-xs)/1 var(--font-mono); opacity: 0.7; }
+.app .advance-unit { font: 500 var(--fs-xs)/1 var(--font-ui); opacity: 0.7; }
 .app .advance-btn.advance-play { min-width: 76px; justify-content: center; }
 .app .advance-btn.advance-play-on { color: #fff; background: var(--pos); border-color: var(--pos); }
 .app .advance-pulse { animation: advance-glow 0.9s var(--ease) infinite; }
@@ -312,7 +278,7 @@ text-transform: none;
   background: var(--surface-0);
   border: 1px solid var(--border);
   border-top: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
   padding: 0 32px 36px;
   color: var(--text);
@@ -327,14 +293,14 @@ text-transform: none;
   padding: 12px 32px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 .app .page-title {
-  font: 600 var(--fs-2xl)/1.1 var(--font-display);
+  font: 600 var(--fs-2xl)/1.1 var(--font-ui);
   color: var(--text);
 }
 .app .page-subtitle { margin-top: 6px; font-size: var(--fs-base); color: var(--text-3); max-width: 70ch; }
-.app .page-close { width: 34px; height: 34px; border-radius: var(--radius-sm); background: transparent; border: 1px solid var(--border); }
+.app .page-close { width: 34px; height: 34px; border-radius: var(--radius); background: transparent; border: 1px solid var(--border); }
 .app .page-close:hover { background: var(--surface-3); border-color: var(--border-strong); }
 
 /* section rail: sticky tabs built from the page's own headings */
@@ -353,7 +319,7 @@ text-transform: none;
   color: var(--text-3);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
 }
 .app .page-nav-chip:hover { color: var(--text); background: var(--surface-3); }
 .app .page-nav-chip.on { color: var(--accent-strong); background: var(--accent-soft); border-color: var(--accent-line); }
@@ -362,7 +328,7 @@ text-transform: none;
 .app .page-section-head,
 .app .page-section:not(:has(*)) {
   display: flex; align-items: baseline; gap: 10px;
-  font: 600 var(--fs-lg)/1.25 var(--font-display);
+  font: 600 var(--fs-lg)/1.25 var(--font-ui);
   color: var(--text);
   margin-bottom: 10px;
 }
@@ -379,11 +345,10 @@ text-transform: none;
   background: var(--surface-glass);
   border: 1px solid var(--border);
   border-top: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
 }
-.app .panel-address { font: 600 20px/1.15 var(--font-display);}
-.app .panel-bbl { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-3);}
+.app .panel-address { font: 600 20px/1.15 var(--font-ui);}
 .app .panel .grid { font-size: var(--fs-sm); }
 .app .panel .grid .v-long { border-left-color: var(--border); }
 
@@ -432,7 +397,7 @@ text-transform: none;
   padding: 12px 14px;
   background: var(--surface-glass);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-2);
   color: var(--text);
   animation: none;
@@ -450,18 +415,8 @@ text-transform: none;
 }
 .app .docket-list { gap: 0; margin-top: 8px; }
 .app .docket-list > :first-child { border-top: 0; padding-top: 2px; }
-.app .docket-tag {
-  font: 650 11px/1.4 var(--font-mono);
-  padding: 1px 5px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-2);
-  border-color: var(--border);
-}
-.app .docket-tag-capital { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
-.app .docket-tag-deals { color: var(--teal); background: var(--teal-soft); border-color: transparent; }
-.app .docket-urgent .docket-tag { color: var(--neg); background: var(--neg-soft); border-color: transparent; }
 .app .docket-title, .app .docket-title-link { font-size: var(--fs-sm); color: var(--text); }
-.app .docket-sub { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-3); }
+.app .docket-sub { font-family: var(--font-ui); font-size: var(--fs-2xs); color: var(--text-3); }
 .app .docket-row .btn,
 .app .docket-row .year-rail-go { min-height: 24px; padding: 2px 8px; font-size: var(--fs-xs); box-shadow: none; }
 .app .docket-row .docket-later { border-color: transparent; background: transparent; color: var(--text-3); }
@@ -482,7 +437,7 @@ text-transform: none;
   gap: 2px; padding: 2px; margin-top: 10px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
 }
 .app .map-hud-filter {
   font: 560 var(--fs-2xs)/1.2 var(--font-ui);
@@ -490,7 +445,7 @@ text-transform: none;
   color: var(--text-3);
   background: transparent;
   border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
+  border-radius: calc(var(--radius) - 2px);
 }
 .app .map-hud-filter:hover { color: var(--text); background: var(--surface-3); }
 .app .map-hud-filter.on { color: var(--text); background: var(--surface-1); border: 0; box-shadow: var(--shadow-1); }
@@ -505,21 +460,21 @@ text-transform: none;
 .app .milestone-flash {
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
   color: var(--text);
 }
 .app .primer-offer { left: calc(50% + var(--rail-w, 0px) / 2); }
 .app .primer-offer-title, .app .milestone-flash-line { font: 600 var(--fs-md)/1.3 var(--font-ui); }
 .app .milestone-flash { left: calc(50% + var(--rail-w, 0px) / 2); }
-.app .photo-frame-hint { font-family: var(--font-ui); border-radius: var(--radius-pill); }
-.app .load-error { background: var(--surface-1); border: 1px solid var(--neg); border-radius: var(--radius-md); box-shadow: var(--shadow-3); }
+.app .photo-frame-hint { font-family: var(--font-ui); border-radius: var(--radius); }
+.app .load-error { background: var(--surface-1); border: 1px solid var(--neg); border-radius: var(--radius); box-shadow: var(--shadow-3); }
 
 /* map controls */
 .app .maplibregl-ctrl-group {
   background: var(--surface-glass) !important;
   border: 1px solid var(--border) !important;
-  border-radius: var(--radius-md) !important;
+  border-radius: var(--radius) !important;
   box-shadow: var(--shadow-2) !important;
 }
 .app .maplibregl-ctrl-group button + button { border-top: 1px solid var(--border) !important; }
@@ -551,7 +506,7 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
 }
 @media (max-width: 760px) {
   :root { --rail-w-full: 72px; }
-  .app .siderail .rail-key, .app .siderail .rail-brand-text, .app .siderail .rail-city { display: none; }
+  .app .siderail .rail-key, .app .siderail .rail-brand-text { display: none; }
   .app .siderail .rail-item { justify-content: center; padding-inline: 0; }
   .app .siderail .rail-label { font-size: 11px; text-align: center; }
   .app .page-title { font-size: 20px; }
@@ -567,7 +522,6 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
 
 /* ---------- the status bar never overlaps itself ---------- */
 .app .topbar-summary, .app .topbar-vital { flex: 1 1 auto; min-width: 0; }
-@media (max-width: 1599px) { .app .vital-extra { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .app .advance-pulse { animation: none; }
@@ -577,9 +531,6 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
    Seventeen rooms in four groups, each a labelled line. Laptop widths get a
    slimmer labelled rail rather than bare icons; icons only when the player
    asks for them (the Collapse toggle) or on a phone. */
-.app .siderail .rail-group { margin-bottom: 6px; }
-.app .siderail .rail-group-label { padding: 10px 10px 3px; }
-.app .siderail .rail-group:first-child .rail-group-label { padding-top: 4px; }
 .app .siderail .rail-item { min-height: 30px; }
 @media (min-width: 761px) and (max-width: 1359px) {
   :root { --rail-w-full: 184px; }
@@ -618,11 +569,6 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
    names were clipped ("CAPITA"), and the time controls pushed the skip
    button off the right edge. Same selectors, phone values. */
 @media (max-width: 760px) {
-  .app .siderail .rail-group-label {
-    font-size: 0; padding: 6px 0; margin: 0 10px;
-    border-top: 1px solid var(--border);
-  }
-  .app .siderail .rail-group:first-child .rail-group-label { border-top: 0; }
   .app .siderail:not(.siderail-compact) .rail-foot { display: flex; flex-direction: column; }
   .app .siderail:not(.siderail-compact) .rail-foot .rail-item { flex-direction: row; min-height: 34px; padding: 6px 0; }
   .app .topbar { gap: 6px 8px; padding: 6px 8px; flex-wrap: wrap; }

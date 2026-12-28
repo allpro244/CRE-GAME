@@ -7,17 +7,6 @@
   opacity: 0.85;
 }
 
-.delta-chip {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.delta-good { color: var(--success); }
-.delta-bad { color: var(--danger); }
-.delta-flat { color: var(--ink-dim); }
-
 /* ---- causality vitals: chips beside the readouts, the NW popover, and the
    waterfall the popover and the Books page share ---------------------------- */
 
@@ -29,14 +18,6 @@
   gap: 6px;
   flex: 0 0 auto;
   min-width: 0;
-}
-/* Chips ride the same width gate as the droppable readouts (.tstat-d2 in
-   index.css): below 1680px the bar has no slack and the vital row must never
-   wrap — a bar that wraps buries the Advance button, which is the one bug
-   this bar's whole layout history exists to prevent. */
-.vital-extra { display: none; }
-@media (min-width: 1680px) {
-  .vital-extra { display: inline-flex; align-items: center; gap: 6px; }
 }
 /* The net-worth pair lives in the droppable stats box and shares its gate.
    Own class rather than .tstat-d2, because this file loads after index.css
@@ -82,10 +63,10 @@
   max-height: calc(100vh - var(--topbar-h, 91px) - 40px);
   overflow-y: auto;
   padding: 12px 14px;
-  border: 1px solid var(--card-line);
-  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: rgba(250, 247, 238, 0.99);
-  box-shadow: var(--edge-top), var(--lift-2);
+  box-shadow: var(--shadow-2);
   z-index: 61;
   pointer-events: auto;
   cursor: default;
@@ -101,11 +82,10 @@
   padding: 2px 4px;
   font-size: 12px;
   line-height: 1;
-  color: var(--ink-dim);
+  color: var(--text-3);
   cursor: pointer;
 }
-.nw-pop-close:hover { color: var(--ink); }
+.nw-pop-close:hover { color: var(--text); }
 
 /* ---- the net worth tables ---- */
-.wf-title { padding-right: 18px; margin-bottom: 4px; } /* room for the close button */
-.wf-stack { display: flex; flex-direction: column; gap: 12px; margin-bottom: 8px; }
+.wf-title { padding-right: 18px; margin-bottom: 4px; }

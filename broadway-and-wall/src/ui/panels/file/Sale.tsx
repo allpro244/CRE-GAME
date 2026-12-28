@@ -254,7 +254,7 @@ function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; 
   // a fund's own building leaves you only your tax: its line is the fund's
   const series = [
     ...(fund ? [{ label: `${here.name} gets`, color: "var(--teal)", pts: all.map((c) => c.fund) }] : []),
-    ...(here.share < 1 ? [{ label: "Cash to you", color: fund ? "var(--ink)" : "var(--teal)", pts: all.map((c) => c.you) }] : []),
+    ...(here.share < 1 ? [{ label: "Cash to you", color: fund ? "var(--text)" : "var(--teal)", pts: all.map((c) => c.you) }] : []),
   ];
   return (
     <div className="pf-net">

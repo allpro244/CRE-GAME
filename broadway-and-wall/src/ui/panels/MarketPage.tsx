@@ -1386,12 +1386,12 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
       const b = bg.getContext("2d");
       if (b) {
         b.setTransform(dpr, 0, 0, dpr, 0, 0);
-        b.globalAlpha = 0.22; b.fillStyle = css.getPropertyValue("--ink-dim").trim() || "#888";
+        b.globalAlpha = 0.22; b.fillStyle = css.getPropertyValue("--text-3").trim() || "#888";
         for (const [x, y] of base.pts) b.fillRect(x - 0.5, y - 0.5, 1, 1);
       }
       gr = ground.current = {
         key: base, theme, dpr, c: bg,
-        ink: { teal: css.getPropertyValue("--teal").trim() || "#2f7a72", gold: css.getPropertyValue("--gold").trim() || "#b8892c", ring: css.getPropertyValue("--surface-1").trim() || "#fff" },
+        ink: { teal: css.getPropertyValue("--teal").trim() || "#2f7a72", gold: css.getPropertyValue("--accent").trim() || "#b8892c", ring: css.getPropertyValue("--surface-1").trim() || "#fff" },
       };
     }
     if (c.width !== MAP_W * dpr) { c.width = MAP_W * dpr; c.height = MAP_H * dpr; }

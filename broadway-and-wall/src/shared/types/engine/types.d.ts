@@ -2049,6 +2049,10 @@ export interface Approach {
     say?: string;
     /** What it was thought worth, and to earn a year, before the owner opened the books. */
     est?: { v: number; noi: number };
+    /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
+    endM?: number;
+    /** The month it showed its books, where that was an earlier call than this one (`q`). */
+    seenM?: number;
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;

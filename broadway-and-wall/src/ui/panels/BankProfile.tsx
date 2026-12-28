@@ -21,6 +21,7 @@ import { useDeskView, openViewOn } from "@/ui/deskView";
 import { CreditView } from "@/ui/panels/CreditView";
 import type { GameState } from "@/shared/types/engine/types";
 import type { LendingDesk } from "@/iface/gen/debt";
+import { REFUSED } from "@/ui/panels/purchaseTerms";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { lenderQuote, owedTo } from "@/ui/lenderQuote";
@@ -199,6 +200,7 @@ const recordShuts = (game: GameState, lender: string): boolean => !!sponsorStand
   && PRODUCTS.some((p) => p.lender === lender && !p.mezz && onIncome(p)) && !PRODUCTS.some((p) => p.lender === lender && (p.id === "cordage" || p.id === "mezz"));
 
 function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
+  if (d.short) return <span className="neg">{REFUSED[d.short]}</span>;
   if (d.now === "lending") {
     // a return is news for a year
     const back = d.backM !== undefined && month - d.backM <= 12;
@@ -327,7 +329,7 @@ function BankFile({ l }: { l: Lender }) {
           ["Type", KIND_WORD[l.kind] ?? l.kind],
           ["Status", failed
             ? `Closed ${monthLabel(l.failedM!)}${l.reopenM !== undefined ? `, reopens about ${monthLabel(l.failedM! + l.reopenM)}` : ""}`
-            : !desk || desk.now === "lending" ? "Lending"
+            : desk?.short ? REFUSED[desk.short] : !desk || desk.now === "lending" ? "Lending"
               : `${desk.now === "less" ? "Smaller loans" : "No new loans"}${desk.since !== undefined ? ` since ${monthLabel(desk.since)}` : ""}${desk.why ? `: ${desk.why}` : ""}`, "cap-wrap" + (failed ? " neg" : "")],
           (l.receiverUntilM ?? -1) > game.month && ["Receivership", `Loans sold until ${monthLabel(l.receiverUntilM!)}`, "neg"],
           ["Health", capital(h.word), "cap-wrap" + (h.bad ? " neg" : "")],

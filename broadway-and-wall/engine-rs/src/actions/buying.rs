@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
-use crate::state::JsMap;
+use crate::state::{JsMap, JsNum};
 use crate::month::lots::{self, TownSnap};
 use crate::month::negotiation as N;
 use super::Outcome;
@@ -20,7 +20,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
     let n = super::buy::talk_on(s, p, li, rec);
     let said = n.offers.iter().rev().find(|x| x.by == NegOfferBy::from_js("seller").unwrap()).map(|x| x.price.0);
     let (t0, t_end, a0) = (n.t0.0, n.T.0, n.A0.0);
-    let f = crate::month::tapetalk::listing_reserve(li);
+    let f = crate::month::tapetalk::sells_from(li);
     let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
     let rho = crate::month::tapetalk::comes_down_to(&Listing { read: Some(crate::state::JsNum(super::buy::read_of(s, p, li, rec))), ..li.clone() }, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0);
     let g = N::seller_target(l, rho);
@@ -48,7 +48,7 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     // actions.ts clone: the copy it answers on carries none of the month's noted reserves (types.ts cloneStateRaw)
     s.monthReserve = None;
     let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Outcome::err("Unknown parcel.") };
-    let floor = crate::month::tapetalk::listing_reserve(&listing);
+    let floor = crate::month::tapetalk::sells_from(&listing);
     let o = crate::month::tapetalk::standing_top(s, bbl).0;
     let need = seller_needs(s, p, &listing, &rec, o);
     if price >= need && price >= floor {
@@ -105,10 +105,9 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
         s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("{addr}: the owner refused your offer and held at {}.", money(ask)), bbl: None, why: None, lease: None });
         return Outcome { msg: Some("The owner refused and held the asking price.".into()), ..Default::default() };
     }
-    // TRAP (offmarket.rs shut_door_with_owner): where a holder hangs up, the approach in the state is its copy, and
-    // `delete na.ask` lands on the one TypeScript held, not on it
-    let (cold, replaced) = super::offmarket::shut_door_with_owner(s, p, bbl, max(0.0, disc - 0.10) * 2.2);
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.ask = None; } }
+    // (its price and your offer stay on the record: offmarket.rs shut_door_with_owner)
+    if let Some(na) = s.approaches.get_mut(bbl) { na.lastBid = Some(JsNum(price)); }
+    let (cold, _) = super::offmarket::shut_door_with_owner(s, p, bbl, max(0.0, disc - 0.10) * 2.2);
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Warn, text: format!("{addr}: owner ended talks{}", if cold - m.0 > 18.0 { " for 18+ months." } else { "." }), bbl: None, why: None, lease: None });
     Outcome { msg: Some("Owner ended talks.".into()), ..Default::default() }
 }

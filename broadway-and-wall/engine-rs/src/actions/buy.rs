@@ -90,6 +90,13 @@ fn firm_offers_on(s: &GameState, bbl: &str) -> Vec<N::StandingBid> {
     }).collect()
 }
 
+/// The best of the firms' standing offers: whose, and how much.
+fn top_offer(s: &GameState, street: &[N::StandingBid]) -> Option<(String, f64)> {
+    let b = street.iter().max_by(|a, b| a.price.total_cmp(&b.price))?;
+    let id = tapetalk::neg(s, &b.id)?.buyer.get("id")?.as_str()?;
+    s.rivals.iter().find(|r| r.id == id).map(|r| (r.name.clone(), b.price))
+}
+
 /// The negotiation signed: its state `psa`, at the price, with the contract's deposit and dates.
 fn signed(s: &GameState, mut n: Negotiation, bbl: &str, px: f64) -> Negotiation {
     let t = s.talks.as_ref().and_then(|t| t.get(bbl));
@@ -139,7 +146,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         if standing(&n, by_buyer()).is_some_and(|o| o.m.0 == month) { return Err(format!("You already made an offer this month. {} will take another next month.", cap(&name))); }
         n.offers.push(NegOffer { m: s.month, by: by_buyer(), price: JsNum(px), r#final: final_offer.then_some(true), terms: None });
 
-        let f = tapetalk::listing_reserve(&li);
+        let f = tapetalk::sells_from(&li);
         let street = firm_offers_on(s, bbl);
         let o = street.iter().fold(0.0, |m, b| max(m, b.price));
         let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
@@ -150,6 +157,15 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         let (rho, wait) = (tapetalk::comes_down_to(now, building), tapetalk::holds_out_for(now, building, s.month.0));
         let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho, wait };
         let said_m = standing(&n, by_seller()).cloned();
+        // a seller takes the price it asked, unless a firm has offered as much
+        if px >= li.ask.0 && px > o {
+            tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;
+            crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(px), None, None);
+            let done = signed(s, with_priv(n, f, l, rho), bbl, px);
+            s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
+            return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
+        }
+        let outbid = top_offer(s, &street).filter(|b| b.1 >= li.ask.0).map_or(String::new(), |(who, at)| format!(" {who} has offered {}.", fmt_m(at)));
         let firms_note = |k: usize| if k > 0 { format!(" {k} firm{} in talks with offers standing.", if k == 1 { "" } else { "s" }) } else { String::new() };
         if let Some(sm) = said_m.as_ref().filter(|x| x.m.0 == month) {
             n = with_priv(n, f, l, rho);
@@ -163,12 +179,12 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
             // (a final offer under it is weighed below: the seller takes it or the talks are over)
             if !final_offer {
                 crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(sm.price.0), None);
-                keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
-                return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
+                keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}{outbid}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
+                return Ok(msg(format!("Their price this month is {}.{outbid}", fmt_m(sm.price.0))));
             }
         }
         let said = said_m.map(|x| x.price.0);
-        let counter = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, l));
+        let counter = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, if o < li.ask.0 { min(l, li.ask.0) } else { l }));
         let mut bids = vec![N::StandingBid { id: "player".into(), price: px, counter: Some(counter), p_fail: Some(seller::p_fail(s, "player")), deposit: Some(round(px * T::PSA_DEPOSIT_PCT)), ..Default::default() }];
         bids.extend(street.iter().cloned());
         let (moves, expired) = N::seller_answer(&book, month, &bids);
@@ -204,14 +220,14 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         let fin = mine.kind == "counter" && mine.fin;
         n.offers.push(NegOffer { m: s.month, by: by_seller(), price: JsNum(c), r#final: if fin { Some(true) } else { None }, terms: None });
         let left = max(0.0, n.T.0 - month);
-        let note = if fin { format!("{} counters at {}, best and final. The listing is in its last month.", cap(&name), fmt_m(c)) } else {
-            format!("{} counters at {}. You are {} apart; {} month{} left on its listing.{}", cap(&name), fmt_m(c), fmt_m(max(0.0, c - px)),
+        let note = if fin { format!("{} counters at {}, best and final. The listing is in its last month.{outbid}", cap(&name), fmt_m(c)) } else {
+            format!("{} counters at {}. You are {} apart; {} month{} left on its listing.{}{outbid}", cap(&name), fmt_m(c), fmt_m(max(0.0, c - px)),
                 crate::fmt::number_to_string(left), if left == 1.0 { "" } else { "s" }, firms_note(street.len()))
         };
         keep_neg(s, &n, kind, &name, &note);
         crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(c), None);
-        news(s, NewsItemKind::Info, format!("{}: you offered {}, {name} countered at {}{}.", rec.address, fmt_m(px), fmt_m(c), if fin { ", final" } else { "" }));
-        Ok(msg(if fin { format!("Best and final: {}.", fmt_m(c)) } else { format!("They countered at {}.", fmt_m(c)) }))
+        news(s, NewsItemKind::Info, format!("{}: you offered {}, {name} countered at {}{}.{outbid}", rec.address, fmt_m(px), fmt_m(c), if fin { ", final" } else { "" }));
+        Ok(msg(if fin { format!("Best and final: {}.{outbid}", fmt_m(c)) } else { format!("They countered at {}.{outbid}", fmt_m(c)) }))
     })();
     out.unwrap_or_else(Outcome::err)
 }

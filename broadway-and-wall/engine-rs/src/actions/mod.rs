@@ -290,6 +290,16 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     Ok(encode_answer(o))
 }
 
+/// WHAT AN OWNER SHOWED YOU STAYS KNOWN TO YOU AFTER IT ENDS THE TALKS: a page's read of the building with those papers open
+/// again. Only the reads that draw your page ask this way. The street prices the building on papers of its own.
+pub(super) fn as_shown<R>(s: &mut GameState, bbl: &str, f: impl FnOnce(&mut GameState) -> R) -> R {
+    let ended = !s.listings.iter().any(|l| l.bbl == bbl) && s.approaches.get(bbl).is_some_and(|a| a.refused && (a.roll.is_some() || a.occ.is_some()));
+    if ended { s.approaches.get_mut(bbl).unwrap().refused = false; }
+    let out = f(s);
+    if ended { s.approaches.get_mut(bbl).unwrap().refused = true; }
+    out
+}
+
 thread_local! {
     /// The copy `on_copy` works on, by the held state it was made of (heldviews.rs held_key).
     static COPY: std::cell::RefCell<Option<((u64, f64), Box<crate::state::types::GameState>)>> = const { std::cell::RefCell::new(None) };

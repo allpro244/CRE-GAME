@@ -267,7 +267,9 @@ export declare function nameLimit(l: {
 export declare function lenderRoom(l: { name?: string }): number | null;
 /** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
 export declare function lendingDesks(s: GameState): LendingDesk[];
-export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number }
+export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number;
+    /** It has less left for you than its smallest loan: short of capital, or at its limit for one borrower. */
+    short?: "capital" | "borrower" }
 /** A long-term loan quoted on a building. `bench` is the ten-year rate, or the short rate for a floating loan. */
 export interface QuotedLoan { id: string; lender: string; amount: number; ratePct: number; ltv: number; floating: boolean; bench: number }
 /**

@@ -5357,6 +5357,10 @@ pub struct Approach {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wants: Option<String>,
     /// What it was thought worth and to earn before the owner opened the books.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub est: Option<ApproachEst>,
+    /// The month it ended the talks. The books it showed, its price and your last bid stay on the record.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endM: Option<JsNum>,
+    /// The month it showed its books, where that was an earlier call than this one (`q`).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub seenM: Option<JsNum>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ApproachEst { pub v: JsNum, pub noi: JsNum }

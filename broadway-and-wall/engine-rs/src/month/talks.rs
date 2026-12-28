@@ -209,5 +209,7 @@ pub fn tick_talks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let talks: Vec<Talks> = s.talks.as_ref().map_or_else(Vec::new, |t| t.0.iter().map(|(_, v)| v.clone()).collect());
     for t in &talks { tick_one(s, p, t); }
     if s.talks.as_ref().is_some_and(|t| t.is_empty()) { s.talks = None; }
+    // (another borrower may have had the money a lender was given for you)
+    if s.talks.is_some() { super::buy::call_parents(s, p); }
     prune_negs(s);
 }

@@ -52,7 +52,7 @@ import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
 import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
-import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD, APPROVAL_M } from "@/shared/dev";
+import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD } from "@/shared/dev";
 import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
 import { jobStaffYr } from "@/iface/gen/sim";
 import { locRate, spendable } from "@/iface/gen/credit";
@@ -72,8 +72,8 @@ import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, r
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
-import { deskScheme, holdScheme, PRICING, coverFor, offLabel, plansAt, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
-import { breakGround, BuildSplit, FilePlans } from "@/ui/kit/BuildDesk";
+import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
+import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { Facts } from "@/ui/Facts";
 import { usd, sf } from "@/ui/format";
@@ -1240,7 +1240,7 @@ function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   const spent = full + (y?.forgone ?? 0), sellAt = d.opening ? d.opening.sellPct / 100 : 0;
   return (
     <div className="bd-proforma">
-      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} waitM={d.waitM} />
+      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} />
       <div className="pf-head">Costs, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
@@ -1502,9 +1502,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
   const rcpt = useReceipt(d.waiting ? null : now, st.trying);
   const fig = stripFig;
   const parcels = useStore((s) => s.parcels);
-  const plans = game ? plansAt(game, bbl) : null;
-  const ready = plans?.stage === "ready";
-  const { err: no } = useClosingCheck(game, parcels, "startDevelopment", p && ready && !d.why && !d.waiting && !st.trying ? [bbl, ...d.commitArgs] : null);
+  const { err: no } = useClosingCheck(game, parcels, "startDevelopment", p && !d.why && !d.waiting && !st.trying ? [bbl, ...d.commitArgs] : null);
   const ask = p && stillToFill(p, d.draft.study).length === 0 ? "Pricing" : <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>Enter study</button>;
   const [taken, take] = useTaken(game);
   const [sure, setSure] = useState(false);
@@ -1522,12 +1520,11 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
-      {p && plans && !ready ? <FilePlans bbl={bbl} plans={plans} className="pf-ground" /> : <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
+      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
-      </button>}
-      {p && plans?.stage === "file" && <div className="pf-fx-note">City approval {APPROVAL_M} mo, answer {monthLabel(plans.at)}. No cash due until ground breaks, then {usd(d.need.dayOne)}.</div>}
+      </button>
       {no && <div className="pf-fx-note pf-bad">{no}</div>}
-      {p && game && ready && !d.why && <CashNow game={game} dayOne={d.need.dayOne} fund={d.purse.fund} />}
+      {p && game && !d.why && <CashNow game={game} dayOne={d.need.dayOne} fund={d.purse.fund} />}
       {p && <CashLater p={p} margin={d.need.margin} staff={d.purse.fund || !game ? 0 : jobStaffYr(game)} />}
       {sure && p && !d.why && <ProfitUnknown missing={missing} today={d.need.dayOne} cost={p.basisTotal + d.hedge} empty={now?.empty ?? null} verb="Break ground" onGo={go} onStudy={() => { setSure(false); onStudy(); }} onClose={() => setSure(false)} />}
     </div>
@@ -1872,7 +1869,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}
             </Acts>
             {offer?.lastWalk && <div className="pf-fx-note">{offer.lastWalk.name} passed in {monthLabel(offer.lastWalk.m)}: {Number.isFinite(offer.lastWalk.needPsf) && offer.lastWalk.needPsf !== null ? `required $${offer.lastWalk.needPsf.toFixed(2)}/sf, tenant max` : "required rent exceeds the market, tenant max"} ${offer.lastWalk.ceilingPsf.toFixed(2)}.</div>}
-            <div className="pf-fx-note">{offer ? `Listed ${monthLabel(offer.sinceM)}.` : "No fee."} Rent near market{street > 0 ? `, $${street.toFixed(2)}/sf` : ""}. Break ground within 12 mo of signing, or of city approval if later.</div>
+            <div className="pf-fx-note">{offer ? `Listed ${monthLabel(offer.sinceM)}.` : "No fee."} Rent near market{street > 0 ? `, $${street.toFixed(2)}/sf` : ""}. Break ground within 12 mo of signing.</div>
           </>
         )}
       <div className="pf-lever-text pf-dim">
@@ -2179,7 +2176,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           ) : <div className="pf-lever-text pf-dim">This conversion is not allowed.</div>}
         {game.landmarks?.[bbl] === undefined && <>
           <RebuildStudy bbl={bbl} game={game} parcels={parcels} />
-          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."} City approval {APPROVAL_M} mo.</div>
+          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."}</div>
           {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish" : "Vacate building"}</button></Acts>}
         </>}
       </div>
@@ -2215,5 +2212,5 @@ export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
   const cls = mainUse(plan.mix);
-  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + d.waitM + plan.months) / 12) };
+  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
 }

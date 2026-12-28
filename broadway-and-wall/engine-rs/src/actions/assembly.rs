@@ -226,8 +226,6 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
                 f.bbls = out;
             }
         }
-        // (the city was asked about the lot alone; the whole site is another building)
-        s.holdings.get_mut(&parent).unwrap().plansM = None;
         let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &parent).expect("site") };
         let deeds = site_deeds(s, &parent);
         let year = (s.month.0 / 12.0).floor();

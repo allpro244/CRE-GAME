@@ -415,8 +415,6 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     heldText: () => rs.state_held(),
   };
   E.advanceQuarter = E.advanceMonth;
-  /** startDevelopment on a lot whose plans the city has already answered: for a test of the job, not of the wait for it. */
-  E.startApproved = (s, p, bbl, ...rest) => out.startDevelopment({ ...s, holdings: { ...s.holdings, [bbl]: { ...s.holdings[bbl], plansM: s.month } } }, p, bbl, ...rest);
   E.adoptCuts = adoptCuts;
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {

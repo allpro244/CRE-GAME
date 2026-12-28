@@ -637,7 +637,7 @@ export type LandRead = {
     winner: "builder" | "holder" | "sales" | "texture";
     scheme: ResidualScheme | null;
     /** The building that pays an owner best if it is started now (engine month/screens.rs built_now). `scheme` is the one the
-     *  price was struck on, each use discounted for the lots that would be built before this one. */
+     *  price was struck on: started once a builder's plans are ready, each use discounted for the lots that would be built before this one. */
     best?: { use: BuiltClass; usable: number; floors: number; coverage: number; product?: ProductKey } | null;
     /** The development option the price was struck on (see LandOption); null where nothing can be built. */
     option?: LandOption | null;

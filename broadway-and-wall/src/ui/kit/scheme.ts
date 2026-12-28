@@ -28,7 +28,6 @@ const zoneUseBar = (..._a: unknown[]): string | null => null;
 import { landRead, resolveRec, specOfGrades } from "@/iface/gen/value";
 import { DEV_MARGIN, BUILD_TIERS } from "@/shared/value";
 import { CONSTRUCTION_LENDER } from "@/shared/types";
-import { APPROVAL_M } from "@/shared/dev";
 import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
@@ -174,9 +173,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const form = designShaped(design) ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
   // the contract and the mixed stack are the player's (More, on the desk)
   const contract: Contract = draft.contract ?? "gmp";
-  // ground breaks once the city has answered: the forecast and the land's carry run from today to then as well
-  const waitM = approvalWait(game, bbl);
-  const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(waitM > 0 ? { leadM: waitM } : {}), ...(product ? { product: product.key as ProductKey } : {}) };
+  const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
   const custom = grades ? { ...custom0, grades } : custom0;
   const planMax = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
   const ltc = planMax ? planMax.ltcMax * ltcWant : undefined;
@@ -229,27 +226,18 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const commitArgs = [use, floors, cov, contract, ltc, { ...custom, design, takeout }, plan?.lender ?? bank, spec] as const;
   // WOULD THE TOWN BUILD IT: the same scheme at the desk's full advance, which
   // is what a builder on the desk's money underwrites (planMax).
-  // (a builder's start is judged the day its approval is in hand, so your wait for yours is left out of the plan it reads)
-  const asTown = withStreet && planMax && waitM > 0 ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, { ...custom, leadM: 0 }, bank, spec) : planMax;
-  const street = withStreet && asTown ? townBuilderRead(game, parcels, bbl, asTown, use) : null;
+  const street = withStreet && planMax ? townBuilderRead(game, parcels, bbl, planMax, use) : null;
   const note = plan ? verdictNote(plan, street) : null;
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, opening, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
-    street, verdictNote: note, waiting, unshaped, unquoted, waitM,
+    street, verdictNote: note, waiting, unshaped, unquoted,
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme> & {
   /** the scheme before the last change, up until the engine has sized the new one (holdScheme) */
   held?: boolean;
 };
-/** Where the plans for a lot stand: to be filed, with the city until `at`, or answered. */
-export function plansAt(game: GameState, bbl: string): { stage: "file" | "wait" | "ready"; at: number } {
-  const at = game.holdings[bbl]?.plansM;
-  return at === undefined ? { stage: "file", at: game.month + APPROVAL_M } : { stage: game.month < at ? "wait" : "ready", at };
-}
-/** Months until ground can break: what is left of the city's answer, all of it where no plans are filed. */
-export const approvalWait = (game: GameState, bbl: string) => Math.max(0, plansAt(game, bbl).at - game.month);
 /** The building to put up on a lot now (landRead.best); an engine from before it was told apart gives the one the land was priced on. */
 export const buildNow = (r: LandRead) => (r.best === undefined ? r.scheme : r.best);
 /** What the desk says, and why Break ground waits, until the engine has priced the scheme. */

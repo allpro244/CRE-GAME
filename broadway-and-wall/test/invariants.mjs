@@ -52,8 +52,6 @@ function run(botName, seed) {
   const parcels = structuredClone(P0), bbls = [...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   let purchases=0, started=0;
-  // a lot whose plans are with the city is kept for its building: sold or joined meanwhile, nothing was ever built (2026-12-27)
-  const kept = (b) => !!B.dev && g.holdings[b]?.plansM !== undefined && !g.developments[b] && E.resolveRec(parcels, g, b)?.class === "land";
   for (let m = 0; m < HORIZON; m++) {
     // The book as it stood before the tick, so the month-over-month checks —
     // the levy waterfall above all — measure the engine's own month and not
@@ -106,7 +104,7 @@ function run(botName, seed) {
     if (m % 13 === 6) {
       for (const bbl of Object.keys(g.holdings)) {
         const h0 = g.holdings[bbl];
-        if (h0.sale || g.developments[bbl] || g.merged?.[bbl] || g.groundLeases?.[bbl] || kept(bbl)) continue;
+        if (h0.sale || g.developments[bbl] || g.merged?.[bbl] || g.groundLeases?.[bbl]) continue;
         const rec0 = E.resolveRec(parcels, g, bbl);
         if (!rec0) continue;
         const v = E.holdingValue(rec0, g.econ, h0, g.month);
@@ -138,7 +136,7 @@ function run(botName, seed) {
         }
         continue;
       }
-      if (!h.sale?.offer || kept(bbl)) continue;
+      if (!h.sale?.offer) continue;
       const q = E.saleTaxQuote(h, h.sale.offer.price);
       const gp = h.costBasis > 0 ? q.gain / h.costBasis : 0;
       if (B.sell(gp) || h.sale.unsolicited) {
@@ -186,11 +184,11 @@ function run(botName, seed) {
     // is exactly the kind of bookkeeping that quietly counts a lot twice.
     if (B.land && m % 9 === 5) {
       for (const bbl of Object.keys(g.holdings)) {
-        if (g.merged?.[bbl] || g.groundLeases?.[bbl] || kept(bbl)) continue;
+        if (g.merged?.[bbl] || g.groundLeases?.[bbl]) continue;
         const rec = E.resolveRec(parcels, g, bbl);
         if (!rec || rec.class !== "land" || rec.bldgArea > 0) continue;
         const nbrs = (adjacency[bbl] ?? []).filter((n) => {
-          if (!g.holdings[n] || g.merged?.[n] || g.groundLeases?.[n] || g.developments[n] || kept(n)) return false;
+          if (!g.holdings[n] || g.merged?.[n] || g.groundLeases?.[n] || g.developments[n]) return false;
           const r = E.resolveRec(parcels, g, n);
           return r && r.class === "land" && r.bldgArea === 0;
         });
@@ -210,7 +208,7 @@ function run(botName, seed) {
     if (B.dev && m % 11 === 4) {
       for (const bbl of Object.keys(g.holdings)) {
         const rec = E.resolveRec(parcels, g, bbl);
-        if (!rec || rec.class !== "land" || g.developments[bbl] || g.holdings[bbl].plansM > g.month) continue;
+        if (!rec || rec.class !== "land" || g.developments[bbl]) continue;
         // A use the lot's zoning hosts, asked by the engine's rule.
         const use = permittedUse(E, rec, g.econ, [m % 3 === 0 ? "multifamily" : "office"]);
         if (!use) break;
@@ -218,7 +216,7 @@ function run(botName, seed) {
           const plan = E.planDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
           if (!plan || plan.commitment === 0 || plan.equityAtClose > g.cash * 0.5) continue;
           const r = E.startDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
-          if (!r.err) { g = r.s; if (g.developments[bbl]) started++; break; }
+          if (!r.err) { started++; g = r.s; break; }
         }
         break;
       }

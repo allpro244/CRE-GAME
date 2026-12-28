@@ -55,7 +55,7 @@ for (const x of lotsNow()) {
         // mark at delivery, not a sponsor running out of money mid-build
         const p = E.planDevelopment(gs, parcels, x.l.bbl, use, fl, 0.6, "gmp");
         if (!p || E.devFundingNeed(p, E.takeoutHedgeCost(p, E.takeoutHedgeRequired(p) ? "cap" : "float")).whole > 0.5 * E.fundableNow(gs, parcels)) continue;
-        const r = E.startApproved(gs, parcels, x.l.bbl, use, fl, 0.6, "gmp");
+        const r = E.startDevelopment(gs, parcels, x.l.bbl, use, fl, 0.6, "gmp");
         if (r.err) continue;
         const d = r.s.developments[x.l.bbl];
         if (d && d.deliverM % 12 !== 0 && d.deliverM % 12 !== 11) { start = { g: r.s, use, fl, pre: gs }; }

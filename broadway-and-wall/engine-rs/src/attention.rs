@@ -99,7 +99,7 @@ fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) ->
     }
     true
 }
-/// A lot whose ground is not yours to break (actions/dev.rs file_plans and start_development refuse it): a landmark or one to be
+/// A lot whose ground is not yours to break (actions/dev.rs start_development refuses it): a landmark or one to be
 /// voted on, land leased or sold from under it, or part of a larger site.
 fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
     s.landmarks.as_ref().is_some_and(|l| l.get(&h.bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(&h.bbl).is_some())
@@ -354,20 +354,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         out.push(Item { last_m: Some(until - 1.0), ..item(format!("early-look:{}:{}", li.bbl, ns(li.listedM.0)),
             format!("{} first look at {} ends {}", crate::month::takeprivate::poss(&shop), addr(s, p, &mut snap, &li.bbl), if left <= 1.0 { "this month" } else { "next month" })) });
     }
-    // PLANS THE CITY HAS APPROVED: said once, as news, and a lot stood approved for ten months under "Draft plan". Up until
-    // ground breaks (actions/dev.rs clears `plansM`).
-    for h in &holdings {
-        let Some(at) = h.plansM.filter(|m| m.0 <= month) else { continue };
-        if s.developments.get(&h.bbl).is_some() || not_yours_to_build(s, h) { continue; }
-        // (a fund starts nothing once its buying years are over: the row stood for eight years on a lot whose page refused it)
-        let by = crate::actions::dev::fund_starts_by(s, h);
-        if by.is_some_and(|b| month > b) { continue; }
-        let a = addr(s, p, &mut snap, &h.bbl);
-        out.push(item(format!("plans:{}:{}", h.bbl, ns(at.0)), format!("{a}: plans approved {}. You can break ground{}", month_label(at.0),
-            by.map_or(String::new(), |b| format!(" until {}, when the fund's buying years end", month_label(b))))));
-    }
     // A TENANT SIGNED FOR A BUILDING YOU HAVE STILL TO START: it stops the clock when it signs, again half a year before the
-    // last day to act, and in its last month. The last day to act is the last to file plans, until they are filed.
+    // last day to start, and in its last month.
     let signed: Vec<(String, BtsCommitment)> = s.btsProspects.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
     for (bbl, b) in &signed {
         let (Some(h), Some(tenant_by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
@@ -375,17 +363,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let fund_by = crate::actions::dev::fund_starts_by(s, &h).filter(|m| *m < tenant_by);
         if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) || fund_by.is_some_and(|m| month > m) { continue; }
         let by = fund_by.unwrap_or(tenant_by);
-        let file_by = by - crate::month::devplan::approvals_m();
-        let (stage, last) = if h.plansM.is_none() && month <= file_by { ("file", file_by) } else { ("start", by) };
-        // the city's answer, had or to come, is after the tenant has gone
-        let back = h.plansM.map_or(month + crate::month::devplan::approvals_m(), |m| m.0);
         let a = addr(s, p, &mut snap, bbl);
-        let act = if stage == "file" { format!("File plans by {} to break ground by {}", month_label(file_by), month_label(by)) }
-            else if back > by { format!("{} after {}, and plans{} come back {}", if fund_by.is_some() { "Your fund can start no job" } else { "It leaves" }, month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
-            else { format!("Break ground by {}", month_label(by)) };
-        let tail = if stage == "start" && back > by { "" } else { ", or it leaves" };
-        out.push(Item { last_m: Some(last), ..item(format!("bts:{bbl}:{}:{stage}{}", ns(b.signedM.0), if last - month <= 6.0 { ":near" } else { "" }),
-            format!("{} signed a build-to-suit at {a}. {act}{tail}", b.name)) });
+        out.push(Item { last_m: Some(by), ..item(format!("bts:{bbl}:{}{}", ns(b.signedM.0), if by - month <= 6.0 { ":near" } else { "" }),
+            format!("{} signed a build-to-suit at {a}. Break ground by {}, or it leaves", b.name, month_label(by))) });
     }
     // all the rent you collect, read once and only in a month a tenant is going
     let mut book: Option<f64> = None;

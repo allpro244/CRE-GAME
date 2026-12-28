@@ -215,6 +215,11 @@ export interface Tenant {
      * Absent reads as `startM`.
      */
     fitM?: number;
+    /** The month its rent began, where a renewal wrote a new one (absent: startM). Yearly raises count from here. */
+    rentM?: number;
+    /** A renewal signed while this lease still runs, starting when it ends. `endM` is the renewal's end already; the rest of the
+     *  row is what the tenant pays and holds today. */
+    renewal?: { fromM: number; rentPsf: number; sf: number; freeM: number; bumpPct: number };
     defaulted?: boolean;
     /**
      * SECURITY. One to two months of rent, taken at signing and held against the
@@ -460,6 +465,8 @@ export interface LOI {
      * building on auto-lease, left for the owner to answer.
      */
     referred?: boolean;
+    /** The player's listing broker brought it, on a building still going up. */
+    broker?: boolean;
     /** Vacant block this letter is written on. Absent on old letters. */
     blockId?: number;
     /** Feet cut off the matched block to fit this letter. Zero if it takes the block whole. */
@@ -2186,7 +2193,7 @@ export interface NewsItem {
 }
 export type PropertyEventKind = "trade" | "build-start" | "delivered" | "demolished" | "converted" | "default" | "major-lease" | "planning"
 /** A tenant of the player's left: at term (outcome: why it did not renew) or dark (playtest I1). */
- | "tenant-out";
+ | "replaced" | "tenant-out";
 /** Sparse permanent deed history; rolling news remains prose and may expire. */
 export interface PropertyEvent {
     m: number;
@@ -4718,6 +4725,8 @@ export type Exchange1031 = {
     replaced?: number;
     rolled?: number;
     what?: string;
+    /** What the package's losing buildings lost, already off `rolledGain`. */
+    loss?: number;
 };
 /** What lending did, a month at a time (engine-rs/src/month/creditnews.rs). A record: nothing in the engine decides on it. */
 export interface CreditLog {
@@ -5084,6 +5093,15 @@ export interface GameState {
             why: string;
         };
         done?: TakePrivateRecord[];
+        /** Competitors' bids over yours, one for each whole firm. Each closes the month after unless you beat it. */
+        bids?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+        }[];
     };
     /**
      * Month the last vehicle failed LPs. Permanent: nobody in this game dies or
@@ -5789,11 +5807,20 @@ export interface GameState {
      * THE PLAYER'S FUND ON THE ROAD (fund.ts raiseFund, tickFundRaise): the
      * month it launched and the size it went out for. It closes RAISE_M months
      * on, sized by what the open sources hold then, or fails — the same road a
-     * competitor's successor fund travels (Rival.fundRaise).
+     * competitor's successor fund travels (Rival.fundRaise). `legal`: what its
+     * lawyers cost.
      */
     fundRaise?: {
         m: number;
         target: number;
+        legal?: number;
+    };
+    /** The last raise that came to nothing: when, for how much, its lawyers' bill and why (fundraise.rs raise_lost). */
+    raiseLost?: {
+        m: number;
+        target: number;
+        legal?: number;
+        why: string;
     };
     nextPrivateBorrowId?: number;
     /**
@@ -5881,6 +5908,8 @@ export interface GameState {
      * unused loss. Absent on older saves and read as zero.
      */
     taxLossCarry?: number;
+    /** Your sales by the year they closed, until January's return: the losses, and the gains taxed at the close, by rate. */
+    salesTax?: { yr: number; loss: number; gainLow: number; gainHigh: number }[];
     /**
      * Deposit interest earned since the last January, in dollars. Money-fund
      * interest is ordinary income; it joins the taxable base when the taxman

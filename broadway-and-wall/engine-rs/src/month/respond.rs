@@ -129,16 +129,14 @@ struct Signed { drawn: f64, at_draw: Option<LOI> }
 fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, fee: Option<f64>, l: &mut LOI, out: &mut Signed) -> Result<(), String> {
     // The job holds the signed terms until delivery, when the fit-out is funded.
     if l.kind == LOIKind::Prelease { return devlease::commit_prelease(s, l, rec); }
-    let cost = signing::loi_signing_cash(l);
-    let hh = s.holdings.get(&l.bbl);
-    let own = if signing::vehicle_signs(s, hh) { max(0.0, cost - signing::vehicle_purse(s)) } else { max(0.0, cost - signing::lease_up_room(hh)) };
+    let (cost, own) = (signing::loi_signing_cash(l), signing::signing_need(s, l));
     if s.cash.0 < own {
         let short = ((own - s.cash.0) / 1000.0).ceil() * 1000.0;
         let mut dv = DeskViews::new(p);
         let avail = credit::loc_available(s, &mut dv, p, snap);
         if short > avail {
             let ti = round(l.tiPsf.0 * l.sf.0);
-            return Err(format!("Signing costs {}. You are {} short, available credit {}.", money(cost), money(short), money(avail))
+            return Err(format!("Signing costs {}{}. You are {} short, available credit {}.", money(cost), if own < cost { format!(", your part {}", money(own)) } else { String::new() }, money(short), money(avail))
                 + &if ti > 0.0 { format!(" TI is {}. Counter with no TI and a lower rent to have the tenant pay for it.", money(ti)) } else { String::new() });
         }
         let mut dv = DeskViews::new(p);
@@ -233,7 +231,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             if !due {
                 let m1 = s.month.0 + 1.0;
                 for o in s.lois.iter_mut() {
-                    if o.tourId.is_some() && o.tourId.map(|v| v.0) == loi.tourId.map(|v| v.0) && o.id.0 != loi.id.0 {
+                    // (one already weighing your counter keeps the month it answers in)
+                    if o.awaitM.is_none() && o.tourId.is_some() && o.tourId.map(|v| v.0) == loi.tourId.map(|v| v.0) && o.id.0 != loi.id.0 {
                         o.expiresM = JsNum(min(o.expiresM.0, m1));
                     }
                 }
@@ -263,7 +262,10 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let use_k = use_s.clone().unwrap_or_else(|| rec.class.as_str().to_string());
             let search_m = if use_k == "office" || use_k == "retail" || use_k == "industrial" { tm::search_months(&use_k) } else { 0.0 };
             let pat = loi.patienceM.map_or(0.0, |v| v.0);
-            let wait_m = if !due && !best_final && loi.altBbl.is_some() && pat > 1.0 { if pat >= search_m && search_m > 0.0 { 2.0 } else { 1.0 } } else { 0.0 };
+            let tour_m = if !due && !best_final && loi.altBbl.is_some() && pat > 1.0 { if pat >= search_m && search_m > 0.0 { 2.0 } else { 1.0 } } else { 0.0 };
+            // a sitting tenant answers while its lease still runs, with a month left to sign in
+            let ends = if loi.kind == LOIKind::Renewal { loi.tenantIdx.and_then(|i| h.tenants.get(i.0 as usize)).map(|t| t.endM.0) } else { None };
+            let wait_m = ends.map_or(tour_m, |e| min(tour_m, e - 1.0 - s.month.0));
             if wait_m > 0.0 {
                 loi.pending = Some(LOIPending { rentPsf: JsNum(a.rent), tiPsf: JsNum(a.ti), freeM: JsNum(a.free), bumpPct: JsNum(a.bump), termM: JsNum(a.term) });
                 let aw = s.month.0 + wait_m;
@@ -369,6 +371,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     Ok(format!("{} walked. Your counter ${}/sf, market rent ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
+                    if due { loi.expiresM = JsNum(max(loi.expiresM.0, s.month.0 + 1.0)); }
                     counter_back(&mut loi, target, &a, tm::landlord_rate(&s.econ, &use_k), f64::INFINITY);
                     let (cr, cti, cfr, cb) = (loi.counterRentPsf.unwrap().0, loi.counterTiPsf.unwrap().0, loi.counterFreeM.unwrap().0, loi.counterBumpPct.unwrap().0);
                     reply(s, &loi, LeaseReplyOutcome::Countered, cr, cti, cfr, cb);

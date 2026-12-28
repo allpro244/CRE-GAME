@@ -1,3 +1,4 @@
+import { reopensM } from "@/shared/acquire";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -924,7 +925,7 @@ function moneyMoved(a: GameState, b: GameState, bbl?: string): string {
 /** An owner who ended the talks, and when they will talk again. Null while they still talk. */
 function ownerShut(s: GameState, bbl: string): string | null {
   const a = s.approaches[bbl];
-  return a?.refused ? `Ask again from ${monthLabel(Math.max(a.coldUntilM ?? 0, a.q + 6))}.` : null;
+  return a?.refused ? `Ask again from ${monthLabel(reopensM(a))}.` : null;
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
@@ -1890,7 +1891,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, g)}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
           return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
         });
       } finally {

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const w = (globalThis.__w = {});
-const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue"; export { opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node", loader: { ".css": "empty" }, define: { "import.meta.env": "{}" }, logLevel: "error",
   banner: { js: `globalThis.window ??= globalThis; globalThis.location ??= { search: "", href: "http://x/" }; globalThis.addEventListener ??= () => {}; globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
     globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });` },
@@ -41,6 +41,16 @@ assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 1,
 w.attentionItems = [worn(a, "roof")];
 assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof past due at 1 Anchor Ln/);
 w.attentionItems = [];
+
+// SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's
+Object.assign(w, { resolveRec: (_p, _g, bbl) => ({ bbl, class: "office", bldgArea: 10_000 }), rentableSf: 10_000, useRentableSf: 0 });
+const roll = (...sf) => ({ holdings: Object.fromEntries(sf.map((n, i) => [[a, b, c][i], { bbl: [a, b, c][i], tenants: n ? [{ name: "T", sf: n, endM: 90 }] : [] }])) });
+assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}, true), [], "a fifth empty is not worth a row");
+assert.equal(M.buildDocket(g(roll(3_000)), parcels, {}, true)[0].title, "1 Anchor Ln: 7,000 sf vacant");
+assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {}, true)[0].title, "17,000 sf vacant at 2 buildings");
+const town = [1, 2, 3, 4, 5].map((i) => ({ q: 10, kind: "warn", text: `Somebody failed at ${i} Elsewhere St` }));
+assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}, true).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
+Object.assign(w, { resolveRec: undefined, rentableSf: undefined, useRentableSf: undefined });
 
 // a line kept for two months, on the building it is about
 const lapsed = { key: "lapsed:7", m: 9, stay: true, bbl: a, title: "Battery Laundromat renewal offer lapsed at 1 Anchor Ln" };
@@ -88,6 +98,13 @@ assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
 w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
 assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
 w.refiQuotes = { quotes: [] };
+
+// A BRIDGE LOAN CLOSES UNDER ITS OWN MINIMUM, and the desk says so beside the button, on the payment its first test will read
+assert.deepEqual([M.testsAtClosing({ id: "cordage" }), M.testsAtClosing({ id: "harbor" })], [false, true]);
+const note = { id: "cordage", keepsDSCR: 0.9, ioM: 24 };
+assert.match(M.opensUnder(g(), note, 66, 100, 90), /^DSCR 0\.73x on leases in place, below this loan's min 0\.90x\. First test Dec 2001, then cash sweep\.$/);
+assert.equal(M.opensUnder(g(), note, 85, 100, 90), "", "0.85x once it pays down, 0.94x while the test reads interest only");
+assert.notEqual(M.opensUnder(g(), { ...note, ioM: 0 }, 85, 100, 90), "");
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

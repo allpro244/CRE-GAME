@@ -710,6 +710,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let price = offer.price.0;
     let gain = super::sale::sale_gains(s, &h, price).0;
     let tax = super::sale::sponsors_sale_tax(s, &h, price);
+    let yours = super::sale::sponsors_gain(s, &h, price);
     let exchange = super::sale::sale_closes_into_exchange(s, &h, tax);
     let pkg = offer.pkg == Some(true);
     let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
@@ -769,6 +770,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         s.taxesPaid = crate::state::JsNum(s.taxesPaid.0 + tax);
         super::fund::log_books(s, "taxes", tax);
     }
+    if !exchange { super::sale::note_sale_tax(s, yours, tax); }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
             gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };

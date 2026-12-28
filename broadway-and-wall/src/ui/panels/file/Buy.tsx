@@ -19,6 +19,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
@@ -52,9 +53,9 @@ import { partSchedule } from "@/iface/gen/capplan";
 import { PART_LABEL } from "@/shared/value";
 import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { spendable, locDrawFor } from "@/iface/gen/credit";
-import { cashToClose, closeShort, closeShortLine, pickBuyProduct, yourDeposit } from "@/ui/afford";
+import { SMALL_LOAN, cashToClose, closeShort, closeShortLine, lineInterestYr, pickBuyProduct, whyThisLoan, yourDeposit } from "@/ui/afford";
 import {
-  closingLines, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
+  closingLines, covenantTest, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
 } from "@/ui/panels/purchaseTerms";
 import { CancelPurchaseButton } from "@/ui/panels/SaleConfirm";
@@ -78,7 +79,8 @@ import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
 import { lotPlan, StageTable } from "./Stages";
 import { useSettled } from "@/ui/useSettled";
-import { FundChoice, OfferPayer, closeWords, fundRefusal, fundLoanRoom } from "@/ui/panels/FundSplit";
+import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/FundSplit";
+import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { LocSplitHint, useLabel } from "@/ui/panels/shared";
@@ -92,7 +94,6 @@ import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 import { useNativeReads } from "@/state/nativeReads";
 
-const SMALL_LOAN = 0.1;
 const pc = (x: number, d = 2) => `${fixed(x * 100, d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
 const usdSigned = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
@@ -155,8 +156,8 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
     return { k: "blind", a: appr, last: terms.last };
   }
   if (appr && appr.refused) {
-    // the door's own clock when the refusal recorded one (approachOwner reads the same two numbers)
-    const reopenM = Math.max(appr.q + 6, appr.coldUntilM !== undefined ? appr.coldUntilM : 0);
+    // the door's own clock when the refusal recorded one (offmarket.rs approach_owner)
+    const reopenM = reopensM(appr);
     return { k: "refused", a: appr, reopenM };
   }
   return { k: "unlisted" };
@@ -538,20 +539,28 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
   // cash under zero has to be raised first, before a dollar of it can close anything
   const below = Math.max(0, -game.cash);
   const levered = ctc.usual ?? ctc.loan;
+  const cheapId = ctc.cheapId !== (ctc.usualId ?? ctc.loanId) ? ctc.cheapId : null;
   const least = ctc.loan !== null && levered !== null && ctc.loan < levered - 1000 ? ctc.loan : null;
   // THE LOAN'S COST BEFORE THE DEPOSIT: the payment and the first year, by the closing's own sum (purchaseOffers)
-  const { select } = purchaseOffers((id, leverage) => buyQuote(game, parcels, bbl, px, id, leverage));
-  const way = (k: string | null, need: number, id: string | null): Way => {
-    const x = id ? select(id, 1) : null, ds = x?.annualDs ?? 0;
-    return { k, need, terms: x?.prodDef ? loanTerm(x.prodDef) : null, rate: x ? x.selected.ratePct : null, ds, cf: noi === null ? null : noi - ds };
+  const { quoteOf, select } = purchaseOffers((id, leverage) => buyQuote(game, parcels, bbl, px, id, leverage));
+  // (the loan the contract page will open on: no larger than the fund's limit leaves)
+  const room = fundLoanRoom(game, parcels, bbl, px);
+  const way = (k: string | null, all: number, id: string | null): Way => {
+    const x = id ? select(id, loanWithin(quoteOf(id).principal, room)) : null, ds = x?.annualDs ?? 0, need = x ? x.selected.equity : all;
+    return { id, k, need, terms: x?.prodDef ? loanTerm(x.prodDef) : null, rate: x ? x.selected.ratePct : null, ds, cf: noi === null ? null : noi - ds };
   };
   const ways = [
     ...(levered !== null ? [ctc.usual !== null ? way(ctc.usualLender, levered, ctc.usualId) : way(ctc.lender, levered, ctc.loanId)] : []),
-    ...(least !== null ? [way(ctc.lender, least, ctc.loanId)] : []),
+    ...(cheapId ? [way(PRODUCTS.find((p) => p.id === cheapId)!.lender, 0, cheapId)] : []),
+    ...(least !== null && ctc.loanId !== cheapId ? [way(ctc.lender, least, ctc.loanId)] : []),
     way("All cash", ctc.cash, null),
   ];
+  // two loans of one length from one lender: what tells them apart is how fast they are paid down
+  for (const w of ways) if (w.id && ways.some((o) => o !== w && o.k === w.k && o.terms === w.terms)) w.amort = `${PRODUCTS.find((p) => p.id === w.id)!.amortYears} yr amort`;
+  // the listing used to show the one loan with the least cash, often the dearest, as if no other lender had quoted
+  const others = ctc.offers - new Set([ctc.usualId ?? ctc.loanId, cheapId, least !== null ? ctc.loanId : null].filter(Boolean)).size;
   const split = fundSplitOf(game, parcels, bbl, px);
-  if (split > 0) return <FundCashTable game={game} parcels={parcels} ways={ways} split={split} />;
+  if (split > 0) return <FundCashTable game={game} parcels={parcels} ways={ways} split={split} others={others} />;
   const line = sp.line > 0;
   return (
     <table className="tb">
@@ -560,29 +569,34 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
         {ways.map((w) => {
           const d = locDrawFor(game, parcels, w.need);
           const short = d.short > 0 ? d.short + below : 0;
+          const cf = w.cf === null ? null : w.cf - lineInterestYr(game, parcels, w.need);
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={{ ...w, cf }} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
               <td className={"n" + (short > 0 ? " pf-bad" : "")}>{short > 0 ? <>{usd(short)}<div>short</div></> : usd(sp.cash - d.cash)}</td></tr>
           );
         })}
         {levered === null && <tr><td colSpan={7}>No lender will quote.</td></tr>}
+        <OtherLoans n={others} />
       </tbody>
       <tfoot><tr><td colSpan={noi !== null ? 4 : 3}>Available</td><td className="n">{usd(sp.total)}</td>{line && <td className="n">{usd(sp.line)}</td>}<td className={"n" + (below > 0 ? " pf-bad" : "")}>{below > 0 ? `${usd(game.cash)} cash` : ""}</td></tr></tfoot>
     </table>
   );
 }
 
+/** The loans on offer that the table leaves out: all of them are on the contract page. */
+const OtherLoans = ({ n }: { n: number }) => (n > 0 ? <tr><td colSpan={7} className="pf-dim">{n} more loan{n === 1 ? "" : "s"} to choose from at closing</td></tr> : null);
+
 /** One way to pay for it: the cheque, and what the loan behind it costs a year. */
-interface Way { k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null }
+interface Way { id: string | null; k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null; amort?: string }
 const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">Cash flow/yr</th>}</>;
 const LoanCells = ({ w }: { w: Way }) => <>
-  <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}</div></>}</td>
+  <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}{w.amort && `, ${w.amort}`}</div></>}</td>
   <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>
   {w.cf !== null && <td className={"n" + (w.cf < 0 ? " pf-bad" : "")}>{usd(w.cf)}</td>}
 </>;
 
 /** The same with the fund paying some of it: its part from its cash, then its investors; yours from your cash, then the line. */
-function FundCashTable({ game, parcels, ways, split }: { game: GameState; parcels: ParcelTable; ways: Way[]; split: number }) {
+function FundCashTable({ game, parcels, ways, split, others }: { game: GameState; parcels: ParcelTable; ways: Way[]; split: number; others: number }) {
   const f = game.fund!, cash = Math.max(0, f.cash), uncalled = Math.max(0, f.uncalled), sp = spendable(game, parcels), both = split < 1;
   const below = Math.max(0, -game.cash);
   return (
@@ -593,10 +607,11 @@ function FundCashTable({ game, parcels, ways, split }: { game: GameState; parcel
           const part = split >= 1 ? w.need : Math.round(w.need * split), own = w.need - part;
           const left = cash + uncalled - part, mine = sp.total - own;
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
               {both && <td className="n">{usd(own)}<div className={mine < 0 ? "pf-bad" : "pf-dim"}>{mine < 0 ? `${usd(below - mine)} short` : `${usd(mine)} left`}</div></td>}</tr>
           );
         })}
+        <OtherLoans n={others} />
       </tbody>
       <tfoot><tr><td colSpan={ways[0].cf !== null ? 5 : 4}>Available</td><td className="n">{usd(cash)} cash<div>{usd(uncalled)} uncalled</div></td>{both && <td className="n">{usd(sp.cash)} cash<div>{usd(sp.line)} line</div></td>}</tr></tfoot>
     </table>
@@ -926,6 +941,19 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
     case "listed":
     case "talks": {
       const t = phase.k === "talks" ? phase.t : null;
+      const refused = t ? null : finalRefused(game, listing);
+      if (refused && listing) return (
+        <>
+          <Facts rows={[
+            ["Your final offer", `${usdExact(refused.price)}, refused ${monthLabel(refused.m)}`, "pf-bad"],
+            ["Next offer", "Asking price only"],
+            ["Listed until", monthLabel(lastMonthOf(game, listing))],
+          ]} />
+          <div className="pf-lever-acts"><button type="button" className="btn" disabled={!!noDeposit(listing.ask)} onClick={() => st().offer(bbl, listing.ask, false)}>Offer {usdExact(listing.ask)}</button></div>
+          {noDeposit(listing.ask) && <div className="pf-buy-small pf-bad" role="alert">{noDeposit(listing.ask)}</div>}
+          <DepositLine price={listing.ask} month={game.month} />
+        </>
+      );
       const talk = t ? game.negs?.[negId(bbl, { k: "player" })] : undefined;
       const ladder = talk?.offers ?? [];
       const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
@@ -1109,9 +1137,10 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
     if (product === "cash" || quoteOf(product).principal > 0) return product;
     return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
   })();
+  const why = product === null ? whyThisLoan(game, parcels, bbl, offerPrice) : null;
   // (it opened on the whole loan, over the limit of the fund that was buying, with Close switched off)
   const full = quoteOf(picked).principal, room = fundLoanRoom(game, parcels, bbl, offerPrice);
-  const lev = levSet ?? (full > room ? Math.floor((room / full) * 50) / 50 : 1);
+  const lev = levSet ?? loanWithin(full, room);
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
   const { principal, equity } = selected;
   const split = fundSplitOf(game, parcels, bbl, offerPrice);
@@ -1125,7 +1154,10 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
-  const cf = noi - annualDs;
+  // the part of your cheque the credit line pays is borrowed too (a deal you share with the fund: that is your side's, not the deal's)
+  const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
+  const cf = noi - annualDs - lineInt;
+  const cov = prodDef ? covenantTest(prodDef, selected, game.month, noi) : null;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;
   const negLev = principal > 0 && goingInPct < selected.ratePct;
   const builtInc = !!rec && rec.class !== "land" && rec.bldgArea > 0;
@@ -1177,7 +1209,8 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
       {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
-      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
+      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef, selected)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
+      {!pending && product === null && why && <div className="pf-buy-small">{why}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.{product === null && picked === "cash" ? " All cash selected." : ""}</div>}
       {!pending && (
         <div className="pf-buy-pair">
@@ -1196,10 +1229,14 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
               <tbody>
                 <tr><td>NOI</td><td className="n">{usd(noi)}</td></tr>
                 {principal > 0 && <tr><td>Debt service{dscrIo !== null ? <>, <Gloss term="IO" /></> : null}</td><td className="n">{usd(-annualDs)}</td></tr>}
+                {lineInt > 0 && <tr><td>Credit line interest</td><td className="n">{usd(-lineInt)}</td></tr>}
                 <tr><td>Cash flow</td><td className={"n" + (cf < 0 ? " pf-bad" : "")}>{usd(cf)}</td></tr>
-                {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm ? " pf-bad" : "")}>{usd(noi - annualDsAm)}</td></tr>}
+                {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
+                {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
+                {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}
+                {cov && <tr><td>Tested</td><td className="n">{cov.every}</td></tr>}
                 {principal > 0 && <tr><td><Gloss term="debt yield">Debt yield</Gloss></td><td className={"n" + (dy < 8 ? " pf-warn" : "")}>{fixed(dy, 1)}%</td></tr>}
                 {principal > 0 && prodDef && <tr><td>Rate <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /></td><td className={"n" + (negLev ? " pf-bad" : "")}>{selected.ratePct.toFixed(2)}%</td></tr>}
               </tbody>
@@ -1208,7 +1245,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         </div>
       )}
       <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
-      {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
+      {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} after={check.line} />}
       <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">
         <button type="button" className="btn btn-buy" disabled={pending || short > 0 || !!refused} onClick={() => {

@@ -366,6 +366,9 @@ fn mergers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
+/// The board's quote for one firm, on the town as it stands (takeprivate::take_private_quote).
+pub fn quote_of(s: &GameState, p: &JsMap<ParcelRecord>, i: usize) -> takeprivate::Quote { with_reads(s, p, |lp, recs, mk| takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[i])) }
+
 // ---------------------------------------------------------------- platform sales
 
 const INSTITUTIONS: [&str; 6] = ["Commonwealth Teachers' Pension", "Hanover Mutual", "Northern Assurance", "the State Employees' Fund",
@@ -393,9 +396,11 @@ fn gain_from_trade(s: &GameState, p: &JsMap<ParcelRecord>, i: usize, inst: &Riva
         let q = takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[i]);
         if q.deeds == 0 || q.gross - q.debt <= 0.0 { return false; }
         let mut worth = 0.0;
-        for (b, _) in &q.deed_values {
+        for (b, v) in &q.deed_values {
             let Some(rec) = recs(b) else { continue };
-            worth += limit_max(s, lp, recs, mk, inst, &rec).unwrap_or(0.0);
+            // (a site with a job on it: what the town's builders would pay for the job, where that is more)
+            let job = if takeprivate::job_on(s, &q.id, b).is_some() { *v } else { 0.0 };
+            worth += max(limit_max(s, lp, recs, mk, inst, &rec).unwrap_or(0.0), job);
         }
         let cost = q.gross * (firmplans::transfer_tax_rate(s) + 0.02) + q.debt * 0.01;
         let keep = q.keep + q.debt - q.cash;

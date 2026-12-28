@@ -18,7 +18,7 @@ import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
 import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
-import { ownedHoldingValue, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { ownedHoldingValue, rentableSf, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { withReadStatus } from "@/iface/runtime";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
@@ -74,6 +74,8 @@ export interface DocketItem {
 
 /** How far under its appraisal your own asking price is worth a row. A display threshold. */
 const LOW_ASK = 0.2;
+/** How much of a building's commercial space stands empty before it is worth a row. A display threshold. */
+const EMPTY_SHARE = 0.25;
 /** How many rows the rail shows before folding the rest into a tail line. */
 const DOCKET_CAP = 10;
 /** A snooze is a season, not a dismissal — the item comes back in three months. */
@@ -112,7 +114,7 @@ function catForKey(key: string): DocketCat {
     head === "capital-call" || head.startsWith("job-") || head === "taken" || head.startsWith("exchange")
   ) return "capital";
   if (
-    head === "lease-roll" || head === "nonrenew" || head === "tenant-ask" ||
+    head === "lease-roll" || head === "nonrenew" || head === "leaving" || head === "plans" || head === "bts" || head === "tenant-ask" ||
     head === "capital-plan" || head === "parts-due" || head === "ti-book" || head === "ti-book-fund" ||
     head === "delivered" || head === "tenant-dark"
   ) return "assets";
@@ -131,7 +133,7 @@ function urgentKey(key: string): boolean {
   if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
-  if (head === "facility-balloon" || head === "fund-close") return key.endsWith(":near");
+  if (head === "facility-balloon" || head === "fund-close" || head === "fund-barred") return key.endsWith(":near");
   return false;
 }
 
@@ -396,6 +398,21 @@ export function buildDocket(
     items.push({ key: `flats-empty:${bbl}`, cat: "assets", title: `${addr(bbl)}: apartments ${Math.round(h.occ * 100)}% leased`, sub: `${Math.round(was[1] / 10)}% in ${monthLabel(was[0])}`, bbl, page: "leasing" });
   }
 
+  // SPACE STANDING EMPTY: a tenant that left had a row for two months and the space it left had none. A building with a
+  // quarter or more of its commercial space vacant has a row until it is let; two or more are one row.
+  const empty: { bbl: string; vacant: number; of: number }[] = [];
+  for (const [bbl, h] of Object.entries(game.holdings)) {
+    if (h.groundLeased || game.developments?.[bbl] || (h.renovatingUntilM !== undefined && month < h.renovatingUntilM)) continue;
+    const rec = parcels ? resolveRec(parcels, game, bbl) : null;
+    if (!rec || rec.class === "land") continue;
+    const of = Math.max(0, rentableSf(rec) - useRentableSf(rec, "multifamily")), vacant = of - h.tenants.reduce((n, t) => n + t.sf, 0);
+    if (of > 0 && vacant >= EMPTY_SHARE * of) empty.push({ bbl, vacant, of });
+  }
+  empty.sort((a, b) => b.vacant - a.vacant);
+  const sfOf = (n: number) => Math.round(n).toLocaleString();
+  if (empty.length === 1) items.push({ key: `vacant:${empty[0].bbl}`, cat: "assets", title: `${addr(empty[0].bbl)}: ${sfOf(empty[0].vacant)} sf vacant`, sub: `${Math.round((1 - empty[0].vacant / empty[0].of) * 100)}% of its commercial space leased`, bbl: empty[0].bbl, page: "leasing" });
+  else if (empty.length) items.push({ key: `vacant-fold:${empty.map((x) => x.bbl).sort().join(",")}`, cat: "assets", title: `${sfOf(empty.reduce((n, x) => n + x.vacant, 0))} sf vacant at ${empty.length} buildings`, sub: names(empty.map((x) => x.bbl)), bbls: empty.map((x) => x.bbl) });
+
   const fold = (
     rows: { bbl: string; label: string; key: string }[], key: string, title: (n: number) => string, urgent: boolean,
   ) => {
@@ -500,12 +517,9 @@ export function buildDocket(
   }
 
   // (c) This month's tape — the news the tick just wrote, warnings and events
-  // ahead of gossip, four lines at most.
+  // ahead of gossip, four lines at most, once what is not yours is out: the town's own four took every place, and six of
+  // ten approvals of the player's plans were never on the list.
   const rank = (k: string) => (k === "warn" ? 0 : k === "event" ? 1 : 2);
-  const tape = (game.news ?? [])
-    .filter((n) => n.q === month)
-    .sort((a, b) => rank(a.kind) - rank(b.kind))
-    .slice(0, 4);
   const used = new Set(items.map((i) => i.key));
   // Most tape lines carry no parcel id ("Covenant breach at 222 E 10th St
   // (DSCR 0.16)…"), so the building is found by its address in the text —
@@ -524,28 +538,29 @@ export function buildDocket(
     }
     return undefined;
   };
-  tape.forEach((n, i) => {
+  const tape = (game.news ?? []).filter((n) => n.q === month).map((n) => ({ n, subject: n.bbl ?? bblIn(n.text) }))
+    .filter((x) => !!x.subject && !!game.holdings[x.subject])
+    .sort((a, b) => rank(a.n.kind) - rank(b.n.kind));
+  let told = 0;
+  tape.forEach(({ n, subject }, i) => {
+    if (!subject || told >= 4) return;
     let key = `news:${n.q}:${n.text.replace(/\s+/g, " ").slice(0, 48)}`;
     if (used.has(key)) key = `${key}:${i}`;
     used.add(key);
-    // A line about YOUR building is about your book, not the city — it used
-    // to sit under a CITY tag beside the CAP row for the very same breach.
-    const subject = n.bbl ?? bblIn(n.text);
-    const mine = !!subject && !!game.holdings[subject];
     // THE DESK IS FOR WHAT IS YOURS OR WANTS AN ANSWER (UI clean-up, 2026-11).
     // The city's own news, other firms' trades included, is not a desk item
     // (the Tape page that carried it was removed, 2026-12-12; the closed
     // sales are under Books, All sales); a first look you are offered has
     // its own row above.
-    if (!mine) return;
     // (you pressed Close yourself: the deed and its loan are no news to you, and each stood here as an open item)
     if (n.kind === "deal" && game.holdings[subject].boughtM === month) return;
     // (nor is a lease you have just signed, or the letter auto-lease passed to you once it is answered: "needs your approval" came up
     // after the signature)
     if (n.text.startsWith("Signed: ") || (/ referred .+ to you: /.test(n.text) && !game.lois.some((l) => l.bbl === subject))) return;
+    told++;
     items.push({
       key,
-      cat: n.kind === "deal" ? "deals" : mine ? "assets" : "world",
+      cat: n.kind === "deal" ? "deals" : "assets",
       title: n.text,
       bbl: subject,
     });
@@ -583,8 +598,10 @@ export function buildDocket(
   // 0.16)" (the news of it), and "Motivated seller: 390 E 16th St" above
   // "Start here: 390 E 16th St". The standing row is the one with an action,
   // so the tape's line about the same building yields to it.
-  const covered = new Set(live.filter((it) => !it.key.startsWith("news:") && it.bbl).map((it) => it.bbl!));
-  for (const it of live) if (!it.bbl && it.attnKey) {
+  // (a row that stands for months is the same news only in the month it began)
+  const old = (it: DocketItem) => /^(vacant|leaving):/.test(it.key) || (/^(nonrenew|job-setback|plans|bts):/.test(it.key) && !new RegExp(`:${month}(:|$)`).test(it.key));
+  const covered = new Set(live.filter((it) => !it.key.startsWith("news:") && it.bbl && !old(it)).map((it) => it.bbl!));
+  for (const it of live) if (!it.bbl && it.attnKey && !old(it)) {
     const b = it.attnKey.split(":")[1];
     if (b && /^\d{6,}$/.test(b)) covered.add(b);
   }

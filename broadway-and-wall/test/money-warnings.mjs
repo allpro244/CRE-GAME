@@ -102,6 +102,16 @@ assert.deepEqual(cards(4, []), [false]);
 assert.deepEqual(cards(5, ["loan-test:b"]), []);
 assert.deepEqual(cards(13, ["loan-test:b"]), [true]);
 assert.deepEqual(M.testCards({ ...g, noAutoCure: true }, [test], new Set()), []);
+// SEVERAL LOANS IN ONE MONTH ARE ONE CARD (a firm of 31 loans closed nine in a row), and it stays while any of them is still owed
+const three = ["b", "c", "d"].map((bbl, i) => ({ ...test, bbl, need: 100_000 * (i + 1) }));
+const owed = { ...g, month: test.testM - 1, noAutoCure: undefined, holdings: Object.fromEntries(three.map((t) => [t.bbl, { bbl: t.bbl, loan: loan() }])) };
+const one = M.testCards(owed, three, new Set());
+assert.equal(one.length, 1); assert.equal(one[0].kind, "tests"); assert.deepEqual(one[0].tests.map((t) => t.bbl), ["d", "c", "b"], "the largest first");
+assert.equal(M.testCards(owed, three, new Set(["loan-test:b", "loan-last:b", "loan-test:c", "loan-last:c"]))[0].kind, "test");
+assert.equal(M.cardHolds(one[0], owed), true); assert.equal(M.cardHolds(one[0], { ...owed, holdings: {} }), false);
+const paidBy = (n) => ({ ...owed, exchanges: [], talks: {}, lois: [], holdings: Object.fromEntries(three.map((t) => [t.bbl, { bbl: t.bbl, loan: { ...loan(), curedPaid: n } }])) });
+const took = M.eventsBetween({ ...M.factsOf({ ...paidBy(0), cash: 1e6 }), month: owed.month - 1 }, paidBy(90_000));
+assert.deepEqual(took.map((c) => [c.kind, c.loans.length]), [["paids", 3]]);
 
 // OUTBID, A SWAP RUN OUT AND A FUND ENDED: each has its card, however many months a quick T put between two looks
 const fund = (x = {}) => ({ raisedM: 0, size: 22.7e6, called: 2e6, distributed: 0, gpCommit: 1e6, ...x });

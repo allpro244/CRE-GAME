@@ -96,6 +96,12 @@ fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) ->
     }
     true
 }
+/// A lot whose ground is not yours to break (actions/dev.rs file_plans and start_development refuse it): a landmark or one to be
+/// voted on, land leased or sold from under it, or part of a larger site.
+fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
+    s.landmarks.as_ref().is_some_and(|l| l.get(&h.bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(&h.bbl).is_some())
+        || h.groundRentOut.is_some() || h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) || s.merged.as_ref().is_some_and(|m| m.get(&h.bbl).is_some())
+}
 /// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
 /// is checked where the package is sold.
 fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
@@ -105,6 +111,11 @@ fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
         (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),
         _ => true,
     }
+}
+/// A setback worth stopping for: a contractor that failed, where you pay for it or it opens later, or a quarter's delay.
+fn setback_stops(x: &DevSetback) -> bool {
+    let (yours, late) = (x.overrun.map_or(0.0, |v| v.0), x.months.map_or(0.0, |v| v.0));
+    match x.kind { DevSetbackKind::Gc => true, DevSetbackKind::Sub => yours > 0.0 || late >= 3.0, _ => late >= 3.0 }
 }
 /// Whose money pays what falls due on a building.
 fn purse_words(s: &GameState, h: &Holding) -> &'static str {
@@ -164,7 +175,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         if s.holdings.get(&a.bbl).is_some_and(|h| h.groundLeased == Some(true)) { continue; }
         let by = month_label(a.expiresM.0 - 1.0);
         let label = if a.kind.as_ref().map(|k| k.as_str()) == Some("giveback") { format!("{} wants to hand space back. Answer by {by}", a.name) } else { format!("{} wants a rent cut. Answer by {by}", a.name) };
-        out.push(Item { soft: Some(true), last_m: Some(a.expiresM.0 - 1.0), ..item(format!("tenant-ask:{}", ns(a.id.0)), label) });
+        // (a notice until its last month: then it runs out unanswered, and it stops the clock)
+        out.push(Item { soft: Some(month < a.expiresM.0 - 1.0), last_m: Some(a.expiresM.0 - 1.0), ..item(format!("tenant-ask:{}", ns(a.id.0)), label) });
     }
     let watched = |s: &GameState, b: &str| s.watch.as_ref().is_some_and(|w| w.iter().any(|x| x == b));
     let listings = s.listings.clone();
@@ -233,20 +245,29 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     }
     // A FUND ABOUT TO CLOSE (late game 3): your share is due in cash that day, and without it the fund and its legal fee
     // are gone. Up from a year before, as a loan coming due is; short of the money, it stops the clock, and again near the end.
-    if let Some(r) = s.fundRaise.as_ref() {
+    if let Some(r) = s.fundRaise.clone() {
         use crate::month::fundraise::{FUND_GP_COINVEST, RAISE_M};
         let close = r.m.0 + RAISE_M;
+        // (a fund still running holds the next one's closing until it is wound up: fundraise.rs tick_fund_raise)
+        let held = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true));
+        let when = if held && close <= month { "when your current fund is wound up".to_string() } else { month_label(close) };
         if close - month <= BALLOON_NOTICE_M {
             let due = round(r.target.0 * FUND_GP_COINVEST);
-            let short = due - max(0.0, s.cash.0);
-            // (a fund still running holds the next one's closing until it is wound up: fundraise.rs tick_fund_raise)
-            let held = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true));
-            let when = if held && close <= month { "when your current fund is wound up".to_string() } else { month_label(close) };
+            // (your part may come off the line of credit, as it does at the closing: fundraise.rs close_fund_raise)
+            let have = if p.is_some() && s.cash.0 < due { crate::month::fundraise::own_money(s) } else { max(0.0, s.cash.0) };
+            let short = due - have;
             let near = close - month <= 3.0;
             let stage = if short <= 0.0 { "ready" } else if near { "near" } else { "short" };
-            let tail = if short > 0.0 { format!("{} short. Without it there is no fund", money(short)) } else { "you have it".to_string() };
+            let tail = if short > 0.0 { format!("{} short. Without it there is no fund", money(short)) }
+                else if s.cash.0 < due { "part from your line of credit".to_string() } else { "you have it".to_string() };
             out.push(Item { soft: Some(short <= 0.0), critical: crit_or_none(short > 0.0 && near), last_m: if close > month { Some(close - 1.0) } else { None },
                 ..item(format!("fund-close:{}:{stage}", ns(r.m.0)), format!("Fund closes {when}. Up to {} of your own cash due, {tail}", money(due))) });
+        }
+        // Nobody would commit today: said for as long as it is so, for only the closing day counts.
+        if let Some(bar) = crate::month::fundraise::raise_bar(s) {
+            let near = !held && close - month <= 3.0;
+            out.push(Item { critical: crit_or_none(near), last_m: if close > month { Some(close - 1.0) } else { None },
+                ..item(format!("fund-barred:{}{}", ns(r.m.0), if near { ":near" } else { "" }), format!("Fund raise at risk. {bar} It closes {when}, and fails if this still stands")) });
         }
         // Nothing sold or started for a year and the raise is off, its legal fee gone: said 3 months before that day.
         let off = crate::month::fundraise::shelved_m(s);
@@ -303,6 +324,34 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         out.push(Item { last_m: Some(until - 1.0), ..item(format!("early-look:{}:{}", li.bbl, ns(li.listedM.0)),
             format!("{} first look at {} ends {}", crate::month::takeprivate::poss(&shop), addr(s, p, &mut snap, &li.bbl), if left <= 1.0 { "this month" } else { "next month" })) });
     }
+    // PLANS THE CITY HAS APPROVED: said once, as news, and a lot stood approved for ten months under "Draft plan". Up until
+    // ground breaks (actions/dev.rs clears `plansM`).
+    for h in &holdings {
+        let Some(at) = h.plansM.filter(|m| m.0 <= month) else { continue };
+        if s.developments.get(&h.bbl).is_some() || not_yours_to_build(s, h) { continue; }
+        let a = addr(s, p, &mut snap, &h.bbl);
+        out.push(item(format!("plans:{}:{}", h.bbl, ns(at.0)), format!("{a}: plans approved {}. You can break ground", month_label(at.0))));
+    }
+    // A TENANT SIGNED FOR A BUILDING YOU HAVE STILL TO START: it stops the clock when it signs, again half a year before the
+    // last day to act, and in its last month. The last day to act is the last to file plans, until they are filed.
+    let signed: Vec<(String, BtsCommitment)> = s.btsProspects.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+    for (bbl, b) in &signed {
+        let (Some(h), Some(by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
+        if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) { continue; }
+        let file_by = by - crate::month::devplan::approvals_m();
+        let (stage, last) = if h.plansM.is_none() && month <= file_by { ("file", file_by) } else { ("start", by) };
+        // the city's answer, had or to come, is after the tenant has gone
+        let back = h.plansM.map_or(month + crate::month::devplan::approvals_m(), |m| m.0);
+        let a = addr(s, p, &mut snap, bbl);
+        let act = if stage == "file" { format!("File plans by {} to break ground by {}", month_label(file_by), month_label(by)) }
+            else if back > by { format!("It leaves after {}, and plans{} come back {}", month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
+            else { format!("Break ground by {}", month_label(by)) };
+        let tail = if stage == "start" && back > by { "" } else { ", or it leaves" };
+        out.push(Item { last_m: Some(last), ..item(format!("bts:{bbl}:{}:{stage}{}", ns(b.signedM.0), if last - month <= 6.0 { ":near" } else { "" }),
+            format!("{} signed a build-to-suit at {a}. {act}{tail}", b.name)) });
+    }
+    // all the rent you collect, read once and only in a month a tenant is going
+    let mut book: Option<f64> = None;
     let mut swept: Vec<String> = Vec::new();
     for h in &holdings {
         let a = addr(s, p, &mut snap, &h.bbl);
@@ -325,9 +374,27 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }
         if h.groundLeased != Some(true) {
             for t in &h.tenants {
-                if t.nonRenewM.map(|v| v.0) == Some(month) {
-                    out.push(Item { soft: Some(true), ..item(format!("nonrenew:{}:{}:{}:{}", h.bbl, t.name, ns(t.startM.0), ns(month)),
-                        format!("{} leaving {a} {}: {}", t.name, in_months(t.endM.0 - month), t.nonRenewWhy.clone().unwrap_or_else(|| "renewal declined".into()))) });
+                // A TENANT ON ITS WAY OUT. One that matters to you (leasingmonth.rs MAJOR_TENANT, the measure a bankruptcy stops the
+                // clock by) stops it, once. One with a quarter of the building (autolease.rs is_major_lease) has its row until it is
+                // out, any other the month it gives notice. One that has signed elsewhere says so years before its notice.
+                let gone = t.leavingFor.as_deref().filter(|x| !x.is_empty() && t.nonRenewM.is_none());
+                let told = t.nonRenewM.map(|v| v.0);
+                if t.endM.0 > month && (gone.is_some() || told.is_some()) {
+                    let (book_rent, space) = match (p, snap.as_mut()) {
+                        (Some(p), Some(sn)) => (*book.get_or_insert_with(|| crate::month::leasingmonth::rent_collected(s, p, sn)),
+                            crate::month::lots::resolve_rec(p, s, sn, &h.bbl).map_or(0.0, |r| crate::month::autolease::commercial_sf(&r))),
+                        _ => (0.0, 0.0),
+                    };
+                    let major = book_rent > 0.0 && t.rentPsf.0 * t.sf.0 >= crate::month::leasingmonth::MAJOR_TENANT * book_rent;
+                    let large = major || space > 0.0 && t.sf.0 >= 0.25 * space;
+                    let soft = if major { None } else { Some(true) };
+                    let when = if t.endM.0 - month > 12.0 { format!("when its lease ends {}", month_label(t.endM.0)) } else { in_months(t.endM.0 - month) };
+                    if let Some(m) = told.filter(|m| *m == month || large) {
+                        out.push(Item { soft, ..item(format!("nonrenew:{}:{}:{}:{}", h.bbl, t.name, ns(t.startM.0), ns(m)),
+                            format!("{} leaving {a} {when}: {}", t.name, t.nonRenewWhy.clone().unwrap_or_else(|| "renewal declined".into()))) });
+                    } else if let Some(why) = gone.filter(|_| large) {
+                        out.push(Item { soft, ..item(format!("leaving:{}:{}:{}", h.bbl, t.name, ns(t.startM.0)), format!("{} leaving {a} {when}: {why}", t.name)) });
+                    }
                 }
                 let mo_left = t.endM.0 - month;
                 if mo_left > 0.0 && mo_left <= 6.0 && t.nonRenewM.is_none() {
@@ -506,13 +573,18 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { critical: crit_or_none(more >= 1000.0), ..item(format!("job-loan:{}:{}", d.bbl, ns(month)), format!("{a}: {} took over the construction loan, {} at {}%{}",
                 d.lender.clone().unwrap_or_default(), money(d.commitment.0), fx(d.ratePct.0, 2), if more >= 1000.0 { format!(". It leaves {} more for you to pay", money(more)) } else { String::new() })) });
         }
-        for x in d.setbackLog.iter().flatten().filter(|x| x.m.0 == month) {
+        // (the latest that cost you money or a quarter stays until the building opens or it is put off: it was gone the month after)
+        let latest = d.setbackLog.iter().flatten().filter(|x| x.m.0 <= month && setback_stops(x)).map(|x| x.m.0).fold(f64::NEG_INFINITY, max);
+        for x in d.setbackLog.iter().flatten().filter(|x| x.m.0 == month || x.m.0 == latest && setback_stops(x)) {
             let (cost, yours, late) = (x.cost.map_or(0.0, |v| v.0), x.overrun.map_or(0.0, |v| v.0), x.months.map_or(0.0, |v| v.0));
-            let what = match x.kind.as_str() { "sub" => format!("{a}: subcontractor failed, {} to replace it", money(cost)), "delay" => format!("{a}: weather and inspections"), _ => format!("{a}: change orders of {}", money(cost)) };
+            let what = match x.kind.as_str() { "sub" => format!("{a}: subcontractor failed, {} to replace it", money(cost)), "delay" => format!("{a}: weather and inspections"),
+                "gc" => format!("{a}: general contractor failed, another takes over"), "bid" => format!("{a}: bids {} over the estimate", money(cost)), "retender" => format!("{a}: replacement contractor costs {} more", money(cost)), _ => format!("{a}: change orders of {}", money(cost)) };
             let pays = if yours > 0.0 { format!(", {} over the contingency and yours to pay", money(yours)) } else if cost > 0.0 { ", covered by the contingency".into() } else { String::new() };
             let when = if late > 0.0 { format!(". Opens {} month{} later, {}", ns(late), plural(late), month_label(d.deliverM.0)) } else { String::new() };
-            let big = yours > 0.05 * max(1.0, s.cash.0);
-            out.push(Item { critical: crit_or_none(big), soft: if big { None } else { Some(true) }, ..item(format!("job-setback:{}:{}:{}", d.bbl, x.kind.as_str(), ns(month)), format!("{what}{pays}{when}")) });
+            // a cost that hurts is red; the others that matter stop the clock all the same
+            let big = x.m.0 == month && yours > 0.05 * max(1.0, s.cash.0);
+            let stops = big || setback_stops(x);
+            out.push(Item { critical: crit_or_none(big), soft: if stops { None } else { Some(true) }, ..item(format!("job-setback:{}:{}:{}", d.bbl, x.kind.as_str(), ns(x.m.0)), format!("{what}{pays}{when}")) });
         }
     }
     // WHAT YOUR JOBS STILL TAKE FROM YOU, AGAINST WHAT YOU HAVE. Short of it the bills go on, your cash goes below zero and
@@ -720,7 +792,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         }
     };
     let due: Vec<Item> = items.into_iter().filter(|a| counts(a) && match a.last_m {
-        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || ((a.key.starts_with("loi:") || a.key.starts_with("fund-close:")) && !rule.before.contains(&a.key)),
+        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || ((a.key.starts_with("loi:") || a.key.starts_with("fund-close:") || a.key.starts_with("fund-barred:") || a.key.starts_with("bts:")) && !rule.before.contains(&a.key)),
         None => !rule.before.contains(&a.key),
     }).collect();
     due.iter().find(|a| a.critical == Some(true)).cloned().or_else(|| due.into_iter().next())

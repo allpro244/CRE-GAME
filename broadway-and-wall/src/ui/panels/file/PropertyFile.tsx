@@ -40,6 +40,7 @@ import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
+import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
@@ -807,7 +808,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
         {rows.map((x) => (
           <div key={x.idx} data-k={`t${x.idx}`} className={"pf-roster-row" + (pick?.kind === "tenant" && pick.idx === x.idx ? " pf-on" : "")}>
             <i style={{ background: tenantFill(lens, x) }} />
-            <span>{x.t.name}</span>
+            <span>{x.t.name}{(x.t.nonRenewM !== undefined || x.t.leavingFor) && <span className="pf-warn">, leaving</span>}</span>
             <em>{Math.round(x.t.sf).toLocaleString()}</em>
             <em>${(x.rentYr / Math.max(1, x.t.sf)).toFixed(2)}</em>
             <em>{x.monthsLeft <= 0 ? "now" : x.monthsLeft < 24 ? `${x.monthsLeft} mo` : `${(x.monthsLeft / 12).toFixed(1)} yr`}</em>
@@ -934,6 +935,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
         staff < 0.78 && ["Headcount", `${staff.toFixed(1)}x suite capacity`, { warn: true }],
         t.strainedM !== undefined && month - t.strainedM < 24 && ["Relations", "Strained, request declined", { warn: true }],
         notice && ["Notice", `Not renewing: ${t.leavingFor ?? t.nonRenewWhy ?? "notice given"}`, { warn: true }],
+        !!t.renewal && ["Renewed", renewalAhead(t)!, { strong: true }],
         !!t.next && ["Moving to", `${resolveRec(parcels, game, t.next.bbl)?.address ?? "Another building"}, ${sf(Math.round(t.next.lease.sf))} at ${psf2(t.next.lease.rentPsf)}/sf, signed`, { warn: true }],
         ri && ["Renewal odds", `${Math.round(ri.p * 100)}%${ri.why[0] ? `, ${ri.why[0]}` : ""}`, { warn: ri.p < 0.5, strong: true }],
       ]} />

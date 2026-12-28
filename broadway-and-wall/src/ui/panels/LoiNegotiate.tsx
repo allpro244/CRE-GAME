@@ -12,7 +12,7 @@ import { marketRentFor, minLettableSf, useVacantSf } from "@/iface/gen/leasing";
 import type { RentBasis } from "@/shared/types/engine/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
-import { bumpOf, loiSigningBill, loiSigningCash, netEffectivePsf, ownerEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
+import { bumpOf, loiSigningBill, netEffectivePsf, ownerEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
 import { locAvailable } from "@/iface/gen/credit";
 import { DEFAULT_BUMP_PCT } from "@/shared/leasing";
 import { freeCeilM } from "@/iface/gen/tenantMarket";
@@ -66,7 +66,8 @@ function billLines(loi: LOI, bill: ReturnType<typeof loiSigningBill>): [string, 
     ["Demising wall", bill.wall],
     ["Commission", bill.commission - bill.later],
     [bill.deposit < 0 ? "Deposit returned" : "Deposit received", yours ? -bill.deposit : 0],
-    ["Paid by others", yours ? -bill.others : 0],
+    ["Paid by the fund", yours ? -bill.fundPart : 0],
+    ["Paid by others", yours ? bill.fundPart - bill.others : 0],
   ];
   return lines.filter(([, n]) => n !== 0);
 }
@@ -78,24 +79,24 @@ const BILL_HELP: Record<string, string> = {
   Commission: "Leasing Commission (LC). Share of the rent over the term, paid once.",
   "Deposit received": "Security deposit. Returned at lease end.",
   "Deposit returned": "Deposit above what the new rent requires.",
+  "Paid by the fund": "The fund's share of the TI, wall and commission.",
   "Paid by others": "Lender's lease-up reserve or your partner in the building.",
 };
 
 interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
 /**
- * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
- * `sign`): the fit-out and the wall less the deposit, from cash and then from
- * the line of credit. The broker's commission never stops a signing; it is owed.
+ * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/signing.rs
+ * `signing_need`): the fit-out and the wall less the deposit and what a lender,
+ * a partner or the fund pays, from cash and then from the line of credit. The broker's commission never stops a signing; it is owed.
  */
 export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
-  const h = game.holdings[loi.bbl];
-  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
-  const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
+  if (loi.kind === "prelease") return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
+  const need = loiSigningBill(game, loi).need;
   const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
   return { short, line, ok: short <= line, belowZero: game.cash < 0,
-    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
+    counterHelps: canCounter && loi.tiPsf > 0 && short > 0 && loiSigningBill(game, { ...loi, tiPsf: 0 }).need - game.cash <= line };
 }
 /** Why a letter cannot be signed, and the way round it that needs no cash. */
 export function cannotSign(f: SigningFunds): string {
@@ -456,6 +457,8 @@ export function LoiTermsGrid({
   const { left, rentable } = strandedSf(game, parcels, loi);
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined
     ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
+  // a renewal starts when the lease it follows ends (month/signing.rs sign_loi)
+  const starts = loi.kind === "renewal" && loi.tenantIdx !== undefined ? Math.max(game.month, h?.tenants[loi.tenantIdx]?.endM ?? 0) : game.month;
   const offer = loi.openRentPsf ?? loi.rentPsf;
   const isFinal = loi.stage === "countered";
   // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
@@ -475,7 +478,7 @@ export function LoiTermsGrid({
       <div className="loi-hero-block">
         <LoiHero loi={loi}><LoiCredit loi={loi} game={game} /></LoiHero>
         <div className="loi-hero-sub mono dim">
-          to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
+          {starts > game.month && `starts ${monthLabel(starts)}, when the current lease ends, `}to {monthLabel(starts + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
           {loi.kind === "expansion" && (
             <>, <Gloss term="coterminous">coterminous with current lease</Gloss></>
           )}

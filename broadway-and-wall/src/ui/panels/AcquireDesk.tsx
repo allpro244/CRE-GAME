@@ -1,3 +1,4 @@
+import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
@@ -47,7 +48,7 @@ import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
-import { closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
+import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
@@ -933,6 +934,17 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       </div>
     );
   }
+  const refused = game.talks?.[bbl] ? null : finalRefused(game, game.listings.find((l) => l.bbl === bbl));
+  if (refused) {
+    const no = noDeposit(price);
+    return (
+      <div style={{ marginTop: 6 }}>
+        <div className="hint neg">Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. The seller will only take its asking price from you.</div>
+        <div className="btn-row"><button className="btn" disabled={!!no} onClick={() => useStore.getState().offer(bbl, price, false)}>Offer asking, {usd(price)}</button></div>
+        {no && <div className="hint neg" role="alert">{no}</div>}
+      </div>
+    );
+  }
   const offerPriceRounded = Math.round(offerPrice);
   const seller = sellerOf(game, parcels, bbl);
   const talks = game.talks?.[bbl] ?? null;
@@ -1256,20 +1268,16 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   })();
   const cheapestLoan = productChoices.map((p) => quoteOf(p.id)).filter((q) => q.principal > 0).sort((a, b) => a.allInPct - b.allInPct)[0];
   const allNegLev = !!cheapestLoan && goingIn > 0 && cheapestLoan.allInPct > goingIn;
-  const canCash = spendable(game, parcels).total >= Math.round(offerPrice * 1.02);
   const picked = (() => {
-    if (product === null) {
-      if (allNegLev && canCash) return "cash";
-      const first = productChoices.find((p) => quoteOf(p.id).principal > 0);
-      return first?.id ?? "cash";
-    }
+    // the same rule the building's own page opens on (afford.ts)
+    if (product === null) return pickBuyProduct(game, parcels, bbl, offerPrice);
     const direct = quoteOf(product);
     if (product === "cash" || direct.principal > 0) return product;
     const alt = productChoices.find((p) => quoteOf(p.id).principal > 0);
     return alt?.id ?? "cash";
   })();
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
-  const { err: closeNo } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : off ? [bbl, closeProduct, closeLev, bid] : [bbl, closeProduct, closeLev]);
+  const { err: closeNo, line: lineAfter } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : off ? [bbl, closeProduct, closeLev, bid] : [bbl, closeProduct, closeLev]);
   const { principal, equity } = selected;
   // THE RESOLVED RECORD, for the same reason buyQuote uses one: the static
   // table is the lot at generation, not what is standing on it today.
@@ -1303,7 +1311,8 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     ? coverWord
     : lev === 0 ? "All cash" : "Below minimum loan. Closes all cash.";
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
-  const cf = noi - annualDs;
+  const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
+  const cf = noi - annualDs - lineInt;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;
   const negLev = principal > 0 && goingInPct < selected.ratePct;
   const stabPct = offerPrice > 0 ? (stab / offerPrice) * 100 : 0;
@@ -1384,7 +1393,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             </button>
           )}
           {!pending && principal > 0 && prodDef && (
-            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
+            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef, selected)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
           )}
           {allNegLev && (
             <div className="hint neg" style={{ marginTop: 4 }}>
@@ -1435,6 +1444,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                   why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /> : undefined} />}
                 {principal > 0 && <Row k={<Gloss term="debt yield">Debt yield</Gloss>} v={`${fixed(dy, 1)}%`} bad={dy < 8} />}
                 {principal > 0 && <Row k="Debt service" v={`−${usd(annualDs)}${prodDef && prodDef.ioM > 0 ? ", IO" : ""}`} />}
+                {lineInt > 0 && <Row k="Credit line interest" v={`−${usd(lineInt)}`} />}
                 {prodDef && principal > 0 && (
                   <Row
                     k="Terms"
@@ -1448,7 +1458,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             <Row k="Equity" v={postedDeposit > 0 ? `${usd(equity)}, ${usd(postedDeposit)} deposit paid` : usd(equity)} strong bad={short > 0} />
           </div>}
           <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
-          {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
+          {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} after={lineAfter} />}
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setStage("structure")}>Back</button>
             <button

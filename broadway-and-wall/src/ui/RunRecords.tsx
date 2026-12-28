@@ -3,7 +3,7 @@ import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
-import { goalDef } from "@/iface/gen/goals";
+import { goalLabel } from "@/ui/why/Goals";
 import { describeGame } from "@/state/city";
 
 /**
@@ -69,7 +69,7 @@ export function recordRun(g: GameState) {
     updatedAt: Date.now(),
     setup: describeGame(g),
     ...(g.setup?.ironman ? { ironman: true } : {}),
-    ...(g.goal ? { goal: goalDef(g.goal.id).label, goalResult: g.goal.doneM !== undefined ? "met" as const : g.goal.failedM !== undefined ? "missed" as const : "open" as const } : {}),
+    ...(g.goal ? { goal: goalLabel(g.goal), goalResult: g.goal.doneM !== undefined ? "met" as const : g.goal.failedM !== undefined ? "missed" as const : "open" as const } : {}),
   };
   const all = loadRuns().filter((r) => r.seed !== rec.seed);
   all.push(rec);

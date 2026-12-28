@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { yearReview } from "@/iface/gen/standing";
 import { MILESTONES } from "@/shared/sim";
-import { goalProgress, goalDef, goalsOpen } from "@/iface/gen/goals";
+import { goalProgress } from "@/iface/gen/goals";
+import { GoalNow, GoalPick, goalDetail, goalLabel } from "@/ui/why/Goals";
+import { isLive, yearsAtRank } from "@/shared/goals";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { nth, usd, pctSigned } from "@/ui/format";
@@ -32,7 +34,7 @@ export default function YearReview() {
   const latest = Math.max(...(game.yearMarks ?? []).map((k) => k.y)), first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
   const by = m ? [...m.deeds].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).slice(0, MATTERED) : [];
   const ahead = y === latest ? comingUp(game, parcels) : [];
-  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1;
+  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1, same = yearsAtRank(game.yearMarks, y);
   const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
   const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
   const turn = (to: number) => useStore.getState().openYearReview(to);
@@ -49,9 +51,11 @@ export default function YearReview() {
         <div className="yr-sum">
           <span>Net worth <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(nw0 > 0 ? nw1 / nw0 - 1 : 0)}</b></span>
           <span>Median competitor <b>{pctSigned(r.streetPct / 100)}</b></span>
-          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(r.rank1) : `${nth(r.rank0)} to ${nth(r.rank1)}`}</b> of {r.of}</span>
+          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(r.rank1) : `${nth(r.rank0)} to ${nth(r.rank1)}`}</b> of {r.of}{same > 1 && `, same for ${same} yr`}</span>
+          {y === latest && nw1 > 0 && <span>Cash <b>{usd(game.cash)}</b>, {Math.round((game.cash / nw1) * 100)}% of net worth</span>}
           {r.milestones.length > 0 && <span>Reached <b>{r.milestones.join(", ").replace(/\.$/, "")}</b></span>}
         </div>
+        {y === latest && !game.setup?.sandbox && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick few />}</div>}
         <div className="yr-cols">
           {m && <Causes key={y} m={m} start={sp.start} end={sp.end} compact />}
           <div>
@@ -182,44 +186,22 @@ export function GoalCard() {
   const game = useStore((s) => s.game);
   if (!verdict || !game?.goal) return null;
   const g = game.goal;
-  const d = goalDef(g.id);
   const yrs = ((verdict === "done" ? g.doneM ?? game.month : game.month) - g.setM) / 12;
   const close = () => useStore.setState({ goalCard: null });
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" data-waiting={waits(`goal:${verdict}`)} onClick={close}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-title" id="goal-title">Goal {verdict === "done" ? "met" : "missed"}: {d.label}</div>
+        <div className="delivery-title" id="goal-title">Goal {verdict === "done" ? "met" : "missed"}: {goalLabel(g)}</div>
         <Facts rows={[
-          ["Target", d.detail],
-          ["Deadline", `${d.years} yr`],
+          ["Target", goalDetail(g)],
+          ["Deadline", monthLabel(g.deadlineM)],
           verdict === "done" ? ["Time taken", `${yrs.toFixed(1)} yr`]
             : ["Result", goalProgress(game, useStore.getState().parcels)?.text ?? "None"],
         ]} />
-        <NextGoals />
+        <GoalPick />
         <div className="btn-row" style={{ marginTop: 14 }}>
           <button type="button" className="btn btn-primary" data-esc onClick={close}>Close</button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** WHAT NEXT. A decided goal leaves the game with no line to aim at; these are the
- *  ones not already met, each with its own clock starting today. */
-function NextGoals() {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels);
-  const open = goalsOpen(game, parcels);
-  if (!open.length) return null;
-  return (
-    <div className="next-goals">
-      <div className="tb-h">Set a new goal</div>
-      <div className="next-goals-row">
-        {open.map((d) => (
-          <button key={d.id} type="button" className="start-goal" onClick={() => useStore.getState().setGoal(d.id)}>
-            <strong>{d.label}</strong><span>{d.detail}, {d.years} yr</span>
-          </button>
-        ))}
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ fn inflate(data: &[u8]) -> String {
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
 /// The saved town in its tenth year, money in hand and every building for sale bought for cash.
 fn town() -> Vec<String> {
-    assert!(!engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels.json.gz"))).starts_with("error"));
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
     look(|s| s.cash = JsNum(2e8));
@@ -58,7 +58,7 @@ fn a_request_stops_the_clock_in_its_last_month() {
 #[cfg_attr(test, test)]
 fn a_tenant_that_matters_stops_the_clock_as_it_goes() {
     town();
-    // the largest and the smallest lease of everything owned, and whether each is a tenth of all the rent
+    // the largest and the smallest lease of everything owned; the largest pays ten times its rent below, so it is over a tenth of all of it
     let (big, small, share) = look(|s| lots::with_parcels(|p| {
         let mut sn = lots::TownSnap::new(s, p);
         let all = leasingmonth::rent_collected(s, p, &mut sn);
@@ -69,12 +69,13 @@ fn a_tenant_that_matters_stops_the_clock_as_it_goes() {
         let sh = share(&small);
         (big, small, sh)
     }));
-    assert!(big.2 >= leasingmonth::MAJOR_TENANT && small.2 < leasingmonth::MAJOR_TENANT, "{} and {}", big.2, small.2);
-    let goes = |x: &(String, usize, f64), head: &str, ago: Option<f64>| { let x = x.clone(); row(&format!("{head}:{}:", x.0), move |s| {
+    assert!(10.0 * big.2 / (1.0 + 9.0 * big.2) >= leasingmonth::MAJOR_TENANT && small.2 < 0.01, "{} and {}", big.2, small.2);
+    let goes = |x: &(String, usize, f64), head: &str, ago: Option<f64>| { let (x, major) = (x.clone(), x.2 == big.2); row(&format!("{head}:{}:", x.0), move |s| {
         let m = s.month.0;
         for t in s.holdings.get_mut(&x.0).unwrap().tenants.iter_mut() { (t.nonRenewM, t.leavingFor) = (None, None); }
         let t = &mut s.holdings.get_mut(&x.0).unwrap().tenants[x.1];
         t.endM = JsNum(m + 30.0);
+        if major { t.rentPsf = JsNum(t.rentPsf.0 * 10.0); }
         if let Some(a) = ago { t.nonRenewM = Some(JsNum(m - a)); } else { t.leavingFor = Some("signed at Acme's new building, 1 Test St".into()); }
     }) };
     assert!(goes(&big, "nonrenew", Some(0.0)).unwrap().1, "its notice went by");

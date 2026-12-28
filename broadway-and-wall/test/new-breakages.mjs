@@ -42,6 +42,16 @@ w.attentionItems = [worn(a, "roof")];
 assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof past due at 1 Anchor Ln/);
 w.attentionItems = [];
 
+// SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's
+Object.assign(w, { resolveRec: (_p, _g, bbl) => ({ bbl, class: "office", bldgArea: 10_000 }), rentableSf: 10_000, useRentableSf: 0 });
+const roll = (...sf) => ({ holdings: Object.fromEntries(sf.map((n, i) => [[a, b, c][i], { bbl: [a, b, c][i], tenants: n ? [{ name: "T", sf: n, endM: 90 }] : [] }])) });
+assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}, true), [], "a fifth empty is not worth a row");
+assert.equal(M.buildDocket(g(roll(3_000)), parcels, {}, true)[0].title, "1 Anchor Ln: 7,000 sf vacant");
+assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {}, true)[0].title, "17,000 sf vacant at 2 buildings");
+const town = [1, 2, 3, 4, 5].map((i) => ({ q: 10, kind: "warn", text: `Somebody failed at ${i} Elsewhere St` }));
+assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}, true).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
+Object.assign(w, { resolveRec: undefined, rentableSf: undefined, useRentableSf: undefined });
+
 // a line kept for two months, on the building it is about
 const lapsed = { key: "lapsed:7", m: 9, stay: true, bbl: a, title: "Battery Laundromat renewal offer lapsed at 1 Anchor Ln" };
 assert.deepEqual(M.buildDocket(g(), parcels, {}, true, [lapsed]).map((r) => r.title), [lapsed.title]);

@@ -14,6 +14,8 @@ use super::{arg, num, Outcome};
 
 type P = JsMap<ParcelRecord>;
 fn money(x: f64) -> String { tp::money(x) }
+/// An offer or a bid, in full: two that round alike can be thousands apart.
+fn in_full(x: f64) -> String { format!("${}", crate::fmt::to_locale_string(round(x))) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
@@ -25,7 +27,10 @@ fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> { tp::quote_now(s
 struct Leg { bbl: String, address: String, price: f64, transfer_tax: f64, product: String, principal: f64, equity: f64 }
 /// What a closing costs, as runClose reports it (takeprivate.ts TakePrivateTerms).
 struct Terms { price: f64, premium: f64, real_estate: f64, closing: f64, tt: f64, loans: f64, deposits: f64, need: f64, purse: f64, short: f64, legs: Vec<Leg>,
-    /// why the closing cannot go through at any price: a deed nobody can convey
+    /// what you have once it has closed: the cash, the balance on your line, and what the two would still raise with the new
+    /// buildings behind the line (None where it does not close)
+    after: Option<(f64, f64, f64)>,
+    /// why the closing cannot go through: a deed nobody can convey, or a price its own cash covers
     blocked: Option<String> }
 impl Terms {
     fn json(&self) -> Value {
@@ -33,6 +38,7 @@ impl Terms {
             "product": l.product, "principal": n(l.principal), "equity": n(l.equity) })).collect();
         let mut v = serde_json::json!({ "price": n(self.price), "premium": n(self.premium), "realEstatePrice": n(self.real_estate), "closingCosts": n(self.closing),
             "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "legs": legs });
+        if let Some((cash, line, left)) = self.after { v["after"] = serde_json::json!({ "cash": n(cash), "line": n(line), "left": n(left) }); }
         if let Some(why) = &self.blocked { v["blocked"] = Value::from(why.clone()); }
         v
     }
@@ -129,6 +135,12 @@ fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f6
 fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financing: &str) -> (Result<GameState, String>, Terms) {
     let px = max(0.0, round(price));
     let real_estate = max(0.0, px - q.cash + q.debt);
+    if !(real_estate > 0.0) {
+        let why = format!("That is less than the firm's {} of cash after its debt. Offer more than {}.", money(q.cash), in_full(q.cash - q.debt));
+        let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
+        let terms = Terms { price: px, premium, real_estate, closing: 0.0, tt: 0.0, loans: 0.0, deposits: 0.0, need: 0.0, purse: 0.0, short: 0.0, legs: Vec::new(), after: None, blocked: Some(why.clone()) };
+        return (Err(why), terms);
+    }
     let shares = allocate(q, real_estate);
     let set: Vec<&str> = q.deed_rows.iter().map(|d| d.0.as_str()).collect();
     let mut cur = s.clone();
@@ -154,7 +166,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
     let blocked = match run.stop { Some(Stop::Blocked(why)) => Some(why), _ => None };
     let (mut cur, loans) = (run.cur, run.loans);
-    let terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need: run.drawn, purse, short, legs: run.legs, blocked: blocked.clone() };
+    let mut terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need: run.drawn, purse, short, legs: run.legs, after: None, blocked: blocked.clone() };
     if let Some(e) = blocked { return (Err(e), terms); }
     if short > 0.0 { return (Err("You cannot fund this closing. Nothing has closed.".into()), terms); }
     // the firm retired from the street: its deeds yours, its paper repaid at par, its shell cleared
@@ -185,26 +197,33 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     let tpst = cur.takePrivate.get_or_insert_with(fresh_tp);
     tpst.done.get_or_insert_with(Vec::new).push(rec);
     if tpst.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { tpst.offer = None; }
+    tpst.bids = tpst.bids.take().map(|v| v.into_iter().filter(|b| b.firmId != firm_id).collect::<Vec<_>>()).filter(|v| !v.is_empty());
     let vs_nav = if q.property_equity > 0.0 { (premium - 1.0) * 100.0 } else { 0.0 };
     let n = q.deed_rows.len();
     let text = format!("{} is yours. {n} building{} appraised at {}, closed together: {} to the owners ({}% {} NAV, cash at par), {} of its debt repaid{}, {} closing costs and transfer tax.",
         q.name, if n == 1 { "" } else { "s" }, money(q.gross), money(px), crate::fmt::to_fixed(vs_nav.abs(), 0), if vs_nav >= 0.0 { "over" } else { "under" },
         money(q.debt), if loans > 0.0 { format!(", {} of new mortgages", money(loans)) } else { String::new() }, money(closing + tt));
     news(&mut cur, NewsItemKind::Deal, text);
+    let left = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(&mut cur, &mut dv, p, &mut snap, true) };
+    terms.after = Some((cur.cash.0, cur.loc.balance.0, left));
     (Ok(cur), terms)
 }
 /// `s.takePrivate ??= {}`
-fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, lastApproachM: None, cool: None, done: None } }
+fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, lastApproachM: None, cool: None, done: None, bids: None } }
 fn situation_str(x: Situation) -> &'static str { match x { Situation::Distressed => "distressed", Situation::Strained => "strained", Situation::Healthy => "healthy" } }
 
 /// takeprivate.ts offerTakePrivate(s, parcels, firmId, price, financing): the money checked first; at or over the
-/// ask the board takes the ask; under it, it takes what beats its owners' other choices (`Quote::keep`); under that it says no and will not take the call for a year (two if an insult).
+/// ask the board takes the ask. Under it, it asks round first: a competitor that would pay more goes over you, by as little as
+/// wins it, and closes next month unless you go over that. With nobody else, the board takes what beats its owners' other
+/// choices (`Quote::keep`); under that it says no and will not take the call for a year (two if an insult).
 fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, financing: &str) -> Outcome {
     let Some(q) = quote(s, p, firm_id) else { return Outcome::err("No such firm.") };
     if !q.available { return Outcome::err(q.why.clone().unwrap_or_default()); }
     let offered = round(price);
     if !(offered > 0.0) { return Outcome::err("Name a price."); }
     let struck = min(offered, q.ask);
+    let standing = s.takePrivate.as_ref().and_then(|t| t.bids.as_ref()?.iter().find(|b| b.firmId == firm_id));
+    if let Some(b) = standing.filter(|b| struck < q.ask && struck <= b.price.0) { return Outcome::err(format!("{} has bid {}. Offer more than that.", b.by, in_full(b.price.0))); }
     let done = match run_close(s, p, firm_id, &q, struck, financing) {
         (Ok(next), _) => Some(next),
         (Err(_), t) if t.short > 0.0 => return Outcome::err(format!("Closing needs {} from cash and your line of credit. You can raise {}, {} short.", money(t.need), money(t.purse), money(t.short))),
@@ -213,6 +232,23 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         (Err(_), _) if struck < q.keep => None,
         (Err(e), _) => return Outcome::err(e),
     };
+    if struck < q.ask {
+        let ti = s.rivals.iter().position(|x| x.id == firm_id).unwrap();
+        let others = crate::month::takeovers::most_others_pay(s, p, ti, &q);
+        // it goes over you, over what the owners have without a sale, and over the next buyer's most, and no further
+        let next = others.get(1).map_or(0.0, |x| x.1);
+        let over = min(q.ask, (max(max(struck + 1.0, q.keep), next) / 1000.0).ceil() * 1000.0);
+        if let Some(&(i, _)) = others.first().filter(|x| x.1 >= over) {
+            s.monthReserve = None;
+            let (m, by_id, by) = (s.month, s.rivals[i].id.clone(), s.rivals[i].name.clone());
+            let bids = s.takePrivate.get_or_insert_with(fresh_tp).bids.get_or_insert_with(Vec::new);
+            bids.retain(|b| b.firmId != firm_id);
+            bids.push(GameStateTakePrivateBid { firmId: firm_id.to_string(), name: q.name.clone(), byId: by_id, by: by.clone(), price: JsNum(over), m });
+            let text = format!("{by} bid {} for {}, over your {}. It closes next month unless you offer more.", in_full(over), q.name, in_full(struck));
+            news(s, NewsItemKind::Info, text.clone());
+            return Outcome { msg: Some(text), ret: Some(serde_json::json!({ "refused": true })), ..Default::default() };
+        }
+    }
     let Some(done) = done.filter(|_| struck >= q.keep) else {
         // a clone of the state the offer was made on (TypeScript's cloneState: no monthReserve)
         s.monthReserve = None;
@@ -223,11 +259,11 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         if insult { let tie = crate::month::takeover::tie(s, firm_id); tie.insults = JsNum(tie.insults.0 + 1.0); }
         if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { t.offer = None; } }
         let pn = tp::poss(&q.name);
-        news(s, NewsItemKind::Info, if insult {
-            format!("{pn} board rejected your {} bid as a lowball (ask {}).", money(struck), money(q.ask))
-        } else { format!("{pn} board rejected {} (ask {}). No new talks for a year.", money(struck), money(q.ask)) });
+        // the board says what beats the offer
+        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation == Situation::Distressed { "from selling the buildings" } else { "without a sale" });
+        news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No new talks for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
         return Outcome {
-            msg: Some(if insult { "Rejected as a lowball. The board will not talk again for two years." } else { "Refused. The board will not talk again for a year." }.into()),
+            msg: Some(format!("Refused. {why} No talks for {}.", if insult { "2 yr" } else { "1 yr" })),
             ret: Some(serde_json::json!({ "refused": true })), ..Default::default()
         };
     };
@@ -264,14 +300,14 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let ask_why = if q.keep > q.nav && q.property_equity > 0.0 {
         format!("keeping the buildings, or selling them one by one, is worth {} to its owners, {} over equity at appraised value", money(q.reserve), pct(premium - 1.0))
     } else { match q.situation {
-        Situation::Distressed => "in arrears: it asks appraised values less debt, plus cash, and has little time to wait for them".into(),
+        Situation::Distressed => "in arrears: it asks appraised values less debt, plus cash".into(),
         Situation::Strained => "near its debt limits: it asks NAV (appraised values less debt, plus cash)".into(),
         Situation::Healthy => "its plans for the buildings are worth no more than appraised value: it asks NAV".into(),
     } };
     let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
         "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),
         "propertyEquity": n(q.property_equity), "nav": n(q.nav), "keep": n(q.keep), "premium": n(premium), "askWhy": [ask_why], "ask": n(q.ask),
-        "noi": n(noi), "deposits": n(q.deposits), "apart": n(q.apart), "partsDue": n(due) });
+        "noi": n(noi), "deposits": n(q.deposits), "apart": n(q.apart), "listed": q.on_sale, "listedAsk": n(q.on_sale_ask), "partsDue": n(due) });
     if let Some(w) = &q.why { v["why"] = Value::from(w.clone()); }
     v
 }

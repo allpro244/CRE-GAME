@@ -237,6 +237,8 @@ interface AppState {
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
     bbl: string; address: string; use: string; sf: number; value?: number; rival?: boolean;
+    /** Who built it, when that was not you. */
+    builder?: string;
     /** Your own delivery: the all-in basis the holding now carries, and the lease-up read. */
     basis?: number; monthsToLet?: number | null; letPct?: number;
   } | null;
@@ -761,6 +763,7 @@ function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, m
     use: built?.class ?? rec?.class ?? "building",
     sf: built?.bldgArea ?? rec?.bldgArea ?? 0,
     rival: !mine,
+    builder: mine ? undefined : next.rivals.find((r) => r.name === (next.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "delivered").pop()?.party)?.name,
     value, basis, monthsToLet, letPct,
   };
 }
@@ -1636,6 +1639,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
+    // (news of a competitor opens that firm's page; "you" on top opens the table)
+    if (kind0 === "rival-gone" || kind0 === "rival-behind" || kind0 === "rival-first") { if (bbl0 === "you") { openViewOn("players", "street"); get().setPage("players"); } else get().openFirm(bbl0); return; }
     const on = get().game;
     const route = await settleReads(() => routeAttention(key, on), () => get().game === on);
     if (!route) return;

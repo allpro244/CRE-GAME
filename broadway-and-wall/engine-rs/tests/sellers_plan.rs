@@ -5,7 +5,7 @@
 use engine_rs::month::negotiation::{ask_plan, holding_out, seller_answer, SellerBook, StandingBid};
 use engine_rs::month::tapetalk::sells_on_plan;
 use engine_rs::month::with_held;
-use engine_rs::state::types::*;
+use engine_rs::state::{types::*, JsNum};
 use std::collections::HashMap;
 use std::io::Read;
 
@@ -54,7 +54,7 @@ fn a_good_offer_is_not_refused_to_the_last_month() {
 #[test]
 fn a_willing_seller_opens_over_its_read_and_comes_down() {
     hold();
-    let (mut asks, mut opened, mut cut): (HashMap<(String, u64), f64>, usize, usize) = Default::default();
+    let (mut asks, mut opened, mut cut): (HashMap<(String, u64), (f64, Option<JsNum>)>, usize, usize) = Default::default();
     for _ in 0..12 {
         month();
         with_held(|s| {
@@ -65,12 +65,13 @@ fn a_willing_seller_opens_over_its_read_and_comes_down() {
                     opened += 1;
                     assert!(sells_on_plan(l, true) && l.ask.0 > l.read.unwrap().0, "{} asks {} on a read of {:?}", l.bbl, l.ask.0, l.read);
                 }
-                else if let Some(was) = asks.get(&key) {
-                    // (a private owner's lowest price is read again each month, and an ask never goes under it)
-                    assert!(l.ask.0 <= *was || Some(l.ask) == l.reserve, "{} went up from {was} to {}: {:?}", l.bbl, l.ask.0, (l.reserve, l.read, l.reason, l.listedM, l.expiresM, s.month));
+                else if let Some((was, read)) = asks.get(&key) {
+                    // (a private owner's lowest price is read again each month, and an ask never goes under it; and an owner reads its
+                    // building again when a tenant comes or goes)
+                    assert!(l.ask.0 <= *was || Some(l.ask) == l.reserve || l.read != *read, "{} went up from {was} to {}: {:?}", l.bbl, l.ask.0, (l.reserve, l.read, l.reason, l.listedM, l.expiresM, s.month));
                     if l.ask.0 < *was { cut += 1; }
                 }
-                asks.insert(key, l.ask.0);
+                asks.insert(key, (l.ask.0, l.read));
             }
             Ok(())
         }).unwrap();

@@ -167,6 +167,34 @@ fn holder_floor_read(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
     Some((f, h.id.clone()))
 }
 
+/// An owner selling on its plan reads its building again when a tenant has come or gone, and plans the rest of the listing on
+/// that, as it did the day it listed: one that let an empty building went on coming down from the empty building's
+/// price while the appraisal rose fivefold. An owner in talks stands by the price it has named.
+fn asks_again(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, deeds: &[Option<(ParcelRecord, f64)>], relet: &[usize], mk: Option<&crate::land::market::Market>) -> HashSet<usize> {
+    if relet.is_empty() { return HashSet::new(); }
+    let month = s.month.0;
+    let asks: Vec<Option<(f64, f64)>> = {
+        let st: &GameState = s;
+        let (lp, sn) = (value::LandPx::new(&st.econ, mk), RefCell::new(snap.clone()));
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), relet.len(), 1, |lp, recs, k| {
+            let (li, rec) = (&st.listings[relet[k]], &deeds[relet[k]].as_ref()?.0);
+            if li.read.is_none() || !super::tapetalk::sells_on_plan(li, rec.bldgArea.0 > 0.0) || st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some()) { return None; }
+            let read = super::sellerread::seller_read_of(st, lp, p, rec, &li.bbl, li.ask.0, li.holder.as_deref());
+            if !(read > 0.0) { return None; }
+            let mut li = li.clone();
+            super::tapetalk::ask_on_plan(&mut li, month, read, anchored_ask(st, rec, read));
+            // (where that is less than it asks now, no less than its broker's opinion, as when it listed: price_new)
+            if li.ask.0 >= st.listings[relet[k]].ask.0 { return Some((li.read?.0, li.ask.0)); }
+            let lot = mk.and_then(|m| firmplans::lot_of(st, rec, m));
+            let says = round(super::bidround::building_opinion(st, lp, recs, rec, li.ask.0, lot.as_ref()) / 1000.0) * 1000.0;
+            Some((li.read?.0, max(li.ask.0, says)))
+        })
+    };
+    let mut again = HashSet::new();
+    for (&i, x) in relet.iter().zip(asks) { if let Some((read, ask)) = x { (s.listings[i].read, s.listings[i].ask) = (Some(JsNum(read)), JsNum(ask)); again.insert(i); } }
+    again
+}
+
 /// A listed building that has come down is the lot it stood on from that month: what was said of the building goes, and it
 /// is asked at what a lot would be, its owner's own belief of it where that is more (put, above). It kept asking the
 /// building's price.
@@ -185,6 +213,29 @@ fn lots_left(s: &mut GameState, deeds: &[Option<(ParcelRecord, f64)>], mk: Optio
         li.ask = JsNum(max(1.0, if v < 33_334.0 { round(v) } else { round(v / 1000.0) * 1000.0 }));
         li.reserve = li.reserve.map(|r| JsNum(crate::jsnum::min(r.0, li.ask.0)));
     }
+}
+
+/// WHAT PAYS OFF THE LOAN, WHILE THE PROPERTY IS WORTH MORE THAN IS OWED ON IT: then the lender loses nothing by waiting for a
+/// buyer with the money, so it neither sells for less than its debt nor lets the owner do so (a sale for less than is owed
+/// needs its consent, for it must release the mortgage). None once the interest it has gone without has eaten the
+/// difference: from then on each month costs it, and it takes what a buyer will pay. A lot worth six times its debt was
+/// asked at 38% of the debt, because no builder in town had more in the bank.
+fn covered(s: &GameState, li: &Listing, land: bool, balance: Option<f64>, v: f64) -> Option<f64> {
+    if li.sellerId.is_some() { return None; }
+    let owed = match (&li.receiverFor, li.loanBasis) {
+        (Some(lender), Some(basis)) => {
+            let rate = super::holderbooks::desk_coupon_pct(s, lender, land);
+            (basis.0, basis.0 * crate::fmath::pow(1.0 + max(0.0, rate) / 100.0, (s.month.0 - li.listedM.0) / 12.0))
+        }
+        (None, _) => (balance?, balance?),
+        _ => return None,
+    };
+    secured(s, owed.0, owed.1, v)
+}
+/// The price that pays a loan of `lent` off with the cost of the sale, where a sale at `v` would cover the `owed` it has grown to.
+fn secured(s: &GameState, lent: f64, owed: f64, v: f64) -> Option<f64> {
+    let keeps = 1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
+    (lent > 0.0 && owed <= v * keeps).then(|| lent / keeps)
 }
 
 /// A LENDER, OR AN OWNER IN DEFAULT, COMES DOWN TO WHAT BUYERS WILL PAY. Its lowest price was worked out from the appraisal:
@@ -217,13 +268,15 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
             let (rec, v) = deeds[due[k]].as_ref().filter(|d| d.1 > 0.0)?;
             let lot = mk.and_then(|m| firmplans::lot_of(st, rec, m));
             let heard = super::bidround::forced_sale_ask(st, lp, recs, rec, &li.bbl, *v, lot.as_ref());
+            let loan = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl));
+            if let Some(clears) = covered(st, li, rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0), loan.map(|x| x.balance.0), *v) { return Some((heard, Some(clears))); }
             if !(heard > 0.0) { return None; }
             // (a firm, or the receiver of one that failed, has struck its own lowest price: only its ask is this month's. One stood
             // at $148,000 for fifteen months with a builder in town that would pay $380,000)
             if li.sellerId.is_some() { return Some((heard, None)); }
             if li.receiverFor.is_some() { return Some((heard, Some(heard))); }
-            // (an estate or a settlement has its own lowest price, from what waiting costs it: only its ask is this month's)
-            let Some(loan) = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).filter(|_| li.reason != Some(ListingReason::Estate)) else { return Some((heard, None)) };
+            // (an estate or a settlement takes what pays its loan off: only its ask is this month's)
+            let Some(loan) = loan.filter(|_| li.reason != Some(ListingReason::Estate)) else { return Some((heard, None)) };
             let built = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
             let noi = if built { super::dealview::deal_view(st, lp, rec, &li.bbl, *v, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             Some((heard, Some(super::holderbooks::default_floor(st, Some(loan.ratePct.0), rec, heard, noi))))
@@ -239,7 +292,8 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
             let clears = li.loanBasis.filter(|_| li.receiverFor.is_some()).map_or(f64::INFINITY, |b| tick(b.0 / (1.0 - sell_cost)));
             li.reserve = Some(JsNum(crate::jsnum::min(tick(least), clears)));
         }
-        li.ask = JsNum(max(tick(heard), li.reserve.map_or(0.0, |r| r.0)));
+        // (where nobody bids at all, the ask goes on being cut, as far as what pays the loan)
+        li.ask = JsNum(max(if heard > 0.0 { tick(heard) } else { li.ask.0 }, li.reserve.map_or(0.0, |r| r.0)));
     }
 }
 
@@ -333,6 +387,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     };
     let listed: Vec<_> = s.listings.iter().map(|li| fresh(&li.bbl, li.roll.as_ref())).collect();
     let called: Vec<_> = s.approaches.0.iter().map(|(b, a)| fresh(b, a.roll.as_ref())).collect();
+    let relet: Vec<usize> = listed.iter().enumerate().filter(|(_, x)| x.is_some()).map(|(i, _)| i).collect();
     for (li, roll) in s.listings.iter_mut().zip(listed) { if roll.is_some() { li.roll = roll; } }
     for ((_, a), roll) in s.approaches.0.iter_mut().zip(called) { if roll.is_some() { a.roll = roll; } }
     for (i, li) in s.listings.iter_mut().enumerate() {
@@ -372,6 +427,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         })
     };
     lots_left(s, &deeds, mk.as_ref());
+    let again = asks_again(s, p, &snap, &deeds, &relet, mk.as_ref());
     come_down(s, p, &snap, &deeds, mk.as_ref());
     // each listing's ask as it is struck or cut, and whether it is withdrawn: its own numbers alone say
     let cuts: Vec<(f64, bool)> = deeds.iter().enumerate().map(|(i, deed)| {
@@ -390,7 +446,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let planned = li.read.is_some() && super::tapetalk::sells_on_plan(li, built);
             if planned {
                 let (last, left) = (super::tapetalk::comes_down_to(li, true), li.expiresM.0 - 1.0 - month);
-                if month > li.listedM.0 && last < ask { ask = if left > 0.0 { crate::jsnum::min(ask, super::negotiation::tick_up(ask + (last - ask) / (left + 1.0))) } else { super::negotiation::tick_up(last) }; }
+                if month > li.listedM.0 && !again.contains(&i) && last < ask { ask = if left > 0.0 { crate::jsnum::min(ask, super::negotiation::tick_up(ask + (last - ask) / (left + 1.0))) } else { super::negotiation::tick_up(last) }; }
             } else if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if !planned && v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
@@ -642,7 +698,8 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
                         Some(loan) => {
                             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
-                            let r = round(super::holderbooks::default_floor(st, Some(loan.ratePct.0), &rec, fetches, noi) / 1000.0) * 1000.0;
+                            let r = secured(st, loan.balance.0, loan.balance.0, value).unwrap_or_else(|| super::holderbooks::default_floor(st, Some(loan.ratePct.0), &rec, fetches, noi));
+                            let r = round(r / 1000.0) * 1000.0;
                             ask = max(ask, r);
                             r
                         }
@@ -982,7 +1039,8 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             // (what a court would net from a buyer in town, not from the appraisal: come_down, above)
             let fetches = if heard > 0.0 { heard } else { value };
-            let reserve = round(super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, fetches, noi) / 1000.0) * 1000.0;
+            let reserve = secured(st, x.balance.0, x.balance.0, value).unwrap_or_else(|| super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, fetches, noi));
+            let reserve = round(reserve / 1000.0) * 1000.0;
             let ask = round(max(fetches, reserve) / 1000.0) * 1000.0;
             li(ask, reserve, true)
         };
@@ -1227,7 +1285,7 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
 
 /// Whether an owner on the register is out of choices: a settlement, a partner's share or a loan nobody will refinance
 /// has to be paid. (An estate is not: its tax can wait, and its floor counts what waiting costs.)
-fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { reason == Some(ListingReason::Maturity) || distress == Some(true) && reason != Some(ListingReason::Estate) }
+fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { reason == Some(ListingReason::Maturity) || distress == Some(true) }
 /// The least an owner that must sell can take: what pays its own loan off the deed and the cost of the sale, and never
 /// more than it asks. What keeping the building would be worth to it is not a price it can hold out for, since it cannot
 /// keep it (The Dictionary of Real Estate Appraisal, Appraisal Institute, "liquidation value": the seller is under
@@ -1259,7 +1317,7 @@ fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, dis
         let ask = round((if distress { if heard > 0.0 { heard } else { v } } else { anchored_ask(st, &rec, v) }) / 1000.0) * 1000.0;
         let mut sn = lots::TownSnap::new(st, p);
         let mut fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
-        if let Some(f) = fl.as_mut().filter(|_| distress && reason != "estate") { f.0 = must_sell_floor(st, bbl, ask); }
+        if let Some(f) = fl.as_mut().filter(|_| distress) { let owed = st.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0); f.0 = if secured(st, owed, owed, v).is_some() { clears_loan(st, bbl) } else { must_sell_floor(st, bbl, ask) }; }
         let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
         let month = st.month.0;
         put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));

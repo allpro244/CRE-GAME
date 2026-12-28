@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "28479b3e38073513",
+  "fnv": "6f7a8ee10faa502f",
   "month": 1,
   "cash": 2505701,
-  "why": "#2155: space too small to let waits for the lease beside it, in every appraisal and bid"
+  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc71f790e6fa0a39",
+  "fnv": "cee5f43e579fd69f",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2155: space too small to let waits for the lease beside it, in every appraisal and bid"
+  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9722fe06115f5ee2",
+  "fnv": "a2d586549ae6cac0",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2155: space too small to let waits for the lease beside it, in every appraisal and bid"
+  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "18de7569e835b946",
+  "fnv": "6765129bbc75f004",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2155: space too small to let waits for the lease beside it, in every appraisal and bid"
+  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f170fbbed9edf136",
+  "fnv": "9ae161d3d8acf97a",
   "month": 240,
   "cash": 137922.84996077002,
-  "why": "#2155: space too small to let waits for the lease beside it, in every appraisal and bid"
+  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
  }
 }

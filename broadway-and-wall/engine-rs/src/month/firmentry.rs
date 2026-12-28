@@ -533,6 +533,7 @@ pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
             s.rivals[i].ownYr = Some(JsNum(pool_yr));
             if !(take > 0.0) { continue; }
+            s.rivals[i].ownRaisedM = Some(s.month);
             s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + take);
             { let mut r = s.rivals[i].clone(); super::workout::note_flow(s, &mut r, take, false); s.rivals[i] = r; }
             let reit = src == "reit_listed" || src == "reit_nontraded";

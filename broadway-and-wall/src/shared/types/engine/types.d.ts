@@ -5807,11 +5807,20 @@ export interface GameState {
      * THE PLAYER'S FUND ON THE ROAD (fund.ts raiseFund, tickFundRaise): the
      * month it launched and the size it went out for. It closes RAISE_M months
      * on, sized by what the open sources hold then, or fails — the same road a
-     * competitor's successor fund travels (Rival.fundRaise).
+     * competitor's successor fund travels (Rival.fundRaise). `legal`: what its
+     * lawyers cost.
      */
     fundRaise?: {
         m: number;
         target: number;
+        legal?: number;
+    };
+    /** The last raise that came to nothing: when, for how much, its lawyers' bill and why (fundraise.rs raise_lost). */
+    raiseLost?: {
+        m: number;
+        target: number;
+        legal?: number;
+        why: string;
     };
     nextPrivateBorrowId?: number;
     /**

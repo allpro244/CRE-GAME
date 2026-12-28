@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
-use crate::state::JsMap;
+use crate::state::{JsMap, JsNum};
 use crate::month::lots::{self, TownSnap};
 use crate::month::negotiation as N;
 use super::Outcome;
@@ -20,14 +20,15 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
     let n = super::buy::talk_on(s, p, li, rec);
     let said = n.offers.iter().rev().find(|x| x.by == NegOfferBy::from_js("seller").unwrap()).map(|x| x.price.0);
     let (t0, t_end, a0) = (n.t0.0, n.T.0, n.A0.0);
-    let f = crate::month::tapetalk::listing_reserve(li);
+    let f = crate::month::tapetalk::sells_from(li);
     let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
     let rho = crate::month::tapetalk::comes_down_to(&Listing { read: Some(crate::state::JsNum(super::buy::read_of(s, p, li, rec))), ..li.clone() }, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0);
     let g = N::seller_target(l, rho);
     if m >= t_end { return N::tick_up(l); }
-    let cap = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));
+    let cap = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, l));
     // never under its floor: a stale counter under it is withdrawn (negotiation.ts sellerAnswer)
     let needs = max(N::tick_up(f), min(cap, N::ask_at(max(a0, l), g, t0, t_end, m + 1.0)));
+    let needs = if cap >= f { min(needs, cap) } else { needs };
     // (an owner on a plan takes less where that is worth more to it than holding out, your record of closing counted: bid_ev)
     let Some(w) = crate::month::tapetalk::holds_out_for(li, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0, m) else { return needs };
     let p = max(0.0, min(1.0, crate::month::seller::p_fail(s, "player")));
@@ -38,7 +39,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
 fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &str, lev: f64, bid: Option<&Value>) -> Outcome {
     let Some(listing) = s.listings.iter().find(|l| l.bbl == bbl).cloned() else { return Outcome::err("That property is no longer on the market.") };
     if let Some(name) = super::buy::cold_on_deed(s, p, bbl) { return Outcome::err(super::buy::cold_refuse_msg(&name)); }
-    // a typo is not an offer: a bid given must be a real, positive number (JSON's null is not one)
+    // a typo is not an offer: a bid given must be a real, positive number (null is none given: actions/mod.rs given)
     let bid = match bid { None => None, Some(v) => match v.as_f64() { Some(x) if x.is_finite() && x > 0.0 => Some(x), _ => return Outcome::err("Name a real number.") } };
     let price = round(bid.unwrap_or(listing.ask.0));
     let q = crate::month::buy::buy_quote(s, p, bbl, price, product, lev);
@@ -47,7 +48,7 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     // actions.ts clone: the copy it answers on carries none of the month's noted reserves (types.ts cloneStateRaw)
     s.monthReserve = None;
     let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Outcome::err("Unknown parcel.") };
-    let floor = crate::month::tapetalk::listing_reserve(&listing);
+    let floor = crate::month::tapetalk::sells_from(&listing);
     let o = crate::month::tapetalk::standing_top(s, bbl).0;
     let need = seller_needs(s, p, &listing, &rec, o);
     if price >= need && price >= floor {
@@ -104,10 +105,9 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
         s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("{addr}: the owner refused your offer and held at {}.", money(ask)), bbl: None, why: None, lease: None });
         return Outcome { msg: Some("The owner refused and held the asking price.".into()), ..Default::default() };
     }
-    // TRAP (offmarket.rs shut_door_with_owner): where a holder hangs up, the approach in the state is its copy, and
-    // `delete na.ask` lands on the one TypeScript held, not on it
-    let (cold, replaced) = super::offmarket::shut_door_with_owner(s, p, bbl, max(0.0, disc - 0.10) * 2.2);
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.ask = None; } }
+    // (its price and your offer stay on the record: offmarket.rs shut_door_with_owner)
+    if let Some(na) = s.approaches.get_mut(bbl) { na.lastBid = Some(JsNum(price)); }
+    let (cold, _) = super::offmarket::shut_door_with_owner(s, p, bbl, max(0.0, disc - 0.10) * 2.2);
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Warn, text: format!("{addr}: owner ended talks{}", if cold - m.0 > 18.0 { " for 18+ months." } else { "." }), bbl: None, why: None, lease: None });
     Outcome { msg: Some("Owner ended talks.".into()), ..Default::default() }
 }
@@ -120,7 +120,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let bbl = a.first().and_then(Value::as_str).unwrap_or("").to_string();
             let product = a.get(1).and_then(Value::as_str).unwrap_or("").to_string();
             let lev = a.get(2).and_then(Value::as_f64).unwrap_or(1.0);
-            let bid = a.get(3).cloned();
+            let bid = super::given(a, 3).cloned();
             lots::with_parcels(|p| buy_listing(s, p, &bbl, &product, lev, bid.as_ref()))
         }
         // buyOffMarket(s, parcels, bbl, product, lev = 1, bid?)
@@ -128,7 +128,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let bbl = a.first().and_then(Value::as_str).unwrap_or("").to_string();
             let product = a.get(1).and_then(Value::as_str).unwrap_or("").to_string();
             let lev = a.get(2).and_then(Value::as_f64).unwrap_or(1.0);
-            let bid = a.get(3).cloned();
+            let bid = super::given(a, 3).cloned();
             lots::with_parcels(|p| buy_off_market(s, p, &bbl, &product, lev, bid.as_ref()))
         }
         _ => return None,

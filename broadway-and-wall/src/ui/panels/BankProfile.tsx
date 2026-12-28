@@ -6,6 +6,7 @@ import { cashSplit, lenderHealth, capitalRatio, stayingPower, lenderConstitution
 import type { Lender } from "@/shared/engineTypes";
 import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lenderRoom, lendingDesks, lenderRelOf, relDiscount, creditDiscount, regularOff, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
+import { sponsorStanding } from "@/iface/gen/sponsor";
 import { bankRatePct, lossClassOf, costFloor } from "@/iface/gen/pricing";
 import type { LossClass } from "@/shared/engineTypes";
 import { shortIndexOf } from "@/iface/gen/market";
@@ -18,7 +19,9 @@ import { cover, usd } from "@/ui/format";
 import { bankStatement, type StatementRow } from "@/ui/panels/NotesPage";
 import { useDeskView, openViewOn } from "@/ui/deskView";
 import { CreditView } from "@/ui/panels/CreditView";
+import type { GameState } from "@/shared/types/engine/types";
 import type { LendingDesk } from "@/iface/gen/debt";
+import { REFUSED } from "@/ui/panels/purchaseTerms";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { lenderQuote, owedTo } from "@/ui/lenderQuote";
@@ -169,7 +172,8 @@ export function BanksPage() {
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
                 <td className="n">{best ? pc(best.ltv, 0) : ""}</td>
-                <td>{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
+                <td>{barredUntil(game, x.name) !== null ? <span className="neg">Not to you until {monthLabel(barredUntil(game, x.name)!)}</span>
+                  : recordShuts(game, x.name) && desks.get(x.name)?.now !== "closed" ? <span className="neg">Mortgages not to you, on your credit record</span> : desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
                 <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : health === "closed" ? "Not lending" : capital(health)}</td>
                 <td className="n">{owed.get(x.name) ? usd(owed.get(x.name)!) : ""}</td>
               </tr>
@@ -185,7 +189,18 @@ export function BanksPage() {
 }
 
 /** Whether a lender is making loans, since when it is not as usual, and why, in the engine's words. */
+/** The month a lender you cost money may lend to you again, or null (playerexit.rs lost_on_you: as long as the mark is on your record). */
+export function barredUntil(game: GameState, lender: string): number | null {
+  const e = (game.sponsor?.events ?? []).filter((x) => game.month - x.m < 120 && x.lost?.[lender] !== undefined).at(-1);
+  return e ? e.m + 120 : null;
+}
+
+/** Whether your credit record closes this lender's mortgages to you: it lends to others, not to you (playerquote.rs closed_why). */
+const recordShuts = (game: GameState, lender: string): boolean => !!sponsorStanding(game).label && !sponsorStanding(game).institutional   // (no label: not answered yet)
+  && PRODUCTS.some((p) => p.lender === lender && !p.mezz && onIncome(p)) && !PRODUCTS.some((p) => p.lender === lender && (p.id === "cordage" || p.id === "mezz"));
+
 function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
+  if (d.short) return <span className="neg">{REFUSED[d.short]}</span>;
   if (d.now === "lending") {
     // a return is news for a year
     const back = d.backM !== undefined && month - d.backM <= 12;
@@ -314,7 +329,7 @@ function BankFile({ l }: { l: Lender }) {
           ["Type", KIND_WORD[l.kind] ?? l.kind],
           ["Status", failed
             ? `Closed ${monthLabel(l.failedM!)}${l.reopenM !== undefined ? `, reopens about ${monthLabel(l.failedM! + l.reopenM)}` : ""}`
-            : !desk || desk.now === "lending" ? "Lending"
+            : desk?.short ? REFUSED[desk.short] : !desk || desk.now === "lending" ? "Lending"
               : `${desk.now === "less" ? "Smaller loans" : "No new loans"}${desk.since !== undefined ? ` since ${monthLabel(desk.since)}` : ""}${desk.why ? `: ${desk.why}` : ""}`, "cap-wrap" + (failed ? " neg" : "")],
           (l.receiverUntilM ?? -1) > game.month && ["Receivership", `Loans sold until ${monthLabel(l.receiverUntilM!)}`, "neg"],
           ["Health", capital(h.word), "cap-wrap" + (h.bad ? " neg" : "")],
@@ -324,7 +339,9 @@ function BankFile({ l }: { l: Lender }) {
           yourLine && ["Your line of credit, drawn", usd(game.loc?.balance ?? 0)],
           isBank && ["Holds your cash", "Yes"],
           ["Lending limit, one borrower", limit === null ? "None" : usd(limit)],
-          room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
+          barredUntil(game, l.name) !== null ? ["Available to you", `None until ${monthLabel(barredUntil(game, l.name)!)}: it lost money on you`, "neg"]
+            : recordShuts(game, l.name) ? ["Available to you", "No mortgages, on your credit record", "neg"]
+            : room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
         ]} />
       </div>
 

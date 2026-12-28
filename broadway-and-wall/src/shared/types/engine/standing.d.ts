@@ -188,6 +188,8 @@ export interface DeedReturn {
     monthNet: number;
 }
 export declare function returnsToDate(s: GameState, parcels: ParcelTable): DeedReturn[];
+/** The same on the live fund's own buildings, each of them whole: what its sale goes on the record with. */
+export declare function fundReturnsToDate(s: GameState, parcels: ParcelTable): DeedReturn[];
 /**
  * WHAT THE INVESTOR RECORD READS OF THE BOOK STILL HELD (reputation.ts
  * UNREALISED_WEIGHT). Deeds with their own ledger read their levered returns
@@ -199,7 +201,7 @@ export declare function returnsToDate(s: GameState, parcels: ParcelTable): DeedR
  */
 export declare function recordMarks(s: GameState, parcels: ParcelTable): DeedReturn[];
 /** A cause of a change in net worth: engine-rs/src/month/nwwhy.rs CAUSES, in its order. The first seven are a building's. */
-export type NwCause = "rent" | "leasing" | "values" | "loans" | "building" | "deals" | "partners" | "taxes" | "overhead" | "lending" | "fund";
+export type NwCause = "rent" | "leasing" | "values" | "loans" | "building" | "deals" | "partners" | "taxes" | "overhead" | "lending" | "fund" | "deposits";
 export interface NwMoveDeed {
     bbl: string;
     address: string;

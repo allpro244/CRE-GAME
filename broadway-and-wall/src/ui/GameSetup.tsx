@@ -272,7 +272,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 }} />
             </div>
           ), <>
-            {badCash ? `Enter $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `Sandbox starts with ${shortUsd(SANDBOX_CASH)}.` : null}
+            {badCash ? `Enter $${CASH_MIN / 1e6}M to $${CASH_MAX / 1e6}M.` : d.sandbox ? `Sandbox starts with ${shortUsd(SANDBOX_CASH)}.` : "Local prices usually run 0.6x to 1.6x typical. Cash does not change with them."}
             {!drawn && platFresh && plat?.prices ? <> Typical building price {usd(plat.prices.mid.building)}</> : null}
           </>)}
           {row("Inherited buildings", (
@@ -281,7 +281,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
               {d.inherit > 0 && <span className="hs-note hs-in">in</span>}
               {d.inherit > 0 && seg(HOME_OPTIONS.map((h) => ({ id: h.id, label: HOME_LABEL[h.id] })), d.home, (v) => up({ home: v }), "Where the inherited buildings are")}
             </div>
-          ), d.inherit ? "In addition to cash. Each has a loan of about 35% of value." : null)}
+          ), d.inherit ? "In addition to cash. Loans up to 35% of value. Some have none." : null)}
 
           {/* ------------------------------------------------------ the street */}
           <div className="hs-sec">Competitors</div>
@@ -332,7 +332,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 </div>
                 {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
                     (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
-                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : drawn ? "Sets lots, buildings and owners. The economy differs every game." : "Same seed and city settings, same map. The economy differs every game."}</div>
+                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : drawn ? "Sets lots, buildings and owners. The economy and price level differ every game." : "Same seed and city settings, same map. The economy and price level differ every game."}</div>
               </div>
         </aside>
       </div>

@@ -22,6 +22,7 @@ import { MarketsMoney } from "@/ui/panels/markets/Money";
 import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
+import { WholeReads } from "@/ui/WholeReads";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -92,7 +93,7 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
           <Stat k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} />
           <Stat k="Population, with mainland" v={(e.population ?? 0).toLocaleString()} ch={popYr} />
           <Stat k={<>Average pay a year, change after inflation <WhyButton id={wageWhy(game)} /></>} v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : ""} ch={realYr} />
-          {col !== undefined && <Stat k="Cost of living vs US" v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
+          {col !== undefined && <Stat k={<span title="The US is priced at this game's price level too. City, Markets, Today has the level">Cost of living vs US, same price level</span>} v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
           {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
         </tbody>
       </table>
@@ -462,6 +463,8 @@ export function EconomyPage() {
           { id: "town", label: "Economy" },
         ]}
       />
+      {/* (each of its views opens with its figures in, as the page does) */}
+      <WholeReads about={sel}>
       {sel === "today" && (
         <MarketsToday
           openClass={(k) => setSel(k)}
@@ -629,6 +632,7 @@ export function EconomyPage() {
       </details>
       </>}
 
+      </WholeReads>
     </div>
   );
 }

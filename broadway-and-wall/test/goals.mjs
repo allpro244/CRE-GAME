@@ -14,10 +14,10 @@ const g0 = E.firstListings(E.newGame(5, parcels, 2_500_000), parcels, bbls);
 const s = { ...g0, goal: E.newGoal("nw100", g0.month) };
 check(E.goalVerdict(s) === null, "a fresh $2.5M firm has neither met nor missed $100M");
 const p = E.goalProgress(s);
-check(p && p.share > 0 && p.share < 0.1, `progress reads the stamped net worth (${p?.text})`);
-check(E.goalVerdict({ ...s, nwHistory: [...s.nwHistory, 101e6] }) === "done", "past $100M it is met");
+check(p && p.share === 0 && p.text === "$2.5M of $100M", `progress starts from the stamped net worth the day it is picked (${p?.text})`);
+check(E.goalVerdict({ ...s, cash: 101e6 }) === "done", "past $100M it is met");
 check(E.goalVerdict({ ...s, month: s.goal.deadlineM + 1 }) === "failed", "past the deadline short of it, missed");
-check(E.goalVerdict({ ...s, goal: { ...s.goal, doneM: 10 }, nwHistory: [...s.nwHistory, 101e6] }) === null, "decided once: a met goal is not met again");
+check(E.goalVerdict({ ...s, goal: { ...s.goal, doneM: 10 }, cash: 101e6 }) === null, "decided once: a met goal is not met again");
 const b = { ...g0, goal: E.newGoal("builder", 0), delivered: 5 };
 check(E.goalVerdict(b) === "done", "five deliveries meet Builder");
 const st = { ...g0, goal: E.newGoal("street", 0), yearMarks: [{ y: 3, m: 47, nw: 1, rank: 1, of: 20, medianRival: 1, holdings: 1 }] };
@@ -32,7 +32,7 @@ E.checkpoint(late);
 const bld = { ...late, goal: E.newGoal("builder", 240, late) };
 check(E.goalVerdict(bld) === null, "Builder set late is not met by deliveries already made");
 // Which goals are open: a firm already worth $120M is not offered $100M.
-const rich = { ...late, nwHistory: [...late.nwHistory, 120e6] };
+const rich = { ...late, cash: 120e6 };
 const open = E.goalsOpen(rich, parcels).map((d) => d.id);
 check(!open.includes("nw100") && open.includes("nw500"), `$100M is not offered to a $120M firm; $500M is (${open.join(", ")})`);
 // A goal already met is not offered again, even when its live condition lapses.

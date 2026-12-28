@@ -28,6 +28,8 @@ pub enum When {
     BandStamp,
     /// advanceMonth's prologue: only when the caller asks for it (Ctx.prologue)
     Prologue,
+    /// a goal is picked and not yet decided
+    Goal,
 }
 
 pub struct Entry { pub name: &'static str, pub kind: Kind, pub when: When }
@@ -154,6 +156,7 @@ pub const MONTH: &[Entry] = &[
     rs("retireFoldedLoans"),
     // forgetMonthViews (module memory) sits here
     rs("recordDryPowder"),
+    rs_if("judgeGoal", When::Goal),
 ];
 
 /// The locals sim.ts carries between the month's steps.
@@ -175,6 +178,9 @@ pub struct Ctx {
     /// the most cores the month may use (absent: as many as the PC gives, lanes.rs)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lanes: Option<usize>,
+    /// the entry a check stops the month before, to see the town as that entry met it (test/state-checks.mjs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
 }
 
 /// Every month played ahead under this number or a lower one is wanted no more.
@@ -182,7 +188,7 @@ static DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 /// The guesses up to number `n` stop at their next entry: called from any thread, and not queued behind them.
 pub fn drop_guesses(n: u64) { DROPPED.fetch_max(n, std::sync::atomic::Ordering::Relaxed); }
 
-/// Where the runner stopped: the index of the TypeScript entry it met (None at the month's end).
+/// Where the runner stopped: the index of the TypeScript entry it met, or of `Ctx.until` (None at the month's end).
 pub struct Stop { pub at: Option<usize> }
 
 fn runs(s: &GameState, ctx: &Ctx, w: When) -> bool {
@@ -195,6 +201,7 @@ fn runs(s: &GameState, ctx: &Ctx, w: When) -> bool {
         When::StockVintage => s.stockVintage.is_none() || jan,
         When::AssessRoll => s.econ.assessRoll.is_none() || jan,
         When::BandStamp => s.econ.bandStamp.is_none() || jan,
+        When::Goal => s.goal.as_ref().is_some_and(|g| g.doneM.is_none() && g.failedM.is_none()),
         When::Prologue => ctx.prologue == Some(true),
     }
 }
@@ -236,7 +243,7 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
         if i >= MONTH.len() { break None; }
         if ctx.guess.is_some_and(|n| n <= DROPPED.load(std::sync::atomic::Ordering::Relaxed)) { return Err("dropped".into()); }
         let e = &MONTH[i];
-        if e.kind == Kind::Ts { break Some(i); }
+        if e.kind == Kind::Ts || ctx.until.as_deref() == Some(e.name) { break Some(i); }
         if runs(s, ctx, e.when) {
             let t0 = PROFILE.with(|p| p.borrow().as_ref().map(|p| p.0)).map(|clock| { super::lanes::time_batches(Some(clock)); (clock, clock()) });
             run_entry(e.name, s, ctx)?;

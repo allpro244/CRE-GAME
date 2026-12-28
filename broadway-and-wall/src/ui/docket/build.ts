@@ -12,21 +12,23 @@
  * balance read straight off the loan — nothing here re-derives a number a
  * desk would quote differently.
  */
+import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
-import { currentAskPsfYr } from "@/iface/gen/absorption";
-import { ownedHoldingValue, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { cannotSign, letterRead, SAME_SPACE, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { ownedHoldingValue, rentableSf, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { withReadStatus } from "@/iface/runtime";
 import { dominantUse } from "@/iface/gen/mix";
-import { ASK_GAP_BAD } from "@/ui/panels/file/read";
+import { farUnder } from "@/ui/panels/file/read";
 import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { usd } from "@/ui/format";
+import { loseWords, usd } from "@/ui/format";
+import { askRead } from "@/iface/gen/leasing";
+import { moneyLasts } from "@/ui/advisor";
 import type { Page } from "@/state/store";
 
 export type DocketCat = "capital" | "deals" | "assets" | "world";
@@ -68,12 +70,16 @@ export interface DocketItem {
    * M5): no one-click Sign; the row opens the ask instead.
    */
   askFix?: string;
+  /** A letter far under market: the row opens it, and does not sign it in one click. */
+  viewLoi?: boolean;
   /** A one-click fix the row offers — the rail's Apply button. */
   apply?: { label: string; buyBox?: import("@/shared/types/engine/buybox").BuyBox };
 }
 
 /** How far under its appraisal your own asking price is worth a row. A display threshold. */
 const LOW_ASK = 0.2;
+/** How much of a building's commercial space stands empty before it is worth a row. A display threshold. */
+const EMPTY_SHARE = 0.25;
 /** How many rows the rail shows before folding the rest into a tail line. */
 const DOCKET_CAP = 10;
 /** A snooze is a season, not a dismissal — the item comes back in three months. */
@@ -87,8 +93,6 @@ export function snoozeUntil(it: DocketItem, month: number): number | undefined {
   if (it.due <= month) return undefined;
   return Math.max(month + 1, Math.min(month + SNOOZE_MONTHS, it.due - 1));
 }
-/** The least a tenant's request costs to grant (month/autolease.rs answer_ask): 1% of the year's rent affected, never under this. */
-const ASK_FEE_MIN = 8_000;
 const USE_WORD: Record<string, string> = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments", mixed: "mixed use" };
 
 const CAT_ORDER: Record<DocketCat, number> = { capital: 0, deals: 1, assets: 2, world: 3 };
@@ -112,7 +116,7 @@ function catForKey(key: string): DocketCat {
     head === "capital-call" || head.startsWith("job-") || head === "taken" || head.startsWith("exchange")
   ) return "capital";
   if (
-    head === "lease-roll" || head === "nonrenew" || head === "tenant-ask" ||
+    head === "lease-roll" || head === "nonrenew" || head === "leaving" || head === "plans" || head === "bts" || head === "tenant-ask" ||
     head === "capital-plan" || head === "parts-due" || head === "ti-book" || head === "ti-book-fund" ||
     head === "delivered" || head === "tenant-dark"
   ) return "assets";
@@ -131,7 +135,7 @@ function urgentKey(key: string): boolean {
   if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
-  if (head === "facility-balloon" || head === "fund-close") return key.endsWith(":near");
+  if (head === "facility-balloon" || head === "fund-close" || head === "fund-barred") return key.endsWith(":near");
   return false;
 }
 
@@ -153,7 +157,8 @@ export function buildDocket(
   const letterTerms = (l: (typeof game.lois)[number]) => {
     const r = parcels ? letterRead(game, parcels, l) : null;
     const left = parcels ? strandedSf(game, parcels, l).left : 0;
-    const now = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx]?.rentPsf : undefined;
+    const sitting = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx] : undefined;
+    const now = sitting?.rentPsf, feet = sitting ? Math.round(sitting.sf - l.sf) : 0, back = sitting && Math.abs(feet) < SAME_SPACE ? 0 : feet;
     const move = now ? Math.round((l.rentPsf / now - 1) * 100) : 0;
     const rent = now
       ? `$${now.toFixed(2)} to $${l.rentPsf.toFixed(2)}/sf (${move === 0 ? "flat" : `${move < 0 ? "−" : "+"}${Math.abs(move)}%`})`
@@ -161,7 +166,7 @@ export function buildDocket(
     return [
       l.stage === "countered" ? "Best and final" : "",
       addr(l.bbl),
-      `${Math.round(l.sf).toLocaleString()} sf`,
+      `${Math.round(l.sf).toLocaleString()} sf${back > 0 ? ` (gives back ${back.toLocaleString()})` : ""}`,
       `${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yr`,
       rent + (r && r.market > 0 ? `, ${vsMarketWords(r.vsMkt)}` : ""),
       l.freeM ? `${l.freeM}\u00a0mo\u00a0free` : "",
@@ -173,13 +178,15 @@ export function buildDocket(
   // A TENANT'S REQUEST, IN FULL: Grant answers it in one click, so the row says what it gives away.
   const askTerms = (a: NonNullable<typeof game.asks>[number]) => {
     const n = (x: number) => Math.round(x).toLocaleString();
+    const read = askRead(game, a.id);
     const lost = a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : (a.currentPsf - a.askPsf) * a.sf;
     return [
       addr(a.bbl),
       a.kind === "giveback" ? `gives back ${n(a.giveSf ?? 0)} of ${n(a.sf)} sf` : `rent $${a.currentPsf.toFixed(2)} to $${a.askPsf.toFixed(2)}/sf on ${n(a.sf)} sf`,
       `about ${usd(lost)}/yr less rent`,
       a.kind !== "giveback" && a.addM > 0 ? `+${+(a.addM / 12).toFixed(1)} yr term` : "",
-      `legal fee from ${usd(ASK_FEE_MIN)}`,
+      read ? `legal fee ${usd(read.legal)}` : "",
+      read ? `tenant's money, est.: ${moneyLasts(a, read)}` : "",
       "if declined, full rent stays due",
     ].filter(Boolean).join(", ");
   };
@@ -201,7 +208,7 @@ export function buildDocket(
   const looks: { label: string; due?: number; attnKey: string }[] = [];
   // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
   const unpaid: { bbl: string; label: string; key: string }[] = [];
-  const worn: { bbl: string; label: string; key: string; cost: number }[] = [];
+  const worn: { bbl: string; label: string; key: string; cost: number; lose: number }[] = [];
   // BANK-OWNED LISTINGS FOLD: six came up in one month and pushed the player's own buildings under "Show more"
   const reo: { bbl: string; label: string; key: string }[] = [];
   // YOUR LEASING TEAM'S ANSWER IS NOT YOURS: it turned down the renewal of a building's only tenant, and the row said "you declined"
@@ -230,7 +237,7 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
-    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0 }); continue; }
+    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0, lose: a.lose ?? 0 }); continue; }
     if (head === "capital-plan") { unpaid.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "reo") { reo.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
@@ -239,18 +246,14 @@ export function buildDocket(
     const deal = head === "contract" ? game.talks?.[a.key.slice(9)] : undefined;
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
     const letter = leaseId !== undefined ? game.lois.find((l) => l.id === leaseId) : undefined;
-    // A LETTER FAR UNDER MARKET (playtest M5): a tenant offers what the
-    // building asks, so a letter 40% or more under market is the ask's doing.
-    // Signing it in one click locks that rent in for the term; the row
-    // names the cause and opens the ask. Counter and Decline stay on Deals.
-    const lMkt = letter && parcels ? loiMarketPsf(game, parcels, letter) : 0;
-    const farUnder = !!letter && lMkt > 0 && letter.rentPsf < lMkt * (1 - ASK_GAP_BAD);
-    const lH = farUnder ? game.holdings[letter!.bbl] : undefined;
-    const lRec = lH && parcels ? parcels[letter!.bbl] : undefined;
-    const askLow = !!(lH && lRec && currentAskPsfYr(lRec, game.econ, lH, letter!.use ?? dominantUse(lRec)) < lMkt * (1 - ASK_GAP_BAD));
+    // A LETTER FAR UNDER MARKET (playtest M5): signing it in one click locks
+    // that rent in for the term, so the row has no Sign. Where the building's
+    // own ask is the cause, the row says so and opens the ask.
+    const low = letter && parcels ? farUnder(game, parcels, letter) : undefined;
     const bill = letter && parcels ? letterRead(game, parcels, letter).bill : undefined;
     const funds = letter && parcels ? signingFunds(game, parcels, letter) : undefined;
     const ask = a.key.startsWith("tenant-ask:") ? game.asks?.find((x) => x.id === Number(a.key.split(":")[1])) : undefined;
+    const legal = ask ? askRead(game, ask.id)?.legal ?? 0 : 0;
     items.push({
       key: a.key,
       cat: catForKey(a.key),
@@ -258,27 +261,27 @@ export function buildDocket(
       // bank) cannot be snoozed: "Later" on it hid a three-month receiver window.
       urgent: urgentKey(a.key) || a.critical || (letter?.referred || (deal && contractLastM(deal) <= month) ? true : undefined),
       title: head === "nonrenew" ? declined(a.key.split(":")[1], a.label)
-        // (the engine's row rounds a small firm to "$0.4M")
-        : head === "take-private" && game.takePrivate?.offer ? a.label.replace(/\$[\d.]+M/, usd(game.takePrivate.offer.ask)) : a.label,
+        : a.label,
       // THE TERMS ON THE ROW. Sign / Counter / Decline sat on a line that
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
-      sub: letter ? letterTerms(letter) + (askLow ? ". Your asking rent is below market" : "")
+      sub: letter ? letterTerms(letter) + (low?.why ? `. ${low.why.replace(/\.$/, "")}` : "")
         : ask ? askTerms(ask) : deal?.deposit ? `Deposit at risk ${usd(deal.deposit)}` : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
       // from the map, plan or no plan; Counter still opens its own box on Deals.
-      leaseId: letter && !farUnder ? leaseId : undefined,
+      leaseId: letter && !low?.far ? leaseId : undefined,
       signCost: bill && letter!.kind !== "prelease" && !bill.fund ? usd(Math.max(0, bill.now)) : undefined,
       signOff: funds && !funds.ok ? cannotSign(funds) : undefined,
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
-      askFix: farUnder ? letter!.bbl : undefined,
+      askFix: low?.askLow ? letter!.bbl : undefined,
+      viewLoi: low?.far || undefined,
       due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
-      askOff: ask && parcels && have() < ASK_FEE_MIN
-        ? `Legal fee from ${usd(ASK_FEE_MIN)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
+      askOff: ask && parcels && have() < legal
+        ? `Legal fee ${usd(legal)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
       bbl: letter?.bbl ?? ask?.bbl,   // (the news of the same request then yields to this row)
       page: letter ? "deals" : undefined,
     });
@@ -297,18 +300,16 @@ export function buildDocket(
   for (const ls of letterGroups.values()) {
     if (ls.length < 3) continue;
     const l0 = ls[0];
-    const mkt = parcels ? loiMarketPsf(game, parcels, l0) : 0;
     const rents = ls.map((l) => l.rentPsf);
     const lo = Math.min(...rents), hi = Math.max(...rents);
-    const gaps = parcels && mkt > 0 ? ls.map((l) => letterRead(game, parcels, l).vsMkt) : [];
+    const gaps = parcels ? ls.map((l) => letterRead(game, parcels, l)).filter((r) => r.market > 0).map((r) => r.vsMkt) : [];
     const gLo = gaps.length ? vsMarketWords(Math.min(...gaps)) : "", gHi = gaps.length ? vsMarketWords(Math.max(...gaps)) : "";
     // "4% to 20% over market" where both are on the same side of it
     const side = (w: string) => w.replace(/^\d+% /, "");
     const gapWord = !gaps.length ? "" : gLo === gHi ? `, ${gLo}` : `, ${side(gLo) === side(gHi) ? gLo.split(" ")[0] : gLo} to ${gHi}`;
-    const h = game.holdings[l0.bbl];
     const rec = parcels?.[l0.bbl];
     const use = l0.use ?? (rec ? dominantUse(rec) : undefined);
-    const askLow = !!(h && rec && use && mkt > 0 && currentAskPsfYr(rec, game.econ, h, use) < mkt * (1 - ASK_GAP_BAD));
+    const askLow = !!parcels && ls.some((l) => farUnder(game, parcels, l).askLow);
     items.push({
       key: `lois:${l0.bbl}:${use ?? ""}:${ls.map((l) => l.id).sort((a, b) => a - b).join(",")}`,
       cat: "deals",
@@ -353,6 +354,12 @@ export function buildDocket(
     if (!outs.length) continue;
     const sfOut = outs.reduce((a, e) => a + (e.sf ?? 0), 0);
     const first = outs[0];
+    // what their leaving took from your cash, off the engine's own line for the month (leasingmonth.rs "Lease expiry")
+    const paid = (game.news ?? []).filter((n) => outs.some((e) => e.m === n.q) && n.text.startsWith(`Lease expiry · ${addr(bbl)} · `))
+      .flatMap((n) => { const x = /\$(\d+)K make-ready · (\d+) month/.exec(n.text); return x ? [{ k: Number(x[1]), mo: Number(x[2]) }] : []; });
+    // (a partner in the building has paid its share of it)
+    const paidK = Math.round(paid.reduce((a, x) => a + x.k, 0) * (1 - Math.max(0, h.jv?.share ?? 0)));
+    const bill = !paid.length ? "" : `. ${paidK > 0 ? `Make-ready $${paidK.toLocaleString()}K paid` : "Make-ready"}, ${Math.max(...paid.map((x) => x.mo))} mo until it can be leased`;
     items.push({
       key: `out:${bbl}:${first.m}`,
       cat: "assets",
@@ -360,8 +367,8 @@ export function buildDocket(
         ? `${first.party ?? "A tenant"} left ${addr(bbl)}`
         : `${outs.length} tenants left ${addr(bbl)}`,
       sub: outs.length === 1
-        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""}${first.outcome ? `, ${declined(bbl, first.outcome)}` : ""}`
-        : `${Math.round(sfOut).toLocaleString()} sf: ${outs.map((e) => e.party).join(", ")}`,
+        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""}${first.outcome ? `, ${declined(bbl, first.outcome)}` : ""}${bill}`
+        : `${Math.round(sfOut).toLocaleString()} sf: ${outs.map((e) => e.party).join(", ")}${bill}`,
       bbl: h.bbl,
     });
   }
@@ -396,6 +403,21 @@ export function buildDocket(
     items.push({ key: `flats-empty:${bbl}`, cat: "assets", title: `${addr(bbl)}: apartments ${Math.round(h.occ * 100)}% leased`, sub: `${Math.round(was[1] / 10)}% in ${monthLabel(was[0])}`, bbl, page: "leasing" });
   }
 
+  // SPACE STANDING EMPTY: a tenant that left had a row for two months and the space it left had none. A building with a
+  // quarter or more of its commercial space vacant has a row until it is let; two or more are one row.
+  const empty: { bbl: string; vacant: number; of: number }[] = [];
+  for (const [bbl, h] of Object.entries(game.holdings)) {
+    if (h.groundLeased || game.developments?.[bbl] || (h.renovatingUntilM !== undefined && month < h.renovatingUntilM)) continue;
+    const rec = parcels ? resolveRec(parcels, game, bbl) : null;
+    if (!rec || rec.class === "land") continue;
+    const of = Math.max(0, rentableSf(rec) - useRentableSf(rec, "multifamily")), vacant = of - h.tenants.reduce((n, t) => n + t.sf, 0);
+    if (of > 0 && vacant >= EMPTY_SHARE * of) empty.push({ bbl, vacant, of });
+  }
+  empty.sort((a, b) => b.vacant - a.vacant);
+  const sfOf = (n: number) => Math.round(n).toLocaleString();
+  if (empty.length === 1) items.push({ key: `vacant:${empty[0].bbl}`, cat: "assets", title: `${addr(empty[0].bbl)}: ${sfOf(empty[0].vacant)} sf vacant`, sub: `${Math.round((1 - empty[0].vacant / empty[0].of) * 100)}% of its commercial space leased`, bbl: empty[0].bbl, page: "leasing" });
+  else if (empty.length) items.push({ key: `vacant-fold:${empty.map((x) => x.bbl).sort().join(",")}`, cat: "assets", title: `${sfOf(empty.reduce((n, x) => n + x.vacant, 0))} sf vacant at ${empty.length} buildings`, sub: names(empty.map((x) => x.bbl)), bbls: empty.map((x) => x.bbl) });
+
   const fold = (
     rows: { bbl: string; label: string; key: string }[], key: string, title: (n: number) => string, urgent: boolean,
   ) => {
@@ -418,7 +440,7 @@ export function buildDocket(
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
-    title: `Parts past due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
+    title: `Parts due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace, ${loseWords(worn.reduce((n, w) => n + w.lose, 0), worn.reduce((n, w) => n + w.cost, 0))}`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
   });
   if (unpaid.length === 1) items.push({ key: unpaid[0].key, cat: "assets", title: unpaid[0].label, attnKey: unpaid[0].key, bbl: unpaid[0].bbl });
   else if (unpaid.length) items.push({
@@ -438,7 +460,7 @@ export function buildDocket(
         key: `watch-balloon:${bbl}${suffix}`,
         cat: "capital",
         title: `${addr(bbl)}: ${suffix ? "mezzanine loan" : "loan"} due in ${left} mo`,
-        sub: `${usd(ln.balance)} due ${monthLabel(ln.maturityM)}`,
+        sub: `${usd(balloonOf(ln, month))} due ${monthLabel(ln.maturityM)}`,
         bbl,
         page: "debt",
       });
@@ -478,7 +500,7 @@ export function buildDocket(
         key: "watch-balloon:facility",
         cat: "capital",
         title: `Portfolio facility with ${game.facility.lender} due in ${left} mo`,
-        sub: `${usd(game.facility.balance)} due ${monthLabel(game.facility.maturityM)}`,
+        sub: `${usd(balloonOf(game.facility, month))} due ${monthLabel(game.facility.maturityM)}`,
         page: "debt",
       });
     }
@@ -500,12 +522,9 @@ export function buildDocket(
   }
 
   // (c) This month's tape — the news the tick just wrote, warnings and events
-  // ahead of gossip, four lines at most.
+  // ahead of gossip, four lines at most, once what is not yours is out: the town's own four took every place, and six of
+  // ten approvals of the player's plans were never on the list.
   const rank = (k: string) => (k === "warn" ? 0 : k === "event" ? 1 : 2);
-  const tape = (game.news ?? [])
-    .filter((n) => n.q === month)
-    .sort((a, b) => rank(a.kind) - rank(b.kind))
-    .slice(0, 4);
   const used = new Set(items.map((i) => i.key));
   // Most tape lines carry no parcel id ("Covenant breach at 222 E 10th St
   // (DSCR 0.16)…"), so the building is found by its address in the text —
@@ -524,28 +543,29 @@ export function buildDocket(
     }
     return undefined;
   };
-  tape.forEach((n, i) => {
+  const tape = (game.news ?? []).filter((n) => n.q === month).map((n) => ({ n, subject: n.bbl ?? bblIn(n.text) }))
+    .filter((x) => !!x.subject && !!game.holdings[x.subject])
+    .sort((a, b) => rank(a.n.kind) - rank(b.n.kind));
+  let told = 0;
+  tape.forEach(({ n, subject }, i) => {
+    if (!subject || told >= 4) return;
     let key = `news:${n.q}:${n.text.replace(/\s+/g, " ").slice(0, 48)}`;
     if (used.has(key)) key = `${key}:${i}`;
     used.add(key);
-    // A line about YOUR building is about your book, not the city — it used
-    // to sit under a CITY tag beside the CAP row for the very same breach.
-    const subject = n.bbl ?? bblIn(n.text);
-    const mine = !!subject && !!game.holdings[subject];
     // THE DESK IS FOR WHAT IS YOURS OR WANTS AN ANSWER (UI clean-up, 2026-11).
     // The city's own news, other firms' trades included, is not a desk item
     // (the Tape page that carried it was removed, 2026-12-12; the closed
     // sales are under Books, All sales); a first look you are offered has
     // its own row above.
-    if (!mine) return;
     // (you pressed Close yourself: the deed and its loan are no news to you, and each stood here as an open item)
     if (n.kind === "deal" && game.holdings[subject].boughtM === month) return;
     // (nor is a lease you have just signed, or the letter auto-lease passed to you once it is answered: "needs your approval" came up
     // after the signature)
     if (n.text.startsWith("Signed: ") || (/ referred .+ to you: /.test(n.text) && !game.lois.some((l) => l.bbl === subject))) return;
+    told++;
     items.push({
       key,
-      cat: n.kind === "deal" ? "deals" : mine ? "assets" : "world",
+      cat: n.kind === "deal" ? "deals" : "assets",
       title: n.text,
       bbl: subject,
     });
@@ -569,9 +589,9 @@ export function buildDocket(
       live.push({
         key,
         cat: "deals",
-        title: "No buy box: brokers call about every building you can afford",
+        title: "No buying criteria: brokers call about every building you can afford",
         sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}${box.minCap ? `, going-in cap ${box.minCap}% or more` : ""}`,
-        apply: { label: "Set buy box", buyBox: box },
+        apply: { label: "Set buying criteria", buyBox: box },
         page: "market",
       });
     }
@@ -583,8 +603,10 @@ export function buildDocket(
   // 0.16)" (the news of it), and "Motivated seller: 390 E 16th St" above
   // "Start here: 390 E 16th St". The standing row is the one with an action,
   // so the tape's line about the same building yields to it.
-  const covered = new Set(live.filter((it) => !it.key.startsWith("news:") && it.bbl).map((it) => it.bbl!));
-  for (const it of live) if (!it.bbl && it.attnKey) {
+  // (a row that stands for months is the same news only in the month it began)
+  const old = (it: DocketItem) => /^(vacant|leaving):/.test(it.key) || (/^(nonrenew|job-setback|plans|bts):/.test(it.key) && !new RegExp(`:${month}(:|$)`).test(it.key));
+  const covered = new Set(live.filter((it) => !it.key.startsWith("news:") && it.bbl && !old(it)).map((it) => it.bbl!));
+  for (const it of live) if (!it.bbl && it.attnKey && !old(it)) {
     const b = it.attnKey.split(":")[1];
     if (b && /^\d{6,}$/.test(b)) covered.add(b);
   }
@@ -603,7 +625,7 @@ export function buildDocket(
   // urgent, then anything with a deadline, soonest first; the rest after, in
   // the causal order. The rail draws the two groups from this order.
   // Your own buildings and contracts before what is only offered to you, whatever its date (first time player 11).
-  const offered = (it: DocketItem) => /^(early-looks?|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
+  const offered = (it: DocketItem) => /^(early-looks?|firm-offer|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
   const owed = (it: DocketItem) => it.urgent ? 0 : (it.due !== undefined ? 1 : 3) + (offered(it) ? 1 : 0);
   live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
     || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);

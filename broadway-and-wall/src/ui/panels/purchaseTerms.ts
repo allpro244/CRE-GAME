@@ -3,7 +3,7 @@ import type { buyQuote } from "@/iface/gen/actions";
 import type { LoanProduct } from "@/shared/types/engine/debt";
 import type { ParcelRecord } from "@/data/types";
 import { scheduledPayment } from "@/shared/amortize";
-import { PRODUCTS, STAB_LTV } from "@/shared/debt";
+import { nextCovenantTestMonth, prepayWords, PRODUCTS, STAB_LTV } from "@/shared/debt";
 import { DEPOSIT_PCT } from "@/shared/acquire";
 import { usd } from "@/ui/format";
 
@@ -84,15 +84,26 @@ export function loanWords(p: Terms): string {
 export const loanTerm = (p: Pick<Terms, "termM" | "floating">): string => `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}`;
 
 /** The terms that can cost you the building: who is liable, and any test that runs for the life of the loan. */
-export function loanFacts(p: Product): string {
+export function loanFacts(p: Product, q?: Quote): string {
+  const now = q?.prepayNow ?? 0, early = prepayWords(p);
   return [
     p.recourse ? "Recourse to the firm." : "Non-recourse.",
     p.ltvMaintenance ? `LTV covenant ${Math.round(p.maxLTV * 100)}% for the full term.` : "",
+    p.prepay === "open" ? "Open to prepayment." : `Prepayment: ${early[0].toLowerCase() + early.slice(1)}${now > 0 ? `, ${usd(now)} if repaid today` : ""}.`,
   ].filter(Boolean).join(" ");
 }
 
+/** The DSCR this loan must keep and when it is first read, with the DSCR the building would show that day on today's NOI. Null when it is never tested. */
+export function covenantTest(p: Product, q: Quote, month: number, noi: number): { min: number; firstM: number; at: number; every: string } | null {
+  const min = q.keepsDSCR ?? 0;
+  if (!(q.principal > 0) || !(min > 0)) return null;
+  const firstM = nextCovenantTestMonth(month, { testM: q.testM, sweep: false, originM: month });
+  const pay = scheduledPayment(q.principal, q.ratePct, firstM - month < p.ioM || p.ioM >= p.termM, p.amortYears) * 12;
+  return { min, firstM, at: noi / Math.max(1, pay), every: q.testM ? "Each December" : p.id === "conduit" ? "Quarterly, sweeps cash" : "Quarterly" };
+}
+
 /** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */
-const REFUSED: Record<string, string> = {
+export const REFUSED: Record<string, string> = {
   closed: "Not lending now", condition: "Poor condition", minloan: "Below minimum loan", classes: "Apartments only",
   capital: "Short of capital", borrower: "At its limit for you", guarantor: "Net worth too low",
 };

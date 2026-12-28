@@ -15,6 +15,7 @@ import { fundName } from "@/ui/kit/Owner";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
+import { POOL } from "@/state/moneyAhead";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -25,6 +26,8 @@ import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import Career from "@/ui/why/Career";
+import Goals, { goalDetail, goalLabel } from "@/ui/why/Goals";
+import { decidedGoals } from "@/shared/goals";
 import FirmStanding from "@/ui/FirmStanding";
 import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
@@ -44,6 +47,10 @@ const MILESTONE_LABEL: Record<string, string> = Object.fromEntries(
 // its own), so it needs its own words here.
 MILESTONE_LABEL.century = "100 years in the city";
 
+/** A tenant with this share of all the space you owned is one the firm feels: the share at which accounting rules have a
+ *  company tell of one customer (ASC 280-10-50-42, 10% of revenue). Display only. */
+const BIG_TENANT = 0.1;
+
 /** What a building is used for, as the event log names it. */
 const useWord = (use?: string) => (use === "multifamily" ? "apartments" : use ?? "mixed use");
 /** A signed area with a true minus sign. */
@@ -52,7 +59,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "loan" | "milestone" | "goal" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -83,6 +90,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     if (!seen.has(r.key)) { seen.add(r.key); rows.push(r); }
   };
   const addr = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
+
+  // A BUILDING THAT CAME WITH A FIRM has no sale of its own on file: its cost is a share of what all its buildings cost, the firm's debt in it, so the parts
+  // come to more than the firm's own price wherever it owed more than it had in cash
+  const firms = game.takePrivate?.done ?? [];
+  const withFirm = (bbl: string, m: number): string | undefined => {
+    const d = firms.find((x) => x.m === m && (x.bbls ? x.bbls.includes(bbl) : m > 0));
+    return d && `Came with ${d.name}. Its share of the ${usd(d.realEstatePrice)} for the firm's buildings, plus closing costs.`;
+  };
 
   push({
     key: "founded", m: game.firm?.foundedM ?? 0,
@@ -133,6 +148,8 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     if (h && m >= h.boughtM) return true;
     return (exitSpans.get(bbl) ?? []).some((x) => m >= x.a && m <= x.b);
   };
+  const deeds = [...new Set([...Object.keys(game.holdings), ...exitSpans.keys()])].map((bbl) => ({ bbl, sf: resolveRec(parcels, game, bbl)?.bldgArea ?? 0 }));
+  const spaceThen = (m: number) => deeds.reduce((a, d) => a + (ownedThen(d.bbl, m) ? d.sf : 0), 0);
   for (const [bbl, log] of Object.entries(game.propertyLog ?? {})) {
     for (const e of log) {
       if (e.kind === "trade" && e.party === short) {
@@ -140,7 +157,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `bought:${bbl}:${e.m}`, m: e.m,
           text: `Bought ${addr(bbl)}`,
           amount: e.amount ? usd(e.amount) : undefined,
-          detail: e.outcome ? `Sale process: ${e.outcome}` : undefined,
+          detail: e.outcome === "off-market" ? "Off market" : e.outcome ? `Sale process: ${e.outcome}` : undefined,
           bbl, tone: "plain", cat: "bought",
         });
       } else if (e.kind === "build-start" && e.party === short) {
@@ -154,6 +171,15 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `delivered:${bbl}:${e.m}`, m: e.m,
           text: `Completed ${addr(bbl)}: ${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
           bbl, tone: "plain", cat: "delivered", sf: e.sf,
+        });
+      } else if (e.kind === "tenant-out" && ownedThen(bbl, e.m)) {
+        const rent = (e.amount ?? 0) * (e.sf ?? 0);
+        if (e.sf && e.sf >= BIG_TENANT * spaceThen(e.m)) push({
+          key: `out:${bbl}:${e.m}:${e.party ?? ""}`, m: e.m,
+          text: `Tenant lost at ${addr(bbl)}: ${e.party ?? "Tenant"}, ${fmtSf(e.sf)}`,
+          amount: rent > 0 ? `${usd(-rent)} a year` : undefined, amountNeg: true,
+          detail: e.outcome ? `${e.outcome[0].toUpperCase()}${e.outcome.slice(1).replace(/ · /g, ", ")}.` : undefined,
+          bbl, tone: "plain", cat: "tenant",
         });
       } else if (e.kind === "planning" && ownedThen(bbl, e.m)) {
         push({
@@ -172,7 +198,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
       amount: usd(costPaid(h)),
-      detail: "Cost, incl. closing costs.",
+      detail: withFirm(h.bbl, h.boughtM) ?? "Cost, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
@@ -187,9 +213,9 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   }
 
   // A whole firm bought is one deal of its own, with no line in any building's log; nor had the fund's raising one.
-  for (const d of game.takePrivate?.done ?? []) push({
+  for (const d of firms) push({
     key: `firm:${d.firmId}:${d.m}`, m: d.m, text: `Bought ${d.name}, ${d.deeds} building${d.deeds === 1 ? "" : "s"}`,
-    amount: usd(d.equityPrice), detail: `Its cash ${usd(d.cashAcquired)}, loans repaid ${usd(d.debtRetired)}.`, tone: "plain", cat: "bought",
+    amount: usd(d.equityPrice), detail: `Paid to its owners. Plus loans repaid ${usd(d.debtRetired)}, less its cash ${usd(d.cashAcquired)}: ${usd(d.realEstatePrice)} for its buildings.`, tone: "plain", cat: "bought",
   });
   if (game.fund) push({ key: `fund:${game.fund.raisedM}`, m: game.fund.raisedM, text: `${fundName(game)} closed`, amount: usd(game.fund.size), tone: "plain", cat: "milestone" });
 
@@ -211,10 +237,28 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     });
   });
 
+  // WHAT YOUR LOANS DID, a line a building a year for each kind, as the engine keeps them
+  for (const x of game.loanLog ?? []) {
+    const pool = x.bbl === POOL;
+    push({
+      key: `loan:${x.k}:${x.bbl}:${x.m}`, m: x.m, bbl: pool ? undefined : x.bbl, cat: "loan", tone: x.k === "missed" ? "danger" : "plain",
+      text: `${x.k === "paid" ? "Paid down loan to pass its test" : x.k === "swept" ? "Failed loan test, lender holds the cash" : "Missed loan payment"}: ${pool ? "portfolio facility" : addr(x.bbl)}${x.n > 1 ? `, ${x.n} times` : ""}`,
+      amount: x.amt ? usd(-x.amt) : undefined, amountNeg: !!x.amt,
+    });
+  }
+
   for (const [id, m] of Object.entries(game.milestones ?? {})) {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
     push({ key: `milestone:${id}`, m, text: `Milestone: ${label.replace(/\.$/, "")}`, tone: "gold", cat: "milestone" });
+  }
+
+  for (const g of decidedGoals(game)) {
+    const met = g.doneM !== undefined, m = (met ? g.doneM : g.failedM)!;
+    push({
+      key: `goal:${g.id}:${g.setM}:${m}`, m, text: `Goal ${met ? "met" : "missed"}: ${goalLabel(g)}`, amount: g.result,
+      detail: `${goalDetail(g)}. Picked ${monthLabel(g.setM)}, due ${monthLabel(g.deadlineM)}.`, tone: met ? "gold" : "plain", cat: "goal",
+    });
   }
 
   // The city's weather — level events and bank seizures. Dimmed: these are
@@ -315,6 +359,7 @@ export default function FirmTimeline() {
           onClick={() => useStore.getState().setPage("market")}>
           Open Market
         </button>
+        <Goals />
         {/* The street's year is the town's, not the firm's: a shop with no
             deed yet still watches who broke ground and who folded. */}
         {game.month >= 12 && <StreetYear game={game} />}
@@ -333,6 +378,7 @@ export default function FirmTimeline() {
 
   return (
     <div>
+      <Goals />
       <Career />
 
       <BuilderRecordSection game={game} parcels={parcels} />

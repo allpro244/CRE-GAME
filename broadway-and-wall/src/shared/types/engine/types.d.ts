@@ -215,6 +215,11 @@ export interface Tenant {
      * Absent reads as `startM`.
      */
     fitM?: number;
+    /** The month its rent began, where a renewal wrote a new one (absent: startM). Yearly raises count from here. */
+    rentM?: number;
+    /** A renewal signed while this lease still runs, starting when it ends. `endM` is the renewal's end already; the rest of the
+     *  row is what the tenant pays and holds today. */
+    renewal?: { fromM: number; rentPsf: number; sf: number; freeM: number; bumpPct: number };
     defaulted?: boolean;
     /**
      * SECURITY. One to two months of rent, taken at signing and held against the
@@ -460,6 +465,8 @@ export interface LOI {
      * building on auto-lease, left for the owner to answer.
      */
     referred?: boolean;
+    /** The player's listing broker brought it, on a building still going up. */
+    broker?: boolean;
     /** Vacant block this letter is written on. Absent on old letters. */
     blockId?: number;
     /** Feet cut off the matched block to fit this letter. Zero if it takes the block whole. */
@@ -508,7 +515,10 @@ export interface LeaseReply {
     askedBumpPct?: number;
     theirBumpPct?: number;
     sf: number;
+    /** what others sign at, net effective; without `askedNetPsf` (an older save), the owner's own asking rent */
     marketPsf: number;
+    /** the counter net effective */
+    askedNetPsf?: number;
 }
 /**
  * THE PORTFOLIO FACILITY — one loan against a pool of deeds. See
@@ -963,6 +973,8 @@ export interface Holding {
     stance?: number;
     /** A mixed-use building's ask by use, same unit, over the building's `stance` where set (owner, 2026-12-01: "you should be able to set different rents for each asset class"). */
     stanceBy?: Partial<Record<BuiltClass, number>>;
+    /** A use's ask as its sitting tenants have come to know it, same unit, while a raise of it is still new to them (leasedesk.rs renewal_post). */
+    stanceSeen?: Partial<Record<BuiltClass, number>>;
     /**
      * AUTO-LEASE: every letter at this building — new tenants, renewals,
      * expansions, and tenants' relief or give-back requests — is answered for
@@ -1063,6 +1075,8 @@ export interface Holding {
         arriveAcc?: number;
         mode?: "quiet" | "marketed";
         callM?: number;
+    /** What it said of the last offer it turned down: roughly what it would take. */
+    wants?: string;
         bids?: Bid[];
         round?: number;
         /**
@@ -1548,6 +1562,8 @@ export interface BuiltRecord {
     setbacks: number;
     /** The as-complete appraisal struck the day it opened (value.ts restrikeAppraisal), $. */
     appraised?: number;
+    /** What went wrong while it was built, dated. Absent on a job with none, and on one that opened before it was kept. */
+    setbackLog?: DevSetback[];
 }
 /** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
 export interface DevSetback {
@@ -2027,8 +2043,16 @@ export interface Approach {
     no?: string;
     /** The month this owner said it would think again, where it has one. */
     callM?: number;
+    /** What it said of the last offer it turned down: roughly what it would take. */
+    wants?: string;
     /** What the owner said, in its own words. */
     say?: string;
+    /** What it was thought worth, and to earn a year, before the owner opened the books. */
+    est?: { v: number; noi: number };
+    /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
+    endM?: number;
+    /** The month it showed its books, where that was an earlier call than this one (`q`). */
+    seenM?: number;
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;
@@ -2186,7 +2210,7 @@ export interface NewsItem {
 }
 export type PropertyEventKind = "trade" | "build-start" | "delivered" | "demolished" | "converted" | "default" | "major-lease" | "planning"
 /** A tenant of the player's left: at term (outcome: why it did not renew) or dark (playtest I1). */
- | "tenant-out";
+ | "replaced" | "tenant-out";
 /** Sparse permanent deed history; rolling news remains prose and may expire. */
 export interface PropertyEvent {
     m: number;
@@ -3846,6 +3870,8 @@ export interface BooksYear {
      * fund their share of.
      */
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. Absent on a period with none, and on one before Dec 2026. */
+    deposits?: number;
 }
 /**
  * THE INCOME STATEMENT, ON AN ACCRUAL BASIS — what the firm EARNED, as against
@@ -3887,6 +3913,8 @@ export interface PnlYear {
     fees?: number;
     /** Income and capital-gains tax paid in the year. */
     taxes: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /** Same flow buckets as BooksYear, stamped once per game month for the monthly statement. */
 export interface BooksMonth {
@@ -3905,6 +3933,8 @@ export interface BooksMonth {
     lpCalled?: number;
     lpDistributed?: number;
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /**
  * A December close of the balance sheet. Enough to re-open last year's sheet
@@ -3978,6 +4008,8 @@ export interface Exit {
     takenBy?: string;
     /** What its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost. A pool sold for one debt has it on its last building. */
     takenCash?: number;
+    /** What whoever took it paid you later, when it resold for more than the debt, and the tax on that. */
+    resold?: { m: number; cash: number; tax: number };
 }
 /**
  * One deed's equity cash, from the owner's side: positive back to the owner,
@@ -4045,6 +4077,8 @@ export interface SponsorEvent {
     kind: "forced" | "deficiency" | "seized" | "dpo";
     address: string;
     amount: number;
+    /** what each lender lost on it, by name: that lender does not lend to you while it is on your record */
+    lost?: Record<string, number>;
 }
 /**
  * A competing firm. Aggregate balance sheet, real portfolio — enough to bid
@@ -4224,6 +4258,8 @@ export interface Rival {
     }>;
     /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
     ownYr?: number;
+    /** the month it last took in money of its own kind (a listed company's share offering) */
+    ownRaisedM?: number;
     /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
     wave?: boolean;
     homeBy?: number;
@@ -4536,6 +4572,8 @@ export interface TakePrivateRecord {
     transferTax: number;
     newLoans: number;
     situation: string;
+    /** The deeds that came with it, whose cost is a share of `realEstatePrice`. Absent on a purchase from before it was kept. */
+    bbls?: string[];
 }
 /**
  * A team that left a firm and is trying to raise. Genealogy proposes; the
@@ -4602,6 +4640,28 @@ export interface StreetTie {
  * and say whose it was and what they paid. That is the difference between a
  * rival and a name in a news line.
  */
+/** One turn of a talk with a firm: it was not selling, takes offers, named a price, answered yours with one, refused, refused
+ *  and ended talks (until `untilM`), took your price, had its own taken by you, bought your defaulted loan, or offered you a building.
+ *  No `bbl`: the whole firm. Then `who` is the other party to a bid over yours, on the firm's page ("outbid", "lapsed", "lost") and on the bidder's ("overbid", "withdrew", "won"). */
+export interface FirmTalk {
+    m: number;
+    firmId: string;
+    bbl?: string;
+    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal" | "took" | "loan" | "offer" | "outbid" | "lapsed" | "lost" | "overbid" | "withdrew" | "won";
+    yours?: number;
+    theirs?: number;
+    untilM?: number;
+    who?: string;
+}
+/** A year of one building's loans ("facility": the portfolio facility), `n` times, the last in month `m`: cash paid down to
+ *  pass a test (`amt` in all), a test failed and the building's cash held, or a payment missed. */
+export interface LoanLine {
+    m: number;
+    bbl: string;
+    k: "paid" | "swept" | "missed";
+    n: number;
+    amt?: number;
+}
 export interface Beat {
     bbl: string;
     firmId: string;
@@ -4616,7 +4676,7 @@ export type SellerKind = "estate" | "institution" | "partnership" | "developer" 
 export interface AutoLeaseEntry {
     m: number;
     bbl: string;
-    v: "signed" | "passed" | "walked" | "referred";
+    v: "signed" | "passed" | "walked" | "referred" | "granted" | "refused";
     /** Signed: the owner's net effective over the face market (loiMandateScore). */
     ne?: number;
     /** Signed: net effective over the owner's ask with the street's package (1.0 = the ask). */
@@ -4718,6 +4778,8 @@ export type Exchange1031 = {
     replaced?: number;
     rolled?: number;
     what?: string;
+    /** What the package's losing buildings lost, already off `rolledGain`. */
+    loss?: number;
 };
 /** What lending did, a month at a time (engine-rs/src/month/creditnews.rs). A record: nothing in the engine decides on it. */
 export interface CreditLog {
@@ -4947,6 +5009,8 @@ export interface GameState {
         lpDistributed?: number;
         gpCommit: number;
         gaveBack?: number;
+        /** What it put into buildings. None for a fund closed before this was kept. */
+        invested?: number;
     }[];
     /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */
     recaps?: {
@@ -5016,6 +5080,11 @@ export interface GameState {
             mult: number;
             years: number;
         }[];
+        /** The live fund at the last quarterly ranking, from its second year: what its investors have had and would have on each dollar. */
+        fund?: {
+            raisedM: number;
+            mult: number;
+        };
         /** Every living rival's band at the last quarterly ranking, by firm id — what investors read when a rival raises (reputation.ts rivalBand). */
         street?: Record<string, import("./reputation").Band>;
         /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */
@@ -5084,6 +5153,27 @@ export interface GameState {
             why: string;
         };
         done?: TakePrivateRecord[];
+        /** Competitors' bids over yours, one for each whole firm. Each closes the month after unless you beat it. */
+        bids?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+            /** The money its closing takes, which the bidder keeps for it. */
+            need?: number;
+        }[];
+        /** The ones that did not close: `m` the month each was withdrawn, `why` what stopped it. */
+        lapsed?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+            why?: string;
+        }[];
     };
     /**
      * Month the last vehicle failed LPs. Permanent: nobody in this game dies or
@@ -5528,6 +5618,10 @@ export interface GameState {
     street?: Record<string, StreetTie>;
     /** Corners the street took off you, newest first, capped at 24. */
     beaten?: Beat[];
+    /** What you and each firm said to one another, oldest first (month/talklog.rs). */
+    firmTalks?: FirmTalk[];
+    /** What your loans did to you, oldest first (month/talklog.rs). */
+    loanLog?: LoanLine[];
     /**
      * THE STREET'S SIGNED CONTRACTS AND HOW THEY ENDED (step 5 PR7): every
      * purchase contract signed and then closed or failed — yours under a
@@ -5789,11 +5883,20 @@ export interface GameState {
      * THE PLAYER'S FUND ON THE ROAD (fund.ts raiseFund, tickFundRaise): the
      * month it launched and the size it went out for. It closes RAISE_M months
      * on, sized by what the open sources hold then, or fails — the same road a
-     * competitor's successor fund travels (Rival.fundRaise).
+     * competitor's successor fund travels (Rival.fundRaise). `legal`: what its
+     * lawyers cost.
      */
     fundRaise?: {
         m: number;
         target: number;
+        legal?: number;
+    };
+    /** The last raise that came to nothing: when, for how much, its lawyers' bill and why (fundraise.rs raise_lost). */
+    raiseLost?: {
+        m: number;
+        target: number;
+        legal?: number;
+        why: string;
     };
     nextPrivateBorrowId?: number;
     /**
@@ -5881,6 +5984,8 @@ export interface GameState {
      * unused loss. Absent on older saves and read as zero.
      */
     taxLossCarry?: number;
+    /** Your sales by the year they closed, until January's return: the losses, and the gains taxed at the close, by rate. */
+    salesTax?: { yr: number; loss: number; gainLow: number; gainHigh: number }[];
     /**
      * Deposit interest earned since the last January, in dollars. Money-fund
      * interest is ordinary income; it joins the taxable base when the taxman
@@ -5910,6 +6015,8 @@ export interface GameState {
      * (`autoLeaseOnClose`). A building you build follows the same rule at delivery.
      */
     autoLeaseNew?: boolean;
+    /** "Hire for all" stands: a building with space to let again has its leasing broker back. */
+    brokerAll?: boolean;
     /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */
     noUnsolicited?: boolean;
     /**
@@ -6954,6 +7061,8 @@ export interface Workout {
     missedMs: number;
     /** They have noticed the sale: the July your building crosses the block. */
     saleM?: number;
+    /** The auction it called off, once it filed for another or while it waits. */
+    wasSaleM?: number;
     /**
      * DEFAULT-RATE INTEREST, ACCRUING. An accelerated loan is not serviced — the
      * cheque stops and the meter runs against the collateral instead, which is
@@ -7127,4 +7236,6 @@ export interface ReoSurplus {
         amt: number;
     }[];
     owner: string;
+    /** your part of it, and what the tax on it is worked out from, where your creditors hold the building (insolvency.rs) */
+    kept?: { share: number; gain: number; depr: number; rate: number };
 }

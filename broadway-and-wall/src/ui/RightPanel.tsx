@@ -12,6 +12,7 @@ import { OrdersPage } from "./panels/OrdersPage";
 import { PortfolioPage } from "@/ui/panels/PortfolioPage";
 import { DealsPage } from "@/ui/panels/DealsPage";
 import { MarketPage, BuildingDatabase } from "@/ui/panels/MarketPage";
+import { WholeReads } from "@/ui/WholeReads";
 import { PlayersPage } from "@/ui/panels/PlayersPage";
 import { NotesPage } from "@/ui/panels/NotesPage";
 import { EconomyPage } from "@/ui/panels/EconomyPage";
@@ -206,7 +207,7 @@ export default function GamePanels() {
             {open && !OWN_VIEWS.has(page) && <SectionNav page={page} pageRef={pageRef} />}
             {views.map((p) => (
               <Activity key={p} mode={open && p === page ? "visible" : "hidden"}>
-                <div className="page-view" data-page={p}>{PAGE_VIEW[p]}</div>
+                <WholeReads about={p} page={p}>{PAGE_VIEW[p]}</WholeReads>
               </Activity>
             ))}
           </div>

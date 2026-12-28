@@ -17,7 +17,8 @@ const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 
 // THE MONTH: what it was, the lots of the town it was played on, and every month before it, in one number
 const hash = text => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
-const start = (month, of) => ({ month, path: hash(`${of}`), cash: 0, registerMix: {}, cutOrder: [], holdings: {}, a: 1, b: 2, c: 3, d: 4 });
+// (a loan with a test ahead has a second question asked, which must read the same month as the first: a small test, which stops nothing)
+const start = (month, of) => ({ month, path: hash(`${of}`), cash: 0, registerMix: {}, cutOrder: [], holdings: of.endsWith("7") ? {} : { lot: { bbl: "lot", loan: { balance: 1, minDSCR: 1, maxLTV: 0, maturityM: 1e9 } } }, a: 1, b: 2, c: 3, d: 4 });
 function month(s, table) {
   const path = hash(`${s.path} ${s.month} ${s.cash} ${Object.keys(table).sort()}`), cut = path % 6 === 0, over = path % 61 === 0;
   if (cut) table[`cut${path}`] = { area: path % 100 };
@@ -25,6 +26,7 @@ function month(s, table) {
 }
 const stops = s => s.gameOver ? { key: "over", label: "Over" } : Math.floor(s.path / 100) % 6 === 0 ? { key: `card${s.path}`, label: "A card" } : null;
 
+let halves = 0;   // months asked half their questions after the next was played
 let lanes, waiting, dropped, most, failing, free, answers, late;
 const reset = () => { lanes = [0, 1, 2].map(() => ({ held: null, table: null, tail: Promise.resolve(), runs: 0, towns: 0 })); waiting = new Map(); dropped = 0; most = 0; answers = Promise.resolve(); };
 async function job(lane, name, a, b) {
@@ -73,6 +75,8 @@ async function job(lane, name, a, b) {
       return JSON.stringify(held());
     case "iface_call": {
       const s = held(), [arg] = JSON.parse(b), stop = stops(s);
+      if (a === "loanTestAhead") { L.asked = s.month; return "\u0001" + JSON.stringify(s.path % 3 ? { fails: { kind: "DSCR", testM: s.month + 6, need: 1, at: 1, limit: 2 } } : null); }
+      if (a === "fundableNow") { if (s.month !== L.asked) halves++; return "\u00011000000"; }
       return "\u0001" + JSON.stringify(a === "stopRuleData" ? { seen: [], before: [], dueAtStart: [], swansBefore: [], from: s.month } : (assert.equal(a, "stopAt"), arg.from < s.month ? stop : null));
     }
     case "creation_json": return "\u0001" + JSON.stringify(JSON.stringify(L.table));
@@ -161,6 +165,7 @@ async function play(first) {
 }
 const [from = 1, seeds = 24] = process.argv.slice(2).map(Number), all = [];
 for (let s = from; s < from + seeds; s++) all.push(await play(s));
+assert.equal(halves, 0, "a month was asked its second question on the state of the month after it");
 const sum = k => all.reduce((t, x) => t + x[k], 0);
 console.log(`${seeds} games, ${sum("months")} Month clicks and ${sum("turns")} turns among loads, decisions and failures: the same states, stops and lots as one thread's. Months: ${sum("lane0")} played on lane 0, ${sum("lane1")} on lane 1; turns began with ${sum("ahead")} months ready; lane 1 was given the town ${sum("towns")} times`);
 process.exit(0);

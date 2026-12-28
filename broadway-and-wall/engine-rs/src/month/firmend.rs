@@ -271,7 +271,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     if january {
         r.eqHist.get_or_insert_with(Vec::new).push((JsNum(m / 12.0), JsNum(round(mo.aum - r.debt.0 + r.cash.0))));
         let eq_now = mo.aum - r.debt.0 + r.cash.0;
-        if eq_now > 0.0 && eq_now > r.peakEq.map_or(0.0, |v| v.0) * 1.25 {
+        // (a firm behind on its loans has no best year to mark)
+        if eq_now > 0.0 && !r.stressMs.is_some_and(|v| v.0 > 0.0) && eq_now > r.peakEq.map_or(0.0, |v| v.0) * 1.25 {
             if r.peakEq.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) {
                 let n = r.bbls.len();
                 peak = Some(format!("A new high: worth {}, {} building{}", super::demand::money(eq_now), n, if n == 1 { "" } else { "s" }));

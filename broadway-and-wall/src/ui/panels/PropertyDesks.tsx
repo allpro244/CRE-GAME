@@ -1,3 +1,4 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -205,7 +206,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const value = ownedHoldingValue(game, parcels, h);
   const bal = h.loan?.balance ?? 0;
   const mezz = h.mezz?.balance ?? 0;
-  const monthsLeft = Math.max(0, w.decideM - game.month);
+  const due = whenDue(game, w).m, monthsLeft = Math.max(0, (due ?? game.month) - game.month);
   const fee = Math.round(loan.balance * mood.feePct);
   const paydown = Math.round(loan.balance * mood.paydownPct);
   // handing the building back settles every loan on it
@@ -216,12 +217,14 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const room = fundableNow(game, parcels, { bbl: w.bbl });
   // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
   const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
+  // (a covenant file whose tests pass has nothing to pay: the lender closes it after two quarters)
+  const passes = w.cause === "covenant" && w.cure <= 0;
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
-  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const over = overWorth(game, parcels, h);
   const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure && !over;
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate exceeds your limit";
   const noAsk = !mood.willExtend ? "Extension would be refused today. One request per default."
@@ -237,12 +240,12 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       <div className="hint">
         {w.cause === "balloon" ? "Balloon unpaid." : w.cause === "covenant" ? "Covenant breach." : "Missed debt service."}{" "}
         {extended
-          ? `Repay, refinance or sell by ${monthLabel(w.decideM)}, ${monthsLeft} mo. Cash sweep until then.`
+          ? `Repay, refinance or sell by ${monthLabel(due!)}, ${monthsLeft} mo. Cash sweep until then.`
           : filed
-            ? `Foreclosure auction ${monthLabel(w.decideM)}, ${monthsLeft} mo. Expect a price below market.`
+            ? `Foreclosure auction ${monthLabel(due!)}${movedFrom(w)}, ${monthsLeft} mo. Expect a price below market.`
             : couponOk
-              ? `No filing while debt service is paid${w.cause === "balloon" ? ", up to 1 yr past maturity" : ""}.`
-              : `Next payment not covered. Lender files ${monthLabel(w.decideM)}, ${monthsLeft} mo.`}
+              ? `No filing while debt service is paid${due === null ? "" : `, until ${monthLabel(due)}`}.`
+              : `Next payment not covered. Lender can file from ${monthLabel(due!)}, ${monthsLeft} mo.`}
       </div>
       <div className="grid" style={{ marginBottom: 10 }}>
         <Row k="Lender" v={w.lender} />
@@ -261,7 +264,9 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           <div className="pf-confirm-h">Deed in lieu of foreclosure</div>
           <div>
             You lose {rec.address}{equity > 0 ? ` and ${usd(equity)} of equity` : ""}. The debt is cleared.
-            Tenant deposits and open bills are paid from your cash. On your record for 10 yr.
+            {mood.handBackTax > 0 && ` It is taxed as a sale for the debt: ${usd(mood.handBackTax)}.`}
+            {mood.handBackLoss > 0 && ` ${mezz > 0 ? "Its lenders lose" : `${w.lender} loses`} ${usd(mood.handBackLoss)}. A lender that loses money does not lend to you while it is on your record.`}
+            {" "}Tenant deposits and open bills are paid from your cash. On your record for 10 yr.
             {shutsOut && " Agency and insurance lenders will stop lending to you."}
             {" "}<b>Cannot be undone.</b>
           </div>
@@ -272,9 +277,9 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         </div>
       ) : (
         <div className="btn-row">
-          <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}>
+          {!passes && <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}>
             Cure, {usd(w.cure)}
-          </button>
+          </button>}
           {canAsk && (
             <button className="btn" disabled={!!noAsk} onClick={() => askForbearance(bbl)}>
               Request extension{mood.willExtend ? `, ${usd(extNow)}${extAdded > 0 ? ` and ${usd(extAdded)} added to the loan` : ""}` : ""}
@@ -287,7 +292,9 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       )}
       {!asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {canCure
+          {passes ? filed ? "The loan passes its tests now. The auction stands until cash and credit cover debt service."
+              : "The loan passes its tests now. The lender closes the file after 2 straight quarters of passing."
+            : canCure
             /* playerworkout.rs tick_workouts: a bought extension runs to its date, "Ask me" pays nothing by itself, and
                otherwise auto_cure_if_funded runs every month */
             ? extended ? "Nothing is paid before the extension ends."
@@ -548,7 +555,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   if (read.winner === "builder" && s) {
     return (
       <div className="grid">
-        <Row k="Best use" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors`} strong />
+        <Row k="Priced as" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors`} strong />
         <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />
         <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />
         <Row k="Residual land value" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
@@ -558,7 +565,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   }
   return (
     <div className="grid">
-      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, not worth building` : "None worth building"} strong />
+      <Row k="Priced as" v={s ? `${USE_LABEL[s.use] ?? s.use}, not worth building` : "None worth building"} strong />
       {s && <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />}
       {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
       {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}

@@ -33,10 +33,23 @@ const loan = (balance) => ({ balance, originM: 1, minDSCR: 1.2, maxLTV: 0.8 });
 const had = g({ month: 29, cash: -77e3, holdings: { a: { bbl: "a", loan: loan(1.64e6), mezz: { balance: 1e5 }, tenants: [] }, b: { bbl: "b", loan: loan(2e6), tenants: [] } } });
 const exit = (bbl, x) => ({ bbl, address: `${bbl} Anchor Ln`, boughtM: 2, soldM: 30, price: 2.2e6, basis: 3e6, gain: -8e5, forced: true, ...x });
 const [c] = events(had, g({ month: 30, cash: 435e3, exits: [exit("a", { takenBy: "creditors", takenCash: 531e3 })] }));
-assert.deepEqual([c.kind, c.by, c.cash, c.lost], ["taken", "creditors", 531e3, [{ bbl: "a", address: "a Anchor Ln", price: 2.2e6, owed: 1.74e6 }]]);
+assert.deepEqual([c.kind, c.by, c.cash, c.lost], ["taken", "creditors", 531e3, [{ bbl: "a", address: "a Anchor Ln", price: 2.2e6, owed: 1.74e6, cash: 531e3 }]]);
 // a pool that went to one lender is one card, and what a guarantee cost is in it
 const pool = events(had, g({ month: 31, exits: [exit("a", { takenBy: "Alden" }), exit("b", { takenBy: "Alden", takenCash: -169e3 })] }));
+assert.deepEqual(M.takenSums({ by: "creditors", cash: 1e5, lost: [{ address: "x", price: 5e5, owed: 3e5, cash: 1e5 }] }, () => 0), { sale: 1e5, off: 0, bills: 0 });
+// "Foreclosed, 2 buildings, cost to you" says of what: each one's guarantee, and what left with its deed
+const two = { by: "Alden", cash: -600e3, lost: [{ address: "x", price: 3.2e6, owed: 3.4e6, cash: -420e3 }, { address: "y", price: 1e6, owed: 9e5, cash: -180e3 }] };
+assert.deepEqual(M.takenSums(two, (a) => (a === "x" ? 400e3 : 0)), { sale: 200e3, off: 0, bills: 200e3 });
+assert.deepEqual(M.takenSums({ ...two, lost: [{ address: "x", price: 3e6, owed: 2e6, cash: 900e3 }, two.lost[1]] }, () => 0), { sale: 100e3, off: 0, bills: 180e3 }, "one that left you money hides nothing of the other");
+assert.deepEqual(M.takenSums({ ...two, lost: [{ address: "x", price: 3e6, owed: 3.7e6, cash: -300e3 }] }, () => 300e3), { sale: 0, off: 400e3, bills: 0 }, "a second loan you did not guarantee is its lender's loss, not a gain on the costs");
+assert.deepEqual(M.takenSums({ ...two, cash: 100e3, pool: 4e6 }, () => 0), { sale: 100e3, off: 0, bills: 0 }, "a pool is sold for one debt");
+const mixed = events(g({ month: 29, holdings: had.holdings, facility: { bbls: ["b"], balance: 4e6 } }), g({ month: 30, exits: [exit("a", { takenBy: "Alden" }), exit("b", { takenBy: "Alden" })] }));
+assert.deepEqual(mixed.map((x) => [x.lost.length, x.pool]), [[1, undefined], [1, 4e6]], "and its lender's mortgage on another building is not in it");
 assert.equal(pool.length, 1); assert.equal(pool[0].lost.length, 2); assert.equal(pool[0].cash, -169e3);
+// what one of them resells for over its debt is a card the month it is paid, and only then
+const later = exit("a", { takenBy: "creditors", takenCash: 36e3, resold: { m: 34, cash: 108e3, tax: 22e3 } });
+assert.deepEqual(events(g({ month: 33, exits: [exit("a", { takenBy: "creditors", takenCash: 36e3 })] }), g({ month: 34, exits: [later] })).map((x) => [x.kind, x.address, x.paid, x.tax]), [["resold", "a Anchor Ln", 108e3, 22e3]]);
+assert.deepEqual(events(g({ month: 34 }), g({ month: 35, exits: [later] })), []);
 // a deed you gave back yourself, and a loss already told, bring none
 assert.deepEqual(events(had, g({ month: 30, exits: [exit("a", {}), exit("b", { takenBy: "Alden", soldM: 29 })] })), []);
 

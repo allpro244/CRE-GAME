@@ -11,6 +11,8 @@ use crate::jsnum::{max, round};
 use crate::month::{fund, monthclose, tables as T};
 use crate::state::types::{GameState, PlayerFund};
 
+/// The usual step of the Federal Reserve's target rate, in points (nation.rs): what a floating rate is read higher by.
+const RATE_STEP: f64 = 0.25;
 fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 fn the_fund(s: &GameState) -> Option<&PlayerFund> { s.fund.as_ref().and_then(|f| f.val()) }
 fn at<T>(v: Option<&Vec<T>>, i: f64) -> Option<&T> { if i >= 0.0 && i.fract() == 0.0 { v.and_then(|x| x.get(i as usize)) } else { None } }
@@ -25,8 +27,12 @@ fn snapshot_view(mut v: Value, label: &str, historical: bool) -> Value {
 fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
     let this_yr = (s.month.0 / 12.0).floor();
     let months = if e.yr.0 == this_yr { s.month.0 % 12.0 + 1.0 } else { 12.0 };
-    let gains = s.exits.iter().filter(|x| (x.soldM.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, x| a + x.gain.0);
+    let gains = s.exits.iter().filter(|x| (x.soldM.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, x| a + x.gain.0)
+        // (what a building taken from you brought later is more of its sale's price)
+        + s.exits.iter().filter_map(|x| x.resold.as_ref()).filter(|r| (r.m.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, r| a + r.cash.0);
     let fees = e.fees.map_or(0.0, |v| v.0);
+    // (purchase deposits lost, part of the year's G&A in the books and a line of their own on the statement)
+    let lost = e.deposits.map_or(0.0, |v| v.0);
     let prop_opex = e.rev.0 - e.noi.0;
     let total_rev = e.rev.0 + e.intInc.0 + fees;
     let total_opex = prop_opex + e.leasing.0 + e.capex.0 + e.ga.0;
@@ -37,7 +43,7 @@ fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
     json!({
         "yr": e.yr.0, "label": format!("{}{}", n(T::START_YEAR + e.yr.0), if months < 12.0 { " so far" } else { "" }), "months": months,
         "rev": e.rev.0, "intInc": e.intInc.0, "fees": fees, "totalRev": total_rev,
-        "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0, "totalOpex": total_opex,
+        "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0 - lost, "deposits": lost, "totalOpex": total_opex,
         "ebitda": ebitda, "depr": e.depr.0, "deprFinal": e.deprFinal == Some(true), "ebit": ebit,
         "intExp": e.intExp.0, "gains": gains, "jv": e.jv.0, "pretax": pretax, "taxes": e.taxes.0, "net": pretax - e.taxes.0,
     })
@@ -153,8 +159,17 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let Some(h) = s.holdings.get(b).cloned() else { return Some(Value::Null) };
             super::credit::with_town(s, |s, dv, p, snap| {
                 let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Value::Null };
-                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0);
-                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| json!({ "kind": if f.dscr { "DSCR" } else { "LTV" }, "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit })) })
+                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, 0.0);
+                // a loan that floats: the same test with its rate a quarter point higher, the usual step of the Fed's
+                let up = t.fails.as_ref().filter(|f| f.need > 0.0 && h.loan.val().is_some_and(crate::month::balloon::floats))
+                    .and_then(|f| crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, RATE_STEP).fails.filter(|u| u.need > 0.0 && u.test_m == f.test_m)).map(|f| f.need);
+                let kind = |dscr: bool| if dscr { "DSCR" } else { "LTV" };
+                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| {
+                    let mut o = json!({ "kind": kind(f.dscr), "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit });
+                    if let Some((dscr, at, limit)) = f.also { o["also"] = json!({ "kind": kind(dscr), "at": at, "limit": limit }); }
+                    if let Some(n) = up { o["rateUp"] = json!(n); }
+                    o
+                }), "paid": h.loan.val().and_then(|l| l.curedPaid).map_or(0.0, |v| v.0) })
             })
         }
         "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),

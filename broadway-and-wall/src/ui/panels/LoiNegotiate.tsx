@@ -8,11 +8,11 @@ import type { GameState, LOI } from "@/shared/engineTypes";
 import { CREDIT_LABEL, monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec, useRentableSf } from "@/iface/gen/value";
-import { marketRentFor, minLettableSf, useVacantSf } from "@/iface/gen/leasing";
-import type { RentBasis } from "@/shared/types/engine/leasing";
+import { askNetFor, marketRentFor, minLettableSf, moveOutCost, useVacantSf } from "@/iface/gen/leasing";
+import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
-import { bumpOf, loiSigningBill, loiSigningCash, netEffectivePsf, ownerEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
+import { bumpOf, loiSigningBill, netEffectivePsf, ownerEffectivePsf, renewalChoices, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
 import { locAvailable } from "@/iface/gen/credit";
 import { DEFAULT_BUMP_PCT } from "@/shared/leasing";
 import { freeCeilM } from "@/iface/gen/tenantMarket";
@@ -22,17 +22,47 @@ import { Gloss } from "@/ui/Glossary";
 import { CREDIT_WORDS } from "@/ui/advisor";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 
-export function loiMarketPsf(
-  game: GameState, parcels: ParcelTable, loi: LOI, basis: RentBasis = "face",
-): number {
-  // a pre-lease is priced as the building it will be (the lot is still a frame)
+/** The building a letter is for, and its deed: a pre-lease is priced as the building it will be (the lot is still a frame). */
+function loiDeed(game: GameState, parcels: ParcelTable, loi: LOI) {
   const view = loi.kind === "prelease" ? letterView(game, parcels, loi) : null;
-  const rec = view?.rec ?? resolveRec(parcels, game, loi.bbl);
-  const h = view?.h ?? game.holdings[loi.bbl];
-  if (!rec || !h) return loi.rentPsf;
-  // A letter is written at a face rent, so its market is face by default;
-  // its net effective is read against the effective market (playtest M7).
-  return marketRentFor(game.econ, rec, h, loi.use ?? dominantUse(rec), basis);
+  const rec = view?.rec ?? resolveRec(parcels, game, loi.bbl), h = view?.h ?? game.holdings[loi.bbl];
+  return rec && h ? { rec, h, use: loi.use ?? dominantUse(rec) } : null;
+}
+/** What the space's market pays, net effective: what others sign at, whatever this building asks. */
+export function loiMarketPsf(game: GameState, parcels: ParcelTable, loi: LOI): number {
+  const d = loiDeed(game, parcels, loi);
+  return d ? marketRentFor(game.econ, d.rec, d.h, d.use, "effective") : loi.rentPsf;
+}
+/** YOUR ASKING RENT for the letter's space, as the building's page posts it: `face` the rent on it, `net` after the package it posts. */
+export function loiAskPsf(game: GameState, parcels: ParcelTable, loi: LOI): { face: number; net: number } {
+  const d = loiDeed(game, parcels, loi);
+  return d ? { face: currentAskPsfYr(d.rec, game.econ, d.h, d.use), net: askNetFor(game.econ, d.rec, d.h, d.use) } : { face: loi.rentPsf, net: loi.rentPsf };
+}
+
+/** Feet a suite can be off by with nothing changed: its size and the letter's are each rounded to a whole foot. */
+export const SAME_SPACE = 2;
+/** A renewal's tenant today: its space, what of it the letter gives back (below 0: takes more), and what its leaving takes from your cash. */
+export function renewalRead(game: GameState, parcels: ParcelTable, loi: LOI) {
+  const t = loi.kind === "renewal" && loi.tenantIdx !== undefined ? game.holdings[loi.bbl]?.tenants[loi.tenantIdx] : undefined;
+  if (!t) return null;
+  const feet = Math.round(t.sf - loi.sf), back = Math.abs(feet) < SAME_SPACE ? 0 : feet;
+  return {
+    t, back,
+    size: Math.abs(back) < 1 ? null : `${sf(t.sf)}, ${back > 0 ? `gives back ${sf(back)}` : `takes ${sf(-back)} more`}`,
+    leaves: `~${usd(moveOutCost(game, parcels, t))} make-ready${t.deposit && !loiSigningBill(game, loi).fund ? `, ${usd(t.deposit)} deposit returned` : ""}, ${monthLabel(t.endM)}`,
+  };
+}
+
+/** THE OTHER BIDDERS' CLOCK: a counter to one letter makes the rest for the same space answerable this month only (respond.rs). */
+function rivalsCut(game: GameState, loi: LOI): string | null {
+  if (loi.tourId === undefined) return null;
+  const cut = game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id && l.awaitM === undefined && l.expiresM - 1 > game.month);
+  return cut.length ? `${cut.map((l) => l.name).join(" and ")} must then be answered this month, before this reply.` : null;
+}
+/** What sending a counter does, before it is sent. */
+export function CounterNote({ game, loi }: { game: GameState; loi: LOI }) {
+  const cut = rivalsCut(game, loi);
+  return <>One counter. If accepted, the lease is signed at once. They may send a final offer or walk.{cut && <b className="warn"> {cut}</b>}</>;
 }
 
 /**
@@ -40,7 +70,7 @@ export function loiMarketPsf(
  * free months and fit-out, the market measured the same way, and the cash that signing it takes.
  */
 export function letterRead(game: GameState, parcels: ParcelTable, loi: LOI) {
-  const market = loiMarketPsf(game, parcels, loi, "effective");
+  const market = loiMarketPsf(game, parcels, loi);
   const ne = ownerEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bumpOf(loi));
   return { market, ne, vsMkt: market > 0 ? ne / market - 1 : 0, bill: loiSigningBill(game, loi) };
 }
@@ -50,6 +80,9 @@ export function vsMarketWords(vs: number): string {
   const n = Math.round(vs * 100);
   return n === 0 ? "at market" : `${Math.abs(n)}% ${n > 0 ? "over" : "under"} market`;
 }
+
+/** One step of the rent dial: a round figure near 1% of the offer, so $3 space and $50 space are bargained as finely. */
+export const rentStep = (offer: number): number => [0.5, 0.25, 0.1, 0.05, 0.02].find((x) => x <= offer * 0.015) ?? 0.01;
 
 /** What signing takes today, in words: "$6,935 to sign", "$0 to sign, $10K commission later". */
 export function signingWords(loi: LOI, bill: ReturnType<typeof loiSigningBill>): string {
@@ -66,7 +99,8 @@ function billLines(loi: LOI, bill: ReturnType<typeof loiSigningBill>): [string, 
     ["Demising wall", bill.wall],
     ["Commission", bill.commission - bill.later],
     [bill.deposit < 0 ? "Deposit returned" : "Deposit received", yours ? -bill.deposit : 0],
-    ["Paid by others", yours ? -bill.others : 0],
+    ["Paid by the fund", yours ? -bill.fundPart : 0],
+    ["Paid by others", yours ? bill.fundPart - bill.others : 0],
   ];
   return lines.filter(([, n]) => n !== 0);
 }
@@ -78,35 +112,35 @@ const BILL_HELP: Record<string, string> = {
   Commission: "Leasing Commission (LC). Share of the rent over the term, paid once.",
   "Deposit received": "Security deposit. Returned at lease end.",
   "Deposit returned": "Deposit above what the new rent requires.",
+  "Paid by the fund": "The fund's share of the TI, wall and commission.",
   "Paid by others": "Lender's lease-up reserve or your partner in the building.",
 };
 
 interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
 /**
- * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
- * `sign`): the fit-out and the wall less the deposit, from cash and then from
- * the line of credit. The broker's commission never stops a signing; it is owed.
+ * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/signing.rs
+ * `signing_need`): the fit-out and the wall less the deposit and what a lender,
+ * a partner or the fund pays, from cash and then from the line of credit. The broker's commission never stops a signing; it is owed.
  */
 export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
-  const h = game.holdings[loi.bbl];
-  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
-  const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
+  if (loi.kind === "prelease") return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
+  const need = loiSigningBill(game, loi).need;
   const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
   return { short, line, ok: short <= line, belowZero: game.cash < 0,
-    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
+    counterHelps: canCounter && loi.tiPsf > 0 && short > 0 && loiSigningBill(game, { ...loi, tiPsf: 0 }).need - game.cash <= line };
 }
 /** Why a letter cannot be signed, and the way round it that needs no cash. */
 export function cannotSign(f: SigningFunds): string {
   return `${f.belowZero ? `Cash below zero, ${usd(f.short)} short.` : `Short ${usd(f.short)}.`} Available credit ${usd(f.line)}.${f.counterHelps ? " A counter with no TI is affordable." : ""}`;
 }
 
-export function loiTiCap(loi: LOI, market: number): number {
+export function loiTiCap(loi: LOI, ask: number): number {
   const years = Math.max(1, loi.termM / 12);
   // Always room to offer some fit-out — even on a letter that asked for none —
   // because buying face rent with capital is a real landlord move.
-  const floor = Math.round(market * 0.35 * years);
+  const floor = Math.round(ask * 0.35 * years);
   return Math.max(loi.tiPsf, Math.round(loi.tiPsf * 1.4), floor);
 }
 
@@ -123,8 +157,8 @@ export function openingNe(loi: LOI): number {
   const ti = loi.openTiPsf ?? loi.tiPsf;
   const free = loi.openFreeM ?? loi.freeM;
   const bump = loi.openBumpPct ?? bumpOf(loi);
-  // Build a view of the opener so TI delta is zeroed (open vs open).
-  const view = { ...loi, tiPsf: ti, openTiPsf: ti, freeM: free, bumpPct: bump, openBumpPct: bump };
+  // Build a view of the opener so TI delta is zeroed (open vs open), over the term it opened at (respond.rs ne_open).
+  const view = { ...loi, termM: loi.openTermM ?? loi.termM, tiPsf: ti, openTiPsf: ti, freeM: free, bumpPct: bump, openBumpPct: bump };
   return netEffectivePsf(view, rent, ti, free, bump);
 }
 
@@ -219,11 +253,11 @@ export function marketCounter(game: GameState, parcels: ParcelTable, loi: LOI): 
  * Send counter.
  */
 export function LoiCounterDraft({
-  loi, market, sign, onSend, onBack, initial,
+  loi, ask, sign, onSend, onBack, initial,
 }: {
   loi: LOI;
-  /** The market's asking rent for this space: the rent dial reads against it, face against face. */
-  market: number;
+  /** Your asking rent for this space (loiAskPsf): the rent dial reads against it, face against face. */
+  ask: number;
   /** Signs the letter as it stands: the same words and the same act as the card's own Sign. */
   sign: { label: string; title?: string; go: () => void };
   onSend: (c: Counter) => void;
@@ -248,7 +282,7 @@ export function LoiCounterDraft({
   // the cash to sign all read `termM`: the commission scales with it, so pushing
   // a three-year tenant to ten roughly triples it.
   const view: LOI = { ...loi, termM: cTerm };
-  const tiCap = loiTiCap(view, market);
+  const tiCap = loiTiCap(view, ask);
   const freeCap = loiFreeCap(view);
   // Both caps are functions of the term, so shortening the paper can put a dial
   // above its own ceiling. Read the clamped value everywhere — including what
@@ -269,8 +303,10 @@ export function LoiCounterDraft({
   const termMin = Math.max(12, Math.floor(Math.min(openTerm, band.loM) / 12) * 12 - 12);
   const termMax = Math.min(180, Math.max(Math.ceil(Math.max(openTerm, band.hiM) / 12) * 12 + 24, 120));
   const push = termPushBands(loi, cTerm);
-  const rentMin = +(Math.min(loi.rentPsf, market) * 0.70).toFixed(2);
-  const rentMax = +(Math.max(loi.rentPsf * 1.3, market * 1.2)).toFixed(2);
+  // the scale is counted in steps from their offer, so the offer sits on one
+  const step = rentStep(loi.rentPsf), onScale = (rent: number) => +(loi.rentPsf + Math.round((rent - loi.rentPsf) / step) * step).toFixed(2);
+  const rentMin = onScale(Math.min(loi.rentPsf, ask) * 0.70);
+  const rentMax = onScale(Math.max(loi.rentPsf * 1.3, ask * 1.2));
   const draft: Counter = { rentPsf: cRent, tiPsf: cTiC, freeM: cFreeC, bumpPct: cBump, termM: cTerm };
   const cost = signingWords(asked, yours.bill);
   // why no button but Back can be pressed
@@ -284,12 +320,15 @@ export function LoiCounterDraft({
         value={cRent}
         min={rentMin}
         max={rentMax}
-        step={0.25}
+        step={step}
         onChange={setCRent}
-        format={(v) => `$${v.toFixed(2)}/sf, ${pctSigned(v / market - 1, 0)} vs asking`}
+        editable="psf"
+        typedMin={0.01}
+        typedMax={+(rentMax * 2).toFixed(2)}
+        format={(v) => `/sf, ${pctSigned(v / ask - 1, 0)} vs asking`}
         marks={marksApart([
           { at: loi.rentPsf, label: "offer" },
-          { at: +market.toFixed(2), label: "asking" },
+          { at: +ask.toFixed(2), label: "asking" },
         ], rentMin, rentMax)}
       />
       {/* THE TERM IS A DIAL, NOT INK. WALT, when the space rolls, and the size
@@ -312,7 +351,7 @@ export function LoiCounterDraft({
         ], termMin, termMax)}
         hint={push > 1
           ? "Well over the tenant's maximum. Likely declined at any rent."
-          : cTerm > band.hiM
+          : cTerm > Math.max(band.hiM, openTerm)
             ? "Over the tenant's maximum. Less likely to sign."
             : `Tenant range ${band.loM / 12} to ${band.hiM / 12} yr`}
       />
@@ -369,11 +408,11 @@ export function LoiCounterDraft({
             className="btn"
             onClick={() => {
               // net effective rent moves in a straight line with the rent, so two readings of it give the rent that matches
-              const lo = 0.3 * cRent, hi = 2 * Math.max(cRent, market);
+              const lo = 0.3 * cRent, hi = 2 * Math.max(cRent, ask);
               readThen(() => ({ ne: openingNe(loi), a: netEffectivePsf(view, lo, 0, cFreeC, cBump), b: netEffectivePsf(view, hi, 0, cFreeC, cBump) }), ({ ne, a, b }) => {
                 const rent = b > a ? lo + ((ne - a) / (b - a)) * (hi - lo) : cRent;
                 setCTi(0);
-                setCRent(Math.floor(Math.min(hi, Math.max(lo, rent)) * 4) / 4);
+                setCRent(Math.floor(Math.min(hi, Math.max(lo, rent)) * 100) / 100);
               });
             }}
           >
@@ -398,7 +437,7 @@ export function LoiCounterDraft({
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
           {!funds.ok ? cannotSign(funds)
             : same ? "Terms match the LOI."
-              : <>One counter. If accepted, the lease is signed at once. They may send a final offer or walk.{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
+              : <><CounterNote game={game} loi={loi} /> Ask for more than your posted rent and far more than they can pay, and their first offer stands.{funds.short > 0 ? ` Draws ${usd(funds.short)} of credit.` : ""} Best and final: accept or walk.</>}
         </div>
         {same ? (
           <button type="button" className="btn btn-buy" disabled={!!off} title={off ?? sign.title} onClick={sign.go}>{sign.label}</button>
@@ -439,12 +478,12 @@ export function strandedSf(game: GameState, parcels: ParcelTable, loi: LOI): { l
 }
 
 export function LoiTermsGrid({
-  loi, game, market, feeRate,
+  loi, game, ask, feeRate,
 }: {
   loi: LOI;
   game: GameState;
-  /** The market's asking rent for this space, face. */
-  market: number;
+  /** Your asking rent for this space, face (loiAskPsf). */
+  ask: number;
   feeRate?: number;
 }) {
   useNativeReads();
@@ -454,8 +493,9 @@ export function LoiTermsGrid({
   const r = letterRead(game, parcels, loi);
   const funds = signingFunds(game, parcels, loi);
   const { left, rentable } = strandedSf(game, parcels, loi);
-  const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined
-    ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
+  const now = renewalRead(game, parcels, loi), prevRent = now?.t.rentPsf;
+  // a renewal starts when the lease it follows ends (month/signing.rs sign_loi)
+  const starts = loi.kind === "renewal" && loi.tenantIdx !== undefined ? Math.max(game.month, h?.tenants[loi.tenantIdx]?.endM ?? 0) : game.month;
   const offer = loi.openRentPsf ?? loi.rentPsf;
   const isFinal = loi.stage === "countered";
   // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
@@ -468,19 +508,26 @@ export function LoiTermsGrid({
   const firstNe = ownerEffectivePsf(opener, offer, loi.openTiPsf ?? loi.tiPsf, loi.openFreeM ?? loi.freeM, loi.openBumpPct ?? bump);
   const rises = (p: number) => `${+p.toFixed(2)}%/yr increases`;
   const free = (m: number) => (m > 0 ? `${monthsFree(m)} free` : "no free rent");
+  // a final offer worth no more than the first: that was the most they would pay (respond.rs tenant_answer)
+  const held = isFinal && ownerEffectivePsf(loi, said, loi.counterTiPsf ?? loi.tiPsf, loi.counterFreeM ?? loi.freeM, loi.counterBumpPct ?? bump) <= firstNe + 0.05;
   const termAsked = loi.askedTermM !== undefined && loi.askedTermM !== (loi.openTermM ?? loi.termM);
+
+  // WHAT CAPS A RENEWAL'S RENT: like space at the market and the move to it. The tenant knows its own limit; this is what its landlord can see.
+  const deed = loi.kind === "renewal" ? resolveRec(parcels, game, loi.bbl) : undefined;
+  const could = deed && h && loi.tenantIdx !== undefined ? renewalChoices(game, deed, h, loi.tenantIdx) : null;
 
   return (
     <div className="grid">
       <div className="loi-hero-block">
         <LoiHero loi={loi}><LoiCredit loi={loi} game={game} /></LoiHero>
         <div className="loi-hero-sub mono dim">
-          to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
+          {starts > game.month && `starts ${monthLabel(starts)}, when the current lease ends, `}to {monthLabel(starts + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
           {loi.kind === "expansion" && (
             <>, <Gloss term="coterminous">coterminous with current lease</Gloss></>
           )}
         </div>
       </div>
+      {now?.size && <Row k="Current space" v={now.size} strong bad={now.back > 0} />}
       {prevRent !== undefined && (
         <Row
           k="Current rent"
@@ -511,6 +558,7 @@ export function LoiTermsGrid({
               termAsked ? yearsWord(loi.termM) : ""].filter(Boolean).join(", ")}
             strong
           />
+          {held && <Row k="Against their first offer" v="Worth no more to you. They will not go higher." />}
           {loi.counterWhy && <Row k="Why" v={loi.counterWhy} />}
         </>
       )}
@@ -546,6 +594,17 @@ export function LoiTermsGrid({
           v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
       ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
+      {could && (<>
+        <Row k="Other space their size" v={could.places > 0 ? `${could.places} building${could.places === 1 ? "" : "s"}, from $${(could.from ?? 0).toFixed(2)}/sf net` : "None in this city"} />
+        <Row k="Moving would cost them" v={`~$${could.moving.toFixed(2)}/sf a year`} title="Usual for their trade: build-out before the old one wears out, and the removal or lost sales, over the lease." />
+        {/* A RANGE, for a landlord cannot see its books: the top alone read as what a counter would get, and five of six came back at the first
+            offer. Counted in engine-rs tests/renewal_bargaining.rs. */}
+        {!isFinal && (could.market + could.moving > r.ne
+          ? <Row k="What they might pay" v={`$${r.ne.toFixed(2)} to ~$${(could.market + could.moving).toFixed(2)}/sf net effective. 4 in 10 pay no more than their offer, 1 in 5 pays the top`}
+            title="From this offer to market rent plus the usual cost of a move in their trade. Ask a little over what they can pay and they come back with their most. Ask far over it and their first offer comes back, or they leave." />
+          : <Row k="What they might pay" v="This offer is already over market rent plus the cost of a move" />)}
+      </>)}
+      {now && <Row k="If they leave" v={now.leaves} title="Work on the space before it can be leased again, at today's costs. Paid when the lease ends." />}
       {/* TWO LETTERS, ONE SPACE: only one can sign, and a counter to one brings the other's answer forward. */}
       {rivals.length > 0 && <Row k="Same space wanted by" v={rivals.map((l) => `${l.name}${l.awaitM !== undefined ? ", has your counter" : ""}`).join("; ")} strong />}
       {/* "Answer by Jan 2008" in January read like a date, not a deadline. */}
@@ -578,12 +637,12 @@ export function LoiTermsGrid({
             lowball — the net effective line above is what it is worth. */}
         {(() => {
           const ceil = freeCeilM(loi.termM, loi.use ?? "office");
-          const faceCut = loi.freeM > 0 && loi.freeM >= ceil && loi.rentPsf < market;
+          const faceCut = loi.freeM > 0 && loi.freeM >= ceil && loi.rentPsf < ask;
           return (
             <Row
               k="Rent vs asking"
-              v={`${pctSigned(loi.rentPsf / market - 1, 0)}${faceCut ? `, free rent at its ${ceil} mo limit` : ""}`}
-              bad={!faceCut && loi.rentPsf < market * 0.9}
+              v={`${pctSigned(loi.rentPsf / ask - 1, 0)}${faceCut ? `, free rent at its ${ceil} mo limit` : ""}`}
+              bad={!faceCut && loi.rentPsf < ask * 0.9}
             />
           );
         })()}

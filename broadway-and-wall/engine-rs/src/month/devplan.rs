@@ -113,6 +113,43 @@ pub struct Ask { pub use_: String, pub floors: f64, pub coverage: f64, pub cost_
 #[derive(Clone, Debug, Default)]
 pub struct PlayerAsk { pub lender: Option<String>, pub cost_plus: bool, pub ground_retail: Option<bool>, pub form: Option<(f64, f64)> }
 
+/// WHEN A NEW BUILDING IS LET. `lease_up_tau_m` is how long the market takes to let a space, on average, so the space of a
+/// large building is 95% let after three of them (e^-3 of it is empty). A building lets whole spaces: a shop of one space is
+/// let when that one is, not three times later, and it may as well be a month as two years. So the building is taken as the
+/// spaces a tenant of its use usually takes (`spaces`), each let on its own at that pace: the time until 95% of them are is
+/// tau times `mean`, and half of all such buildings are there between tau times `lo` and tau times `hi`. The rent lost on
+/// the way does not change with it: a space is empty for tau on average however many there are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetBy { pub spaces: f64, pub mean: f64, pub lo: f64, pub hi: f64 }
+pub fn let_by(spaces: f64) -> LetBy {
+    let n = crate::jsnum::max(1.0, round(spaces));
+    // (past this many the last few spaces no longer show: the answer is the large building's)
+    if !(n <= 400.0) { return LetBy { spaces: n, mean: 3.0, lo: 3.0, hi: 3.0 }; }
+    let all = n as usize;
+    let need = (0.95 * n - 1e-9).ceil() as usize;
+    // the spaces go one at a time: with i left the next is let in tau / i
+    let mean = (all - need + 1..=all).fold(0.0, |t, i| t + 1.0 / i as f64);
+    // the chance that no more than the last few spaces are still empty at tau times t
+    let done = |t: f64| {
+        let empty = exp(-t);
+        let mut term = crate::fmath::pow(1.0 - empty, n);
+        let mut sum = term;
+        for k in 0..all - need { term *= (all - k) as f64 / (k + 1) as f64 * empty / (1.0 - empty); sum += term; }
+        sum
+    };
+    let at = |share: f64| {
+        let (mut a, mut b) = (0.0, 12.0);
+        for _ in 0..40 { let m = (a + b) / 2.0; if done(m) < share { a = m } else { b = m } }
+        (a + b) / 2.0
+    };
+    LetBy { spaces: n, mean, lo: at(0.25), hi: at(0.75) }
+}
+/// The spaces of a building as planned, less what is signed for before it opens.
+pub fn spaces_of(b: &lv::Built, market_share: f64) -> f64 {
+    let plate = b.bldg_area * b.net / crate::jsnum::max(1.0, b.floors);
+    b.mix.iter().filter(|(_, v)| *v > 0.0).fold(0.0, |t, (u, _)| t + lv::use_rentable_sf(b, u) / super::lots::market_norm_suite_sf(super::land::class_of(u), plate)) * market_share
+}
+
 /// dev.ts planDevelopment (lender undefined: the construction lender's desk).
 pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &Ask) -> Option<Plan> {
     plan_site(s, p, &super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?, a)
@@ -179,7 +216,9 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
             None => lp.value(rec),
         },
     });
-    let land_carry = round(land_basis * pf.land_carry_rate);
+    // (your own site is carried from today: through the months the city still takes to answer, then the building's)
+    let carry_rate = if a.player.is_some() && a.lead_m > 0.0 { lv::land_carry_factor(a.lead_m + pf.months, &mk) } else { pf.land_carry_rate };
+    let land_carry = round(land_basis * carry_rate);
     let project_cost = pf.cost_total + pf.interest_reserve;
     let basis_total = pf.non_land_basis + land_basis + land_carry;
     let yoc = if basis_total > 0.0 { (pf.stab_noi / (basis_total + pf.lease_up_forgone)) * 100.0 } else { 0.0 };
@@ -324,7 +363,8 @@ pub fn tick_build_to_suit(s: &mut GameState) {
         for b in answered {
             let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &b).map_or(b.clone(), |r| r.address) };
             let q = s.month;
-            s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text: format!("Plans approved · {addr}. You can break ground now."), bbl: Some(b), why: None, lease: None });
+            let closed = s.holdings.get(&b).and_then(|h| crate::actions::dev::fund_starts_by(s, h)).is_some_and(|end| month > end);
+            s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text: format!("Plans approved · {addr}. {}", if closed { "Your fund's buying years are over and it cannot start a job." } else { "You can break ground now." }), bbl: Some(b), why: None, lease: None });
         }
         let mut names = super::draws::Names::default();
         let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();

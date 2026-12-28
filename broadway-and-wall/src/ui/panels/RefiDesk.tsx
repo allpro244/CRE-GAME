@@ -2,7 +2,7 @@
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
 import { useClosingCheck } from "@/ui/closingCheck";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
-import { lentOn, minDscrToday } from "@/ui/panels/loanBasis";
+import { lentOn, minDscrToday, opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";
 import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
 import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
-import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
+import { capPremiumOn, coverageKept, PRODUCTS, prepayWords, yearsWord } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { loanWords } from "@/ui/panels/purchaseTerms";
 import { usd, pct, cover } from "@/ui/format";
@@ -61,14 +61,8 @@ export const dscrTest = (q: RefiQuote, dscr: number | null): string => {
   return !(at > 0) ? "None"
     : `min ${at.toFixed(2)}x, tested ${q.id === "conduit" ? "quarterly. A breach sweeps cash, no default" : q.testM ? "each December" : "quarterly"}`;
 };
-export const prepayWords = (q: RefiQuote): string => {
-  if (q.prepay === "open") return "Open";
-  if (q.prepay === "yieldmaint") return `Yield maintenance, ${yearsWord(q.prepayM)}`;
-  const top = Math.min(5, Math.ceil(q.prepayM / 12));
-  return top > 1 ? `${top}% in year 1, 1 point less each year, open after ${yearsWord(q.prepayM)}` : `${top}% for ${yearsWord(q.prepayM)}`;
-};
 const MEZZ = PRODUCTS.find((p) => p.mezz);
-export const yearsWord = (m: number) => m % 12 ? `${m} mo` : `${m / 12} yr`;
+export { prepayWords, yearsWord };
 const x2 = (x: number | null) => (x === null ? "None" : cover(x, "x"));
 const net$ = (toYou: number) => (toYou >= 0 ? `net ${usd(toYou)}` : `you owe ${usd(-toYou)}`);
 
@@ -112,7 +106,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
-  const { refi, placeMezz } = useStore.getState();
+  const { placeMezz } = useStore.getState();
   const holding = game.holdings[bbl];
   const privateQuotes = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const mq = mezzQuote(game, parcels, bbl);
@@ -124,6 +118,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const vacantDirt = !!holding && !!refiRec && isVacantLandLoanCollateral(game, holding, refiRec);
   const [product, setProduct] = useState<string>(vacantDirt ? "land" : "savings");
   const [lev, setLev] = useState(1);
+  // ONE PRESS, ONE LOAN: the button stays off from the press until a lender is picked again (file/Debt.tsx)
+  const [press, setPress] = useState<"no" | "closing" | "done">("no");
   const [showAllQuotes, setShowAllQuotes] = useState(false);
   const { quotes, value, payoff } = refiQuotes(game, parcels, bbl);
   const fundableQuotes = quotes.filter((x) => x.available && x.maxProceeds > 0);
@@ -173,6 +169,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
   // (the rate at this amount: the other lenders beat it by more on a smaller loan)
   const q = { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
   const picked = q.id;
+  const choose = (id: string) => { setProduct(id); setPress((s) => (s === "done" ? "no" : s)); };
+  const sign = async () => { setPress("closing"); setPress(await useStore.getState().refi(bbl, picked, lev) ? "done" : "no"); };
   const proceeds = Math.round(q.maxProceeds * lev);
   const capPremium = q.floating ? capPremiumOn(proceeds) : 0;
   const fee = Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
@@ -209,7 +207,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
       )}
       {quotes.length > fundableQuotes.length && (
         <div className="hint" style={{ marginBottom: 6 }}>
-          {fundableQuotes.length} of {quotes.length} lenders quoting{" "}
+          {fundableQuotes.length} of {quotes.length} loans offered{" "}
           <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(!showAllQuotes)}>{showAllQuotes ? "Hide declined" : "Show declined"}</button>
         </div>
       )}
@@ -263,12 +261,12 @@ export function RefiSection({ bbl }: { bbl: string }) {
                     background: x.id === picked ? "rgba(120,160,255,0.14)" : undefined,
                     fontWeight: x.id === picked ? 600 : undefined,
                   }}
-                  onClick={() => x.available && x.maxProceeds > 0 && setProduct(x.id)}
+                  onClick={() => { if (x.available && x.maxProceeds > 0) choose(x.id); }}
                   // The table is the picker (a row of buttons above it said the
                   // same thing twice), so it takes the keyboard too.
                   tabIndex={x.available && x.maxProceeds > 0 ? 0 : -1}
                   aria-selected={x.id === picked}
-                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); setProduct(x.id); } }}
+                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); choose(x.id); } }}
                 >
                   <td>
                     {x.lender}, {loanWords(x)}
@@ -303,7 +301,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
         {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
-        <Row k="DSCR at closing" v={`min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x`} />
+        <Row k="DSCR at closing" v={testsAtClosing(q) ? `min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x` : "Not tested"} />
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />
@@ -372,13 +370,15 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="btn-row">
         <button
           className="btn btn-buy"
-          disabled={proceeds < 100_000 || !q.available || shortBy > 0 || !!check.err}
-          onClick={() => refi(bbl, picked, lev)}
+          disabled={press !== "no" || proceeds < 100_000 || !q.available || shortBy > 0 || !!check.err}
+          onClick={() => void sign()}
         >
           Refinance, {net$(toYou)}
         </button>
-        {shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
-        {shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}
+        {press === "no" && opensUnder(game, q, q.noiUw, annualDs, annualDsIo) && <span className="hint neg">{opensUnder(game, q, q.noiUw, annualDs, annualDsIo)}</span>}
+        {press === "done" && <span className="hint">Loan closed. Choose a lender to refinance again.</span>}
+        {press !== "done" && shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
+        {press !== "done" && shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}
       </div>
       </div>
     </div>
@@ -431,7 +431,7 @@ export function RefiGlance({ bbl }: { bbl: string }) {
         label={`Best quote, ${best.lender}`}
         value={`${usd(Math.round(best.maxProceeds))} at ${pct(best.allInPct)} all-in`}
         tone={tone}
-        note={`${toYou >= 0 ? "Net" : "You owe"} ${usd(Math.abs(toYou))}. DSCR ${best.dscrAtMax.toFixed(2)}x, LTV ${(best.ltvAtMax * 100).toFixed(0)}%. ${live.length} of ${quotes.length} lenders quoting.`}
+        note={`${toYou >= 0 ? "Net" : "You owe"} ${usd(Math.abs(toYou))}. DSCR ${best.dscrAtMax.toFixed(2)}x, LTV ${(best.ltvAtMax * 100).toFixed(0)}%. ${live.length} of ${quotes.length} loans offered.`}
       />
       <div className="btn-row">
         <button className="btn btn-sm" onClick={open}>Refinance</button>

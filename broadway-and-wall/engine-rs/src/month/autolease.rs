@@ -76,6 +76,8 @@ pub fn loi_market(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> 
     let u = l.r#use.map(|u| u.as_str().to_string()).or_else(|| ld::leasable_uses(rec).into_iter().next());
     let h = s.holdings.get(bbl).unwrap();
     let ask = match &u {
+        // (a sitting tenant is asked what it has seen posted)
+        Some(u) if l.kind == LOIKind::Renewal => ld::renewal_post(&s.econ, rec, h, u).0,
         Some(u) => lr::current_ask_psf_yr(rec, &s.econ, h, u),
         // no leg to read (a letter with no use on a building with nothing but flats): the building's blend
         None => respond::market_rent(rec, &s.econ, h, None) * super::flats::stale_discount(h.darkMs.map_or(f64::NAN, |v| v.0)),
@@ -102,7 +104,7 @@ pub fn street_package(s: &GameState, rec: &ParcelRecord, h: &Holding, l: &LOI) -
             None => 0.5,
         }
     } else { 1.0 + (ld::FIRST_GEN_TI_MULT - 1.0) * ld::shell_share(rec, h, &use_, s.month.0) };
-    let (face, pkg) = ld::letter_post(&s.econ, rec, h, &use_);
+    let (face, pkg) = if renewal { ld::renewal_post(&s.econ, rec, h, &use_) } else { ld::letter_post(&s.econ, rec, h, &use_) };
     let eff = face * (1.0 - pkg);
     let ti_mid = ((lo + hi) / 2.0) * years * gen;
     let free_share = if renewal { gen } else { 1.0 };
@@ -145,7 +147,8 @@ pub struct AutoAccept { pub ask_psf: f64, pub ask_ne: f64, pub accept_ne: f64, p
 pub fn auto_accept(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> AutoAccept {
     let use_ = use_of(rec, l);
     let market = loi_market(s, rec, bbl, l);
-    let ask_psf = lr::current_ask_psf_yr(rec, &s.econ, s.holdings.get(bbl).unwrap(), &use_);
+    let h = s.holdings.get(bbl).unwrap();
+    let ask_psf = if l.kind == LOIKind::Renewal { ld::renewal_post(&s.econ, rec, h, &use_).0 } else { lr::current_ask_psf_yr(rec, &s.econ, h, &use_) };
     let ask_ne = market_deal_share(s, rec, bbl, l) * market;
     let h = s.holdings.get(bbl).unwrap();
     let wait_m = auto_wait_months(s, rec, h, &use_);
@@ -160,6 +163,49 @@ pub fn auto_accept(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) ->
     let carry_psf = street::tenant_expense_psf_yr(street::lease_basis(&use_), load, l.termM.0, e);
     let accept_ne = ask_ne * pow(1.0 + im, -wait_m) - carry_psf * annuity(wait_m) / annuity(max(1.0, l.termM.0));
     AutoAccept { ask_psf, ask_ne, accept_ne, accept_psf: if ask_ne > 0.0 { max(0.0, ask_psf * accept_ne / ask_ne) } else { 0.0 }, wait_m, rate_pct, carry_psf }
+}
+/// WHAT A TENANT'S REQUEST FOR A LOWER RENT IS WORTH, YES AND NO, each a net effective $/sf a year over the lease it offers: the rent it
+/// would pay for as long as its money lasts at that rent, by each of the two readings of its books (tenant.rs lasts_m, lasts_least_m), and
+/// where the money goes first, its deposit; then the space let again. What a new tenant is worth is the least this desk would sign one for
+/// at the market (auto_accept), after the months the space would stand empty, less the commission and the work a tenant that stays saves.
+/// `wait_m`: those months; `cost`: what letting it again takes from the owner's cash, fit-out and all, $.
+pub struct Relief { pub yes: f64, pub no: f64, pub market: f64, pub wait_m: f64, pub cost: f64 }
+pub fn relief_read(s: &mut GameState, rec: &ParcelRecord, bbl: &str, t: &Tenant, ask_psf: f64, term_m: f64) -> Relief {
+    let use_ = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
+    // (at the market, whatever the owner has posted)
+    let posted = s.holdings.get_mut(bbl).unwrap().ask.take();
+    let mut l = auto_probe_loi(s, rec, s.holdings.get(bbl).unwrap(), &use_);
+    (l.sf, l.termM, l.rentPsf, l.bumpPct, l.net, l.recovery) = (t.sf, JsNum(term_m), JsNum(ask_psf), t.bumpPct, t.net, t.recovery);
+    let rule = auto_accept(s, rec, bbl, &l);
+    let h = s.holdings.get(bbl).unwrap();
+    let (market, ti) = (holding_market(s, rec, bbl, &use_), street_package(s, rec, h, &l).0);
+    let (sf, years) = (max(1.0, t.sf.0), max(1.0, term_m / 12.0));
+    let fee = rule.ask_psf * years * signing::exclusive_fee_rate(Some(h), None).unwrap_or(signing::TENANT_REP_FEE);
+    // a base-year tenant that is granted starts on the costs of today: what it pays over its old ones goes too (answer_ask)
+    let over = if recovery_of(t) == "base" { max(0.0, signing::stop_psf_now(rec, &s.econ, h, Some(&use_)) - t.baseStopPsf.map_or(f64::INFINITY, |v| v.0)) } else { 0.0 };
+    // a tenant that goes under leaves the space as it stands; one whose lease runs out leaves it to be turned (leasingmonth.rs)
+    let one = std::slice::from_ref(t);
+    let (merge, turn) = (ld::recombination_cost(rec, t, s.econ.costIdx.0) / sf, super::leasingmonth::make_ready_cost(rec, one, s.econ.costIdx.0) / sf);
+    let wait_m = rule.wait_m + lr::make_ready_months(&use_);
+    let im = max(1e-6, rule.rate_pct / 100.0 / 12.0);
+    let annuity = |n: f64| (1.0 - pow(1.0 + im, -n)) / im;
+    let new = rule.ask_ne * pow(1.0 + im, -wait_m) - rule.carry_psf * annuity(wait_m) / annuity(max(1.0, term_m));
+    let bill = super::tenant::rent_bill(t, s.month.0);
+    let worth = |rent: f64, bill: f64, cap: f64| {
+        let by = |lasts: f64| {
+            let (stays, fails) = (min(cap, lasts), lasts < cap);
+            let relet = max(0.0, new - (fee + if fails { merge } else { turn }) / years);
+            (rent * stays + relet * (term_m - stays)) / max(1.0, term_m) + if fails { t.deposit.map_or(0.0, |d| d.0) / sf / years } else { 0.0 }
+        };
+        (by(super::tenant::lasts_least_m(&s.econ, t, bill)) + by(super::tenant::lasts_m(&s.econ, t, bill))) / 2.0
+    };
+    let out = Relief {
+        yes: worth(loi_mandate_score(&l, 1.0), bill - (t.rentPsf.0 - ask_psf) * t.sf.0, term_m) - amend_legal(&s.econ, ask_psf * t.sf.0) / sf / years,
+        no: worth(t.rentPsf.0 + over, bill, max(0.0, min(term_m, t.endM.0 - s.month.0))),
+        market, wait_m, cost: round((ti + fee + merge) * t.sf.0),
+    };
+    s.holdings.get_mut(bbl).unwrap().ask = posted;
+    out
 }
 /// autoProbeLoi: a standard letter for the space
 fn auto_probe_loi(s: &GameState, rec: &ParcelRecord, h: &Holding, use_: &str) -> LOI {
@@ -244,9 +290,20 @@ fn auto_why(ne: f64, r: &AutoAccept) -> String {
 /// isMajorLease: a large lease in a building of any size, or the renewal of a tenant that has more than half of it. Whether
 /// the building keeps most of its rent is the owner's to say: the only tenant of one was let go for having 9,953 sq ft.
 pub fn is_major_lease(rec: &ParcelRecord, l: &LOI) -> bool {
-    let commercial = ld::leasable_uses(rec).iter().fold(0.0, |a, u| a + lots::use_rentable_sf(rec, u));
+    let commercial = commercial_sf(rec);
     l.sf.0 >= 10_000.0 && l.sf.0 >= 0.25 * commercial || l.kind == LOIKind::Renewal && l.sf.0 > commercial / 2.0
 }
+/// The same line for a tenant's request, which rewrites a lease that is there as a renewal does.
+fn is_major_ask(rec: &ParcelRecord, a: &TenantAsk) -> bool {
+    let commercial = commercial_sf(rec);
+    a.sf.0 >= 10_000.0 && a.sf.0 >= 0.25 * commercial || a.sf.0 > commercial / 2.0
+}
+/// What a lawyer usually charges for a small change to a lease, $ of 2023, as the pay it moves with is: the average of 32 lawyers' bids to write a lease modification
+/// (https://www.contractscounsel.com/m/lease-modification-agreement-pricing) [S].
+const AMEND_LEGAL: f64 = 950.0;
+/// WHAT CHANGING A LEASE COSTS IN LAWYERS, $, for `rent_yr` $ a year of the rent it touches: that at the town's pay, or 1% of the year's rent for a
+/// big one [K]. ($8,000 was the least, more than a year of the cut itself for three small tenants in four.)
+pub fn amend_legal(e: &Econ, rent_yr: f64) -> f64 { round(max(AMEND_LEGAL * e.wageIdx.map_or(1.0, |v| v.0), rent_yr * 0.01)) }
 /// principalFee
 fn principal_fee(h: Option<&Holding>, l: &LOI) -> f64 {
     signing::exclusive_fee_rate(h, Some(l)).unwrap_or(if matches!(l.kind.as_str(), "new" | "prelease") { signing::TENANT_REP_FEE } else { signing::RENEWAL_SELF_FEE })
@@ -281,7 +338,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     if signing::vehicle_signs(s, s.holdings.get(&bbl)) {
         if signing::vehicle_purse(s) < cost { return broke(); }
     } else {
-        let own = max(0.0, cost - signing::lease_up_room(s.holdings.get(&bbl)));
+        let own = signing::signing_need(s, l);
         if max(0.0, s.cash.0) + credit::loc_available(s, dv, p, snap) < own { return broke(); }
         let short = (own - s.cash.0).ceil();
         if short > 0.0 { credit::draw_line_in_place(s, dv, p, snap, short); }
@@ -324,7 +381,7 @@ pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Hold
     let (open_ti, open_free, open_bump, ot, opened_at) = (l.openTiPsf.unwrap().0, l.openFreeM.unwrap().0, l.openBumpPct.unwrap().0, l.openTermM.unwrap().0, l.openRentPsf.unwrap().0);
     let ask_term = l.termM.0;
     let use_s = l.r#use.map(|u| u.as_str().to_string());
-    let market = respond::market_rent(rec, &s.econ, h, use_s.as_deref());
+    let market = respond::signs_at(rec, &s.econ, h, use_s.as_deref());
     let ne_ask = ld::net_effective_psf(l, rent_psf, ti, Some(free), Some(bump));
     let mut ov = l.clone();
     ov.termM = JsNum(ot);
@@ -381,7 +438,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
         let freed = min(a.giveSf.map_or(0.0, |v| v.0), t.sf.0 - 1.0);
         if freed <= 0.0 { return Err("No space to take back.".into()); }
-        let legal = max(8_000.0, round(t.rentPsf.0 * freed * 0.01));
+        let legal = amend_legal(&s.econ, t.rentPsf.0 * freed);
         if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Legal fees to take the space back ${}K, available ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
         credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
@@ -416,7 +473,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         news(s, NewsItemKind::Info, text);
         return Ok(());
     }
-    let legal = max(8_000.0, round(a.askPsf.0 * a.sf.0 * 0.01));
+    let legal = amend_legal(&s.econ, a.askPsf.0 * a.sf.0);
     if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Legal fees to amend the lease ${}K, available ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
     credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
     let h = s.holdings.get_mut(&bbl).unwrap();
@@ -580,18 +637,35 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         if !auto(s, &a.bbl) { continue; }
         if s.holdings.get(&a.bbl).is_none() { continue; }
         let Some(rec) = lots::resolve_rec(p, s, snap, &a.bbl) else { continue };
-        let r = auto_accept_today(s, &rec, &a.bbl);
-        let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || r.is_some_and(|r| a.askPsf.0 + 0.005 >= r.accept_psf);
+        // a request as big as a letter that would come to you comes to you, and waits in Open items
+        let limit = auto_caps_of(s, s.holdings.get(&a.bbl).unwrap()).max_sf;
+        if is_major_ask(&rec, &a) || limit.is_some_and(|c| a.sf.0 >= c) {
+            // (counted once: the desk is worked again on any change to its limits)
+            let told = s.autoLeaseLog.iter().flatten().any(|e| e.v == AutoLeaseEntryV::Referred && e.m == a.arrivedM && e.bbl == a.bbl && e.sf == Some(a.sf));
+            if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
+            continue;
+        }
+        // (a lower rent is taken where it beats the full rent until the money is gone and then a new tenant: the rule it asked by)
+        let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || {
+            let t = s.holdings.get(&a.bbl).unwrap().tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0).cloned();
+            t.is_some_and(|t| { let r = relief_read(s, &rec, &a.bbl, &t, a.askPsf.0, t.endM.0 - s.month.0 + a.addM.0); r.yes + 0.005 >= r.no })
+        };
         // answerAsk works on a copy, and a refusal is dropped with it
         credit::loc_memo_clear();
         let mut next = s.clone();
         // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
         next.monthReserve = None;
         let mut dv2 = DeskViews::new(p);
-        if answer_ask(&mut next, &mut dv2, p, snap, a.id.0, grant).is_ok() { *s = next; }
+        if answer_ask(&mut next, &mut dv2, p, snap, a.id.0, grant).is_ok() {
+            *s = next;
+            let e = entry(s, &a.bbl, if grant { AutoLeaseEntryV::Granted } else { AutoLeaseEntryV::Refused }, a.sf.0);
+            log_auto(s, e);
+        }
         credit::loc_memo_clear();
     }
 }
+/// The building's rentable space that is let by lease: everything but its apartments.
+pub fn commercial_sf(rec: &ParcelRecord) -> f64 { ld::leasable_uses(rec).iter().fold(0.0, |a, u| a + lots::use_rentable_sf(rec, u)) }
 /// autoMarketFloor
 pub fn auto_market_floor(s: &GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> f64 { holding_market(s, rec, bbl, &use_of(rec, l)) }
 /// managedRentPsfYr on the letter's leg

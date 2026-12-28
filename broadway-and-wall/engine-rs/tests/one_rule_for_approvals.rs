@@ -15,10 +15,11 @@ fn inflate(data: &[u8]) -> String {
     s
 }
 /// The saved town in its tenth year, with money to buy in it.
-fn town() {
+fn town() { town_at(include_bytes!("../regress/conserve-550991-m120.state.json.gz")) }
+fn town_at(save: &[u8]) {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    assert_eq!(engine_rs::state_hold(&inflate(save)), "");
     look(|s| s.cash = JsNum(1e8));
 }
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
@@ -117,9 +118,9 @@ fn a_competitor_waits_on_its_own_lot() {
 /// answer came starts later without asking again. It used to file afresh and wait 19 months more.
 #[cfg_attr(test, test)]
 fn an_answer_stands_for_a_competitor_too() {
-    town();
     let (mut kept, mut late) = (HashSet::new(), 0);
-    for _ in 0..72 {
+    // (two towns: in the first a competitor built on two such lots in six years at best, too few to survive any change to who bids)
+    for save in [&include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..]] { town_at(save); for _ in 0..72 {
         let before: HashSet<(String, String)> = look(|s| s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| (r.id.clone(), b.clone()))).collect());
         let jobs: HashSet<String> = look(|s| s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect());
         play();
@@ -131,7 +132,7 @@ fn an_answer_stands_for_a_competitor_too() {
             } }
             late += s.cityJobs.iter().flatten().filter(|j| !jobs.contains(&j.bbl) && before.iter().any(|(f, b)| *b == j.bbl && Some(f) == j.firmId.as_ref())).count();
         });
-    }
+    } }
     println!("{} lots kept their answer, {late} built on later", kept.len());
     assert!(late > 0, "{} lots kept their answer and none was built on", kept.len());
 }

@@ -282,7 +282,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
             if (k < 0) fail(name, `a row not in the state's ${kind.slice(6)}`);
             out.push(k); lastRef = null; break;
           }
-          out.push(v === undefined ? UNDEF : v); lastRef = null;
+          // JSON writes a number that is not one as null, which an action reads as left out (actions/mod.rs given): it crosses as its mark
+          out.push(v === undefined ? UNDEF : typeof v === "number" && !Number.isFinite(v) ? `\u0000${v}` : v); lastRef = null;
       }
     }
     while (out.length && out[out.length - 1] === UNDEF) out.pop();
@@ -391,6 +392,16 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       if ((s.cutOrder?.length ?? 0) !== cuts && parcels) adoptCuts(parcels, bbls);
       if (current === g) current = s;
       return s;
+    },
+    /** `read()` on the month after `g` as it stood when the entry `until` was about to run. The next call holds its own state again. */
+    midMonth(g, until, read) {
+      hold(g);
+      try {
+        const r = rs.month_run_held(JSON.stringify({ prologue: true, until }), 0);
+        if (r.startsWith("error")) fail("month_run_held", r);
+        if (JSON.parse(r).at === null) fail("month", `it never came to ${until}`);
+        return read();
+      } finally { heldObj = null; }
     },
     /** Round-trip the exact native payload. Parsing through JS first changes
      * decimal tokens in untyped fields and invalidates byte-level comparisons. */

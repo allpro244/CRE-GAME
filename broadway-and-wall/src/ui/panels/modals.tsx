@@ -1,10 +1,9 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
-import { currentAskPsfYr } from "@/iface/gen/absorption";
-import { dominantUse } from "@/iface/gen/mix";
-import { ASK_GAP_BAD, askGapWord } from "@/ui/panels/file/read";
+import { farUnder } from "@/ui/panels/file/read";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
@@ -19,6 +18,7 @@ import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
+import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
@@ -30,7 +30,7 @@ import { Facts, type Fact } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
-import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
@@ -108,16 +108,18 @@ function DefaultNoticeBody() {
   const loan = defaultedLoan(open, h)!;
 
   const filed = open.stage === "foreclosure";
-  const deadline = open.saleM ?? open.decideM;
+  const due = whenDue(game, open), deadline = due.m ?? game.month + 1;
   const value = ownedHoldingValue(game, parcels, h);
   const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-  const equity = value - owed;
+  // (what the default adds to the payoff is owed too, as the rule that stops a payment counts it: advisor.ts overWorth)
+  const charges = fileDueOn(h);
+  const equity = value - owed - charges;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
   const have = fundableNow(game, parcels, { bbl: open.bbl });
   const canPay = have >= open.cure;
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
-  const waits = have >= loan.monthlyPmt;
+  const waits = due.pays;
   const payOff = open.cause === "balloon";
   // Can the other buildings carry this loan while you sell it? What they earn
   // after their own loans and the line's interest, not before.
@@ -132,14 +134,15 @@ function DefaultNoticeBody() {
   const mayExtend = (loan.extensions ?? 0) < EXTENSIONS_MAX;
   const said = open.cause === "balloon" ? `Your loan matured ${monthLabel(loan.maturityM)} and has not been repaid.`
     : open.cause === "covenant" ? "Your loan is in breach of its covenants." : "Payments on your loan have been missed.";
-  const next = !waits ? `We may file to foreclose from ${monthLabel(deadline)}.${payOff ? ` We wait until ${monthLabel(lateM)} at most.` : ""}`
+  // (a year past its date it files whatever month the notice named: the sooner of the two is the date)
+  const next = !waits ? `We may file to foreclose from ${monthLabel(deadline)}.${payOff && lateM > deadline ? ` If you can make the monthly payment, we wait until ${monthLabel(lateM)} at most.` : ""}`
     : !payOff ? "We will not file while you can make the monthly payment."
     : mayExtend ? `We extend it or file to foreclose by ${monthLabel(lateM)}. An extension takes a fee and any paydown from your cash, raises the rate and starts a cash sweep.`
     : `No further extension is available. We file to foreclose in ${monthLabel(lateM)}.`;
   // what happens without an answer: the engine's own order (playerworkout.rs auto_cure_if_funded, reinstate_funded_foreclosures)
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : " Neither happens if the new rate exceeds your limit.";
   const auto = game.noAutoCure ? "Automatic payment is off."
-    : open.cause !== "arrears" && overWorth(game, parcels, h) ? OVER_WORTH
+    : overWorth(game, parcels, h) ? OVER_WORTH
     : payOff && !open.junior ? (canPay ? `Next month the loan is refinanced. Your cash and credit pay any shortfall, up to the full balance.${limit}`
       : `Next month the loan is refinanced if a lender will quote and your cash and credit cover the gap${limit && ", unless the new rate exceeds your limit"}.`)
     : "Paid automatically next month if cash and credit cover it.";
@@ -151,13 +154,14 @@ function DefaultNoticeBody() {
         <div className="modal-kicker">{open.lender}, {monthLabel(game.month)}</div>
         <div className="modal-title">{filed ? "Foreclosure filed" : "Notice of default"}, {address}</div>
         <div className="modal-sub">
-          {filed ? `We have filed to foreclose. Auction ${monthLabel(deadline)}. Pay, sell or return the deed before then.` : `${said} ${next}`}
+          {filed ? `We have filed to foreclose. Auction ${monthLabel(deadline)}${movedFrom(open)}. Pay, sell or return the deed before then.` : `${said} ${next}`}
         </div>
         <Facts rows={[
           [payOff ? "Payoff amount" : <Gloss key="c" term="cure">Cure amount</Gloss>, <b key="v">{usd(open.cure)}</b>],
           ["Cash and available credit", usd(have)],
           !canPay && ["Shortfall", usd(open.cure - have), "neg"],
           [h.mezz ? "Mortgage and mezzanine balance" : "Loan balance", usd(owed)],
+          charges >= 1 && ["Default charges", usd(charges)],
           ["Appraised value", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
           ["Payment in default, 15% penalty included", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
@@ -698,7 +702,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
   // Put off, it comes back once, in its last month: a renewal ran out that way and the tenant left with no word.
-  const loiKey = (l: (typeof game.lois)[number]) => `loi:${l.id}${l.expiresM - 1 <= game.month ? ":last" : ""}`;
+  // Its last word on your counter is a new letter: put off before you countered, it never came up and ran out.
+  const loiKey = (l: (typeof game.lois)[number]) => `loi:${l.id}${l.stage === "countered" ? ":final" : ""}${l.expiresM - 1 <= game.month ? ":last" : ""}`;
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
     !seen.includes(loiKey(l)) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
@@ -726,9 +731,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const rec = resolveRec(parcels, game, loi.bbl);
     const h = game.holdings[loi.bbl];
     if (!rec || !h) return null;
-    // Market for THIS letter's use — not the blended building ask. Same desk
+    // Your ask for THIS letter's use, as the building's page posts it. Same desk
     // as DealsPage (LoiNegotiate), so the modal and the page never disagree.
-    const market = loiMarketPsf(game, parcels, loi);
+    const ask = loiAskPsf(game, parcels, loi).face;
     const fee = exclusiveFeeRate(h, loi);
     // what signing takes from your cash (below 0 the deposit brings cash in)
     const bill = letterRead(game, parcels, loi).bill;
@@ -760,15 +765,14 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       if (r.msg && (!r.ok || walked)) setOutcome({ text: r.msg, ok: r.ok });
       setModalCounter(false);
     };
-    const atMarket = marketCounter(game, parcels, loi);
     const isFinal = loi.stage === "countered";
-    // FAR UNDER MARKET (playtest M5): the letter follows the building's ask,
-    // so a letter 40% under market is usually the ask's doing. Sign stops
+    // FAR UNDER MARKET (playtest M5) because the building asks that: Sign stops
     // being the default; the first button opens the ask.
-    const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const low = farUnder(game, parcels, loi);
+    // no counter at the market to a tenant that has offered all it can pay: it could only be refused
+    const atMarket = low.limit ? null : marketCounter(game, parcels, loi);
     const signLabel = loi.kind === "prelease" ? "Sign, nothing due now"
-      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
-    const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
+      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${low.askLow ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
     return (
       <div className="modal-backdrop modal-layer-decision" data-queue={live.length} data-waiting={waits(loiKey(loi))}>
         <div className="modal" role="dialog" aria-modal="true">
@@ -783,16 +787,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           <div className="modal-sub">
             {tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}. {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space at {placeName(rec.address, loi.bbl)}.
           </div>
-          <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
-          {farUnder && (
-            <div className="modal-note neg">
-              Rent {askGapWord(loi.rentPsf / market - 1)} for the full term.
-              {askLow ? ` Your asking rent is also more than ${Math.round(ASK_GAP_BAD * 100)}% under market.` : ""}
-            </div>
-          )}
+          <LoiTermsGrid loi={loi} game={game} ask={ask} feeRate={fee} />
+          {low.why && <div className="modal-note neg">{low.why}</div>}
           {!funds.ok ? <div className="modal-note neg">{cannotSign(funds)}</div>
             : short > 0 && <div className="modal-note">{usd(short)} is drawn on your line of credit at {locRate(game).toFixed(2)}%.</div>}
-          {!modalCounter && atMarket && <div className="modal-note">One counter. If accepted, the lease is signed at once. They may send a final offer or walk.</div>}
+          {!modalCounter && atMarket && <div className="modal-note"><CounterNote game={game} loi={loi} /></div>}
           {!modalCounter && !isFinal && !h.autoLease && Object.keys(game.holdings).length >= AUTO_LEASE_HINT && (
             <button type="button" className="tb-link" onClick={() => { for (const l of live) markCardSeen(loiKey(l)); openViewOn("leasing", "policy"); useStore.getState().setPage("leasing"); }}>
               Let auto-lease answer LOIs like this
@@ -800,7 +799,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           )}
           {!modalCounter && (
             <div className="modal-actions">
-              {farUnder && (
+              {low.askLow && (
                 <button className="btn btn-buy"
                   onClick={() => {
                     markCardSeen(loiKey(loi));
@@ -810,7 +809,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 </button>
               )}
               <button
-                className={farUnder ? "btn" : "btn btn-buy"}
+                className={low.askLow ? "btn" : "btn btn-buy"}
                 disabled={!funds.ok}
                 onClick={() => act("accept")}
               >
@@ -843,7 +842,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             <LoiCounterDraft
               key={loi.id}
               loi={loi}
-              market={market}
+              ask={ask}
               // (closed first: the next letter must open on its own card, not on these sliders)
               sign={{ label: signLabel, go: () => { setModalCounter(false); void act("accept"); } }}
               onSend={counter}
@@ -992,7 +991,7 @@ export function GameOverPage() {
   const lost = taken > 0
     ? `${game.exits.every((e) => !e.forced || e.takenBy === "creditors") ? "Creditors" : "Lenders and creditors"} took ${taken === n ? (n === 1 ? "your only building" : `all ${n} buildings`) : `${taken} of your buildings`}.${finalNw < 0 ? ` You still owe ${usd(-finalNw)}.` : ""}`
     : over.cause;
-  const miles = Object.keys(game.milestones ?? {}).length;
+  const miles = Object.keys(game.milestones ?? {}).length, goals = decidedGoals(game);
   // WHERE THE FIRM FINISHED, AND ITS BEST YEAR. The card listed the firm's
   // own numbers and nothing to read them against; the street is the scale.
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
@@ -1030,6 +1029,7 @@ export function GameOverPage() {
             ["Sales", taken > 0 ? `${n}, ${taken} forced` : n],
             best && ["Best size rank", `${ordinal(best.rank)} of ${best.of}, ${START_YEAR + best.y}`],
             ["Milestones", `${miles} of ${MILESTONES.length}`],
+            goals.length > 0 && ["Goals", `${goals.filter((g) => g.doneM !== undefined).length} met, ${goals.filter((g) => g.failedM !== undefined).length} missed`],
           ]} />
         </div>
         <PostMortem />

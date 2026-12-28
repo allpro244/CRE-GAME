@@ -118,6 +118,13 @@ pub fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>
     }
 }
 
+/// WHAT OTHERS SIGN AT for the letter's space, after free rent and fit-out: the market rent every page shows, whatever this building
+/// asks. (`market_rent` carries the owner's own ask, so an ask raised 30% came back in the reply as a market 30% dearer.)
+pub(super) fn signs_at(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
+    let at = |u: &str| super::rent::use_rent_psf_yr(rec, e, h.condition.as_str(), u, h.condIdx.map(|c| c.0));
+    use_.map_or_else(|| value::blend_by(rec, |u| at(u)), at)
+}
+
 fn remove_loi(s: &mut GameState, id: f64) { s.lois.retain(|o| o.id.0 != id); }
 fn put_loi(s: &mut GameState, l: LOI) { if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == l.id.0) { *o = l; } }
 
@@ -129,16 +136,14 @@ struct Signed { drawn: f64, at_draw: Option<LOI> }
 fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, fee: Option<f64>, l: &mut LOI, out: &mut Signed) -> Result<(), String> {
     // The job holds the signed terms until delivery, when the fit-out is funded.
     if l.kind == LOIKind::Prelease { return devlease::commit_prelease(s, l, rec); }
-    let cost = signing::loi_signing_cash(l);
-    let hh = s.holdings.get(&l.bbl);
-    let own = if signing::vehicle_signs(s, hh) { max(0.0, cost - signing::vehicle_purse(s)) } else { max(0.0, cost - signing::lease_up_room(hh)) };
+    let (cost, own) = (signing::loi_signing_cash(l), signing::signing_need(s, l));
     if s.cash.0 < own {
         let short = ((own - s.cash.0) / 1000.0).ceil() * 1000.0;
         let mut dv = DeskViews::new(p);
         let avail = credit::loc_available(s, &mut dv, p, snap);
         if short > avail {
             let ti = round(l.tiPsf.0 * l.sf.0);
-            return Err(format!("Signing costs {}. You are {} short, available credit {}.", money(cost), money(short), money(avail))
+            return Err(format!("Signing costs {}{}. You are {} short, available credit {}.", money(cost), if own < cost { format!(", your part {}", money(own)) } else { String::new() }, money(short), money(avail))
                 + &if ti > 0.0 { format!(" TI is {}. Counter with no TI and a lower rent to have the tenant pay for it.", money(ti)) } else { String::new() });
         }
         let mut dv = DeskViews::new(p);
@@ -233,7 +238,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             if !due {
                 let m1 = s.month.0 + 1.0;
                 for o in s.lois.iter_mut() {
-                    if o.tourId.is_some() && o.tourId.map(|v| v.0) == loi.tourId.map(|v| v.0) && o.id.0 != loi.id.0 {
+                    // (one already weighing your counter keeps the month it answers in)
+                    if o.awaitM.is_none() && o.tourId.is_some() && o.tourId.map(|v| v.0) == loi.tourId.map(|v| v.0) && o.id.0 != loi.id.0 {
                         o.expiresM = JsNum(min(o.expiresM.0, m1));
                     }
                 }
@@ -251,7 +257,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 term: c.term_m.map_or(loi.termM.0, |v| max(12.0, round(v))),
             };
             let use_s = loi.r#use.map(|u| u.as_str().to_string());
-            let market = market_rent(&rec, &s.econ, &h, use_s.as_deref());
+            let market = signs_at(&rec, &s.econ, &h, use_s.as_deref());
             let (open_ti, open_free, open_bump, ot, opened_at) = (loi.openTiPsf.unwrap().0, loi.openFreeM.unwrap().0, loi.openBumpPct.unwrap().0, loi.openTermM.unwrap().0, loi.openRentPsf.unwrap().0);
             let mut term_view = loi.clone();
             term_view.termM = JsNum(a.term);
@@ -263,7 +269,10 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let use_k = use_s.clone().unwrap_or_else(|| rec.class.as_str().to_string());
             let search_m = if use_k == "office" || use_k == "retail" || use_k == "industrial" { tm::search_months(&use_k) } else { 0.0 };
             let pat = loi.patienceM.map_or(0.0, |v| v.0);
-            let wait_m = if !due && !best_final && loi.altBbl.is_some() && pat > 1.0 { if pat >= search_m && search_m > 0.0 { 2.0 } else { 1.0 } } else { 0.0 };
+            let tour_m = if !due && !best_final && loi.altBbl.is_some() && pat > 1.0 { if pat >= search_m && search_m > 0.0 { 2.0 } else { 1.0 } } else { 0.0 };
+            // a sitting tenant answers while its lease still runs, with a month left to sign in
+            let ends = if loi.kind == LOIKind::Renewal { loi.tenantIdx.and_then(|i| h.tenants.get(i.0 as usize)).map(|t| t.endM.0) } else { None };
+            let wait_m = ends.map_or(tour_m, |e| min(tour_m, e - 1.0 - s.month.0));
             if wait_m > 0.0 {
                 loi.pending = Some(LOIPending { rentPsf: JsNum(a.rent), tiPsf: JsNum(a.ti), freeM: JsNum(a.free), bumpPct: JsNum(a.bump), termM: JsNum(a.term) });
                 let aw = s.month.0 + wait_m;
@@ -296,7 +305,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     askedTiPsf: JsNum(a.ti), theirTiPsf: JsNum(ti),
                     askedFreeM: Some(JsNum(a.free)), theirFreeM: Some(JsNum(fr)),
                     askedBumpPct: Some(JsNum(a.bump)), theirBumpPct: Some(JsNum(b)),
-                    sf: loi.sf, marketPsf: JsNum(fixed(market, 2)),
+                    sf: loi.sf, marketPsf: JsNum(fixed(market, 2)), askedNetPsf: Some(JsNum(fixed(you_net, 2))),
                 });
                 v.truncate(8);
             };
@@ -304,7 +313,14 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let room = max(0.0, res - ne_open);
             let far_off = ne_ask > res + room;
             let took = matches!(ans, Answer::Took);
-            if due && !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
+            // WHAT YOU POST IS A PRICE, AND MORE THAN THAT IS TALK. Asked for the posted rent, a tenant that cannot meet it halfway gives
+            // the most it can. Asked for more, and more than it could meet halfway, it reads that there is no deal to be had by moving: it
+            // goes to the building it was weighed against, or its first offer stands as its last word. (It came back at its very limit to
+            // any ask, so the highest number on the slider was always the best counter.)
+            let (face, pkg) = if loi.kind == LOIKind::Renewal { super::leasedesk::renewal_post(&s.econ, &rec, &h, &use_k) } else { super::leasedesk::letter_post(&s.econ, &rec, &h, &use_k) };
+            let bluff = far_off && you_net > face * (1.0 - pkg) + 0.005;
+            let ans = match ans { Answer::Countered(_) if bluff => Answer::Countered(ne_open), a => a };
+            if (due || bluff) && !took && far_off && loi.altBbl.as_ref().is_some_and(|alt| runner_up_open(s, alt, &use_k)) {
                 remove_loi(s, id);
                 loi.termM = JsNum(ot);
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
@@ -359,16 +375,17 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     loi.termM = JsNum(ot);
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                     let text = format!("{} walked on your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
-                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0)) } else { String::new() }
-                        + &format!(", market rent about ${}/sf. ", to_fixed(market, 2))
+                        + &format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0))
+                        + &format!(", market rent ${}/sf net effective. ", to_fixed(market, 2))
                         + &format!("Their offer was ${}/sf", to_fixed(opened_at, 2))
                         + &if open_free > 0.0 { format!(" with {} mo free", number_to_string(open_free)) } else { String::new() }
                         + &if a.term != ot { format!(", {} yr (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
                         + ".";
                     news(s, NewsItemKind::Warn, text);
-                    Ok(format!("{} walked. Your counter ${}/sf, market rent ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(market, 2)))
+                    Ok(format!("{} walked. Your counter ${}/sf, ${}/sf net effective. Market rent ${}/sf net effective.", loi.name, to_fixed(a.rent, 2), to_fixed(you_net, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
+                    if due { loi.expiresM = JsNum(max(loi.expiresM.0, s.month.0 + 1.0)); }
                     counter_back(&mut loi, target, &a, tm::landlord_rate(&s.econ, &use_k), f64::INFINITY);
                     let (cr, cti, cfr, cb) = (loi.counterRentPsf.unwrap().0, loi.counterTiPsf.unwrap().0, loi.counterFreeM.unwrap().0, loi.counterBumpPct.unwrap().0);
                     reply(s, &loi, LeaseReplyOutcome::Countered, cr, cti, cfr, cb);

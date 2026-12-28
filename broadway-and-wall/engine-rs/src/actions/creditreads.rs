@@ -5,6 +5,7 @@
 use serde_json::{json, Map, Value};
 use crate::jsnum::max;
 use crate::state::types::*;
+use crate::state::JsNum;
 use crate::month::{balloon, bestloan, credit, creditnews, facility, lots, playerloans, rivaldebt, streetmonth};
 use super::{num, text, Outcome};
 
@@ -19,6 +20,15 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             m.insert("name".into(), json!(d.name)); m.insert("now".into(), json!(d.now));
             for (k, v) in [("since", d.since), ("backM", d.back)] { if let Some(v) = v { m.insert(k.into(), n(v)); } }
             if let Some(w) = d.why { m.insert("why".into(), json!(w)); }
+            // open, and with less left than its smallest loan: "capital", or "borrower" where its limit for you is what holds
+            if d.now == "lending" || d.now == "less" {
+                let mine: Vec<_> = crate::month::quote::products().filter(|p| p.lender == d.name && !p.mezz).collect();
+                let least = mine.iter().fold(f64::INFINITY, |a, p| a.min(max(crate::month::tables::MIN_ACQ_LOAN, crate::month::quote::loan_min(s, p))));
+                if let Some(p) = mine.first() {
+                    let (_, room, _, held) = crate::month::playerquote::concentration_room_why(s, p, None, None);
+                    if let Some((k, _)) = held.filter(|_| room < least) { m.insert("short".into(), json!(k)); }
+                }
+            }
             Value::Object(m)
         }).collect())),
         // null: nothing but the building and your income limits what it lends you (its parent supplies the money)
@@ -26,6 +36,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // what it has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less
         "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = crate::month::playerquote::concentration_room(s, &p, None).1; if x.is_finite() { n(x) } else { Value::Null } })) }
         "bestLoanCompare" => { let b = text(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| bestloan::compare(c, p, &b))).map_or(Value::Null, compare_json)) }
+        "creditorsNext" => ans(lots::with_parcels(|p| super::on_copy(s, |c| json!(crate::month::insolvency::next_taken(c, p))))),
         "loansDue" => { let within = num(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| loans_due(c, p, within)))) }
         _ => return None,
     })
@@ -48,6 +59,45 @@ fn compare_json(c: bestloan::Compare) -> Value {
         m.insert("marks".into(), json!({ "now": c.marks[0], "then": c.marks[1] }));
     }
     o
+}
+
+/// The fall in value or income a renewal's cash is also read at, shown beside today's figure and deciding nothing. [S: between
+/// the 11% and the 22% US commercial buildings lost from their 2022 peak to the end of 2023, RCA CPPI and Green Street CPPI]
+const IF_FALLS: f64 = 0.15;
+/// The rise in rates, points. [S: about what the ten-year Treasury rose from June to October 2023, 3.8% to 4.9%, FRED DGS10,
+/// https://fred.stlouisfed.org/series/DGS10]
+const IF_RATES: f64 = 1.0;
+/// What a loan coming due would take from your cash if one thing moved and the rest stayed: the income (and the value with
+/// it, which is that income at today's cap rate), the value alone, or the rates. By the ladder a maturity itself climbs.
+/// `leases`: the leases that end by the day it is due are gone, as nobody has signed to stay: what drove most of the jumps. One at
+/// $15K through every other fall stood at $258K once its two shops, let to five and three months short of the loan, were empty.
+#[allow(clippy::too_many_arguments)]
+fn renewal_ifs(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holding, rec: &ParcelRecord, bal: f64, due_m: f64) -> Value {
+    let mut pay = |s: &mut GameState, noi: f64, value: f64| {
+        let mut c = balloon::debt_collateral(s, dv, p, snap, h, rec);
+        (c.noi, c.value) = (c.noi * noi, c.value * value);
+        if let Some(v) = c.stab.as_mut() { (v.noi_yr, v.value) = (v.noi_yr * noi, v.value * value); }
+        let lad = balloon::ladder_on(s, dv, p, snap, h, rec, bal, c);
+        if lad.principal >= bal { lad.fee } else { bal + lad.fee - lad.principal }
+    };
+    let kept = 1.0 - IF_FALLS;
+    let (noi, value) = (pay(s, kept, kept), pay(s, 1.0, kept));
+    // (the building is read before the rate moves, so this is the rate alone)
+    let c = balloon::debt_collateral(s, dv, p, snap, h, rec);
+    let (index, short) = (s.econ.indexRate, s.econ.shortIndex);
+    s.econ.shortIndex = Some(JsNum(crate::month::pricing::short_index_of(&s.econ) + IF_RATES));
+    s.econ.indexRate = JsNum(index.0 + IF_RATES);
+    let lad = balloon::ladder_on(s, dv, p, snap, h, rec, bal, c);
+    (s.econ.indexRate, s.econ.shortIndex) = (index, short);
+    let rates = if lad.principal >= bal { lad.fee } else { bal + lad.fee - lad.principal };
+    let mut gone = h.clone();
+    gone.tenants.retain(|t| t.endM.0 > due_m || t.renewal.is_some() || t.next.is_some());
+    let leases = if gone.tenants.len() == h.tenants.len() { Value::Null } else {
+        let c = balloon::debt_collateral(s, dv, p, snap, &gone, rec);
+        let lad = balloon::ladder_on(s, dv, p, snap, &gone, rec, bal, c);
+        n(if lad.principal >= bal { lad.fee } else { bal + lad.fee - lad.principal })
+    };
+    json!({ "noi": n(noi), "value": n(value), "rates": n(rates), "leases": leases, "fall": IF_FALLS, "points": IF_RATES })
 }
 
 /// Your building loans and the portfolio facility due within so many months, soonest first, with the loan a maturity
@@ -79,6 +129,7 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
                 let wire = if covers { lad.fee } else { bal + lad.fee - lad.principal };
                 let pays = lad.principal >= bal + lad.fee || lad.write >= bal + lad.fee || credit::fundable_on(s, &mut dv, p, &mut snap, true, &h.bbl) >= wire;
                 o["renew"] = if lad.principal > 0.0 { renewal(lad.product.lender, (lad.rate_pct, lad.product.floating, lad.product.term_m), lad.principal, lad.fee, covers, pays, if covers { 0.0 } else { wire }) } else { Value::Null };
+                o["ifs"] = renewal_ifs(s, &mut dv, p, &mut snap, &h, &rec, bal, l.maturityM.0);
                 if lad.write > bal { o["renew"]["cashOut"] = n(lad.write - bal); }
                 // (a rate over the limit you set is left to you: it does not renew by itself)
                 if let Some((jump, limit)) = balloon::over_roll_limit(s, &l, &lad) { o["overLimit"] = json!({ "jumpBp": n(jump), "limitBp": n(limit) }); }

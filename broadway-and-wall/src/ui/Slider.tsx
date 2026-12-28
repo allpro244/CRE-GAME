@@ -21,15 +21,16 @@ export default function Slider({
   hint?: string;
   marks?: { at: number; label: string }[];
   disabled?: boolean;
-  /** Show a number field; use "price" for $ / comma / 2.75M typing. */
-  editable?: boolean | "price";
+  /** Show a number field; use "price" for $ / comma / 2.75M typing, "psf" for dollars and cents, with `format` the words after the box. */
+  editable?: boolean | "price" | "psf";
   /** Type-in floor/ceiling — wider than the track so a mouse stays useful. */
   typedMin?: number;
   typedMax?: number;
 }) {
   const id = useId();
   const labelId = `${id}-label`;
-  const valueText = format ? format(value) : String(value);
+  const reading = format ? format(value) : String(value);
+  const valueText = editable === "psf" ? `$${value.toFixed(2)}${reading}` : reading;
   const lo = typedMin ?? min;
   const hi = typedMax ?? max;
   const trackValue = Math.max(min, Math.min(max, value));
@@ -39,15 +40,32 @@ export default function Slider({
     onChange(Math.round(Math.max(floor, Math.min(ceil, raw))));
   };
   const [draft, setDraft] = useState<string | null>(null);
+  // a rent typed over the most this box takes becomes the most at once, and says so: what the box shows is what is priced and sent
+  const [over, setOver] = useState(false);
+  const psfTyped = (raw: string) => (/^\s*\$?\s*\d*\.?\d*\s*$/.test(raw) ? parseFloat(raw.replace("$", "")) : NaN);
+  const cents = (raw: number) => Math.round(Math.max(lo, Math.min(hi, raw)) * 100) / 100;
   const priceShown = draft ?? formatUsdExact(value);
   // a typed price past either end is pulled back to it, so say so
-  const typed = draft === null ? NaN : parsePriceInput(draft);
-  const outside = typed < lo ? `Lowest here: ${formatUsdExact(lo)}` : typed > hi ? `Highest here: ${formatUsdExact(hi)}` : null;
+  const typed = draft === null || editable === "psf" ? NaN : parsePriceInput(draft);
+  const outside = over && value >= hi - 0.005 ? `Highest here: $${hi.toFixed(2)}` : typed < lo ? `Lowest here: ${formatUsdExact(lo)}` : typed > hi ? `Highest here: ${formatUsdExact(hi)}` : null;
   return (
     <div className={"slider" + (disabled ? " slider-off" : "")}>
       <div className="slider-head">
         <span className="slider-label" id={labelId}>{label}</span>
-        {editable ? (
+        {editable === "psf" ? (
+          <span className="slider-value mono">$ <input type="text" className="slider-psf mono" inputMode="decimal" aria-labelledby={labelId} disabled={disabled}
+              value={draft ?? value.toFixed(2)}
+              onFocus={(e) => openForTyping(e.target, setDraft, value.toFixed(2))}
+              onChange={(e) => {
+                const raw = psfTyped(e.target.value);
+                setOver(raw > hi);
+                setDraft(raw > hi ? hi.toFixed(2) : e.target.value);
+                if (raw >= lo) onChange(cents(raw));
+              }}
+              onBlur={() => { const raw = psfTyped(draft ?? ""); if (Number.isFinite(raw)) onChange(cents(raw)); setDraft(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />{reading}
+          </span>
+        ) : editable ? (
           <input
             type={editable === "price" ? "text" : "number"}
             className="slider-value mono"

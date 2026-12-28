@@ -15,6 +15,8 @@ export interface TakePrivateDeed {
     noi: number;
     occ: number;
     deposits: number;
+    /** A job on the lot, running or stopped: what is left to spend, the month it opens, what builders would pay for it as it stands. `value` counts the work at cost. */
+    work?: { left: number; opensM: number; stopped: boolean; sells: number } | null;
 }
 export interface TakePrivateQuote {
     firmId: string;
@@ -36,8 +38,8 @@ export interface TakePrivateQuote {
     nav: number;
     /**
      * The least the board takes: what its owners would have without this sale. Each deed kept, less its share of the
-     * office, or sold by itself after costs; in arrears, at what buyers in town would pay today. Less the debt, plus the cash.
-     * The page does not show it.
+     * office, or sold by itself after costs; in arrears, sold one by one while there is time before the lender takes them, then at what buyers in town would pay today. Less the debt, plus the cash.
+     * The page does not show it; a refusal names it.
      */
     keep: number;
     /**
@@ -49,12 +51,15 @@ export interface TakePrivateQuote {
     premium: number;
     /** How the board got to its number. */
     askWhy: string[];
-    /** What the board asks for the equity: max(NAV, keep). */
+    /** What the board asks for the equity: max(NAV, keep), a building already listed under its value counted at its listing. */
     ask: number;
     noi: number;
     deposits: number;
     /** The deeds sold one by one at their appraisals, less what selling costs and the debt, plus the cash. */
     apart: number;
+    /** How many of the deeds are on the market by themselves, and what those are listed for. */
+    listed: number;
+    listedAsk: number;
     /** Parts past their life in its buildings, at what replacing them costs today. */
     partsDue: number;
 }
@@ -84,11 +89,16 @@ export interface TakePrivateTerms {
     transferTax: number;
     loans: number;
     deposits: number;
-    /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in. Short, what it would take with its loans. */
+    /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in, and `toBuild`. Short, what it would take with its loans. */
     need: number;
     purse: number;
     short: number;
-    /** Why no closing is possible at any price: a deed that cannot be conveyed. */
+    /** The jobs under way that come with it, and the equity they ask of you as they are built, after new construction loans. You must have it at the closing; it is spent later. */
+    jobs: number;
+    toBuild: number;
+    /** Once it has closed: your cash, your line's balance, and what the two still raise with the new buildings behind the line. */
+    after?: { cash: number; line: number; left: number };
+    /** Why no closing is possible: a deed that cannot be conveyed, or a price the firm's own cash covers. */
     blocked?: string;
     legs: TakePrivateLeg[];
 }
@@ -100,7 +110,8 @@ export interface TakePrivateTerms {
  */
 export declare function takePrivateTerms(s: GameState, parcels: ParcelTable, q: TakePrivateQuote, price: number, financing: "cash" | "debt"): TakePrivateTerms;
 /**
- * MAKE THE OFFER. At or over the ask the board takes the ask. Under it, the board takes what leaves its owners better off
+ * MAKE THE OFFER. At or over the ask the board takes the ask. Under it, a competitor that would pay more goes over you
+ * (`GameState.takePrivate.bids`) and closes next month unless you go over that. With none, the board takes what leaves its owners better off
  * than no sale (`keep`), and refuses less: no call for a year, two if the number was an insult.
  * The money is checked BEFORE the board is asked, as `buyListing` does: an
  * offer you could not fund is not an offer.

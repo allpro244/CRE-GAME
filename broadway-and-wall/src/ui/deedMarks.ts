@@ -1,12 +1,13 @@
+import { yearlyReturn } from "@/ui/fundReturns";
 import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf } from "@/iface/gen/value";
+import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, useRentPsfYr } from "@/iface/gen/value";
 import { marketRentFor } from "@/iface/gen/leasing";
 import type { BalanceSheetView } from "@/iface/gen/books";
 import { fundPart } from "@/ui/kit/Owner";
 import { allocatedAmount } from "@/iface/gen/facility";
-import { returnsToDate } from "@/iface/gen/standing";
+import { fundReturnsToDate, returnsToDate } from "@/iface/gen/standing";
 import type { DeedReturn } from "@/shared/types/engine/standing";
 
 /**
@@ -54,6 +55,12 @@ export function deedSheet(s: GameState, parcels: ParcelTable, bbl: string): { va
   return { value, debt, equity: value - debt, cost: (s.holdings[bbl] ? costPaid(s.holdings[bbl]) : 0) + j.spent };
 }
 
+/** How far a signed sale's price is under the appraisal: net worth and the balance sheet count what the buyer will pay (credit.rs carried_value). */
+export function signedUnder(s: GameState, parcels: ParcelTable, bbl: string): number {
+  const o = s.holdings[bbl]?.sale?.offer;
+  return o?.contract && o.price > 0 ? Math.max(0, deedMark(s, parcels, bbl).v - o.price) : 0;
+}
+
 /** Your part of a building, 0 to 1: what is left after your fund's and a partner's. */
 export const yourPart = (s: GameState, h: Holding): number => (1 - fundPart(s, h)) * (1 - (h.jv?.share ?? 0));
 
@@ -98,7 +105,7 @@ export function rollRead(s: GameState, rec: ParcelRecord, h: Holding): { leasedS
     mkt += t.sf * marketRentFor(s.econ, rec, h, t.use ?? (rec.class as BuiltClass), "effective");
   }
   const flats = rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
-  if (flats > 0) { leasedSf += flats; rentYr += flats * flatsRollPsf(rec, s.econ, h); mkt += flats * flatsMarkPsf(rec, s.econ, h); }
+  if (flats > 0) { leasedSf += flats; rentYr += flats * flatsRollPsf(rec, s.econ, h); mkt += flats * useRentPsfYr(rec, s.econ, h.condition, "multifamily", h.condIdx); }
   return { leasedSf, rentYr, psf: leasedSf > 0 ? rentYr / leasedSf : 0, mktPsf: leasedSf > 0 ? mkt / leasedSf : 0 };
 }
 
@@ -106,17 +113,6 @@ export function rollRead(s: GameState, rec: ParcelRecord, h: Holding): { leasedS
 export function quarters(rec: ParcelRecord, h: Holding): number[][] {
   const up = rec.bldgArea / Math.max(1, rentableSf(rec));
   return (h.hist ?? []).map((r) => (up > 1 ? [r[0], r[1], Math.round(r[2] * up), r[3]] : r));
-}
-
-/** The yearly return on dated money, in and out by month; null when no single rate fits it or the record is not whole. */
-export function yearlyReturn(flows: [number, number][]): number | null {
-  if (!flows.some(([, v]) => v < 0) || !flows.some(([, v]) => v > 0)) return null;
-  const m0 = flows[0][0], at = (r: number) => flows.reduce((a, [m, v]) => a + v / Math.pow(1 + r, (m - m0) / 12), 0);
-  if (Math.max(...flows.map(([m]) => m)) - m0 < 12) return null;   // (under a year a yearly rate says nothing)
-  let lo = -0.99, hi = 10;
-  if (at(lo) * at(hi) > 0) return null;
-  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(lo) * at(mid) <= 0) hi = mid; else lo = mid; }
-  return (lo + hi) / 2;
 }
 
 /**
@@ -131,15 +127,13 @@ function longIrr(s: GameState, r: DeedReturn): number | null {
   return yearlyReturn([...flows, [s.month, r.equityNow]]);
 }
 
-/** The engine's return on each deed, with the money in a job under way counted as equity: it counts it going in and not what it became. */
+/** The engine's return on each deed of yours, with the yearly rate on one held longer than its search can go. */
 export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
-  return returnsToDate(s, parcels).map((r) => {
-    const inJob = moneyInJob(s, r.bbl);
-    if (!inJob) return r.irr === null && r.years >= 1 ? { ...r, irr: longIrr(s, r) } : r;
-    const equityNow = r.equityNow + inJob;
-    return { ...r, equityNow, multiple: (r.cashBack + equityNow) / Math.max(1, r.equityIn), irr: null };
-  });
+  return returnsToDate(s, parcels).map((r) => (r.irr === null && r.years >= 1 && !s.developments[r.bbl] ? { ...r, irr: longIrr(s, r) } : r));
 }
+/** The money in one building and out of it so far, yours or your fund's: what its sales record is made of. */
+export const returnSoFar = (s: GameState, parcels: ParcelTable, h: Holding): DeedReturn | undefined =>
+  (h.fundOwned && s.fund && !s.fund.settled ? fundReturnsToDate : returnsToDate)(s, parcels).find((r) => r.bbl === h.bbl);
 
 /**
  * What a sale this month that hands you `cash` before tax makes of the money in a deed: the equity put in and the multiple

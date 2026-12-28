@@ -12,6 +12,7 @@
  * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
  * switching the lens only re-colour what is already here.
  */
+import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -20,12 +21,12 @@ import { askPctOfStance, stanceOf } from "@/shared/value";
 import { stacksOf, blocksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import type { CommercialUse, SpaceBlock } from "@/shared/types/engine/plates";
-import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/iface/gen/leasing";
+import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, flatsRenewalPsf, minLettableSf } from "@/iface/gen/leasing";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/iface/gen/mix";
-import { dscr, ltv, ltvTested, lenderValue, equityCureNeed } from "@/iface/gen/debt";
+import { dscr, ltv, ltvTested, lenderValue, loanTestAhead } from "@/iface/gen/debt";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { consentFor } from "@/iface/gen/vehicles";
 import { programCost, programEffect } from "@/iface/gen/dev";
@@ -33,11 +34,12 @@ import { PROGRAMS } from "@/shared/dev";
 import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
-import { letterRead } from "@/ui/panels/LoiNegotiate";
+import { withReadStatus } from "@/iface/runtime";
+import { letterRead, loiAskPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
-import { usd, sf, cover as coverage } from "@/ui/format";
+import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
-import { loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
+import { inTerm, loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -117,12 +119,14 @@ export function outlookLine(o: LeaseOutlook, use: string): string {
 }
 export function outlookWhy(o: LeaseOutlook): string | null {
   if (!(o.fit > 0)) return o.looking > 0 ? "All need more space than this." : null;
-  const gap = o.res + o.bills + o.move - o.worth;
-  if (!(gap > 0)) return null;
-  // what stands in the way, then what to do about it (first time player 27: "your minimum" was never set by the player)
-  const parts = [`worth $${o.worth.toFixed(2)}/sf to the typical tenant`, `your asking rent needs $${o.res.toFixed(2)}`,
-    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(o.bills > 0.05 ? [`OpEx above market $${o.bills.toFixed(2)}`] : [])];
-  return `$${gap.toFixed(2)}/sf too expensive: ${parts.join(", ")}. Lower the rent or offer free months.`;
+  // The most the typical firm would sign at, what that is made of, and what your ask needs. No advice to cut the rent: where
+  // the space is worth next to nothing to them no cut cures it, and the dial beside this line shows what a cut brings.
+  const most = o.worth - o.bills - o.move;
+  if (!(o.res > most)) return null;
+  const trips = o.travel > 0.05 && o.worth + o.travel > 0;
+  const parts = [o.worth >= 0.05 ? `worth $${o.worth.toFixed(2)}/sf to them` : o.worth > -0.05 ? "their sales leave nothing for rent" : trips ? `staff and customer trips cost them $${o.travel.toFixed(2)}/sf` : "wrong location for their trade",
+    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(Math.abs(o.bills) > 0.05 ? [`OpEx $${Math.abs(o.bills).toFixed(2)} ${o.bills > 0 ? "above" : "below"} market`] : [])];
+  return `The typical tenant would ${most < 0.05 ? "not sign at any rent" : `pay at most $${most.toFixed(2)}/sf`}: ${parts.join(", ")}. Your asking rent needs $${o.res.toFixed(2)}.`;
 }
 
 export interface FlatsRead {
@@ -139,7 +143,7 @@ export interface FlatsRead {
   /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
   door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
   /** the posted terms beyond the ask (Holding.flatsFreeW, flatsRenew): the weeks free on a new lease now posted, the owner's own choice (null: none set), the renewal offered, and the rent free weeks let households off this month ($) */
-  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; freedMo: number };
+  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; renewPsf: number | null; freedMo: number };
 }
 
 export interface DebtRead {
@@ -168,6 +172,21 @@ export interface Pin { m: number; label: string; detail: string; tone: "debt" | 
  */
 export const ASK_GAP_WARN = 0.15;
 export const ASK_GAP_BAD = 0.40;
+/**
+ * A LETTER FAR UNDER MARKET, and why (playtest M5): by its net effective against what others sign at, not against your own
+ * asking rent. `askLow`: your ask is as far under, and the letter followed it. `limit`: the tenant offers all the space
+ * is worth to it (the engine's own resNE), so asking less or more changes nothing. `why`: the sentence for the card.
+ */
+export function farUnder(game: GameState, parcels: ParcelTable, loi: LOI): { far: boolean; askLow: boolean; limit: boolean; why: string | null } {
+  const { value: { r, ask, open }, placeholder } = withReadStatus(() => ({ r: letterRead(game, parcels, loi), ask: loiAskPsf(game, parcels, loi).net, open: openingNe(loi) }));
+  // (figures not in yet read $0, which is no rent of anybody's)
+  const far = !placeholder && r.market > 0 && r.vsMkt < -ASK_GAP_BAD;
+  if (!far) return { far, askLow: false, limit: false, why: null };
+  const limit = loi.resNE !== undefined && loi.resNE - open < 0.005;
+  const gap = ask / r.market - 1;
+  if (gap < -ASK_GAP_BAD) return { far, askLow: true, limit, why: `Your asking rent is ${askGapWord(gap)} too.` };
+  return { far, askLow: false, limit, why: limit ? "This is the most the space is worth to their business." : null };
+}
 export const askGapWord = (gap: number) => `${Math.abs(gap * 100).toFixed(0)}% ${gap >= 0 ? "above" : "below"} market`;
 /** The use whose ask sits furthest from market, among the space on offer. */
 export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; askNet: number; mkt: number }[] }): { use: BuiltClass; gap: number; ask: number; mkt: number } | null {
@@ -186,10 +205,11 @@ export const atMarketAsk = (h: Holding, u: BuiltClass) => askPctOfStance(stanceO
 
 /** Whether the loan's DSCR test is running: a new loan is not tested for its first year, or for longer on a construction takeout. */
 export const covenantLive = (l: Holding["loan"], month: number): boolean => !!l && month >= (l.holidayUntilM ?? l.originM + 12);
-/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year (credit.rs covenant_noi_yr). */
+/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year, else the leases in
+ *  place over the twelve months to come, as the closing page has it (credit.rs covenant_noi_yr). */
 export function dscrLabel(h: Holding): string {
   const n = h.noi12?.length ?? 0;
-  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, in place";
+  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, first 12 mo";
 }
 
 /** "4 yr 9 mo", "3 yr", "8 mo". */
@@ -197,11 +217,11 @@ export function longFor(months: number): string {
   const m = Math.max(0, Math.round(months)), y = Math.floor(m / 12), r = m % 12;
   return y === 0 ? `${r} mo` : r === 0 ? `${y} yr` : `${y} yr ${r} mo`;
 }
-/** What extending early does to the rent: a dear one is cut now, a cheap one (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
+/** What extending early does to the rent: a dear one is cut now, one under what a renewal costs (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
 export function extendRead(e: { current: number; newRent: number; giveUp: number }): string {
   if (e.giveUp <= 0) return "";
   return e.newRent >= e.current - 0.005
-    ? `${usd(e.giveUp)} below market rent over the added term.`
+    ? `${usd(e.giveUp)} less than a renewal would pay over the added term.`
     : `${usd(e.giveUp)} less rent than waiting for expiration.`;
 }
 
@@ -293,7 +313,7 @@ function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number
     roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
     rentable: useRentableSf(rec, "multifamily"),
     leases, expiries, pricing: h.flatsPricing ?? "set",
-    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
+    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", renewPsf: flatsRenewalPsf(game, rec, h), freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
     door: live && f ? {
       leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
       office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,
@@ -507,13 +527,13 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   // ---- dated facts for the calendar
   const pins: Pin[] = [];
   if (loan) {
-    pins.push({ m: loan.maturityM, label: "Loan matures", detail: `${usd(loan.balance)} balance`, tone: "debt" });
+    pins.push({ m: loan.maturityM, label: "Loan matures", detail: `${usd(balloonOf(loan, month))} due`, tone: "debt" });
     if (month < loan.ioUntilM && loan.ioUntilM < loan.maturityM) pins.push({ m: loan.ioUntilM, label: "IO ends", detail: `Amortization from ${monthLabel(loan.ioUntilM + 1)}`, tone: "debt" });
     if (loan.cap && loan.cap.expiresM > month) pins.push({ m: loan.cap.expiresM, label: "Rate cap expires", detail: `Strike ${loan.cap.strike.toFixed(2)}%`, tone: "debt" });
     if (loan.prepayUntilM !== undefined && loan.prepayUntilM > month) pins.push({ m: loan.prepayUntilM, label: "Prepayment penalty ends", detail: "", tone: "debt" });
   }
-  if (debt.facility > 0 && game.facility) pins.push({ m: game.facility.maturityM, label: "Facility matures", detail: `${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, tone: "debt" });
-  if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezzanine matures", detail: `${usd(h.mezz.balance)} balance`, tone: "debt" });
+  if (debt.facility > 0 && game.facility) pins.push({ m: game.facility.maturityM, label: "Facility matures", detail: `${usd(balloonOf(game.facility, month))} due, ${game.facility.bbls.length} buildings`, tone: "debt" });
+  if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezzanine matures", detail: `${usd(balloonOf(h.mezz, month))} due`, tone: "debt" });
   if (h.renovatingUntilM !== undefined && h.renovatingUntilM > month) pins.push({ m: h.renovatingUntilM, label: "Renovation complete", detail: "", tone: "work" });
   if (h.program && h.program.untilM > month) pins.push({ m: h.program.untilM, label: "Capital work complete", detail: "", tone: "work" });
   if (h.taxAbate && h.taxAbate.untilM > month) pins.push({ m: h.taxAbate.untilM, label: "Tax abatement ends", detail: `${Math.round(h.taxAbate.pct * 100)}% abatement`, tone: "tax" });
@@ -539,6 +559,21 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   return { ...base, moves: movesFor(game, parcels, base) };
 }
 
+/** What the next test does to a loan under its DSCR minimum today, by the engine's forecast of it: passes, takes a paydown, or
+ *  starts a cash sweep. To do and the Debt section both print it. "" until the engine has answered. */
+export function testOutcome(game: GameState, parcels: ParcelTable, { h, rec, bbl }: Omit<FileRead, "moves">): string {
+  const r = inTerm(h.loan, loanTestAhead(rec, game, h, parcels));
+  if (!r) return "";
+  if (!r.fails) return `Forecast to pass the ${monthLabel(nextCovenantTestMonth(game.month, h.loan ?? undefined))} test.`;
+  const at = `${monthLabel(r.fails.testM)} ${r.fails.kind} test`;
+  if (game.noAutoCure) return `Automatic paydown off: the ${at} fails and a cash sweep starts.`;
+  if (!(r.fails.need > 0)) return overWorth(game, parcels, h) ? `Your debt is more than the building is worth, so nothing is paid down at the ${at}. A cash sweep starts.`
+    : `No paydown passes the ${at}. A cash sweep starts.`;
+  // (the cash that pays for this building: a fund's own is the fund's)
+  const t = loanTests(game, parcels).find((x) => x.bbl === bbl);
+  return !t ? "" : t.need > t.have ? `${at} needs about ${usd(t.need)}, ${usd(t.have)} available. If short, a cash sweep starts.` : `${at} takes about ${usd(t.need)} cash as paydown.`;
+}
+
 /**
  * WHAT TO DO NEXT, most pressing first. Every line is a fact already on this
  * deed (a date, a covenant test, an empty floor, a letter on the desk) with the
@@ -549,6 +584,9 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   const month = game.month;
   const out: Move[] = [];
   const cover = debt.dscr !== null && debt.minDscr !== null ? `${dscrLabel(h)} ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
+  // a sweep names the limit the loan is over: one LTV started read "DSCR 1.99x, min 0.90x", which passes
+  const l0 = h.loan, overLtv = !!l0 && ltvTested(l0) && debt.ltv !== null && debt.ltv > l0.maxLTV;
+  const swept = !overLtv ? cover : `${debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr ? cover : ""}LTV ${ratioOf("LTV", debt.ltv!)}, max ${ratioOf("LTV", l0!.maxLTV)}. `;
   const dev = game.developments[bbl];
   const wk = game.workouts?.[bbl];
   if (wk) {
@@ -560,7 +598,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Completion ${monthLabel(dev.deliverM)}, ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} equity left to fund`, act: { kind: "bench", mode: "build", label: "Open job" } });
   }
   if (debt.sweep) {
-    out.push({ key: "sweep", tone: "urgent", verb: "Cash sweep", line: `${cover}Lender applies excess cash to principal.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+    out.push({ key: "sweep", tone: "urgent", verb: "Cash sweep", line: `${swept}Lender applies excess cash to principal.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
   } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
     // THE STABILISATION HOLIDAY (debt.ts serviceLoan): coverage is not tested
     // for the first 12 months of a note, so a building that has just delivered
@@ -575,20 +613,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       // how much, or what the next test would take. Both, from the engine:
       // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
       const loan = h.loan!;
-      const testM = nextCovenantTestMonth(month, loan);
-      // (what the test will take on its own date, as Open items has it: sized on today's average it read $4,115 beside $540K)
-      const said = loanTests(game, parcels).find((x) => x.bbl === bbl);
-      const next = said ? said.need : debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
       const cured = loan.curedPaid ?? 0;
       const record = cured > 0 ? ` ${usd(cured)} paid down at earlier tests.` : "";
-      const ahead = game.noAutoCure
-        ? ` Automatic paydown off: the ${monthLabel(testM)} test fails and a cash sweep starts.`
-        : overWorth(game, parcels, h) ? ` Your debt is more than the building is worth, so nothing is paid down at the ${monthLabel(testM)} test. A cash sweep starts.`
-        : debt.dscr <= 0
-          ? ` No paydown passes the ${monthLabel(testM)} test. A cash sweep starts.`
-          : next > Math.max(0, game.cash) ? ` ${monthLabel(testM)} test needs about ${usd(next)}, cash ${usd(Math.max(0, game.cash))}. If short, a cash sweep starts.`
-          : next > 0 ? ` ${monthLabel(testM)} test takes about ${usd(next)} cash as paydown.` : "";
-      out.push({ key: "dscr", tone: "urgent", verb: "Cure DSCR", line: `${cover}Tested ${loan.testM && !loan.sweep && !loan.dscrFail ? "each December" : "quarterly"}.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+      const ahead = testOutcome(game, parcels, f);
+      out.push({ key: "dscr", tone: "urgent", verb: "Cure DSCR", line: `${cover}Tested ${loan.testM && !loan.sweep && !loan.dscrFail ? "each December" : "quarterly"}.${record}${ahead && ` ${ahead}`}`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
     }
   }
   if (!out.some((m) => m.key === "sweep" || m.key === "dscr")) {
@@ -621,7 +649,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   if (debt.monthsToMaturity !== null && debt.monthsToMaturity <= 18 && !game.workouts?.[bbl]) {
     out.push({
       key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
-      line: `${usd(debt.balance)} balance due ${monthLabel(debt.maturityM!)}, ${debt.monthsToMaturity} mo`,
+      line: `${usd(h.loan ? balloonOf(h.loan, month) : debt.balance)} due ${monthLabel(debt.maturityM!)}, ${debt.monthsToMaturity} mo`,
       why: debt.ltv !== null ? `LTV ${Math.round(debt.ltv * 100)}% on the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.dscr === null ? "" : debt.dscr > 0 ? `, DSCR ${debt.dscr.toFixed(2)}x` : ", negative trailing NOI"}` : undefined,
       act: { kind: "bench", mode: "debt", lever: "refi", label: "View lenders" },
     });
@@ -672,10 +700,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
   const worn = h.condition === "worn" || h.condition === "obsolete";
-  const due = f.built && !h.program ? PROGRAMS.filter((p) => programEffect(game, rec, h, p).state === "due") : [];
+  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left, together: !!e.counted?.ids.includes(p.id) }] : []; }) : [];
   if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts",
-      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")} due now, ${usd(due.reduce((a, p) => a + programCost(rec, game, p), 0))}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: due.length > 0 ? "Parts due" : "Condition",
+      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}, ${usd(due.reduce((a, p) => a + p.cost, 0))}, ${partsPay(due)}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);
@@ -683,8 +711,8 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "mtm", tone: "open", verb: "Below-market leases", line: `${usd(gap)}/yr upside at expiration`, act: { kind: "lens", lens: "rent", label: "Show on building" } });
   }
   const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
-  if (appeal) {
-    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves ${usd(appeal.annualSavings)}/yr if won.`, why: `${Math.round(appeal.odds * 100)}% odds, decision in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
+  if (appeal && appeal.worth > 0) {
+    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves you ${usd(appeal.yours)}/yr to ${monthLabel(appeal.untilM)} if won.`, why: `Won if still over value by more than 5% in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Vacant lot", act: { kind: "bench", mode: "build", label: "Design building" } });

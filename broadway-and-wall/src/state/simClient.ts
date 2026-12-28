@@ -15,9 +15,10 @@ import { actionsSettled } from "@/state/nativeActions";
 import { finishNativeMonth, forgetLaneTown, MonthsAhead, nativeHeld, nativeMonth, nativeSpan, sameMonthAhead, type EngineCall } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { dropStateText, ifaceAdopt } from "@/iface/runtime";
+import type { RunMoney } from "@/state/moneyAhead";
 
 type Adj = Record<string, string[]> | null;
-type Span = { s: GameState; months: number; reason: string | null; key?: string; critical?: boolean };
+type Span = { s: GameState; months: number; reason: string | null; key?: string; critical?: boolean; money?: RunMoney };
 
 let where: "native" | "native-ahead" | "none" = "none";
 /** How long the page waited for the last month's state, ms (headless checks: window.__sim.waited()). */

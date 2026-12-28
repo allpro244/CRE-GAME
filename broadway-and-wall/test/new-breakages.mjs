@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const w = (globalThis.__w = {});
-const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue"; export { opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node", loader: { ".css": "empty" }, define: { "import.meta.env": "{}" }, logLevel: "error",
   banner: { js: `globalThis.window ??= globalThis; globalThis.location ??= { search: "", href: "http://x/" }; globalThis.addEventListener ??= () => {}; globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
     globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });` },
@@ -27,20 +27,30 @@ const M = await import("data:text/javascript;base64," + Buffer.from(code).toStri
 const parcels = Object.fromEntries([1, 2, 3].map((i) => [`100000000${i}`, { bbl: `100000000${i}`, address: `${i} Anchor Ln` }]));
 const [a, b, c] = Object.keys(parcels);
 const g = (x = {}) => ({ month: 10, seed: 1, cash: 20e6, holdings: {}, talks: {}, lois: [], exits: [], developments: {}, rivals: [], econ: {}, news: [], ...x });
-const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof past due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000 });
+const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000, lose: bbl === a ? 0 : 5_000 });
 Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true, portfolioFreeRent: { mo: 0, left: 0, until: 10 } });
 
 // WORN PARTS OF SEVERAL BUILDINGS ARE ONE ROW (a takeover of 17 made one each); one building's keeps its own words
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade")];
 const rows = M.buildDocket(g(), parcels, {}, true);
-assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts past due at 3 buildings, $60K to replace");
+assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts due at 3 buildings, $60K to replace, $10K of it at a loss");
 assert.deepEqual(rows[0].bbls, [a, b, c]);
 assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 0, "put off, it goes");
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade+mech")];
 assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 1, "and comes back when another part wears out");
 w.attentionItems = [worn(a, "roof")];
-assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof past due at 1 Anchor Ln/);
+assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof due at 1 Anchor Ln/);
 w.attentionItems = [];
+
+// SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's
+Object.assign(w, { resolveRec: (_p, _g, bbl) => ({ bbl, class: "office", bldgArea: 10_000 }), rentableSf: 10_000, useRentableSf: 0 });
+const roll = (...sf) => ({ holdings: Object.fromEntries(sf.map((n, i) => [[a, b, c][i], { bbl: [a, b, c][i], tenants: n ? [{ name: "T", sf: n, endM: 90 }] : [] }])) });
+assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}, true), [], "a fifth empty is not worth a row");
+assert.equal(M.buildDocket(g(roll(3_000)), parcels, {}, true)[0].title, "1 Anchor Ln: 7,000 sf vacant");
+assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {}, true)[0].title, "17,000 sf vacant at 2 buildings");
+const town = [1, 2, 3, 4, 5].map((i) => ({ q: 10, kind: "warn", text: `Somebody failed at ${i} Elsewhere St` }));
+assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}, true).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
+Object.assign(w, { resolveRec: undefined, rentableSf: undefined, useRentableSf: undefined });
 
 // a line kept for two months, on the building it is about
 const lapsed = { key: "lapsed:7", m: 9, stay: true, bbl: a, title: "Battery Laundromat renewal offer lapsed at 1 Anchor Ln" };
@@ -63,8 +73,37 @@ w.loanTestAhead = { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 0, at: -
 assert.equal(M.nearLimits(held, parcels)[0].cure, null, "a building that loses money is not \"None\" to pay");
 w.loanTestAhead = { firstM: null, fails: null };
 assert.deepEqual(M.nearLimits(g({ holdings: { [a]: { bbl: a, loan: loan({ holidayUntilM: 30 }), tenants: [] } } }), parcels).map((r) => [r.early, r.testM, r.cure]), [[true, 32, 0]], "a new building, leasing up: its first test's date, and nothing to pay yet");
+// EACH LIMIT HAS ITS OWN TEST: LTV is read next month and coverage in December. The coverage row said next month
+w.loanTestAhead = { firstM: 13, fails: null }; w.dscr = 1.0; w.ltvTested = true; w.ltv = 0.5;
+const both = (x = {}) => g({ month: 12, holdings: { [a]: { bbl: a, loan: loan({ originM: -12, testM: 12, ...x }), tenants: [] } } });
+assert.deepEqual(M.nearLimits(both(), parcels).map((r) => [r.kind, r.testM, !!r.early]), [["DSCR", 23, false]]);
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels), [], "and a loan repaid before its test has none");
+w.ltv = 0.78;
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels).map((r) => [r.kind, r.testM]), [["LTV", 13]], "but its value, tested before it falls due, still has its row");
+w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
+
+// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out
+const late = g({ workouts: { [a]: { bbl: a, cause: "balloon", cure: 3e6 } }, holdings: { [a]: { bbl: a, loan: loan({ balance: 2.8e6 }), tenants: [] } } });
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6 }]);
+late.workouts[a].stage = "forbearance"; late.workouts[a].decideM = 20;
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6, byM: 20 }], "an extended loan is due on its date, not now");
+const called = g({ facility: { balance: 9e6, bbls: [a, b], accelM: 9, maturityM: 20, ratePct: 6, monthlyPmt: 1 } });
+assert.deepEqual([M.pastDue(called).map((x) => x.owed), M.loansDue(called, parcels).length], [[9e6], 0], "a facility its lender has called is owed now, not renewed");
+// what you pay on a loan due if the income, the value or the rates move: the engine's own answer, your part of it; a facility's falls with its loan
+const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 0.5, ifs: { noi: 158_500, value: 10_000, rates: 40_000, leases: null, fall: 0.15, points: 1 } };
+assert.deepEqual(["noi", "value", "rates"].map((k) => M.shortIf(dueLoan, k)), [79_250, 5_000, 20_000], "each its own figure"); assert.equal(M.shortIf(dueLoan, "leases"), null, "no lease ends first");
+assert.equal(M.shortIf({ ...dueLoan, mezz: true, net: 0, ifs: undefined }, "rates"), 5e5, "a mezzanine loan is never renewed");
+assert.deepEqual(["noi", "rates"].map((k) => { const v = M.shortIf({ ...dueLoan, bbl: null, mine: 1, ifs: undefined }, k); return v === null ? v : Math.round(v); }), [158_500, null]);
+w.refiQuotes = { quotes: [] };
+
+// A BRIDGE LOAN CLOSES UNDER ITS OWN MINIMUM, and the desk says so beside the button, on the payment its first test will read
+assert.deepEqual([M.testsAtClosing({ id: "cordage" }), M.testsAtClosing({ id: "harbor" })], [false, true]);
+const note = { id: "cordage", keepsDSCR: 0.9, ioM: 24 };
+assert.match(M.opensUnder(g(), note, 66, 100, 90), /^DSCR 0\.73x on leases in place, below this loan's min 0\.90x\. First test Dec 2001, then cash sweep\.$/);
+assert.equal(M.opensUnder(g(), note, 85, 100, 90), "", "0.85x once it pays down, 0.94x while the test reads interest only");
+assert.notEqual(M.opensUnder(g(), { ...note, ioM: 0 }, 85, 100, 90), "");
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

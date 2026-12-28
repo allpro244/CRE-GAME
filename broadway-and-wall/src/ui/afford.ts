@@ -15,16 +15,22 @@ import { buyQuote } from "@/iface/gen/actions";
 import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { resolveRec, inPlace } from "@/iface/gen/value";
-import { spendable } from "@/iface/gen/credit";
+import { locDrawFor, spendable } from "@/iface/gen/credit";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { depositAt } from "@/ui/panels/purchaseTerms";
+import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { usd } from "@/ui/format";
+
+/** A loan of less than this share of the price is no way to buy it: the lender list folds it away, and no page offers it as the cheap one. */
+export const SMALL_LOAN = 0.1;
 
 export interface CashToClose {
   /** price + closing − deposits, no loan */
   cash: number;
   /** the least equity any open acquisition loan needs; null when none will lend */
   loan: number | null;
+  /** the same, bridge loans left out */
+  bankLoan: number | null;
   /** that lender and product */
   lender: string | null;
   label: string | null;
@@ -44,6 +50,10 @@ export interface CashToClose {
   usualLender: string | null;
   usualLabel: string | null;
   usualId: string | null;
+  /** the lowest all-in rate on a loan worth having (SMALL_LOAN), whether or not you can close with it */
+  cheapId: string | null;
+  /** how many loans worth having are on offer */
+  offers: number;
 }
 
 /**
@@ -57,6 +67,24 @@ export function pickBuyProduct(game: GameState, parcels: ParcelTable, bbl: strin
   return purchaseQuotes(game, parcels, bbl, price).usual?.p.id ?? "cash";
 }
 
+/** A year's interest on the part of your cheque the credit line pays: borrowed like the loan, so it comes off the cash flow. On a
+ * deal shared with the fund it is yours and not the deal's, so none is counted there. */
+export function lineInterestYr(game: GameState, parcels: ParcelTable, due: number, split = 0): number {
+  if (split > 0 || !(due > 0)) return 0;
+  const d = locDrawFor(game, parcels, due);
+  return Math.round((d.draw * d.rate) / 100);
+}
+
+/** Why the pane opened on a loan that is not the cheapest, and what the cheapest asks. Null when it opened on the cheapest, or on all cash. */
+export function whyThisLoan(game: GameState, parcels: ParcelTable, bbl: string, price: number): string | null {
+  const { usual, why, cheap, noneReal } = purchaseQuotes(game, parcels, bbl, price);
+  if (usual && noneReal) return `No lender offers over ${SMALL_LOAN * 100}% of this price, so nearly all of it is cash.`;
+  // (with the fund paying, whose money ran short is on the table of who pays)
+  if (fundSplitOf(game, parcels, bbl, price) > 0 || !usual || !cheap || usual.p.id === cheap.p.id || !(usual.q.allInPct > cheap.q.allInPct)) return null;
+  const own = why === "cash" ? "Cheapest loan your cash alone can close" : why === "line" ? "Cheapest loan your cash and credit line can close" : "Selected for the least cash";
+  return `${own}. ${cheap.p.lender} is ${cheap.q.allInPct.toFixed(2)}% all-in, ${usd(cheap.q.equity - usual.q.equity)} more to close.`;
+}
+
 // The minimum cheque and the default product use the same lender responses.
 // Keep product order for ties on both equity and all-in rate.
 function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, price: number) {
@@ -64,9 +92,15 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
   const land = !rec || rec.class === "land" || !(rec.bldgArea > 0);
   type Quote = { p: typeof PRODUCTS[number]; q: ReturnType<typeof buyQuote> };
   const quotes: Quote[] = [];
+  // (what the lenders offer, before the fund's own limit cuts it)
+  let most = 0;
+  const room = fundLoanRoom(game, parcels, bbl, price);
   for (const p of PRODUCTS) {
     if (p.mezz || (land ? onIncome(p) : !onIncome(p))) continue;
-    const q = buyQuote(game, parcels, bbl, price, p.id, 1);
+    let q = buyQuote(game, parcels, bbl, price, p.id, 1);
+    most = Math.max(most, q.principal);
+    // (the contract page opens on no more than the fund's limit leaves: the cash it asks for is that loan's)
+    if (q.principal > room) q = buyQuote(game, parcels, bbl, price, p.id, loanWithin(q.principal, room));
     if (!(q.principal > 0)) continue;
     quotes.push({ p, q });
   }
@@ -75,8 +109,16 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
   // A LOAN YOU CANNOT CLOSE WITH IS NO DEFAULT: the cheapest rate can be on a loan of 19% of the price, and the page then
   // opened $727K short with a lender two rows down who would have closed it
   const split = fundSplitOf(game, parcels, bbl, price), fund = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
-  const under = (cash: number) => least(quotes.filter((x) => x.q.equity * (1 - split) <= cash && x.q.equity * split <= fund), (x) => x.q.allInPct);
-  let usual = under(game.cash) ?? under(spendable(game, parcels).total) ?? best;
+  // a deposit already paid has left the cash and is credited at the closing
+  const t = game.talks?.[bbl], paid = t?.agreed && t.agreedPrice === price ? t.deposit ?? 0 : 0, fundPaid = paid > 0 ? t?.fundDeposit ?? 0 : 0;
+  // A LOAN OF A TENTH OF THE PRICE OR LESS IS NO WAY TO BUY IT while a lender offers more: the page opened on one of 4%, the cheapest
+  // rate your cash could close with, and Close asked for nearly the whole price
+  const real = quotes.filter((x) => x.q.principal > SMALL_LOAN * price), pool = real.length ? real : quotes;
+  const under = (cash: number) => least(pool.filter((x) => x.q.equity * (1 - split) - (paid - fundPaid) <= cash && x.q.equity * split - fundPaid <= fund), (x) => x.q.allInPct);
+  const own = under(game.cash), withLine = own ? null : under(spendable(game, parcels).total);
+  let usual = own ?? withLine ?? best;
+  const why: "cash" | "line" | "least" = own ? "cash" : withLine ? "line" : "least";
+  const cheap = least(real, (x) => x.q.allInPct);
   if (usual) {
     const ip = rec ? inPlace(rec, game, bbl, price) : null;
     const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;
@@ -84,14 +126,16 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
     // (not on the credit line: it costs more than the loans turned down)
     if (allNegLev && (split > 0 ? spendable(game, parcels).total : game.cash) >= Math.round(price * 1.02)) usual = null;
   }
-  return { best, usual };
+  const bank = least(quotes.filter((x) => !x.p.bridge), (x) => x.q.equity);
+  return { best, bank, usual, why, cheap, offers: real.length, noneReal: most <= SMALL_LOAN * price };
 }
 
 export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, price: number): CashToClose {
   const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
-  const { best, usual } = purchaseQuotes(game, parcels, bbl, price);
+  const { best, bank, usual, cheap, offers } = purchaseQuotes(game, parcels, bbl, price);
   return {
-    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
+    cheapId: cheap?.p.id ?? null, offers,
+    cash, loan: best?.q.equity ?? null, bankLoan: bank?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
     bridge: !!best?.p.bridge, usual: usual?.q.equity ?? null,
     usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null, usualId: usual?.p.id ?? null,
   };

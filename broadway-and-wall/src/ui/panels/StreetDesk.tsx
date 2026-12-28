@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
+import { jobBuilt } from "@/shared/cityJobs";
+import { endWord } from "@/shared/firmStory";
+import { markedFirms } from "@/ui/panels/streetRank";
 import { useStore } from "@/state/store";
-import type { Rival } from "@/shared/types/engine/types";
+import type { GameState, Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { distressTally } from "@/iface/gen/history";
@@ -40,6 +43,7 @@ import { rivalEquity } from "@/iface/gen/standing";
 import { targetCapital } from "@/iface/gen/lenders";
 import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
 import { useNativeReads } from "@/state/nativeReads";
+import { WholeReads } from "@/ui/WholeReads";
 
 /** `q` filters the table by firm or principal name (City → Players' search
  *  box); the league-table summary above it always counts everyone. */
@@ -64,7 +68,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // here (`scrollToYou` counts those) — not when you opened City → Players
   // from its tab, where the filter strip and search box are what you came for.
   const youRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (scrollToYou > 0) youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }); }, [scrollToYou]);
+  useEffect(() => {
+    if (!(scrollToYou > 0) || useStore.getState().firmFocus) return;
+    setOpen(null);   // a firm's card left open would hide the row the link is for
+    const t = window.setTimeout(() => youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }), 80);
+    return () => window.clearTimeout(t);
+  }, [scrollToYou]);
   // A card opened from the table lands at its top.
   // The page is kept mounted between visits: opened again from the rail (no
   // firm asked for, not back from "show on the map"), it opens on the table.
@@ -97,11 +106,9 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     const buildings = Object.keys(game.holdings).filter((b) => !game.merged?.[b]).length;
     return { gav, cash, debt, buildings, ltv: gav > 0 ? debt / gav : 0 };
   }, [parcels]);
-  const marked = derive(game, "street.marked", () => rivals.map((r) => ({ r, m: markRival(game, parcels, r) }))
-    // by net equity, the league table's own measure, so your row stands
-    // exactly at your rank; failed firms at the foot
-    .sort((a, b) => (a.r.failedM !== undefined ? 1 : 0) - (b.r.failedM !== undefined ? 1 : 0) || rivalEquity(b.m, b.r) - rivalEquity(a.m, a.r)),
-  [parcels]);
+  // by net equity, the league table's own measure, so your row stands
+  // exactly at your rank; the firms that are gone at the foot
+  const marked = markedFirms(game, parcels);
   if (!rivals.length) return null;
   const needle = q.trim().toLowerCase();
   // Firms only (ECONOMY.md "Firms only"): the search reads firm names.
@@ -114,78 +121,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const openRival = open ? rivals.find((r) => r.id === open) : undefined;
 
   // ONE FIRM'S CARD, in place of the table (a click on a row opens it; "All
-  // firms" goes back). The drawer is the same one the table used to expand
-  // into: OwnerStatement, the firm page and the take-private desk.
-  if (openRival) {
-    const r = openRival;
-    const m = marked.find((x) => x.r.id === r.id)?.m ?? markRival(game, parcels, r);
-    const dead = r.failedM !== undefined;
-    const view = ownerById(game, parcels, r.id);
-    return (
-      <div ref={cardRef} data-firm={r.id} style={{ scrollMarginTop: 72 }}>
-        <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
-          <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
-          <span className="dim">{statusOf(r, m)}</span>
-        </div>
-        {view && (
-          <OwnerStatement
-            o={view}
-            onFocus={(b) => focus(b, true)}
-            extra={<FirmPage r={r} />}
-            extraLate={
-              <>
-                {/* BUY THE WHOLE FIRM. The entity desk — see engine/takeprivate.ts. */}
-                {!dead && <TakePrivateDesk firmId={r.id} />}
-                {/* WHAT A FIRM HAS THAT A HOLDER DOES NOT: a covenant it is
-                    running against, a book that fills and empties, a capital
-                    plan it can be short of the cash for, and partners it has
-                    already paid. */}
-                <table className="tb">
-                  <tbody>
-                    {/* a firm that is gone owns nothing: no space or condition to show */}
-                    {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
-                    {!dead && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
-                    {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
-                    <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>
-                    {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
-                  </tbody>
-                </table>
-                {/* WHAT THEY HAVE IN THE GROUND: money spent, debt drawn,
-                    nothing earning — and the space coming for your tenants. */}
-                {(() => {
-                  const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id);
-                  if (!jobs.length) return null;
-                  return (
-                    <div className="tb-scroll"><table className="tb">
-                      <thead><tr><th>Under construction</th><th>Type</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Built</th><th className="n">Opens</th><th className="n">Debt</th></tr></thead>
-                      <tbody>
-                        {jobs.map((j) => {
-                          const rec = resolveRec(parcels, game, j.bbl);
-                          const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
-                          return (
-                            <tr key={j.bbl}>
-                              <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>{rec?.address ?? j.bbl}</button></td>
-                              <td>{SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
-                              <td className="n">{sf(j.sf)}</td>
-                              <td className="n">{j.floors}</td>
-                              <td className="n">{pct.toFixed(0)}%</td>
-                              <td className={"n" + (j.orphaned ? " neg" : "")}>{j.orphaned ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
-                              <td className="n">{j.debt ? usd(j.debt) : ""}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table></div>
-                  );
-                })()}
-              </>
-            }
-          />
-        )}
-      </div>
-    );
-  }
+  // firms" goes back).
+  if (openRival) return (
+    <div ref={cardRef} data-firm={openRival.id} style={{ scrollMarginTop: 72 }}>
+      <WholeReads about={openRival.id}><FirmCard r={openRival} onBack={() => { setOpen(null); useStore.getState().openFirm(null); }} /></WholeReads>
+    </div>
+  );
 
   // THE FIRM TABLE FIRST (CLEANUP_PLAN §3): every firm on one line, every
   // column sorts, a click opens the firm's card. Deals are the buys and sales
@@ -211,10 +152,10 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
-        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
+        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(game, r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : r.cash, deals: deals.get(r.id) ?? 0,
-        status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
+        status: statusOf(game, r, m), from: r.spawnedFrom?.firmName ?? "",
       };
     }),
   ].filter((row) => hit(row.name));
@@ -383,12 +324,8 @@ const FIRM_COLS: Col<FirmRow>[] = [
 ];
 
 /** The status word the street table has always printed for a firm. */
-function statusOf(r: Rival, m: { aum: number; ltv: number }): string {
-  if (r.failedM !== undefined) {
-    return r.takenPrivateM !== undefined
-      ? `Acquired by you, ${monthLabel(r.takenPrivateM)}`
-      : r.bbls.length ? `Failed ${monthLabel(r.failedM)}, liquidating` : `Failed ${monthLabel(r.failedM)}`;
-  }
+function statusOf(game: GameState, r: Rival, m: { aum: number; ltv: number }): string {
+  if (r.failedM !== undefined) return `${endWord(game, r)}, ${monthLabel(r.failedM)}${r.bbls.length ? ", liquidating" : ""}`;
   return m.aum <= 0 && r.debt > 0 ? "No assets, debt outstanding"
     : (r.stressMs ?? 0) > 0 ? "In default"
     : m.ltv > 0.75 ? "High leverage"
@@ -409,3 +346,78 @@ const FOUNDER_WINDOW_M = 18;
 // back from here without a cycle. Re-exported because DebtPage re-exports them
 // from this file and half a dozen call sites read them through that door.
 export { CONDITION_WORD } from "@/ui/panels/shared";
+
+/** One firm's own page: the drawer the table used to expand into, OwnerStatement, the firm page and the take-private desk. */
+function FirmCard({ r, onBack }: { r: Rival; onBack: () => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const focus = useStore((s) => s.focus);
+  const m = markedFirms(game, parcels).find((x) => x.r.id === r.id)?.m ?? markRival(game, parcels, r);
+  const dead = r.failedM !== undefined;
+  const view = ownerById(game, parcels, r.id);
+  return (
+    <>
+      <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
+        <button type="button" className="btn btn-sm" onClick={onBack}>All firms</button>
+        <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
+        <span className="dim">{statusOf(game, r, m)}{dead && r.distributed ? `, paid investors ${usd(r.distributed)}` : ""}</span>
+      </div>
+      {view && (
+        <OwnerStatement
+          o={view}
+          onFocus={(b) => focus(b, true)}
+          extra={<FirmPage r={r} />}
+          extraLate={
+            <>
+              {/* BUY THE WHOLE FIRM. The entity desk — see engine/takeprivate.ts. */}
+              {!dead && <TakePrivateDesk firmId={r.id} />}
+              {/* WHAT A FIRM HAS THAT A HOLDER DOES NOT: a covenant it is
+                  running against, a book that fills and empties, a capital
+                  plan it can be short of the cash for, and partners it has
+                  already paid. */}
+              <table className="tb">
+                <tbody>
+                  {/* a firm that is gone owns nothing: no space or condition to show */}
+                  {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
+                  {!dead && r.occ !== undefined && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
+                  {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
+                  {!dead && <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>}
+                  {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
+                </tbody>
+              </table>
+              {/* WHAT THEY HAVE IN THE GROUND: money spent, debt drawn,
+                  nothing earning — and the space coming for your tenants. */}
+              {(() => {
+                const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id);
+                if (!jobs.length) return null;
+                return (
+                  <div className="tb-scroll"><table className="tb">
+                    <thead><tr><th>Under construction</th><th>Type</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Built</th><th className="n">Opens</th><th className="n">Debt</th></tr></thead>
+                    <tbody>
+                      {jobs.map((j) => {
+                        const rec = resolveRec(parcels, game, j.bbl);
+                        const pct = jobBuilt(j, game.month) * 100;
+                        return (
+                          <tr key={j.bbl}>
+                            <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>{rec?.address ?? j.bbl}</button></td>
+                            <td>{SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
+                            <td className="n">{sf(j.sf)}</td>
+                            <td className="n">{j.floors}</td>
+                            <td className="n">{pct.toFixed(0)}%</td>
+                            <td className={"n" + (j.orphaned ? " neg" : "")}>{j.orphaned ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
+                            <td className="n">{j.debt ? usd(j.debt) : ""}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table></div>
+                );
+              })()}
+            </>
+          }
+        />
+      )}
+    </>
+  );
+}

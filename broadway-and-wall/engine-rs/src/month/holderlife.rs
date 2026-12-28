@@ -9,7 +9,7 @@
 use crate::fmath::{exp, log};
 use crate::fmt::number_to_string;
 use crate::jsnum::{max, min, round};
-use crate::state::types::{GameState, Holder, HolderLifeStateForm, HolderTier, LifePerson, LifePersonRole, SellerKind, Sex};
+use crate::state::types::{AssetClass, GameState, Holder, HolderLifeStateForm, HolderTier, LifePerson, LifePersonRole, ParcelRecord, SellerKind, Sex};
 use crate::state::JsNum;
 use super::life::{self, AnnuityMode};
 use super::tables as T;
@@ -289,6 +289,18 @@ pub fn holder_basis_month(s: &GameState, h: &Holder, bbl: &str) -> f64 {
         m += (x % 12) as f64;
     }
     m
+}
+
+/// The month these people came to own the deed: when it last changed hands, else when they started (or, later, when their
+/// building was finished). A death or a partner bought out sets a new tax basis, which `holder_basis_month` dates, but
+/// nobody bought anything that day, and what is inherited is held long term at once (26 USC 1223(9)).
+pub fn owned_since_m(s: &GameState, h: &Holder, rec: &ParcelRecord, bbl: &str) -> f64 {
+    if let Some(t) = s.lastTradeM.as_ref().and_then(|m| m.get(bbl)) { return t.0; }
+    if let Some((_, m)) = super::holdertax::last_sale(s, bbl) { return m; }
+    let or0 = |x: f64| if x.is_nan() { 0.0 } else { x };
+    let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+    if land && lives_of(s, h).basis.1 == "purchase" { return holder_basis_month(s, h, bbl); }
+    crate::jsnum::min(s.month.0, 12.0 * (max(or0(h.since.0), if land { 0.0 } else { or0(rec.yearBuilt.0) }) - T::START_YEAR))
 }
 
 /// holderFloor.ts taxStatusOf.

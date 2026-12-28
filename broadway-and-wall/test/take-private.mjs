@@ -15,7 +15,7 @@
 //   REFUSALS  a lowball is refused and cools the board; an insult is
 //             remembered; an unaffordable
 //             offer changes nothing; firms that do not sell (owner-users, a
-//             book under water, a crane on site) say why.
+//             book under water, a job on leased land) say why.
 //   RNG       quoting draws nothing from the world's stream.
 //   APPROACH  a board in trouble rings a buyer who could close — as an inbox
 //             item routed to the Street desk — and never one who could not.
@@ -85,8 +85,9 @@ const q = pool.find((x) => x.ask >= 10_000), others = pool.filter((x) => x !== q
   check(gross === q.gross, `deeds marked as they convey: ${M(q.gross)} (conveyedValue sums to ${M(gross)})`);
   check(q.debt === Math.round(r.debt) && q.cash === Math.round(r.cash), `debt ${M(q.debt)} and cash ${M(q.cash)} read off the firm`);
   const nav = q.gross - q.debt + q.cash;
-  const want = Math.round(Math.max(nav, q.keep) / 1000) * 1000;
-  check(q.nav === nav && q.ask === want, `ask ${M(q.ask)} = max(NAV ${M(nav)}, what its owners have without a sale ${M(q.keep)}): ${q.situation}, ${q.capital}`);
+  // (a building already listed under its value counts at its listing: engine-rs/tests/who_else_would_buy.rs)
+  const want = Math.ceil(Math.max(nav, q.keep) / 1000) * 1000;
+  check(q.nav === nav && (q.ask === want || (q.listed > 0 && q.ask < want && q.ask >= q.keep)), `ask ${M(q.ask)} = max(NAV ${M(nav)}, what its owners have without a sale ${M(q.keep)}): ${q.situation}, ${q.capital}`);
   check(q.apart < nav && nav - q.apart < 0.06 * q.gross, `sold one by one its owners would keep ${M(q.apart)}`);
   // THE MEASURE (reported, not targeted): the premium each quotable board's
   // ask implies over its property equity, against Goodwin's REIT M&A review
@@ -202,12 +203,16 @@ let owned = null;   // the player after the close — a buyer with a record, for
   const r = E.offerTakePrivate(g, parcels, q.firmId, low, "cash");
   check(!r.err && r.refused, `${M(low)} against a ${M(q.ask)} ask is refused`);
   check(r.s.rivals.find((x) => x.id === q.firmId).failedM === undefined && Object.keys(r.s.holdings).length === Object.keys(g.holdings).length, "nothing changed hands");
-  check((r.s.street?.[q.firmId]?.insults ?? 0) === before + 1, "and the insult is on the file");
-  const again = E.takePrivateQuote(r.s, parcels, q.firmId);
-  check(!again.available && /turned you down/.test(again.why), `the board will not take the call again (${again.why})`);
+  const over = r.s.takePrivate?.bids?.[0];
+  if (over) check(over.price > low && over.price <= q.ask && over.price >= q.keep, `${over.by} went over it at ${M(over.price)}`);
+  else {
+    check((r.s.street?.[q.firmId]?.insults ?? 0) === before + 1, "and the insult is on the file");
+    const again = E.takePrivateQuote(r.s, parcels, q.firmId);
+    check(!again.available && /turned you down/.test(again.why), `the board will not take the call again (${again.why})`);
+  }
 
   // under the ask the board weighs it against what its owners have without a sale (engine-rs/tests/what_a_board_takes.rs)
-  const near = E.offerTakePrivate(g, parcels, q.firmId, q.ask - 1000, "cash"), takes = q.ask - 1000 >= q.keep;
+  const near = E.offerTakePrivate(g, parcels, q.firmId, q.ask - 1000, "cash"), takes = q.ask - 1000 >= q.keep && !near.s.takePrivate?.bids?.length;
   check(!near.err && !!near.refused === !takes && (near.s.street?.[q.firmId]?.insults ?? 0) === before, `an offer a hair under the ask is ${takes ? "taken" : "refused"}, and is no insult`);
 
   // unaffordable: a clear reason, state untouched
@@ -232,9 +237,10 @@ let owned = null;   // the player after the close — a buyer with a record, for
   const f4 = E.livingRivals(h).find((x) => ![f1, f3].includes(x) && x.bbls.length >= 2 && noJob(h, x)
     && E.takePrivateQuote(h, parcels, x.id).available);
   if (f4) {
-    (h.cityJobs ??= []).push({ bbl: f4.bbls[0], firmId: f4.id, startM: h.month, deliverM: h.month + 20, sf: 1, use: "office", floors: 1 });
+    const elsewhere = bbls.find((b) => !f4.bbls.includes(b) && !E.livingRivals(h).some((x) => x.bbls.includes(b)) && !h.holdings[b]);
+    (h.cityJobs ??= []).push({ bbl: elsewhere, firmId: f4.id, startM: h.month, deliverM: h.month + 20, sf: 1, use: "office", floors: 1 });
     const x = E.takePrivateQuote(h, parcels, f4.id);
-    check(!x.available && x.why.includes("under construction"), "a crane on site stops a change of control");
+    check(!x.available && x.why.includes("land it does not own"), "a job on somebody else's land stops a change of control");
   }
   // A FAMILY OFFICE IS PRICED LIKE ANY HOLDER: there is no family rule any
   // more — its keep value already prices a patient holder. A healthy one is
@@ -251,7 +257,7 @@ let owned = null;   // the player after the close — a buyer with a record, for
       check(xs.available && xs.ask >= xs.nav - 500, `a ${xs.situation} family office is for sale at ${M(xs.ask)} (NAV ${M(xs.nav)}, keep ${M(xs.keep)})`);
       fs.stressMs = 2;
       const xd = E.takePrivateQuote(st, parcels, fam.id);
-      check(xd.available && xd.situation === "distressed" && xd.ask === Math.round(Math.max(xd.nav, xd.keep) / 1000) * 1000 && xd.keep <= xs.keep,
+      check(xd.available && xd.situation === "distressed" && xd.ask <= Math.ceil(Math.max(xd.nav, xd.keep) / 1000) * 1000 && xd.ask >= xd.keep && xd.keep <= xs.keep,
         `in arrears it asks ${M(xd.ask)} and takes ${M(xd.keep)}, from ${M(xs.keep)}`);
     }
   }

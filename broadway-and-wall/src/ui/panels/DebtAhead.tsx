@@ -5,11 +5,15 @@ import { ratioOf, ROUGH_M } from "@/state/moneyAhead";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { placeName } from "@/ui/placeName";
-import { debtAhead, shortOf } from "@/ui/debtAhead";
+import { debtAhead, IF_FALLS, IF_POINTS, shortIf, shortOf, type IfMoves } from "@/ui/debtAhead";
 import { usd } from "@/ui/format";
 
 const SHOW = 5;
-
+/** What each move of the market would make you pay, beside what you pay today. */
+const IFS: { k: IfMoves; head: string }[] = [
+  { k: "leases", head: "If leases end" }, { k: "noi", head: `If NOI −${IF_FALLS * 100}%` }, { k: "value", head: `If value −${IF_FALLS * 100}%` }, { k: "rates", head: `If rates +${IF_POINTS * 100} bps` },
+];
+const Pays = ({ v, none }: { v: number | null; none: string }) => <td className={"n" + ((v ?? 0) >= 1 ? " neg" : "")}>{v === null ? none : v >= 1 ? usd(v) : ""}</td>;
 
 /** The next three years: cash after the loans that come due, those loans with what would replace them, and loans near a limit. */
 export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) {
@@ -20,7 +24,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
   const [allNear, setAllNear] = useState(false);
   const { value: a, pending } = useMemo(() => withReadStatus(() => debtAhead(game, parcels)), [nativeReadsVersion(), game, parcels]);
   // NOTHING COMING, NOTHING SAID: a firm with long loans and room on each has no use for the table
-  if (!a.due.length && !a.near.length && !(game.exchanges ?? []).length && !a.years.some((y) => y.tests >= 1)) return null;
+  if (!a.past.length && !a.due.length && !a.near.length && !(game.exchanges ?? []).length && !a.years.some((y) => y.tests >= 1)) return null;
   if (pending) return <><div className="page-section">Next 3 years</div><div className="dim">Loading</div></>;
   const name = (bbl: string | null) => (bbl ? placeName(parcels[bbl]?.address, bbl) : "Portfolio facility");
   const jobs = a.years.some((y) => y.jobs >= 1), tests = a.years.some((y) => y.tests >= 1), tax = a.years.some((y) => y.tax >= 1), pay = a.years.some((y) => Math.abs(y.pay) >= 1), line = a.years.some((y) => y.line >= 1);
@@ -37,6 +41,16 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
           {tests && <th className="n">Loan tests</th>}{tax && <th className="n">1031 tax</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th>{pay && <th className="n">Loan payment change</th>}<th className="n">Cash at end</th>{line && <th className="n">Line of credit owed</th>}
         </tr></thead>
         <tbody>
+          {a.past.map((x) => (
+            <tr key={x.byM ?? "now"}>
+              <td className="neg">{x.byM === undefined ? "In default, due now" : `Extended, due by ${monthLabel(x.byM)}`}</td>
+              <td className="n">{x.n}</td>
+              <td className="n">{usd(x.owed)}</td>
+              <td />
+              <td className="n neg">{usd(x.pay)}</td>
+              {tests && <td />}{tax && <td />}{jobs && <td />}<td />{pay && <td />}<td />{line && <td />}
+            </tr>
+          ))}
           {a.years.map((y) => (
             <tr key={y.toM}>
               <td>{monthLabel(y.toM)}</td>
@@ -55,8 +69,9 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
           ))}
         </tbody>
       </table></div>
+      {a.past.length > 0 && <div className="dim">Cash at end leaves out the {usd(a.past.reduce((n, x) => n + x.pay, 0))} that settles loans in default or extended.</div>}
       {due.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
-        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You pay</th><th /></tr></thead>
+        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate, new rate</th><th className="n">You pay</th>{IFS.map((x) => <th key={x.k} className="n">{x.head}</th>)}<th /></tr></thead>
         <tbody>
           {due.map((d) => (
             <tr key={`${d.bbl ?? "facility"}${d.mezz ? ":mezz" : ""}`}>
@@ -65,14 +80,15 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td className="n">{usd(d.owed)}</td>
               <td className={"n" + (d.net === null ? " neg" : "")}>{d.net === null ? "None" : usd(d.loan)}</td>
               <td>{d.lender}</td>
-              <td className="n">{d.wasPct.toFixed(2)}%</td>
-              <td className="n">{d.ratePct !== null ? `${d.ratePct.toFixed(2)}%` : ""}</td>
+              <td className="n">{d.wasPct.toFixed(2)}%{d.ratePct !== null ? `, ${d.ratePct.toFixed(2)}%` : ""}</td>
               <td className={"n" + (shortOf(d) >= 1 ? " neg" : "")}>{shortOf(d) >= 1 ? usd(shortOf(d)) : ""}</td>
+              {IFS.map((x) => <Pays key={x.k} v={shortIf(d, x.k)} none={x.k === "leases" && d.bbl !== null ? "None end" : "Not estimated"} />)}
               <td className="n"><button type="button" className="btn btn-sm" onClick={() => onPick(d.bbl)}>{d.bbl ? "Refinance" : "Open facility"}</button></td>
             </tr>
           ))}
         </tbody>
-      </table>{more(a.due.length, allDue, setAllDue)}</div>}
+      </table>{due.some((d) => shortIf(d, "leases") !== null) && <div className="dim">If leases end: every lease that ends before its loan is due is not renewed.</div>}
+        {more(a.due.length, allDue, setAllDue)}</div>}
       {near.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
         <thead><tr><th>Loan near its limit</th><th>Test</th><th>Next test</th><th className="n">Today</th><th className="n">Limit</th><th className="n">Paydown to pass</th></tr></thead>
         <tbody>
@@ -83,7 +99,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td>{l.early ? "First, " : ""}{monthLabel(l.testM)}</td>
               <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}{l.then !== undefined ? `, ${ratioOf(l.kind, l.then)} at the test` : ""}</td>
               <td className="n">{l.kind === "DSCR" ? "Min" : "Max"} {ratioOf(l.kind, l.limit)}</td>
-              <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : l.early ? "" : "None"}</td>
+              <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : l.early ? "" : l.failing ? "None, forecast to pass" : "None"}</td>
             </tr>
           ))}
         </tbody>

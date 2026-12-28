@@ -66,10 +66,35 @@ fn auto_lease_year(s: &GameState) -> Value {
     let sf = if sf0 != 0.0 && !sf0.is_nan() { sf0 } else { 1.0 };
     serde_json::json!({
         "signed": signed.len(), "passed": count(AutoLeaseEntryV::Passed), "walked": count(AutoLeaseEntryV::Walked), "referred": count(AutoLeaseEntryV::Referred),
+        "granted": count(AutoLeaseEntryV::Granted), "refused": count(AutoLeaseEntryV::Refused),
         "ne": n(signed.iter().fold(0.0, |a, x| a + x.ne.map_or(0.0, |v| v.0) * w(x)) / sf),
         "deal": n(signed.iter().fold(0.0, |a, x| a + x.deal.map_or(0.0, |v| v.0) * w(x)) / sf),
         "under": signed.iter().filter(|x| x.deal.map_or(1.0, |v| v.0) < 0.9).count(),
         "worst": n(signed.iter().fold(f64::INFINITY, |a, x| crate::jsnum::min(a, x.ne.map_or(1.0, |v| v.0)))),
+    })
+}
+
+/// What a tenant's request turns on: the lawyer's bill for a yes, its covenant and the firm behind it, how many months its money lasts
+/// if you say no and if you say yes, at the most and (`least`) at the least (null: it makes money), and what letting the space again would come to: the market's rent, the
+/// months empty, the cash it takes, and what a yes and a no come to, $/sf a year (autolease.rs relief_read; none for a tenant that gives space back).
+fn ask_read(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, id: f64) -> Value {
+    use crate::month::tenant;
+    let Some(a) = s.asks.iter().flatten().find(|a| a.id.0 == id) else { return Value::Null };
+    let Some(t) = s.holdings.get(&a.bbl).and_then(|h| h.tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0)) else { return Value::Null };
+    let give = a.giveSf.map_or(0.0, |v| v.0);
+    let (bill, cut) = (tenant::rent_bill(t, s.month.0), if give > 0.0 { give / t.sf.0 * tenant::rent_bill(t, s.month.0) } else { (t.rentPsf.0 - a.askPsf.0) * t.sf.0 });
+    let relet = if give > 0.0 { None } else {
+        let mut w = s.clone();
+        let rec = { let mut snap = lots::TownSnap::new(&w, p); lots::resolve_rec(p, &w, &mut snap, &a.bbl) };
+        rec.map(|rec| crate::month::autolease::relief_read(&mut w, &rec, &a.bbl, t, a.askPsf.0, t.endM.0 - s.month.0 + a.addM.0))
+    };
+    let of = |f: fn(&crate::month::autolease::Relief) -> f64| relet.as_ref().map_or(Value::Null, |r| n(f(r)));
+    let lasts = |m: f64| if m.is_finite() { n(m.floor()) } else { Value::Null };
+    serde_json::json!({
+        "legal": n(crate::month::autolease::amend_legal(&s.econ, if give > 0.0 { t.rentPsf.0 * give } else { a.askPsf.0 * a.sf.0 })),
+        "credit": n(t.credit.0), "fid": t.fid.map_or(Value::Null, |f| n(f.0)), "lastsM": lasts(tenant::lasts_m(&s.econ, t, bill)), "lastsYesM": lasts(tenant::lasts_m(&s.econ, t, bill - cut)),
+        "leastM": lasts(tenant::lasts_least_m(&s.econ, t, bill)), "leastYesM": lasts(tenant::lasts_least_m(&s.econ, t, bill - cut)),
+        "market": of(|r| r.market), "yes": of(|r| r.yes), "no": of(|r| r.no), "waitM": of(|r| r.wait_m), "reletCost": of(|r| r.cost),
     })
 }
 
@@ -107,11 +132,13 @@ fn loi_outcome(rec: &ParcelRecord, h: &Holding, l: &LOI, month: f64) -> Value {
     let mut h2 = h.clone();
     let own = l.tenantIdx.and_then(|i| if i.0 >= 0.0 && i.0.fract() == 0.0 { Some(i.0 as usize) } else { None }).filter(|&i| i < h2.tenants.len());
     // the lease runs its term after its free months, as signing writes it; an expansion ends with the lease it joins
-    let end = match own { Some(i) if l.kind == LOIKind::Expansion => h2.tenants[i].endM.0, _ => month + l.termM.0 + crate::jsnum::max(0.0, l.freeM.0) };
+    // and a renewal from the end of the lease it follows
+    let from = match own { Some(i) if l.kind == LOIKind::Renewal => crate::jsnum::max(month, h2.tenants[i].endM.0), _ => month };
+    let end = match own { Some(i) if l.kind == LOIKind::Expansion => h2.tenants[i].endM.0, _ => from + l.termM.0 + crate::jsnum::max(0.0, l.freeM.0) };
     let bump = leasedesk::bump_of(l.bumpPct) / 100.0;
     let mut contract = 0.0;
     let mut m = crate::jsnum::max(0.0, l.freeM.0);
-    while month + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
+    while from + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
     if let (LOIKind::Renewal, Some(i)) = (l.kind, own) {
         // the feet it gives back, or takes of what is empty today, as signing does (signing.rs sign_loi)
         let was = h2.tenants[i].sf.0;
@@ -169,6 +196,18 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 serde_json::json!({ "p": n(r.p), "why": r.why })
             })))
         }
+        // (s, rec, h, idx): what the tenant could do instead of renewing, as its landlord can see it
+        "renewalChoices" => {
+            let i = num(args, 1) as usize;
+            let Some(h) = s.holdings.get(&b).filter(|h| i < h.tenants.len()).cloned() else { return Some(ans(Value::Null)) };
+            or_null(with_rec(s, &b, |rec| rec.clone()).and_then(|rec| lots::with_parcels(|p| {
+                let mut w = s.clone();
+                let mut dv = crate::month::streetmonth::DeskViews::new(p);
+                let case = leasedesk::renewal_case(&mut w.econ, &rec, &h, &h.tenants[i], s.month.0);
+                crate::month::streetmonth::renewal_choices(&mut w, &mut dv, &h.tenants[i], &rec, &case)
+                    .map(|c| serde_json::json!({ "market": n(c.market), "moving": n(c.moving), "places": c.places, "from": c.from.map(n) }))
+            })))
+        }
         // (t): the holding's tenant at the index
         "suiteFit" => { let i = num(args, 1) as usize; or_null(s.holdings.get(&b).and_then(|h| h.tenants.get(i)).map(|t| n(leasedesk::suite_fit(t)))) }
         // (credit)
@@ -189,11 +228,20 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(Value::String(auto_lease_rule(s, h, rec.as_ref())))
         }
         "autoLeaseYear" => ans(auto_lease_year(s)),
+        // (s, id)
+        "askRead" => { let id = num(args, 0); ans(lots::with_parcels(|p| ask_read(s, p, id))) }
+        // (s, rec, h): what a household in this building is offered to stay, $/sf a year
+        "flatsRenewalPsf" => or_null(with_held(s, &b, |rec, h| crate::month::households::held_renewal_psf(s, rec, h).map_or(Value::Null, n))),
+        // (s, rec, h, idx): why this tenant would sign no early extension today ("" where it would)
+        "noExtension" => {
+            let i = num(args, 1);
+            or_null(with_held(s, &b, |rec, h| Value::String(super::leasing::blend_extend_quote(s, rec, h, i).err().unwrap_or_default())))
+        }
         // (s, rec, h, idx)
         "blendExtendQuote" => {
             let i = num(args, 1);
             or_null(with_held(s, &b, |rec, h| super::leasing::blend_extend_quote(s, rec, h, i).map_or(Value::Null, |q| serde_json::json!({
-                "idx": q.idx, "name": q.name, "sf": n(q.sf), "current": n(q.current), "market": n(q.market), "newRent": n(q.new_rent),
+                "idx": q.idx, "name": q.name, "sf": n(q.sf), "current": n(q.current), "market": n(q.market), "renewAt": n(q.renew_at), "newRent": n(q.new_rent),
                 "addM": n(q.add_m), "newEndM": n(q.new_end_m), "giveUp": n(q.give_up), "cost": n(q.cost) }))))
         }
         // (s, bbl): what emptying the building of its leases costs, lease by lease
@@ -203,7 +251,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let rows: Vec<(String, f64, f64, f64)> = h.tenants.iter().map(|t| {
                 let left = crate::jsnum::max(0.0, t.endM.0 - m);
                 let annual = t.rentPsf.0 * t.sf.0;
-                (t.name.clone(), left, annual, crate::jsnum::round((annual / 12.0) * left * crate::month::tables::BUYOUT_PREMIUM))
+                (t.name.clone(), left, annual, crate::jsnum::round(crate::month::holding::rent_left(t, m) * crate::month::tables::BUYOUT_PREMIUM))
             }).collect();
             let cost = rows.iter().fold(0.0, |a, r| a + r.3);
             let deposits = crate::month::deedexit::deposits_on(h);

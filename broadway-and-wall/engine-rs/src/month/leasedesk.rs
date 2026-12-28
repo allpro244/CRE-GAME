@@ -8,7 +8,7 @@
 
 use crate::fmath::pow;
 use crate::jsnum::{fixed, imul, max, min, round};
-use crate::state::JsNum;
+use crate::state::{JsMap, JsNum};
 use crate::state::types::*;
 use super::leasereads as lr;
 use super::streetmonth::{self as sm, DeskViews};
@@ -115,6 +115,37 @@ pub fn size_grade(use_: &str, sf: f64) -> Option<f64> {
 /// letterPost: what a letter is written against, a renewal's too: the building's asking rent, and the package off it
 pub fn letter_post(e: &Econ, rec: &ParcelRecord, h: &Holding, use_: &str) -> (f64, f64) {
     (lr::current_ask_psf_yr(rec, e, h, use_), lr::current_package(e, h, use_))
+}
+
+/// WHAT A SITTING TENANT IS ASKED: the building's asking rent, but one just raised counts only as far as it has stood. The tenant has
+/// watched what the space beside it is offered at for as long as a firm looks before it signs (`search_months`), and does not take a
+/// number put up this month for the rent here (`Holding.stanceSeen`). A cut it takes at once.
+pub fn renewal_post(e: &Econ, rec: &ParcelRecord, h: &Holding, use_: &str) -> (f64, f64) {
+    let (face, pkg) = letter_post(e, rec, h, use_);
+    let Some(seen) = h.stanceSeen.as_ref().and_then(|m| m.get(use_)) else { return (face, pkg) };
+    let now = holding::stance_of(&holding::HoldView::of(h), Some(use_));
+    (face * (1.0 + T::ASK_STEP * min(seen.0, now)) / (1.0 + T::ASK_STEP * now), pkg)
+}
+/// The owner is about to post another ask: what its tenants have seen until now is kept (`renewal_post`), to the month's end at least,
+/// so that asks put up and taken down again within a month leave nothing behind.
+pub fn ask_changes(h: &mut Holding) {
+    for u in ["office", "retail", "industrial"] {
+        if h.stanceSeen.as_ref().is_some_and(|m| m.get(u).is_some()) { continue; }
+        let was = holding::stance_of(&holding::HoldView::of(h), Some(u));
+        h.stanceSeen.get_or_insert_with(JsMap::new).set(u, JsNum(was));
+    }
+}
+/// `months` more of the ask as it stands: the tenants' idea of it moves up to it, and one no longer over it is dropped.
+pub fn ask_stood(h: &mut Holding, months: f64) {
+    let Some(was) = h.stanceSeen.take() else { return };
+    let mut m = JsMap::new();
+    for (u, seen) in was.0 {
+        let now = holding::stance_of(&holding::HoldView::of(h), Some(&u));
+        let seen = fixed(seen.0 + (now - seen.0) * months / tm::search_months(&u), 4);
+        // (a tenth of a point of rent, and no less, is still to come)
+        if now - seen > 0.01 { m.set(&u, JsNum(seen)); }
+    }
+    if !m.0.is_empty() { h.stanceSeen = Some(m); }
 }
 
 /// letterTerms: the one net-effective rule — (rentPsf, tiPsf, freeM)
@@ -384,7 +415,7 @@ pub fn renewal_case(e: &mut Econ, rec: &ParcelRecord, h: &Holding, t: &Tenant, q
         let fw = fit_want_sf(rec, need, t.sf.0, Some(&use_));
         max(street::min_lettable_sf(rec, &use_), if fw != 0.0 && !fw.is_nan() { fw } else { t.sf.0 })
     };
-    let (face, pkg) = letter_post(e, rec, h, &use_);
+    let (face, pkg) = renewal_post(e, rec, h, &use_);
     let cond_idx = h.condIdx.map(|c| c.0);
     RenewalCase {
         need, sf, wants, face, post: face * (1.0 - pkg),

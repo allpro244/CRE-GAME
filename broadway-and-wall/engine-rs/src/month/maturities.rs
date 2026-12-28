@@ -127,6 +127,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
         on_seller_clock(s, &mut li);
         s.listings.push(li);
         log_firm(s, &id, FirmMove::Event, format!("Under pressure, offered {} to you off market", sell_rec.address), Some(bbl), Some(ask));
+        super::talklog::note_talk(s, id, Some(bbl), "offer", None, Some(ask), None);
         news(s, NewsItemKind::Deal, Some(bbl), format!("Off-market offer · {} · {} · {}, {}% under appraisal. Exclusive for two months. {}",
             sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "Distressed seller." } else { "Seller needs cash." }));
         return;
@@ -294,7 +295,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     li.reoBook = Some(JsNum(min(ask, max(0.0, owed) + paid_out)));
     li.reoLoss = Some(JsNum(max(0.0, owed - ask)));
     li.reoShare = Some(JsNum(held));
-    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed) + paid_out), juniors: None, owner: format!("firm:{id}") });
+    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed) + paid_out), juniors: None, owner: format!("firm:{id}"), kept: None });
     li.reserve = Some(JsNum(reserve));
     s.listings.push(li);
     let cls = if rec.class == AssetClass::Land { LossClass::Land } else { LossClass::Income };

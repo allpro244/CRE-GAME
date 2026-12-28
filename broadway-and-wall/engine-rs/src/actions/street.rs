@@ -99,18 +99,18 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         }
         "portfolio-bid" => to("portfolio", None),
         "watch" => to("property", second),
-        "broker" | "reo" | "early-look" => to("market", second),
-        "fund-close" | "fund-idle" | "fund-review" | "fund-short" | "fund-end" | "fund-advance" => to("investors", None),
+        "broker" | "reo" | "early-look" | "firm-offer" => to("market", second),
+        "fund-close" | "fund-barred" | "fund-idle" | "fund-review" | "fund-short" | "fund-end" | "fund-advance" | "fund-raised" | "fund-stop" | "fund-over" | "no-fund" => to("investors", None),
         "delivered" => to("leasing", second),
         "bank-seized" => to("debt", None),
         "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),
         // answered under Deals, Your sales
-        "offer" | "sale-bids" | "sale-off" | "contract-close" => to("deals", second),
-        "nonrenew" | "lease-roll" | "tenant-dark" => to("leasing", second),
+        "offer" | "sale-bids" | "no-bids" | "sale-off" | "contract-close" => to("deals", second),
+        "nonrenew" | "leaving" | "lease-roll" | "tenant-dark" => to("leasing", second),
         "capital-plan" | "parts-due" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
-        "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" => to("property", second),
+        "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" | "plans" | "bts" => to("property", second),
         "contract" | "talks" => to("deals", second),
         "exchange" | "exchange-open" => to("portfolio", None),
         "note" | "npl" | "private-ask" | "private-borrow" => to("notes", None),
@@ -119,7 +119,8 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "line-over" | "cash-runway" | "job-short" => to("debt", None),
         "cash" => to("portfolio", None),
         "cash-line" => to("debt", None),
-        "taken" => to("books", None),
+        "taken" | "sold" | "resold" | "swap-over" => to("books", None),
+        "outbid" | "deposit-lost" => to("property", second),
         "ti-book" => json!({ "page": "leasing", "view": "letters" }),
         "sheet-review" => to("leasing", None),
         "over" => to("saves", None),
@@ -173,11 +174,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let Some(h) = crate::month::owners::holder_of(s, p, &mut snap, bbl).filter(|h| h.kind.as_str() != "lender") else { return Value::Null };
             let sale = crate::month::holdertax::last_sale(s, bbl);
             let y = crate::month::holdertax::year_of_month(s.month.0);
-            let or0 = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
-            let bought = |m: f64| crate::month::holdertax::year_of_month(m);
-            // (a lot nobody has sold is as old in its owner's hands as the owner itself says: stance.rs private. The page said
-            // "Held 25 yr" beside "We only just bought it")
-            let in_service = match sale { Some((_, m)) => bought(m), None if rec.class == crate::state::types::AssetClass::Land => bought(crate::month::holderlife::holder_basis_month(s, &h, bbl)), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
+            // (the date its owner goes by when it answers a call: stance.rs private. The page said "Held 25 yr" beside
+            // "We only just bought it")
+            let in_service = crate::month::holdertax::year_of_month(crate::month::holderlife::owned_since_m(s, &h, &rec, bbl));
             let mut card = serde_json::Map::new();
             card.insert("name".into(), json!(h.name)); card.insert("kind".into(), json!(h.kind.as_str()));
             card.insert("status".into(), json!(crate::month::holderlife::tax_status_of(&h))); card.insert("since".into(), json!(h.since.0));

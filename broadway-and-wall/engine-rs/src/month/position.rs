@@ -20,6 +20,8 @@ pub struct Deadline {
     pub slack: f64,
     #[serde(skip_serializing_if = "Option::is_none")] pub n: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")] pub gap: Option<f64>,
+    /// The month the fund that ends was raised: a firm can have two at once.
+    #[serde(skip_serializing_if = "Option::is_none")] pub fundM: Option<f64>,
 }
 
 /// rivals.ts FirmPosition.
@@ -62,6 +64,11 @@ pub(super) fn deployable(s: &GameState, town: &Town, r: &Rival) -> f64 {
     let rows = firmbills::rows_of(s, &r.id);
     town.read(s, |lp, recs, _| room::Purse::of(s, recs, r, &rows).after(firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows))))
 }
+/// What a firm could pay for a deal it has signed: a contract is met out of the reserve too.
+pub(super) fn could_pay(s: &GameState, town: &Town, r: &Rival) -> f64 {
+    let rows = firmbills::rows_of(s, &r.id);
+    town.read(s, |_, recs, _| room::Purse::of(s, recs, r, &rows).all())
+}
 /// What a firm can put to work, kept from one question to the next while its money and its books stand still.
 #[derive(Default)]
 pub(super) struct Means { purse: Option<room::Purse>, read: Option<f64>, struck: firmbills::Struck }
@@ -87,7 +94,7 @@ fn funding(s: &GameState, town: Option<&Town>, r: &Rival, rows: &[&CityLoan], bi
     let line = if town.is_some() { max(0.0, workout::line_room_with_rows(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(rows))) } else { 0.0 };
     let committed = match town { Some(t) => t.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None)), None => 0.0 };
     let uncalled = room::deal_callable(s, r);
-    (line, committed, uncalled, max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve))
+    (line, committed, uncalled, max(0.0, r.cash.0 + room::line_to_buy(s, r, line) + uncalled - committed - bills.reserve))
 }
 
 /// rivals.ts positionOf(s, parcels, r): `town` None reads it as TypeScript does with no parcel table
@@ -102,7 +109,7 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
     let month = s.month.0;
     let mut deadlines: Vec<Deadline> = Vec::new();
     let mut due = |kind: &'static str, hard_m: f64, exec: f64, bbl: Option<String>, n: Option<f64>, gap: Option<f64>| {
-        deadlines.push(Deadline { kind, bbl, hardM: hard_m, exec, slack: hard_m - month - exec, n, gap });
+        deadlines.push(Deadline { kind, bbl, hardM: hard_m, exec, slack: hard_m - month - exec, n, gap, fundM: None });
     };
     let rows = firmbills::rows_of(s, &r.id);
     let bills = match town {
@@ -150,11 +157,14 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
             due("fund_end", e, sell + T::DEAL_WORK_M * ((k - 1.0) / slots).floor(), None, Some(nf), None);
         }
     }
+    // (each fund by its own month: a deed's end less the term it was raised for and its extensions)
+    let term = horizon_num(&m, "endM") - horizon_num(&m, "vintageM") + T::FUND_EXTENSION_M;
     if let Some(h) = r.homeBy { if n > 0.0 { due("called_home", h.0 + T::FUND_EXTENSION_M, sell_all, None, Some(n), None); } }
     if let Some(h) = r.sellByM { if n > 0.0 { due("heirs", h.0, sell_all, None, Some(n), None); } }
     let debt = r.debt.0;
     let lev = if aum > 0.0 { debt / aum } else if debt > 0.0 { f64::INFINITY } else { 0.0 };
     if lev > m.ltvMax.0 { due("leverage", month + 2.0 - (((month % 3.0) + 3.0) % 3.0), 0.0, None, None, None); }
+    for d in deadlines.iter_mut().filter(|d| d.kind == "fund_end") { d.fundM = Some(d.hardM - term); }
     super::firmops::js_sort_by(&mut deadlines, |a, b| { let d = a.slack - b.slack; if d != 0.0 && !d.is_nan() { d } else { a.hardM - b.hardM } });
     let (line, committed, uncalled, deployable) = funding(s, town, r, &rows, &bills);
     let mut book: Vec<(String, f64)> = Vec::new();

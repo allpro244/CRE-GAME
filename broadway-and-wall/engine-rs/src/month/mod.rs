@@ -17,6 +17,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod talklog;
 pub mod takeover;
 pub mod buy;
 pub mod devdesk;
@@ -175,6 +176,7 @@ pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
 pub mod summary;
+pub mod towngoals;
 pub mod screens;
 pub mod firmentry;
 pub mod corporate;
@@ -502,7 +504,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, b);
                 let h = s.holdings.get(b).unwrap().clone();
                 let mut ex = crate::state::types::Exit { bbl: b.clone(), address: "x".into(), boughtM: h.boughtM, soldM: s.month, price: h.costBasis, basis: h.costBasis,
-                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
                 deedexit::close_deed_ledger(s, &mut ex);
                 s.exits.push(ex);
                 deedexit::leave_deed_cond(s, b);
@@ -1029,6 +1031,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickFundRaise" => fundraise::tick_fund_raise(s),
         "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
         "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
+        "judgeGoal" => lots::with_parcels(|p| towngoals::judge(s, p)),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
@@ -1885,7 +1888,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let k = t.r#use.map_or("office", |u| u.as_str());
                 if k == "multifamily" { continue; }
                 let q = tm::tenant_quality_terms(t.quality.map_or(50.0, |v| v.0), 30.0 + (j % 60) as f64);
-                nums.extend([tm::tenant_heads(t), tm::hour_cost(t), tm::move_cost_psf_yr(e, k, 12.0 + (j % 120) as f64, if j % 3 != 0 { Some(t) } else { None }), q.0, q.1, q.2, q.3]);
+                nums.extend([tm::tenant_heads(t), tm::hour_cost(t), tm::move_cost_psf_yr(e, k, 12.0 + (j % 120) as f64, if j % 3 != 0 { Some(t) } else { None }, t.sf.0), q.0, q.1, q.2, q.3]);
                 nums.push(tm::worth_of(t, k, 20.0 + (j % 40) as f64, 20.0 + (j % 70) as f64, t.sf.0, (j % 11) as f64 * 1e4, if j % 4 != 0 { Some(0.3 + (j % 9) as f64 * 0.3) } else { None }, 0.8 + (j % 5) as f64 * 0.1));
             } } }
             let recs: Vec<&crate::state::types::ParcelRecord> = p.0.iter().enumerate().filter(|(n, _)| n % 97 == 5).map(|(_, (_, r))| r).collect();

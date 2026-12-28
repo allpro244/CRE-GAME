@@ -322,7 +322,7 @@ pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
 pub(crate) fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
     Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
-        baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
+        baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, rentM: None, renewal: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
         fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, next: None, strainedM: None, floorLo: None, floorHi: None }
 }
 fn event(m: f64, kind: &str) -> PropertyEvent {
@@ -538,7 +538,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     }
     if let Some(said) = d.said.clone() {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
-        s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
+        s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised, setbackLog: d.setbackLog.clone().filter(|l| !l.is_empty()) });
     }
     let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan matures {}. Lease up and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
         else { "No loan on the building.".to_string() };
@@ -608,9 +608,9 @@ pub fn tick_programs(s: &mut GameState) {
 fn part_cost(rec: &ParcelRecord, id: &str, cost_psf: f64, part: usize, cost_idx: f64) -> f64 {
     round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(rec, part)) * cost_idx)
 }
-/// The parts of a building of yours that are past due with nobody replacing them, and what they cost like for like: none
+/// The parts of a building of yours that are past due with nobody replacing them, their price like for like and their place: none
 /// where a standing order replaces them, or the building is being rebuilt or is on ground you let.
-pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64)> {
+pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64, usize)> {
     let month = s.month.0;
     let firm = super::standingorders::replaces(s, 0.0) && !by_hand(s, h);
     if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
@@ -619,13 +619,27 @@ pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'
     PROGRAMS.iter().filter(|(id, _, part)| {
         let q = parts[*part];
         !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
-    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0))).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
+    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0), part)).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
 }
 /// A deed no order works on: a fund's, one shared with it or with partners, or one on ground you let. Its parts are replaced
 /// by hand.
 fn by_hand(s: &GameState, h: &Holding) -> bool {
     h.groundLeased == Some(true) || h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())
         || matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_)))
+}
+
+/// A part paid for. A new roof, facade, plant or lobby is an improvement: its price goes on the deed's cost, to be
+/// depreciated and taken off the gain at a sale, and is no expense of the year (26 USC 263(a), 26 CFR 1.263(a)-3(k)), as a
+/// full renovation's bill is. The job goes in the building's history.
+pub fn capitalize_part(s: &mut GameState, bbl: &str, label: &str, cost: f64) {
+    let Some(h) = s.holdings.get_mut(bbl) else { return };
+    // (the roll of a deed bought this year is its price: work on it is not assessed before January's roll)
+    if h.assessed.is_none() { h.assessed = Some(h.costBasis); }
+    h.costBasis = JsNum(h.costBasis.0 + cost);
+    let h = h.clone();
+    if !super::credit::fund_purse(s, Some(&h)) { super::fund::pnl_add(s, "capex", -cost); }
+    let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::Replaced, r#use: None, sf: None, floors: None, party: None, otherParty: None, amount: Some(JsNum(cost)), outcome: Some(label.into()) };
+    super::firmops::record_property_event(s, bbl, ev);
 }
 
 /// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace), the part furthest
@@ -646,25 +660,26 @@ pub fn tick_auto_replace(s: &mut GameState) {
             let month = s.month.0;
             let parts = super::parts::parts_now(&rec, h, month);
             // programEffect's state and due month, for each job in PROGRAMS' order
-            let mut best: Option<usize> = None;
+            // the part longest past due of those the order may buy: one over its limit waits for the player, not the rest behind it
+            let mut best: Option<(usize, f64)> = None;
             let mut best_due = f64::INFINITY;
-            for (pi, (_, _, part)) in PROGRAMS.iter().enumerate() {
+            for (pi, (id, _, part)) in PROGRAMS.iter().enumerate() {
                 let due = super::parts::part_due_m(&rec, *part, parts[*part], month);
-                if due <= month && due < best_due { best = Some(pi); best_due = due; }
+                if !(due <= month && due < best_due) || parts[*part] >= super::parts::part_new(&rec, month, *part) - 0.005 { continue; }
+                let cost = part_cost(&rec, id, T::PROGRAMS.iter().find(|x| x.0 == *id).unwrap().1, *part, s.econ.costIdx.0);
+                if own || super::standingorders::replaces(s, cost) { best = Some((pi, cost)); best_due = due; }
             }
-            let Some(pi) = best else { continue };
-            let (id, label, part) = PROGRAMS[pi];
+            let Some((pi, cost)) = best else { continue };
+            let (id, label, _) = PROGRAMS[pi];
             // programRefusal (like for like)
             let h = s.holdings.get(&bbl).unwrap();
             if s.groundLeases.as_ref().is_some_and(|g| g.get(&bbl).is_some()) { continue; }
             if matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_))) { continue; }
-            if parts[part] >= super::parts::part_new(&rec, month, part) - 0.005 { continue; }
-            let (cost_psf, months) = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
-            let cost = part_cost(&rec, id, cost_psf, part, s.econ.costIdx.0);
-            if !own && !super::standingorders::replaces(s, cost) { continue; }
+            let months = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| x.2).unwrap();
             if super::credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { continue; }
             // beginProgram
             super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));
+            capitalize_part(s, &bbl, label, cost);
             s.holdings.get_mut(&bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });
             super::standingorders::did(s, "parts", Some(&bbl), Some(label), cost);
             news(s, "info", format!("{label} started (due, replaced on your standing order) · {} · {}.", rec.address, money(cost)));

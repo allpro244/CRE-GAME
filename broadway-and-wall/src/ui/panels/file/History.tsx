@@ -23,6 +23,7 @@ import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { propertyTimeline, describePropertyEvent } from "@/iface/gen/history";
+import { SETBACK_WORD, setbackLine } from "./Build";
 import { quarters, returnsSoFar } from "@/ui/deedMarks";
 import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
@@ -40,7 +41,7 @@ const KIND: Record<string, { c: string; w: string }> = {
   trade: { c: "pf-ev-trade", w: "Sale" }, "build-start": { c: "pf-ev-build", w: "Construction start" }, delivered: { c: "pf-ev-build", w: "Completion" },
   converted: { c: "pf-ev-build", w: "Conversion" }, "major-lease": { c: "pf-ev-lease", w: "Major lease" }, planning: { c: "pf-ev-plan", w: "Planning" },
   demolished: { c: "pf-ev-bad", w: "Demolished" }, default: { c: "pf-ev-bad", w: "Default" },
-  "tenant-out": { c: "pf-ev-bad", w: "Move-out" },
+  replaced: { c: "pf-ev-build", w: "Replacement" }, "tenant-out": { c: "pf-ev-bad", w: "Move-out" },
 };
 
 /** Which event is lit: shared by the stage and the card. */
@@ -137,6 +138,7 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
   const { h, bbl } = f;
   const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);
   const ret = useMemo(() => returnsSoFar(game, parcels).find((r) => r.bbl === bbl) ?? null, [nativeReadsVersion(), game, parcels, bbl]);
+  const built = (game.builtRecords ?? []).filter((r) => r.bbl === bbl && r.setbackLog?.length).reverse();
   const rows = quarters(f.rec, h);
   const first = rows[0], last = rows[rows.length - 1];
   const yrs = first && last ? Math.max(0.25, (last[0] - first[0]) / 12) : 0;
@@ -179,6 +181,20 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
           );
         })}
       </div>
+      {built.map((r) => (
+        <div key={r.openedM}>
+          <div className="pf-sub-h">Construction to {monthLabel(r.openedM)}</div>
+          <div className="pf-evs">
+            {r.setbackLog!.map((x, i) => (
+              <div key={i} className="pf-evrow">
+                <i className="pf-ev-key pf-ev-bad" />
+                <span><b>{SETBACK_WORD[x.kind]}</b><em>{setbackLine(x)}</em></span>
+                <span className="pf-mono pf-dim">{monthLabel(x.m)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

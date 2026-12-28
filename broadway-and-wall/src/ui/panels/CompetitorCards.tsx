@@ -2,12 +2,14 @@ import { useState, type ReactNode } from "react";
 import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
-import type { Rival } from "@/shared/engineTypes";
+import type { GameState, Rival } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { headliners, labelOf } from "@/iface/gen/storyline";
 import { resolveRec } from "@/iface/gen/value";
-import { mostly, rankAt, withYou, type StoryRow } from "@/shared/firmStory";
+import { dealsOnRecord, mostly, rankAt, withYou, type StoryRow } from "@/shared/firmStory";
+import { rankNow } from "@/ui/panels/streetRank";
 import { placeName } from "@/ui/placeName";
 import Fold from "@/ui/Fold";
 import type { Arc } from "@/shared/types/engine/storyline";
@@ -39,7 +41,7 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners", () => headliners(game, parcels), [parcels]);
+  const cast = derive(game, "street.headliners", () => headliners(game, parcels), [parcels], true);
   if (!cast.length) return null;
   return (
     <div className="tb-scroll">
@@ -80,7 +82,7 @@ export function RaceChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5), [parcels]);
+  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5, false), [parcels], true);
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
   const years = Math.max(marks.length, ...cast.map((h) => h.r.eqHist?.length ?? 0));
   if (years < 2) return null;
@@ -166,12 +168,42 @@ export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?
 
 /** Renovation work and loan paydowns: most of what a firm logs, and none of it news to you. */
 const ROUTINE = /^(Repositioning|Finished repositioning|Paid |Did not start)/;
+/**
+ * A line of the firms' log, its building named as every table names it (shared.tsx standsAs): the engine wrote the lot's class on file,
+ * so a block of apartments over a shop was "(retail)" here alone. A building replaced since is left without.
+ */
+function moveText(game: GameState, parcels: ParcelTable | null, x: { m: number; text: string; bbl?: string }): string {
+  return plain(x.text).replace(/ \((office|apartments|retail|industrial|mixed)\)/, () => {
+    if (!x.bbl || !parcels || (game.propertyLog?.[x.bbl] ?? []).some((e) => e.m > x.m && /^(delivered|build-start|demolished|converted)$/.test(e.kind))) return "";
+    const now = standsAs(game, parcels, x.bbl);
+    return now === "Land" ? "" : ` (${now.toLowerCase()})`;
+  });
+}
 /** What it has done lately, newest first. */
 export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
-  const moves = movesOf(game, r.id, 200).filter((x) => x.kind !== "year" && !ROUTINE.test(x.text)).slice(0, n);
-  return <StoryTable title="Recent activity" rows={moves.map((x) => ({ m: x.m, text: plain(x.text), bbl: x.bbl, px: x.px }))} />;
+  const parcels = useStore((s) => s.parcels);
+  const rows: StoryRow[] = [], logged = new Set<string>();
+  const tests = new Map<number, { row: StoryRow; n: number }>();
+  for (const x of movesOf(game, r.id, 200)) {
+    if (x.kind === "year" || ROUTINE.test(x.text)) continue;
+    const row: StoryRow = { m: x.m, text: moveText(game, parcels, x), bbl: x.bbl, px: x.px };
+    // ONE MONTH'S LOAN TESTS, ONE LINE: a big firm fails one for every loan, and they pushed its deals off the list
+    if (x.text.startsWith("Failed a loan test")) {
+      const had = tests.get(x.m);
+      if (had) { had.n++; had.row.text = `Failed ${had.n} loan tests. Spare rent now pays down the loans`; had.row.bbl = undefined; continue; }
+      tests.set(x.m, { row, n: 1 });
+    }
+    if (x.kind === "buy" || x.kind === "sell" || x.kind === "open") logged.add(`${x.m}:${x.bbl}`);
+    rows.push(row);
+  }
+  // a firm that is gone has often dropped out of the log: its last deals are still on the deeds
+  if (r.failedM !== undefined && parcels && rows.length < n) {
+    rows.push(...dealsOnRecord(game, r.name, (b) => placeName(resolveRec(parcels, game, b)?.address, b)).filter((x) => !logged.has(`${x.m}:${x.bbl}`)));
+    rows.sort((a, b) => b.m - a.m);
+  }
+  return <StoryTable title="Recent activity" rows={rows.slice(0, n)} />;
 }
 function StoryTable({ title, rows }: { title: string; rows: StoryRow[] }) {
   const parcels = useStore((s) => s.parcels);
@@ -202,12 +234,19 @@ function FirmNow({ r }: { r: Rival }) {
   const live = r.failedM === undefined;
   const built = r.bbls.filter((b) => standsAs(game, parcels, b) !== "Land"), use = mostly(built.map((b) => standsAs(game, parcels, b)));
   const at = mostly(r.bbls.map((b) => parcels[b]?.district).filter(Boolean) as string[]);
-  const y = Math.floor(game.month / 12), now = rankAt(game, r.id, y), was = rankAt(game, r.id, y - 5);
+  const y = Math.floor(game.month / 12), now = live ? rankNow(game, parcels, r.id) : null, was = rankAt(game, r.id, y - 5);
   const lots = r.bbls.length - built.length;
   const owns = [built.length ? `${plural(built.length, "building")}${use && use.share >= 0.5 ? `, ${use.share === 1 ? "all" : pct0(use.share)} ${use.it.toLowerCase()}` : ""}` : "", lots ? plural(lots, "lot") : "",
     at && r.bbls.length > 1 ? `${at.share === 1 ? "all" : pct0(at.share)} in ${districtName(parcels, at.it)}` : ""].filter(Boolean).join(", ");
   const lead = mindOf(game, r).people[0];
-  const from = [(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`, lead?.name ?? "", r.spawnedFrom ? `team from ${r.spawnedFrom.firmName}` : ""].filter(Boolean).join(", ");
+  // WHO FOUNDED IT is on record for a builder. For any other firm it is the lead of its first team, known only while nobody in it
+  // has been replaced (somebody hired later carries the month they joined) and the firm was not sold whole: a founding partner
+  // who moved up looks just like a founder who never left, so then the page says who runs it and names no founder.
+  const team = mindOf(game, r).people, came = lead?.joinedM ?? r.soldToM;
+  const founder = r.founder || (r.soldToM === undefined && team.every((p) => p.joinedM === undefined) ? lead?.name ?? "" : "");
+  // the month they took over is on record only where the whole team changed (genM): a partner who moved up joined long before
+  const since = came !== undefined && came === r.genM ? `, since ${monthLabel(came)}` : "";
+  const from = [(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`, founder, r.spawnedFrom ? `team from ${r.spawnedFrom.firmName}` : ""].filter(Boolean).join(", ");
   const after: string[] = [];
   if (live) {
     const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length, sites = (game.cityPlans ?? []).filter((p) => p.firmId === r.id).length;
@@ -216,19 +255,22 @@ function FirmNow({ r }: { r: Rival }) {
     const what = mostly(buys.map((x) => standsAs(game, parcels, x.bbl!)));
     if ((r.stressMs ?? 0) > 0) after.push(`In default, ${r.stressMs} mo`);
     if (r.runOffM !== undefined || (r.homeBy !== undefined && r.homeBy <= game.month)) after.push("Selling everything");
-    if (r.fundRaise) after.push(`Raising ${usd(r.fundRaise.target)}, since ${monthLabel(r.fundRaise.m)}`);
+    if (r.fundRaise) after.push(`Raising ${usd(r.fundRaise.target)}, since ${monthLabel(r.fundRaise.m)}${(r.stressMs ?? 0) > 0 ? ". Investors will not commit while it is in default" : ""}`);
     if (jobs || sites) after.push([jobs ? `${plural(jobs, "building")} under construction` : "", sites ? `${plural(sites, "site")} planned` : ""].filter(Boolean).join(", "));
     if (sale.length) after.push(`${sale.length} for sale, ${usd(sale.reduce((a, l) => a + l.ask, 0))} asking`);
     if (buys.length) after.push(`Bought ${buys.length} in 12 mo${what && what.share > 0.5 && buys.length > 1 ? `, mostly ${what.it.toLowerCase()}` : ""}`);
-    if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
+    // (room.rs buys_no_more: a fund past its buying years has money, and buys nothing with it)
+    if (overToBuy(r, pos)) after.push("Buying period over");
+    else if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
   }
   return (
     <table className="tb tb-text">
       <tbody>
         <tr><td>Type</td><td>{labelOf(game, r)}</td></tr>
-        {live && now && <tr><td>Rank by net worth</td><td>{now.rank} of {now.of}{was && was.rank !== now.rank ? `, ${was.rank} in ${START_YEAR + y - 5}` : ""}</td></tr>}
+        {live && now && <tr><td>Rank by net worth</td><td>{now.rank} of {now.of}{was && was.rank !== now.rank ? `, was ${was.rank} of ${was.of} in ${monthLabel((y - 5) * 12)}` : ""}</td></tr>}
         {live && owns && <tr><td>Owns</td><td>{owns}</td></tr>}
         <tr><td>Founded</td><td>{from}</td></tr>
+        {lead && lead.name !== founder && <tr><td>{live ? "Run by" : "Last run by"}</td><td>{lead.name}{since}</td></tr>}
         {live && <tr><td>Now</td><td>{after.length ? after.map((x) => <div key={x}>{x}</div>) : "None"}</td></tr>}
       </tbody>
     </table>
@@ -288,6 +330,7 @@ function districtName(parcels: Record<string, { district?: string; districtName?
 export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels);
   // ONE TRADE, ONE LINE. A firm-to-firm sale is logged twice (rivals.ts: the
   // buyer's "Bought X from Y" and the seller's "Sold X to Z", same month, deed
   // and price); the pair prints once, as the purchase.
@@ -303,11 +346,11 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
       if (j >= 0) {
         used.add(j);
         const buy = x.kind === "buy" ? x : raw[j];
-        lines.push({ m: x.m, firmId: buy.firmId, text: plain(buy.text), px: x.px });
+        lines.push({ m: x.m, firmId: buy.firmId, text: moveText(game, parcels, buy), px: x.px });
         return;
       }
     }
-    lines.push({ m: x.m, firmId: x.firmId, text: plain(x.text), px: x.px });
+    lines.push({ m: x.m, firmId: x.firmId, text: moveText(game, parcels, x), px: x.px });
   });
   const moves = lines.slice(0, 8);
   if (!moves.length) return null;
@@ -332,11 +375,17 @@ const pct1 = (x: number) => `${x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+/** A fund past its buying years: it has money, and buys nothing with it (room.rs buys_no_more). */
+const overToBuy = (r: Rival, pos: ReturnType<typeof positionOf>): boolean => !!pos.clock && (r.fundEndM !== undefined || pos.clock.investLeftM <= 0);
+
+/** Which fund a date is of: a firm can run two at once. */
+const fundName = (m: number | undefined): string => (m === undefined ? "Fund" : m > 0 ? `Fund of ${START_YEAR + Math.floor(m / 12)}` : `Fund from before ${START_YEAR}`);
+
 /** One of the firm's dates (engine/rivals.ts positionOf). A loan due that a new one would cover is in the debt lines, not here. */
-function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
+export function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
   const toSell = `${plural(d.n ?? 0, "building")} to sell`;
   return d.kind === "invest_end" ? "Investment period ends"
-    : d.kind === "fund_end" ? `Fund ends, all extensions used, ${toSell}`
+    : d.kind === "fund_end" ? `${fundName(d.fundM)} ends, all extensions used, ${toSell}`
     : d.kind === "called_home" ? `Investors redeem, ${toSell}`
     : d.kind === "heirs" ? `Heirs' sale, ${toSell}`
     : d.kind === "leverage" ? "Over its max LTV, tested"
@@ -356,6 +405,7 @@ export function FirmMindCard({ r }: { r: Rival }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const lines = cardLines(game, r);
+  const people = mindOf(game, r).people;
   const latest = latestPlan(game, parcels, r);
   const pos = positionOf(game, parcels, r);
   const beliefs = beliefRows(game, r).filter((b) => (pos.book[b.k] ?? 0) > 0 || b.comps > 0);
@@ -385,7 +435,7 @@ export function FirmMindCard({ r }: { r: Rival }) {
         <table className="tb">
           <thead><tr><th colSpan={2}>Financial position</th></tr></thead>
           <tbody>
-            {row("Can invest now", <b>{usd(pos.deployable)}</b>)}
+            {row("Can invest now", <b>{overToBuy(r, pos) ? "None, buying period over" : usd(pos.deployable)}</b>)}
             {row("Cash", usd(pos.cash), pos.cash < 0 ? "neg" : undefined)}
             {row("Available credit", usd(pos.line))}
             {pos.uncalled > 0 && row("Uncalled capital", usd(pos.uncalled))}
@@ -401,7 +451,8 @@ export function FirmMindCard({ r }: { r: Rival }) {
           </tbody>
         </table>
       )}
-      {live && Number.isFinite(pos.teamRoom) && (
+      {/* a builder has no acquisitions desk: its room is its development team's, and the engine keeps no staff for it (month/team.rs) */}
+      {live && !r.builderProf && Number.isFinite(pos.teamRoom) && (
         <table className="tb">
           <thead><tr><th colSpan={2}>Team</th></tr></thead>
           <tbody>
@@ -441,10 +492,10 @@ export function FirmMindCard({ r }: { r: Rival }) {
           </tbody>
         </table></div>
       )}
-      {lines.people.length > 0 && (
+      {people.length > 0 && (
         <table className="tb">
           <thead><tr><th>{live ? "Management" : "Former management"}</th></tr></thead>
-          <tbody>{lines.people.map((p, i) => <tr key={i}><td>{plain(p)}</td></tr>)}</tbody>
+          <tbody>{people.map((p, i) => <tr key={i}><td>{p.name}, {p.joinedM !== undefined && p.role === "Founder" ? "managing partner" : p.role.toLowerCase()}: {plain(p.from)}</td></tr>)}</tbody>
         </table>
       )}
       {(r.career?.length ?? 0) > 0 && (

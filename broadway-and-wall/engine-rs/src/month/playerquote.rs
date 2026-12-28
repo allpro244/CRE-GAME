@@ -38,13 +38,16 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn));
     let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
-    let mut why = vec![if p.mezz { format!("lends up to {}% of value on {}, first mortgage included", n2s(round(model * 100.0)), on) }
-        else { format!("lends up to {}% of value on {}", n2s(round(model * 100.0)), on) }];
-    if over > 1.005 && own + worn > p.max_ltv - 0.03 {
+    // (where the loan's own maximum decides, that is the limit named: "lends up to 99% of value" stood beside a max LTV of 89%.
+    // A new purchase worth more than it cost is held to its cost, and says so below)
+    let capped = own + worn > p.max_ltv - 0.03;
+    let (most, on) = if capped && over <= 1.005 { (ltv, "this loan") } else { (model, on) };
+    let mut why = vec![format!("lends up to {}% of value on {on}{}", n2s(round(most * 100.0)), if p.mezz { ", first mortgage included" } else { "" })];
+    if over > 1.005 && capped {
         why.push(format!("the appraisal is {}% above your cost basis, so the {}% limit applies to basis",
             n2s(round((over - 1.0) * 100.0)), n2s(round((p.max_ltv - 0.03) * 100.0))));
     }
-    if worn != 0.0 { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
+    if worn != 0.0 && !capped { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
     (fixed(ltv, 4), why)
 }
 /// A kind of building in a lender's sentence.
@@ -98,8 +101,20 @@ pub fn guarantor_cap(nw: Option<f64>, p: &Product) -> f64 {
 fn terms(p: &Product) -> &'static (&'static str, bool, &'static str, f64, f64) { T::PRODUCT_TERMS.iter().find(|r| r.0 == p.id).unwrap() }
 pub fn recourse(p: &Product) -> bool { terms(p).1 }
 /// debt.ts productOpen: a sponsor shut out of institutional money gets only hard money, mezz and land paper
-pub fn product_open(s: &GameState, p: &Product) -> bool {
-    sponsor_standing(s).institutional || p.id == "cordage" || p.id == "mezz" || !qt::on_income(p)
+pub fn product_open(s: &GameState, p: &Product) -> bool { closed_why(s, p).is_none() }
+/// Why a lender will not look at you at all: your record, or the money it lost on you itself.
+/// A LENDER YOU COST MONEY DOES NOT LEND TO YOU AGAIN while that is on your record. It lent the next month, eight points
+/// of price smaller, with nothing to show that it was the one that took the loss. The Small Business
+/// Administration turns away a business whose owner defaulted on a federal loan and left the government with a loss
+/// (13 CFR 120.110(q)). One made whole, on a building worth its loan, has nothing to hold against you.
+/// https://www.law.cornell.edu/cfr/text/13/120.110
+pub fn closed_why(s: &GameState, p: &Product) -> Option<String> {
+    if let Some((at, loss, off)) = super::playerexit::lost_on_you(s, p.lender) {
+        return Some(format!("{} lost {} on {at} and will not lend to you until that is off your record in {}.", p.lender, super::demand::money(loss), super::econ::month_label(off)));
+    }
+    let st = sponsor_standing(s);
+    if st.institutional || p.id == "cordage" || p.id == "mezz" || !qt::on_income(p) { return None; }
+    Some(format!("Declined on your credit record ({}). On-time payments repair it. Bridge lenders may still quote.", super::credit::standing_label(st.mark)))
 }
 /// value.ts buildTier(spec).key
 pub fn build_tier(spec: f64) -> &'static str {

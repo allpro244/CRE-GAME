@@ -9,7 +9,7 @@ import type { BooksYear, GameState } from "@/shared/engineTypes";
 import { MILESTONES } from "@/shared/sim";
 import { depositsHeld } from "@/iface/gen/leasing";
 import { resolveRec } from "@/iface/gen/value";
-import { deedSheet, jobMoney, othersDebt } from "@/ui/deedMarks";
+import { deedSheet, jobMoney, signedUnder, othersDebt } from "@/ui/deedMarks";
 import { balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView } from "@/iface/gen/books";
 import type { BalanceSheetView, PnlView } from "@/shared/types/engine/books";
 import { taxAppealQuote } from "@/iface/gen/tax";
@@ -38,11 +38,13 @@ function yearMove(game: GameState, yr: number): CashMove | null {
   return end && start ? { change: end.cash - start.cash, line: end.locBal - start.locBal, deposits: end.deposits - start.deposits } : null;
 }
 const opCf = (b: BooksYear) => b.noi - b.leasing - b.capex - b.ga;
+/** Purchase deposits lost: the ledger has them in the G&A, and the statement on a line of their own. */
+const lost = (b: BooksYear) => b.deposits ?? 0;
 const afterDebt = (b: BooksYear) => opCf(b) - b.debtSvc + (b.interest ?? 0) + (b.borrowed ?? 0);
 /** Every line the ledger does have. A fund's calls and payouts move the fund's own account, not this one. */
 const named = (game: GameState, b: BooksYear) => afterDebt(b) + b.sold - b.bought - b.dev - b.taxes + partners(game, b);
 const addYear = (a: BooksYear, b: BooksYear) =>
-  Object.fromEntries(Object.keys(a).map((k) => [k, ((a as never)[k] ?? 0) + ((b as never)[k] ?? 0)])) as unknown as BooksYear;
+  Object.fromEntries(Object.keys({ ...a, ...b }).map((k) => [k, ((a as never)[k] ?? 0) + ((b as never)[k] ?? 0)])) as unknown as BooksYear;
 const partners = (game: GameState, b: BooksYear) => game.fund ? 0 : (b.lpCalled ?? 0) + (b.fees ?? 0) - (b.lpDistributed ?? 0);
 
 type BooksTab = "balance" | "pnl" | "cash";
@@ -69,6 +71,7 @@ export function BooksPage() {
   const nw = nwOf(game, parcels);
   // e.gain is the taxable gain, on the depreciated cost; the tile says price less cost.
   const realized = game.exits.reduce((a, e) => a + e.price - e.basis, 0);
+  const yearLoss = (game.salesTax ?? []).reduce((a, r) => a + r.loss, 0);
   const exits = game.exits ?? [];
   const achieved = MILESTONES.filter((m) => game.milestones?.[m.id] !== undefined);
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);
@@ -79,8 +82,8 @@ export function BooksPage() {
   const appealable = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);
-    return q && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
-  }).sort((a, b) => b.annualSavings - a.annualSavings);
+    return q && q.worth > 0 && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
+  }).sort((a, b) => b.worth - a.worth);
   const goProperty = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
   return (
     <div>
@@ -95,6 +98,7 @@ export function BooksPage() {
           ["Properties sold", String(game.exits.length)],
           ["Gain on sales, all time", usd(realized), realized < 0 ? "neg" : ""],
           ["Taxes paid, all time", usd(game.taxesPaid ?? 0)],
+          yearLoss > 0 && ["Losses on sales, off January's tax", usd(yearLoss)],
           (game.taxLossCarry ?? 0) > 0 && [`Tax loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income`, usd(game.taxLossCarry ?? 0)],
         ]} />
       </div>
@@ -118,20 +122,20 @@ export function BooksPage() {
           <div className="page-section-head">Property tax appeals</div>
           {pendingAppeals.length > 0 && (
             <table className="tb tb-pick">
-              <thead><tr><th>Pending appeals</th><th className="n">Decision</th><th className="n">Odds</th></tr></thead>
+              <thead><tr><th>Pending appeals</th><th className="n">Decision</th></tr></thead>
               <tbody>
                 {pendingAppeals.map(({ bbl, address, appeal }) => (
-                  <tr key={bbl} onClick={() => goProperty(bbl)}><td>{address}</td><td className="n">{monthLabel(appeal.decideM)}</td><td className="n">{(appeal.odds * 100).toFixed(0)}%</td></tr>
+                  <tr key={bbl} onClick={() => goProperty(bbl)}><td>{address}</td><td className="n">{monthLabel(appeal.decideM)}</td></tr>
                 ))}
               </tbody>
             </table>
           )}
           {appealable.length > 0 && (
             <table className={"tb tb-pick" + (pendingAppeals.length ? " cap-gap" : "")}>
-              <thead><tr><th>Over-assessed</th><th className="n">Savings/yr if won</th><th className="n">Appeal cost</th></tr></thead>
+              <thead><tr><th>Over-assessed</th><th className="n">You save/yr if won</th><th className="n">Savings end</th><th className="n">Appeal cost</th></tr></thead>
               <tbody>
                 {appealable.map((a) => (
-                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.annualSavings)}</td><td className="n">{usd(a.fee)}</td></tr>
+                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.yours)}</td><td className="n">{monthLabel(a.untilM)}</td><td className="n">{usd(a.fee)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -328,7 +332,9 @@ function BalanceSheet() {
                     const rows = g.rows.map((h) => {
                       const rec = resolveRec(parcels, game, h.bbl);
                       if (!rec) return null;
-                      const { value: v, debt, equity: eq, cost } = deedSheet(game, parcels, h.bbl);
+                      const { value, debt, equity, cost } = deedSheet(game, parcels, h.bbl);
+                      // a sale signed for less than the appraisal: the sheet above counts what the buyer will pay
+                      const cut = signedUnder(game, parcels, h.bbl), v = value - cut, eq = equity - cut;
                       const ltv = v > 0 ? debt / v : 0;
                       // A co-owned deed: the fund's share counts through the fund interest.
                       const jv = h.jv?.share ?? (h.fundShare && liveFund ? h.fundShare : 0);
@@ -338,7 +344,7 @@ function BalanceSheet() {
                       if (mine !== null) totMine += mine;
                       return (
                         <tr key={h.bbl} onClick={() => focus(h.bbl, true)}>
-                          <td><OwnerMark game={game} bbl={h.bbl} />{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `${fundName(game)} ${Math.round(jv * 100)}%, you ${100 - Math.round(jv * 100)}%`}</div>}</td>
+                          <td><OwnerMark game={game} bbl={h.bbl} />{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `${fundName(game)} ${Math.round(jv * 100)}%, you ${100 - Math.round(jv * 100)}%`}</div>}{cut > 0 && <div className="debt-sub">Sale signed at {usd(v)}, appraised at {usd(value)}</div>}</td>
                           <td>{capital(classWord(rec.class))}</td>
                           <td className="n">{usd(cost)}</td>
                           <td className="n">{usd(v)}</td>
@@ -414,7 +420,7 @@ function BalanceSheetTables({ sheet, theirs }: { sheet: BalanceSheetView; theirs
 
 function IncomeStatementTab() {
   const game = useStore((s) => s.game)!;
-  const years = [...(game.books ?? [])].reverse().slice(0, 15);
+  const years = [...(game.books ?? [])].reverse().slice(0, 15), dead = years.some((b) => lost(b) > 0);
   return (
     <div>
       <IncomeStatement />
@@ -425,14 +431,14 @@ function IncomeStatementTab() {
             <thead>
               <tr>
                 <th>Year</th><th className="n">NOI</th><th className="n">Interest income</th><th className="n">Net new loans</th><th className="n">Debt service</th>
-                <th className="n">TI and LC</th><th className="n">Capex</th><th className="n">G&A</th><th className="n">Construction</th><th className="n">Taxes</th>
+                <th className="n">TI and LC</th><th className="n">Capex</th><th className="n">G&A</th>{dead && <th className="n">Lost deposits</th>}<th className="n">Construction</th><th className="n">Taxes</th>
                 <th className="n">Bought</th><th className="n">Sold</th><th className="n">Change in cash</th>
               </tr>
             </thead>
             <tbody>
               {years.map((b) => {
                 const net = yearMove(game, b.yr)?.change ?? named(game, b);
-                const cells = [b.noi, b.interest ?? 0, b.borrowed ?? 0, -b.debtSvc, -(b.leasing ?? 0), -(b.capex ?? 0), -(b.ga ?? 0), -(b.dev ?? 0), -(b.taxes ?? 0), -b.bought, b.sold];
+                const cells = [b.noi, b.interest ?? 0, b.borrowed ?? 0, -b.debtSvc, -(b.leasing ?? 0), -(b.capex ?? 0), lost(b) - (b.ga ?? 0), ...(dead ? [-lost(b)] : []), -(b.dev ?? 0), -(b.taxes ?? 0), -b.bought, b.sold];
                 return (
                   <tr key={b.yr}>
                     <td>{START_YEAR + b.yr}</td>
@@ -441,7 +447,7 @@ function IncomeStatementTab() {
                   </tr>
                 );
               })}
-              {!years.length && <tr><td colSpan={13} className="dim">None</td></tr>}
+              {!years.length && <tr><td colSpan={dead ? 14 : 13} className="dim">None</td></tr>}
             </tbody>
           </table>
         </div>
@@ -499,7 +505,7 @@ export function IncomeStatement() {
   const model = parcels ? derive(game, "waterfall", () => buildModel(game, prevGame, parcels), [prevGame, parcels]) : null;
   const wf = (k: string) => model!.cashRows.find((r) => r.key === k)?.amount ?? 0;
   const move: CashMove | null = !cur ? null : !usingMonth ? yearMove(game, cur.yr)
-    : model?.hasPrev && model.months === 1 && monthCur.m === game.month ? { change: model.cashNet, line: wf("loc"), deposits: wf("deposits") } : null;
+    : model?.hasPrev && model.months === 1 && monthCur.m === game.month ? { change: model.cashNet, line: wf("loc"), deposits: wf("tenantDeposits") } : null;
   const priorMove = !usingMonth && !partial && prior ? yearMove(game, prior.yr) : null;
 
   const headLabel = usingMonth ? monthLabel(monthCur.m) : yearCur ? `${START_YEAR + yearCur.yr}${partial ? " YTD" : ""}` : "";
@@ -576,7 +582,8 @@ export function IncomeStatement() {
               <L k="NOI" of={(b) => b.noi} />
               <L k="TI and LC" of={(b) => -b.leasing} sub />
               <L k="Capex" of={(b) => -b.capex} sub />
-              <L k="G&A" of={(b) => -b.ga} sub />
+              <L k="G&A" of={(b) => lost(b) - b.ga} sub />
+              {(lost(cur) > 0 || (prior && lost(prior) > 0)) && <L k="Lost deposits" of={(b) => -lost(b)} sub />}
               <L k="Cash flow before debt" of={opCf} strong />
               <L k="Debt service" of={(b) => -b.debtSvc} sub />
               <L k="Interest income" of={(b) => b.interest ?? 0} sub />
@@ -662,12 +669,13 @@ function ProfitAndLoss() {
           {line("TI and LC", "leasing", { sign: -1, sub: true })}
           {line("Repairs, improvements, tenant buyouts", "capex", { sign: -1, sub: true })}
           {line("G&A", "ga", { sign: -1, sub: true })}
+          {years.some((y) => y.deposits) && line("Lost deposits", "deposits", { sign: -1, sub: true })}
           {line("Total expenses", "totalOpex", { sign: -1, strong: true })}
           {line(<Gloss term="EBITDA">EBITDA</Gloss>, "ebitda", { strong: true })}
           {line("Depreciation", "depr", { sign: -1, sub: true })}
           {line("Operating income", "ebit", { strong: true })}
           {line("Interest expense", "intExp", { sign: -1, sub: true })}
-          {line("Gain on sales, depreciated basis", "gains", { sub: true })}
+          {line("Gain on sales and resales, depreciated basis", "gains", { sub: true })}
           {line("Partners' share", "jv", { sign: -1, sub: true })}
           {line("Income before tax", "pretax", { strong: true })}
           {line("Taxes", "taxes", { sign: -1, sub: true })}

@@ -49,7 +49,9 @@ const over = (st, k) => /fixed|closed/.test(st.get(k)?.at ?? "");
 function checks(sha) {
   const runs = JSON.parse(gh(`${REPO}/commits/${sha}/check-runs?per_page=100`)).check_runs;
   const bad = runs.filter((r) => /failure|timed_out/.test(r.conclusion ?? "")).map((r) => r.name), wait = runs.filter((r) => r.status !== "completed").length;
-  return bad.length ? `RED: ${bad.join(", ")}` : wait || !runs.length ? `${wait || "no"} checks running` : "green";
+  // A `changes` job that runs out of time skips the engine's tests and still leaves the pull request mergeable (#2150).
+  const ran = runs.some((r) => r.name.startsWith("engine-tests") && r.conclusion === "success");
+  return bad.length ? `RED: ${bad.join(", ")}` : wait || !runs.length ? `${wait || "no"} checks running` : ran ? "green" : "engine-tests did not run: re-run the failed jobs before you merge";
 }
 
 if (cmd === "check") {

@@ -168,7 +168,7 @@ export default function StartMenu() {
                       {runs.slice(0, 5).map((r) => (
                         <tr key={r.seed}>
                           <td className="hm-slot">{r.town}</td>
-                          <td className="hm-setup">{[!r.over && "In progress", r.setup].filter(Boolean).join(", ")}</td>
+                          <td className="hm-setup">{[!r.over && "In progress", r.setup].filter(Boolean).join(", ")}{!!r.goals?.length && <div className="dim">{r.goals.map((g) => `Goal ${g.met ? "met" : "missed"} ${g.year}: ${g.name}`).join(", ")}</div>}</td>
                           <td className="num">{r.years}</td>
                           <td className="num">{usd(r.peakNw)}</td>
                           <td className="num">{r.bestRank !== null ? `${nth(r.bestRank)} of ${r.of}` : "None"}</td>

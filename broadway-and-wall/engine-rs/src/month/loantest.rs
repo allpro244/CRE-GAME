@@ -18,10 +18,13 @@ pub struct TestAhead {
     pub fails: Option<Fail>,
 }
 /// The first test it fails: `need` is what is paid to pass it, 0 where none is (the building loses money, or is worth less than its loans).
-pub struct Fail { pub dscr: bool, pub test_m: f64, pub need: f64, pub at: f64, pub limit: f64 }
+/// `also`: the other limit it is over, where `need` pays for both (whether coverage, what it reads, its limit). A card that
+/// named the LTV alone, 92.5% of 92.0%, asked for $46K where that gap is $1K: the rest was a coverage test still failed.
+pub struct Fail { pub dscr: bool, pub test_m: f64, pub need: f64, pub at: f64, pub limit: f64, pub also: Option<(bool, f64, f64)> }
 
 /// The tests of the `within` months after this one, on the loan and the building as they stand.
-pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Holding, within: f64) -> TestAhead {
+/// `rate_up`: points on the benchmark of a loan that floats, for what a higher rate would make of the same test.
+pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Holding, within: f64, rate_up: f64) -> TestAhead {
     let mut out = TestAhead { first_m: None, fails: None };
     let Some(l0) = h0.loan.val() else { return out };
     let (min_dscr, max_ltv, ltv_on) = (l0.minDSCR.0, l0.maxLTV.0, pl::ltv_tested(l0));
@@ -40,6 +43,7 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         // (the reads below take the month from the state: it is put back before this returns)
         s.month = JsNum(m);
         h.tenants.retain(|t| t.nonRenewM.is_none() || t.endM.0 > m);
+        for t in h.tenants.iter_mut() { if t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= m) { *t = super::holding::renewed(t, m); } }
         let noi = JsNum(round(cr::owned_holding_noi_yr_from_rec(s, rec, &h) / 12.0));
         let trail = h.noi12.get_or_insert_with(Vec::new);
         trail.push(noi);
@@ -50,6 +54,10 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         }
         {
             let l = h.loan.val_mut().unwrap();
+            if super::balloon::floats(l) {
+                if l.cap.as_ref().is_some_and(|c| m >= c.expiresM.0) { l.cap = None; }
+                l.ratePct = JsNum(pl::floating_rate(s, l, rate_up));
+            }
             let paid = pl::scheduled_principal(l, m);
             l.balance = JsNum(max(0.0, l.balance.0 - paid));
         }
@@ -65,7 +73,8 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         if d_test { standing = d_fail; }
         if d_fail || l_fail {
             let need = if d.is_some_and(|d| d < min_dscr && d <= 0.0) || pl::over_worth(s, dv, rec, &h).is_some() { 0.0 } else { pl::equity_cure_need(s, dv, rec, &h, standing) };
-            out.fails = Some(Fail { dscr: d_fail, test_m: m, need, at: if d_fail { d.unwrap() } else { v.unwrap() }, limit: if d_fail { min_dscr } else { max_ltv } });
+            let also = if d_fail { v.filter(|_| l_fail).map(|v| (false, v, max_ltv)) } else { d.filter(|d| standing && *d < min_dscr).map(|d| (true, d, min_dscr)) };
+            out.fails = Some(Fail { also, dscr: d_fail, test_m: m, need, at: if d_fail { d.unwrap() } else { v.unwrap() }, limit: if d_fail { min_dscr } else { max_ltv } });
             break;
         }
         m += 1.0;

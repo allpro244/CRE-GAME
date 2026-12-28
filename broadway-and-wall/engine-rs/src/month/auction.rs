@@ -247,8 +247,14 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let gross = round(round(bal * (1.0 - 0.35 * pressure)));
     let senior_claim = if loan_of(&h).is_some() { round(senior_bal + if junior { 0.0 } else { accrued }) } else { 0.0 };
     let mezz_claim = bal - senior_claim;
-    let net = sale::sale_tax_quote(&h, gross, s).0;
+    let net = sale::auction_net(gross, s);
     let shortfall = max(0.0, bal - net);
+    let tax = sale::surrender_tax(s, &h, net, &[(senior_claim, loan_of(&h).is_some_and(|l| l.recourse == Some(true))), (mezz_claim, mezz_of(&h).is_some_and(|m| m.recourse == Some(true)))], 0.0, 0.0);
+    sale::pay_surrender_tax(s, tax);
+    // (what the building resells for over the debt is more of the same price, taxed the same)
+    let (_, depr, rate) = sale::taxed_at(s, &h, net);
+    let kept = serde_json::json!({ "share": 1.0 - sale::partner_share(s, &h), "gain": JsNum(tax.gain), "depr": JsNum(depr), "rate": rate });
+    let tax = tax.tax();
     let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(&h), max(0.0, net - bal));
     let surplus = to_sponsor + to_vehicle;
     if surplus > 0.0 { s.cash = JsNum(s.cash.0 + surplus); fund::log_books_deed(s, "sold", surplus, bbl, false); }
@@ -314,8 +320,8 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
         let book = if lender_ix(s, &holder).is_some() { max(0.0, min(claim, recovered)) } else { 0.0 };
         let surplus_of = if senior {
             let juniors: Vec<serde_json::Value> = if mezz_claim > 0.0 && mezz_hole > 0.0 { vec![serde_json::json!({ "to": if mezz_rec { "player".to_string() } else { format!("bank:{mezz_holder}") }, "amt": mezz_hole })] } else { vec![] };
-            serde_json::json!({ "claim": senior_claim, "juniors": juniors, "owner": "player" })
-        } else { serde_json::json!({ "claim": bal, "owner": "player" }) };
+            serde_json::json!({ "claim": senior_claim, "juniors": juniors, "owner": "player", "kept": kept })
+        } else { serde_json::json!({ "claim": bal, "owner": "player", "kept": kept }) };
         s.listings.retain(|x| x.bbl != bbl);
         let reserve = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); holderbooks::reo_reserve(s, &lp, rec, bbl, &holder, bal, est, lst) };
         let exp = s.month.0 + round(rrange(s, 8.0, 14.0));
@@ -337,11 +343,13 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     s.lois.retain(|l| l.bbl != bbl);
     playerexit::note_taken(s, bbl, &holder, cash0);
     playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
+    playerexit::lenders_lost(s, &[(&senior_holder, if loan_rec { 0.0 } else { senior_hole }), (&mezz_holder, if mezz_rec { 0.0 } else { mezz_hole })]);
     playerloans::bump_lender_rel(s, &holder, -20.0);
     let tail = if shortfall > 0.0 {
         if recourse { format!("You guaranteed the loan, so {} of the {} shortfall is charged to you.{}", money(you_pay), money(shortfall), if lender_loss.is_empty() { String::new() } else { format!(" Written off: {lender_loss}.") }) }
         else { format!("{not_called}, so the {} shortfall is written off: {lender_loss}.", money(shortfall)) }
     } else { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) };
+    let tail = if tax > 0.0 { format!("{tail} Tax on the debt cleared: {}.", money(tax)) } else { tail };
     news(s, NewsItemKind::Warn, format!("{holder} took {address} at auction for {} on a credit bid. {tail}", money(gross)));
 }
 

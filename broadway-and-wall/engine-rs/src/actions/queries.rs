@@ -52,6 +52,11 @@ fn approach_arg(s: &GameState, args: &[Value]) -> Option<Approach> {
 /// The queries this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     let b = text(args, 0);
+    if ["marketAppraisal", "inPlace", "asIfOwned", "disclosureFor"].contains(&name) { return super::as_shown(s, &b, |s| read(name, s, args)); }
+    read(name, s, args)
+}
+fn read(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+    let b = text(args, 0);
     Some(match name {
         // ---- value.ts
         "initialCondition" => or_null(with_rec(s, &b, |rec, _| Value::String(holding::initial_condition(rec).into()))),
@@ -120,6 +125,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "walt" => { let q = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(crate::month::balloon::walt(h, q)))) }
         "useVacantSf" => { let (u, m) = (text(args, 1), opt(args, 2)); or_null(with_held(s, &b, |rec, h| n(leasereads::use_vacant_sf(rec, h, &u, m)))) }
         "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
+        // (s, parcels, t): a sitting tenant, by its building and its place in the roll; a partner's share is called in (signing.rs partner_funds)
+        "moveOutCost" => or_null(with_held(s, &b, |rec, h| h.tenants.get(num(args, 1) as usize).map(|t| {
+            let cost = crate::month::leasingmonth::make_ready_cost(rec, std::slice::from_ref(t), s.econ.costIdx.0);
+            n(cost - crate::jsnum::round(cost * h.jv.as_ref().map_or(0.0, |j| j.share.0)))
+        })).flatten()),
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
         "loiSigningBill" => or_null(loi(args, 0).map(|l| json(&signing::signing_bill(s, &l)))),
@@ -212,16 +222,25 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- the screens' summary reads (month/summary.rs)
         // (s, parcels)
         "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        // (s, cash): what the bank and the bills pay a month on so much cash, as the month books it
+        "cashInterestMonthly" => ans(n(crate::month::firmbills::cash_interest_monthly(s, num(args, 0)))),
         // (s, parcels)
         "portfolioFreeRent" => {
             let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });
             ans(serde_json::json!({ "mo": n(mo), "left": n(left), "until": n(until) }))
         }
-        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
+        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| crate::month::towngoals::today(s, p, |s| {
+            let s = &*s;
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
-            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| serde_json::json!({ "share": n(share), "text": text })) }
-        })),
+            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| {
+                let left = s.goal.as_ref().map_or_else(Vec::new, |g| crate::month::towngoals::left(s, g, p));
+let mut out = serde_json::json!({ "share": n(share), "text": text });
+                if !left.is_empty() { out["left"] = serde_json::json!(left); }
+                if let Some(a) = s.goal.as_ref().and_then(|g| crate::month::towngoals::pace(s, g, p, &mut snap)) { out["pace"] = a.text.into(); if a.out { out["out"] = true.into(); } }
+                out
+            }) }
+        }))),
         // (s, y, milestoneList, startYear)
         "yearReview" => {
             let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
@@ -305,11 +324,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             Err(e) => Outcome::err(format!("describePropertyEvent: the event: {e}")),
         },
         // (s, parcels): the marks read the desks' views, on a copy of the state
-        "returnsToDate" => ans(lots::with_parcels(|p| {
+        "returnsToDate" | "fundReturnsToDate" => ans(lots::with_parcels(|p| {
             let rows = super::on_copy(s, |c| {
                 let mut snap = lots::TownSnap::new(c, p);
                 let mut dv = crate::month::streetmonth::DeskViews::new(p);
-                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
+                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv, name == "fundReturnsToDate")
             });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
                 "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years), "monthNet": n(r.month_net) })).collect())
@@ -318,15 +337,17 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "buyQuote" => {
             let (px, prod, lev) = (num(args, 1), text(args, 2), opt(args, 3).unwrap_or(1.0));
             ans(lots::with_parcels(|p| {
-                let q = super::on_copy(s, |c| crate::month::buy::buy_quote(c, p, &b, px, &prod, lev));
+                let q = super::on_copy(s, |c| super::as_shown(c, &b, |c| crate::month::buy::buy_quote(c, p, &b, px, &prod, lev)));
                 let mut o = serde_json::json!({
                     "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
                     "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),
                     "overpay": n(q.overpay), "allInPct": n(q.all_in_pct), "uwNoi": n(q.uw_noi), "modelBound": q.model_bound, "reqDscr": n(q.req_dscr),
                     "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi), "haircut": n(q.hair),
+                    "keepsDSCR": n(q.keeps_dscr), "prepayNow": n(q.prepay_now),
                 });
                 let m = o.as_object_mut().unwrap();
                 if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
+                if let Some(x) = q.test_m { m.insert("testM".into(), n(x)); }
                 for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why), ("leasesWhy", q.hair_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
                 o
             }))

@@ -39,6 +39,17 @@ pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
     super::nwwhy::flow(s, "", key, amt);
     log_books_inner(s, key, amt, true)
 }
+/// A purchase deposit of the firm's own, lost: a dead-deal cost, in the G&A of the books, with a line of its own in why net
+/// worth moved, and how much of the G&A it is beside it (`deposits`), for the statements to take it out.
+pub(crate) fn log_lost_deposit(s: &mut GameState, amt: f64) {
+    super::nwwhy::flow(s, "", "deposit", amt);
+    log_books_inner(s, "ga", amt, true);
+    let Some(year) = s.books.last_mut() else { return };
+    add_opt(&mut year.deposits, amt);
+    let yr = year.yr.0;
+    if let Some(e) = s.booksMonthly.as_mut().and_then(|b| b.last_mut()) { add_opt(&mut e.deposits, amt); }
+    if let Some(e) = s.pnl.iter_mut().flatten().find(|x| x.yr.0 == yr) { add_opt(&mut e.deposits, amt); }
+}
 /// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
 /// the manager's.
 pub(crate) fn log_books_fund(s: &mut GameState, key: &str, amt: f64) {
@@ -66,7 +77,7 @@ fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let yr = (s.month.0 / 12.0).floor();
     let z = JsNum(0.0);
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
-        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
     }
     let e = s.books.last_mut().unwrap();
     match key {
@@ -79,7 +90,7 @@ fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let month = s.month;
     let bm = s.booksMonthly.get_or_insert_with(Vec::new);
     if bm.last().is_none_or(|e| e.m.0 != month.0) {
-        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
         while bm.len() > 48 { bm.remove(0); }
     }
     let me = bm.last_mut().unwrap();
@@ -220,7 +231,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
         Some(i) => i,
         None => {
             let z = JsNum(0.0);
-            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, taxAdj: None, jv: z, fees: None, taxes: z });
+            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, taxAdj: None, jv: z, fees: None, taxes: z, deposits: None });
             pnl.sort_by(|a, b| (a.yr.0 - b.yr.0).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
             while pnl.len() > 120 { pnl.remove(0); }
             pnl.iter().position(|x| x.yr.0 == yr).unwrap()
@@ -236,9 +247,13 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
 
 // ── the vehicle ─────────────────────────────────────────────────────────
 
+/// `co_share_on` with whether the fund is live already known.
+pub(super) fn co_share(h: &Holding, live: bool) -> f64 {
+    match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live => f.0, _ => 0.0 }
+}
 /// coShareOn: the fund's share of a deed it co-owns with the sponsor (0 when it owns it outright or not at all).
 pub fn co_share_on(s: &GameState, h: &Holding) -> f64 {
-    match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live(s) => f.0, _ => 0.0 }
+    co_share(h, live(s))
 }
 pub(crate) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
     if amt == 0.0 || amt.is_nan() { return; }
@@ -291,7 +306,8 @@ fn give_back(s: &mut GameState) {
     let m = s.month;
     s.cash = JsNum(s.cash.0 - give);
     let f = fm(s);
-    note_move(f, m, -give, give, None);
+    // (all of it comes from you and goes to them: nothing in or out of the fund itself)
+    note_move(f, m, 0.0, give, None);
     f.gpCapReturned = Some(JsNum(gp_returned(f)));
     f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
     f.lpDistributed = Some(JsNum(lp_receipts(f) + give));
@@ -315,6 +331,28 @@ fn gp_pref(f: &PlayerFund) -> f64 {
 }
 fn lp_receipts(f: &PlayerFund) -> f64 {
     or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
+}
+/// What the investors would still be paid if the fund were wound up at `nav`: their part of it, and any promote you
+/// would owe them back (settle_fund).
+pub(crate) fn lp_at_end(f: &PlayerFund, nav: f64) -> f64 {
+    let w = waterfall(f, max(0.0, round(nav) - round(or(f.gpAdvance, 0.0))));
+    let mut end = f.clone();
+    record_distribution(&mut end, &w);
+    w.to_lp + give_back_due(&end)
+}
+/// That and what they have had, on each dollar called from them.
+pub(crate) fn lp_multiple(f: &PlayerFund, nav: f64) -> Option<f64> {
+    let called = f.called.0 - f.gpCommit.0;
+    (called > 0.0).then(|| (lp_receipts(f) + lp_at_end(f, nav)) / called)
+}
+/// What the friends-and-family network still has in a live fund: its part of what the investors have promised and not had
+/// back, and never less than its part of what the fund can still call. A competitor's network is free again as it is
+/// repaid too (investors.rs in_funds).
+pub(crate) fn network_in_fund(f: &PlayerFund) -> f64 {
+    let promised = f.size.0 - f.gpCommit.0;
+    if !(promised > 0.0) { return 0.0; }
+    let still = max(max(0.0, f.uncalled.0), promised - lp_receipts(f));
+    round(or(f.ffCommit, 0.0) * min(1.0, max(0.0, still) / promised))
 }
 /// One more line on the fund's record of calls and payouts (a month's calls for one building are one line).
 fn note_move(f: &mut PlayerFund, m: JsNum, amt: f64, you: f64, bbl: Option<&str>) {
@@ -437,7 +475,7 @@ fn scheduled_distribution(s: &mut GameState) -> f64 {
 /// markSponsor: a black mark on the player's record, said out loud when it costs institutional standing.
 fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
     let before = sponsor_standing(s).institutional;
-    s.sponsor.events.push(SponsorEvent { m: s.month, kind: serde_json::from_value(serde_json::Value::String("forced".into())).unwrap(), address: address.into(), amount: JsNum(round(amount)) });
+    s.sponsor.events.push(SponsorEvent { m: s.month, kind: serde_json::from_value(serde_json::Value::String("forced".into())).unwrap(), address: address.into(), amount: JsNum(round(amount)), lost: None });
     if before && !sponsor_standing(s).institutional {
         news(s, NewsItemKind::Warn, "You lost your standing with lenders: only bridge, mezzanine and land loans are open to you until this ages off your record.".into());
     }
@@ -485,7 +523,7 @@ pub(super) fn settle_fund(s: &mut GameState) {
     let dpi = if lp_called > 0.0 { lp_paid / lp_called } else { 1.0 };
     // Calls can be fractional, but the waterfall pays whole dollars.
     let lp_gain = round(lp_paid - lp_called);
-    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack });
+    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack, invested: (f.deployUnmeasured != Some(true) && f.flows.is_some()).then(|| JsNum(round(deployed_of(&f)))) });
     if let Some(ff) = f.ffCommit.filter(|v| v.0 > 0.0) {
         let ff_share = ff.0 / max(1.0, f.size.0 - f.gpCommit.0);
         let nw0 = s.nwHistory.first().map_or(0.0, |v| nz(v.0));
@@ -497,7 +535,9 @@ pub(super) fn settle_fund(s: &mut GameState) {
     if lp_gain < 0.0 || defaulted {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
-        mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
+        // A default is on the lenders' record too. A fund that lost its investors money and paid every bill cost no
+        // lender a dollar: the loss is the fund's own line on the investors' record (reputation.rs, `fundHistory`).
+        if defaulted { mark_sponsor(s, "fund default", max(0.0, -lp_gain)); }
         let tail = if defaulted { format!(" after defaulting in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
         news(s, NewsItemKind::Warn, format!("The fund paid its investors {} against the {} they put in ({}¢ on the dollar){tail}. It goes on your record with investors.",
             money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));

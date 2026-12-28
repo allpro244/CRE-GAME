@@ -27,8 +27,10 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { inPlaceCover } from "@/ui/loanCharges";
 import { landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { buildNow } from "@/ui/kit/scheme";
 import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
@@ -39,6 +41,7 @@ import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
+import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
@@ -47,7 +50,7 @@ import { recoveryOf } from "@/shared/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { loanLender } from "@/iface/gen/debt";
 import { blockReport } from "@/iface/gen/demand";
-import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/iface/gen/leasing";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit, noExtension } from "@/iface/gen/leasing";
 import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
@@ -86,6 +89,7 @@ import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
+import { OwnAppraisal } from "@/ui/panels/PropertyOverview";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
@@ -639,7 +643,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
-  const best = maxBuildable(rec), scheme = landRead(rec, game.econ).scheme;
+  const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
@@ -671,6 +675,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // (landValue), the number January's appraisal will strike on a plain lot.
   const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
+  const sold = h.sale?.offer?.contract ? h.sale.offer.price : null;
   const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
@@ -680,7 +685,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{sold !== null && sold < value && <><br />Net worth counts the {usd(sold)} contract</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
         sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}
@@ -806,7 +811,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
         {rows.map((x) => (
           <div key={x.idx} data-k={`t${x.idx}`} className={"pf-roster-row" + (pick?.kind === "tenant" && pick.idx === x.idx ? " pf-on" : "")}>
             <i style={{ background: tenantFill(lens, x) }} />
-            <span>{x.t.name}</span>
+            <span>{x.t.name}{(x.t.nonRenewM !== undefined || x.t.leavingFor) && <span className="pf-warn">, leaving</span>}</span>
             <em>{Math.round(x.t.sf).toLocaleString()}</em>
             <em>${(x.rentYr / Math.max(1, x.t.sf)).toFixed(2)}</em>
             <em>{x.monthsLeft <= 0 ? "now" : x.monthsLeft < 24 ? `${x.monthsLeft} mo` : `${(x.monthsLeft / 12).toFixed(1)} yr`}</em>
@@ -933,6 +938,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
         staff < 0.78 && ["Headcount", `${staff.toFixed(1)}x suite capacity`, { warn: true }],
         t.strainedM !== undefined && month - t.strainedM < 24 && ["Relations", "Strained, request declined", { warn: true }],
         notice && ["Notice", `Not renewing: ${t.leavingFor ?? t.nonRenewWhy ?? "notice given"}`, { warn: true }],
+        !!t.renewal && ["Renewed", renewalAhead(t)!, { strong: true }],
         !!t.next && ["Moving to", `${resolveRec(parcels, game, t.next.bbl)?.address ?? "Another building"}, ${sf(Math.round(t.next.lease.sf))} at ${psf2(t.next.lease.rentPsf)}/sf, signed`, { warn: true }],
         ri && ["Renewal odds", `${Math.round(ri.p * 100)}%${ri.why[0] ? `, ${ri.why[0]}` : ""}`, { warn: ri.p < 0.5, strong: true }],
       ]} />
@@ -951,7 +957,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
           <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels, { bbl: f.bbl })} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend lease</button>
         </div>
       ) : (
-        <div className="pf-dim pf-tipline">Early extension: 9 mo to 6 yr before expiration.</div>
+        <div className="pf-dim pf-tipline">{noExtension(game, f.rec, f.h, idx)}</div>
       )}
       <div className="pf-desks">
         <button type="button" className="btn btn-sm" onClick={() => onBench("rent", e ? "renew" : undefined)}>Rents</button>
@@ -1127,6 +1133,7 @@ function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["
         })}
       </div>
       <div className="pf-sub-h pf-flat-h">Renewal offer</div>
+      {t.renewPsf !== null && <KV rows={[["Offered", `${usd((t.renewPsf * fl.unitSf) / 12)}/mo`]]} />}
       <div className="pf-flat-pricing" role="radiogroup" aria-label="Renewal offer">
         <button type="button" role="radio" aria-checked={t.renew === "turn"} className={"btn btn-sm" + (t.renew === "turn" ? " pf-on" : "")}
           onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "turn" })}>Face rent less turnover cost</button>
@@ -1240,7 +1247,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
   const ret = useMemo(() => returnsSoFar(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const job = game.developments[bbl];
   // what the last twelve months hide: income has fallen since, and the loan's test will see it
-  const nowCover = m && debt.dsYr > 0 ? m.noi / debt.dsYr : null;
+  const nowCover = m ? inPlaceCover(loan, m.noi) : null;
   const fallen = nowCover !== null && debt.minDscr !== null && debt.dscr !== null && debt.dscr >= debt.minDscr && nowCover < debt.minDscr;
   const life = loan ? Math.max(1, loan.maturityM - loan.originM) : 1;
   const done = loan ? Math.max(0, Math.min(1, (game.month - loan.originM) / life)) : 0;
@@ -1391,6 +1398,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
  */
 function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead; onEmpty: () => void }) {
   useNativeReads();
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const tabs: DeskTab[] = f.leasedFee ? ["summary", "money"] : ["summary"];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -1405,6 +1413,7 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
         </div>
         <div className="pf-drawer-body">
           <div className="prop-page"><div className="prop-cols"><ParcelPanel embedded tab={tab} onEmpty={onEmpty} /></div></div>
+          {f.built && tab === "summary" && parcels && <OwnAppraisal game={game} parcels={parcels} rec={f.rec} h={f.h} />}
         </div>
       </aside>
     </div>,

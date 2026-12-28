@@ -1,4 +1,5 @@
-import { fileDue } from "@/ui/loanCharges";
+import { movedFrom, whenDue } from "@/ui/workoutDate";
+import { fileDue, ioWords } from "@/ui/loanCharges";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useRef, useState, Fragment, type ReactNode } from "react";
@@ -8,7 +9,7 @@ import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/iface/gen/value";
-import { productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/iface/gen/debt";
+import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { fundableNow, lineCovenant, locRate, spendable } from "@/iface/gen/credit";
 import type { FacilityQuote, GameState } from "@/shared/engineTypes";
@@ -112,18 +113,19 @@ function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; p
   most?: FacilityQuote }) {
   return (
     <table className="tb tb-pick">
-      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
       <tbody>
         {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
-            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? `Most cash to you, ${usd(x.netToYou)}` : `Least cash due, ${usd(-x.netToYou)}`}` : ""}</div></span></label></td>
+            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
               {/* the 1% facility fee and the lender's points, both on the amount borrowed */}
               <td className="n">{(1 + x.points * 100).toFixed(2)}</td>
-              <td className="n">{pc(x.advance)}</td>
-            </> : <td colSpan={3} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
+              <td className="n">{usd(x.base)}</td>
+              <td className={"n" + (x.netToYou < 0 ? " neg" : "")}>{x.netToYou < 0 ? `You pay ${usd(-x.netToYou)}` : usd(x.netToYou)}</td>
+            </> : <td colSpan={4} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
           </tr>
         ))}
       </tbody>
@@ -155,16 +157,23 @@ function debtAlarms(game: GameState, parcels: ParcelTable, secured: number, wall
     // sim's insolvency clock: a building goes in the sixth month below zero, and one a month after that
     const left = Math.max(1, 6 - (game.insolventMs ?? 0));
     const seized = !game.setup?.sandbox && Object.keys(game.holdings).length > 0;
+    // (they had their chance and found nothing that would pay them: insolvency.rs nothing_to_take)
+    const spared = (game.insolventMs ?? 0) >= 6 && !(game.exits ?? []).some((e) => e.soldM === game.month && e.takenBy === "creditors");
+    const next = seized && !spared ? creditorsNext(game, parcels) : null;
+    const ends = Math.max(1, 24 - (game.underwaterMs ?? 0));
     out.push({
-      text: `Cash is ${usd(Math.round(game.cash))}.${seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.` : ""}`,
+      text: `Cash is ${usd(Math.round(game.cash))}.${seized && spared ? ` The game ends ${ends === 1 ? "next month" : `in ${ends} mo`} unless cash is above zero.` : seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.${next ? ` Today it would be ${addr(next)}.` : ""}` : ""}`,
       act: "Open portfolio", go: () => st.setPage("portfolio"),
     });
   }
   for (const w of Object.values(game.workouts ?? {})) {
+    const { m, pays } = whenDue(game, w);
     out.push({
       text: `${addr(w.bbl)}: ${w.junior ? "mezzanine loan " : ""}in ${w.stage === "foreclosure"
-        ? `foreclosure. Settle before ${monthLabel(w.saleM ?? w.decideM)} or the building is auctioned.`
-        : `default. Settle by ${monthLabel(w.decideM)}. A missed payment after that can mean foreclosure.`}`,
+        ? `foreclosure. Settle before ${monthLabel(m!)}${movedFrom(w)}, or the building is auctioned.`
+        : w.stage === "forbearance" ? `default, extended. Settle by ${monthLabel(m!)}.`
+        : m === null ? "default. A missed payment can mean foreclosure."
+        : `default. Settle before ${monthLabel(m)}, or the lender can foreclose.${pays ? " Sooner if a payment is missed." : ""}`}`,
       act: "Open building", go: () => st.openProperty(w.bbl, "money"),
     });
   }
@@ -199,6 +208,7 @@ export function DebtPage() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { releaseFacility, repayFacility: payFac } = useStore.getState();
+  const ioNote = (l: { ioUntilM: number; maturityM: number }) => { const io = ioWords(l, game.month); return io && `, ${io}`; };
   // The pool refinancing goes through the store like every other money action.
   // Read optionally: the engine function is the contract, and this desk must not
   // fail to compile against a store wrapper that has not landed yet.
@@ -296,12 +306,15 @@ export function DebtPage() {
     // Construction facilities are debt too, and they are the debt most likely
     // to be forgotten: they are drawn a bit at a time and they balloon on
     // delivery, which is exactly when the building earns nothing.
-    let cons = 0, consDs = 0, consOf = 0;
+    let cons = 0, consDs = 0, consOf = 0, consPaid = 0;
     for (const d of Object.values(game.developments ?? {})) {
       val += jobMoney(game, d.bbl).spent;   // the loan on it is in the total, so what it bought is too
       cons += d.loanBalance;
       consOf += d.commitment;
-      consDs += (d.loanBalance * d.ratePct) / 100;
+      const interest = (d.loanBalance * d.ratePct) / 100;
+      consDs += interest;
+      // the loan pays its own interest and grows by it, so Books has none of it: yours only once its lender stops funding (devmonth.rs)
+      if (d.repudiatedM !== undefined) consPaid += interest;
     }
     const loc = game.loc?.balance ?? 0;
     const locDs = (loc * locRate(game)) / 100;
@@ -315,9 +328,9 @@ export function DebtPage() {
       ioShare: bal > 0 ? ioBal / bal : 0,
       recourseShare: bal > 0 ? recourseBal / bal : 0,
       wall36, val, noi,
-      ds: ds + consDs + locDs,
+      ds: ds + consPaid + locDs, consSelf: consDs - consPaid,
       ltv: val > 0 ? total / val : 0,
-      dscr: ds + consDs + locDs > 0 ? noi / (ds + consDs + locDs) : null,
+      dscr: ds + consPaid + locDs > 0 ? noi / (ds + consPaid + locDs) : null,
       dy: total > 0 ? noi / total : null,
       covDscr: covDs > 0 ? covNoi / covDs : null,
     };
@@ -403,6 +416,7 @@ export function DebtPage() {
           agg.dy !== null && [<Gloss term="debt yield">Debt yield</Gloss>, pc(agg.dy, 1), agg.dy < 0.08 ? "neg" : ""],
           [<><Gloss term="NOI" />/yr</>, usd(Math.round(agg.noi))],
           ["Debt service/yr", usd(Math.round(agg.ds))],
+          agg.consSelf >= 1 && ["Construction interest/yr, from its loan", usd(Math.round(agg.consSelf))],
           ["Cash flow after debt/yr", usd(Math.round(agg.noi - agg.ds)), agg.noi - agg.ds < 0 ? "neg" : ""],
         ]} />
         {agg.bal > 0 && <Facts head="Exposure, share of mortgage debt" rows={[
@@ -467,7 +481,7 @@ export function DebtPage() {
                     {pledged(game, h.bbl) ? <div className="debt-sub">In portfolio facility</div> : null}
                   </td>
                   <td><BankLink name={loanLender(l)} /><div className="debt-sub">{recourseWord(l.recourse ?? productById(l.product).recourse)}</div></td>
-                  <td className="n">{usd(l.balance)}<div className="debt-sub">{usd(l.monthlyPmt)}/mo{game.month < l.ioUntilM ? `, IO to ${monthLabel(l.ioUntilM)}` : ""}</div>
+                  <td className="n">{usd(l.balance)}<div className="debt-sub">{usd(l.monthlyPmt)}/mo{ioNote(l)}</div>
                     {l.curedPaid ? <div className="debt-sub">{usd(l.curedPaid)} paid to cure</div> : null}</td>
                   <td className="n">{l.ratePct.toFixed(2)}%<div className="debt-sub">{floating ? "Floating" : "Fixed"}</div></td>
                   <td className="n">
@@ -520,7 +534,7 @@ export function DebtPage() {
                   <tr>
                     <td className="debt-behind">Mezzanine</td>
                     <td><BankLink name={loanLender(mz)} /><div className="debt-sub">{recourseWord(!!mz.recourse)}</div></td>
-                    <td className="n">{usd(mz.balance)}<div className="debt-sub">{usd(mz.monthlyPmt)}/mo{game.month < mz.ioUntilM ? `, IO to ${monthLabel(mz.ioUntilM)}` : ""}</div></td>
+                    <td className="n">{usd(mz.balance)}<div className="debt-sub">{usd(mz.monthlyPmt)}/mo{ioNote(mz)}</div></td>
                     <td className="n">{mz.ratePct.toFixed(2)}%</td>
                     <td></td>
                     <td></td>
@@ -565,7 +579,7 @@ export function DebtPage() {
               <tr key="facility">
                 <td>Portfolio facility<div className="debt-sub">{fac.bbls.length} buildings</div></td>
                 <td><BankLink name={fac.lender} /><div className="debt-sub">{recourseWord(fac.recourse)}</div></td>
-                <td className="n">{usd(fac.balance)}<div className="debt-sub">{usd(fac.monthlyPmt)}/mo{game.month < fac.ioUntilM ? `, IO to ${monthLabel(fac.ioUntilM)}` : ""}</div></td>
+                <td className="n">{usd(fac.balance)}<div className="debt-sub">{usd(fac.monthlyPmt)}/mo{ioNote(fac)}</div></td>
                 <td className="n">{fac.ratePct.toFixed(2)}%<div className="debt-sub">{fac.floating ? "Floating" : "Fixed"}</div></td>
                 <td className="n">
                   <span className={facM.dscr !== null && under(facM.dscr, fac.minDSCR) ? "neg" : ""}>{times(facM.dscr)}</span>
@@ -598,7 +612,7 @@ export function DebtPage() {
               <b>{parcels[refiRow]?.address ?? refiRow}</b>
               <button type="button" className="btn-mini" onClick={() => setRefiRow(null)}>Close</button>
             </div>
-            <RefiSection bbl={refiRow} />
+            <RefiSection key={refiRow} bbl={refiRow} />
           </div>
         )}
 
@@ -628,7 +642,7 @@ export function DebtPage() {
                 </div>
                 <div className="debt-sub">{game.noAutoCure
                   ? "Only a lender's extension fee and paydown are paid. Cash sweep continues. After 2 yr in breach a loan is in default (CMBS excepted), and a missed payment can mean foreclosure."
-                  : "Pays the full cure from cash, plus the line for a default. Pays nothing if that is not enough."}</div>
+                  : "Pays the full cure from cash, plus the line for a default. Pays nothing if that is not enough, or on a building worth less than its debt."}</div>
               </td>
             </tr>
             <tr>
@@ -675,7 +689,7 @@ export function DebtPage() {
               ["Lender", fac.lender],
               ["Balance", `${usd(fac.balance)} of ${usd(fac.drawn)}`],
               ["Rate", `${fac.ratePct.toFixed(2)}% ${fac.floating ? "floating" : "fixed"}`],
-              ["Debt service", `${usd(fac.monthlyPmt)}/mo${game.month < fac.ioUntilM ? `, IO to ${monthLabel(fac.ioUntilM)}` : ""}`],
+              ["Debt service", `${usd(fac.monthlyPmt)}/mo${ioNote(fac)}`],
             ]} />
             <Facts rows={[
               ["Value", usd(Math.round(facM.value))],
@@ -781,7 +795,7 @@ export function DebtPage() {
                             {cell("Rate", `${fac.ratePct.toFixed(2)}% ${fac.floating ? "floating" : "fixed"}`,
                               `${rqt.ratePct.toFixed(2)}% ${rqt.floating ? "floating" : "fixed"}`, rqt.ratePct > fac.ratePct)}
                             {cell("Matures", monthLabel(fac.maturityM), monthLabel(game.month + rqt.termM))}
-                            {cell(<Gloss term="amortization">Amortization</Gloss>, game.month < fac.ioUntilM ? `IO to ${monthLabel(fac.ioUntilM)}` : "", amortOf(rqt))}
+                            {cell(<Gloss term="amortization">Amortization</Gloss>, ioWords(fac, game.month), amortOf(rqt))}
                             {cell(<Gloss term="recourse">Recourse</Gloss>, fac.recourse ? "Yes" : "No", rqt.recourse ? "Yes" : "No", rqt.recourse && !fac.recourse)}
                             {cell(<Gloss term="LTV" />, value > 0 ? pc(fac.balance / value) : "", `${pc(t.ltv)}, max ${pc(rqt.advance)}`, under(rqt.advance, t.ltv))}
                             {cell(<Gloss term="DSCR" />, curDs > 0 ? times(noi / curDs) : "",
@@ -809,7 +823,7 @@ export function DebtPage() {
                         <div className="btn-row">
                           <button className="btn btn-buy" disabled={!rqt.available || payIn > purse}
                             onClick={() => { refiFacility?.(rqt.productId, refiLev); setRefiFac(false); }}>
-                            Refinance {usd(draw)} at {rqt.ratePct.toFixed(2)}%
+                            Refinance {usd(draw)} at {rqt.ratePct.toFixed(2)}%{payIn > 0 ? `, pay ${usd(payIn)}` : ""}
                           </button>
                           {needs(payIn)}
                         </div>
@@ -936,7 +950,7 @@ export function DebtPage() {
               <div className="btn-row">
                 <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS || -toYou > purse || !!poolNo}
                   onClick={() => { useStore.getState().openFacility(pool, qt.productId, lev); setBuilding(false); }}>
-                  {fac ? "Refinance" : "Borrow"} {usd(Math.floor(qt.base * lev))}
+                  {fac ? "Refinance" : "Borrow"} {usd(Math.floor(qt.base * lev))}{toYou < 0 ? `, pay ${usd(-toYou)}` : ""}
                 </button>
                 <button className="btn" onClick={() => setBuilding(false)}>Cancel</button>
                 {needs(-toYou)}

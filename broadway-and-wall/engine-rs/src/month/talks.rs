@@ -69,7 +69,7 @@ pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
     // (the fund's part is the fund's loss, not yours)
     let part = t.fundDeposit.map_or(0.0, |v| v.0);
     if part > 0.0 { fund::log_books_fund(s, "ga", part); }
-    if dep > part { fund::log_books(s, "ga", dep - part); }
+    if dep > part { fund::log_lost_deposit(s, dep - part); }
     note_psa(s, "player", true);
     let holder = |s: &GameState| s.streetDeedHolder.as_ref().and_then(|h| h.get(&t.bbl)).cloned();
     if t.offMarket == Some(true) {
@@ -180,13 +180,14 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
 /// acquire.ts pruneNegs: the player's finished talks are let go; one it walked from is kept while its listing lives.
 fn prune_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_ref() else { return };
-    let month = s.month.0;
     let mut gone = Vec::new();
     for (id, n) in negs.0.iter() {
         if n.buyer.get("k").and_then(|k| k.as_str()) != Some("player") || n.via != NegotiationVia::Listing { continue; }
         if s.talks.as_ref().is_some_and(|t| t.get(&n.bbl).is_some()) { continue; }
+        // (a listing in its last month may be signed for longer when the tape is read again, later in this same month
+        // (listings.rs reprice_tape): the final offer its seller refused stands for as long as the listing does)
         let li = s.listings.iter().find(|l| l.bbl == n.bbl);
-        if n.state == NegotiationState::Walked && li.is_some_and(|l| l.listedM.0 <= n.openedM.0 && l.expiresM.0 > month) { continue; }
+        if n.state == NegotiationState::Walked && li.is_some_and(|l| l.listedM.0 <= n.openedM.0) { continue; }
         gone.push(id.clone());
     }
     let negs = s.negs.as_mut().unwrap();
@@ -208,5 +209,7 @@ pub fn tick_talks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let talks: Vec<Talks> = s.talks.as_ref().map_or_else(Vec::new, |t| t.0.iter().map(|(_, v)| v.clone()).collect());
     for t in &talks { tick_one(s, p, t); }
     if s.talks.as_ref().is_some_and(|t| t.is_empty()) { s.talks = None; }
+    // (another borrower may have had the money a lender was given for you)
+    if s.talks.is_some() { super::buy::call_parents(s, p); }
     prune_negs(s);
 }

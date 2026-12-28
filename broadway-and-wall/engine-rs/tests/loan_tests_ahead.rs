@@ -38,7 +38,8 @@ struct Test { kind: String, taken: f64, ahead: f64, before: f64, year: Option<f6
     /// a floating rate that moved in the test's own month: the loan the income carries moves with it, by this much
     rate: f64 }
 
-fn play(state: &[u8], months: usize) -> Vec<Test> {
+fn play(state: &[u8], months: usize) -> Vec<Test> { play_with(state, months, |_, _| {}) }
+fn play_with(state: &[u8], months: usize, mut each: impl FnMut(&str, &Value)) -> Vec<Test> {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&inflate(state)), "");
@@ -65,6 +66,7 @@ fn play(state: &[u8], months: usize) -> Vec<Test> {
         last.clear();
         for b in was.keys() {
             let t = ask("loanTestAhead", json!([b]));
+            each(b, &t);
             if t["fails"].is_null() { continue; }
             let (at, need) = (t["fails"]["testM"].as_f64().unwrap(), t["fails"]["need"].as_f64().unwrap());
             read.entry(b.clone()).or_default().push((now, at, need));
@@ -111,3 +113,20 @@ fn ten_years_in() { close(&play(include_bytes!("../regress/conserve-550991-m120.
 
 #[cfg(not(test))]
 fn main() { a_year_in(); five_years_in(); ten_years_in(); }
+
+/// A RATE THAT FLOATS IS THE TEST'S TOO: "about $2,827" was said in May and June took $16K, because the rate had risen 0.15
+/// points. What a quarter point more would take is read with the test, for a loan that floats and for no other.
+#[cfg_attr(test, test)]
+fn a_floating_rate_is_read_with_its_test() {
+    let (mut floats, mut fixed) = (0, 0);
+    let all = play_with(include_bytes!("../regress/conserve-550991-m060.state.json.gz"), 24, |b, t| {
+        let f = &t["fails"];
+        if f.is_null() || f["need"].as_f64().unwrap() <= 0.0 { return; }
+        let floating = look(|s| engine_rs::month::balloon::floats(s.holdings.get(b).unwrap().loan.val().unwrap()));
+        match f["rateUp"].as_f64() {
+            Some(up) => { assert!(floating && up >= f["need"].as_f64().unwrap(), "{f}"); floats += 1; }
+            None => { assert!(!floating, "{f}"); fixed += 1; }
+        }
+    });
+    assert!(!all.is_empty() && floats > 0 && fixed > 0, "{floats} floating, {fixed} fixed");
+}

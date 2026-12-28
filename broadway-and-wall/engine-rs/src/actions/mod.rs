@@ -131,6 +131,9 @@ pub fn jn(x: f64) -> Value {
 }
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
+/// An argument the call may leave out. The page writes one it leaves out as null, so null is left out too; a number that is not
+/// one (NaN) never arrives as null: the page does not send it, and a test sends it as a marked string.
+pub fn given(args: &[Value], i: usize) -> Option<&Value> { args.get(i).filter(|v| !v.is_null()) }
 
 thread_local! {
     /// The action's arguments as sent: an object argument read through `Value` comes back with its keys sorted, and
@@ -285,6 +288,16 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     let Some(o) = o else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     Ok(encode_answer(o))
+}
+
+/// WHAT AN OWNER SHOWED YOU STAYS KNOWN TO YOU AFTER IT ENDS THE TALKS: a page's read of the building with those papers open
+/// again. Only the reads that draw your page ask this way. The street prices the building on papers of its own.
+pub(super) fn as_shown<R>(s: &mut GameState, bbl: &str, f: impl FnOnce(&mut GameState) -> R) -> R {
+    let ended = !s.listings.iter().any(|l| l.bbl == bbl) && s.approaches.get(bbl).is_some_and(|a| a.refused && (a.roll.is_some() || a.occ.is_some()));
+    if ended { s.approaches.get_mut(bbl).unwrap().refused = false; }
+    let out = f(s);
+    if ended { s.approaches.get_mut(bbl).unwrap().refused = true; }
+    out
 }
 
 thread_local! {

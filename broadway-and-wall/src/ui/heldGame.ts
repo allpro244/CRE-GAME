@@ -107,6 +107,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     ap?.countered ? 1 : 0,
     ap?.inbound ? 1 : 0,
     ap?.refused ? 1 : 0,
+    ap?.endM ?? "",
     // Purchase negotiation state. This was missing from the parcel signature,
     // so a seller's counter updated GameState without re-rendering the offer
     // desk. Moving the slider changed local React state and accidentally made
@@ -129,6 +130,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     w?.servicing ? 1 : 0,
     w?.decideM ?? "",
     w?.saleM ?? "",
+    w?.wasSaleM ?? "",
     gl ? `${gl.endM}:${gl.rentYr}:${gl.review ?? "fixed"}:${gl.builtM ?? ""}:${gl.floors ?? ""}` : "",
     h?.groundOffer ? `${h.groundOffer.years}:${h.groundOffer.review ?? "fixed"}:${h.groundOffer.sinceM}` : "",
     h?.btsOffer ? `${h.btsOffer.use}:${h.btsOffer.floors}:${h.btsOffer.coverage}:${h.btsOffer.sinceM}:${h.btsOffer.lastWalk?.m ?? ""}` : "",

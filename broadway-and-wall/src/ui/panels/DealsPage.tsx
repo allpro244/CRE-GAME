@@ -1,4 +1,5 @@
-import { OwnerMark } from "@/ui/kit/Owner";
+import { OwnerMark, fundName } from "@/ui/kit/Owner";
+import { fundSplitOf } from "@/iface/gen/fund";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
@@ -10,7 +11,7 @@ import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
-import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
+import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
 import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { cashToClose, closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
@@ -19,14 +20,15 @@ import { usd, usdExact, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
+import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
-import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RESTS_ON, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
+import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -92,7 +94,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
   return (
     <div className="loi-grid">
       {groups.map((g) => {
-        if (g.length === 1) return <LoiCard key={g[0].id} loi={g[0]} go={go} />;
+        if (g.length === 1) return <WholeReads key={g[0].id} about={String(g[0].id)}><LoiCard loi={g[0]} go={go} /></WholeReads>;
         const figs = g.map((l) => loiFigures(game, parcels, l));
         const best = g.map(() => new Set<string>());
         const keys: ["vsMkt" | "ne" | "contract" | "cost" | "occAfter", 1 | -1][] = [["vsMkt", 1], ["ne", 1], ["contract", 1], ["cost", -1], ["occAfter", 1]];
@@ -106,7 +108,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
           <div key={"same" + g[0].id} className="loi-same">
             <div className="loi-same-h">{g.length} LOIs for the same space. Sign one. Best figures in green.</div>
             <div className="loi-same-row" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>
-              {g.map((l, i) => <LoiCard key={l.id} loi={l} go={go} best={best[i]} />)}
+              {g.map((l, i) => <WholeReads key={l.id} about={String(l.id)}><LoiCard loi={l} go={go} best={best[i]} /></WholeReads>)}
             </div>
           </div>
         );
@@ -135,14 +137,14 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       setLoiFocus(null);
     }
   }, [loiFocusId, loi.id, setLoiFocus]);
-  const h = game.holdings[loi.bbl];
-  const market = loiMarketPsf(game, parcels, loi);
+  const ask = loiAskPsf(game, parcels, loi).face;
   const pre = loi.kind === "prelease";
   // Whether signing borrows on the line, or cannot be paid for at all: the same
   // test the pop-up card runs.
   const funds = signingFunds(game, parcels, loi);
   const short = funds.short > 0;
-  const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
+  const now = renewalRead(game, parcels, loi), sitting = now?.t;
+  const prevRent = sitting?.rentPsf, starts = sitting?.endM ?? 0;
   const final = loi.stage === "countered";
   const theirNe = openingNe(loi);
   const bump = bumpOf(loi);
@@ -174,16 +176,18 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         {rivalsOnTour > 0 && <span className="chip">{rivalsOnTour + 1} for this space</span>}
         {final && <span className="chip">Final offer</span>}
       </div>
+      {now?.size && <div className={"loi-line" + (now.back > 0 ? " warn" : "")}>Current space {now.size}</div>}
       {loi.kind === "renewal" && prevRent !== undefined && prevRent > 0 && (() => {
         // against their last word once they have given it, not the letter they opened with
         const offer = final ? loi.counterRentPsf ?? loi.rentPsf : loi.openRentPsf ?? loi.rentPsf;
         const d = Math.round((offer / prevRent - 1) * 100);
         return (
           <div className="loi-line dim">
-            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
+            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%){starts > game.month ? `, from ${monthLabel(starts)} when the current lease ends` : ""}
           </div>
         );
       })()}
+      {now && <div className="loi-line dim">If they leave: {now.leaves}</div>}
       {loi.kind === "expansion" && (
         <div className="loi-line dim">Coterminous with current lease</div>
       )}
@@ -245,7 +249,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {countering && !final && !loi.countered && (
         <LoiCounterDraft
           loi={loi}
-          market={market}
+          ask={ask}
           sign={sign}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}
@@ -495,23 +499,27 @@ function ContractCash() {
   const parcels = useStore((s) => s.parcels)!;
   const sum = useMemo(() => {
     const agreed = Object.values(game.talks ?? {}).filter((t) => t.agreed);
-    let price = 0, need = 0, loans = 0;
+    let price = 0, need = 0, fund = 0, loans = 0;
     for (const t of agreed) {
       const px = t.agreedPrice ?? t.theirPrice;
       const c = cashToClose(game, parcels, t.bbl, px);
       const loan = c.usual ?? c.loan;
       price += px;
-      need += Math.max(0, (loan ?? c.cash) - (t.deposit ?? 0));
+      // (each side pays its own part, and its own part of the deposit is paid)
+      const whole = loan ?? c.cash, part = Math.round(whole * fundSplitOf(game, parcels, t.bbl, px)), paid = t.fundDeposit ?? 0;
+      fund += Math.max(0, part - paid);
+      need += Math.max(0, whole - part - ((t.deposit ?? 0) - paid));
       if (loan !== null) loans++;
     }
-    return { n: agreed.length, price, need, loans };
+    return { n: agreed.length, price, need, fund, loans };
   }, [nativeReadsVersion(), game, parcels]);
   if (!sum.n) return null;
   const have = spendable(game, parcels).total;
   const how = sum.loans === 0 ? ", no loan available" : sum.loans < sum.n ? `, loans on ${sum.loans} of ${sum.n}` : sum.n === 1 ? " with a loan" : " with loans";
+  const theirs = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
   return (
-    <div className={"hint" + (sum.need > have ? " alarm" : "")}>
-      Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need)}{how}. Cash and credit {usd(have)}.
+    <div className={"hint" + (sum.need > have || sum.fund > theirs ? " alarm" : "")}>
+      Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need + sum.fund)}{how}.{sum.fund > 0 && ` ${fundName(game)} pays ${usd(sum.fund)}, has ${usd(theirs)}.`}{(sum.need > 0 || !sum.fund) && ` ${sum.fund > 0 ? `You pay ${usd(sum.need)}, have` : "Cash and credit"} ${usd(have)}.`}
     </div>
   );
 }
@@ -532,10 +540,6 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
     </>
   );
 }
-
-/** The engine's legal bill for answering yes (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
-const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
-  Math.max(8000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
 
 /** Your shortlist, written to in one go, and the owners who said no: with what they said, so nobody is asked twice. */
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
@@ -739,6 +743,8 @@ export function DealsPage() {
                 const monthsLeft = a.expiresM - game.month;
                 const yrsIn = Math.floor((game.month - a.tenantStartM) / 12);
                 const addYrs = Math.round(a.addM / 12);
+                const read = askRead(game, a.id);
+                const legal = read?.legal ?? 0;
                 const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
                   <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
@@ -759,17 +765,23 @@ export function DealsPage() {
                           <Row k="Rent lost" v={`${usd(Math.round((a.currentPsf - a.askPsf) * a.sf))}/yr on ${sf(a.sf)}`} />
                         </>
                       )}
-                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}. Default risk stays`} />
+                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}`} />
+                      {read && <Row k="Tenant's money, est." v={moneyLasts(a, read)} title={MONEY_RESTS_ON} bad={read.leastM !== null && read.leastM < 12} />}
+                      {read && read.market !== null && <Row k="Market rent" v={`$${read.market.toFixed(2)}/sf`} />}
+                      {read && read.no !== null && <Row k="Re-letting, est." v={`${usd(read.reletCost ?? 0)}, ${Math.round(read.waitM ?? 0)} mo empty`} />}
+                      {read && read.no !== null && <Row k="Avg net rent, est." v={`$${(read.yes ?? 0).toFixed(2)}/sf granted, $${read.no.toFixed(2)} declined`} title="Over the lease offered: the rent while the tenant's money lasts, then the space re-let." />}
+                      {read && <Row k="Credit" v={CREDIT_LABEL[read.credit]} />}
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>
-                    {funds < askLegal(a) && <div className="loi-line neg">Legal {usd(askLegal(a))}, cash and credit {usd(funds)}.</div>}
+                    {funds < legal && <div className="loi-line neg">Legal {usd(legal)}, cash and credit {usd(funds)}.</div>}
                     <div className="modal-actions">
-                      <button className="btn btn-buy" disabled={funds < askLegal(a)} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
-                        {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(askLegal(a))} legal
+                      <button className="btn btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
+                        {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(legal)} legal
                       </button>
                       <button className="btn" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
                         Decline
                       </button>
+                      {read && read.fid !== null && <button className="btn" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
                       <button className="btn" onClick={() => go(a.bbl)}>Open building</button>
                     </div>
                   </div>
@@ -814,7 +826,7 @@ export function DealsPage() {
                       {r.outcome === "took"
                         ? `Accepted $${r.askedRentPsf.toFixed(2)}/sf${askedFree ? `, ${free(askedFree)}` : ""}, ${usd(r.askedRentPsf * r.sf)}/yr on ${sf(r.sf)}`
                         : r.outcome === "walked"
-                          ? `Walked at $${r.askedRentPsf.toFixed(2)}/sf, market $${r.marketPsf.toFixed(2)}, ${sf(r.sf)}`
+                          ? `Walked at $${r.askedRentPsf.toFixed(2)}/sf${r.askedNetPsf !== undefined ? `, $${r.askedNetPsf.toFixed(2)} net effective, market $${r.marketPsf.toFixed(2)}` : ""}, ${sf(r.sf)}`
                           : `Final $${r.theirRentPsf.toFixed(2)}/sf vs your $${r.askedRentPsf.toFixed(2)}${askedFree !== gotFree ? `, ${free(gotFree)} vs ${askedFree}` : ""}, ${delta < 0 ? "−" : "+"}${usd(Math.abs(delta))}/yr`}
                       {", "}{monthLabel(r.m)}
                     </span>

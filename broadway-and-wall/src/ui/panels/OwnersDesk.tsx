@@ -2,8 +2,10 @@ import { Fragment, useMemo, useState } from "react";
 import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
+import { jobBuilt } from "@/shared/cityJobs";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
-const WHY = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan matures within 12 mo", dissolved: "Partnership dissolved", retired: "Owner retiring", divorce: "Divorce" } as const;
+/** Why an owner may sell, off the public record. */
+export const WHY_SELL = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan matures within 12 mo", dissolved: "Partnership dissolved", retired: "Owner retiring", divorce: "Divorce" } as const;
 import { resolveRec } from "@/iface/gen/value";
 import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
@@ -85,7 +87,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           <thead><tr><th>Likely sellers</th><th>Reason</th><th className="n">Buildings</th></tr></thead>
           <tbody>
             {likely.slice(0, 5).map((x) => (
-              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
+              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY_SELL[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
             ))}
             {likely.length > 5 && <tr><td colSpan={3}>{likely.length - 5} more</td></tr>}
           </tbody>
@@ -162,9 +164,6 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const i = o.income;
-  /** How far along a building job is, as City's list of jobs counts it. */
-  const donePct = (j: { startM: number; deliverM: number }) =>
-    Math.round(Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100)));
   if (o.publicOwner) {
     return <div>{o.note}</div>;
   }
@@ -217,7 +216,7 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
             return (
               <tr key={b}>
                 <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); onFocus?.(b); }}>{rec.address}</button></td>
-                <td>{bare ? (job ? `Under construction, ${donePct(job)}%` : "Land") : useLabel(rec)}</td>
+                <td>{bare ? (job ? `Under construction, ${Math.round(jobBuilt(job, game.month) * 100)}%` : "Land") : useLabel(rec)}</td>
                 <td className="n">{bare ? "" : sf(rec.bldgArea)}</td>
               </tr>
             );

@@ -14,10 +14,11 @@ use crate::state::{JsMap, JsNum};
 use super::monthclose::{self, Term};
 
 /// The causes, in a row's order. The first `ON_DEEDS` are a building's; the firm's own line has them all.
-pub const CAUSES: [&str; 11] = ["rent", "leasing", "values", "loans", "building", "deals", "partners", "taxes", "overhead", "lending", "fund"];
+/// "deposits", a purchase deposit lost, came last (it was in the overhead): a row that has none leaves it out.
+pub const CAUSES: [&str; 12] = ["rent", "leasing", "values", "loans", "building", "deals", "partners", "taxes", "overhead", "lending", "fund", "deposits"];
 const ON_DEEDS: usize = PARTNERS + 1;
 const RENT: usize = 0; const LEASING: usize = 1; const VALUES: usize = 2; const LOANS: usize = 3; const BUILDING: usize = 4; const DEALS: usize = 5;
-const PARTNERS: usize = 6; const TAXES: usize = 7; const OVERHEAD: usize = 8; const LENDING: usize = 9; const FUND: usize = 10;
+const PARTNERS: usize = 6; const TAXES: usize = 7; const OVERHEAD: usize = 8; const LENDING: usize = 9; const FUND: usize = 10; const DEPOSITS: usize = 11;
 /// What January's appraisal says of a building's change of value (Holding.yrWhy), after a deed's causes in its line: a part
 /// of `values`, not added again.
 pub const OF_VALUES: [&str; 4] = ["market", "leases", "condition", "paid"];
@@ -27,27 +28,33 @@ const DEED_N: usize = ON_DEEDS + OF_VALUES.len();
 pub(super) fn books_from(s: &GameState) -> f64 { s.booksMonthly.as_ref().and_then(|b| b.first()).map_or(f64::NEG_INFINITY, |b| b.m.0) }
 
 /// What a deed is to the player at a mark: its value, its loans, the money sunk in a job on it past the job's loan, the
-/// leasing commissions owed on it, the player's part of all that, and the month it was bought (none: not held).
+/// leasing commissions owed on it, the player's part of all that, the month it was bought (none: not held), and the live
+/// fund's share of one it owns with the player, whose money is the fund's and in no flow of the player's.
+/// `cut`: how far a signed sale holds the value under the appraisal (credit.rs carried_value).
 #[derive(Clone, Copy, Default)]
-struct Pos { value: f64, debt: f64, job: f64, owed: f64, yours: f64, bought: Option<f64>, building: bool }
+struct Pos { value: f64, debt: f64, job: f64, owed: f64, yours: f64, bought: Option<f64>, building: bool, co: f64, cut: f64 }
 impl Pos {
     fn write(&self) -> Vec<JsNum> {
-        [self.value, self.debt, self.job, self.owed, self.yours, self.bought.unwrap_or(f64::NAN), if self.building { 1.0 } else { 0.0 }].map(JsNum).to_vec()
+        let mut v = [self.value, self.debt, self.job, self.owed, self.yours, self.bought.unwrap_or(f64::NAN), if self.building { 1.0 } else { 0.0 }].map(JsNum).to_vec();
+        if self.co > 0.0 || self.cut > 0.0 { v.push(JsNum(self.co)); }
+        if self.cut > 0.0 { v.push(JsNum(self.cut)); }
+        v
     }
     fn read(v: &[JsNum]) -> Pos {
         let at = |i: usize| v.get(i).map_or(0.0, |x| x.0);
-        Pos { value: at(0), debt: at(1), job: at(2), owed: at(3), yours: at(4), bought: Some(at(5)).filter(|x| x.is_finite()), building: at(6) == 1.0 }
+        Pos { value: at(0), debt: at(1), job: at(2), owed: at(3), yours: at(4), bought: Some(at(5)).filter(|x| x.is_finite()), building: at(6) == 1.0, co: at(7), cut: at(8) }
     }
     fn add(&mut self, o: &Pos) {
         self.value += o.value; self.debt += o.debt; self.job += o.job; self.owed += o.owed; self.yours += o.yours;
-        self.bought = self.bought.or(o.bought); self.building |= o.building;
+        self.bought = self.bought.or(o.bought); self.building |= o.building; self.co = self.co.max(o.co); self.cut += o.cut;
     }
 }
 
 /// The ledger's lines, in a flow's order: which way each moves the player's cash.
-const FLOWS: [(&str, usize, f64); 14] = [("noi", 0, 1.0), ("debtSvc", 1, -1.0), ("leasing", 2, -1.0), ("capex", 2, -1.0), ("dev", 3, -1.0), ("taxes", 4, -1.0), ("bought", 5, -1.0),
-    ("sold", 6, 1.0), ("ga", 7, -1.0), ("interest", 8, 1.0), ("borrowed", 9, 1.0), ("lpCalled", 10, 1.0), ("lpDistributed", 10, -1.0), ("fees", 11, 1.0)];
-const FLOW_N: usize = 12;
+const FLOWS: [(&str, usize, f64); 15] = [("noi", 0, 1.0), ("debtSvc", 1, -1.0), ("leasing", 2, -1.0), ("capex", 2, -1.0), ("dev", 3, -1.0), ("taxes", 4, -1.0), ("bought", 5, -1.0),
+    ("sold", 6, 1.0), ("ga", 7, -1.0), ("interest", 8, 1.0), ("borrowed", 9, 1.0), ("lpCalled", 10, 1.0), ("lpDistributed", 10, -1.0), ("fees", 11, 1.0), ("deposit", DEPOSIT, -1.0)];
+const DEPOSIT: usize = 12;
+const FLOW_N: usize = DEPOSIT + 1;
 
 /// A booked line, as the ledger takes it (`bbl` "": the firm's own).
 pub(super) fn flow(s: &mut GameState, bbl: &str, key: &str, amt: f64) {
@@ -56,8 +63,9 @@ pub(super) fn flow(s: &mut GameState, bbl: &str, key: &str, amt: f64) {
     // investors' calls and payouts on the firm's books are a fund's: its own account moves, not the player's
     if bbl.is_empty() && key.starts_with("lp") { return; }
     let Some(&(_, i, sign)) = FLOWS.iter().find(|f| f.0 == key) else { return };
-    if mark.flow.get(bbl).is_none() { mark.flow.set(bbl, vec![JsNum(0.0); FLOW_N]); }
+    if mark.flow.get(bbl).is_none() { mark.flow.set(bbl, vec![JsNum(0.0); DEPOSIT]); }
     let f = mark.flow.get_mut(bbl).unwrap();
+    if f.len() <= i { f.resize(i + 1, JsNum(0.0)); }
     f[i] = JsNum(f[i].0 + sign * amt);
 }
 
@@ -67,10 +75,12 @@ fn look(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Now {
     let (mut deeds, mut lent) = (JsMap::<Pos>::new(), 0.0_f64);
     let mut put = |bbl: &str, x: Pos| match deeds.get_mut(bbl) { Some(d) => d.add(&x), None => deeds.set(bbl, x) };
     for x in s.leasingPayables.as_deref().unwrap_or(&[]) { put(&x.bbl, Pos { owed: x.amount.0, yours: -x.amount.0, ..Pos::default() }); }
+    let live = super::fund::live(s);
     let (nw, gav) = monthclose::portfolio_mark_seen(s, p, &mut |t| match t {
-        Term::Deed(h, value, debt, yours) => put(&h.bbl, Pos { value, debt, yours, bought: Some(h.boughtM.0), ..Pos::default() }),
+        Term::Deed(h, value, cut, debt, yours) => put(&h.bbl, Pos { value, cut, debt, yours, bought: Some(h.boughtM.0), co: super::fund::co_share(h, live), ..Pos::default() }),
         Term::Job(bbl, job, yours) => put(bbl, Pos { job, yours, building: true, ..Pos::default() }),
         Term::Lent(x) => lent += x,
+        Term::Fund(_) => {}
     });
     // a lot joined to a site is the site from then on, in the month it joins as well
     Now { nw, gav, deeds: by_site(s, deeds), facility: s.facility.as_ref().map_or(0.0, |f| f.balance.0), lent }
@@ -103,7 +113,7 @@ pub fn ask(s: &mut GameState) {
 }
 
 /// The change since the mark, by cause, not yet in whole dollars: the firm's own line, and each deed's.
-fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; 11], JsMap<[f64; ON_DEEDS]>) {
+fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; CAUSES.len()], JsMap<[f64; ON_DEEDS]>) {
     let since = mark.m.map_or(0.0, |m| m.0);
     let mut was = JsMap::<Pos>::new();
     for (b, v) in mark.deeds.0.iter() { was.set(b, Pos::read(v)); }
@@ -138,16 +148,22 @@ fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; 11], JsMap<[f64; ON_
             // is in any later month)
             let first = s.holdings.get(b).filter(|h| came && h.yrApprV.is_some()).map_or(0.0, |h| z.value - super::credit::cost_paid(h));
             c[VALUES] = first;
-            c[DEALS] = money + f[3] + f[9] + dv - first - dd + dj;
+            // (the fund paid, or took, its share of the money of one it owns with you: at the whole building's figures it is in)
+            let co = if came { z.co } else if went { a.co } else { 0.0 };
+            c[DEALS] = (money + f[3] + f[9]) / (1.0 - co) + dv - first - dd + dj;
         } else if a.building || z.building {
             // a job's money, its loan and what it is worth on the day it opens are one thing: what building made or cost
             c[BUILDING] = f[3] + f[9] + dv - dd + dj;
             c[DEALS] = money;
         } else {
-            c[VALUES] = dv;
-            c[LOANS] += f[9] - dd;
+            // (what a signed sale holds it under the appraisal by is the sale's, in the month it is signed, and back if the buyer goes)
+            let cut = z.cut - a.cut;
+            c[VALUES] = dv + cut;
+            // (of a deed the fund owns with you, the money you paid on the loan is your share of it, and so is what it fell by: a
+            // paydown the fund made most of was a gain of yours, "Interest and loan fees +$193,032")
+            c[LOANS] += f[9] - dd * (1.0 - a.co.min(z.co));
             c[BUILDING] = f[3] + dj;
-            c[DEALS] = money;
+            c[DEALS] = money - cut;
         }
         // what the player's own place and purse moved by, less all of it at the whole building's figures: the partners' part
         let yours = z.yours - a.yours + f.iter().sum::<f64>();
@@ -157,7 +173,8 @@ fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; 11], JsMap<[f64; ON_
         if c.iter().any(|x| x.abs() >= 0.5) { deeds.set(b, c); }
     }
     let f = flows.get("").copied().unwrap_or_default();
-    let mut firm = [0.0; 11];
+    let mut firm = [0.0; CAUSES.len()];
+    firm[DEPOSITS] = f[DEPOSIT];
     // the facility's loan falls by what is paid on it, and by what a building sold out of it pays (booked against the sales)
     let owed = now.facility - mark.firm.first().map_or(0.0, |x| x.0);
     let release = if owed < 0.0 && f[6] < 0.0 { f[6] } else { 0.0 };
@@ -188,11 +205,14 @@ fn row(s: &GameState, mark: &NwMark, now: &Now, closing: bool) -> NwRow {
     }
     let mut f = firm.map(|x| round(x) + 0.0);
     f[LOANS] += nw1 - nw0 - sum - f.iter().sum::<f64>();
-    NwRow { from: mark.m.unwrap_or(s.month), to: s.month, nw0: JsNum(nw0), nw1: JsNum(nw1), firm: f.map(JsNum).to_vec(), deeds: out }
+    let mut firm = f.map(JsNum).to_vec();
+    if f[DEPOSITS] == 0.0 { firm.truncate(DEPOSITS); }
+    NwRow { from: mark.m.unwrap_or(s.month), to: s.month, nw0: JsNum(nw0), nw1: JsNum(nw1), firm, deeds: out }
 }
 fn gather(to: &mut NwRow, x: &NwRow) {
     to.to = x.to;
     to.nw1 = x.nw1;
+    if to.firm.len() < x.firm.len() { to.firm.resize(x.firm.len(), JsNum(0.0)); }
     for (a, b) in to.firm.iter_mut().zip(&x.firm) { a.0 += b.0; }
     for (b, v) in x.deeds.0.iter() {
         match to.deeds.get_mut(b) {
@@ -250,7 +270,7 @@ pub fn read(s: &mut GameState, p: &JsMap<ParcelRecord>, from: f64, to: f64) -> V
         json!({ "bbl": b, "address": address, "held": s.holdings.get(b).is_some(), "by": v[..ON_DEEDS], "of": v[ON_DEEDS..], "sum": JsNum(v[..ON_DEEDS].iter().map(|x| x.0).sum()) })
     }).collect();
     let all = |i: usize| r.deeds.0.iter().map(|(_, v)| v.get(i).map_or(0.0, |x| x.0)).sum::<f64>();
-    let by: Vec<JsNum> = (0..CAUSES.len()).map(|i| JsNum(r.firm[i].0 + if i < ON_DEEDS { all(i) } else { 0.0 })).collect();
+    let by: Vec<JsNum> = (0..CAUSES.len()).map(|i| JsNum(r.firm.get(i).map_or(0.0, |x| x.0) + if i < ON_DEEDS { all(i) } else { 0.0 })).collect();
     let of: Vec<JsNum> = (ON_DEEDS..DEED_N).map(|i| JsNum(all(i))).collect();
     json!({ "from": since, "to": if live { s.month.0 } else { r.to.0 }, "nw0": r.nw0, "nw1": r.nw1, "by": by, "of": of, "firm": r.firm, "deeds": deeds })
 }

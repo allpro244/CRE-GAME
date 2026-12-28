@@ -30,6 +30,10 @@ pub fn close_exchanges(s: &mut GameState) {
             s.cash = JsNum(s.cash.0 - tax);
             s.taxesPaid = JsNum(s.taxesPaid.0 + tax);
             log_books(s, "taxes", tax);
+            // (the losing buildings' part of what was not replaced is a loss of the year, and the tax is on the rest)
+            let loss = or0(ex.loss) * recognised / ex.rolledGain.0;
+            super::sale::note_sale_tax(s, recognised + loss, tax);
+            super::sale::note_sale_tax(s, -loss, 0.0);
         }
         let sale = match &ex.what { Some(w) if !w.is_empty() => format!(" ({w})"), _ => String::new() };
         let replaced = or0(ex.replaced);
@@ -50,7 +54,7 @@ pub fn portfolio_gav(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let mut dv = streetmonth::DeskViews::new(p);
     let mut gav = 0.0;
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
-    for h in &hs { gav += credit::owned_holding_value(s, &mut dv, p, &mut snap, h); }
+    for h in &hs { gav += credit::carried_value(s, &mut dv, p, &mut snap, h).0; }
     for d in s.developments.0.iter().map(|(_, d)| d) { gav += d.costTotal.0; }
     gav
 }
@@ -195,11 +199,20 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // depreciation. Use only recorded income and overhead for that year.
         s.books.iter().find(|b| b.yr.0 == last_yr).map_or(0.0, |b| b.noi.0 + b.interest.0 + or0(b.fees) - b.ga.0)
     };
+    let (back, sale_loss) = super::sale::net_year_sales(s, last_yr);
+    let taxable = taxable - sale_loss;
     let carry_in = or0(s.taxLossCarry);
     let yr = settle_income_tax(taxable, carry_in);
     let prior_carry = max(0.0, carry_in);
     s.taxLossCarry = Some(JsNum(yr.carry));
     let mm = |n: f64| if n >= 1e6 { money(n) } else { format!("${}K", crate::fmt::number_to_string(round(n / 1000.0))) };
+    if back > 0.0 {
+        s.cash = JsNum(s.cash.0 + back);
+        s.taxesPaid = JsNum(s.taxesPaid.0 - back);
+        log_books(s, "taxes", -back);
+        let text = format!("Tax season: {} of tax on last year's sales refunded, for the losses on others.", mm(back));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
+    }
     if yr.tax > 1000.0 {
         s.cash = JsNum(s.cash.0 - yr.tax);
         s.taxesPaid = JsNum(s.taxesPaid.0 + yr.tax);
@@ -210,10 +223,10 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         } else if yr.carry > 1000.0 {
             format!(" {} of earlier losses is still left: they can cover only 80% of a year's income.", mm(yr.carry))
         } else { String::new() };
-        let text = format!("Tax season: {} due on last year's income (after interest, overhead and depreciation).{shel}", mm(yr.tax));
+        let text = format!("Tax season: {} due on last year's income (after interest, overhead, depreciation and losses on sales).{shel}", mm(yr.tax));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     } else if yr.carry > prior_carry + 100_000.0 {
-        let text = format!("Tax season: no income tax due. Depreciation and interest made the year a loss for tax. {} is saved against future income; {} saved in all.",
+        let text = format!("Tax season: no income tax due. The year was a loss for tax. {} is saved against future income; {} saved in all.",
             mm(yr.carry - prior_carry), mm(yr.carry));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
@@ -223,12 +236,14 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) { portfolio_mark_seen(s, p, &mut |_| ()) }
 /// A term of the mark, as it goes in (month/nwwhy.rs reads them).
 pub(crate) enum Term<'a> {
-    /// a deed: its value, its loans, and the part of the equity that is the player's
-    Deed(&'a Holding, f64, f64, f64),
+    /// a deed: its value, how far a signed sale holds that under the appraisal, its loans, and the part of the equity that is the player's
+    Deed(&'a Holding, f64, f64, f64, f64),
     /// a job: the money sunk in it past its loan, and the player's part
     Job(&'a str, f64, f64),
     /// lent out, in escrow, or due from a failed bank
     Lent(f64),
+    /// the live fund's net asset value, its investors' part and yours together
+    Fund(f64),
 }
 pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, seen: &mut dyn FnMut(Term)) -> (f64, f64) {
     let mut snap = lots::TownSnap::new(s, p);
@@ -257,22 +272,22 @@ pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, se
     };
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &hs {
-        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        let (v, cut) = credit::carried_value(s, &mut dv, p, &mut snap, h);
         gav += v;
         let eq = v - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
         if credit::fund_purse(s, Some(h)) { fund_nav += eq; continue; }
         let co = super::fund::co_share_on(s, h);
-        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); seen(Term::Deed(h, v, v - eq, eq * (1.0 - co))); continue; }
+        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); seen(Term::Deed(h, v, cut, v - eq, eq * (1.0 - co))); continue; }
         if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
             let mut t = deal.clone();
             let eq_all = eq + cip_equity(s, &h.bbl);
             let yours = sponsor_position(&mut t, eq_all, m, true);
             nw += yours;
-            seen(Term::Deed(h, v, v - eq, yours));
+            seen(Term::Deed(h, v, cut, v - eq, yours));
             continue;
         }
         nw += eq * (1.0 - partner(s, h));
-        seen(Term::Deed(h, v, v - eq, eq * (1.0 - partner(s, h))));
+        seen(Term::Deed(h, v, cut, v - eq, eq * (1.0 - partner(s, h))));
     }
     for (_, d) in &s.developments.0 {
         let h = s.holdings.get(&d.bbl);
@@ -280,7 +295,7 @@ pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, se
         if !(share > 0.0) { continue; }
         fund_nav += share * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0);
     }
-    if let Some(f) = &live_fund { nw += super::fund::gp_interest_in_fund(f, fund_nav); }
+    if let Some(f) = &live_fund { nw += super::fund::gp_interest_in_fund(f, fund_nav); seen(Term::Fund(fund_nav)); }
     for (_, deal) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]) {
         if s.holdings.get(&deal.bbl).is_none() { let mut t = deal.clone(); nw += sponsor_position(&mut t, 0.0, m, false); }
     }
@@ -589,7 +604,7 @@ pub(crate) fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &hs {
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
-        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        let v = credit::carried_value(s, &mut dv, p, &mut snap, h).0;
         let debt = h.loan.val().map_or(0.0, |l| l.balance.0);
         let junior = h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
         if credit::fund_purse(s, Some(h)) { fund_nav += v - debt - junior; fund_deeds += 1.0; continue; }

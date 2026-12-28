@@ -34,14 +34,16 @@ fn memory_of(k: SellerKind) -> f64 {
 
 /// owners.ts hangUpWithHolder: every open conversation with this holder ends (signed contracts stand).
 fn hang_up_with_holder(s: &mut GameState, p: &P, id: &str) {
+    let month = s.month;
     let until = s.holderRel.as_ref().and_then(|m| m.get(id)).and_then(|r| r.coldUntilM).map_or(s.month.0 + 1.0, |v| v.0);
     let bbls: Vec<String> = s.approaches.0.iter().map(|(b, _)| b.clone()).collect();
     for b in bbls {
         let hid = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, &b).map(|h| h.id) };
-        if hid.as_deref() != Some(id) { continue; }
+        if hid.as_deref() != Some(id) || s.talks.as_ref().and_then(|t| t.get(&b)).is_some_and(|t| t.agreed == Some(true)) { continue; }
         let a = s.approaches.get_mut(&b).unwrap();
+        if !a.refused { a.endM = Some(month); }
         a.refused = true;
-        (a.no, a.say, a.callM) = (None, None, None);
+        (a.no, a.say, a.wants, a.callM) = (None, None, None, None);
         a.coldUntilM = Some(JsNum(max(a.coldUntilM.map_or(0.0, |v| v.0), until)));
     }
     let Some(talks) = s.talks.as_ref() else { return };
@@ -72,7 +74,7 @@ fn offend(s: &mut GameState, p: &P, id: &str, months: f64) {
 pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f64, bool) {
     let month = s.month.0;
     let cold = month + round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence));
-    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; (a.no, a.say, a.callM) = (None, None, None); a.coldUntilM = Some(JsNum(cold)); }
+    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; a.endM = Some(s.month); (a.no, a.say, a.wants, a.callM) = (None, None, None, None); a.coldUntilM = Some(JsNum(cold)); }
     let held = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, bbl) };
     match held {
         Some(h) => { offend(s, p, &h.id, round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence))); (cold, true) }
@@ -80,9 +82,20 @@ pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence:
     }
 }
 
+/// What an owner who says no to `price` says it would take, as a person puts it: the price it would name (its least, `reserve`,
+/// and the room it leaves itself to come down), to two figures. It said no and nothing else, and the next bid was a guess.
+/// [K] Under half of it is "nowhere near": a choice of words, and it moves nothing.
+fn what_it_takes(price: f64, reserve: f64) -> String {
+    let ask = reserve * (1.0 + T::OWNER_ROOM);
+    let unit = crate::fmath::pow(10.0, crate::fmath::log10(ask).floor() - 1.0);
+    let near = money(round(ask / unit) * unit);
+    if price * 2.0 < ask { format!("Nowhere near. It would take something like {near}.") } else { format!("Not at that. It would take closer to {near}.") }
+}
+
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid, or who said it was not selling.
 pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("That owner has not asked you for an offer.") };
     let unasked = a.refused && a.no.is_some();
     if (a.refused && !unasked) || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("That owner has not asked you for an offer."); }
@@ -103,9 +116,17 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     let month = s.month.0;
     if price >= reserve {
         let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
+        // (an owner that was not selling shows its books once it is: the loans quoted on the deal are quoted on them)
+        if unasked { let est = estimate_of(s, p, &rec, bbl); s.approaches.set(bbl, Approach { est, ..approach(month, false) }); crate::month::leasingmonth::stamp_approach(s, &rec, bbl); }
         let (kind, name) = { let mut sn = lots::TownSnap::new(s, p); tapetalk::seller_of(s, p, &mut sn, bbl) };
         if let Err(e) = tapetalk::strike_deal_opts(s, p, bbl, price, kind, &name, &rec.address, true) { return Outcome::err(e); }
-        s.approaches.remove(bbl);
+        // THE RENT ROLL YOU WERE SHOWN IS STILL YOURS UNDER CONTRACT. It went with the talk, so the contract page and the
+        // lenders priced a building they no longer knew: bid at $4.99M on an appraisal of $4.99M, it read 31.8% over one of $3.78M.
+        // Only the papers stay, with nothing to answer, till the contract closes or ends.
+        if let Some(a) = s.approaches.get(bbl).cloned() {
+            s.approaches.set(bbl, Approach { roll: a.roll, occ: a.occ, cond: a.cond, condIdx: a.condIdx, resRentPsf: a.resRentPsf, est: a.est, ..approach(month, false) });
+        }
+        crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(price), None, None);
         let eager = price >= reserve * 1.15;
         news(s, if eager { NewsItemKind::Warn } else { NewsItemKind::Deal }, if eager {
             format!("{ad}: offer accepted the same day, with no counter. You may have offered too much. Under contract: arrange a loan and close.")
@@ -118,31 +139,42 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     let named = gap <= T::OWNER_ROOM && probes <= if unasked { UNASKED_BIDS } else { ASKED_BIDS - 1.0 };
     if unasked && !named {
         let last = probes >= UNASKED_BIDS;
-        if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.reserve = None; }
+        if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.wants = None; na.reserve = None; }
+        else { s.approaches.get_mut(bbl).unwrap().wants = Some(what_it_takes(price, reserve)); }
+        crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: the owner said no to {}.{}", money(price), if last { " They will not read another offer for now." } else { "" }));
         return msg("Owner declined.");
     }
     let ends = probes >= ASKED_BIDS || (!holds && gap > 2.0 * T::OWNER_ROOM);
     if named {
+        let est = rec.as_ref().filter(|_| unasked).and_then(|rec| estimate_of(s, p, rec, bbl));
         let ask = round(reserve * (1.0 + T::OWNER_ROOM) / 1000.0) * 1000.0;
         let na = s.approaches.get_mut(bbl).unwrap();
         na.ask = Some(JsNum(ask));
         na.askM = Some(JsNum(month));
         na.named = Some(true);
+        na.wants = None;
         if unasked {
+            na.est = est;
             (na.refused, na.coldUntilM, na.no, na.callM, na.say, na.q) = (false, None, None, None, None, JsNum(month));
             na.holds = Some(true);
+            // (its books of today, not the ones an earlier call was shown)
+            (na.roll, na.occ, na.cond, na.condIdx, na.resRentPsf, na.seenM) = (None, None, None, None, None, None);
             if let Some(rec) = rec.as_ref() { crate::month::leasingmonth::stamp_approach(s, rec, bbl); }
         }
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(price), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{ad}: owner answered your {} bid with an ask of {}.", money(price), money(ask)));
         return msg("Owner named a price.");
     }
     if !ends {
+        s.approaches.get_mut(bbl).unwrap().wants = Some(what_it_takes(price, reserve));
+        crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: bid declined, no counter."));
         return msg("Owner declined.");
     }
     let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, gap - 0.10) * 2.0 + 0.15 * (probes - 1.0));
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.reserve = None; na.ask = None; } }
+    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.reserve = None; } }
+    crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(price), None, Some(cold));
     news(s, NewsItemKind::Warn, format!("{ad}: owner ended talks{}", if cold - month > 18.0 { " for 18+ months." } else { "." }));
     msg("Owner ended talks.")
 }
@@ -150,6 +182,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
 /// actions.ts counterOffMarket: your counter to the number an owner named (once; their answer is final).
 fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let a = s.approaches.get(bbl).cloned();
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) };
     if let Some(a) = a.as_ref() {
@@ -173,6 +206,7 @@ fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -
         let k = round(px / 1000.0) * 1000.0;
         na.ask = Some(JsNum(k));
         na.askM = Some(JsNum(month));
+        crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(k), None, None);
         news(s, NewsItemKind::Deal, format!("{}: owner accepted your {} counter.", rec.address, money(k)));
         return msg("Owner accepted.");
     }
@@ -183,18 +217,22 @@ fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -
             let na = s.approaches.get_mut(bbl).unwrap();
             na.ask = Some(JsNum(softened));
             na.askM = Some(JsNum(month));
+            crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(softened), None);
             news(s, NewsItemKind::Info, format!("{}: owner cut ask to {} from {}. Final; no further counters.", rec.address, money(softened), money(ask)));
             return msg(format!("Owner came down to {}.", money(softened)));
         }
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{}: owner held at {}.", rec.address, money(ask)));
         return msg("Owner held firm.");
     }
     if a.holds == Some(true) {
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{}: owner held at {}. Final.", rec.address, money(ask)));
         return msg("Owner held firm.");
     }
-    let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, cut - 0.12) * 2.4);
-    if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.ask = None; } }
+    if let Some(na) = s.approaches.get_mut(bbl) { na.lastBid = Some(JsNum(px)); }
+    let (cold, _) = shut_door_with_owner(s, p, bbl, max(0.0, cut - 0.12) * 2.4);
+    crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(px), None, Some(cold));
     let shut_for = cold - month;
     news(s, if shut_for > 18.0 { NewsItemKind::Warn } else { NewsItemKind::Info },
         format!("{}: owner ended talks{}", rec.address, if shut_for > 18.0 { " for 18+ months." } else { " for now." }));
@@ -215,6 +253,14 @@ fn approach(q: f64, refused: bool) -> Approach {
     serde_json::from_value(serde_json::json!({ "q": q, "refused": refused })).expect("an approach")
 }
 
+/// What a building was thought worth, and to earn, before its owner opened the books: the page says why its figures moved.
+fn estimate_of(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> Option<ApproachEst> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || crate::month::dealview::disclosed(s, bbl) { return None; }
+    let v = crate::month::planning::market_appraisal(s, p, rec, bbl, Some(crate::month::flats::grade_of(s, rec)));
+    let noi = crate::month::screens::in_place(s, rec, bbl, v)["noi"].as_f64()?;
+    v.is_finite().then(|| ApproachEst { v: JsNum(round(v)), noi: JsNum(round(noi)) })
+}
+
 /// actions.ts approachOwner: you ring the owner of a building nobody lists. It says no, names an ask, or asks for a bid, from
 /// its own position (month/stance.rs), the one a competitor's call meets.
 fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
@@ -226,12 +272,16 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         return Outcome::err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.");
     }
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let month = s.month.0;
     if let Some(prior) = s.approaches.get(bbl) {
-        let shut = if prior.refused && prior.coldUntilM.is_some() { prior.coldUntilM.unwrap().0 } else { prior.q.0 + 6.0 };
-        if month < max(shut, prior.q.0 + 6.0) {
+        // (an owner that named a day is held to it: saves from before had the day twice)
+        let shut = match prior.coldUntilM.filter(|_| prior.refused) { Some(c) => prior.callM.filter(|_| prior.no.is_some()).map_or(c.0, |d| min(c.0, d.0)), None => prior.q.0 + 6.0 };
+        if month < shut {
             let yrs = (shut - month) / 12.0;
             if let (true, Some(said)) = (prior.no.is_some(), prior.say.as_ref()) {
+                // (the later day is in its own words: two in one answer read as a contradiction)
+                if prior.callM.is_some_and(|d| d.0 > shut) { return Outcome::err(format!("The owner already said no: \"{said}\" You can send an offer now.")); }
                 return Outcome::err(format!("The owner already said no: \"{said}\" You can ask again from {}, or send an offer now.", crate::month::econ::month_label(shut)));
             }
             return Outcome::err(if prior.refused {
@@ -242,6 +292,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     }
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve)
     s.monthReserve = None;
+    let seen = s.approaches.get(bbl).filter(|a| a.roll.is_some() || a.occ.is_some()).cloned();
+    let est = estimate_of(s, p, &rec, bbl);
     let pressure = crate::month::deskcalls::assemblage_pressure(s, bbl, None);
     let owner = owner_ix(s, bbl);
     let held = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, bbl) };
@@ -284,14 +336,17 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let number = st.map_or(0.0, |st| stance::number(st.lowest, pressure));
     let Some(st) = st.filter(|st| !st.why.refuses() && number > 0.0) else {
         let say = st.map_or_else(|| "It isn't for sale.".to_string(), |st| stance::says(&st, held.as_ref().filter(|_| owner.is_none()), false));
-        let mut a = approach(month, true);
-        a.coldUntilM = Some(JsNum(month + NO_M));
+        // (what it showed you before is no less known for a no today)
+        let mut a = seen.map_or_else(|| approach(month, true), |x| Approach { roll: x.roll, occ: x.occ, cond: x.cond, condIdx: x.condIdx, resRentPsf: x.resRentPsf, est: x.est, seenM: Some(x.seenM.unwrap_or(x.q)), ..approach(month, true) });
+        // it takes the next call when it said it would, or in a year where that is sooner: nothing is lost by asking early
+        a.coldUntilM = Some(JsNum(min(month + NO_M, st.and_then(|st| st.call_m).unwrap_or(f64::INFINITY))));
         a.no = st.map(|st| st.why.as_str().to_string());
         a.callM = st.and_then(|st| st.call_m).map(JsNum);
         a.reserve = st.filter(|_| number > 0.0).map(|_| JsNum(number));
         if a.reserve.is_none() { a.no = None; }
         a.say = Some(say.clone());
         s.approaches.set(bbl, a);
+        crate::month::talklog::note_deed_talk(s, bbl, "no", None, None, None);
         let who = owner.map(|i| s.rivals[i].name.clone()).or_else(|| held.as_ref().map(|h| h.name.clone())).unwrap_or_else(|| "the owner".into());
         news(s, NewsItemKind::Info, format!("{}: {who} is not selling. \"{say}\"", rec.address));
         return Outcome { ret: Some(serde_json::json!({ "refused": true })), ..Outcome::default() };
@@ -305,7 +360,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let who = owner.map(|i| s.rivals[i].name.clone()).or_else(|| held.as_ref().map(|h| h.name.clone())).unwrap_or_else(|| "the owner".into());
     // the record: the papers already pulled (the roll), stamped where there are none yet
     let mut a = paper_a.unwrap_or_else(|| approach(month, false));
-    a.q = s.month; a.refused = false;
+    a.q = s.month; a.refused = false; a.est = est;
     a.mode = Some(if quotes { ApproachMode::Ask } else { ApproachMode::Offer });
     a.reserve = Some(JsNum(number));
     if owner.is_none() { a.holds = Some(true); }
@@ -314,6 +369,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if !quotes {
         s.approaches.set(bbl, a);
         crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
+        crate::month::talklog::note_deed_talk(s, bbl, "open", None, None, None);
         news(s, NewsItemKind::Info, format!("{}: {who} will take offers and names no price. \"{say}\" Open until {}.", rec.address, good_until(s)));
         return Outcome { ret: Some(serde_json::json!({ "blind": true })), ..Outcome::default() };
     }
@@ -321,6 +377,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     a.ask = Some(JsNum(asked));
     s.approaches.set(bbl, a);
     crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
+    crate::month::talklog::note_deed_talk(s, bbl, "ask", None, Some(asked), None);
     news(s, NewsItemKind::Info, format!("{}: {who} asks {}. \"{say}\" Good until {}.", rec.address, money(asked), good_until(s)));
     Outcome { ret: Some(serde_json::json!({ "ask": asked })), ..Outcome::default() }
 }
@@ -337,7 +394,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // counterOffMarket(s, parcels, adjacency, bbl, offerPx?): an absent price is the default counter, a present
         // one that is not a number is refused
         "counterOffMarket" => {
-            let offer = match a.get(1) { None => None, Some(v) => Some(v.as_f64().unwrap_or(f64::NAN)) };
+            let offer = super::given(a, 1).map(|v| v.as_f64().unwrap_or(f64::NAN));
             lots::with_parcels(|p| counter_off_market(s, p, &bbl, offer))
         }
         _ => return None,

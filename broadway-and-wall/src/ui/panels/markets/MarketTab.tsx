@@ -36,6 +36,7 @@ import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
 import { availability, deliverySchedule, monthsOfSupply, marketBalance } from "@/iface/gen/space";
+import { withReadStatus } from "@/iface/runtime";
 import { resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/iface/gen/value";
 import { marketTiPsfYr } from "@/iface/gen/leasing";
 import { salesYear } from "@/iface/gen/comps";
@@ -90,7 +91,7 @@ function Head({ name, children, charts = [], foot }: { name: string; children: R
 
 /** Market rent by building grade over the standing stock of the class, $/sf/yr. */
 function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
-  return derive(game, `mk-grades-${k}`, () => {
+  const { value, placeholder } = derive(game, `mk-grades-${k}`, () => withReadStatus(() => {
     const acc: Record<string, { sf: number; r: number }> = {};
     for (const bbl of Object.keys(parcels)) {
       const rec = resolveRec(parcels, game, bbl);
@@ -100,7 +101,9 @@ function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
       a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
     }
     return (["C", "B", "A", "Trophy"] as const).filter((g) => acc[g]?.sf > 0).map((g) => ({ g, r: acc[g].r / acc[g].sf }));
-  }, [parcels]);
+  }), [parcels]);
+  // (a building the engine has not answered for yet reads as class Trophy at $0)
+  return placeholder ? [] : value.filter((g) => g.r > 0);
 }
 
 export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: {
@@ -226,7 +229,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
             ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} /> },
         ]}>
         <Fig k={<Gloss term="asking rent">Asking rent</Gloss>} v={`$${ask.toFixed(2)}/sf`} sub={k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss>} />
-        <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={`${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
+        <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={k === "multifamily" ? `Leases signed in the last 6 months, ${Math.abs(eff / ask - 1) < 0.0005 ? "at" : `${(Math.abs(eff / ask - 1) * 100).toFixed(1)}% ${eff > ask ? "above" : "below"}`} today's asking rent` : `${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
         <Fig k="Net rent" v={`$${net.toFixed(2)}/sf`} sub="After OpEx and real estate taxes the landlord pays" />
         {k !== "multifamily" && <Fig k={<Gloss term="TI">TI</Gloss>} v={`$${tiLo.toFixed(2)} to $${tiHi.toFixed(2)}/sf`} sub="Per lease year" />}
         {grades.map((g) => <Fig key={g.g} k={g.g === "Trophy" ? "Effective rent, Trophy" : `Effective rent, class ${g.g}`} v={`$${g.r.toFixed(0)}/sf`} i />)}
@@ -257,7 +260,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Recent absorption is negative" : "No absorption yet"} />
+        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Recent absorption is negative" : pace > 0 ? undefined : "No absorption yet"} />
         {k !== "multifamily" && <Fig k="Tenants in the market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf required`} />}
       </Head>
 

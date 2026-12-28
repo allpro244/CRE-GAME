@@ -191,7 +191,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let target = match arg(args, 1).as_str() { Some("mixed") => "mixed", _ => "multifamily" };
             let mix = super::ordered_mix(2, &[]);
             ret(lots::with_parcels(|p| {
-                if reuse_eligibility(s, p, &bbl).0.is_some() { return Value::Null; }
+                // (a loan, a sale or tenants bar the start, not the study: only a building that can never be converted has none)
+                if reuse_whys(s, p, &bbl).0.iter().any(|w| w.0 == "never") { return Value::Null; }
                 let h = s.holdings.get(&bbl).unwrap().clone();
                 let mut snap = lots::TownSnap::new(s, p);
                 let mut dv = streetmonth::DeskViews::new(p);
@@ -232,6 +233,7 @@ pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value) -> Outcome 
         let st = ask_stance_of_pct(ask_pct_of_stance(ops.stance.map(|v| v.0)));
         for (_, h) in s.holdings.0.iter_mut() {
             if h.groundLeased == Some(true) { continue; }
+            crate::month::leasedesk::ask_changes(h);
             h.service = Some(ops.service); h.plan = Some(ops.plan); h.stance = Some(JsNum(st));
         }
         // types.ts serviceSpec / planSpec labels
@@ -313,6 +315,12 @@ pub fn file_plans(s: &mut GameState, bbl: &str) -> Outcome {
     s.holdings.get_mut(bbl).unwrap().plansM = Some(JsNum(m));
     let when = crate::month::econ::month_label(m);
     let addr = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).map_or_else(|| bbl.to_string(), |r| r.address);
+    // (the fund's buying years may be over by then: its investors pay for no job after them)
+    if let Some(end) = s.holdings.get(bbl).and_then(|h| fund_starts_by(s, h)).filter(|e| m > *e) {
+        let late = format!("too late for your fund, which can start no job after {}", crate::month::econ::month_label(end));
+        news(s, format!("Plans filed · {addr}. The city answers in {when}, {late}."));
+        return Outcome::msg(format!("Plans filed. The city answers in {when}, {late}."));
+    }
     news(s, format!("Plans filed · {addr}. The city answers in {when}. You can break ground then."));
     Outcome::msg(format!("Plans filed. You can break ground in {when}."))
 }
@@ -381,6 +389,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if total < cost { return Outcome::err(format!("{label} costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
     // beginProgram
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
+    crate::month::devmonth::capitalize_part(s, bbl, label, cost);
     let until = s.month.0 + cost_psf.1;
     s.holdings.get_mut(bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(until), grade: g.map(JsNum) });
     let at = g.map_or(String::new(), |g| format!(" to {}", tier_label(g)));
@@ -422,6 +431,12 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
 
 // ---- breaking ground: the purse, the cheque, what was said (dev.ts)
 
+/// The last month a job may start on a lot the live fund owns, or owns with you: the end of its buying years. None for a
+/// lot with no fund in it.
+pub(crate) fn fund_starts_by(s: &GameState, h: &Holding) -> Option<f64> {
+    if h.fundOwned != Some(true) && !(crate::month::fund::co_share_on(s, h) > 0.0) { return None; }
+    s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).map(|f| f.investEndM.0)
+}
 /// dev.ts groundbreakPurse: whose money breaks ground on the deed and how much of it there is: (total, the fund's
 /// purse, why it is closed).
 fn groundbreak_purse(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> (f64, bool, Option<String>) {
@@ -478,7 +493,9 @@ fn your_pro_forma(plan: &crate::month::devplan::Plan, lines: &[(&'static str, f6
     }
     let share = plan.market_share;
     let noi = mkt * share + contract_noi;
-    let tau = crate::jsnum::max(1e-6, lease_up_m / 3.0);
+    // (the months to 95% let, as the desk quotes them for a building of so many spaces: devplan.rs let_by)
+    let by = plan.built.as_ref().map_or(3.0, |b| crate::month::devplan::let_by(crate::month::devplan::spaces_of(b, plan.market_share)).mean);
+    let tau = crate::jsnum::max(1e-6, lease_up_m / by);
     let empty = if lease_up_m > 0.0 { 1.0 / (1.0 - crate::fmath::exp(-1.0 / tau)) } else { 0.0 };
     let forgone = crate::jsnum::max(0.0, (lost_yr / 12.0) * share * empty - plan.lease_up_covered);
     let exit_yield = cap + plan.tax_load_pct;
@@ -686,6 +703,10 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
                 "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(on.use_rent(b, &own, u)) }));
         }
         o.insert("useLines".into(), Value::Object(ul));
+    }
+    if let Some(b) = &x.built {
+        let by = crate::month::devplan::let_by(crate::month::devplan::spaces_of(b, x.market_share));
+        o.insert("letBy".into(), json!({ "spaces": jn(by.spaces), "mean": jn(by.mean), "lo": jn(by.lo), "hi": jn(by.hi) }));
     }
     let l = &x.noi_lines;
     o.insert("noiLines".into(), json!({ "rentable": jn(l[0]), "gpr": jn(l[1]), "vacancy": jn(l[2]), "recovered": jn(l[3]), "egi": jn(l[4]), "opex": jn(l[5]), "mgmt": jn(l[6]), "noi": jn(l[7]) }));
@@ -1223,7 +1244,11 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let months = T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().2;
     // (a building bought this month has no parts on its record yet: without them the job under way was read as not begun in the
     // building as it stands and as done in the one after, so its gain was added to every other job's)
-    let sum = crate::month::renovation::job(s, &lp, rec, &holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) }, &rec1, after, part == 2, months, price);
+    let hv = holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) };
+    let sum = crate::month::renovation::job(s, &lp, rec, &hv, &rec1, after, part == 2, months, price);
+    // (against the appraisal as the deed carries it)
+    let mark = crate::month::renovation::marked(s, &lp, rec, &holding::HoldView::of(h), &rec1, after, part == 2);
+    let counted: Vec<&str> = PROGRAMS.iter().filter(|x| mark.done >> x.2 & 1 == 1).map(|x| x.0).collect();
     let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }
         else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };
@@ -1234,7 +1259,8 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
         "partBefore": jn(score(from_part)), "partAfter": jn(score(to_part)),
         "buildingBefore": jn(score(from)), "buildingAfter": jn(score(to)), "partFrom": jn(from_part), "partTo": jn(to_part), "condFrom": jn(from), "condTo": jn(to),
         "rentPct": jn(if r0 > 0.0 { r1 / r0 - 1.0 } else { 0.0 }), "opexPct": jn(opex_pct),
-        "rentNow": jn(sum.rent_now), "rent": jn(sum.rent), "left": jn(sum.left) })
+        "rentNow": jn(sum.rent_now), "rent": jn(sum.rent), "left": jn(sum.left),
+        "adds": jn(mark.adds), "counted": { "ids": counted, "cost": jn(mark.cost), "gain": jn(mark.gain) } })
 }
 
 /// dev.ts equityStretchPeek: equityStretch's read without striking the month's memo (the desk reads, it does not move).

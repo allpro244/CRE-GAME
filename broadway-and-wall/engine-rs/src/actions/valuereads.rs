@@ -221,7 +221,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "marketValueBridge" => {
             let g = grade(args, 1);
             let rec = with_rec(s, &b, |rec| rec.clone());
-            ans(rec.and_then(|rec| market_value_bridge(s, &rec, &b, g)).unwrap_or(Value::Null))
+            ans(rec.and_then(|rec| super::as_shown(s, &b, |s| market_value_bridge(s, &rec, &b, g))).unwrap_or(Value::Null))
         }
         _ => return None,
     })
@@ -236,7 +236,13 @@ fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
     let w = kernel::land_read_whole(&kr, &cx);
     let cls = |u: usize| land::class_of(u);
     let work = |x: &kernel::Work| json!({ "stabNoi": jn(x.stab_noi), "exitYieldPct": jn(x.exit_yield_pct), "taxPct": jn(x.tax_pct), "forgone": jn(x.forgone), "carry": jn(x.carry), "queue": jn(x.queue), "months": jn(x.months) });
-    let scheme = kernel::residual_scheme(&kr, &cx).map_or(Value::Null, |sc| {
+    let priced = kernel::residual_scheme(&kr, &cx);
+    let best = priced.as_ref().and_then(crate::month::screens::built_now).map_or(Value::Null, |(u, us)| {
+        let mut x = json!({ "use": cls(u), "usable": jn(us.usable), "floors": jn(us.floors), "coverage": jn(us.coverage) });
+        if let Some(p) = us.product { x["product"] = Value::String(PRODUCTS[p].key.into()); }
+        x
+    });
+    let scheme = priced.map_or(Value::Null, |sc| {
         let mut wk = work(&sc.work);
         let (ls, load, lg, cx_) = land::scheme_upkeep(&s.econ, &land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
         wk["upkeep"] = json!({ "leaseShare": jn(ls), "load": jn(load), "locG": jn(lg), "cx": jn(cx_) });
@@ -262,7 +268,7 @@ fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
     Some(json!({
         "psf": jn(w.psf), "builder": jn(w.builder), "holder": jn(w.holder), "income": jn(w.income), "texture": jn(w.texture),
         "sales": jn(w.sales), "salesW": jn(w.sales_w), "seedW": jn(w.seed_w),
-        "winner": (["builder", "holder", "sales", "texture"][w.winner as usize]), "scheme": scheme, "option": option,
+        "winner": (["builder", "holder", "sales", "texture"][w.winner as usize]), "scheme": scheme, "best": best, "option": option,
     }))
 }
 

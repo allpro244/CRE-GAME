@@ -2,7 +2,9 @@ import { memo, useDeferredValue, useMemo } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeReadsVersion } from "@/iface/runtime";
-import { goalProgress, goalDef } from "@/iface/gen/goals";
+import { goalProgress } from "@/iface/gen/goals";
+import { useNativeReads } from "@/state/nativeReads";
+import { goalLabel } from "@/ui/why/Goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
 import { developableSites } from "@/ui/developable";
@@ -45,6 +47,8 @@ export default function MapHud() {
   return <Hud game={game} parcels={parcels} />;
 }
 const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parcels: ParcelTable | null }) {
+  // (its own: the same game and parcels do not draw it again when an answer lands, and the goal stood a month behind)
+  useNativeReads();
   const focus = useStore((s) => s.focus);
   const lens = useStore((s) => s.lens);
 
@@ -200,7 +204,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
         const left = Math.max(0, Math.ceil((g.deadlineM - game.month) / 12));
         return (
           <div className="map-hud-block">
-            <div className="map-hud-label">Goal: {goalDef(g.id).label}</div>
+            <div className="map-hud-label">Goal: {goalLabel(g)}</div>
             {g.doneM !== undefined || g.failedM !== undefined ? (
               <button type="button" className="map-hud-row"
                 onClick={() => useStore.setState({ goalCard: g.doneM !== undefined ? "done" : "failed" })}>
@@ -225,7 +229,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
             const rows = ready.filter((s) => s.vacant === vacant);
             return rows.length > 0 && (
               <div key={String(vacant)}>
-                <div className="map-hud-label">{vacant ? "Worth building, residual land value" : "Worth rebuilding, residual land value"}</div>
+                <div className="map-hud-label">{vacant ? "Worth building, most a project could pay for the land" : "Worth rebuilding, most a project could pay for the land"}</div>
                 {rows.map((s) => (
                   <button
                     key={s.bbl}

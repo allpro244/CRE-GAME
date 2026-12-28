@@ -41,13 +41,19 @@ export interface LoanTest {
   /** The ratio the test will read, and its limit. */
   at: number;
   limit: number;
+  /** The other limit it is over by then, where `need` pays for both. */
+  also?: { kind: "DSCR" | "LTV"; at: number; limit: number };
   /** ROUGH_M or more ahead. */
   rough?: true;
+  /** What it would take with the loan's floating rate 0.25 points higher (views.rs RATE_STEP). */
+  rateUp?: number;
+  /** The month the loan was made: a new loan's test has not been told of. */
+  loanM?: number;
 }
 
 /** The test a loan fails next that takes cash, as the engine reads it ahead, or null. One no paydown would pass takes none. */
 export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number, month = Infinity): LoanTest | null =>
-  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}) } : null;
+  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.also ? { also: r.fails.also } : {}), ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}), ...(r.fails.rateUp !== undefined ? { rateUp: Math.round(r.fails.rateUp) } : {}) } : null;
 /** Large enough against the cash that would pay it for a card, a row or a stop. */
 export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, t.have);
 
@@ -57,11 +63,11 @@ export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math
  */
 export function poolTestAhead(month: number, f: Facility, r: { dscr: number | null; ltv: number | null; need: number; have: number }): LoanTest | null {
   if (f.sweep || f.breachedSince !== undefined || f.accelM !== undefined || (r.dscr !== null && r.dscr <= 0)) return null;
-  const low = r.dscr !== null && r.dscr < f.minDSCR;
-  if (!low && !(r.ltv !== null && r.ltv > f.maxLTV)) return null;
+  const low = r.dscr !== null && r.dscr < f.minDSCR, high = r.ltv !== null && r.ltv > f.maxLTV;
+  if (!low && !high) return null;
   const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
   if (!(r.need > 0) || testM - month > AHEAD_M) return null;
-  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
+  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(low && high ? { also: { kind: "LTV" as const, at: r.ltv!, limit: f.maxLTV } } : {}), ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
 }
 
 const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
@@ -82,7 +88,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
     // (not answered yet it reads as no cash, and the row said "more than there is to pay it" beside $3.00M)
     const { value: have, pending } = withReadStatus(() => fundableNow(g, parcels, { bbl, allowLoc: false }));
     const t = pending ? null : testAhead(bbl, r, Math.max(0, have), g.month);
-    if (t && !swept(g, bbl, t)) out.push(t);
+    if (t && !swept(g, bbl, t)) out.push({ ...t, loanM: g.holdings[bbl].loan!.originM });
   }
   if (g.facility && !g.spectator) {
     const m = facilityMetrics(g, parcels);
@@ -99,40 +105,111 @@ export function testLine(t: LoanTest, addr: string, auto = true): string {
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? (x < 0 ? "below 0x" : `${x.toFixed(2)}x`) : `${(x * 100).toFixed(1)}%`;
 
+/** A limit and what the loan reads against it: "0.98x, min 1.15x". */
+export const readOf = (x: { kind: "DSCR" | "LTV"; at: number; limit: number }): string => `${ratioOf(x.kind, x.at)}, ${x.kind === "DSCR" ? "min" : "max"} ${ratioOf(x.kind, x.limit)}`;
+
 /** The last month a contract to buy can close in (the engine ends it at `closeByM`). */
 export const contractLastM = (t: { closeByM?: number; openedM: number }): number => (t.closeByM ?? t.openedM + 3) - 1;
 
-/** What should stop the clock in `month`, by key: a test first seen, a test next month, a contract's last month. */
-export function moneyStops(month: number, tests: LoanTest[], talks: GameState["talks"], addr: (bbl: string) => string): Map<string, string> {
+/** The contracts in their last month in `month`, by key. */
+function lastContracts(month: number, talks: GameState["talks"], addr: (bbl: string) => string): Map<string, string> {
   const out = new Map<string, string>();
   for (const t of Object.values(talks ?? {})) if (t.agreed && contractLastM(t) === month)
     out.set(`contract-last:${t.bbl}`, `${addr(t.bbl)}: last month to close, or lose the ${usd(t.deposit ?? 0)} deposit`);
-  for (const t of tests) {
-    const line = testLine(t, loanName(t.bbl, addr));
-    out.set(`loan-test:${t.bbl}`, line);
-    if (t.testM - 1 === month) out.set(`loan-last:${t.bbl}`, line);
-  }
   return out;
 }
 
-/** The turn began in the month before a test, and that test has now been made: the cash went in this month. */
-export const tested = (rule: { money?: string[] }, now: Map<string, string>): string | undefined => {
-  const k = rule.money?.find((x) => x.startsWith("loan-last:") && !now.has(x));
-  return k && k.replace("loan-last:", "loan-paid:");
+/**
+ * ONE TEST IS SAID ONCE, NOT EVERY MONTH IT IS AHEAD. What the player was last told of each loan: a loan that fails quarter
+ * after quarter stopped the clock as each test came into sight, the month before it and the month it was made, for one $24K
+ * loan. It is said again when it takes more and when there is no longer the cash to pay it, then once more in the last month to
+ * act. The next quarter's test, at as much or less, is not new: one of $60K falling to $42K stopped it three times in six months.
+ */
+export interface Told { testM: number; need: number; short: boolean; /** Told in the month before the test. */ last: boolean; loanM?: number }
+export type ToldTests = Record<string, Told>;
+/** Months between the tests of a loan that is failing (playerloans.rs COVENANT_TEST_EVERY_M): one that then passes a test has nothing told of it any more. */
+const TEST_EVERY_M = 3;
+const isLast = (t: LoanTest, month: number) => t.testM - 1 === month;
+/** What was told of this loan's tests, while it goes on failing them: of this one, or of the quarter's before it. */
+const knownTest = (t: LoanTest, told: ToldTests, month: number): Told | undefined => {
+  const was: Told | undefined = told[t.bbl];
+  return was && was.loanM === t.loanM && month < was.testM + TEST_EVERY_M && t.testM <= was.testM + TEST_EVERY_M ? was : undefined;
 };
-export const testedLine = (key: string, addr: (bbl: string) => string) => `${loanName(key.slice(key.indexOf(":") + 1), addr)}: loan tested this month`;
+/** The tests to say in `month`, and whether it is their last month. */
+export function testNews(month: number, tests: LoanTest[], told: ToldTests): { t: LoanTest; last: boolean }[] {
+  return tests.flatMap((t) => {
+    const was = knownTest(t, told, month), last = isLast(t, month), known = !!was;
+    // (the facility keeps no count of what its tests take, so its last month is always said: `newMoney`)
+    if (last && !was?.last && (t.bbl === POOL || t.need > t.have)) return [{ t, last }];
+    const more = known && (t.need - was.need > BIG_PAYDOWN * Math.max(1, t.have) || (t.need > t.have && !was.short));
+    return !known || more ? [{ t, last }] : [];
+  });
+}
+/** What the player has been told once `month`'s news is said. */
+export function tell(month: number, tests: LoanTest[], told: ToldTests): ToldTests {
+  const out = { ...told };
+  // (nothing new to say of it: what was told holds for the next test too)
+  for (const t of tests) { const was = t.bbl === POOL ? undefined : knownTest(t, told, month); if (was) out[t.bbl] = { ...was, testM: t.testM }; }
+  for (const { t, last } of testNews(month, tests, told)) out[t.bbl] = { testM: t.testM, need: t.need, short: t.need > t.have, last, ...(t.loanM !== undefined ? { loanM: t.loanM } : {}) };
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => month < x.testM + TEST_EVERY_M).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+let toldNow: ToldTests = {};
+/** What the player on screen has been told (moneyCards.ts keeps it; a loaded game starts from what its month shows). */
+export const toldTests = (): ToldTests => toldNow;
+export const setToldTests = (x: ToldTests): void => { toldNow = x; };
+/** What a turn of many months knows of the money when it lands: what had been told by the month before the last, and the paydowns of the last month that were larger. */
+export interface RunMoney { told: ToldTests; over: Record<string, number> }
+let landedRun: (RunMoney & { month: number }) | null = null;
+export const landRun = (month: number, x: RunMoney | undefined): void => { landedRun = x ? { ...x, month } : null; if (x) toldNow = x.told; };
+export const runOver = (month: number): Record<string, number> | undefined => (landedRun?.month === month ? landedRun.over : undefined);
+/** Paydowns the tests took since month `since` that are larger than the one said: "about $2,827" said, $16K taken. */
+export const morePaid = (bbl: string, paid: number, since: number, month: number, told: ToldTests, cash: number): boolean =>
+  paid - (told[bbl] && told[bbl].testM > since && told[bbl].testM <= month ? told[bbl].need : 0) > BIG_PAYDOWN * Math.max(1, cash);
+
+/** A month's money, as the clock's rule reads it: contracts in their last month, tests worth saying, and what each loan's tests have taken so far. `have`: the cash behind a loan that has paid one. */
+export interface MoneyNow { contracts: Map<string, string>; tests: LoanTest[]; paid: Record<string, number>; have: Record<string, number> }
+/** What had been said, and what each loan's tests had taken, by the month before the one looked at. */
+export interface MoneyRule { money?: string[]; told?: ToldTests; paid?: Record<string, number> }
+export const moneyRule = (month: number, now: MoneyNow, told: ToldTests): Required<MoneyRule> => ({ money: [...now.contracts.keys()].sort(), told: tell(month, now.tests, told), paid: now.paid });
+/** What each loan's test took in `month` over what had been said. */
+export function paidOver(rule: MoneyRule, month: number, now: MoneyNow): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [bbl, x] of Object.entries(now.paid)) {
+    const paid = x - (rule.paid?.[bbl] ?? x);
+    if (morePaid(bbl, paid, month - 1, month, rule.told ?? {}, (now.have[bbl] ?? 0) + paid)) out[bbl] = paid;
+  }
+  return out;
+}
+/** The first thing about the player's money that a turn begun under `rule` stops for in `month`. */
+export function newMoney(rule: MoneyRule, month: number, now: MoneyNow, addr: (bbl: string) => string): { key: string; label: string } | undefined {
+  for (const [key, label] of now.contracts) if (!rule.money?.includes(key)) return { key, label };
+  // a turn begun in a contract's last month: the contract has ended since, closed by nobody
+  const gone = rule.money?.find((k) => k.startsWith("contract-last:") && !now.contracts.has(k))?.slice("contract-last:".length);
+  if (gone) return { key: `contract-lost:${gone}`, label: `${addr(gone)}: purchase contract ended` };
+  const n = testNews(month, now.tests, rule.told ?? {})[0];
+  if (n) return { key: `${n.last ? "loan-last" : "loan-test"}:${n.t.bbl}`, label: testLine(n.t, loanName(n.t.bbl, addr)) };
+  for (const [bbl, paid] of Object.entries(paidOver(rule, month, now))) return { key: `loan-paid:${bbl}`, label: `${addr(bbl)}: loan test took ${usd(paid)} of cash` };
+  // (the facility keeps no count of what its tests took)
+  const pool = rule.told?.[POOL];
+  if (pool?.last && pool.testM === month) return { key: `loan-paid:${POOL}`, label: `${loanName(POOL, addr)}: loan tested this month` };
+  return undefined;
+}
 
 /**
- * The same for a month the engine holds and the page does not (a year being played): asked of that month, with the loans
+ * That month's money where the engine holds it and the page does not (a year being played): asked of that month, with the loans
  * and contracts of `from`, the state the year began in. A loan or a contract made since stops the year by itself.
  */
-export async function moneyStopsHeld(from: GameState, month: number, parcels: ParcelTable, ask: (name: string, args: unknown[]) => Promise<unknown>): Promise<Map<string, string>> {
-  const found: LoanTest[] = [];
+export async function moneyHeld(from: GameState, month: number, parcels: ParcelTable, ask: (name: string, args: unknown[]) => Promise<unknown>): Promise<MoneyNow> {
+  const found: LoanTest[] = [], paid: Record<string, number> = {}, cash: Record<string, number> = {};
   if (!from.spectator && !from.noAutoCure) await Promise.all(watched(from).map(async (bbl) => {
     const r = inTerm(from.holdings[bbl].loan, await ask("loanTestAhead", [bbl]) as LoanTestAhead | null);
-    if (!r?.fails) return;
-    const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0), month);
-    if (t && !swept(from, bbl, t)) found.push(t);
+    paid[bbl] = r?.paid ?? 0;
+    const took = paid[bbl] > (from.holdings[bbl].loan?.curedPaid ?? 0);
+    if (!r?.fails && !took) return;
+    const have = Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0);
+    if (took) cash[bbl] = have;
+    const t = testAhead(bbl, r, have, month);
+    if (t && !swept(from, bbl, t)) found.push({ ...t, loanM: from.holdings[bbl].loan!.originM });
   }));
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)
   const f = from.facility;
@@ -144,5 +221,6 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
       if (t) found.push(t);
     }
   }
-  return moneyStops(month, found.filter(worthSaying).sort((a, b) => a.testM - b.testM), from.spectator ? undefined : from.talks, (b) => parcels[b]?.address ?? b);
+  return { contracts: lastContracts(month, from.spectator ? undefined : from.talks, (b) => parcels[b]?.address ?? b), have: cash,
+    tests: found.filter(worthSaying).sort((a, b) => a.testM - b.testM || b.need - a.need), paid: Object.fromEntries(Object.entries(paid).sort(([a], [b]) => (a < b ? -1 : 1))) };
 }

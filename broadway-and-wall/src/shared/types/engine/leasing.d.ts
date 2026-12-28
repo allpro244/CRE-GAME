@@ -664,11 +664,34 @@ export declare function autoLeaseYear(s: GameState): {
     passed: number;
     walked: number;
     referred: number;
+    /** Tenants' requests for a rent cut, or to hand space back, that the team answered. */
+    granted: number;
+    refused: number;
     ne: number;
     deal: number;
     under: number;
     worst: number;
 };
+/**
+ * What a tenant's request turns on: the lawyer's bill for a yes, its covenant and firm, and the months its money lasts
+ * if you decline and if you grant (null: it makes money at that rent), at the most and at the least (`leastM`, `leastYesM`). For a rent cut, the market's rent, what a yes and a
+ * no come to over the lease it offers, $/sf a year (each rent while its money lasts, then the space let again), and the
+ * months empty (`waitM`) and the cash (`reletCost`) that takes; null for space handed back. Null when the request is gone.
+ */
+export declare function askRead(s: GameState, id: number): {
+    legal: number;
+    credit: number;
+    fid: number | null;
+    lastsM: number | null;
+    lastsYesM: number | null;
+    leastM: number | null;
+    leastYesM: number | null;
+    market: number | null;
+    yes: number | null;
+    no: number | null;
+    waitM: number | null;
+    reletCost: number | null;
+} | null;
 /**
  * Does this letter still need the owner — popup, Deals queue, Skip stop?
  *
@@ -826,12 +849,21 @@ export declare function answerAsk(s: GameState, parcels: ParcelTable, id: number
     msg: string;
     err?: string;
 };
+/** What a household in this building is offered to stay today, $/sf a year (households.rs held_renewal_psf). */
+export declare function flatsRenewalPsf(s: GameState, rec: ParcelRecord, h: Holding): number | null;
+/** What a tenant could do instead of renewing, as its landlord can see it, net effective $/sf a year: the market rent, what the move would
+ * cost a firm of its trade, and the other buildings with room for it, with the least any asks. Near `market + moving` is the most it pays (tenantmkt.rs stay_most). */
+export declare function renewalChoices(s: GameState, rec: ParcelRecord, h: Holding, idx: number): { market: number; moving: number; places: number; from: number | null } | null;
+/** Why a tenant would sign no early extension today, "" where it would. */
+export declare function noExtension(s: GameState, rec: ParcelRecord, h: Holding, idx: number): string;
 export declare function blendExtendQuote(s: GameState, rec: ParcelRecord, h: Holding, idx: number): {
     idx: number;
     name: string;
     sf: number;
     current: number;
     market: number;
+    /** what a renewal would cost the tenant, after free rent and fit-out */
+    renewAt: number;
     newRent: number;
     addM: number;
     newEndM: number;
@@ -1117,6 +1149,10 @@ export interface SigningBill {
     deposit: number;
     /** Paid by the lender's lease-up reserve, the deed's partner or the fund: not the player's cash. */
     others: number;
+    /** Of `others`, what the fund pays on a deed it owns part of. */
+    fundPart: number;
+    /** What the player must find today, from cash and then the line, before the letter can be signed. */
+    need: number;
     /** The commission, when cash cannot cover it: owed and paid later. */
     later: number;
     /** What leaves the player's cash on the day; below 0, cash comes in. A prelease reads 0: it is paid at delivery. */
@@ -1126,6 +1162,8 @@ export interface SigningBill {
 }
 /** The letter's own terms, or a counter's (pass the letter with the counter's terms on it). */
 export declare function loiSigningBill(s: GameState, loi: LOI): SigningBill;
+/** What you pay to make a sitting tenant's space ready if it leaves at lease end, less a partner's share, $ at today's costs. */
+export declare function moveOutCost(s: GameState, parcels: ParcelTable, t: Tenant): number;
 /** Commissions the firm still owes its brokers, $. */
 export declare function leasingPayablesOwed(s: GameState): number;
 /**

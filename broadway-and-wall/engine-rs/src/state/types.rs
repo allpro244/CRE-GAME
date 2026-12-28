@@ -169,6 +169,10 @@ pub struct GameState {
     pub rivals: Vec<Rival>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub street: Option<JsMap<StreetTie>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub beaten: Option<Vec<Beat>>,
+    /// What you and each firm said to one another over a building or the firm itself, oldest first (month/talklog.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmTalks: Option<Vec<FirmTalk>>,
+    /// What your loans did to you, oldest first (month/talklog.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loanLog: Option<Vec<LoanLine>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub psaTape: Option<Vec<GameStatePsaTapeItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub buyerRecord: Option<JsMap<GameStateBuyerRecordEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bidRecord: Option<JsMap<GameStateBidRecordEntry>>,
@@ -218,6 +222,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spectator: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundsRaised: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundRaise: Option<GameStateFundRaise>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub raiseLost: Option<GameStateRaiseLost>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nextPrivateBorrowId: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rivalNotes: Option<Vec<GameStateRivalNotesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmHeldLoans: Option<Vec<GameStateFirmHeldLoansItem>>,
@@ -234,10 +239,13 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub exchangeBuys: Option<Vec<GameStateExchangeBuysItem>>,
     pub taxesPaid: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxLossCarry: Option<JsNum>,
+    /// your sales by the year they closed, until January's return: the losses, and the gains taxed at the close, by rate
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub salesTax: Option<Vec<SalesTaxYear>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub depositInterestYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub promoteIncomeYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoCaps: Option<GameStateAutoCaps>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoLeaseNew: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub brokerAll: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub noUnsolicited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub noAutoCure: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoLeaseLog: Option<Vec<AutoLeaseEntry>>,
@@ -345,7 +353,14 @@ pub struct ReoSurplus {
     pub claim: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub juniors: Option<Vec<ReoSurplusJuniorsItem>>,
     pub owner: String,
+    /// Your part of it and the tax on it, where your creditors hold the building (insolvency.rs). None: all of it, untaxed, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub kept: Option<ReoSurplusKept>,
 }
+
+/// `share`: your part of the building. `gain`, `depr`, `rate`: the gain already taxed at the sale, the depreciation taken, the rate on the rest.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct ReoSurplusKept { pub share: JsNum, pub gain: JsNum, pub depr: JsNum, pub rate: JsNum }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
@@ -1449,6 +1464,11 @@ pub struct Tenant {
     pub endM: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub freeUntilM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fitM: Option<JsNum>,
+    /// the month its rent began, where a renewal wrote a new one: the yearly raise counts from here (absent: from `startM`)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rentM: Option<JsNum>,
+    /// a renewal signed while this lease still runs, and starting when it ends. `endM` is the renewal's end already; the rest of
+    /// the row is what the tenant pays and holds today
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewal: Option<TenantRenewal>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub defaulted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposit: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub staff: Option<JsNum>,
@@ -1462,6 +1482,16 @@ pub struct Tenant {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub strainedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub floorLo: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub floorHi: Option<JsNum>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct TenantRenewal {
+    pub fromM: JsNum,
+    pub rentPsf: JsNum,
+    pub sf: JsNum,
+    pub freeM: JsNum,
+    pub bumpPct: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1728,6 +1758,8 @@ pub struct LOI {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub moneyPct: Option<JsNum>,
     /// the most fit-out it has a use for, $/sf
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub buildPsf: Option<JsNum>,
+    /// the player's listing broker brought it, on a building still going up (month/signing.rs `brokered`)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub broker: Option<bool>,
     /// why its counter took the shape it did
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub counterWhy: Option<String>,
 }
@@ -3332,6 +3364,7 @@ pub struct Holding {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxAbate: Option<HoldingTaxAbate>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stance: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stanceBy: Option<JsMap<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stanceSeen: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoLease: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoCaps: Option<HoldingAutoCaps>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub darkMs: Option<JsNum>,
@@ -4656,7 +4689,10 @@ pub struct LeaseReply {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub askedBumpPct: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub theirBumpPct: Option<JsNum>,
     pub sf: JsNum,
+    /// what others sign at, net effective (in a save from before 2026-12-28: the owner's own asking rent)
     pub marketPsf: JsNum,
+    /// the counter net effective, to set against it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub askedNetPsf: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4833,6 +4869,8 @@ pub struct GameStateFundHistoryItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpDistributed: Option<JsNum>,
     pub gpCommit: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub gaveBack: Option<JsNum>,
+    /// what it put into buildings; none for a fund closed before this was kept
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub invested: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4883,9 +4921,19 @@ pub struct GameStateReputation {
     pub m: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sizeRank: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<Vec<GameStateReputationHeldItem>>,
+    /// the live fund at the last quarterly read, once it is two years old
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fund: Option<GameStateReputationFundItem>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub street: Option<JsMap<Band>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub streetSize: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub moved: Option<Vec<GameStateReputationMovedItem>>,
+}
+
+/// The live fund (`raisedM` names it) and what its investors have had and would have today, on each dollar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateReputationFundItem {
+    pub raisedM: JsNum,
+    pub mult: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -4998,6 +5046,18 @@ pub struct GameStateTakePrivate {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lastApproachM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offer: Option<GameStateTakePrivateOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub done: Option<Vec<TakePrivateRecord>>,
+    /// competitors' bids over yours, one for each whole firm: each closes the month after unless you beat it (month/takeovers.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bids: Option<Vec<GameStateTakePrivateBid>>,
+    /// the ones that did not close: `m` the month each was withdrawn, `why` what stopped it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lapsed: Option<Vec<GameStateTakePrivateBid>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateTakePrivateBid { pub firmId: String, pub name: String, pub byId: String, pub by: String, pub price: JsNum, pub m: JsNum,
+    /// the money its closing takes, which the bidder keeps for it (month/room.rs contracted_equity)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub need: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5030,6 +5090,8 @@ pub struct TakePrivateRecord {
     pub transferTax: JsNum,
     pub newLoans: JsNum,
     pub situation: String,
+    /// the deeds that came with it, whose cost is a share of `realEstatePrice` (the History page)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbls: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -5293,7 +5355,17 @@ pub struct Approach {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub no: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub callM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub say: Option<String>,
+    /// What it said of the last offer it turned down: roughly what it would take.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wants: Option<String>,
+    /// What it was thought worth and to earn before the owner opened the books.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub est: Option<ApproachEst>,
+    /// The month it ended the talks. The books it showed, its price and your last bid stay on the record.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endM: Option<JsNum>,
+    /// The month it showed its books, where that was an earlier call than this one (`q`).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub seenM: Option<JsNum>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ApproachEst { pub v: JsNum, pub noi: JsNum }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApproachMode {
@@ -6205,6 +6277,8 @@ pub struct SponsorEvent {
     pub kind: SponsorEventKind,
     pub address: String,
     pub amount: JsNum,
+    /// What each lender lost on it, by the lender's name (playerexit.rs lenders_lost). None: nothing, or a game saved before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lost: Option<JsMap<JsNum>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6282,6 +6356,7 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cond: Option<JsMap<RivalCondEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub works: Option<JsMap<RivalWorksEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ownYr: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ownRaisedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wave: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub homeBy: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heldSince: Option<JsMap<JsNum>>,
@@ -6945,6 +7020,36 @@ pub struct StreetTie {
     pub lastM: JsNum,
 }
 
+/// One turn of a talk with a firm. `k`: "no" (not selling), "open" (takes offers, names no price), "ask" (named a price),
+/// "counter" (answered your offer with a price), "refused", "shut" (refused and ended talks), "deal" (took your price), "took" (you took its), "loan" (bought your
+/// defaulted loan, for `theirs`), "offer" (offered you the building at `theirs`). Over a whole firm, `who` the other one: "outbid" (`who` bid `theirs` for
+/// it, over your `yours`), "lapsed" and "lost" (`who` withdrew that bid, or closed on it); and on the bidder's own page "overbid", "withdrew" and "won".
+/// No `bbl`: the talk was about the whole firm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct FirmTalk {
+    pub m: JsNum,
+    pub firmId: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
+    pub k: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yours: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub theirs: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub untilM: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub who: Option<String>,
+}
+
+/// A year of one building's loans (`bbl` "facility": the portfolio facility), `n` times, the last in month `m`. `k`: "paid" (cash
+/// paid down to pass a test, `amt` in all), "swept" (a test failed and the building's cash is held), "missed" (a payment missed).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct LoanLine {
+    pub m: JsNum,
+    pub bbl: String,
+    pub k: String,
+    pub n: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub amt: Option<JsNum>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct Beat {
@@ -7481,6 +7586,8 @@ pub struct Workout {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub servicedMs: Option<JsNum>,
     pub missedMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub saleM: Option<JsNum>,
+    /// The auction it called off, once it filed for another or while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wasSaleM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub accrued: Option<JsNum>,
 }
 
@@ -8203,39 +8310,65 @@ pub struct Goal {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub doneM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub failedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub base: Option<JsNum>,
+    /// the firm (its id) or the block the goal is about (month/towngoals.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub target: Option<String>,
+    /// the money it is measured against: the net worth to reach, or the firm's when the goal was picked
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aim: Option<JsNum>,
+    /// what the screens call it, where the town named it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub detail: Option<String>,
+    /// given up for another goal
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub droppedM: Option<JsNum>,
+    /// where it stood the month it was met or missed
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub result: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalId {
+    #[serde(rename = "beat")] Beat,
+    #[serde(rename = "block")] Block,
     #[serde(rename = "builder")] Builder,
     #[serde(rename = "developer")] Developer,
+    #[serde(rename = "double")] Double,
+    #[serde(rename = "firm")] Firm,
     #[serde(rename = "landlord")] Landlord,
     #[serde(rename = "manager")] Manager,
     #[serde(rename = "nw100")] Nw100,
     #[serde(rename = "nw500")] Nw500,
+    #[serde(rename = "space")] Space,
     #[serde(rename = "street")] Street,
 }
 impl GoalId {
     pub fn as_str(&self) -> &'static str {
         match self {
+            GoalId::Beat => "beat",
+            GoalId::Block => "block",
             GoalId::Builder => "builder",
             GoalId::Developer => "developer",
+            GoalId::Double => "double",
+            GoalId::Firm => "firm",
             GoalId::Landlord => "landlord",
             GoalId::Manager => "manager",
             GoalId::Nw100 => "nw100",
             GoalId::Nw500 => "nw500",
+            GoalId::Space => "space",
             GoalId::Street => "street",
         }
     }
     /// The member a JavaScript string names.
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
+            "beat" => Some(GoalId::Beat),
+            "block" => Some(GoalId::Block),
             "builder" => Some(GoalId::Builder),
             "developer" => Some(GoalId::Developer),
+            "double" => Some(GoalId::Double),
+            "firm" => Some(GoalId::Firm),
             "landlord" => Some(GoalId::Landlord),
             "manager" => Some(GoalId::Manager),
             "nw100" => Some(GoalId::Nw100),
             "nw500" => Some(GoalId::Nw500),
+            "space" => Some(GoalId::Space),
             "street" => Some(GoalId::Street),
             _ => None,
         }
@@ -8256,6 +8389,18 @@ pub struct BuyBox {
 pub struct GameStateFundRaise {
     pub m: JsNum,
     pub target: JsNum,
+    /// what you paid the lawyers when it went out
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub legal: Option<JsNum>,
+}
+
+/// Your last fund raise that came to nothing: the month, its target, the lawyers' bill and why.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateRaiseLost {
+    pub m: JsNum,
+    pub target: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub legal: Option<JsNum>,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8352,6 +8497,8 @@ pub struct Exchange1031 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub replaced: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rolled: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub what: Option<String>,
+    /// what the package's losing buildings lost, already off `rolledGain`; none for a single sale
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loss: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8386,6 +8533,8 @@ pub struct AutoLeaseEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AutoLeaseEntryV {
     #[serde(rename = "passed")] Passed,
+    #[serde(rename = "granted")] Granted,
+    #[serde(rename = "refused")] Refused,
     #[serde(rename = "referred")] Referred,
     #[serde(rename = "signed")] Signed,
     #[serde(rename = "walked")] Walked,
@@ -8394,6 +8543,8 @@ impl AutoLeaseEntryV {
     pub fn as_str(&self) -> &'static str {
         match self {
             AutoLeaseEntryV::Passed => "passed",
+            AutoLeaseEntryV::Granted => "granted",
+            AutoLeaseEntryV::Refused => "refused",
             AutoLeaseEntryV::Referred => "referred",
             AutoLeaseEntryV::Signed => "signed",
             AutoLeaseEntryV::Walked => "walked",
@@ -8403,6 +8554,8 @@ impl AutoLeaseEntryV {
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
             "passed" => Some(AutoLeaseEntryV::Passed),
+            "granted" => Some(AutoLeaseEntryV::Granted),
+            "refused" => Some(AutoLeaseEntryV::Refused),
             "referred" => Some(AutoLeaseEntryV::Referred),
             "signed" => Some(AutoLeaseEntryV::Signed),
             "walked" => Some(AutoLeaseEntryV::Walked),
@@ -8497,6 +8650,7 @@ pub struct BooksYear {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpCalled: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpDistributed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposits: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8517,6 +8671,7 @@ pub struct BooksMonth {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpCalled: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpDistributed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposits: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8575,6 +8730,7 @@ pub struct PnlYear {
     pub jv: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,
     pub taxes: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposits: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8596,6 +8752,22 @@ pub struct Exit {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub takenBy: Option<String>,
     /// what its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub takenCash: Option<JsNum>,
+    /// what whoever took it paid you later, when it resold for more than the debt
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub resold: Option<ExitResold>,
+}
+/// The month, what was paid to you, and the tax on it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExitResold { pub m: JsNum, pub cash: JsNum, pub tax: JsNum }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct SalesTaxYear {
+    pub yr: JsNum,
+    pub loss: JsNum,
+    /// gains taxed at CAP_GAINS_RATE
+    pub gainLow: JsNum,
+    /// gains taxed at INCOME_TAX_RATE: depreciation recaptured, and a building put up to be sold
+    pub gainHigh: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8621,6 +8793,7 @@ pub enum PropertyEventKind {
     #[serde(rename = "demolished")] Demolished,
     #[serde(rename = "major-lease")] MajorLease,
     #[serde(rename = "planning")] Planning,
+    #[serde(rename = "replaced")] Replaced,
     #[serde(rename = "tenant-out")] TenantOut,
     #[serde(rename = "trade")] Trade,
 }
@@ -8634,6 +8807,7 @@ impl PropertyEventKind {
             PropertyEventKind::Demolished => "demolished",
             PropertyEventKind::MajorLease => "major-lease",
             PropertyEventKind::Planning => "planning",
+            PropertyEventKind::Replaced => "replaced",
             PropertyEventKind::TenantOut => "tenant-out",
             PropertyEventKind::Trade => "trade",
         }
@@ -8648,6 +8822,7 @@ impl PropertyEventKind {
             "demolished" => Some(PropertyEventKind::Demolished),
             "major-lease" => Some(PropertyEventKind::MajorLease),
             "planning" => Some(PropertyEventKind::Planning),
+            "replaced" => Some(PropertyEventKind::Replaced),
             "tenant-out" => Some(PropertyEventKind::TenantOut),
             "trade" => Some(PropertyEventKind::Trade),
             _ => None,
@@ -8667,6 +8842,7 @@ pub struct BuiltRecord {
     pub cost: JsNum,
     pub setbacks: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub appraised: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub setbackLog: Option<Vec<DevSetback>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

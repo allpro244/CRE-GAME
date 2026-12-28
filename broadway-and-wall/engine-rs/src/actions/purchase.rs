@@ -64,6 +64,10 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if !s.listings.iter().any(|l| l.bbl == bbl && (l.distress == Some(true) || l.receiverFor.is_some())) && o.receiver_for.is_none() {
         if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Err(crate::month::firmreview::contract_answer(s, pl)); }
     }
+    // (a price you agreed before its owner was sold stands, and so does a court's or a lender's sale)
+    if !entity && o.receiver_for.is_none() && !s.talks.as_ref().and_then(|t| t.get(bbl)).is_some_and(|t| t.agreed == Some(true)) {
+        if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Err(why); }
+    }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
     let split = if entity { 0.0 } else { buy::fund_split_of(s, p, bbl, price) };
     let from_fund = split >= 1.0;
@@ -108,7 +112,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     }
     if o.unfunded { n.cash.0 -= sq.sponsor_part.ceil(); }
     else if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
-    let points_fee = bq.points_fee;
+    // (what the loan costs: its points and, on a floating one, its rate cap)
+    let points_fee = bq.points_fee + bq.cap_premium;
     if co_share != 0.0 {
         let fund_pts = round(points_fee * co_share);
         fund::log_books_deed(n, "bought", sq.fund_part - fund_pts, bbl, true);

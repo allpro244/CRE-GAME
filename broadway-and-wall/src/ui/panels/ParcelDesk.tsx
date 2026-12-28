@@ -1,3 +1,5 @@
+import { jobBuilt } from "@/shared/cityJobs";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
@@ -47,7 +49,7 @@ import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from 
 import { USE_WORD } from "@/shared/mix";
 import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
-import { afterCost, usd, sf, pct, termLeft, pctSigned } from "@/ui/format";
+import { afterCost, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
@@ -131,7 +133,7 @@ function ParcelPanelInner({
   // the refusal recorded one (approachOwner reads the same two numbers). The
   // panel printed "re-approach from" six months on for a door the news had
   // just said was shut for 18+ months.
-  const reopenM = appr ? Math.max(appr.q + 6, appr.refused && appr.coldUntilM !== undefined ? appr.coldUntilM : 0) : 0;
+  const reopenM = appr ? reopensM(appr) : 0;
   const cond = holding?.condition ?? gradeOf(game, rec);
   // ONE APPRAISAL — the one the header, the lender and the net worth read.
   // This card used to add a "hedonic location premium" on the land slice that
@@ -612,7 +614,7 @@ function ParcelPanelInner({
         if (!j) return null;
         const firm = game.rivals?.find((r) => r.id === j.firmId);
         const bld = !firm && j.builderId ? (game.builders ?? []).find((b) => b.id === j.builderId) : undefined;
-        const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
+        const pct = jobBuilt(j, game.month) * 100;
         const trouble = jobTrouble(game, j);
         return (
           <div className="deal">
@@ -849,7 +851,7 @@ function ParcelPanelInner({
             <Row k="Balance" v={usd(holding.loan.balance)} strong />
             <Row k="Rate" v={pct(holding.loan.ratePct) + ((holding.loan.floating ?? holding.loan.product === "float") ? " floating" : " fixed")} />
             {holding.loan.holder && <Row k="Lender" v={holding.loan.holder} />}
-            {game.month < holding.loan.ioUntilM && <Row k={<Gloss term="IO" />} v={"to " + monthLabel(holding.loan.ioUntilM)} />}
+            {game.month < holding.loan.ioUntilM && <Row k={<Gloss term="IO" />} v={holding.loan.ioUntilM >= holding.loan.maturityM ? "To maturity" : "to " + monthLabel(holding.loan.ioUntilM)} />}
             <Row k="Debt service" v={usd(holding.loan.monthlyPmt * 12) + "/yr"} strong />
             {(holding.loan.leaseUpRoom ?? 0) > 0 && !holding.fundOwned && (
               <Row
@@ -1081,7 +1083,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM && !((appr.callM ?? 0) > reopenM) ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `Owner ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
               </div>
               <div className="btn-row">
                 <button
@@ -1211,7 +1213,7 @@ function ParcelPanelInner({
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
           <table className="tb" style={{ marginTop: 10 }}>
-            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
+            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Appraisal</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
             <tbody>
               {PROGRAMS.map((p) => {
                 const e = programEffect(game, rec, holding, p);
@@ -1220,7 +1222,7 @@ function ParcelPanelInner({
                 return (
                   <tr key={p.id}>
                     <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
-                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td>
+                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td><td className="n">{isNew || e.state === "running" || holding.yrApprY === undefined ? "" : usdSigned(e.adds)}</td>
                     <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
                     <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
                       onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>
@@ -1268,7 +1270,7 @@ function ParcelPanelInner({
               <div className="modal-kicker">Demolition</div>
               <div className="modal-title">{rec.address}</div>
               <div className="modal-sub">
-                {useLabel(rec)}, {sf(rec.bldgArea)}, {rec.floors} floor{rec.floors === 1 ? "" : "s"}, built {rec.yearBuilt}.
+                {useLabel(rec)}{rec.bldgArea > 0 ? `, ${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` : ""}.
                 Cleared this month. All leases end. Cannot be undone.
               </div>
               <div className="grid">
@@ -1318,13 +1320,13 @@ function ParcelPanelInner({
           </div>
         </div>
       )}
-      {!embedded && on("summary") && holding && taxAppeal && (
+      {!embedded && on("summary") && holding && taxAppeal && taxAppeal.worth > 0 && (
         <div className="deal">
           <div className="deal-head">Real estate tax appeal</div>
           <div className="grid">
             <Row k="Assessed value" v={usd(taxAppeal.assessed)} bad />
             <Row k="Supported value" v={usd(taxAppeal.target)} />
-            <Row k="Tax savings" v={`${usd(taxAppeal.annualSavings)}/yr`} strong />
+            <Row k="You save if won" v={`${usd(taxAppeal.yours)}/yr to ${monthLabel(taxAppeal.untilM)}`} strong />
           </div>
           <button
             className="btn"

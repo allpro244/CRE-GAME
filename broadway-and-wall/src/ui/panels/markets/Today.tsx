@@ -10,6 +10,8 @@
  *                          statedLtv, productSpread, pricing.ts bankRatePct;
  *                          lenders.ts stayingPower), the BanksDesk cards' read
  *   Jobs ................. econ.jobs, its change on history[-13]
+ *   Local price level .... econ.priceLevel over the middle of its draw
+ *                          (shared/market.ts); fixed for the game
  *   Avail. ............... space.ts availability; range: history[].avail
  *   Asking ............... econ.rentIdx on LEASE_BASIS
  *   Net eff. ............. value.ts netEquivalentRent(effRentIdx); Y/Y: realRentYoy
@@ -46,7 +48,7 @@ import type { ParcelTable } from "@/data/types";
 import { netEquivalentRent, resolveRec, rentableFromSpec } from "@/iface/gen/value";
 import { classBuildCostPsf } from "@/iface/gen/dev";
 import { availability } from "@/iface/gen/space";
-import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
+import { SECTOR_LABEL, CITY_STOCK, priceLevelVsUsual } from "@/shared/market";
 import { salesYear } from "@/iface/gen/comps";
 import { occupancyRead } from "@/iface/gen/leasing";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
@@ -202,6 +204,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
 
   const jobs = e.jobs ?? 0;
   const jobsAgo = ago?.jobs;
+  const level = priceLevelVsUsual(e);
 
   const partial = sales.since > game.month - 12;
   const link = (t: ReactNode, go: () => void) => <button type="button" className="tb-link" onClick={go}>{t}</button>;
@@ -215,6 +218,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <tr><td>{link("Max LTV by lender", openBanks)}</td><td className="n">{lend ? (Math.round(lend.lo * 100) === Math.round(lend.hi * 100) ? `${Math.round(lend.hi * 100)}%` : `${Math.round(lend.lo * 100)}% to ${Math.round(lend.hi * 100)}%`) : "No lenders"}</td><td /></tr>
             {lend && <tr><td>Median loan rate</td><td className="n">{pct2(e.indexRate + lend.over)}</td><td /></tr>}
             <tr><td>{link("Jobs", openCity)}</td><td className="n">{jobs.toLocaleString()}</td><td className="n">{jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}%` : ""}</td></tr>
+            {level !== undefined && <tr><td>Local price level, usual game 1.00x</td><td className="n">{level.toFixed(2)}x</td><td /></tr>}
           </tbody>
         </table>
         <table className="tb">

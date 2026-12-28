@@ -70,7 +70,7 @@ export function workoutRead(
   // a first loan past its date is replaced by the firm on its own, unless the player asked to be asked
   // (playerworkout.rs auto_cure_if_funded, playerloans.rs settle_maturity)
   const extended = w.stage === "forbearance", past = w.cause === "balloon" && !extended;
-  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const over = overWorth(game, parcels, h);
   const renews = past && !w.junior && !game.noAutoCure && !over;
   const late1 = past && (loan.extensions ?? 0) < EXTENSIONS_MAX ? ` ${LATE_EXTENSION}` : "";
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the rate is over your limit";
@@ -119,4 +119,16 @@ export function saleOfferRead(
 }
 
 /** The leases no rule signs for you: a large one, or the renewal of a tenant with most of the building (engine-rs autolease.rs is_major_lease). */
-export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals over half of one";
+export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals and tenant requests over half of one";
+
+/** What the estimate of a tenant's money rests on (month/tenant.rs short_yr). */
+export const MONEY_RESTS_ON = "Its cash and unused credit against what it loses, at this month's rate and at the past year's. If its sales move, so does this.";
+type Lasts = { lastsM: number | null; lastsYesM: number | null; leastM: number | null; leastYesM: number | null };
+/** How long a tenant that wants a rent cut, or to hand space back, can pay, estimated from its books two ways: if you decline and if you grant. */
+export function moneyLasts(a: { kind?: string; askPsf: number }, r: Lasts): string {
+  if (r.lastsM === null && r.leastM === null) return "No shortfall at full rent";
+  // (past two years it is a guess: books that far ahead say little)
+  const mo = (m: number | null) => m === null || m > 24 ? "over 2 yr" : m < 1 ? "under 1 mo" : `${m} mo`;
+  const span = (least: number | null, most: number | null) => mo(least) === mo(most) ? mo(most) : `${mo(least)} to ${mo(most)}`.replace(/^(\d+) mo to (\d+ mo)$/, "$1 to $2");
+  return `${span(r.leastM, r.lastsM)} at full rent, ${span(r.leastYesM, r.lastsYesM)} ${a.kind === "giveback" ? "on less space" : `at $${a.askPsf.toFixed(2)}/sf`}`;
+}

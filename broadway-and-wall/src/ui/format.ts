@@ -92,7 +92,14 @@ export const pctSigned = (frac: number, digits = 1): string => {
 export const endStop = (name: string): string => (name.endsWith(".") ? name : `${name}.`);
 
 /** "the Jessamine Estate" as a cell or a line begins with it. */
+export const lowerFirst = (x: string): string => (x ? x[0].toLowerCase() + x.slice(1) : x);
 export function capFirst<T extends string | null | undefined>(x: T): T { return (x ? x[0].toUpperCase() + x.slice(1) : x) as T; }
 
 /** What a job leaves once it is paid for, against the building left as it is. */
 export const afterCost = (left: number): string => `${left < 0 ? "Loss" : "Gain"} after cost ${usd(Math.abs(left))}`;
+/** The same for parts priced one by one: the figure for one, or how much of the bill is for parts that lose. */
+export const partsPay = (rows: { cost: number; left: number; together: boolean }[]): string => {
+  if (rows.length === 1) return rows[0].left < 0 && rows[0].together ? "a gain with other parts" : afterCost(rows[0].left).replace(/^./, (c) => c.toLowerCase());
+  return loseWords(rows.reduce((a, r) => a + (r.left < 0 && !r.together ? r.cost : 0), 0), rows.reduce((a, r) => a + r.cost, 0));
+};
+export const loseWords = (lose: number, cost: number): string => (lose <= 0 ? "all at a gain" : lose >= cost ? "all at a loss" : `${usd(lose)} of it at a loss`);

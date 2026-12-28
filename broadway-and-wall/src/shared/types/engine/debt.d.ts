@@ -267,7 +267,9 @@ export declare function nameLimit(l: {
 export declare function lenderRoom(l: { name?: string }): number | null;
 /** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
 export declare function lendingDesks(s: GameState): LendingDesk[];
-export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number }
+export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number;
+    /** It has less left for you than its smallest loan: short of capital, or at its limit for one borrower. */
+    short?: "capital" | "borrower" }
 /** A long-term loan quoted on a building. `bench` is the ten-year rate, or the short rate for a floating loan. */
 export interface QuotedLoan { id: string; lender: string; amount: number; ratePct: number; ltv: number; floating: boolean; bench: number }
 /**
@@ -284,6 +286,8 @@ export interface BestLoanCompare {
     /** defaults, short payoffs and the like that lenders still count on your record (pricing.rs sponsor_standing) */
     marks?: { now: number; then: number };
 }
+/** The building your creditors would take on today's figures while your cash is below zero, or null (insolvency.rs next_taken). */
+export declare function creditorsNext(s: GameState, parcels: ParcelTable): string | null;
 /** Your building loans and the portfolio facility due within so many months, soonest first, with what a maturity today
  * would sign (balloon.rs balloon_ladder, facility.rs renewal_market). */
 export declare function loansDue(s: GameState, parcels: ParcelTable, within: number): LoanDue[];
@@ -296,6 +300,8 @@ export interface LoanDue {
     overWorth?: { owed: number; worth: number };
     /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can; `cashOut`: what the least this lender lends is over what is owed */
     renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number; cashOut?: number } | null;
+    /** what the renewal would take from cash with the income (and the value with it), the value alone or the rates moved: by `fall`, a share, and `points`; `leases`: with every lease that ends by then gone, null where none does */
+    ifs?: { noi: number; value: number; rates: number; leases: number | null; fall: number; points: number };
     /** a mezzanine loan is never renewed: whether your cash and credit line could repay it today */
     mezzPaid?: boolean;
 }
@@ -818,11 +824,14 @@ export declare function lenderValue(s: GameState, rec: ParcelRecord, h: Holding,
 export declare function nextLenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
 /**
  * The loan's tests in the year ahead, each on its own month's figures (month/loantest.rs): `firstM`, the first test it
- * meets, passed or not; `fails`, the first it would fail, with what is paid to pass it (`need` 0: no paydown would).
+ * meets, passed or not; `fails`, the first it would fail, with what is paid to pass it (`need` 0: no paydown would). `also`:
+ * the other limit the loan is over by then, where `need` pays for both. `rateUp`: `need` with a floating rate 0.25 points higher.
  */
 export interface LoanTestAhead {
     firstM: number | null;
-    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number } | null;
+    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number; also?: { kind: "DSCR" | "LTV"; at: number; limit: number }; rateUp?: number } | null;
+    /** Principal every test of this loan has taken so far. */
+    paid?: number;
 }
 export declare function loanTestAhead(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): LoanTestAhead | null;
 export declare function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null;

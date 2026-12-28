@@ -95,12 +95,13 @@ function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number):
 }
 
 
-/** What selling for this multiple does to the investor record, where it is a sale it reads. */
+const pts = (x: number) => `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}`;
+/** What selling for this multiple does to the investor record, where it is a sale it reads, and the next multiple that counts for more. */
 function recordRow(game: GameState, h: Holding, at: { put: number; mult: number } | null): KvRow[] {
   const r = at && recordAfterSale(game, h.bbl, Math.round(at.put), Math.round(at.put * at.mult));
   if (!r || r.after === r.score) return [];
   const by = r.after - r.score, band = game.reputation?.band ?? "Unknown";
-  return [["Investor record", `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(1)} points${r.band === band ? `, stays ${band}` : `, falls to ${r.band}`}`, by < 0 ? "pf-bad" : ""]];
+  return [["Investor record", `${pts(by)} points${r.band === band ? `, stays ${band}` : `, falls to ${r.band}`}${r.next ? `. At ${r.next.mult.toFixed(2)}x, ${pts(r.next.after - r.score)}` : ""}`, by < 0 ? "pf-bad" : ""]];
 }
 
 /** The holding as if listed this way, so the fee is the one that process charges. */

@@ -50,6 +50,12 @@ export const INDUSTRY_LABEL: Record<Sector, string> = {
   food: "Food and hospitality", medical: "Medical", design: "Consulting, accounting and design",
 };
 
+/** The middle draw of the price level a game opens on [D: the 0.45 in engine-rs/src/creation/econ.rs opening_price_level, the median of its lognormal draw]. */
+const PRICE_LEVEL_MEDIAN = 0.45;
+/** This game's dollar against the usual game's: rents, prices, construction and pay all scale by it, starting cash does not. */
+export const priceLevelVsUsual = (e: { priceLevel?: number }): number | undefined =>
+  e.priceLevel ? e.priceLevel / PRICE_LEVEL_MEDIAN : undefined;
+
 // Rough citywide inventory by class, in sf — the denominator that turns other
 // people's construction into a rent effect you can feel.
 // Fallback only. The real inventory is COUNTED off the parcels at newGame —

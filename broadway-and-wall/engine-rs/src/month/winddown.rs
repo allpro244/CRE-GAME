@@ -17,15 +17,24 @@ fn loan_bal(h: &Holding) -> f64 { match &h.loan { Nullable::Val(l) => l.balance.
 fn mezz_bal(h: &Holding) -> f64 { match &h.mezz { Some(Nullable::Val(l)) => l.balance.0, _ => 0.0 } }
 
 pub(crate) struct Receivered { pub address: String, pub sunk: f64, pub gross: f64, pub surplus: f64, pub shortfall: f64 }
+/// What a receiver gets for a job in the ground: (what went into it, the price, what that nets, the loans on it).
+fn job_sale(s: &GameState, d: &Development, h: &Holding, rec: &ParcelRecord) -> (f64, f64, f64, f64) {
+    let sunk = max(0.0, round(d.equitySpent.0 + d.drawn.0));
+    let gross = round(super::groundlease::land_value(s, rec) + sunk * 0.55);
+    (sunk, gross, round(gross * 0.95), round(d.loanBalance.0 + loan_bal(h)))
+}
+/// What it would leave after its loans (insolvency.rs: creditors take only a job that pays them).
+pub(super) fn job_leaves(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, d: &Development) -> f64 {
+    let (Some(h), Some(rec)) = (s.holdings.get(&d.bbl), resolve_rec(p, s, snap, &d.bbl)) else { return 0.0 };
+    let (_, _, net, lien) = job_sale(s, d, h, &rec);
+    net - lien - super::deedexit::deposits_on(h)
+}
 /// sim.ts receiverTakesJob.
 pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Receivered {
     let d = s.developments.get(bbl).unwrap().clone();
     let h = s.holdings.get(bbl).unwrap().clone();
     let rec = resolve_rec(p, s, snap, bbl).unwrap();
-    let sunk = max(0.0, round(d.equitySpent.0 + d.drawn.0));
-    let gross = round(super::groundlease::land_value(s, &rec) + sunk * 0.55);
-    let net = round(gross * 0.95);
-    let lien = round(d.loanBalance.0 + loan_bal(&h));
+    let (sunk, gross, net, lien) = job_sale(s, &d, &h, &rec);
     let surplus = max(0.0, net - lien);
     let shortfall = max(0.0, lien - net);
     s.cash = JsNum(s.cash.0 + surplus);
@@ -46,7 +55,7 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     super::cityjobs::stall_supply_project(s, bbl);
     let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(gross), basis: h.costBasis,
-        gain: JsNum(gross - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+        gain: JsNum(gross - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
     deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
     deedexit::close_deed_ledger(s, &mut ex);
     s.exits.push(ex);
@@ -109,7 +118,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         in_kind += 1.0;
         let address = rec.map(|r| r.address).unwrap_or_else(|| b.to_string());
         s.exits.push(Exit { bbl: b.to_string(), address, boughtM: h.boughtM, soldM: s.month, price: JsNum(round(value)), basis: h.costBasis,
-            gain: JsNum(round(value - h.costBasis.0)), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None });
+            gain: JsNum(round(value - h.costBasis.0)), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None });
         deedexit::pool_deed_ledger(s, b);
         deedexit::settle_deed_payables_at_exit(s, dv, p, snap, b);
         let mut ex = s.exits.pop().unwrap();

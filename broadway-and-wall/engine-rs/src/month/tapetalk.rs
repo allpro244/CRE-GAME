@@ -101,6 +101,9 @@ pub fn talk_room(s: &GameState, r: &Rival) -> f64 {
 pub fn last_month_of(s: &GameState, li: &Listing) -> f64 { max(s.month.0, li.expiresM.0 - 1.0) }
 /// propmarket.ts listingReserve.
 pub fn listing_reserve(li: &Listing) -> f64 { li.reserve.map_or(0.0, |v| v.0) }
+/// The least a seller takes from you with nobody else bidding: its reserve, and never over what it asks. An ask is a round
+/// figure and can stand under the reserve it was rounded from, and an owner that asked a price takes it.
+pub fn sells_from(li: &Listing) -> f64 { min(listing_reserve(li), li.ask.0) }
 /// propmarket.ts voluntaryAtReserve: a firm's voluntary listing whose ask stands at its reserve.
 pub fn voluntary_at_reserve(li: &Listing) -> bool {
     let Some(res) = li.reserve.map(|v| v.0) else { return false };
@@ -207,6 +210,7 @@ pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
 pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f64, kind: SellerKind, name: &str, address: &str) -> Result<(), String> {
     strike_deal_opts(s, p, bbl, px, kind, name, address, false)
 }
+pub fn fund_told(why: &str) -> String { format!("{why} Pay part of it yourself, or offer less.") }
 /// strikeDeal with `opts.offMarket`: an off-market handshake needs the approach it came from, not a listing, and its
 /// talk says so.
 #[allow(clippy::too_many_arguments)]
@@ -226,6 +230,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
     // THE BUYER PAYS THE DEPOSIT: the fund its share of a deal it is set to buy, where it has the money, and you the rest.
     let split = super::buy::fund_split_of(s, p, bbl, px);
+    if let Some(why) = super::buy::fund_cannot(s, p, bbl, px, split) { return Err(fund_told(&why)); }
     let fund_part = match s.fund.as_ref().and_then(|f| f.val()) {
         Some(f) if split > 0.0 && max(0.0, f.cash.0) + max(0.0, f.uncalled.0) >= round(dep * split) => round(dep * split),
         _ => 0.0,
@@ -262,6 +267,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)),
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
+    super::buy::call_parents(s, p);
     super::buy::pick_split(s, bbl, split);
     news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} deposit paid. Balance due by {due}.", fm(px), fm(dep)));
     Ok(())

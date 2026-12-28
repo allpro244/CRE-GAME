@@ -751,6 +751,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let price = offer.price.0;
     let gain = super::sale::sale_gains(s, &h, price).0;
     let tax = super::sale::sponsors_sale_tax(s, &h, price);
+    let yours = super::sale::sponsors_gain(s, &h, price);
     let exchange = super::sale::sale_closes_into_exchange(s, &h, tax);
     let pkg = offer.pkg == Some(true);
     let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
@@ -810,9 +811,10 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         s.taxesPaid = crate::state::JsNum(s.taxesPaid.0 + tax);
         super::fund::log_books(s, "taxes", tax);
     }
+    if !exchange { super::sale::note_sale_tax(s, yours, tax); }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
-            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
         super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);
@@ -1126,7 +1128,13 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let _mark = if room.is_some() || has_offer { ohv(s, p, bbl) } else { 0.0 };
         if let (Some(room), Some(o)) = (room.as_ref(), sale.offer.as_ref()) {
             if o.contract != Some(true) && o.retrade.as_ref().is_none_or(|x| x.is_empty()) && o.countered != Some(true) && o.pkg != Some(true) {
-                if let Some(q) = quiet_offer_now(s, p, &rec, bbl, room).filter(|q| q.price > o.price.0) {
+                // (a buyer goes over its own offer only as far as the next firm makes it, a step over that firm's bid: with none
+                // near, $251K became $301K over a next best of $184K)
+                let q = quiet_offer_now(s, p, &rec, bbl, room).map(|mut q| {
+                    if Some(&s.rivals[q.top.ri].id) == o.firmId.as_ref() { q.price = crate::jsnum::min(q.price, q.cover.as_ref().map_or(0.0, |c| super::negotiation::tick_up(c.bid + 1.0))); }
+                    q
+                });
+                if let Some(q) = q.filter(|q| q.price > o.price.0) {
                     let other = Some(&s.rivals[q.top.ri].id) != o.firmId.as_ref();
                     let no = offer_of(s, &q);
                     sale_mut(s, bbl).offer = Some(no);

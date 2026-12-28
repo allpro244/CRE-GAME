@@ -2,6 +2,7 @@
  * SHARED READS FOR THE NEW SHELL, once per game state (ui/derive.ts cache).
  * Every figure is an engine function's answer; this file only gathers them.
  */
+import { cashInterestMonthly } from "@/iface/gen/lenders";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { derive, nwOf, standingOf } from "@/ui/derive";
@@ -50,13 +51,15 @@ export function debtBook(g: GameState): DebtBook {
 
 /** The free months your tenants still have, your share: what they take off this month, what is left of them, and when the last ends. */
 export const freeRentNow = (g: GameState, parcels: ParcelTable) =>
-  derive(g, "topbar.freeRent", () => portfolioFreeRent(g, parcels), [parcels]);
+  derive(g, "topbar.freeRent", () => portfolioFreeRent(g, parcels), [parcels], true);
 /**
- * The firm's monthly cash flow: deeds less debt, less the office (the top bar's figure). A lease's free months are not in
+ * The firm's monthly cash flow: deeds less debt, less the office. A lease's free months are not in
  * it: they end, and times twelve they made the best lease of a game read as a loss (first time player 10).
  */
 export const firmCfMonthly = (g: GameState, parcels: ParcelTable): number =>
-  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) + freeRentNow(g, parcels).mo - firmOverheadMonthly(g, parcels), [parcels]);
+  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) + freeRentNow(g, parcels).mo - firmOverheadMonthly(g, parcels), [parcels], true);
+/** The top bar's figure: the same, and what the cash you hold today earns. */
+export const barCfMonthly = (g: GameState, parcels: ParcelTable): number => firmCfMonthly(g, parcels) + cashInterestMonthly(g, g.cash);
 
 export interface HudVitals {
   cash: number;
@@ -78,7 +81,7 @@ export interface HudVitals {
 export function hudVitals(g: GameState, prev: GameState | null, parcels: ParcelTable): HudVitals {
   return derive(g, "next.hud", () => {
     const nw = nwOf(g, parcels);
-    const cf = firmCfMonthly(g, parcels);
+    const cf = barCfMonthly(g, parcels);
     const prevOk = usablePrev(g, prev);
     const nh = g.nwHistory ?? [];
     const hist = g.econ.history ?? [];
@@ -91,7 +94,7 @@ export function hudVitals(g: GameState, prev: GameState | null, parcels: ParcelT
       nw,
       dNw: nh.length >= 2 ? nh[nh.length - 1] - nh[nh.length - 2] : null,
       cfYr: cf * 12,
-      dCfYr: prevOk ? (cf - firmCfMonthly(prevOk, parcels)) * 12 : null,
+      dCfYr: prevOk ? (cf - barCfMonthly(prevOk, parcels)) * 12 : null,
       rank: standing?.rank ?? null,
       of: standing?.of ?? null,
       dRank: standing && standPrev ? standPrev.rank - standing.rank : 0,

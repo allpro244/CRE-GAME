@@ -477,6 +477,11 @@ export function checkInvariants(E, s, parcels, prev) {
                     const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });
                     return Math.max(0, ...bids.map((b) => Math.min(b.max, b.afford ?? b.max)));
                 }));
+                // And under what its broker heard on the day, with the month played again up to it: a builder with $100,000 as
+                // the month began and $250,000 as it closed had its team on another site that day, and the best of the rest
+                // could pay $50,000 (seed 4000, month 50). An owner in talks is not priced again, so its day is not this one.
+                if (li.ask < least * 0.60 && prev && li.listedM < s.month && !s.talks?.[li.bbl] && !prev.talks?.[li.bbl])
+                    least = Math.min(least, E.midMonth(prev, "refreshListings", () => E.qaRead("selling.forcedAsk", li.bbl, v)));
             }
             if (v > 0 && li.ask < least * 0.60) {
                 bad("listing", `listing ${li.bbl}`, `asking ${(li.ask / 1e6).toFixed(2)}M against a ${(v / 1e6).toFixed(2)}M appraisal — ${((1 - li.ask / v) * 100).toFixed(0)}% under`);
@@ -584,7 +589,8 @@ export function checkInvariants(E, s, parcels, prev) {
             const d = t.deposit ?? 0;
             if (d < 0 || !fin(d))
                 bad("deposit", `${h.bbl} ${t.name}`, `deposit ${d}`);
-            const monthly = (t.rentPsf * t.sf) / 12;
+            // A renewal signed ahead posts its deposit at signing, on the rent it starts at, while the old rent still runs.
+            const monthly = Math.max(t.rentPsf * t.sf, t.renewal ? t.renewal.rentPsf * t.renewal.sf : 0) / 12;
             if (monthly > 0 && d > monthly * 3.2) {
                 bad("deposit", `${h.bbl} ${t.name}`, `deposit is ${(d / monthly).toFixed(1)} months of rent`);
             }
@@ -861,7 +867,7 @@ export function checkInvariants(E, s, parcels, prev) {
     //
     // WHAT A LEVY HANDS BACK, AND WHAT IT DOES NOT.
     //
-    // The general creditors take the most valuable thing you own and sell it,
+    // The general creditors take a building of yours and sell it,
     // and the money used to arrive as if a buyer had walked in off the street:
     // the whole gross, no commission, no stamps, no legal, no tax on the gain,
     // and the lien netted but nothing else. Measured on a free-and-clear

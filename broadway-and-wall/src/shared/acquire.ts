@@ -1,5 +1,8 @@
 // Moved from src/engine/acquire.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
-// The engine module re-exports them; nothing here reads a game state.
+// The engine module re-exports them; the two at the end read what an owner has told you.
+import type { Approach, GameState } from "@/shared/types/engine/types";
+import { monthLabel } from "@/shared/types";
+import { negId } from "@/shared/negotiation";
 
 /**
  * EARNEST MONEY, HARD ON SIGNATURE. One and a half per cent, which is what a
@@ -8,3 +11,24 @@
  * of price, going hard after diligence (broker and M&A deal guides).]
  */
 export const DEPOSIT_PCT = 0.015;
+
+/** The month an owner who said no takes your next call: the day it named, or the month its no lapses (offmarket.rs approach_owner). */
+export function reopensM(a: Approach): number {
+  if (!a.refused || a.coldUntilM === undefined) return a.q + 6;
+  return a.no && a.callM !== undefined ? Math.min(a.coldUntilM, a.callM) : a.coldUntilM;
+}
+
+/** When to ask again, said beside the owner's own words. An owner who named a later day has said it: two dates in one answer
+ *  read as a contradiction, though an earlier call costs nothing (offmarket.rs approach_owner). */
+export function askAgain(a: Approach): string {
+  const from = reopensM(a);
+  return (a.callM ?? 0) > from ? "" : `Ask again from ${monthLabel(from)}.`;
+}
+
+/** Your final offer this listing's seller refused: it hears nothing more under its asking price (actions/buy.rs final_refused). */
+export function finalRefused(game: GameState, listing: { bbl: string; listedM: number } | undefined): { price: number; m: number } | null {
+  const n = listing && game.negs?.[negId(listing.bbl, { k: "player" })];
+  if (!n || n.via !== "listing" || n.state !== "walked" || n.openedM < listing.listedM) return null;
+  const last = [...n.offers].reverse().find((o) => o.by === "buyer");
+  return last?.final ? { price: last.price, m: last.m } : null;
+}

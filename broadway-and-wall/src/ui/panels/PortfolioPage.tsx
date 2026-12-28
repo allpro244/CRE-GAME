@@ -1,4 +1,5 @@
-import { chargeWords } from "@/ui/loanCharges";
+import { dueWords } from "@/ui/workoutDate";
+import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
@@ -24,16 +25,16 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
 import type { PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
-import { usd, usdSigned, pctSigned, cover as coverFmt } from "@/ui/format";
+import { usd, usdSigned, pctSigned, cover as coverFmt, lowerFirst } from "@/ui/format";
 import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
+import { plansAt } from "@/ui/kit/scheme";
 import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
-import { defaultedLoan } from "@/ui/advisor";
 import { whyNoSale } from "@/ui/panels/file/read";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import "@/ui/cleanup-portfolio.css";
@@ -46,8 +47,9 @@ const FILTER_FROM = 6;
 const NO_ROWS: string[] = [];
 
 /** The lender's test looks back a year: today's income can already be under it (the building's debt card says the same). */
-function fallenCover({ h, noi, ds, dscr: cover }: { h: Holding; noi: number; ds: number; dscr: number | null }): boolean {
-  return !!h.loan && ds > 0 && cover !== null && h.loan.minDSCR > 0 && cover >= h.loan.minDSCR && noi / 12 / ds < h.loan.minDSCR;
+function fallenCover({ h, noi, dscr: cover }: { h: Holding; noi: number; dscr: number | null }): boolean {
+  const now = inPlaceCover(h.loan, noi);
+  return now !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && now < h.loan!.minDSCR;
 }
 
 export function PortfolioPage() {
@@ -218,12 +220,12 @@ export function PortfolioPage() {
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
   const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r))
     && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
-  const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
+  const schemes = holdings.filter((h) => h.devDraft && h.plansM === undefined && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);
-    return q && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
-  }).sort((a, b) => b.annualSavings - a.annualSavings);
+    return q && q.worth > 0 && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
+  }).sort((a, b) => b.worth - a.worth);
   // One header cell, the same idiom the Marketplace tape uses. `desc` is the
   // direction a column WANTS on first click: money and area read biggest-first,
   // an address reads A-Z.
@@ -309,18 +311,13 @@ export function PortfolioPage() {
             <tbody>
               {defaults.map((w) => {
                 const r = resolveRec(parcels, game, w.bbl);
-                const loan = game.holdings[w.bbl] ? defaultedLoan(w, game.holdings[w.bbl]) : null;
-                const couponOk = !!loan && fundableNow(game, parcels, { bbl: w.bbl }) >= loan.monthlyPmt;
                 const q = payoffQuote(game, parcels, w.bbl);
                 const has = fundableNow(game, parcels, { bbl: w.bbl });
                 return (
                   <tr key={w.bbl}>
                     <td><button type="button" className="tb-link" onClick={() => open(w.bbl)}>{r?.address ?? w.bbl}</button></td>
                     <td>{w.lender}</td>
-                    <td className="neg">{w.stage === "foreclosure" ? `Foreclosure filed. Auction ${monthLabel(w.decideM)}`
-                      : w.stage === "forbearance" ? `Loan extended to ${monthLabel(w.decideM)}`
-                        : couponOk ? "In default. No foreclosure while payments are made"
-                          : `In default. Lender can file for foreclosure from ${monthLabel(w.decideM)}`}</td>
+                    <td className="neg">{dueWords(game, w)}</td>
                     <td className="n">{usd(w.cure)}
                       {q?.open && <>{" "}<button type="button" className="btn btn-sm" disabled={has < q.px}
                         title={has < q.px ? `${purseWords(game, w.bbl)} ${usd(has)}` : undefined}
@@ -481,7 +478,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI/yr" num />
             <H k="v" label="Value" num title="Appraised value." />
             <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />
-            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Trailing 12 mo NOI / annual debt service." />
+            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. NOI of the last 12 mo, or since you bought it, / annual debt service." />
             <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />
             <H k="walt" label="WALT" num />
             <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />
@@ -490,7 +487,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {listed.map(({ h, rec, v, noi, cf, or, debt, ds, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
+          {listed.map(({ h, rec, v, noi, cf, or, debt, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -502,8 +499,7 @@ export function PortfolioPage() {
               && !h.groundLeased
               && !game.groundLeases?.[h.bbl]
               && !dv;
-            const fallen = fallenCover({ h, noi, ds, dscr: cover }), nowCover = ds > 0 ? noi / 12 / ds : null;
-            const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
+            const fallen = fallenCover({ h, noi, dscr: cover }), nowCover = inPlaceCover(h.loan, noi);
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what
             // they pay, over the feet let. The market is weighted the same way and is
@@ -513,11 +509,9 @@ export function PortfolioPage() {
             const rentLow = rentPsf > 0 && rentPsf < mktPsf * 0.92 ? mktPsf : null;
             const signedSf = (dv?.signed ?? []).reduce((a, x) => a + x.sf, 0);
             const asks = needs.get(h.bbl) ?? [];
+            const plans = plansAt(game, h.bbl);
             const bits = [
-              wk ? (wk.stage === "foreclosure" ? `foreclosure filed, auction ${monthLabel(wk.decideM)}`
-                : wk.stage === "forbearance" ? `loan extended to ${monthLabel(wk.decideM)}`
-                : wkPaid ? "in default, payments made"
-                : `in default, foreclosure from ${monthLabel(wk.decideM)}`) : null,
+              wk ? lowerFirst(dueWords(game, wk)) : null,
               fallen ? `DSCR ${coverFmt(nowCover, "x")} on current NOI, min ${h.loan!.minDSCR.toFixed(2)}x` : null,
               dv ? `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}` : null,
               h.loan?.sweep && !asks.some((n) => n.label === "Cash sweep") ? "cash sweep" : null,
@@ -526,9 +520,9 @@ export function PortfolioPage() {
               h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM ? `renovation to ${monthLabel(h.renovatingUntilM)}` : null,
               h.program ? "capital work under way" : null,
               siteDeeds(game, h.bbl).length > 1 ? "assembled site" : null,
-              game.btsProspects?.[h.bbl] ? "build-to-suit talks" : h.btsOffer ? "build-to-suit offered" : null,
+              game.btsProspects?.[h.bbl] ? (asks.some((n) => n.label === "Build-to-suit signed") ? null : "build-to-suit signed") : h.btsOffer ? "build-to-suit offered" : null,
               game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer ? "ground lease offered" : null,
-              h.devDraft && !dv ? "draft plan" : null,
+              dv ? null : plans.stage === "ready" ? (asks.some((n) => n.label === "Plans approved") ? null : "plans approved") : plans.stage === "wait" ? `plans in review to ${monthLabel(plans.at)}` : h.devDraft ? "draft plan" : null,
               !h.loan && game.facility?.bbls.includes(h.bbl) ? "in portfolio facility" : null,
             ].filter(Boolean).join("; ");
             // THE ROW'S VERBS, ONE MENU. Every action the row offered is
@@ -721,7 +715,7 @@ export function PortfolioPage() {
           appeals already filed. This is the pointer, not a second list. */}
       {assessmentWatch.length > 0 && (
         <div className="hint" style={{ marginTop: 12 }}>
-          Property tax appeals open on {count(assessmentWatch.length, "building")}, saving up to {usd(assessmentWatch.reduce((a, w) => a + w.annualSavings, 0))}/yr.{" "}
+          Property tax appeals open on {count(assessmentWatch.length, "building")}, saving you up to {usd(assessmentWatch.reduce((a, w) => a + w.yours, 0))}/yr.{" "}
           <button type="button" className="linkish" onClick={() => setPage("books", "Property tax appeals")}>View appeals</button>
         </div>
       )}
@@ -908,6 +902,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
       {book.deposits + book.bills > 0 && <Row k="Deposits and broker bills" v={usd(book.deposits + book.bills)} />}
       {book.tax > 0 && (book.toFund
         ? <Row k="Your tax, paid from your own cash" v={usd(book.tax)} bad />
+        : book.legs.reduce((a, l) => a + l.gain, 0) <= 0 ? <Row k="Tax on the gains, refunded in January" v={usd(book.tax)} bad />
         : <Row k="Tax deferred by 1031 exchange" v={`${usd(book.tax)}, due if not replaced in time`} />)}
       <Row k={book.toFund ? "Net to the fund" : "Net to you"} v={usd(book.netToYou)} strong bad={book.netToYou < 0} />
     </>
@@ -1174,16 +1169,16 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     if (it.more !== undefined || it.key.startsWith("news:")) continue;
     const head = it.key.split(":")[0];
     // (worn parts are one row for all their buildings: each still says so here)
-    const of = (head === "parts-fold" || head === "repairs-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
+    const of = (head === "parts-fold" || head === "repairs-fold" || head === "vacant-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
     if (!of.length) continue;
     const sale = head === "offer" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
     // (an "arrears" row is this building's own loan payments, missed)
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
-    const tab: PropertyTab = it.cat === "capital" ? "money" : sale ? "deal"
-      : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" ? "leasing" : "summary";
+      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "plans" ? "Plans approved" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+    const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
+      : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);
     for (const b of of) out.set(b, [...(out.get(b) ?? []), { key: it.key, label, red, tab }]);
   }

@@ -5,11 +5,11 @@ import { monthLabel } from "@/shared/types";
 import { currentCity } from "@/state/city";
 import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
 import { availability } from "@/iface/gen/space";
-import { nwOf, standingOf } from "@/ui/derive";
+import { aside, figuresOwed, nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
 import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
-import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
+import { barCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
@@ -22,7 +22,7 @@ import { usablePrev } from "@/ui/vitals/Waterfall";
 import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
-import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { nativeReadsVersion, readsMissed, withReadStatus } from "@/iface/runtime";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -85,7 +85,8 @@ function BackButton() {
       className="nav-back"
       onClick={goBack}
       disabled={depth === 0}
-            aria-label={where ? `Back to ${where}` : "Back"}
+      title={where ? `Back to ${where}` : undefined}
+      aria-label={where ? `Back to ${where}` : "Back"}
     >
       <span className="nav-back-label">{where ?? "Back"}</span>
     </button>
@@ -111,8 +112,10 @@ function fitVitals(box: HTMLElement | null): void {
   const row = box?.querySelector<HTMLElement>(".topbar-vital");
   if (!box || !row) return;
   const tiles = Array.from(row.querySelectorAll<HTMLElement>("[data-drop]"));
+  const bar = box.closest<HTMLElement>(".topbar");
   tiles.forEach((t) => t.classList.remove("tstat-shed"));
   row.classList.remove("tstat-tight");
+  bar?.classList.remove("topbar-tight");
   for (const rank of ["1", "2", "3"]) {
     if (row.scrollWidth <= box.clientWidth) break;
     tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
@@ -121,9 +124,14 @@ function fitVitals(box: HTMLElement | null): void {
   // "thin ca" at 1100px once Line left joined), the small deltas beside the
   // labels go — the numbers stay, the month-on-month chips wait for width.
   if (row.scrollWidth > box.clientWidth) row.classList.add("tstat-tight");
-  // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
-  // tiles are already giving in their own numbers.
-  if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+  // A long address on the Back button gives way before a figure does (it is in the button's tooltip).
+  if (row.scrollWidth > box.clientWidth) bar?.classList.add("topbar-tight");
+  // Last resort: Firm, a warning Cash and Next due already give in their own numbers, and cash flow beside a line in use;
+  // then the credit line, below ~950px with a loan due, before the time buttons cover the Open items count.
+  for (const rank of ["4", "5"]) {
+    if (row.scrollWidth <= box.clientWidth) break;
+    tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
+  }
   fitted.set(row, row.innerHTML);
 }
 /** The bar as it was last fitted. Measuring lays the whole page out, 30 to 80 ms beside a long table, and the bar draws
@@ -143,6 +151,7 @@ function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   return () => ro.disconnect();
 }
 
+const SLIM = "(max-width: 960px)";
 export default function TopBar() {
   useNativeReads();
   // the "End this game?" card, and whether its button takes a press yet
@@ -161,7 +170,14 @@ export default function TopBar() {
   // Labels unless the player asks for icons: a rail of bare symbols at
   // laptop widths left people guessing what each one opened. Narrow windows
   // get a slimmer labelled rail instead (shell.css).
-  const railCompact = railPref === "compact";
+  // (under 960px the wide rail leaves the bar no room for the firm's own figures: the narrow one, until the player chooses)
+  const [slim, setSlim] = useState(() => window.matchMedia(SLIM).matches);
+  useEffect(() => {
+    const q = window.matchMedia(SLIM), on = () => setSlim(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const railCompact = railPref === "compact" || (railPref === "auto" && slim);
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);
@@ -195,9 +211,13 @@ export default function TopBar() {
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
   // every Portfolio/Books/News click, which used to recompute them for free.
   const lastStanding = useRef<Standing | null>(null);
+  // THE BAR SHOWS ONE MONTH'S FIGURES, ALL OF THEM ANSWERED. Until the engine has worked out this one's, the last bar stands
+  // (with no change from last month beside it); the first of a game is blank. A read not in yet drew as $0: "Net worth $0", $22.98M down.
+  const whole = useRef<{ seed: number; month: number; bar: object } | null>(null);
   const vitals = useMemo(() => {
     if (!deferredGame) {
       return {
+        waits: false, noDeeds: false,
         nw: 0, cf: 0, occ: null as number | null, vacDpp: null as number | null,
         line: 0, counts: {} as ReturnType<typeof tabCounts>,
         dNw: null as number | null, nwSpark: [] as number[],
@@ -210,13 +230,17 @@ export default function TopBar() {
       };
     }
     const parcels = useStore.getState().parcels;
+    const owed = figuresOwed(), missed = readsMissed();
+    // (last month's state is answered no more: what it misses says nothing of this month's)
+    let past = 0;
+    const before = <T,>(read: () => T) => { const m = readsMissed(), got = aside(read); past += readsMissed() - m; return got; };
     const nw = parcels ? nwOf(deferredGame, parcels) : 0;
     // THE FIRM'S CASH FLOW INCLUDES THE FIRM. This was deeds less debt, and
     // the office — ~$66K a year on a one-building book — came out of the
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const firmCf = (g: typeof deferredGame) => barCfMonthly(g, parcels!);
     const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
@@ -226,7 +250,7 @@ export default function TopBar() {
     // when what is left would not cover that month. Which of the bank's tests
     // sets the limit is on the Debt page (CreditLineDesk).
     const linePrevOk = usablePrev(deferredGame, deferredPrev);
-    const lineWas = parcels && linePrevOk ? withReadStatus(() => locLimit(linePrevOk, parcels)) : null;
+    const lineWas = parcels && linePrevOk ? before(() => withReadStatus(() => locLimit(linePrevOk, parcels))).value : null;
     const linePrev = lineWas && !lineWas.pending && !lineWas.placeholder ? lineWas.value : null;
     const lineLeft = parcels ? locAvailable(deferredGame, parcels) : 0;
     const overhead = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
@@ -266,7 +290,8 @@ export default function TopBar() {
     const dNw = nh.length >= 2 ? nw - nh[nh.length - 2] : null;
     const nwSpark = nh.length >= 2 ? nh.slice(-24) : [];
     const prevOk = usablePrev(deferredGame, deferredPrev);
-    const dCf = prevOk && parcels ? cf - firmCf(prevOk) : null;
+    const cfWas = prevOk && parcels ? before(() => firmCf(prevOk)) : null;
+    const dCf = cfWas && !cfWas.owed ? cf - cfWas.value : null;
     const dCfSince = prevOk ? prevOk.month : null;
     // the ten-year against a year ago
     const rateThen = hist.length > 12 ? hist[hist.length - 13]?.indexRate : undefined;
@@ -282,18 +307,26 @@ export default function TopBar() {
     // Places gained or lost since the last advance — the same ranking on the
     // pre-advance snapshot the other deltas already read. That snapshot was
     // the state on screen last month, so its rank is kept, not re-ranked.
-    const standPrev = standing && prevOk && parcels ? standingOf(prevOk, parcels) : null;
+    const standPrev = standing && prevOk && parcels ? before(() => standingOf(prevOk, parcels)).value : null;
     const dRank = standing && standPrev && standPrev.of > 0 ? standPrev.rank - standing.rank : 0;
     const due = nextDue(deferredGame, parcels);
-    return {
-      standing, dRank, due,
+    const bar = {
+      waits: false, standing, dRank, due,
       nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, free, dRateBp,
     };
+    const { seed, month } = deferredGame;
+    if (figuresOwed() === owed) {
+      whole.current = { seed, month, bar };
+      // (some of it last month's still: a change from one month to the next would be neither's)
+      return readsMissed() - past === missed ? bar : { ...bar, dNw: null, dCf: null, dRank: 0 };
+    }
+    const was = whole.current;
+    return was && was.seed === seed && was.month <= month ? { ...(was.bar as typeof bar), dNw: null, dCf: null, dRank: 0 } : { ...bar, waits: true, standing: null, dNw: null, dCf: null, dRank: 0 };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
+    waits, nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -448,7 +481,7 @@ export default function TopBar() {
                 // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
-                <Stat label="Available credit" value={over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight} w={72} keep drop={drawn > 0 ? undefined : 4}
+                <Stat label="Available credit" value={waits ? "" : over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight && !waits} w={72} keep drop={drawn > 0 ? 5 : 4}
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn, {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")} />
               );
@@ -475,7 +508,7 @@ export default function TopBar() {
             <div className="nw-pair" ref={nwRef}>
               <Stat
                 label="Net worth"
-                value={usd(nw)}
+                value={waits ? "" : usd(nw)}
                 n={nw}
                 w={80}
                 keep
@@ -528,8 +561,8 @@ export default function TopBar() {
                 // A FIRM WITH NO BUILDINGS (playtest I6) pays its overhead and nothing
                 // else; red there said "act" with nothing to act on. The number still
                 // shows, and turns red once the line of credit is charging interest too.
-                value={`${usd(cf * 12)}/yr`}
-                bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
+                value={waits ? "" : `${usd(cf * 12)}/yr`}
+                bad={!waits && cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
                 drop={(game.loc?.balance ?? 0) > 0 ? 4 : undefined}   // (a line in use pays the bills: what is left on it outlasts this)
                 w={72}
@@ -541,7 +574,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
+                title={`Cash flow. NOI and interest earned less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax. Construction interest is paid from the loan.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -589,7 +622,7 @@ export default function TopBar() {
                 // fixed loans, mezzanine and prepayment price off, and the one
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
-                value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
+                value={`Base rate ${pct(game.econ.indexRate)}, jobs: ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
                 drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
@@ -603,7 +636,7 @@ export default function TopBar() {
                     title="Change from a year ago"
                   />
                 ) : null}
-                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}.`}
+                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. Jobs phase: dated from the city's job count, some months after it turns. Rents and prices can turn first.`}
               />
             </span>
             {/* The firm's own trouble, only when there is some. */}
@@ -830,7 +863,7 @@ const OVER_TIP = "Game over";
  * longest phase word, and a negative nine-figure number with a suffix.
  */
 function Stat({ label, value, bad, wide, title, drop, w, keep, onClick, expanded, n, delta }: {
-  label: string; value: string; bad?: boolean; wide?: boolean; title?: string; drop?: 1 | 2 | 3 | 4; w?: number; keep?: boolean;
+  label: string; value: string; bad?: boolean; wide?: boolean; title?: string; drop?: 1 | 2 | 3 | 4 | 5; w?: number; keep?: boolean;
   /** Which way it moved, set in the label row. It used to be a chip BESIDE the
    *  tile, which made every pair twice as wide and wrapped the bar onto a
    *  second, ragged row at 1600px. In the label row it costs no width. */

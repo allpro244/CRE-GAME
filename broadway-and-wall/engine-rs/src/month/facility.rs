@@ -154,6 +154,8 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let mut out = Vec::new();
     for id in FACILITY_DESKS {
         let Some(pr) = qt::product_by_id(id) else { continue };
+        // (the same lenders turn away the same borrower, whether it pledges one building or ten)
+        let closed = pq::closed_why(s, &pr);
         let open = qt::window_open(s, &pr);
         let single = pq::quote(s, &pr, value, noi, None, None, None, None, None);
         let off_class = !pr.classes.is_empty() && classes.iter().any(|c| c.is_some_and(|c| !pr.classes.split(',').any(|x| x == c)));
@@ -176,6 +178,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let classes_list = || pr.classes.split(',').map(pq::kind_word).collect::<Vec<_>>().join(", ");
         let why = if caller { Some(format!("{} has accelerated this facility and will not refinance it. Use another lender.", pr.lender)) }
             else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings.")) }
+            else if closed.is_some() { closed }
             else if off_class { Some(format!("{} lends on {} only. This pool includes buildings that are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
             else if !open { Some(format!("{label} is not making new loans.")) }
             else if !(by_room > 0.0) { room_why.map(|w| w.1) }
@@ -305,15 +308,22 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
         if gross >= need { released += 1; continue; }
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
+        // A receiver sells for everyone with a claim, the owner too, so a bidder pays at least what a court would confirm
+        // (insolvency.rs CONFIRMED_AT). A lone one paid what was still owed on the pool, however much more the building was
+        // worth, where with no bidder the lender took it and the rest of its resale was the owner's.
+        let claim = need - gross;
+        let hold = super::insolvency::CONFIRMED_AT * mark;
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
-            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
+        let credit = round(min(max(0.0, mark), max(0.0, claim)));
+        let px = if bid { px } else { credit };
         gross += px;
         taken += 1;
         {
             let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
-                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
             super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
             super::deedexit::close_deed_ledger(s, &mut ex);
             s.exits.push(ex);
@@ -324,7 +334,6 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, s.month);
         s.lois.retain(|l| l.bbl != *bbl);
         super::deedexit::leave_deed_cond(s, bbl);
-        let cond = s.holdings.get(bbl).unwrap().condition.as_str();
         s.holdings.remove(bbl);
         if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
@@ -332,9 +341,17 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let lender = s.facility.as_ref().unwrap().lender.clone();
         // (the pool is sold for one debt: what it left is said for them all, below)
         if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
-        let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
-        if buyer.is_none() { reo.push((bbl.clone(), px)); }
+        let r = |px: f64| super::insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None);
+        if buyer.is_none() {
+            // (a bidder that could not close paid nothing: the lender holds it for its claim, and so does the record)
+            if bid {
+                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None);
+                gross += credit - px;
+                if let Some(e) = s.exits.last_mut() { (e.price, e.gain) = (JsNum(credit), JsNum(credit - e.basis.0)); }
+            }
+            reo.push((bbl.clone(), credit));
+        }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
     let costs = round(gross * RECEIVER_COST);
@@ -358,6 +375,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }
     } else if short > 0.0 {
         rivaldebt::charge_lender_loss(s, &lender, short, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: None, cls: LossClass::Income, how: Some("receiver sale".into()), why: None }));
+        if taken > 0 { super::playerexit::lenders_lost(s, &[(&lender, short)]); }
         let book = reo.iter().fold(0.0, |a, x| a + x.1);
         for (b, px) in &reo {
             if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == *b && l.receiverFor.as_deref() == Some(lender.as_str())) {
@@ -407,6 +425,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let mut out = funded;
     let unpaid = max(0.0, pmt - funded);
     if unpaid > 0.0 {
+        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         let f = fac(s);
         f.balance = JsNum(round(f.balance.0 + min(unpaid, max(0.0, interest))));
         f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
@@ -448,6 +467,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
             fac(s).balance = JsNum(bal - pay);
             log_principal_firm(s, -pay);
+            super::talklog::note_loan(s, super::talklog::POOL, "paid", Some(pay));
             breached = false;
             let f = fac(s);
             f.breachedSince = None;
@@ -469,6 +489,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.breachedSince = Some(JsNum(q));
                 f.sweep = Some(true);
+                super::talklog::note_loan(s, super::talklog::POOL, "swept", None);
                 let what = match (d_low, dscr) {
                     (true, Some(d)) => format!("DSCR {}x, min {}x. ", fx(d, 2), fx(min_dscr, 2)),
                     _ => format!("LTV {}%, max {}%. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),

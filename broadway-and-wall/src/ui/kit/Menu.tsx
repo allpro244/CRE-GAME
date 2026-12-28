@@ -4,6 +4,8 @@ import "./plain.css";
 
 export interface MenuItem {
   label: string; act: () => void;
+  /** Tells apart two that read the same ("Tenant left", twice). */
+  id?: string;
   /** Its panel is open, or its choice is on. */
   on?: boolean;
   /** Why it cannot be pressed; and a fact beside it. */
@@ -65,7 +67,7 @@ export function Menu({ items, label = "Actions", quiet, className = "", bad }: {
       {at && createPortal(
         <div className="row-menu-list" role="menu" ref={list} style={{ ...at, maxHeight: at.top !== undefined ? window.innerHeight - at.top - 8 : window.innerHeight - at.bottom! - 8 }}>
           {items.map((i) => (
-            <button key={i.label} type="button" role={i.tick ? "menuitemcheckbox" : "menuitem"} aria-checked={i.tick ? !!i.on : undefined} disabled={!!i.why}
+            <button key={i.id ?? i.label} type="button" role={i.tick ? "menuitemcheckbox" : "menuitem"} aria-checked={i.tick ? !!i.on : undefined} disabled={!!i.why}
               className={"row-menu-item" + (i.on && !i.tick ? " row-menu-on" : "") + (i.bad ? " neg" : "")}
               onClick={() => { if (!i.tick) setAt(null); i.act(); }}>
               {i.tick && <input type="checkbox" checked={!!i.on} readOnly tabIndex={-1} aria-hidden="true" />}

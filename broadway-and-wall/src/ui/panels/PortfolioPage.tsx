@@ -11,7 +11,6 @@ import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
-import { openFrom } from "@/ui/listOrder";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
 import { Menu, type MenuItem } from "@/ui/kit/Menu";
@@ -97,7 +96,7 @@ export function PortfolioPage() {
   // see engine/portfolio.ts for why the sum of the parts is not the price.
   const [bundling, setBundling] = useState(false);
   const [bundle, setBundle] = useState<string[]>([]);
-  const [only, setOnly] = useState({ type: "", alarm: false, q: "" });
+  const [only, setOnly] = useState({ type: "", alarm: false, q: "", common: "" });
   // a long book picks buildings for any of the group's actions; the package is one of them, and its desk opens when asked
   const [packaging, setPackaging] = useState(false);
   const [working, setWorking] = useState(false);
@@ -238,10 +237,12 @@ export function PortfolioPage() {
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
   // One row of the docket that names most of the book ("Parts due at 17 buildings") is no warning on any one of them:
   // it is said once, over the table (DECLUTTER.md rule 4).
-  const common = docket.filter((it) => !it.urgent && it.due === undefined && (it.bbls?.length ?? 0) > Math.max(3, rows.length / 2));
+  // Worn parts and empty space only: no cash for repairs stays on its rows.
+  const common = docket.filter((it) => /^(parts|vacant)-fold/.test(it.key) && (it.bbls?.length ?? 0) > Math.max(3, rows.length / 2));
+  const among = common.find((it) => it.key === only.common)?.bbls;
   const needs = needsByBbl(docket.filter((it) => !common.includes(it)));
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
-  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r))
+  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r)) && (!among || among.includes(r.h.bbl))
     && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
   const schemes = holdings.filter((h) => h.devDraft && h.plansM === undefined && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
@@ -426,7 +427,8 @@ export function PortfolioPage() {
         </span>
       </div>
       {common.map((it) => (
-        <button key={it.key} type="button" className="book-common" onClick={() => openFrom(it.bbls!, it.bbls![0])}>{it.title}</button>
+        <button key={it.key} type="button" className="book-common" aria-pressed={only.common === it.key}
+          onClick={() => setOnly({ ...only, common: only.common === it.key ? "" : it.key })}>{it.title}{only.common === it.key && ". Show all"}</button>
       ))}
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
@@ -502,8 +504,8 @@ export function PortfolioPage() {
               ...say(fallen && `DSCR ${coverFmt(inPlaceCover(h.loan, noi), "x")} on current NOI, min ${test!.min.toFixed(2)}x`, "money", true),
               // (a test that is close is a warning, not only what is going on there)
               ...say(!fallen && tested && `${tested.label}: ${tested.words}`, "money", !!tested?.failing).map((w) => ({ ...w, plain: false })),
-              ...asks.map((n) => ({ label: n.label, bad: n.red, act: () => open(h.bbl, n.tab) })),
-              ...say(h.loan?.sweep && !asked("Cash sweep") && "cash sweep", "money"),
+              ...asks.map((n) => ({ id: n.key, label: n.label, bad: n.red, act: () => open(h.bbl, n.tab) })),
+              ...say(h.loan?.sweep && !asked("Cash sweep") && "cash sweep", "money", true),
               ...say(h.sale && `for sale at ${usd(h.sale.ask)}`, "deal"),
               ...say(dv && `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}`, "build"),
               ...say(h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM && `renovation to ${monthLabel(h.renovatingUntilM)}`, "works"),

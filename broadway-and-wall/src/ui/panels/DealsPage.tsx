@@ -25,7 +25,7 @@ import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
+import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RESTS_ON, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
@@ -377,7 +377,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             <b>{liveBids.length} bid{liveBids.length === 1 ? "" : "s"}</b>
             {" "}, best <b className="mono">{usd(liveBids[0].b.price)}</b> from <FirmLink name={liveBids[0].b.name} id={liveBids[0].b.firmId} />, {vsAsk(liveBids[0].b.price, ask)}
             {liveBids.length > 1 ? <>, second <span className="mono">{usd(liveBids[1].b.price)}</span></> : null}
-            {liveBids[0].b.expiresM !== undefined ? `, expires ${monthLabel(liveBids[0].b.expiresM)}` : ""}
+            {liveBids[0].b.expiresM !== undefined ? `, expires ${monthLabel(liveBids[0].b.expiresM)} at the latest` : ""}
           </div>
           <div className="btn-row">
             <button className="btn btn-buy" onClick={() => setAcceptConfirm({ bidIndex: liveBids[0].i })}>
@@ -393,9 +393,9 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
         <>
           <div className="loi-line">
             {off ? <><b className="neg">Buyer failed, sale is off</b>. {offer.from ?? "The buyer"} cannot close at {usd(offer.price)}</> : signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
-              {offer.retrade ? <b className="neg">Price cut: </b> : null}
-              <b className="mono">{usd(offer.price)}</b> offered{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
-              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, expires {monthLabel(offer.expiresM)}
+              {closingFailed(offer) ? <b className="neg">Closing failed: </b> : offer.retrade ? <b className="neg">Price cut: </b> : null}
+              <b className="mono">{usd(offer.price)}</b> {offer.contract ? "contract" : "offered"}{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
+              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, {offer.contract ? "ends after" : "expires"} {monthLabel(offer.expiresM)}{closingFailed(offer) ? `. ${closingFailedWhy(offer)}` : ""}
               {offer.cover ? <>, backup {usd(offer.cover.price)} from {offer.cover.from}</> : null}
             </>}
           </div>
@@ -422,9 +422,9 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           )}
           {!countering && !signed && !off && (
             <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>Accept {usd(offer.price)}</button>
-              <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>
-              {!offer.countered && !offer.retrade && offer.counterM !== game.month && (
+              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>{offer.contract ? "Close now" : `Accept ${usd(offer.price)}`}</button>
+              <button className="btn" onClick={() => (closingFailed(offer) ? useStore.getState().dropFailedBuyer(bbl) : declineOffer(bbl))}>{closingFailed(offer) ? "End the contract" : "Decline"}</button>
+              {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
               )}
               <NetLine net={closeNet(offer.price)} />

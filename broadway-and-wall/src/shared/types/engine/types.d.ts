@@ -1106,6 +1106,8 @@ export interface Holding {
             firmId?: string;
             retrade?: string;
             held?: boolean;
+            /** Why it is held: what stopped the closing. */
+            heldWhy?: string;
             contract?: boolean;
             pkg?: boolean;
             max?: number;

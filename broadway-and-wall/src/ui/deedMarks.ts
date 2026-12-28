@@ -140,7 +140,9 @@ export const returnSoFar = (s: GameState, parcels: ParcelTable, h: Holding): Dee
  * its sales record will show (deedexit.rs close_deed_ledger). The ledger adds a month up to one figure, so the sale's money
  * and this month's bills on the building are one.
  */
-export function multipleSoldAt(r: Pick<DeedReturn, "equityIn" | "cashBack" | "monthNet">, cash: number): { put: number; mult: number } {
+export function multipleSoldAt(r: Pick<DeedReturn, "equityIn" | "cashBack" | "monthNet" | "years">, cash: number): { put: number; mult: number } {
+  // (sold in the month it was bought: the ledger keeps the price paid and the price got apart, fund.rs tag_deed)
+  if (r.years === 0 && r.monthNet < 0 && cash > 0) return { put: r.equityIn, mult: (r.cashBack + cash) / Math.max(1, r.equityIn) };
   const last = r.monthNet + cash;
   const put = r.equityIn - Math.max(0, -r.monthNet) + Math.max(0, -last);
   return { put, mult: (r.cashBack - Math.max(0, r.monthNet) + Math.max(0, last)) / Math.max(1, put) };

@@ -118,7 +118,10 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     let l = led.get_mut(bbl).unwrap();
     if key == "bought" && amt > 0.0 && l.from.is_none() { l.from = Some(JsNum(month)); }
     let n = l.cf.len();
-    if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
+    // (sold in the month it was bought: the price paid and the price got are two figures, or the money put in would read as the
+    // difference between them)
+    let flip = key == "sold" && amt > 0.0 && n == 2 && l.cf[1].0 < 0.0;
+    if n >= 2 && l.cf[n - 2].0 == month && !flip { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
 }
 thread_local! {

@@ -196,7 +196,6 @@
 .pf-ladder { height: 46px; }
 .pf-ladder-col { position: absolute; bottom: 0; top: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; padding: 13px 1px 0; box-sizing: border-box; }
 .pf-ladder-bar { background: var(--pf-bar); border-radius: 3px 3px 0 0; min-height: 3px; }
-.pf-ladder-hot { background: var(--danger); }
 .pf-ladder-n { order: -1; text-align: center; font-family: var(--mono); font-size: 11px; line-height: 12px; color: var(--ink-dim); }
 .pf-axis { height: 26px; border-top: 2px solid var(--ink); cursor: ew-resize; touch-action: none; user-select: none; background: var(--pf-soft); border-radius: 0 0 3px 3px; }
 .pf-tick { position: absolute; top: 0; height: 6px; border-left: 1px solid var(--ink-dim); }

@@ -57,7 +57,7 @@ import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/ifa
 import { usd, usdExact, sf, cover } from "@/ui/format";
 import { fundableNow } from "@/iface/gen/credit";
 import { jobMoney, returnsSoFar } from "@/ui/deedMarks";
-import { dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
+import { covenantLive, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
 import { Gloss } from "@/ui/Glossary";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { BizLink } from "@/ui/BizSheet";
@@ -267,7 +267,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (useStore.getState().bizFocus !== null || document.querySelector(".modal-backdrop")) return;
+      if (useStore.getState().bizFocus !== null || document.querySelector(".modal-backdrop, .row-menu-list")) return;
       const o = open.current;
       if (o.desk) setDesk(null);
       else if (o.pick) setPick(null);
@@ -676,7 +676,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
     ],
   };
   const earns: Answer = {
-    q: "NOI", mode: m ? "earn" : undefined, door: m ? "Income" : undefined, v: usd(noi), exact: `${usdExact(noi)}/yr`,
+    q: "NOI", mode: m ? "earn" : undefined, door: m ? "Income" : undefined, v: usd(noi), exact: `${usdExact(noi)}/yr`, bad: noi < 0,
     line: cfFree < cf - 1 ? `Cash flow ${usd(cfFree)}/yr until free rent ends` : debt.dsYr > 0 ? `Cash flow ${usd(cf)}/yr` : m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot",
     lineTone: (cfFree < cf - 1 || debt.dsYr > 0) && cfFree < 0 ? "bad" : undefined,
     more: [
@@ -698,9 +698,9 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const saysAsk = askFar && Math.abs(gapAsk!.gap) > ASK_GAP_BAD;
   const rent: Answer = m ? {
     q: "Rent vs market", mode: "rent", door: "Rents",
-    v: mtm === null ? psf2(m.marketRent) : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
+    v: mtm === null ? "Nothing leased" : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
     // an asking rent far off the market empties a building while nobody looks: it comes before the rent in place
-    line: saysAsk ? `Asking ${askGapWord(gapAsk!.gap)}` : mtm === null ? <><Gloss term="market rent">Market</Gloss>/sf, nothing leased</> : `${psf2(m.inPlaceRent!)}/sf, market ${psf2(m.marketOnLet ?? m.marketRent)}`,
+    line: saysAsk ? `Asking ${askGapWord(gapAsk!.gap)}` : mtm === null ? <><Gloss term="market rent">Market</Gloss> {psf2(m.marketRent)}/sf</> : `${psf2(m.inPlaceRent!)}/sf, market ${psf2(m.marketOnLet ?? m.marketRent)}`,
     lineTone: saysAsk ? "warn" : undefined,
     more: [
       saysAsk && mtm !== null && ["In place", `${psf2(m.inPlaceRent!)}/sf`],
@@ -710,19 +710,25 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   } : { q: "Land value", mode: "site", door: "Site", v: usd(landNow), exact: usdExact(landNow), line: `$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, today` };
   const dscrLine = debt.now === null ? null : <><Gloss term="DSCR" /> {cover(debt.now, "x")}{dscrNowLabel(h).slice(5)}</>;
   const due = debt.monthsToMaturity, dueWords = due === null ? null : due > 0 ? `Due in ${yrs(due)}` : "Due now";
-  // THE WORST FIRST, one of them: a test failing, a month that did not cover, a loan nearly due, a test that is close. All of it is on the Debt desk.
-  const [debtLine, debtTone]: [ReactNode, Answer["lineTone"]] = !h.loan
-    ? [debt.facility > 0 && game.facility ? `In the portfolio facility, due ${monthLabel(game.facility.maturityM)}` : null, undefined]
-    : test?.failing ? [`${debt.sweep ? "Cash sweep. " : ""}${test.label}: ${test.words}`, "bad"]
-    : debt.sweep ? ["Cash sweep", "bad"]
-    : uncovered(debt.now) ? [dscrLine, "bad"]
-    : due !== null && due <= 12 ? [dueWords, "warn"]
-    : test?.close ? [`${test.label}: ${test.words}`, "warn"]
-    : [dscrLine ?? dueWords, undefined];
+  // THE WORST FIRST, then how many more (DECLUTTER.md rule 4); all of it is on the Debt desk.
+  const ltvOver = !!h.loan && debt.ltvTested && debt.ltv !== null && debt.maxLtv !== null && debt.ltv > debt.maxLtv;
+  const live = covenantLive(h.loan, game.month);
+  const wrong: [ReactNode, "bad" | "warn"][] = !h.loan ? [] : ([
+    due !== null && due <= 2 && [dueWords, "bad"],
+    test?.failing && [`${test.label}: ${test.words}`, "bad"],
+    ltvOver && [<><Gloss term="LTV" /> {pc0(debt.ltv!)}, max {pc0(debt.maxLtv!)}</>, live ? "bad" : "warn"],
+    debt.sweep && ["Cash sweep", "bad"],
+    uncovered(debt.now) && [dscrLine, "bad"],
+    due !== null && due > 2 && due <= 12 && [dueWords, "warn"],
+    test?.close && !test.failing && [`${test.label}: ${test.words}`, "warn"],
+  ] as ([ReactNode, "bad" | "warn"] | false | undefined)[]).filter((x) => !!x);
+  const debtLine: ReactNode = !h.loan
+    ? debt.facility > 0 && game.facility ? `In the portfolio facility, due ${monthLabel(game.facility.maturityM)}` : null
+    : wrong.length ? <>{wrong[0][0]}{wrong.length > 1 && ` +${wrong.length - 1}`}</> : dscrLine ?? dueWords;
   const owes: Answer = job && !h.loan
     // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised
     ? { q: "Debt", v: job.commitment > 0 ? usd(job.loanBalance) : "No loan", line: job.commitment > 0 ? `Drawn of ${usd(job.commitment)}, ${job.ratePct.toFixed(2)}% construction loan` : "Equity funded" }
-    : { q: "Debt", mode: "debt", door: "Manage", v: debtAll > 0 ? usd(debtAll) : "No debt", exact: debtAll > 0 ? usdExact(debtAll) : undefined, bad: debt.sweep || !!test?.failing, line: debtLine, lineTone: debtTone };
+    : { q: "Debt", mode: "debt", door: "Manage", v: debtAll > 0 ? usd(debtAll) : "No debt", exact: debtAll > 0 ? usdExact(debtAll) : undefined, bad: debt.sweep || !!test?.failing || (ltvOver && live), line: debtLine, lineTone: wrong[0]?.[1] };
   const demandSince = game.month < 12 ? null : `Demand ${Math.abs(drift) >= 0.5 ? points(drift) : "flat"} since ${START_YEAR}`;
   const place: Answer = {
     q: b ? "Score" : "Demand", mode: b ? "building" : undefined, door: b ? "Manage" : undefined, v: `${b ? sp.score : Math.round(demandNow(game, rec))}/100`,

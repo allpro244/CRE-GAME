@@ -37,6 +37,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   const purse = fund ? `${owner!.label}, cash and uncalled` : "Cash";
   const lender = pool ? pool.lender : loan ? loanLender(game.holdings[c.bbl].loan!) : "";
   const left = (m: number) => (m <= game.month ? "this month" : `${m - game.month} mo`);
+  // whose money several loans' paydowns come from: a fund's own building is paid for by the fund
+  const purses = (bbls: string[]): Fact[] => {
+    const own = bbls.map((b) => (b === POOL ? null : ownerOf(game, game.holdings[b]))), byFund = own.find((o) => o?.kind === "fund");
+    return [own.some((o) => o?.kind !== "fund") && ["Cash", usd(game.cash)], byFund && game.fund && [`${byFund.label}, cash and uncalled`, usd(Math.max(0, game.fund.cash) + game.fund.uncalled)]];
+  };
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
     title = c.kind === "signed" ? `Offer accepted, ${at}` : `Last month to close, ${at}`;
@@ -51,14 +56,14 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
     const t = c.test, short = t.need > t.have;
-    title = `${c.next ? "Loan test next month" : "Loan forecast to fail its test"}, ${at}`;
+    title = `${c.next ? "Loan test next month" : "Loan failing its test"}, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
     sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
       : `The paydown comes out of ${whose} unless income or value recovers first. You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
-      [`${t.kind} forecast`, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
+      [t.kind, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
       [t.rough ? "Paydown, rough estimate" : "Paydown, about", usd(t.need), "neg"],
       [purse, usd(t.have)],
       loan && ["Loan balance", usd(loan.balance)],
@@ -73,17 +78,17 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     // a dozen rows is a screen; the rest are on the Debt page the button opens
     rows = [
       ...due.slice(0, 12).map((t): Fact => [loanName(t.bbl, (b) => placeName(parcels?.[b]?.address, b)),
-        `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}${months.size > 1 ? `, ${monthLabel(t.testM)}` : ""}, ${usd(t.need)}`]),
+        `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}${months.size > 1 ? `, ${monthLabel(t.testM)}` : ""}, ${usd(t.need)}${t.need > t.have ? `, ${usd(t.have)} available` : ""}`, t.need > t.have ? "neg" : ""]),
       due.length > 12 && [`${due.length - 12} more`, usd(due.slice(12).reduce((n, t) => n + t.need, 0))],
       [due.some((t) => t.rough) ? "Paydowns, rough estimate" : "Paydowns, about", usd(all), "neg"],
-      ["Cash", usd(game.cash)],
+      ...purses(due.map((t) => t.bbl)),
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],
     ];
     acts = [["Open debt", () => { done(); st.setPage("debt"); }], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
   } else if (c.kind === "paids") {
     title = `${c.loans.length} loans paid down`;
     sub = "The loans failed a test.";
-    rows = [...c.loans.map((x): Fact => [placeName(parcels?.[x.bbl]?.address, x.bbl), usd(x.paid), "neg"]), ["Total", usd(c.loans.reduce((n, x) => n + x.paid, 0)), "neg"], ["Cash", usd(game.cash)]];
+    rows = [...c.loans.map((x): Fact => [placeName(parcels?.[x.bbl]?.address, x.bbl), usd(x.paid), "neg"]), ["Total", usd(c.loans.reduce((n, x) => n + x.paid, 0)), "neg"], ...purses(c.loans.map((x) => x.bbl))];
     acts = [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";

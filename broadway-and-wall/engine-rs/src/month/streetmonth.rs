@@ -2326,9 +2326,9 @@ pub fn house_read(s: &GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> Option
         // it tours once it has looked `SEARCH_M` months, or now if it has
         let M = tm::search_months(ks);
         let share = held_share(max(0.0, M - max(m - sk.since.0, SEARCH_M[k] - 1.0)), M);
-        let alt = shop(&mut g, v, &firm, k, sf, sk.from.as_deref(), None, true, true).first().map(|o| o.side());
-        let base = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 0.0);
-        let luck = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 1.0) - base;
+        let alt = shop(&mut g, v, &firm, k, sf, sk.from.as_deref(), None, true, true).first().map(|o| o.over(sf));
+        let base = players_suite(&mut g, v, &firm, k, rec, sf, sk.want.0, score, mkt, term_m, false, 0.0);
+        let luck = players_suite(&mut g, v, &firm, k, rec, sf, sk.want.0, score, mkt, term_m, false, 1.0) - base;
         let moving = tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(&firm));
         let was = letters;
         for q in 0..READ_LUCK {
@@ -2367,8 +2367,9 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     let Some(c) = opts.into_iter().next() else { return Offer { bid: 1.0, ..Default::default() } };
     let u = if sitting { sitting_luck(firm, ks, &rec.bbl) } else { tm::luck(ks, firm.fid.map(|f| f.0), &rec.bbl, || draws::rng(s)) };
     if sitting { firm.tasteU = Some(JsNum(u)); }
+    let other = c.over(sf);
     let r_max = players_suite(s, v, firm, k, rec, sf, sf, score, mkt_here, term_m, sitting, u)
-        - (if sitting { 0.0 } else { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) }) - c.joint - (c.post - c.res);
+        - (if sitting { 0.0 } else { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) }) - other.joint - (other.post - other.res);
     let res_l = players_res(s, v, k, &rec.bbl, post_eff, term_m, sitting);
     players_offer(s, firm, ks, post_eff, r_max, res_l, sitting, v.bbl_of(k, &c).to_string())
 }

@@ -212,11 +212,21 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 json!({ "bids": bids, "n": n })
             })
         }
-        // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): the round's top bid, 0 where none
         "bestBidRange" => { let (lo, hi) = crate::month::bidround::best_bid_range(arg_num(a, 0)); json!({ "lo": lo, "hi": hi }) }
+        // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): on a deed of yours the best bid you have,
+        // or what a call for offers would bring today; on another's the round's top bid. 0 where none
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();
             let o = a.get(1).cloned().unwrap_or(Value::Null);
+            if let Some(h) = s.holdings.get(&bbl).filter(|h| h.groundLeased != Some(true)) {
+                let have = crate::month::sales::best_now(h);
+                if have > 0.0 { return Some(super::jn(have)); }
+                let ask = o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN);
+                return Some(lots::with_parcels(|p| {
+                    let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &bbl) else { return json!(0) };
+                    super::jn(crate::month::sales::best_bid_today(s, p, &rec, &bbl, ask))
+                }));
+            }
             const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
             let cond: Option<&'static str> = o.get("cond").and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
             let li = crate::month::bidround::RoundListing { bbl: bbl.clone(), ask: o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN), reserve: Some(0.0), cond, cond_idx: o.get("condIdx").and_then(Value::as_f64), ..Default::default() };

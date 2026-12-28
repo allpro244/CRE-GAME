@@ -10,6 +10,7 @@ use crate::state::types::*;
 use crate::state::JsNum;
 use crate::month::lots::{self, TownSnap};
 use crate::month::tables as T;
+use crate::month::sales::MARKETING_M;
 use super::Outcome as Answer;
 
 /// An argument read as the TypeScript reads it: a string, a number (None where absent), a flag, an object.
@@ -128,8 +129,6 @@ fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: 
     Answer::msg(if on { format!("{} leasing exclusive{}. Brokers find tenants, you sign.", n2s(n), plural(n)) } else { format!("{} leasing exclusive{} ended.", n2s(n), plural(n)) })
 }
 
-/// actions.ts MARKETING_M: a broker campaign's marketing period to the call for offers, months (six to eight weeks) [S~].
-const MARKETING_M: f64 = 2.0;
 /// actions.ts listForSale(s, parcels, bbl, ask, mode = "quiet", instructions?): on the market quietly at an ask, or
 /// with a broker's campaign that calls for offers when its marketing period ends.
 fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, ask: Option<f64>, marketed: bool, ins: &Value) -> Answer {

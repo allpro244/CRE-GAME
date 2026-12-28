@@ -8,15 +8,9 @@ use super::{demand, maturities::Town, monthclose, sale};
 use std::collections::BTreeMap;
 
 type P = JsMap<ParcelRecord>;
-/// Years allowed: terms of the goal, like those of stories.rs GOALS. Twice in ten years is 7.2% a year; five buildings left
-/// alone in five small towns made 2% to 4% (FINDINGS_DETAIL.md, IDLE-SAFE).
-const FIRM_YRS: f64 = 10.0;
-const DOUBLE_YRS: f64 = 10.0;
-const BLOCK_YRS: f64 = 20.0;
-/// The lots a block offered as a goal may hold: two would be one purchase, and past a dozen the list no longer reads.
-const BLOCK_LOTS: std::ops::RangeInclusive<usize> = 3..=12;
-
-pub fn blank(id: GoalId, m: f64, years: f64) -> Goal {
+/// A goal newly picked, its years from the one list of terms (actions/stories.rs GOALS).
+pub fn blank(id: GoalId, m: f64) -> Goal {
+    let years = crate::actions::stories::goal_def(id.as_str()).3;
     Goal { id, setM: JsNum(m), deadlineM: JsNum(m + years * 12.0), doneM: None, failedM: None, base: None, target: None, aim: None, label: None, detail: None, droppedM: None }
 }
 fn nw_now(s: &GameState) -> f64 { s.nwHistory.last().map_or(s.cash.0, |v| v.0) }
@@ -28,8 +22,8 @@ fn yours(s: &GameState, bbl: &str) -> bool {
 }
 fn block_lots<'a>(model: &'a demand::DemandModel, block: &str) -> &'a [String] { model.block_ix.get(block).map_or(&[], |&i| &model.blocks[i].bbls) }
 
-/// The block you are furthest into: the largest share of its lots yours, then the fewest left. One with a house or the
-/// city's own land on it cannot be bought whole.
+/// The block you are furthest into: the largest share of its lots yours, then the fewest left. With one lot to go it
+/// is a purchase, not a goal; one with a house or the city's own land on it cannot be bought whole.
 fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
     let model = demand::demand_model(p);
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
@@ -39,7 +33,7 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
         let lots = block_lots(&model, &r.block);
         let shut = |b: &String| p.get(b).is_none_or(|r| r.class == AssetClass::House) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some());
         let own = lots.iter().filter(|b| yours(s, b)).count();
-        if BLOCK_LOTS.contains(&lots.len()) && own > 0 && own < lots.len() && !lots.iter().any(shut) { seen.insert(&r.block, own); }
+        if own > 0 && lots.len() > own + 1 && !lots.iter().any(shut) { seen.insert(&r.block, own); }
     }
     let of = |b: &str| block_lots(&model, b).len();
     let (block, own) = seen.into_iter().reduce(|a, b| {
@@ -50,7 +44,7 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
     // named by your largest building there
     let at = lots.iter().filter(|b| yours(s, b)).filter_map(|b| p.get(b)).reduce(|a, b| if b.bldgArea.0 > a.bldgArea.0 { b } else { a })?;
     Some(Goal { target: Some(block.to_string()), label: Some(format!("Own the block at {}", at.address)),
-        detail: Some(format!("All {} lots on it, {own} yours today", lots.len())), ..blank(GoalId::Block, s.month.0, BLOCK_YRS) })
+        detail: Some(format!("All {} lots on it, {own} yours today", lots.len())), ..blank(GoalId::Block, s.month.0) })
 }
 
 /// The goals this town offers today.
@@ -62,13 +56,13 @@ pub fn offers(s: &GameState, p: &P) -> Vec<Goal> {
     if let Some((name, eq, _)) = b.i.checked_sub(1).map(|i| &b.board[i]) {
         if let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.name == *name) {
             out.push(Goal { target: Some(r.id.clone()), aim: Some(JsNum(round(*eq))), label: Some(format!("Pass {name}")),
-                detail: Some(format!("Net worth above theirs, {} today", demand::money(*eq))), ..blank(GoalId::Firm, m, FIRM_YRS) });
+                detail: Some(format!("Net worth above theirs, {} today", demand::money(*eq))), ..blank(GoalId::Firm, m) });
         }
     }
     if nw > 0.0 {
         let aim = round(nw * 2.0);
         out.push(Goal { aim: Some(JsNum(aim)), label: Some("Double your net worth".into()),
-            detail: Some(format!("{}, from {} today", demand::money(aim), demand::money(nw))), ..blank(GoalId::Double, m, DOUBLE_YRS) });
+            detail: Some(format!("{}, from {} today", demand::money(aim), demand::money(nw))), ..blank(GoalId::Double, m) });
     }
     out.extend(block_offer(s, p));
     out

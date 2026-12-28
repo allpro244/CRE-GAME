@@ -15,10 +15,10 @@ fn inflate(data: &[u8]) -> String {
     s
 }
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
+fn buy(bbl: &str, px: f64) { actions::act_held("executePurchase", &json!([bbl, px, "cash", true, 1]).to_string()).unwrap(); }
 fn ask(name: &str, args: Value) -> Value {
-    let out = actions::act_held(name, &args.to_string()).unwrap();
-    let head: Value = serde_json::from_str(out.split('\u{1}').next().unwrap()).unwrap();
-    head["ret"].clone()
+    let out = actions::call_held(name, &args.to_string(), true).unwrap();
+    serde_json::from_str(out.split('\u{1}').nth(1).unwrap()).unwrap()
 }
 /// The saved town in its tenth year.
 fn town() {
@@ -86,11 +86,9 @@ fn double_is_twice_the_day_it_is_picked() {
 #[cfg_attr(test, test)]
 fn a_block_is_met_lot_by_lot() {
     town();
-    look(|s| {
-        s.cash = JsNum(3e8);
-    });
+    look(|s| s.cash = JsNum(3e8));
     let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
-    for (b, px) in list { ask("executePurchase", json!([b, px, "cash", true, 1])); }
+    for (b, px) in list { buy(&b, px); }
     look(|s| {
         let mut c = s.clone();
         let g = offer(&c, GoalId::Block).expect("every listing bought: a block is begun");
@@ -111,6 +109,7 @@ fn a_goal_picked_is_the_one_offered_and_is_kept() {
     look(|s| worth(s, 3e6));
     let open = ask("goalsOpen", json!([]));
     let row = open.as_array().unwrap().iter().find(|g| g["id"] == "firm").cloned().expect("offered");
+    assert!(open.as_array().unwrap().iter().any(|g| g["id"] == "nw500" && g["years"] == 40.0), "the standing goals are still there");
     let picked = ask("newGoal", json!(["firm", look(|s| s.month.0), true]));
     assert_eq!((&picked["label"], &picked["detail"]), (&row["label"], &row["detail"]));
     let goal: Goal = serde_json::from_value(picked.clone()).unwrap();

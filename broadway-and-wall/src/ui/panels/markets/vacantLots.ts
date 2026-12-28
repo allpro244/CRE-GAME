@@ -6,14 +6,14 @@
  */
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { landRead, resolveRec } from "@/iface/gen/value";
+import { cityAppraisal, landRead, resolveRec } from "@/iface/gen/value";
 import { landPencils, sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
 import { buildNow } from "@/ui/kit/scheme";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
-/** What land costs per foot of building: a vacant lot's own price over the floor area of the building it is priced on,
+/** What land costs per foot of building: a vacant lot's appraisal of last January over the floor area of the building it was priced on,
  *  the median over the lots priced on this class, and the middle half. Null where no lot is. */
 export type LandByClass = Record<BuiltClass, { psf: number; n: number; lo: number; hi: number } | null>;
 export interface VacantLots {
@@ -38,8 +38,8 @@ function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): 
     const lot = landRead(rec, game.econ);
     const fits = (lot.scheme?.all ?? []).filter((u) => (u.scheme?.usable ?? 0) > 0);
     // a lot is priced on one building: its price says nothing of what land for the other uses costs
-    const as = lot.scheme;
-    if (lot.psf > 0 && as && as.usable > 0) (acc[as.use] ??= []).push(lot.psf / as.usable);
+    const at = cityAppraisal(game, b);
+    if (at.land > 0 && at.use && (at.usable ?? 0) > 0) (acc[at.use] ??= []).push(at.land / at.usable!);
     const raw = parcels[b];
     if (!raw || raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)) continue;
     vacant++;

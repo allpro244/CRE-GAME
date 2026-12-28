@@ -16,7 +16,7 @@ import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { inPlace, landRead } from "@/iface/gen/value";
+import { cityAppraisal, inPlace } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { dscrNow, dscrNowLabel, lastNoi, lenderTest, uncovered } from "@/ui/dscrNow";
 import { walt } from "@/iface/gen/leasing";
@@ -24,7 +24,7 @@ import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { cover, usd, sf } from "@/ui/format";
-import { apMid, band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
+import { apMid, appraisedLabel, band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -65,7 +65,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const starred = useStore((s) => !!s.game?.watch?.includes(bbl));
   const h = game.holdings[bbl];
   // a building that is not yours is read at its appraisal's middle, as its own page reads it
-  const at = h ? value : apMid(bbl, value);
+  const at = h ? value : apMid(bbl, value), appr = cityAppraisal(game, bbl), worth = appr.cost ? usd(value) : band(bbl, value);
   const listing = game.listings.find((l) => l.bbl === bbl);
   const dirt = rec.class === "land" || !rec.bldgArea;
   const ip = inPlace(rec, game, bbl, at);
@@ -90,7 +90,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const job = game.developments[bbl];
   facts.push(["Type", dirt || job ? useLabel(rec) : `${useLabel(rec)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   // an asking price is on the card above: the appraisal it is read against goes here
-  if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
+  if (listing && !h && !dirt) facts.push([appraisedLabel(game, bbl), band(bbl, value)]);
   if (listing && !h) facts.push(["Listed until", monthLabel(listing.expiresM - 1), listing.expiresM - 1 <= game.month ? "warn" : ""]);
   if (listing && !h && !dirt) more.push(["Asking/GSF", `$${Math.round(listing.ask / rec.bldgArea).toLocaleString("en-US")}`]);
   if (!dirt) more.push(["Lot", sf(rec.lotArea)]);
@@ -120,15 +120,15 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
       <div className="glance-figs">
         {dirt ? (
           <>
-            <Fig k="Land" v={`$${landRead(rec, game.econ).psf.toFixed(0)}/sf`} />
-            <Fig k="Appraised value" v={band(bbl, value)} />
+            <Fig k="Land" v={`$${appr.land.toFixed(0)}/sf`} />
+            <Fig k={appraisedLabel(game, bbl)} v={worth} />
             {listing && !h && <Fig k="Asking price" v={usd(listing.ask)} />}
           </>
         ) : (
           <>
             {listing && !h
               ? <Fig k="Asking price" v={usd(listing.ask)} />
-              : <Fig k="Appraised value" v={band(bbl, value)} />}
+              : <Fig k={appraisedLabel(game, bbl)} v={worth} />}
             <Fig k={listing && !h ? <Gloss term="going-in cap">Going-in cap</Gloss> : "NOI/yr"}
               v={listing && !h
                 ? (() => { const g = inPlace(rec, game, bbl, listing.ask); return g.noi > 0 ? `${((g.noi / listing.ask) * 100).toFixed(2)}%` : "None"; })()

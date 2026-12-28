@@ -13,7 +13,7 @@ import { creditBookRoom } from "@/iface/gen/privateCredit";
 import { privateBookFace, privateSleeveCapacity } from "@/iface/gen/privateCredit";
 import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
 import { firmShort } from "@/iface/gen/firm";
-import { appraisedAt } from "@/ui/panels/broker";
+import { worthToday } from "@/ui/panels/broker";
 import { assetGrade } from "@/iface/gen/rivals";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
@@ -191,11 +191,11 @@ export function NotesPage() {
             <table className="tb">
               <thead><tr>
                 <th>Building</th><th>Borrower</th><th className="n">Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Term</th>
-                <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer by</th><th></th>
+                <th className="n"><Gloss term="LTV" /></th><th className="n" title="Lender's appraisal, today">Appraised today</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer by</th><th></th>
               </tr></thead>
               <tbody>
                 {asks.map((a) => {
-                  const block = lendBlock(a), worth = appraisedAt(game, parcels, a.bbl);
+                  const block = lendBlock(a), worth = worthToday(game, parcels, a.bbl);
                   return (
                     <Fragment key={a.id}>
                       <tr className="cap-top">
@@ -296,7 +296,7 @@ export function NotesPage() {
         <table className="tb">
           <thead><tr>
             <th>Building</th><th>Status</th><th className="n">Owed</th><th className="n">Price</th><th className="n">Of face</th><th className="n">Rate</th><th className="n">Interest/mo</th><th className="n">Matures</th>
-            <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer by</th><th></th>
+            <th className="n"><Gloss term="LTV" /></th><th className="n" title="Lender's appraisal, today">Appraised today</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer by</th><th></th>
           </tr></thead>
           <tbody>
             {offers.map((o) => {
@@ -304,7 +304,7 @@ export function NotesPage() {
               const px = Math.round(o.face * o.askPct);
               const rec = resolveRec(parcels, game, o.bbl);
               const late = o.perf === "nonperforming";
-              const worth = appraisedAt(game, parcels, o.bbl);
+              const worth = worthToday(game, parcels, o.bbl);
               // worn, and only as full as this owner's other buildings
               const asIs = rec ? collateralAsIs(rec, game.econ, r?.occ ?? 0.5) : 0;
               const block = purse < px ? `Needs ${usd(px)}, you have ${usd(purse)}.` : loanRoom < px ? `Over your ${usd(loanRoom)} limit for buying loans.` : "";

@@ -412,7 +412,7 @@ pub fn lasts_m(e: &Econ, t: &Tenant, bill: f64) -> f64 {
     if short > 0.0 { has(f) / short * 12.0 } else { f64::INFINITY }
 }
 /// WHEN A TENANT IS IN TROUBLE: its money will not last a year. That is when a company's own accounts have to doubt that it can go on (FASB
-/// ASU 2014-15, Going Concern: obligations falling due within one year, https://storage.fasb.org/ASU%202014-15.pdf).
+/// ASU 2014-15, Going Concern: obligations falling due within one year, https://storage.fasb.org/ASU%202014-15.pdf) [S].
 pub const DOUBT_M: f64 = 12.0;
 /// The rent, $ a foot, at which its money lasts `months` more; none where no rent would do it.
 pub fn rent_to_last(e: &Econ, t: &Tenant, m: f64, months: f64) -> Option<f64> {

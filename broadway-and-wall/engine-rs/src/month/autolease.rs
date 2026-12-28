@@ -252,10 +252,11 @@ fn is_major_ask(rec: &ParcelRecord, a: &TenantAsk) -> bool {
     let commercial = commercial_sf(rec);
     a.sf.0 >= 10_000.0 && a.sf.0 >= 0.25 * commercial || a.sf.0 > commercial / 2.0
 }
-/// WHAT A LAWYER CHARGES TO CHANGE A LEASE, $, for `rent_yr` $ a year of the rent it touches. The least is the average of 32 lawyers' bids to
-/// write a lease modification, $950 (https://www.contractscounsel.com/m/lease-modification-agreement-pricing), at the town's pay; a big lease's
-/// is 1% of the year's rent [K]. ($8,000 was the least, more than a year of the cut itself for three small tenants in four.)
+/// The least a lawyer charges to change a lease, $: the average of 32 lawyers' bids to write a lease modification
+/// (https://www.contractscounsel.com/m/lease-modification-agreement-pricing) [S].
 const AMEND_LEGAL: f64 = 950.0;
+/// WHAT CHANGING A LEASE COSTS IN LAWYERS, $, for `rent_yr` $ a year of the rent it touches: that at the town's pay, or 1% of the year's rent for a
+/// big one [K]. ($8,000 was the least, more than a year of the cut itself for three small tenants in four.)
 pub fn amend_legal(e: &Econ, rent_yr: f64) -> f64 { round(max(AMEND_LEGAL * e.wageIdx.map_or(1.0, |v| v.0), rent_yr * 0.01)) }
 /// principalFee
 fn principal_fee(h: Option<&Holding>, l: &LOI) -> f64 {

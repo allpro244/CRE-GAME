@@ -123,6 +123,7 @@ export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renew
 
 /** How long a tenant that wants a rent cut, or to hand space back, can pay: if you decline and if you grant. */
 export function moneyLasts(a: { kind?: string; askPsf: number }, r: { lastsM: number | null; lastsYesM: number | null }): string {
+  if (r.lastsM === null) return "No shortfall at full rent";
   const mo = (m: number | null) => m === null ? "no shortfall" : m < 1 ? "under 1 mo" : `${m} mo`;
   return `${mo(r.lastsM)} at full rent, ${mo(r.lastsYesM)} ${a.kind === "giveback" ? "on less space" : `at $${a.askPsf.toFixed(2)}/sf`}`;
 }

@@ -1,6 +1,6 @@
 import { useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
-import { cardHolds, type MoneyCard } from "@/state/moneyCards";
+import { cardHolds, testHolds, type MoneyCard } from "@/state/moneyCards";
 import { loanName, POOL, ratioOf } from "@/state/moneyAhead";
 import { loanLender } from "@/iface/gen/debt";
 import { monthLabel } from "@/shared/types";
@@ -15,7 +15,7 @@ import { capFirst, endStop, usd, usdSigned } from "@/ui/format";
  * notice is not: a deposit or a paydown is gone whether or not anyone was told.
  */
 export default function MoneyCards({ tests = false }: { tests?: boolean }) {
-  const mine = (x: MoneyCard, g: GameState) => (x.kind === "test") === tests && cardHolds(x, g);
+  const mine = (x: MoneyCard, g: GameState) => (x.kind === "test" || x.kind === "tests") === tests && cardHolds(x, g);
   const c = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.find((x) => mine(x, s.game!)) : undefined));
   const waiting = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.filter((x) => mine(x, s.game!)).length : 0));
   return c ? <Card key={c.key} c={c} waiting={waiting} /> : null;
@@ -66,6 +66,25 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],
     ];
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
+  } else if (c.kind === "tests") {
+    const due = c.tests.filter((t) => testHolds(t.bbl, game)), months = new Set(due.map((t) => t.testM)), all = due.reduce((n, t) => n + t.need, 0);
+    title = `${due.length} ${c.next ? "loan tests next month" : `loan${due.length === 1 ? "" : "s"} failing a test`}`;
+    sub = "Each paydown is automatic unless income or value recovers first. If cash is short, nothing is paid and the lender sweeps cash flow.";
+    // a dozen rows is a screen; the rest are on the Debt page the button opens
+    rows = [
+      ...due.slice(0, 12).map((t): Fact => [loanName(t.bbl, (b) => placeName(parcels?.[b]?.address, b)),
+        `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}${months.size > 1 ? `, ${monthLabel(t.testM)}` : ""}, ${usd(t.need)}`]),
+      due.length > 12 && [`${due.length - 12} more`, usd(due.slice(12).reduce((n, t) => n + t.need, 0))],
+      [due.some((t) => t.rough) ? "Paydowns, rough estimate" : "Paydowns, about", usd(all), "neg"],
+      ["Cash", usd(game.cash)],
+      ["If automatic paydown is off", "Cash sweep instead, on every loan"],
+    ];
+    acts = [["Open debt", () => { done(); st.setPage("debt"); }], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
+  } else if (c.kind === "paids") {
+    title = `${c.loans.length} loans paid down`;
+    sub = "The loans failed a test.";
+    rows = [...c.loans.map((x): Fact => [placeName(parcels?.[x.bbl]?.address, x.bbl), usd(x.paid), "neg"]), ["Total", usd(c.loans.reduce((n, x) => n + x.paid, 0)), "neg"], ["Cash", usd(game.cash)]];
+    acts = [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
     const gap = one && creditors ? one.price - one.owed - c.cash : 0;

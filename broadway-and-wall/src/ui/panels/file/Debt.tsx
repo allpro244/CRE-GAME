@@ -29,7 +29,7 @@ import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
 import { RELEASE_PREMIUM } from "@/shared/facility";
-import { lentOn, minDscrToday, REFI_SEASON_M } from "@/ui/panels/loanBasis";
+import { lentOn, minDscrToday, opensUnder, REFI_SEASON_M, testsAtClosing } from "@/ui/panels/loanBasis";
 import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
@@ -186,6 +186,9 @@ function LoanLever({ f, game }: P) {
   ]} />;
 }
 
+/** The mortgage is past its date and in default for it: paying part of it cures nothing. */
+const pastDate = (game: P["game"], bbl: string): boolean => { const w = game.workouts?.[bbl]; return !!w && !w.junior && w.cause === "balloon"; };
+
 /** Pay down or pay off: one slider, the cure and the payoff as marks on it. */
 function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
   useNativeReads();
@@ -199,6 +202,8 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const pay = async () => { setAmt(0); if (!await useStore.getState().paydownLoan(bbl, amt)) setAmt(amt); };
   const amt = picked ?? (cure > 0 ? cure : Math.round(bal * 0.1));
   const full = amt >= bal;
+  // the whole balance is due: a part payment can pass the loan tests and leaves the default open
+  const matured = pastDate(game, bbl);
   const { penalty: pen, file, due: cost } = paydownDue(game, bbl, amt);
   const room = fundableNow(game, parcels, { bbl: f.bbl });
   const pledged = !!game.facility?.bbls?.includes(bbl);
@@ -230,15 +235,16 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
       <div className="pf-ask-top"><span>Paydown</span><b>{usd(amt)}</b></div>
       <AmountSlider v={amt} max={bal} set={(n) => setAmt(Math.max(0, Math.min(bal, Math.round(n))))} label="Paydown"
         marks={[
-          ...(cure > 0 && cure < bal ? [{ at: cure, k: `Cure ${usd(cure)}` }] : []),
+          ...(cure > 0 && cure < bal ? [{ at: cure, k: `${matured ? "Pass tests" : "Cure"} ${usd(cure)}` }] : []),
           { at: Math.round(bal * 0.25), k: "25%" },
           { at: Math.round(bal * 0.5), k: "50%" },
           { at: bal, k: "Pay off" },
         ]} />
       <Effect rows={rows} note={<>
         {pen > 0 ? `${chargeLabel(pen, file)} ${usd(pen)}. ` : ""}
-        {cure > 0 && amt >= cure && !full ? "Cures the breach. " : ""}
-        {cure > 0 && amt < cure ? `${usd(cure - amt)} short of a cure. ` : ""}
+        {cure > 0 && amt >= cure && !full ? matured ? "Passes the loan tests. " : "Cures the breach. " : ""}
+        {cure > 0 && amt < cure ? `${usd(cure - amt)} short of ${matured ? "passing the loan tests" : "a cure"}. ` : ""}
+        {matured && !full ? "The rest stays past due and the loan stays in default. " : ""}
       </>} />
       {blocked && <div className="pf-lever-text pf-bad">{blocked}</div>}
       <OwnerPays game={game} parcels={parcels} bbl={bbl} due={cost} what="building" />
@@ -349,7 +355,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             ["Underwritten NOI", `${usd(q.noiUw)}/yr`],
             [<Gloss term="debt yield">Debt yield</Gloss>, `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
             ["Matures", monthLabel(game.month + q.termM)],
-            ["DSCR at closing", `min ${xt(minDscrToday(game, q, h))}`],
+            ["DSCR at closing", testsAtClosing(q) ? `min ${xt(minDscrToday(game, q, h))}` : "Not tested"],
             ["DSCR covenant", dscrTest(q, d1)],
             ["LTV covenant", q.ltvMaintenance ? `max ${pc(q.maxLTV)}, a breach sweeps cash` : "None"],
             ["Points", `${(q.points * 100).toFixed(2)}%, ${usd(Math.round(proceeds * q.points))}`],
@@ -360,6 +366,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
           ]} />
           {press === "done" ? <div className="pf-lever-text">Loan closed. Choose a lender to refinance again.</div>
             : jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : -toYou > room ? <Short need={-toYou} have={room} /> : check.err && <div className="pf-lever-text pf-bad">{check.err}</div>}
+          {press === "no" && opensUnder(game, q, noi, ds1) && <div className="pf-lever-text pf-bad">{opensUnder(game, q, noi, ds1)}</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={press !== "no" || proceeds < 100_000 || !q.available || !!jv || -toYou > room || !!check.err}
               onClick={() => void sign(q.id)}>
@@ -588,7 +595,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     const breach = f.debt.dscr !== null && f.debt.dscr < l.minDSCR && covenantLive(l, game.month);
     rows.push(L("loan", "Loan terms", l.holder ?? "", <LoanLever {...p} />, { sub: f.debt.sweep ? "Cash sweep" : f.debt.dscr !== null && f.debt.dscr < l.minDSCR ? "DSCR below minimum" : read?.close ? "DSCR near minimum" : undefined, tone: breach || f.debt.sweep || read?.close ? "bad" : undefined }));
     const cure = Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels)));
-    rows.push(L("paydown", "Pay down", cure > 0 ? `${usd(cure)} to cure today` : `${usd(paydownDue(game, f.bbl, Math.round(l.balance)).due)} payoff`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
+    rows.push(L("paydown", "Pay down", cure > 0 && !pastDate(game, f.bbl) ? `${usd(cure)} to cure today` : `${usd(paydownDue(game, f.bbl, Math.round(l.balance)).due)} payoff`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
     rows.push(L("refi", "Refinance", "", <RefiLever {...p} setThen={setThen} />));
     if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `${l.cap.strike.toFixed(2)}%` : "None", l.cap ? <div className="pf-lever-text">SOFR capped at {l.cap.strike.toFixed(2)}% to {monthLabel(l.cap.expiresM)}.</div> : <CapLever {...p} />));
     rows.push(L("second", "Mezzanine", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "None", <SecondLever {...p} />));

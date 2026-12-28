@@ -216,6 +216,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const room = fundableNow(game, parcels, { bbl: w.bbl });
   // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
   const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
+  // (a covenant file whose tests pass has nothing to pay: the lender closes it after two quarters)
+  const passes = w.cause === "covenant" && w.cure <= 0;
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
@@ -272,9 +274,9 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         </div>
       ) : (
         <div className="btn-row">
-          <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}>
+          {!passes && <button className="btn" disabled={!canCure} onClick={() => cureDefault(bbl)}>
             Cure, {usd(w.cure)}
-          </button>
+          </button>}
           {canAsk && (
             <button className="btn" disabled={!!noAsk} onClick={() => askForbearance(bbl)}>
               Request extension{mood.willExtend ? `, ${usd(extNow)}${extAdded > 0 ? ` and ${usd(extAdded)} added to the loan` : ""}` : ""}
@@ -287,7 +289,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       )}
       {!asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {canCure
+          {passes ? "The loan passes its tests now. The lender closes the file after 2 straight quarters of passing."
+            : canCure
             /* playerworkout.rs tick_workouts: a bought extension runs to its date, "Ask me" pays nothing by itself, and
                otherwise auto_cure_if_funded runs every month */
             ? extended ? "Nothing is paid before the extension ends."

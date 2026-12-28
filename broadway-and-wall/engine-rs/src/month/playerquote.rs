@@ -38,13 +38,15 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn));
     let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
-    let mut why = vec![if p.mezz { format!("lends up to {}% of value on {}, first mortgage included", n2s(round(model * 100.0)), on) }
-        else { format!("lends up to {}% of value on {}", n2s(round(model * 100.0)), on) }];
-    if over > 1.005 && own + worn > p.max_ltv - 0.03 {
+    // (where the loan's own maximum decides, that is the limit named: "lends up to 99% of value" stood beside a max LTV of 89%)
+    let capped = own + worn > p.max_ltv - 0.03;
+    let (most, on) = if capped { (ltv, "this loan") } else { (model, on) };
+    let mut why = vec![format!("lends up to {}% of value on {on}{}", n2s(round(most * 100.0)), if p.mezz { ", first mortgage included" } else { "" })];
+    if over > 1.005 && capped {
         why.push(format!("the appraisal is {}% above your cost basis, so the {}% limit applies to basis",
             n2s(round((over - 1.0) * 100.0)), n2s(round((p.max_ltv - 0.03) * 100.0))));
     }
-    if worn != 0.0 { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
+    if worn != 0.0 && !capped { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
     (fixed(ltv, 4), why)
 }
 /// A kind of building in a lender's sentence.

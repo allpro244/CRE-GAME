@@ -674,7 +674,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: town/50201/70201: 292 Gantry at 98% of value, cash -$25K to -$6K; 193 Assembly at 84%, cash to $67K; town/50201/70202: 99 Tremont at 83%, cash -$25K to -$10K, net worth -$412K; 113 Ropewalk at 61%, cash -$10K to -$9K, net worth -$319K; hamlet/50202/70203: 212 Ordway at 76%, cash to $0; another seizure in a longer run fetched 107%; hamlet/50202/70204: 226 Norbury at 82%, cash -$25K to -$8K; 256 Vesey at 62%, cash unchanged at -$8K; town/50203/70205: 29 Fenwick at 84%, cash to $0; town/50203/70206: 127 Fenwick at 56%, cash -$25K to -$5K; 312 Granby at 73%, cash -$5K to -$4K
 - Code, on purpose or not: month/insolvency.rs:160 'The creditors take the most valuable seizable asset' and MiscPages.tsx:27 in the Primer say most valuable first, so the order is meant and stated. Nothing found that accepts taking a building that leaves nothing. The claim at insolvency.rs:180 counts loans, fees and the overdraft, not the tax.
 - Fix: In engine-rs/src/month/insolvency.rs seize_one, pick the building that leaves the most after its loans, tax and costs, skip any that would leave nothing unless none is better, and add the tax to the claim. Change the Primer line in src/ui/panels/MiscPages.tsx to match.
-- Evidence: [picture](shots/seize-a.webp)
+- Evidence: [picture](shots/seize-a.webp), [save](saves/seize-a.bwsave.json.gz)
 
 ## SEIZE-FREE
 **Creditors can take a debt-free building for the size of your overdraft, 1% to 4% of its appraisal**
@@ -688,7 +688,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: town/51213/71213: 7 seizures, 4 at 1% to 2%, others 49%, 63%, 63%; town/51215/71215 (month 60): 6 seizures, 4 at 2% to 4%, one 19%, one 48%; hamlet/51211/71211: 7 seizures, 21% to 59%, two under 25%; town/51212/71212: 6 seizures, 72% to 83%; hamlet/51218/71218 (month 60): 6 seizures, 62% to 87%; town/51214/71214 (month 48): 2 seizures, both 64%; player save m99: 238 Kendrick St at 4%, repeated on the page
 - Code, on purpose or not: The credit bid is meant (engine-rs/src/month/maturities.rs:74-84) and its own comment cites a rule crediting the borrower with fair value, but seize_one in engine-rs/src/month/insolvency.rs does not apply that to an owner with no loan. The Primer (src/ui/panels/MiscPages.tsx:27) says creditors take the most valuable building first from month 6; it does not say the price can be 1% of value.
 - Fix: In foreclosure_sale (engine-rs/src/month/maturities.rs), when the claim is far below the appraisal, set the floor at a forced sale share of the appraisal instead of the claim. Or in seize_one (engine-rs/src/month/insolvency.rs) pay the owner what the creditors' resale brings above their claim, as is already done for a lender's resale.
-- Evidence: [picture](shots/seize-free.webp)
+- Evidence: [picture](shots/seize-free.webp), [save](saves/seize-free.bwsave.json.gz)
 
 ## TWO-LETTERS
 **When a tenant leaves, open renewal letters point at the wrong tenant: doubles, dead buttons, wrong lease rewritten**
@@ -702,7 +702,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: hamlet/50451/70451: forced, doubled, wrong tenant's lease rewritten; hamlet/50452/70452: forced, doubled, wrong tenant's lease rewritten; hamlet/50453/70453: forced, doubled, 'lost the space'; hamlet/50472/70472: forced, doubled, 'lost the space'; hamlet/50473/70473: forced, doubled, second lease for the same firm; hamlet/50474/70474: forced, 2 doubled, one wrong lease rewritten, one 'lost the space'; hamlet/50475/70475: no case could be set up; hamlet/50461/70461: ordinary late play, 1 of 36; hamlet/50462/70462: ordinary late play, 0 of 1; hamlet/50463/70463: ordinary late play, 1 of 21; hamlet/50464/70464: ordinary late play, 1 of 5
 - Code, on purpose or not: nothing found. engine-rs/src/month/leasingmonth.rs ~730-740 skips a tenant only if a letter has its present position; engine-rs/src/month/signing.rs:399 trusts the stored position
 - Fix: Find the tenant by its own id (fid plus startM) instead of its position, in sign_loi (engine-rs/src/month/signing.rs:399) and in the renewal loop of engine-rs/src/month/leasingmonth.rs; or renumber open letters whenever a tenant is removed
-- Evidence: [picture](shots/two-letters.webp)
+- Evidence: [picture](shots/two-letters.webp), [save](saves/two-letters.bwsave.json.gz)
 
 ## BOOKS-b
 **"Sales against appraisal" shows a loss on a building you only just bought**
@@ -912,7 +912,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: hamlet/50101/70101: 350 Liberty $63K, $247K, $325K, $490K, then $34K; hamlet/50102/70102: 198 Union $82K at 36 and 24 months, $872K at 1; hamlet/50103/70103: 63 The Parade $35K to $474K; all 4 loans rose at least threefold; hamlet/50104/70104: 204 State $81K, $668K, then $4K; hamlet/50105/70105: 1 Bell Alley $55K, $362K, then $24K
 - Code, on purpose or not: The page says 'At today's rents and rates' above Next 3 years on Capital. Nothing found about showing a range.
 - Fix: In the 'Loan due' table on src/ui/panels/DebtPage.tsx, add what you pay if the value falls 15%, computed beside shortOf in src/ui/debtAhead.ts.
-- Evidence: [picture](shots/renew-cash.webp)
+- Evidence: [picture](shots/renew-cash.webp), [save](saves/renew-cash.bwsave.json.gz)
 
 ## RIVAL-NEWS-b
 **A firm in trouble offers you a building, but Open items calls it only 'A broker's first look'**
@@ -1640,7 +1640,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: town/51212/71212: 2 of 110 listings pay back more than cost (net $2.31M on $2.26M; $1.89M on $1.79M); town/51213/71213: 0 of 81; town/51214/71214: 1 of 66 (paid $338K, land net $1.70M); town/51215/71215: 3 of 87; town/51216/71216: 0 of 59; city/51217/71217: 1 of 110; hamlet/51211/71211: 0 of 30
 - Code, on purpose or not: The deal is meant to be neutral in value before costs (comments in engine-rs/src/month/appraise.rs above leasehold_ground_pv, and test/leasehold.mjs). Nothing found about a price paid far below the land value. Sellers giving property away cheaply is already known.
 - Fix: In leasehold_quote (engine-rs/src/actions/leasehold.rs), for the first 6 months cap the land price at the land's share of the price paid, as lenders already do on cost, and drop the 0.9 cap in land_part so that the building's value after the sale is not held up at 10% of cost.
-- Evidence: [picture](shots/landsale.webp)
+- Evidence: [picture](shots/landsale.webp), [save](saves/landsale.bwsave.json.gz)
 
 ## LEASEHOLD
 **Leaseholds: value stops at $0, some that earn show $0, cannot be listed, and show a cap rate before ground rent**
@@ -1654,7 +1654,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: town/51212/71212: page, cap rate 60.60% shown where 4.1% is true; 4 leaseholds after 13 months, none at $0; town/51213/71213: 7 leaseholds, none at $0 after 13 or 73 months; town/51214/71214: 294 Harbour Ave at $0 from its first January while losing $92K a year; another leasehold fine; town/51216/71216: 1 leasehold, not at $0; player save m48: 14 leaseholds, 6 at $0, 4 of them earning $2K to $59K
 - Code, on purpose or not: The floor at zero is written in the code (engine-rs/src/actions/leasehold.rs:68-69), with nothing said to the player. Nothing found for the cap rate or the price box; as_if_owned_json in engine-rs/src/month/screens.rs:23-38 leaves the ground rent out.
 - Fix: Add the ground rent to as_if_owned_json (engine-rs/src/month/screens.rs:23), which feeds capAt in src/ui/panels/file/Sale.tsx and the Deals page. In PropertyFile.tsx:681 print no cap rate when the value is near zero. In PriceStep (Sale.tsx:360) give the price box a top other than $0. Then value a leasehold at no less than the income left on its signed leases, and show ground rent above the building's income as a debt in net worth.
-- Evidence: [picture](shots/leasehold.webp)
+- Evidence: [picture](shots/leasehold.webp), [save](saves/leasehold.bwsave.json.gz)
 
 ## LOW-OFFERS
 **A few renewals come in at half the market rent, with no reason and the wrong main button**
@@ -2004,7 +2004,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: town/50201/70201: count 1 to 4, then 0, three times over, nothing taken; town/50201/70202: same, nothing taken; hamlet/50202/70203: same, nothing taken; hamlet/50202/70204: same, nothing taken; town/50203/70205: same until cash stayed below zero 6 months, then 3 taken
 - Code, on purpose or not: month/insolvency.rs insolvency_month sets both counts to 0 when cash is at or above zero. The Primer says 'From month 6' and '24 months in a row', which hints at a straight run but never says one good month restarts the six. No document found that defends or rejects it.
 - Fix: In engine-rs/src/month/insolvency.rs insolvency_month, lower insolventMs by one in a month at or above zero instead of setting it to 0. Or say in the Primer that one month above zero restarts the count.
-- Evidence: no picture, figures above
+- Evidence: no picture, figures above, [save](saves/creditor-clock.bwsave.json.gz)
 
 ## DEAD-FUNDS-c
 **A firm with no buildings and in default is still shown raising tens of millions**
@@ -2060,7 +2060,7 @@ Seeds read `size/map seed/market seed`. "Script" means a check run straight on t
 - Seeds: hamlet/50602/70602: 1 of 4 loans in default, full $1.00M offered, fund closed after the default had ended; hamlet/50603/70603: 1 of 2 in default, full $1.00M offered, run stopped before closing; hamlet/50604/70604: 1 of 4 in default, full $1.00M offered, later Toxic and no fund; hamlet/50605/70605: 1 of 2 in default, full $1.00M offered, later Toxic and no fund; hamlet/50606/70606: default came later, already Toxic at -59.1, no offer; town/50608/70608: 3 of 4 in default, full $1.00M offered, closed with 2 still in default
 - Code, on purpose or not: Friends' money for a weak record is meant (CAPITAL_RAISING_PLAN.md band table: Questioned gets it only from people made whole before, at $0.50 per $1). Nothing found that means a loan in default is ignored: engine-rs/src/actions/fund.rs fund_raise_quote has no such test, and investors.rs open_sources leaves friends open and uncut at Questioned.
 - Fix: In engine-rs/src/actions/fund.rs fund_raise_quote, refuse while any of the firm's loans is in default and say so, with the same test at closing in fundraise.rs close_fund_raise.
-- Evidence: [picture](shots/fund-default.webp)
+- Evidence: [picture](shots/fund-default.webp), [save](saves/fund-default.bwsave.json.gz)
 
 ## LENDER-NOTES-a
 **Lending standards shows a note up to two years old, written as if it were happening now**

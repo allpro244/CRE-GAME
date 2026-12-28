@@ -549,7 +549,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   const read = landRead(rec, game.econ);
   const s = read.scheme;
   const lot = Math.max(1, rec.lotArea), at = cityAppraisal(game, bbl);
-  const land = <Row k={`Land appraisal, ${monthLabel(at.m)}`} v={`${usd(Math.round(at.land * lot))}, $${at.land.toFixed(0)}/sf`} />;
+  const land = <Row k={`Land appraisal, ${monthLabel(at.landM)}`} v={`${usd(Math.round(at.land * lot))}, $${at.land.toFixed(0)}/sf`} />;
   const USE_LABEL: Record<string, string> = {
     office: "Office", multifamily: "Apartments", retail: "Retail", industrial: "Industrial",
   };

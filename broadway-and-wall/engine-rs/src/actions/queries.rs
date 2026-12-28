@@ -71,7 +71,7 @@ fn read(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let rec = with_rec(s, &b, |rec, _| rec.clone());
             or_null(rec.map(|rec| lots::with_parcels(|p| {
                 let a = crate::month::cityappr::read(s, p, &rec);
-                let mut v = serde_json::json!({ "v": n(a.v), "land": n(a.land), "m": n(a.m), "cost": a.cost });
+                let mut v = serde_json::json!({ "v": n(a.v), "land": n(a.land), "m": n(a.m), "landM": n(a.land_m), "cost": a.cost });
                 if let Some((u, sf)) = a.scheme { v["use"] = u.into(); v["usable"] = n(sf); }
                 v
             })))

@@ -85,3 +85,27 @@ fn what_is_done_to_a_property_is_appraised_that_day_and_once() {
     assert_eq!(that_day["m"], json!(13.0));
     for _ in 0..3 { month(); assert_eq!(ask("cityAppraisal", json!([b])), that_day); }
 }
+
+#[cfg_attr(test, test)]
+fn a_landmark_is_appraised_that_day() {
+    town();
+    month();
+    // a deed of yours, appraised in January, made a landmark in the year: its value on your books stands, the city's is struck
+    let (own, was) = look(|s| lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let b = s.holdings.0.iter().find(|(b, h)| h.yrApprY.is_some_and(|y| y.0 == 1.0) && h.yrApprM.is_none() && h.boughtM.0 < 12.0 && p.get(b).is_some()).expect("a deed of yours").0.clone();
+        let a = cityappr::of(s, p, &lots::resolve_rec(p, s, &mut snap, &b).unwrap());
+        assert_eq!(a.v, s.holdings.get(&b).unwrap().yrApprV.unwrap(), "January's figure is your books'");
+        (b, a)
+    }));
+    let land = look(|s| lots::with_parcels(|p| p.0.iter().find(|(b, r)| r.bldgArea.0 == 0.0 && r.lotArea.0 > 3_000.0 && s.built.get(b).is_none() && s.holdings.get(b).is_none()).unwrap().0.clone()));
+    let bare = ask("cityAppraisal", json!([land]));
+    look(|s| {
+        s.landmarks.get_or_insert_with(Default::default).set(&own, JsNum(13.0));
+        engine_rs::month::heldviews::new_hold();
+    });
+    let now = look(|s| lots::with_parcels(|p| cityappr::of(s, p, &lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &own).unwrap())));
+    assert_eq!(now.m.0, 13.0);
+    assert_ne!(now.k, was.k);
+    assert_eq!(ask("cityAppraisal", json!([land])), bare, "the lot down the street is untouched");
+}

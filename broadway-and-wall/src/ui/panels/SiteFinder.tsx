@@ -74,7 +74,7 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
     const pay = p.builderPsf * p.lotArea, price = appraisedAt(game, parcels, p.bbl);
     const rec = resolveRec(parcels, game, p.bbl);
     offMarket.push({
-      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price, pay, ratio: price > 0 ? pay / price : 0,
+      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price, pay, ratio: p.value > 0 ? pay / p.value : 0,
       scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "Unknown", dmd: rec ? demandNow(game, rec) : -1,
     });
   }
@@ -163,7 +163,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
         ? <div className="dim">{late ? "Loading" : "None"}</div>
         : (
           <>
-            {table(offMarket, allOff, market, "Appraised value", "Residual/appraisal", true)}
+            {table(offMarket, allOff, market, "Appraised value", "Residual/value today", true)}
             {more(allOff, setAllOff, offMarket.length)}
           </>
         )}

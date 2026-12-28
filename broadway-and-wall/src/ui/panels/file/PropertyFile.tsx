@@ -717,7 +717,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, ${monthLabel(land.m)} appraisal`} v={usd(landNow)} />
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, ${monthLabel(land.landM)} appraisal`} v={usd(landNow)} />
       )}
       {job && !h.loan ? (
         // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised

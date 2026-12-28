@@ -75,7 +75,6 @@ const EXTRA = {
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
   // actions/queries.rs, leasereads.rs, study.rs: no wrapper left since the page stopped asking
-  marketAppraisal: { ret: "read", args: ["state", "rec", "bbl", "json", "parcels"] },   // a lender's, today; the page shows cityAppraisal
   loiSigningCost: { ret: "read", args: ["json", "json"] },
   exclusiveGainM: { ret: "read", args: ["json", "json"] },
   studyMissing: { ret: "read", args: ["json", "json"] },

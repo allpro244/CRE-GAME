@@ -2237,9 +2237,9 @@ export interface Disclosure {
 /**
  * A PROPERTY'S APPRAISAL AS EVERY PAGE SHOWS IT (engine-rs month/cityappr.rs): the city's of last January, kept until the
  * next, or your own deed's (`cost`: at what you paid, until its first January). `m` is the month it was struck, `land` its
- * land a foot of lot; `use` and `usable` are what a vacant lot was priced on. marketAppraisal is a lender's, today.
+ * land a foot of lot, appraised by the city in `landM`; `use` and `usable` are what a vacant lot was priced on. marketAppraisal is a lender's, today.
  */
-export declare function cityAppraisal(s: GameState, bbl: string): { v: number; land: number; m: number; cost: boolean; use?: string; usable?: number };
+export declare function cityAppraisal(s: GameState, bbl: string): { v: number; land: number; m: number; landM: number; cost: boolean; use?: string; usable?: number };
 export declare function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number;
 /** The appraisal before the market check (marketAdj): what the comps and the building's income say. */
 export declare function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number;

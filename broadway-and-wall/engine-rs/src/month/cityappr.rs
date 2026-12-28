@@ -2,7 +2,7 @@
 //! other time"; 2026-12-28: "Apprasials for the city are supposed to happen once a year, for example looking at vacant
 //! land it changes every month"). Each January every property in the town is appraised, lots included, and the figure is
 //! kept until the next (`GameState.cityAppr`). In between one is struck again only where the property is no longer the
-//! one appraised (`key`): a building finished, torn down, converted or rebuilt, lots joined or split, the land sold from
+//! one appraised (`key`): a building finished, torn down, converted or rebuilt, a job abandoned half built, lots joined or split, the land sold from
 //! under it, its zoning changed. Rents, rates, leases, sales nearby and time passing wait for January.
 //!
 //! Only what is SHOWN as a property's appraisal reads these (`read`, the one way to it). What people do reads the day's
@@ -17,7 +17,7 @@ use super::{appr, flats, land, lanes, lots, planning, value};
 
 /// What the property is, as a number: anything here different and last January's figure is of another property.
 /// Whole months and prices are left out, so time and the market never change it.
-fn key(s: &GameState, raw: &ParcelRecord, lot_area: f64) -> f64 {
+fn key(s: &GameState, raw: &ParcelRecord, lot_area: f64, frame: bool) -> f64 {
     let bbl = raw.bbl.as_str();
     let mut h: u32 = 2166136261;
     let mut put = |x: f64| for b in x.to_bits().to_le_bytes() { h ^= b as u32; h = h.wrapping_mul(16777619); };
@@ -35,16 +35,18 @@ fn key(s: &GameState, raw: &ParcelRecord, lot_area: f64) -> f64 {
     // the land under it sold, the player's own or the street's
     let sold = match s.holdings.get(bbl) { Some(h) => h.groundRentOut.is_some(), None => s.econ.landLeases.as_ref().is_some_and(|l| l.get(bbl).is_some()) };
     put(if sold { 1.0 } else { 0.0 });
+    // a frame left standing by a builder who failed is worth finishing (orphans.rs with_frame): not the bare lot it was
+    put(if frame { 1.0 } else { 0.0 });
     h as f64
 }
 
-/// The property appraised today.
-fn strike(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, key: f64) -> CityAppraisal {
+/// The property appraised today. `books`: at the year's own figure where it is the player's and has one.
+fn strike(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, key: f64, books: bool) -> CityAppraisal {
     let bbl = rec.bbl.as_str();
     let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
     // the player's own deed is on its books at January's figure already (apprmonth.rs annual_appraisals): that one, so a
     // building sold in June is appraised at what it was in May
-    let own = s.holdings.get(bbl).filter(|h| h.yrApprY.is_some_and(|y| y.0 == (s.month.0 / 12.0).floor()) && h.yrApprM.is_none() && h.groundLeased != Some(true)).and_then(|h| h.yrApprV);
+    let own = s.holdings.get(bbl).filter(|h| books && !at_cost(h) && h.yrApprY.is_some_and(|y| y.0 == (s.month.0 / 12.0).floor()) && h.yrApprM.is_none() && h.groundLeased != Some(true)).and_then(|h| h.yrApprV);
     let v = own.map_or_else(|| round(planning::street_appraisal(s, lp, rec, bbl, if land { None } else { Some(flats::grade_of(s, rec)) })), |v| v.0);
     let psf = if rec.lotArea.0 > 0.0 { lp.psf(rec) } else { 0.0 };
     // what the lot is priced on, for the price of land by class (Markets)
@@ -61,9 +63,10 @@ pub fn keep(s: &mut GameState, p: &JsMap<ParcelRecord>, done: bool) {
     let struck: Vec<(String, CityAppraisal)> = {
         let st: &GameState = s;
         let was = st.cityAppr.as_ref().filter(|_| !(done && st.month.0 % 12.0 == 0.0));
+        let frames: crate::fxhash::FxMap<&str, ()> = st.cityJobs.iter().flatten().filter(|j| j.orphaned == Some(true)).map(|j| (j.bbl.as_str(), ())).collect();
         let joined = lots::joined_lots(st);
         let want: Vec<(usize, f64)> = p.0.iter().enumerate().filter_map(|(i, (bbl, raw))| {
-            let k = key(st, raw, area(st, p, raw, joined.get(bbl.as_str()).map(|v| &v[..])));
+            let k = key(st, raw, area(st, p, raw, joined.get(bbl.as_str()).map(|v| &v[..])), frames.contains_key(bbl.as_str()));
             (!was.and_then(|w| w.get(bbl)).is_some_and(|a| a.k.0 == k)).then_some((i, k))
         }).collect();
         if want.is_empty() { return; }
@@ -72,7 +75,7 @@ pub fn keep(s: &mut GameState, p: &JsMap<ParcelRecord>, done: bool) {
         let lp = value::LandPx::new(&st.econ, m.as_deref());
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), want.len(), 16, |lp, rec, i| {
             let (at, k) = want[i];
-            Some((p.0[at].0.clone(), strike(st, lp, &rec(&p.0[at].0)?, k)))
+            Some((p.0[at].0.clone(), strike(st, lp, &rec(&p.0[at].0)?, k, was.is_none())))
         }).into_iter().flatten().collect()
     };
     match s.cityAppr.as_mut().filter(|_| struck.len() < p.len()) {
@@ -88,7 +91,7 @@ fn area(s: &GameState, p: &JsMap<ParcelRecord>, raw: &ParcelRecord, joined: Opti
 }
 
 /// A property's appraisal, as every page shows it.
-pub struct Shown { pub v: f64, pub land: f64, pub m: f64, /** at what you paid: your own deed until its first January */ pub cost: bool, pub scheme: Option<(String, f64)> }
+pub struct Shown { pub v: f64, pub land: f64, pub m: f64, /** the month its land was appraised */ pub land_m: f64, /** at what you paid: your own deed until its first January */ pub cost: bool, pub scheme: Option<(String, f64)> }
 
 /// THE ONE WAY TO A PROPERTY'S APPRAISAL: the figure kept, or for one that changed since the month opened, today's (which is
 /// what the month will keep as it opens). Your own deed is what your books carry it at (credit.rs owned_holding_value).
@@ -96,16 +99,22 @@ pub fn read(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord) -> S
     let bbl = rec.bbl.as_str();
     let kept = of(s, p, rec);
     let scheme = kept.r#use.clone().zip(kept.usable.map(|u| u.0));
-    let Some(h) = s.holdings.get(bbl).cloned() else { return Shown { v: kept.v.0, land: kept.land.0, m: kept.m.0, cost: false, scheme } };
+    let Some(h) = s.holdings.get(bbl).cloned() else { return Shown { v: kept.v.0, land: kept.land.0, m: kept.m.0, land_m: kept.m.0, cost: false, scheme } };
     let v = super::credit::owned_holding_value_from_rec(s, &mut super::streetmonth::DeskViews::new(p), rec, &h);
-    let cost = h.yrApprY.is_none() && super::credit::cost_paid(&h) > 0.0;
+    let cost = at_cost(&h);
     let m = if cost { h.boughtM.0 } else { h.yrApprM.map_or_else(|| h.yrApprY.map_or(s.month.0, |y| y.0 * 12.0), |m| m.0) };
-    Shown { v, land: kept.land.0, m, cost, scheme }
+    Shown { v, land: kept.land.0, m, land_m: kept.m.0, cost, scheme }
+}
+/// A deed on the books at what was paid for it, which no January has appraised: until then, a partner coming in or going
+/// keeps the price as the year's value (credit.rs hold_mark).
+fn at_cost(h: &crate::state::types::Holding) -> bool {
+    super::credit::cost_paid(h) > 0.0 && h.yrApprY.is_none_or(|y| h.yrApprM.is_none() && y.0 * 12.0 <= h.boughtM.0)
 }
 /// The town's own figure for the property, whoever holds it.
 pub fn of(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord) -> CityAppraisal {
-    let k = p.get(&rec.bbl).map_or(f64::NAN, |raw| key(s, raw, rec.lotArea.0));
-    if let Some(a) = s.cityAppr.as_ref().and_then(|m| m.get(&rec.bbl)).filter(|a| a.k.0 == k) { return a.clone(); }
+    let k = p.get(&rec.bbl).map_or(f64::NAN, |raw| key(s, raw, rec.lotArea.0, super::orphans::stalled_on(s, &rec.bbl).is_some()));
+    let was = s.cityAppr.as_ref().and_then(|m| m.get(&rec.bbl));
+    if let Some(a) = was.filter(|a| a.k.0 == k) { return a.clone(); }
     let m = land::market_kept(&s.econ);
-    strike(s, &value::LandPx::new(&s.econ, m.as_deref()), rec, k)
+    strike(s, &value::LandPx::new(&s.econ, m.as_deref()), rec, k, s.cityAppr.is_none())
 }

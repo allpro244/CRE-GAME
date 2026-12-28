@@ -1,4 +1,4 @@
-import { cityAppraisal } from "@/iface/gen/value";
+import { cityAppraisal, marketAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
@@ -15,6 +15,11 @@ import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** What a building you do not own is appraised at, as its own page says it (Buy.tsx), once per game state. */
+/** What a lender's appraiser makes of a deed today, for a loan or a price struck today; the city's figure is January's (appraisedAt). */
+export function worthToday(game: GameState, parcels: ParcelTable, bbl: string): number {
+  const rec = resolveRec(parcels, game, bbl);
+  return rec ? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels) : 0;
+}
 export function appraisedAt(game: GameState, parcels: ParcelTable, bbl: string): number {
   return derive(game, `appraised.${bbl}`, () => {
     const rec = resolveRec(parcels, game, bbl);

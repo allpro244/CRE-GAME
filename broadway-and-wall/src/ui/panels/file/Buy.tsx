@@ -87,6 +87,7 @@ import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/Fun
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
+import { worthToday } from "@/ui/panels/broker";
 import { LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
@@ -325,9 +326,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const blindMode = !!bidOn;
   // Some buildings are appraised at $0. A blind bid still needs a line to drag
   // on: what the nearest lot sold for a foot, over this lot.
-  const blindBasis = useMemo(() => (!blindMode ? 0 : ap.mid > 0 ? ap.mid
+  const { value: today, pending: todayPending } = useMemo(() => withReadStatus(() => (blindMode ? appraise(bbl, worthToday(game, parcels, bbl)).mid : 0)), [nativeReadsVersion(), blindMode, game, parcels, bbl]);
+  const blindBasis = useMemo(() => (!blindMode ? 0 : today > 0 ? today
     : Math.max(50_000, (landSaleComps(game, parcels, bbl, 1)[0]?.psf ?? 0) * rec.lotArea)),
-  [nativeReadsVersion(), blindMode, ap.mid, game, parcels, bbl, rec.lotArea]);
+  [nativeReadsVersion(), blindMode, today, game, parcels, bbl, rec.lotArea]);
   const namedMode = phase.k === "named";
   const start = talks ? Math.round(talks.yourPrice)
     : blindMode ? Math.round(blindBasis / 1000) * 1000
@@ -348,7 +350,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // THE HANDLE'S REACH, by the conversation it is in:
   //  - a listing: around the ask (priceBounds' rule: an offer lives around the ask);
   //  - a named ask: the one counter, 70-98% of it (counterOffMarket's range);
-  //  - blind: 0.5x to 4x the appraisal, the same for every parcel, so where it
+  //  - blind: 0.5x to 4x what it is worth today, the same for every parcel, so where it
   //    stops says nothing about where this owner is.
   const only = onlyPrice(game, bbl, phase, listing);
   const range = only !== null ? { lo: only, hi: only } : blindMode ? { lo: blindBidPrice(blindBasis * 0.5), hi: blindBidPrice(blindBasis * 4) }
@@ -356,7 +358,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
     : phase.k === "contract" ? { lo: anchor, hi: anchor }
     : { lo: ap.lo > 0 ? Math.min(anchor * 0.6, ap.lo * 0.9) : anchor * 0.6, hi: Math.max(anchor * 1.12, ap.hi * 1.05) };
   const step = blindMode ? 1000 : nicePriceStep(anchor);
-  const priceReady = phase.k === "contract" || only !== null || (range.hi > range.lo && !(ap.pending && (blindMode || !(ap.mid > 0))));
+  const priceReady = phase.k === "contract" || only !== null || (range.hi > range.lo && !(blindMode && todayPending) && !(ap.pending && (blindMode || !(ap.mid > 0))));
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);

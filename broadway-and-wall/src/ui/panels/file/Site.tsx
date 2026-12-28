@@ -402,7 +402,7 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
     <div className="pf-bench">
       {ctx.pick && <NextDoor b={ctx.pick} game={game} parcels={parcels} siteBbl={bbl} />}
       <table className="tb"><tbody>
-        <tr><td>Land appraisal, {monthLabel(land.m)}</td><td className="n"><b>{usd(Math.round(land.land * lot))}</b></td></tr>
+        <tr><td>Land appraisal, {monthLabel(land.landM)}</td><td className="n"><b>{usd(Math.round(land.land * lot))}</b></td></tr>
         <tr><td>Land appraisal/sf</td><td className="n">${Math.round(land.land).toLocaleString()}</td></tr>
         <tr><td>Lot</td><td className="n">{sf(rec.lotArea)}</td></tr>
       </tbody></table>
@@ -444,7 +444,7 @@ function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; p
     <div className="pf-site-pick">
       <div className="pf-site-pick-h"><b>{r.address}</b><button type="button" className="pf-link" onClick={() => ctx.setPick(null)} aria-label="Close">×</button></div>
       <div className="pf-site-pick-l">{vac ? "Vacant" : useLabel(r)}, {sf(r.lotArea)} lot{!vac ? `, ${Math.round(r.bldgArea).toLocaleString()} GSF` : ""}. {who.name}</div>
-      <div className="pf-site-pick-l">Land appraised {monthLabel(at.m)}, {usd(Math.round(psf * r.lotArea))}, ${Math.round(psf).toLocaleString()}/sf</div>
+      <div className="pf-site-pick-l">Land appraised {monthLabel(at.landM)}, {usd(Math.round(psf * r.lotArea))}, ${Math.round(psf).toLocaleString()}/sf</div>
       {no && <div className="pf-site-pick-l pf-dim">Cannot assemble: {whyNot(no.why)}.</div>}
       <Acts>
         {can && <button type="button" className={"btn btn-sm" + (on ? " on" : "")} onClick={() => ctx.setJoins(on ? ctx.joins.filter((x) => x !== root) : [...ctx.joins, root])}>{on ? "Remove" : "Add to site"}</button>}

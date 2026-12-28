@@ -134,14 +134,14 @@ function* aLot(game: GameState, parcels: ParcelTable, purse: number): Read {
     const r = landRead(rec, game.econ), s = buildNow(r);
     if (s && s.floors > 0) sites.push({ bbl: l.bbl, px: l.ask, pay: r.builder * rec.lotArea, use: s.use, floors: s.floors, listed: true });
   }
-  for (const p of sitesThatPencil(game, parcels, 999)) if (!game.approaches[p.bbl]) sites.push({ bbl: p.bbl, px: appraisedAt(game, parcels, p.bbl), pay: p.builderPsf * p.lotArea, use: p.use, floors: p.floors, listed: false });
+  for (const p of sitesThatPencil(game, parcels, 999)) if (!game.approaches[p.bbl]) sites.push({ bbl: p.bbl, px: p.value, pay: p.builderPsf * p.lotArea, use: p.use, floors: p.floors, listed: false });
   for (const x of sites.filter((x) => x.px < purse).sort((a, b) => Number(b.listed) - Number(a.listed) || b.pay / b.px - a.pay / a.px).slice(0, TRIES)) {
     yield;
     const d = deskScheme(game, parcels, x.bbl, undefined, false), build = d.plan && d.profit > 0 ? d.need.whole : null;
     const all = build === null ? Infinity : build + cashToClose(game, parcels, x.bbl, x.px).cash;
     if (all > purse) continue;
     return { kind: "lot", bbl: x.bbl, tab: "summary", what: `Build on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
-      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "not listed, appraised at"} ${usd(x.px)}`, sum: `${usd(all)}, lot and equity` };
+      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "not listed, appraised at"} ${usd(x.listed ? x.px : appraisedAt(game, parcels, x.bbl))}`, sum: `${usd(all)}, lot and equity` };
   }
   return null;
 }

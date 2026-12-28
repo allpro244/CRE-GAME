@@ -283,7 +283,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       title: "Land value",
       total: usd(at.land * lot),
       rows: [
-        { label: `Land $/sf, appraised ${monthLabel(at.m)}`, value: `$${at.land.toFixed(0)}`, strong: true },
+        { label: `Land $/sf, appraised ${monthLabel(at.landM)}`, value: `$${at.land.toFixed(0)}`, strong: true },
         ...(s ? [
           { label: "Priced as", value: `${s.use === "multifamily" ? "apartments" : s.use} · ${s.floors} floors · ${Math.round(s.coverage * 100)}% of the lot` },
           { label: "Finished $/sf", value: `$${s.valuePsf.toFixed(0)}` },

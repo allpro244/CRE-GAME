@@ -1,0 +1,50 @@
+/* THE SHARED PIECES OF A QUIET PAGE (ui-revamp/DECLUTTER.md): the row of key figures (KeyFigures.tsx), one button with a
+   list under it (Menu.tsx, Columns.tsx) and the one warning with its "+2" (OneWarning.tsx). Colours come from tokens.css. */
+
+/* ---------- at most four figures, large: space sets them apart, not boxes ---------- */
+.app .keyfigs { display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 0 0 24px; }
+.app .keyfig { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; }
+.app .keyfig-label { font-size: 12px; color: var(--text-3); }
+.app .keyfig-value { font-size: 20px; font-weight: 600; line-height: 1.25; color: var(--text); }
+.app .keyfig-value.neg { color: var(--neg); }
+.app .keyfig-value.warn { color: var(--warn); }
+.app .keyfig-note { font-size: 12px; color: var(--text-2); }
+.app .keyfig-go { cursor: pointer; }
+.app .keyfig-go .keyfig-label { text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
+.app .keyfig-go:hover .keyfig-label { color: var(--text); text-decoration-color: currentColor; }
+.app .keyfig-go:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-sm); }
+
+/* ---------- a menu ---------- */
+.row-menu { position: relative; display: inline-block; }
+.row-menu-btn { padding-left: 8px; padding-right: 8px; line-height: 1; }
+/* on every row of a table: plain text, a button once the row is pointed at or it has the focus */
+.app .row-menu-btn.row-menu-quiet:not(.btn-on) { background: none; border-color: transparent; color: var(--text-3); font-weight: 400; }
+.app .row-menu-btn.row-menu-quiet.neg:not(.btn-on) { color: var(--neg); }
+.app tr:hover .row-menu-btn.row-menu-quiet:not(.btn-on), .app .row-menu-btn.row-menu-quiet:focus-visible { border-color: var(--border-strong); color: var(--text); }
+.row-menu-list {
+  position: fixed; z-index: 95;
+  display: flex; flex-direction: column; min-width: 150px; overflow-y: auto;
+  background: var(--paper); border: 1px solid var(--card-line);
+  border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(43, 37, 26, 0.18);
+  padding: 3px;
+}
+.row-menu-item {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: none;
+  padding: 5px 10px; border-radius: 3px; font-size: 13px; color: var(--ink);
+  white-space: nowrap; text-align: left;
+}
+.row-menu-item.neg { color: var(--neg); }
+.row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--gold-soft); }
+.row-menu-item:disabled { color: var(--ink-dim); opacity: 0.6; cursor: default; }
+.row-menu-item.row-menu-on { font-weight: 600; }
+.row-menu-item input { margin: 0 8px 0 0; vertical-align: -2px; pointer-events: none; }
+.row-menu-why { display: block; font-size: 12px; }
+
+/* ---------- one warning ---------- */
+.app .one-warn { display: inline-flex; align-items: baseline; gap: 2px; min-width: 0; max-width: 100%; font-size: 12px; }
+.app .one-warn-first { min-width: 0; text-align: left; }
+.app .one-warn-plain:not(:hover) { color: var(--text-3); text-decoration: none; border-bottom-color: transparent; }
+.app .one-warn .row-menu-btn { padding: 0 5px; font-size: 12px; min-height: 0; height: 17px; }
+
+/* ---------- the line of controls over a table: finding on the left, the menus on the right ---------- */
+.app .controls-end { margin-left: auto; display: inline-flex; gap: 8px; }

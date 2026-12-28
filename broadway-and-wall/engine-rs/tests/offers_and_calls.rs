@@ -50,8 +50,9 @@ fn an_offer_you_can_see_is_one_you_can_take() {
             let Some(id) = s.holdings.get(b).and_then(|h| h.sale.as_ref()).and_then(|x| x.offer.as_ref()).and_then(|o| o.firmId.clone()) else { continue };
             for r in s.rivals.iter_mut().filter(|r| r.id == id) { r.cash = JsNum(0.0); r.stressMs = Some(JsNum(3.0)); }
             lots::with_parcels(|p| sales::withdraw_offers(s, p));
-            assert!(s.holdings.get(b).unwrap().sale.as_ref().unwrap().offer.is_none(), "an offer stands from a buyer that is behind on its own debts");
-            assert!(s.news[0].text.starts_with("Offer withdrawn"), "{}", s.news[0].text);
+            // (the backup may have stepped up in its place)
+            assert!(s.holdings.get(b).unwrap().sale.as_ref().unwrap().offer.as_ref().is_none_or(|o| o.firmId.as_ref() != Some(&id)), "an offer stands from a buyer that is behind on its own debts");
+            assert!(s.news.iter().take(2).any(|n| n.text.starts_with("Offer withdrawn")), "{}", s.news[0].text);
             break;
         }); }
         let offers: Vec<(String, f64)> = look(|s| mine.iter().filter_map(|b| s.holdings.get(b)?.sale.as_ref()?.offer.as_ref().map(|o| (b.clone(), o.price.0))).collect());

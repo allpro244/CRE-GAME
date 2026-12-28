@@ -8,7 +8,7 @@
  * that left the card still is.
  *
  * Every figure is the one the property page's own header prints (same
- * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR), so
+ * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR of last month), so
  * the card and the file cannot disagree.
  */
 import type { ReactNode } from "react";
@@ -18,7 +18,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { inPlace, landRead } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
-import { dscr } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, lastNoi, lenderTest, uncovered } from "@/ui/dscrNow";
 import { walt } from "@/iface/gen/leasing";
 import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
@@ -84,7 +84,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 
   const noiYr = ip.noi;
   const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
-  const d = h?.loan ? dscr(rec, game, h) : null;
+  const d = h ? dscrNow(rec, game, h) : null, test = h ? lenderTest(rec, game, h) : null;
   const facts: Fact[] = [["Type", useLabel(rec)]];
   // an asking price is on the card above: the appraisal it is read against goes here
   if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
@@ -96,6 +96,15 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   if (avgRent !== null) facts.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
   if (h && h.tenants.length) facts.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
   if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);
+  // the lender's test only where it wants looking at; the loan's own pages always have it
+  if (test?.close) facts.push([test.label, `${test.words}${test.failing ? "" : `, ${test.when}`}`, test.failing ? "neg" : "warn"]);
+  // NOI/yr is the leases at full rent; the DSCR is what last month brought. Where they are apart the month is shown, and the free rent in it.
+  // (5% apart is a display threshold, about 0.05x on a loan at 1x: the line explains the figure above, it decides nothing)
+  const month = h && d !== null ? lastNoi(h) : null;
+  if (h && month !== null && Math.abs(month - noiYr / 12) > Math.abs(noiYr / 12) * 0.05) {
+    const free = Math.max(0, ...h.tenants.map((t) => t.freeUntilM ?? 0));
+    facts.push([<Gloss key="n" term="NOI">NOI last month</Gloss>, `${usd(month)}${free > game.month ? `, free rent to ${monthLabel(free)}` : ""}`]);
+  }
   if (occ && !occ.fullyLet && occ.remainderSf > 0) facts.push(["Too small to lease", sf(occ.remainderSf)]);
   if (owner) facts.push(["Owner", owner.operator
     ? <FirmLink key="o" name={owner.name} id={owner.id} />
@@ -129,7 +138,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
             {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${Math.round(pricePsf).toLocaleString("en-US")}`} />}
             {h
               ? (d !== null
-                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={cover(d)} bad={d < (h.loan?.minDSCR ?? 1.2)} />
+                ? <Fig k={<><Gloss term="DSCR" />{dscrNowLabel(h).slice(4)}</>} v={cover(d)} bad={uncovered(d)} />
                 : <Fig k="Cash flow/yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI/yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

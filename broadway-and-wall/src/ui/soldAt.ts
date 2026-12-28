@@ -15,6 +15,5 @@ export function soldAt(game: GameState, parcels: ParcelTable, h: Holding, price:
   const p = saleProceedsToSeller(game, parcels, h, price);
   // (the tenants' deposits go to the buyer, and are no loss of yours: they were not counted as money of yours when they came)
   const at = multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.bills - fundBills(game, h));
-  // (bought and sold in one month: the ledger has one figure, and the record no multiple)
   return at.put > 0 ? at : null;
 }

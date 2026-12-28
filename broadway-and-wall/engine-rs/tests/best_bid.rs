@@ -47,16 +47,16 @@ fn appraised(b: &str) -> Option<f64> {
 #[cfg_attr(test, test)]
 fn the_estimate_is_near_the_bid_that_comes() {
     let (mut sales_n, mut near, mut high, mut none) = (0, 0, 0, 0);
-    for (state, batch) in ["m000", "m012", "m060", "m120", "m239"].into_iter().flat_map(|x| (0..2).map(move |b| (x, b))) {
+    for (state, batch) in ["m000", "m012", "m060", "m120", "m239"].into_iter().flat_map(|x| (0..5).map(move |b| (x, b))) {
         town(state);
         let on: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
         let bought: Vec<String> = on.into_iter().filter(|(b, px)| act("executePurchase", json!([b, px, "cash", true, 1])).is_ok()).map(|x| x.0).collect();
         for _ in 0..2 { month(); }
         // (every other town has offers out on a dozen more of your buildings when the estimate is asked for)
-        let picked: Vec<&String> = bought.iter().skip(batch).step_by((bought.len() / 8).max(4)).collect();
-        if batch == 1 { for b in bought.iter().filter(|b| !picked.contains(b)).take(12) { let _ = appraised(b).map(|v| act("listForSale", json!([b, v, "quiet"]))); } }
+        let picked: Vec<&String> = bought.iter().skip(batch).step_by((bought.len() / 3).max(5)).take(3).collect();
+        if batch % 2 == 1 { for b in bought.iter().filter(|b| !picked.contains(b)).take(12) { let _ = appraised(b).map(|v| act("listForSale", json!([b, v, "quiet"]))); } }
         for _ in 0..2 { month(); }
-        // (a few at a time: a town asked to buy forty buildings in one month has no one left for the last of them)
+        // (three at a time: one firm is the strongest bidder for most of what is on offer in a month, and can buy only one)
         let mut mine: Vec<(String, f64, f64)> = Vec::new();
         for b in picked {
             let Some(v) = appraised(b) else { continue };
@@ -79,7 +79,7 @@ fn the_estimate_is_near_the_bid_that_comes() {
     }
     println!("{sales_n} sales: {near} within 10%, {high} over by more, {none} with no buyer that then drew a bid");
     assert!(sales_n >= 40);
-    assert!(near * 100 >= sales_n * 75, "{near} of {sales_n} estimates within 10% of the best bid");
+    assert!(near * 100 >= sales_n * 85, "{near} of {sales_n} estimates within 10% of the best bid");
     assert!(none * 100 <= sales_n * 5, "{none} of {sales_n} said no buyers and then drew a bid");
 }
 

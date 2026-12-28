@@ -34,7 +34,7 @@ import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, mark
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
-import { buyerFailed, closing, closingWords } from "@/ui/saleClose";
+import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
 import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -911,7 +911,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             moves the opposite way. The unsolicited ones get the strongest form
             of it because nothing on screen led up to them. */}
         <div className={"modal-kicker" + (h.sale!.unsolicited ? " kicker-inbound" : "")}>
-          {offer.retrade ? "Reduced offer" : h.sale!.unsolicited ? "Unsolicited offer" : "Offer"}
+          {closingFailed(offer) ? "Closing failed" : offer.retrade ? "Reduced offer" : h.sale!.unsolicited ? "Unsolicited offer" : "Offer"}
         </div>
         <div className="modal-title">{usd(offer.price)} for {placeName(rec.address, offerBbl!)}</div>
         {/* AN UNSOLICITED APPROACH HAS NO ASK TO COMPARE TO. The engine parks
@@ -919,7 +919,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             "Your ask is $1.88M · vs. your ask 0.0%" about a building the
             player never listed. The number is theirs; say so. */}
         <div className="modal-sub">
-          {offer.from && <><FirmLink name={offer.from} id={offer.firmId} />{offer.from.endsWith(".") ? " " : ". "}</>}Expires {monthLabel(offer.expiresM)}.{h.sale!.unsolicited ? "" : ` Asking ${usd(h.sale!.ask)}.`}
+          {offer.from && <><FirmLink name={offer.from} id={offer.firmId} />{offer.from.endsWith(".") ? " " : ". "}</>}{closingFailed(offer) ? `${closingFailedWhy(offer)} The contract ends after` : "Expires"} {monthLabel(offer.expiresM)}.{h.sale!.unsolicited ? "" : ` Asking ${usd(h.sale!.ask)}.`}
         </div>
         <SaleCosts h={h} price={offer.price} first={[
           !h.sale!.unsolicited && ["Against asking price", overUnder(offer.price, h.sale!.ask)],
@@ -932,14 +932,14 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         {offer.countered && <div className="modal-note">Buyer accepted your counter.</div>}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(offKey)}>
-            Accept offer
+            {offer.contract ? "Close now" : "Accept offer"}
           </button>
-          {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
+          {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
             <button className="btn" onClick={() => readThen(() => counterFrom(h.sale!.ask, offer.price), (px) => { setScPx(px); setSaleCounter(true); })}>
               Counter…
             </button>
           )}
-          <button className="btn" onClick={() => declineOffer(offerBbl!)}>Decline</button>
+          <button className="btn" onClick={() => (closingFailed(offer) ? useStore.getState().dropFailedBuyer(offerBbl!) : declineOffer(offerBbl!))}>{closingFailed(offer) ? "End the contract" : "Decline"}</button>
           <button className="btn" data-esc onClick={() => markCardSeen(offKey)}>
             Decide later
           </button>

@@ -14,6 +14,13 @@ export function buyerFailed(game: Pick<GameState, "rivals">, offer: { firmId?: s
   return !(game.rivals ?? []).some((r) => r.failedM === undefined && (offer.firmId ? r.id === offer.firmId : r.name === offer.from));
 }
 
+/** A sale you signed that could not close on its date, and why (sales.rs apply_sale_instructions); it has one more month. */
+export const closingFailed = (offer: { contract?: boolean; held?: boolean }): boolean => !!offer.contract && !!offer.held;
+export function closingFailedWhy(offer: { heldWhy?: string }): string {
+  const w = offer.heldWhy ?? "It did not close on its date.";
+  return w[0].toUpperCase() + w.slice(1);
+}
+
 export interface Closing { you: number; fund: number; share: number; name: string }
 
 export function closing(game: GameState, parcels: ParcelTable, h: Holding, price: number): Closing {

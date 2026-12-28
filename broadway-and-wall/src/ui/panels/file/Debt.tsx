@@ -33,7 +33,8 @@ import { lentOn, minDscrToday, opensUnder, REFI_SEASON_M, testsAtClosing } from 
 import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
-import { covenantLive, dscrLabel, testOutcome, type LeverKey } from "./read";
+import { covenantLive, dscrMortgageLabel, dscrNow, dscrNowLabel, lenderTest, testLabel, TEST_CLOSE, uncovered } from "@/ui/dscrNow";
+import { testOutcome, type LeverKey } from "./read";
 import { Effect, Lever, Acts, Short, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
 import { OwnerPays } from "@/ui/panels/FundSplit";
@@ -163,7 +164,7 @@ export function covenantRead(f: P["f"], game: P["game"], parcels: P["parcels"]):
   const room = noi > 0 ? 1 - need / noi : 0;
   return {
     text: `NOI can fall ${Math.round(room * 100)}% (${usd(Math.round(noi - need))}/yr) before a breach. Next test ${when}. A breach sweeps cash to principal until 2 straight quarter-end tests pass.${trap ? " No default." : ""}`,
-    bad: false, close: room < 0.1,
+    bad: false, close: room < TEST_CLOSE,
   };
 }
 
@@ -214,7 +215,9 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   if (!full) recastPayment(l2, game.month);
   const h2: Holding = full ? { ...h, loan: null } : { ...h, loan: l2 };
   const v = lenderValue(game, rec, h, parcels);
-  const d0 = dscr(rec, game, h), d1 = full ? null : dscr(rec, game, h2);
+  // last month's NOI, and the twelve months the cure is sized on, over the payment before and after
+  const now0 = dscrNow(rec, game, h), now1 = full ? null : dscrNow(rec, game, h2);
+  const d0 = l.minDSCR > 0 ? dscr(rec, game, h) : null, d1 = full ? null : dscr(rec, game, h2);
   const t0 = ltv(rec, game, h, parcels), t1 = full ? 0 : ltv(rec, game, h2, parcels);
   const ds0 = dsYr(l, game.month), ds1 = full ? 0 : dsYr(l2, game.month);
   const noi = f.memo?.noi ?? 0;
@@ -226,7 +229,8 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const rows: Fx[] = [
     { k: "Loan", a: usd(l.balance), b: full ? "$0" : usd(l2.balance), tone: "good" },
     ...(t0 !== null ? [{ k: "LTV", a: pc(t0), b: t1 !== null ? pc(t1) : "None", tone: "good" as const }] : []),
-    ...(d0 !== null ? [{ k: "DSCR", a: x2(d0), b: full ? "None" : x2(d1), tone: "good" as const }] : []),
+    ...(now0 !== null ? [{ k: dscrNowLabel(h), a: x2(now0), b: full ? "None" : x2(now1), tone: "good" as const }] : []),
+    ...(d0 !== null ? [{ k: testLabel(h), a: x2(d0), b: full ? "None" : x2(d1), tone: "good" as const }] : []),
     { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr`, tone: "good" },
     ...(noi ? [{ k: "Cash flow", a: `${signed(noi - ds0 - mzPmt)}/yr`, b: `${signed(noi - ds1 - (full ? 0 : mzPmt))}/yr`, tone: "good" as const }] : []),
   ];
@@ -313,7 +317,9 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const rows: Fx[] = q ? [
     { k: "Loan", a: usd(payoff), b: usd(proceeds) },
     { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, basis)), tone: proceeds / Math.max(1, basis) > 0.75 ? "bad" : undefined },
-    { k: "DSCR, leases in place", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "None", b: x2(d1), tone: d1 !== null && d1 < coverageKept(q, d1) ? "bad" : undefined },
+    // today's is last month's as everywhere else; the new loan's is the lender's quote, on the leases in place
+    ...(dscrNow(f.rec, game, h) !== null ? [{ k: dscrMortgageLabel(h), a: x2(dscrNow(f.rec, game, h)), b: "" }] : []),
+    { k: "DSCR, new loan, leases in place", a: "", b: x2(d1), tone: d1 !== null && d1 < coverageKept(q, d1) ? "bad" : undefined },
     { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr` },
     ...(amortises && q.ioM > 0 ? [{ k: `Debt service, ${yearsWord(q.ioM)} IO`, a: "", b: `${usd(dsIo)}/yr` }] : []),
     { k: "Cash flow", a: `${signed(noi - ds0)}/yr`, b: `${signed(noi - ds1)}/yr`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
@@ -518,7 +524,7 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
   const cover = ds > 0 ? hist.map((_, i) => { const w = hist.slice(Math.max(0, i - 3), i + 1); return w.reduce((a, r) => a + r[3], 0) / w.length / ds; }) : [];
   const pace = ds > 0 ? hist.map((r) => r[3] / ds) : [];
-  const cov = covenantRead(f, game, parcels);
+  const cov = covenantRead(f, game, parcels), test = lenderTest(f.rec, game, h);
   const d = f.debt;
   // A FIGURE WITH A LEVER IS A DOOR (UI_IMPROVEMENTS_PLAN §6): a click opens
   // the lever that moves it on the right; hover only lights it.
@@ -540,12 +546,13 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   ];
   return (
     <OnStage title="Loan">
-      <div className="pf-stage-figs">
+      <div className={"pf-stage-figs" + (l ? " pf-figs-six" : "")}>
         {l ? <>
           {fig("Balance", usd(l.balance), `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`)}
           {fig("Debt service", `${usd(ds)}/yr`, ioWords(l, game.month) || "amortizing")}
           {fig("LTV", d.ltv !== null ? pc(d.ltv) : "None", ltvTested(l) ? `max ${pc(l.maxLTV)}` : "tested at closing only", d.ltv !== null && ltvTested(l) && d.ltv > l.maxLTV, { to: "paydown", verb: "Pay down" })}
-          {fig(dscrLabel(h), x2(d.dscr), l.minDSCR > 0 ? `min ${xt(l.minDSCR)}` : "not tested", d.dscr !== null && d.dscr < l.minDSCR && covenantLive(l, game.month), { to: "paydown", verb: "Pay down" })}
+          {fig(dscrNowLabel(h), x2(d.now), undefined, uncovered(d.now))}
+          {test ? fig(test.label, x2(test.at), `min ${xt(test.min)}`, test.failing, { to: "paydown", verb: "Pay down" }) : fig("Lender's test", "None", "no DSCR covenant")}
           {fig("Matures", monthLabel(l.maturityM), `balloon ${usd(path[path.length - 1] ?? l.balance)}`, (d.monthsToMaturity ?? 99) <= 12, { to: "refi", verb: "Refinance" })}
         </> : d.facility > 0 && game.facility ? <>
           {fig("Facility share", usd(d.facility), `of ${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: "Release" })}

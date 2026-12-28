@@ -143,7 +143,8 @@ pub fn left(s: &GameState, g: &Goal, p: &P) -> Vec<String> {
 }
 
 /// Your net worth when you picked it (a goal picked before this was kept: as that month closed).
-pub fn began(s: &GameState, g: &Goal) -> f64 { g.base.map(|v| v.0).unwrap_or_else(|| s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0)) }
+/// `base` was the buildings delivered on a $100M goal from before; one with its `aim` has your net worth there.
+pub fn began(s: &GameState, g: &Goal) -> f64 { g.base.filter(|_| g.aim.is_some()).map(|v| v.0).unwrap_or_else(|| s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0)) }
 /// The way covered from where you stood when you picked it, 0 to 1. Short of the target is never 1.
 pub fn way(from: f64, now: f64, to: f64) -> f64 {
     if now >= to { 1.0 } else if to > from { max(0.0, min(1.0 - 1e-9, (now - from) / (to - from))) } else { 0.0 }

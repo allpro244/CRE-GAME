@@ -940,10 +940,10 @@ export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.hold
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
   const no = `The owner declined ${bid ? usdShort(bid) : "your offer"}`;
-  if (shut !== null) toast(s.approaches[bbl]?.say ? `${no}.${s.approaches[bbl]?.no ? ` “${s.approaches[bbl]!.say}” They will read one more offer.` : ""}` : `The owner ended talks. ${shut}`, "err");
+  if (shut !== null) toast(s.approaches[bbl]?.say ? `${no}.${s.approaches[bbl]?.no ?`${s.approaches[bbl]!.wants ? ` “${s.approaches[bbl]!.wants}”` : ""} They will read one more offer.` : ""}` : `The owner ended talks. ${shut}`, "err");
   else if (s.holdings[bbl]) toast(`Closed on ${addressOf(bbl)}.`);
   else if (deal?.agreed) toast(agreedLine(deal));
-  else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}.${s.approaches[bbl]?.say ? ` “${s.approaches[bbl]!.say}”` : ""}`);
+  else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}.${s.approaches[bbl]?.wants ? ` “${s.approaches[bbl]!.wants}”` : ""}`);
 }
 /** The bids on your building still standing, as a sentence. */
 function bidsLeft(s: GameState, bbl: string): string {

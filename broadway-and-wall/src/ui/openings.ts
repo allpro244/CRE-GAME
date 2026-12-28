@@ -51,7 +51,7 @@ type Read = Generator<void, Opening | null>;
 
 /** An owner whose own page gives a reason to sell, and a building of theirs you could close on at its appraisal. */
 function* anOwner(game: GameState, parcels: ParcelTable, purse: number): Read {
-  const listed = new Set(game.listings.map((l) => l.bbl));
+  const listed = new Set([...game.listings.map((l) => l.bbl), ...(game.cityJobs ?? []).map((j) => j.bbl), ...(game.cityPlans ?? []).flatMap((x) => [x.bbl, ...(x.assemble ?? [])])]);   // (a building site, or a lot a builder has signed for, is not for sale)
   const open = (b: string) => !listed.has(b) && !game.holdings[b] && !game.talks?.[b] && !game.approaches[b] && !game.developments[b];
   // (how pressing: a sale with a date set by a lender, an owner's own date, and last one who only loses money)
   const from: { bbl: string; who: string; why: string; press: number }[] = [];
@@ -61,6 +61,8 @@ function* anOwner(game: GameState, parcels: ParcelTable, purse: number): Read {
     yield;
     for (const d of positionOf(game, parcels, r).deadlines) {
       if (d.kind === "invest_end" || d.kind === "leverage" || (d.kind === "maturity" && !((d.gap ?? 0) > 0)) || d.hardM > game.month + 24) continue;
+      // (a date with no building named is on so many of the firm's: said of one only where it is on them all)
+      if (!d.bbl && d.n !== r.bbls.length) continue;
       for (const b of d.bbl ? [d.bbl] : r.bbls) if (open(b)) from.push({ bbl: b, who: r.name, why: `${deadlineText(d, parcels)}, ${monthLabel(d.hardM)}`, press: 1 });
     }
   }
@@ -128,9 +130,10 @@ function* aLot(game: GameState, parcels: ParcelTable, purse: number): Read {
   for (const x of sites.filter((x) => x.px < purse).sort((a, b) => Number(b.listed) - Number(a.listed) || b.pay / b.px - a.pay / a.px).slice(0, TRIES)) {
     yield;
     const d = deskScheme(game, parcels, x.bbl, undefined, false), build = d.plan && d.profit > 0 ? d.need.whole : null;
-    if (build === null || x.px + build > purse) continue;
+    const all = build === null ? Infinity : build + cashToClose(game, parcels, x.bbl, x.px).cash;
+    if (all > purse) continue;
     return { kind: "lot", bbl: x.bbl, tab: "summary", what: `Build on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
-      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "not listed, appraised at"} ${usd(x.px)}`, sum: `${usd(x.px + build)}, lot and equity` };
+      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "not listed, appraised at"} ${usd(x.px)}`, sum: `${usd(all)}, lot and equity` };
   }
   return null;
 }
@@ -142,7 +145,7 @@ function* aLoan(game: GameState, parcels: ParcelTable): Read {
     const l = h.loan;
     if (!l || !(l.balance > 0) || h.mezz || game.workouts?.[h.bbl] || h.sale) continue;
     yield;
-    const { quotes, payoff } = refiQuotes(game, parcels, h.bbl), penalty = payOffDue(l, game.month, game.econ).penalty, room = fundableNow(game, parcels, { bbl: h.bbl });
+    const { quotes, payoff } = refiQuotes(game, parcels, h.bbl), penalty = payOffDue(l, game.month, game.econ).penalty, room = fundableNow(game, parcels, { bbl: h.bbl, allowLoc: false });
     for (const q of quotes) {
       // (a floating rate is lower only until it rises: it stands in for a floating loan and no other)
       if (!q.available || q.maxProceeds < payoff || !!q.floating !== !!l.floating) continue;

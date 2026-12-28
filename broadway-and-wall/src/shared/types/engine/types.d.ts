@@ -1075,6 +1075,8 @@ export interface Holding {
         arriveAcc?: number;
         mode?: "quiet" | "marketed";
         callM?: number;
+    /** What it said of the last offer it turned down: roughly what it would take. */
+    wants?: string;
         bids?: Bid[];
         round?: number;
         /**
@@ -2041,6 +2043,8 @@ export interface Approach {
     no?: string;
     /** The month this owner said it would think again, where it has one. */
     callM?: number;
+    /** What it said of the last offer it turned down: roughly what it would take. */
+    wants?: string;
     /** What the owner said, in its own words. */
     say?: string;
     /** What it was thought worth, and to earn a year, before the owner opened the books. */

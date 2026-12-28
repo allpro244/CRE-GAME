@@ -171,7 +171,7 @@ fn an_owner_that_says_no_says_what_it_would_take() {
                 let Some(a) = look(|s| s.approaches.get(&b).cloned()) else { break };
                 // (an owner that has ended the talks names nothing)
                 if a.reserve.is_none() || a.ask.is_some() { continue; }
-                let say = a.say.unwrap();
+                let say = a.wants.unwrap();
                 let word = say.rsplit(' ').next().unwrap().trim_end_matches('.');
                 let named: f64 = word.trim_start_matches('$').trim_end_matches(['K', 'M']).replace(',', "").parse::<f64>().unwrap_or_else(|_| panic!("{say}")) * if word.ends_with('M') { 1e6 } else if word.ends_with('K') { 1e3 } else { 1.0 };
                 assert!(named >= least && named <= least * 1.2, "{say} with {least} the least it takes");

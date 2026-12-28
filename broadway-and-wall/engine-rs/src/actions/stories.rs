@@ -207,6 +207,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             if id.starts_with("nw") && arg(args, 2).as_bool() == Some(true) {
                 let nw = lots::with_parcels(|p| crate::month::monthclose::portfolio_mark(s, p).0);
                 g.insert("base".into(), n(crate::jsnum::round(nw)));
+                g.insert("aim".into(), n(crate::month::summary::asks(goal_def(&id).0)));
             } else if id == "landlord" && arg(args, 2).as_bool() == Some(true) {
                 let sf = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::let_sf(s, Some(p), Some(&mut snap)) });
                 g.insert("base".into(), n(crate::jsnum::round(sf)));

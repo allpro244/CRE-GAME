@@ -124,7 +124,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                   : <button type="button" className="tb-link" disabled={wantsParts} onClick={() => setPartsAsked(`${game.month}:${firmId}`)}>{wantsParts ? "Calculating" : "Calculate"}</button>}
               </td></tr>}
               {/* (a building nobody can buy today is not worth nothing: it is kept, so the line above leaves it out) */}
-              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, appraised value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
+              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
               {q.partsDue > 0 && <tr><td>Parts due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>

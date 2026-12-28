@@ -128,9 +128,10 @@ fn purse_words(s: &GameState, h: &Holding) -> &'static str {
 fn loan_pmt(l: &Nullable<Loan>) -> f64 { l.val().map_or(0.0, |l| l.monthlyPmt.0) }
 fn mezz_pmt(h: &Holding) -> f64 { h.mezz.as_ref().map_or(0.0, loan_pmt) }
 
-/// The firm's cash flow as the top bar shows it, a month (src/ui/kit/derive.ts firmCfMonthly): free months end, and are not in it.
+/// The firm's cash flow as the top bar shows it, a month (src/ui/kit/derive.ts firmCfMonthly), less the rent still let off in a
+/// tenant's free months, which the bar shows beside it: until they end the line pays for them.
 pub fn firm_cash_flow(s: &mut GameState, p: &P, snap: &mut TownSnap) -> f64 {
-    crate::month::summary::portfolio_monthly_cf(s, p, snap) + crate::month::summary::portfolio_free_rent(s, p, snap).0 - crate::month::monthclose::firm_overhead_monthly(s, p)
+    crate::month::summary::portfolio_monthly_cf(s, p, snap) - crate::month::monthclose::firm_overhead_monthly(s, p)
 }
 /// Where the line of credit is paying your bills: what is left on it and what a month draws. Only what comes round again counts:
 /// the cash flow the top bar shows (rent, debt service and overhead as they are now), less a year's leasing spread over the
@@ -360,15 +361,18 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     // last day to act, and in its last month. The last day to act is the last to file plans, until they are filed.
     let signed: Vec<(String, BtsCommitment)> = s.btsProspects.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
     for (bbl, b) in &signed {
-        let (Some(h), Some(by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
-        if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) || crate::actions::dev::fund_starts_by(s, &h).is_some_and(|m| month > m) { continue; }
+        let (Some(h), Some(tenant_by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
+        // (on a fund's lot the end of its buying years, where that comes before the tenant's own date)
+        let fund_by = crate::actions::dev::fund_starts_by(s, &h).filter(|m| *m < tenant_by);
+        if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) || fund_by.is_some_and(|m| month > m) { continue; }
+        let by = fund_by.unwrap_or(tenant_by);
         let file_by = by - crate::month::devplan::approvals_m();
         let (stage, last) = if h.plansM.is_none() && month <= file_by { ("file", file_by) } else { ("start", by) };
         // the city's answer, had or to come, is after the tenant has gone
         let back = h.plansM.map_or(month + crate::month::devplan::approvals_m(), |m| m.0);
         let a = addr(s, p, &mut snap, bbl);
         let act = if stage == "file" { format!("File plans by {} to break ground by {}", month_label(file_by), month_label(by)) }
-            else if back > by { format!("It leaves after {}, and plans{} come back {}", month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
+            else if back > by { format!("{} after {}, and plans{} come back {}", if fund_by.is_some() { "Your fund can start no job" } else { "It leaves" }, month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
             else { format!("Break ground by {}", month_label(by)) };
         let tail = if stage == "start" && back > by { "" } else { ", or it leaves" };
         out.push(Item { last_m: Some(last), ..item(format!("bts:{bbl}:{}:{stage}{}", ns(b.signedM.0), if last - month <= 6.0 { ":near" } else { "" }),

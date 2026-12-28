@@ -94,6 +94,15 @@ fn a_fund_past_its_buying_years_is_not_told_to_build() {
     let by = look(|s| engine_rs::month::econ::month_label(s.month.0 + 6.0));
     let said = plans().expect("approved plans the fund can still build are not said");
     assert!(said.contains(&format!("until {by}")), "{said}");
+    // a tenant signed for the lot waits longer than the fund may: the fund's date is the one to act by
+    let label = look(|s| {
+        let m = s.month.0;
+        let mut c = s.clone();
+        c.btsProspects = Some(serde_json::from_value(json!({ (lot.0.as_str()): { "name": "Heron Exhaust Systems", "sector": "logistics", "credit": 1, "use": "industrial", "sf": 6100, "rentPsf": 20, "termM": 120, "tiPsf": 0,
+            "recovery": "nnn", "signedM": m, "startByM": m + 20.0 } })).unwrap());
+        lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().find(|a| a.key.starts_with("bts:")).expect("the tenant is not said").label
+    });
+    assert!(label.contains(&format!("Break ground by {by}")), "{label}");
     end(-1.0);
     assert_eq!(plans(), None, "it is told to break ground and the lot's page refuses");
     // your own lot has no such date
@@ -104,6 +113,20 @@ fn a_fund_past_its_buying_years_is_not_told_to_build() {
     look(|s| s.holdings.get_mut(&lot.0).unwrap().plansM = None);
     let msg = act("filePlans", json!([lot.0]))["msg"].as_str().unwrap().to_string();
     assert!(msg.contains(&by) && msg.contains("too late"), "{msg}");
+}
+
+#[cfg_attr(test, test)]
+fn free_months_are_paid_from_the_line() {
+    town();
+    let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
+    let b = list.into_iter().find(|(b, px)| act("executePurchase", json!([b, px, "cash", true, 1]))["err"].is_null() && look(|s| s.holdings.get(b).is_some_and(|h| h.tenants.len() > 1))).expect("no building with tenants").0;
+    let flow = |free: bool| look(|s| {
+        let mut c = s.clone();
+        let m = c.month.0;
+        for t in c.holdings.get_mut(&b).unwrap().tenants.iter_mut() { t.freeUntilM = free.then_some(JsNum(m + 6.0)); }
+        lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(&c, p); attention::firm_cash_flow(&mut c, p, &mut sn) })
+    });
+    assert!(flow(true) < flow(false) - 100.0, "{} with the rent let off, {} without", flow(true), flow(false));
 }
 
 #[cfg_attr(test, test)]
@@ -131,4 +154,4 @@ fn a_price_offered_to_you_alone_stands() {
 }
 
 #[cfg(not(test))]
-fn main() { a_lost_deposit_is_beside_the_ga(); a_rate_cap_is_a_cost_of_the_loan(); a_fund_past_its_buying_years_is_not_told_to_build(); a_price_offered_to_you_alone_stands(); }
+fn main() { free_months_are_paid_from_the_line(); a_lost_deposit_is_beside_the_ga(); a_rate_cap_is_a_cost_of_the_loan(); a_fund_past_its_buying_years_is_not_told_to_build(); a_price_offered_to_you_alone_stands(); }

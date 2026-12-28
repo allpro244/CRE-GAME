@@ -28,6 +28,8 @@
  */
 import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
+import { clearingOf } from "@/ui/rebuild";
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
 import { mainUse } from "@/godot/dynItems";
@@ -78,7 +80,7 @@ import { usd, sf } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
-import { marketLeaseUp, StageTable, tenantCost } from "./Stages";
+import { leaseUpRange, marketLeaseUp, StageTable, tenantCost } from "./Stages";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
@@ -1031,6 +1033,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
           today={street.leaseUpM !== undefined ? String(street.leaseUpM) : undefined} onToday={() => put({ leaseUpM: street.leaseUpM })}>
           <NumIn label="Lease-up months" unit={g.leaseUpM !== undefined && g.leaseUpM >= 24 ? `mo (${Math.round(g.leaseUpM / 12)} yr)` : "months"} v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
         </Asked>
+        {leaseUpRange(p) && <div className="pf-fx-note">Half of buildings with {p.letBy!.spaces === 1 ? "one space" : `about ${p.letBy!.spaces} spaces`} take {leaseUpRange(p)} mo.</div>}
         <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
       </div>
       <div className="pf-yours-use">
@@ -1237,7 +1240,7 @@ function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   const spent = full + (y?.forgone ?? 0), sellAt = d.opening ? d.opening.sellPct / 100 : 0;
   return (
     <div className="bd-proforma">
-      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} />
+      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} waitM={d.waitM} />
       <div className="pf-head">Costs, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
@@ -2102,10 +2105,14 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const [target, setTarget] = useState<"multifamily" | "mixed">(saved ?? "multifamily");
   const el = adaptiveReuseEligibility(game, parcels, bbl);
   const mixed = target === "mixed" ? { multifamily: 0.70, office: 0.20, retail: 0.10 } : undefined;
-  const bar = el.ok ? reuseZoneBar(game, parcels, bbl, target, mixed) : null;
-  const plan = el.ok && !bar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
   // every reason it cannot be converted yet, each with where to clear it (an engine without the list gives the first)
   const whys = (el as { whys?: { key: string; text: string }[] }).whys ?? (el.why ? [{ key: "never", text: el.why }] : []);
+  // THE STUDY STANDS WHATEVER BARS THE START, as the new building's below it does: what clearing the building costs is in its sums
+  const never = whys.some((w) => w.key === "never"), leased = whys.some((w) => w.key === "let");
+  const bar = never ? null : reuseZoneBar(game, parcels, bbl, target, mixed);
+  const plan = !never && !bar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
+  const free = clearingOf(game, parcels, f.h);
+  const buyouts = leased ? free.buyouts : 0, clear = leased ? free.clear : 0, first = buyouts + free.penalty;
   const CLEAR: Record<string, [string, () => void]> = {
     let: ["Vacate building", () => onBench("full", "empty")], loan: ["Open loan", () => onBench("debt")],
     facility: ["Open loan", () => onBench("debt")], sale: ["Open sale", () => onBench("sale")],
@@ -2115,15 +2122,15 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
-  const need = cash.whole;
+  const need = cash.whole + (plan ? free.payoff + clear : 0);
   const short = plan ? shortBy(game, need, have, purse.fund || !!purse.closed) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
-  const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;
+  const net = plan ? afterTax(plan, yourProForma(plan, study), first) : null;
   const opening = plan ? openingValue(game, parcels, bbl, plan, true) : null;
   const [taken, take] = useTaken(game);
   const now: Figures | null = plan ? {
-    area: plan.sf, cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(plan, opening)?.profit ?? null, cheque: need, short,
+    area: plan.sf, cost: plan.basisTotal + first, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(plan, opening, first)?.profit ?? null, cheque: need, short,
     what: { use: target === "mixed" ? "Mixed use" : "Apartments", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
@@ -2131,23 +2138,24 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const toStudy = () => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={toStudy}>Enter study</button>;
   const [sure, setSure] = useState(false);
-  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && el.ok && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
   const missing = plan ? stillToFill(plan, study) : [];
   const go = () => { setSure(false); take(); useStore.getState().convertUse(bbl, target, mixed); };
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Conversion</div>
-        {(el.ok || !whys.some((w) => w.key === "never")) && <div className="pf-choices pf-two">
+        {!never && <div className="pf-choices pf-two">
           <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, new apartment interiors" onPick={() => pick("multifamily")} />
           <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% apartments, 20% office, 10% retail" onPick={() => pick("mixed")} />
         </div>}
-        {!el.ok ? whys.map((w) => (
+        {whys.map((w) => (
           <Fragment key={w.key}>
             <div className="pf-lever-text pf-bad">{w.text}</div>
             {CLEAR[w.key] && <Acts><button type="button" className="btn btn-sm" onClick={CLEAR[w.key][1]}>{CLEAR[w.key][0]}</button></Acts>}
           </Fragment>
-        ))
+        ))}
+        {never ? null
           : bar ? <div className="pf-lever-text pf-bad">{bar}</div>
           : plan ? (
             <>
@@ -2156,8 +2164,12 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
                 { k: "Conversion budget", a: "", b: usd(plan.costTotal) },
                 { k: "Existing building value", a: "", b: usd(plan.landBasis) },
                 { k: "Interest, points and carry", a: "", b: usd(plan.basisTotal - plan.costTotal - plan.landBasis) },
+                ...(buyouts > 0 ? [{ k: "Lease buyouts", a: "", b: usd(buyouts) }] : []),
+                ...(free.penalty > 0 ? [{ k: free.release > 0 ? "Release price over its share of the facility" : `Loan ${chargeWords(free.penalty, fileDueOn(f.h))}`, a: "", b: usd(free.penalty) }] : []),
+                ...(free.payoff > 0 ? [{ k: free.release > 0 ? "Cash to release it from the facility" : "Cash to pay off the loan", a: "", b: usd(free.payoff) }] : []),
+                ...(clear > 0 ? [{ k: "Cash for buyouts and deposits", a: "", b: usd(clear) }] : []),
                 { k: plan.commitment > 0 ? `Loan, ${plan.lender}` : "Loan", a: "", b: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "none" },
-                { k: "Equity", a: "", b: `${usd(cash.dayOne)} today, ${usd(plan.equity - plan.equityAtClose)} later` },
+                { k: "Equity", a: "", b: `${usd(cash.dayOne)} ${el.ok ? "today" : "at the start"}, ${usd(plan.equity - plan.equityAtClose)} later` },
                 { k: "Construction", a: "", b: `${plan.months} mo` },
               ]} note="No income during construction." />
               <div className="pf-bv pf-yours" ref={studyAt}>
@@ -2174,22 +2186,22 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
       {plan && now && (
         <div className="pf-strip pf-strip-convert">
           <div className="pf-strip-figs">
-            {stripFig("Total cost", usd(plan.basisTotal), `${plan.months} mo build`)}
+            {stripFig("Total cost", usd(now.cost), `${plan.months} mo build`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "", now.yoc != null ? "your study" : ask)}
             {stripFig(`Profit, ${opening ? openedAs(opening) : "empty"}`, now.empty != null ? signed(now.empty) : "", "at opening", (now.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.")}
             {stripFig("Profit, leased", now.profit != null ? signed(now.profit) : "", now.profit != null ? "your study" : ask, (now.profit ?? 0) < 0, "Before selling costs.")}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left${!purse.fund && have > game.cash ? ", incl. credit" : ""}`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || !!no || taken}
+          <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>
-            {short > 0 ? `Short ${usd(short)}` : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
+            {short > 0 ? `Short ${usd(short)}` : !el.ok ? "Cannot start yet" : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
           </button>
           {no && <div className="pf-fx-note pf-bad">{no}</div>}
           <CashLater p={plan} margin={cash.margin} staff={purse.fund ? 0 : jobStaffYr(game)} />
-          {short <= 0 && !purse.closed && <CashNow game={game} dayOne={cash.dayOne} fund={purse.fund} />}
-          {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={plan.basisTotal} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
+          {el.ok && short <= 0 && !purse.closed && <CashNow game={game} dayOne={cash.dayOne} fund={purse.fund} />}
+          {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={now.cost} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
         </div>
       )}
     </div>
@@ -2203,5 +2215,5 @@ export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
   const cls = mainUse(plan.mix);
-  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
+  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + d.waitM + plan.months) / 12) };
 }

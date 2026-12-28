@@ -17,6 +17,7 @@ import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
+import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
@@ -987,7 +988,7 @@ export function GameOverPage() {
   const lost = taken > 0
     ? `${game.exits.every((e) => !e.forced || e.takenBy === "creditors") ? "Creditors" : "Lenders and creditors"} took ${taken === n ? (n === 1 ? "your only building" : `all ${n} buildings`) : `${taken} of your buildings`}.${finalNw < 0 ? ` You still owe ${usd(-finalNw)}.` : ""}`
     : over.cause;
-  const miles = Object.keys(game.milestones ?? {}).length;
+  const miles = Object.keys(game.milestones ?? {}).length, goals = decidedGoals(game);
   // WHERE THE FIRM FINISHED, AND ITS BEST YEAR. The card listed the firm's
   // own numbers and nothing to read them against; the street is the scale.
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
@@ -1025,6 +1026,7 @@ export function GameOverPage() {
             ["Sales", taken > 0 ? `${n}, ${taken} forced` : n],
             best && ["Best size rank", `${ordinal(best.rank)} of ${best.of}, ${START_YEAR + best.y}`],
             ["Milestones", `${miles} of ${MILESTONES.length}`],
+            goals.length > 0 && ["Goals", `${goals.filter((g) => g.doneM !== undefined).length} met, ${goals.filter((g) => g.failedM !== undefined).length} missed`],
           ]} />
         </div>
         <PostMortem />

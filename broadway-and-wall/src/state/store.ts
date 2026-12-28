@@ -41,13 +41,14 @@ import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, bu
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish, filePlans } from "@/iface/gen/dev";
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
-import { lastReadings, nwOf } from "@/ui/derive";
+import { lastReadings, nwOf, standingOf } from "@/ui/derive";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
-import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
-import { newGoal, goalProgress, goalVerdict } from "@/iface/gen/goals";
+import { periodRecap, firmTier } from "@/iface/gen/standing";
+import { goalDef, newGoal, goalProgress } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
-import { isLive, yearsAtRank } from "@/shared/goals";
+import { isLive } from "@/shared/goals";
+import { firmYear, grew, lastYear, yearsAtRank } from "@/shared/years";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
@@ -636,8 +637,8 @@ interface AppState {
 }
 
 /**
- * A DECEMBER CLOSED DURING THIS ADVANCE — put the year's review up. A skip
- * across several years shows the last one; the earlier ones are on Books.
+ * A YEAR CLOSED DURING THIS ADVANCE: put its review up. A skip across several
+ * years shows the last one; the earlier ones are on the Record.
  */
 const tierFlashed = new Map<number, number>();
 /**
@@ -649,6 +650,9 @@ const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fu
 /** The engine's refusal of a sale whose buyer has not the money (sales.rs accept_sale_offer). */
 const BUYER_BROKE = /can no longer pay|cannot buy it at/;
 const cardsOpen = () => !useStore.getState().popupsOff;
+/** The months to the January that measures the goal you picked: no run goes past it. None without a goal. */
+const toReview = (g: GameState): number | undefined => (isLive(g.goal) ? 12 - (g.month % 12) : undefined);
+const REVIEW_STOP = "Stopped for the annual review.";
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };
 /**
@@ -660,19 +664,19 @@ const said: { seed?: number; year: number; tier: number; keys: Set<string> | nul
 type Told = (() => void)[];
 function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void): Told {
   const out: Told = [];
-  const before = said.year;
-  const last = next.yearMarks?.at(-1);
-  // THE YEAR CLOSES WITHOUT STOPPING THE CLOCK. The review used to open as a
-  // card over the map, and a card holds Play until it is dismissed — every
-  // December. It is a line in the toast lane now; a click opens the card.
-  if (last && last.y >= 0 && last.y > before) {
-    out.push(() => { said.year = last.y; set({ yearReviewY: last.y, yearReviewOpen: false }); });
-    const r = yearReview(next, last.y, MILESTONES, START_YEAR);
+  const y = lastYear(next), before = said.year, table = useStore.getState().parcels;
+  // THE YEAR IS TOLD IN JANUARY, once its appraisals are in: told in December it said the year had gained what the next
+  // line said it had lost. Without a goal it is a line in the toast lane that a click opens, since a card holds Play
+  // until it is dismissed. A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one the card opens by itself, behind any
+  // card that wants an answer first (App.tsx, hud.css), and stays until it is closed.
+  if (table && y > before) {
+    const today = standingOf(next, table), r = firmYear(next, y, today), open = isLive(prev.goal) && cardsOpen();
+    out.push(() => { said.year = y; if (r) { set({ yearReviewY: y, yearReviewOpen: false }); if (open) set({ yearReviewOpen: true }); } });
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
-    if (r) {
-      const same = yearsAtRank(next.yearMarks, last.y), table = useStore.getState().parcels, nw = table ? nwOf(next, table) : 0, aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
-      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${nw > 0 ? ` Cash ${Math.round((next.cash / nw) * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
+    if (r && !open) {
+      const same = yearsAtRank(next, y, today), aim = isLive(next.goal) ? goalProgress(next, table) : null;
+      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
       out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
     }
   }
@@ -694,15 +698,12 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     if (up) tierFlashed.set(next.seed, t1.tier);
     if (got.length) set({ milestoneFlash: got });
   });
-  // THE RUN'S GOAL: met, or out of time. Stamped on the state that is about
-  // to be persisted, so it is decided once.
-  const verdict = goalVerdict(next, useStore.getState().parcels);
-  if (verdict && next.goal) {
-    // The native month's cached text and held state still represent the
-    // pre-verdict snapshot. Give the edited goal its own snapshot too.
-    const goal = verdict === "done" ? { ...next.goal, doneM: next.month } : { ...next.goal, failedM: next.month };
-    const met = { ...next, goal };
-    out.push(() => { set({ game: met, ...(cardsOpen() ? { goalCard: verdict } : {}) }); void persist(met); });
+  // THE RUN'S GOAL, DECIDED BY THE ENGINE in the month it was met or due (engine-rs month/towngoals.rs judge), which may
+  // be some way back in a run of months.
+  const g = next.goal;
+  if (isLive(prev.goal) && g && (g.doneM !== undefined || g.failedM !== undefined) && g.setM === prev.goal.setM) {
+    const verdict = g.doneM !== undefined ? "done" as const : "failed" as const, name = g.label ?? goalDef(g.id).label;
+    out.push(() => { if (cardsOpen()) set({ goalCard: verdict }); else sayAfter(`Goal ${verdict === "done" ? "met" : "missed"}: ${name}.`); });
   }
   return out;
 }
@@ -839,7 +840,7 @@ function keepLastMonth(game: GameState, parcels: ParcelTable, attention: boolean
   if (game.spectator) return;
   nwOf(game, parcels); locLimit(game, parcels); depositsHeld(game); firmTier(game);
   for (const h of Object.values(game.holdings)) ownedHoldingValue(game, parcels, h);
-  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: game.yearMarks?.at(-1)?.y ?? -1, tier: -1, keys: null });
+  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: lastYear(game), tier: -1, keys: null });
   const tier = withReadStatus(() => firmTier(game).tier), items = withReadStatus(() => (attention ? attentionItems(game, parcels) : []));
   if (stillUnsaid(game)) return;   // what this month brought is still to be said: it is not yet old news
   if (!tier.pending) said.tier = tier.value;
@@ -1832,7 +1833,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          const playing = spanOffThread(game, parcels, bbls, adjacency, 12, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 12, get().cardSeen);
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {
@@ -1855,7 +1856,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
           return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
         });
       } finally {
@@ -1879,11 +1880,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and opens the year's review. Without one
+          // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and its review opens (yearTold). Without one
           // a January has nothing to decide, and the run goes on (test/quiet-clock.mjs).
-          // (from a December, whose review is already out, a year further on)
-          const toJan = 12 - (game.month % 12);
-          const playing = spanOffThread(game, parcels, bbls, adjacency, isLive(game.goal) ? (toJan === 1 ? 13 : toJan) : 36, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 36, get().cardSeen);
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {
@@ -1902,8 +1901,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const january = !r.reason && isLive(game.goal), own = [...monthLines()], text = `${r.reason ? stopLine(r) : january ? "Stopped for the annual review." : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); if (january && cardsOpen()) get().openYearReview(); };
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
         });
       } finally {
         set({ advancing: false });

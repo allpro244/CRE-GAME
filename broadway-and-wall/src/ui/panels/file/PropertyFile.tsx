@@ -1130,6 +1130,7 @@ function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["
         })}
       </div>
       <div className="pf-sub-h pf-flat-h">Renewal offer</div>
+      {t.renewPsf !== null && <KV rows={[["Offered", `${usd((t.renewPsf * fl.unitSf) / 12)}/mo`]]} />}
       <div className="pf-flat-pricing" role="radiogroup" aria-label="Renewal offer">
         <button type="button" role="radio" aria-checked={t.renew === "turn"} className={"btn btn-sm" + (t.renew === "turn" ? " pf-on" : "")}
           onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "turn" })}>Face rent less turnover cost</button>

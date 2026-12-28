@@ -150,6 +150,36 @@ pub fn end_broken_prelets(s: &mut GameState) {
     }
 }
 
+/// A tenant of the player's signs for a rival's building going up (claimjob.rs `poach_for_build_to_suit`): the lease waits with it
+/// (`Tenant.next`) and the building keeps its room, as for a firm that signs in one standing (streetmonth.rs `sign_ahead`). It
+/// starts when the building is open and the old lease is over, at the market's rent for the new space, after free rent and
+/// fit-out. None where the job has no room left for it.
+pub fn sign_for_job(s: &mut GameState, p: &JsMap<ParcelRecord>, ji: usize, t: &Tenant, use_: &str) -> Option<TenantNext> {
+    let j = s.cityJobs.as_ref()?.get(ji)?.clone();
+    let job = city_job(&j, held_ahead(s, &j.bbl));
+    let (rec, h) = as_built_view(p.get(&j.bbl)?, &job, None);
+    let sf = min(round(super::street::moving_need(&mut s.econ, t)), round(super::lots::use_rentable_sf(&rec, use_)) - job.taken);
+    if sf < super::street::min_lettable_sf(&rec, use_) { return None; }
+    let mut firm = t.clone();
+    super::street::ensure_firm(s, &mut firm);
+    let start = max(j.deliverM.0, t.endM.0);
+    let term_m = lr::firm_term_m(&s.econ, t);
+    let mk = super::land::market_of(&s.econ);
+    let mut lease = super::street::street_lease(s, mk.as_ref(), &rec, "good", h.condIdx.map_or(1.0, |c| c.0), use_, sf, &t.name, &t.sector, t.credit.0, 1.0, term_m, 0.0);
+    super::street::bring_firm(&mut s.econ, &mut lease, firm, use_);
+    let wait = start - s.month.0;
+    (lease.startM.0, lease.endM.0) = (start, lease.endM.0 + wait);
+    Some(TenantNext { bbl: j.bbl, lease })
+}
+/// The feet the player's tenants have signed for in a building still going up.
+fn held_ahead(s: &GameState, bbl: &str) -> f64 {
+    s.holdings.0.iter().flat_map(|(_, h)| h.tenants.iter()).filter_map(|t| t.next.as_ref()).filter(|n| n.bbl == bbl).fold(0.0, |a, n| a + n.lease.sf.0)
+}
+/// Whether a building a tenant has signed for is still to come: going up, or open and not yet on the street's rolls.
+pub fn still_coming(s: &GameState, bbl: &str) -> bool {
+    s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) || s.econ.preleased.as_ref().is_some_and(|p| p.get(bbl).is_some())
+}
+
 /// The companies looking that could take space in this building when it opens, by their need in feet: a need the open space
 /// holds, a search under way, no talks elsewhere, and somewhere to be until then. One in a suite can stay on month to
 /// month once its lease is up; one without waits as long as it would look.
@@ -347,8 +377,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         if j.orphaned == Some(true) || j.groundLease == Some(true) || s.month.0 >= j.deliverM.0 { continue; }
         let Some(ri) = s.rivals.iter().position(|x| x.id == firm) else { continue };
         let Some(base) = super::lots::with_parcels(|p| p.get(&j.bbl).cloned()) else { continue };
-        let job = Job { bbl: j.bbl.clone(), use_: j.r#use.clone(), mix: j.mix.clone(), sf: j.sf.0, floors: j.floors.0, net: j.net, spec: j.spec.map(|v| v.0),
-            deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) };
+        let job = city_job(j, held_ahead(s, &j.bbl));
         let mut acc = j.preletAcc;
         let out = prelease_step(s, dv, &base, &job, &mut acc, None, 0.0);
         s.cityJobs.as_mut().unwrap()[ji].preletAcc = acc;
@@ -363,6 +392,11 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
     }
 }
 
+/// A firm's job as the letters read it; `ahead`: the feet the player's tenants have signed for in it.
+fn city_job(j: &GameStateCityJobsItem, ahead: f64) -> Job {
+    Job { bbl: j.bbl.clone(), use_: j.r#use.clone(), mix: j.mix.clone(), sf: j.sf.0, floors: j.floors.0, net: j.net, spec: j.spec.map(|v| v.0),
+        deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(ahead, |a, x| a + x.sf.0) }
+}
 /// The player's job as the letters read it.
 fn job_of(d: &Development) -> Job {
     Job { bbl: d.bbl.clone(), use_: d.r#use.as_str().to_string(), mix: Some(d.mix.clone()), sf: d.sf.0, floors: d.floors.0, net: d.net, spec: d.spec.map(|v| v.0),

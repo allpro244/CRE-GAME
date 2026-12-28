@@ -18,6 +18,7 @@ export const buyOutTenants: typeof T.buyOutTenants = via("buyOutTenants", {"ret"
 export const buyoutQuote: typeof T.buyoutQuote = via("buyoutQuote", {"ret":"read","args":["state","bbl"],"none":null});
 export const depositsHeld: typeof T.depositsHeld = via("depositsHeld", {"ret":"read","args":["state"],"none":0});
 export const exclusiveFeeRate: typeof T.exclusiveFeeRate = via("exclusiveFeeRate", {"ret":"read","args":["holding","json"],"undef":true});
+export const flatsRenewalPsf: typeof T.flatsRenewalPsf = via("flatsRenewalPsf", {"ret":"read","args":["state","rec","holding"],"none":null});
 export const isCommercial: typeof T.isCommercial = via("isCommercial", {"ret":"read","args":["rec"],"none":false});
 export const leasableUses: typeof T.leasableUses = via("leasableUses", {"ret":"read","args":["rec"],"none":[]});
 export const letterView: typeof T.letterView = via("letterView", {"ret":"read","args":["state","parcels","json"],"none":null});

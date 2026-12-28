@@ -2323,7 +2323,7 @@ pub(super) fn owners_settle_on_closing(t: &Tenant, u: f64, fail: f64) -> bool {
     street::use_of(t) == "office" && u >= fail && u < fail + SOLVENT_CLOSE_YR / 12.0 && t.nonRenewM.is_none()
 }
 /// Settled: the reason stands on the tenant (`nonRenewWhy`), and its landlord hears it with the notice (`nonRenewM`), not before.
-pub(super) fn is_closing(t: &Tenant) -> bool { t.nonRenewWhy.as_deref() == Some(CLOSING) }
+pub(crate) fn is_closing(t: &Tenant) -> bool { t.nonRenewWhy.as_deref() == Some(CLOSING) }
 /// The odds, to a landlord that has heard nothing, that an office tenant settled on closing at some time in a lease as long as it signs for today.
 pub(super) fn closing_odds(e: &Econ, t: &Tenant) -> f64 {
     if street::use_of(t) != "office" { return 0.0; }

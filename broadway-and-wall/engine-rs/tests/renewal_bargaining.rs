@@ -1,0 +1,157 @@
+//! WHAT A SITTING TENANT SIGNS FOR: an early extension is the old rent and a renewal's blended, and not every tenant wants
+//! one (actions/leasing.rs `blend_extend_quote`); a tenant that has signed for a rival's building goes there, and nowhere else
+//! (month/devlease.rs `sign_for_job`); and a dearer ask never makes a household's renewal cheaper (month/households.rs `renewal_offer`).
+#![cfg(feature = "typed-state")]
+
+use engine_rs::actions::leasing::blend_extend_quote;
+use engine_rs::month::{claimjob, holding, households, lots, with_held};
+use engine_rs::state::types::*;
+use engine_rs::state::{JsMap, JsNum};
+use std::io::Read;
+
+type P = JsMap<ParcelRecord>;
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+fn month() { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "{}", &r[..r.len().min(300)]); }
+fn look<R>(f: impl FnOnce(&mut GameState, &P) -> R) -> R { with_held(|s| lots::with_parcels(|p| Ok(f(s, p)))).unwrap() }
+fn rec_of(s: &GameState, p: &P, b: &str) -> ParcelRecord { lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), b).unwrap() }
+/// A town three months on, with one let building in five the player's.
+fn town() -> Vec<String> {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
+    for _ in 0..3 { month(); }
+    look(|s, p| {
+        let m = s.month;
+        s.cash = JsNum(1e9);
+        let all: Vec<String> = s.econ.streetRolls.as_ref().unwrap().0.iter().filter(|(b, r)| r.t.len() > 1 && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect();
+        let bbls: Vec<String> = all.into_iter().step_by(5).collect();
+        for b in &bbls {
+            let rec = rec_of(s, p, b);
+            let roll = s.econ.streetRolls.as_mut().unwrap().remove(b).unwrap();
+            for r in s.rivals.iter_mut() { r.bbls.retain(|x| x != b); }
+            s.listings.retain(|l| l.bbl != *b);
+            let grade = holding::initial_condition(&rec);
+            let idx = holding::cond_idx_for_grade(s, &rec, Some(grade));
+            let mut h: Holding = serde_json::from_value(serde_json::json!({ "bbl": b, "boughtM": m, "costBasis": 1e6, "loan": null, "condition": grade,
+                "condIdx": idx, "tenants": [], "service": 0, "svcIdx": 0.55, "stance": 0, "plan": 1, "cfHistory": [] })).unwrap();
+            h.tenants = roll.t;
+            s.holdings.set(b, h);
+        }
+        bbls
+    })
+}
+
+#[cfg_attr(test, test)]
+fn an_extension_blends_the_old_rent_with_a_renewals() {
+    let bbls = town();
+    look(|s, p| {
+        let m = s.month.0;
+        let (mut asked, mut signed, mut dear, mut kept) = (0, 0, 0, 0);
+        let mut at: Vec<(f64, f64, f64)> = Vec::new();
+        for b in &bbls {
+            let rec = rec_of(s, p, b);
+            for i in 0..s.holdings.get(b).unwrap().tenants.len() {
+                for (over, left) in [(0.8, 24.0), (0.98, 24.0), (1.3, 24.0), (2.2, 19.0), (2.2, 60.0)] {
+                    let mut h = s.holdings.get(b).unwrap().clone();
+                    let use_ = h.tenants[i].r#use.unwrap().as_str().to_string();
+                    let market = holding::managed_rent_psf_yr(&rec, &s.econ, &holding::HoldView::of(&h), &use_);
+                    (h.tenants[i].endM, h.tenants[i].rentPsf) = (JsNum(m + left), JsNum(market * over));
+                    asked += 1;
+                    let Ok(q) = blend_extend_quote(s, &rec, &h, i as f64) else { continue };
+                    signed += 1;
+                    if left == 24.0 || over > 2.0 { at.push((over + left / 1000.0, q.new_rent / market, q.add_m)); }
+                    assert!(q.new_rent <= q.current + 1e-9 && q.add_m >= 12.0, "{}", q.name);
+                    if q.current <= q.renew_at { kept += 1; assert_eq!(q.new_rent, q.current, "{} pays less than a renewal and its rent was cut", q.name); continue; }
+                    assert!(q.new_rent >= q.renew_at - 0.01, "{}: ${} under a renewal at ${}", q.name, q.new_rent, q.renew_at);
+                    // over the years added it saves the landlord's old rent no more than the time it has left is worth
+                    if over > 2.0 && left == 19.0 {
+                        dear += 1;
+                        let share = left / (left + q.add_m);
+                        assert!((q.new_rent - q.renew_at) / (q.current - q.renew_at) < share + 0.25, "{}: {} of {} at a renewal of {}, {} months added", q.name, q.new_rent, q.current, q.renew_at, q.add_m);
+                    }
+                    // the more it overpays, the longer it once signed for
+                    h.tenants[i].rentPsf = JsNum(market * over * 1.5);
+                    assert_eq!(blend_extend_quote(s, &rec, &h, i as f64).unwrap().add_m, q.add_m);
+                }
+            }
+        }
+        for (over, left) in [(1.3, 24.0), (2.2, 19.0), (2.2, 60.0)] {
+            let mut v: Vec<f64> = at.iter().filter(|x| x.0 == over + left / 1000.0).map(|x| x.1).collect();
+            v.sort_by(f64::total_cmp);
+            let add: f64 = at.iter().filter(|x| x.0 == over + left / 1000.0).map(|x| x.2).sum::<f64>() / v.len().max(1) as f64;
+            println!("{over} times the market, {left} months left: {} would sign, at {:.2} times it at the median, {add:.0} months more", v.len(), v.get(v.len() / 2).copied().unwrap_or(0.0));
+        }
+        println!("{asked} asked, {signed} would sign, {dear} far over the market, {kept} keep their rent");
+        assert!(dear > 10 && kept > 10 && signed < asked, "{asked} {signed} {dear} {kept}");
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_tenant_signed_for_a_rivals_building_goes_there() {
+    let bbls = town();
+    // the tenants whose leases end as each job opens, or a little before
+    let took: Vec<(String, String, f64)> = look(|s, p| {
+        let jobs: Vec<GameStateCityJobsItem> = s.cityJobs.iter().flatten().filter(|j| j.firmId.is_some() && j.orphaned != Some(true) && j.groundLease != Some(true) && j.deliverM.0 > s.month.0 + 3.0).cloned().collect();
+        let mut out = Vec::new();
+        for (n, j) in jobs.iter().enumerate() {
+            for (_, h) in s.holdings.0.iter_mut() { for t in h.tenants.iter_mut().filter(|t| t.next.is_none()) { t.endM = JsNum(j.deliverM.0 + [-2.0, 3.0][n % 2]); } }
+            let rec = p.get(&j.bbl).unwrap().clone();
+            for i in 0..s.rivals.len() { for u in ["office", "retail", "industrial"] { claimjob::poach_for_build_to_suit(s, p, i, &rec, u, 1e6, j.deliverM.0); } }
+        }
+        for b in &bbls { for (i, t) in s.holdings.get(b).unwrap().tenants.iter().enumerate() {
+            let Some(next) = &t.next else { assert!(t.leavingFor.is_none(), "{} is said to have signed and has no lease", t.name); continue };
+            assert!(blend_extend_quote(s, &rec_of(s, p, b), s.holdings.get(b).unwrap(), i as f64).is_err(), "{} has signed elsewhere and would extend", t.name);
+            out.push((b.clone(), next.bbl.clone(), t.fid.or(next.lease.fid).unwrap().0));
+        } }
+        // the others stay
+        for (_, h) in s.holdings.0.iter_mut() { for t in h.tenants.iter_mut().filter(|t| t.next.is_none()) { t.endM = JsNum(s.month.0 + 90.0); } }
+        out
+    });
+    assert!(!took.is_empty(), "nobody signed for a building going up");
+    let (mut came, mut left) = (0, took.clone());
+    for _ in 0..40 {
+        month();
+        look(|s, _| left.retain(|(b, to, fid)| {
+            let is = |t: &Tenant| t.fid.is_some_and(|f| f.0 == *fid);
+            if s.holdings.get(b).is_some_and(|h| h.tenants.iter().any(is)) { return true; }
+            if s.econ.streetRolls.as_ref().unwrap().get(to).is_some_and(|r| r.t.iter().any(is)) { came += 1; return false; }
+            assert!(!s.econ.seekers.iter().flatten().any(|k| k.fid.0 == *fid && k.t.is_some()), "it signed for {to} and is looking for space again");
+            // its company closed
+            false
+        }));
+        if left.is_empty() { break; }
+    }
+    println!("{} signed for a building going up, {came} moved in, {} still to go", took.len(), left.len());
+    assert!(came * 3 >= took.len() * 2 && left.is_empty(), "{came} of {} came, {} have not left", took.len(), left.len());
+}
+
+#[cfg_attr(test, test)]
+fn a_dearer_ask_never_makes_a_renewal_cheaper() {
+    town();
+    look(|s, p| {
+        let flats: Vec<(String, FlatRoll)> = s.econ.flatRolls.as_ref().unwrap().0.iter().filter(|(b, r)| r.occ.0 > 0.0 && s.holdings.get(b).is_none()).map(|(b, r)| (b.clone(), r.clone())).step_by(10).collect();
+        for (b, _) in &flats {
+            let rec = rec_of(s, p, b);
+            let grade = holding::initial_condition(&rec);
+            let mut was = 0.0;
+            for step in 0..=5 {
+                let stance = step as f64 * 0.5;
+                let mut h: Holding = serde_json::from_value(serde_json::json!({ "bbl": b, "boughtM": s.month, "costBasis": 1e6, "loan": null, "condition": grade, "tenants": [],
+                    "stance": stance, "cfHistory": [], "occ": 0.9 })).unwrap();
+                // two months' wait at the market's rent, and at a dearer one what the town's renters make of it (13 to 1)
+                let wait = 2.0 * (1.0_f64 + 0.08 * stance).powf(13.0);
+                h.flats = Some(serde_json::from_value(serde_json::json!({ "occ": 0, "m": s.month, "at": 0.9, "in": 0, "out": 0, "yes": 0, "fm": wait })).unwrap());
+                let psf = households::held_renewal_psf(s, &rec, &h).unwrap();
+                assert!(psf >= was - 0.01, "{b}: {}% over the market offers ${psf:.2} to stay, and less over offered ${was:.2}", step * 4);
+                was = psf;
+            }
+        }
+        assert!(flats.len() > 5);
+    });
+}
+
+fn main() {}

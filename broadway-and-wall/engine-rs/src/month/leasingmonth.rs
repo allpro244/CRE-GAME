@@ -389,6 +389,21 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         if !lots::is_commercial(&rec) { continue; }
 
+        // one that has signed for a building still going up (`devlease::sign_for_job`) stays month to month until it opens. If it never will, the tenant is asked again
+        for i in 0..hr!().tenants.len() {
+            let Some(to) = hr!().tenants[i].next.as_ref().filter(|_| hr!().tenants[i].leavingFor.is_some()).map(|n| n.bbl.clone()) else { continue };
+            if s.econ.streetRolls.as_ref().is_some_and(|r| r.get(&to).is_some()) || s.holdings.get(&to).is_some_and(|_| s.developments.get(&to).is_none()) { continue; }
+            let coming = super::devlease::still_coming(s, &to);
+            let t = &mut hm!().tenants[i];
+            if !coming { (t.next, t.leavingFor, t.nonRenewM, t.nonRenewWhy) = (None, None, None, None); }
+            else if t.endM.0 <= q {
+                t.endM = JsNum(q + 1.0);
+                let l = &mut t.next.as_mut().unwrap().lease;
+                let late = q + 1.0 - l.startM.0;
+                if late > 0.0 { (l.startM.0, l.endM.0) = (l.startM.0 + late, l.endM.0 + late); }
+            }
+        }
+
         // LEASES THAT RAN OUT, and the renewals that follow them
         for t in hr!().tenants.iter().filter(|t| t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= q)).cloned().collect::<Vec<_>>() {
             let r = t.renewal.as_ref().unwrap();
@@ -732,7 +747,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         while i < hr!().tenants.len() && !on(hr!().leasingHold) {
             let ix = i;
             i += 1;
-            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() { continue; }
+            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() && hr!().tenants[ix].nonRenewM.is_some() { continue; }
             let t = hr!().tenants[ix].clone();
             if t.nonRenewM.is_some() {
                 // it goes, and has signed nowhere yet: it looks while its lease here runs

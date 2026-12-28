@@ -66,7 +66,7 @@ export function LeasingExpiring() {
         return q
           ? <span className="mono lz-ext" title={`${r.name} would sign today: $${q.newRent.toFixed(2)}/sf (now $${q.current.toFixed(2)}) and ${Math.round(q.addM / 12)} more years, to ${monthLabel(q.newEndM)}. The commission of ${fmtFig(q.cost, "usd")} is paid now.${
               q.giveUp <= 0 ? "" : q.newRent < q.current ? ` The lower rent costs you ${fmtFig(q.giveUp, "usd")} until the old lease would have ended.`
-                : ` The rent is under market: over the added years that is ${fmtFig(q.giveUp, "usd")} less than market rent pays.`}`}>
+                : ` Over the added years that is ${fmtFig(q.giveUp, "usd")} less than a renewal would pay.`}`}>
               ${q.newRent.toFixed(2)}/sf · {Math.round(q.addM / 12)} more yrs · costs {fmtFig(q.cost, "usd")}
             </span>
           : <span className="nx-dim" title={noExt(r)}>None</span>;

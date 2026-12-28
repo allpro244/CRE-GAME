@@ -70,7 +70,8 @@ fn syndicate_view(s: &mut GameState, bbl: &str) -> Value {
     let value = lots::with_parcels(|p| {
         let mut dv = crate::month::streetmonth::DeskViews::new(p);
         let mut snap = lots::TownSnap::new(s, p);
-        crate::month::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h)
+        // (a sale signed under the appraisal counts at its price, as in net worth: monthclose.rs portfolio_mark)
+        crate::month::credit::carried_value(s, &mut dv, p, &mut snap, &h).0
     });
     let equity = value - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0)
         + crate::month::networth::cip_equity(s, bbl);

@@ -396,7 +396,7 @@ pub fn log_books_bought(s: &mut GameState, amt: f64) {
     let yr = (s.month.0 / 12.0).floor();
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
         let z = JsNum(0.0);
-        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
     }
     let e = s.books.last_mut().unwrap();
     e.bought = JsNum(nz(e.bought.0) + amt);
@@ -404,7 +404,7 @@ pub fn log_books_bought(s: &mut GameState, amt: f64) {
     let bm = s.booksMonthly.get_or_insert_with(Vec::new);
     if bm.last().is_none_or(|e| e.m.0 != month.0) {
         let z = JsNum(0.0);
-        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
         while bm.len() > 48 { bm.remove(0); }
     }
     let me = bm.last_mut().unwrap();

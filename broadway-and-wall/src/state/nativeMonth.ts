@@ -483,7 +483,8 @@ export class MonthsAhead {
     try {
       if (!this.alive || this.on.gameOver || !await putOn(this.on, this.parcels, this.adjacency, call, 1, () => this.alive, this.lane0, this.settled)) return;
       if (heldPage === this.on) dropStateText();
-      // (what a month is asked goes to the lane before the month after it, and the answers come in that order)
+      // (a month is asked all its questions before the month after it is played: a loan test ahead has a second one, asked
+      // once the first is answered. Asked of the wrong month, a turn went past what stopped the very next one.)
       let looking = this.look(0), quiet = false;
       while (this.alive && this.have < this.end) {
         if (this.have >= this.at + this.room) {
@@ -494,6 +495,8 @@ export class MonthsAhead {
           quiet = this.at === at;
           continue;
         }
+        await looking;
+        if (!this.alive) return;
         const n = this.have + 1;
         asked = true;
         const r = await run(call, { guess: ++guesses, ...(n === 1 ? { prologue: true } : {}), ...(n > this.at + TEXTS ? { lanes: TURN_LANES } : {}) });

@@ -98,7 +98,9 @@ export interface PnlView {
     propOpex: number;
     leasing: number;
     capex: number;
+    /** Without the purchase deposits lost, which are the next line. */
     ga: number;
+    deposits: number;
     totalOpex: number;
     ebitda: number;
     depr: number;

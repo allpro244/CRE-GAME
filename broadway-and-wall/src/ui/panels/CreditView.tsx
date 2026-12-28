@@ -23,6 +23,9 @@ const DUE_M = 24;
 
 /** How long what moved the standards is still worth a line: a 2005 reason stood over a 2025 chart. */
 const WHY_M = 24;
+/** The month's own words, read later: "is rising more slowly" from 2007 stood beside 2009's figures as if it were now. */
+const PAST: Record<string, string> = { is: "was", are: "were", has: "had", have: "had" };
+const asItWas = (text: string) => text.replace(/\b(is|are|has|have)\b/g, (w) => PAST[w]);
 /** Lending standards as a line, and in words against a year ago. */
 function Standards() {
   const game = useStore((s) => s.game)!;
@@ -40,7 +43,7 @@ function Standards() {
     <>
       <div className="page-section">Lending standards</div>
       <div className={"cap-note" + (st <= -0.15 ? " neg" : "")}><b>{word.charAt(0).toUpperCase() + word.slice(1)}</b>{than ? `, ${than}` : ""}</div>
-      {log?.why && !over && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
+      {log?.why && !over && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {game.month > log.bandM ? asItWas(log.why) : log.why}</div>}
       {line.length > 2 ? (
         <LineChart height={200} bandsLeft
           series={[{ label: "Lending standards", color: "#3d6f9e", pts: line }]}

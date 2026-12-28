@@ -1912,7 +1912,7 @@ function JobRow({ k, v, of, sub, part, bad, title }: { k: string; v: ReactNode; 
  * makes too). It replaced five lines and a drawer.
  */
 const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
-const SETBACK_WORD: Record<DevSetback["kind"], string> = {
+export const SETBACK_WORD: Record<DevSetback["kind"], string> = {
   bid: "Bid over estimate", retender: "Replacement contractor premium",
   change: "Change order", delay: "Weather and inspections", sub: "Subcontractor failure", gc: "Contractor failure",
 };

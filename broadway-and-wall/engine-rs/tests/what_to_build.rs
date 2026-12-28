@@ -76,7 +76,7 @@ fn what_a_lot_pays_is_what_its_building_leaves() {
         let desk = |name: &str, args: Value| look(|s| engine_rs::actions::buybox::run(name, s, args.as_array().unwrap())).unwrap().ret.unwrap();
         for b in bare_lots() {
             let best = ask("landRead", json!([b]))["best"].clone();
-            let lot = lots::with_parcels(|p| p.get(&b).unwrap().lotArea.0);
+            let lot = look(|s| lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b).unwrap().lotArea.0));
             let at = |psf: f64| desk("landPencils", json!([b, psf * lot]));
             let Some(pays) = best["psf"].as_f64() else { assert_eq!(at(1.0)["pencils"], false, "{b}"); continue };
             assert_eq!(at(pays)["builderPsf"].as_f64(), Some(pays), "{b}");

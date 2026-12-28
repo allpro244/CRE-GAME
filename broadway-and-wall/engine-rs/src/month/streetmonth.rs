@@ -1305,8 +1305,11 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     // one that had signed for other space before the player sold this building (`sign_ahead`) goes when its lease here ends
     if let Some(next) = t.next.as_ref().filter(|_| mine.is_none()) {
         if !over { return true; }
+        // (what it signed for may be going up still)
+        let to = next.bbl.clone();
+        if super::devlease::waits_for_job(s, &mut t, m + 2.0) { put(s, &t); return true; }
         if move_in(s, v.p, &t) {
-            let to = lots::resolve_rec(v.p, s, &mut v.snap.clone(), &next.bbl).map(|r| r.address);
+            let to = lots::resolve_rec(v.p, s, &mut v.snap.clone(), &to).map(|r| r.address);
             s.econ.streetFailed.get_or_insert_with(Vec::new).push(EconStreetFailedItem { m: JsNum(m), bbl: bbl.into(), name: t.name.clone(), fid: t.fid, sf: t.sf,
                 r#use: as_enum(ks), why: Some(EconStreetFailedItemWhy::Left), reloc: None, to, credit: None, whyId: None });
             vacate(s, mo, ri, ks, t.sf.0);

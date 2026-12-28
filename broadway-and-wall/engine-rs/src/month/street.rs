@@ -330,8 +330,11 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
     // the tenants of the buildings that opened move in once every roll, and every firm looking, is in its place
     for (bbl, rec, pre) in opened {
         let t = move_preleased_in(s, market.as_ref(), rec, &pre);
-        // the room the player's tenants signed for in it is held until each comes (`devlease::sign_for_job`)
-        let held: Vec<StreetRollReadyItem> = s.holdings.0.iter().flat_map(|(_, h)| h.tenants.iter()).filter_map(|x| x.next.as_ref()).filter(|n| n.bbl == *bbl)
+        // the room signed for by tenants whose leases still run is held until each comes (`devlease::sign_for_job`)
+        // (its landlord may have sold the building it is in since)
+        let waiting = pre.iter().any(|x| x.loi.is_none());
+        let theirs = s.holdings.0.iter().flat_map(|(_, h)| h.tenants.iter()).chain(s.econ.streetRolls.iter().flat_map(|r| r.0.iter()).flat_map(|(_, r)| r.t.iter()));
+        let held: Vec<StreetRollReadyItem> = theirs.filter(|_| waiting).filter_map(|x| x.next.as_ref()).filter(|n| n.bbl == *bbl)
             .map(|n| StreetRollReadyItem { r#use: as_enum(use_of(&n.lease)), sf: n.lease.sf, readyM: JsNum(n.lease.startM.0 + 1.0) }).collect();
         let roll = s.econ.streetRolls.as_mut().unwrap().get_mut(bbl).unwrap();
         roll.t = t;

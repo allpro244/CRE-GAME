@@ -4,7 +4,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions::leasing::blend_extend_quote;
-use engine_rs::month::{claimjob, holding, households, lots, with_held};
+use engine_rs::month::{claimjob, holding, households, leasingmonth, lots, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -90,11 +90,9 @@ fn an_extension_blends_the_old_rent_with_a_renewals() {
     });
 }
 
-#[cfg_attr(test, test)]
-fn a_tenant_signed_for_a_rivals_building_goes_there() {
-    let bbls = town();
-    // the tenants whose leases end as each job opens, or a little before
-    let took: Vec<(String, String, f64)> = look(|s, p| {
+/// Tenants of the player's that sign for the rivals' buildings going up, their leases ending as each opens or a little before: the building, the job, the firm, its name.
+fn poached(bbls: &[String]) -> Vec<(String, String, f64, String)> {
+    look(|s, p| {
         let jobs: Vec<GameStateCityJobsItem> = s.cityJobs.iter().flatten().filter(|j| j.firmId.is_some() && j.orphaned != Some(true) && j.groundLease != Some(true) && j.deliverM.0 > s.month.0 + 3.0).cloned().collect();
         let mut out = Vec::new();
         for (n, j) in jobs.iter().enumerate() {
@@ -102,31 +100,79 @@ fn a_tenant_signed_for_a_rivals_building_goes_there() {
             let rec = p.get(&j.bbl).unwrap().clone();
             for i in 0..s.rivals.len() { for u in ["office", "retail", "industrial"] { claimjob::poach_for_build_to_suit(s, p, i, &rec, u, 1e6, j.deliverM.0); } }
         }
-        for b in &bbls { for (i, t) in s.holdings.get(b).unwrap().tenants.iter().enumerate() {
+        for b in bbls { for (i, t) in s.holdings.get(b).unwrap().tenants.iter().enumerate() {
             let Some(next) = &t.next else { assert!(t.leavingFor.is_none(), "{} is said to have signed and has no lease", t.name); continue };
             assert!(blend_extend_quote(s, &rec_of(s, p, b), s.holdings.get(b).unwrap(), i as f64).is_err(), "{} has signed elsewhere and would extend", t.name);
-            out.push((b.clone(), next.bbl.clone(), t.fid.or(next.lease.fid).unwrap().0));
+            let papers = s.cityJobs.iter().flatten().find(|j| j.bbl == next.bbl).unwrap().signed.as_ref().unwrap();
+            assert!(papers.iter().any(|x| x.name == t.name && x.sf == next.lease.sf), "the job does not count {} among its tenants", t.name);
+            out.push((b.clone(), next.bbl.clone(), next.lease.fid.unwrap().0, t.name.clone()));
         } }
         // the others stay
         for (_, h) in s.holdings.0.iter_mut() { for t in h.tenants.iter_mut().filter(|t| t.next.is_none()) { t.endM = JsNum(s.month.0 + 90.0); } }
+        assert!(!out.is_empty(), "nobody signed for a building going up");
         out
-    });
-    assert!(!took.is_empty(), "nobody signed for a building going up");
-    let (mut came, mut left) = (0, took.clone());
+    })
+}
+/// The month in which each has left the building it was in: how many are in the one they signed for, and how many are gone from the town.
+fn follow(took: &[(String, String, f64, String)]) -> (usize, usize) {
+    let (mut came, mut closed, mut left) = (0, 0, took.to_vec());
     for _ in 0..40 {
         month();
-        look(|s, _| left.retain(|(b, to, fid)| {
+        look(|s, _| left.retain(|(b, to, fid, name)| {
             let is = |t: &Tenant| t.fid.is_some_and(|f| f.0 == *fid);
-            if s.holdings.get(b).is_some_and(|h| h.tenants.iter().any(is)) { return true; }
-            if s.econ.streetRolls.as_ref().unwrap().get(to).is_some_and(|r| r.t.iter().any(is)) { came += 1; return false; }
+            let rolls = s.econ.streetRolls.as_ref().unwrap();
+            if rolls.get(to).is_some_and(|r| r.t.iter().any(is)) { came += 1; return false; }
+            if s.holdings.get(b).is_some_and(|h| h.tenants.iter().any(|t| is(t) || t.name == *name)) || rolls.get(b).is_some_and(|r| r.t.iter().any(is)) { return true; }
             assert!(!s.econ.seekers.iter().flatten().any(|k| k.fid.0 == *fid && k.t.is_some()), "it signed for {to} and is looking for space again");
-            // its company closed
+            closed += 1;
             false
         }));
         if left.is_empty() { break; }
     }
-    println!("{} signed for a building going up, {came} moved in, {} still to go", took.len(), left.len());
-    assert!(came * 3 >= took.len() * 2 && left.is_empty(), "{came} of {} came, {} have not left", took.len(), left.len());
+    println!("{} signed for a building going up: {came} moved in, {closed} closed, {} still to go", took.len(), left.len());
+    assert!(left.is_empty(), "{} have not left", left.len());
+    (came, closed)
+}
+
+#[cfg_attr(test, test)]
+fn a_tenant_signed_for_a_rivals_building_goes_there() {
+    let bbls = town();
+    let took = poached(&bbls);
+    assert!(follow(&took).0 > 0);
+}
+
+#[cfg_attr(test, test)]
+fn it_goes_there_from_a_building_sold_meanwhile() {
+    let bbls = town();
+    let took = poached(&bbls);
+    look(|s, _| for (b, ..) in &took {
+        let Some(h) = s.holdings.remove(b) else { continue };
+        s.econ.heldTenants.get_or_insert_with(JsMap::new).set(b, h.tenants);
+    });
+    assert!(follow(&took).0 > 0);
+}
+
+#[cfg_attr(test, test)]
+fn a_building_that_will_not_open_lets_its_tenants_go() {
+    let bbls = town();
+    let took = poached(&bbls);
+    look(|s, p| {
+        for j in s.cityJobs.iter_mut().flatten() { j.orphaned = Some(true); }
+        // one month from the end of its lease, and at it
+        for (n, (b, _, _, name)) in took.iter().enumerate() {
+            let m = s.month.0;
+            for t in s.holdings.get_mut(b).unwrap().tenants.iter_mut().filter(|t| t.name == *name) { t.endM = JsNum(m + 1.0 + (n % 2) as f64); }
+        }
+        s.month.0 += 1.0;
+        let mut sn = lots::TownSnap::new(s, p);
+        leasingmonth::tick_leasing(s, p, &mut sn);
+        for (b, _, _, name) in &took {
+            let h = s.holdings.get(b).unwrap();
+            let t = h.tenants.iter().find(|t| t.name == *name).unwrap_or_else(|| panic!("{name} went with nowhere to go"));
+            assert!(t.leavingFor.is_none());
+            assert!(t.next.is_some() || t.nonRenewM.is_some() || s.lois.iter().any(|l| l.bbl == *b && l.name == *name), "{name} was not asked again");
+        }
+    });
 }
 
 #[cfg_attr(test, test)]

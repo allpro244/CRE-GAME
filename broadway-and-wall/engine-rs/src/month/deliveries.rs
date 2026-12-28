@@ -208,9 +208,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: None, why: None, lease: None });
             }
         } else if let Some(f) = j.firmId.clone() {
-            let ahead = s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.next.as_ref().is_some_and(|n| n.bbl == j.bbl)));
-            let sg = j.signed.clone().unwrap_or_default();
-            if ahead || !sg.is_empty() { s.econ.preleased.get_or_insert_with(JsMap::new).set(&j.bbl, sg); }
+            if let Some(sg) = j.signed.as_ref().filter(|x| !x.is_empty()) { s.econ.preleased.get_or_insert_with(JsMap::new).set(&j.bbl, sg.clone()); }
             job_delivered(s, p, &j.bbl, &f, super::cityjobs::job_cost_now(&j), &mut memo);
         } else if let Some(m) = j.merchant.as_ref() {
             let bi = j.builderId.as_deref().and_then(|id| s.builders.as_ref().and_then(|bs| bs.iter().position(|b| b.id == id)));

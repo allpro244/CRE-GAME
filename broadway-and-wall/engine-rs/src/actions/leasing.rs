@@ -203,12 +203,12 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     if left_m <= 9.0 || left_m > 72.0 { return Err(NO_EXTENSION.into()); }
     let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
     if t.nonRenewM.is_some() || t.next.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return Err(format!("{} is leaving when its lease ends.", t.name)); }
-    if sm::is_closing(t) { return Err(format!("{} does not want a longer lease.", t.name)); }
     if street::outgrown(t, lr::use_vacant_sf(rec, h, &u, Some(s.month.0))) { return Err(format!("{} needs more space than this building has.", t.name)); }
     let e = &s.econ;
     let term_m = lr::firm_term_m(e, t);
     let add_m = ((term_m - left_m) / 12.0).floor() * 12.0;
-    if add_m < 12.0 { return Err(format!("{} has nearly as long left as it would sign for today.", t.name)); }
+    // (one whose owners have settled on closing says no more than any other that will not commit for longer, until its notice)
+    if add_m < 12.0 || sm::is_closing(t) { return Err(format!("{} will not commit for longer than it has already.", t.name)); }
     let market = holding::managed_rent_psf_yr(rec, e, &holding::HoldView::of(h), &u);
     let (face, pkg) = ld::letter_post(e, rec, h, &u);
     let elsewhere = rent::use_rent_psf_yr(rec, e, h.condition.as_str(), &u, h.condIdx.map(|c| c.0)) + tm::move_cost_psf_yr(e, &u, term_m, Some(t));

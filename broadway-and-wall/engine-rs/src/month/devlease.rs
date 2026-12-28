@@ -127,13 +127,13 @@ pub fn end_broken_prelets(s: &mut GameState) {
     let mut fids: Vec<f64> = s.lois.iter().filter(|l| l.kind == LOIKind::Prelease).filter_map(|l| l.fid).map(|f| f.0).collect();
     fids.extend(s.developments.0.iter().flat_map(|(_, d)| d.signed.iter().flatten()).filter_map(fid_of));
     fids.extend(s.cityJobs.iter().flatten().flat_map(|j| j.signed.iter().flatten()).filter_map(fid_of));
-    if fids.is_empty() { return; }
+    if fids.is_empty() && !s.cityJobs.iter().flatten().any(|j| j.orphaned == Some(true) && j.signed.is_some()) { return; }
     // one still looking or waiting is on the list; one whose building the player has bought is the player's tenant
     fids.retain(|f| !s.econ.seekers.iter().flatten().any(|k| k.fid.0 == *f)
         && !s.holdings.0.iter().any(|(_, h)| h.tenants.iter().any(|t| t.fid.is_some_and(|x| x.0 == *f))));
     for j in s.cityJobs.iter_mut().flatten() {
         let stopped = j.orphaned == Some(true);
-        if let Some(rows) = j.signed.as_mut() { rows.retain(|p| fid_of(p).is_none_or(|f| !stopped && !fids.contains(&f))); }
+        if let Some(rows) = j.signed.as_mut() { rows.retain(|p| if p.loi.is_none() { !stopped } else { fid_of(p).is_none_or(|f| !stopped && !fids.contains(&f)) }); }
     }
     if fids.is_empty() { return; }
     s.lois.retain(|l| l.kind != LOIKind::Prelease || l.fid.is_none_or(|f| !fids.contains(&f.0)));
@@ -151,15 +151,14 @@ pub fn end_broken_prelets(s: &mut GameState) {
 }
 
 /// A tenant of the player's signs for a rival's building going up (claimjob.rs `poach_for_build_to_suit`): the lease waits with it
-/// (`Tenant.next`) and the building keeps its room, as for a firm that signs in one standing (streetmonth.rs `sign_ahead`). It
-/// starts when the building is open and the old lease is over, at the market's rent for the new space, after free rent and
-/// fit-out. None where the job has no room left for it.
+/// (`Tenant.next`) and its room stands on the job's papers, a pre-let with no letter of its own (`PreLet.loi`), which the
+/// building holds for it when it opens (street.rs `sync_street_rolls`). It starts when the building is open and the old lease is
+/// over, at the market's rent for the new space, after free rent and fit-out. None where the job has not the room it needs.
 pub fn sign_for_job(s: &mut GameState, p: &JsMap<ParcelRecord>, ji: usize, t: &Tenant, use_: &str) -> Option<TenantNext> {
     let j = s.cityJobs.as_ref()?.get(ji)?.clone();
-    let job = city_job(&j, held_ahead(s, &j.bbl));
-    let (rec, h) = as_built_view(p.get(&j.bbl)?, &job, None);
-    let sf = min(round(super::street::moving_need(&mut s.econ, t)), round(super::lots::use_rentable_sf(&rec, use_)) - job.taken);
-    if sf < super::street::min_lettable_sf(&rec, use_) { return None; }
+    let (rec, h) = as_built_view(p.get(&j.bbl)?, &city_job(&j), None);
+    let sf = max(super::street::min_lettable_sf(&rec, use_), round(super::street::moving_need(&mut s.econ, t)));
+    if sf > round(super::lots::use_rentable_sf(&rec, use_)) - signed_sf(&j, use_) { return None; }
     let mut firm = t.clone();
     super::street::ensure_firm(s, &mut firm);
     let start = max(j.deliverM.0, t.endM.0);
@@ -167,17 +166,27 @@ pub fn sign_for_job(s: &mut GameState, p: &JsMap<ParcelRecord>, ji: usize, t: &T
     let mk = super::land::market_of(&s.econ);
     let mut lease = super::street::street_lease(s, mk.as_ref(), &rec, "good", h.condIdx.map_or(1.0, |c| c.0), use_, sf, &t.name, &t.sector, t.credit.0, 1.0, term_m, 0.0);
     super::street::bring_firm(&mut s.econ, &mut lease, firm, use_);
-    let wait = start - s.month.0;
-    (lease.startM.0, lease.endM.0) = (start, lease.endM.0 + wait);
+    (lease.startM.0, lease.endM.0) = (start, lease.endM.0 + start - s.month.0);
+    let row = PreLet { sf: lease.sf, r#use: use_.to_string(), discount: JsNum(1.0), name: t.name.clone(), loi: None, fee: None };
+    s.cityJobs.as_mut().unwrap()[ji].signed.get_or_insert_with(Vec::new).push(row);
     Some(TenantNext { bbl: j.bbl, lease })
 }
-/// The feet the player's tenants have signed for in a building still going up.
-fn held_ahead(s: &GameState, bbl: &str) -> f64 {
-    s.holdings.0.iter().flat_map(|(_, h)| h.tenants.iter()).filter_map(|t| t.next.as_ref()).filter(|n| n.bbl == bbl).fold(0.0, |a, n| a + n.lease.sf.0)
+/// The feet of one use signed for in a firm's job.
+fn signed_sf(j: &GameStateCityJobsItem, use_: &str) -> f64 { j.signed.iter().flatten().filter(|x| x.r#use == use_).fold(0.0, |a, x| a + x.sf.0) }
+/// Whether the building this tenant has signed for is still to come: going up, or open and not yet on the street's rolls.
+fn still_coming(s: &GameState, bbl: &str, name: &str) -> bool {
+    let holds = |rows: &[PreLet]| rows.iter().any(|x| x.loi.is_none() && x.name == name);
+    s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true) && holds(j.signed.as_deref().unwrap_or(&[])))
+        || s.econ.preleased.as_ref().and_then(|p| p.get(bbl)).is_some_and(|x| holds(x))
 }
-/// Whether a building a tenant has signed for is still to come: going up, or open and not yet on the street's rolls.
-pub fn still_coming(s: &GameState, bbl: &str) -> bool {
-    s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) || s.econ.preleased.as_ref().is_some_and(|p| p.get(bbl).is_some())
+/// The lease on `t`'s space is up, and what it has signed for is not open yet: it stays month to month, to `until`, and its new
+/// lease starts no sooner. False where nothing is coming.
+pub(super) fn waits_for_job(s: &GameState, t: &mut Tenant, until: f64) -> bool {
+    let Some(next) = t.next.as_mut().filter(|n| still_coming(s, &n.bbl, &t.name)) else { return false };
+    t.endM = JsNum(until);
+    let late = until - next.lease.startM.0;
+    if late > 0.0 { (next.lease.startM.0, next.lease.endM.0) = (until, next.lease.endM.0 + late); }
+    true
 }
 
 /// The companies looking that could take space in this building when it opens, by their need in feet: a need the open space
@@ -377,7 +386,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         if j.orphaned == Some(true) || j.groundLease == Some(true) || s.month.0 >= j.deliverM.0 { continue; }
         let Some(ri) = s.rivals.iter().position(|x| x.id == firm) else { continue };
         let Some(base) = super::lots::with_parcels(|p| p.get(&j.bbl).cloned()) else { continue };
-        let job = city_job(j, held_ahead(s, &j.bbl));
+        let job = city_job(j);
         let mut acc = j.preletAcc;
         let out = prelease_step(s, dv, &base, &job, &mut acc, None, 0.0);
         s.cityJobs.as_mut().unwrap()[ji].preletAcc = acc;
@@ -392,10 +401,11 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
     }
 }
 
-/// A firm's job as the letters read it; `ahead`: the feet the player's tenants have signed for in it.
-fn city_job(j: &GameStateCityJobsItem, ahead: f64) -> Job {
+/// A firm's job as the letters read it.
+fn city_job(j: &GameStateCityJobsItem) -> Job {
+    let lets = prelease_use(&dev_mix(&j.r#use, &j.mix)).unwrap_or("office");
     Job { bbl: j.bbl.clone(), use_: j.r#use.clone(), mix: j.mix.clone(), sf: j.sf.0, floors: j.floors.0, net: j.net, spec: j.spec.map(|v| v.0),
-        deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(ahead, |a, x| a + x.sf.0) }
+        deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: signed_sf(j, lets) }
 }
 /// The player's job as the letters read it.
 fn job_of(d: &Development) -> Job {

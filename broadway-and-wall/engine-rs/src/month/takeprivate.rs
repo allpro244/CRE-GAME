@@ -2,12 +2,12 @@
 //! board's own quote for the company (`takePrivateQuote`: what the book is worth and what the board asks).
 
 use crate::fmt::{number_to_string, to_fixed};
-use crate::jsnum::{max, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::{GameState, GameStateTakePrivate, GameStateTakePrivateOffer, NewsItem, NewsItemKind, ParcelRecord, Rival};
 use crate::state::JsNum;
 use super::seller::{self, SaleWhy};
 use super::value::LandPx;
-use super::{appraise, firmplans, lots, mark, mind, room};
+use super::{appraise, firmplans, lots, mark, mind, room, tables as T};
 
 /// takeprivate.ts money (its own: millions to one place, thousands with no separator).
 pub fn money(n: f64) -> String {
@@ -30,11 +30,20 @@ pub fn ltv_ceiling(s: &GameState, r: &Rival) -> f64 { mind::mind_of(s, r).ltvMax
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Situation { Distressed, Strained, Healthy }
 
+/// The months an ordinary sale takes: brought to market, a listing's term, and the closing.
+const SALE_M: f64 = T::PREMARKET_M + T::LISTING_TERM_M + T::CONTRACT_CLOSE_M;
+/// A FIRM BEHIND ON ITS DEBT STILL OWNS ITS BUILDINGS UNTIL A LENDER TAKES THEM: its notice and its foreclosure run first (the
+/// clock stress.rs counts down, T::NOTICE_M and T::FORECLOSE_M; from the notice on a lender takes a building now and then, but
+/// none that its owner has on the market: maturities.rs deed_in_lieu). While an ordinary sale fits inside that, its owners need not
+/// take what a buyer in town would pay this month. A firm one month late used to go by that, and sold for 5% of its asking price.
+fn time_to_sell(r: &Rival) -> bool { T::NOTICE_M + T::FORECLOSE_M - r.stressMs.map_or(0.0, |v| v.0) >= SALE_M }
+
 fn situation_of(s: &GameState, r: &Rival, ltv: f64) -> (Situation, String) {
     let st = r.stressMs.map_or(0.0, |v| v.0);
     if st > 0.0 {
-        return (Situation::Distressed, format!("{} is {} month{} behind on debt service. The board would sell the company to avoid foreclosure.",
-            r.name, number_to_string(st), if st == 1.0 { "" } else { "s" }));
+        return (Situation::Distressed, format!("{} is {} month{} behind on debt service. {}",
+            r.name, number_to_string(st), if st == 1.0 { "" } else { "s" },
+            if time_to_sell(r) { "Its owners still have time to sell the buildings before the lender takes them." } else { "Too late for an ordinary sale. The board would sell the company to avoid foreclosure." }));
     }
     let ceiling = ltv_ceiling(s, r);
     if ltv > ceiling * 0.92 {
@@ -77,7 +86,9 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
     /// Σ what each deed leaves its owners without this buyer (`without_you`: the keep's sum, before the debt and the cash)
     pub reserve: f64,
     /// what anyone can work out: the deeds sold one by one at their appraisals, less what selling costs, the debt, plus the cash
-    pub apart: f64 }
+    pub apart: f64,
+    /// how many of the deeds are on the market by themselves, and what those are listed for
+    pub on_sale: usize, pub on_sale_ask: f64 }
 
 /// WHAT ITS OFFICE COSTS THE OWNERS OF A BUILDING THEY KEEP: a share of the firm's own overhead for as long as its plan holds
 /// the building, in today's money at the plan's rate. No building's value carries it, so a firm that goes on is worth its
@@ -95,12 +106,16 @@ fn office_of(yr: f64, years: Option<f64>, rate: f64, growth: f64) -> f64 {
 }
 /// What the owners would put in their pocket from one building without this buyer, before their tax, which they owe on
 /// either sale: sold by itself at its appraisal, or kept with its share of the office. Selling a building pays off its loan early
-/// and owes the penalty; whoever buys the company takes its loans over or pays them off at par, so that is saved. A firm behind on its debt has no time to wait for the
-/// market, so it goes by what its broker says a buyer in town would pay and could pay today (bidround::forced_sale_ask).
+/// and owes the penalty; whoever buys the company takes its loans over or pays them off at par, so that is saved. A firm behind on its debt cannot
+/// keep them: it sells at its appraisal while there is time (`time_to_sell`), and after that goes by what its broker says a buyer
+/// in town would pay and could pay today (bidround::forced_sale_ask). One it has already listed under its appraisal fetches no
+/// more than it asks for it.
 #[allow(clippy::too_many_arguments)]
 fn without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &ParcelRecord, b: &str, value: f64, sit: Situation, grade: &'static str,
-    lot: Option<&firmplans::Lot>, office_yr: f64) -> f64 {
+    lot: Option<&firmplans::Lot>, office_yr: f64, listed: Option<f64>) -> f64 {
     let net = |px: f64| max(0.0, px - firmplans::street_sale_cost(px, s)) - super::rivaldebt::exit_penalty(s, r, b);
+    if let Some(px) = listed.filter(|px| *px < value && (sit != Situation::Distressed || time_to_sell(r))) { return net(px); }
+    if sit == Situation::Distressed && time_to_sell(r) { return net(value); }
     if sit == Situation::Distressed { return net(super::bidround::forced_sale_ask(s, lp, recs, rec, b, max(1.0, value), lot)); }
     let t = seller::seller_terms(s, lp, recs, r, rec, b, max(1.0, value), SaleWhy::Voluntary, Some(grade), lot);
     let kept = t.stay.map_or(0.0, |k| k.worth + k.tax - office_of(office_yr, k.years, k.rate, s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)));
@@ -109,14 +124,15 @@ fn without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &Pa
 
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed as it
 /// conveys (the firm's grade). THE LEAST A BOARD TAKES IS WHAT ITS OWNERS HAVE WITHOUT THE BUYER (`keep`), as with the owner
-/// of one building; it opens at net asset value, or at that where it is more. It used to refuse any price under net asset
+/// of one building; it opens at net asset value, a building already listed for less counted at that, or at the owners' own where it is more. It used to refuse any price under net asset
 /// value, though it could not have got that by selling: 33 of 35 firms bought in replayed games cost exactly that, those in
 /// default too (FINDINGS_STRATEGIES.md).
 pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Option<&crate::land::market::Market>, r: &Rival) -> Quote {
     let m = mark::mark_rival(s, lp, recs, r);
     let (sit, situation_why) = situation_of(s, r, m.ltv);
     let office_yr = 12.0 * super::firmbills::office_cost_monthly(s, r, m.aum);
-    let (mut deeds, mut gross, mut reserve, mut apart) = (0usize, 0.0, 0.0, 0.0);
+    let (mut deeds, mut gross, mut reserve, mut apart, mut asked) = (0usize, 0.0, 0.0, 0.0, 0.0);
+    let (mut on_sale, mut on_sale_ask) = (0usize, 0.0);
     let mut listed: Vec<(String, f64)> = Vec::new();
     let mut rows: Vec<(String, String, f64, bool)> = Vec::new();
     let mut deposits = 0.0;
@@ -133,16 +149,27 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         gross += round(value);
         let lot = mk.and_then(|mk| firmplans::lot_of(s, &rec, mk));
         apart += round(value) - firmplans::street_sale_cost(round(value), s);
-        reserve += round(without_you(s, lp, recs, r, &rec, b, value, sit, grade, lot.as_ref(), office_yr * max(0.0, value) / max(1.0, m.aum)));
+        // (nobody pays the company more for a building than the building is on the market for)
+        let listing = s.listings.iter().find(|l| l.bbl == *b && l.ask.0 > 0.0).map(|l| l.ask.0);
+        if let Some(px) = listing { on_sale += 1; on_sale_ask += px; }
+        asked += listing.map_or(round(value), |px| min(px, round(value)));
+        reserve += round(without_you(s, lp, recs, r, &rec, b, value, sit, grade, lot.as_ref(), office_yr * max(0.0, value) / max(1.0, m.aum), listing));
+    }
+    if sit == Situation::Distressed && time_to_sell(r) {
+        // what it runs short by while its buildings sell: interest and its office over its rents. (Principal it does not pay is
+        // still in the debt taken off below.)
+        let owing = super::firmbills::Owing::of(s, r, &super::firmbills::rows_of(s, &r.id));
+        reserve -= round(max(0.0, -owing.income_mo) * SALE_M);
     }
     let debt = max(0.0, round(r.debt.0));
     let cash = round(r.cash.0);
     let property_equity = gross - debt;
     let nav = property_equity + cash;
     let keep = max(1.0, reserve - debt + cash);
-    // (to the thousand; a price the thousand would swallow is told to the dollar, and is one)
-    let worth = max(nav, keep);
-    let ask = if worth < 10_000.0 { max(1.0, round(worth)) } else { round(worth / 1000.0) * 1000.0 };
+    // (to the thousand above: rounded under what the owners would keep, a board refused its own asking price. A price the
+    // thousand would swallow is told to the dollar, and is one)
+    let worth = max(asked - debt + cash, keep);
+    let ask = if worth < 10_000.0 { max(1.0, round(worth)) } else { (worth / 1000.0).ceil() * 1000.0 };
     let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0);
     let available = r.failedM.is_none() && deeds > 0 && capital_of(r) != "owner_user" && !(property_equity <= 0.0)
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
@@ -151,7 +178,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
     let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity, cool)) };
     Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
-        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity, reserve, apart: apart - debt + cash }
+        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity, reserve, on_sale, on_sale_ask, apart: apart - debt + cash }
 }
 
 /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.
@@ -230,7 +257,7 @@ pub fn tick_take_private_approach(s: &mut GameState, p: &crate::state::JsMap<Par
     };
     let Some((i, q)) = best else { return };
     let (id, name) = (s.rivals[i].id.clone(), s.rivals[i].name.clone());
-    let tp = s.takePrivate.get_or_insert_with(|| GameStateTakePrivate { cool: None, lastApproachM: None, offer: None, done: None });
+    let tp = s.takePrivate.get_or_insert_with(|| GameStateTakePrivate { cool: None, lastApproachM: None, offer: None, done: None, bids: None });
     tp.lastApproachM = Some(JsNum(month));
     tp.offer = Some(GameStateTakePrivateOffer { firmId: id, name: name.clone(), m: JsNum(month), expiresM: JsNum(month + 4.0), ask: JsNum(q.ask), why: q.situation_why.clone() });
     let text = format!("Company for sale · {name}: banker approached you. {} Ask {}: {} buildings appraised at {}, {} debt, {} cash. Details on the Competitors page.",

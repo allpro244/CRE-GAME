@@ -18,6 +18,8 @@ pub fn party_key(k: &str, id: Option<&str>) -> String { if k == "player" { "play
 pub fn neg_id(bbl: &str, buyer_key: &str) -> String { format!("{bbl}|{buyer_key}") }
 
 pub fn seller_walk_away(f: f64, o: Option<f64>) -> f64 { match o { Some(o) if o > 0.0 => max(f, o + PRICE_TICK), _ => f } }
+/// The most a seller answers an offer with: what it asks, to the dollar, or the least it takes where that is more.
+pub fn most_asked(ask: f64, l: f64) -> f64 { if ask >= l { ask } else { tick_up(l) } }
 pub fn seller_target(l: f64, rho: f64) -> f64 { max(l, rho) }
 /// The months a seller's prices are planned over: a listing agreement's term.
 const PLAN_M: usize = T::LISTING_TERM_M as usize;
@@ -148,7 +150,10 @@ pub fn seller_answer(book: &SellerBook, t: f64, bids: &[StandingBid]) -> (Vec<Mo
         let g = seller_target(l, book.rho);
         let next = ask_at(b.line.map_or(book.a0, |x| x.0), g, b.line.map_or(book.t0, |x| x.1), book.t_end, if last { book.t_end } else { t + 1.0 });
         let held = match b.counter { Some(c) => min(c, next), None => next };
-        (max(tick_up(book.f), held), 0.0)
+        // (never over the price already named, where that covers the least it takes: rounding up to the thousand asked $1,000
+        // of a buyer who had offered the $539 a lot was asking)
+        let price = max(tick_up(book.f), held);
+        (match b.counter { Some(c) if c >= book.f => min(price, c), _ => price }, 0.0)
     }).collect();
     if per.is_empty() { return (Vec::new(), false); }
     let key: Vec<(f64, f64, &str)> = live.iter().map(|(b, ev)| (*ev, b.price, b.id.as_str())).collect();

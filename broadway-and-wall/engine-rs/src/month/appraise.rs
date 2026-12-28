@@ -338,6 +338,8 @@ fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
     // appraisalView: the owner's ask is read at the market
     let mut h = h0.clone();
+    let signed = holding::signed_roll(h0.tenants, month.or(e.m.map(|m| m.0)).unwrap_or(0.0));
+    if let Some(roll) = &signed { h.tenants = roll; }
     if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { h.stance = Some(0.0); h.stance_by = None; }
     let on = shared(lp, rec, e, &h, month, whole);
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);

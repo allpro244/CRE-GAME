@@ -49,6 +49,21 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
     prevRef.current = { month: game.month, keys: new Set(items.map((it) => it.key)) };
   }, [game, items]);
 
+  // HOW MANY ROWS ARE BELOW THE EDGE: at 1280x720 three of eight showed, and only a fade said there was more.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(0);
+  const measure = () => {
+    const el = listRef.current;
+    if (!el) { setBelow(0); return; }
+    const end = el.getBoundingClientRect().bottom;
+    setBelow([...el.querySelectorAll(".docket-row")].filter((r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2 > end; }).length);
+  };
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [items, open]);
+
   if (!game || game.gameOver || (items.length === 0 && !drop)) return null;
 
   // TWO GROUPS (UI_IMPROVEMENTS_PLAN §2): what wants an answer, by when; and
@@ -95,7 +110,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
       </div>
 
       {open && (
-        <div className="docket-list">
+        <div className="docket-list" ref={listRef} onScroll={measure}>
           {items.length === 0 && <div className="docket-sub">None</div>}
           {[["Answer by", answer], ["Notices", know]].map(([label, list]) => (list as DocketItem[]).length > 0 && (
             <div key={label as string} className="docket-group">
@@ -200,6 +215,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
           ))}
         </div>
       )}
+      {open && below > 0 && <button type="button" className="docket-below" onClick={() => listRef.current?.scrollBy({ top: listRef.current.clientHeight * 0.8, behavior: "smooth" })}>{below} more below</button>}
     </div>
   );
 }

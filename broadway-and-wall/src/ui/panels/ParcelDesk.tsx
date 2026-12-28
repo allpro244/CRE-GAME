@@ -1,3 +1,4 @@
+import { reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
@@ -131,7 +132,7 @@ function ParcelPanelInner({
   // the refusal recorded one (approachOwner reads the same two numbers). The
   // panel printed "re-approach from" six months on for a door the news had
   // just said was shut for 18+ months.
-  const reopenM = appr ? Math.max(appr.q + 6, appr.refused && appr.coldUntilM !== undefined ? appr.coldUntilM : 0) : 0;
+  const reopenM = appr ? reopensM(appr) : 0;
   const cond = holding?.condition ?? gradeOf(game, rec);
   // ONE APPRAISAL — the one the header, the lender and the net worth read.
   // This card used to add a "hedonic location premium" on the land slice that

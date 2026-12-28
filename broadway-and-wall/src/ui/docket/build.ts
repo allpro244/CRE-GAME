@@ -133,7 +133,7 @@ function urgentKey(key: string): boolean {
   if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
-  if (head === "facility-balloon" || head === "fund-close") return key.endsWith(":near");
+  if (head === "facility-balloon" || head === "fund-close" || head === "fund-barred") return key.endsWith(":near");
   return false;
 }
 

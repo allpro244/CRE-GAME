@@ -95,6 +95,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr><td>Situation</td><td className={"n" + (q.situation === "distressed" ? " neg" : "")}>{SIT_WORD[q.situation]}</td></tr>
               {q.situation !== "healthy" && <tr><td className="i" colSpan={2}>{plain(q.situationWhy)}</td></tr>}
               <tr><td>Appraised value, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
+              {q.deeds.some((d) => d.work) && <tr><td className="i">Its projects, counted at land and cost to date</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work ? d.value : 0), 0))}</td></tr>}
+              {q.deeds.some((d) => d.work) && <tr><td className="i">What builders would pay for them now</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work?.sells ?? 0), 0))}</td></tr>}
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(q.noi)}{q.gross > 0 ? `, ${((q.noi / q.gross) * 100).toFixed(1)}% cap` : ""}</td></tr>
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>
@@ -117,7 +119,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {q.deeds.slice(0, 12).map((d) => (
                 <tr key={d.bbl}>
                   <td><button type="button" className="tb-link" onClick={() => focus(d.bbl, true)}>{d.address}</button></td>
-                  <td>{standsAs(game, parcels, d.bbl)}</td>
+                  <td>{d.work ? (d.work.stopped ? `Stopped, ${Math.round(d.work.done * 100)}% built` : `${Math.round(d.work.done * 100)}% built, opens ${monthLabel(d.work.opensM)}`) : standsAs(game, parcels, d.bbl)}</td>
                   <td className="n">{d.land ? "" : sf(d.sf)}</td>
                   <td className="n">{d.land ? "" : `${(d.occ * 100).toFixed(0)}%`}</td>
                   <td className="n">{d.land ? "" : usd(d.noi)}</td>
@@ -194,6 +196,7 @@ function BuyFirmConfirm({ name, price, buildings, t, under, onConfirm, onCancel 
           t.after && t.after.line > 0 && ["Drawn on your line of credit", usd(t.after.line)],
           t.after && ["Cash and credit left", usd(t.after.left), t.after.left < 0.05 * t.purse ? "warn" : ""],
           t.loans > 0 && ["New mortgages", usd(t.loans)],
+          t.jobs > 0 && [`Equity to finish ${t.jobs === 1 ? "1 project" : `${t.jobs} projects`}, due as built`, usd(t.toBuild)],
         ]} />
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={onConfirm}>{under ? "Send offer" : "Buy firm"}</button>
@@ -278,7 +281,7 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
   const desks = new Map<string, number>();
   const allCash = asksLoans ? t.legs.filter((l) => l.product === "cash").length : 0;
   // what the closing draws beyond the price, the costs and the tax, net of the loans and the deposits that come with the buildings
-  const fees = t.blocked || t.loans <= 0 ? 0 : Math.round(t.need + t.deposits - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
+  const fees = t.blocked || t.loans <= 0 ? 0 : Math.round(t.need - t.toBuild + t.deposits - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
     <table className="tb">
@@ -295,9 +298,10 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
         {fees > 0 && <tr><td>Loan fees and rate caps</td><td className="n">{usd(fees)}</td></tr>}
         {t.deposits > 0 && <tr><td>Tenant deposits received, repaid when they leave</td><td className="n">−{usd(t.deposits)}</td></tr>}
         <tr><td>Premium over value less debt</td><td className="n">{overWord(t.premium, 1)}</td></tr>
+        {t.jobs > 0 && <tr><td>Equity to finish its {t.jobs === 1 ? "project" : `${t.jobs} projects`}, due as built</td><td className="n">{usd(t.toBuild)}</td></tr>}
         <tr className="on"><td>Cash and credit needed</td><td className={"n" + (t.short > 0 ? " neg" : "")}>{usd(t.need)}</td></tr>
         <tr><td>Cash and credit available</td><td className={"n" + (t.short > 0 ? " neg" : "")}>{usd(t.purse)}</td></tr>
-        {t.after && t.after.left + t.need - t.purse > 1000 && <tr><td className="i">Credit added by its buildings</td><td className="n">{usd(t.after.left + t.need - t.purse)}</td></tr>}
+        {t.after && t.after.left + t.need - t.toBuild - t.purse > 1000 && <tr><td className="i">Credit added by its buildings</td><td className="n">{usd(t.after.left + t.need - t.toBuild - t.purse)}</td></tr>}
       </tbody>
     </table>
   );

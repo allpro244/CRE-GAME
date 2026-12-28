@@ -63,6 +63,32 @@ pub fn fund_split_of(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let can = super::quote::products().any(|d| !d.mezz && { let q = buy_quote(&mut c, p, bbl, price, d.id, 1.0); q.principal > 0.0 && fits(q.equity) });
     if can { 1.0 } else { 0.0 }
 }
+/// The least equity a building asks for, all cash or on any loan on offer up to `most`.
+fn least_equity(c: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64, most: f64) -> f64 {
+    let cash = buy_quote(c, p, bbl, price, "cash", 1.0).equity;
+    super::quote::products().filter(|d| !d.mezz).fold(cash, |a, d| { let q = buy_quote(c, p, bbl, price, d.id, 1.0); if q.principal > 0.0 { min(a, q.equity + max(0.0, q.principal - most)) } else { a } })
+}
+/// WHY THE FUND MAY NOT BUY THIS AT ANY LOAN ON OFFER, asked before its deposit is paid: the limit it breaks with the largest loan
+/// it may take (fundlimits.rs). The closing said so first, and a $25K deposit was lost to it. The land it has signed for counts
+/// as the land it holds does.
+pub fn fund_cannot(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64, split: f64) -> Option<String> {
+    use super::fundlimits as L;
+    if !(split > 0.0) { return None; }
+    L::bound(s)?;
+    let rec_of = |b: &str| { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, b) };
+    let rec = rec_of(bbl)?;
+    let mut c = with_parents(s, price);
+    let (owed, worth) = { let mut dv = super::streetmonth::DeskViews::new(p); let mut snap = super::lots::TownSnap::new(s, p); L::loans(&mut c, &mut dv, p, &mut snap) };
+    let part = |c: &mut GameState, b: &str, px: f64, k: f64| k * least_equity(c, p, b, px, max(0.0, L::LOANS * (worth + px * k) - owed) / k);
+    let mine = part(&mut c, bbl, price, split);
+    let signed: Vec<(String, f64)> = s.talks.iter().flat_map(|t| &t.0).filter(|(b, t)| &**b != bbl && t.agreed == Some(true)).filter_map(|(b, t)| Some((b.to_string(), t.agreedPrice?.0))).collect();
+    let mut land = 0.0;
+    if L::is_land(&rec) { for (b, px) in signed {
+        let k = fund_split_of(s, p, &b, px);
+        if k > 0.0 && rec_of(&b).is_some_and(|r| L::is_land(&r)) { land += part(&mut c, &b, px, k); }
+    } }
+    L::buy_refusal(s, p, &rec, mine).or_else(|| if land > 0.0 { L::land_refusal(s, p, land + mine) } else { None })
+}
 /// The deal's split, kept on the deal: what you or the default chose, from the deposit to the closing.
 pub fn pick_split(s: &mut GameState, bbl: &str, split: f64) {
     if live_fund(s).is_some() { s.fundPicks.get_or_insert_with(crate::state::JsMap::new).set(bbl, JsNum(split)); }

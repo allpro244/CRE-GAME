@@ -18,11 +18,12 @@ type P = JsMap<ParcelRecord>;
 /// The cast's arm; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     match name {
-        // (s, parcels, max = 6)
+        // (s, parcels, max = 6, trouble = true: with the firms in trouble; the net worth chart is of the others that matter)
         "headliners" => {
             let max = args.first().and_then(Value::as_f64).unwrap_or(6.0);
+            let with_trouble = args.get(1).and_then(Value::as_bool).unwrap_or(true);
             let s: &GameState = s;
-            Some(Outcome { ret: Some(lots::with_parcels(|p| headliners(s, p, max))), ..Default::default() })
+            Some(Outcome { ret: Some(lots::with_parcels(|p| headliners(s, p, max, with_trouble))), ..Default::default() })
         }
         _ => None,
     }
@@ -58,7 +59,7 @@ fn trouble(s: &GameState, town: &crate::month::maturities::Town, r: &Rival) -> O
 enum Trouble { Behind(f64), Short(f64, f64) }
 
 /// storyline.ts headliners(s, parcels, max)
-pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
+pub fn headliners(s: &GameState, p: &P, max: f64, with_trouble: bool) -> Value {
     let live: Vec<&Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).collect();
     if live.is_empty() { return Value::Array(Vec::new()); }
     let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
@@ -108,7 +109,7 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     let mut out: Vec<Value> = Vec::new();
     // FIRMS IN TROUBLE, half the list of six. The table above it already names every firm in default, so one place goes to
     // the longest behind and the rest to the firms about to be.
-    {
+    if with_trouble {
         let places = (max / 2.0).floor() as usize;
         let town = crate::month::maturities::Town::new(s, p);
         let (mut behind, mut short): (Vec<(usize, f64)>, Vec<(usize, f64, f64)>) = (Vec::new(), Vec::new());
@@ -153,7 +154,11 @@ fn headline(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r: 
     let mut o = Map::new();
     o.insert("r".into(), serde_json::to_value(r).unwrap_or(Value::Null));
     if let Some(role) = role { o.insert("role".into(), Value::String(role.key().into())); }
-    o.insert("arc".into(), Value::String(arc_of(s, r, ltv).into()));
+    o.insert("arc".into(), Value::String(match arc_of(s, r, ltv) {
+        // it cannot pay the year ahead: that is not steady, whatever its leverage
+        "steady" | "deploying" | "raising" if role == Some(Role::Trouble) => "strained",
+        a => a,
+    }.into()));
     let why = match (why, role) { (Some(w), _) => w.to_string(), (None, Some(role)) => why_line(s, r, role), _ => String::new() };
     o.insert("why".into(), Value::String(why));
     o.insert("coming".into(), Value::Array(coming_for(s, p, snap, r, ltv).into_iter().map(Value::String).collect()));

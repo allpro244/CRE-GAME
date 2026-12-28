@@ -52,6 +52,8 @@ function talkText(x: NonNullable<GameState["firmTalks"]>[number], addr: Addr): s
     case "open": return `Takes offers for ${at}, named no price`;
     case "ask": return `Asked ${theirs} for ${at}`;
     case "counter": return `Answered your ${yours} for ${at} with ${theirs}`;
+    case "took": return `You took its ${theirs} for ${at}`;
+    case "loan": return `Bought your defaulted loan on ${at} for ${theirs}`;
     case "deal": return `Took your ${yours} for ${at}`;
     default: return `Refused your ${yours} for ${at}${theirs ? `, asking ${theirs}` : ""}${x.untilM !== undefined ? `. No talks until ${monthLabel(x.untilM)}` : ""}`;
   }
@@ -63,7 +65,8 @@ export function withYou(g: GameState, r: Pick<Rival, "id" | "name">, addr: Addr)
   for (const b of g.beaten ?? []) if (b.firmId === r.id) out.push({ m: b.m, bbl: b.bbl, px: b.theirs, text: `Outbid you on ${addr(b.bbl)}` });
   // (the last thing said comes first within a month)
   for (const x of [...(g.firmTalks ?? [])].reverse()) if (x.firmId === r.id) out.push({ m: x.m, bbl: x.bbl, text: talkText(x, addr) });
-  for (const x of g.firmHeldLoans ?? []) if (x.firmId === r.id) out.push({ m: x.m, bbl: x.bbl, px: x.paid, text: `Bought your defaulted loan on ${addr(x.bbl)}` });
+  // (one bought before talks were kept is known only while the firm still holds it)
+  for (const x of g.firmHeldLoans ?? []) if (x.firmId === r.id && !(g.firmTalks ?? []).some((t) => t.k === "loan" && t.bbl === x.bbl && t.m === x.m)) out.push({ m: x.m, bbl: x.bbl, px: x.paid, text: `Bought your defaulted loan on ${addr(x.bbl)}` });
   for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) for (const e of log) {
     if (e.kind === "trade" && me) {
       if (e.party === r.name && e.otherParty === me) out.push({ m: e.m, bbl, px: e.amount, text: `Bought ${addr(bbl)} from you` });

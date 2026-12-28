@@ -38,9 +38,9 @@ assert.ok(S.rivalNews(23, gone, addr).some((n) => n.text === "Vane closed" && n.
 // what was said stays on its page, the last thing first (playtest finding NO-MEMORY)
 const said = { ...g, beaten: [], propertyLog: {}, firmTalks: [
   { m: 3, firmId: "r1", bbl: "1000010002", k: "ask", theirs: 2020000 }, { m: 3, firmId: "r1", bbl: "1000010002", k: "counter", yours: 1777600, theirs: 1898000 },
-  { m: 4, firmId: "r2", bbl: "1000020001", k: "no" }, { m: 9, firmId: "r1", k: "shut", yours: 5000000, theirs: 9000000, untilM: 33 }],
+  { m: 4, firmId: "r2", bbl: "1000020001", k: "no" }, { m: 9, firmId: "r1", k: "shut", yours: 5000000, theirs: 9000000, untilM: 33 }, { m: 13, firmId: "r1", bbl: "1000010002", k: "took", theirs: 1898000 }],
   firmHeldLoans: [{ bbl: "1000010001", firmId: "r1", paid: 7e5, bal: 9e5, m: 12 }] };
-assert.deepEqual(S.withYou(said, thorne, addr).map((x) => x.text), ["Bought your defaulted loan on 1 Oak St",
+assert.deepEqual(S.withYou(said, thorne, addr).map((x) => x.text), ["You took its $1,898,000 for 3 Oak St", "Bought your defaulted loan on 1 Oak St",
   "Refused your $5,000,000 for the firm, asking $9,000,000. No talks until Oct 2002", "Answered your $1,777,600 for 3 Oak St with $1,898,000", "Asked $2,020,000 for 3 Oak St"]);
 assert.deepEqual(S.withYou(said, vane, addr).map((x) => x.text), ["Not selling 9 Elm St"]);
 

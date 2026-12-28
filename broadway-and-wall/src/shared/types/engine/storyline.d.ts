@@ -20,7 +20,7 @@ export interface Headliner {
  * WHO MATTERS RIGHT NOW. Scores every living firm for each role and fills
  * the roles in order, one firm per role, up to six. Pure; call it on render.
  */
-export declare function headliners(s: GameState, parcels: ParcelTable, max?: number): Headliner[];
+export declare function headliners(s: GameState, parcels: ParcelTable, max?: number, trouble?: boolean): Headliner[];
 /**
  * WHAT A FIRM IS, IN A WORD OR THREE: its kind of money (firmMind.ts CAPITAL
  * row), the same record that sets its hurdle, leverage, hold and box. A label

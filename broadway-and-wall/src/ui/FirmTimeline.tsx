@@ -15,6 +15,7 @@ import { fundName } from "@/ui/kit/Owner";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
+import { POOL } from "@/state/moneyAhead";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -226,17 +227,15 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     });
   });
 
-  // WHAT YOUR LOANS DID, one line a building a year for each kind: a test is read every quarter
-  const loans = new Map<string, { m: number; bbl: string; k: "paid" | "swept" | "missed"; n: number; amt: number }>();
+  // WHAT YOUR LOANS DID, a line a building a year for each kind, as the engine keeps them
   for (const x of game.loanLog ?? []) {
-    const key = `loan:${x.k}:${x.bbl}:${Math.floor(x.m / 12)}`, had = loans.get(key);
-    if (had) { had.n++; had.amt += x.amt ?? 0; had.m = x.m; } else loans.set(key, { m: x.m, bbl: x.bbl, k: x.k, n: 1, amt: x.amt ?? 0 });
+    const pool = x.bbl === POOL;
+    push({
+      key: `loan:${x.k}:${x.bbl}:${x.m}`, m: x.m, bbl: pool ? undefined : x.bbl, cat: "loan", tone: x.k === "missed" ? "danger" : "plain",
+      text: `${x.k === "paid" ? "Paid down loan to pass its test" : x.k === "swept" ? "Failed loan test, lender holds the cash" : "Missed loan payment"}: ${pool ? "portfolio facility" : addr(x.bbl)}${x.n > 1 ? `, ${x.n} times` : ""}`,
+      amount: x.amt ? usd(-x.amt) : undefined, amountNeg: !!x.amt,
+    });
   }
-  for (const [key, x] of loans) push({
-    key, m: x.m, bbl: x.bbl, cat: "loan", tone: x.k === "missed" ? "danger" : "plain",
-    text: `${x.k === "paid" ? "Paid down loan to pass its test" : x.k === "swept" ? "Failed loan test, lender holds the cash" : "Missed loan payment"}: ${addr(x.bbl)}${x.n > 1 ? `, ${x.n} times` : ""}`,
-    amount: x.amt > 0 ? usd(-x.amt) : undefined, amountNeg: x.amt > 0,
-  });
 
   for (const [id, m] of Object.entries(game.milestones ?? {})) {
     const label = MILESTONE_LABEL[id];

@@ -16,7 +16,17 @@ pub fn note_deed_talk(s: &mut GameState, bbl: &str, k: &str, yours: Option<f64>,
     let Some(id) = crate::state::firm_of(&s.rivals, bbl).map(|i| &s.rivals[i]).filter(|r| r.failedM.is_none()).map(|r| r.id.clone()) else { return };
     note_talk(s, id, Some(bbl), k, yours, theirs, until);
 }
+/// The facility's lines, for no one building: the pages' own name for it (src/state/moneyAhead.ts POOL).
+pub const POOL: &str = "facility";
+/// One line a year for each building and each kind, so that a bad year of a large portfolio does not push out the ones before it.
 pub fn note_loan(s: &mut GameState, bbl: &str, k: &str, amt: Option<f64>) {
-    let x = LoanLine { m: s.month, bbl: bbl.into(), k: k.into(), amt: amt.map(JsNum) };
+    let (m, year) = (s.month, (s.month.0 / 12.0).floor());
+    if let Some(x) = s.loanLog.iter_mut().flatten().rev().take_while(|x| (x.m.0 / 12.0).floor() == year).find(|x| x.bbl == bbl && x.k == k) {
+        x.m = m;
+        x.n = JsNum(x.n.0 + 1.0);
+        if let Some(a) = amt { x.amt = Some(JsNum(x.amt.map_or(0.0, |v| v.0) + a)); }
+        return;
+    }
+    let x = LoanLine { m, bbl: bbl.into(), k: k.into(), n: JsNum(1.0), amt: amt.map(JsNum) };
     keep(s.loanLog.get_or_insert_with(Vec::new), x);
 }

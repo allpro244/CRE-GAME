@@ -88,6 +88,8 @@ fn the_firms_to_watch_have_the_ones_in_trouble() {
     assert!(rows.len() >= 2 && rows.len() <= 3);
     assert!(rows[1..].iter().all(|r| r.1.ends_with("short of its next 12 months of bills")));
     assert!(v.as_array().unwrap().len() <= 6);
+    assert!(rows.iter().all(|r| r.2 != "steady"), "a firm that cannot pay is not steady");
+    assert!(act("headliners", json!([5, false])).unwrap().as_array().unwrap().iter().all(|h| h["role"] != "trouble"));
 }
 
 /// Every dollar a test took from you is on the record, by building and month, and a test you leave uncured is there too.
@@ -116,6 +118,9 @@ fn your_loans_troubles_are_on_the_record() {
                 if on_log > 0.0 { paid += 1; }
                 if l.sweep { assert!(log.iter().any(|x| &x.bbl == b && x.k == "swept"), "{b} holds its cash and the record is silent"); }
             }
+            let mut years: Vec<(String, String, f64)> = log.iter().map(|x| (x.bbl.clone(), x.k.clone(), (x.m.0 / 12.0).floor())).collect();
+            let n = years.len(); years.sort_by(|a, b| a.partial_cmp(b).unwrap()); years.dedup();
+            assert_eq!(years.len(), n, "one line a year for each building and kind");
             (paid, log.iter().filter(|x| x.k == "swept").count())
         });
         println!("uncured {uncured}: {paid} loans paid down, {swept} tests failed and left");

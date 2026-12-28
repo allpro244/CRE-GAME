@@ -441,7 +441,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else if current { 0.0 } else { or(lm.arrearsMs, 0.0) }));
         lm.arrearsMs.unwrap().0
     };
-    if short && arrears == 1.0 { super::talklog::note_loan(s, bbl, "missed", None); }
+    if short { super::talklog::note_loan(s, bbl, "missed", None); }
     if short && arrears < 3.0 {
         news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on debt service, no cash to cover it. Month {}. At 3 months {lender} opens a default file, then notice and auction.",
             ns(round(gap / 1000.0)), ns(arrears)));
@@ -621,6 +621,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
             mm.arrearsMs = Some(JsNum(or(mm.arrearsMs, 0.0) + 1.0));
             mm.arrearsMs.unwrap().0
         };
+        super::talklog::note_loan(s, bbl, "missed", None);
         if arrears >= T::DEFAULT_DPD_M {
             let mut fl = mezz_mut(s, bbl).dflt;
             let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);

@@ -4603,21 +4603,23 @@ export interface StreetTie {
  * rival and a name in a news line.
  */
 /** One turn of a talk with a firm: it was not selling, takes offers, named a price, answered yours with one, refused, refused
- *  and ended talks (until `untilM`), or took your price. No `bbl`: the whole firm. */
+ *  and ended talks (until `untilM`), took your price, had its own taken by you, or bought your defaulted loan. No `bbl`: the whole firm. */
 export interface FirmTalk {
     m: number;
     firmId: string;
     bbl?: string;
-    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal";
+    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal" | "took" | "loan";
     yours?: number;
     theirs?: number;
     untilM?: number;
 }
-/** Cash paid down to pass a test, a test failed and the building's cash held, or a payment missed. */
+/** A year of one building's loans ("facility": the portfolio facility), `n` times, the last in month `m`: cash paid down to
+ *  pass a test (`amt` in all), a test failed and the building's cash held, or a payment missed. */
 export interface LoanLine {
     m: number;
     bbl: string;
     k: "paid" | "swept" | "missed";
+    n: number;
     amt?: number;
 }
 export interface Beat {

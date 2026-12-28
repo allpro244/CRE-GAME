@@ -6950,7 +6950,8 @@ pub struct StreetTie {
 }
 
 /// One turn of a talk with a firm. `k`: "no" (not selling), "open" (takes offers, names no price), "ask" (named a price),
-/// "counter" (answered your offer with a price), "refused", "shut" (refused and ended talks), "deal" (took your price).
+/// "counter" (answered your offer with a price), "refused", "shut" (refused and ended talks), "deal" (took your price), "took" (you took its), "loan" (bought your
+/// defaulted loan, for `theirs`).
 /// No `bbl`: the talk was about the whole firm.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
@@ -6964,13 +6965,15 @@ pub struct FirmTalk {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub untilM: Option<JsNum>,
 }
 
-/// `k`: "paid" (cash paid down to pass a test, `amt`), "swept" (a test failed and the building's cash is held), "missed" (a payment missed).
+/// A year of one building's loans (`bbl` "facility": the portfolio facility), `n` times, the last in month `m`. `k`: "paid" (cash
+/// paid down to pass a test, `amt` in all), "swept" (a test failed and the building's cash is held), "missed" (a payment missed).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LoanLine {
     pub m: JsNum,
     pub bbl: String,
     pub k: String,
+    pub n: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub amt: Option<JsNum>,
 }
 

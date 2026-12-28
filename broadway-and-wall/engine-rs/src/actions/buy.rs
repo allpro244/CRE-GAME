@@ -147,6 +147,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
                 return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
+            crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(sm.price.0), None);
             keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
             return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
         }
@@ -213,7 +214,7 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         let n = tapetalk::neg(s, &tapetalk::player_neg_id(bbl)).cloned();
         let theirs = n.as_ref().and_then(|n| standing(n, by_seller())).map_or(t.theirPrice.0, |o| o.price.0);
         tapetalk::strike_deal(s, p, &t.bbl, theirs, t.sellerKind, &t.sellerName, &rec.address)?;
-        crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(theirs), None, None);
+        crate::month::talklog::note_deed_talk(s, bbl, "took", None, Some(theirs), None);
         if let Some(mut n) = n {
             if standing(&n, by_buyer()).is_none_or(|o| o.m.0 != s.month.0) { n.offers.push(NegOffer { m: s.month, by: by_buyer(), price: JsNum(theirs), r#final: None, terms: None }); }
             let done = signed(s, n, bbl, theirs);

@@ -412,6 +412,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
         let arrears = f.arrearsMs.unwrap().0;
         let (lender, n, rate) = (f.lender.clone(), f.bbls.len(), f.ratePct.0);
+        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         if arrears >= 3.0 {
             if f.breachedSince.is_none() { f.breachedSince = Some(JsNum(q)); }
             f.sweep = Some(true);
@@ -448,6 +449,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
             fac(s).balance = JsNum(bal - pay);
             log_principal_firm(s, -pay);
+            super::talklog::note_loan(s, super::talklog::POOL, "paid", Some(pay));
             breached = false;
             let f = fac(s);
             f.breachedSince = None;
@@ -469,6 +471,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.breachedSince = Some(JsNum(q));
                 f.sweep = Some(true);
+                super::talklog::note_loan(s, super::talklog::POOL, "swept", None);
                 let what = match (d_low, dscr) {
                     (true, Some(d)) => format!("DSCR {}x, min {}x. ", fx(d, 2), fx(min_dscr, 2)),
                     _ => format!("LTV {}%, max {}%. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),

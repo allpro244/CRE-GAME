@@ -75,7 +75,11 @@ fn a_raise_that_fails_keeps_why() {
     look(|s| { on_road(s, 5e6); s.fundRaise.as_mut().unwrap().m.0 += 6.0; s.cash = JsNum(1e6); band(s, "Toxic"); });
     let said = look(|s| attention::attention_items(s, None)).into_iter().find(|a| a.key.starts_with("fund-barred:")).expect("no word that nobody would commit");
     assert!(said.label.contains("Toxic"), "{}", said.label);
-    look(|s| { s.fundRaise.as_mut().unwrap().m.0 -= 6.0; });
+    // waiting for the current fund to end: no date gone by, and no stop
+    look(|s| { s.fundRaise.as_mut().unwrap().m.0 -= 12.0; s.fund = Some(Nullable::Val(live_fund(4.85e6, 0.0))); });
+    let held = look(|s| attention::attention_items(s, None)).into_iter().find(|a| a.key.starts_with("fund-barred:")).unwrap();
+    assert!(held.critical != Some(true) && held.label.contains("when your current fund is wound up"), "{}", held.label);
+    look(|s| s.fund = None);
     look(fundraise::tick_fund_raise);
     assert!(!closed() && lost().unwrap().contains("reputation (Toxic)"), "{:?}", lost());
 }
@@ -91,6 +95,11 @@ fn nobody_backs_a_fund_while_a_loan_is_in_default() {
     look(|s| on_road(s, 5e6));
     look(fundraise::tick_fund_raise);
     assert!(!closed() && lost().unwrap().contains("in default"), "{:?}", lost());
+    // the portfolio facility 90 days behind is a loan in default too
+    look(|s| { s.workouts = None; s.facility = Some(serde_json::from_value(json!({ "lender": "Harbor", "productId": "x", "bbls": [], "balance": 1e6, "drawn": 1e6, "ratePct": 6, "monthlyPmt": 1, "originM": 0, "maturityM": 999,
+        "ioUntilM": 0, "amortYears": 30, "minDSCR": 1.2, "maxLTV": 0.7, "recourse": false, "arrearsMs": 3 })).unwrap()); });
+    assert_eq!(ask("fundRaiseQuote", json!([5e6]))["ok"], json!(false));
+    look(|s| s.facility = None);
     // settled: they are back
     look(|s| { s.workouts = None; on_road(s, 5e6); });
     look(fundraise::tick_fund_raise);

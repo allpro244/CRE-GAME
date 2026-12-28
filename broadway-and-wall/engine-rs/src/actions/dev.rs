@@ -233,6 +233,7 @@ pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value) -> Outcome 
         let st = ask_stance_of_pct(ask_pct_of_stance(ops.stance.map(|v| v.0)));
         for (_, h) in s.holdings.0.iter_mut() {
             if h.groundLeased == Some(true) { continue; }
+            crate::month::leasedesk::ask_changes(h);
             h.service = Some(ops.service); h.plan = Some(ops.plan); h.stance = Some(JsNum(st));
         }
         // types.ts serviceSpec / planSpec labels

@@ -214,7 +214,7 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     // (one whose owners have settled on closing says no more than any other that will not commit for longer, until its notice)
     if add_m < 12.0 || sm::is_closing(t) { return Err(format!("{} will not commit for longer than it has already.", t.name)); }
     let market = holding::managed_rent_psf_yr(rec, e, &holding::HoldView::of(h), &u);
-    let (face, pkg) = ld::letter_post(e, rec, h, &u);
+    let (face, pkg) = ld::renewal_post(e, rec, h, &u);
     let elsewhere = rent::use_rent_psf_yr(rec, e, h.condition.as_str(), &u, h.condIdx.map(|c| c.0)) + tm::move_cost_psf_yr(e, &u, term_m, Some(t));
     let renew_at = min(face * (1.0 - pkg), elsewhere);
     // the one rent worth `current` to the lease's end and a renewal's for the years added, at money costing `r` a year

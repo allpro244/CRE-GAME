@@ -970,6 +970,8 @@ export interface Holding {
     stance?: number;
     /** A mixed-use building's ask by use, same unit, over the building's `stance` where set (owner, 2026-12-01: "you should be able to set different rents for each asset class"). */
     stanceBy?: Partial<Record<BuiltClass, number>>;
+    /** A use's ask as its sitting tenants have come to know it, same unit, while a raise of it is still new to them (leasedesk.rs renewal_post). */
+    stanceSeen?: Partial<Record<BuiltClass, number>>;
     /**
      * AUTO-LEASE: every letter at this building — new tenants, renewals,
      * expansions, and tenants' relief or give-back requests — is answered for
@@ -4233,6 +4235,8 @@ export interface Rival {
     }>;
     /** The pool year it last drew its own money in (rivals.ts maybeSuccessorFunds: a core fund's, a REIT's or a family's allocation, once a year). */
     ownYr?: number;
+    /** the month it last took in money of its own kind (a listed company's share offering) */
+    ownRaisedM?: number;
     /** Raised abroad in a capital wave (blackswans.ts); `homeBy` is when its investors called it home and its book goes to the tape. */
     wave?: boolean;
     homeBy?: number;

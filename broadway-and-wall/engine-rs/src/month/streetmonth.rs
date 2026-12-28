@@ -1061,6 +1061,26 @@ fn vacate(s: &mut GameState, mo: &mut Month, ri: usize, ks: &str, sf: f64) {
     let ready_m = s.month.0 + lr::make_ready_months(ks);
     roll_mut(s, ri).ready.get_or_insert_with(Vec::new).push(StreetRollReadyItem { r#use: as_enum(ks), sf: JsNum(sf), readyM: JsNum(ready_m) });
 }
+/// A renewal signed ahead with the player, who has sold the building since, starts in its month (signing.rs `renewals_start`): the room
+/// held for it is taken up or its own given back, and this year's costs are the base of its rent.
+fn renewal_starts(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, b: &Bld) {
+    let was = roll(s, ri).t[i].clone();
+    let ks = street::use_of(&was).to_string();
+    let mut t = holding::renewed(&was, s.month.0);
+    if t.sf.0 > was.sf.0 {
+        let r = roll_mut(s, ri);
+        match r.ready.as_ref().and_then(|x| x.iter().position(|x| x.r#use.as_str() == ks && holding::held_for(&was, x.sf.0, x.readyM.0))) {
+            Some(at) => { r.ready.as_mut().unwrap().remove(at); }
+            None => t.sf = was.sf,
+        }
+    }
+    let back = was.sf.0 - t.sf.0;
+    if back != 0.0 { super::signing::set_suite_fit(&mut t, min(super::leasedesk::suite_fit(&was), if back > 0.0 { 1.0 } else { 1.05 })); }
+    let lp = value::LandPx::new(&s.econ, v.market.as_ref());
+    t.baseStopPsf = Some(JsNum(fixed(lr::expense_load_psf(&lp, &b.rec, &s.econ, holding::initial_condition(&b.rec), &ks, None), 2)));
+    roll_mut(s, ri).t[i] = t;
+    if back > 0.0 { vacate(s, mo, ri, &ks, back); }
+}
 /// renewed: the floor given back, and the landlord's renewal commission
 fn renewed(s: &mut GameState, b: &Bld, mo: &mut Month, ri: usize, t: &Tenant, gave_back: f64) {
     if gave_back > 0.0 && !opening() { vacate(s, mo, ri, street::use_of(t), gave_back); }
@@ -1270,6 +1290,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         Some(x) => x.put(firm_mut(s, ri, i)),
         None => { let (t, hw, dz) = live(s, mo); *firm_mut(s, ri, i) = t; (hw, hw * exp(0.7 * dz)) }
     };
+    if roll(s, ri).t[i].renewal.as_ref().is_some_and(|r| r.fromM.0 <= m) { renewal_starts(s, v, mo, ri, i, b); }
     let t = &roll(s, ri).t[i];
     // its covenant is read off its books once a year, as the player's tenants' is (leasingmonth.rs), not at its next renewal
     let age = m - t.rentM.unwrap_or(t.startM).0;
@@ -1320,7 +1341,8 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     // the feet it would stay on
     let keeps = if mine.is_some() || over { hc * street::lvl_now(&mut s.econ, ks) * street::stay_spw(&mut s.econ, ks, spw) } else { need };
     // most firms, most months: a lease still running and room enough
-    if mine.is_none() && !over && (!(need > sf * 1.5) || is_closing(&roll(s, ri).t[i])) { return true; }
+    // (one with a renewal signed ahead has settled its room till that starts)
+    if mine.is_none() && !over && (roll(s, ri).t[i].renewal.is_some() || !(need > sf * 1.5) || is_closing(&roll(s, ri).t[i])) { return true; }
     let mut t = roll(s, ri).t[i].clone();
     // one that had signed for other space before the player sold this building (`sign_ahead`) goes when its lease here ends
     if let Some(next) = t.next.as_ref().filter(|_| mine.is_none()) {

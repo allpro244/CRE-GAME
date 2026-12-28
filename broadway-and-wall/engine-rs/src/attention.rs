@@ -127,16 +127,19 @@ fn loan_pmt(l: &Nullable<Loan>) -> f64 { l.val().map_or(0.0, |l| l.monthlyPmt.0)
 fn mezz_pmt(h: &Holding) -> f64 { h.mezz.as_ref().map_or(0.0, loan_pmt) }
 
 /// Where the line of credit is paying your bills: what is left on it and what a month draws. Only what comes round again counts:
-/// the last 3 months' rent, interest, debt service and overhead, and a year's leasing and taxes, which fall unevenly. A payment on
-/// a building job or on works was in the average, so one cheque read as a drain that would empty the line; what a job still
-/// takes has its own row (`job-short`).
+/// the last 3 months' rent, interest, debt service and overhead, a year's leasing averaged, and the works and taxes of a usual
+/// month (the median of the year: replacements every month count, one cheque or the tax on one sale does not). One payment on
+/// works read as a drain that would empty the line. What a building job still takes has its own row (`job-short`).
 /// None while you have a month's shortfall in cash, or while a fund's money is in the same books.
 fn on_the_line(s: &mut GameState, p: Option<&P>, snap: Option<&mut TownSnap>, dv: Option<&mut DeskViews>) -> Option<(f64, f64)> {
     if !(s.loc.balance.0 > 0.0) || crate::month::fund::live(s) { return None; }
     let year: Vec<_> = s.booksMonthly.iter().flatten().rev().take_while(|b| s.month.0 - b.m.0 < 12.0).collect();
     let quarter: Vec<_> = year.iter().take_while(|b| s.month.0 - b.m.0 < 3.0).collect();
     let steady = quarter.iter().fold(0.0, |a, b| a + b.noi.0 + b.interest.0 - b.debtSvc.0 - b.ga.0) / quarter.len().max(1) as f64;
-    let uneven = year.iter().fold(0.0, |a, b| a + b.leasing.0 + b.taxes.0) / year.len().max(1) as f64;
+    let mut works: Vec<f64> = year.iter().map(|b| b.capex.0 + b.taxes.0).collect();
+    works.sort_by(f64::total_cmp);
+    let usual = works.get(works.len() / 2).copied().unwrap_or(0.0);
+    let uneven = usual + year.iter().fold(0.0, |a, b| a + b.leasing.0) / year.len().max(1) as f64;
     let short = round(uneven - steady);
     if !(short > 0.0) || s.cash.0 >= short { return None; }
     let (p, snap, dv) = (p?, snap?, dv?);
@@ -612,11 +615,11 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let servicing = w.servicing == Some(true);
         let a = addr(s, p, &mut snap, &w.bbl);
         // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE (playerworkout.rs tick): not over a covenant, and on a loan past its maturity not
-        // for a year. The row said "within 1 month" for seven months running. The date it can act, or none.
+        // for a year (it decides as the twelfth month opens, so the eleventh is the last to act). The row said "within 1 month" for seven months running. The date it can act, or none.
         let paid_up: Option<Option<f64>> = if stage != "notice" || servicing || !matches!(w.cause, WorkoutCause::Balloon | WorkoutCause::Covenant) { None } else {
             let loan = s.holdings.get(&w.bbl).and_then(|h| if w.junior == Some(true) { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() }).map(|l| (l.monthlyPmt.0, l.maturityM.0));
             match (loan, p, snap.as_mut(), dv.as_mut()) {
-                (Some((pmt, due)), Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::coupon_fundable(s, dv, p, sn, &w.bbl, pmt).then_some((w.cause == WorkoutCause::Balloon).then_some(due + 12.0)),
+                (Some((pmt, due)), Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::coupon_fundable(s, dv, p, sn, &w.bbl, pmt).then_some((w.cause == WorkoutCause::Balloon).then_some(due + 11.0)),
                 _ => None,
             }
         };
@@ -631,7 +634,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             else { format!("{}: {} due on {a} {}, or it forecloses", w.lender, money(w.cure.0), within(left)) };
         // still on file the month before: he asked to be asked, or his firm cannot pay it. He is stopped once more
         let last = stage == "foreclosure" && left <= 1.0;
-        let late = matches!(paid_up, Some(Some(by)) if by - month <= 1.0);
+        let late = matches!(paid_up, Some(Some(by)) if month >= by);
         let label = if last { format!("{label}. Pay {} to keep it", money(w.cure.0)) } else { label };
         out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else if paid_up.is_some() { ":met" } else { "" }, if last || late { ":last" } else { "" }), label) });
     }

@@ -36,10 +36,10 @@ export function liveBrokerCalls(game: GameState): { bbl: string; a: Pick<Approac
   const calls: ReturnType<typeof liveBrokerCalls> = Object.entries(game.approaches)
     .filter(([bbl, a]) => a.inbound && !a.refused && !!a.ask && !game.holdings[bbl])
     .map(([bbl, a]) => ({ bbl, a, lapseM: approachLastM(a) }));
-  // (a firm short of cash offers you a building before it lists it: the page said "None this month")
-  for (const l of game.listings) if (l.quietFrom && l.earlyUntilM !== undefined && game.month < l.earlyUntilM && !game.holdings[l.bbl])
-    calls.push({ bbl: l.bbl, a: { ask: l.ask }, lapseM: l.earlyUntilM - 1, firm: l.quietFrom });
-  return calls
+  // (a firm short of cash offers you a building before it lists it: the page said "None this month". Its own price takes the
+  // place of an earlier broker's call about the same building)
+  const own = game.listings.filter((l) => l.quietFrom && l.earlyUntilM !== undefined && game.month < l.earlyUntilM && !game.holdings[l.bbl]);
+  return [...calls.filter((c) => !own.some((l) => l.bbl === c.bbl)), ...own.map((l) => ({ bbl: l.bbl, a: { ask: l.ask }, lapseM: l.earlyUntilM! - 1, firm: l.quietFrom }))]
     .sort((x, y) => x.lapseM - y.lapseM || (y.a.ask ?? 0) - (x.a.ask ?? 0));
 }
 

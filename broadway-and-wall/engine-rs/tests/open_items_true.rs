@@ -66,7 +66,7 @@ fn a_matured_loan_says_when_its_lender_can_act() {
             "spread": 2, "originM": m - 60.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
         s.workouts = Some(serde_json::from_value(json!({ (b.as_str()): { "bbl": b, "lender": "Cordage Debt Partners", "stage": "notice", "cause": cause, "startM": m - 3.0, "decideM": m + 1.0, "cure": 2.4e6, "asks": 0, "missedMs": 0 } })).unwrap());
     }).unwrap() };
-    let by = look(|s| month_label(s.month.0 + 9.0));
+    let by = look(|s| month_label(s.month.0 + 8.0));
     let it = file("balloon", 15e3);
     assert!(it.label.contains(&format!("by {by}")) && it.label.contains("Sooner if a payment is missed") && it.key.ends_with(":met") && it.critical == Some(true), "{} {}", it.key, it.label);
     let it = file("covenant", 15e3);
@@ -106,21 +106,23 @@ fn a_company_is_offered_for_what_it_owns_at_todays_price() {
 #[cfg_attr(test, test)]
 fn one_cheque_is_no_drain_on_the_credit_line() {
     town();
-    let with = |dev: f64, rent: f64, line: f64| rows(move |s| {
+    let books = |dev: f64, every: f64, rent: f64, line: f64| rows(move |s| {
         let m = s.month.0;
         let mut b = s.booksMonthly.as_ref().unwrap().last().unwrap().clone();
         (b.noi, b.interest, b.debtSvc, b.leasing, b.capex, b.dev, b.taxes, b.ga) = (JsNum(rent), JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(20_000.0));
-        s.booksMonthly = Some((0..12).map(|i| { let mut x = b.clone(); x.m = JsNum(m - 11.0 + i as f64); if i == 11 { x.dev = JsNum(dev); x.capex = JsNum(dev); } x }).collect());
+        s.booksMonthly = Some((0..12).map(|i| { let mut x = b.clone(); x.m = JsNum(m - 11.0 + i as f64); if i == 11 { x.dev = JsNum(dev); x.capex = JsNum(dev); x.taxes = JsNum(dev); } if every > 0.0 { x.capex = JsNum(every); } x }).collect());
         s.cash = JsNum(2_000.0);
         s.loc.balance = JsNum(line);
         s.loc.parked = Some(JsNum(line));
     });
+    let with = |dev: f64, rent: f64, line: f64| books(dev, 0.0, rent, line);
     let has = |v: &[Item], h: &str| v.iter().any(|a| a.key.starts_with(h));
     let free = look(|s| { let mut c = s.clone(); c.loc.balance = JsNum(35_000.0); credit::loc_memo_clear(); let x = lots::with_parcels(|p| credit::loc_available(&mut c, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p))); credit::loc_memo_clear(); x });
     println!("{free} free on the line");
     assert!(free > 100_000.0, "the town has no credit line to test");
     assert!(!has(&with(300_000.0, 45_000.0, 35_000.0), "cash-line"), "one payment on works is projected as a monthly drain");
     assert!(has(&with(0.0, 5_000.0, 35_000.0), "cash-line"), "bills the rent does not cover are not said");
+    assert!(has(&books(0.0, 60_000.0, 45_000.0, 35_000.0), "cash-line"), "works every month are a drain, and it is not said");
     // $35K still drawn, all of it parked, and the rest of the line free: that is not short of cash
     assert!(!has(&with(0.0, 45_000.0, 35_000.0), "cash-runway"), "paying the line down sets off a low cash warning");
 }

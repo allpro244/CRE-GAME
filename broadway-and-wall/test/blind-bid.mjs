@@ -72,6 +72,9 @@ check(ap.ask === undefined && ap.reserve > 0, "fixture is a live make-me-an-offe
       q: g.month, mode: "offer", reserve: Math.round(5_000_000 / 1000) * 1000, probes: 0,
     };
   }
+  // (the books its owner showed you, where this conversation came with none)
+  if (!g.approaches[bbl].roll) Object.assign(g.approaches[bbl], { roll: [], occ: 0.9, cond: "standard", condIdx: 0.65 });
+  const shown = JSON.stringify([g.approaches[bbl].roll, g.approaches[bbl].occ]);
   const reserve = g.approaches[bbl].reserve;
   const win = reserve + 50_000;
   const cash0 = g.cash;
@@ -82,7 +85,12 @@ check(ap.ask === undefined && ap.reserve > 0, "fixture is a live make-me-an-offe
   check(!!t?.agreed, "winning blind bid puts the building under contract");
   check(t?.agreedPrice === win, "contract price is the bid");
   check(!g.holdings[bbl], "deed does not transfer until closeDeal funds it");
-  check(!g.approaches[bbl], "approach clears once you are under contract");
+  // THE PAPERS STAY WHILE YOU ARE UNDER CONTRACT, with nothing left to answer (offmarket.rs submit_blind_bid), and go with it
+  const papers = g.approaches[bbl];
+  check(!!papers && !papers.refused && papers.ask === undefined && papers.reserve === undefined && JSON.stringify([papers.roll, papers.occ]) === shown,
+    "the owner's papers stay while you are under contract, with no price left to answer");
+  const left = E.walkAway(structuredClone(g), parcels, bbl);
+  check(!left.err && !left.s.talks?.[bbl] && !left.s.approaches[bbl], `the approach is gone once the contract is lost (${left.err ?? "ok"})`);
   const dep = t?.deposit ?? 0;
   check(dep > 0 && g.cash === cash0 - dep, "only earnest money left the account");
   check(/under contract|structure the stack|fund/i.test(r.msg ?? ""), "toast points at funding next");
@@ -99,6 +107,7 @@ check(ap.ask === undefined && ap.reserve > 0, "fixture is a live make-me-an-offe
     g = closed.s;
     check(!!g.holdings[bbl], "deed lands when the stack is funded");
     check(!g.talks?.[bbl]?.agreed, "contract clears after close");
+    check(!g.approaches[bbl], "the approach is gone once the deal closes");
   }
 }
 

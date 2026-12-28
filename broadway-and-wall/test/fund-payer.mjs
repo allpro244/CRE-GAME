@@ -91,10 +91,12 @@ for (const [split, name] of [[1, "fund"], [0.6, "mixed"]]) {
 }
 {
   const [g1] = bought(1), [g6, b6] = bought(0.6), g0 = base;
-  ok("your cash flow leaves the fund's building out", near(E.portfolioMonthlyCF(g1, P), E.portfolioMonthlyCF(g0, P)));
-  ok("and counts the fund's fee", near(E.portfolioMonthlyCF(g0, P) - E.portfolioMonthlyCF(set(g0, (n) => { n.fund = null; }), P), Math.round(8e6 * 0.0125 / 12)));
-  const whole = E.portfolioMonthlyCF(set(g6, (n) => { delete n.holdings[b6].fundShare; }), P) - E.portfolioMonthlyCF(g0, P);
-  ok("and your 40% of a mixed one", near(E.portfolioMonthlyCF(g6, P) - E.portfolioMonthlyCF(g0, P), whole * 0.4));
+  // on no cash of your own: what it earns is in the figure, and each deal left you a different sum
+  const flow = (g) => E.portfolioMonthlyCF(set(g, (n) => { n.cash = 0; }), P);
+  ok("your cash flow leaves the fund's building out", near(flow(g1), flow(g0)));
+  ok("and counts the fund's fee", near(flow(g0) - flow(set(g0, (n) => { n.fund = null; })), Math.round(8e6 * 0.0125 / 12)));
+  const whole = flow(set(g6, (n) => { delete n.holdings[b6].fundShare; })) - flow(g0);
+  ok("and your 40% of a mixed one", near(flow(g6) - flow(g0), whole * 0.4));
 }
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");
 process.exit(fails ? 1 : 0);

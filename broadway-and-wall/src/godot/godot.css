@@ -24,7 +24,7 @@ html.godot-shell .godot-chips .map-badge { pointer-events: auto; }
 /* walk mode (ui/WalkHud.tsx, godot/walk.ts) */
 html.walk-held, html.walk-held * { cursor: none !important; }
 .walk-dot {
-  position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; z-index: 22; pointer-events: none;
+  position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; z-index: 22; pointer-events: none;
   background: rgb(255 255 255 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
 }
 .walk-keys {

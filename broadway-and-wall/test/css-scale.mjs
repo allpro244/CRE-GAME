@@ -10,6 +10,7 @@ const cases = [
   [".a { border: 3px solid red; }", "line 3px"], [".a { color: var(--no-such-name); }", "never set"],
   [".a { color: var(--no-such-name, red); } .b { color: var(--no-such-name); }", "never set"], [".a { color: var(--no-such-name); } /* --no-such-name: red */", "never set"],
   [".a { padding: 4px 8px; margin: 0 -16px; border-radius: 50%; border: 1px solid var(--border); } /* padding: 7px */", null],
+  [".a { width: 12px; margin-left: -6px; }", null], [".a { width: 20px; margin-left: -6px; }", "6px"],
   [".a { padding: 7px; } /* scale-ok: a probe */", null], [".a { padding-left: 230px; }", null],
 ];
 let fails = 0;

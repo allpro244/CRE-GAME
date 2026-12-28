@@ -910,6 +910,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
       {book.deposits + book.bills > 0 && <Row k="Deposits and broker bills" v={usd(book.deposits + book.bills)} />}
       {book.tax > 0 && (book.toFund
         ? <Row k="Your tax, paid from your own cash" v={usd(book.tax)} bad />
+        : book.legs.reduce((a, l) => a + l.gain, 0) <= 0 ? <Row k="Tax on the gains, refunded in January" v={usd(book.tax)} bad />
         : <Row k="Tax deferred by 1031 exchange" v={`${usd(book.tax)}, due if not replaced in time`} />)}
       <Row k={book.toFund ? "Net to the fund" : "Net to you"} v={usd(book.netToYou)} strong bad={book.netToYou < 0} />
     </>

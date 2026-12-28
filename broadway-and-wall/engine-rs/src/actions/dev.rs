@@ -382,6 +382,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if total < cost { return Outcome::err(format!("{label} costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
     // beginProgram
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
+    crate::month::devmonth::capitalize_part(s, bbl, label, cost);
     let until = s.month.0 + cost_psf.1;
     s.holdings.get_mut(bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(until), grade: g.map(JsNum) });
     let at = g.map_or(String::new(), |g| format!(" to {}", tier_label(g)));

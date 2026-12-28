@@ -40,6 +40,7 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         // (the reads below take the month from the state: it is put back before this returns)
         s.month = JsNum(m);
         h.tenants.retain(|t| t.nonRenewM.is_none() || t.endM.0 > m);
+        for t in h.tenants.iter_mut() { if t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= m) { *t = super::holding::renewed(t, m); } }
         let noi = JsNum(round(cr::owned_holding_noi_yr_from_rec(s, rec, &h) / 12.0));
         let trail = h.noi12.get_or_insert_with(Vec::new);
         trail.push(noi);

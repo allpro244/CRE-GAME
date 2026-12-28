@@ -457,6 +457,8 @@ export function LoiTermsGrid({
   const { left, rentable } = strandedSf(game, parcels, loi);
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined
     ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
+  // a renewal starts when the lease it follows ends (month/signing.rs sign_loi)
+  const starts = loi.kind === "renewal" && loi.tenantIdx !== undefined ? Math.max(game.month, h?.tenants[loi.tenantIdx]?.endM ?? 0) : game.month;
   const offer = loi.openRentPsf ?? loi.rentPsf;
   const isFinal = loi.stage === "countered";
   // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
@@ -476,7 +478,7 @@ export function LoiTermsGrid({
       <div className="loi-hero-block">
         <LoiHero loi={loi}><LoiCredit loi={loi} game={game} /></LoiHero>
         <div className="loi-hero-sub mono dim">
-          to {monthLabel(game.month + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
+          {starts > game.month && `starts ${monthLabel(starts)}, when the current lease ends, `}to {monthLabel(starts + loi.termM + (loi.freeM ?? 0))}{(loi.freeM ?? 0) > 0 ? `, ${monthsFree(loi.freeM)} free` : ""}, {usd(annual)}/yr
           {loi.kind === "expansion" && (
             <>, <Gloss term="coterminous">coterminous with current lease</Gloss></>
           )}

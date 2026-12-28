@@ -18,6 +18,7 @@ import { cover, usd } from "@/ui/format";
 import { bankStatement, type StatementRow } from "@/ui/panels/NotesPage";
 import { useDeskView, openViewOn } from "@/ui/deskView";
 import { CreditView } from "@/ui/panels/CreditView";
+import type { GameState } from "@/shared/types/engine/types";
 import type { LendingDesk } from "@/iface/gen/debt";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -169,7 +170,7 @@ export function BanksPage() {
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
                 <td className="n">{best ? pc(best.ltv, 0) : ""}</td>
-                <td>{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
+                <td>{barredUntil(game, x.name) !== null ? <span className="neg">Not to you until {monthLabel(barredUntil(game, x.name)!)}</span> : desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
                 <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : health === "closed" ? "Not lending" : capital(health)}</td>
                 <td className="n">{owed.get(x.name) ? usd(owed.get(x.name)!) : ""}</td>
               </tr>
@@ -185,6 +186,12 @@ export function BanksPage() {
 }
 
 /** Whether a lender is making loans, since when it is not as usual, and why, in the engine's words. */
+/** The month a lender you cost money may lend to you again, or null (playerexit.rs lost_on_you: as long as the mark is on your record). */
+export function barredUntil(game: GameState, lender: string): number | null {
+  const e = (game.sponsor?.events ?? []).filter((x) => game.month - x.m < 120 && x.lost?.[lender] !== undefined).at(-1);
+  return e ? e.m + 120 : null;
+}
+
 function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
   if (d.now === "lending") {
     // a return is news for a year
@@ -324,7 +331,8 @@ function BankFile({ l }: { l: Lender }) {
           yourLine && ["Your line of credit, drawn", usd(game.loc?.balance ?? 0)],
           isBank && ["Holds your cash", "Yes"],
           ["Lending limit, one borrower", limit === null ? "None" : usd(limit)],
-          room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
+          barredUntil(game, l.name) !== null ? ["Available to you", `None until ${monthLabel(barredUntil(game, l.name)!)}: it lost money on you`, "neg"]
+            : room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
         ]} />
       </div>
 

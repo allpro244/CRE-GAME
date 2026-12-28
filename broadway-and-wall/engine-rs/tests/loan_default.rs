@@ -5,7 +5,7 @@
 
 use engine_rs::actions::debt;
 use engine_rs::jsnum::round;
-use engine_rs::month::{loantest, lots, playerloans, playerworkout, quote, refi, streetmonth::DeskViews, with_held};
+use engine_rs::month::{auction, loantest, lots, playerloans, playerquote, playerworkout, quote, refi, streetmonth::DeskViews, with_held};
 use engine_rs::state::types::{GameState, Loan, Workout};
 use engine_rs::state::{JsMap, JsNum};
 use serde_json::json;
@@ -358,4 +358,61 @@ fn a_mezzanine_loan_is_paid_off_alone() {
             assert_eq!(file(s).is_none(), junior);
         });
     }
+}
+
+/// Part of a matured loan is paid: the notice asks for the rest at once, not for what was owed before.
+#[cfg_attr(test, test)]
+fn a_paydown_lowers_what_the_notice_asks() {
+    town(|s| {
+        plain(s);
+        flush(s);
+        let m = s.month.0;
+        loan_mut(s).maturityM = JsNum(m - 1.0);
+        open(s, "balloon", "notice", 0.0);
+        act(s, "paydownLoan", json!([DEED, 1000])).unwrap();
+        let asked = file(s).unwrap().cure.0;
+        act(s, "paydownLoan", json!([DEED, 50_000])).unwrap();
+        let now = file(s).unwrap().cure.0;
+        assert!(asked - now >= 50_000.0, "${asked:.0} was asked, $50,000 was paid, and the notice asks for ${now:.0}");
+        flush(s);
+        act(s, "cureWorkout", json!([DEED])).unwrap();
+        assert!((5e6 - s.cash.0 - now).abs() <= 1.0, "the notice asked for ${now:.0} and ${:.0} was taken", 5e6 - s.cash.0);
+    });
+}
+/// The lender takes the building on its own bid: a guarantee pays the transfer tax and the costs of the sale, and no broker.
+#[cfg_attr(test, test)]
+fn no_broker_is_paid_when_the_lender_bids_its_own_loan() {
+    town(|s| {
+        plain(s);
+        flush(s);
+        let m = s.month.0;
+        loan_mut(s).recourse = Some(true);
+        if let Some(h) = s.holdings.get_mut(DEED) { h.mezz = None; }
+        // a lender with money to lend bids all it is owed
+        for l in s.lenders.as_mut().unwrap() { l.capital = JsNum(1e9); }
+        open(s, "balloon", "foreclosure", 0.0);
+        s.workouts.as_mut().unwrap().get_mut(DEED).unwrap().saleM = Some(JsNum(m - 1.0));
+        let costs = 0.012 + engine_rs::month::firmplans::transfer_tax_rate(s);
+        lots::with_parcels(|p| auction::settle_foreclosures(s, p));
+        assert!(s.holdings.get(DEED).is_none(), "the auction did not take the building");
+        let sold = s.exits.last().unwrap().price.0;
+        let billed: f64 = s.sponsor.events.last().unwrap().amount.0;
+        assert!((billed - sold * costs).abs() <= 2.0, "sold at ${sold:.0}: ${billed:.0} was charged to the guarantee, and the costs are ${:.0}", sold * costs);
+    });
+}
+/// A lender never says it lends up to more of the value than its own max LTV.
+#[cfg_attr(test, test)]
+fn the_limit_named_is_the_limit_lent() {
+    town(|s| for id in ["cordage", "harbor", "savings", "conduit"] {
+        let p = quote::product_by_id(id).unwrap();
+        for cond in ["standard", "worn"] {
+            let (ltv, why) = playerquote::stated_ltv_why(s, &p, Some("multifamily"), Some(cond), quote::LossAt::default(), 1.0);
+            let said: f64 = why[0].trim_start_matches("lends up to ").split('%').next().unwrap().parse().unwrap();
+            let off = why.iter().find(|w| w.contains("less for repairs")).map_or(0.0, |w| w.split(' ').next().unwrap().parse().unwrap());
+            assert!((said - off - 100.0 * ltv).abs() <= 1.0, "{id}, {cond}: max LTV {:.0}%: {}", 100.0 * ltv, why.join(", "));
+            // bought last month for less than it is worth: held to its cost, and the lender's own share of value is still the one named
+            let (_, why) = playerquote::stated_ltv_why(s, &p, Some("multifamily"), Some(cond), quote::LossAt::default(), 1.5);
+            assert!(why[0].ends_with("on apartments"), "{id}, {cond}: {}", why.join(", "));
+        }
+    });
 }

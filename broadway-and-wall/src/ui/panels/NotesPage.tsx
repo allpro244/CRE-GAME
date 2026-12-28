@@ -124,6 +124,7 @@ export function NoteSellers() {
     .map((l) => ({ l, p: lenderPressure(l), cap: capitalRatio(l) }))
     .sort((a, b) => b.p - a.p);
   if (!lenders.length) return null;
+  const onSale = (name: string) => (game.noteOffers ?? []).filter((o) => o.lender === name).length;
   return (
     <div>
       <div className="page-section">Likely sellers</div>
@@ -139,7 +140,7 @@ export function NoteSellers() {
                 : p > 0.7 ? "Likely, at a discount"
                   : p > 0.35 ? "Weakest loans first"
                     : p > 0.1 ? "At high prices only"
-                      : "Not selling"}</td>
+                      : "No forced sales"}{onSale(l.name) > 0 && l.failedM === undefined ? `, ${onSale(l.name)} for sale now` : ""}</td>
             </tr>
           ))}
         </tbody>

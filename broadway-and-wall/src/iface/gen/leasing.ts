@@ -30,6 +30,7 @@ export const marketRentFor: typeof T.marketRentFor = via("marketRentFor", {"ret"
 export const marketTiPsfYr: typeof T.marketTiPsfYr = via("marketTiPsfYr", {"ret":"read","args":["state","json","rec","holding"],"none":[0,0]});
 export const marketedAgeM: typeof T.marketedAgeM = via("marketedAgeM", {"ret":"read","args":["holding","json","json"],"none":0});
 export const minLettableSf: typeof T.minLettableSf = via("minLettableSf", {"ret":"read","args":["rec","json"],"none":0});
+export const moveOutCost: typeof T.moveOutCost = via("moveOutCost", {"ret":"read","args":["state","parcels","tenant"],"none":0});
 export const netEffectivePsf: typeof T.netEffectivePsf = via("netEffectivePsf", {"ret":"read","args":["json","json","json","json","json"],"none":0});
 export const noExtension: typeof T.noExtension = via("noExtension", {"ret":"read","args":["state","rec","holding","json"],"none":""});
 export const notReadySf: typeof T.notReadySf = via("notReadySf", {"ret":"read","args":["holding","json","json"],"none":0});

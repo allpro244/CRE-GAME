@@ -2833,7 +2833,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(deedInLieu, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Deed to ${addressOf(bbl)} returned to the lender. Nothing further is owed.`);
+    toast(`Deed to ${addressOf(bbl)} returned to the lender. The debt is cleared.`);
     void persist(r.s);
   },
 

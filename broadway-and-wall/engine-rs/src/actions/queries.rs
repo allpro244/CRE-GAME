@@ -120,6 +120,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "walt" => { let q = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(crate::month::balloon::walt(h, q)))) }
         "useVacantSf" => { let (u, m) = (text(args, 1), opt(args, 2)); or_null(with_held(s, &b, |rec, h| n(leasereads::use_vacant_sf(rec, h, &u, m)))) }
         "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
+        // (s, parcels, t): a sitting tenant, by its building and its place in the roll; a partner's share is called in (signing.rs partner_funds)
+        "moveOutCost" => or_null(with_held(s, &b, |rec, h| h.tenants.get(num(args, 1) as usize).map(|t| {
+            let cost = crate::month::leasingmonth::make_ready_cost(rec, std::slice::from_ref(t), s.econ.costIdx.0);
+            n(cost - crate::jsnum::round(cost * h.jv.as_ref().map_or(0.0, |j| j.share.0)))
+        })).flatten()),
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
         "loiSigningBill" => or_null(loi(args, 0).map(|l| json(&signing::signing_bill(s, &l)))),
@@ -212,6 +217,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- the screens' summary reads (month/summary.rs)
         // (s, parcels)
         "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        // (s, cash): what the bank and the bills pay a month on so much cash, as the month books it
+        "cashInterestMonthly" => ans(n(crate::month::firmbills::cash_interest_monthly(s, num(args, 0)))),
         // (s, parcels)
         "portfolioFreeRent" => {
             let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });

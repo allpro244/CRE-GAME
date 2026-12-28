@@ -107,7 +107,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       ...(one ? [[held ? "Taken for" : "Sold at", usd(one.price)] as Fact, one.owed > 0 && (["Loans on it", usd(one.owed)] as Fact)] : c.lost.map((x): Fact => [x.address, usd(x.price)])),
       // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
       one && gap >= 1000 && [creditors ? "Tax and selling costs" : "Unpaid interest, transfer tax, sale costs", usdSigned(-gap)],
-      bills >= 1000 && ["Tenant deposits and open bills", usdSigned(-bills)],
+      bills >= 1000 && ["Tax, tenant deposits and open bills", usdSigned(-bills)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
       held && ["If they resell it for more", "The rest is yours, less tax"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],

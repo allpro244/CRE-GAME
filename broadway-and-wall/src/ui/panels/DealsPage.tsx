@@ -19,7 +19,7 @@ import { usd, usdExact, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
+import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
@@ -135,14 +135,13 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       setLoiFocus(null);
     }
   }, [loiFocusId, loi.id, setLoiFocus]);
-  const h = game.holdings[loi.bbl];
-  const market = loiMarketPsf(game, parcels, loi);
+  const ask = loiAskPsf(game, parcels, loi).face;
   const pre = loi.kind === "prelease";
   // Whether signing borrows on the line, or cannot be paid for at all: the same
   // test the pop-up card runs.
   const funds = signingFunds(game, parcels, loi);
   const short = funds.short > 0;
-  const sitting = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx] : undefined;
+  const now = renewalRead(game, parcels, loi), sitting = now?.t;
   const prevRent = sitting?.rentPsf, starts = sitting?.endM ?? 0;
   const final = loi.stage === "countered";
   const theirNe = openingNe(loi);
@@ -175,6 +174,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         {rivalsOnTour > 0 && <span className="chip">{rivalsOnTour + 1} for this space</span>}
         {final && <span className="chip">Final offer</span>}
       </div>
+      {now?.size && <div className={"loi-line" + (now.back > 0 ? " warn" : "")}>Current space {now.size}</div>}
       {loi.kind === "renewal" && prevRent !== undefined && prevRent > 0 && (() => {
         // against their last word once they have given it, not the letter they opened with
         const offer = final ? loi.counterRentPsf ?? loi.rentPsf : loi.openRentPsf ?? loi.rentPsf;
@@ -185,6 +185,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
           </div>
         );
       })()}
+      {now && <div className="loi-line dim">If they leave: {now.leaves}</div>}
       {loi.kind === "expansion" && (
         <div className="loi-line dim">Coterminous with current lease</div>
       )}
@@ -246,7 +247,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {countering && !final && !loi.countered && (
         <LoiCounterDraft
           loi={loi}
-          market={market}
+          ask={ask}
           sign={sign}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}

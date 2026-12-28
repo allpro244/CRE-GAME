@@ -69,7 +69,7 @@ pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
     // (the fund's part is the fund's loss, not yours)
     let part = t.fundDeposit.map_or(0.0, |v| v.0);
     if part > 0.0 { fund::log_books_fund(s, "ga", part); }
-    if dep > part { fund::log_books(s, "ga", dep - part); }
+    if dep > part { fund::log_lost_deposit(s, dep - part); }
     note_psa(s, "player", true);
     let holder = |s: &GameState| s.streetDeedHolder.as_ref().and_then(|h| h.get(&t.bbl)).cloned();
     if t.offMarket == Some(true) {

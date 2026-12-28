@@ -16,12 +16,11 @@ import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
-import { currentAskPsfYr } from "@/iface/gen/absorption";
+import { cannotSign, letterRead, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { ownedHoldingValue, rentableSf, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { withReadStatus } from "@/iface/runtime";
 import { dominantUse } from "@/iface/gen/mix";
-import { ASK_GAP_BAD } from "@/ui/panels/file/read";
+import { farUnder } from "@/ui/panels/file/read";
 import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
@@ -70,6 +69,8 @@ export interface DocketItem {
    * M5): no one-click Sign; the row opens the ask instead.
    */
   askFix?: string;
+  /** A letter far under market: the row opens it, and does not sign it in one click. */
+  viewLoi?: boolean;
   /** A one-click fix the row offers — the rail's Apply button. */
   apply?: { label: string; buyBox?: import("@/shared/types/engine/buybox").BuyBox };
 }
@@ -155,7 +156,8 @@ export function buildDocket(
   const letterTerms = (l: (typeof game.lois)[number]) => {
     const r = parcels ? letterRead(game, parcels, l) : null;
     const left = parcels ? strandedSf(game, parcels, l).left : 0;
-    const now = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx]?.rentPsf : undefined;
+    const sitting = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx] : undefined;
+    const now = sitting?.rentPsf, back = sitting ? Math.round(sitting.sf - l.sf) : 0;
     const move = now ? Math.round((l.rentPsf / now - 1) * 100) : 0;
     const rent = now
       ? `$${now.toFixed(2)} to $${l.rentPsf.toFixed(2)}/sf (${move === 0 ? "flat" : `${move < 0 ? "−" : "+"}${Math.abs(move)}%`})`
@@ -163,7 +165,7 @@ export function buildDocket(
     return [
       l.stage === "countered" ? "Best and final" : "",
       addr(l.bbl),
-      `${Math.round(l.sf).toLocaleString()} sf`,
+      `${Math.round(l.sf).toLocaleString()} sf${back > 0 ? ` (gives back ${back.toLocaleString()})` : ""}`,
       `${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yr`,
       rent + (r && r.market > 0 ? `, ${vsMarketWords(r.vsMkt)}` : ""),
       l.freeM ? `${l.freeM}\u00a0mo\u00a0free` : "",
@@ -243,15 +245,10 @@ export function buildDocket(
     const deal = head === "contract" ? game.talks?.[a.key.slice(9)] : undefined;
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
     const letter = leaseId !== undefined ? game.lois.find((l) => l.id === leaseId) : undefined;
-    // A LETTER FAR UNDER MARKET (playtest M5): a tenant offers what the
-    // building asks, so a letter 40% or more under market is the ask's doing.
-    // Signing it in one click locks that rent in for the term; the row
-    // names the cause and opens the ask. Counter and Decline stay on Deals.
-    const lMkt = letter && parcels ? loiMarketPsf(game, parcels, letter) : 0;
-    const farUnder = !!letter && lMkt > 0 && letter.rentPsf < lMkt * (1 - ASK_GAP_BAD);
-    const lH = farUnder ? game.holdings[letter!.bbl] : undefined;
-    const lRec = lH && parcels ? parcels[letter!.bbl] : undefined;
-    const askLow = !!(lH && lRec && currentAskPsfYr(lRec, game.econ, lH, letter!.use ?? dominantUse(lRec)) < lMkt * (1 - ASK_GAP_BAD));
+    // A LETTER FAR UNDER MARKET (playtest M5): signing it in one click locks
+    // that rent in for the term, so the row has no Sign. Where the building's
+    // own ask is the cause, the row says so and opens the ask.
+    const low = letter && parcels ? farUnder(game, parcels, letter) : undefined;
     const bill = letter && parcels ? letterRead(game, parcels, letter).bill : undefined;
     const funds = letter && parcels ? signingFunds(game, parcels, letter) : undefined;
     const ask = a.key.startsWith("tenant-ask:") ? game.asks?.find((x) => x.id === Number(a.key.split(":")[1])) : undefined;
@@ -268,17 +265,18 @@ export function buildDocket(
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
-      sub: letter ? letterTerms(letter) + (askLow ? ". Your asking rent is below market" : "")
+      sub: letter ? letterTerms(letter) + (low?.why ? `. ${low.why.replace(/\.$/, "")}` : "")
         : ask ? askTerms(ask) : deal?.deposit ? `Deposit at risk ${usd(deal.deposit)}` : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
       // from the map, plan or no plan; Counter still opens its own box on Deals.
-      leaseId: letter && !farUnder ? leaseId : undefined,
+      leaseId: letter && !low?.far ? leaseId : undefined,
       signCost: bill && letter!.kind !== "prelease" && !bill.fund ? usd(Math.max(0, bill.now)) : undefined,
       signOff: funds && !funds.ok ? cannotSign(funds) : undefined,
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
-      askFix: farUnder ? letter!.bbl : undefined,
+      askFix: low?.askLow ? letter!.bbl : undefined,
+      viewLoi: low?.far || undefined,
       due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
       askOff: ask && parcels && have() < legal
@@ -301,18 +299,16 @@ export function buildDocket(
   for (const ls of letterGroups.values()) {
     if (ls.length < 3) continue;
     const l0 = ls[0];
-    const mkt = parcels ? loiMarketPsf(game, parcels, l0) : 0;
     const rents = ls.map((l) => l.rentPsf);
     const lo = Math.min(...rents), hi = Math.max(...rents);
-    const gaps = parcels && mkt > 0 ? ls.map((l) => letterRead(game, parcels, l).vsMkt) : [];
+    const gaps = parcels ? ls.map((l) => letterRead(game, parcels, l)).filter((r) => r.market > 0).map((r) => r.vsMkt) : [];
     const gLo = gaps.length ? vsMarketWords(Math.min(...gaps)) : "", gHi = gaps.length ? vsMarketWords(Math.max(...gaps)) : "";
     // "4% to 20% over market" where both are on the same side of it
     const side = (w: string) => w.replace(/^\d+% /, "");
     const gapWord = !gaps.length ? "" : gLo === gHi ? `, ${gLo}` : `, ${side(gLo) === side(gHi) ? gLo.split(" ")[0] : gLo} to ${gHi}`;
-    const h = game.holdings[l0.bbl];
     const rec = parcels?.[l0.bbl];
     const use = l0.use ?? (rec ? dominantUse(rec) : undefined);
-    const askLow = !!(h && rec && use && mkt > 0 && currentAskPsfYr(rec, game.econ, h, use) < mkt * (1 - ASK_GAP_BAD));
+    const askLow = !!parcels && ls.some((l) => farUnder(game, parcels, l).askLow);
     items.push({
       key: `lois:${l0.bbl}:${use ?? ""}:${ls.map((l) => l.id).sort((a, b) => a - b).join(",")}`,
       cat: "deals",
@@ -357,6 +353,12 @@ export function buildDocket(
     if (!outs.length) continue;
     const sfOut = outs.reduce((a, e) => a + (e.sf ?? 0), 0);
     const first = outs[0];
+    // what their leaving took from your cash, off the engine's own line for the month (leasingmonth.rs "Lease expiry")
+    const paid = (game.news ?? []).filter((n) => outs.some((e) => e.m === n.q) && n.text.startsWith(`Lease expiry · ${addr(bbl)} · `))
+      .flatMap((n) => { const x = /\$(\d+)K make-ready · (\d+) month/.exec(n.text); return x ? [{ k: Number(x[1]), mo: Number(x[2]) }] : []; });
+    // (a partner in the building has paid its share of it)
+    const paidK = Math.round(paid.reduce((a, x) => a + x.k, 0) * (1 - Math.max(0, h.jv?.share ?? 0)));
+    const bill = !paid.length ? "" : `. ${paidK > 0 ? `Make-ready $${paidK.toLocaleString()}K paid` : "Make-ready"}, ${Math.max(...paid.map((x) => x.mo))} mo until it can be leased`;
     items.push({
       key: `out:${bbl}:${first.m}`,
       cat: "assets",
@@ -364,8 +366,8 @@ export function buildDocket(
         ? `${first.party ?? "A tenant"} left ${addr(bbl)}`
         : `${outs.length} tenants left ${addr(bbl)}`,
       sub: outs.length === 1
-        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""}${first.outcome ? `, ${declined(bbl, first.outcome)}` : ""}`
-        : `${Math.round(sfOut).toLocaleString()} sf: ${outs.map((e) => e.party).join(", ")}`,
+        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""}${first.outcome ? `, ${declined(bbl, first.outcome)}` : ""}${bill}`
+        : `${Math.round(sfOut).toLocaleString()} sf: ${outs.map((e) => e.party).join(", ")}${bill}`,
       bbl: h.bbl,
     });
   }

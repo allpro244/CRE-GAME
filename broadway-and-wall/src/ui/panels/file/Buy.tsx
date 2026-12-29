@@ -716,9 +716,12 @@ function Ways({ game: shown, parcels, bbl, px, noi, note, children, price, earns
   // (drawn only when a way to pay takes from it: the line itself is in the foot)
   const loans = ways.some((w) => w.id);
   const line = rows.some((r) => r.d.draw > 0), first = rows[0], n = (cols.has("rate") ? 1 : 0) + (cols.has("ds") ? 1 : 0) + (cols.has("cf") && noi !== null ? 1 : 0);
+  // what the first way is short of: yours, or the fund's part of it and yours (as each table under it says)
+  const part = Math.round(first.w.need * Math.min(1, split));
+  const lacks = split <= 0 ? first.short : Math.max(0, part - Math.max(0, game.fund?.cash ?? 0) - Math.max(0, game.fund?.uncalled ?? 0)) + (split < 1 ? Math.max(0, first.w.need - part - sp.total) : 0);
   return (<>
     <KeyFigures items={[price,
-      { label: "Cash to close", value: usd(first.w.need), exact: usdExact(first.w.need), tone: split <= 0 && first.short > 0 && "bad", note: split <= 0 && first.short > 0 ? `${usd(first.short)} short` : first.w.id ? `With ${first.w.k}` : first.w.k },
+      { label: "Cash to close", value: usd(first.w.need), exact: usdExact(first.w.need), tone: lacks > 0 && "bad", note: lacks > 0 ? `${usd(lacks)} short` : split >= 1 ? `${fundName(game)} pays` : split > 0 ? `Shared with ${fundName(game)}` : first.w.id ? `With ${first.w.k}` : first.w.k },
       earns,
       first.w.cf !== null && { label: "Cash flow", value: `${usd(first.w.cf)}/yr`, exact: usdExact(first.w.cf), tone: first.w.cf < 0 && "bad", note: first.w.id ? "After debt service" : "No loan" }]} />
     {children}
@@ -948,9 +951,9 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const inside = (at: number) => Math.max(56, Math.min(W - 56, at));
   const lblAsk = ask !== null ? inside(xOf(ask)) : 0, lblThem = their !== null ? inside(xOf(their)) : 0;
   const tight = ask !== null && their !== null && Math.abs(lblAsk - lblThem) < 96;
-  const mid = (lblAsk + lblThem) / 2;
+  const mid = Math.max(104, Math.min(W - 104, (lblAsk + lblThem) / 2));
   const side = (at: number, left: boolean) => (!tight ? { x: at, textAnchor: "middle" as const }
-    : left ? { x: Math.min(at + 4, mid - 4), textAnchor: "end" as const } : { x: Math.max(at - 4, mid + 4), textAnchor: "start" as const });
+    : left ? { x: Math.min(at + 4, mid - 4), textAnchor: "end" as const } : { x: Math.min(W - 100, Math.max(at - 4, mid + 4)), textAnchor: "start" as const });
   const ticks = (() => {
     const n = 1, out: number[] = [];
     for (let i = 0; i <= n; i++) out.push(dLo + ((dHi - dLo) * i) / n);

@@ -33,28 +33,40 @@ export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState
   const soon = f.tenants.reduce((a, t) => a + (t.monthsLeft <= 24 ? t.rentYr : 0), 0);
   return (
     <OnStage title="Income">
-      {(rollYr > 0 || f.abatement > 0 || f.flats) && <table className="tb"><tbody>
-        {f.flats && <tr><td>Units leased</td><td className="n">{f.flats.leased} of {f.flats.total}</td></tr>}
+      {(rollYr > 0 || f.abatement > 0) && <table className="tb"><tbody>
         {rollYr > 0 && <tr><td>Expiring in 24 mo</td><td className={"n" + (soon / rollYr > 0.4 ? " pf-bad" : "")}>{Math.round((soon / rollYr) * 100)}%, {usd(soon)} of {usd(rollYr)}/yr</td></tr>}
         {f.abatement > 0 && <tr><td>Free rent outstanding</td><td className="n">{usd(f.abatement)}</td></tr>}
       </tbody></table>}
       {hist.length > 1 ? <>
         <div className="pf-stage-sub">NOI/yr</div>
-        <LineChart height={150} zeroBase series={[{ label: "NOI/yr", color: "var(--teal)", pts: hist.map((r) => r[3]) }]}
+        <LineChart height={190} zeroBase series={[{ label: "NOI/yr", color: "var(--teal)", pts: hist.map((r) => r[3]) }]}
           yFmt={(v) => usd(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
-        <div className="pf-stage-sub">Occupancy</div>
-        <LineChart height={110} series={[{ label: "Occupancy", color: "var(--accent)", pts: hist.map((r) => r[1] / 10) }]}
-          yFmt={(v) => `${Math.round(v)}%`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
       </> : <div className="pf-lever-text pf-dim">No quarterly history yet.</div>}
       {rollYr > 0 && <>
         <div className="pf-stage-sub">{f.flats ? "Commercial rent" : "Rent"} expiring by year{later > 0 ? `, ${usd(later)} after ${y0 + YEARS - 1}` : ""}</div>
-        <BarChart height={130} yFmt={(v) => usd(v)} picked={yr ?? undefined}
+        <BarChart height={150} yFmt={(v) => usd(v)} picked={yr ?? undefined}
           onPick={(i) => setYr(yr === i || byYear[i] <= 0 ? null : i)} pickTitle={(i) => byYear[i] > 0 ? `${y0 + i}: ${usd(byYear[i])}/yr` : `${y0 + i}: none`}
           groups={byYear.map((v, i) => ({ label: `${y0 + i}`, bars: [{ v, color: "var(--teal)" }] }))} />
         {yr !== null && <Ending f={f} game={game} y={y0 + yr} onRenew={onRenew} />}
       </>}
     </OnStage>
   );
+}
+
+/** Occupancy, quarter by quarter: its low and high on the closed row, the line inside. */
+export function occRange(f: FileRead, month: number): string | null {
+  const v = (f.h.hist ?? []).filter((r) => r[0] <= month).map((r) => Math.round(r[1] / 10));
+  if (v.length < 2) return null;
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return lo === hi ? `${hi}% throughout` : `${lo}% to ${hi}%`;
+}
+export function OccHistory({ f, game }: { f: FileRead; game: GameState }) {
+  const hist = (f.h.hist ?? []).filter((r) => r[0] <= game.month);
+  return <>
+    <LineChart height={110} series={[{ label: "Occupancy", color: "var(--accent)", pts: hist.map((r) => r[1] / 10) }]}
+      yFmt={(v) => `${Math.round(v)}%`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
+    {f.flats && <div className="pf-lever-text">Units leased {f.flats.leased} of {f.flats.total}.</div>}
+  </>;
 }
 
 /** The leases a bar is made of: who, how much, when, and the door to talk renewals. */

@@ -173,6 +173,40 @@ fn a_building_that_lets_while_it_is_for_sale_asks_a_full_buildings_price() {
     assert!(seen >= 3, "only {seen}");
 }
 
+/// A listing that is up runs on a month at a time while a firm's offer over the owner's lowest price stands. The owner reads the
+/// building again each time: one signed on for a year at $740,000 while the appraisal went from $823,000 to $1.48M.
+#[test]
+fn an_owner_that_signs_on_for_another_month_asks_what_the_building_is_worth_then() {
+    let s = town();
+    let firm = s.rivals.iter().find(|r| r.failedM.is_none()).unwrap().id.clone();
+    let mut seen = 0;
+    for b in chosen(&s) {
+        let mut t = s.clone();
+        reprice(&mut t);
+        let Some(now) = t.listings.iter().find(|l| l.bbl == b).filter(|l| tapetalk::sells_on_plan(l, true)).map(|l| (l.ask.0, l.read.unwrap().0)) else { continue };
+        // its term is over, and what it read and asks is from when the building was worth a third as much
+        let mut t = s.clone();
+        let m = t.month;
+        let l = t.listings.iter_mut().find(|l| l.bbl == b).unwrap();
+        (l.expiresM, l.ask, l.read, l.reserve) = (m, JsNum((now.0 / 3.0).round()), Some(JsNum((now.1 / 3.0).round())), Some(JsNum((now.0 / 4.0).round())));
+        l.listedM = JsNum(m.0 - 6.0);
+        t.negs = None;
+        let mut gone = t.clone();
+        let n = json!({ "id": "x", "bbl": b, "via": "listing", "buyer": { "k": "firm", "id": firm }, "seller": { "k": "holder", "id": "h" }, "openedM": m.0, "t0": m.0, "T": m.0 + 2.0, "clock": "listing",
+            "A0": now.0, "offers": [{ "m": m.0, "by": "buyer", "price": now.0 }], "state": "open", "priv": { "F": 0, "L": 0 } });
+        t.negs.get_or_insert_with(engine_rs::state::JsMap::new).set("x", serde_json::from_value(n).unwrap());
+        reprice(&mut t);
+        let l = listing(&t, &b);
+        assert_eq!(l.expiresM.0, m.0 + 1.0, "{b}: signs for one more month");
+        assert!(l.read.unwrap().0 > 0.8 * now.1 && l.ask.0 > 0.6 * now.0, "{b}: reads {} and asks {}, where today it reads {} and asks {}", l.read.unwrap().0, l.ask.0, now.1, now.0);
+        // with no offer it comes off the market
+        reprice(&mut gone);
+        assert!(!gone.listings.iter().any(|l| l.bbl == b), "{b}: still for sale with its term over and nobody bidding");
+        seen += 1;
+    }
+    assert!(seen >= 3, "only {seen}");
+}
+
 #[test]
 fn a_firm_in_arrears_wants_to_sell() {
     let s = town();

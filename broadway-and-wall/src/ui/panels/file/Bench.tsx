@@ -780,7 +780,7 @@ export function RenovateButton({ rec, h, game, parcels }: { rec: ParcelRecord; h
       {ask ? (
         <div className="pf-confirm">
           <div className="pf-confirm-h">Full renovation</div>
-          <div className="pf-lever-text">{who && "Every lease ends this month. "}Vacant to {monthLabel(game.month + quote.months)}, then leasing starts again.{jobs.length > 0 && ` Ends the ${jobs.join(" and ")} job${jobs.length === 1 ? "" : "s"}, already paid for.`} Cannot be undone.</div>
+          <div className="pf-lever-text">{who && "Every lease ends this month. "}Vacant to {monthLabel(game.month + quote.months)}, then leasing starts again.{jobs.length > 0 && ` Ends the ${jobs.join(", ").replace(/, ([^,]*)$/, " and $1")} job${jobs.length === 1 ? "" : "s"}, already paid for.`} Cannot be undone.</div>
           <Acts>{go}<button type="button" className="btn btn-sm" onClick={() => setAsk(false)}>Cancel</button></Acts>
         </div>
       ) : <Acts>{go}</Acts>}

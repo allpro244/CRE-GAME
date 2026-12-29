@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtFig, type FigFmt } from "./Figure";
+import { ColumnsMenu, useColumns } from "./Columns";
 
 export interface Col<R> {
   id: string;
@@ -19,7 +20,7 @@ export interface Col<R> {
   num?: boolean;
   /** Off until picked in the column menu. */
   hidden?: boolean;
-  tone?: (r: R) => "pos" | "neg" | undefined;
+  tone?: (r: R) => "pos" | "neg" | "warn" | undefined;
   width?: number;
 }
 
@@ -54,15 +55,8 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
   const [sort, setSort] = useState<{ col: string; dir: 1 | -1 } | null>(() => {
     try { return JSON.parse(read(`bw:tbl:${id}:sort`) ?? "null") ?? initialSort ?? null; } catch { return initialSort ?? null; }
   });
-  const [shown, setShown] = useState<Set<string>>(() => {
-    try {
-      const v = JSON.parse(read(`bw:tbl:${id}:cols`) ?? "null");
-      if (Array.isArray(v)) return new Set(v);
-    } catch { /* bad json */ }
-    return new Set(cols.filter((c) => !c.hidden).map((c) => c.id));
-  });
-  const [menu, setMenu] = useState(false);
-  const visible = cols.filter((c) => shown.has(c.id));
+  const pick = useColumns(`tbl:${id}`, cols.map((c) => ({ id: c.id, label: c.label, off: c.hidden })));
+  const visible = cols.filter((c) => pick.has(c.id));
   const sorted = useMemo(() => {
     const c = sort && cols.find((x) => x.id === sort.col);
     if (!c || !sort) return rows;
@@ -80,13 +74,6 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
     setSort(next);
     write(`bw:tbl:${id}:sort`, JSON.stringify(next));
   };
-  const toggleCol = (cid: string) => {
-    const s = new Set(shown);
-    if (s.has(cid)) s.delete(cid); else s.add(cid);
-    setShown(s);
-    write(`bw:tbl:${id}:cols`, JSON.stringify([...s]));
-  };
-
   // windowing: past 120 rows, draw what is in view plus a margin
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, h: 900 });
@@ -119,14 +106,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
               </th>
             ))}
             <th className="nx-dt-cols">
-              <button type="button" className="nx-dt-pick" onClick={() => setMenu((m) => !m)} aria-label="Columns">⋮</button>
-              {menu && (
-                <div className="nx-dt-menu" onMouseLeave={() => setMenu(false)}>
-                  {cols.map((c) => (
-                    <label key={c.id}><input type="checkbox" checked={shown.has(c.id)} onChange={() => toggleCol(c.id)} /> {c.label}</label>
-                  ))}
-                </div>
-              )}
+              <ColumnsMenu of={pick} quiet />
             </th>
           </tr>
         </thead>

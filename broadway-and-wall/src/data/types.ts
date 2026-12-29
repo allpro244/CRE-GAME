@@ -58,6 +58,8 @@ export interface ParcelRecord {
   landKept?: [number, number];
   /** What a builder would pay a foot for the site under the building, kept the same way (GameState.siteKept). */
   siteKept?: [number, number];
+  /** The land price a foot a bare lot is taxed on: January's appraisal (GameState.cityAppr). */
+  landTaxed?: number;
   floors: number;
   yearBuilt: number;
   /** the year it passes for since its last full renovation, an appraiser's effective year built (engine-rs month/renovation.rs) */

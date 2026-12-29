@@ -99,7 +99,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
       <div className="mt-ch mt-clock-cap">
         {sel ? <>{SECTOR_LABEL[sel]} since {monthLabel(from)}. Click again to open.
           {swans.length + seized.length > 0 && <div><i className="mt-mark mt-mark-b" />Negative shock <i className="mt-mark mt-mark-w" />Positive shock <i className="mt-mark mt-mark-z" />Lender failed</div>}</>
-          : <>{CLASSES.map((k) => <span key={k}><i className="mt-mark" style={{ background: `var(--cls-${k})`, borderColor: "transparent" }} />{SECTOR_LABEL[k]} </span>)}<div>Click a dot for its last 36 mo</div></>}
+          : <>{CLASSES.map((k) => <span key={k} style={{ display: "inline-block" }}><i className="mt-mark" style={{ background: `var(--cls-${k})`, borderColor: "transparent" }} />{SECTOR_LABEL[k]}</span>).flatMap((x) => [x, " "])}<div>Click a dot for its last 36 mo</div></>}
       </div>
     </div>
   );

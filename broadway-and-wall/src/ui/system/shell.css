@@ -341,7 +341,7 @@ text-transform: none;
   right: 12px;
   width: 380px;
   max-height: calc(100% - var(--topbar-h, 56px) - 24px);
-  padding: 16px 16px;
+  padding: 16px 12px;
   color: var(--text);
   background: var(--surface-glass);
   border: 1px solid var(--border);

@@ -206,7 +206,7 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-dt { position: relative; }
 .nx-dt-table th.nx-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .nx-dt-table th.nx-sortable.on { color: var(--text); }
-.nx-dt-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.nx-dt-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 288px; }
 .nx-dt-table tr.nx-click { cursor: pointer; }
 .nx-dt-table tr.nx-click:hover td { background: var(--accent-soft); }
 .nx-dt-table tr.on td { background: var(--accent-soft); }

@@ -290,6 +290,8 @@ export declare function assemblyPayoff(s: GameState, bbls: string[]): {
 };
 export declare function assembleLots(s: GameState, parcels: ParcelTable, adjacency: Adjacency, bbls: string[], opts?: {
     payoff?: boolean;
+    /** the buildings on the lots cleared and demolished first, in the same press */
+    clear?: boolean;
 }): {
     s: GameState;
     err?: string;
@@ -1008,11 +1010,13 @@ export declare function repriceListing(s: GameState, parcels: ParcelTable, bbl: 
  * What pressing a closing's button would do, run on a copy: why it would be refused, or the loan it signs. `args` is the
  * action's own arguments after (game, parcels), as JSON text, which keeps an object's keys in the order they were written.
  */
-export declare function closingCheck(s: GameState, parcels: ParcelTable, action: "closeDeal" | "buyOffMarket" | "refinance" | "placeMezz" | "startDevelopment" | "startAdaptiveReuse" | "openFacility" | "acceptPrivateBorrowQuote", args: string): {
+export declare function closingCheck(s: GameState, parcels: ParcelTable, action: "closeDeal" | "buyOffMarket" | "refinance" | "placeMezz" | "startDevelopment" | "startAdaptiveReuse" | "clearAndDemolish" | "clearAndConvert" | "assembleLots" | "clearAndBuild" | "offerGroundLease" | "openFacility" | "acceptPrivateBorrowQuote", args: string): {
     err: string | null;
     principal?: number;
     ratePct?: number;
     allInPct?: number;
+    /** what it takes from your cash and credit line today; none for a fund building */
+    spent?: number;
     /** the credit line as this closing leaves it, when any of it is drawn: the new loan counts against its limit */
     line?: { drawn: number; limit: number };
 };

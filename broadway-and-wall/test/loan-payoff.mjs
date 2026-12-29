@@ -58,7 +58,7 @@ g.holdings[land].loan = {
 };
 
 const blocked = E.offerGroundLease(g, parcels, land, 75, "fixed");
-ok("ground lease blocked while crumb loan sits", !!blocked.err, blocked.err);
+ok("a ground lease offer repays the crumb loan itself", !blocked.err && !blocked.s.holdings[land].loan && Math.abs(blocked.s.cash - (5_000_000 - 26)) < 1, blocked.err ?? `cash=${blocked.s.cash}`);
 
 const due = E.payOffDue(g.holdings[land].loan, g.month, g.econ);
 ok("payoff due is the $26 balance", due.due === 26 && due.penalty === 0, JSON.stringify(due));

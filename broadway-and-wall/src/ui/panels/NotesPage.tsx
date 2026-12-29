@@ -17,6 +17,7 @@ import { worthToday } from "@/ui/panels/broker";
 import { assetGrade } from "@/iface/gen/rivals";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { useNativeReads } from "@/state/nativeReads";
 
 type Note = NonNullable<GameState["notes"]>[number];
@@ -120,14 +121,19 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
 export function NoteSellers() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
-  const lenders = [...(game.lenders ?? [])]
+  const all = [...(game.lenders ?? [])]
     .map((l) => ({ l, p: lenderPressure(l), cap: capitalRatio(l) }))
     .sort((a, b) => b.p - a.p);
-  if (!lenders.length) return null;
+  const [every, setEvery] = useState(false);
+  if (!all.length) return null;
   const onSale = (name: string) => (game.noteOffers ?? []).filter((o) => o.lender === name).length;
+  // a lender under no pressure sells nothing: those that may, then the rest on a click
+  const near = all.filter(({ l, p }) => l.failedM !== undefined || p > 0.1 || onSale(l.name) > 0);
+  const lenders = every ? all : near;
   return (
     <div>
       <div className="page-section">Likely sellers</div>
+      {!lenders.length ? <div className="dim">None under pressure to sell</div> :
       <table className="tb">
         <thead><tr><th>Lender</th><th className="n">Capital ratio</th><th className="n">Pressure to sell, of 100</th><th>Outlook</th></tr></thead>
         <tbody>
@@ -144,7 +150,8 @@ export function NoteSellers() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
+      {near.length < all.length && <button type="button" className="tb-link tb-more" onClick={() => setEvery(!every)}>{every ? "Show likely sellers" : `Show all ${all.length} lenders`}</button>}
     </div>
   );
 }
@@ -154,12 +161,17 @@ const ONE_BORROWER = 0.15;
 /** Legal fee to foreclose, and what a borrower pays down when you ease its loan, as shares of what is owed (paper.rs). */
 const FILE_COST = 0.02, EASE_PAYDOWN = 0.05;
 
+const ASK_COLS: Choice[] = [{ id: "points", label: "Points", off: true }, { id: "worth", label: "Appraised today", off: true }, { id: "fee", label: "Fee", off: true }, { id: "int", label: "Interest/mo", off: true }];
+const OFFER_COLS: Choice[] = [{ id: "of", label: "Of face", off: true }, { id: "rate", label: "Rate", off: true }, { id: "int", label: "Interest/mo", off: true },
+  { id: "due", label: "Matures", off: true }, { id: "worth", label: "Appraised today", off: true }, { id: "asis", label: "As-is value", off: true }];
+
 export function NotesPage() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
   const { takeNote, restructureNote, fileNote, offloadNote, fundPrivateAsk, declinePrivateAsk } = useStore.getState();
+  const cols = useColumns("loan-requests", ASK_COLS), ocols = useColumns("loans-for-sale", OFFER_COLS);
   const offers = game.noteOffers ?? [];
   const asks = game.privateAsks ?? [];
   const notes = game.notes ?? [];
@@ -187,11 +199,12 @@ export function NotesPage() {
       <div className="cap-note">Lending limit {usd(sleeve)}, cash only, {usd(PRIVATE_CASH_RESERVE)} reserve required.{bookFace > 0 ? ` Lent ${usd(bookFace)}.` : ""}</div>
       {asks.length === 0 ? <div className="dim">None</div> : (
         <>
+          <div className="controls-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
           <div className="tb-scroll">
             <table className="tb">
               <thead><tr>
-                <th>Building</th><th>Borrower</th><th className="n">Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Term</th>
-                <th className="n"><Gloss term="LTV" /></th><th className="n" title="Lender's appraisal, today">Appraised today</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer by</th><th></th>
+                <th>Building</th><th>Borrower</th><th className="n">Loan</th><th className="n">Rate</th>{cols.has("points") && <th className="n"><Gloss term="loan points">Points</Gloss></th>}<th className="n">Term</th>
+                <th className="n"><Gloss term="LTV" /></th>{cols.has("worth") && <th className="n" title="Lender's appraisal, today">Appraised today</th>}{cols.has("fee") && <th className="n">Fee</th>}{cols.has("int") && <th className="n">Interest/mo</th>}<th>Answer by</th><th></th>
               </tr></thead>
               <tbody>
                 {asks.map((a) => {
@@ -203,19 +216,19 @@ export function NotesPage() {
                         <td>{a.rivalName}</td>
                         <td className="n">{usd(a.face)}</td>
                         <td className="n">{a.ratePct.toFixed(2)}%</td>
-                        <td className="n">{(a.points * 100).toFixed(1).replace(/\.0$/, "")}</td>
+                        {cols.has("points") && <td className="n">{(a.points * 100).toFixed(1).replace(/\.0$/, "")}</td>}
                         <td className="n">{a.termM} mo</td>
                         <td className="n">{worth > 0 ? `${((100 * a.face) / worth).toFixed(0)}%` : ""}</td>
-                        <td className="n">{worth > 0 ? usd(worth) : ""}</td>
-                        <td className="n">{usd(a.face * a.points)}</td>
-                        <td className="n">{usd((a.face * a.ratePct) / 1200)}</td>
+                        {cols.has("worth") && <td className="n">{worth > 0 ? usd(worth) : ""}</td>}
+                        {cols.has("fee") && <td className="n">{usd(a.face * a.points)}</td>}
+                        {cols.has("int") && <td className="n">{usd((a.face * a.ratePct) / 1200)}</td>}
                         <td>{monthLabel(a.expiresM - 1)}</td>
                         <td><div className="btn-row">
                           <button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => fundPrivateAsk(a.id)}>Lend {usd(a.face)}</button>
                           <button className="btn btn-sm" onClick={() => declinePrivateAsk(a.id)}>Decline</button>
                         </div></td>
                       </tr>
-                      <tr className="cap-sub"><td colSpan={12}>{a.why}{block && <div className="neg">{block}</div>}</td></tr>
+                      <tr className="cap-sub"><td colSpan={cols.n + 8}>{a.why}{block && <div className="neg">{block}</div>}</td></tr>
                     </Fragment>
                   );
                 })}
@@ -292,11 +305,12 @@ export function NotesPage() {
           silent is indistinguishable from a market that is broken. This is the
           pressure the offer generator itself reads, so the player is watching
           the same gauge the engine is. */}
+      {offers.length > 0 && <div className="controls-row"><span className="controls-end"><ColumnsMenu of={ocols} /></span></div>}
       {offers.length > 0 && <div className="tb-scroll">
         <table className="tb">
           <thead><tr>
-            <th>Building</th><th>Status</th><th className="n">Owed</th><th className="n">Price</th><th className="n">Of face</th><th className="n">Rate</th><th className="n">Interest/mo</th><th className="n">Matures</th>
-            <th className="n"><Gloss term="LTV" /></th><th className="n" title="Lender's appraisal, today">Appraised today</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer by</th><th></th>
+            <th>Building</th><th>Status</th><th className="n">Owed</th><th className="n">Price</th>{ocols.has("of") && <th className="n">Of face</th>}{ocols.has("rate") && <th className="n">Rate</th>}{ocols.has("int") && <th className="n">Interest/mo</th>}{ocols.has("due") && <th className="n">Matures</th>}
+            <th className="n"><Gloss term="LTV" /></th>{ocols.has("worth") && <th className="n" title="Lender's appraisal, today">Appraised today</th>}{ocols.has("asis") && <th className="n">As-is value</th>}<th className="n">Repayment odds</th><th>Answer by</th><th></th>
           </tr></thead>
           <tbody>
             {offers.map((o) => {
@@ -320,18 +334,18 @@ export function NotesPage() {
                     <td className={late ? "neg" : ""}>{late ? "Not paying" : "Current"}</td>
                     <td className="n">{usd(o.face)}</td>
                     <td className="n"><b>{usd(px)}</b></td>
-                    <td className="n">{(100 * o.askPct).toFixed(0)}%</td>
-                    <td className="n">{o.ratePct.toFixed(2)}%</td>
-                    <td className="n">{late ? "" : usd((o.face * o.ratePct) / 1200)}</td>
-                    <td className="n">{late ? "" : monthLabel(o.maturityM)}</td>
+                    {ocols.has("of") && <td className="n">{(100 * o.askPct).toFixed(0)}%</td>}
+                    {ocols.has("rate") && <td className="n">{o.ratePct.toFixed(2)}%</td>}
+                    {ocols.has("int") && <td className="n">{late ? "" : usd((o.face * o.ratePct) / 1200)}</td>}
+                    {ocols.has("due") && <td className="n">{late ? "" : monthLabel(o.maturityM)}</td>}
                     <td className="n">{worth > 0 ? `${((100 * o.face) / worth).toFixed(0)}%` : ""}</td>
-                    <td className="n">{usd(worth)}</td>
-                    <td className="n">{rec && asIs < worth ? usd(asIs) : ""}</td>
+                    {ocols.has("worth") && <td className="n">{usd(worth)}</td>}
+                    {ocols.has("asis") && <td className="n">{rec && asIs < worth ? usd(asIs) : ""}</td>}
                     <td className={"n" + (o.cure < 0.15 ? " neg" : "")}>{(100 * o.cure).toFixed(0)}%</td>
                     <td>{monthLabel(o.expiresM - 1)}</td>
                     <td><div className="btn-row"><button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => takeNote(o.id)}>Buy {usd(px)}</button></div></td>
                   </tr>
-                  <tr className="cap-sub"><td colSpan={14}>
+                  <tr className="cap-sub"><td colSpan={ocols.n + 8}>
                     {r && <div>Borrower {o.obligor}: {borrower}{(r.stressMs ?? 0) > 0 && <span className="neg">, {r.stressMs} mo behind</span>}</div>}
                     {o.why}
                     {block && <div className="neg">{block}</div>}

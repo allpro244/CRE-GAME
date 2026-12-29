@@ -65,7 +65,7 @@ export function LeasingExpiring() {
     { id: "rent", label: "$/sf", get: (r) => r.rent, fmt: "psf" },
     { id: "vs", label: "vs mkt", get: (r) => (r.mkt > 0 ? r.rent / r.mkt - 1 : null), fmt: "pctd", hidden: true },
     // what an extension is priced on: a rent over this comes down, one at or under it stays (leasing.rs blend_extend_quote)
-    { id: "renew", label: "Renewal rent, net", title: "Your asking rent after free rent and TI, or market rent plus their move if less. An early extension cuts a rent above it.",
+    { id: "renew", label: "Renewal rent",
       get: (r) => ext.get(r.key)?.renewAt ?? null, fmt: "psf" },
     { id: "end", label: "Expires", get: (r) => r.endM, cell: (r) => <span className="mono">{monthLabel(r.endM)}</span>, tone: (r) => (r.endM - game.month <= 6 ? "warn" : undefined) },
     { id: "left", label: "Months left", get: (r) => r.endM - game.month, fmt: "n", hidden: true },

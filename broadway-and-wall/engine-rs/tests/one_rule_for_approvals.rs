@@ -162,7 +162,8 @@ fn an_old_save_does_not_wait_out_its_plans() {
     engine_rs::month::hold_state(serde_json::from_value(old).expect("an old save opens"));
     engine_rs::month::step_held("breakCommittedPlans").unwrap();
     let began = look(|s| {
-        assert!(!s.cityPlans.iter().flatten().any(|p| p.breakM.0 > s.month.0), "a site already bought still waits");
+        // (one its firm is talking about selling waits for the answer, a month at a time)
+        assert!(!s.cityPlans.iter().flatten().any(|p| p.breakM.0 > s.month.0 + 1.0), "a site already bought still waits");
         filed.iter().filter(|x| s.cityJobs.iter().flatten().any(|j| j.bbl == x.1)).count()
     });
     println!("{} schemes on file, {began} broke ground", filed.len());

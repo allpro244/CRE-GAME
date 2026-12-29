@@ -59,7 +59,8 @@ console.log("a round that fails at the reserve");
 console.log("the terms a short town writes");
 {
   const MONTHS = Number(process.env.MONTHS ?? 18);
-  let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
+  // (seed 4242: on 12007 no fund came to its end with a building left to sell in twenty years, 2026-12-29)
+  let g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
   const seen = new Set();
   const by = { voluntary: [], deadline: [], frame: [], reo: [], fund: [] };
   // (and on until each kind has been listed: a half-built frame comes up only when a builder has failed)

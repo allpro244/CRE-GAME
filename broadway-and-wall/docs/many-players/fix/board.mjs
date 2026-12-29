@@ -32,8 +32,8 @@ function pulls() {
     out.push(...some);
     if (some.length < 100 || some.at(-1).number <= 2129) break;   // the findings landed in 2129: nothing before it is a repair
   }
-  return out.filter((p) => p.number > 2129 && lines(p.body, "Package").length)
-    .map((p) => ({ n: p.number, open: p.state === "open", merged: !!p.merged_at, sha: p.head.sha, body: p.body, pkg: lines(p.body, "Package")[0].slice(0, 3),
+  return out.filter((p) => p.number > 2129 && (lines(p.body, "Package").length || lines(p.body, "Queue").length))   // a later run's work has no package, but its queue is this one
+    .map((p) => ({ n: p.number, open: p.state === "open", merged: !!p.merged_at, sha: p.head.sha, body: p.body, pkg: lines(p.body, "Package")[0]?.slice(0, 3) ?? "",
       keys: lines(p.body, "Keys").flatMap((l) => l.split(/[,\s]+/)).filter(Boolean), closed: lines(p.body, "Closed").map((l) => [l.split(/[,\s]/)[0], l.replace(/^\S+?,?\s+/, "")]), queue: lines(p.body, "Queue")[0] }));
 }
 const queueOf = (prs) => prs.filter((p) => p.open && p.queue).sort((a, b) => a.queue < b.queue ? -1 : a.queue > b.queue ? 1 : a.n - b.n);

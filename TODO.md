@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
+- [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
+- [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).
+- [ ] The competitors' rank counts investors' money: a competitor's record does not say how much of its fund is its own (job 41).
+- [ ] The Market page can't say what land was worth last January: only the latest January is kept (job 37).
+- [ ] The card for bids on several buildings has no Counter button; the address opens the Sell desk, where it is.
+- [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
+
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
 - [x] All 174 fixed by 2026-12-29; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
 - [ ] Not tested by anyone: joining lots, buying a loan in default, tenant buyouts, Ironman.

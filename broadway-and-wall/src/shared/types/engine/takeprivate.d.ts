@@ -24,6 +24,8 @@ export interface TakePrivateQuote {
     /** Its kind of money (the mind's capital source). */
     capital: CapitalSource;
     available: boolean;
+    /** The month its board hears your offers under its asking price again, after it refused one. Its asking price it always takes. */
+    coolM?: number | null;
     /** Why the board will not take the call, or why it cannot be done. */
     why?: string;
     situation: TakePrivateSituation;

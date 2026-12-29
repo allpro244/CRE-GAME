@@ -108,6 +108,8 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
     pub deed_rows: Vec<(String, String, f64, bool)>,
     /// the tenants' deposits that come across with the rolls (Σ depositsOn of each deed's vessel)
     pub deposits: f64,
+    /// the month its board hears an offer of yours under its asking price again, while it does not
+    pub cool: Option<f64>,
     /// why it is not for sale (TypeScript's `why`), when it is not
     pub why: Option<String>,
     pub id: String, pub name: String, pub capital: String, pub property_equity: f64,
@@ -231,19 +233,19 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     // thousand would swallow is told to the dollar, and is one)
     let worth = max(asked - debt + cash, keep);
     let ask = if worth < 10_000.0 { max(1.0, round(worth)) } else { (worth / 1000.0).ceil() * 1000.0 };
-    let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0);
+    let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0).filter(|c| s.month.0 < *c);
     let available = r.failedM.is_none() && deeds > 0 && capital_of(r) != "owner_user" && !(property_equity <= 0.0)
-        && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);
+        && !blocked(s, r);
     // deeds.sort((a, b) => b.value - a.value), in V8's order (a NaN difference reads as a tie there)
     super::firmops::js_sort_by(&mut listed, |a, b| b.1 - a.1);
     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
-    let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity, cool)) };
-    Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
+    let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity)) };
+    Quote { cool, deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
         deed_rows: rows, deposits, why, id: r.id.clone(), name: r.name.clone(), capital: capital_of(r), property_equity, reserve, on_sale, on_sale_ask, to_build: super::firmbills::committed_equity(s, r), apart: apart - debt + cash }
 }
 
 /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.
-fn not_for_sale(s: &GameState, recs: room::Recs, r: &Rival, deeds: usize, property_equity: f64, cool: Option<f64>) -> String {
+fn not_for_sale(s: &GameState, recs: room::Recs, r: &Rival, deeds: usize, property_equity: f64) -> String {
     if r.failedM.is_some() {
         return if r.takenPrivateM.is_some() { "You already own this firm.".into() } else { format!("{} has failed. Its assets are with the receiver.", r.name) };
     }
@@ -253,9 +255,6 @@ fn not_for_sale(s: &GameState, recs: room::Recs, r: &Rival, deeds: usize, proper
     }
     if property_equity <= 0.0 {
         return format!("{} buildings no longer cover their loans. There is no equity to sell. The lenders control the buildings.", poss(&r.name));
-    }
-    if let Some(c) = cool.filter(|c| s.month.0 < *c) {
-        return format!("{} board turned you down. No new talks before {}.", poss(&r.name), super::econ::month_label(c));
     }
     if let Some(j) = job_off_its_land(s, r) {
         return format!("{} is building on land it does not own. The company cannot be sold before {}, when the job is due.", r.name, super::econ::month_label(j.deliverM.0));

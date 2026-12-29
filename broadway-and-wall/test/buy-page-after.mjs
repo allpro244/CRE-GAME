@@ -1,6 +1,6 @@
 // RS_TYPED=<typed build> node test/buy-page-after.mjs [--say]
 // THE BUYING PAGE AGAINST THE MONTH AFTER (FINDINGS_FIRST_TIME_PLAYER.md 2, 3, 5, 9). Twenty buildings of each type for
-// sale, over five seeds, each bought at its asking price: the figures the page shows before the offer, worked out by the
+// sale, over seven seeds, each bought at its asking price: the figures the page shows before the offer, worked out by the
 // page's own code, against the deed and the firm's books a month after it closes. A seed is a process of its own.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -11,7 +11,7 @@ import { build } from "esbuild";
 import { rsEngine, typedDir } from "./rs-engine.mjs";
 import { loadCity, appWhere } from "./city.mjs";
 
-const SEEDS = (process.env.SEEDS ?? "4242,12007,31337,777,90210").split(",").map(Number);
+const SEEDS = (process.env.SEEDS ?? "4242,12007,31337,777,90210,22,550991").split(",").map(Number);
 const TYPES = ["multifamily", "office", "retail", "industrial"], EACH = 4, say = process.argv.includes("--say");
 const sum = (xs) => xs.reduce((a, x) => a + x, 0), mid = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 

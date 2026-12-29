@@ -171,7 +171,7 @@ fn holder_floor_read(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
 /// stands until then. It went from $821K to $939K with the answer still open, as the firm's broker had called round again (come_down).
 fn offered_to_you(li: &Listing, month: f64) -> bool { li.quietFrom.is_some() && li.earlyUntilM.is_some_and(|e| month < e.0) }
 
-/// An owner selling on its plan reads its building again when a tenant has come or gone, and plans the rest of the listing on
+/// An owner selling on its plan reads its building again when a tenant has come or gone or it signs for another month, and plans the rest of the listing on
 /// that, as it did the day it listed: one that let an empty building went on coming down from the empty building's
 /// price while the appraisal rose fivefold. An owner in talks stands by the price it has named, and so does a firm that has
 /// offered you a building alone (`offered_to_you`).
@@ -371,6 +371,20 @@ fn relist_reo(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownS
     if li.mark.is_some() { li.mark = Some(JsNum(round(v))); }
 }
 
+/// An owner that need not sell does not let its listing run out on a buyer: with a firm's offer over its lowest price
+/// still on the table it signs for another month, as it already did with yours. The offer stands until the firm walks,
+/// buys elsewhere or stops chasing (reviewtape.rs). The deeds whose listing is up and that have one.
+fn bid_on(s: &GameState, month: f64) -> HashSet<String> {
+    let mut ending: crate::fxhash::FxMap<&str, f64> = Default::default();
+    for l in s.listings.iter().filter(|l| l.expiresM.0 <= month && l.clock.is_none() && super::tapetalk::sells_on_plan(l, l.roll.is_some())) {
+        let least = super::tapetalk::listing_reserve(l);
+        ending.entry(&l.bbl).and_modify(|x| *x = x.min(least)).or_insert(least);
+    }
+    s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| ending.contains_key(n.bbl.as_str()) && n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
+        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| ending.get(n.bbl.as_str()).is_some_and(|least| px >= *least)))
+        .map(|(_, n)| n.bbl.clone()).collect()
+}
+
 /// refreshListings' reprice: a lot under a live job comes off the tape, and so does one bought into a neighbour's
 /// site; each roll ages (an unstamped listing is stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
@@ -397,7 +411,10 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     };
     let listed: Vec<_> = s.listings.iter().map(|li| fresh(&li.bbl, li.roll.as_ref())).collect();
     let called: Vec<_> = s.approaches.0.iter().map(|(b, a)| fresh(b, a.roll.as_ref())).collect();
-    let relet: Vec<usize> = listed.iter().enumerate().filter(|(_, x)| x.is_some()).map(|(i, _)| i).collect();
+    // (and an owner about to sign for another month, `bid_on`, reads its building again: one signed on month by month
+    // for a year at $740,000, while its building's appraisal went from $823,000 to $1.48M)
+    let signs_on = bid_on(s, month);
+    let relet: Vec<usize> = listed.iter().enumerate().filter(|(i, x)| x.is_some() || s.listings[*i].expiresM.0 <= month && signs_on.contains(&s.listings[*i].bbl)).map(|(i, _)| i).collect();
     for (li, roll) in s.listings.iter_mut().zip(listed) { if roll.is_some() { li.roll = roll; } }
     for ((_, a), roll) in s.approaches.0.iter_mut().zip(called) { if roll.is_some() { a.roll = roll; } }
     for (i, li) in s.listings.iter_mut().enumerate() {
@@ -515,17 +532,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
         }
     }
-    // an owner that need not sell does not let its listing run out on a buyer: with a firm's offer over its lowest price
-    // still on the table it signs for another month, as it already did with yours. The offer stands until the firm walks,
-    // buys elsewhere or stops chasing (reviewtape.rs)
-    let mut ending: crate::fxhash::FxMap<&str, f64> = Default::default();
-    for l in s.listings.iter().filter(|l| l.expiresM.0 <= month && l.clock.is_none() && super::tapetalk::sells_on_plan(l, l.roll.is_some())) {
-        let least = super::tapetalk::listing_reserve(l);
-        ending.entry(&l.bbl).and_modify(|x| *x = x.min(least)).or_insert(least);
-    }
-    let offered: HashSet<String> = s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| ending.contains_key(n.bbl.as_str()) && n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
-        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| ending.get(n.bbl.as_str()).is_some_and(|least| px >= *least)))
-        .map(|(_, n)| n.bbl.clone()).collect();
+    let offered = bid_on(s, month);
     for l in s.listings.iter_mut().filter(|l| l.expiresM.0 <= month && offered.contains(&l.bbl)) { l.expiresM = JsNum(month + 1.0); }
     let mut keep: Vec<bool> = Vec::with_capacity(s.listings.len());
     for l in s.listings.iter() {

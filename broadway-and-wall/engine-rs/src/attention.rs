@@ -699,9 +699,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let a = addr(s, p, &mut snap, &t.bbl);
         let row = if t.agreed == Some(true) {
             let price = t.agreedPrice.unwrap_or(t.theirPrice).0;
-            // what it earns and how full it is beside the day the price was agreed, and one stop a tenant that has gone since
+            // what it earns and how full it is beside the day the price was agreed, once that has moved (0.5%, as month/buy.rs loan_since_agreed), and one stop a tenant that has gone since
             let was_now = t.incomeThen.as_ref().and_then(|w| Some((w, crate::month::buy::income_on_paper(s, p?, &t.bbl, price)?)));
-            let moved = was_now.as_ref().filter(|(w, now)| money(w.noi.0) != money(now.0)).map_or(String::new(), |(w, now)|
+            let moved = was_now.as_ref().filter(|(w, now)| (now.0 - w.noi.0).abs() > 0.005 * max(1.0, w.noi.0.abs())).map_or(String::new(), |(w, now)|
                 format!(". NOI {}, {} when agreed. {}% occupied, was {}%", money(now.0), money(w.noi.0), ns(round(now.1 * 100.0)), ns(round(w.occ.0 * 100.0))));
             let rows = out.len();
             if let Some((w, now)) = &was_now {

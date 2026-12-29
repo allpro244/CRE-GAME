@@ -49,7 +49,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     const rec = parcels?.[bbl], was = game.talks?.[bbl]?.incomeThen;
     if (!rec?.bldgArea) return { noi: "", occ: "" };
     const now = inPlace(rec, game, bbl, price), pc = (x: number) => `${Math.round(x * 100)}%`, then = (a: string, b?: string) => (b === undefined || a === b ? a : `${a}, was ${b}`);
-    return { noi: then(usd(now.noi), was && usd(was.noi)), occ: then(pc(now.occ), was && pc(was.occ)) };
+    return { noi: then(usd(now.noi), was && Math.abs(now.noi - was.noi) > 0.005 * Math.abs(was.noi) ? usd(was.noi) : undefined), occ: then(pc(now.occ), was && pc(was.occ)) };
   };
   let table: ReactNode = null;
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
@@ -69,7 +69,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
         <thead><tr><th>Property</th><th className="n">Price</th><th className="n">Deposit</th><th className="n">NOI</th><th className="n">Occupancy</th><th /></tr></thead>
         <tbody>{deals.map((d) => { const now = incomeOf(d.bbl, d.price); return (
           <tr key={d.bbl}>
-            <td>{placeName(parcels?.[d.bbl]?.address, d.bbl)}</td><td className="n">{usd(d.price)}</td><td className="n neg">{usd(d.deposit)}</td><td className="n">{now.noi}</td><td className="n">{now.occ}</td>
+            <td>{placeName(parcels?.[d.bbl]?.address, d.bbl)}</td><td className="n">{usd(d.price)}</td><td className="n neg">{usd(d.deposit)}</td>{[now.noi, now.occ].map((x, i) => { const [a, b] = x.split(", "); return <td key={i} className="n">{a}{b && <div className="dim">{b}</div>}</td>; })}
             <td className="n"><button type="button" className="btn btn-sm" onClick={() => { done(); st.openProperty(d.bbl, "summary"); }}>Choose financing</button></td>
           </tr>); })}</tbody>
       </table>
@@ -181,7 +181,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   }
   return (
     <div className="modal-backdrop modal-layer-default" data-queue={waiting} data-waiting={waits(c.key)}>
-      <div className="modal money-card" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
+      <div className="modal money-card" role="dialog" aria-modal="true" style={table ? { width: "min(760px, 100%)" } : { maxWidth: 520 }}>
         <div className="modal-kicker">{kicker}</div>
         <div className="modal-title">{title}</div>
         <div className="modal-sub">{sub}</div>

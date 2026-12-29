@@ -93,7 +93,7 @@ export function RankingsPage() {
           <tr><td /><td>{town} rank</td>{cols.map((c) => <td key={c.key} className="n">{rankOf(c.key)}</td>)}</tr>
         </tfoot>
       </table></div>
-      <details style={{ marginTop: 10 }}>
+      <details style={{ marginTop: 12 }}>
         <summary className="dim">Sources</summary>
         <ul className="dim" style={{ fontSize: 12 }}>
           {PEER_SOURCES.map((x) => <li key={x.series}>{x.series}: {x.url}</li>)}

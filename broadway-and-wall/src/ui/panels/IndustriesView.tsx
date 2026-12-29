@@ -96,7 +96,7 @@ export function Industries() {
               {cols.has("ex") && <td className="n">{(tEx / (tOut || 1) * 100).toFixed(0)}%</td>}
               {cols.has("margin") && <td className={"n" + (tMargin < 0 ? " neg" : "")}>{Number.isFinite(tMargin) ? (tMargin * 100).toFixed(1) + "%" : ""}</td>}
               <td>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <Spark pts={tX} w={64} h={16} />
                   <span className={"mono" + (tChg !== null && tChg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{tChg === null ? "" : pctSigned(tChg)}</span>
                 </span>
@@ -117,7 +117,7 @@ export function Industries() {
                   {cols.has("ex") && <td className="n">{(r.exportShare * 100).toFixed(0)}%</td>}
                   {cols.has("margin") && <td className={"n" + (r.margin < 0 ? " neg" : "")}>{Number.isFinite(r.margin) ? (r.margin * 100).toFixed(1) + "%" : ""}</td>}
                   <td>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                       <Spark pts={tr.x} w={64} h={16} />
                       <span className={"mono" + (chg !== null && chg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{chg === null ? "" : pctSigned(chg)}</span>
                     </span>

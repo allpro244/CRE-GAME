@@ -446,7 +446,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       </div>
 
       {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
-        : (f.built || f.pins.length > 0) && (
+        // (not under Income: its own chart is the rent expiring by year)
+        : bench !== "earn" && (f.built || f.pins.length > 0) && (
           // a lease's row picks it, as its block of the building does
           <div onClick={(e) => { if ((e.target as Element).closest?.(".pf-cal-row[data-k]")) onClick(e); }}>
             <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />
@@ -591,12 +592,6 @@ function Meter({ v, mark, max, bad }: { v: number; mark?: number | null; max: nu
 }
 
 /** The last few years of a recorded series, as a line. */
-function Spark({ pts }: { pts: number[] }) {
-  if (pts.length < 3) return null;
-  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
-  const d = pts.map((p, i) => `${((i / (pts.length - 1)) * 60).toFixed(1)},${(16 - ((p - lo) / span) * 14).toFixed(1)}`).join(" ");
-  return <svg className="pf-spark" viewBox="0 0 60 18" aria-hidden><polyline points={d} /></svg>;
-}
 
 type KvRow = [ReactNode, ReactNode, { bad?: boolean; warn?: boolean; strong?: boolean }?] | null | false | undefined | 0 | "";
 /** One card: one figure and one line (ui-revamp/DECLUTTER.md). `more` is the rest of what it stood for: the top of the desk it opens. */
@@ -633,7 +628,6 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const drift = br?.drift ?? 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
-  const hist = h.hist ?? [];
   // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance;
   // a lot with ground broken on it takes nothing (value.ts siteAtWork)
   const onSite = !m && !f.leasedFee && siteAtWork(game, bbl);
@@ -684,7 +678,6 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
     lineTone: (cfFree < cf - 1 || debt.dsYr > 0) && cfFree < 0 ? "bad" : undefined,
     more: [
       cfFree < cf - 1 && [`Cash flow from ${monthLabel(freeTo)}, free rent over`, `${usd(cf)}/yr`, { bad: cf < 0 }],
-      hist.length > 2 && ["NOI trend", <Spark key="s" pts={hist.slice(-20).map((x) => x[3])} />],
     ],
   };
   const full: Answer = m ? {

@@ -105,7 +105,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "bank-seized" => to("debt", None),
         "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),
         // answered under Deals, Your sales
-        "offer" | "sale-bids" | "no-bids" | "sale-off" | "contract-close" => to("deals", second),
+        "offer" | "sale-bids" | "for-sale" | "sale-off" | "contract-close" => to("deals", second),
         "nonrenew" | "leaving" | "lease-roll" | "tenant-dark" => to("leasing", second),
         "capital-plan" | "parts-due" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
@@ -214,7 +214,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         }
         "bestBidRange" => { let (lo, hi) = crate::month::bidround::best_bid_range(arg_num(a, 0)); json!({ "lo": lo, "hi": hi }) }
         // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): on a deed of yours the best bid you have,
-        // or what a call for offers would bring today; on another's what it would bring if it were yours, or the round's top bid
+        // or what listing it with a broker would bring today; on another's what it would bring if it were yours, or the round's top bid
         // where no rent roll is shown. 0 where none
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();

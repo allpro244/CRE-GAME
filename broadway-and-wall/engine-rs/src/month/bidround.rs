@@ -279,7 +279,7 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
         for b in &r.bbls { owners.entry(b).or_insert(i); }
     }
     let on_offer = s.listings.iter().map(|l| (l.bbl.as_str(), l.ask.0, l.listedM.0))
-        .chain(s.holdings.0.iter().filter_map(|(_, h)| h.sale.as_ref().map(|x| (h.bbl.as_str(), x.ask.0, x.listedM.0))));
+        .chain(s.holdings.0.iter().filter_map(|(_, h)| h.sale.as_ref().map(|x| (h.bbl.as_str(), x.ask.0, if x.again == Some(true) { f64::NEG_INFINITY } else { x.listedM.0 }))));
     for (b, ask, at) in on_offer {
         if listed.insert(b, ()).is_some() { continue; }
         offers.push(Offer { b, ask, fresh: at >= month - 1.0, cands: Vec::new(), i: 0, owner: owners.get(b).copied(), early: !(month - at >= T::PREMARKET_M), broker: beliefs::broker_ix(s, b) });
@@ -290,8 +290,10 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
     for (ri, r) in s.rivals.iter().enumerate() {
         let k = looks.by[ri].get_or_insert_with(fresh_looks);
         k.m = s.month; k.used = JsNum(0.0); k.plan = Vec::new(); k.L = Some(JsNum(max(1.0, room::staff_l(s, r).floor())));
-        k.seen.retain(|b, _| listed.contains_key(b));
-        if let Some(pass) = k.pass.as_mut() { pass.retain(|b, _| listed.contains_key(b)); }
+        // (a listing you withdrew is remembered: put back up, it is not a new one)
+        let known = |b: &str| listed.contains_key(b) || s.holdings.get(b).is_some_and(|h| h.pulled.is_some());
+        k.seen.retain(|b, _| known(b));
+        if let Some(pass) = k.pass.as_mut() { pass.retain(|b, _| known(b)); }
         if r.failedM.is_some() || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
         left[ri] = k.L.unwrap().0;
         able.push(ri);

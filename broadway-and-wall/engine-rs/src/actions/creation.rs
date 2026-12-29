@@ -67,6 +67,7 @@ fn resumed(mut m: GameState) -> Result<Result<GameState, String>, String> {
         return Ok(Err(format!("this game is on {i}, which this version does not have. It was saved by a newer version: update the game to open it")));
     }
     crate::month::signing::mend_letters(&mut m);
+    crate::month::sales::open_listings(&mut m);
     // a save from before the record of why net worth moved starts one with its next month
     crate::month::nwwhy::ask(&mut m);
     Ok(Ok(m))

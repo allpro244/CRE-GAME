@@ -361,7 +361,7 @@ fn terms_json(s: &GameState, p: &P, firm_id: &str, price: f64, financing: &str) 
     run_close(s, p, firm_id, &q, price, financing).1.json()
 }
 
-/// WHAT THE PARTS WOULD FETCH: the firm bought on a copy by a buyer with the money, and a broker's call for offers run on each
+/// WHAT THE PARTS WOULD FETCH: the firm bought on a copy by a buyer with the money, and a broker's listing priced on each
 /// building as its new owner's (sales.rs best_bid_today, what the Sell page says of a building of yours), one at a time. A
 /// project counts at what the town's builders would pay for it. The sum less selling costs and the debt, plus the cash, is
 /// `net`. An appraisal is not a bid: 124 firms' best bids came to 75 to 82% of theirs (FINDINGS_DETAIL.md APPRAISAL-GAP-b).

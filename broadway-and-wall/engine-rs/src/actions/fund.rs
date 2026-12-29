@@ -177,7 +177,7 @@ struct FromFund { price: f64, debt: f64, equity: f64, cost: f64, tax: f64, why: 
 /// A fund's last two years, and its extension.
 const FUND_END_M: f64 = 24.0;
 /// How long a broker's offering stands as the market's answer.
-const OFFERED_M: f64 = 12.0;
+pub(crate) const OFFERED_M: f64 = 12.0;
 fn from_fund(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<FromFund> {
     let end = live_fund(s)?.lifeEndM.0;
     let h = s.holdings.get(bbl).filter(|h| h.fundOwned == Some(true))?.clone();

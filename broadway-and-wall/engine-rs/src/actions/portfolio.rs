@@ -24,8 +24,6 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 /// market.ts rrange on its default stream (econ).
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * crate::month::nation::draw(s, "econ") }
-/// portfolio.ts RUN_M: a process without an indication lapses after this many months.
-const RUN_M: f64 = 9.0;
 
 /// portfolio.ts mixesVehicles: a bundle with deeds on both the fund's book and the sponsor's.
 pub fn mixes_vehicles(s: &GameState, bbls: &[String]) -> bool {
@@ -132,18 +130,17 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     let book = portfolio_settlement(s, p, &clean, round(ask));
     let pledged = book.release + book.facility_due;
     let n = clean.len();
-    let text = format!("Package listed · {n} buildings · asking {}, individual appraisals {}: {}. {depth} firm{} in the city can pay for it. {}{}Listing expires in {} months without a bid.",
+    let text = format!("Package listed · {n} buildings · asking {}, individual appraisals {}: {}. {depth} firm{} in the city can pay for it. {}{}",
         money(ask), money(sum_parts),
         if ask >= sum_parts { "at or above appraisal".to_string() } else { format!("{}% under", to_fixed((1.0 - ask / sum_parts) * 100.0, 0)) },
         if depth == 1 { "" } else { "s" },
         if rich_ask { format!("Ask is over the likely price ({}), so expect few bids. ", money(indicative)) }
-        else if eager >= 0.95 { "Ask is at the likely price. Expect a bid within 3 months. ".to_string() } else { String::new() },
+        else if eager >= 0.95 { "Ask is at the likely price. ".to_string() } else { String::new() },
         if pledged > 0.0 {
             format!("Pays the portfolio facility {} at closing to release the pledged buildings (allocated balance plus release premium{}). ", money(pledged),
                 if book.facility_due > 0.0 { format!(", and the full balance once it holds fewer than {FACILITY_MIN_ASSETS} buildings") } else { String::new() })
-        } else { String::new() },
-        crate::fmt::number_to_string(RUN_M));
-    news(s, NewsItemKind::Info, text);
+        } else { String::new() });
+    news(s, NewsItemKind::Info, text.trim_end().to_string());
     said(if rich_ask { "Listed. Ask is over the likely price." } else { "Listed." })
 }
 
@@ -158,7 +155,6 @@ fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
         ps.bids = Vec::new();
         news(s, NewsItemKind::Warn, format!("Package asking price raised to {}. Open bids withdrawn.", money(ask)));
     } else {
-        ps.listedM = JsNum(s.month.0 - 1.0);
         news(s, NewsItemKind::Info, format!("Package repriced to {}.", money(ask)));
     }
     said("Repriced.")

@@ -586,7 +586,8 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
       ) : (
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{lost.length ? "No bids left" : "No bids yet"}</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
-          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div>{lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}<div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
+          {lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}
+          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
         </div>
       )}
 

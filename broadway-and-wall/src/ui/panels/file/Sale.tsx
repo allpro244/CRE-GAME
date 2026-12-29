@@ -396,7 +396,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
   const body = (
     <>
       {one("Accept at or over", take, setTake, Math.round(Math.max(ask, mid) * 1.05))}
-      {take !== null && <div className="pf-fx-note">Asks every bidder for a final price, then accepts the best. Never signs if you would owe cash.</div>}
+      {take !== null && <div className="pf-fx-note">Calls for final bids if there are several, then accepts the best. Never signs if you would owe cash.</div>}
       {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
       {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}
     </>

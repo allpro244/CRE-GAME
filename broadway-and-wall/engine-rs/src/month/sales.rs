@@ -1027,7 +1027,7 @@ fn drop_under(s: &mut GameState, bbl: &str, floor: f64) {
     if empty { no_bids_left(s, bbl); }
 }
 /// YOUR BROKER ANSWERS A LIST OF BIDS WITHIN YOUR LIMITS, with the calls you would make yourself. Once a bid is at or over
-/// your number, every bidder is asked for its best and final, and the best is taken as you would take it (sell.rs accept_bid).
+/// your number, the bidders are asked for their best and final, and the best is taken as you would take it (sell.rs accept_bid).
 /// Bids are ranked by price, as your page ranks them, and of two at one price the buyer that went back on fewer of your
 /// deals (the record your page shows) comes first. If it cuts its price or walks when told yes, the next best at or over
 /// your number is taken. A sale that would leave you short is not signed: the bid waits for you.

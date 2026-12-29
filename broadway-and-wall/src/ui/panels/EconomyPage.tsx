@@ -451,7 +451,7 @@ export function EconomyPage() {
   );
 
   return (
-    <div>
+    <div className="mk">
       {/* The headline strip — cycle, base rate, credit, costs, land — moved to
           City → Pulse, which is the one-screen read. This page is the depth
           behind it: pick a market, read it. */}

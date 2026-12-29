@@ -189,7 +189,8 @@ function lendingNow(game: GameState) {
 // ---- the page ---------------------------------------------------------------
 
 const COLS: Choice[] = [
-  { id: "net", label: "Net rent after OpEx", off: true }, { id: "real", label: "Real rent, 1 yr", off: true }, { id: "capch", label: "Cap rate, 1 yr", off: true },
+  { id: "net", label: "Net rent after OpEx", off: true }, { id: "real", label: "Real rent, 1 yr" }, { id: "capch", label: "Cap rate, 1 yr", off: true },
+  { id: "off", label: "Rent / cap rate, vs 5 yr high", off: true }, { id: "own", label: "You own" },
   { id: "land", label: "Land", off: true }, { id: "build", label: "Construction cost", off: true },
 ];
 
@@ -215,18 +216,14 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   const jobsAgo = ago?.jobs;
   const level = priceLevelVsUsual(e);
 
-  const cols = useColumns("markets-today", COLS);
+  // a column with nothing in it yet is neither drawn nor offered: a year on the record for a change, a building of yours to own
+  const filled: Record<string, boolean> = { real: !!ago, capch: !!ago, off: CLASSES.some((k) => offHigh(e, k) !== undefined), own: CLASSES.some((k) => !!yours[k]) };
+  const cols = useColumns("markets-today", COLS.filter((c) => filled[c.id] !== false));
+  const has = (id: string) => filled[id] !== false && cols.has(id);
   const partial = sales.since > game.month - 12;
   const link = (t: ReactNode, go: () => void) => <button type="button" className="tb-link" onClick={go}>{t}</button>;
   return (
     <div className="mt-today">
-      <KeyFigures items={[
-        { label: "Base rate", value: pct2(e.indexRate), note: ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, onClick: openRates },
-        { label: "Jobs", value: jobs.toLocaleString(), note: jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% in 1 yr` : undefined, onClick: openCity },
-        { label: `Building sales, ${partial ? `since ${yearOf(sales.since)}` : "12 mo"}`, value: sales.n > 0 ? money(sales.vol) : "None", note: sales.n > 0 && `${sales.n} sale${sales.n === 1 ? "" : "s"}` },
-        sales.n > 0 && { label: "Median price", value: `$${sales.medPsf.toFixed(0)}/sf`, note: sales.medPsfPrev ? `${pctCh(sales.medPsf / sales.medPsfPrev - 1)} in 1 yr` : undefined },
-      ]} />
-
       <div className="controls-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
       <div className="tb-scroll"><table className="tb tb-pick">
         <thead>
@@ -234,16 +231,16 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th>Market</th>
             <th className="n" colSpan={2}>Availability</th>
             <th className="n">Asking rent</th>
-            {cols.has("net") && <th className="n">Net rent after OpEx</th>}
-            {cols.has("real") && <th className="n">Real rent, 1 yr</th>}
+            {has("net") && <th className="n">Net rent after OpEx</th>}
+            {has("real") && <th className="n">Real rent, 1 yr</th>}
             <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
-            {cols.has("capch") && <th className="n">Cap rate, 1 yr</th>}
-            <th className="n">Rent / cap rate, vs 5-yr high</th>
-            {cols.has("land") && <th className="n">Land</th>}
-            {cols.has("build") && <th className="n">Construction cost</th>}
+            {has("capch") && <th className="n">Cap rate, 1 yr</th>}
+            {has("off") && <th className="n">Rent / cap rate, vs 5 yr high</th>}
+            {has("land") && <th className="n">Land</th>}
+            {has("build") && <th className="n">Construction cost</th>}
             <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
             <th className="n">Under construction</th>
-            <th className="n">You own</th>
+            {has("own") && <th className="n">You own</th>}
           </tr>
         </thead>
         <tbody>
@@ -266,29 +263,36 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                   <RangeBar series={hist.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100)} now={v * 100} q={q} fmt={(x) => `${x.toFixed(1)}%`} />
                 </td>
                 <td className="n">${rent.toFixed(2)}</td>
-                {cols.has("net") && <td className="n">${sp.net.toFixed(2)}</td>}
-                {cols.has("real") && <td className="n">{ago ? pctCh(ry) : ""}</td>}
+                {has("net") && <td className="n">${sp.net.toFixed(2)}</td>}
+                {has("real") && <td className="n">{ago ? pctCh(ry) : ""}</td>}
                 <td className="n">{pct2(cap)}</td>
                 <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
-                {cols.has("capch") && <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>}
-                <td className="n">{off !== undefined ? pctCh(off) : ""}</td>
-                {cols.has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}
-                {cols.has("build") && <td className="n">${sp.build.toFixed(0)}</td>}
+                {has("capch") && <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>}
+                {has("off") && <td className="n">{off !== undefined ? pctCh(off) : ""}</td>}
+                {has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}
+                {has("build") && <td className="n">${sp.build.toFixed(0)}</td>}
                 <td className={"n" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " pos" : "") + old} title={lateTitle}>
                   {sp.spread === null ? "" : bps(sp.spread)}
                 </td>
                 <td className="n">{(pipe * 100).toFixed(1)}%</td>
-                <td className="n">{y ? `${Math.round(y.sf).toLocaleString()} sf` : ""}</td>
+                {has("own") && <td className="n">{y ? `${Math.round(y.sf).toLocaleString()} sf` : ""}</td>}
               </tr>
             );
           })}
         </tbody>
       </table></div>
       <div className="mt-key">
-        Rents per sf a year.{cols.has("land") && " Land per buildable sf, as appraised in January."}{cols.has("build") && " Construction per sf."} Development spread is before loan interest and leasing costs.
+        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Construction per sf."} Development spread is before loan interest and leasing costs.
       </div>
+
+      <KeyFigures items={[
+        { label: "Base rate", value: pct2(e.indexRate), note: ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, onClick: openRates },
+        { label: "Jobs", value: jobs.toLocaleString(), note: jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% in 1 yr` : undefined, onClick: openCity },
+        sales.n > 0 && { label: `Building sales, ${partial ? `since ${yearOf(sales.since)}` : "12 mo"}`, value: money(sales.vol), note: `${sales.n} sale${sales.n === 1 ? "" : "s"}` },
+        sales.n > 0 && { label: "Median price", value: `$${sales.medPsf.toFixed(0)}/sf`, note: sales.medPsfPrev ? `${pctCh(sales.medPsf / sales.medPsfPrev - 1)} in 1 yr` : undefined },
+      ]} />
 
       <div className="mt-row">
         <MarketClock game={game} openClass={openClass} />

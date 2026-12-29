@@ -24,13 +24,17 @@
   }
 }
 
+/* MARKETS READS ONE SIZE LARGER THAN OTHER PAGES (owner, 2026-12-29: "make the font for all bigger"): its small text is the
+   body size, and its rows the next one up where the window has the room. */
+.app .mk { --fs-small: var(--fs-text); }
+@media (min-width: 1400px) { .app .mk { --fs-body: var(--fs-head); } }
+.app .mk :is(.mq-title, .page-section-head, .page-section:not(:has(*))) { font-size: var(--fs-large); }
+
 .mt-today { margin-top: 8px; }
 .mt-ch { color: var(--text-3); }
 /* last month's figure, while this month's is being read */
 .mt-late { opacity: 0.5; }
 
-.mt-top { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 16px; align-items: start; }
-@media (max-width: 900px) { .mt-top { grid-template-columns: 1fr; } }
 .mt-today td:first-child { white-space: nowrap; }
 .mt-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 8px; }
 .tb td.mt-bar-td { width: 52px; }
@@ -40,7 +44,9 @@
 .mt-key { font-size: var(--fs-small); color: var(--text-3); margin: 4px 0 12px; line-height: 1.45; }
 
 /* M2: the clock (M3 puts the changes and the opportunities beside it) */
-.mt-row { display: grid; grid-template-columns: 272px minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; margin-top: 12px; }
+.mt-row { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 12px; }
+.mt-row > .mt-clock { flex: 0 0 272px; }
+.mt-row > :not(.mt-clock) { flex: 1 1 300px; }
 .mt-clock { min-width: 0; }
 .mt-clock svg { display: block; margin-top: 8px; overflow: visible; }
 .mt-empty { color: var(--text-3); font-size: var(--fs-small); margin-top: 8px; }

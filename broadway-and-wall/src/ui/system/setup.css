@@ -2,14 +2,14 @@
    foot's buttons are here, on the start screen's dark ink. */
 
 .app .setup-back {
-  flex: none; font: 600 var(--fs-sm)/1 var(--font-ui); color: var(--start-ink);
+  flex: none; font: var(--fw-strong) var(--fs-note)/1 var(--font-ui); color: var(--start-ink);
   background: rgba(255, 255, 255, 0.06); border: 1px solid var(--start-rule);
   border-radius: var(--radius); padding: 8px 12px; cursor: pointer;
 }
 .app .setup-back:hover { background: rgba(255, 255, 255, 0.12); }
 .app .setup .start-foot { padding-inline: max(32px, calc((100vw - 1240px) / 2)); }
 .app .setup-btn {
-  min-height: 30px; padding: 4px 12px; cursor: pointer; font: 600 var(--fs-sm)/1 var(--font-ui);
+  min-height: 30px; padding: 4px 12px; cursor: pointer; font: var(--fw-strong) var(--fs-note)/1 var(--font-ui);
   color: var(--text); background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: var(--radius);
 }
 .app .setup-btn:hover:not(:disabled) { background: var(--surface-3); }

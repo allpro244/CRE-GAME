@@ -209,7 +209,7 @@ function ParcelPanelInner({
                 rent a foot (in place where the roll is known, else the market's) and
                 its value a rentable foot — the property page's own figures (readMemo). */}
             {!isBuilt && rec.lotArea > 0 && (
-              <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }}>
+              <div className="mono" style={{ textAlign: "right", fontSize: "var(--fs-small)", lineHeight: "16px", whiteSpace: "nowrap" }}>
                 <div><b>{Math.round(rec.lotArea).toLocaleString()}</b> sf lot</div>
               </div>
             )}
@@ -217,7 +217,7 @@ function ParcelPanelInner({
               const m = readMemo(game, parcels, rec, selectedBBL);
               const rent = m.inPlaceRent ?? m.marketRent;
               return (
-                <div className="mono" style={{ textAlign: "right", fontSize: 12, lineHeight: "16px", whiteSpace: "nowrap" }}>
+                <div className="mono" style={{ textAlign: "right", fontSize: "var(--fs-small)", lineHeight: "16px", whiteSpace: "nowrap" }}>
                   {/* ...and its size, first (owner, 2026-12-02: "the sqftage of any building should be right here") */}
                   <div><b>{Math.round(rec.bldgArea).toLocaleString()}</b> GSF</div>
                   <div><b>${rent.toFixed(2)}</b>/sf {m.inPlaceRent !== null ? "in-place" : "market"} rent</div>
@@ -1214,7 +1214,7 @@ function ParcelPanelInner({
             </div>
           ))}
           {holding.autoLease && (
-            <div className="hint" style={{ fontSize: 11 }}>
+            <div className="hint" style={{ fontSize: "var(--fs-small)" }}>
               {autoLeaseRule(game, holding, resolveRec(parcels, game, selectedBBL))} Set limits on Leasing.
             </div>
           )}

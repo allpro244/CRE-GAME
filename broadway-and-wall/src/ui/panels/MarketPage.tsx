@@ -1,3 +1,4 @@
+import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -194,8 +195,8 @@ export function BuildingDatabase() {
   return (
     <div>
       <div className="mkt-bar">
-        <input className="input mkt-find" aria-label="Search buildings" value={q} placeholder="Address or owner"
-          onChange={(e) => { setQ(e.target.value); setPg(0); }} />
+        <SearchBox className="mkt-find"><input className="input" aria-label="Search buildings" value={q} placeholder="Address or owner"
+          onChange={(e) => { setQ(e.target.value); setPg(0); }} /></SearchBox>
         <select aria-label="Type" className={cls !== "all" ? "mkt-set" : undefined} value={cls} onChange={(e) => { setCls(e.target.value); setPg(0); }}>
           {["all", ...TYPES.filter((c) => byType[c] || cls === c)].map((c) => (
             <option key={c} value={c}>{c === "all" ? `All types, ${rows.length.toLocaleString()}` : `${c}, ${(byType[c] ?? 0).toLocaleString()}`}</option>

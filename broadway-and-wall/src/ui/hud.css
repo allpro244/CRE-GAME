@@ -29,14 +29,14 @@
 .app .topbar .tstat-label { display: flex; align-items: baseline; gap: 8px; }
 .app .tstat-delta { display: inline-flex; align-items: baseline; }
 .app .tstat-of {
-  font: 500 11px/1.3 var(--font-ui);
+  font: var(--fw) var(--fs-small)/1.3 var(--font-ui);
 text-transform: none;
   color: var(--text-3);
 }
 /* The revolver's drawn amount is money owed at a rate: read at a glance (owner, 2026-12-11: "too small"). */
-.app .tstat-of.tstat-used { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.app .tstat-of.tstat-used { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--text-2); }
 .app .tstat-of.tstat-used.neg { color: var(--neg); }
-.app .tstat-rank { font: 700 11px/1.3 var(--font-ui);}
+.app .tstat-rank { font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);}
 .app .tstat-rank.up { color: var(--pos); }
 .app .tstat-rank.down { color: var(--neg); }
 
@@ -53,7 +53,7 @@ text-transform: none;
   .app .nav-back { padding: 0 8px; }
 }
 /* (fitVitals: the bar is full, and a street address here costs a figure) */
-.app .topbar-tight .nav-back { max-width: 84px; }
+.app .topbar-tight .nav-back { max-width: 112px; padding: 0 4px; }
 .app .topbar-tight .topbar-vital .tstat { min-width: 0 !important; }
 
 /* Each tile keeps the room its widest plausible value needs (`--tw`, set by
@@ -105,7 +105,7 @@ text-transform: none;
   bottom: 16px; left: 50%; transform: translateX(-50%);   /* (at the top it lay over the month's message) */
   display: inline-flex; align-items: center; gap: 8px;
   padding: 4px 12px;
-  font: 600 var(--fs-xs)/1.2 var(--font-ui);
+  font: var(--fw-strong) var(--fs-note)/1.2 var(--font-ui);
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
@@ -176,8 +176,8 @@ text-transform: none;
 }
 .app .panel-cta-hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
 .app .panel-cta-txt { display: flex; flex-direction: column; min-width: 0; }
-.app .panel-cta-price { font: 600 var(--fs-md)/1.2 var(--font-ui); color: var(--text); }
-.app .panel-cta-sub { font-size: var(--fs-xs); color: var(--text-3); }
+.app .panel-cta-price { font: var(--fw-strong) var(--fs-head)/1.2 var(--font-ui); color: var(--text); }
+.app .panel-cta-sub { font-size: var(--fs-note); color: var(--text-3); }
 @media (max-width: 1100px) { .app .panel-cta { margin-inline: -16px; } }
 
 /* ---------- a map that could not draw ----------------------------------- */
@@ -228,14 +228,14 @@ text-transform: none;
   border-left: 1px solid var(--border);
 }
 .app .seg > .btn:first-child { border-left: 0; }
-.app .seg > .btn.btn-on { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.app .seg > .btn.btn-on { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-strong); }
 
 .app .lease-ctl {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   margin-top: 4px;
 }
 .app .lease-ctl-label {
-  font: 600 11px/1 var(--font-ui);color: var(--text-3);
+  font: var(--fw-strong) var(--fs-small)/1 var(--font-ui);color: var(--text-3);
 }
 
 /* ---------- empty states: one card that says how the room fills -------- */
@@ -246,13 +246,13 @@ text-transform: none;
   border-radius: var(--radius);
   background: var(--surface-1);
 }
-.app .empty-desk-title { font: 600 var(--fs-lg)/1.3 var(--font-ui); margin-bottom: 8px; }
+.app .empty-desk-title { font: var(--fw-strong) var(--fs-head)/1.3 var(--font-ui); margin-bottom: 8px; }
 
 /* ---------- switch ---------------------------------------------------- */
 .app .switch {
   display: inline-flex; align-items: center; gap: 8px; min-width: 76px;
   padding: 4px 2px; border: 0; background: none; cursor: pointer;
-  font: 600 var(--fs-xs)/1 var(--font-ui); color: var(--text-3);
+  font: var(--fw-strong) var(--fs-note)/1 var(--font-ui); color: var(--text-3);
 }
 .app .switch-track {
   position: relative; width: 36px; height: 20px; flex: none;
@@ -317,13 +317,13 @@ text-transform: none;
   100% { background: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .app .tstat-tick-turn { animation: none; } }
-.app .docket-nudge .docket-title { font-weight: 600; }
+.app .docket-nudge .docket-title { font-weight: var(--fw-strong); }
 
 /* ---------- bad values are red, in every grid ---------------------------
    `.app .grid .v` (0,3,0) outranked `.app .v-bad` (0,2,0), so every Row
    flagged bad — a bid 29% under the whisper, a negative going-in yield, a
    short cheque — printed in ordinary ink across every desk and card. */
-.app .grid .v.v-bad { color: var(--neg); font-weight: 650; }
+.app .grid .v.v-bad { color: var(--neg); font-weight: var(--fw-strong); }
 /* Stat tiles too: `.app .big-value` is declared after `.app .v-bad` at the
    same specificity, so a tile flagged bad (occupancy 15.8%, a −49% mark)
    printed in ordinary ink. */
@@ -334,17 +334,17 @@ text-transform: none;
 .app .loi-terms-fold > summary {
   display: flex; align-items: baseline; gap: 8px; cursor: pointer;
   padding: 4px 0; list-style: none;
-  font-size: var(--fs-xs); color: var(--text-2);
+  font-size: var(--fs-note); color: var(--text-2);
   border-top: 1px dashed var(--border);
 }
 .app .loi-terms-fold > summary::-webkit-details-marker { display: none; }
 .app .loi-terms-fold > summary::before { content: "▸"; color: var(--text-3); }
 .app .loi-terms-fold[open] > summary::before { content: "▾"; }
 .app .loi-terms-label {
-  font: 600 11px/1 var(--font-ui);color: var(--text-3);
+  font: var(--fw-strong) var(--fs-small)/1 var(--font-ui);color: var(--text-3);
 }
 .app .loi-terms-fold > .grid { margin-top: 2px; }
-.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 8px; font-size: 15px; line-height: 1; justify-self: end; }
+.app .docket-row .docket-dismiss { min-width: 24px; padding: 2px 8px; font-size: var(--fs-head); line-height: 1; justify-self: end; }
 
 /* ---------- why a desk's badge is lit --------------------------------- */
 .app .desk-alarm {
@@ -352,12 +352,12 @@ text-transform: none;
   margin: 0 0 12px; padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent);
   background: var(--neg-soft); border-radius: var(--radius);
-  font-size: var(--fs-sm); color: var(--text);
+  font-size: var(--fs-note); color: var(--text);
 }
 .app .desk-alarm > span:nth-child(2) { flex: 1; }
 .app .desk-alarm-mark {
   display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none;
-  border-radius: 50%; background: var(--neg); color: #fff; font: 700 11px/1 var(--font-ui);
+  border-radius: 50%; background: var(--neg); color: #fff; font: var(--fw-strong) var(--fs-small)/1 var(--font-ui);
 }
 
 /* A long card keeps its verbs on screen. */
@@ -371,7 +371,7 @@ text-transform: none;
 .app:has(.card-queue) > .modal-backdrop > .modal { max-height: calc(100vh - 124px); }
 .app .modal > .modal-actions { position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2; }
 .app .modal > .modal-actions:not(:last-child) { bottom: 0; }
-.app .tstat-of.neg { color: var(--neg); font-weight: 600; }
+.app .tstat-of.neg { color: var(--neg); font-weight: var(--fw-strong); }
 
 /* Keep animated notices visible even if the city renderer stalls on the
    first frame. Desks and panels open directly in their final position. */
@@ -388,15 +388,15 @@ text-transform: none;
 .app .ops-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; margin: 8px 0; }
 .app .ops-choice-k {
   min-width: 92px;
-  font: 600 11px/1.2 var(--font-ui);color: var(--text-3);
+  font: var(--fw-strong) var(--fs-small)/1.2 var(--font-ui);color: var(--text-3);
 }
-.app .ops-choice-read { font-size: var(--fs-xs); color: var(--text-3); }
+.app .ops-choice-read { font-size: var(--fs-note); color: var(--text-3); }
 /* What a choice costs against the one in force, under its label. */
 .app .ops-choice .seg .btn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
-.app .ops-delta { font-family: var(--font-ui); font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.app .ops-delta { font-family: var(--font-ui); font-size: var(--fs-small); color: var(--text-3); margin-top: 2px; }
 .app .ops-delta.neg { color: var(--neg); }
 .app .ops-delta.pos { color: var(--pos); }
-.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent); }
+.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: var(--fs-small); color: var(--accent); }
 .app .docket-more-btn:hover { text-decoration: underline; }
 
 /* ---------- no half-empty pages -------------------------------------------
@@ -489,7 +489,7 @@ text-transform: none;
    belongs to. Inside a .deal it ranks below the card's own head. */
 .app .deal .page-section-head,
 .app .deal .page-section:not(:has(*)) {
-  font-size: var(--fs-base); margin-bottom: 4px;
+  font-size: var(--fs-text); margin-bottom: 4px;
 }
 .app .deal .page-section { margin-top: 12px; }
 .app .topbar-vital.tstat-tight .tstat-delta,
@@ -501,7 +501,7 @@ text-transform: none;
 /* At phone width the words would push Net worth off the bar (measured at
    390 px): a red dot holds the place, the tooltip and the toast say why. */
 .app .topbar-vital.tstat-tight .tstat-save.neg { font-size: 0; }
-.app .topbar-vital.tstat-tight .tstat-save.neg::before { content: "●"; font-size: 11px; }
+.app .topbar-vital.tstat-tight .tstat-save.neg::before { content: "●"; font-size: var(--fs-small); }
 .app .hint.short-by { color: var(--text-2); align-self: center; }
 /* Four answers on a letter card wrapped "Pass" onto a line of its own at
    1440px ("Counter to my terms" is now "My terms", its tooltip says the rest). */
@@ -539,8 +539,7 @@ text-transform: none;
    a page, so its figures and labels grow and the map's
    cards and the rail keep theirs. */
 .app .page-backdrop {
-  --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-base: 15px;
-  --fs-md: 15px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 20px;
+  --fs-note: var(--fs-body); --fs-text: var(--fs-head);
 }
 /* THE CITY'S FIGURES IN THREE COLUMNS (owner, 2026-11-12): City today, the
    mainland and where the households live side by side, so the page's width
@@ -557,7 +556,7 @@ text-transform: none;
 }
 
 /* the ask against the market, beside its −5 / −1 / Market / +1 / +5 buttons (AskNudge) */
-.app .ask-nudge-v { min-width: 4.2em; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.app .ask-nudge-v { min-width: 4.2em; font-weight: var(--fw-strong); white-space: nowrap; }
 .app .ask-nudge-v.pos { color: var(--pos); }
 .app .ask-nudge-v.neg { color: var(--neg); }
 .app .book-type { white-space: nowrap; color: var(--text-2); }
@@ -576,16 +575,16 @@ text-transform: none;
   background: var(--surface-1); color: inherit;
   border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-3);
-  padding: 8px 12px; font: inherit; font-size: 12px; line-height: 1.35;
+  padding: 8px 12px; font: inherit; font-size: var(--fs-small); line-height: 1.35;
   animation: lease-toast-in 180ms ease-out;
 }
-.app .lease-toast-tag { font-size: 11px;opacity: 0.7; }
-.app .lease-toast-who { font-weight: 600; font-size: 13px; margin-top: 2px; }
+.app .lease-toast-tag { font-size: var(--fs-small);opacity: 0.7; }
+.app .lease-toast-who { font-weight: var(--fw-strong); font-size: var(--fs-body); margin-top: 2px; }
 .app .lease-toast-where { opacity: 0.7; margin-bottom: 4px; }
 .app .lease-toast-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; }
 .app .lease-toast-kv div { display: flex; justify-content: space-between; gap: 8px; }
 .app .lease-toast-kv dt { opacity: 0.7; }
-.app .lease-toast-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+.app .lease-toast-kv dd { margin: 0; }
 /* the banner's place while it is up: the cards lay over it and its Hide */
 .app:has(.at-risk):not(:has(.page-backdrop)) .lease-toasts { top: auto; bottom: 64px; flex-direction: column-reverse; }
 @keyframes lease-toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -599,21 +598,21 @@ text-transform: none;
 }
 .app .perf-toggle, .app .perf-panel { pointer-events: auto; }
 .app .perf-toggle {
-  font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
+  font: inherit; font-size: var(--fs-small); cursor: pointer;
   padding: 2px 8px; border-radius: var(--radius); color: inherit; opacity: 0.75;
   background: var(--surface-1); border: 1px solid var(--border);
 }
 .app .perf-toggle:hover, .app .perf-toggle.is-on { opacity: 1; }
 .app .perf-panel {
-  width: min(290px, calc(100vw - 32px)); padding: 8px 12px; font-size: 12px; line-height: 1.4;
+  width: min(290px, calc(100vw - 32px)); padding: 8px 12px; font-size: var(--fs-small); line-height: 1.4;
   background: var(--surface-1); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-3);
 }
-.app .perf-title { font-size: 11px;opacity: 0.7; margin-bottom: 4px; }
+.app .perf-title { font-size: var(--fs-small);opacity: 0.7; margin-bottom: 4px; }
 .app .perf-panel dl { margin: 0; display: grid; gap: 2px; }
 .app .perf-panel dl div { display: flex; justify-content: space-between; gap: 12px; }
 .app .perf-panel dt { opacity: 0.7; }
-.app .perf-panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.app .perf-panel dd { margin: 0; text-align: right; }
 .app .perf-panel .perf-gpu { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .perf-good { color: var(--pos); }
 .app .perf-ok { color: var(--warn); }
@@ -623,5 +622,5 @@ text-transform: none;
 /* ---------- "More" on the bar (BarMore.tsx) ---------- */
 .app .topbar .bar-more-btn .tstat-value { color: var(--text-2); }
 .app .bar-more { width: 368px; }
-.app .bar-more-note { display: block; font-size: 12px; color: var(--text-3); }
+.app .bar-more-note { display: block; font-size: var(--fs-small); color: var(--text-3); }
 .app .bar-more :is(th, td:first-child) { white-space: nowrap; }

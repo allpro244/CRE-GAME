@@ -86,6 +86,11 @@ const platSrc = readFileSync(join(ASSETS, plats[0]), "utf8").replace(/<\//g, "<\
 html = html.replace("</body>", () =>
   `<script type="application/json" id="bw-manhattan-plat">${platSrc}</script><script>${jsSrc}</script></body>`);
 
+// WHAT IS NOT OURS, WITH ITS LICENCE: the typeface and the icon shapes ride inside the page, so their terms do too.
+const licences = ["node_modules/@fontsource-variable/inter/LICENSE", "src/ui/kit/lucide-LICENSE.txt"]
+  .map((f) => readFileSync(join(DIST, "..", f), "utf8").replace(/--+/g, "-").trim());
+html = html.replace("</body>", () => `<!--\nInter, the typeface\n${licences[0]}\n\nLucide, the icons\n${licences[1]}\n--></body>`);
+
 // Nothing may still be pointing at /assets — that is the whole point of the file.
 if (/(?:src|href)="\/assets\//.test(html)) {
   console.error("An /assets/ reference survived inlining; the file would need the network.");

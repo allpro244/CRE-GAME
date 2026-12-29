@@ -171,7 +171,7 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
       // the name on the block, where the block is big enough to carry it
       if (fh >= 13 && facePx >= 46 && s.kind !== "flats" && (s.kind !== "tenant" || labelFloor.get(s.idx!) === i)) {
         const [cx, cy] = g.R((x0 + x1) / 2, (z0 + z1) / 2);
-        const max = Math.floor(facePx / 6.1);
+        const max = Math.floor(facePx / 6.8);
         const x = s.kind === "tenant" ? byIdx.get(s.idx!)! : null;
         let text = x ? x.t.name : s.kind === "vacant" ? "Vacant" : s.kind === "turning" ? "Make-ready" : "";
         if (text.length > max) text = max >= 5 ? text.slice(0, max - 1) + "…" : "";

@@ -1,6 +1,6 @@
 /* Why net worth moved: causes, bars from a shared zero, and the buildings behind each. */
 .app .why-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.app .why-year { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.app .why-year { display: inline-flex; align-items: center; gap: 8px; }
 .app .why-right { margin-left: auto; }
 .app .why-tb { table-layout: fixed; }
 .app .why-tb th:nth-child(1) { width: 38%; }
@@ -19,10 +19,10 @@
 .app .why-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .app .why-open:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius); }
 .app .why-flat { padding-left: 12px; }
-.app .why-tb tr.why-part td { border-top: 0; color: var(--text-2); font-size: 12px; padding-top: 2px; padding-bottom: 2px; }
+.app .why-tb tr.why-part td { border-top: 0; color: var(--text-2); font-size: var(--fs-small); padding-top: 2px; padding-bottom: 2px; }
 .app .why-tb tr.why-part td:first-child { padding-left: 24px; white-space: normal; }
 .app .why-tb tr.why-part td.neg { color: var(--neg); }
-.app .why-sub { font-size: 11px; color: var(--text-3); }
+.app .why-sub { font-size: var(--fs-small); color: var(--text-3); }
 .why-bar { position: relative; display: block; height: 10px; }
 .why-bar::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; width: 1px; background: var(--border-strong); }
 .why-bar i { position: absolute; top: 0; height: 100%; border-radius: var(--radius); }
@@ -36,13 +36,13 @@
 .app .why-by th { white-space: normal; vertical-align: bottom; }
 
 /* ---- the career ---- */
-.career-read { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; min-height: 20px; }
+.career-read { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-body); color: var(--text-2); min-height: 20px; }
 .career-read b { color: var(--text); min-width: 64px; }
 .career-read i { display: inline-block; width: 14px; height: 0; margin-right: 8px; vertical-align: middle; border-top: 2px solid var(--accent-bright); }
 .career-read i.k-med { border-top: 1px dashed var(--text-3); }
 .career-chart svg { display: block; }
-.career-chart text { font: 11px var(--font-ui); fill: var(--text-3); font-variant-numeric: tabular-nums; }
-.career-chart text.c-end { font-size: 12px; font-weight: 600; fill: var(--text); }
+.career-chart text { font: var(--fs-small) var(--font-ui); fill: var(--text-3); }
+.career-chart text.c-end { font-size: var(--fs-small); font-weight: var(--fw-strong); fill: var(--text); }
 .career-chart .c-grid { stroke: var(--border); stroke-width: 1; }
 .career-chart .c-zero { stroke: var(--border-strong); stroke-width: 1; }
 .career-chart .c-at { stroke: var(--text-3); stroke-width: 1; }
@@ -66,9 +66,9 @@
 /* ---- the year's end ---- */
 .app .yr-card { width: min(760px, calc(100vw - 48px)); text-align: left; padding: 16px 24px; border: 1px solid var(--border-strong); background: var(--surface-1); cursor: default; max-height: calc(100vh - var(--topbar-h, 56px) - 72px); overflow-y: auto; }
 .app .yr-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
-.app .yr-head > b { font-size: 20px; }
+.app .yr-head > b { font-size: var(--fs-title); }
 .app .yr-head .yr-nav { margin-left: auto; display: inline-flex; gap: 4px; }
-.app .yr-sum { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-2); margin-bottom: 12px; }
+.app .yr-sum { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-body); color: var(--text-2); margin-bottom: 12px; }
 .app .yr-sum b { color: var(--text); }
 .app .yr-sum .neg { color: var(--neg); }
 .app .yr-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
@@ -79,12 +79,12 @@
 @media (max-width: 720px) { .app .yr-cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- the goal ---- */
-.app .goal-line { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.app .goal-line { display: flex; justify-content: space-between; gap: 16px; font-size: var(--fs-body); color: var(--text-2); margin-top: 4px; }
 .app .goal-now .goal-bar { background: var(--surface-3); }
 .app .goal-now .goal-bar span { background: var(--accent-bright); }
-.app .goal-pace { margin-top: 8px; font-size: 13px; color: var(--text); }
+.app .goal-pace { margin-top: 8px; font-size: var(--fs-body); color: var(--text); }
 .app .goal-pace.neg { color: var(--neg); }
-.app .goal-left { margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.app .goal-left { margin-top: 8px; font-size: var(--fs-body); color: var(--text-2); }
 .app .goals { max-width: 760px; }
 .app .goals .btn-row { margin-top: 12px; }
 .app .goals .tb { margin-top: 12px; }

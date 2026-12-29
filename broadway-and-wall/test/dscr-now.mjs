@@ -49,12 +49,12 @@ ok("the map card prints last month's in red, with no minimum beside it", /DSCR.{
 ok("the map card leaves out a test that is not close", !gone.card.includes("Lender"), text(gone.card));
 ok("the building's page prints both, last month's in red", /DSCR, last month<\/span><b class="pf-bad">0\.50x/.test(gone.file) && /Lender's test, 12 mo 1\.25x Min 0\.90x, tested quarterly/.test(text(gone.file)), text(gone.file).match(/.{80}DSCR.{160}/g));
 ok("the building's page says last month is under the minimum, and claims no cushion", gone.file.includes("Last month below min") && !gone.file.includes("NOI cushion"));
-ok("the Debt page's row prints both, last month's in red", /neg">0\.50x/.test(gone.row) && /Test, 12 mo 1\.25x Min 0\.90x/.test(text(gone.row)), text(gone.row));
+ok("the Debt page's row prints both, last month's in red", /neg">0\.50x/.test(gone.row) && /Test, 12 mo 1\.25x, min 0\.90x/.test(text(gone.row)), text(gone.row));
 ok("the Portfolio says the test under a month below the minimum", /Lender's test, 12 mo: 1\.25x, min 0\.90x/.test(text(gone.book)) && /0\.50x/.test(gone.book), text(gone.book));
 
 const come = pages([...Array(10).fill(0.6), 1.5, 1.5]);          // 12 months 0.75x, last month 1.50x
 ok("the map card: last month covers, the test fails in red on its own line", /glance-v mono">1\.50/.test(come.card) && /Lender's test, 12 mo 0\.75x, min 0\.90x/.test(text(come.card)) && /class="n neg">0\.75x, min 0\.90x/.test(come.card), come.card);
-ok("the Debt page's row: last month plain, the test red", /<span class="">1\.50x/.test(come.row) && /debt-sub neg">0\.75x/.test(come.row), come.row);
+ok("the Debt page's row: last month plain, the test red", /<span class="">1\.50x/.test(come.row) && /Test, 12 mo <span class="neg">0\.75x/.test(come.row), come.row);
 ok("the Portfolio says the test that fails behind a good month", /Lender's test, 12 mo: 0\.75x, min 0\.90x/.test(text(come.book)) && /1\.50x/.test(come.book), text(come.book));
 
 const bought = pages([]);

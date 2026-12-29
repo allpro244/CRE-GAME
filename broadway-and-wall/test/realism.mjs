@@ -10,7 +10,7 @@
 // "a prompt to look for a broken mechanism, never a target"); the bands are
 // deliberately loose so a healthy cycle passes and a broken wire does not.
 //
-//   SEEDS=12007,4242 YEARS=10 node test/realism.mjs      (BW_SIZE=metro for the big map)
+//   SEEDS=12007,4242,22,550991 YEARS=10 node test/realism.mjs      (BW_SIZE=metro for the big map)
 //
 // Bands, each a fact about real markets:
 //  - FLATS RENT TRACKS INCOMES: over ten years asking rent growth within
@@ -35,7 +35,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-const SEEDS = (process.env.SEEDS ?? "12007,4242").split(",").map(Number);
+const SEEDS = (process.env.SEEDS ?? "12007,4242,22,550991").split(",").map(Number);
 const YEARS = Number(process.env.YEARS ?? 10);
 
 let bad = 0;
@@ -43,6 +43,8 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const owners = (g) => { const st = E.mainlandStats(g); return st ? st.owners : NaN; };
 
+const pts = { mf: [], off: [] };
+const slope = (xy) => xy.reduce((a, [x, y]) => a + x * y, 0) / xy.reduce((a, [x]) => a + x * x, 0);
 for (const seed of SEEDS) {
   const parcels = JSON.parse(JSON.stringify(P0));
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
@@ -71,15 +73,21 @@ for (const seed of SEEDS) {
   const mfMax = Math.max(...later.map((r) => Math.abs(r.mfG))), offMax = Math.max(...later.map((r) => Math.abs(r.offG)));
   check(mfMax <= 0.30, `flats' largest yearly move after year 1: ${pct(mfMax)} (≤ 30%)`);
   check(offMax <= 0.30, `office's largest yearly move after year 1: ${pct(offMax)} (≤ 30%)`);
-  const slope = (xs, ys) => { const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length; let sxy = 0, sxx = 0; for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; } return sxx > 0 ? sxy / sxx : 0; };
-  const sMf = slope(rows.map((r) => r.mfV), rows.map((r) => r.mfG)), sOff = slope(rows.map((r) => r.offV), rows.map((r) => r.offG));
-  check(sMf < 0, `flats rent falls as vacancy rises (slope ${sMf.toFixed(2)})`);
-  check(sOff < 0, `office rent falls as vacancy rises (slope ${sOff.toFixed(2)})`);
+  // a town's ten years are ten points, each off that town's own average
+  const own = (k, v) => { const mean = (f) => rows.reduce((a, r) => a + f(r), 0) / rows.length, mv = mean((r) => r[v]), mg = mean((r) => r[k]); return rows.map((r) => [r[v] - mv, r[k] - mg]); };
+  const mfPts = own("mfG", "mfV"), offPts = own("offG", "offV");
+  pts.mf.push(...mfPts); pts.off.push(...offPts);
+  console.log(`  ..    rent on vacancy here: flats ${slope(mfPts).toFixed(2)}, office ${slope(offPts).toFixed(2)}`);
   const mfVmax = Math.max(...later.map((r) => r.mfV)), offVmax = Math.max(...later.map((r) => r.offV));
   check(mfVmax < 0.15, `flats vacancy after year 2 peaks at ${pct(mfVmax)} (< 15%)`);
   check(offVmax < 0.30, `office vacancy after year 2 peaks at ${pct(offVmax)} (< 30%)`);
   const ownCh = owners(g) / own0 - 1;
   check(Number.isFinite(ownCh) && ownCh > -0.15, `owner households ${pct(ownCh)} over the run (> −15%)`);
 }
+// judged over the towns together: ten yearly points of one town are too few to say (seed 4242's offices read +0.11 one night,
+// -2.00 the night before, with three towns of the rest under zero)
+console.log("the towns together");
+check(slope(pts.mf) < 0, `flats rent falls as vacancy rises (slope ${slope(pts.mf).toFixed(2)})`);
+check(slope(pts.off) < 0, `office rent falls as vacancy rises (slope ${slope(pts.off).toFixed(2)})`);
 console.log(bad ? `\nFAIL — ${bad} outcome(s) outside what real markets do` : "\nPASS — the town stays inside what real markets do");
 process.exit(bad ? 1 : 0);

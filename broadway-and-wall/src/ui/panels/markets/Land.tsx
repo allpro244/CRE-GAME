@@ -24,6 +24,9 @@ import { salesYear } from "@/iface/gen/comps";
 import { LineChart } from "@/ui/Chart";
 import { WhyButton } from "@/ui/WhyChain";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
+import type { CSSProperties } from "react";
+import Fold from "@/ui/Fold";
+import { Bars, ChartBox } from "./MarketBars";
 import { landWhy } from "@/ui/whyLinks";
 import { useVacantLots } from "@/ui/panels/markets/vacantLots";
 import "./today.css";
@@ -68,6 +71,28 @@ export function MarketsLand() {
           note: lots && `of ${lots.vacant.toLocaleString()} vacant lots, excluding yours and the city's` },
       ]} />
 
+      <div className="mc-grid" style={{ "--mc": "var(--cls-land)" } as CSSProperties}>
+        {lots && <ChartBox title="Vacant lots, viable to build on">
+          <Bars wide="use" rows={CLASSES.map((k) => {
+            const p = lots.by[k], n = p.listed + p.off;
+            return { label: SECTOR_LABEL[k], text: `${n} of ${p.lots}`, color: `var(--cls-${k})`, tip: `${p.lots} lots fit, ${n} viable, ${p.listed} of them for sale`,
+              parts: [{ label: "Viable", v: n, text: String(n), fill: "solid" as const }, { label: "Not viable", v: p.lots - n, text: String(p.lots - n), fill: "empty" as const }] };
+          })} />
+          <button type="button" className="tb-link tb-more" onClick={openLandListings}>View lots</button>
+        </ChartBox>}
+        {lots && <ChartBox title="Land, per buildable sf">
+          <Bars wide="use" rows={CLASSES.flatMap((k) => { const l = lots.psf[k]; return l ? [{ label: SECTOR_LABEL[k], text: `$${l.psf.toFixed(0)}`, color: `var(--cls-${k})`, tip: "Vacant lots, as appraised in January",
+            parts: [{ label: SECTOR_LABEL[k], v: l.psf, text: `$${l.psf.toFixed(0)}`, fill: "solid" as const }] }] : []; })} />
+        </ChartBox>}
+        {h.length >= 3 && <ChartBox title="Land prices, start = 100">
+          <LineChart height={136} toggle series={[
+            { label: "land price", color: "var(--cls-land)", pts: h.map((p) => p.landIdx / from * 100) },
+            { label: "after inflation", color: "var(--text-3)", dashed: true, pts: h.map((p) => p.landIdx / from * 100 / Math.max(0.01, (p.cpi ?? 1) / (h[0].cpi || 1))) },
+          ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
+        </ChartBox>}
+      </div>
+
+      <Fold id="markets:land-all" title="All figures">
       <table className="tb">
         <thead>
           <tr><th>Vacant lots by use</th><th className="n">Fits</th><th className="n">Viable</th><th className="n">Viable, for sale</th><th className="n" title="Vacant lots, as appraised in January">Land per buildable sf</th></tr>
@@ -87,17 +112,8 @@ export function MarketsLand() {
           })}
         </tbody>
       </table>
-      <div className="mt-key">Viable: a builder can pay today's price and make its profit. Counted once, under the best use. <button type="button" className="tb-link" onClick={openLandListings}>View lots</button></div>
-
-      {h.length > 8 && (
-        <div className="mn-chart">
-          <div className="tb-h">Land prices, start = 100</div>
-          <LineChart height={150} toggle series={[
-            { label: "land price", color: "#b08d3f", pts: h.map((p) => p.landIdx / from * 100) },
-            { label: "after inflation", color: "#6d8fa8", pts: h.map((p) => p.landIdx / from * 100 / Math.max(0.01, (p.cpi ?? 1) / (h[0].cpi || 1))) },
-          ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(h[0].q), monthLabel(h[h.length - 1].q)]} xAt={(i) => monthLabel(h[i]?.q ?? 0)} />
-        </div>
-      )}
+      <div className="mt-key">Viable: a builder can pay today's price and make its profit. Counted once, under the best use.</div>
+      </Fold>
     </div>
   );
 }

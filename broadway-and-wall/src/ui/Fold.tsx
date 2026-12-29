@@ -12,19 +12,22 @@ import { useState, type ReactNode } from "react";
  * viewer. The head is a real `.page-section-head`, so the section rail still
  * finds it (the summary sits after a " · ", which the rail trims off).
  */
-export default function Fold({ id, title, summary, defaultOpen = false, line = false, children }: {
+export default function Fold({ id, title, summary, defaultOpen = false, force = false, line = false, children }: {
   /** Storage key — stable per section, e.g. "portfolio:risk". */
   id: string;
   title: string;
   /** What the section would tell you, in a line — shown open or shut. */
   summary?: ReactNode;
   defaultOpen?: boolean;
+  /** Open this time whatever was remembered: a link brought the player to what is inside. */
+  force?: boolean;
   /** One line of a list inside a card, with "Show" at its end, instead of a section of the page. */
   line?: boolean;
   children: ReactNode;
 }) {
   const key = `bw:fold:${id}`;
   const [open, setOpen] = useState(() => {
+    if (force) return true;
     try {
       const v = localStorage.getItem(key);
       if (v === "1") return true;

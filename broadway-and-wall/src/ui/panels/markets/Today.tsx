@@ -222,6 +222,8 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   const has = (id: string) => filled[id] !== false && cols.has(id);
   const partial = sales.since > game.month - 12;
   const link = (t: ReactNode, go: () => void) => <button type="button" className="tb-link" onClick={go}>{t}</button>;
+  // (under 13 months there is no range to draw, so no room is kept for one: RangeBar)
+  const ranges = hist.length >= 13;
   return (
     <div className="mt-today">
       <div className="controls-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
@@ -229,11 +231,11 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         <thead>
           <tr>
             <th>Market</th>
-            <th className="n" colSpan={2}>Availability</th>
+            <th className="n" colSpan={ranges ? 2 : 1}>Availability</th>
             <th className="n">Asking rent</th>
             {has("net") && <th className="n">Net rent after OpEx</th>}
             {has("real") && <th className="n">Real rent, 1 yr</th>}
-            <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
+            <th className="n" colSpan={ranges ? 2 : 1}><Gloss term="cap rate">Cap rate</Gloss></th>
             {has("capch") && <th className="n">Cap rate, 1 yr</th>}
             {has("off") && <th className="n">Rent / cap rate, vs 5 yr high</th>}
             {has("land") && <th className="n">Land</th>}
@@ -259,16 +261,16 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
               <tr key={k} onClick={() => openClass(k)}>
                 <td><span className="mt-swatch" style={{ background: `var(--cls-${k})` }} />{link(SECTOR_LABEL[k], () => openClass(k))}</td>
                 <td className="n">{(v * 100).toFixed(1)}%</td>
-                <td className="mt-bar-td">
+                {ranges && <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100)} now={v * 100} q={q} fmt={(x) => `${x.toFixed(1)}%`} />
-                </td>
+                </td>}
                 <td className="n">${rent.toFixed(2)}</td>
                 {has("net") && <td className="n">${sp.net.toFixed(2)}</td>}
                 {has("real") && <td className="n">{ago ? pctCh(ry) : ""}</td>}
                 <td className="n">{pct2(cap)}</td>
-                <td className="mt-bar-td">
+                {ranges && <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
-                </td>
+                </td>}
                 {has("capch") && <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>}
                 {has("off") && <td className="n">{off !== undefined ? pctCh(off) : ""}</td>}
                 {has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}

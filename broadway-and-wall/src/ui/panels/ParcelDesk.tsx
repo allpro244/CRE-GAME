@@ -200,9 +200,8 @@ function ParcelPanelInner({
         <div className="panel-head">
           <div>
             <div className="panel-address">{rec.address}
-              {holding && <span style={{ marginLeft: 8 }}><OwnerName game={game} bbl={holding.bbl} /></span>}
-              {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>For sale</span>}
             </div>
+            {holding && <OwnerName game={game} bbl={holding.bbl} />}
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             {/* AVERAGE $/SF, TOP RIGHT (owner, 2026-12-01): the building's average

@@ -96,7 +96,8 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
   const last = big ? Math.min(sorted.length, Math.ceil((view.top + view.h) / ROW) + 20) : sorted.length;
   const span = visible.length + (actions ? 1 : 0);
 
-  return (
+  return (<>
+    <div className="controls-row"><span className="controls-end"><ColumnsMenu of={pick} /></span></div>
     <div className="nx-dt" ref={wrap} style={maxHeight ? { maxHeight, overflowY: "auto" } : undefined}>
       <table className="nx-table nx-dt-table">
         <thead>
@@ -106,14 +107,12 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
                 {c.label}{sort?.col === c.id ? (sort.dir > 0 ? " ▲" : " ▼") : ""}
               </th>
             ))}
-            <th className="nx-dt-cols">
-              <ColumnsMenu of={pick} quiet />
-            </th>
+            {actions && <th className="nx-dt-act" />}
           </tr>
         </thead>
         <tbody>
-          {sorted.length === 0 && <tr><td colSpan={span + 1} className="nx-dim">{empty}</td></tr>}
-          {first > 0 && <tr style={{ height: first * ROW }}><td colSpan={span + 1} /></tr>}
+          {sorted.length === 0 && <tr><td colSpan={span} className="nx-dim">{empty}</td></tr>}
+          {first > 0 && <tr style={{ height: first * ROW }}><td colSpan={span} /></tr>}
           {sorted.slice(first, last).map((r) => {
             const k = rowKey(r);
             return (
@@ -127,15 +126,15 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
                     </td>
                   );
                 })}
-                <td className="nx-dt-act" onClick={(e) => e.stopPropagation()}>{actions?.(r)}</td>
+                {actions && <td className="nx-dt-act" onClick={(e) => e.stopPropagation()}>{actions(r)}</td>}
               </tr>
             );
           })}
-          {last < sorted.length && <tr style={{ height: (sorted.length - last) * ROW }}><td colSpan={span + 1} /></tr>}
+          {last < sorted.length && <tr style={{ height: (sorted.length - last) * ROW }}><td colSpan={span} /></tr>}
         </tbody>
       </table>
     </div>
-  );
+  </>);
 }
 
 /** One-tap filters above a table. */

@@ -41,7 +41,7 @@ import { letterRead, loiAskPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
 import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
-import { inTerm, loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
+import { inTerm, loanTests, paidWith, ratioOf, worthSaying } from "@/state/moneyAhead";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -565,7 +565,7 @@ export function testOutcome(game: GameState, parcels: ParcelTable, { h, rec, bbl
     : `No paydown passes the ${at}. A cash sweep starts.`;
   // (the cash that pays for this building: a fund's own is the fund's)
   const t = loanTests(game, parcels).find((x) => x.bbl === bbl);
-  return !t ? "" : t.need > t.have ? `${at} needs about ${usd(t.need)}, ${usd(t.have)} available. If short, a cash sweep starts.` : `${at} takes about ${usd(t.need)} cash as paydown.`;
+  return !t ? "" : t.need > t.have ? `${at} needs about ${usd(t.need)}, ${usd(t.have)} available. If short, a cash sweep starts.` : `${at} takes about ${paidWith(t)}.`;
 }
 
 /**
@@ -617,7 +617,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     // THE TEST THAT IS COMING: the building passes today's average and fails on its test's own date. Open items had $596K of cash
     // going that way while this list said "None"
     const t = loanTests(game, parcels).find((x) => x.bbl === bbl && worthSaying(x));
-    if (t) out.push({ key: "dscr", tone: "urgent", verb: "Loan test ahead", line: `${monthLabel(t.testM)} ${t.kind} test ${game.noAutoCure ? "fails and a cash sweep starts" : t.need > t.have ? `needs about ${usd(t.need)}, cash ${usd(t.have)}` : `takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`}. ${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+    if (t) out.push({ key: "dscr", tone: "urgent", verb: "Loan test ahead", line: `${monthLabel(t.testM)} ${t.kind} test ${game.noAutoCure ? "fails and a cash sweep starts" : t.need > t.have ? `needs about ${usd(t.need)}, ${usd(t.have)} available` : `takes about ${paidWith(t)}${t.rough ? ", rough estimate" : ""}`}. ${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;

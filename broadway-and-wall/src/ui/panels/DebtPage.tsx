@@ -606,7 +606,7 @@ export function DebtPage() {
                 </div>
                 <div className="debt-sub">{game.noAutoCure
                   ? "Only a lender's extension fee and paydown are paid. Cash sweep continues. After 2 yr in breach a loan is in default (CMBS excepted), and a missed payment can mean foreclosure."
-                  : "Pays the full cure from cash, plus the line for a default. Pays nothing if that is not enough, or on a building worth less than its debt."}</div>
+                  : "Pays the full cure from cash, then the credit line. Pays nothing if that is not enough, or on a building worth less than its debt."}</div>
               </td>
             </tr>
             <tr>

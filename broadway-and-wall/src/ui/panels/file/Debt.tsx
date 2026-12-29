@@ -476,7 +476,7 @@ function PrivateLoan({ pq, game, parcels, payoff }: { pq: NonNullable<P["game"][
               ["Term", yearsWord(pq.termM)],
               ["Fee", usd(Math.round(pq.principal * pq.points))],
               [net < 0 ? "You owe" : "Net after payoff", usd(Math.abs(net)), net < 0 ? "pf-bad" : ""],
-              ["Expires", monthLabel(pq.expiresM)],
+              ["Open", "While the loan is due"],
             ]} />
             <div className="pf-lever-text pf-dim">{pq.why}</div>
             {no && <div className="pf-lever-text pf-bad">{no}</div>}

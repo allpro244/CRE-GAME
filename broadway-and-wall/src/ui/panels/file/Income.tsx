@@ -13,11 +13,14 @@ import { usd, sf } from "@/ui/format";
 import type { FileRead } from "./read";
 import { OnStage } from "./Stage";
 import { useNativeReads } from "@/state/nativeReads";
+import { useStore } from "@/state/store";
+import { ownedHoldingNoiYr } from "@/iface/gen/value";
 
 export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState; onRenew?: () => void }) {
   useNativeReads();
   const [yr, setYr] = useState<number | null>(null);
-  const hist = (f.h.hist ?? []).filter((r) => r[0] <= game.month);
+  const now = useStore((s) => (s.parcels ? ownedHoldingNoiYr(game, s.parcels, f.h) : 0)), free = !!f.memo && now < f.memo.noi - 1;
+  const hist = toToday(f, game.month, now);
   // the roll's leases by the year they end, at their contract rent
   const y0 = START_YEAR + Math.floor(game.month / 12);
   const YEARS = 10;
@@ -33,12 +36,13 @@ export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState
   const soon = f.tenants.reduce((a, t) => a + (t.monthsLeft <= 24 ? t.rentYr : 0), 0);
   return (
     <OnStage title="Income">
-      {(rollYr > 0 || f.abatement > 0) && <table className="tb"><tbody>
+      {(rollYr > 0 || f.abatement > 0 || f.flats) && <table className="tb"><tbody>
         {rollYr > 0 && <tr><td>Expiring in 24 mo</td><td className={"n" + (soon / rollYr > 0.4 ? " pf-bad" : "")}>{Math.round((soon / rollYr) * 100)}%, {usd(soon)} of {usd(rollYr)}/yr</td></tr>}
+        {f.flats && <tr><td>Units empty</td><td className="n">{f.flats.total - f.flats.leased} of {f.flats.total}</td></tr>}
         {f.abatement > 0 && <tr><td>Free rent outstanding</td><td className="n">{usd(f.abatement)}</td></tr>}
       </tbody></table>}
       {hist.length > 1 ? <>
-        <div className="pf-stage-sub">NOI/yr</div>
+        <div className="pf-stage-sub">NOI/yr{free ? `, ${usd(now)} until free rent ends` : ""}</div>
         <LineChart height={190} zeroBase series={[{ label: "NOI/yr", color: "var(--teal)", pts: hist.map((r) => r[3]) }]}
           yFmt={(v) => usd(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
       </> : <div className="pf-lever-text pf-dim">No quarterly history yet.</div>}
@@ -53,19 +57,25 @@ export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState
   );
 }
 
+/** The quarterly record with this month added, so the line ends today. The record is what the building brought in: while a
+ *  tenant pays no rent that is under the NOI on the tile, which is on contract rents. */
+function toToday(f: FileRead, month: number, noi = 0): number[][] {
+  const hist = (f.h.hist ?? []).filter((r) => r[0] <= month), m = f.memo;
+  return m ? [...hist.filter((r) => r[0] < month), [month, Math.round(m.occ * 1000), 0, Math.round(noi)]] : hist;
+}
+
 /** Occupancy, quarter by quarter: its low and high on the closed row, the line inside. */
 export function occRange(f: FileRead, month: number): string | null {
-  const v = (f.h.hist ?? []).filter((r) => r[0] <= month).map((r) => Math.round(r[1] / 10));
+  const v = toToday(f, month).map((r) => Math.round(r[1] / 10));
   if (v.length < 2) return null;
   const lo = Math.min(...v), hi = Math.max(...v);
-  return lo === hi ? `${hi}% throughout` : `${lo}% to ${hi}%`;
+  return lo === hi ? `${hi}% at each quarter end` : `${lo}% to ${hi}%`;
 }
 export function OccHistory({ f, game }: { f: FileRead; game: GameState }) {
-  const hist = (f.h.hist ?? []).filter((r) => r[0] <= game.month);
+  const hist = toToday(f, game.month);
   return <>
     <LineChart height={110} series={[{ label: "Occupancy", color: "var(--accent)", pts: hist.map((r) => r[1] / 10) }]}
       yFmt={(v) => `${Math.round(v)}%`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
-    {f.flats && <div className="pf-lever-text">Units leased {f.flats.leased} of {f.flats.total}.</div>}
   </>;
 }
 

@@ -75,6 +75,7 @@ import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT, siteWatch } from "@/godot/bridge";
 import { walkTo } from "@/ui/WalkDrop";
+import { useRows } from "./rows";
 import { Menu } from "@/ui/kit/Menu";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
@@ -440,8 +441,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         </div>
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
-          {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
+            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} roll={f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />} />
+          {f.tenants.length > 0 && !(ROLL_SHUT.has(bench) && pick === null) && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
         </div>
       </div>
 
@@ -842,7 +843,14 @@ const BENCH_Q: Record<BenchMode, string> = {
   todo: "To do", full: "Occupancy", rent: "Rent vs market", earn: "NOI", building: "Building", debt: "Debt", sale: "Value", build: "Build", history: "History", site: "Site & assembly",
 };
 
-function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk }: {
+/** The desks where who pays rent is not the question: the roll is their last row, shut. */
+const ROLL_SHUT = new Set<BenchMode>(["sale", "earn", "debt", "building"]);
+function RollRow({ bbl, n, roll }: { bbl: string; n: number; roll: ReactNode }) {
+  const row = useRows(bbl);
+  return <div className="pf-bench pf-roll-row">{row("roll", "Rent roll", `${n} lease${n === 1 ? "" : "s"}`, () => roll)}</div>;
+}
+
+function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, lever, setLever, setLens, onDesk, roll }: { roll: ReactNode;
   f: FileRead; game: GameState; parcels: ParcelTable; pick: Pick | null; setPick: (p: Pick | null) => void;
   doMove: (m: Move) => void; onBench: OpenBench; bench: BenchMode; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void; onDesk: (t: DeskTab) => void;
 }) {
@@ -856,6 +864,8 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
   const purse = fundableNow(game, parcels, { bbl: f.bbl });
   const onJob = !!game.developments[f.bbl];
+  // (the Sell desk opens on its own answer; a building that cannot be sold has only the card's own facts to show)
+  const selling = bench === "sale" && (!!f.h.sale || !whyNoSale(game, f.bbl, f.h));
   // AN ANSWER IS OPEN: the levers that move it, in place of the list
   if (bench !== "todo") {
     return (
@@ -863,13 +873,14 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
         <button type="button" className={"pf-link pf-todo-back" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")}>
           To do{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}
         </button>
-        <div className="pf-h pf-bench-h">{bench === "build" && onJob ? "The job" : BENCH_Q[bench]}</div>
-        <AnswerRest f={f} game={game} parcels={parcels} bench={bench} />
+        {!selling && <div className="pf-h pf-bench-h">{bench === "build" && onJob ? "The job" : BENCH_Q[bench]}</div>}
+        {!selling && <AnswerRest f={f} game={game} parcels={parcels} bench={bench} />}
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"
           ? <BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} onSite={() => onBench("site", "assemble")} onBench={onBench} />
           : <Bench f={f} game={game} parcels={parcels} mode={bench} lever={lever} setLever={setLever} setLens={setLens} onBench={onBench} />}
+        {roll && ROLL_SHUT.has(bench) && <RollRow bbl={f.bbl} n={f.tenants.length} roll={roll} />}
       </div>
     );
   }

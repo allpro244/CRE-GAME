@@ -820,7 +820,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
   if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   const noSale = mode === "sale" && !f.h.sale ? whyNoSale(game, f.bbl, f.h) : null;
   if (noSale) return <div className="pf-bench"><div className="pf-lever-text">{noSale}</div></div>;
-  if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
+  if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} />;
   const { rec, h, bbl } = f;
   const p: P = { f, game, parcels };
   const month = game.month;

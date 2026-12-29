@@ -24,19 +24,20 @@ let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought =
 let s = E.firstListings(E.newGame(5, parcels), parcels, bbls);
 for (let m = 0; m < 130; m++) {
   s = E.advanceMonth(s, parcels, bbls, adjacency);
-  // a site its firm has agreed to sell to you: the ground is not broken under your contract, and the scheme waits for it
-  const ready = sites < 40 ? (s.cityPlans ?? []).filter((p) => p.breakM <= s.month + 1 && s.rivals.some((r) => r.id === p.firmId && r.failedM == null && r.bbls.includes(p.bbl)) && !s.listings.some((l) => l.bbl === p.bbl)) : [];
+  // a site its firm has agreed to sell to you by the day it closes on it: it buys, the ground is not broken under your contract, and the scheme waits for it
+  const ready = sites < 40 ? (s.cityPlans ?? []).filter((p) => p.decidedM + WINDOW === s.month + 1 && s.rivals.some((r) => r.id === p.firmId && r.failedM == null)) : [];
   if (ready.length) {
     E.checkpoint(s);
     const text = E.heldText();
-    for (const p of ready) for (const agreed of [false, true]) {
+    for (const p of ready) for (const agreed of [false, true]) {   // (nothing agreed first: only a site it goes on to buy is asked twice)
       const g = JSON.parse(text, reviver);
-      g.cityPlans = [{ ...p, breakM: g.month }];
+      g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
       if (agreed) g.talks = { [p.bbl]: { bbl: p.bbl, openedM: g.month, sellerName: "", sellerKind: "developer", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: g.month + 3 } };
       E.touched(g); E.checkpoint(g);
       const r = E.rs.state_step_held("breakCommittedPlans");
       assert.ok(!String(r).startsWith("error"), r);
       const a = JSON.parse(E.heldText(), reviver), job = (a.cityJobs ?? []).some((j) => j.bbl === p.bbl);
+      if (!a.rivals.some((r) => r.id === p.firmId && r.bbls.includes(p.bbl))) break;
       if (!agreed) { if (job) starts++; continue; }
       sites++;
       if (job) broke++;

@@ -3,8 +3,7 @@
 //   node test/land-contract.mjs [months]
 //
 // A firm that signs for a building site pays the owner a deposit and buys the site within three months or walks from it
-// (the deposit stays with the owner). Its approvals run on with the land in its name, and it breaks ground when they are
-// in. No lot stays promised to a firm that has not bought it for longer than that: not one of several it is putting
+// (the deposit stays with the owner). It breaks ground the month it buys. No lot stays promised to a firm that has not bought it for longer than that: not one of several it is putting
 // together, not one signed before the game opened, not one in a save from when a contract ran until the ground broke.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";

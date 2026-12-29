@@ -3702,12 +3702,8 @@ export interface Econ {
      * `orders -> breaks` came out CONTEMPORANEOUS, and negative once the draining
      * of the book was accounted for, against a leg that should run 0-18 months.
      *
-     * A decision to build is not a groundbreak. Site control, design, entitlement
-     * and a construction lender take six to eighteen months on a by-right
-     * commercial project in the United States, and considerably longer where the
-     * approval is discretionary. That is the queue this holds: dated orders that
-     * mature into `startOwed` when their pre-development is done. Same idiom as
-     * `cohorts`, one stage earlier in the pipeline.
+     * Dated orders that matured into `startOwed`. No longer written: only an
+     * old save has one.
      */
     entitling?: Record<BuiltClass, {
         m: number;

@@ -515,11 +515,11 @@ export function EconomyPage() {
           <MainlandHousing />
         </details>
       )}
-      {/* The lists behind the figures: who is building what, the permits
-          filed, the developers, the submarkets and the tenants. Folded so the
+      {/* The lists behind the figures: who is building what, the sites
+          signed for, the developers, the submarkets and the tenants. Folded so the
           page itself stays two screens (MARKETS_PLAN M4). */}
       <details className="mq-fold">
-        <summary>Pipeline, permits, developers, districts, tenants</summary>
+        <summary>Pipeline, planned sites, developers, districts, tenants</summary>
       <div className="tb-group" style={{ margin: "8px 0 16px" }}>
           {/* THE CRANES BEHIND THE BARS: the largest jobs feeding the bars,
               named: the city's, the rivals', and yours. */}
@@ -540,16 +540,15 @@ export function EconomyPage() {
               <tfoot><tr><td>Total, {pipeLive.length} active{pipeStopped > 0 ? `, ${pipeStopped} stopped` : ""}</td><td /><td className="n">{sf(pipeJobsSf)}</td><td /><td /></tr></tfoot>
             </table></div>
           )}
-          {/* PERMITS FILED. A permit is public record, so the broker's pipeline
-              report lists it. The developers themselves only count what has
-              started (that blindness is how markets overbuild). */}
+          {/* SITES SIGNED FOR. A competitor buys within 3 months of signing and
+              breaks ground that month. */}
           {(() => {
             const plans = (game.cityPlans ?? []).filter((p) => p.use === focus || (p.use === "mixed" && (focus === "retail" || focus === "multifamily")))
               .sort((a, b) => a.breakM - b.breakM);
             if (!plans.length) return null;
             return (
               <div className="tb-scroll"><table className="tb">
-                <thead><tr><th>Permitted, not started{plans.length > 5 ? `, next 5 of ${plans.length}` : ""}</th><th>Developer</th><th>Type</th><th className="n">Floors</th><th className="n">Planned start</th></tr></thead>
+                <thead><tr><th>Under contract, not started{plans.length > 5 ? `, next 5 of ${plans.length}` : ""}</th><th>Developer</th><th>Type</th><th className="n">Floors</th><th className="n">Planned start</th></tr></thead>
                 <tbody>
                   {plans.slice(0, 5).map((p) => {
                     const b = (game.builders ?? []).find((x) => x.id === p.builderId) ?? game.rivals.find((r) => r.id === p.firmId);

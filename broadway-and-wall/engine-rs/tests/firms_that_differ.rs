@@ -90,9 +90,11 @@ fn a_syndicator_raises_for_a_building() {
     }));
 }
 
-/// Firms founded in play open with what they raised, and it outlasts their first building's plans.
+/// Firms founded in play open with what they raised, and it lasts until their first building opens.
 #[cfg_attr(test, test)]
 fn a_builder_lives_to_open_its_first_building() {
+    // 3 months to close on its site and 16 to build the quickest kind (tables.rs CLOSE_WINDOW_M, the middle of BUILD_MONTHS)
+    const OPENS: f64 = 19.0;
     // seven years from each of four points in the town's life: a town founds a builder or two in that time, and one is no sample
     let (mut founded, mut early) = (0, 0);
     for saved in [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..],
@@ -100,15 +102,15 @@ fn a_builder_lives_to_open_its_first_building() {
         hold(saved);
         let n = read(|s| s.rivals.len());
         for _ in 0..84 { play(); }
-        read(|s| for r in s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0) {
+        read(|s| for r in s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 > OPENS) {
             founded += 1;
-            // (its office, for the 19 months before it can start)
-            if r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0) { early += 1; }
+            // (its office, until its first building opens)
+            if r.failedM.is_some_and(|m| m.0 - r.bornM.0 < OPENS) { early += 1; }
         });
     }
-    println!("{early} of {founded} builders closed before they could have started");
+    println!("{early} of {founded} builders closed before their first building could have opened");
     assert!(founded >= 4, "only {founded} builders founded in 28 years: the test has nothing to hold");
-    assert!(early * 4 <= founded, "{early} of {founded} closed before they could have started");
+    assert!(early * 4 <= founded, "{early} of {founded} closed before their first building could have opened");
 }
 
 /// A builder pays a development manager for the jobs it has under way, one for every three, and none for none: your rule.

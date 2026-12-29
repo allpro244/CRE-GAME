@@ -353,7 +353,7 @@ Method: 1,440 building-samples (4 seeds × months 36, 120 and 240 × 120 buildin
 | Income tax | **no**: firm uses a flat 25% on NOI − interest − basis × 0.7/33, no loss carry-forward, ignores its tax status; player has per-deed depreciation and an 80% NOL | mixed | sim.ts:1517–1535, tax.ts:167 vs rivals.ts:8100–8107 |
 | Gains tax basis | **no**: firm uses the book average (basis ÷ deeds) | either | actions.ts:3640–3660 vs rivals.ts:4790, :4823 |
 | Tax appeal, 1031 exchange | player only | player | |
-| Planning lead before ground breaks | firm waits 19 months (`PLAN_LEAD_M`), player 0 | player | PARITY_PLAN.md |
+| Planning lead before ground breaks | none for either since 29 December 2026; a firm closes on a site it signs for in 3 months | even | FINDINGS_BUILDERS.md |
 | Deal capacity (a team's months) | firm only | player | rivals.ts:2842, :3169 |
 | Information | **no** | firm | see below |
 

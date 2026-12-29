@@ -1,4 +1,4 @@
-//! You click, and ground breaks that month: nobody's plans wait for the city (owner, 28 December 2026).
+//! You click, and ground breaks that month: nobody's plans wait for the city (owner, 28 and 29 December 2026).
 //! And a building put up to be sold is a builder's stock (FINDINGS_BUILDERS.md).
 #![cfg(feature = "typed-state")]
 
@@ -140,6 +140,33 @@ fn a_competitor_waits_for_nobody_either() {
     }
     println!("{own} on lots owned, {signed} on sites signed for");
     assert!(own > 0 && signed > 0);
+}
+
+/// A save from when a competitor's plans went to the city opens, and its sites bought long ago break ground the next month.
+#[cfg_attr(test, test)]
+fn an_old_save_does_not_wait_out_its_plans() {
+    town();
+    // each firm's bare lots with a scheme on file, the site bought 10 months ago and the city's answer 9 months off
+    let filed: Vec<(String, String, String, f64)> = look(|s| s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none())
+        .flat_map(|r| r.bbls.iter().map(|b| (r.id.clone(), b.clone()))).collect::<Vec<_>>()).into_iter().filter_map(|(f, b)| {
+            let read = look(|s| engine_rs::actions::valuereads::run("landRead", s, &[json!(b)])).unwrap().ret?;
+            Some((f, b, read["best"]["use"].as_str()?.to_string(), read["best"]["floors"].as_f64()?))
+        }).collect();
+    let mut old: Value = look(|s| serde_json::to_value(&*s).unwrap());
+    let (month, plans) = (old["month"].as_f64().unwrap(), old["cityPlans"].as_array_mut().unwrap());
+    plans.clear();
+    for (f, b, u, floors) in &filed {
+        plans.push(json!({ "bbl": b, "use": u, "floors": floors, "plate": 0.6, "spec": 0.5, "ltc": 0.6, "decidedM": month - 10.0, "breakM": month + 9.0, "firmId": f, "contract": { "price": 1, "deposit": 1, "limit": 1 } }));
+    }
+    for r in old["rivals"].as_array_mut().unwrap() { r["approved"] = json!({ "x": month }); }
+    engine_rs::month::hold_state(serde_json::from_value(old).expect("an old save opens"));
+    engine_rs::month::step_held("breakCommittedPlans").unwrap();
+    let began = look(|s| {
+        assert!(!s.cityPlans.iter().flatten().any(|p| p.breakM.0 > s.month.0), "a site already bought still waits");
+        filed.iter().filter(|x| s.cityJobs.iter().flatten().any(|j| j.bbl == x.1)).count()
+    });
+    println!("{} schemes on file, {began} broke ground", filed.len());
+    assert!(began > 0, "{} schemes on file and none broke ground", filed.len());
 }
 
 /// Sold within a year of its opening, the profit is income, and there is no swap. Kept longer, it is an investment.

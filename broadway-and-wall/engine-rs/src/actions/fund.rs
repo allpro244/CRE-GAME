@@ -116,8 +116,10 @@ fn raise_fund(s: &mut GameState, want: Option<f64>) -> Outcome {
     s.fundRaise = Some(GameStateFundRaise { m: month, target: JsNum(size), legal: Some(JsNum(legal)) });
     let settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));
     let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
-    news(s, NewsItemKind::Event, format!("You are raising your Fund {}, with a {} target. It closes in {} at what your investors have to commit then.",
-        crate::fmt::number_to_string(nth), money(size), month_label(month.0 + RAISE_M)));
+    // (a live fund holds it until it is wound up: fundraise.rs tick_fund_raise)
+    let when = if live_fund(s).is_some() { format!("when Fund {} ends", crate::fmt::number_to_string(max(1.0, nth - 1.0))) } else { format!("in {}", month_label(month.0 + RAISE_M)) };
+    news(s, NewsItemKind::Event, format!("You are raising your Fund {}, with a {} target. It closes {when} at what your investors have to commit then.",
+        crate::fmt::number_to_string(nth), money(size)));
     Outcome::default()
 }
 
@@ -173,7 +175,9 @@ fn stop_fund_job(s: &mut GameState, bbl: &str) -> Outcome {
 
 /// What buying a building from the fund takes, near its end: the appraisal, its loans, the equity you pay the fund, what
 /// the closing costs you, your tax on your share of the gain; or why you may not.
-struct FromFund { price: f64, debt: f64, equity: f64, cost: f64, tax: f64, why: Option<String> }
+struct FromFund { price: f64, debt: f64, equity: f64, cost: f64, tax: f64, why: Option<String>,
+    /// only an offer to buyers stands in the way, and the month the one under way counts (sales.rs note_offered)
+    offer: bool, offered_m: Option<f64> }
 /// A fund's last two years, and its extension.
 const FUND_END_M: f64 = 24.0;
 /// How long a broker's offering stands as the market's answer.
@@ -187,15 +191,18 @@ fn from_fund(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<Parce
     let cost = round(price * (crate::month::tables::BUY_CLOSING + crate::month::firmplans::transfer_tax_rate(s)));
     let tax = max(0.0, crate::month::sale::sponsors_sale_tax(s, &h, price));
     let best = h.offered.as_ref().map_or(0.0, |o| max(o.best.0, crate::month::sales::best_now(&h)));
+    let unshown = !h.offered.as_ref().is_some_and(|o| s.month.0 - o.m.0 <= OFFERED_M);
+    let offered_m = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed)).map(|x| max(s.month.0 + 1.0, x.listedM.0 + crate::month::sales::MARKETING_M));
+    let offer = unshown && s.month.0 >= end - FUND_END_M && s.developments.get(bbl).is_none();
     let why = if s.month.0 < end - FUND_END_M { Some(format!("You can buy from the fund in its last two years, from {}.", month_label(end - FUND_END_M))) }
         else if s.developments.get(bbl).is_some() { Some("Finish or stop the job first.".into()) }
-        else if !h.offered.as_ref().is_some_and(|o| s.month.0 - o.m.0 <= OFFERED_M) { Some("A broker must offer it to buyers first.".into()) }
+        else if unshown { Some("A broker must offer it to buyers first.".into()) }
         else if best > price { Some(format!("A buyer offered {}, more than its appraisal.", money(best))) }
         else if h.sale.as_ref().and_then(|x| x.offer.as_ref()).is_some_and(|o| o.contract == Some(true)) { Some("It is under contract to a buyer.".into()) }
         else if !(equity > 0.0) { Some("It owes more than it is worth.".into()) }
         else if credit::fundable_now(s, dv, p, snap, true) < equity + cost + tax { Some(format!("You need {}, more than your cash and line of credit.", money(equity + cost + tax))) }
         else { None };
-    Some(FromFund { price, debt, equity, cost, tax, why })
+    Some(FromFund { price, debt, equity, cost, tax, why, offer, offered_m })
 }
 /// You buy the fund's building at its appraisal, its loans and leases with it: a sale for the fund, a purchase for you.
 fn buy_from_fund(s: &mut GameState, bbl: &str) -> Outcome {
@@ -255,7 +262,7 @@ fn fund_state(s: &mut GameState) -> Value {
         let deeds: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true)).map(|(_, h)| h.bbl.clone()).collect();
         let ending = s.month.0 >= f.lifeEndM.0 - FUND_END_M;
         let end: Vec<Value> = if !ending { Vec::new() } else { deeds.iter().filter_map(|b| from_fund(s, dv, p, snap, b).map(|q|
-            serde_json::json!({ "bbl": b, "price": q.price, "debt": q.debt, "equity": q.equity, "cost": q.cost, "tax": q.tax, "why": q.why }))).collect() };
+            serde_json::json!({ "bbl": b, "price": q.price, "debt": q.debt, "equity": q.equity, "cost": q.cost, "tax": q.tax, "why": q.why, "offer": q.offer, "offeredM": q.offered_m.filter(|_| q.offer) }))).collect() };
         let mut nav = 0.0;
         crate::month::monthclose::portfolio_mark_seen(s, p, &mut |t| if let crate::month::monthclose::Term::Fund(x) = t { nav = x });
         serde_json::json!({ "limits": limits, "lpNow": fund::lp_at_end(&f, nav), "giveBack": fund::give_back_due(&f), "unpaid": fund::unpaid(&f), "end": end })

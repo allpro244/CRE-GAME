@@ -265,20 +265,34 @@ fn player_needs_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     Some((principal, as_is, why))
 }
 
-/// privateCredit.ts tickPrivateBorrow: the player's private quotes lapse (and the deed cools), then, while fewer
-/// than two are open, a deed that needs one is quoted by the cheapest firm that will lend.
+/// An offer to a borrower who needs it stands on its terms while the need does and its lender can still fund it, as a term
+/// sheet is good until it is signed, withdrawn or the loan it takes out is repaid. It lapsed after two months and the deed
+/// was not quoted for a year, so the one offer that saved a building was gone before its loan was due.
+fn quote_stands(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &PrivateBorrowQuote) -> bool {
+    if player_needs_private_borrow(s, dv, p, snap, &q.bbl).is_none() { return false; }
+    let town = super::maturities::Town::new(s, p);
+    s.rivals.iter().find(|r| r.id == q.lenderId).is_some_and(|r| rival_can_lend(s, &town, r, q.principal.0))
+}
+/// privateCredit.ts tickPrivateBorrow: a quote the deed no longer needs, or its lender cannot fund, lapses; then, while fewer
+/// than two are new, a deed that needs one is quoted by the cheapest firm that will lend. Only a quote the player declines
+/// keeps the deed from another for a year (decline_private_borrow_quote).
 pub fn tick_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     if s.privateBorrowQuotes.is_none() { s.privateBorrowQuotes = Some(Vec::new()); }
     let n = s.privateBorrowQuotes.as_ref().unwrap().len();
     for i in (0..n).rev() {
         let q = s.privateBorrowQuotes.as_ref().unwrap()[i].clone();
+        // sold, or its loan repaid: there is nothing left to take out
+        if s.holdings.get(&q.bbl).is_none_or(|h| h.loan.val().is_none()) { s.privateBorrowQuotes.as_mut().unwrap().remove(i); continue; }
         if s.month.0 < q.expiresM.0 { continue; }
+        if quote_stands(s, dv, p, snap, &q) {
+            s.privateBorrowQuotes.as_mut().unwrap()[i].expiresM = JsNum(s.month.0 + ASK_LIFE_M);
+            continue;
+        }
         s.privateBorrowQuotes.as_mut().unwrap().remove(i);
-        let cool = s.month.0 + PRIVATE_QUOTE_COOL_M;
-        s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&q.bbl, JsNum(cool));
         news(s, NewsItemKind::Rumor, format!("{} private loan offer on {} has lapsed.", super::takeprivate::poss(&q.lenderName), q.address));
     }
-    if s.privateBorrowQuotes.as_ref().unwrap().len() >= MAX_BORROW_QUOTES { return; }
+    // (one that has stood a while keeps nobody else's from coming)
+    if s.privateBorrowQuotes.as_ref().unwrap().iter().filter(|q| s.month.0 - q.offeredM.0 < ASK_LIFE_M).count() >= MAX_BORROW_QUOTES { return; }
     let mut cands: Vec<(String, f64, f64, String, usize, f64)> = Vec::new();
     let bbls: Vec<String> = s.holdings.0.iter().map(|(_, h)| h.bbl.clone()).collect();
     for b in bbls {

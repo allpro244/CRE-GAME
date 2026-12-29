@@ -237,12 +237,12 @@ pub fn pledge_bar(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<Stri
     let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
     if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { return Some("Vacant land. A portfolio loan needs income.".into()); }
     if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("Its loan is in workout. Settle that first.".into()); }
-    if h.sale.is_some() { return Some("Listed for sale. Withdraw the listing first.".into()); }
+    if let Some(why) = crate::month::sales::under_contract(s, &h.bbl) { return Some(why); }
     if h.groundRentOut.is_some() { return Some("You sold the land under it. Buy the land back first.".into()); }
     None
 }
 
-/// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's
+/// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not under contract to a buyer, nobody's
 /// consent, the land yours), the most valuable first.
 pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Value {
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();

@@ -208,7 +208,8 @@ let owned = null;   // the player after the close — a buyer with a record, for
   else {
     check((r.s.street?.[q.firmId]?.insults ?? 0) === before + 1, "and the insult is on the file");
     const again = E.takePrivateQuote(r.s, parcels, q.firmId);
-    check(!again.available && /turned you down/.test(again.why), `the board will not take the call again (${again.why})`);
+    const less = E.offerTakePrivate(r.s, parcels, q.firmId, again.ask - 1000, "cash");
+    check(again.available && again.coolM > r.s.month && /turned you down/.test(less.err ?? ""), `the board hears nothing under its price again (${less.err})`);
   }
 
   // under the ask the board weighs it against what its owners have without a sale (engine-rs/tests/what_a_board_takes.rs)

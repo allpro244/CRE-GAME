@@ -27,6 +27,7 @@ import { usd, sf } from "@/ui/format";
 import { CLASS_LABEL } from "@/data/types";
 import { glossFor } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
+import { Star } from "@/ui/kit/Star";
 import { openFrom } from "@/ui/listOrder";
 import { useSort } from "@/ui/kit/sort";
 import { buildNow, payNow } from "@/ui/kit/scheme";
@@ -123,7 +124,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
       <tbody>
         {rows.map((r) => (
           <tr key={r.bbl} onClick={() => openFrom(sorted.map((x) => x.bbl), r.bbl)} style={{ cursor: "pointer" }}>
-            <td>{r.address}</td>
+            <td>{owners && <Star bbl={r.bbl} />}{r.address}</td>
             {cols.has("size") && <td className="num">{sf(r.lotSf)}</td>}
             {/* dimmed: the dirt plus a builder's carry is more than you can fund today */}
             {cols.has("price") && <td className={"num" + (r.price * 1.4 > purse ? " dim" : "")} title={!late && r.price * 1.4 > purse ? "Exceeds your cash and credit with construction" : undefined}>{usd(r.price)}</td>}

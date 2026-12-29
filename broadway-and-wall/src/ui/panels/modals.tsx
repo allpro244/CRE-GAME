@@ -22,7 +22,7 @@ import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
-import { capFirst, sf, usd } from "@/ui/format";
+import { capFirst, sf, usd, usdExact } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
@@ -32,11 +32,12 @@ import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
 import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { bidsPutOff, bidsSeenKey } from "@/ui/bidsSeen";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
 import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
-import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
@@ -573,7 +574,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   const waits = useCardWait();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
-  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid, markCardSeen } = useStore.getState();
+  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid, markCardSeen, setPage } = useStore.getState();
   /* "DECIDE LATER" IS KEPT IN THE STORE (cardSeen), one key for the very offer
      or bids that were on the card: it outlives the card, photo mode and any
      other answer, a new price is a new key, and loading a save clears it. */
@@ -600,10 +601,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   // Cards off: only the letters (which always take the screen) are drawn.
   const cardsOff = useStore.getState().popupsOff;
   const pb = cardsOff ? undefined : game.portfolioSale?.bids?.[0];
-  /* KEYED ON THE NUMBERS, NOT ON THE CARD, as a single building's bids are: "Decide later" holds until a bidder joins,
-     leaves or moves its price, and then the list is back in front of the player. */
-  const pKey = pb ? `portfolio:${game.portfolioSale!.bids.map((b) => `${b.name}=${b.price}`).join(",")}` : "";
-  if (pb && !seen.includes(pKey)) {
+  const pKey = pb ? bidsSeenKey(`portfolio:${game.portfolioSale!.listedM}`, game.portfolioSale!.bids, game.month) : "";
+  if (pb && !bidsPutOff(pKey, seen)) {
     const live = game.portfolioSale!;
     const q = packageQuote(game, parcels, live.bbls);
     // (not answered yet)
@@ -637,13 +636,54 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     );
   }
 
-  // A MARKETED BID LIST — the campaign's whole reason for existing. Put off for
-  // this building and these bids only: the next building's card still comes, and
-  // so does this one when a bidder joins, leaves or changes its price.
+  // THE BIDS ON YOUR LISTINGS: one building with bids not yet put off has its own card, two or more share one.
   const liveBids = (b: string) => (game.holdings[b].sale?.bids ?? []).map((x, i) => ({ b: x, i })).filter(({ b: x }) => !x.dropped);
-  const bidsKey = (b: string) => `bids:${b}:${liveBids(b).map(({ b: x }) => `${x.name}=${x.price}`).join(",")}`;
-  const bidBbl = cardsOff ? undefined
-    : Object.keys(game.holdings).find((b) => liveBids(b).length > 0 && !seen.includes(bidsKey(b)));
+  const bidsKey = (b: string) => bidsSeenKey(`bids:${b}:${game.holdings[b].sale!.listedM}`, liveBids(b).map((x) => x.b), game.month);
+  const onBid = cardsOff ? [] : Object.keys(game.holdings).filter((b) => liveBids(b).length > 0 && !bidsPutOff(bidsKey(b), seen));
+  if (onBid.length > 1) {
+    const taking = onBid.find((b) => bidsKey(b) === saleAcceptConfirm);
+    if (taking) {
+      const top = liveBids(taking)[0]!, h = game.holdings[taking];
+      return (
+        <SaleAcceptConfirm waiting={waits(`confirm:${bidsKey(taking)}`)} address={placeName(resolveRec(parcels, game, taking)?.address, taking)}
+          price={top.b.price} close={closing(game, parcels, h, top.b.price)} exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
+          contract pricedM={pricedBefore(game, top.b)} record={buyerRecord(game, top.b.firmId)}
+          onCancel={() => setSaleAcceptConfirm(null)}
+          onConfirm={() => { void takeBid(taking, top.i, top.b.name); setSaleAcceptConfirm(null); }} />
+      );
+    }
+    const later = () => { for (const b of onBid) markCardSeen(bidsKey(b)); };
+    return (
+      <div className="modal-backdrop modal-layer-decision" data-waiting={waits(onBid.map(bidsKey).join("|"))}>
+        <div className="modal modal-bids" role="dialog" aria-modal="true">
+          <div className="modal-title">Bids on {onBid.length} buildings</div>
+          <table className="tb">
+            <thead><tr><th>Property</th><th className="n">Best bid</th><th className="n">Against asking</th><th className="n">You net</th><th /></tr></thead>
+            <tbody>
+              {onBid.map((b) => {
+                const all = liveBids(b), top = all[0]!, h = game.holdings[b], address = placeName(resolveRec(parcels, game, b)?.address, b);
+                const net = closing(game, parcels, h, top.b.price);
+                return (
+                  <tr key={b}>
+                    <td><button type="button" className="tb-link" onClick={() => { later(); useStore.getState().openProperty(b, "deal"); }}>{address}</button></td>
+                    <td className="n">{usdExact(top.b.price)}{all.length > 1 && <div className="dim">Best of {all.length}</div>}</td>
+                    <td className={"n" + (top.b.price < h.sale!.ask ? " neg" : "")}>{overUnder(top.b.price, h.sale!.ask)}</td>
+                    <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
+                    <td className="n"><button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(top.b.price)} for ${address}`} onClick={() => setSaleAcceptConfirm(bidsKey(b))}>Accept</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="modal-actions">
+            <button className="btn" onClick={() => { later(); setPage("deals"); }}>Open Deals</button>
+            <button className="btn" data-esc onClick={later}>Decide later</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const bidBbl = onBid[0];
   if (bidBbl) {
     const h = game.holdings[bidBbl];
     const sale = h.sale!;
@@ -652,23 +692,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const second = live[1];
     const address = placeName(resolveRec(parcels, game, bidBbl)?.address, bidBbl);
     const key = bidsKey(bidBbl);
-    // Taking a bid signs a contract: the same question Deals and the Sell tab ask first.
-    if (saleAcceptConfirm === key) {
-      return (
-        <SaleAcceptConfirm
-          waiting={waits(`confirm:${key}`)}
-          address={address}
-          price={top.b.price}
-          close={closing(game, parcels, h, top.b.price)}
-          exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
-          contract
-          pricedM={pricedBefore(game, top.b)}
-          record={buyerRecord(game, top.b.firmId)}
-          onCancel={() => setSaleAcceptConfirm(null)}
-          onConfirm={() => { void takeBid(bidBbl, top.i, top.b.name); setSaleAcceptConfirm(null); }}
-        />
-      );
-    }
+    // every cost, the closing date and what the buyer may still do are on this card, so its button signs
+    const pricedM = pricedBefore(game, top.b);
+    const counter = top.b.counterM !== game.month && !sale.round && !top.b.final ? counterFrom(sale.ask, top.b.price) : 0;
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
@@ -682,10 +708,12 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             [h.yrApprY === undefined && costPaid(h) > 0 ? "Against cost" : "Against appraisal", overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))],
           ]} />
           {(top.b.note || buyerRecord(game, top.b.firmId)) && <div className="modal-note">Buyer: {[top.b.note, buyerRecord(game, top.b.firmId)].filter(Boolean).join(" ")}</div>}
+          <div className="modal-note">Closes in 2 months.{pricedM !== undefined && ` The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`}</div>
           <div className="modal-actions">
-            <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(key)}>
-              Accept {usd(top.b.price)}
+            <button className="btn btn-buy" onClick={() => void takeBid(bidBbl, top.i, top.b.name)}>
+              Sign contract at {usd(top.b.price)}
             </button>
+            {counter > top.b.price && <button className="btn" onClick={() => void useStore.getState().counterBid(bidBbl, top.i, counter, top.b.name)}>Counter at {usdExact(counter)}</button>}
             <button className="btn" onClick={() => {
               markCardSeen(key);
               // straight to the building's Sell tab, where the bids are (owner, 2026-12-01)

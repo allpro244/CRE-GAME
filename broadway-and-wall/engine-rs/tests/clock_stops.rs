@@ -232,3 +232,83 @@ fn a_listing_nobody_bids_on_never_stops_the_clock() {
 
 #[cfg(not(test))]
 fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); a_listing_nobody_bids_on_never_stops_the_clock(); }
+
+/// A contract to buy a building of the town with tenants, as the day its price was agreed kept it.
+fn under_contract(s: &mut GameState, p: &engine_rs::state::JsMap<engine_rs::state::types::ParcelRecord>) -> (String, String) {
+    use engine_rs::month::buy;
+    let (bbl, price, was) = s.listings.iter().filter(|l| s.holdings.get(&l.bbl).is_none()).find_map(|l| buy::income_when_agreed(s, p, &l.bbl, l.ask.0).filter(|w| !w.tenants.is_empty()).map(|w| (l.bbl.clone(), l.ask, w))).expect("a let building for sale");
+    let who = was.tenants[0].clone();
+    let mut t = engine_rs::state::JsMap::new();
+    t.set(&bbl, as_json(json!({ "bbl": bbl, "sellerKind": "developer", "note": "", "openedM": s.month.0, "round": 1, "maxRounds": 4, "yourPrice": price, "theirPrice": price, "sellerName": "Aldous Vane",
+        "agreed": true, "agreedPrice": price, "closeByM": s.month.0 + 3.0, "deposit": 5e4, "incomeThen": was })));
+    s.talks = Some(t);
+    (bbl, who)
+}
+
+#[cfg_attr(test, test)]
+fn a_tenant_gone_from_a_building_under_contract_stops_the_clock() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    let (bbl, who) = look(|s| lots::with_parcels(|p| under_contract(s, p)));
+    let gone = |edit: fn(&mut engine_rs::state::types::Tenant) -> bool, old: bool| next_month(&[], |_| (), |s, _| {
+        if old { s.talks.as_mut().unwrap().get_mut(&bbl).unwrap().incomeThen = None; }
+        let l = s.listings.iter_mut().find(|l| l.bbl == bbl).unwrap();
+        l.roll.as_mut().unwrap().retain_mut(|t| t.name != who || edit(t));
+    });
+    let left = gone(|_| false, false).expect("a tenant left and the clock ran on");
+    assert!(left.key == format!("contract-tenant:{bbl}:{who}") && left.label.contains(&format!("{who} has left. NOI ")) && left.label.contains(" when agreed"), "{} {}", left.key, left.label);
+    let notice = gone(|t| { t.leavingFor = Some("cheaper space".into()); true }, false).expect("it said it was going and the clock ran on");
+    assert!(notice.label.contains("is leaving"), "{}", notice.label);
+    assert!(gone(|_| true, false).is_none(), "nothing changed");
+    assert!(gone(|_| false, true).is_none(), "a contract from an old save has nothing to compare with");
+}
+
+#[cfg_attr(test, test)]
+fn a_departing_tenant_stops_the_clock_once() {
+    let mine = town();
+    let b = look(|s| mine.iter().find(|b| s.holdings.get(b).is_some_and(|h| h.groundLeased != Some(true) && !h.tenants.is_empty())).cloned()).unwrap();
+    let going = |s: &mut GameState, left: f64| {
+        let m = s.month.0;
+        let t = &mut s.holdings.get_mut(&b).unwrap().tenants[0];
+        (t.rentPsf, t.endM, t.nonRenewM, t.leavingFor) = (JsNum(t.rentPsf.0 * 1000.0), JsNum(m + left), None, Some("signed at Acme's new building".into()));
+    };
+    let notice = |s: &mut GameState, m: f64| s.holdings.get_mut(&b).unwrap().tenants[0].nonRenewM = Some(JsNum(m));
+    let of = |x: Option<Item>| x.map(|a| a.key.split(':').next().unwrap().to_string()).filter(|k| ["leaving", "nonrenew", "lease-roll"].contains(&k.as_str()));
+    assert_eq!(of(next_month(&[], |_| (), |s, _| going(s, 30.0))).as_deref(), Some("leaving"));
+    assert_eq!(of(next_month(&[], |s| going(s, 12.0), notice)), None, "its notice is not a second departure");
+    // and one row: no second one for its lease coming to its end
+    let rows = look(|s| lots::with_parcels(|p| { let mut c = s.clone(); going(&mut c, 5.0); let name = c.holdings.get(&b).unwrap().tenants[0].name.clone();
+        attention::attention_items(&mut c, Some(p)).into_iter().filter(|a| a.key.contains(&format!(":{b}:{name}:"))).map(|a| a.key.split(':').next().unwrap().to_string()).collect::<Vec<_>>() }));
+    assert_eq!(rows, ["leaving"]);
+}
+
+#[cfg_attr(test, test)]
+fn bids_put_off_stop_the_clock_only_for_better() {
+    let mine = town();
+    let b = mine[0].clone();
+    let bid = |name: &str, price: f64, left: f64, m: f64| json!({ "name": name, "price": price, "credibility": 0.9, "note": "", "expiresM": m + left });
+    let sale = |s: &mut GameState, bids: Vec<Value>| s.holdings.get_mut(&b).unwrap().sale = Some(as_json(json!({ "ask": 2e6, "listedM": 7, "mode": "marketed", "bids": bids })));
+    let said = format!("bids:{b}:7|1000000|Acme~Rook");
+    let stops = |seen: &[&str], left: f64, now: &[(&str, f64)]| next_month(seen, |s| { let m = s.month.0; sale(s, vec![bid("Rook", 1e6, 5.0, m), bid("Acme", 9e5, 5.0, m)]) },
+        |s, m| sale(s, now.iter().map(|x| bid(x.0, x.1, left, m)).collect())).is_some_and(|a| a.key.starts_with("sale-bids:"));
+    assert!(!stops(&[&said], 3.0, &[("Rook", 9.5e5)]), "a lower price, and a bidder gone");
+    assert!(stops(&[&said], 3.0, &[("Rook", 1.1e6), ("Acme", 9e5)]), "a higher best price");
+    assert!(stops(&[&said], 3.0, &[("Rook", 1e6), ("Old", 8e5)]), "a new bidder");
+    assert!(stops(&[&said], 0.0, &[("Rook", 1e6), ("Acme", 9e5)]), "the best one's last month");
+    assert!(!stops(&[&said, &format!("{said}|last")], 0.0, &[("Rook", 1e6), ("Acme", 9e5)]), "said once");
+    assert!(stops(&[], 3.0, &[("Rook", 9.5e5)]), "never put off, as before");
+}
+
+#[cfg_attr(test, test)]
+fn space_handed_back_by_a_tenant_that_can_pay_is_a_notice() {
+    let mine = town();
+    let (b, name, start) = look(|s| mine.iter().find_map(|b| s.holdings.get(b).filter(|h| h.groundLeased != Some(true)).and_then(|h| h.tenants.iter().find(|t| {
+        let bill = engine_rs::month::tenant::rent_bill(t, s.month.0);
+        !engine_rs::month::tenant::lasts_m(&s.econ, t, bill).is_finite() && !engine_rs::month::tenant::lasts_least_m(&s.econ, t, bill).is_finite()
+    }).map(|t| (b.clone(), t.name.clone(), t.startM.0)))).expect("a tenant that makes money"));
+    let ask = |kind: &str| { let (b, name, kind) = (b.clone(), name.clone(), kind.to_string()); row("tenant-ask:", move |s| s.asks = Some(vec![as_json(json!({ "id": 9, "bbl": b, "name": name, "tenantStartM": start, "sf": 2000,
+        "currentPsf": 40, "askPsf": 40, "addM": 0, "arrivedM": s.month.0, "expiresM": s.month.0 + 1.0, "kind": kind, "giveSf": 500 }))])).unwrap().1 };
+    assert!(!ask("giveback"), "nothing is lost by letting it run out");
+    assert!(ask("relief"), "a rent cut asked for still stops it");
+}

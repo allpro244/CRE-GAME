@@ -137,10 +137,10 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
   const loiFocusId = useStore((s) => s.loiFocusId);
   const { respondLoi, setLoiFocus } = useStore.getState();
   const rec = parcels[loi.bbl];
-  const [countering, setCountering] = useState(loiFocusId === loi.id);
+  const [countering, setCountering] = useState(false);
   useEffect(() => {
     if (loiFocusId === loi.id) {
-      setCountering(true);
+      setCountering(useStore.getState().loiFocusCounter);
       setLoiFocus(null);
     }
   }, [loiFocusId, loi.id, setLoiFocus]);
@@ -621,9 +621,7 @@ export function DealsPage() {
   const answers = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
   const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
   const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
-  // the page stays up behind the others: each visit opens where the badge on the rail says something waits
-  const visiting = useStore((s) => s.page === "deals");
-  useEffect(() => { if (visiting) setDesk(first); }, [visiting]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // (the page stays up behind the others: it comes back on the tab it was left on, unless a notice asks for another)
   // SENT HERE FOR ONE DEAL (Counter on the desk strip, a notice, Next due): show
   // the tab it is on, bring its card into view and outline it for a moment.
   const room = useRef<HTMLDivElement>(null);

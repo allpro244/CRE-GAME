@@ -6659,6 +6659,8 @@ export interface Talks {
     offMarket?: boolean;
     /** What each lender offered on it the day the price was agreed (`loanSinceAgreed` says what changed). */
     loans?: { product: string; m: number; principal: number; ratePct: number; bench: number; ltvCap: number; noi: number; appraised: number }[];
+    /** NOI a year and occupancy the day the price was agreed, and the tenants that mattered to it then. Absent on a contract from before December 2026. */
+    incomeThen?: { noi: number; occ: number; tenants: string[] };
 }
 export type StartCash = (typeof START_CASH_CHOICES)[number];
 /** @deprecated the opening bankroll is chosen — see START_CASH_CHOICES. */

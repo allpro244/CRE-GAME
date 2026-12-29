@@ -4,6 +4,8 @@ export interface Warn {
   label: string; act?: () => void; id?: string;
   /** Money being lost, or a limit broken. */
   bad?: boolean;
+  /** It waits for the player's answer: before everything else. */
+  answer?: boolean;
   /** What is going on there, with nothing to do about it. */
   plain?: boolean;
   /** Drawn as a tag of this class ("chip-distress"; "" for the plain one): the For sale list, whose tags' colours say who is
@@ -13,11 +15,11 @@ export interface Warn {
 
 /**
  * ONE LINE ON A ROW OR A CARD: the worst, then "+2", which lists the rest (ui-revamp/DECLUTTER.md rule 4).
- * `of` is in order, worst first; what is red comes before what is not.
+ * `of` is in order, worst first; what waits for an answer comes first, then what is red.
  */
 export function OneWarning({ of }: { of: Warn[] }) {
   if (!of.length) return null;
-  const [first, ...rest] = [...of.filter((w) => w.bad), ...of.filter((w) => !w.bad)];
+  const [first, ...rest] = [...of.filter((w) => w.answer), ...of.filter((w) => !w.answer && w.bad), ...of.filter((w) => !w.answer && !w.bad)];
   return (
     <span className="one-warn">
       {first.chip !== undefined

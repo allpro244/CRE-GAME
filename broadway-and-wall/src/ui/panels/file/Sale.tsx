@@ -730,7 +730,7 @@ function LandLever({ f, game, parcels }: P) {
       )}
       {!q.ok && q.why && <div className="pf-lever-text pf-dim">{q.why}</div>}
       {q.ok && <OffMarket bbls={[bbl]} />}
-      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>Sell land{q.ok ? `, net ${usd(q.toOwner)}` : ""}</button></Acts>
+      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>Sell land{!q.ok ? "" : q.toOwner < 0 ? `, pay ${usd(-q.toOwner)}` : `, net ${usd(q.toOwner)}`}</button></Acts>
     </>
   );
 }

@@ -139,7 +139,7 @@ fn an_offer_under_a_firms_cash_is_refused() {
     });
     // nothing less for a year or two, and its asking price any day
     let say = |name: &str, args: Value| -> Value { serde_json::from_str(act(name, args).split('\u{1}').next().unwrap()).unwrap() };
-    let q = say("takePrivateQuote", json!([firm]));
+    let q: Value = serde_json::from_str(engine_rs::iface_call("takePrivateQuote", &json!([firm]).to_string(), true).split_once('\u{1}').unwrap().1).unwrap();
     assert_eq!(q["available"], true, "{}", q["why"]);
     let ask = q["ask"].as_f64().unwrap();
     let low = say("offerTakePrivate", json!([firm, ask - 1.0, "cash"]));

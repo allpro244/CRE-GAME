@@ -1,13 +1,21 @@
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useMemo, useRef, useState } from "react";
-import type { GameState } from "@/shared/engineTypes";
+import type { DevUse, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import { DEV_MARGIN } from "@/shared/value";
 import { fundableNow } from "@/iface/gen/credit";
+import { groundbreakPurse } from "@/iface/gen/dev";
+import { bestFloors } from "@/iface/gen/proforma";
+import { heldByRaises } from "@/iface/gen/investors";
+import { resolveRec } from "@/iface/gen/value";
+import { CONSTRUCTION_LENDER } from "@/shared/types";
+import { useClosingCheck } from "@/ui/closingCheck";
+import { coverFor, legalUses, topFloors } from "@/ui/kit/scheme";
+import { whyNoRaze } from "@/ui/panels/file/read";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
-import { readRebuilds, rebuildOf, type Rebuild } from "@/ui/rebuild";
+import { neverRebuilt, readRebuilds, rebuildAsk, rebuildOf, type Rebuild } from "@/ui/rebuild";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 import { devUseLabel, standsAs } from "@/ui/panels/shared";
 import { Facts } from "@/ui/Facts";
@@ -16,16 +24,37 @@ import { sf, usd } from "@/ui/format";
 const SHOW = 8;
 const schemeOf = (r: Rebuild) => `${devUseLabel(r.use)}, ${r.floors} floor${r.floors === 1 ? "" : "s"}, ${sf(r.plan.sf)}`;
 
-/** On a standing building's Build tab: the best building for the lot, and whether it beats the one there. */
+/** On a standing building's Build tab: the best building for the lot or the one you choose, whether it beats the one there, and
+ *  one button that takes this one down and starts it. */
 export function RebuildStudy({ bbl, game, parcels }: { bbl: string; game: GameState; parcels: ParcelTable }) {
   useNativeReads();
   const h = game.holdings[bbl];
-  const { value: r, pending } = useMemo(() => withReadStatus(() => (h ? rebuildOf(game, parcels, h) : null)), [nativeReadsVersion(), game, parcels, h]);
-  if (pending) return <div className="pf-lever-text pf-dim">Loading</div>;
-  if (!r) return <div className="pf-lever-text pf-dim">No new building pays for itself here.</div>;
-  const have = Math.max(0, fundableNow(game, parcels, { bbl }));
+  // (kept with what you try on lots you are buying: the Build desk opens on it once the lot is empty)
+  const own = useStore((s) => s.buyDraft[bbl]?.design), use = own?.use, floors = own?.floors;
+  const [sure, setSure] = useState(false);
+  const { value: r, pending } = useMemo(() => withReadStatus(() => (h ? rebuildOf(game, parcels, h, use && floors ? { use, floors } : undefined) : null)), [nativeReadsVersion(), game, parcels, h, use, floors]);
+  const purse = groundbreakPurse(game, parcels, bbl), have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
+  const no = h ? whyNoRaze(game, bbl, h) : null, args = r && !no && r.cash <= have ? ([r.use, r.floors, r.coverage, "gmp", undefined, rebuildAsk(r), CONSTRUCTION_LENDER, 0.5] as const) : null;
+  // the whole press, run on a copy: what it takes today, and what would still stop it
+  const { err, spent } = useClosingCheck(game, parcels, "clearAndBuild", args ? [bbl, ...args] : null);
+  if (!h || neverRebuilt(game, h)) return null;
+  const rec = resolveRec(parcels, game, bbl);
+  const pick = (u: DevUse, f?: number) => { const n = rec && Math.max(1, Math.min(topFloors(rec, u), f ?? bestFloors(rec, u) ?? 1)); if (rec && n) useStore.getState().setBuyDraft(bbl, { design: { use: u, floors: n, cov: coverFor(rec, u, n) } }); setSure(false); };
+  const at = r?.use ?? use, n = floors ?? r?.floors ?? 1, top = rec && at ? topFloors(rec, at) : 1;
+  const choose = rec && <>
+    <div className="tb-h">New building{own && <button type="button" className="tb-link" onClick={() => { useStore.getState().setBuyDraft(bbl, { design: undefined }); setSure(false); }}>Reset</button>}</div>
+    <div className="seg" role="group" aria-label="Use">{legalUses(rec, game.econ).map((u) => (
+      <button key={u} type="button" className={"seg-btn" + (u === at ? " on" : "")} aria-pressed={u === at} onClick={() => pick(u)}>{devUseLabel(u)}</button>
+    ))}</div>
+    {at && top > 1 && !r?.product && <div className="pf-fin-lev"><span>Floors</span>
+      <input className="pf-range" type="range" min={1} max={top} step={1} value={n} aria-label="Floors" onChange={(e) => pick(at, Number(e.target.value))} /><b>{n}</b></div>}
+  </>;
+  if (pending) return <>{choose}<div className="pf-lever-text pf-dim">Loading</div></>;
+  if (!r) return <>{choose}<div className="pf-lever-text pf-dim">{own ? "Nothing can be built here as drawn." : "No new building pays for itself here."}</div></>;
+  const today = usd(spent ?? r.cash), stop = no ?? purse.closed ?? err;
   return (
     <>
+      {choose}
       <Facts head={["New building at today's rents", schemeOf(r)]} rows={[
         ["Value once leased", usd(r.worth)],
         ["Construction and demolition", usd(r.build)],
@@ -42,6 +71,18 @@ export function RebuildStudy({ bbl, game, parcels }: { bbl: string; game: GameSt
         r.clear > 0 && ["Leases and deposits", usd(r.clear)],
         ["Demolition and equity in the new building", usd(r.equity)],
       ]} foot={["Total", usd(r.cash), r.cash > have ? "neg" : ""]} />
+      {stop && <div className="pf-lever-text pf-bad">{stop}</div>}
+      {sure && args ? (
+        <div className="pf-confirm">
+          <div className="pf-confirm-h">Demolish and break ground</div>
+          <div className="pf-lever-text">Every lease ends and the building comes down this month. {schemeOf(r)}, standard quality, opens in {r.plan.months} mo. Cannot be undone.</div>
+          <div className="pf-lever-acts">
+            <button type="button" className="btn btn-sm btn-sell" disabled={!!stop} onClick={() => { setSure(false); useStore.getState().develop(bbl, ...args, true); }}>Demolish and break ground, {today} today</button>
+            <button type="button" className="btn btn-sm" onClick={() => setSure(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : <div className="pf-lever-acts"><button type="button" className="btn btn-sm btn-sell" disabled={!args || !!stop} onClick={() => setSure(true)}>
+        {!no && r.cash > have ? `Short ${usd(r.cash - have)}` : `Demolish and break ground, ${today} today`}</button></div>}
     </>
   );
 }

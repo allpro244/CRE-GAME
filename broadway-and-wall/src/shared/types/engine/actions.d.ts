@@ -1010,7 +1010,7 @@ export declare function repriceListing(s: GameState, parcels: ParcelTable, bbl: 
  * What pressing a closing's button would do, run on a copy: why it would be refused, or the loan it signs. `args` is the
  * action's own arguments after (game, parcels), as JSON text, which keeps an object's keys in the order they were written.
  */
-export declare function closingCheck(s: GameState, parcels: ParcelTable, action: "closeDeal" | "buyOffMarket" | "refinance" | "placeMezz" | "startDevelopment" | "startAdaptiveReuse" | "clearAndDemolish" | "clearAndConvert" | "assembleLots" | "openFacility" | "acceptPrivateBorrowQuote", args: string): {
+export declare function closingCheck(s: GameState, parcels: ParcelTable, action: "closeDeal" | "buyOffMarket" | "refinance" | "placeMezz" | "startDevelopment" | "startAdaptiveReuse" | "clearAndDemolish" | "clearAndConvert" | "assembleLots" | "clearAndBuild" | "offerGroundLease" | "openFacility" | "acceptPrivateBorrowQuote", args: string): {
     err: string | null;
     principal?: number;
     ratePct?: number;

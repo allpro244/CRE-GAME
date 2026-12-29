@@ -6,7 +6,7 @@ use crate::state::types::GameState;
 use super::{jn, text, Outcome};
 
 /// The closings a page may ask about; no other action runs from a read.
-const CLOSINGS: [&str; 12] = ["executePurchase", "closeDeal", "buyOffMarket", "refinance", "placeMezz", "startDevelopment", "startAdaptiveReuse", "clearAndDemolish", "clearAndConvert", "assembleLots", "openFacility", "acceptPrivateBorrowQuote"];
+const CLOSINGS: [&str; 14] = ["executePurchase", "closeDeal", "buyOffMarket", "refinance", "placeMezz", "startDevelopment", "startAdaptiveReuse", "clearAndDemolish", "clearAndConvert", "assembleLots", "clearAndBuild", "offerGroundLease", "openFacility", "acceptPrivateBorrowQuote"];
 
 fn check(s: &GameState, name: &str, args: &str) -> Value {
     let mut c = s.clone();

@@ -38,7 +38,7 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, clearAndConvert, clearAndDemolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, clearAndBuild, clearAndConvert, clearAndDemolish } from "@/iface/gen/dev";
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf, standingOf } from "@/ui/derive";
@@ -468,7 +468,7 @@ interface AppState {
   recapBuyout: (bbl: string) => void;
   cancelRaise: (bbl: string) => void;
   closeRaiseNow: (bbl: string) => void;
-  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/shared/types/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number) => void;
+  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/shared/types/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number, /** the building there is cleared and demolished first */ clear?: boolean) => void;
   /** The scheme on the Build desk, drawn on its lot in the 3D city while you design it. */
   designPreview: DesignPreview | null;
   /** The landmark forms the previewed lot can hold, as the 3D city drew it (null until it has). */
@@ -947,7 +947,7 @@ export interface BuyDraft {
   /** the building tried on the lot; its floors once the engine has sized it */
   design?: { use: DevUse; floors?: number; cov?: number };
 }
-/** The lot is yours: the building you tried on it opens on the Build desk, and the rest is forgotten. */
+/** The lot is yours, or empty: the building you tried on it opens on the Build desk, and the rest is forgotten. */
 function deedIsYours(bbl: string): void {
   const st = useStore.getState(), d = st.buyDraft[bbl];
   if (!d || !st.game?.holdings[bbl]) return;
@@ -2321,10 +2321,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(`Raise closed. Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
-  develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
+  develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5, clear = false) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
+    const r = await runNow(clear ? clearAndBuild : startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2467,6 +2467,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     toast(`${addressOf(bbl)} demolished.${moneyMoved(game, r.s, bbl)}`);
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   program: async (bbl, id, grade) => {

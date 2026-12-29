@@ -1050,6 +1050,8 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     }
     // Distress reads deepest discount first, then deepest in debt.
     if (distressTab) return (a.v("vs") as number) - (b.v("vs") as number);
+    // on the shortlist, what you can buy today comes before what nobody is selling
+    if (!a.off !== !b.off) return a.off ? 1 : -1;
     // THE DEFAULT IS STILL THE WAY A BUYER READS A TAPE: income first, best
     // going-in yield at the top, then the dirt by price per foot.
     return a.built === b.built ? (a.built ? b.cap - a.cap : a.psf - b.psf) : (a.built ? -1 : 1);

@@ -51,6 +51,9 @@ export function wrapperSpecs() {
  * TypeScript function's signature, in the switch's terms (the Rust arm's file in the comment).
  */
 const EXTRA = {
+  // actions/dev.rs; the page clears the building in the same press (clearAndDemolish, clearAndConvert)
+  demolish: { ret: "act", args: ["state", "parcels", "bbl"] },
+  startAdaptiveReuse: { ret: "act", args: ["state", "parcels", "bbl", "json", "json"] },
   // actions/standing.rs; the year's review printed it until the year's end card (test/standing.mjs, tools/late/rich.mjs)
   positiveLeverage: { ret: "read", args: ["state", "parcels"] },
   occupancy: { ret: "read", args: ["rec", "econ"] },

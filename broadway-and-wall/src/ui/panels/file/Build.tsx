@@ -1787,6 +1787,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
             <div className="pf-ask-top"><span>Build-to-suit</span><b>{termY} yr lease</b></div>
             <div className="pf-range-wrap"><input type="range" className="pf-range" min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} value={termY} aria-label="Lease term" onChange={(e) => setTermY(+e.target.value)} /></div>
             {!offer && <OffMarket bbls={[bbl]} />}
+            {held?.groundOffer && <div className="pf-lever-text pf-warn">Ends the ground lease offer.</div>}
             <Acts>
               <button type="button" className="btn btn-sm" onClick={() => s.proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</button>
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}

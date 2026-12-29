@@ -49,14 +49,13 @@ fn by_hand(b: &str, last: (&str, Value)) -> Result<Value, String> {
 fn same(b: &str, press: &str, last: &str, more: &[Value]) -> bool {
     let args = Value::Array([vec![json!(b)], more.to_vec()].concat());
     let start = look(|s| s.clone());
-    let told = act("closingCheck", json!([press, args.to_string()])).unwrap();
+    let told: Value = serde_json::from_str(engine_rs::iface_call("closingCheck", &json!([press, args.to_string()]).to_string(), true).split_once('\u{1}').unwrap().1).unwrap();
     let had = purse();
     let one = act(press, args.clone()).map(|_| ());
     let (after, left) = (text(), purse());
     look(|s| *s = start);
     let hand = by_hand(b, (last, args)).map(|_| ());
     assert_eq!(one, hand, "{b}: {press}");
-    let told = &told["ret"];
     if one.is_ok() {
         assert!(after == text(), "{b}: {press} left another game than the steps by hand");
         assert!((told["spent"].as_f64().unwrap() - (had - left)).abs() < 1.0, "{b}: told {}, paid {}", told["spent"], had - left);
@@ -96,12 +95,109 @@ fn a_pledged_building_is_released_and_the_last_two_repay_the_facility() {
     }
 }
 
+fn read(name: &str, args: Value) -> Value { serde_json::from_str(engine_rs::iface_call(name, &args.to_string(), true).split_once('\u{1}').unwrap().1).unwrap() }
+
+#[test]
+fn a_new_building_starts_in_the_press_that_takes_the_old_one_down() {
+    let mut up = 0;
+    for b in town(12) {
+        let start = look(|s| s.clone());
+        borrow(&b);
+        let args = json!([b, "office", 2, 0.6, "gmp"]);
+        let lent = look(|s| s.clone());
+        let told = read("closingCheck", json!(["clearAndBuild", args.to_string()]));
+        let had = purse();
+        let one = act("clearAndBuild", args.clone()).map(|_| ());
+        let (after, left) = (text(), purse());
+        look(|s| *s = lent);
+        let hand = act("clearAndDemolish", json!([b])).and_then(|_| act("startDevelopment", args)).map(|_| ());
+        assert_eq!(one, hand, "{b}");
+        if one.is_ok() { up += 1; assert!(after == text(), "{b}: another game than by hand"); assert!((told["spent"].as_f64().unwrap() - had + left).abs() < 1.0); assert!(look(|s| s.developments.get(&b).is_some())); }
+        look(|s| *s = start);
+    }
+    assert!(up > 3, "{up} started");
+}
+
+#[test]
+fn two_lots_with_buildings_join_in_one_press() {
+    town(0);
+    let adj: Value = serde_json::from_str(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).unwrap();
+    let mut joined = 0;
+    for (a, ns) in adj.as_object().unwrap() {
+        if joined == 4 { break; }
+        let start = look(|s| s.clone());
+        let built = |b: &str| look(|s| lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), b)).is_some_and(|r| r.bldgArea.0 > 0.0));
+        let Some(n) = ns.as_array().unwrap().iter().filter_map(Value::as_str).find(|n| built(n)) else { continue };
+        if !built(a) || act("executePurchase", json!([a, 3e6, "cash", true, 1])).is_err() || act("executePurchase", json!([n, 3e6, "cash", true, 1])).is_err() { look(|s| *s = start); continue; }
+        borrow(a);
+        let args = json!([[a, n], { "payoff": true, "clear": true }]);
+        assert!(act("assembleLots", json!([[a, n], { "payoff": true }])).unwrap_err().contains("still has a building"));
+        let own = look(|s| s.clone());
+        let told = read("closingCheck", json!(["assembleLots", args.to_string()]));
+        let had = purse();
+        if act("assembleLots", args).is_err() { look(|s| *s = start); continue; }
+        let (after, left) = (text(), purse());
+        look(|s| *s = own);
+        for b in [a.as_str(), n] { act("clearAndDemolish", json!([b])).unwrap(); }
+        act("assembleLots", json!([[a, n], { "payoff": true }])).unwrap();
+        assert!(after == text(), "{a} and {n}: another game than by hand");
+        assert!((told["spent"].as_f64().unwrap() - had + left).abs() < 1.0, "{told}");
+        joined += 1;
+        look(|s| *s = start);
+    }
+    assert!(joined >= 2, "{joined} pairs joined");
+}
+
+#[test]
+fn an_offer_on_the_land_repays_its_loan_and_takes_the_other_offers_place() {
+    let b = town(12).into_iter().find(|b| borrow(b) || true).unwrap();
+    act("clearAndDemolish", json!([b])).unwrap();
+    act("proposeBuildToSuit", json!([b, "office", 2, 0.6, 15])).unwrap();
+    // a land loan on it
+    look(|s| { let m = s.month.0; s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "land", "principal": 500000, "balance": 500000, "ratePct": 8, "margin": 0, "spread": 2,
+        "ioUntilM": m + 36.0, "amortYears": 0, "maturityM": m + 36.0, "monthlyPmt": 3333, "minDSCR": 0, "maxLTV": 0.65, "sweep": false, "cleanQs": 0, "originM": m, "origValue": 1000000 })).unwrap(); });
+    let (was, had) = (text(), purse());
+    assert!(act("offerGroundLease", json!([b, 10, "fixed"])).is_err() && was == text(), "a term nobody signs, and the loan was repaid for it");
+    act("offerGroundLease", json!([b, 75, "fixed"])).unwrap();
+    look(|s| { let h = s.holdings.get(&b).unwrap(); assert!(h.loan.val().is_none() && h.btsOffer.is_none() && h.groundOffer.is_some()); });
+    assert!(had - purse() >= 500000.0);
+    act("proposeBuildToSuit", json!([b, "office", 2, 0.6, 15])).unwrap();
+    look(|s| { let h = s.holdings.get(&b).unwrap(); assert!(h.btsOffer.is_some() && h.groundOffer.is_none()); });
+}
+
+#[test]
+fn land_sold_for_less_than_its_loan_takes_the_rest_from_you() {
+    let mut paid = 0;
+    for b in town(14) {
+        let start = look(|s| s.clone());
+        if borrow(&b) {
+            let q = read("leaseholdQuote", json!([b]));
+            let net = q["toOwner"].as_f64().unwrap();
+            if net < 0.0 && q["ok"] == true {
+                let had = purse();
+                act("sellLandLeaseBack", json!([b])).unwrap();
+                assert!((purse() - had - net).abs() < 2.0, "{b}: said {net}, moved {}", purse() - had);
+                assert!(look(|s| s.holdings.get(&b).unwrap().loan.val().is_none()));
+                paid += 1;
+                // and with no money for it, nothing happens
+                look(|s| { *s = start.clone(); });
+                borrow(&b);
+                look(|s| { s.cash = JsNum(0.0); s.loc.balance = JsNum(9e8); });
+                let was = text();
+                assert!(act("sellLandLeaseBack", json!([b])).is_err() && was == text());
+            }
+        }
+        look(|s| *s = start);
+    }
+    assert!(paid > 0, "no land here sells for less than its loan");
+}
+
 #[test]
 fn a_press_that_cannot_go_through_changes_nothing() {
     let mine = town(12);
     let b = mine.iter().find(|b| leased(b) > 0.2 && borrow(b)).expect("a let building with a loan");
-    // the loan can be paid off and the rest cannot
-    look(|s| { let due = s.holdings.get(b).unwrap().loan.val().unwrap().balance.0; s.cash = JsNum(due * 1.03); s.loc.limit = JsNum(0.0); });
+    // the loan can be paid off and the rest cannot: the line is drawn far past anything it lends
+    look(|s| { let due = s.holdings.get(b).unwrap().loan.val().unwrap().balance.0; s.cash = JsNum(due * 1.03); s.loc.balance = JsNum(9e8); });
     let before = text();
     for (press, more) in [("clearAndDemolish", vec![]), ("clearAndConvert", vec![json!("multifamily")])] {
         let e = act(press, Value::Array([vec![json!(b)], more].concat())).unwrap_err();

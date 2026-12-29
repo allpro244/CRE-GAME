@@ -41,7 +41,7 @@ import { isCivicLand } from "@/iface/gen/demand";
 import { blockReport } from "@/iface/gen/demand";
 import { usd, sf } from "@/ui/format";
 import { shortNow } from "@/ui/kit/scheme";
-import { clearBill } from "@/ui/rebuild";
+import { clearBill, clearingOf } from "@/ui/rebuild";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { whyNoRaze } from "./read";
 import { devUseLabel, useLabel } from "@/ui/panels/shared";
@@ -623,7 +623,9 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   const [review, setReview] = useState<GroundReview>("fixed");
   const st = useStore.getState();
   const offer = h.groundOffer;
-  const blockedBy = h.loan ? "Pay off the loan first." : game.facility?.bbls?.includes(bbl) ? "Release it from the portfolio facility first." : null;
+  const blockedBy = game.btsProspects?.[bbl] ? `${game.btsProspects[bbl].name} has signed for a build-to-suit here.` : null;
+  // no lender allows a ground lease on mortgaged land: the loan is repaid in the same press, tenant or no tenant
+  const owed = open && !offer ? clearingOf(game, parcels, h) : null, repay = owed?.payoff ?? 0;
   const oq = offer && open ? groundLeaseQuote(game, parcels, bbl, offer.years, offer.review ?? "fixed") : null;
   const q = !offer && !blockedBy && open ? groundLeaseQuote(game, parcels, bbl, years, review) : null;
   return (
@@ -657,7 +659,10 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             { k: "At expiration", a: "", b: q.padOnly ? "Land reverts, building not included" : "Land and building revert to you" },
           ]} note={q.termNote} />
           <OffMarket bbls={[bbl]} />
-          <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button></Acts>
+          {repay > 0 && <div className="pf-lever-text pf-warn">{usd(repay)} {owed!.release > 0 ? "releases it from the facility" : "repays its loan"} today{owed!.penalty > 0 ? `, incl. ${usd(owed!.penalty)} ${owed!.release > 0 ? "over its share" : chargeWords(owed!.penalty, fileDueOn(h))}` : ""}, even if no tenant signs.</div>}
+          {h.btsOffer && <div className="pf-lever-text pf-warn">Ends the build-to-suit listing.</div>}
+          <Acts>{repay > 0 ? <PayBtn main cost={repay} onClick={() => st.groundLease(bbl, years, review)}>Repay and offer ground lease,</PayBtn>
+            : <button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button>}</Acts>
           <div className="pf-fx-note">You carry the land until a tenant signs.</div>
         </>
       )}

@@ -545,8 +545,8 @@ export function PortfolioPage() {
               menu.push({
                 label: "Ground lease", on: glRow === h.bbl || !!h.groundOffer,
                 note: h.groundOffer ? `Offered for ${h.groundOffer.years} yr`
-                  : h.loan ? "Requires loan payoff"
-                  : game.facility?.bbls?.includes(h.bbl) ? "Requires release from the portfolio facility"
+                  : h.loan ? "Repays its loan"
+                  : game.facility?.bbls?.includes(h.bbl) ? "Releases it from the portfolio facility"
                   : h.sale ? "Takes it off the market" : undefined,
                 act: () => setGlRow(glRow === h.bbl ? null : h.bbl),
               });

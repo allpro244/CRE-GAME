@@ -19,7 +19,7 @@ import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } fr
 import type { ParcelRecord } from "@/data/types";
 import { assetValue, cityAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
-import { clearBill } from "@/ui/rebuild";
+import { clearBill, clearingOf } from "@/ui/rebuild";
 import { bestPlan } from "@/iface/gen/plans";
 import { buyQuote, quietFeeRate, saleFeeRate, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
 import { GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
@@ -1523,10 +1523,9 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
     : signedSale(game, bbl) ? signedSale(game, bbl)
     : game.developments[bbl] ? "Under construction."
     : game.merged?.[bbl] ? "Part of an assembled site. Lease the whole site."
-    : h.loan ? "Pay off the mortgage first."
-    : game.facility?.bbls?.includes(bbl)
-      ? "Release it from the portfolio facility first."
-      : null;
+    : null;
+  // (its loan is repaid in the same press: groundlease.rs offer)
+  const repay = vacant && !offer && !blocked ? clearingOf(game, parcels, h).payoff : 0;
   const q = vacant && !offer && !blocked
     ? groundLeaseQuote(game, parcels, bbl, years, review) : null;
 
@@ -1591,7 +1590,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
       <div className="btn-row" style={{ marginTop: 8 }}>
         <OffMarket bbls={[bbl]} className="hint" />
         <button className="btn btn-buy" onClick={() => { groundLease(bbl, years, review); onDone?.(); }}>
-          Offer a {years} year ground lease
+          {repay > 0 ? `Repay ${usd(repay)} and offer a ${years} year ground lease` : `Offer a ${years} year ground lease`}
         </button>
       </div>
     </div>

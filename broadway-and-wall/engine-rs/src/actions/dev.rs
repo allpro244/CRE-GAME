@@ -19,6 +19,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1)),
         "demolish" => demolish(s, &super::text(args, 0)),
+        "clearAndBuild" => clear_and_build(s, args),
         "clearAndDemolish" => clear_and_demolish(s, &super::text(args, 0)),
         // dev.ts clearBuildToSuit: the offer and the signed terms dropped; TS hands back the state untouched with neither
         "clearBuildToSuit" => {
@@ -297,6 +298,15 @@ pub fn clear_and_demolish(s: &mut GameState, bbl: &str) -> Outcome {
     if let Some(why) = bar { return Outcome::err(why); }
     cleared_then(s, bbl, |s| demolish(s, bbl))
 }
+/// The same, and ground broken on the new building (`args` are startDevelopment's own).
+fn clear_and_build(s: &mut GameState, args: &[Value]) -> Outcome {
+    let bbl = super::text(args, 0);
+    let before = s.clone();
+    let mut o = clear_and_demolish(s, &bbl);
+    if o.err.is_none() { o = start_development(s, args); }
+    if o.err.is_some() { *s = before; }
+    o
+}
 /// The same, and the conversion started in it.
 fn clear_and_convert(s: &mut GameState, bbl: &str, target: &str, mix: Option<&JsMap<JsNum>>) -> Outcome {
     // (what money does not remove is said first, not a bill it would not help to pay)
@@ -429,7 +439,6 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already under way."); }
     if s.btsProspects.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("A tenant has already signed build-to-suit terms here. Build for it, or go back to building on spec first."); }
     if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
-    if h.groundOffer.is_some() { return Outcome::err("It is offered for ground lease. Withdraw that first."); }
     if s.groundLeases.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there."); }
     if s.merged.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Market the whole site."); }
     lots::with_parcels(|p| {
@@ -440,6 +449,8 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
         let Some(plan) = crate::month::devplan::plan_development(s, p, bbl, &ask) else { return Outcome::err("That building does not fit this site. Change the floors or the lot coverage.") };
         let m = s.month;
         let h = s.holdings.get_mut(bbl).unwrap();
+        // (one offer on the land at a time: this one takes the ground lease offer's place)
+        h.groundOffer = None;
         let prev = h.btsOffer.take();
         let same = prev.as_ref().is_some_and(|x| x.r#use.as_str() == use_ && x.floors.0 == plan.floors && (x.coverage.0 - coverage).abs() < 0.001
             && crate::month::devplan::bts_term_y(x.termY.map(|v| v.0)) == term_y);

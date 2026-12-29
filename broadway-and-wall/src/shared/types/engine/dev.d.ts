@@ -750,6 +750,8 @@ export declare function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl
     closed: string | null;
 };
 export declare function startDevelopment(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped>;
+/** The building there cleared as clearAndDemolish clears it, and ground broken on the new one. */
+export declare function clearAndBuild(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped>;
 declare function startDevelopmentUncapped(s: GameState, parcels: ParcelTable, bbl: string, use: DevUse, floors: number, coverage?: number, contract?: Contract, ltcWanted?: number, custom?: {
     mix?: UseMix;
     suites?: Partial<Record<BuiltClass, number>>;

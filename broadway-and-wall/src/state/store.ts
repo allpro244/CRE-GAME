@@ -1,4 +1,4 @@
-import { askAgain } from "@/shared/acquire";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -491,6 +491,9 @@ interface AppState {
   setDesignSpin: (v: boolean) => void;
   /** Persist an in-progress development scheme so leaving the lot does not wipe it. Pass null to clear. */
   setDevDraft: (bbl: string, draft: Partial<DevDraft> | null) => void;
+  /** What you picked on each property you are buying. Kept while the game is open, never saved. */
+  buyDraft: Record<string, BuyDraft>;
+  setBuyDraft: (bbl: string, patch: BuyDraft) => void;
   proposeBts: (bbl: string, use: DevUse, floors: number, coverage: number, termY?: number) => void;
   clearBts: (bbl: string) => void;
   convertUse: (bbl: string, target: "multifamily" | "mixed", mix?: UseMix) => void;
@@ -934,11 +937,29 @@ function ownerShut(s: GameState, bbl: string): string | null {
   const a = s.approaches[bbl];
   return a?.refused ? askAgain(a) : null;
 }
+/**
+ * What you picked while buying a property. The price and its "best and final" tick belong to one moment of the talks (`at`),
+ * the loan to one price agreed or named (`loanAt`): past it they are not read. Never a quoted rate, only the choice.
+ */
+export interface BuyDraft {
+  at?: string; bid?: number; /** the asking price it was set against */ ask?: number; isFinal?: boolean;
+  loanAt?: string; product?: string; lev?: number;
+  /** the building tried on the lot; its floors once the engine has sized it */
+  design?: { use: DevUse; floors?: number; cov?: number };
+}
+/** The lot is yours: the building you tried on it opens on the Build desk, and the rest is forgotten. */
+function deedIsYours(bbl: string): void {
+  const st = useStore.getState(), d = st.buyDraft[bbl];
+  if (!d || !st.game?.holdings[bbl]) return;
+  const { [bbl]: _drop, ...rest } = st.buyDraft;
+  useStore.setState({ buyDraft: rest });
+  if (d.design?.floors && d.design.cov) st.setDevDraft(bbl, { use: d.design.use, floors: d.design.floors, cov: d.design.cov });
+}
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
   `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
-/** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
-export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
+/** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file that still holds. */
+export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -1945,6 +1966,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       r.refused ? "err" : "ok",
     );
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   buyOff: async (bbl, product, lev, bid) => {
@@ -1955,6 +1977,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     ownerAnswered(r.s, bbl, bid);
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   bidBlind: async (bbl, bid) => {
@@ -2316,6 +2339,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
+  buyDraft: {},
+  setBuyDraft: (bbl, patch) => set((st) => ({ buyDraft: { ...st.buyDraft, [bbl]: { ...st.buyDraft[bbl], ...patch } } })),
+
   setDevDraft: (bbl, draft) => {
     const { game } = get();
     if (!game) return;
@@ -2410,6 +2436,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s }); void persist(r.s);
     const paid = game.talks?.[bbl]?.agreedPrice;
     toast(`Closed on ${addressOf(bbl)}${paid ? ` at ${usdShort(paid)}` : ""}.`);
+    deedIsYours(bbl);
   },
 
   acceptCounter: async (bbl) => {
@@ -3729,3 +3756,7 @@ useStore.subscribe((st) => {
   });
 });
 
+// another game, or an earlier month of this one: what was picked in the last one does not carry over
+useStore.subscribe((st, was) => {
+  if (st.game !== was.game && was.game && (st.game?.seed !== was.game.seed || st.game.month < was.game.month) && Object.keys(st.buyDraft).length) useStore.setState({ buyDraft: {} });
+});

@@ -135,7 +135,18 @@ fn an_offer_under_a_firms_cash_is_refused() {
     look(|s| {
         assert!(s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&firm)).is_some_and(|m| m.0 > s.month.0), "the board remembers");
         assert!(s.rivals.iter().any(|r| r.id == firm && r.failedM.is_none()));
+        s.cash = JsNum(1e10);
     });
+    // nothing less for a year or two, and its asking price any day
+    let say = |name: &str, args: Value| -> Value { serde_json::from_str(act(name, args).split('\u{1}').next().unwrap()).unwrap() };
+    let q = say("takePrivateQuote", json!([firm]));
+    assert_eq!(q["available"], true, "{}", q["why"]);
+    let ask = q["ask"].as_f64().unwrap();
+    let low = say("offerTakePrivate", json!([firm, ask - 1.0, "cash"]));
+    assert!(low["err"].as_str().is_some_and(|e| e.contains("no new talks before")), "{low}");
+    let full = say("offerTakePrivate", json!([firm, ask, "cash"]));
+    assert!(full["err"].is_null(), "{full}");
+    look(|s| assert!(s.rivals.iter().any(|r| r.id == firm && r.takenPrivateM.is_some()), "its asking price, and no deal"));
 }
 
 #[cfg_attr(test, test)]

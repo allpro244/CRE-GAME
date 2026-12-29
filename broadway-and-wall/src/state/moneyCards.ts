@@ -286,14 +286,15 @@ function look(): void {
     const stood = new Map([...from.at].filter(([b]) => !((g.holdings[b]?.deliveredM ?? -1) > from.month)));
     const note = appraisalNote(stood, at, g.month, address, (b) => g.holdings[b]?.yrWhy, from.month);
     if (!note) return;
+    // (a row on the list, with its causes: January's one message is the year's review, state/store.ts yearTold)
     useStore.setState((st) => ({ monthNotes: [...st.monthNotes, note] }));
-    setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);
   });
   if (deeds) void settleReads(() => aheadNote(nextAppraisals(g, parcels), g.month, netWorth(g, parcels), address), on).then((note) => {
     if (!note) return;
     useStore.setState((st) => ({ monthNotes: [...st.monthNotes.filter((n) => n.key !== note.key), note] }));
     const year = Math.floor(g.month / 12);
-    if (toldOf === year) return;
+    // (not in January, which has the year's review to say, nor twice a year)
+    if (toldOf === year || g.month % 12 === 0) return;
     toldOf = year;
     if (!passed) return;   // (a loaded game shows the row and brings no message)
     setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);

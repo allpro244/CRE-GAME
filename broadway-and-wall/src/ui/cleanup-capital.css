@@ -20,11 +20,13 @@
 .app .debt-sub { font-size: 11px; line-height: 1.3; color: var(--text-2); }
 .app .debt-sub.neg { color: var(--neg); }
 
-/* Debt: the loan table's dates and figures stay on one line, its buttons wrap. */
+/* Debt: the loan table's dates and figures stay on one line, what a row can do is in its menu. */
 .app .debt-loans > thead th { vertical-align: bottom; }
 .app .debt-loans > tbody > tr > td:first-child { min-width: 110px; }
-.app .debt-loans > tbody > tr > td.debt-act { white-space: normal; min-width: 200px; }
 .app .debt-loans > tbody > tr > td.debt-behind { padding-left: 16px; }
+.app .debt-alarms { margin-bottom: 16px; }
+.app .debt-alarms td.neg { color: var(--neg); }
+.app .debt-block { margin-top: 24px; }
 .app .debt-refi-open { margin: 8px 0 12px; padding: 8px 0 12px; border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); max-width: 100%; overflow-wrap: anywhere; }
 /* opened from a button or a bar, it scrolls to its first line: that line stops below the top bar and the section tabs */
 .app .debt-refi-open { scroll-margin-top: calc(var(--topbar-h, 56px) + 60px); }
@@ -32,9 +34,6 @@
 .app .debt-refi-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* a private lender's offer for one loan */
 .app .refi-offer { margin-bottom: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
-@media (max-width: 1500px) {
-  .app .debt-loans > tbody > tr > td.debt-act { min-width: 128px; }
-}
 /* A refi desk opened in a row of the book: as wide as the visible book, not
    the table (which scrolls sideways), and pinned to its left edge. */
 .app .book-wrap { container-type: inline-size; }

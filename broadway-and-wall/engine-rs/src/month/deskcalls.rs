@@ -123,7 +123,7 @@ pub struct OwnerAnswer { pub reserve: f64, pub quotes: bool, pub ask: Option<f64
 
 /// actions.ts ownerAnswersCall: the least the owner takes (stance.rs, the number the player's call meets too), raised by
 /// the caller's hold on the block, how long since the owner last had it valued, and whether it names a number: an owner
-/// who is not selling names none, and still hears an offer. None where the owner will not deal (a lender, no floor).
+/// who refuses (stance.rs Why::refuses) names none, and still hears an offer. None where the owner will not deal (a lender, no floor).
 pub fn owner_answers_call(s: &mut GameState, p: &P, rec: &ParcelRecord, held: Option<&Holder>, caller: usize) -> Option<OwnerAnswer> {
     owners_answer(s, p, &[(rec, held, caller)]).pop().unwrap()
 }
@@ -165,7 +165,7 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
         let ((val, st), (held, _)) = (base?, (*ask)?);
         let reserve = stance::number(st.lowest, assemblage_pressure(s, &rec.bbl, Some(caller)));
         let (unadvised, names) = stance::advice(stance::valued_m_ago(s, held, &rec.bbl));
-        let quotes = names && !st.why.refuses();
+        let quotes = st.why.quotes(names);
         let ask = if quotes { Some(round(reserve * (1.0 + T::OWNER_ROOM * (1.0 + max(0.0, min(1.0, unadvised)))) / 1000.0) * 1000.0) } else { None };
         Some(OwnerAnswer { reserve, quotes, ask, value: val, unadvised })
     }).collect()
@@ -323,7 +323,14 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         desk.first.extend(named.into_iter().filter_map(|b| lot_at.get(b)));
         let mut due: Vec<String> = r.doors.iter().flat_map(|m| &m.0).filter(|(_, v)| v.0 <= t).map(|(k, _)| k.clone()).collect();
         due.sort();
-        for b in due { desk.first.extend(lot_at.get(b.as_str())); s.rivals[i].doors.as_mut().unwrap().remove(&b); }
+        // (the price its owner named goes with the door: a firm that never forgot it never called again, though the owner's loan had
+        // fallen due since or the building had another owner)
+        for b in due {
+            desk.first.extend(lot_at.get(b.as_str()));
+            let r = &mut s.rivals[i];
+            r.doors.as_mut().unwrap().remove(&b);
+            if let Some(n) = r.namedAsk.as_mut() { n.remove(&b); }
+        }
         desks.push(desk);
     }
 

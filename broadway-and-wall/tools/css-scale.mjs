@@ -1,6 +1,6 @@
 // THE SPACING CHECK (ui-revamp/STYLE_GUIDE.md, "Spacing, lines and corners"). Reads every stylesheet and fails on a padding, margin
 // or gap that is not a step of the scale, a line that is not 1 or 2 px, a corner that is not --radius, a name that is
-// never set, and a size, weight or face of type that is not one of tokens.css's (in a stylesheet or a style written in a .tsx). A place kept for something (over 56 px: the width of a rail, the height of the bar) is not a rhythm and passes.
+// never set, and a size, weight or face of type that is not one of tokens.css's (in a stylesheet or a style written in a .tsx, spacing and corners there too). A place kept for something (over 56 px: the width of a rail, the height of the bar) is not a rhythm and passes.
 //   node tools/css-scale.mjs
 // A value that has to be off the scale carries `scale-ok: <why>` in a comment on its line.
 import fs from "node:fs";
@@ -37,6 +37,11 @@ for (const [f, text] of all) {
   const say = (at, what) => { const n = t.slice(0, at).split("\n").length; if (!lines[n - 1].includes("scale-ok:")) bad.push(`src/${name}:${n}  ${what}`); };
   if (!f.endsWith(".css")) {
     for (const m of t.matchAll(/\bfont(?:Size|Weight)(?:\s*:\s*[^,;}\n]*|=(?:"[^"]*"|\{[^}]*\}))/g)) if (/(?<![\w-])\.?\d|bold/.test(m[0].replace(/(?:[=!]==?|[<>]=?)\s*[\d.]+/g, ""))) say(m.index, `${m[0].trim()}, use a token of tokens.css`);
+    // (a style written in the page: `marginTop: 10`, `padding: "6px 8px"`, `borderRadius: 8`)
+    for (const m of t.matchAll(/(?<![\w"-])((?:margin|padding)(?:Top|Bottom|Left|Right|Inline|Block)?|gap|rowGap|columnGap|borderRadius)\s*:\s*(?:"([^"]*)"|(-?[\d.]+))/g)) {
+      const px = m[2] === undefined ? [m[3]] : [...m[2].matchAll(/-?[\d.]+(?=px)/g)].map((x) => x[0]);
+      if (m[1] === "borderRadius" ? px.some((x) => Number(x) !== 0) : px.some((x) => Math.abs(x) <= 56 && !SCALE.has(Math.abs(x)))) say(m.index, m[0]);
+    }
     continue;
   }
   for (const m of t.matchAll(/var\((--[\w-]+)\s*[,)]/g)) if (!set.has(m[1])) say(m.index, `${m[1]} is never set`);

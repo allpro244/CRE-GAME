@@ -572,7 +572,7 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
           {test ? fig(test.under ? test.label : "NOI can fall", test.under ? x2(test.at) : pc(1 - test.min / test.at), test.under ? `min ${xt(test.min)}` : test.words, test.failing, { to: "paydown", verb: "Pay down" }) : fig("Lender's test", "None", "no DSCR covenant")}
           {fig("Matures", monthLabel(l.maturityM), renew?.rolls ? renewsWords(renew) : `balloon ${usd(path[path.length - 1] ?? l.balance)}`, (d.monthsToMaturity ?? 99) <= 0 || renew?.rolls === false, { to: "refi", verb: "Refinance" })}
         </> : d.facility > 0 && game.facility ? <>
-          {fig("Facility share", usd(d.facility), `of ${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: "Release" })}
+          {fig("Facility share", usd(d.facility), `of ${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: game.facility.bbls.length > 2 ? "Release" : "Repay" })}
           {fig("Debt service", `${usd(d.dsYr)}/yr`, `${game.facility.ratePct.toFixed(2)}% ${game.facility.floating ? "floating" : "fixed"}`)}
           {fig("Matures", monthLabel(game.facility.maturityM), game.facility.lender)}
           {fig("Appraisal", usd(value))}

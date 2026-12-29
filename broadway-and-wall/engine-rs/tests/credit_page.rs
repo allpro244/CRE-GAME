@@ -234,7 +234,7 @@ fn the_line_names_the_test_that_set_its_limit() {
     with_held(|s| {
         s.bankApp = Some(JsNum(0.75));
         s.cash = JsNum(100_000_000_000.0);   // (assets enough that total debt is not what binds)
-        let mut size = |s: &mut GameState| {
+        let size = |s: &mut GameState| {
             let (mut dv, mut snap) = (DeskViews::new(&p), lots::TownSnap::new(s, &p));
             line_sizing(s, &mut dv, &p, &mut snap)
         };
@@ -250,5 +250,6 @@ fn the_line_names_the_test_that_set_its_limit() {
             let rest = z.base.land / 3.0;
             assert!((z.limit - (income.max(equity) + rest) * z.app_fac).abs() < 1.0, "the parts do not make the limit {}", z.limit);
         }
-    });
+        Ok(())
+    }).unwrap();
 }

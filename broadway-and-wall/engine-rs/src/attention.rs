@@ -671,7 +671,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());
         let before = |m: f64| month_label(m - 1.0);
         let was = w.wasSaleM.filter(|m| Some(*m) != w.saleM).map_or(String::new(), |m| format!(", moved from {}", month_label(m.0)));
-        let label = if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}{was}", w.lender, month_label(head.m.unwrap_or(w.decideM.0))) }
+        // its tests pass again: nothing to pay, and the lender closes the file after two quarters (the month it opens is news all the same)
+        let passes = stage == "notice" && w.cause == WorkoutCause::Covenant && w.cure.0 <= 0.0 && w.startM.0 < month;
+        let label = if passes { format!("{a}: the loan passes its tests. {} closes the file after 2 good quarters", w.lender) } else if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}{was}", w.lender, month_label(head.m.unwrap_or(w.decideM.0))) }
             else if stage == "forbearance" { format!("{}: loan on {a} extended to {}. {} due then", w.lender, month_label(w.decideM.0), money(w.cure.0)) }
             else if servicing { format!("{a}: loan in default, payments current ({} months paid)", ns(w.servicedMs.map_or(0.0, |v| v.0))) }
             else if waits {
@@ -685,7 +687,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let last = stage == "foreclosure" && left <= 1.0;
         let late = waits && left <= 1.0;
         let label = if last { format!("{label}. Pay {} to keep it", money(w.cure.0)) } else { label };
-        out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else if waits { ":met" } else { "" }, if last || late { ":last" } else { "" }), label) });
+        out.push(Item { critical: crit_or_none(!passes && (stage == "foreclosure" || !servicing)), soft: crit_or_none(passes), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if passes { ":passes" } else if servicing { ":paying" } else if waits { ":met" } else { "" }, if last || late && !passes { ":last" } else { "" }), label) });
     }
     let talks: Vec<Talks> = s.talks.as_ref().map(|t| t.0.iter().map(|(_, x)| x.clone()).collect()).unwrap_or_default();
     for t in &talks {

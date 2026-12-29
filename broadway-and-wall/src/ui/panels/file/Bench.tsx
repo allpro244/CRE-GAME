@@ -16,6 +16,7 @@
  * action. Nothing here forecasts: an ask shows what the empty feet pay AT the
  * ask, never when they let.
  */
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { purseWords } from "@/ui/kit/Owner";
 import { PLAN_HELP, SERVICE_HELP } from "@/ui/panels/OpsChoices";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -535,7 +536,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Buyouts {usd(clearCost)}, {has} {usd(purse)}.</div>}
       {noRaze && ask === null && (
         <div className="pf-lever-text"><b>To demolish:</b> {noRaze}
-          {owes && !h.sale && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open loan</button></>}
+          {owes && !signedSale(game, bbl) && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open loan</button></>}
         </div>
       )}
       {ask === "leases" ? (
@@ -560,6 +561,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
             { k: has, a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
             { k: "Land value", a: "", b: usd(dirt) },
           ]} note={<>{max.gsf > 0 ? `Most profitable build ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Land value <WhyButton id={landWhy(game)} /></>} />
+          <OffMarket bbls={[bbl]} />
           {demo > purse && <div className="pf-lever-text pf-bad">Demolition {usd(demo)}, {has} {usd(purse)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish, {usd(demo)}</button>
@@ -768,8 +770,9 @@ function GutLever({ f, game, parcels }: P) {
       {h.program && <div className="pf-lever-text pf-bad">Replacement under way to {monthLabel(h.program.untilM)}. It must finish first.</div>}
       {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">Cost {usd(cost)}, {has} {usd(purse)}.</div>}
       <OwnerPays game={game} parcels={parcels} bbl={bbl} due={cost} what="building" />
+      <OffMarket bbls={[bbl]} />
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || !!h.program || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate, {usd(cost)}, {quote.months} mo</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={!!signedSale(game, bbl) || tooFull || !!h.program || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate, {usd(cost)}, {quote.months} mo</button>
       </Acts>
     </>
   );

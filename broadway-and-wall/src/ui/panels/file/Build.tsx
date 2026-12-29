@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
 import { clearingOf } from "@/ui/rebuild";
@@ -1454,6 +1455,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       {p && game && !pricing && <Commits p={p} can={!d.why} game={game} dayOne={d.need.dayOne} margin={d.need.margin} extra={["Of today, land loan", d.siteDebt]} fund={d.purse.fund} staff={d.purse.fund ? 0 : jobStaffYr(game)} />}
+      <OffMarket bbls={[bbl]} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
@@ -1784,6 +1786,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
           <>
             <div className="pf-ask-top"><span>Build-to-suit</span><b>{termY} yr lease</b></div>
             <div className="pf-range-wrap"><input type="range" className="pf-range" min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} value={termY} aria-label="Lease term" onChange={(e) => setTermY(+e.target.value)} /></div>
+            {!offer && <OffMarket bbls={[bbl]} />}
             <Acts>
               <button type="button" className="btn btn-sm" onClick={() => s.proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</button>
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}
@@ -2102,6 +2105,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <Commits p={plan} when={el.ok ? "Today" : "At the start"} can={el.ok && short <= 0 && !purse.closed} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <OffMarket bbls={[bbl]} />
           <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>

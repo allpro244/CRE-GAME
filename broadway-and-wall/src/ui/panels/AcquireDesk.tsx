@@ -1,3 +1,4 @@
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
@@ -1522,7 +1523,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
     ? groundLeaseQuote(game, parcels, bbl, offer.years, offer.review ?? "fixed") : null;
   const blocked = !vacant
     ? "Vacant land only."
-    : h.sale ? "Withdraw the listing first."
+    : signedSale(game, bbl) ? signedSale(game, bbl)
     : game.developments[bbl] ? "Under construction."
     : game.merged?.[bbl] ? "Part of an assembled site. Lease the whole site."
     : h.loan ? "Pay off the mortgage first."
@@ -1591,6 +1592,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
           : "the land and building revert to you."}
       </div>
       <div className="btn-row" style={{ marginTop: 8 }}>
+        <OffMarket bbls={[bbl]} className="hint" />
         <button className="btn btn-buy" onClick={() => { groundLease(bbl, years, review); onDone?.(); }}>
           Offer a {years} year ground lease
         </button>

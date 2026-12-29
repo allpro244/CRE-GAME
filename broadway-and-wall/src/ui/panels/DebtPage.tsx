@@ -28,6 +28,7 @@ import { YourCash } from "@/ui/panels/BanksDesk";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { ViewSwitch, useDeskView } from "@/ui/panels/shared";
+import { useViewJump } from "@/ui/deskView";
 import { jobMoney, othersDebt } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
@@ -177,7 +178,7 @@ const dueTone = (n: number) => (n <= 0 ? "neg" : n <= 24 ? "warn" : "");
 type DebtView = "loans" | "ahead" | "line" | "facility" | "totals";
 /** What other pages ask for by name, and the view that holds it. The ones the view itself is named for need no scrolling. */
 const HOME: Record<string, DebtView> = {
-  "Loan by loan": "loans", Loans: "loans", "Private loan offers": "loans", "Next 3 years": "ahead", "Loans due": "ahead", "The maturity wall": "ahead",
+  "Loan by loan": "loans", Loans: "loans", "Private loan offers": "loans", "Next 3 years": "ahead", "Loans due": "ahead", 
   "Automatic payments": "ahead", "Line of credit": "line", "Credit record": "line", "Portfolio facility": "facility",
 };
 const WHOLE = new Set(["Loan by loan", "Loans", "Next 3 years", "Line of credit", "Portfolio facility"]);
@@ -222,19 +223,11 @@ export function DebtPage() {
     setView("loans"); setRefiRow(bbl); setAsks((n) => n + 1);
   };
   const [view, setView] = useState<DebtView>("loans");
-  const top = useRef<HTMLDivElement>(null);
   const cols = useColumns("debt", COLS), shown = COLS.filter((c) => cols.has(c.id));
   const near = useMemo(() => nearLimits(game, parcels), [nativeReadsVersion(), game, parcels]);
   // Links on other pages ask for a section by name. A section inside a view is scrolled to by the page's own finder.
-  const pageJump = useStore((s) => s.pageJump);
   const opened = useStore((s) => s.page === "debt");
-  useEffect(() => {
-    const to = opened && pageJump ? HOME[pageJump] : undefined;
-    if (!to || !pageJump) return;
-    setView(to);
-    if (WHOLE.has(pageJump)) { top.current?.closest(".page")?.parentElement?.scrollTo({ top: 0 }); useStore.setState({ pageJump: null }); }
-    else if (pageJump === "The maturity wall") useStore.setState({ pageJump: "Loans due" });
-  }, [pageJump, opened]);
+  useViewJump("debt", HOME, WHOLE, setView);
   const [pool, setPool] = useState<string[]>([]);
   const [prod, setProd] = useState<string>("");
   const [lev, setLev] = useState(1);
@@ -431,7 +424,7 @@ export function DebtPage() {
   const noLoan = !rows.some((r) => r.h.loan) && !fac && Object.keys(game.developments).length === 0;
 
   return (
-    <div ref={top}>
+    <div>
       <ViewSwitch<DebtView> label="Debt" on={view} set={setView} views={[
         { id: "loans", label: "Loans" }, { id: "ahead", label: "Next 3 years" }, { id: "line", label: "Line of credit" },
         { id: "facility", label: "Portfolio facility" }, { id: "totals", label: "Totals" },
@@ -449,7 +442,7 @@ export function DebtPage() {
       {view === "loans" && <>
         <KeyFigures items={[
           { label: "Debt", value: usd(agg.total), exact: usdExact(agg.total), note: shared ? `Your part ${usd(yours)}` : agg.val > 0 && `${pc(agg.ltv)} LTV`, onClick: show("totals") },
-          agg.ds > 0 && { label: "Debt service/yr", value: usd(agg.ds), exact: usdExact(agg.ds), tone: agg.noi < agg.ds && "bad", note: `NOI ${usd(Math.round(agg.noi))}`, onClick: show("totals") },
+          agg.ds > 0 && { label: "Debt service/yr", value: usd(agg.ds), exact: usdExact(agg.ds), tone: agg.noi < agg.ds && "bad", note: agg.noi < agg.ds ? `${usd(agg.ds - agg.noi)} more than NOI` : `NOI ${usd(Math.round(agg.noi))}`, onClick: show("totals") },
           nextDue && { label: "Next loan due", value: monthLabel(nextDue.m), tone: nextDue.m <= game.month ? "bad" : nextDue.m - game.month <= 24 && "warn", note: `${usd(nextDue.bal)}, ${nextDue.name}`, onClick: show("ahead", "Loans due") },
           agg.bal > 0 && { label: "Loans near a limit", value: near.length || "None", tone: near.some((n) => !n.early && (n.failing || n.cure !== 0)) ? "bad" : near.length > 0 && "warn",
             note: worst && `${parcels[worst.bbl]?.address ?? worst.bbl}, ${worst.kind} ${ratioOf(worst.kind, worst.then ?? worst.at)}, ${worst.kind === "DSCR" ? "min" : "max"} ${ratioOf(worst.kind, worst.limit)}`,

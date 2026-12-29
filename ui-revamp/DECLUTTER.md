@@ -29,6 +29,7 @@ before and after, and aim for about half.
 | `KeyFigures` | The top of a page. Four at most: a fifth is not drawn. `exact` is the hover, `onClick` the page behind it |
 | `useColumns(table, choices)`, `ColumnsMenu` | Which columns show, kept under `bw:cols:<table>`. `off: true` is not shown until picked |
 | `OneWarning` | The worst of a list, then "+2", which opens the rest. Red ones come first |
+| `Fold line` (`src/ui/Fold.tsx`) | One line in a card that opens, with what is in it said on the line. Remembered |
 | `Menu` | One button with a list. `quiet` for one on every row; `tick` for switches |
 
 `panels/PortfolioPage.tsx` uses all four.

@@ -7,6 +7,7 @@
 // in a town of up to six thousand lots — is built on the frame the palette
 // opens and thrown away when it closes, never kept warm behind a surface
 // that is almost always shut.
+import { SearchBox } from "@/ui/kit/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { DESKS as DESK_TABLE } from "@/ui/desks";
@@ -391,7 +392,7 @@ function PaletteBody() {
       onMouseDown={(e) => { if (e.target === e.currentTarget) useStore.getState().setPaletteOpen(false); }}
     >
       <div className="palette" role="dialog" aria-modal="true" aria-label="Search">
-        <input
+        <SearchBox><input
           ref={inputRef}
           className="palette-input"
           type="text"
@@ -405,7 +406,7 @@ function PaletteBody() {
           aria-activedescendant={selIdx >= 0 ? `palette-opt-${selIdx}` : undefined}
           autoComplete="off"
           spellCheck={false}
-        />
+        /></SearchBox>
         {flat.length > 0 ? (
           // mousedown is swallowed so a click on a row never steals focus
           // from the search box; the click itself still runs the row.

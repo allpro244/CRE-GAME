@@ -15,15 +15,17 @@
   /* ---- type ---- */
   --font-ui: "Inter Variable", Inter, "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --fs-2xs: 11px;  /* labels */
-  --fs-xs: 11px;   /* meta, table head */
-  --fs-sm: 12px;   /* secondary copy */
-  --fs-base: 13px; /* body, controls */
-  --fs-md: 15px;     /* card titles */
-  --fs-lg: 15px;     /* section titles */
-  --fs-xl: 20px;     /* modal titles, big numbers */
-  --fs-2xl: 20px;    /* page titles */
-  --fs-3xl: 20px;    /* start screen */
+  /* five sizes and two weights, no others (tools/css-scale.mjs checks) */
+  --fs-small: 12px;  /* labels, table heads, the line under a figure */
+  --fs-body: 14px;   /* what is read and pressed */
+  --fs-head: 16px;   /* a block's heading, a page's own text */
+  --fs-large: 20px;  /* a card's title, a figure that leads */
+  --fs-title: 24px;  /* a page's title and its key figures */
+  /* two that grow a step inside a page (hud.css): shared pieces that stand on the map and on a page */
+  --fs-note: var(--fs-small);
+  --fs-text: var(--fs-body);
+  --fw: 400;
+  --fw-strong: 600;
   --lh-tight: 1.2;
   --lh-body: 1.5;
 
@@ -34,9 +36,6 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
-
-  /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
-  --control: 28px;
 
   /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
   --control: 28px;
@@ -90,7 +89,7 @@
   --chart-dim: #93aab6;
   --chart-rule: rgba(168, 202, 216, 0.28);
 
-  --page-room: min(1180px, 100%);
+  --page-room: min(1280px, 100%);
 }
 
 /* ---- dark: the same system at night ---- */
@@ -160,7 +159,7 @@
 /* ---- base ---- */
 body {
   font-family: var(--font-ui);
-  font-size: var(--fs-base);
+  font-size: var(--fs-text);
   line-height: var(--lh-body);
   color: var(--text);
   background: #b8d3e6;
@@ -169,8 +168,9 @@ body {
   font-feature-settings: "cv11", "ss03";
 }
 button, input, select, textarea { font-family: inherit; }
-.mono, code, kbd, .num { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
-.mono { font-size: 0.94em; letter-spacing: -0.01em; }
+code, kbd { font-family: var(--font-ui); }
+/* the browser's own bold is a third weight */
+b, strong, th, h1, h2, h3, h4 { font-weight: var(--fw-strong); }
 ::selection { background: var(--accent-soft); color: var(--text); }
 :where(button, input, select, textarea, a, [tabindex]):focus-visible {
   outline: 2px solid var(--focus);

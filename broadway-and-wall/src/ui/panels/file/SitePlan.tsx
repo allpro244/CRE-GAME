@@ -59,8 +59,8 @@ export function stallMarks(stalls: number, bandDepthFt: number): { x: number; y0
   return out;
 }
 
-/** About how wide a label of `n` characters is at the label size (10.5 px, the UI sans). */
-const labelW = (n: number) => n * 5.6;
+/** About how wide a label of `n` characters is at the label size (--fs-small). */
+const labelW = (n: number) => n * 6.4;
 const LABEL: Record<PlanKind, (s: ProductSite, short: string) => string> = {
   building: (s, short) => `${short}, ${sf(s.gsf)}`,
   parking: (s) => `${s.stalls.toLocaleString()} stall${s.stalls === 1 ? "" : "s"}, ${sf(s.parkingSf)}`,

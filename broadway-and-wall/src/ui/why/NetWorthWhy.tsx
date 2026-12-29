@@ -138,7 +138,7 @@ export function NetWorthCard() {
     <div>
       <div className="tb-h wf-title">Net worth change, {sp.name}</div>
       {m ? <Causes m={m} start={sp.start} end={sp.end} compact /> : <None />}
-      <button type="button" className="linkish why-more" onClick={() => useStore.getState().setPage("books")}>Year and career</button>
+      <button type="button" className="linkish why-more" onClick={() => useStore.getState().setPage("books", "Net worth change")}>Year and career</button>
     </div>
   );
 }

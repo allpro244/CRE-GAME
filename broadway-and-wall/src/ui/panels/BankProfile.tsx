@@ -17,8 +17,9 @@ import { LineChart } from "@/ui/Chart";
 import { Gloss } from "@/ui/Glossary";
 import { cover, usd } from "@/ui/format";
 import { bankStatement, type StatementRow } from "@/ui/panels/NotesPage";
-import { useDeskView, openViewOn } from "@/ui/deskView";
-import { CreditView } from "@/ui/panels/CreditView";
+import { useDeskView, openViewOn, toTop } from "@/ui/deskView";
+import { CreditMarket, CreditTop, LoansDue } from "@/ui/panels/CreditView";
+import { ViewSwitch } from "@/ui/panels/shared";
 import type { GameState } from "@/shared/types/engine/types";
 import type { LendingDesk } from "@/iface/gen/debt";
 import { REFUSED } from "@/ui/panels/purchaseTerms";
@@ -134,24 +135,27 @@ export function BanksPage() {
   const names = lenders.map((l) => l.name);
   // Nothing open until a row is clicked (or a BankLink deep-links a desk).
   const [sel, setSel, linked] = useDeskView<string>("banks", "", names);
-  // a link asked for one lender: go to its file, past the page's own sections
-  useEffect(() => { if (linked && sel) useStore.setState({ pageJump: sel }); }, [linked]);
+  const [view, setView] = useState<"lenders" | "market">("lenders");
+  // a lender's file takes the page's place, from its top
+  useEffect(() => { if (sel) toTop(); }, [linked, sel]);
   if (!lenders.length) return <div className="dim">None</div>;
   const l = lenders.find((x) => x.name === sel) ?? null;
+  if (l) return <BankFile key={l.id} l={l} back={() => setSel("")} />;
   const yourLine = lineLender(game);
   const e = game.econ;
   const desks = new Map(lendingDesks(game).map((d) => [d.name, d]));
   const owed = owedTo(game, parcels);
   return (
     <>
-      <CreditView />
+      <ViewSwitch label="Lenders" on={view} set={setView} views={[{ id: "lenders", label: "Lenders" }, { id: "market", label: "Credit market" }]} />
+      {view === "market" ? <CreditMarket /> : <>
+      <CreditTop market={() => setView("market")} />
       {/* ONE TABLE OF LENDERS, lowest rate first: the loan each is quoted by
           (ui/lenderQuote.ts, the same one City shows) with its terms, points and advance,
           whether it is lending and why not, and what you owe it. A row opens
-          the lender's whole file below. */}
-      <div className="page-section">Lenders</div>
+          the lender's whole file. */}
       <div className="tb-scroll">
-      <table className="tb tb-pick">
+      <table className="tb tb-pick bank-list">
         <thead>
           <tr>
             <th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
@@ -164,10 +168,9 @@ export function BanksPage() {
           }).sort((a, b) => (a.best?.rate ?? Infinity) - (b.best?.rate ?? Infinity) || 0).map(({ x, best }) => {
             const h = lenderHealth(x, e), health = stayingPower(game, x).word;
             const failed = x.failedM !== undefined;
-            const on = l?.name === x.name;
             return (
-              <tr key={x.id} className={on ? "cap-on" : undefined} aria-expanded={on} onClick={() => setSel(on ? "" : x.name)}>
-                <td>{x.name}{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
+              <tr key={x.id} onClick={() => setSel(x.name)}>
+                <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); setSel(x.name); }}>{x.name}</button>{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
                 <td>{best?.words ?? ""}</td>
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
@@ -182,8 +185,8 @@ export function BanksPage() {
         </tbody>
       </table>
       </div>
-      {/* its own copy per lender, so the section bar above reads the new name */}
-      {l && <BankFile key={l.id} l={l} />}
+      <LoansDue />
+      </>}
     </>
   );
 }
@@ -215,12 +218,14 @@ function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
   );
 }
 
-function BankFile({ l }: { l: Lender }) {
+type FileView = "you" | "money" | "loans";
+function BankFile({ l, back }: { l: Lender; back: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
   const [pick, setPick] = useState<string | null>(null);
+  const [view, setView] = useState<FileView>("you");
   const e = game.econ;
   const c = lenderConstitution(l);
   const h = lenderHealth(l, e);
@@ -322,8 +327,13 @@ function BankFile({ l }: { l: Lender }) {
   const mkt = dep ? marketDepositRate(game) : undefined;
 
   return (
-    <div style={{ marginTop: 16 }}>
-      <div className="deal-head">{l.name}</div>
+    <div>
+      <div className="btn-row bank-head">
+        <button type="button" className="btn btn-sm" onClick={back}>All lenders</button>
+        <span className="page-section-head">{l.name}</span>
+      </div>
+      <ViewSwitch<FileView> label={l.name} on={view} set={setView} views={[{ id: "you", label: "Terms and you" }, { id: "money", label: "Finances" }, { id: "loans", label: "Its loans" }]} />
+      {view === "you" && <>
       <div className="cap-cols cap-wide">
         <Facts rows={[
           ["Type", KIND_WORD[l.kind] ?? l.kind],
@@ -408,6 +418,8 @@ function BankFile({ l }: { l: Lender }) {
         )}
       </Section>
 
+      </>}
+      {view === "money" && <>
       {/* ---------------------------------------------------- balance sheet */}
       <Section title="Balance sheet">
         <div className="cap-cols cap-wide">
@@ -461,6 +473,81 @@ function BankFile({ l }: { l: Lender }) {
         ]} /></div>
       </Section>
 
+      {/* ---------------------------------------------------- the record */}
+      <Section title="Capital ratio">
+        {hist.length > 1 ? (
+          <LineChart height={150}
+            series={[{ label: "Capital ratio", color: "#3d6f9e", pts: hist.map((v) => v * 100) }]}
+            bands={[{ at: c.target * 100, label: "Target", color: "#8b8370" }, ...(l.kind === "conduit" ? [] : [{ at: c.target * 22, label: "Closed by regulators" }])]}
+            yFmt={(v) => `${v.toFixed(1)}%`}
+            xLabels={[`${Math.round(hist.length / 4)} yr ago`, "Now"]}
+            xAt={(i) => { const q = hist.length - 1 - i; return q === 0 ? "Now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }} />
+        ) : <div className="dim">None</div>}
+        {news.length > 0 && (
+          <table className="tb cap-gap">
+            <thead><tr><th>News</th><th></th></tr></thead>
+            <tbody>{news.map((n, i) => <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{monthLabel(n.q)}</td><td className={n.kind === "warn" ? "neg" : undefined}>{n.text}</td></tr>)}</tbody>
+          </table>
+        )}
+      </Section>
+      {/* -------------------------------------------------------- what it charges */}
+      {px && (
+        <Section title="Pricing">
+          <Facts rows={[
+            ["Funding spread", `${signedBps(px.fund)}, ${signedBps(px.dFund)} vs normal`, px.dFund > 0.25 ? "neg" : px.dFund < -0.1 ? "pos" : ""],
+            ["Operating cost", bps(px.opex)],
+            ["Appetite to lend", `${l.appetite.toFixed(2)} of 1.00`, l.appetite < 0.6 ? "warn" : ""],
+            l.wonShare !== undefined && ["Share of new loans, 12 mo", pc(l.wonShare, 0)],
+            ["Spread vs other lenders", signedBps(pitch(px) - mktPitch), pitch(px) - mktPitch > 0.25 ? "warn" : pitch(px) - mktPitch < -0.1 ? "pos" : ""],
+          ]} />
+          <table className="tb cap-gap">
+            <thead><tr><th>Spread, bps</th><th className="n">Expected loss</th><th className="n">vs normal</th><th className="n">Required return</th><th className="n">Floor</th>{flagship && <th className="n">Today</th>}</tr></thead>
+            <tbody>
+              {(["income", "construction", "land", "junior"] as LossClass[]).map((c) => (
+                <tr key={c}>
+                  <td>{TYPE_WORD[c]}</td>
+                  <td className={"n" + ((px.dEl[c] ?? 0) > 0.25 ? " neg" : "")}>{Math.round((px.el[c] ?? 0) * 100)}</td>
+                  <td className="n">{(px.dEl[c] ?? 0) !== 0 ? `${px.dEl[c]! >= 0 ? "+" : "−"}${Math.abs(Math.round(px.dEl[c]! * 100))}` : ""}</td>
+                  <td className="n">{Math.round((px.cap[c] ?? 0) * 100)}</td>
+                  <td className="n">{Math.round(costFloor(px, c) * 100)}</td>
+                  {flagship && <td className="n">{c === "income" ? Math.round(productSpread(game, flagship) * 100) : ""}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
+      </>}
+      {view === "loans" && <>
+      {/* ------------------------------------------------------ limits */}
+      <Section title="Concentration">
+        <div className="cap-cols cap-wide">
+          {topBorrowers.length > 0 && (
+            <table className="tb">
+              <thead><tr><th>Largest borrowers</th><th className="n">Balance</th><th className="n">Of loans</th>{limit !== null && <th className="n">Of limit</th>}</tr></thead>
+              <tbody>
+                {topBorrowers.map(([id, amt]) => (
+                  <tr key={id} className={id === "player" ? "cap-on" : undefined}>
+                    <td>{borrowerName(id)}</td>
+                    <td className="n">{usd(amt)}</td>
+                    <td className="n">{pc(named > 0 ? amt / named : 0, 1)}</td>
+                    {limit !== null && <td className={"n" + (Math.round(amt / limit * 100) > 100 ? " neg" : "")}>{limit > 0 ? pc(amt / limit, 0) : ""}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {classTot > 0 && <Facts head="By property type" rows={Object.entries(l.classBook ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [capital(classWord(k)), pc(v / classTot, 0)] as Fact)} />}
+        </div>
+      </Section>
+
+      {/* ---------------------------------------------------- the loan book */}
+      <Section title={`Loans in the city · ${statement.length}`}>
+        {statement.length ? <LoanBook rows={[...statement].sort((a, b) => b.balance - a.balance)} /> : <div className="dim">None</div>}
+        {unlisted.length > 0 && <div className="cap-note">Not listed: {usd(unlisted.reduce((a, x) => a + x.balance, 0))} in {unlistedWords}.</div>}
+      </Section>
+
       {/* ------------------------------------------------------ credit quality */}
       <Section title="Credit quality">
         <Facts rows={[
@@ -506,79 +593,7 @@ function BankFile({ l }: { l: Lender }) {
         )}
       </Section>
 
-      {/* -------------------------------------------------------- what it charges */}
-      {px && (
-        <Section title="Pricing">
-          <Facts rows={[
-            ["Funding spread", `${signedBps(px.fund)}, ${signedBps(px.dFund)} vs normal`, px.dFund > 0.25 ? "neg" : px.dFund < -0.1 ? "pos" : ""],
-            ["Operating cost", bps(px.opex)],
-            ["Appetite to lend", `${l.appetite.toFixed(2)} of 1.00`, l.appetite < 0.6 ? "warn" : ""],
-            l.wonShare !== undefined && ["Share of new loans, 12 mo", pc(l.wonShare, 0)],
-            ["Spread vs other lenders", signedBps(pitch(px) - mktPitch), pitch(px) - mktPitch > 0.25 ? "warn" : pitch(px) - mktPitch < -0.1 ? "pos" : ""],
-          ]} />
-          <table className="tb cap-gap">
-            <thead><tr><th>Spread, bps</th><th className="n">Expected loss</th><th className="n">vs normal</th><th className="n">Required return</th><th className="n">Floor</th>{flagship && <th className="n">Today</th>}</tr></thead>
-            <tbody>
-              {(["income", "construction", "land", "junior"] as LossClass[]).map((c) => (
-                <tr key={c}>
-                  <td>{TYPE_WORD[c]}</td>
-                  <td className={"n" + ((px.dEl[c] ?? 0) > 0.25 ? " neg" : "")}>{Math.round((px.el[c] ?? 0) * 100)}</td>
-                  <td className="n">{(px.dEl[c] ?? 0) !== 0 ? `${px.dEl[c]! >= 0 ? "+" : "−"}${Math.abs(Math.round(px.dEl[c]! * 100))}` : ""}</td>
-                  <td className="n">{Math.round((px.cap[c] ?? 0) * 100)}</td>
-                  <td className="n">{Math.round(costFloor(px, c) * 100)}</td>
-                  {flagship && <td className="n">{c === "income" ? Math.round(productSpread(game, flagship) * 100) : ""}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      )}
-
-      {/* ------------------------------------------------------ limits */}
-      <Section title="Concentration">
-        <div className="cap-cols cap-wide">
-          {topBorrowers.length > 0 && (
-            <table className="tb">
-              <thead><tr><th>Largest borrowers</th><th className="n">Balance</th><th className="n">Of loans</th>{limit !== null && <th className="n">Of limit</th>}</tr></thead>
-              <tbody>
-                {topBorrowers.map(([id, amt]) => (
-                  <tr key={id} className={id === "player" ? "cap-on" : undefined}>
-                    <td>{borrowerName(id)}</td>
-                    <td className="n">{usd(amt)}</td>
-                    <td className="n">{pc(named > 0 ? amt / named : 0, 1)}</td>
-                    {limit !== null && <td className={"n" + (Math.round(amt / limit * 100) > 100 ? " neg" : "")}>{limit > 0 ? pc(amt / limit, 0) : ""}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {classTot > 0 && <Facts head="By property type" rows={Object.entries(l.classBook ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [capital(classWord(k)), pc(v / classTot, 0)] as Fact)} />}
-        </div>
-      </Section>
-
-      {/* ---------------------------------------------------- the loan book */}
-      <Section title={`Loans in the city · ${statement.length}`}>
-        {statement.length ? <LoanBook rows={[...statement].sort((a, b) => b.balance - a.balance)} /> : <div className="dim">None</div>}
-        {unlisted.length > 0 && <div className="cap-note">Not listed: {usd(unlisted.reduce((a, x) => a + x.balance, 0))} in {unlistedWords}.</div>}
-      </Section>
-
-      {/* ---------------------------------------------------- the record */}
-      <Section title="Capital ratio">
-        {hist.length > 1 ? (
-          <LineChart height={150}
-            series={[{ label: "Capital ratio", color: "#3d6f9e", pts: hist.map((v) => v * 100) }]}
-            bands={[{ at: c.target * 100, label: "Target", color: "#8b8370" }, ...(l.kind === "conduit" ? [] : [{ at: c.target * 22, label: "Closed by regulators" }])]}
-            yFmt={(v) => `${v.toFixed(1)}%`}
-            xLabels={[`${Math.round(hist.length / 4)} yr ago`, "Now"]}
-            xAt={(i) => { const q = hist.length - 1 - i; return q === 0 ? "Now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }} />
-        ) : <div className="dim">None</div>}
-        {news.length > 0 && (
-          <table className="tb cap-gap">
-            <thead><tr><th>News</th><th></th></tr></thead>
-            <tbody>{news.map((n, i) => <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{monthLabel(n.q)}</td><td className={n.kind === "warn" ? "neg" : undefined}>{n.text}</td></tr>)}</tbody>
-          </table>
-        )}
-      </Section>
+      </>}
     </div>
   );
 }

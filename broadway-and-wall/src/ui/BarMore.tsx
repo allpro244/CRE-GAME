@@ -1,3 +1,4 @@
+import { Icon } from "@/ui/kit/Icon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MenuItem } from "@/ui/kit/Menu";
 
@@ -24,7 +25,7 @@ export default function BarMore({ of, picks }: { of: BarFigure[]; picks: MenuIte
     <div className="open-items" ref={ref}>
       <button type="button" className="tstat tstat-keep tstat-btn bar-more-btn" aria-expanded={open} aria-haspopup="dialog"
         onClick={(e) => setLeft(open ? null : Math.max(12, Math.min(e.currentTarget.getBoundingClientRect().left, window.innerWidth - 380 - 12)))}>
-        <span className="tstat-value">More</span>
+        <span className="tstat-value">More<Icon name="down" /></span>
       </button>
       {left !== null && (
         <div className="nw-pop bar-more" role="dialog" aria-label="More figures" style={{ left }}>

@@ -1645,9 +1645,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // (a signed contract opens where it is closed)
     if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "take-private") { get().openFirm(bbl0); return; }
-    if (kind0 === "appraisals") { get().setPage("books"); return; }
+    if (kind0 === "appraisals") { get().setPage("books", "Net worth change"); return; }
     if (kind0 === "goal") { const g = get().game?.goal; if (g) set({ goalCard: g.doneM !== undefined ? "done" : "failed" }); return; }
-    if (kind0 === "record") { get().setPage("investors"); return; }
+    if (kind0 === "record") { get().setPage("investors", "Reputation"); return; }
     // (news of a competitor opens that firm's page; "you" on top opens the table)
     if (kind0 === "rival-gone" || kind0 === "rival-behind" || kind0 === "rival-first") { if (bbl0 === "you") { openViewOn("players", "street"); get().setPage("players"); } else get().openFirm(bbl0); return; }
     const on = get().game;

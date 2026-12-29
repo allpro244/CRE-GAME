@@ -18,14 +18,14 @@
   font-family: var(--font-ui);
 }
 .app .start-title {
-  font: 600 var(--fs-3xl)/1.05 var(--font-ui);
+  font: var(--fw-strong) var(--fs-title)/1.05 var(--font-ui);
   color: #f7efdc;
   text-shadow: none;
 }
-.app .start-sub { font-style: normal; color: var(--start-dim); font-size: var(--fs-base); }
-.app .start-sub:first-of-type { font-family: var(--font-ui); font-style: italic; font-size: var(--fs-md); color: #d9cfb8; }
+.app .start-sub { font-style: normal; color: var(--start-dim); font-size: var(--fs-text); }
+.app .start-sub:first-of-type { font-family: var(--font-ui); font-style: italic; font-size: var(--fs-head); color: #d9cfb8; }
 .app .start-or {
-  font: 650 var(--fs-2xs)/1.3 var(--font-ui);
+  font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);
   color: var(--start-dim);
 }
 .app .start-or::after { background: var(--start-rule); }
@@ -45,7 +45,7 @@
   box-shadow: 0 10px 30px rgba(2, 8, 14, 0.45);
 }
 .app .start-col-head {
-  font: 650 var(--fs-2xs)/1.3 var(--font-ui);
+  font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);
   color: var(--text-3);
   border-bottom: 1px solid var(--border);
   padding: 0 4px 8px; margin-bottom: 4px;
@@ -53,7 +53,7 @@
 .app .start-opt { padding: 8px 8px; border-radius: var(--radius); }
 .app .start-opt:hover { background: var(--surface-2); }
 .app .start-opt-on { background: var(--accent-soft); border-color: var(--accent-line); box-shadow: none; }
-.app .start-opt-name { font-weight: 620; color: var(--text); }
+.app .start-opt-name { font-weight: var(--fw-strong); color: var(--text); }
 .app .start-opt-note { color: var(--text-3); }
 .app .start-continue {
   background: var(--surface-1);
@@ -61,14 +61,14 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-2);
 }
-.app .start-continue-head { font: 650 var(--fs-2xs)/1.3 var(--font-ui);color: var(--accent); }
-.app .start-continue-town { font: 600 var(--fs-lg)/1.2 var(--font-ui); }
-.app .start-continue-go { font: 650 var(--fs-md)/1 var(--font-ui); color: var(--accent); }
+.app .start-continue-head { font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);color: var(--accent); }
+.app .start-continue-town { font: var(--fw-strong) var(--fs-head)/1.2 var(--font-ui); }
+.app .start-continue-go { font: var(--fw-strong) var(--fs-head)/1 var(--font-ui); color: var(--accent); }
 .app .start-foot { background: rgb(8, 18, 26); border-top-color: var(--start-rule); }
-.app .start-foot-town { font: 600 var(--fs-lg)/1.2 var(--font-ui); color: #f7efdc; }
+.app .start-foot-town { font: var(--fw-strong) var(--fs-head)/1.2 var(--font-ui); color: #f7efdc; }
 .app .start-foot-note { color: var(--start-dim); }
 .app .start-go {
-  font: 650 var(--fs-md)/1 var(--font-ui);
+  font: var(--fw-strong) var(--fs-head)/1 var(--font-ui);
   padding: 12px 24px;
   color: #1b1a17;
   background: #d6a64a;
@@ -103,7 +103,7 @@
 }
 .app .delivery-kicker { margin-bottom: 8px; }
 .app .delivery-title {
-  font: 600 var(--fs-xl)/1.2 var(--font-ui);
+  font: var(--fw-strong) var(--fs-title)/1.2 var(--font-ui);
   color: var(--text);
 }
 .app .delivery-meta { color: var(--text-3); }
@@ -120,7 +120,7 @@
 
 /* ---------- game over ---------- */
 .app .gameover-page { padding: 24px 32px; }
-.app .gameover-page .page-title { font-size: 20px; }
+.app .gameover-page .page-title { font-size: var(--fs-title); }
 
 /* ---------- search palette ---------- */
 .app .palette-backdrop { background: var(--scrim);}
@@ -132,12 +132,12 @@
   color: var(--text);
 }
 .app .palette-group-kicker {
-  font: 650 var(--fs-2xs)/1.3 var(--font-ui);
+  font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);
   color: var(--text-3);
 }
 .app .palette-input {
   min-height: 42px;
-  font: 500 var(--fs-md)/1.2 var(--font-ui);
+  font: var(--fw) var(--fs-head)/1.2 var(--font-ui);
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
@@ -161,9 +161,9 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-1);
 }
-.app .tl-stat-label { font: 600 var(--fs-2xs)/1.3 var(--font-ui);color: var(--text-3); }
-.app .tl-stat-value { font-size: 20px; color: var(--text); }
-.app .tl-year { font: 600 var(--fs-md)/1.2 var(--font-ui); color: var(--text); }
+.app .tl-stat-label { font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);color: var(--text-3); }
+.app .tl-stat-value { font-size: var(--fs-title); color: var(--text); }
+.app .tl-year { font: var(--fw-strong) var(--fs-head)/1.2 var(--font-ui); color: var(--text); }
 .app .tl-when { color: var(--text-3); }
 .app .tl-lede, .app .tl-chart-key, .app .tl-empty { color: var(--text-3); }
 
@@ -177,9 +177,9 @@
 .app .gloss-entry { border-bottom: 1px solid var(--border); padding: 4px 0; }
 .app .gloss-key { color: var(--text); }
 .app .gloss-def { color: var(--text-2); }
-.app .chart-title { font: 600 var(--fs-base)/1.3 var(--font-ui); color: var(--text); }
+.app .chart-title { font: var(--fw-strong) var(--fs-text)/1.3 var(--font-ui); color: var(--text); }
 .app .chart-note, .app .chart-legend, .app .chart-stack .chart-cap { color: var(--text-3); }
-.app .kbd-head { font-weight: 650; color: var(--text-3);}
+.app .kbd-head { font-weight: var(--fw-strong); color: var(--text-3);}
 
 /* Long explanations fold: a hint that runs past four lines is clamped until
    the player asks (click to expand; see ui/system/pages.css). */

@@ -116,18 +116,18 @@ fn act(name: &str, args: serde_json::Value) -> Result<(), String> {
     let head: serde_json::Value = serde_json::from_str(out.split('\u{1}').next().unwrap()).unwrap();
     match head["err"].as_str() { Some(e) => Err(e.to_string()), None => Ok(()) }
 }
-/// The player's own let building with the most tenants, every part worn to a twentieth, and money to work on it.
+/// An industrial building with three tenants, bought, every part of it worn out, and money to work on it.
 fn worn() -> String {
+    const B: &str = "1002590002";
     hold("conserve-550991-m120.state.json.gz");
+    with(|s| { by_hand(s); s.cash = JsNum(1e9); });
+    act("executePurchase", json!([B, 5e6, "cash", true, 1])).unwrap();
     with(|s| {
-        by_hand(s);
-        s.cash = JsNum(1e9);
-        let b = s.holdings.0.iter().filter(|(b, h)| h.fundOwned.is_none() && h.fundShare.is_none() && h.jv.is_none() && h.program.is_none() && h.renovatingUntilM.is_none() && h.groundLeased.is_none()
-            && h.condition.as_str() != "good" && h.parts.is_some() && s.syndications.as_ref().is_none_or(|m| m.get(b).is_none())).max_by_key(|(_, h)| h.tenants.len()).expect("a building").0.clone();
-        let p = s.holdings.get_mut(&b).unwrap().parts.as_mut().unwrap();
-        (p.roof, p.facade, p.mech, p.lobby) = (JsNum(0.05), JsNum(0.05), JsNum(0.05), JsNum(0.05));
-        b
-    })
+        let h = s.holdings.get_mut(B).unwrap();
+        h.parts = Some(engine_rs::month::parts::to([0.05; 4]));
+        (h.condIdx, h.condition) = (Some(JsNum(0.05)), engine_rs::state::types::Condition::from_js("obsolete").unwrap());
+    });
+    B.into()
 }
 fn running(b: &str) -> Vec<(String, f64)> { with(|s| engine_rs::month::parts::jobs_on(s.holdings.get(b).unwrap()).map(|p| (p.id.clone(), p.untilM.0)).collect()) }
 

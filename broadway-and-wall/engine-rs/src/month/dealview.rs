@@ -121,7 +121,7 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     let sets = (1usize << n) - 1;
     for (k, o) in all.iter_mut().enumerate().take(sets) {
         let (mut q, mut cost, mut left, mut months, mut which) = (idx, 0.0, due, 0.0, 0);
-        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months = max(months, j.3); which |= j.4; } }
+        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months = if std::env::var_os("BW_SUM").is_some() { months + j.3 } else { max(months, j.3) }; which |= j.4; } }
         *o = Works { cond_idx: q, cost, months, due_done: due > 0 && left == 0, parts: which };
     }
     let all = &mut all[..sets];

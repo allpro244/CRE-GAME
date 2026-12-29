@@ -52,3 +52,15 @@
 
 /* ---------- the line of controls over a table: finding on the left, the menus on the right ---------- */
 .app .controls-end { margin-left: auto; display: inline-flex; gap: 8px; }
+
+/* ---------- one line that opens (Fold.tsx, `line`) ---------- */
+.app .fold-says { font-weight: 400; color: var(--text-2); text-align: right; }
+.app .fold-in { display: flex; flex-direction: column; gap: 16px; padding: 8px 0; }
+/* a run of them is one list */
+.app .folds { display: flex; flex-direction: column; gap: 4px; }
+/* key figures inside a card, a quarter of it each */
+.app .pf-buy .keyfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 12px 16px; margin: 0; }
+.app .buy-fin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* what could go wrong: its name on one line in a small window too */
+.app .buy-risks :is(th, td):first-child { width: 36%; }
+.app .buy-risks td.n:last-child { white-space: normal; }

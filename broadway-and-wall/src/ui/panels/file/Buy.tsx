@@ -3,11 +3,10 @@
  * (owner, 2026-12-03). The property file's mirror for the other side of the
  * table. Houses keep the classic page.
  *
- * One screen, built around the price:
- *   - left: the price line (appraisal range, ask, talks so far, your price),
- *     then plain tables: your price against the ask and the appraisal, the
- *     property in place against market, cash to close by financing, the
- *     appraisal's own steps, and the buildings you own for comparison;
+ * One decision, the bid (ui-revamp/DECLUTTER.md):
+ *   - left: four figures (what it costs, what it earns), the price line, the
+ *     ways to pay, and what could go wrong. Under them, one line each until
+ *     opened: rents, appraisal, parts, the buildings you own;
  *   - right: the talks or the contract with the one action to take now, the
  *     financing once a price is on the table, the seller, and the rent roll.
  *
@@ -22,7 +21,12 @@
 import { askAgain, finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
-import { WalkHere } from "@/ui/WalkDrop";
+import { walkTo } from "@/ui/WalkDrop";
+import { GODOT } from "@/godot/bridge";
+import Fold from "@/ui/Fold";
+import { KeyFigures, type KeyFigure } from "@/ui/kit/KeyFigures";
+import { Menu } from "@/ui/kit/Menu";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { overPage } from "@/ui/kit/overPage";
@@ -244,10 +248,12 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
         </>}
         <button type="button" className={"btn btn-sm" + (watching ? " btn-on" : "")} aria-pressed={watching}
           onClick={() => useStore.getState().toggleWatch(bbl)}>{watching ? "Shortlisted" : "Shortlist"}</button>
-        <button type="button" className="btn btn-sm" onClick={() => onDrawer("memo")}>Facts</button>
-        <button type="button" className="btn btn-sm" onClick={() => onDrawer("history")}>History</button>
-        <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>
-        <WalkHere bbl={bbl} />
+        <Menu label="More" items={[
+          { label: "Facts", act: () => onDrawer("memo") },
+          { label: "History", act: () => onDrawer("history") },
+          { label: "Show on map", act: () => useStore.getState().focus(bbl, true) },
+          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
+        ]} />
       </div>
     </div>
   );
@@ -369,37 +375,44 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const half = !built && !!listing?.halfBuilt;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
+  // beside the offer; under the figures where the closing, with its lenders, already fills that side
+  const closing = phase.k === "contract" || phase.k === "named";
+  const risks = built && <BuiltTable memo={memo} ip={ip} rec={rec} px={px} resaleAt={ap.mid} contract={phase.k === "contract"} />;
+  const line = <PriceLine
+            lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || only !== null || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
+            ap={ap} apLabel={`Appraisal, ${monthLabel(ap.m)}`}
+            ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
+            askLabel={namedMode ? "Owner" : "Asking"}
+            their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
+            blind={blindMode} lastBid={bidOn?.lastBid}
+          />;
   return (
     <div className="pf-main">
       <div className="pf-card pf-buy-col">
-        {priceReady ? <PriceLine
-          lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || only !== null || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
-          ap={ap} apLabel={`Appraisal, ${monthLabel(ap.m)}`}
-          ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
-          askLabel={namedMode ? "Owner" : "Asking"}
-          their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
-          blind={blindMode} lastBid={bidOn?.lastBid}
-        /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
-        {priceReady && <PriceTable parcels={parcels} rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
-          label={phase.k === "contract" ? "Contract" : only !== null ? (talks ? "Seller" : namedMode ? "Owner" : "Asking") : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" || only !== null ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
-        {built && <Estimated rec={rec} game={game} bbl={bbl} known={memo.disclosed} />}
-        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
-        {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
-        {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
-        {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
-        {built && memo.disclosed && ip.h && <PartsTable rec={rec} game={game} h={ip.h} />}
-        {built && br && (
-          <div className="pf-buy-pair">
-            <AppraisalTable br={br} mixed={isMixedUse(rec)} rentVs={memo.roll ? leaseRentVsMarket(game.econ, rec, memo.roll) : null} />
-            <OwnedTable game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />
-          </div>
-        )}
-        {!built && (
-          <div className="pf-buy-site">
+        {priceReady && <Money game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} ap={ap} mktCap={mktCap}
+          contract={phase.k === "contract"} rec={rec} half={half}
+          note={phase.k === "listed" || phase.k === "talks" || !!bidOn ? LOAN_MOVES : undefined}>
+          {phase.k !== "contract" && line}
+        </Money>}
+        {!priceReady && <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
+        {closing && risks}
+        <div className="folds">
+          {(priceReady || (built && br)) && <Fold line id="buy:appraisal" title="Price and appraisal" summary={ap.mid > 0 ? `${usd(ap.mid)}, ${monthLabel(ap.m)}` : "None"}>
+            {/* the price is agreed: the line has nothing left to move */}
+            {phase.k === "contract" && line}
+            {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
+              label={phase.k === "contract" ? "Contract" : only !== null ? (talks ? "Seller" : namedMode ? "Owner" : "Asking") : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" || only !== null ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
+            {built && <Estimated rec={rec} game={game} bbl={bbl} known={memo.disclosed} />}
+            {built && br && <AppraisalTable br={br} mixed={isMixedUse(rec)} rentVs={memo.roll ? leaseRentVsMarket(game.econ, rec, memo.roll) : null} />}
+          </Fold>}
+          {!built && <Fold line id="buy:land-sales" title="Land sales nearby"><LandComps game={game} parcels={parcels} bbl={bbl} /></Fold>}
+          {built && memo.disclosed && ip.h && <Fold line id="buy:parts" title="Parts" summary="What each costs to replace, and what it earns"><PartsTable rec={rec} game={game} h={ip.h} /></Fold>}
+          {built && <OwnedTable game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />}
+          {!built && <Fold line id="buy:block" title="Block">
             <div className="pf-stage-bar"><span className="tb-h">Block</span><SiteLensCtl /></div>
             <SiteStage bbl={bbl} game={game} parcels={parcels} mine={false} />
-          </div>
-        )}
+          </Fold>}
+        </div>
       </div>
       <div className="pf-side-col">
         <div className="pf-card pf-buy-col">
@@ -407,8 +420,12 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           <div className="pf-buy-act">
             <Act bbl={bbl} game={game} parcels={parcels} phase={phase} px={px} listing={listing} adjacency={adjacency} ap={ap} />
           </div>
-          <SellerTable bbl={bbl} game={game} parcels={parcels} rec={rec} seller={seller} listing={listing} />
-          {built && <RollBlock key={`${bbl}${phase.k}`} bbl={bbl} rec={rec} ip={ip} px={px} opened={phase.k !== "contract" && phase.k !== "named"} />}
+          {!closing && risks}
+          <div className="folds">
+            {!built && !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
+            <SellerTable bbl={bbl} game={game} parcels={parcels} rec={rec} seller={seller} listing={listing} />
+            {built && ip.disclosed && <RollBlock bbl={bbl} rec={rec} ip={ip} px={px} />}
+          </div>
         </div>
       </div>
     </div>
@@ -421,8 +438,8 @@ type Ap = { lo: number; mid: number; hi: number; /** the month it was struck */ 
 type Seller = ReturnType<typeof sellerOf>;
 
 /** Your price against the seller's and the appraisal. */
-function PriceTable({ rec, game, parcels, built, px, ap, mktCap, noi, label, ask, askLabel }: {
-  rec: ParcelRecord; game: GameState; parcels: ParcelTable; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
+function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
+  rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
 }) {
   useNativeReads();
   const area = Math.max(1, built ? rec.bldgArea : rec.lotArea);
@@ -430,8 +447,6 @@ function PriceTable({ rec, game, parcels, built, px, ap, mktCap, noi, label, ask
   const noiAt = (p: number) => (p === px ? noi : inPlace(rec, game, rec.bbl, p).noi);
   const cap = (p: number) => { const n = noiAt(p); return p > 0 && n > 0 ? pc(n / p) : "None"; };
   const apprK = `Appraisal, ${monthLabel(ap.m)}`, since = ap.mid > 0 ? sinceAppraised(game, rec, rec.bbl) : null;
-  // what it could be sold on for, asked at the appraisal, as the Sell page reads it once it is yours (sales.rs resale_bid_today)
-  const resale = useMemo(() => (built && ap.mid > 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: ap.mid }) : null), [nativeReadsVersion(), game, parcels, rec, built, ap.mid]);
   const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: apprK, p: ap.mid }] : [])];
   return (<>
     <table className="tb">
@@ -442,7 +457,6 @@ function PriceTable({ rec, game, parcels, built, px, ap, mktCap, noi, label, ask
         {built && <tr><td><Gloss term="going-in cap">Going-in cap</Gloss></td>{cols.map((c) => <td key={c.k} className="n">{cap(c.p)}</td>)}<td className="n">{mktCap.toFixed(2)}%</td></tr>}
         {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === apprK ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
         {ap.mid > 0 && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
-        {resale !== null && <tr><td>Best bid if you sold it now, broker&rsquo;s estimate</td><td className={"n" + (resale < px * 0.95 ? " pf-warn" : "")} colSpan={cols.length}>{resale > 0 ? `${usd(resale)}, ${vs(resale, ap.mid)} vs appraisal` : "None today"}</td><td /></tr>}
       </tbody>
     </table>
     {since && <div className="pf-buy-small">{since}</div>}
@@ -460,8 +474,9 @@ function Estimated({ rec, game, bbl, known }: { rec: ParcelRecord; game: GameSta
   return Math.abs(noi - est.noi) >= 1000 ? <div className="pf-buy-small">NOI was estimated at {usd(est.noi)}, {usd(noi)} on the roll.</div> : null;
 }
 
-/** The building in place against its market. */
-function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; ip: ReturnType<typeof inPlace>; rec: ParcelRecord; px: number }) {
+/** WHAT COULD GO WRONG AND WHAT THE INCOME LEAVES OUT, always in sight; the rest of the building against its market is one line
+ *  until opened. Occupancy, then a row for each thing that costs the buyer money; no row is in both. */
+function BuiltTable({ memo, ip, rec, px, resaleAt, contract }: { contract: boolean; memo: ReturnType<typeof readMemo>; ip: ReturnType<typeof inPlace>; rec: ParcelRecord; px: number; /** the appraisal a resale is asked at */ resaleAt: number }) {
   useNativeReads();
   const game = useHeldGame(memo.bbl);
   const known = memo.disclosed;
@@ -523,35 +538,41 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   const upkeep = ip.h ? capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, game.month), planSpec(ip.h.plan).mult) * 12 : 0;
   // months a lease already gave away: the NOI above counts them as paid
   const free = ip.h ? remainingAbatement(ip.h, game.month) : 0, freeTo = Math.max(0, ...(ip.h?.tenants ?? []).map((t) => t.freeUntilM ?? 0));
-  const rent = (k: string, paid: number, mark: number) => (
-    <tr key={k}><td>{k}</td><td className={"n" + (paid / mark > 1.1 ? " pf-bad" : "")}>${paid.toFixed(2)}/sf</td><td className="n">${mark.toFixed(2)}/sf</td><td className="n">{signedPc(paid / mark - 1, 0)}</td></tr>
-  );
-  return (
-    <table className="tb">
-      <thead><tr><th>{known ? "Per rent roll" : "Estimated, no rent roll"}</th><th className="n">In place</th><th className="n">Market</th><th className="n">Spread</th></tr></thead>
-      <tbody>
-        <tr><td><Gloss term="NOI" /></td><td className={"n" + (ip.noi < 0 ? " pf-bad" : "")}><b>{usd(ip.noi)}</b></td><td /><td /></tr>
-        <tr><td>{roll && occRead(rec, roll).remainderSf >= 0.005 * rentableSf(rec) ? "Occupancy, leasable space" : "Occupancy"}</td><td className={"n" + (memo.occ < 0.75 ? " pf-bad" : "")}>{pc(memo.occ, 0)}</td><td /><td /></tr>
-        {split?.comm && rent(split.flats ? "Commercial rent" : "Rent", split.comm.paid, split.comm.mark)}
-        {split?.flats && rent(split.comm ? "Apartment rent" : "Rent", split.flats.paid, split.flats.mark)}
-        {!split?.comm && !split?.flats && (memo.inPlaceRent !== null && memo.marketOnLet ? rent("Rent", memo.inPlaceRent, memo.marketOnLet)
-          : <tr><td>Rent</td><td className="n">{known ? "None" : "Not disclosed"}</td><td className="n">{psf(memo.marketRent)}</td><td /></tr>)}
-        {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
-        {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
-        {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Leases with the space beside it, likely by ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>}
-        {!known && due.length > 0 && <tr><td>Parts due</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
-        {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
-        {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
-        {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
-        {saved > 0 && <tr><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>{othersHere ? "Off G&A, with your others in" : "Off G&A, for its size in"} {rec.districtName ?? "the district"}</td></tr>}
-        {free > 0 && <tr><td>Free rent left</td><td className="n pf-bad">{usd(free)}</td><td className="n" colSpan={2}>To {monthLabel(freeTo)}, not yet taken off NOI</td></tr>}
-        {yearShare >= 0.01 && <tr><td>Expiring in 12 mo</td><td className="n pf-bad">{Math.round(yearShare * 100)}% of rent</td><td /><td /></tr>}
-        {ending.map((e) => (
-          <tr key={e.t.name}><td className="i">{e.t.name}</td><td className="n pf-bad">{Math.round(e.share * 100)}%, {monthLabel(e.t.endM)}</td><td className="n" colSpan={2}>{Math.round(e.p * 100)}% renewal odds</td></tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  // what it could be sold on for, asked at the appraisal, as the Sell page reads it once it is yours (sales.rs resale_bid_today)
+  const resale = useMemo(() => (parcels && resaleAt > 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: resaleAt }) : null), [nativeReadsVersion(), game, parcels, rec, resaleAt]);
+  const ga = ip.h && px > 0 ? gaAddedYr(px) : 0;
+  const risks: ReactNode[] = [], rest: ReactNode[] = [];
+  const risk = (k: string, v: ReactNode, note: ReactNode, tone = "pf-bad", indent = false) =>
+    risks.push(<tr key={k}><td className={indent ? "i" : undefined}>{k}</td><td className={"n " + tone}>{v}</td><td className="n">{note}</td></tr>);
+  const rent = (k: string, paid: number, mark: number) => {
+    if (paid / mark > 1.1) risk(`${k} over market`, signedPc(paid / mark - 1, 0), `$${paid.toFixed(2)}/sf, market $${mark.toFixed(2)}`);
+    else rest.push(<tr key={k}><td>{k}</td><td className="n">${paid.toFixed(2)}/sf</td><td className="n">${mark.toFixed(2)}/sf</td><td className="n">{signedPc(paid / mark - 1, 0)}</td></tr>);
+  };
+  const occK = roll && occRead(rec, roll).remainderSf >= 0.005 * rentableSf(rec) ? "Occupancy, leasable space" : "Occupancy";
+  if (!known) risk("Rent roll", "Not disclosed", "Income and occupancy are estimates", "pf-warn");
+  risk(occK, pc(memo.occ, 0), memo.waltYrs !== null && yearShare < 0.01 ? <><Gloss term="WALT" /> {memo.waltYrs.toFixed(1)} yr</> : "", memo.occ < 0.75 ? "pf-bad" : "");
+  if (split?.comm) rent(split.flats ? "Commercial rent" : "Rent", split.comm.paid, split.comm.mark);
+  if (split?.flats) rent(split.comm ? "Apartment rent" : "Rent", split.flats.paid, split.flats.mark);
+  if (!split?.comm && !split?.flats) {
+    if (memo.inPlaceRent !== null && memo.marketOnLet) rent("Rent", memo.inPlaceRent, memo.marketOnLet);
+    else rest.push(<tr key="rent"><td>Rent</td><td className="n">{known ? "None" : "Not disclosed"}</td><td className="n">{psf(memo.marketRent)}</td><td /></tr>);
+  }
+  if (yearShare >= 0.01) risk("Expiring in 12 mo", `${Math.round(yearShare * 100)}% of rent`, memo.waltYrs !== null ? <><Gloss term="WALT" /> {memo.waltYrs.toFixed(1)} yr</> : "");
+  for (const e of ending) risk(e.t.name, `${Math.round(e.share * 100)}%, ${monthLabel(e.t.endM)}`, `${Math.round(e.p * 100)}% renewal odds`, "pf-bad", true);
+  if (ip.h && vac > 0.5) risk("Vacant", `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}`, look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : "", "pf-warn");
+  if (remnant >= 1 && vac <= 0.5) rest.push(<tr key="remnant"><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Leases with the space beside it, likely by ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>);
+  if (free > 0) risk("Free rent left", usd(free), `To ${monthLabel(freeTo)}, not yet taken off NOI`);
+  if (due.length > 0) risk("Parts due", usd(due.reduce((a, r) => a + r.cost, 0)), partWords(due));
+  if (soon.length > 0) risk(due.length ? "More due within 2 yr" : "Due within 2 yr", usd(soon.reduce((a, r) => a + r.cost, 0)), `${partWords(soon)}, from ${monthLabel(soon[0].m)}`, "pf-warn");
+  if (resale !== null) risk("If you sold it now", resale > 0 ? usd(resale) : "No bid today", resale > 0 ? `Broker's estimate, ${vs(resale, px)} vs your price` : "Broker's estimate", resale < px * 0.95 ? "pf-warn" : "");
+  if (upkeep + ga > 0) risk("Not in NOI", `${usd(upkeep + ga)}/yr`, [upkeep > 0 && `Upkeep ${usd(upkeep)}`, ga > 0 && `your staff ${usd(ga)}`].filter(Boolean).join(", "), "");
+  if (saved > 0) rest.push(<tr key="saved"><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>{othersHere ? "Off G&A, with your others in" : "Off G&A, for its size in"} {rec.districtName ?? "the district"}</td></tr>);
+  return (<>
+    {risks.length > 0 && <table className="tb buy-risks"><thead><tr><th>{contract ? "Before you close" : "Before you bid"}</th><th /><th /></tr></thead><tbody>{risks}</tbody></table>}
+    {rest.length > 0 && <Fold line id="buy:rents" title={known ? "Rents" : "Rents, estimated"} summary="In place against market">
+      <table className="tb"><thead><tr><th /><th className="n">In place</th><th className="n">Market</th><th className="n">Spread</th></tr></thead><tbody>{rest}</tbody></table>
+    </Fold>}
+  </>);
 }
 
 /**
@@ -604,16 +625,15 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
     : lotPlan(game, parcels, rec, at))), [nativeReadsVersion(), game, parcels, rec, at, best?.use, best?.floors, drawnUse, drawn]);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0, profit = plan && plan.exitYield > 0 ? tierProfit(plan) : null;
   return (<>
-    <table className="tb"><tbody>
+    <table className="tb"><thead><tr><th>Before you bid</th><th /></tr></thead><tbody>
       {lot.park > 0 && <tr><td>Parking income</td><td className="n">{usd(lot.park)}/yr</td></tr>}
       <tr><td>Tax and insurance</td><td className="n">−{usd(lot.carry)}/yr</td></tr>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
-      <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, not worth building"}</b></td></tr>
-      {pay > 0 && best && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(best.use, best.floors))}</td></tr>}
       {pay > 0 && best && read.scheme && read.scheme.use !== best.use && <tr><td title="Other lots like this one would be built first, so land sells for less than the best building could pay">Land priced as</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
     </tbody></table>
-    {legal.length > 0 && most.gsf > 0 && <div className="pf-try">
-      <div className="tb-h">Try a design{own && best && <button type="button" className="tb-link" onClick={() => setMine(null)}>Reset</button>}</div>
+    {legal.length > 0 && most.gsf > 0 && <Fold line id="buy:design" title="Try a design"
+      summary={!plan || profit === null ? (pricing ? "Pricing" : "") : <>{capFirst(schemeLabel(drawnUse, drawn))}, {profit < 0 ? <span className="pf-bad">loses {usd(-profit)}</span> : `profit ${usd(profit)} after every cost`}</>}><div className="pf-try">
+      <div className="tb-h">Use and floors{own && best && <button type="button" className="tb-link" onClick={() => setMine(null)}>Reset</button>}</div>
       <div className="seg" role="group" aria-label="Use">{legal.map((u) => (
         <button key={u} type="button" className={"seg-btn" + (u === use ? " on" : "")} aria-pressed={u === use} onClick={() => setMine({ use: u })}>{capFirst(u === "multifamily" ? "apartments" : u === "mixed" ? "mixed use" : u)}</button>
       ))}</div>
@@ -628,12 +648,35 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
         </tbody></table>
         <StageTable p={plan} />
       </> : <div className="pf-dim">{pricing ? "Pricing" : "Nothing can be built here as drawn."}</div>}
-    </div>}
+    </div></Fold>}
   </>);
 }
 
+/** What the loan table can show besides the lender and the cash to close. */
+const LOAN_COLS: readonly Choice[] = [{ id: "rate", label: "Rate" }, { id: "ds", label: "Debt service", off: true }, { id: "cf", label: "Cash flow/yr" }];
+
+/** THE FOUR FIGURES OF THE DECISION, the price line under them (`children`), then the ways to pay. Under contract the closing
+ *  beside it says what is due, by the loan picked there. */
+function Money(p: {
+  game: GameState; parcels: ParcelTable; bbl: string; px: number; noi: number | null; ap: Ap; mktCap: number; contract: boolean;
+  rec: ParcelRecord; half: boolean; note?: string; children: ReactNode;
+}) {
+  useNativeReads();
+  const { px, noi, ap, rec } = p;
+  const land = noi === null && !p.half ? landRead(rec, p.game.econ) : null;
+  const pay = land ? payNow(land) * rec.lotArea : 0, best = land && buildNow(land);
+  const price = { label: "Price", value: usd(px), exact: usdExact(px), note: ap.mid > 0 ? `${vs(px, ap.mid)} vs appraisal` : undefined };
+  const earns = noi !== null
+    ? { label: "NOI", value: usd(noi), exact: usdExact(noi), tone: noi < 0 && "bad" as const, note: noi > 0 && px > 0 ? `${pc(noi / px)} cap, market ${p.mktCap.toFixed(2)}%` : `Market cap ${p.mktCap.toFixed(2)}%` }
+    : land && { label: "Residual land value", value: usd(Math.max(0, pay)), tone: pay <= 0 && "bad" as const, note: pay > 0 && best ? capFirst(schemeLabel(best.use, best.floors)) : "Not worth building" };
+  if (p.contract) return <><KeyFigures items={[price, earns]} />{p.children}</>;
+  return <Ways {...p} price={price} earns={earns} />;
+}
+
 /** What each way of paying takes from cash and the line, and what is left (afford.ts cashToClose, locDrawFor: cash first, then the line). */
-function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; parcels: ParcelTable; bbl: string; px: number; noi: number | null }) {
+function Ways({ game: shown, parcels, bbl, px, noi, note, children, price, earns }: {
+  game: GameState; parcels: ParcelTable; bbl: string; px: number; noi: number | null; note?: string; children: ReactNode; price: KeyFigure; earns: KeyFigure | false | null;
+}) {
   useNativeReads();
   // who pays is picked on the store's game, and this page redraws only when its building changes
   const game = useStore((s) => s.game) ?? shown;
@@ -663,27 +706,39 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
   // the listing used to show the one loan with the least cash, often the dearest, as if no other lender had quoted
   const others = ctc.offers - new Set([ctc.usualId ?? ctc.loanId, cheapId, least !== null ? ctc.loanId : null].filter(Boolean)).size;
   const split = fundSplitOf(game, parcels, bbl, px);
-  if (split > 0) return <FundCashTable game={game} parcels={parcels} ways={ways} split={split} others={others} />;
-  const line = sp.line > 0;
-  return (
-    <table className="tb">
-      <thead><tr><th>Financing</th><LoanHeads built={noi !== null} /><th className="n">Cash to close</th>{line && <th className="n">Credit line</th>}<th className="n">Cash after</th></tr></thead>
-      <tbody>
-        {ways.map((w) => {
-          const d = locDrawFor(game, parcels, w.need);
-          const short = d.short > 0 ? d.short + below : 0;
-          const cf = w.cf === null ? null : w.cf - lineInterestYr(game, parcels, w.need);
-          return (
-            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={{ ...w, cf }} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
+  const picked = useColumns("buy-loans", noi === null ? LOAN_COLS.filter((c) => c.id !== "cf") : LOAN_COLS);
+  // with no lender to compare there is nothing to put in the loans' own columns
+  const cols = { ...picked, has: (id: string) => picked.has(id) && (id === "cf" || ways.some((w) => w.id)) };
+  const rows = ways.map((w) => {
+    const d = locDrawFor(game, parcels, w.need);
+    return { w: split > 0 || w.cf === null ? w : { ...w, cf: w.cf - lineInterestYr(game, parcels, w.need) }, d, short: d.short > 0 ? d.short + below : 0 };
+  });
+  // (drawn only when a way to pay takes from it: the line itself is in the foot)
+  const loans = ways.some((w) => w.id);
+  const line = rows.some((r) => r.d.draw > 0), first = rows[0], n = (cols.has("rate") ? 1 : 0) + (cols.has("ds") ? 1 : 0) + (cols.has("cf") && noi !== null ? 1 : 0);
+  return (<>
+    <KeyFigures items={[price,
+      { label: "Cash to close", value: usd(first.w.need), exact: usdExact(first.w.need), tone: split <= 0 && first.short > 0 && "bad", note: split <= 0 && first.short > 0 ? `${usd(first.short)} short` : first.w.id ? `With ${first.w.k}` : first.w.k },
+      earns,
+      first.w.cf !== null && { label: "Cash flow", value: `${usd(first.w.cf)}/yr`, exact: usdExact(first.w.cf), tone: first.w.cf < 0 && "bad", note: first.w.id ? "After debt service" : "No loan" }]} />
+    {children}
+    <div>
+      <div className="buy-fin-head"><span className="tb-h">Financing</span>{loans && <ColumnsMenu of={cols} />}</div>
+      {split > 0 ? <FundCashTable game={game} parcels={parcels} ways={ways} split={split} others={others} cols={cols} n={n} /> : <table className="tb">
+        <thead><tr><th>Lender</th><LoanHeads cols={cols} built={noi !== null} /><th className="n">Cash to close</th>{line && <th className="n">Credit line</th>}<th className="n">Cash after</th></tr></thead>
+        <tbody>
+          {rows.map(({ w, d, short }) => (
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={w} cols={cols} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
               <td className={"n" + (short > 0 ? " pf-bad" : "")}>{short > 0 ? <>{usd(short)}<div>short</div></> : usd(sp.cash - d.cash)}</td></tr>
-          );
-        })}
-        {levered === null && <tr><td colSpan={7}>No lender will quote.</td></tr>}
-        <OtherLoans n={others} />
-      </tbody>
-      <tfoot><tr><td colSpan={noi !== null ? 4 : 3}>Available</td><td className="n">{usd(sp.total)}</td>{line && <td className="n">{usd(sp.line)}</td>}<td className={"n" + (below > 0 ? " pf-bad" : "")}>{below > 0 ? `${usd(game.cash)} cash` : ""}</td></tr></tfoot>
-    </table>
-  );
+          ))}
+          {levered === null && <tr><td colSpan={7}>No lender will quote.</td></tr>}
+          <OtherLoans n={others} />
+        </tbody>
+        <tfoot><tr><td colSpan={n + 1}>Available{sp.line > 0 ? `, ${usd(sp.line)} of it credit` : ""}</td><td className="n">{usd(sp.total)}</td>{line && <td />}<td className={"n" + (below > 0 ? " pf-bad" : "")}>{below > 0 ? `${usd(game.cash)} cash` : ""}</td></tr></tfoot>
+      </table>}
+    </div>
+    {note && loans && <div className="pf-buy-small">{note}</div>}
+  </>);
 }
 
 /** The loans on offer that the table leaves out: all of them are on the contract page. */
@@ -691,32 +746,33 @@ const OtherLoans = ({ n }: { n: number }) => (n > 0 ? <tr><td colSpan={7} classN
 
 /** One way to pay for it: the cheque, and what the loan behind it costs a year. */
 interface Way { id: string | null; k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null; amort?: string }
-const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">Cash flow/yr</th>}</>;
-const LoanCells = ({ w }: { w: Way }) => <>
-  <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}{w.amort && `, ${w.amort}`}</div></>}</td>
-  <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>
-  {w.cf !== null && <td className={"n" + (w.cf < 0 ? " pf-bad" : "")}>{usd(w.cf)}</td>}
+type Has = { has: (id: string) => boolean };
+const LoanHeads = ({ built, cols }: { built: boolean; cols: Has }) => <>{cols.has("rate") && <th className="n">Rate</th>}{cols.has("ds") && <th className="n">Debt service</th>}{built && cols.has("cf") && <th className="n">Cash flow/yr</th>}</>;
+const LoanCells = ({ w, cols }: { w: Way; cols: Has }) => <>
+  {cols.has("rate") && <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}{w.amort && `, ${w.amort}`}</div></>}</td>}
+  {cols.has("ds") && <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>}
+  {w.cf !== null && cols.has("cf") && <td className={"n" + (w.cf < 0 ? " pf-bad" : "")}>{usd(w.cf)}</td>}
 </>;
 
 /** The same with the fund paying some of it: its part from its cash, then its investors; yours from your cash, then the line. */
-function FundCashTable({ game, parcels, ways, split, others }: { game: GameState; parcels: ParcelTable; ways: Way[]; split: number; others: number }) {
+function FundCashTable({ game, parcels, ways, split, others, cols, n }: { game: GameState; parcels: ParcelTable; ways: Way[]; split: number; others: number; cols: Has; n: number }) {
   const f = game.fund!, cash = Math.max(0, f.cash), uncalled = Math.max(0, f.uncalled), sp = spendable(game, parcels), both = split < 1;
   const below = Math.max(0, -game.cash);
   return (
     <table className="tb">
-      <thead><tr><th>Financing</th><LoanHeads built={ways[0].cf !== null} /><th className="n">Cash to close</th><th className="n">{fundName(game)} pays</th>{both && <th className="n">You pay</th>}</tr></thead>
+      <thead><tr><th>Lender</th><LoanHeads cols={cols} built={ways[0].cf !== null} /><th className="n">Cash to close</th><th className="n">{fundName(game)} pays</th>{both && <th className="n">You pay</th>}</tr></thead>
       <tbody>
         {ways.map((w) => {
           const part = split >= 1 ? w.need : Math.round(w.need * split), own = w.need - part;
           const left = cash + uncalled - part, mine = sp.total - own;
           return (
-            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={w} cols={cols} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
               {both && <td className="n">{usd(own)}<div className={mine < 0 ? "pf-bad" : "pf-dim"}>{mine < 0 ? `${usd(below - mine)} short` : `${usd(mine)} left`}</div></td>}</tr>
           );
         })}
         <OtherLoans n={others} />
       </tbody>
-      <tfoot><tr><td colSpan={ways[0].cf !== null ? 5 : 4}>Available</td><td className="n">{usd(cash)} cash<div>{usd(uncalled)} uncalled</div></td>{both && <td className="n">{usd(sp.cash)} cash<div>{usd(sp.line)} line</div></td>}</tr></tfoot>
+      <tfoot><tr><td colSpan={n + 2}>Available</td><td className="n">{usd(cash)} cash<div>{usd(uncalled)} uncalled</div></td>{both && <td className="n">{usd(sp.cash)} cash<div>{usd(sp.line)} line</div></td>}</tr></tfoot>
     </table>
   );
 }
@@ -752,7 +808,7 @@ function OwnedTable({ game, parcels, rec, px, noi }: { game: GameState; parcels:
   if (pts.length === 0) return null;
   const near = [...pts].sort((a, b) => Math.abs(a.psf - at) - Math.abs(b.psf - at));
   return (
-    <div>
+    <Fold line id="buy:owned" title="Against your portfolio" summary="Value/GSF and cap rate">
       <table className="tb">
         <thead><tr><th>Your portfolio</th><th className="n">Value/GSF</th><th className="n"><Gloss term="cap rate">Cap rate</Gloss></th></tr></thead>
         <tbody>
@@ -763,7 +819,7 @@ function OwnedTable({ game, parcels, rec, px, noi }: { game: GameState; parcels:
         </tbody>
       </table>
       {pts.length > OWNED_ROWS && <button type="button" className="tb-link tb-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${pts.length}`}</button>}
-    </div>
+    </Fold>
   );
 }
 
@@ -798,11 +854,17 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
   const why = useMemo(() => (holder ? holdersUnderPressure(game, parcels).find((x) => x.h.id === holder.id)?.why.filter((w) => w !== "maturity") : undefined), [nativeReadsVersion(), game, parcels, holder?.id]);
   if (why?.length && !lost) rows.push(["Reason to sell", why.map((w) => WHY_SELL[w]).join(", "), "pf-warn"]);
   if (card?.estate) rows.push(["Estate tax due", `${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}`]);
+  // what gives you the upper hand, said on the line itself
+  const pressed = o?.failedM !== undefined && !lost ? "in receivership" : o?.stressed && !lost ? "distressed" : why?.length && !lost ? `selling for ${why.map((w) => WHY_SELL[w].toLowerCase()).join(", ")}` : "";
   return (
-    <table className="tb">
-      <thead><tr><th>Seller</th><th className="n"><OwnerName seller={seller} game={game} bbl={bbl} privateId={!!o && !o.publicOwner} /></th></tr></thead>
-      <tbody>{rows.map(([k, v, c]) => <tr key={k}><td>{k === "LTV" ? <Gloss term="LTV" /> : k}</td><td className={"n " + (c ?? "")}>{v}</td></tr>)}</tbody>
-    </table>
+    <Fold line id="buy:seller" title="Seller" summary={<>{capFirst(seller.name)}{pressed && <span className="pf-warn">, {pressed}</span>}</>}>
+      <table className="tb">
+        <tbody>
+          <tr><td>Name</td><td className="n"><OwnerName seller={seller} game={game} bbl={bbl} privateId={!!o && !o.publicOwner} /></td></tr>
+          {rows.map(([k, v, c]) => <tr key={k}><td>{k === "LTV" ? <Gloss term="LTV" /> : k}</td><td className={"n " + (c ?? "")}>{v}</td></tr>)}
+        </tbody>
+      </table>
+    </Fold>
   );
 }
 const STATUS_WORD: Record<string, string> = { exempt: "Tax-exempt", reit: "REIT", estate: "Estate", corporate: "Corporation", partnership: "Fund partnership" };
@@ -814,18 +876,12 @@ const shownM = (a?: Approach): number | null => (a?.refused ? a.seenM ?? a.q : n
 /** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
 const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
 
-function RollBlock({ bbl, rec, ip, px, opened }: { opened: boolean; bbl: string; rec: ParcelRecord; ip: ReturnType<typeof inPlace>; px: number }) {
+function RollBlock({ bbl, rec, ip, px }: { bbl: string; rec: ParcelRecord; ip: ReturnType<typeof inPlace>; px: number }) {
   useNativeReads();
-  const [open, setOpen] = useState(opened);
   // (an owner that has stopped talking shows nothing newer)
   const game = useHeldGame(bbl), shown = game.listings.some((l) => l.bbl === bbl) ? null : shownM(game.approaches[bbl]);
-  if (!ip.disclosed || !ip.h) return <table className="tb"><thead><tr><th>Rent roll</th><th className="n">Not disclosed</th></tr></thead></table>;
-  return (
-    <div>
-      <button type="button" className="tb-fold" aria-expanded={open} onClick={() => setOpen(!open)}><span>Rent roll{shown !== null ? `, shown ${monthLabel(shown)}` : ""}</span><span>{rollWords(rec, ip.h)}. <u>{open ? "Hide" : "Show"}</u></span></button>
-      {open && <DisclosedRoll bbl={bbl} at={px} />}
-    </div>
-  );
+  if (!ip.h) return null;
+  return <Fold line id="buy:roll" title={`Rent roll and income${shown !== null ? `, shown ${monthLabel(shown)}` : ""}`} summary={rollWords(rec, ip.h).replace(/\.$/, "")}><DisclosedRoll bbl={bbl} at={px} /></Fold>;
 }
 
 // ---------------------------------------------------------------- the price line
@@ -889,14 +945,14 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const x = xOf(value);
   // The ask and the seller's number share a line. Close together, each label
   // hangs off its own side of the gap so they never print over each other.
-  const inside = (at: number) => Math.max(48, Math.min(W - 48, at));
+  const inside = (at: number) => Math.max(56, Math.min(W - 56, at));
   const lblAsk = ask !== null ? inside(xOf(ask)) : 0, lblThem = their !== null ? inside(xOf(their)) : 0;
   const tight = ask !== null && their !== null && Math.abs(lblAsk - lblThem) < 96;
   const mid = (lblAsk + lblThem) / 2;
   const side = (at: number, left: boolean) => (!tight ? { x: at, textAnchor: "middle" as const }
     : left ? { x: Math.min(at + 4, mid - 4), textAnchor: "end" as const } : { x: Math.max(at - 4, mid + 4), textAnchor: "start" as const });
   const ticks = (() => {
-    const n = W < 560 ? 3 : 5, out: number[] = [];
+    const n = 1, out: number[] = [];
     for (let i = 0; i <= n; i++) out.push(dLo + ((dHi - dLo) * i) / n);
     return out;
   })();
@@ -911,7 +967,7 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
         {/* appraisal band; none to draw when it is $0 */}
         {ap.mid > 0 && <>
         <rect x={xOf(ap.lo)} y={AXIS_Y - 26} width={Math.max(2, xOf(ap.hi) - xOf(ap.lo))} height={14} rx={3} className="pf-bpl-ap" />
-        <text x={(xOf(ap.lo) + xOf(ap.hi)) / 2} y={AXIS_Y - 30} className="pf-bpl-lbl" textAnchor="middle">{apLabel}</text>
+        <text x={inside((xOf(ap.lo) + xOf(ap.hi)) / 2)} y={AXIS_Y - 30} className="pf-bpl-lbl" textAnchor="middle">{apLabel}</text>
         <line x1={xOf(ap.mid)} x2={xOf(ap.mid)} y1={AXIS_Y - 26} y2={AXIS_Y - 12} className="pf-bpl-apmid" />
         </>}
         {/* the seller's usual close */}
@@ -1101,7 +1157,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
                 <tbody>{ladder.map((o, i) => <tr key={i}><td>{monthLabel(o.m)}{o.final ? ", final" : ""}</td><td className="n">{o.by === "buyer" ? usdExact(o.price) : ""}</td><td className="n">{o.by === "buyer" ? "" : usdExact(o.price)}</td></tr>)}</tbody>
               </table>
             )}
-          </> : listing && <Facts rows={[["Listed until", monthLabel(lastMonthOf(game, listing))], ["Offers", "1 per month"]]} />}
+          </> : listing && <div>Listed until <b>{monthLabel(lastMonthOf(game, listing))}</b>. One offer a month.</div>}
           {!done && (
             <label className="pf-buy-check">
               <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
@@ -1302,6 +1358,15 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   // a loan of 4% of the price is no way to buy it: with the declined, not among the rows to choose from
   const real = (id: string) => quoteOf(id).principal > SMALL_LOAN * offerPrice;
   const none = choices.filter((p) => quoteOf(p.id).principal <= 0).length, small = choices.filter((p) => !real(p.id)).length - none;
+  // the covenant and when it is tested: beside the cash flow when this loan would fail it
+  const fails = !!cov && cov.at < cov.min;
+  const tests = <>
+                {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
+                {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}
+                {cov && <tr><td>Tested</td><td className="n">{cov.every}</td></tr>}
+                {principal > 0 && <tr><td><Gloss term="debt yield">Debt yield</Gloss></td><td className={"n" + (dy < 8 ? " pf-warn" : "")}>{fixed(dy, 1)}%</td></tr>}
+                {principal > 0 && prodDef && <tr><td>Rate <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /></td><td className={"n" + (negLev ? " pf-bad" : "")}>{selected.ratePct.toFixed(2)}%</td></tr>}
+  </>;
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
@@ -1364,20 +1429,21 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
                 {lineInt > 0 && <tr><td>Credit line interest</td><td className="n">{usd(-lineInt)}</td></tr>}
                 <tr><td>Cash flow</td><td className={"n" + (cf < 0 ? " pf-bad" : "")}>{usd(cf)}</td></tr>
                 {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
-                <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
                 {free12 > 0 && <tr><td>Free rent, first 12 mo after closing</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
                 {free12 > 0 && dscrNow !== null && <tr><td>DSCR, first 12 mo</td><td className={"n" + (noi - free12 < annualDs ? " pf-bad" : "")}>{fixed((noi - free12) / annualDs, 2)}x</td></tr>}
-                {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
-                {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}
-                {cov && <tr><td>Tested</td><td className="n">{cov.every}</td></tr>}
-                {principal > 0 && <tr><td><Gloss term="debt yield">Debt yield</Gloss></td><td className={"n" + (dy < 8 ? " pf-warn" : "")}>{fixed(dy, 1)}%</td></tr>}
-                {principal > 0 && prodDef && <tr><td>Rate <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /></td><td className={"n" + (negLev ? " pf-bad" : "")}>{selected.ratePct.toFixed(2)}%</td></tr>}
+                {fails && tests}
               </tbody>
             </table>
           )}
         </div>
       )}
+      {!pending && builtInc && <Fold line id="buy:tests" title={principal > 0 ? "Return and loan tests" : "Return"} summary={`${fixed(coc, 1)}% cash on cash`}>
+        <table className="tb"><tbody>
+                <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
+                {!fails && tests}
+        </tbody></table>
+      </Fold>}
       <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
       {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} after={check.line} />}
       <LandmarkAtButton bbl={bbl} game={game} />

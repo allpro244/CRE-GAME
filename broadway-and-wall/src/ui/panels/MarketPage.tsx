@@ -140,7 +140,7 @@ export function BuildingDatabase() {
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);
   const setPage = useStore((s) => s.setPage);
-  const open = (bbl: string) => { focus(bbl); setPage("property"); };
+  const open = (bbl: string) => { keepOrder(game, shown.map((x) => x.bbl)); focus(bbl); setPage("property"); };
   const [sortK, setSortK] = useState<string>("sf");
   const [dir, setDir] = useState<-1 | 1>(-1);
   const [cls, setCls] = useState<string>("all");
@@ -1162,7 +1162,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
         </select>
       </div>}
       {lens === "listings" && <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />}
-      {cmp && F.tab === "watch" && watched.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={go} close={() => setCmp(false)} />}
+      {cmp && F.tab === "watch" && watched.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={(bbl) => { keepOrder(game, compared.map((r) => r.li.bbl)); open(bbl); }} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
         <table className={"tbl mkt-tape"}>

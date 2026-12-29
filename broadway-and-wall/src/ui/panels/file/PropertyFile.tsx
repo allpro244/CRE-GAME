@@ -27,6 +27,8 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { byStep } from "@/ui/listOrder";
+import { Beside } from "./Beside";
 import { inPlaceCover } from "@/ui/loanCharges";
 import { landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
@@ -214,7 +216,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
   // (a building site opens on its job: the job is what there is to read there, and To do is one step back)
-  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); if (!byStep(bbl)) { setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); } siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   // a desk asked for by name from elsewhere ("Open the Build desk" on the map card): leasing and
   // operations are this file's benches, the rest open as its drawer
   const asked = useStore((s) => s.propertyTab);
@@ -568,6 +570,7 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
+        <Beside game={game} bbl={bbl} />
         <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>
         <Menu label="More" items={[
           ...(["build", "site", "history"] as const).map((m) => ({

@@ -56,7 +56,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
     const el = listRef.current;
     if (!el) { setBelow(0); return; }
     const end = el.getBoundingClientRect().bottom;
-    setBelow([...el.querySelectorAll(".docket-row")].filter((r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2 > end; }).length);
+    setBelow([...el.querySelectorAll(".docket-row:not(.docket-more)")].filter((r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2 > end; }).length);
   };
   useEffect(() => {
     measure();
@@ -70,6 +70,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
   // what is worth knowing. buildDocket already put the answers first.
   const answer = items.filter((it) => it.more === undefined && (it.urgent || it.due !== undefined));
   const know = items.filter((it) => !answer.includes(it));
+  const folded = items.reduce((n, it) => n + (it.more ?? 0), 0);
   const knowN = know.reduce((n, it) => n + (it.more ?? 1), 0);
   const counts = [answer.length ? `${answer.length} to answer` : "", knowN ? `${knowN} notice${knowN === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
   // folded, the rail is one line that still says what is waiting
@@ -84,7 +85,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
   const openItem = (it: DocketItem) => {
     const st = useStore.getState();
     onGo?.();
-    if (it.bbls) { openFrom(it.bbls, it.bbls[0]); return; }
+    if (it.bbls) { openFrom(it.bbls, it.bbls[0], /^(parts|repairs)-fold/.test(it.key) ? "works" : it.key.startsWith("vacant-fold") ? "leasing" : "summary"); return; }
     if (it.attnKey) { st.openAttention(it.attnKey); return; }
     if (it.bbl && it.page) { st.focus(it.bbl); st.setPage(it.page); return; }
     if (it.bbl) { st.focus(it.bbl, true); return; }
@@ -149,7 +150,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
                     {!it.final && <button type="button" className="year-rail-go"
                       onClick={() => {
                         onGo?.();
-                        useStore.getState().setLoiFocus(it.leaseId!);
+                        useStore.getState().setLoiFocus(it.leaseId!, true);
                         if (it.bbl) useStore.getState().focus(it.bbl);
                         useStore.getState().setPage("deals");
                       }}>Counter</button>}
@@ -219,7 +220,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
           ))}
         </div>
       )}
-      {open && below > 0 && <button type="button" className="docket-below" onClick={() => listRef.current?.scrollBy({ top: listRef.current.clientHeight * 0.8, behavior: "smooth" })}>{below} more below</button>}
+      {open && below > 0 && <button type="button" className="docket-below" onClick={() => { if (folded) setShowAll(true); listRef.current?.scrollBy({ top: listRef.current.clientHeight * 0.8, behavior: "smooth" }); }}>{below + folded} more below</button>}
     </div>
   );
 }

@@ -84,7 +84,7 @@ import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { capFirst, usd, usdExact, sf } from "@/ui/format";
 import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
 import { openViewOn } from "@/ui/deskView";
-import { beside } from "@/ui/listOrder";
+import { Beside } from "./Beside";
 import { lotPlan, StageTable } from "./Stages";
 import { DESK_USES, coverFor, legalUses, mixFor, topFloors } from "@/ui/kit/scheme";
 import { bestFloors } from "@/iface/gen/proforma";
@@ -228,8 +228,6 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   } else facts.push("Land", `${sf(rec.lotArea)} lot`);
   facts.push(districtLabel(rec));
   const listing = game.listings.find((l) => l.bbl === bbl);
-  // the list it was opened from, a building at a time (listOrder.ts)
-  const near = beside(game, bbl), step = useStore.getState().stepTo;
   const status = phase.k === "contract" ? "Under contract" : listed ? "For sale" : "Off market";
   return (
     <div className="pf-id">
@@ -241,11 +239,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
-        {near && <>
-          <button type="button" className="btn btn-sm" disabled={!near.prev} onClick={() => step(near.prev!)}>Previous</button>
-          <span className="pf-id-at mono">{near.at} of {near.of}</span>
-          <button type="button" className="btn btn-sm" disabled={!near.next} onClick={() => step(near.next!)}>Next</button>
-        </>}
+        <Beside game={game} bbl={bbl} />
         <button type="button" className={"btn btn-sm" + (watching ? " btn-on" : "")} aria-pressed={watching}
           onClick={() => useStore.getState().toggleWatch(bbl)}>{watching ? "Shortlisted" : "Shortlist"}</button>
         <Menu label="More" items={[

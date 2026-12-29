@@ -559,8 +559,9 @@ fn may_return(sale: &HoldingSale, id: &str, px: f64) -> bool { sale.passed.as_re
 
 /// THE MONTH'S BIDS ON A BROKER'S LISTING. There is no day by which they come. A firm bids in the month it has read the
 /// listing, wants the building at its own number, and has the money and the people to buy it (room_for_your_sale): its team
-/// reads only so many listings a month, so some come at once and others when they get to it, when a deal closes or
-/// money comes in. The six keenest are the broker's list; one already on it keeps its bid.
+/// reads only so many listings a month, so some come at once and others when they get to it, when a deal closes or money
+/// comes in. The six keenest in the room that month
+/// put it in writing; one that already has keeps its bid.
 fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let (Some(rec), Some(sale)) = (rec_of(s, p, bbl), s.holdings.get(bbl).and_then(|h| h.sale.clone())) else { return };
     let stands = |id: &str| sale.bids.iter().flatten().any(|b| b.dropped != Some(true) && b.firmId.as_deref() == Some(id));
@@ -620,7 +621,7 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let mut all = x.bids.take().unwrap_or_default();
     all.retain(|b| b.dropped != Some(true) || !bids.iter().any(|n| n.firmId == b.firmId));
     // a best and final binds the firms that gave it; one that comes after can still be countered, and the list called again
-    if x.round.is_some_and(|r| r.0 > 0.0) { for b in all.iter_mut() { b.r#final = Some(true); } }
+    if x.round.is_some_and(|r| r.0 > 0.0) { for b in all.iter_mut().filter(|b| b.dropped != Some(true)) { b.r#final = Some(true); b.note = "Best and final.".into(); } }
     x.round = Some(JsNum(0.0));
     all.extend(bids);
     rank_bids(&mut all);

@@ -203,7 +203,7 @@ fn a_fund_near_its_end_is_said_twice() {
 }
 
 #[cfg_attr(test, test)]
-fn offers_due_and_nobody_bid() {
+fn a_listing_nobody_bids_on_never_stops_the_clock() {
     let mine = town();
     let b = mine[0].clone();
     look(|s| { s.lois.clear(); s.exits.clear(); });
@@ -211,20 +211,24 @@ fn offers_due_and_nobody_bid() {
     let ask = look(|s| s.holdings.get(&b).unwrap().costBasis.0 * 50.0);
     let out = actions::act_held("listForSale", &json!([b, ask, "marketed", null]).to_string()).unwrap();
     assert!(serde_json::from_str::<Value>(out.split('\u{1}').next().unwrap()).unwrap()["err"].as_str().is_none(), "{}", &out[..200]);
-    let bids = |s: &mut GameState| { let mut c = s.clone(); lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().find(|a| a.key.starts_with("no-bids:")) };
-    let mut months = 0;
-    let row = loop {
-        assert!(look(bids).is_none() || months > 0, "nobody was asked yet");
+    let rows = |s: &mut GameState| { let mut c = s.clone(); lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().filter(|a| a.key.contains(&b)
+        && (a.key.starts_with("for-sale:") || a.key.starts_with("sale") || a.key.starts_with("offer"))).collect::<Vec<_>>() };
+    let mut keys = Vec::new();
+    for m in 1..=5 {
         assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
-        months += 1;
-        if let Some(x) = look(bids) { break x; }
-        assert!(months < 4, "nobody bid and nothing said so");
-    };
-    assert!(months == 2 && row.label.contains("nobody bid") && row.last_m.is_none() && row.soft.is_none(), "{months}: {}", row.label);
-    let stops = look(|s| { let mut c = s.clone(); c.alerts = None; lots::with_parcels(|p| { let old: Vec<String> = attention::attention_items(&mut c, Some(p)).into_iter().map(|a| a.key).filter(|k| *k != row.key).collect();
-        let rule = StopRule { before: old.clone(), due_at_start: old, ..Default::default() }; attention::stop_at(&rule, &mut c, Some(p)) }) });
-    assert_eq!(stops.map(|a| a.key), Some(row.key));
+        let row = look(rows);
+        assert_eq!(row.len(), 1, "month {m}");
+        assert!(row[0].soft == Some(true) && row[0].last_m.is_none() && row[0].label.contains(&format!("for sale {m} month")) && row[0].label.contains("no bids"), "{}", row[0].label);
+        keys.push(row[0].key.clone());
+        assert!(look(|s| s.holdings.get(&b).unwrap().sale.as_ref().unwrap().mode == Some(engine_rs::state::types::HoldingSaleMode::Marketed)));
+        // its row is new the first month, and even then it does not stop the clock
+        let stops = look(|s| { let mut c = s.clone(); c.alerts = None; lots::with_parcels(|p| { let old: Vec<String> = attention::attention_items(&mut c, Some(p)).into_iter().map(|a| a.key).filter(|k| *k != row[0].key).collect();
+            let rule = StopRule { before: old.clone(), due_at_start: old, ..Default::default() }; attention::stop_at(&rule, &mut c, Some(p)) }) });
+        assert_eq!(stops.map(|a| a.key), None);
+    }
+    keys.dedup();
+    assert_eq!(keys.len(), 1, "one row for as long as it is for sale");
 }
 
 #[cfg(not(test))]
-fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); offers_due_and_nobody_bid(); }
+fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); a_listing_nobody_bids_on_never_stops_the_clock(); }

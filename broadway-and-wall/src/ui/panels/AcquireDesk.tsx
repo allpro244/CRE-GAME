@@ -286,11 +286,6 @@ export function describeInstructions(ins: SaleInstructions | undefined): string 
   return parts.length ? parts.join(", ") : null;
 }
 
-/** A broker campaign you pulled keeps the brokers away for three months (actions/sell.rs list_for_sale). */
-const campaignFromM = (h: Holding): number => (h.lastCampaignM !== undefined ? h.lastCampaignM + 3 : 0);
-const campaignRestLine = (h: Holding): string =>
-  `Withdrawn ${monthLabel(h.lastCampaignM!)}. Can be marketed again ${monthLabel(campaignFromM(h))}.`;
-
 export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   useNativeReads();
   const game = useHeldGame(bbl);
@@ -358,7 +353,6 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           <Row k="Asking price" v={usd(sale.ask)} strong />
           <Row k="vs appraisal" v={pctSigned(sale.ask / apMid(bbl, value) - 1)} />
           <Row k="Sale type" v={`${sale.mode === "marketed" ? "Marketed" : "Off market"}, ${(saleFeeRate(holding, game) * 100).toFixed(2).replace(/\.?0+$/, "")}% fee`} />
-          {sale.callM !== undefined && <Row k="Bids due" v={monthLabel(sale.callM)} strong />}
           {describeInstructions(sale.instructions) && (
             <Row k="Auto-response" v={describeInstructions(sale.instructions)!} />
           )}
@@ -397,7 +391,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                               whole list back in the room; this is the other
                               move — the private call to one bidder. One a
                               month to each; a best and final is final. */}
-                          {b.counterM !== game.month && (sale.round ?? 0) === 0 && (
+                          {b.counterM !== game.month && (sale.round ?? 0) === 0 && !b.final && (
                             <button className={"btn-mini" + (counterOn === i ? " on" : "")}
                               title={`Private counter to ${b.name}`}
                               onClick={() => (counterOn === i ? setCounterOn(null) : readThen(() => counterFrom(sale.ask, b.price), (px) => { setCounterPx(px); setCounterOn(i); }))}>
@@ -451,7 +445,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                 <button className="btn" onClick={() => runBestAndFinal(bbl)}>
                   Best and final to the top {Math.min(3, sale.bids.filter((b) => !b.dropped).length)}
                 </button>
-                <span className="hint">One last round. No counters after it.</span>
+                <span className="hint">One last round. No counters to them after it.</span>
               </div>
             )}
           </>
@@ -543,9 +537,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           </>
         ) : (
           <div className="hint">
-            {sale.callM !== undefined
-              ? `Bids arrive ${monthLabel(sale.callM)}.`
-              : "No offers"}
+            No bids
           </div>
         )}
         {!sale.unsolicited && (() => {
@@ -601,12 +593,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           >
             Change to {usd(ask ? Number(ask) : sale.ask)}
           </button>
-          <button className="btn btn-sell" title={sale.mode === "marketed" ? "Bids are lost. No marketed sale for 3 months." : undefined} onClick={() => delistSale(bbl)}>Withdraw listing</button>
+          <button className="btn btn-sell" onClick={() => delistSale(bbl)}>Withdraw listing</button>
         </div>
       </div>
     );
   }
-  const resting = game.month < campaignFromM(holding);
   const mid = apMid(bbl, value);
   const askNum = parseFloat(ask);
   const price = Number.isFinite(askNum) ? askNum : mid;
@@ -699,7 +690,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           dollars, and the ask is on both of them. */}
       <InstructionFields accept={insAccept} decline={insDecline} setAccept={setInsAccept} setDecline={setInsDecline} />
       <div className="btn-row">
-        <button className="btn btn-buy" disabled={instructionsFrom(insAccept, insDecline).bad || resting} title="Bids due in 2 months. Closes 2 months after you accept."
+        <button className="btn btn-buy" disabled={instructionsFrom(insAccept, insDecline).bad} title="Shown to every buyer. Closes 2 months after you accept."
           onClick={() => listSale(bbl, price, "marketed", instructionsFrom(insAccept, insDecline).ins ?? undefined)}>
           Marketed, {usd(price)} less {usd(Math.round(price * 0.025))} fee
         </button>
@@ -709,7 +700,6 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
           {quietFeeRate(game) <= 0.0001 ? ", no fee" : ` less ${usd(Math.round(price * quietFeeRate(game)))} fee`}
         </button>
       </div>
-      {resting && <div className="hint">{campaignRestLine(holding)}</div>}
     </div>
   );
 }
@@ -1628,8 +1618,7 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
   const [insDecline, setInsDecline] = useState("");
   const instr = instructionsFrom(insAccept, insDecline);
   if (!h) return null;
-  const resting = game.month < campaignFromM(h);
-  const mode = resting ? "quiet" : "marketed";
+  const mode = "marketed";
   const asListed: Holding = { ...h, sale: { ...(h.sale ?? { ask: 0, listedM: 0 }), mode } };
   const p = saleProceedsToSeller(game, parcels, asListed, ask);
   // the tax is only in the figure when the sale does not open an exchange (sellerCashAtClose)
@@ -1671,14 +1660,13 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
         <ExchangeNote className="hint" line={later} />
       </div>
       <div className="btn-row" style={{ marginTop: 8 }}>
-        <button className="btn btn-buy" disabled={instr.bad || resting} onClick={() => list("marketed")} title="Bids due in 2 months. Closes 2 months after you accept.">
+        <button className="btn btn-buy" disabled={instr.bad} onClick={() => list("marketed")} title="Shown to every buyer. Closes 2 months after you accept.">
           Market at {usd(ask)}, {usd(Math.round(ask * 0.025))} fee
         </button>
         <button className="btn" disabled={instr.bad} onClick={() => list("quiet")} title="One buyer at a time. Fee falls with the number of firms you have dealt with.">
           Off market at {usd(ask)}, {quiet <= 0.0001 ? "no" : usd(Math.round(ask * quiet))} fee
         </button>
       </div>
-      {resting && <div className="hint">{campaignRestLine(h)}</div>}
       {instr.bad && <div className="hint neg">Decline price must be below accept price.</div>}
     </div>
   );

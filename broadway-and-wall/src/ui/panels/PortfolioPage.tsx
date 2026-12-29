@@ -920,7 +920,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
         <Row k="Appraised separately" v={usd(q.sumOfParts)} />
         <Row k="Likely package price" v={`${usd(q.indicative)}, ${Math.abs(q.spreadPct * 100).toFixed(1)}% ${q.spreadPct < 0 ? "below" : "above"}`}
           bad={q.spreadPct < -0.06} />
-        {!inbound && <Row k="On market" v={`${age} mo, expires after 9 mo with no bid`} bad={age > 6} />}
+        {!inbound && <Row k="On market" v={`${age} mo`} />}
         <Row k="Qualified buyers" v={String(q.depth)} bad={q.depth <= 1} />
         {!inbound && (
           <Row k="Asking vs likely price"
@@ -1143,12 +1143,12 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     // (worn parts are one row for all their buildings: each still says so here)
     const of = (head === "parts-fold" || head === "repairs-fold" || head === "vacant-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
     if (!of.length) continue;
-    const sale = head === "offer" || head === "no-bids" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
+    const sale = head === "offer" || head === "for-sale" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
     // (an "arrears" row is this building's own loan payments, missed)
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "no-bids" ? "No bids" : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+      : head === "for-sale" ? "For sale" : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
     const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);

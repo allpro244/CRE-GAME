@@ -461,7 +461,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
                     <button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(best.b.price)} for ${name(bbl)}`} onClick={() => setTaking({ bbl, i: best.i })}>Accept</button>
                     <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
                   </td>
-                </> : <td colSpan={5} className="dim">{sale.callM !== undefined ? `Bids due ${monthLabel(sale.callM)}` : "No bids"}</td>}
+                </> : <td colSpan={5} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td>}
               </tr>
             );
           })}

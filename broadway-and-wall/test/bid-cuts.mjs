@@ -26,7 +26,7 @@ async function runSeed(seed) {
     const listed = [];
     for (const bbl of Object.keys(g.holdings)) {
       const h = g.holdings[bbl];
-      if (h.sale || (h.lastCampaignM !== undefined && round)) continue;
+      if (h.sale || (h.pulled && round)) continue;
       const r = E.listForSale(g, parcels, bbl, Math.round(E.ownedHoldingValue(g, parcels, h) * 0.97), "marketed");
       if (!r.err) { g = r.s; listed.push(bbl); }
     }

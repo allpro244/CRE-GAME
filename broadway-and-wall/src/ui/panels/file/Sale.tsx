@@ -73,8 +73,6 @@ function lenderRow(game: GameState, parcels: ParcelTable, f: P["f"], word: Basis
   const v = word !== "Cost" ? 0 : f.h.loan ? lenderValue(game, f.rec, f.h, parcels) : refiQuotes(game, parcels, f.bbl).value;
   return v > 0 ? [["Lender's appraisal", usd(v)]] : [];
 }
-/** Months after a broker campaign is pulled before another can start (actions/sell.rs list_for_sale). */
-const CAMPAIGN_REST_M = 3;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
 // ---------------------------------------------------------------- what the price buys
@@ -369,15 +367,11 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   // name, and buyers answer it
   const hi = Math.round(Math.max(mid * 2, incomeVal * 1.3, ask * 1.1));
   const lo = Math.round(Math.min(mid * 0.6, ask * 0.9));
-  const [picked, setMode] = useState<"marketed" | "quiet">("marketed");
-  // a campaign you pulled keeps the brokers away for three months; the quiet way stays open
-  const campaignFrom = h.lastCampaignM !== undefined ? h.lastCampaignM + CAMPAIGN_REST_M : 0;
-  const resting = game.month < campaignFrom;
-  const mode = resting ? "quiet" : picked;
+  const [mode, setMode] = useState<"marketed" | "quiet">("marketed");
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
-  // THE BROKER'S ESTIMATE: the best bid a call for offers would bring today at the appraisal (sales.rs best_bid_today).
+  // THE BROKER'S ESTIMATE: the best bid a broker's listing would bring today at the appraisal (sales.rs best_bid_today).
   const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
   const range = best ? bestBidRange(best) : null;
   const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
@@ -413,7 +407,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       ]} />
       <div className="pf-choices pf-two">
         <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Shown to every buyer. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
+          blurb="Shown to every buyer. Closes 2 mo after you accept." onPick={() => setMode("marketed")} />
         <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
           blurb="One buyer at a time." onPick={() => setMode("quiet")} />
       </div>
@@ -477,7 +471,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const cb = (px: number) => { const b = counterPriceBounds(px, mid); return { ...b, min: Math.max(b.min, px + b.step) }; };
   // one counter a month to each buyer; a best and final is final, and a retrade or an agreed number stands
   const canCounter = sel !== null
-    ? !!bids[sel] && !bids[sel].dropped && bids[sel].counterM !== game.month && (sale.round ?? 0) === 0
+    ? !!bids[sel] && !bids[sel].dropped && bids[sel].counterM !== game.month && (sale.round ?? 0) === 0 && !bids[sel].final
     : !!offer && !offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month;
   // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
   const handles: Handle[] = sale.unsolicited ? [] : I.handles;
@@ -509,7 +503,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid, word)}</>],
         ...lenderRow(game, parcels, f, word),
         ["Listed", `${sale.unsolicited ? "Unsolicited offer" : sale.mode === "marketed" ? "Marketed" : "Off market"}, ${monthLabel(sale.listedM)}`],
-        ...(sale.callM !== undefined && !live.length && !sale.offer?.contract ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
+        ...(sale.est !== undefined && !live.length && !offer ? [["Best bid, broker's estimate", sale.est > 0 ? `${usd(sale.est)}, ${vsAp(sale.est, mid, word)}` : "None today"] as KvRow] : []),
       ]} />
 
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
@@ -537,7 +531,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
           {(sale.round ?? 0) === 0 && live.length > 1 && (
             <Acts><button type="button" className="btn btn-sm" onClick={() => st.runBestAndFinal(bbl)}>Best and final, top {Math.min(3, live.length)}</button></Acts>
           )}
-          {(sale.round ?? 0) === 0 && live.length > 1 && <div className="pf-fx-note">One last round. Bidders may raise, hold or drop. No counters after.</div>}
+          {(sale.round ?? 0) === 0 && live.length > 1 && <div className="pf-fx-note">One last round. Bidders may raise, hold or drop. No counters to them after.</div>}
           {(sale.round ?? 0) > 0 && <div className="pf-fx-note">Final round over, no counters. After you accept, the buyer can still retrade or withdraw.</div>}
         </div>
       )}
@@ -605,9 +599,8 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             )}
             <button type="button" className="btn btn-sm btn-sell" onClick={() => st.delistSale(bbl)}>Delist</button>
           </Acts>
-          {!sale.unsolicited && (sale.mode === "marketed" || live.length > 0 || !!offer) && (
-            <div className="pf-fx-note">Delisting{live.length > 0 ? " loses the bids" : offer ? " loses the offer" : ""}{sale.mode === "marketed" ? `${live.length > 0 || offer ? " and" : ""} bars a new campaign for ${CAMPAIGN_REST_M} mo` : ""}.</div>
-          )}
+          {!sale.unsolicited && !!offer && <div className="pf-fx-note">Delisting loses the offer.</div>}
+          {!sale.unsolicited && live.length > 0 && <div className="pf-fx-note">If you delist, the bids stand again only if you relist before they expire.</div>}
         </div>
       )}
     </>

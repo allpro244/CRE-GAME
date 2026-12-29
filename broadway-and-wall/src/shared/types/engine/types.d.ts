@@ -1047,9 +1047,9 @@ export interface Holding {
      * so the rule can never strand the last of the building.
      */
     minLeaseSf?: number;
-    /** When a marketed campaign on this deed was last pulled. The market remembers. */
-    lastCampaignM?: number;
-    /** A fund building's last broker offering: the month its bids were due, and the most anyone has offered since. */
+    /** A listing you withdrew, and the month: listed again within a year it goes on from there. */
+    pulled?: { m: number; sale: NonNullable<Holding["sale"]> };
+    /** A fund building's last broker offering: the month it had been shown long enough, and the most anyone has offered since. */
     offered?: { m: number; best: number };
     deliveredM?: number;
     /**
@@ -1060,11 +1060,10 @@ export interface Holding {
      * bidder at a time means you never find out what the best buyer in the city
      * would actually have paid.
      *
-     * `marketed` is a process. You appoint a broker, publish a whisper price,
-     * run a campaign for a few months, and set a date for offers. On that date
-     * you get a BID LIST — names and numbers, all at once — and you can take the
-     * best of it or go back to the top of it for best and final, which usually
-     * lifts the number and sometimes loses you a bidder. It costs a point more
+     * `marketed`: a broker shows it to every buyer until you sell or withdraw it.
+     * A firm bids in the month it is ready to, and the bids stand side by side on
+     * a BID LIST: take one, counter one, or ask the top of it for best and final,
+     * which usually lifts the number and sometimes loses you a bidder. It costs a point more
      * in fees and it is the only way to find the top of the market.
      */
     sale?: {
@@ -1074,7 +1073,12 @@ export interface Holding {
         /** Leased fee only: callers owed, accumulated from the monthly arrival rate (an offer comes at 1). */
         arriveAcc?: number;
         mode?: "quiet" | "marketed";
+        /** Saves from before 2026-12-29 only: the month offers were due. Read as an open listing. */
         callM?: number;
+        /** Buyers knew it from an earlier listing: it is not new to them. */
+        again?: boolean;
+        /** Marketed with no bid on it: the best bid the broker expected at the month's end. */
+        est?: number;
     /** What it said of the last offer it turned down: roughly what it would take. */
     wants?: string;
         bids?: Bid[];
@@ -1980,6 +1984,8 @@ export interface Bid {
     counterM?: number;
     /** the last month its number stands; after it the bidder prices the building again (sales.rs renew_bids) */
     expiresM?: number;
+    /** Its best and final: no more counters to it. */
+    final?: boolean;
     /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
     read?: {
         m: number;

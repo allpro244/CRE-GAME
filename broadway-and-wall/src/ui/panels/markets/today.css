@@ -26,8 +26,8 @@
 
 /* MARKETS READS ONE SIZE LARGER THAN OTHER PAGES (owner, 2026-12-29: "make the font for all bigger"): its small text is the
    body size, and its rows the next one up where the window has the room. */
-.app .mk { --fs-small: var(--fs-text); }
-@media (min-width: 1400px) { .app .mk { --fs-body: var(--fs-head); } }
+.app .mk { --fs-small: var(--fs-body); }
+@media (min-width: 1400px) { .app .mk > * { --fs-body: var(--fs-head); } }
 .app .mk :is(.mq-title, .page-section-head, .page-section:not(:has(*))) { font-size: var(--fs-large); }
 
 .mt-today { margin-top: 8px; }
@@ -102,3 +102,4 @@
 .dm-tight { background: var(--teal); }
 .dm-level { background: var(--text-3); opacity: .5; }
 .dm-loose { background: var(--accent); }
+.mt-clock-cap span { white-space: nowrap; }

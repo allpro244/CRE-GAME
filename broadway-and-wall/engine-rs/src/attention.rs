@@ -703,6 +703,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             let was_now = t.incomeThen.as_ref().and_then(|w| Some((w, crate::month::buy::income_on_paper(s, p?, &t.bbl, price)?)));
             let moved = was_now.as_ref().filter(|(w, now)| money(w.noi.0) != money(now.0)).map_or(String::new(), |(w, now)|
                 format!(". NOI {}, {} when agreed. {}% occupied, was {}%", money(now.0), money(w.noi.0), ns(round(now.1 * 100.0)), ns(round(w.occ.0 * 100.0))));
+            let rows = out.len();
             if let Some((w, now)) = &was_now {
                 for name in &w.tenants {
                     let here = now.2.iter().find(|x| x.name == *name);
@@ -711,7 +712,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                     out.push(item(format!("contract-tenant:{}:{name}", t.bbl), format!("Under contract, {a}: {name} {how}{moved}")));
                 }
             }
-            item(format!("contract:{}", t.bbl), format!("{a}: price agreed at {}. Close by {} or lose the deposit{moved}", money(price), month_label(t.closeByM.map_or(month + 1.0, |v| v.0) - 1.0)))
+            item(format!("contract:{}", t.bbl), format!("{a}: price agreed at {}. Close by {} or lose the deposit{}", money(price), month_label(t.closeByM.map_or(month + 1.0, |v| v.0) - 1.0), if out.len() > rows { "" } else { &moved }))
         } else if crate::month::tapetalk::neg(s, &crate::month::tapetalk::player_neg_id(&t.bbl)).is_some_and(|n| n.calledM.is_some_and(|m| m.0 == month)) {
             Item { last_m: Some(month), ..item(format!("talks:{}:best", t.bbl), format!("{a}: {} has another offer and asks for your best this month. Your offer is {}", t.sellerName, money(t.yourPrice.0))) }
         } else {

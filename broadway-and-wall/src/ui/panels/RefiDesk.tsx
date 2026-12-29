@@ -90,7 +90,7 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
           <tr><td>Fee</td><td className="n">{usd(fee)}</td></tr>
           {owed > 0 && <tr><td>Loan payoff</td><td className="n">{usd(owed)}</td></tr>}
           <tr><td>{net >= 0 ? "Net to you" : "You owe"}</td><td className={"n" + (net >= 0 ? "" : " neg")}>{usd(Math.abs(net))}</td></tr>
-          <tr><td>Expires</td><td className="n">{monthLabel(q.expiresM)}</td></tr>
+          <tr><td>Open</td><td className="n">While the loan is due</td></tr>
         </tbody>
       </table>
       <div className="dim" style={{ marginTop: 4 }}>{q.why}</div>

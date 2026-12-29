@@ -45,6 +45,13 @@ assert.equal(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: loan() } }
 // a loan due in month 10 is repaid or renewed before a test in month 14: $615K was said to be at stake on one due ten months earlier
 assert.deepEqual(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: { ...loan(), maturityM: 10 } } } }, { b: {} }), [], "a test after the loan is due is never made");
 
+// THE CREDIT LINE PAYS WHAT THE CASH DOES NOT (job 35): the split is said, and a large line makes no paydown small
+const both = M.testAhead("b", read(48_000), 500_000, 13, 32_000);
+assert.equal(M.testLine(both, "1 Main St"), "1 Main St: Mar 2001 DSCR test takes about $48K: $32K cash, $16K credit line");
+assert.equal(M.worthSaying(M.testAhead("b", read(48_000), 5e6, 13, 200_000)), true);
+assert.equal(M.testLine(M.testAhead("b", read(600_000), 500_000, 13, 32_000), "1 Main St"), "1 Main St: Mar 2001 DSCR test needs about $600K, more than your cash and credit to pay it");
+assert.equal(M.testAhead("b", read(48_000), 5e5, 13, 5e5).cash, undefined, "no room on the line: as before");
+
 // what stops a year: first seen, the month before the test, and a contract's last month; never the same thing twice
 const addr = () => "1 Anchor Ln";
 const test = { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1e6, at: 1, limit: 1.2 };

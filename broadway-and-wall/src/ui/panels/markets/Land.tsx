@@ -55,16 +55,29 @@ export function MarketsLand() {
   const ago = h.length > 12 ? h[h.length - 13] : undefined;
   // the index and its chart start at 100 in the record's first month, as the class tabs' charts do
   const from = h[0]?.landIdx || e.landIdx || 1;
-  const yr = ago ? e.landIdx / ago.landIdx - 1 : null;
+  // (the month on the record, as the chart and Market, Land have it: the engine's own index has moved on since)
+  const now = h[h.length - 1]?.landIdx ?? e.landIdx;
+  const yr = ago ? now / ago.landIdx - 1 : null;
   const sales = salesYear(game, "land");
   const partial = sales.since > game.month - 12;
   const { lots, late, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  // WHY, OVER THE YEAR THE PAGE SHOWS, what moved most first: builders' bidding, the rent of the use most lots are priced on, and
+  // building cost (econ.rs land.month's own three; its line in the ledger covers only the months since its last)
+  const use = lots ? CLASSES.filter((k) => lots.psf[k]).sort((a, b) => lots.psf[b]!.n - lots.psf[a]!.n)[0] : undefined;
+  const eff = (p: { effRent?: Partial<Record<BuiltClass, number>>; rent?: Partial<Record<BuiltClass, number>> }, k: BuiltClass) => p.effRent?.[k] ?? p.rent?.[k];
+  const rentWas = use && ago && eff(ago, use), rentNow = use && (e.effRentIdx?.[use] ?? e.rentIdx[use]);
+  const bid = e.buildDemand !== undefined && (e.buildNorm ?? 0) > 0 ? Math.max(0, e.buildDemand) / e.buildNorm! : null;
+  const why = yr === null ? undefined : `Land ${signedPct(yr)} in 1 yr. ${([
+    bid !== null && [bid - 1, `Builders bidding ${bid.toFixed(1)}x a normal year`],
+    rentWas && rentNow && [rentNow / rentWas - 1, `${SECTOR_LABEL[use!].toLowerCase()} rent ${signedPct(rentNow / rentWas - 1)}`],
+    ago?.costIdx && e.costIdx && [e.costIdx / ago.costIdx - 1, `construction cost ${signedPct(e.costIdx / ago.costIdx - 1)}`],
+  ].filter(Boolean) as [number, string][]).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map((x) => x[1]).join(", ").replace(/^./, (c) => c.toUpperCase()).replace(", Builders", ", builders")}`;
   const old = late ? " mt-late" : "", none = "";
 
   return (
     <div className="mn">
       <KeyFigures items={[
-        { label: "Land price index, start = 100", value: (e.landIdx / from * 100).toFixed(0), note: <>{yr !== null && `${signedPct(yr)} in 1 yr `}<WhyButton id={landWhy(game)} /></> },
+        { label: "Land price index, start = 100", value: (now / from * 100).toFixed(0), note: <>{yr !== null && `${signedPct(yr)} in 1 yr `}<WhyButton id={landWhy(game)} lead={why} /></> },
         { label: `Lots sold, ${partial ? "partial year" : "12 mo"}`, value: sales.n.toLocaleString(), note: sales.n > 0 && money(sales.vol) },
         sales.medPsf > 0 && { label: "Median price, per sf of lot", value: `$${sales.medPsf.toFixed(0)}`, note: sales.medPsfPrev !== null && sales.medPsfPrev > 0 && `${signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} in 1 yr` },
         { label: "Viable for development", value: <span className={old.trim() || undefined}>{lots ? lots.worth.toLocaleString() : none}</span>, exact: lateTitle,

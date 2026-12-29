@@ -38,7 +38,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { whyGet } from "@/iface/gen/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
-import { DataTable, type Col } from "@/ui/kit/DataTable";
+import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
 import { EXPIRING_M, LeasingExpiring } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -236,7 +236,7 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     { id: "credit", label: "Credit", title: "Tenant credit: A strongest, C weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "" },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs market", get: vs, fmt: "pctd" },
+    { id: "vs", label: "vs market", get: vs, fmt: "pctd", tone: (r) => rollTone(vs(r)) },
     {
       id: "recov", label: "Expenses", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span>NNN</span>

@@ -25,7 +25,7 @@ import { farUnder } from "@/ui/panels/file/read";
 import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
-import { fundableNow, locAvailable } from "@/iface/gen/credit";
+import { fundableNow } from "@/iface/gen/credit";
 import { loseWords, usd } from "@/ui/format";
 import { askRead } from "@/iface/gen/leasing";
 import { moneyLasts } from "@/ui/advisor";
@@ -327,18 +327,18 @@ export function buildDocket(
   // cash. The row is up from the first month the building fails, in the loan's free first year too, for coverage and
   // for loan to value (moneyAhead.ts), and is red: it cannot be put off, because the test will not be.
   if (parcels) {
-    const said = loanTests(game, parcels).filter(worthSaying), line = locAvailable(game, parcels);
+    const said = loanTests(game, parcels).filter(worthSaying);
     for (const t of said) {
       const pool = t.bbl === POOL, paid = pool ? 0 : game.holdings[t.bbl].loan!.curedPaid, key = `loan-test:${t.bbl}`;
       // THREE TESTS IN ONE MONTH: each row alone said it would take $600K of $1.91M, and no row that the three took all of it
       const same = said.filter((x) => x.testM === t.testM), all = same.reduce((n, x) => n + x.need, 0);
-      const gap = t.need - t.have, drawn = gap > 0 && line >= gap ? `Draw ${usd(gap)} on your credit line, or nothing is paid and the lender sweeps cash flow` : "";
+      const gap = t.need - t.have;
       items.push({
         key, attnKey: key, cat: "capital", bbl: pool ? undefined : t.bbl,
         urgent: game.noAutoCure ? undefined : true,
         due: t.testM - 1,
         title: testLine(t, loanName(t.bbl, addr), !game.noAutoCure),
-        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : gap > 0 ? drawn || "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${(paid ?? 0) >= 1000 ? `. ${usd(paid!)} paid so far` : ""}${!game.noAutoCure && same.length > 1 ? `. ${same.length} tests that month, ${usd(all)} in all` : ""}`,
+        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : gap > 0 ? "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${(paid ?? 0) >= 1000 ? `. ${usd(paid!)} paid so far` : ""}${!game.noAutoCure && same.length > 1 ? `. ${same.length} tests that month, ${usd(all)} in all` : ""}`,
       });
     }
   }

@@ -108,6 +108,10 @@ export function spreadOf(e: GameState["econ"], k: BuiltClass, landPsf: number | 
   return { net, income, build, land: landPsf, yoc, spread: yoc - cap, value: income / (cap / 100), cap };
 }
 
+/** Building new, $/sf: value less land and construction, whole dollars first so the parts printed add up. Null without a land price. */
+export const gainOf = (sp: ReturnType<typeof spreadOf>): number | null => (sp.land === null ? null : Math.round(sp.value) - Math.round(sp.land) - Math.round(sp.build));
+export const gainText = (g: number) => `${g < 0 ? "−" : g > 0 ? "+" : ""}$${Math.abs(g)}/sf`;
+
 // ---- the range bar --------------------------------------------------------
 
 /**
@@ -240,7 +244,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             {has("off") && <th className="n">Rent / cap rate, vs 5 yr high</th>}
             {has("land") && <th className="n">Land</th>}
             {has("build") && <th className="n">Construction cost</th>}
-            <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
+            <th className="n">Building new, gain</th>
             <th className="n">Under construction</th>
             {has("own") && <th className="n">You own</th>}
           </tr>
@@ -253,7 +257,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             const capAgo = ago?.cap?.[k];
             const off = offHigh(e, k);
             const l = land?.[k];
-            const sp = spreadOf(e, k, l?.psf ?? null);
+            const sp = spreadOf(e, k, l?.psf ?? null), gain = gainOf(sp);
             const y = yours[k];
             const stockSf = e.stock?.[k] ?? CITY_STOCK[k];
             const pipe = stockSf > 0 ? (e.pipeline?.[k] ?? 0) / stockSf : 0;
@@ -275,8 +279,8 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 {has("off") && <td className="n">{off !== undefined ? pctCh(off) : ""}</td>}
                 {has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}
                 {has("build") && <td className="n">${sp.build.toFixed(0)}</td>}
-                <td className={"n" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " pos" : "") + old} title={lateTitle}>
-                  {sp.spread === null ? "" : bps(sp.spread)}
+                <td className={"n" + (gain !== null && gain > 0 ? " pos" : "") + old} title={lateTitle}>
+                  {gain === null ? "" : gainText(gain)}
                 </td>
                 <td className="n">{(pipe * 100).toFixed(1)}%</td>
                 {has("own") && <td className="n">{y ? `${Math.round(y.sf).toLocaleString()} sf` : ""}</td>}
@@ -286,7 +290,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table></div>
       <div className="mt-key">
-        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Construction per sf."} Development spread is before loan interest and leasing costs.
+        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Construction per sf."} Gain is value less land and construction, before loan interest and leasing costs.
       </div>
 
       <KeyFigures items={[
@@ -302,6 +306,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         <ActOn game={game} parcels={parcels}
           lots={lots} late={late ? lateTitle : undefined}
           spreads={Object.fromEntries(CLASSES.map((k) => [k, spreadOf(e, k, land?.[k]?.psf ?? null).spread]))}
+          gains={Object.fromEntries(CLASSES.map((k) => [k, gainOf(spreadOf(e, k, land?.[k]?.psf ?? null))]))}
           quotedRate={lend ? e.indexRate + lend.over : null}
           openMarket={openMarketFiltered}
           openLand={() => useStore.getState().setPage("land")}

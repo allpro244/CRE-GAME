@@ -758,9 +758,10 @@ pub fn market_balance(e: &Econ, k: &str) -> (&'static str, bool, f64, f64, f64, 
     let year = e.history.len() >= 13;
     let (tighter, looser) = (avail_ch < -0.01, avail_ch > 0.01);
     let (up, down) = (rent_ch > 0.01, rent_ch < -0.01);
+    // (a shortage also needs less space on offer than the class's long-run average, OPENING_VAC: rents can climb out of a slump with a sixth of it empty)
     let state = if !year { "balanced" }
         else if pkg >= 0.12 && looser && down { "glut" }
-        else if (up && !looser) || (tighter && !down) { if rent_ch > 0.05 && avail_ch <= 0.0 { "acute shortage" } else { "landlord's market" } }
+        else if (up && !looser) || (tighter && !down) { if rent_ch > 0.05 && avail_ch <= 0.0 && availability(e, k) < get(OPENING_VAC, k) { "acute shortage" } else { "landlord's market" } }
         else if (down && !tighter) || (looser && !up) { "tenant's market" }
         else { "balanced" };
     let note = match state {

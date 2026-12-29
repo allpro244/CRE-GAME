@@ -27,5 +27,5 @@ export function openFrom(bbls: string[], bbl: string): void {
   const st = useStore.getState();
   if (st.game) keepOrder(st.game, bbls);
   st.focus(bbl);
-  st.setPage("property");
+  st.openProperty(bbl, "summary");
 }

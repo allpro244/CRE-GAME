@@ -213,10 +213,11 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (bare) errs.push(`${bare} of ${came} tours reached the desk without their option`);
 
   // the street's own signing keeps no trace of its two options: read that
-  // streetmonth.rs sign_at settles an uncontested suite at deal_eff
+  // streetmonth.rs sign_at settles an uncontested suite at deal_eff, against the second place the firm was shown (the one
+  // it leaves weighed on the feet it goes to: #2173)
   const st = readFileSync(join(HERE, "..", "engine-rs", "src", "month", "streetmonth.rs"), "utf8");
   const from = st.indexOf("\nfn sign_at("), signAt = st.slice(from, st.indexOf("\n}\n", from));
-  if (from < 0 || !/deal_eff\(&pick\.side\(\), sides\(second\)/.test(signAt)) errs.push("the street's signing (streetmonth.rs sign_at) does not settle at deal_eff");
+  if (from < 0 || !/let other = second\.map\(/.test(signAt) || !/deal_eff\(&pick\.side\(\), other\.as_ref\(\)\)/.test(signAt)) errs.push("the street's signing (streetmonth.rs sign_at) does not settle at deal_eff");
 
   if (errs.length) fail(`(v) ${errs.slice(0, 6).join("; ")}`);
   else ok(`(v) ${toured} toured letters open with tourOpen and ${renewals} renewals at the street's renewal deal, ${came} street tours carry the option, no floor under an offer, the street signs with dealEff`);

@@ -100,7 +100,7 @@ export function CompsSheet() {
         const C: Record<(typeof KL)[number], string> = { office: "#3d6f9e", retail: "#a8562e", multifamily: "#4a7d5a", industrial: "#7a6a45" };
         return (
           <>
-            <div className="page-section" style={{ marginTop: 14 }}>Market cap rates</div>
+            <div className="page-section" style={{ marginTop: 16 }}>Market cap rates</div>
             <LineChart height={132}
               series={KL.map((k) => ({ label: CLASS_LABEL[k], color: C[k], pts: hist.map((h) => h.cap?.[k] ?? game.econ.capRate[k]) }))}
               yFmt={(v) => `${v.toFixed(1)}%`}
@@ -114,7 +114,7 @@ export function CompsSheet() {
       {/* the firms that bought and sold most in the window */}
       {flows.length > 0 && (
         <>
-          <div className="page-section" style={{ marginTop: 14 }}>Most active</div>
+          <div className="page-section" style={{ marginTop: 16 }}>Most active</div>
           <table className="tbl">
             <thead>
               <tr><th>Firm</th><th className="num">Bought</th><th className="num">Sold</th><th className="num">Net</th></tr>
@@ -133,7 +133,7 @@ export function CompsSheet() {
         </>
       )}
 
-      <div className="page-section" style={{ marginTop: 14 }}>Recent sales</div>
+      <div className="page-section" style={{ marginTop: 16 }}>Recent sales</div>
       <div>
         <table className="tbl">
           <thead>

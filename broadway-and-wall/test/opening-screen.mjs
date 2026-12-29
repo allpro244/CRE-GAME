@@ -72,7 +72,7 @@ ok("the " + (seededRow ?? "—") + " page prints a non-zero Under construction f
 // 3. THE MARKETPLACE LEADS WITH THE TAPE.
 const market = render(g, <MarketPage />);
 const tape = market.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
-ok("the tape is on the page, every listing on it", tape.includes("|" + g.listings.length + "| listed|"));
+ok("the tape is on the page, every listing on it", tape.includes("|All |" + g.listings.length + "|"));
 // (packages of buildings go over it, when there are any)
 ok("the tape is the page's first section", (g.portfolios ?? []).length > 0 || tape.startsWith("|All |" + g.listings.length + "|"));
 if ((g.portfolios ?? []).length === 0) {

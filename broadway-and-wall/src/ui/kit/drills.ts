@@ -61,7 +61,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       title: "Cash",
       total: usd(g.cash),
       rows: [...m.cashRows.map((r) => row(r.label, r.amount)), row("Change · " + m.windowLabel, m.cashNet, { strong: true })],
-      link: { label: "Books", go: () => st().setPage("books") },
+      link: { label: "Books", go: () => st().setPage("books", "Cash flow") },
     };
   },
 
@@ -105,7 +105,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows,
       formula: "what you own less what you owe",
       series: { label: "Net worth", pts: (g.nwHistory ?? []).slice(-60) },
-      link: { label: "Balance sheet", go: () => st().setPage("books") },
+      link: { label: "Balance sheet", go: () => st().setPage("books", "Balance sheet") },
     };
   },
 
@@ -126,7 +126,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         ...m.cashRows.map((r) => row(r.label, r.amount)),
       ],
       formula: "what the buildings leave after loan payments, less overhead, over 12 months",
-      link: { label: "Books", go: () => st().setPage("books") },
+      link: { label: "Books", go: () => st().setPage("books", "Cash flow") },
     };
   },
 

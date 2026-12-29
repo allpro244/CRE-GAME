@@ -60,7 +60,7 @@ export function RebuildList() {
   if (!list.length) return null;
   const purse = fundableNow(game, parcels);
   return (
-    <div className={"page-section" + (read.got ? "" : " mt-late")} style={{ marginTop: 14 }} title={lateTitle(read, "buildings")}>
+    <div className={"page-section" + (read.got ? "" : " mt-late")} title={lateTitle(read, "buildings")}>
       <div className="page-section-head">Your buildings to replace</div>
       <table className="tbl">
         <thead><tr>

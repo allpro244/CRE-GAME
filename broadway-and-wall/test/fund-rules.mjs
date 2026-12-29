@@ -143,7 +143,7 @@ console.log("\nthe end");
   ok("a broker must offer it first", /offer it to buyers first/.test(q(g).why) && q(g).offer === true && q(g).offeredM === null);
   g.holdings[b].sale = { ask: q(g).price, listedM: g.month, mode: "marketed" };
   ok("an offer under way says when it counts", q(g).offer === true && q(g).offeredM === g.month + 2, String(q(g).offeredM));
-  g.holdings[b].sale = null;
+  delete g.holdings[b].sale;
   g.holdings[b].offered = { m: g.month - 1, best: q(g).price + 50_000 };
   ok("a higher bid stops it", /more than its appraisal/.test(q(g).why) && !q(g).offer);
   g.holdings[b].offered.best = q(g).price - 50_000;

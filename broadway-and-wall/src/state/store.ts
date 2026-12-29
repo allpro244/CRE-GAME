@@ -1643,7 +1643,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "early-look" || kind0 === "firm-offer") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
     // (a signed contract opens where it is closed)
-    if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "contract" || kind0 === "contract-tenant") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books", "Net worth change"); return; }
     if (kind0 === "goal") { const g = get().game?.goal; if (g) set({ goalCard: g.doneM !== undefined ? "done" : "failed" }); return; }

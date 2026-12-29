@@ -86,7 +86,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     sale?.offer?.expiresM,
     sale?.unsolicited ? 1 : 0,
     sale?.round ?? "",
-    sale?.callM ?? "",
+    sale?.est ?? "",
     bids,
     h?.occ ?? "",
     makeReady,

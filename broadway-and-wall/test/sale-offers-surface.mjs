@@ -32,42 +32,25 @@ for (const l of g.listings ?? []) {
 if (mine.length < 6) throw new Error(`Bought ${mine.length} buildings of the six to list.`);
 const bbl = mine[0].bbl;
 
-// --- 1. Marketed campaign: quiet offers do not land while the book is out ---
+// --- 1. A broker's listing: for sale until you sell or withdraw it, bids as buyers are ready ---
 {
   for (const x of mine) {
     const listed = E.listForSale(g, parcels, x.bbl, Math.round(E.ownedHoldingValue(g, parcels, g.holdings[x.bbl]) * 0.95), "marketed");
-    x.callM = listed.s.holdings[x.bbl].sale?.callM;
-    check(!listed.err && x.callM > g.month + 1, `${x.address}: marketed listing sets a call date more than a month out`);
+    check(!listed.err && listed.s.holdings[x.bbl].sale?.callM === undefined, `${x.address}: listed with no date for offers`);
     g = listed.s;
   }
-  const calledEarly = (x) => g.news.some((n) => n.q === g.month && n.text.includes(`· ${x.address} ·`) && /called for offers early/.test(n.text));
-  // Quiet offers must not land while a book is out. A bidder who will pay the
-  // guidance ends it: the broker calls offers early, the call date goes and
-  // the bids are on the desk.
-  let out = mine;
-  while (out.length) {
+  let withBids = [];
+  for (let m = 0; m < 3; m++) {
     g = E.advanceMonth(g, parcels, bbls);
-    const still = [];
-    for (const x of out) {
-      const sale = g.holdings[x.bbl]?.sale;
-      if (g.month >= x.callM) {
-        const emptyCall = sale && sale.mode === "quiet" && !sale.bids;
-        check(sale?.callM === undefined && ((sale?.bids?.length ?? 0) > 0 || emptyCall || !sale), `${x.address}: call day resolves to a bid list, quiet fallback, or pull`);
-        continue;
-      }
-      const early = calledEarly(x);
-      check(!!sale && (early ? sale.callM === undefined && sale.bids?.length > 0 : sale.callM === x.callM),
-        `${x.address}: listing still live through the book-out${early ? " (offers called early on a bid at the guidance)" : ""}`);
-      check(!!sale && !sale.offer, `${x.address}: no quiet offer while the book is still out`);
-      if (!early) still.push(x);
-    }
-    out = still;
+    check(mine.every((x) => g.holdings[x.bbl]?.sale?.mode === "marketed" && !g.holdings[x.bbl].sale.offer), `month ${m + 1}: every building still for sale with its broker, no offer outside the bid list`);
+    const on = mine.filter((x) => (g.holdings[x.bbl]?.sale?.bids ?? []).some((b) => !b.dropped));
+    if (on.length > withBids.length) withBids = on;
+    const attn = E.attentionItems(g);
+    check(on.every((x) => attn.some((a) => a.key.startsWith(`sale-bids:${x.bbl}:`))), "every bid list is on attentionItems");
+    check(mine.filter((x) => !on.includes(x)).every((x) => attn.some((a) => a.soft && a.key.startsWith(`for-sale:${x.bbl}:`))), "a listing without bids has its one quiet row");
   }
-  const withBids = mine.filter((x) => (g.holdings[x.bbl]?.sale?.bids?.length ?? 0) > 0);
-  check(withBids.length > 0, `the campaigns drew bids (${withBids.length} of ${mine.length} buildings)`);
-  const attn = E.attentionItems(g);
-  check(withBids.every((x) => attn.some((a) => a.key.startsWith(`sale-bids:${x.bbl}:`))), "every bid list is on attentionItems");
-  check(withBids.length > 0 && (g.alerts ?? []).some((a) => a.kind === "sale"), "bid list raises a sale alert");
+  check(withBids.length > 0, `the listings drew bids (${withBids.length} of ${mine.length} buildings)`);
+  check((g.alerts ?? []).some((a) => a.kind === "sale"), "a bid raises a sale alert");
 }
 
 // --- 2. Quiet offer lapse is news, not silence --------------------------------

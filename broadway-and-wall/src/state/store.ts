@@ -2526,8 +2526,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(listForSale, [game, parcels, bbl, ask, mode, instructions]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const due = r.s.holdings[bbl]?.sale?.callM;
-    toast(`${addressOf(bbl)} listed at ${usdShort(ask)}. ${mode === "marketed" && due ? `Bids due ${monthLabel(due)}.` : ""}`.trimEnd());
+    toast(`${addressOf(bbl)} listed at ${usdShort(ask)}.`);
     void persist(r.s);
   },
 

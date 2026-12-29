@@ -389,10 +389,11 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             let n = bids.len() as f64;
             out.push(item(format!("sale-bids:{}:{}:{}:{}", h.bbl, top.name, ns(top.price.0), ns(n)), format!("{} bid{} on {a}, best {} from {}", ns(n), plural(n), money(top.price.0), top.name)));
         }
-        // OFFERS WERE DUE AND NOBODY BID: the listing read "Off market" and nothing said why. Only a broker's listing has a round
-        // (sell.rs list_for_sale); quiet with its round still open, its offer date passed with no bid (sales.rs tick_sales).
-        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Quiet) && x.round.is_some() && x.callM.is_none() && x.offer.is_none() && x.bids.is_none()) {
-            out.push(item(format!("no-bids:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: offers were due and nobody bid at {}. It stays for sale off market", money(x.ask.0))));
+        // for sale with a broker and no bid on it: one quiet row, the same one for as long as it stands, which never stops the clock
+        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed) && x.offer.is_none() && bids.is_empty() && month > x.listedM.0) {
+            let for_m = month - x.listedM.0;
+            let best = x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() });
+            out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, no bids{best}", ns(for_m), plural(for_m), money(x.ask.0))) });
         }
         if h.groundLeased != Some(true) {
             for t in &h.tenants {

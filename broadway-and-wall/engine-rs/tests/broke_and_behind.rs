@@ -236,6 +236,13 @@ fn a_rescue_offer_stands_while_it_is_needed() {
             r.capital = serde_json::from_value(json!("opportunity_fund")).unwrap();
             (r.mind, r.stressMs, r.cash) = (None, None, JsNum(2e8));
         }
+        // (what they ask of a loan: 4 points over the index. This town's own firms ask more than any borrower pays, and lend nothing)
+        for i in 0..s.rivals.len() {
+            if s.rivals[i].cash.0 != 2e8 { continue; }
+            let mut mind = engine_rs::month::mind::mind_of(s, &s.rivals[i]).clone();
+            mind.premiumPp = JsNum(4.0);
+            s.rivals[i].mind = Some(mind);
+        }
         let mut tick = |s: &mut GameState| tick_private_borrow(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p));
         tick(s);
         let first = s.privateBorrowQuotes.as_ref().unwrap().first().cloned().expect("nobody offered");

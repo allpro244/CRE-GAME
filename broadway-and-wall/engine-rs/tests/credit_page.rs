@@ -225,3 +225,30 @@ fn the_one_borrower_limit_is_the_engines() {
     }
     assert_eq!((want.len(), capped), (9, 4));
 }
+
+/// The line's page named two tests, whichever had set the limit.
+#[cfg_attr(test, test)]
+fn the_line_names_the_test_that_set_its_limit() {
+    use engine_rs::month::credit::line_sizing;
+    let p = town();
+    with_held(|s| {
+        s.bankApp = Some(JsNum(0.75));
+        s.cash = JsNum(100_000_000_000.0);   // (assets enough that total debt is not what binds)
+        let mut size = |s: &mut GameState| {
+            let (mut dv, mut snap) = (DeskViews::new(&p), lots::TownSnap::new(s, &p));
+            line_sizing(s, &mut dv, &p, &mut snap)
+        };
+        let keys: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
+        assert!(!keys.is_empty());
+        for b in &keys { s.holdings.get_mut(b).unwrap().loan = engine_rs::state::Nullable::Null; }
+        for (index, want) in [(1.0, "cash flow"), (40.0, "property equity")] {
+            // cheap money: the income carries more than a third of the equity. Dear money: less
+            s.econ.indexRate = JsNum(index);
+            let z = size(s);
+            let (income, equity) = (z.base.free.max(0.0) / (1.25 * z.rate), z.base.equity / 3.0);
+            assert_eq!(z.binding, want, "income carries {income}, equity {equity}, at {index}%");
+            let rest = z.base.land / 3.0;
+            assert!((z.limit - (income.max(equity) + rest) * z.app_fac).abs() < 1.0, "the parts do not make the limit {}", z.limit);
+        }
+    });
+}

@@ -25,8 +25,12 @@ pub struct Item {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub cost: Option<f64>,
     /// The part of `cost` for jobs that do not earn it back.
     #[serde(skip_serializing_if = "Option::is_none", default)] pub lose: Option<f64>,
+    /// A loan that renews by itself: the rate it would sign today, and the cash that takes.
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub renews: Option<Renews>,
 }
-fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None, cost: None, lose: None } }
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Renews { #[serde(rename = "ratePct")] pub rate_pct: f64, pub cash: f64 }
+fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None, cost: None, lose: None, renews: None } }
 /// `critical: cond || undefined`
 fn crit_or_none(c: bool) -> Option<bool> { if c { Some(true) } else { None } }
 
@@ -489,7 +493,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                             Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{}:jump", h.bbl, if mo <= 1.0 { "last" } else { far }),
                                 format!("{due}. Best new loan is {}, over your limit of {}, so it will not renew on its own. Refinance, repay or sell", crate::month::balloon::offer_words(l, &lad, jump), fx(limit / 100.0, 2))) }
                         } else if lad.principal >= bal && (lad.principal >= bal + lad.fee || have >= lad.fee) {
-                            Item { soft: Some(true), ..item(format!("balloon:{}:{far}:rolls", h.bbl),
+                            // (playerloans.rs settle_maturity: what the fee has no cash for goes on the new loan)
+                            let cash = min(lad.fee, max(0.0, on) + max(0.0, lad.write - bal));
+                            Item { soft: Some(true), renews: Some(Renews { rate_pct: lad.rate_pct, cash }), ..item(format!("balloon:{}:{far}:rolls", h.bbl),
                                 format!("{due}. It renews on its own with {lender} at about {}%{} unless you refinance or sell", fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" })) }
                         } else {
                             let gap = max(0.0, bal - lad.principal);
@@ -502,7 +508,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                                 } else if have >= bal { format!("No lender would renew it today. The {} owed comes from {} unless you sell first", money(bal), purse_words(s, h)) }
                                 else if lad.principal > 0.0 { format!("A renewal today is {} short of the {} owed. Pay it down, refinance or sell first", money(gap), money(bal)) }
                                 else { format!("No lender would renew the {} owed today. Pay it down or sell first", money(bal)) };
-                            if by_itself { Item { soft: Some(true), ..item(format!("balloon:{}:{far}:rolls", h.bbl), format!("{due}. {words}")) } }
+                            if by_itself { Item { soft: Some(true), renews: Some(Renews { rate_pct: lad.rate_pct, cash: gap + lad.fee }), ..item(format!("balloon:{}:{far}:rolls", h.bbl), format!("{due}. {words}")) } }
                             else { Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), format!("{due}. {words}")) } }
                         }
                     }
@@ -912,7 +918,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         return Some(Item {
             key: format!("{kind}:{}", ns(a.id.0)),
             label: if kind != "swan" { a.title.clone() } else { format!("{}: {}", if good { "Good news for the city" } else { "City shock" }, a.title) },
-            last_m: None, soft: None, critical: Some(kind == "swan" && !good), cost: None, lose: None,
+            last_m: None, soft: None, critical: Some(kind == "swan" && !good), cost: None, lose: None, renews: None,
         });
     }
     let items = attention_items(cur, p);

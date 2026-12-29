@@ -3,6 +3,8 @@ import type { GameState, Holding } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { liveBrokerCalls } from "@/ui/panels/broker";
+import type { ParcelTable } from "@/data/types";
+import { attentionItems } from "@/iface/gen/sim";
 
 /**
  * SIX DESKS, NOT FOURTEEN DOORS.
@@ -142,7 +144,7 @@ export type TabCounts = Partial<Record<Page, number>> & {
 export const buyerWaits = (h: Holding): boolean =>
   (!!h.sale?.offer && !(h.sale.offer.contract && !h.sale.offer.held)) || !!h.sale?.bids?.some((b) => !b.dropped);
 
-export function tabCounts(g: GameState): TabCounts {
+export function tabCounts(g: GameState, parcels: ParcelTable | null): TabCounts {
   const loisOnDesk = g.lois.filter((l) => loiNeedsPrincipal(g, l)).length;
   const asksOnDesk = (g.asks ?? []).filter((a) => !g.holdings[a.bbl]?.groundLeased).length;
   // Count every decision that actually lives on Deals — tenant relief,
@@ -165,8 +167,11 @@ export function tabCounts(g: GameState): TabCounts {
   const book = debtBook(g);
   const debtBal = book.secured, debtWall = book.wall;
   const privateBorrowLive = g.privateBorrowQuotes?.length ?? 0;
-  // a mark that stayed up for the three years before a loan fell due said nothing (first time player 26): the last twelve months
-  const dueSoon = [...Object.values(g.holdings).flatMap((h) => [h.loan, h.mezz]), g.facility].some((l) => !!l && l.balance > 0 && l.maturityM - g.month <= 12);
+  // a loan due within a year that does not renew by itself, or a mezzanine loan your cash does not cover (attention.rs);
+  // the facility always, its row does not say which it will do
+  const f12 = g.facility, dueSoon = (!!f12 && f12.balance > 0 && f12.maturityM - g.month <= 12)
+    || ([...Object.values(g.holdings).flatMap((h) => [h.loan, h.mezz])].some((l) => !!l && l.balance > 0 && l.maturityM - g.month <= 12)
+      && attentionItems(g, parcels).some((a) => /^balloon:.*:(gap|jump)$|^mezz-balloon:.*:short$/.test(a.key)));
   // the alarms the Debt page lists first (DebtPage debtAlarms)
   const f = g.facility;
   const debtWarn = g.cash < 0 || (g.fund && !g.fund.settled && g.fund.cash < -1) || Object.keys(g.workouts ?? {}).length > 0

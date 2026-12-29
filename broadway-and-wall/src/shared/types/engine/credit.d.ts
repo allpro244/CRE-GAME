@@ -117,6 +117,12 @@ export interface LineSizes {
     serviceable: number;
     floor: number;
     floorShare: number;
+    /** What `serviceable` is made of: a year's cash flow after debt service, the line's rate as a fraction, equity in buildings outside the facility, land, and how much of it the bank writes today. */
+    free: number;
+    rate: number;
+    equity: number;
+    land: number;
+    appetite: number;
 }
 /** The line's limit — see lineSizing. */
 export declare function locLimit(s: GameState, parcels: ParcelTable): number;
@@ -132,7 +138,7 @@ export declare function lineCovenant(s: GameState, parcels: ParcelTable): {
     cut: number;
     limit: number;
     leverage: number;
-    binding: "leverage" | "coverage" | "receiver" | "equity";
+    binding: "leverage" | "cash flow" | "property equity" | "receiver" | "equity";
     sizes: LineSizes | null;
 };
 /**

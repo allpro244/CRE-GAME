@@ -30,11 +30,19 @@ import { useNativeReads } from "@/state/nativeReads";
 import { openFrom } from "@/ui/listOrder";
 import { useSort } from "@/ui/kit/sort";
 import { buildNow, payNow } from "@/ui/kit/scheme";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { pctSigned } from "@/ui/format";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
 export const schemeLabel = (use: string, floors: number) => `${CLASS_LABEL[use as keyof typeof CLASS_LABEL] ?? use}, ${floors} floor${floors === 1 ? "" : "s"}`;
 const SHOW = 8;
+/** One choice for both lists. Off: what the price and the ratio already say, and whose it is. */
+const COLS: readonly Choice[] = [
+  { id: "size", label: "Lot size" }, { id: "price", label: "Price" }, { id: "ratio", label: "Residual/price" }, { id: "scheme", label: "Scheme" },
+  { id: "pay", label: "Residual", off: true }, { id: "demand", label: "Demand", off: true }, { id: "owner", label: "Owner, off market", off: true },
+];
 
 interface Sites { listed: Row[]; offMarket: Row[]; vacant: number; pencilAtMarket: number; pencilTalks: number }
 const NONE: Sites = { listed: [], offMarket: [], vacant: 0, pencilAtMarket: 0, pencilTalks: 0 };
@@ -94,34 +102,36 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
   const old = sites.late ? " mt-late" : "", late = lateTitle(sites, "building sites");
   const purse = spendable(game, parcels).total;
 
-  const ratioCell = (r: number) => (
-    <td className={"num" + (r >= 1 ? " pos" : r < 0.8 ? " dim" : "")}>{r > 0 ? `${r.toFixed(2)}x` : "None"}</td>
-  );
+  const cols = useColumns("sites", COLS);
   // best first, as each list comes: every column sorts it, all of it before the first few are shown
   const val = (r: Row, k: string) => (k === "lot" ? r.address : k === "size" ? r.lotSf : k === "demand" ? (r.dmd >= 0 ? r.dmd : null) : k === "price" ? r.price : k === "pay" ? r.pay : r.ratio);
   const sale = useSort("ratio"), market = useSort("price", 1);
   const table = (all: Row[], showAll: boolean, { by, th }: ReturnType<typeof useSort>, priceLabel: string, times: string, owners: boolean) => { const sorted = by(all, val), rows = showAll ? sorted : sorted.slice(0, SHOW); return (
-    <table className="tbl">
+    <table className="tbl mkt-sites">
       <thead>
         <tr>
-          {th("lot", "Lot", true)}{th("size", "Lot size")}{th("demand", "Demand")}{th("price", priceLabel)}
-          {th("pay", <span title={glossFor("residual land value")}>Residual</span>)}{th("ratio", times)}
-          <th>Scheme</th>
-          {owners && <th>Owner</th>}
+          {th("lot", "Lot", true)}
+          {cols.has("size") && th("size", "Lot size")}
+          {cols.has("price") && th("price", priceLabel)}
+          {cols.has("ratio") && th("ratio", <span title={glossFor("residual land value")}>{times}</span>)}
+          {cols.has("scheme") && <th className="mkt-words">Scheme</th>}
+          {cols.has("pay") && th("pay", <span title={glossFor("residual land value")}>Residual</span>)}
+          {cols.has("demand") && th("demand", "Demand")}
+          {owners && cols.has("owner") && <th className="mkt-words">Owner</th>}
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.bbl} onClick={() => openFrom(sorted.map((x) => x.bbl), r.bbl)} style={{ cursor: "pointer" }}>
             <td>{r.address}</td>
-            <td className="num">{sf(r.lotSf)}</td>
-            <td className={"num" + (r.dmd >= 70 ? " pos" : r.dmd >= 0 && r.dmd < 40 ? " dim" : "")}>{r.dmd >= 0 ? Math.round(r.dmd) : ""}</td>
+            {cols.has("size") && <td className="num">{sf(r.lotSf)}</td>}
             {/* dimmed: the dirt plus a builder's carry is more than you can fund today */}
-            <td className={"num" + (r.price * 1.4 > purse ? " dim" : "")} title={!late && r.price * 1.4 > purse ? "Exceeds your cash and credit with construction" : undefined}>{usd(r.price)}</td>
-            <td className="num">{r.pay > 0 ? usd(r.pay) : "$0"}</td>
-            {ratioCell(r.ratio)}
-            <td className="dim" style={{ whiteSpace: "nowrap" }}>{r.scheme}</td>
-            {owners && <td className="dim">{r.owner}</td>}
+            {cols.has("price") && <td className={"num" + (r.price * 1.4 > purse ? " dim" : "")} title={!late && r.price * 1.4 > purse ? "Exceeds your cash and credit with construction" : undefined}>{usd(r.price)}</td>}
+            {cols.has("ratio") && <td className="num">{r.ratio > 0 ? `${r.ratio.toFixed(2)}x` : "None"}</td>}
+            {cols.has("scheme") && <td className="nowrap mkt-words">{r.scheme}</td>}
+            {cols.has("pay") && <td className="num">{r.pay > 0 ? usd(r.pay) : "$0"}</td>}
+            {cols.has("demand") && <td className="num">{r.dmd >= 0 ? Math.round(r.dmd) : ""}</td>}
+            {owners && cols.has("owner") && <td className="dim mkt-words">{r.owner}</td>}
           </tr>
         ))}
       </tbody>
@@ -132,41 +142,40 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
   const works = listed.filter((r) => r.works);
   const rest = listed.length - works.length;
   const more = (all: boolean, set: (v: boolean) => void, count: number) => count > SHOW && (
-    <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${count}`}</button>
+    <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${count}`}</button>
   );
-  if (!sites.got) return (
-    <div className="page-section" style={{ marginTop: 14 }} title={late}>
-      <div className="page-section-head">Building sites</div>
-      <div className="hint">Loading</div>
-    </div>
-  );
+  // the land index over the last year, as Land prices below and City, Land read it
+  const h = (game.econ.history ?? []).slice(1), yr = h.length > 12 ? h[h.length - 1].landIdx / h[h.length - 13].landIdx - 1 : null;
+  if (!sites.got) return <div className="hint" title={late}>Loading</div>;
   return (
-    <div className={"page-section" + old} style={{ marginTop: 14 }} title={late}>
-      <div className="page-section-head">Building sites</div>
-      <div className="hint">
-        {vacant > 0 ? `${pencilAtMarket || "None"} of the city's ${vacant} vacant lots ${pencilAtMarket === 1 ? "is" : "are"} worth building on at market value${pencilTalks > 0 ? `, ${pencilTalks} in talks` : ""}.` : late ? "Loading" : "No vacant lots."}
+    <div className={old} title={late}>
+      <KeyFigures items={[
+        { label: "Worth building at asking", value: works.length, note: `of ${listed.length} for sale` },
+        { label: "Worth building at market value", value: pencilAtMarket, note: `of ${vacant.toLocaleString()} vacant lots${pencilTalks > 0 ? `, ${pencilTalks} in talks` : ""}` },
+        yr !== null && { label: "Land prices, 1 yr", value: pctSigned(yr, 1) },
+      ]} />
+      <div className="mkt-bar">
+        <div className="page-section-head mkt-calls-head">For sale</div>
+        <span className="controls-end">
+          {rest > 0 && <button type="button" className="btn btn-sm" onClick={allLots}>All lots for sale</button>}
+          <ColumnsMenu of={cols} />
+        </span>
       </div>
-
-      {allListed || works.length + rest > 0 ? <div className="page-section" style={{ marginTop: 6 }}>For sale</div> : null}
-      {works.length > 0 && table(works, allListed, sale, "Asking", "Residual/asking", false)}
+      {works.length > 0 ? table(works, allListed, sale, "Asking", "Residual/asking", false) : <div className="dim">{late ? "Loading" : "None worth building on at asking"}</div>}
       {more(allListed, setAllListed, works.length)}
-      {rest > 0 && (
-        <div className="hint" style={{ marginTop: 6 }}>
-          {rest} {works.length ? "more " : ""}for sale, {rest === 1 ? "not" : "none"} worth building on at asking.{" "}
-          <button type="button" className="news-link" onClick={allLots}>All lots for sale</button>
-        </div>
-      )}
 
-      <div className="page-section" style={{ marginTop: 10 }}>Off market</div>
-      <div className="hint">Worth building on at today's market value. Appraised each January. Owners usually want more.</div>
-      {offMarket.length === 0
-        ? <div className="dim">{late ? "Loading" : "None"}</div>
-        : (
-          <>
-            {table(offMarket, allOff, market, "Appraised value", "Residual/value today", true)}
-            {more(allOff, setAllOff, offMarket.length)}
-          </>
-        )}
+      <div className="page-section">
+        <div className="page-section-head">Off market</div>
+        <div className="hint">Worth building on at today's market value. Appraised each January. Owners usually want more.</div>
+        {offMarket.length === 0
+          ? <div className="dim">{late ? "Loading" : "None"}</div>
+          : (
+            <>
+              {table(offMarket, allOff, market, "Appraised value", "Residual/value today", true)}
+              {more(allOff, setAllOff, offMarket.length)}
+            </>
+          )}
+      </div>
     </div>
   );
 }

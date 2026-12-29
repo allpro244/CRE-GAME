@@ -3,11 +3,18 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
-- [x] 160 of 174 fixed on 2026-12-28; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
-- [ ] The 14 on selling a building wait for the owner: #2142 first, then W04's other fixes and APPRAISAL-GAP-a and b.
+- [x] All 174 fixed by 2026-12-29; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
 - [ ] Not tested by anyone: joining lots, buying a loan in default, tenant buyouts, Ironman.
 
 Left by the repairs, each with the pull request that says more:
+- [ ] A ground lease that costs more than its building earns is no debt in your net worth, selling fixes
+- [ ] A buyer who fails to close pays no deposit, selling fixes
+- [ ] A building bought far under its worth can have its land sold for more than the whole cost, once it is appraised, selling fixes
+- [ ] Competitors bid on buildings they have just sold each other, selling fixes
+- [ ] "None today" for a building, then a bid that month: 1 of 62, selling fixes
+- [ ] Forced sales of lots go far under appraisal: 1.3% of the months a lot is listed are under half of it. Two big ones stood for months, $1.48M against $8.8M and $408K against $6.5M (`come_down`, listings.rs). It touches sale prices, which are on hold, #2205
+- [ ] Take Private says "Value today" on purpose, not the January appraisal, #2198
+- [ ] Not seen on screen: a live portfolio loan, a fund that can't pay, a fund's last two years, two LOIs for one space, a blind bid, an unfinished building on the buying page, and the Sell desk with real bids
 - [ ] A partner who moves up to lead a firm has no date on record, so "Run by" shows the name alone (corporate.rs, principals_leave), #2132
 - [ ] The notice "Signing every open LOI costs ..." still counts the whole bill on a deed the fund or a partner shares, so it can warn early (attention.rs, attention_items). Its file is part of the page's own engine, so changing it needs the queue, #2133
 - [ ] A save made before this keeps the "Forced sale · fund wind-down" mark it already has, until it ages off (state sponsor.events), #2135

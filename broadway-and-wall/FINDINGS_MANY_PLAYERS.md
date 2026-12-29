@@ -1,12 +1,12 @@
 # Broadway & Wall played by 24 people: what to fix first
 
-## What became of them (28 December 2026)
+## What became of them (29 December 2026)
 
-**160 of the 174 board entries (the 169 findings, some split in two) are fixed.** 18 workers did it, seven testers then played the result by hand, and nine more repair jobs took what those testers found. Per finding: `node broadway-and-wall/docs/many-players/fix/board.mjs`. What was left is in `TODO.md`. The rest of this page is as it was found on 27 December.
+**All 174 board entries (the 169 findings, some split in two) are fixed.** 18 workers did it, seven testers then played the result by hand, and more repair jobs took what those testers and the owner, playing, found. Per finding: `node broadway-and-wall/docs/many-players/fix/board.mjs`. What was left is in `TODO.md`. The rest of this page is as it was found on 27 December.
 
-**The other 14** are the pages for selling a building and wait for the owner's word on #2142: BESTBID-a and b, APPRAISAL-GAP-a and b, BACKUP, FROZEN-BID-a, RIVAL-FLIP-a, TIES, LEASEHOLD, LANDSALE, LOT-PRICE, SALEPAGE-a and b, STALE-SALE.
+**What the owner asked for while playing (28 and 29 December):** building starts the day you click, for you and for competitors, with no plans to file (#2188, #2202); appraisals once a year; the DSCR of last month; every page of the interface simpler, with one typeface in five sizes and charts before figures (`ui-revamp/DECLUTTER.md`, #2190 to #2211); a listing that stays for sale until you sell or withdraw it (#2212).
 
-**What it did to the towns.** 12 Towns played by nobody, 15 years each, before the run (`01c2da8`) and near its end (`47fb1b8`), yearly averages of years 2 to 15:
+**What it did to the towns.** 12 Towns played by nobody, 15 years each, before the run (`01c2da8`) and late in it (`47fb1b8`, before the last 14 and before building started at once), yearly averages of years 2 to 15:
 
 | | Before | After |
 |---|---|---|

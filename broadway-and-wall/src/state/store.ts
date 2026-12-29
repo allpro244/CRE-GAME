@@ -2001,7 +2001,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // so the next line of UI ("no asking price") looked like a bug.
     const ask = r.s.approaches[bbl]?.ask;
     const toastMsg = r.refused
-      ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}” ${ownerShut(r.s, bbl) ?? ""}`
+      ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}”`
       : r.blind || ask === undefined
         ? "The owner is open to offers."
         : r.s.approaches[bbl]?.no ? `“${r.s.approaches[bbl]!.say}” It would take ${usdShort(ask)}.` : `The owner wants ${usdShort(ask)}.`;

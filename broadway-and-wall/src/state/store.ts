@@ -109,8 +109,8 @@ export interface DesignPreview {
   /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
   stands?: boolean;
 }
-/** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type LoiDraft = { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
+/** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works" | "paydown";
 
 export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers" | "orders";

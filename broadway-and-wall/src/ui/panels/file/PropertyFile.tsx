@@ -446,7 +446,8 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       </div>
 
       {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
-        : (f.built || f.pins.length > 0) && (
+        // (not under Income: its own chart is the rent expiring by year)
+        : bench !== "earn" && (f.built || f.pins.length > 0) && (
           // a lease's row picks it, as its block of the building does
           <div onClick={(e) => { if ((e.target as Element).closest?.(".pf-cal-row[data-k]")) onClick(e); }}>
             <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={ghosts} />

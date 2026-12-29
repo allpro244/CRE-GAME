@@ -413,7 +413,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       ]} />
       <div className="pf-choices pf-two">
         <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Bids within 2 mo. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
+          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Shown to every buyer. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
         <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
           blurb="One buyer at a time." onPick={() => setMode("quiet")} />
       </div>

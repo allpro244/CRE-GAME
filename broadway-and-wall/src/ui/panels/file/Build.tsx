@@ -1022,7 +1022,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
             <NumIn label={`Rent, ${devUseLabel(u)}`} unit="$/sf/yr" ok={(x) => x > 0} v={g.rent?.[u]} onSet={(v) => put({ rent: { ...(g.rent ?? {}), [u]: v } })} />
           </Asked>
           <Asked name={uses.length > 1 ? `${devUseLabel(u)} leased` : "Leased"}>
-            <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% of space" ok={(x) => x <= 100} v={leased(u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
+            <NumIn label={`Leased, ${devUseLabel(u)}`} unit="%" ok={(x) => x <= 100} v={leased(u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
           </Asked>
         </div>
       ))}
@@ -1285,91 +1285,6 @@ function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   );
 }
 
-/**
- * THE COSTS AND THE INCOME IN THE ROOM THE LEVERS LEAVE: the pro forma's own lines, short, beside each other, and what the
- * building comes to in feet. It stands wherever it fits whole (file.css .pf-sheet), and moves as the building is drawn. The
- * line under each figure is its share: of the total cost, or of the rent at full occupancy.
- */
-function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void; onAll: () => void }) {
-  useNativeReads();
-  const p = d.plan!;
-  const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
-  const cost = p.basisTotal + d.hedge, land = p.landBasis + p.landCarry, cash = cost - p.commitment - land;
-  const rentable = (y ? y.lines.reduce((t, l) => t + l.sf, 0) : 0) || p.rentable;
-  const line = (k: string, v: number, of: number, per: number, o: { less?: boolean; total?: boolean } = {}) => (
-    <div key={k} className={"pf-sheet-r" + (o.total ? " total" : "") + (o.less ? " less" : "") + (o.total && v < 0 ? " neg" : "")}>
-      <span>{k}</span><b>{o.less || v < 0 ? `(${usd(Math.abs(v))})` : usd(v)}</b><em>{per > 0 ? perFoot(v, per) : ""}</em>
-      {!o.total && of > 0 && <i style={{ width: `${Math.max(0, Math.min(100, (Math.abs(v) / of) * 100)).toFixed(1)}%` }} />}
-    </div>
-  );
-  const fact = (k: string, v: string) => <div key={k} className={"pf-sheet-r" + (v ? "" : " blank")}><span>{k}</span><b>{v}</b></div>;
-  const head = (k: string, per?: string) => <div className="pf-sheet-h"><span>{k}</span>{per && <em>{per}</em>}</div>;
-  const area = (v: number, to = 10) => sf(Math.round(v / to) * to);
-  const tenant = tenantCost(p);
-  const costs = [
-    line("Construction", p.hardCost, cost, p.sf),
-    line("Soft costs", p.softCost, cost, p.sf),
-    p.demo > 0 && line("Demolition", p.demo, cost, p.sf),
-    line("Contingency", p.contingency, cost, p.sf),
-    line("Lease-up reserve", p.leaseUp, cost, p.sf),
-    tenant > 500 && line("TI, LC, free rent", tenant, cost, p.sf),
-    p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
-    p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
-    d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
-    line(p.landCarry > 500 ? "Land, incl. carry" : "Land", land, cost, p.sf),
-    line("Total cost", cost, 0, p.sf, { total: true }),
-  ].filter(Boolean);
-  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")
-  const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
-  const pays = [
-    p.commitment > 0 && line("Loan", p.commitment, cost, 0),
-    line("Equity", cash, cost, 0),
-    line("Land", land, cost, 0),
-    d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
-    repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
-  ].filter(Boolean);
-  const gives = [
-    fact("Gross", area(p.sf)), fact("Rentable", area(rentable, 100)),
-    !d.product && fact("Per floor", area(p.sf / Math.max(1, p.floors))),
-  ].filter(Boolean);
-  // (the lines are of the whole building: what a signed tenant takes earns by its lease, below)
-  const open = p.marketShare ?? 1;
-  const add = (f: (l: NonNullable<typeof y>["lines"][number]) => number) => (y ? y.lines.reduce((t, l) => t + f(l), 0) * open : 0);
-  const rent = add((l) => l.gpr), lease = y?.contractNoi ?? 0, full = rent + lease, debt = p.commitment > 0 ? p.commitment * p.ratePct / 100 : 0;
-  const less = (k: string, v: number) => v > 0 && line(k, v, full, rentable, { less: true });
-  const earns = y && net ? [
-    rent > 0 && line("Potential rent", rent, full, rentable),
-    less("Vacancy", add((l) => l.vacancy)),
-    add((l) => l.recovered) > 0 && line("Reimbursements", add((l) => l.recovered), full, rentable),
-    less("OpEx", add((l) => l.opex)),
-    less("Management", add((l) => l.mgmt)),
-    lease > 0 && line("Signed lease", lease, full, rentable),
-    p.taxLoadPct > 0 && less("Property tax", net.tax),
-    line("NOI", net.noi, 0, rentable, { total: true }),
-    less("Loan interest", debt),
-    debt > 0 && line("Cash flow", net.noi - debt, 0, rentable, { total: true }),
-  ].filter(Boolean)
-    : ["Potential rent", "Vacancy", "OpEx", "Management", "Property tax", "NOI", ...(debt > 0 ? ["Loan interest", "Cash flow"] : [])].map((k) => fact(k, ""));
-  // (every row of both sides is as high as lets the longer side fill the room: file.css --row)
-  const rows = { "--all": Math.max(costs.length + pays.length, gives.length + earns.length + (y && net ? 0 : 2)), "--few": Math.max(costs.length, y && net ? earns.length : 0) } as CSSProperties;
-  return (
-    <div className="pf-sheet"><div className="pf-sheet-in" style={rows} onClick={onAll}>
-      <div className="pf-sheet-c">
-        {head("Cost", "$/GSF")}{costs}
-        <div className="pf-sheet-facts pays">{head("Funding")}{pays}</div>
-      </div>
-      <div className="pf-sheet-c">
-        <div className="pf-sheet-facts">{head("Area")}{gives}</div>
-        {head("Annual income", y ? "$/RSF" : undefined)}
-        {!(y && net) && (stillToFill(p, d.draft.study).length
-          ? onStudy && <div className="pf-sheet-ask"><button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); onStudy(); }}>Enter market study</button></div>
-          : <div className="pf-sheet-ask">Pricing</div>)}
-        {earns}
-      </div>
-    </div></div>
-  );
-}
-
 // ---------------------------------------------------------------- the strip: the result, always on screen
 
 /** What a scheme comes to, for the strip and its receipts. */
@@ -1495,13 +1410,13 @@ function profitFig(now: Figures | null, opening: Opening) {
  * WHAT THE BUTTON COMMITS, line by line over it: a click starts the job. The first three are the equity over them, in the order
  * they leave; then what is borrowed and what the staff cost meanwhile.
  */
-function Commits({ p, dayOne, margin, extra, staff, game, fund }: { p: DevPlan; dayOne: number; margin: number; extra?: [string, number]; staff: number; game: GameState; fund?: unknown }) {
+function Commits({ p, dayOne, margin, extra, staff, game, fund, can, when = "Today" }: { when?: string; /** the start is allowed today */ can: boolean; p: DevPlan; dayOne: number; margin: number; extra?: [string, number]; staff: number; game: GameState; fund?: unknown }) {
   useNativeReads();
-  const later = p.equity - p.equityAtClose, cash = Math.max(0, game.cash), line = !fund && dayOne > cash;
+  const later = p.equity - p.equityAtClose, cash = Math.max(0, game.cash), line = can && !fund && dayOne > cash;
   const row = (k: string, v: ReactNode, o: { bad?: boolean; title?: string } = {}) => <div key={k} title={o.title}><span>{k}</span><b className={o.bad ? "pf-bad" : ""}>{v}</b></div>;
   return (
     <div className="pf-commits">
-      {row("Today", usd(dayOne), { bad: line })}
+      {row(when, usd(dayOne), { bad: line })}
       {row("Loan", p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "None")}
       {later >= 500 && row(`Over ${p.months} mo`, usd(later), { title: "Equity paid in as the work goes on." })}
       {staff > 0 && row("Staff", `${usd(staff)}/yr`, { title: "Until it opens." })}
@@ -1538,7 +1453,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} left`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
-      {p && game && !pricing && <Commits p={p} game={game} dayOne={d.need.dayOne} margin={d.need.margin} extra={["Of today, land loan", d.siteDebt]} fund={d.purse.fund} staff={d.purse.fund ? 0 : jobStaffYr(game)} />}
+      {p && game && !pricing && <Commits p={p} can={!d.why} game={game} dayOne={d.need.dayOne} margin={d.need.margin} extra={["Of today, land loan", d.siteDebt]} fund={d.purse.fund} staff={d.purse.fund ? 0 : jobStaffYr(game)} />}
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
@@ -2077,7 +1992,6 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "Raising equity" : game.holdings[bbl]?.btsOffer ? "Marketed to tenants" : d.use === "multifamily" ? "Leases at opening" : d.use === "mixed" || d.product ? "You" : "None", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
         {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} game={game} /></div>)}
         {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
-        {plan && lever !== "proforma" && !missing.length && <MoneySheet d={d} onAll={() => setLever("proforma")} />}
       </div>
       <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />
     </div>
@@ -2187,7 +2101,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {profitFig(now, opening)}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
-          <Commits p={plan} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <Commits p={plan} when={el.ok ? "Today" : "At the start"} can={el.ok && short <= 0 && !purse.closed} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
           <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>

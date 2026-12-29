@@ -82,7 +82,7 @@ One face, Inter. Digits are all one width, everywhere, without asking.
 | Token | px | Use |
 |---|---|---|
 | `--fs-small` | 12 | Labels, table heads, the line under a figure |
-| `--fs-body` | 14 | What is read and pressed. The rows of every table; 12 only where more than nine columns have to fit a window of 1366 or less |
+| `--fs-body` | 14 | What is read and pressed. The rows of every table; 12 only where more than eight columns have to fit a window of 1366 or less |
 | `--fs-head` | 16 | A block's heading |
 | `--fs-large` | 20 | A figure that leads where 24 does not fit |
 | `--fs-title` | 24 | A page's title and its key figures |

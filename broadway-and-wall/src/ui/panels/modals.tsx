@@ -22,7 +22,7 @@ import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
-import { sf, usd } from "@/ui/format";
+import { capFirst, sf, usd } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
@@ -1103,7 +1103,7 @@ function PostMortem() {
               if (j >= 0) used.add(j);
               return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, at: placeName(e.address, e.bbl), what: e.takenBy === "creditors" ? "Taken by creditors" : j >= 0 ? what(events[j]) : "Forced sale", price: usd(e.price), basis: usd(e.basis), short: j >= 0 ? events[j].amount : 0 };
             });
-            return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, at: e.address === "fund wind-down" ? "Fund wind-down" : e.address, what: what(e), price: "", basis: "", short: e.amount }])];
+            return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, at: capFirst(e.address), what: what(e), price: "", basis: "", short: e.amount }])];
           })().sort((a, b) => a.m - b.m).map((r) => (
             <tr key={r.k}><td>{monthLabel(r.m)}</td><td>{r.at}</td><td>{r.what}</td><td className="n">{r.price}</td><td className="n">{r.basis}</td><td className="n">{r.short > 0 ? usd(r.short) : ""}</td></tr>
           ))}

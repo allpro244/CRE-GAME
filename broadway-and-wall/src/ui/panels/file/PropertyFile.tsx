@@ -701,7 +701,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const saysAsk = askFar && Math.abs(gapAsk!.gap) > ASK_GAP_BAD;
   const rent: Answer = m ? {
     q: "Rent vs market", mode: "rent", door: "Rents",
-    v: mtm === null ? "Nothing leased" : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
+    v: mtm === null ? "No leases" : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
     // an asking rent far off the market empties a building while nobody looks: it comes before the rent in place
     line: saysAsk ? `Asking ${askGapWord(gapAsk!.gap)}` : mtm === null ? <><Gloss term="market rent">Market</Gloss> {psf2(m.marketRent)}/sf</> : `${psf2(m.inPlaceRent!)}/sf, market ${psf2(m.marketOnLet ?? m.marketRent)}`,
     lineTone: saysAsk ? "warn" : undefined,

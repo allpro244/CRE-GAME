@@ -258,10 +258,10 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
             ]} yFmt={(v) => `$${v.toFixed(Number.isInteger(v) ? 0 : 2)}`} xLabels={xl} xAt={xAt} />
           </ChartBox>
           <ChartBox title="Availability">
-            <LineChart height={136} series={[{ label: "availability", color: `var(--cls-${k})`, pts: tail.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />
+            <LineChart height={136} series={[{ label: "availability", color: `var(--cls-${k})`, pts: tail.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100) }]} yFmt={(v) => `${+v.toFixed(2)}%`} xLabels={xl} xAt={xAt} />
           </ChartBox>
           <ChartBox title="Cap rate">
-            <LineChart height={136} series={[{ label: "cap rate", color: `var(--cls-${k})`, pts: tail.map((h) => h.cap?.[k] ?? cap) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />
+            <LineChart height={136} series={[{ label: "cap rate", color: `var(--cls-${k})`, pts: tail.map((h) => h.cap?.[k] ?? cap) }]} yFmt={(v) => `${+v.toFixed(2)}%`} xLabels={xl} xAt={xAt} />
           </ChartBox>
         </>}
       </div>

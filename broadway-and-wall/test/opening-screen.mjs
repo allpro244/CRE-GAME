@@ -63,7 +63,11 @@ ok("Markets → Today prints the base rate", render(g, <MarketsToday openClass={
 const pipeSf = Object.values(g.econ.pipeline ?? {}).reduce((a: number, v: any) => a + (v ?? 0), 0) as number;
 ok("the economy's pipeline view carries the seeded jobs (" + sf(pipeSf) + ")", pipeSf > 0);
 const seededRow = (["office", "retail", "multifamily", "industrial"] as const).find((k) => (g.econ.pipeline?.[k] ?? 0) > 0);
+// its figures sit under "All figures", which is drawn once opened: opened here, as a player who left it open has it
+const kept = (globalThis as any).localStorage;
+Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: { getItem: (id: string) => (id === "bw:fold:markets:all" ? "1" : null), setItem: noop, removeItem: noop } });
 const research = seededRow ? render(g, <MarketTab k={seededRow} openIndustries={noop} openPortfolio={noop} openBanks={noop} />) : "";
+Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: kept });
 // the page's own figure: "Under construction" then its value (MarketTab's Fig, in k/M sf)
 const fig = /Under construction<\/td><td class="n[^"]*">([^<]*)</.exec(research)?.[1] ?? "";
 ok("the " + (seededRow ?? "—") + " page prints a non-zero Under construction figure (" + fig + " against " + (seededRow ? sf(g.econ.pipeline[seededRow]) : "—") + ")",

@@ -131,9 +131,18 @@
 .mc-name { color: var(--text-2); }
 .mc-box .chart-legend { margin-left: 0; }
 .mc-for-use .mc-row { grid-template-columns: 80px minmax(0, 1fr) 72px; }
-.mc-for-lender .mc-row { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) 48px; }
+.mc-for-lender .mc-row { grid-template-columns: minmax(0, 184px) minmax(0, 1fr) 48px; }
 .mc-for-lender .mc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mc-many { gap: 2px; }
+.mc-many .mc-row { line-height: 18px; }
 .mc-many .mc-bar { height: 12px; }
 .mc-value { text-align: right; }
 .app .mk .mc-box .mt-key { margin: 4px 0 0; }
+.mc-more { margin-top: 16px; }
+/* five charts: two wide, then three; two: half each */
+@media (min-width: 1001px) {
+  .mc-grid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mc-grid:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  .mc-grid:has(> :nth-child(5):last-child) > :nth-child(-n + 2) { grid-column: span 3; }
+  .mc-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

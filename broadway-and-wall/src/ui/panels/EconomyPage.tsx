@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { Econ } from "@/shared/engineTypes";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -23,7 +23,9 @@ import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import Fold from "@/ui/Fold";
-import { ChartBox } from "@/ui/panels/markets/MarketBars";
+import { INDUSTRIES } from "@/shared/industries";
+import { economyByIndustry } from "@/iface/gen/economy";
+import { Bars, ChartBox } from "@/ui/panels/markets/MarketBars";
 import { WholeReads } from "@/ui/WholeReads";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
@@ -80,6 +82,9 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
   const r1 = gh[gh.length - 1]?.roll, r0 = gh[gh.length - 2]?.roll;
   const rollYr = r1 && r0 ? r1 / r0 - 1 : null;
   const unemp = e.unemployment ?? 0;
+  const byType = new Map<string, number>();
+  for (const r of economyByIndustry(game) ?? []) byType.set(INDUSTRIES[r.id].type, (byType.get(INDUSTRIES[r.id].type) ?? 0) + r.heads);
+  const types = [...byType].map(([name, n]) => [name, Math.round(n)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
   const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
   const kFmt = (v: number) => `${+v.toFixed(2)}k`;
@@ -87,7 +92,7 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
   const fine = (v: number, d: number) => { const s = v.toFixed(d); return Math.abs(Number(s) - v) < 1e-6 ? s : v.toFixed(d + 1); };
   const idxFmt = (v: number) => fine(v, 2);
   return (
-    <>
+    <div className="mn">
       <KeyFigures items={[
         { label: "Jobs", value: (e.jobs ?? 0).toLocaleString(), note: jobsYr !== null && `${pctSigned(jobsYr, 1)} in 1 yr` },
         { label: "Unemployment", value: `${(unemp * 100).toFixed(1)}%`, tone: unemp > 0.085 && "bad" },
@@ -96,15 +101,21 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
           note: <>{realYr !== null && `${pctSigned(realYr, 1)} after inflation `}<WhyButton id={wageWhy(game)} /></> },
       ]} />
 
-      {tail.length >= 3 && <div className="mc-grid">
+      {(types.length > 0 || tail.length >= 3) && <div className="mc-grid" style={{ "--mc": "var(--accent)" } as CSSProperties}>
+        {tail.length >= 3 && <>
         <ChartBox title={<>Jobs, {spanYrs} yr</>}><LineChart height={136} series={[{ label: "jobs", color: "var(--accent)", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} /></ChartBox>
         <ChartBox title={<>Unemployment</>}><LineChart height={136} series={[{ label: "unemployment", color: "var(--accent)", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} /></ChartBox>
         <ChartBox title={<>Real pay, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real pay", color: "var(--accent)", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
-        <ChartBox title={<>Real output, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real output", color: "var(--accent)", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
+        </>}
+        {types.length > 0 && <ChartBox title="Jobs by industry">
+          <Bars many wide="lender" rows={types.slice(0, 7).map(([name, n]) => ({ label: name, text: n.toLocaleString(), tip: `${name}: ${n.toLocaleString()} jobs`, parts: [{ label: name, v: n, text: n.toLocaleString(), fill: "solid" as const }] }))} />
+          <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>All industries</button>
+        </ChartBox>}
+        {tail.length >= 3 && <>
         <ChartBox title={<>Prices, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "prices", color: "var(--accent)", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
         <ChartBox title={<>Region population</>}><LineChart height={136} series={[{ label: "population", color: "var(--accent)", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} /></ChartBox>
+        </>}
       </div>}
-      <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry</button>
 
       <Fold key={linked} force={linked > 0} id="markets:town-all" title="All figures">
       <table className="tb">
@@ -114,9 +125,12 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
           {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
         </tbody>
       </table>
+        {tail.length >= 3 && <div className="mc-grid mc-more">
+        <ChartBox title={<>Real output, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real output", color: "var(--accent)", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
+        </div>}
         {children}
       </Fold>
-    </>
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-// The top of Capital, Lenders: how tight lending is and which way it is going, the best loan on your building against
+// Capital, Lenders, around its table: the figures on top, the credit market in its own view (how tight lending is and which way it is going, the best loan on your building against
 // a year ago with what changed it, and your loans coming due. Every number is the engine's own answer
 // (engine-rs/src/actions/creditreads.rs); the page only prints them. The lenders' table and files follow in BankProfile.
 import { costPaid } from "@/shared/value";
@@ -7,10 +7,13 @@ import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
-import { bestLoanCompare, loansDue, standardsWord, underwritingStandards } from "@/iface/gen/debt";
+import { bestLoanCompare, lendingDesks, loansDue, standardsWord, underwritingStandards } from "@/iface/gen/debt";
 import type { BestLoanCompare, LoanDue, QuotedLoan } from "@/iface/gen/debt";
 import { LineChart } from "@/ui/Chart";
-import { usd } from "@/ui/format";
+import { usd, usdExact } from "@/ui/format";
+import type { GameState } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { openViewOn } from "@/ui/deskView";
 import { Gloss } from "@/ui/Glossary";
 import { BankLink, signedBps, termWord } from "@/ui/panels/BankProfile";
@@ -60,15 +63,17 @@ const loanWords = (l: QuotedLoan | null) => l
   ? <><b>{usd(l.amount)}</b> at {rate(l.ratePct)}{l.floating ? " floating" : ""}<div className="debt-sub"><BankLink name={l.lender} />, {pc(l.ltv)} LTV</div></>
   : <span className="neg">None offered</span>;
 
+/** Your buildings that can carry a mortgage, the most valuable first. */
+const mortgageable = (game: GameState, parcels: ParcelTable) => Object.values(game.holdings).map((h) => ({ h, rec: resolveRec(parcels, game, h.bbl) }))
+  .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0)
+  .sort((a, b) => (b.h.yrApprV ?? costPaid(b.h)) - (a.h.yrApprV ?? costPaid(a.h)));
+
 /** The best long-term loan now against a year ago, and what each cause did to its size. */
 function BestLoan() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const [pick, setPick] = useState("");
-  // the buildings that can carry a mortgage, the most valuable first
-  const mine = Object.values(game.holdings).map((h) => ({ h, rec: resolveRec(parcels, game, h.bbl) }))
-    .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0)
-    .sort((a, b) => (b.h.yrApprV ?? costPaid(b.h)) - (a.h.yrApprV ?? costPaid(a.h)));
+  const mine = mortgageable(game, parcels);
   const bbl = mine.some((x) => x.h.bbl === pick) ? pick : mine[0]?.h.bbl ?? "";
   const c = bestLoanCompare(game, parcels, bbl);
   if (!c) return null;
@@ -126,10 +131,11 @@ function Changes({ c }: { c: BestLoanCompare }) {
 }
 
 /** Your loans due within two years, with what each would renew at today. */
-function LoansDue() {
+export function LoansDue() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const due = loansDue(game, parcels, DUE_M);
+  if (!due.length) return null;
   const open = (d: LoanDue) => {
     if (d.bbl) openViewOn("debt", d.bbl);
     useStore.getState().setPage("debt", d.bbl ? undefined : "Portfolio facility");
@@ -137,7 +143,6 @@ function LoansDue() {
   return (
     <>
       <div className="page-section">Loans due within 2 years</div>
-      {due.length ? (
         <div className="tb-scroll">
         <table className="tb">
           <thead><tr><th>Loan</th><th>Lender</th><th>Matures</th><th className="n">Balance</th><th className="n">Rate</th><th>Automatic renewal, today</th><th></th></tr></thead>
@@ -148,7 +153,7 @@ function LoansDue() {
                 <tr key={`${d.bbl}:${d.mezzPaid === undefined}`}>
                   <td>{d.bbl ? <a className="lnk" onClick={() => useStore.getState().focus(d.bbl, true)}>{d.address}</a> : d.address}{d.mezzPaid !== undefined && ", mezzanine"}</td>
                   <td><BankLink name={d.lender} /></td>
-                  <td style={{ whiteSpace: "nowrap" }}>{monthLabel(d.dueM)}<div className={"debt-sub" + (left <= 12 ? " neg" : "")}>{left <= 0 ? "Due now" : `${left} mo`}</div></td>
+                  <td style={{ whiteSpace: "nowrap" }}>{monthLabel(d.dueM)}<div className={"debt-sub" + (left <= 0 ? " neg" : left <= 12 ? " warn" : "")}>{left <= 0 ? "Due now" : `${left} mo`}</div></td>
                   <td className="n">{usd(d.balance)}</td>
                   <td className="n">{rate(d.ratePct)}</td>
                   <td><Renewal d={d} /></td>
@@ -159,7 +164,6 @@ function LoansDue() {
           </tbody>
         </table>
         </div>
-      ) : <div className="dim">None</div>}
     </>
   );
 }
@@ -188,13 +192,32 @@ function Renewal({ d }: { d: LoanDue }) {
   );
 }
 
-export function CreditView() {
+/** Can I borrow, at what rate, and which loan has to be replaced: the top of the page. */
+export function CreditTop({ market }: { market: () => void }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const st = underwritingStandards(game), line = game.creditLog?.st ?? [], word = standardsWord(st);
+  const ago = line.length > 12 ? line[line.length - 13] : undefined, step = ago === undefined ? 0 : Math.round((st - ago) * 10);
+  const desks = lendingDesks(game), open = desks.filter((d) => !d.short && (d.now === "lending" || d.now === "less")).length;
+  const c = bestLoanCompare(game, parcels, mortgageable(game, parcels)[0]?.h.bbl ?? ""), due = loansDue(game, parcels, DUE_M);
+  const owed = due.reduce((n, d) => n + d.balance, 0), bad = due.some((d) => d.workout || d.dueM <= game.month);
+  return (
+    <KeyFigures items={[
+      desks.length > 0 && { label: "Lenders lending", value: `${open} of ${desks.length}`, tone: open === 0 ? "bad" : open * 2 < desks.length && "warn" },
+      { label: "Lending standards", value: word.charAt(0).toUpperCase() + word.slice(1), tone: st <= -0.5 ? "bad" : st <= -0.15 && "warn", note: ago !== undefined && (step < 0 ? "Tighter than a year ago" : step > 0 ? "Looser than a year ago" : "Unchanged from a year ago"), onClick: market },
+      c && { label: "Best loan available", value: c.now ? usd(c.now.amount) : "None", exact: c.now ? usdExact(c.now.amount) : undefined, tone: !c.now && "bad", note: `${c.now ? `${rate(c.now.ratePct)}, ` : ""}${c.address}`, onClick: market },
+      due.length > 0 && { label: "Your loans due in 24 mo", value: usd(owed), exact: usdExact(owed), tone: bad ? "bad" : "warn", note: `${due.length} loan${due.length === 1 ? "" : "s"}, first ${monthLabel(Math.min(...due.map((d) => d.dueM)))}`, onClick: () => useStore.setState({ pageJump: "Loans due within 2 years" }) },
+    ]} />
+  );
+}
+
+/** The credit market: how tight lending is, and the best loan on your building against a year ago. */
+export function CreditMarket() {
   useNativeReads();
   return (
     <div className="cap-cols cap-wide">
       <section><Standards /></section>
       <section><BestLoan /></section>
-      <section className="cap-all"><LoansDue /></section>
     </div>
   );
 }

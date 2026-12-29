@@ -19,6 +19,7 @@
 .app .tb td.cap-indent { padding-left: 16px; }
 .app .debt-sub { font-size: var(--fs-small); line-height: 1.3; color: var(--text-2); }
 .app .debt-sub.neg { color: var(--neg); }
+.app .debt-sub.warn { color: var(--warn); }
 
 /* Debt: the loan table's dates and figures stay on one line, what a row can do is in its menu. */
 .app .debt-loans > thead th { vertical-align: bottom; }
@@ -38,3 +39,6 @@
    the table (which scrolls sideways), and pinned to its left edge. */
 .app .book-wrap { container-type: inline-size; }
 .app .book-wrap .refi-fit { position: sticky; left: 0; width: calc(100cqw - 24px); max-width: calc(100cqw - 24px); overflow-wrap: anywhere; }
+/* Lenders: a name on one line, and a lender's file under its way back */
+.app .bank-list td:first-child { white-space: nowrap; }
+.app .bank-head { align-items: center; margin-bottom: 12px; }

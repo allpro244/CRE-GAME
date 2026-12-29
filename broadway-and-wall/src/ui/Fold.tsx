@@ -12,13 +12,15 @@ import { useState, type ReactNode } from "react";
  * viewer. The head is a real `.page-section-head`, so the section rail still
  * finds it (the summary sits after a " · ", which the rail trims off).
  */
-export default function Fold({ id, title, summary, defaultOpen = false, children }: {
+export default function Fold({ id, title, summary, defaultOpen = false, line = false, children }: {
   /** Storage key — stable per section, e.g. "portfolio:risk". */
   id: string;
   title: string;
   /** What the section would tell you, in a line — shown open or shut. */
   summary?: ReactNode;
   defaultOpen?: boolean;
+  /** One line of a list inside a card, with "Show" at its end, instead of a section of the page. */
+  line?: boolean;
   children: ReactNode;
 }) {
   const key = `bw:fold:${id}`;
@@ -36,6 +38,14 @@ export default function Fold({ id, title, summary, defaultOpen = false, children
       return !o;
     });
   };
+  if (line) return (
+    <div>
+      <button type="button" className="tb-fold" aria-expanded={open} onClick={toggle}>
+        <span>{title}</span><span className="fold-says">{summary}{summary ? ". " : ""}<u>{open ? "Hide" : "Show"}</u></span>
+      </button>
+      {open && <div className="fold-in">{children}</div>}
+    </div>
+  );
   return (
     <div className={"page-section fold" + (open ? " fold-open" : "")}>
       <button type="button" className="page-section-head fold-head" aria-expanded={open} onClick={toggle}>

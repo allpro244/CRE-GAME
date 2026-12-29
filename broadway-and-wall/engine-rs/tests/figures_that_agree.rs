@@ -185,7 +185,7 @@ fn a_sixth_empty_is_no_shortage() {
             let n = s.econ.history.len();
             let then = &mut s.econ.history[n - 13];
             then.avail.as_mut().unwrap().set("office", JsNum(vac + 0.03));
-            let rent = then.effRent.as_ref().and_then(|r| r.get("office")).or_else(|| then.rent.get("office")).unwrap().0;
+            let rent = then.effRent.as_ref().and_then(|r| r.get("office")).or_else(|| then.rent.as_ref().and_then(|r| r.get("office"))).unwrap().0;
             let cpi = s.econ.cpi.map_or(1.0, |c| c.0) / then.cpi.map_or(1.0, |c| c.0);
             s.econ.effRentIdx.as_mut().unwrap().set("office", JsNum(rent * cpi * 1.10));
             s.econ.cityVac.set("office", JsNum(vac));

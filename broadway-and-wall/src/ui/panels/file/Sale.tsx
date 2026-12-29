@@ -150,6 +150,41 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
   );
 }
 
+/** THE NEW ASKING PRICE of a listed building: here, on a row of Deals and on a row of Portfolio. */
+export function AskBox({ bbl, was, mid, word, value: ask, onChange: setAsk, onDone }: {
+  bbl: string; was: number; mid: number; word: Basis; value: number; onChange: (n: number) => void; onDone: (sent: boolean) => void;
+}) {
+  const step = nicePriceStep(mid);
+  return (
+    <div className="pf-askbox">
+      <div className="pf-askbox-h"><b>New asking price</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
+      <PriceInput label="New asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
+      <div className="pf-amt-marks">
+        {[{ k: word, v: mid }, { k: "−5%", v: was * 0.95 }, { k: "−10%", v: was * 0.9 }, { k: "+5%", v: was * 1.05 }].map((m) => (
+          <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
+        ))}
+      </div>
+      {ask !== was && <div className="pf-fx-note">{ask < was ? "Draws offers, and signals a motivated seller." : "A higher ask loses buyers."}</div>}
+      <Acts>
+        <button type="button" className="btn btn-sm btn-buy" disabled={ask === was} onClick={() => { useStore.getState().reprice(bbl, ask); onDone(true); }}>
+          {ask === was ? "New price" : `${ask < was ? "Cut" : "Raise"} the price to ${usd(ask)}`}
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => onDone(false)}>Cancel</button>
+      </Acts>
+    </div>
+  );
+}
+
+/** The same box under a row of a table, on the figures the Sell desk opens with. */
+export function AskRow({ bbl, onDone }: { bbl: string; onDone: () => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const h = game.holdings[bbl], [named, setAsk] = useState<number | null>(null);
+  if (!h?.sale) return null;
+  const word = basisOf(h), mid = bandOf(bbl, word === "Cost" ? costPaid(h) : cityAppraisal(game, bbl).v, word).mid;
+  return <div className="pf ask-row"><AskBox bbl={bbl} was={h.sale.ask} mid={mid} word={word} value={named ?? h.sale.ask} onChange={setAsk} onDone={onDone} /></div>;
+}
+
 /** A share of the ruler, 0 to 100. */
 const share = (v: number, lo: number, hi: number) => Math.max(0, Math.min(1, (v - lo) / Math.max(1, hi - lo))) * 100;
 
@@ -519,22 +554,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           ]}
           others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
         {!contract && !sale.unsolicited && (askOpen ? (
-          <div className="pf-askbox">
-            <div className="pf-askbox-h"><b>New asking price</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
-            <PriceInput label="New asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
-            <div className="pf-amt-marks">
-              {[{ k: word, v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
-                <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
-              ))}
-            </div>
-            {ask !== sale.ask && <div className="pf-fx-note">{ask < sale.ask ? "Draws offers, and signals a motivated seller." : "A higher ask loses buyers."}</div>}
-            <Acts>
-              <button type="button" className="btn btn-sm btn-buy" disabled={ask === sale.ask} onClick={() => { st.reprice(bbl, ask); setAskOpen(false); }}>
-                {ask === sale.ask ? "New price" : `${ask < sale.ask ? "Cut" : "Raise"} the price to ${usd(ask)}`}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(false); }}>Cancel</button>
-            </Acts>
-          </div>
+          <AskBox bbl={bbl} was={sale.ask} mid={mid} word={word} value={ask} onChange={setAsk} onDone={(sent) => { if (!sent) setAsk(sale.ask); setAskOpen(false); }} />
         ) : (
           <>
             <Acts>

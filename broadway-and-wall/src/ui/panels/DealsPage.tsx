@@ -1,7 +1,7 @@
 import { OwnerMark, fundName } from "@/ui/kit/Owner";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FirmLink } from "@/ui/FirmLink";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
@@ -26,6 +26,7 @@ import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, ViewSwitch, apMid, devUseLabel } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { AskRow } from "@/ui/panels/file/Sale";
 import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
@@ -420,7 +421,7 @@ function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number)
 }
 
 /** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
- *  the counter, are on the building's Sale panel. A building with no bid yet comes last. */
+ *  the counter, are on the building's Sale panel. The bid nearest its asking price first, then no bids, longest for sale first. */
 function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -430,8 +431,12 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
     const h = game.holdings[bbl], sale = h?.sale;
     if (!sale) return [];
     const bids = (sale.bids ?? []).map((b, i) => ({ b, i })).filter(({ b }) => !b.dropped);
-    return [{ bbl, h, sale, bids, ends: bids[0]?.b.expiresM ?? (bids.length ? game.month : 1e9) }];
-  }).sort((a, b) => a.ends - b.ends);
+    return [{ bbl, h, sale, bids, near: bids.length ? bids[0].b.price / Math.max(1, sale.ask) : -1 }];
+  }).sort((a, b) => b.near - a.near || a.sale.listedM - b.sale.listedM);
+  // (a row being repriced stays where it is)
+  const [pricing, setPricing] = useState<{ bbl: string; order: string[] } | null>(null);
+  if (pricing) rows.sort((a, b) => pricing.order.indexOf(a.bbl) - pricing.order.indexOf(b.bbl));
+  const open = pricing?.bbl;
   const t = taking && rows.find((r) => r.bbl === taking.bbl), bid = t?.bids.find((x) => x.i === taking?.i)?.b;
   const name = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
   return (
@@ -448,21 +453,27 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
         <tbody>
           {rows.map(({ bbl, h, sale, bids }) => {
             const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
+            const change = !sale.unsolicited && <button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
+              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>;
             return (
-              <tr key={bbl} data-deal={`sale:${bbl}`}>
+              <Fragment key={bbl}>
+              <tr data-deal={`sale:${bbl}`}>
                 <td><button type="button" className="tb-link" onClick={() => go(bbl)}>{name(bbl)}</button></td>
-                <td className="n">{usd(sale.ask)}<div className="dim">{askCap(game, parcels, bbl, sale.ask)}</div></td>
+                <td className="n" title={askCap(game, parcels, bbl, sale.ask) ?? undefined}>{usd(sale.ask)}</td>
                 {best && net ? <>
-                  <td className="n"><b>{usdExact(best.b.price)}</b><div className="dim">{vsAsk(best.b.price, sale.ask)}</div></td>
+                  <td className="n">{usdExact(best.b.price)}<div><b>{vsAsk(best.b.price, sale.ask)}</b></div></td>
                   <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
                   <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
                   <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
                   <td className="n deals-acts">
                     <button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(best.b.price)} for ${name(bbl)}`} onClick={() => setTaking({ bbl, i: best.i })}>Accept</button>
                     <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
+                    {change}
                   </td>
-                </> : <td colSpan={5} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td>}
+                </> : <><td colSpan={4} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td><td className="n deals-acts">{change}</td></>}
               </tr>
+              {open === bbl && <tr><td colSpan={7}><AskRow bbl={bbl} onDone={() => setPricing(null)} /></td></tr>}
+              </Fragment>
             );
           })}
         </tbody>

@@ -70,7 +70,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
     const host = box.current;
     if (!host) return;
     const el = document.createElement("canvas");
-    Object.assign(el.style, { display: "block", width: "100%", height: "100%", borderRadius: "8px", cursor: "grab", touchAction: "none" });
+    Object.assign(el.style, { display: "block", width: "100%", height: "100%", borderRadius: "var(--radius)", cursor: "grab", touchAction: "none" });
     host.appendChild(el);
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true }); } catch { setStatus("nogl"); el.remove(); return; }
@@ -244,7 +244,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
   const year = p?.year ?? START_YEAR + Math.floor(month / 12);
   return (
     <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height: fill ? height : undefined }}>
-      <div ref={box} title={schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: 8, background: "#c9d6e2" }} />
+      <div ref={box} title={schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: "var(--radius)", background: "#c9d6e2" }} />
       {/* the first model of a studio takes a moment to stand up: say so, on the sky it will stand in */}
       {status === "ok" && p && !built && (
         <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#1e2a33", pointerEvents: "none" }}>Loading</div>

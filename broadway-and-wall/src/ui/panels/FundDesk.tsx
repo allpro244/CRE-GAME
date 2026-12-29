@@ -6,9 +6,9 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { gaAddedYr } from "@/iface/gen/sim";
 import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundState } from "@/iface/gen/fund";
-import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
+import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_GP_COINVEST, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
 import { fundShareOf } from "@/iface/gen/vehicles";
-import { locRate, spendable } from "@/iface/gen/credit";
+import { fundableNow, locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
 import { usd, usdExact } from "@/ui/format";
@@ -137,8 +137,12 @@ export function FundDesk({ part }: { part: "fund" | "returns" | "next" }) {
   const parcels = useStore((s) => s.parcels)!;
   const { callFundCapital, distributeFund, openProperty } = useStore.getState();
   const f = game.fund, live = f && !f.settled ? f : null, road = game.fundRaise;
+  // (the same read as Open items: your part may come off the credit line, attention.rs "fund-close:")
+  const due = road ? Math.round(road.target * FUND_GP_COINVEST) : 0, have = road ? Math.max(0, fundableNow(game, parcels)) : 0;
   const roadRow = road && (
-    <Table head="Raising" rows={[["Target", usd(road.target)], ["Closes", `${monthLabel(road.m + RAISE_M)}${live ? ", once the current fund is wound up" : ""}`]]} />
+    <Table head="Raising" rows={[["Target", usd(road.target)],
+      ["Closes", live ? `When ${fundName(game)} ends${road.m + RAISE_M > game.month ? `, ${monthLabel(road.m + RAISE_M)} at the earliest` : ""}` : monthLabel(road.m + RAISE_M)],
+      ["Your share at closing", `Up to ${usd(due)}`], ["Your cash and line of credit", usd(have), have < due]]} />
   );
   const failed = game.fundFailedM !== undefined && (
     <div className="pf-buy-small pf-bad">{f?.defaultM !== undefined ? `Your last fund defaulted in ${monthLabel(f.defaultM)}. Its investors took the buildings.` : `Your last fund lost investors money, ${monthLabel(game.fundFailedM)}.`} It is on your record.</div>
@@ -226,7 +230,9 @@ export function FundDesk({ part }: { part: "fund" | "returns" | "next" }) {
       <KeyFigures items={[
         { label: "Cash to buy with", value: usd(live.cash + live.uncalled), exact: usdExact(live.cash + live.uncalled), note: `${usd(live.uncalled)} uncalled` },
         { label: "Worth to investors", value: mult(r.moic), tone: r.moic < 1 && "bad", note: r.irr === null ? "per $1 called" : `per $1 called, ${(r.irr * 100).toFixed(1)}% IRR` },
-        toGo > 0 ? { label: "Until you earn promote", value: usd(toGo), exact: usdExact(toGo), note: "more value needed" } : { label: "Promote if sold today", value: usd(r.w.promote), exact: usdExact(r.w.promote) },
+        reviewing ? { label: "Yearly vote", value: monthLabel(d.nextReviewM), tone: atRisk ? "bad" : d.behindM >= 1 && "warn",
+          note: d.behindM >= 1 ? <span className="neg">{Math.round(d.behindM)} mo behind</span> : d.behindM <= -1 ? `${Math.round(-d.behindM)} mo ahead` : "On pace" }
+          : toGo > 0 ? { label: "Until you earn promote", value: usd(toGo), exact: usdExact(toGo), note: "more value needed" } : { label: "Promote if sold today", value: usd(r.w.promote), exact: usdExact(r.w.promote) },
         { label: ending ? "Ends" : "Buys until", value: monthLabel(ending ? lastM : live.lpEndedM ?? live.investEndM), tone: live.lpEndedM !== undefined ? "bad" : ending && "warn",
           note: live.lpEndedM !== undefined ? "Stopped by investors" : ending ? `${r.deeds.length} building${r.deeds.length === 1 ? "" : "s"} to sell` : `${buying || game.month > live.investEndM ? "" : "No cash left. "}Ends ${monthLabel(lastM)}` },
       ]} />
@@ -256,7 +262,9 @@ export function FundDesk({ part }: { part: "fund" | "returns" | "next" }) {
                   <td className="n">{x.h.offered ? x.h.offered.best > 0 ? usd(x.h.offered.best) : "None" : ""}</td>
                   <td className="n"><div className="btn-row">
                     <button type="button" className="btn btn-sm" onClick={() => openProperty(x.h.bbl, "deal")}>{x.h.sale ? "For sale" : "Sell"}</button>
-                    {q && <AskTwice sm label={`Buy, ${usd(q.equity + q.cost + q.tax)}`} sure={`Buy at ${usd(q.price)}`} off={q.why} go={() => act.buyFromFund(x.h.bbl)} />}
+                    {q?.offer ? <button type="button" className="btn btn-sm" disabled={!!q.offeredM} title={q.offeredM ? `Offered to buyers. You can buy from ${monthLabel(q.offeredM)}` : undefined}
+                      onClick={() => act.listSale(x.h.bbl, Math.round(q.price), "marketed")}>{q.offeredM ? `Buy from ${monthLabel(q.offeredM)}` : "Offer to buyers first"}</button>
+                      : q && <AskTwice sm label={`Buy, ${usd(q.equity + q.cost + q.tax)}`} sure={`Buy at ${usd(q.price)}`} off={q.why} go={() => act.buyFromFund(x.h.bbl)} />}
                   </div></td></tr>); })}</tbody>
             </table>
           )}
@@ -288,8 +296,7 @@ export function FundDesk({ part }: { part: "fund" | "returns" | "next" }) {
         <div>
           <Table head="What investors watch" rows={[
             ["Invested", live.deployUnmeasured ? "Not recorded in this save" : `${usd(d.deployed)} of ${usd(live.size)}`],
-            ...(reviewing ? [["Pace", d.behindM > 0 ? `${Math.round(d.behindM)} mo behind` : `${Math.round(-d.behindM)} mo ahead`, atRisk || d.behindM >= FUND_LP_REVIEW_M / 2] as [string, string, boolean],
-              ["Yearly vote", `${monthLabel(d.nextReviewM)}, buying ends at ${FUND_LP_REVIEW_M} mo behind`, atRisk] as [string, string, boolean]] : []),
+            ...(reviewing ? [["Vote ends buying at", `${FUND_LP_REVIEW_M} mo behind`, atRisk] as [string, string, boolean]] : []),
             ["Deals you kept", String(conflicts), conflicts > 0],
           ]} />
           {limits.length > 0 && (

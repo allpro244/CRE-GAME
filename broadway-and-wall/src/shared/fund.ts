@@ -11,6 +11,9 @@
  */
 export const FUND_MGMT_FEE = 0.0125;
 
+/** Your own part of a fund, due at its closing (engine-rs month/fundraise.rs FUND_GP_COINVEST). */
+export const FUND_GP_COINVEST = 0.03;
+
 /**
  * Preferred return — annual, accrued on contributed capital. [S~: 8% is the
  * modal hurdle in closed-end private funds (Goodwin, fund-terms survey 2024:

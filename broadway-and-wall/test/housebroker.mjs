@@ -54,7 +54,7 @@ const advance = (g, n) => {
   let stolenInWindow = 0;
   let lookNewsWithBbl = 0;
   for (let m = 0; m < 60; m++) {
-    const before = new Map(g.listings.filter((l) => l.earlyUntilM !== undefined && g.month < l.earlyUntilM).map((l) => [l.bbl, l.earlyUntilM]));
+    const before = new Map(g.listings.filter((l) => l.earlyUntilM !== undefined && g.month < l.earlyUntilM).map((l) => [l.bbl, l.earlyUntilM])), was = g;
     g = advance(g, 1);
     for (const l of g.listings) {
       if (l.earlyUntilM !== undefined && !earlySeen.has(l.bbl)) earlySeen.set(l.bbl, { listedM: l.listedM, earlyUntilM: l.earlyUntilM });
@@ -64,9 +64,12 @@ const advance = (g, n) => {
     }
     // anything that was inside its window last month must still be on the tape
     // (or the window's over) — never absorbed by somebody else mid-window. An owner whose building is now worth more
-    // than it asks may take it off the market (listings.rs WITHDRAW_AT): that is not a buyer getting in ahead of you
+    // than it asks may take it off the market (listings.rs WITHDRAW_AT), and so does one that sold because it was behind
+    // on its loan and has caught up (cured_owners_keep, #2078): that is not a buyer getting in ahead of you
+    const caughtUp = (b) => was.streetLoans?.[b]?.arrearsMs > 0 && g.streetLoans?.[b]?.arrearsMs === 0
+      && g.streetDeedHolder?.[b] === was.streetDeedHolder?.[b] && !E.ownerOf(g, b);
     for (const [bbl, until] of before) {
-      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl] && g.withdrawn?.[bbl]?.m !== g.month) stolenInWindow++;
+      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl] && g.withdrawn?.[bbl]?.m !== g.month && !caughtUp(bbl)) stolenInWindow++;
     }
   }
   ok("first looks arrive off-tape for a principal with a book", earlySeen.size >= 1, `${earlySeen.size} in 5 years`);

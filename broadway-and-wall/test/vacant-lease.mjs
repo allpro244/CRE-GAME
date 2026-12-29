@@ -82,17 +82,22 @@ console.log("\nVACANT OFFICE — tours, the desk, and the rent column\n");
     `precondition: a whole-building letter overshoots the old pool sliver `
     + `(supportable ${(sup * 100).toFixed(0)}%, pool ${Math.round(poolSf).toLocaleString()} sf, suite ${Math.round(suite).toLocaleString()})`);
 
-  // a firm that toured the whole floor writes a letter for the whole floor
+  // a firm that toured the whole floor writes a letter for the whole floor: every office firm looking, but for those whose
+  // letter on another of these buildings is still out (the first on the list was one of them, and one firm was all it asked)
   g = E.advanceMonth(g, table, bbls, adjacency);
   {
-    const t = structuredClone(g);
-    const firm = t.econ.seekers.find((k) => k.use === "office");
-    const post = E.currentAskPsfYr(rec, t.econ, t.holdings[bbl], "office"), all = Math.round(E.useRentableSf(rec, "office"));
-    t.lois = t.lois.filter((l) => l.bbl !== bbl);
-    t.econ.playerTours = [{ fid: firm.fid, bbl, use: "office", want: all, m: t.month, opt: { joint: post, post, res: post * 0.9 } }];
-    E.tickLeasing(t, table);
-    const l = t.lois.find((x) => x.bbl === bbl && x.kind === "new");
-    check(!!l && Math.abs(l.sf - all) <= 1, `a tour of the whole one-suite office writes a letter for all of it (${l ? Math.round(l.sf).toLocaleString() : "no letter"} of ${all.toLocaleString()} rentable sf)`);
+    const all = Math.round(E.useRentableSf(rec, "office")), out = new Set(g.lois.map((l) => l.fid));
+    const firms = g.econ.seekers.filter((k) => k.use === "office" && !out.has(k.fid)), wrong = [];
+    for (const firm of firms) {
+      const t = structuredClone(g);
+      const post = E.currentAskPsfYr(rec, t.econ, t.holdings[bbl], "office");
+      t.lois = t.lois.filter((l) => l.bbl !== bbl);
+      t.econ.playerTours = [{ fid: firm.fid, bbl, use: "office", want: all, m: t.month, opt: { joint: post, post, res: post * 0.9 } }];
+      E.tickLeasing(t, table);
+      const l = t.lois.find((x) => x.bbl === bbl && x.kind === "new" && x.fid === firm.fid);
+      if (!l || Math.abs(l.sf - all) > 1) wrong.push(`${firm.fid}: ${l ? Math.round(l.sf).toLocaleString() : "no letter"}`);
+    }
+    check(firms.length >= 10 && !wrong.length, `a tour of the whole one-suite office writes a letter for all of its ${all.toLocaleString()} rentable sf, by each of ${firms.length} firms${wrong.length ? ` (${wrong.join(", ")})` : ""}`);
   }
 
   // whole months: the firms that tour are the street's own (streetmonth.rs to_player)

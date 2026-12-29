@@ -21,7 +21,7 @@ E.reloadTown(parcels, adjacency);
 const month = (g) => { const n = E.advanceMonth(g, parcels, bbls, adjacency); return n.gameOver ? { ...n, gameOver: null, cash: 1e8 } : n; };
 
 let on = 0, off = 0, runs = 0, letters = 0, signed = 0, paid = 0;
-for (const seed of [12007, 41]) {
+for (const seed of [12007, 41, 1, 4]) {
   let g = E.firstListings(E.newGame(seed, parcels, 120_000_000), parcels, bbls);
   let bbl = null;
   for (let m = 0; m < 36 && !bbl; m++) {
@@ -81,6 +81,7 @@ for (const seed of [12007, 41]) {
   console.log(`  ..   seed ${seed}: ${shared} months before a letter`);
 }
 ok(runs > 0, `${runs} jobs run`);
+// (over ten towns 13 pre-leases were signed, and 14 on 27 December: two towns alone often sign none)
 ok(letters > 0 && signed > 0 && paid > 0, `the letters are real: ${letters} answered, ${signed} pre-leases, ${paid} through a broker`);
 ok(on > off, `interest on the frame, summed: ${Math.round(on)} sf with a broker, ${Math.round(off)} without`);
 process.exit(bad ? 1 : 0);

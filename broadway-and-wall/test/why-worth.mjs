@@ -2,14 +2,15 @@
 // and raises a fund (conserve's bot):
 //   every month's causes and buildings add up to its change to the dollar, and with no fund nothing is left without a name;
 //   the years, and the career the page asks for, end on the net worth the top bar prints;
-//   a building's causes over the whole time it was owned are what its sale's own record says it made.
+//   a building's causes over the whole time it was owned are what its sale's own record says it made. One the fund bought
+//   whole has none: it is in the fund's line, as the fund's place in net worth is.
 //
 //   node test/why-worth.mjs            SEEDS=12007 HZ=150 for less
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SEEDS = (process.env.SEEDS ?? "550991,12007,22,4242").split(",").map(Number), HZ = Number(process.env.HZ ?? 150), START = 6e6;
+const SEEDS = (process.env.SEEDS ?? "550991,12007,22,4242,3,41").split(",").map(Number), HZ = Number(process.env.HZ ?? 150), START = 6e6;
 const { harnessEngine } = await import("./rs-engine.mjs");
 const E = await harnessEngine();
 if (SEEDS.length > 1) {
@@ -29,6 +30,7 @@ const seed = SEEDS[0], bad = [];
 const check = (ok, what) => { if (!ok) bad.push(what); };
 const sum = (v) => v.reduce((a, b) => a + b, 0);
 let g = E.firstListings(E.newGame(seed, P, START), P, B), rows = 0;
+const funds = new Set();   // the deeds the fund bought whole
 const bot = makeConserveBot(E, { seed, START });
 for (let m = 0; m < HZ && !g.gameOver; m++) {
   g = E.advanceMonth(g, P, B, A);
@@ -39,6 +41,7 @@ for (let m = 0; m < HZ && !g.gameOver; m++) {
   if (!g.fund) check(r.firm[10] === 0, `month ${g.month}: $${r.firm[10]} with no name`);
   rows++;
   g = bot.step(g, P, m);
+  for (const h of Object.values(g.holdings)) if (h.fundOwned) funds.add(h.bbl);
 }
 const all = E.nwMove(g, P, 0, g.month), nw = E.netWorth(g, P);
 check(all && all.from === 0 && Math.abs(all.nw1 - nw) <= 1, `the career ends on ${all?.nw1}, net worth is ${nw}`);
@@ -47,6 +50,7 @@ let deals = 0;
 for (const e of g.exits) {
   if (!e.equityIn || g.holdings[e.bbl] || g.exits.filter((x) => x.bbl === e.bbl).length > 1) continue;
   const d = all.deeds.find((x) => x.bbl === e.bbl), made = e.equityOut - e.equityIn;
+  if (funds.has(e.bbl)) { check(!d, `${e.address}: the fund's, with a line of its own as well`); continue; }
   deals++;
   check(Math.abs((d?.sum ?? 0) - made) < 50, `${e.address}: causes ${d?.sum}, its sale's record ${Math.round(made)}`);
 }

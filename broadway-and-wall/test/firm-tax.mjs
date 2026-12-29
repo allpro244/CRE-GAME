@@ -71,7 +71,15 @@ check(!!firm, `a firm with a building on its book (${firm?.name ?? "none"})`);
 if (firm) {
   const bbl = firm.bbls.find((b) => isBuilding(g, b));
   const rec = E.resolveRec(parcels, g, bbl);
-  const cost = Math.min(firm.basis, firm.basis / Math.max(1, firm.bbls.length));
+  // what THIS building cost (26 USC 1012; #2091), not the firm's average deed: the price kept by deed, or, for a deed from
+  // before costs were kept, its part of the rest of the book by what each is worth (IRS Publication 551)
+  const cost = (() => {
+    const kept = firm.costOf ?? {};
+    if (kept[bbl] !== undefined) return kept[bbl];
+    const rest = firm.basis - Object.values(kept).reduce((a, v) => a + v, 0);
+    const others = firm.bbls.filter((b) => kept[b] === undefined), worth = others.map((b) => firm.marks?.[b]?.v ?? 0);
+    return worth.every((v) => v > 0) ? rest * firm.marks[bbl].v / worth.reduce((a, v) => a + v, 0) : rest / others.length;
+  })();
   const P = Math.round(cost * 3);
   const mind0 = firm.mind;
   // the law written out: the net of selling over the adjusted basis; the slice up to the depreciation taken, then the rest
@@ -137,7 +145,7 @@ if (firm) {
     const legs = observe(E, "firm", () => E.firmSells(s, r, bbl, P, "x:market")).legs.filter((l) => l.a === `rival:${r.id}` && l.cat === "tax" && l.cp === "x:tax");
     check(want > 0 && (r.taxPaid ?? 0) - t0 === want, `firmSells charges what gainsTaxOn read: ${usd((r.taxPaid ?? 0) - t0)} against ${usd(want)}`);
     check(legs.length === 1 && legs[0].d === -want, `...and books it to x:tax (${legs.map((l) => usd(-l.d)).join(", ") || "no leg"})`);
-    check(r.basis === Math.max(0, Math.round(basis0 - cost)) && !r.bbls.includes(bbl), "the building's share of the book leaves with the deed");
+    check(r.basis === Math.max(0, Math.round(basis0 - cost)) && !r.bbls.includes(bbl), "what the building cost leaves the book with the deed");
   }
 }
 

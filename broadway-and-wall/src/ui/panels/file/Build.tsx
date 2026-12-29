@@ -993,8 +993,6 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
   strip?: boolean; opening: Opening }) {
   useNativeReads();
   const uses = letsTo(p);
-  // the use with the most floor area: its leases are the sheet that opens with the form
-  const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
   const y = yourProForma(p, g), net = afterTax(p, y);
   const missing = stillToFill(p, g);
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
@@ -1025,7 +1023,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
           <Asked name={uses.length > 1 ? `${devUseLabel(u)} leased` : "Leased"}>
             <NumIn label={`Leased, ${devUseLabel(u)}`} unit="% of space" ok={(x) => x <= 100} v={leased(u)} onSet={(v) => put({ vac: { ...(g.vac ?? {}), [u]: v === undefined ? undefined : 100 - v } })} />
           </Asked>
-          <Comps game={game} parcels={parcels} bbl={bbl} use={u} start={u === main && window.innerHeight >= 1200} />
+          <Comps game={game} parcels={parcels} bbl={bbl} use={u} />
         </div>
       ))}
       <div className="pf-yours-use">
@@ -1087,8 +1085,8 @@ function NumIn({ label, unit, v, onSet, ok }: { label: string; unit: string; v: 
 }
 
 /** A sheet of evidence under a box of the study: closed until asked for, and read from the game only once open. */
-function Fold({ title, start = false, children }: { title: string; start?: boolean; children: () => ReactNode }) {
-  const [open, setOpen] = useState(start);
+function Fold({ title, children }: { title: string; children: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="pf-comps">
       <button type="button" className="pf-comps-t" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "−" : "+"} {title}</button>
@@ -1103,10 +1101,10 @@ const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerC
 const LOOKING = <div className="pf-fx-note">Loading</div>;
 const leaseWord = (u: BuiltClass) => (u === "multifamily" ? "Apartment" : devUseLabel(u));
 
-/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use where the screen has the height for it, so the four boxes stay together on a small one. */
-function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
+/** Leases signed nearby: the broker's comp sheet, raw (comps.ts). */
+function Comps({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
   useNativeReads();
-  return <Fold title={`${leaseWord(use)} lease comps`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
+  return <Fold title={`${leaseWord(use)} lease comps`}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
   useNativeReads();
@@ -2039,14 +2037,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
     const at = l.getBoundingClientRect(), of = b.getBoundingClientRect();
     if (at.top < of.top || at.bottom > of.bottom) b.scrollBy({ top: Math.min(at.top - of.top - 4, Math.max(at.bottom - of.bottom + 8, at.top < of.top ? -1e6 : 0)), behavior: "smooth" });
   }, [lever]);
-  // THE MARKET STUDY IS OPEN FROM THE START while it has anything to enter: once a lot, and not over a lever already open
-  const asked = useRef<string | null>(null);
-  const drawn = !dev && !!st && !st.fresh ? st.d : null;
-  useEffect(() => {
-    if (!drawn?.plan || drawn.waiting || asked.current === bbl) return;
-    asked.current = bbl;
-    if (lever === null && stillToFill(drawn.plan, drawn.draft.study).length) setLever("study");
-  }, [bbl, drawn, lever, setLever]);
+  // (every lever starts shut, each time the desk opens: owner, 2026-12-29. Its head says what stands in it)
   if (dev) return <JobBench f={f} game={game} parcels={parcels} dev={dev} lever={lever} toggle={toggle} />;
   // (without the file's own opener, its tabs: Leasing, Money and Deal are the same three benches)
   const to: ToBench = onBench ?? ((mode) => useStore.getState().openProperty(bbl, mode === "full" ? "leasing" : mode === "debt" ? "money" : "deal"));

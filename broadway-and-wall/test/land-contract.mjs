@@ -60,6 +60,7 @@ if (sample) {
   const n = E.advanceMonth(sample, parcels, bbls, adjacency);
   const left = promised(n).filter((x) => x.bbl === p.bbl && x.age > WINDOW);
   const mine = n.rivals.find((r) => r.id === p.firmId)?.bbls.includes(p.bbl), kept = (n.cityPlans ?? []).some((x) => id(x) === id(p));
-  ok(!left.length && mine === kept, `an old save's long contract ends the next month (${mine ? "bought" : "given up"})`);
+  const built = (n.cityJobs ?? []).some((j) => j.bbl === p.bbl && j.firmId === p.firmId);
+  ok(!left.length && !kept && (mine || !built), `an old save's long contract ends the next month (${built ? "bought and built on" : mine ? "bought" : "given up"})`);
 }
 process.exit(fails ? 1 : 0);

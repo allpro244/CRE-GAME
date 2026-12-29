@@ -48,7 +48,9 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
+  const setPage = useStore((s) => s.setPage);
   const [open, setOpen] = useState<string | null>(null);
+  const [allLikely, setAllLikely] = useState(false);
   const [onlyOwn, setOnly] = useState<"all" | "firms" | "private">("all");
   const only = onlyIn ?? onlyOwn;
   const needle = q.trim().toLowerCase();
@@ -83,15 +85,23 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           partnership dissolved — what the public record dates. Said before
           it happens. */}
       {likely.length > 0 && (
-        <table className="tb" style={{ marginBottom: 12 }}>
-          <thead><tr><th>Likely sellers</th><th>Reason</th><th className="n">Buildings</th></tr></thead>
+        <>
+        <table className="tb" style={{ marginBottom: likely.length > 5 ? 0 : 12 }}>
+          <thead><tr><th>Likely sellers</th><th>Reason</th><th>Buildings</th></tr></thead>
           <tbody>
-            {likely.slice(0, 5).map((x) => (
-              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY_SELL[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
-            ))}
-            {likely.length > 5 && <tr><td colSpan={3}>{likely.length - 5} more</td></tr>}
+            {(allLikely ? likely : likely.slice(0, 5)).map((x) => {
+              // (the loan that falls due first leads)
+              const due = (b: string) => game.streetLoans?.[b]?.maturityM ?? Infinity;
+              const book = [...(rows.find((r) => r.o.id === x.h.id)?.o.book ?? [])].sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)));
+              return (
+                <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY_SELL[w]).join(", ")}</td>
+                  <td>{book.slice(0, 3).map((b, i) => <Fragment key={b}>{i > 0 && ", "}<button type="button" className="tb-link" onClick={() => { focus(b); setPage("property"); }}>{parcels[b]?.address ?? b}</button></Fragment>)}{x.n > Math.min(3, book.length) ? ` and ${x.n - Math.min(3, book.length)} more` : ""}</td></tr>
+              );
+            })}
           </tbody>
         </table>
+        {likely.length > 5 && <button type="button" className="tb-link tb-more" style={{ marginBottom: 12 }} onClick={() => setAllLikely(!allLikely)}>{allLikely ? "Show fewer" : `Show all ${likely.length}`}</button>}
+        </>
       )}
       {!onlyIn && <div className="row-btns" style={{ marginBottom: 8 }}>
         {([["all", "All owners"], ["firms", "Firms"], ["private", "Private owners"]] as const).map(([k, label]) => (

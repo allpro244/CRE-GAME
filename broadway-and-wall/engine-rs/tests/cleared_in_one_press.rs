@@ -150,8 +150,8 @@ fn two_lots_with_buildings_join_in_one_press() {
 
 #[test]
 fn an_offer_on_the_land_repays_its_loan_and_takes_the_other_offers_place() {
-    let b = town(12).into_iter().find(|b| borrow(b) || true).unwrap();
-    act("clearAndDemolish", json!([b])).unwrap();
+    // a lot a ground tenant would sign for
+    let b = town(14).into_iter().find(|b| act("clearAndDemolish", json!([b])).is_ok() && read("groundLeaseQuote", json!([b, 75, "fixed"]))["rentYr"].as_f64().is_some_and(|r| r > 0.0)).expect("no lot a ground tenant wants");
     act("proposeBuildToSuit", json!([b, "office", 2, 0.6, 15])).unwrap();
     // a land loan on it
     look(|s| { let m = s.month.0; s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "land", "principal": 500000, "balance": 500000, "ratePct": 8, "margin": 0, "spread": 2,

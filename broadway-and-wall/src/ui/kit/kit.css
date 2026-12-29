@@ -295,7 +295,7 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-pl-theirs { border-left-color: var(--accent); top: -30px; height: 48px; }
 .nx-pl-theirs .nx-pl-k { top: -26px; color: var(--accent); }
 .nx-pl-theirs .nx-pl-v { top: -14px; font-weight: 700; }
-.nx-pl-you { position: absolute; top: -3px; width: 20px; height: 20px; margin-left: -8px; border-radius: 50%; background: var(--text); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--text); pointer-events: none; }
+.nx-pl-you { position: absolute; top: -3px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--text); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--text); pointer-events: none; }
 .nx-pl-you span { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--text); }
 .nx-pl-you .nx-pl-odds { top: 34px; font-size: 11px; }
 .nx-pl-input { position: absolute; inset: -8px 0; width: 100%; height: 30px; margin: 0; opacity: 0; cursor: ew-resize; }

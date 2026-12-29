@@ -104,14 +104,14 @@ export function SinceLooked({ game, openClass, openRates, openCity }: {
   const back = seen !== null && seen < game.month ? game.month - seen : 12;
   const since = game.month - back;
   const moves = movesOver(h, back).filter((m) => Math.abs(m.z) >= 1).slice(0, 5);
+  if (h.length <= back + 12) return null;
   const open = (m: Move) => (m.s.open.kind === "class" ? openClass(m.s.open.k) : m.s.open.kind === "rates" ? openRates() : openCity());
   return (
     <div className="mt-since">
       <table className="tb">
-        <thead><tr><th>Changes since {h.length > back + 12 ? monthLabel(since) : seen !== null && seen < game.month ? "your last visit" : "a year ago"}</th><th className="n">Change</th><th className="n">vs usual</th></tr></thead>
+        <thead><tr><th>Changes since {monthLabel(since)}</th><th className="n">Change</th><th className="n">vs usual</th></tr></thead>
         <tbody>
-          {h.length <= back + 12 ? <tr><td colSpan={3}>Not enough history</td></tr>
-            : moves.length === 0 ? <tr><td colSpan={3}>None beyond usual</td></tr>
+          {moves.length === 0 ? <tr><td colSpan={3}>None beyond usual</td></tr>
               : moves.map((m) => (
                 <tr key={m.s.id}>
                   <td><button type="button" className="tb-link" onClick={() => open(m)}>{m.s.label}</button></td>
@@ -198,13 +198,14 @@ export function ActOn({ game, parcels, lots, late, spreads, quotedRate, openMark
     }
   }
   const shown = acts.sort((a, b) => b.size - a.size).slice(0, 4);
+  if (lots && !late && shown.length === 0) return null;
   return (
     <div className="mt-act">
       <table className="tb">
         <thead><tr><th>Opportunities and risks</th></tr></thead>
         <tbody>
           {/* the lots are read a moment after the desk is drawn: no list without them, and no "None" on old ones */}
-          {!lots || (shown.length === 0 && late) ? <tr><td>Loading</td></tr> : shown.length === 0 ? <tr><td>None this month</td></tr>
+          {!lots || shown.length === 0 ? <tr><td>Loading</td></tr>
             : shown.map((a) => (
               <tr key={a.key} className={a.late ? "mt-late" : undefined} title={a.late}><td><button type="button" className="tb-link" onClick={a.go}>{a.text}</button></td></tr>
             ))}

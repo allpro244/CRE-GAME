@@ -551,13 +551,13 @@ function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void
     <>
       {n > 0 && <div className="hint" style={{ marginTop: 12 }}>
         {n} shortlisted propert{n === 1 ? "y" : "ies"} not for sale
-        <div className="btn-row" style={{ marginTop: 6 }}>
+        <div className="btn-row" style={{ marginTop: 8 }}>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await useStore.getState().writeOwners(); } finally { setBusy(false); } }}>
             {busy ? "Sending" : `Write to ${n} owner${n === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>}
-      {nos.length > 0 && <div className="page-section" style={{ marginTop: 18 }}>Owners who declined, {nos.length}</div>}
+      {nos.length > 0 && <div className="page-section">Owners who declined, {nos.length}</div>}
       {nos.length > 0 && <div className="mini-list">
         {nos.map(([bbl, a]) => (
           <button key={bbl} className="neighbor" onClick={() => go(bbl)}>
@@ -826,7 +826,7 @@ export function DealsPage() {
         {/* An off-market approach that you set aside has to be findable, or
             "Not now" is the same as "never" — and a number an owner gave you is
             a live deal whether or not you looked at it today. */}
-        {calls.length > 0 && <div className="page-section" style={{ marginTop: 18 }}>Owners contacted, {calls.length}</div>}
+        {calls.length > 0 && <div className="page-section">Owners contacted, {calls.length}</div>}
         {calls.length > 0 && <div className="mini-list">
           {calls.map((c) => (
             <button key={c.bbl} className="neighbor" onClick={() => go(c.bbl)}>
@@ -858,7 +858,7 @@ export function DealsPage() {
             sale in progress; it goes with the sales in progress, and the whole
             desk comes with it so the bid can be answered from here. */}
         {saleCount === 0 && <div className="dim">No sales</div>}
-        {game.portfolioSale && <div style={{ marginBottom: 14 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
+        {game.portfolioSale && <div style={{ marginBottom: 16 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
         {sales.filter((sl) => onOffer(sl.bbl)).map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
         {sales.some((sl) => !onOffer(sl.bbl)) && <SalesTable bbls={sales.map((sl) => sl.bbl).filter((b) => !onOffer(b))} go={go} />}
       </section>}

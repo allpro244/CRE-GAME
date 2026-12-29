@@ -34,6 +34,7 @@ const TERMS: Record<string, string> = {
   "effective rent": "Rent net of free months and TI, averaged over the term.",
   "market rent": "Effective rent on new leases today.",
   "face rent": "Rent written in the lease, before concessions.",
+  "renewal rent": "Your asking rent after free rent and TI, or market rent plus the tenant's move if less. An early extension cuts a rent above it.",
   "net effective": "Rent less free months and TI, averaged over the term.",
   "rent roll": "Schedule of tenants, areas, rents and expirations.",
   LOI: "Letter of Intent. Non-binding lease terms.",

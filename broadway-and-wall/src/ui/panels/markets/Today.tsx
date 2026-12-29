@@ -59,6 +59,10 @@ import { useVacantLots } from "./vacantLots";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { Gloss } from "@/ui/Glossary";
+import { Facts } from "@/ui/Facts";
+import Fold from "@/ui/Fold";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
@@ -184,6 +188,12 @@ function lendingNow(game: GameState) {
 
 // ---- the page ---------------------------------------------------------------
 
+const COLS: Choice[] = [
+  { id: "net", label: "Net rent after OpEx", off: true }, { id: "real", label: "Real rent, 1 yr" }, { id: "capch", label: "Cap rate, 1 yr", off: true },
+  { id: "off", label: "Rent / cap rate, vs 5 yr high", off: true }, { id: "own", label: "You own" },
+  { id: "land", label: "Land", off: true }, { id: "build", label: "Construction cost", off: true },
+];
+
 export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   openClass: (k: BuiltClass) => void; openRates: () => void; openCity: () => void; openBanks: () => void;
 }) {
@@ -206,50 +216,31 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   const jobsAgo = ago?.jobs;
   const level = priceLevelVsUsual(e);
 
+  // a column with nothing in it yet is neither drawn nor offered: a year on the record for a change, a building of yours to own
+  const filled: Record<string, boolean> = { real: !!ago, capch: !!ago, off: CLASSES.some((k) => offHigh(e, k) !== undefined), own: CLASSES.some((k) => !!yours[k]) };
+  const cols = useColumns("markets-today", COLS.filter((c) => filled[c.id] !== false));
+  const has = (id: string) => filled[id] !== false && cols.has(id);
   const partial = sales.since > game.month - 12;
   const link = (t: ReactNode, go: () => void) => <button type="button" className="tb-link" onClick={go}>{t}</button>;
   return (
     <div className="mt-today">
-      <div className="mt-top">
-        <table className="tb">
-          <thead><tr><th>Rates and jobs</th><th className="n">Now</th><th className="n">Change, 1 yr</th></tr></thead>
-          <tbody>
-            <tr><td>{link("Base rate", openRates)}</td><td className="n">{pct2(e.indexRate)}</td><td className="n">{ago ? bps(e.indexRate - ago.indexRate) : ""}</td></tr>
-            <tr><td>{link("Max LTV by lender", openBanks)}</td><td className="n">{lend ? (Math.round(lend.lo * 100) === Math.round(lend.hi * 100) ? `${Math.round(lend.hi * 100)}%` : `${Math.round(lend.lo * 100)}% to ${Math.round(lend.hi * 100)}%`) : "No lenders"}</td><td /></tr>
-            {lend && <tr><td>Median loan rate</td><td className="n">{pct2(e.indexRate + lend.over)}</td><td /></tr>}
-            <tr><td>{link("Jobs", openCity)}</td><td className="n">{jobs.toLocaleString()}</td><td className="n">{jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}%` : ""}</td></tr>
-            {level !== undefined && <tr><td>Local price level, usual game 1.00x</td><td className="n">{level.toFixed(2)}x</td><td /></tr>}
-          </tbody>
-        </table>
-        <table className="tb">
-          <thead><tr><th>Building sales, 12 mo{partial ? `, since ${yearOf(sales.since)}` : ""}</th><th /><th className="n">Change, 1 yr</th></tr></thead>
-          <tbody>
-            <tr><td>Sales</td><td className="n">{sales.n}</td><td /></tr>
-            {sales.n > 0 && <>
-              <tr><td>Volume</td><td className="n">{money(sales.vol)}</td><td /></tr>
-              <tr><td>Median price</td><td className="n">${sales.medPsf.toFixed(0)}/sf</td><td className="n">{sales.medPsfPrev ? pctCh(sales.medPsf / sales.medPsfPrev - 1) : ""}</td></tr>
-              <tr><td>Forced sales</td><td className="n">{(sales.distShare * 100).toFixed(0)}%</td><td /></tr>
-            </>}
-          </tbody>
-        </table>
-      </div>
-
+      <div className="controls-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
       <div className="tb-scroll"><table className="tb tb-pick">
         <thead>
           <tr>
             <th>Market</th>
             <th className="n" colSpan={2}>Availability</th>
             <th className="n">Asking rent</th>
-            <th className="n">Net rent after OpEx</th>
-            <th className="n">Real rent, 1 yr</th>
+            {has("net") && <th className="n">Net rent after OpEx</th>}
+            {has("real") && <th className="n">Real rent, 1 yr</th>}
             <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
-            <th className="n">Cap rate, 1 yr</th>
-            <th className="n">Rent / cap rate, vs 5-yr high</th>
-            <th className="n">Land</th>
-            <th className="n">Construction cost</th>
+            {has("capch") && <th className="n">Cap rate, 1 yr</th>}
+            {has("off") && <th className="n">Rent / cap rate, vs 5 yr high</th>}
+            {has("land") && <th className="n">Land</th>}
+            {has("build") && <th className="n">Construction cost</th>}
             <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
             <th className="n">Under construction</th>
-            <th className="n">You own</th>
+            {has("own") && <th className="n">You own</th>}
           </tr>
         </thead>
         <tbody>
@@ -272,29 +263,36 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                   <RangeBar series={hist.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100)} now={v * 100} q={q} fmt={(x) => `${x.toFixed(1)}%`} />
                 </td>
                 <td className="n">${rent.toFixed(2)}</td>
-                <td className="n">${sp.net.toFixed(2)}</td>
-                <td className="n">{ago ? pctCh(ry) : ""}</td>
+                {has("net") && <td className="n">${sp.net.toFixed(2)}</td>}
+                {has("real") && <td className="n">{ago ? pctCh(ry) : ""}</td>}
                 <td className="n">{pct2(cap)}</td>
                 <td className="mt-bar-td">
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
-                <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>
-                <td className="n">{off !== undefined ? pctCh(off) : ""}</td>
-                <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>
-                <td className="n">${sp.build.toFixed(0)}</td>
+                {has("capch") && <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>}
+                {has("off") && <td className="n">{off !== undefined ? pctCh(off) : ""}</td>}
+                {has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}
+                {has("build") && <td className="n">${sp.build.toFixed(0)}</td>}
                 <td className={"n" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " pos" : "") + old} title={lateTitle}>
                   {sp.spread === null ? "" : bps(sp.spread)}
                 </td>
                 <td className="n">{(pipe * 100).toFixed(1)}%</td>
-                <td className="n">{y ? `${Math.round(y.sf).toLocaleString()} sf` : ""}</td>
+                {has("own") && <td className="n">{y ? `${Math.round(y.sf).toLocaleString()} sf` : ""}</td>}
               </tr>
             );
           })}
         </tbody>
       </table></div>
       <div className="mt-key">
-        Rents per sf a year. Land per buildable sf, as appraised in January. Construction per sf. Development spread: yield on cost less cap rate, before loan interest and leasing costs.
+        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Construction per sf."} Development spread is before loan interest and leasing costs.
       </div>
+
+      <KeyFigures items={[
+        { label: "Base rate", value: pct2(e.indexRate), note: ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, onClick: openRates },
+        { label: "Jobs", value: jobs.toLocaleString(), note: jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% in 1 yr` : undefined, onClick: openCity },
+        sales.n > 0 && { label: `Building sales, ${partial ? `since ${yearOf(sales.since)}` : "12 mo"}`, value: money(sales.vol), note: `${sales.n} sale${sales.n === 1 ? "" : "s"}` },
+        sales.n > 0 && { label: "Median price", value: `$${sales.medPsf.toFixed(0)}/sf`, note: sales.medPsfPrev ? `${pctCh(sales.medPsf / sales.medPsfPrev - 1)} in 1 yr` : undefined },
+      ]} />
 
       <div className="mt-row">
         <MarketClock game={game} openClass={openClass} />
@@ -307,6 +305,14 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
           openLand={() => useStore.getState().setPage("land")}
           openLeasing={() => { openViewOn("leasing", "expiring"); useStore.getState().setPage("leasing"); }} />
       </div>
+      <Fold id="markets:lending" title="Lending, prices and forced sales">
+        <Facts rows={[
+          [link("Max LTV by lender", openBanks), lend ? (Math.round(lend.lo * 100) === Math.round(lend.hi * 100) ? `${Math.round(lend.hi * 100)}%` : `${Math.round(lend.lo * 100)}% to ${Math.round(lend.hi * 100)}%`) : "No lenders"],
+          lend && ["Median loan rate", pct2(e.indexRate + lend.over)],
+          level !== undefined && ["Local price level, usual game 1.00x", `${level.toFixed(2)}x`],
+          sales.n > 0 && ["Forced sales, share of sales", `${(sales.distShare * 100).toFixed(0)}%`],
+        ]} />
+      </Fold>
     </div>
   );
 }

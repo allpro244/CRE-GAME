@@ -211,7 +211,6 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-dt-table tr.nx-click:hover td { background: var(--accent-soft); }
 .nx-dt-table tr.on td { background: var(--accent-soft); }
 .nx-dt-act { width: 1%; text-align: right; }
-.nx-dt-cols { width: 1%; position: relative; text-align: right; }
 .nx-strong-cell { font-weight: var(--fw-strong); }
 .nx-strong-cell .nx-chip { margin-left: 8px; font-size: var(--fs-small); }
 .nx-stage { font: var(--fw-strong) var(--fs-small) var(--font-ui);padding: 2px 8px; border-radius: var(--radius); background: var(--surface-2); }

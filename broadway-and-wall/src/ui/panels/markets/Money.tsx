@@ -32,6 +32,7 @@ import { lenderQuote, owedTo } from "@/ui/lenderQuote";
 import { derive } from "@/ui/derive";
 import { BankLink } from "@/ui/panels/BankProfile";
 import { Gloss } from "@/ui/Glossary";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -94,17 +95,12 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
 
   return (
     <div className="mn">
-      <table className="tb">
-        <thead><tr><th>Rates and debt</th><th /><th className="n">Change, 1 yr</th></tr></thead>
-        <tbody>
-          <tr><td><Gloss term="base rate">Base rate</Gloss></td><td className="n">{e.indexRate.toFixed(2)}%</td><td className="n">{ago ? bps(e.indexRate - ago.indexRate) : ""}</td></tr>
-          {e.rateRegime !== undefined && <tr><td>Long run base rate</td><td className="n">{e.rateRegime.toFixed(2)}%</td><td /></tr>}
-          <tr><td>Loans outstanding in the city, {book.n.toLocaleString()}</td><td className="n">{money(book.bal)}</td><td /></tr>
-          <tr><td>In breach, still paying</td><td className="n">{share(book.watch)}</td><td /></tr>
-          <tr><td>In default</td><td className={"n" + (book.bal > 0 && book.dflt / book.bal > 0.03 ? " neg" : "")}>{share(book.dflt)}</td><td /></tr>
-          <tr><td>Forced sales, 12 mo</td><td className="n">{dist.length ? `${dist.length.toLocaleString()}, ${money(distVol)}` : "None"}</td><td /></tr>
-        </tbody>
-      </table>
+      <KeyFigures items={[
+        { label: "Base rate", value: `${e.indexRate.toFixed(2)}%`, note: [ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, e.rateRegime !== undefined && `long run ${e.rateRegime.toFixed(2)}%`].filter(Boolean).join(", ") },
+        { label: "City loans", value: money(book.bal), note: `${book.n.toLocaleString()} loans` },
+        { label: "In default", value: share(book.dflt), note: `${share(book.watch)} in breach, still paying`, tone: book.bal > 0 && book.dflt / book.bal > 0.03 && "bad" },
+        { label: "Forced sales, 12 mo", value: dist.length ? dist.length.toLocaleString() : "None", note: dist.length > 0 && money(distVol) },
+      ]} />
 
       {tail.length > 8 && (
         <div className="mn-chart">

@@ -38,12 +38,7 @@ export function MarketClock({ game, openClass }: { game: GameState; openClass: (
   const [sel, setSel] = useState<BuiltClass | null>(null);
   const e = game.econ, h = e.history ?? [];
   if (h.length <= 12) {
-    return (
-      <div className="mt-clock">
-        <div className="tb-h">Market cycle, 12 mo change</div>
-        <div className="mt-empty">Starts {monthLabel(12)}</div>
-      </div>
-    );
+    return null;
   }
   const now = CLASSES.map((k) => ({ k, x: marketBalance(e, k).availCh * 100, y: realRentYoy(e, k) * 100 }));
   const trail = sel

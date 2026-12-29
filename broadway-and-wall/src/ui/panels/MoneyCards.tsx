@@ -55,19 +55,21 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     sub = "You did not close in time. The seller keeps the deposit.";
     rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
-    const t = c.test, short = t.need > t.have;
+    const t = c.test, short = t.need > t.have, from = t.cash === undefined ? whose : `${whose} and credit line`;
     title = `${c.next ? "Loan test next month" : "Loan forecast to fail its test"}, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
-    sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
-      : `The paydown comes out of ${whose}: more if a tenant leaves or value falls before the test, less if they recover.${t.rateUp === undefined ? "" : " The rate floats and can rise before then."} You can pay down, refinance or sell before then.`;
+    sub = short ? `The paydown is more than ${from}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
+      : `The paydown comes out of ${from}: more if a tenant leaves or value falls before the test, less if they recover.${t.rateUp === undefined ? "" : " The rate floats and can rise before then."} You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
       [t.kind, readOf(t), "neg"],
       t.also && [t.also.kind, readOf(t.also), "neg"],
       [`Paydown${t.also ? " to pass both" : ""}, ${t.rough ? "rough estimate" : "about"}`, usd(t.need), "neg"],
       t.rateUp !== undefined && ["Paydown if the rate rises 0.25 points", usd(t.rateUp), "neg"],
-      [purse, usd(t.have)],
+      [purse, usd(t.cash ?? t.have)],
+      t.cash !== undefined && ["Credit line", usd(t.have - t.cash)],
+      t.cash !== undefined && !short && t.need > t.cash && ["Paid with", `${usd(t.cash)} cash, ${usd(t.need - t.cash)} credit line`],
       loan && ["Loan balance", usd(loan.balance)],
       loan && ["Recourse", loan.recourse ? "Yes" : "None"],
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],

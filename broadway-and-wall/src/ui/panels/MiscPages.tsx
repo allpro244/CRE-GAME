@@ -33,7 +33,7 @@ const RULES: readonly [string, readonly [string, string][]][] = [
   ["Loans", [
     ["Missed payments", "3 in a row is a default. You then have 6 months to pay before foreclosure is filed. Auction is at least 14 months later, with 2 points of default interest."],
     ["Covenant tests", "None in the first 12 months, or 36 after a construction loan converts. Then DSCR quarterly, or yearly for bank loans. Banks and debt funds also test LTV monthly. Life insurers and agencies do not test."],
-    ["Failed covenant", "Paid down from cash if you have it (switch on Debt). Otherwise cash sweep until 2 clean quarters. 24 months in breach is a default, except on CMBS. No foreclosure for it while payments are current."],
+    ["Failed covenant", "Paid down from cash, then the credit line, if they cover it (switch on Debt). Otherwise cash sweep until 2 clean quarters. 24 months in breach is a default, except on CMBS. No foreclosure for it while payments are current."],
     ["Loan due", "Renews automatically at that day's terms if a lender covers the balance or you can fund the gap. Otherwise extend, refinance, repay, sell or hand back the building. Foreclosure can be filed after 6 months, or 12 if payments stay current."],
     ["Rate cap", "When it expires, a floating rate has no limit."],
     ["Portfolio facility", "3 missed payments in a row is a default with a cash sweep on every pledged building. At 12 the whole loan is due."],

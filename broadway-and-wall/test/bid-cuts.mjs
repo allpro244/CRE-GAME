@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { rsEngine, typedDir } from "./rs-engine.mjs";
 import { loadCity, appWhere } from "./city.mjs";
 
-const SEEDS = (process.env.SEEDS ?? "4242,12007,31337").split(",").map(Number), say = process.argv.includes("--say");
+const SEEDS = (process.env.SEEDS ?? "4242,12007,31337,777").split(",").map(Number), say = process.argv.includes("--say");
 
 async function runSeed(seed) {
   const E = await rsEngine(), city = loadCity(), { parcels, adjacency } = city, bbls = Object.keys(parcels), out = [];

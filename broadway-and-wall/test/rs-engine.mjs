@@ -76,6 +76,7 @@ const EXTRA = {
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
   // actions/queries.rs, leasereads.rs, study.rs: no wrapper left since the page stopped asking
   loiSigningCost: { ret: "read", args: ["json", "json"] },
+  loiSigningCash: { ret: "read", args: ["json", "json"] },   // (the page asks loiSigningBill since #2133)
   exclusiveGainM: { ret: "read", args: ["json", "json"] },
   studyMissing: { ret: "read", args: ["json", "json"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)

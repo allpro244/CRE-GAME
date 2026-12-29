@@ -717,7 +717,7 @@
 .pf-comps-wrap { overflow-x: auto; }
 .pf-comps-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .pf-comps-tab th { white-space: nowrap; text-align: left; font-weight: var(--fw-strong); color: var(--text-3); padding: 2px 4px; border-bottom: 1px solid var(--pf-line); }
-.pf-comps-tab td { padding: 2px 2px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
+.pf-comps-tab td { padding: 2px 4px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
 /* the address takes what the figures leave, on as many lines as it needs: the card is 316px wide at 1366 */
 .pf-comps-tab td:first-child { width: 100%; max-width: 0; white-space: normal; }
 .pf-comps-tab em { display: block; font-style: normal; font-size: var(--fs-small); color: var(--text-3); }
@@ -1043,7 +1043,7 @@
 .pf-pin-in .btn { min-width: 34px; font-size: var(--fs-head); }
 
 /* assembly, found (Site.tsx AssembleHint, AssembleLever) */
-.pf-asm-hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding: 8px 8px; border: 1px dashed var(--teal); border-radius: var(--radius); background: color-mix(in srgb, var(--teal) 7%, transparent); font-size: var(--fs-body); line-height: 1.4; }
+.pf-asm-hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding: 8px 8px; font-size: var(--fs-small); line-height: 1.4; color: var(--text-2); }
 .pf-asm-hint > span { flex: 1 1 200px; min-width: 0; }
 .pf-site-row.ext i { color: var(--text-3); }
 

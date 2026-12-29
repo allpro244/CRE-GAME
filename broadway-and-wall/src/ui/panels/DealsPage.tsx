@@ -6,9 +6,12 @@ import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
+import { WriteOwners } from "@/ui/kit/Star";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { asIfOwned, capRateFor, contractNoiYr, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { capRateFor, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { buyerNoiYr } from "@/ui/deedMarks";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
@@ -415,8 +418,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number): string | null {
   const h = game.holdings[bbl], rec = resolveRec(parcels, game, bbl);
   if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
-  const noi = contractNoiYr(rec, game.econ,
-    asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
+  const noi = buyerNoiYr(game, rec, h, ask);
   return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
 }
 
@@ -554,7 +556,6 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
 /** Your shortlist, written to in one go, and the owners who said no: with what they said, so nobody is asked twice. */
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
   const parcels = useStore((s) => s.parcels)!;
-  const [busy, setBusy] = useState(false);
   const n = lettersTo(game).length;
   const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
   if (!n && !nos.length) return null;
@@ -563,9 +564,7 @@ function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void
       {n > 0 && <div className="hint" style={{ marginTop: 12 }}>
         {n} shortlisted propert{n === 1 ? "y" : "ies"} not for sale
         <div className="btn-row" style={{ marginTop: 8 }}>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await useStore.getState().writeOwners(); } finally { setBusy(false); } }}>
-            {busy ? "Sending" : `Write to ${n} owner${n === 1 ? "" : "s"}`}
-          </button>
+          <WriteOwners n={n} />
         </div>
       </div>}
       {nos.length > 0 && <div className="page-section">Owners who declined, {nos.length}</div>}
@@ -573,7 +572,7 @@ function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void
         {nos.map(([bbl, a]) => (
           <button key={bbl} className="neighbor" onClick={() => go(bbl)}>
             <span className="neighbor-addr">{parcels[bbl]?.address ?? bbl}</span>
-            <span className="neighbor-meta">“{a.say}” {monthLabel(a.q)}</span>
+            <span className="neighbor-meta">“{a.say}” {(game.month < reopensM(a) && askAgain(a)) || monthLabel(a.q)}</span>
           </button>
         ))}
       </div>}

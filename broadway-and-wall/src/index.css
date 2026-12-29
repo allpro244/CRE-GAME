@@ -601,7 +601,6 @@ body {
 /* distress listings run hot */
 .chip-distress { background: #a8402e; color: #fdfbf4; }
 .chip-cold { background: #5c5348; color: #f3efe4; }
-.tbl tr.row-cold td { opacity: 0.72; }
 
 /* the fast-forward buttons */
 .advance-btn.advance-fast { background: rgba(43, 37, 26, 0.78); padding: 4px 8px; }

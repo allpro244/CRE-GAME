@@ -174,3 +174,25 @@ fn a_building_just_bought_is_read_over_its_first_year() {
     }));
     assert!(seen >= 3, "only {seen}");
 }
+
+/// "Acute shortage" needs less space on offer than the class's long-run average: rents climbing out of a slump, with a sixth of
+/// the offices empty, were called one (the shares are tables.rs OPENING_VAC, 11.5% for offices).
+#[cfg_attr(test, test)]
+fn a_sixth_empty_is_no_shortage() {
+    town();
+    let state = |vac: f64| {
+        look(|s| {
+            let n = s.econ.history.len();
+            let then = &mut s.econ.history[n - 13];
+            then.avail.as_mut().unwrap().set("office", JsNum(vac + 0.03));
+            let rent = then.effRent.as_ref().and_then(|r| r.get("office")).or_else(|| then.rent.as_ref().and_then(|r| r.get("office"))).unwrap().0;
+            let cpi = s.econ.cpi.map_or(1.0, |c| c.0) / then.cpi.map_or(1.0, |c| c.0);
+            s.econ.effRentIdx.as_mut().unwrap().set("office", JsNum(rent * cpi * 1.10));
+            s.econ.cityVac.set("office", JsNum(vac));
+            if let Some(x) = s.econ.sublet.as_mut() { x.set("office", JsNum(0.0)); }
+        });
+        ask("marketBalance", json!(["office"]))["state"].as_str().unwrap().to_string()
+    };
+    assert_eq!(state(0.155), "landlord's market");
+    assert_eq!(state(0.08), "acute shortage");
+}

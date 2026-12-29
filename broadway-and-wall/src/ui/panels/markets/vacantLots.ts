@@ -41,7 +41,9 @@ function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): 
     const at = cityAppraisal(game, b);
     if (at.land > 0 && at.use && (at.usable ?? 0) > 0) (acc[at.use] ??= []).push(at.land / at.usable!);
     const raw = parcels[b];
-    if (!raw || raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)) continue;
+    // (a lot for sale whose building was torn down counts, as in SiteFinder: the site test goes by the town as drawn)
+    const cleared = raw && asks.has(b) && !(rec.bldgArea > 0) && (raw.class !== "land" || raw.bldgArea > 0);
+    if (!raw || (!cleared && (raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)))) continue;
     vacant++;
     for (const u of fits) if (by[u.use]) by[u.use].lots++;
     const ask = asks.get(b), to = buildNow(lot), best = to ? by[to.use] : undefined;

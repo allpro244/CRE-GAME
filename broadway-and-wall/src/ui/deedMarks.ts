@@ -2,7 +2,7 @@ import { yearlyReturn } from "@/ui/fundReturns";
 import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, useRentPsfYr } from "@/iface/gen/value";
+import { asIfOwned, contractNoiYr, ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, useRentPsfYr } from "@/iface/gen/value";
 import { marketRentFor } from "@/iface/gen/leasing";
 import type { BalanceSheetView } from "@/iface/gen/books";
 import { fundPart } from "@/ui/kit/Owner";
@@ -33,6 +33,12 @@ export function deedMark(s: GameState, parcels: ParcelTable, bbl: string): { v: 
     m.set(bbl, r);
   }
   return r;
+}
+
+/** YOUR BUILDING'S INCOME AS A BUYER WORKS IT OUT at a price: every lease at its contract rent (free months are no lower income),
+ *  the property tax reset to the price. The one figure behind every cap rate shown on something you are selling. */
+export function buyerNoiYr(s: GameState, rec: ParcelRecord, h: Holding, price: number): number {
+  return contractNoiYr(rec, s.econ, asIfOwned(s, h.bbl, price, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), s.month);
 }
 
 /** A job under way, as the balance sheet counts it (monthclose.rs cip, cipDebt): the money spent and the loan on it. */

@@ -263,7 +263,7 @@ fn over_ask(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, ask:
 }
 /// How long a broker shows a building before every buyer has had time to read it, months (six to eight weeks) [S~]. No bid
 /// waits for it: it is what a fund's investors ask for before its manager may buy from them (note_offered).
-pub(crate) const MARKETING_M: f64 = 2.0;
+const MARKETING_M: f64 = 2.0;
 /// A BROKER'S ESTIMATE OF THE BEST BID: the month's bids at this ask (take_bids), asked today on the same purses and
 /// letters, with every firm in town reading it, and nothing kept. On a deed already listed, your limits count, and so does
 /// what the firms that let it go had offered.

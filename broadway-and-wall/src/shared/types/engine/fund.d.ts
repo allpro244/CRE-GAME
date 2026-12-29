@@ -308,9 +308,7 @@ export interface FundState {
     lpNow: number;
     giveBack: number;
     unpaid: number;
-    end: { bbl: string; price: number; debt: number; equity: number; cost: number; tax: number; why?: string | null;
-        /** Only an offer to buyers stands in the way (`why`); `offeredM`: the month the one under way counts. */
-        offer?: boolean; offeredM?: number | null }[];
+    end: { bbl: string; price: number; debt: number; equity: number; cost: number; tax: number; why?: string | null }[];
 }
 export declare function fundState(s: GameState): FundState | null;
 /** Whether you lend the fund what it is short, from now on. Yes also pays the bills it has not. */

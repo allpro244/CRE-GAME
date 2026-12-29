@@ -145,6 +145,17 @@ fn a_building_leaves_its_package() {
     pack(&[LOTS[0], LOTS[1], LOTS[2]], true);
     build();
     look(|s| assert!(s.portfolioSale.is_none(), "a bid for a package that is not there any more"));
+    look(|s| assert!(s.news.iter().any(|n| n.text.starts_with("You turned down ") && n.text.ends_with(" for 3 buildings.")), "and it says so"));
+    // a package of your own: the bid nobody asked for gives way, a refusal leaves it, and a package you listed stands
+    look(|s| *s = was.clone());
+    pack(&[LOTS[0], LOTS[1], LOTS[2]], true);
+    assert!(act("listPortfolio", json!([[LOTS[0]], 900_000])).is_err());
+    look(|s| assert!(s.portfolioSale.as_ref().is_some_and(|ps| ps.unsolicited == Some(true)), "a refusal turned the bid down"));
+    let own = act("listPortfolio", json!([[LOTS[0], LOTS[1]], 900_000]));
+    look(|s| match &own { Ok(_) => assert!(s.portfolioSale.as_ref().is_some_and(|ps| ps.unsolicited.is_none() && ps.bbls.len() == 2)), Err(e) => assert!(!e.contains("open bid"), "{e}") });
+    look(|s| *s = was.clone());
+    pack(&[LOTS[0], LOTS[1]], false);
+    assert!(act("listPortfolio", json!([[LOTS[1], LOTS[2]], 900_000])).unwrap_err().contains("One at a time"));
     // refused: the package stands as it was
     look(|s| { *s = was.clone(); s.cash = JsNum(0.0); });
     pack(&[LOTS[0], LOTS[1], LOTS[2]], false);

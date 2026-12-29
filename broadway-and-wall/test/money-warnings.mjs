@@ -65,12 +65,14 @@ assert.equal(stop(5, now([test]), told(4)), undefined, "said already");
 assert.equal(stop(5, now([]), told(4)), undefined);
 assert.equal(stop(6, now([test]), M.tell(5, [], told(4))), undefined, "a month out of sight does not make it new");
 assert.equal(stop(6, now([{ ...test, need: 240_000 }]), told(4)), undefined);
-assert.equal(stop(6, now([{ ...test, need: 260_000 }]), told(4)), "loan-test:b", "it takes 5% of the cash more than was said");
+assert.equal(stop(6, now([{ ...test, need: 260_000 }]), told(4)), "loan-test:b", "it takes over a quarter more than was said");
 assert.equal(stop(6, now([{ ...test, need: 100_000 }]), told(4)), undefined, "less is no reason to stop");
-assert.equal(stop(6, now([{ ...test, have: 199_000 }]), told(4)), "loan-test:b", "the cash to pay it has gone");
+assert.equal(stop(6, now([{ ...test, need: 200_001, have: 200_000 }]), told(4)), undefined, "a dollar over the cash is not a second card");
 assert.equal(stop(13, now([test]), told(4)), undefined, "as it was said: a line in the month it is paid");
 const poor2 = { need: 260_000, have: 255_000 };
 assert.equal(stop(13, now([{ ...test, ...poor2 }]), told(4, poor2)), "loan-last:b", "the cash is not there: the last month to act");
+assert.equal(stop(13, now([{ ...test, need: 917_000, have: 3.6e6 }]), told(4, { need: 917_000, have: 3.6e6 })), "loan-last:b", "nor is a quarter of all the cash let go without a word");
+assert.equal(stop(13, now([{ ...test, need: 917_000, have: 3.6e6 }]), told(13, { need: 917_000, have: 3.6e6 })), undefined, "once");
 assert.equal(stop(13, now([{ ...test, need: 260_000 }]), told(4)), "loan-last:b", "or it takes more");
 assert.equal(stop(13, now([test]), told(13)), undefined);
 // THE SAME LOAN FAILING THE QUARTER AFTER at as much or less is not said again, however many quarters it goes on
@@ -138,6 +140,11 @@ const open = { ...talk, agreed: undefined };
 assert.deepEqual(kinds({ ...g, month: 1, talks: { c: open } }, { ...g, month: 2 }), ["signed"]);
 assert.deepEqual(kinds({ ...g, month: 2 }, { ...g, month: 3 }), []);
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4 }), ["last"]);
+{
+  const two = { c: talk, d: { ...talk, bbl: "d" } }, [all, ...more] = M.eventsBetween(M.factsOf({ ...g, month: 3, talks: two }), { ...g, month: 4, talks: two });
+  assert.deepEqual([all.kind, all.deals.map((x) => x.bbl), more.length], ["lasts", ["c", "d"], 0], "contracts in their last month together are one card");
+  assert.deepEqual([M.cardHolds(all, { ...g, talks: { d: two.d } }), M.cardHolds(all, { ...g, talks: {} })], [true, false], "until the last of them is closed");
+}
 assert.deepEqual(kinds({ ...g, month: 4 }, { ...g, month: 5, talks: {} }), ["expired"]);
 assert.equal(M.eventsBetween(M.factsOf({ ...g, month: 4 }), { ...g, month: 9, talks: {} })[0].m, 5, "dated when it ran out, not when the clock stopped");
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4, talks: {} }), [], "a contract that ended early was not left to run out");

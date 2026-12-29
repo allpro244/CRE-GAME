@@ -14,6 +14,7 @@ import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
+import { keepOrder } from "@/ui/listOrder";
 import { AskRow } from "@/ui/panels/file/Sale";
 import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { useColumns, ColumnsMenu, type Choice } from "@/ui/kit/Columns";
@@ -81,7 +82,8 @@ export function PortfolioPage() {
   const snooze = useStore((s) => s.docketSnooze);
   const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [nativeReadsVersion(), game, parcels, snooze]);
   const { delistSale } = useStore.getState();
-  const open = (bbl: string, tab: PropertyTab = "summary") => useStore.getState().openProperty(bbl, tab);
+  // (with a filter or a notice's list on, Next and Previous on the building go through the rows shown)
+  const open = (bbl: string, tab: PropertyTab = "summary") => { keepOrder(game, among || only.alarm || type ? listed.map((r) => r.h.bbl) : []); useStore.getState().openProperty(bbl, tab); };
   // The ask you are about to name, per row. See ListSection.
   const [listRow, setListRow] = useState<string | null>(null);
   // Vacant dirt: offer a ground lease from the row — same reach as List / Refi.
@@ -230,11 +232,11 @@ export function PortfolioPage() {
   const shown = COLS.filter((c) => c.id !== "trend" && cols.has(c.id)), trends = cols.has("trend");
   // The address, the row's menu, and extra lead cells when ranking or bundling.
   const bookCols = 2 + shown.length + (ranked ? 1 : 0) + (bundling ? 1 : 0);
-  // ONE TYPE, OR ONLY WHAT WANTS LOOKING AT: what a row says under its address, or a figure on it in red
+  // ONE TYPE, OR ONLY WHAT NEEDS YOU: an answer owed, money lost or a test failed
   const types = [...new Set(rows.map((r) => r.cls))].sort();
   const type = types.includes(only.type) ? only.type : "";
-  const alarm = (r: PRow) => (needs.get(r.h.bbl)?.length ?? 0) > 0 || !!game.workouts?.[r.h.bbl] || !!r.h.loan?.sweep
-    || !!testNote(r) || fallenCover(r) || uncovered(r.dscr) || r.cf < 0;
+  const alarm = (r: PRow) => !!needs.get(r.h.bbl)?.some((n) => n.answer) || !!game.workouts?.[r.h.bbl] || !!r.h.loan?.sweep
+    || !!testNote(r)?.failing || fallenCover(r) || uncovered(r.dscr) || r.cf < 0;
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
   // One row of the docket that names most of the book ("Parts due at 17 buildings") is no warning on any one of them:
   // it is said once, over the table (DECLUTTER.md rule 4).
@@ -503,9 +505,8 @@ export function PortfolioPage() {
             const said: Warn[] = [
               ...say(wk && dueWords(game, wk), "summary", true),
               ...say(fallen && `DSCR ${coverFmt(inPlaceCover(h.loan, noi), "x")} on current NOI, min ${test!.min.toFixed(2)}x`, "money", true),
-              // (a test that is close is a warning, not only what is going on there)
-              ...say(!fallen && tested && `${tested.label}: ${tested.words}`, "money", !!tested?.failing).map((w) => ({ ...w, plain: false })),
-              ...asks.map((n) => ({ id: n.key, label: n.label, bad: n.red, act: () => open(h.bbl, n.tab) })),
+              ...say(!fallen && tested?.failing && `${tested.label}: ${tested.words}`, "money", true),
+              ...asks.map((n) => ({ id: n.key, label: n.label, bad: n.red, answer: n.answer, act: () => open(h.bbl, n.tab) })),
               ...say(h.loan?.sweep && !asked("Cash sweep") && "cash sweep", "money", true),
               ...say(h.sale && `for sale at ${usd(h.sale.ask)}`, "deal"),
               ...say(dv && `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}`, "build"),
@@ -1147,7 +1148,7 @@ function Trend({ h, i, label, fmt }: { h: Holding; i: number; label: string; fmt
   );
 }
 
-type Need = { key: string; label: string; red: boolean; tab: PropertyTab };
+type Need = { key: string; label: string; red: boolean; /** It waits for an answer. */ answer: boolean; tab: PropertyTab };
 /** The docket's rows that name a building, as links: a word and the file tab that answers it. */
 function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
   const out = new Map<string, Need[]>();
@@ -1166,7 +1167,7 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);
-    for (const b of of) out.set(b, [...(out.get(b) ?? []), { key: it.key, label, red, tab }]);
+    for (const b of of) out.set(b, [...(out.get(b) ?? []), { key: it.key, label, red, answer: red || it.due !== undefined || head === "sale-bids", tab }]);
   }
   return out;
 }

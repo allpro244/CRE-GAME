@@ -669,7 +669,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 return (
                   <tr key={b}>
                     <td><button type="button" className="tb-link" onClick={() => { later(); useStore.getState().openProperty(b, "deal"); }}>{address}</button></td>
-                    <td className="n">{usdExact(top.b.price)}{all.length > 1 && <div className="dim">Best of {all.length}</div>}</td>
+                    <td className="n">{usdExact(top.b.price)}{(all.length > 1 || top.b.final) && <div className="dim">{[all.length > 1 && `Best of ${all.length}`, top.b.final && "Final"].filter(Boolean).join(", ")}</div>}</td>
                     <td className={"n" + (top.b.price < h.sale!.ask ? " neg" : "")}>{overUnder(top.b.price, h.sale!.ask)}</td>
                     <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
                     <td className="n"><button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(top.b.price)} for ${address}`} onClick={() => setSaleAcceptConfirm(bidsKey(b))}>Accept</button></td>
@@ -701,7 +701,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
-          <div className="modal-kicker">Bids, {address}</div>
+          <div className="modal-kicker">Bids, {address}{top.b.final ? ", best and final" : ""}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
             {live.length > 1 ? `Best of ${live.length}. ` : ""}{second ? `Second ${usd(second.b.price)}. ` : ""}{top.b.expiresM !== undefined ? `Expires ${monthLabel(top.b.expiresM)}. ` : ""}Asking {usd(sale.ask)}.

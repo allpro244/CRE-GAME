@@ -109,6 +109,7 @@ export interface DesignPreview {
   /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
   stands?: boolean;
 }
+export type LoiDraft = { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works" | "paydown";
 
@@ -594,8 +595,13 @@ interface AppState {
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
   rateCap: (bbl: string) => void;
-  setLoiFocus: (id: number | null) => void;
+  /** `counter`: opens the counter's sliders, not the letter as it stands. */
+  setLoiFocus: (id: number | null, counter?: boolean) => void;
   loiFocusId: number | null;
+  loiFocusCounter: boolean;
+  /** Counters being written, by letter: kept until the tenant has one, or the letter ends. */
+  loiDrafts: Record<number, LoiDraft>;
+  keepLoiDraft: (id: number, draft: LoiDraft | null) => void;
   /** Paper a cross-collateralised facility over a pool of buildings. */
   openFacility: (bbls: string[], productId: string, lev: number) => void;
   /** Pay the facility down out of cash. */
@@ -1555,7 +1561,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
   deliveriesWaiting: [],
-  loiFocusId: null,
+  loiFocusId: null, loiFocusCounter: false, loiDrafts: {},
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
@@ -1691,7 +1697,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     // A letter, a bid or a contract opens on its own card, and a loan warning at the section that holds the loan.
     const [kind, id] = key.split(":");
-    if (kind === "loi" && Number(id)) set({ loiFocusId: Number(id) });
+    if (kind === "loi" && Number(id)) set({ loiFocusId: Number(id), loiFocusCounter: false });
     const pageJump = route.page === "deals" ? key : route.page !== "debt" ? null : kind === "line-over" || kind === "cash-runway" ? "Line of credit"
       : kind.startsWith("facility") ? "Portfolio facility" : route.bbl ? "Loan by loan" : null;
     // Opening a desk leaves map-only — the skyline mode is for watching, not answering.
@@ -3272,7 +3278,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  setLoiFocus: (id) => set({ loiFocusId: id }),
+  setLoiFocus: (id, counter = false) => set({ loiFocusId: id, loiFocusCounter: counter }),
+  keepLoiDraft: (id, draft) => set((st) => ({ loiDrafts: Object.fromEntries([...Object.entries(st.loiDrafts).filter(([k]) => Number(k) !== id && st.game?.lois.some((l) => l.id === Number(k) && !l.countered)), ...(draft ? [[id, draft] as const] : [])]) })),
 
   drawCredit: async (amt) => {
     const { game, parcels } = get();
@@ -3381,7 +3388,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
+      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], loiDrafts: {}, ...NOTHING_SAID });
       unsaid = null;
       saidLines(monthLines());
       tierFlashed.clear();

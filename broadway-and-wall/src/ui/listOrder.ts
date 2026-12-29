@@ -34,5 +34,5 @@ export function openFrom(bbls: string[], bbl: string, tab?: PropertyTab): void {
   if (st.game) keepOrder(st.game, bbls);
   if (tab) { st.openProperty(bbl, tab); return; }
   st.focus(bbl);
-  st.setPage("property");
+  st.openProperty(bbl, "summary");
 }

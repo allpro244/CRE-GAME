@@ -38,10 +38,10 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
 /// actions.ts buyListing(s, parcels, bbl, product, lev = 1, bid?): your number on a listing.
 fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &str, lev: f64, bid: Option<&Value>) -> Outcome {
     let Some(listing) = s.listings.iter().find(|l| l.bbl == bbl).cloned() else { return Outcome::err("That property is no longer on the market.") };
-    if let Some(name) = super::buy::cold_on_deed(s, p, bbl) { return Outcome::err(super::buy::cold_refuse_msg(&name)); }
     // a typo is not an offer: a bid given must be a real, positive number (null is none given: actions/mod.rs given)
     let bid = match bid { None => None, Some(v) => match v.as_f64() { Some(x) if x.is_finite() && x > 0.0 => Some(x), _ => return Outcome::err("Name a real number.") } };
     let price = round(bid.unwrap_or(listing.ask.0));
+    if let Some(name) = super::buy::cold_on_deed(s, p, bbl).filter(|_| price < listing.ask.0) { return Outcome::err(super::buy::cold_refuse_msg(&name)); }
     let q = crate::month::buy::buy_quote(s, p, bbl, price, product, lev);
     if super::purchase::fundable(s, p) < q.equity { return Outcome::err(format!("That bid needs {} of equity. You can raise {} from cash and your line of credit.", money(q.equity), money(super::purchase::fundable(s, p)))); }
     if listing.offeredM.is_some_and(|x| x.0 == s.month.0) { return Outcome::err("The seller has your offer for this month. Try again next month."); }

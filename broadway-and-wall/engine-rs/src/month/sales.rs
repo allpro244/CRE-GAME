@@ -579,7 +579,8 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
         over_ask(s, p, &rec, sale.ask.0, &mut written);
         for (b, price) in written {
             let r = &s.rivals[b.ri];
-            if stands(&r.id) || !may_return(&sale, &r.id, price) { continue; }
+            // (under your lower limit your broker says no, and does not trouble you with it)
+            if price < floor || stands(&r.id) || !may_return(&sale, &r.id, price) { continue; }
             let credibility = max(0.2, min(0.97, 1.0 - b.w * (price / max(1.0, b.afford))));
             bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: JsNum(price), credibility: JsNum(credibility), note: bid_note(credibility, b.w <= 0.01),
                 plan: b.plan.clone(), max: Some(JsNum(b.walk)), open: Some(JsNum(price)), ..bid_defaults() });
@@ -596,6 +597,7 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
         let live = super::closing::rivals_who_can_close(s, p, &rec, value);
         let price = crate::jsnum::round(super::bidround::shaded_bid(own, min(max(1.0, crate::jsnum::round(expected)), live.len() as f64)) / 1000.0) * 1000.0;
         let mut open: Vec<usize> = live.into_iter().filter(|&ri| { let id = &s.rivals[ri].id; !stands(id) && may_return(&sale, id, price) }).collect();
+        if price < sale.instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0) { open.clear(); }
         while owed >= 1.0 && !open.is_empty() {
             owed -= 1.0;
             let ri = open.remove((rng(s) * open.len() as f64).floor() as usize);
@@ -633,6 +635,8 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     rank_bids(&mut all);
     x.bids = Some(all);
     let live: Vec<f64> = x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| b.price.0).collect();
+    // (one your broker may take is answered this month, and you hear what came of it: broker_answers)
+    if x.instructions.as_ref().and_then(|i| i.acceptAtOrAbove).is_some_and(|a| live[0] >= a.0) { return; }
     let title = if n == 1 { format!("{} has bid on {}", new.name, rec.address) } else { format!("{n} new bids on {}", rec.address) };
     let top = new.price.0;
     let body = format!("{} from {}{}. {} Good to {}.", money(top), new.name,
@@ -659,7 +663,7 @@ pub fn best_now(h: &Holding) -> f64 {
 }
 fn bid_defaults() -> Bid {
     Bid { name: String::new(), firmId: None, price: crate::state::JsNum(0.0), credibility: crate::state::JsNum(0.0), note: String::new(), dropped: None, plan: None, max: None,
-        countered: None, atM: None, open: None, counterM: None, expiresM: None, read: None, r#final: None }
+        countered: None, atM: None, open: None, counterM: None, expiresM: None, read: None, r#final: None, held: None }
 }
 
 /// The last month a number put on your deed stands: two months on, the life every offer here has always had ("Good for
@@ -1010,6 +1014,65 @@ fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
     f1.gpAdvance.map_or(0.0, |v| v.0) > f0.gpAdvance.map_or(0.0, |v| v.0) + 1.0 || (f1.cash.0 < 0.0 && f1.cash.0 < f0.cash.0)
 }
 
+/// Bids under your lower limit go without a word: none is news, and none is back with the same number (let_go).
+fn drop_under(s: &mut GameState, bbl: &str, floor: f64) {
+    let sm = sale_mut(s, bbl);
+    let Some(bids) = sm.bids.as_mut() else { return };
+    let low = |b: &Bid| b.dropped != Some(true) && b.price.0 < floor;
+    let gone: Vec<(Option<String>, JsNum)> = bids.iter().filter(|b| low(b)).map(|b| (b.firmId.clone(), b.price)).collect();
+    if gone.is_empty() { return; }
+    bids.retain(|b| !low(b));
+    let empty = bids.iter().all(|b| b.dropped == Some(true));
+    for (id, px) in gone { let_go(s, bbl, id.as_deref(), px); }
+    if empty { no_bids_left(s, bbl); }
+}
+/// YOUR BROKER ANSWERS A LIST OF BIDS WITHIN YOUR LIMITS, with the calls you would make yourself. Once a bid is at or over
+/// your number, the bidders are asked for their best and final, and the best is taken as you would take it (sell.rs accept_bid).
+/// Bids are ranked by price, as your page ranks them, and of two at one price the buyer that went back on fewer of your
+/// deals (the record your page shows) comes first. If it cuts its price or walks when told yes, the next best at or over
+/// your number is taken. A sale that would leave you short is not signed: the bid waits for you.
+fn broker_answers(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ins: &SaleInstructions, addr: &str) {
+    let floor = ins.declineBelow.map_or(0.0, |v| v.0);
+    drop_under(s, bbl, floor);
+    let Some(at) = ins.acceptAtOrAbove.map(|v| v.0) else { return };
+    let live = |s: &GameState| -> Vec<(usize, Bid)> { sale_of(s, bbl).and_then(|x| x.bids.as_ref()).into_iter().flatten().cloned().enumerate().filter(|(_, b)| b.dropped != Some(true)).collect() };
+    let n = live(s).len();
+    if !live(s).iter().any(|(_, b)| b.price.0 >= at) { return; }
+    // (what each firm set aside when the month opened is not what it has now: the bidders are asked on today's money, as when you ask)
+    let noted = s.monthReserve.take();
+    if n > 1 && sale_of(s, bbl).and_then(|x| x.round).is_none_or(|r| r.0 == 0.0) { crate::actions::sell::best_and_final(s, p, bbl); }
+    // (each pass signs, or takes a bidder off the list, or lowers its price to what it will sign at)
+    for _ in 0..2 * n + 1 {
+        let failed = |b: &Bid| b.firmId.as_ref().and_then(|id| s.bidRecord.as_ref()?.get(id)).map_or(0.0, |r| r.cut.0 + r.gone.0);
+        let best = live(s).into_iter().filter(|(_, b)| b.price.0 >= at).min_by(|(_, a), (_, b)| b.price.0.total_cmp(&a.price.0).then(failed(a).total_cmp(&failed(b))));
+        let Some((i, b)) = best else { break };
+        let before = s.clone();
+        crate::actions::sell::accept_bid(s, p, bbl, Some(i), Some(&b.name));
+        if sale_of(s, bbl).is_none_or(|x| x.offer.is_none()) { continue; }
+        let signed = s.clone();
+        let r = accept_sale_offer(s, p, bbl);
+        let short = vehicle_short_at_close(&before, s) || s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
+        if r.is_ok() && !short {
+            *s = signed;
+            sale_mut(s, bbl).offer.as_mut().unwrap().limit = Some(JsNum(at));
+            news(s, "deal", format!("Your broker accepted {} from {} for {addr} on your standing instruction (accept at {} or more){}.", money(b.price.0), b.name, money(at),
+                if n > 1 { format!(", the best of {n} bids") } else { String::new() }));
+        } else {
+            *s = before;
+            let why = r.err().unwrap_or_else(|| "after the loan payoff and tax you would be short of cash.".into());
+            let x = &mut sale_mut(s, bbl).bids.as_mut().unwrap()[i];
+            let told = x.held == Some(true);
+            x.held = Some(true);
+            x.note = format!("Meets your limit, but {why} Your broker did not sign.");
+            if !told { news(s, "warn", format!("Bid held · {addr} · {} from {} meets your limit, but {why} Needs your signature.", money(b.price.0), b.name)); }
+        }
+        break;
+    }
+    s.monthReserve = noted;
+    if sale_of(s, bbl).is_some_and(|x| x.offer.is_none()) { drop_under(s, bbl, floor); }
+}
+fn sale_of<'a>(s: &'a GameState, bbl: &str) -> Option<&'a HoldingSale> { s.holdings.get(bbl)?.sale.as_ref() }
+
 /// actions.ts applySaleInstructions: a signed contract closes on its date; the broker takes or turns down an
 /// offer on your standing instructions; a close that would leave you short is held for your signature.
 pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -1046,8 +1109,12 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             continue;
         }
         let ins = sale.instructions.clone();
+        if sale.unsolicited == Some(true) { continue; }
+        if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) {
+            if let Some(ins) = ins.filter(|_| offer.is_none()) { broker_answers(s, p, bbl, &ins, &address()); }
+            continue;
+        }
         let (Some(o), Some(ins)) = (offer, ins) else { continue };
-        if sale.unsolicited == Some(true) || sale.bids.as_ref().is_some_and(|b| !b.is_empty()) { continue; }
         if s.month.0 > o.expiresM.0 { continue; }
         let addr = address();
         let pxs = money(o.price.0);
@@ -1095,11 +1162,11 @@ fn offer_of(s: &GameState, q: &QuietOffer) -> HoldingSaleOffer {
     let r = &s.rivals[q.top.ri];
     HoldingSaleOffer { price: JsNum(q.price), expiresM: good_until(s.month.0), countered: None, from: Some(r.name.clone()), firmId: Some(r.id.clone()), retrade: None,
         held: None, heldWhy: None, contract: None, pkg: None, max: Some(JsNum(q.top.walk)), cover: q.cover.as_ref().map(|c| HoldingSaleOfferCover { from: s.rivals[c.ri].name.clone(), price: JsNum(c.bid) }),
-        atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None }
+        atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None, limit: None }
 }
 fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffer {
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: Some(id.into()), retrade: None, held: None, heldWhy: None, contract: None,
-        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None }
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, limit: None }
 }
 fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,

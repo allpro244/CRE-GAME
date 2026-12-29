@@ -47,7 +47,7 @@ import { derive } from "@/ui/derive";
 import { Gloss } from "@/ui/Glossary";
 import Fold from "@/ui/Fold";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
-import { spreadOf } from "./Today";
+import { gainOf, gainText, spreadOf } from "./Today";
 import { Bars, ChartBox, PartKey, ShareBar, type Part } from "./MarketBars";
 import { useVacantLots } from "./vacantLots";
 import { yourClass, startsAtFigure } from "./Today";
@@ -216,7 +216,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
   const sublet = Math.max(0, avail - (direct ?? avail));
   // (whole dollars once, so that the parts, their total and the gain add up as printed)
   const landD = Math.round(land?.psf ?? 0), buildD = Math.round(sp.build), valueD = Math.round(sp.value);
-  const gain = land ? valueD - landD - buildD : null;
+  const gain = gainOf(sp);
   const costParts: Part[] = land ? [{ label: "Land", v: landD, text: `$${landD}`, fill: "land", tip: "Per buildable sf, as appraised in January" },
     { label: "Construction", v: buildD, text: `$${buildD}`, fill: "cost", tip: "Low-rise, without land" }] : [];
   const link = (t: string, go: () => void) => <button type="button" className="tb-link tb-more" onClick={go}>{t}</button>;
@@ -229,7 +229,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
         { label: "Availability", value: `${(avail * 100).toFixed(1)}%`, note: hist.length > 12 && `${signed(bal.availCh * 100, 1)} pts in 1 yr` },
         { label: "Cap rate", value: `${cap.toFixed(2)}%`, note: `${signed((cap - e.indexRate) * 100, 0)} bps over base rate` },
         // the sign of the development spread, in dollars: value over cost here is yield on cost over cap rate there
-        gain !== null && { label: "Building new, gain", value: `${gain < 0 ? "−" : gain > 0 ? "+" : ""}$${Math.abs(gain)}/sf`, note: "Value less land and construction", exact: lateTitle },
+        gain !== null && { label: "Building new, gain", value: gainText(gain), note: "Value less land and construction", exact: lateTitle },
       ]} />
 
       <div className="mc-grid" style={{ "--mc": `var(--cls-${k})` } as CSSProperties}>

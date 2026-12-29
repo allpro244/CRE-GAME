@@ -108,18 +108,13 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 if on { s.lois.retain(|l| l.bbl != bbl); }
             }
         }
-        // actions.ts delist(s, bbl): the sale pulled; a marketed campaign is remembered (the market saw the book)
+        // actions.ts delist(s, bbl): the sale pulled, and remembered: listed again, it goes on from there (sales.rs listed_again)
         "delist" => {
             cloned(s);
             let month = s.month;
             // (a signed contract is not a listing: its buyer closes, or walks away from its deposit)
             let signed = crate::month::sales::under_contract(s, &bbl).is_some();
-            if let Some(h) = s.holdings.get_mut(&bbl).filter(|_| !signed) {
-                if let Some(sale) = h.sale.as_ref() {
-                    if sale.mode == Some(HoldingSaleMode::Marketed) { h.lastCampaignM = Some(month); }
-                    h.sale = None;
-                }
-            }
+            if let Some(h) = s.holdings.get_mut(&bbl).filter(|_| !signed) { crate::month::sales::pull(h, month); }
         }
         // actions.ts declineSaleOffer(s, bbl): the offer refused; its firm does not ring back with the same number
         "declineSaleOffer" => {

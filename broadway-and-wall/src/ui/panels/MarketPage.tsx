@@ -1310,7 +1310,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
                 )}
                 {yours && h?.sale && !h.sale.offer && !(h.sale.bids && h.sale.bids.length) && (
                   <span className="dim">
-                    {h.sale.callM !== undefined ? ` Offers due ${monthLabel(h.sale.callM)}` : " No offers"}
+                    {" "}For sale since {monthLabel(h.sale.listedM)}, no bids
                   </span>
                 )}
               </td>

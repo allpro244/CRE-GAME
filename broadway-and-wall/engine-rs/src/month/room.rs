@@ -642,7 +642,7 @@ fn deal_log(r: &Rival) -> impl Iterator<Item = (f64, f64)> + '_ {
 pub fn closes_at(s: &GameState, bbl: &str) -> f64 {
     let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return s.month.0 };
     if let Some(o) = &sale.offer { return if o.contract == Some(true) { o.expiresM.0 } else { s.month.0 }; }
-    if sale.bids.is_some() || sale.callM.is_some() { s.month.0 + T::CONTRACT_CLOSE_M } else { s.month.0 }
+    if sale.bids.is_some() || sale.mode == Some(HoldingSaleMode::Marketed) { s.month.0 + T::CONTRACT_CLOSE_M } else { s.month.0 }
 }
 
 /// rivals.ts dealsInHand(...).length: the firm's live numbers on your buildings other than on `except`.

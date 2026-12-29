@@ -24,8 +24,7 @@ fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_na
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
 fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
-/// portfolio.ts RUN_M, REACH, RING_RAMP.
-const RUN_M: f64 = 9.0;
+/// portfolio.ts REACH, RING_RAMP.
 const REACH: f64 = 0.8;
 const RING_RAMP: f64 = 0.5;
 
@@ -280,6 +279,16 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
 
 /// portfolio.ts bidderLimit: how far over its opening bid this desk's committee will go.
 fn bidder_limit(s: &mut GameState) -> f64 { js_num(&to_fixed(1.0 + rrange(s, 0.04, 0.16), 3)) }
+/// What a firm makes of a package you listed: its opening bid as a share of the likely price, its committee's limit over that
+/// bid, and how many months after it is listed it has read the whole of it. Each is the firm's own for these buildings, so a
+/// package withdrawn and listed again, or priced up and down, draws the same numbers and no better ones.
+fn package_read(s: &GameState, r_ix: usize, bbls: &[String]) -> (f64, f64, f64) {
+    let mut of = bbls.to_vec();
+    of.sort();
+    let (seed, of) = (number_to_string(s.seed.0), of.join(","));
+    let u = |what: &str| super::demand::hash01(&format!("{seed}:{what}:{}:{of}", s.rivals[r_ix].id));
+    (0.88 + 0.14 * u("pfpx"), js_num(&to_fixed(1.04 + 0.12 * u("pflim"), 3)), 1.0 + (u("pfdd") * 3.0).floor())
+}
 
 /// vehicles.ts purseOf(...) === "fund" (portfolio.ts onFundBook).
 pub(crate) fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
@@ -303,44 +312,53 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     if s.portfolioSale.is_some() {
         let month = s.month.0;
         let live = s.portfolioSale.as_mut().unwrap();
-        live.bids.retain(|b| month <= b.expiresM.0);
-        let age = month - live.listedM.0;
-        let (unsolicited, nbids, nbbls, ask, listed_m) = (live.unsolicited == Some(true), live.bids.len(), live.bbls.len(), live.ask.0, live.listedM.0);
+        let unsolicited = live.unsolicited == Some(true);
+        let (bbls, ask, listed_m) = (live.bbls.clone(), live.ask.0, live.listedM.0);
+        let nbbls = bbls.len();
+        let (sum_parts, indicative) = if unsolicited { (0.0, 0.0) } else { portfolio_quote(s, p, &bbls) };
+        // a bid stands to its date; on a package you listed the bidder then renews it where it would still pay that and can
+        let mut bids = std::mem::take(&mut s.portfolioSale.as_mut().unwrap().bids);
+        bids.retain_mut(|b| {
+            if month <= b.expiresM.0 { return true; }
+            let ri = s.rivals.iter().position(|r| b.firmId.as_deref().map_or(r.name == b.name, |id| r.id == id));
+            let stays = !unsolicited && ri.is_some_and(|i| {
+                let (open, limit, _) = package_read(s, i, &bbls);
+                b.price.0 <= round(indicative * open * limit) && package_can_close(s, p, i, &bbls, b.price.0, false)
+            });
+            if stays { b.expiresM = JsNum(month + 3.0); }
+            else if !unsolicited { news(s, NewsItemKind::Warn, format!("{} withdrew its {} package bid at expiry.", b.name, money(b.price.0))); }
+            stays
+        });
+        let nbids = bids.len();
+        s.portfolioSale.as_mut().unwrap().bids = bids;
+        let age = month - listed_m;
         if unsolicited && nbids == 0 {
             s.portfolioSale = None;
             news(s, NewsItemKind::Info, format!("Unsolicited bid on {} of your buildings lapsed. You can list a package again.", number_to_string(nbbls as f64)));
-        } else if unsolicited {
-        } else if age > RUN_M && nbids == 0 {
-            s.portfolioSale = None;
-            news(s, NewsItemKind::Warn, format!("Package listing expired · ask {} · no bids in 9 months.", money(ask)));
-        } else {
-            let bbls = live.bbls.clone();
-            let (sum_parts, indicative) = portfolio_quote(s, p, &bbls);
+        } else if !unsolicited {
             let pool: Vec<usize> = portfolio_buyers(s, p, &bbls, min(ask, indicative)).into_iter().filter(|&i| {
                 let r = &s.rivals[i];
                 !s.portfolioSale.as_ref().unwrap().bids.iter().any(|x| x.firmId.as_deref() == Some(r.id.as_str()) || x.name == r.name)
             }).collect();
             if pool.is_empty() && nbids == 0 {
-                if age > 0.0 && age % 3.0 == 0.0 {
-                    news(s, NewsItemKind::Warn, format!("No firm in the city can pay for your package, appraised at {}. Withdraw it and sell individually, or it will expire.", money(sum_parts)));
+                if age > 0.0 && age % 12.0 == 0.0 {
+                    news(s, NewsItemKind::Warn, format!("No firm in the city can pay for your package, appraised at {}. It stays for sale. The buildings may sell one by one.", money(sum_parts)));
                 }
             } else {
-                let seed = number_to_string(s.seed.0);
-                let lm = number_to_string(listed_m);
-                let due = |s: &GameState, i: usize| listed_m + 1.0 + (super::demand::hash01(&format!("{seed}:pfdd:{}:{lm}", s.rivals[i].id)) * 3.0).floor();
+                let due = |s: &GameState, i: usize| listed_m + package_read(s, i, &bbls).2;
                 let mut ready: Vec<usize> = if indicative >= ask * REACH { pool.iter().copied().filter(|&i| month >= due(s, i)).collect() } else { Vec::new() };
                 firmops::js_sort_by(&mut ready, |&a, &b| { let d = due(s, a) - due(s, b); if d != 0.0 && !d.is_nan() { d } else if s.rivals[a].id < s.rivals[b].id { -1.0 } else { 1.0 } });
                 if !ready.is_empty() && nbids < 3 {
                     let who = ready[0];
-                    let price = round(min(ask, indicative * rrange(s, 0.88, 1.02)));
-                    let limit = bidder_limit(s);
+                    let (open, limit, _) = package_read(s, who, &bbls);
+                    let price = round(min(ask, indicative * open));
                     let (name, id) = (s.rivals[who].name.clone(), s.rivals[who].id.clone());
                     let live = s.portfolioSale.as_mut().unwrap();
                     live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) });
                     firmops::js_sort_by(&mut live.bids, |a, b| b.price.0 - a.price.0);
                     let inside = pct0((1.0 - price / max(1.0, sum_parts)) * 100.0);
                     raise_alert(s, "good", format!("Package bid from {name}"),
-                        format!("{} for the {}-building package, {inside}% under individual appraisals for all {}. Answer by {} or it lapses.",
+                        format!("{} for the {}-building package, {inside}% under individual appraisals for all {}. Stands to {}.",
                             money(price), nbbls, nbbls, econ::month_label(month + 3.0)),
                         money(price));
                     news(s, NewsItemKind::Deal, format!("{name} bid {} for your {nbbls}-building package, {inside}% under individual appraisals.", money(price)));

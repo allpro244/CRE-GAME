@@ -157,7 +157,9 @@ export function closingLines(q: Quote, price: number, posted: number) {
 /** "reposition ($0.4M of work), hold · 10.2% levered", the line stored with a buyer's bid, as sentences. The rate is the return it asks for, not a forecast. */
 export function buyerPlanWords(plan: string | undefined, land = false): string {
   if (!plan) return "";
-  const [what, target] = plan.split(" · ");
+  const [raw, target] = plan.split(" · ");
+  // (work that rounds to nothing is none: "$0.0M of work, then to hold it")
+  const what = raw.replace(/^reposition \(\$0(?:\.0+)?[MK]? of work\), /, "to ");
   const words = what
     .replace(/ at ([\d.]+)%$/, " at a $1% cap rate")
     .replace(/^reposition \((.+?) of work\), /, "$1 of work, then to ")

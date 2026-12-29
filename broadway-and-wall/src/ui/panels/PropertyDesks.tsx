@@ -247,7 +247,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
               ? `No filing while debt service is paid${due === null ? "" : `, until ${monthLabel(due)}`}.`
               : `Next payment not covered. Lender can file from ${monthLabel(due!)}, ${monthsLeft} mo.`}
       </div>
-      <div className="grid" style={{ marginBottom: 10 }}>
+      <div className="grid" style={{ marginBottom: 12 }}>
         <Row k="Lender" v={w.lender} />
         <Row k={mezz > 0 ? "Mortgage" : "Loan balance"} v={usd(bal)} strong />
         {mezz > 0 && <Row k="Mezzanine" v={usd(mezz)} />}
@@ -497,7 +497,7 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
 
       {extends_.length > 0 && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>Blend and extend</div>
+          <div className="page-section" style={{ marginTop: 12 }}>Blend and extend</div>
           <table className="tbl">
             <thead>
               <tr><th>Tenant</th><th className="num">Leased</th><th className="num">In place</th><th className="num">Market</th><th className="num">New rent</th><th className="num">New end</th><th /></tr>
@@ -873,7 +873,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
       <AssembleSection bbl={bbl} embedded />
       {offer && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>Ground lease offered</div>
+          <div className="page-section" style={{ marginTop: 12 }}>Ground lease offered</div>
           <div className="grid">
             <Row k="Offered since" v={`${monthLabel(offer.sinceM)}${game.month - offer.sinceM > 0 ? `, ${game.month - offer.sinceM} mo` : ""}`} />
             <Row k="Rent adjustment" v={GROUND_REVIEW_LABEL[offer.review ?? "fixed"]} />
@@ -889,13 +889,13 @@ function LandDeskLive({ bbl }: { bbl: string }) {
       )}
       {vacant && !offer && glBlocked && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>Ground lease</div>
+          <div className="page-section" style={{ marginTop: 12 }}>Ground lease</div>
           <div className="hint">{glBlocked}</div>
         </>
       )}
       {q && (
         <>
-          <div className="page-section" style={{ marginTop: 10 }}>Ground lease</div>
+          <div className="page-section" style={{ marginTop: 12 }}>Ground lease</div>
           <div className="btn-row" style={{ marginBottom: 8 }}>
             {(["fixed", "cpi", "fmv"] as GroundReview[]).map((r) => (
               <button key={r} className={"btn" + (review === r ? " btn-on" : "")} onClick={() => setReview(r)}>

@@ -51,7 +51,7 @@ export default function DeliveryCeremony() {
               && ["Months to 85% leased, current pace", ceremony.monthsToLet === null ? "Not reached" : Math.max(1, Math.round(ceremony.monthsToLet))],
           ]} />
         )}
-        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+        <div className="btn-row" style={{ marginTop: 16, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" onClick={viewBuilding}>
             Show on map
           </button>

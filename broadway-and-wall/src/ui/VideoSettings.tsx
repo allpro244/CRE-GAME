@@ -23,7 +23,7 @@ export function VideoSettings() {
   const setDisplay = useStore((s) => s.setDisplay);
   return (
     <>
-      <div className="page-section" style={{ marginTop: 10 }}>Graphics</div>
+      <div className="page-section" style={{ marginTop: 12 }}>Graphics</div>
       <div className="btn-row">
         {([
           ["ultra", "Ultra"], ["extreme", "Extreme"], ["max", "Max"], ["high", "High"], ["medium", "Medium"], ["low", "Low"],
@@ -37,7 +37,7 @@ export function VideoSettings() {
           Render scale {renderPercent}%, {Number(((renderPercent / 100) ** 2).toFixed(2))}x screen pixels, {nativeFsr ? "FSR 2 Native AA" : options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
           {custom && <> <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
         </div>
-        <details style={{ marginTop: 10 }}>
+        <details style={{ marginTop: 12 }}>
           <summary style={{ cursor: "pointer" }}>Advanced graphics{custom ? " (changed)" : ""}</summary>
           <div className="page-section">Render scale, lower is faster</div>
           <div className="btn-row">
@@ -83,7 +83,7 @@ export function VideoSettings() {
               set={(on) => customize({ ...options, disabled: on ? options.disabled.filter((v) => v !== id) : [...options.disabled, id] })} />;
           })}
         </details>
-        <div className="page-section" style={{ marginTop: 10 }}>Window (F11)</div>
+        <div className="page-section" style={{ marginTop: 12 }}>Window (F11)</div>
         <div className="btn-row">
           {([
             ["windowed", "Windowed"], ["fullscreen", "Fullscreen"],

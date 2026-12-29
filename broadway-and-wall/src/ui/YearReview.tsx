@@ -179,7 +179,7 @@ export function ExitCard() {
           [<Gloss key="i" term="IRR" />, e.irr != null ? pctSigned(e.irr) : "None", e.irr != null && e.irr < 0 ? "neg" : ""],
         ]} /> : null}
         {card.fund && <FundPayout game={game} />}
-        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+        <div className="btn-row" style={{ marginTop: 16, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
           {card.fund && <PayoutButton game={game} done={dismiss} />}
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Market</button>
@@ -214,7 +214,7 @@ export function GoalCard() {
             : ["Result", g.result ?? goalProgress(game, useStore.getState().parcels)?.text ?? "None"],
         ]} />
         <GoalPick />
-        <div className="btn-row" style={{ marginTop: 14 }}>
+        <div className="btn-row" style={{ marginTop: 16 }}>
           <button type="button" className="btn btn-primary" data-esc onClick={close}>Close</button>
         </div>
       </div>

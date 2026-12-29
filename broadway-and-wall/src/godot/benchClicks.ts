@@ -371,31 +371,31 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
 
     const mine = Object.keys(g().holdings).filter((b) => !land(b) && !sale(b)).slice(0, each);
     for (const bbl of mine) await press(state, { kind: "list a building", name: bbl, ready: () => selling(bbl), find: () => btn(FILE, /^List at/),
-      done: () => !!sale(bbl) && !!btn(FILE, /^Change the asking price/) });
+      done: () => !!sale(bbl) && !!btn(FILE, /^Change price/) });
     for (const bbl of mine.filter((b) => sale(b))) {
       let was = 0;
       await press(state, { kind: "set the ask", name: bbl,
-        ready: async () => { await selling(bbl); await poke(() => btn(FILE, /^Change the asking price/)); await poke(() => btn(FILE, /^−5%$/)); was = sale(bbl)?.ask ?? 0; },
-        find: () => btn(FILE, /^(Cut|Raise) the price/), done: () => (sale(bbl)?.ask ?? was) !== was && !!btn(FILE, /^Change the asking price/) });
+        ready: async () => { await selling(bbl); await poke(() => btn(FILE, /^Change price/)); await poke(() => btn(FILE, /^−5%$/)); was = sale(bbl)?.ask ?? 0; },
+        find: () => btn(FILE, /^(Cut|Raise) the price/), done: () => (sale(bbl)?.ask ?? was) !== was && !!btn(FILE, /^Change price/) });
     }
     await cityFirst();
 
     // a marketed building's bids come in after two months, with every letter on auto-lease meanwhile
     const bidsOn = (bbl: string) => (sale(bbl)?.bids ?? []).map((b, i) => ({ b, i })).filter((x) => !x.b.dropped);
     for (let i = 0; i < 4 && !mine.every((b) => bidsOn(b).length); i++) { await st().advance(); await lettersOff(); await sleep(300); }
-    const bid = async (bbl: string) => { await selling(bbl); await poke(() => all(`${FILE} .pf-bid:not(.pf-dim) .pf-bid-main`)[0] ?? null); };
+    const bid = selling; // (the best bid is the one in hand)
     const wanted = mine.filter((b) => bidsOn(b).length);
     if (!wanted.length) for (const kind of ["counter a bid", "accept a bid"]) skipped(kind, "no bid came in the months waited");
     for (const bbl of wanted) {
       let was = "";
       const now = () => JSON.stringify(sale(bbl) ?? null);
-      await press(state, { kind: "counter a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(FILE, /^Counter…$/)); was = now(); },
+      await press(state, { kind: "counter a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(FILE, /^Counter$/)); was = now(); },
         find: () => btn(FILE, /^Send counter/), done: () => now() !== was && !btn(FILE, /^Send counter/) });
     }
     for (const bbl of wanted.filter((b) => bidsOn(b).length)) {
       let was = "";
       // (signed, a lower price or gone: the buyer checks its numbers first, and each is its answer)
-      await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-bid`, /^Accept/)); was = JSON.stringify(sale(bbl) ?? null); },
+      await press(state, { kind: "accept a bid", name: bbl, ready: async () => { await bid(bbl); await poke(() => btn(`${FILE} .pf-ans`, /^Accept/)); was = JSON.stringify(sale(bbl) ?? null); },
         find: () => btn(CARD, /^Sign contract/), done: () => JSON.stringify(sale(bbl) ?? null) !== was && !document.querySelector(CARD) });
     }
     await cityFirst();

@@ -69,7 +69,9 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
     const at = window.setTimeout(() => room.current?.scrollIntoView({ block: "start" }), 160);   // after the firm's own card is in view
     return () => window.clearTimeout(at);
   }, [firmId]);
-  const price = q ? Math.min(offer ?? q.ask, q.ask) : 0;
+  // a board that turned you down hears nothing less than its price for a while
+  const shutM = q?.available && q.coolM ? q.coolM : null;
+  const price = !q ? 0 : shutM ? q.ask : Math.min(offer ?? q.ask, q.ask);
   const keyOf = (how: "cash" | "debt") => `${game.month}:${firmId}:${how}:${price}`;
   const key = keyOf(financing);
   const wants = !!q && asked === key;
@@ -158,7 +160,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                 <div className="btn-row" style={{ alignItems: "center", margin: 0 }}>
                   <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     Your price
-                    <input className="input" inputMode="numeric" value={`$${price.toLocaleString("en-US")}`}
+                    <input className="input" inputMode="numeric" disabled={!!shutM} value={`$${price.toLocaleString("en-US")}`}
                       onChange={(e) => setOffer(Number(e.target.value.replace(/\D/g, "")))} style={{ width: 140 }} />
                   </label>
                   <select aria-label="Financing" value={financing} onChange={(e) => setFinancing(e.target.value as "cash" | "debt")}>
@@ -169,7 +171,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     {wants && !t ? "Calculating" : "Calculate terms"}
                   </button>
                 </div>
-                <div className="tb-more">{usd(q.ask)} is accepted. On a lower offer a competitor may bid more, or the board may refuse: no talks for 1 yr, 2 yr below {usd(q.ask * 0.9)}.</div>
+                <div className="tb-more">{usd(q.ask)} is accepted. {shutM ? `The board turned you down: no lower offers before ${monthLabel(shutM)}.` : `On a lower offer a competitor may bid more, or the board may refuse: no lower offers for 1 yr, 2 yr below ${usd(q.ask * 0.9)}.`}</div>
               </div>
               {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (game.exchanges ?? []).length > 0 && <div className="tb-note">Buying a firm does not count toward your 1031 exchange. Buildings bought one by one do.</div>}
@@ -208,7 +210,7 @@ function BuyFirmConfirm({ name, price, buildings, t, under, onConfirm, onCancel 
       <div className="modal" role="dialog" aria-modal="true">
         <div className="modal-title">{under ? "Offer" : "Buy firm for"} {usd(price)}</div>
         <div className="modal-sub">
-          {name}, {buildings} propert{buildings === 1 ? "y" : "ies"}. {under ? "Below asking. Accepted, it cannot be undone. Refused, no talks for at least 1 yr. A competitor may bid more." : "This cannot be undone."}
+          {name}, {buildings} propert{buildings === 1 ? "y" : "ies"}. {under ? "Below asking. Accepted, it cannot be undone. Refused, no lower offers for at least 1 yr. A competitor may bid more." : "This cannot be undone."}
         </div>
         <Facts rows={[
           ["Cash and credit needed", usd(t.need)],

@@ -291,7 +291,7 @@ function mixWords(mix: Partial<Record<BuiltClass, number>> | undefined): string 
 /** The share of each use in whole percent, made to add to 100: what is lost in rounding goes to the ones that lost most. */
 function mixShares(mix: Partial<Record<BuiltClass, number>> | undefined): [string, number][] {
   const all = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005) as [string, number][], sum = all.reduce((a, [, v]) => a + v, 0);
-  if (!all.length) return [];   // (no scheme priced yet, or none that can be built)
+  if (!all.length) return [];   // the desk opens before the engine has priced a design: no mix yet
   const out = all.map(([u, v]): [string, number] => [u, Math.floor((v / sum) * 100)]);
   const lost = all.map(([, v], i) => ({ i, r: (v / sum) * 100 - out[i][1] })).sort((a, b) => b.r - a.r);
   for (let k = 100 - out.reduce((a, [, v]) => a + v, 0) - 1; k >= 0; k--) out[lost[k].i][1]++;

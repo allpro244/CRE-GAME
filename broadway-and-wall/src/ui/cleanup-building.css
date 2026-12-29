@@ -20,6 +20,7 @@
 .app .glance-facts { margin-top: 8px; }
 .app .glance-facts .tb .n { white-space: normal; }
 .app .glance-alert { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 8px 8px; font: inherit; font-size: var(--fs-body);
-  color: var(--neg); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.app .glance-alert:hover { border-color: var(--neg); }
+  background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; }
+.app .glance-alert:not(.neg, .warn) { color: var(--text); }
+.app .glance-alert:hover { border-color: currentColor; }
 .app .glance-acts { margin-top: 8px; }

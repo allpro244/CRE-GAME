@@ -268,20 +268,6 @@ body {
 }
 .advance-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,244,214,0.14), var(--shadow-1); }
 .advance-btn:disabled { opacity: 0.38; cursor: default; box-shadow: var(--shadow-1); }
-.lens-btn {
-  font-size: var(--fs-small); color: var(--text-3);
-  background: rgba(255, 253, 246, 0.82);
-  border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 4px 8px; cursor: pointer;
-  box-shadow: var(--shadow-1);
-}
-.lens-btn:hover { color: var(--text); border-color: var(--accent); box-shadow: var(--shadow-2); }
-.lens-btn:active { transform: translateY(1px); }
-.lens-btn.lens-on {
-  background: #ddaa4c;
-  color: #fffaef; border-color: #97531a;
-  box-shadow: inset 0 1px 0 rgba(255, 245, 219, 0.42), var(--shadow-1);
-}
 
 /* ---- deal section ---- */
 .deal { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
@@ -551,7 +537,6 @@ body {
    collision, and the same buttons the narrow layout has always used. */
 .topbar { gap: 8px; }
 .topbar-game { gap: 8px; flex-wrap: nowrap; }
-.lens-btn { padding: 4px 8px; font-size: var(--fs-small); }
 .advance-btn { padding: 4px 8px; font-size: var(--fs-body); }
 .brand { white-space: nowrap; }
 /* Drop the static caption when the bar gets tight, but NEVER the town you are
@@ -587,7 +572,6 @@ body {
    with the headless harness: 157px tall before, and it must stay clickable at
    every width or the wrap rule above catches it anyway. */
 @media (max-width: 1460px) {
-  .lens-btn { padding: 4px 8px; font-size: var(--fs-small); }
   .advance-btn { padding: 4px 8px; font-size: var(--fs-body); }
   .topbar-game { gap: 8px; }
   .topbar { padding: 8px 8px; gap: 8px; }
@@ -599,7 +583,6 @@ body {
      "New run" at 1152 */
   .topbar { padding: 8px 8px; gap: 8px; }
   .topbar-game { gap: 8px; }
-  .lens-btn { padding: 4px 8px; font-size: var(--fs-small); }
   .advance-btn { padding: 4px 8px; font-size: var(--fs-body); }
 }
 @media (max-width: 1100px) {
@@ -1994,8 +1977,6 @@ color: var(--text-3);
 .start-runs-state { color: var(--chart-dim); text-align: right; }
 
 /* Buy box — Marketplace (MarketPage BuyBoxEditor). */
-.buybox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; margin: 12px 0 2px; padding: 8px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-soft); }
-.buybox-label { font-size: var(--fs-small);color: var(--text-3); margin-right: 4px; }
 .buybox-field { font-size: var(--fs-body); color: var(--text-3); display: inline-flex; align-items: center; gap: 4px; }
 .buybox-field input { width: 62px; font: inherit; font-family: var(--font-ui); padding: 2px 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text); }
 

@@ -8,7 +8,7 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { contractNoiYr, resolveRec, asIfOwned, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
+import { asIfOwned, capRateFor, contractNoiYr, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
@@ -16,13 +16,16 @@ import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { cashToClose, closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
 import { depositAt, depositShortLine } from "@/ui/panels/purchaseTerms";
-import { usd, usdExact, sf, pctSigned } from "@/ui/format";
+import { usd, usdExact, usdShort, sf } from "@/ui/format";
+import { Facts } from "@/ui/Facts";
+import Fold from "@/ui/Fold";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { Menu } from "@/ui/kit/Menu";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
-import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
+import { Row, ViewSwitch, apMid, devUseLabel } from "@/ui/panels/shared";
+import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords, type Closing } from "@/ui/saleClose";
@@ -183,11 +186,10 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         const d = Math.round((offer / prevRent - 1) * 100);
         return (
           <div className="loi-line dim">
-            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%){starts > game.month ? `, from ${monthLabel(starts)} when the current lease ends` : ""}
+            ${prevRent.toFixed(2)} to ${offer.toFixed(2)}/sf ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%){final ? ", final offer" : ""}{starts > game.month ? `, from ${monthLabel(starts)}` : ""}
           </div>
         );
       })()}
-      {now && <div className="loi-line dim">If they leave: {now.leaves}</div>}
       {loi.kind === "expansion" && (
         <div className="loi-line dim">Coterminous with current lease</div>
       )}
@@ -202,38 +204,36 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {(() => {
         const mark = (k: string) => (best?.has(k) ? " loi-best" : "");
         const vs = F.vsMkt;
-        return (
+        return (<>
           <div className="loi-figs">
-            <div className={"loi-fig loi-fig-lead" + mark("vsMkt")} title={`$${F.ne.toFixed(2)}/sf net effective, market $${F.market.toFixed(2)}`}>
-              <span className="loi-fig-k">Rent vs market</span>
-              <b className={"mono" + (vs < -0.1 ? " warn" : "")}>{pctSigned(vs, 0)}</b>
-              <i className="loi-bar" aria-hidden><i style={{ left: "50%", width: `${Math.min(50, Math.abs(vs) * 250)}%`, transform: vs < 0 ? "translateX(-100%)" : undefined }} /></i>
-            </div>
-            <div className={"loi-fig" + mark("ne")} title={`$${loi.rentPsf.toFixed(2)}/sf ${recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year stop" : "full gross"}, ${bump.toFixed(2)}%/yr increases, ${loi.tiPsf > 0 ? `$${loi.tiPsf}/sf TI` : "no TI"}, ${loi.freeM > 0 ? `${loi.freeM} mo free` : "no free rent"}${!final && Math.abs(theirNe - nowNe) > 0.05 ? `. First offer $${theirNe.toFixed(2)}/sf` : ""}`}>
+            <div className={"loi-fig" + mark("ne")}>
               <span className="loi-fig-k">Net effective</span><b className="mono">${F.ne.toFixed(2)}/sf</b>
+              <em className={vs < -0.1 ? "warn" : undefined} title={`Market $${F.market.toFixed(2)}`}>{vsMarketWords(vs)}</em>
             </div>
-            <div className={"loi-fig" + mark("contract")}>
-              <span className="loi-fig-k">Total rent</span><b className="mono">{usd(F.contract)}</b>
-            </div>
-            {pre ? (
-              <div className={"loi-fig" + mark("cost")} title="TI and commission, from the lease-up reserve first.">
-                <span className="loi-fig-k">At opening</span><b className="mono">{usd(F.cost)}</b>
-              </div>
-            ) : (
-              <div className={"loi-fig" + mark("cost")} title="TI, demising wall and commission, less deposit.">
-                <span className="loi-fig-k">To sign</span><b className={"mono" + (short ? " neg" : "")}>{F.fund ? "Fund" : usd(F.cost)}</b>
-              </div>
-            )}
             <div className={"loi-fig" + mark("occAfter")}>
-              <span className="loi-fig-k">Leased after</span><b className="mono">{Math.round(F.occAfter * 100)}%</b><em>WALT {F.waltAfter.toFixed(1)} yr</em>
+              <span className="loi-fig-k">Leased after</span><b className="mono">{Math.round(F.occAfter * 100)}%</b>
             </div>
             <div className="loi-fig">
               <span className="loi-fig-k">Answer by</span>
-              <b className={"mono" + (loi.expiresM - 1 - game.month <= 1 ? " neg" : "")}>{monthLabel(loi.expiresM - 1)}</b>
+              <b className={"mono" + (loi.expiresM - 1 <= game.month ? " neg" : loi.expiresM - 2 <= game.month ? " warn" : "")}>{monthLabel(loi.expiresM - 1)}</b>
               {loi.expiresM - 1 <= game.month && <em className="neg">this month</em>}
             </div>
           </div>
-        );
+          {/* the paper itself; what signing takes is on the Sign button */}
+          <details className="more-fold"><summary>Terms</summary>
+            <Facts rows={[
+              ["Rent", `$${loi.rentPsf.toFixed(2)}/sf, ${recoveryOf(loi) === "nnn" ? "NNN" : recoveryOf(loi) === "base" ? "base-year stop" : "full gross"}`],
+              ["Annual increase", `${bump.toFixed(2)}%`],
+              [<Gloss key="t" term="TI" />, loi.tiPsf > 0 ? `$${loi.tiPsf}/sf` : "None"],
+              ["Free rent", loi.freeM > 0 ? `${loi.freeM} mo` : "None"],
+              !final && Math.abs(theirNe - nowNe) > 0.05 && ["First offer, net effective", `$${theirNe.toFixed(2)}/sf`],
+              ["Total rent", usd(F.contract), best?.has("contract") ? "loi-best" : ""],
+              [pre ? "At opening" : "To sign", !pre && F.fund ? "Paid by the fund" : usd(F.cost), best?.has("cost") ? "loi-best" : short ? "neg" : ""],
+              ["WALT after", `${F.waltAfter.toFixed(1)} yr`],
+              now && ["If they leave", now.leaves],
+            ]} />
+          </details>
+        </>);
       })()}
       {/* THE CONVERSATION, on the card. When they come back at you the card
           used to silently overwrite the terms with the new ones, so there was
@@ -294,15 +294,12 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
-  const { acceptOffer, declineOffer, counterSale, takeBid } = useStore.getState();
+  const { acceptOffer, declineOffer, counterSale } = useStore.getState();
   const [counter, setCounter] = useState(0);
   const [countering, setCountering] = useState(false);
-  const [acceptConfirm, setAcceptConfirm] = useState<null | { exchange?: boolean; bidIndex?: number }>(null);
+  const [taking, setTaking] = useState(false);
   const h = game.holdings[bbl];
   const offer = h?.sale?.offer;
-  const liveBids = (h?.sale?.bids ?? [])
-    .map((b, i) => ({ b, i }))
-    .filter(({ b }) => !b.dropped);
   // signed, and nothing left to approve: a sale waiting for its closing month
   const signed = !!offer?.contract && !offer.held;
   const off = !!offer && buyerFailed(game, offer);
@@ -320,76 +317,21 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
     : null;
   return (
     <div className="loi" data-deal={`sale:${bbl}`}>
-      {acceptConfirm && h && (() => {
-        const px = acceptConfirm.bidIndex !== undefined
-          ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)!.b.price
-          : offer!.price;
-        return (
-          <SaleAcceptConfirm
-            address={parcels?.[bbl]?.address ?? bbl}
-            price={px}
-            close={closeNet(px)}
-            exchangeNote={parcels ? exchangeLine(game, parcels, h, px) : null}
-            contract={acceptConfirm.bidIndex !== undefined}
-            pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b) : undefined}
-            record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b.firmId : offer!.firmId)}
-            onCancel={() => setAcceptConfirm(null)}
-            onConfirm={() => {
-              if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, h?.sale?.bids?.[acceptConfirm.bidIndex]?.name);
-              else acceptOffer(bbl);
-              setAcceptConfirm(null);
-            }}
-          />
-        );
-      })()}
+      {taking && h && offer && (
+        <SaleAcceptConfirm
+          address={parcels?.[bbl]?.address ?? bbl}
+          price={offer.price}
+          close={closeNet(offer.price)}
+          exchangeNote={parcels ? exchangeLine(game, parcels, h, offer.price) : null}
+          contract={false}
+          record={buyerRecord(game, offer.firmId)}
+          onCancel={() => setTaking(false)}
+          onConfirm={() => { acceptOffer(bbl); setTaking(false); }}
+        />
+      )}
       <button className="loi-addr" onClick={() => go(bbl)}>{parcels?.[bbl]?.address ?? bbl}</button>
-      {!signed && <div className="loi-line">
-        {h?.sale?.unsolicited ? "Unsolicited" : <>Asking <b className="mono">{usd(ask)}</b></>}
-        {h?.sale?.mode === "marketed" ? ", broker marketing" : ""}
-        {/* THE NUMBER EVERY BUYER CONVERTS YOUR ASK INTO before they answer the
-            phone. It was on the property card and not here, which is the one
-            screen you actually work your sales from. */}
-        {(() => {
-          const st = useStore.getState();
-          const rec = st.parcels ? resolveRec(st.parcels, game, bbl) : null;
-          if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
-          // Re-assessed at the ask, because that is what a buyer's going-in cap
-          // is struck on — see the offer card, which quotes the same way. On the
-          // contract, not this month's cheque (value.ts contractNoiYr).
-          const noi = contractNoiYr(rec, game.econ,
-            asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
-          if (noi <= 0) return null;
-          const cap = (noi / ask) * 100;
-          // This building's cap, and the ask against the appraisal (the Sell
-          // slider's rule) — not the class index against an in-place yield (F20).
-          const mkt = capRateFor(rec, game.econ, h.condition, h.condIdx);
-          const v = priceVerdict(ask, apMid(bbl, ownedHoldingValue(game, st.parcels!, h)));
-          return (
-            <>, <Gloss term="cap rate">cap rate</Gloss> <b className="mono">{cap.toFixed(2)}%</b>
-              <span>, market {mkt.toFixed(2)}%, <span className={v === "above market" ? "neg" : ""}>{v}</span></span>
-            </>
-          );
-        })()}
-      </div>}
-      {liveBids.length > 0 ? (
-        <>
-          <div className="loi-line">
-            <b>{liveBids.length} bid{liveBids.length === 1 ? "" : "s"}</b>
-            {" "}, best <b className="mono">{usd(liveBids[0].b.price)}</b> from <FirmLink name={liveBids[0].b.name} id={liveBids[0].b.firmId} />, {vsAsk(liveBids[0].b.price, ask)}
-            {liveBids.length > 1 ? <>, second <span className="mono">{usd(liveBids[1].b.price)}</span></> : null}
-            {liveBids[0].b.expiresM !== undefined ? `, expires ${monthLabel(liveBids[0].b.expiresM)} at the latest` : ""}
-          </div>
-          <div className="btn-row">
-            <button className="btn btn-buy" onClick={() => setAcceptConfirm({ bidIndex: liveBids[0].i })}>
-              Accept {usd(liveBids[0].b.price)} from {liveBids[0].b.name}
-            </button>
-            <button className="btn" onClick={() => useStore.getState().openProperty(bbl, "deal")}>
-              All bids
-            </button>
-            <NetLine net={closeNet(liveBids[0].b.price)} />
-          </div>
-        </>
-      ) : offer ? (
+      {!signed && <div className="loi-line dim">{h?.sale?.unsolicited ? "Unsolicited" : [`Asking ${usd(ask)}`, parcels && askCap(game, parcels, bbl, ask)].filter(Boolean).join(", ")}</div>}
+      {offer ? (
         <>
           <div className="loi-line">
             {off ? <><b className="neg">Buyer failed, sale is off</b>. {offer.from ?? "The buyer"} cannot close at {usd(offer.price)}</> : signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
@@ -416,13 +358,13 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
               real choice. */}
           {signed && !off && (
             <div className="btn-row">
-              <button className="btn" onClick={() => setAcceptConfirm({})}>Close now</button>
+              <button className="btn" onClick={() => setTaking(true)}>Close now</button>
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
           {!countering && !signed && !off && (
             <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>{offer.contract ? "Close now" : `Accept ${usd(offer.price)}`}</button>
+              <button className="btn btn-buy" onClick={() => setTaking(true)}>{offer.contract ? "Close now" : `Accept ${usd(offer.price)}`}</button>
               <button className="btn" onClick={() => (closingFailed(offer) ? useStore.getState().dropFailedBuyer(bbl) : declineOffer(bbl))}>{closingFailed(offer) ? "End the contract" : "Decline"}</button>
               {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
@@ -462,14 +404,70 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           {!signed && (offer.countered ? <div className="loi-line dim">Buyer agreed to your price.</div>
             : offer.counterM === game.month ? <div className="loi-line dim">Next counter next month.</div> : null)}
         </>
-      ) : (
-        <div className="loi-line dim">
-          {h?.sale?.callM !== undefined
-            ? `Bids due ${monthLabel(h.sale.callM)}.`
-            : "No offers"}
-        </div>
-      )}
+      ) : null}
     </div>
+  );
+}
+
+/** YOUR ASK AS A CAP RATE, the number a buyer turns it into, beside this building's own market cap: "8.10% cap, market 8.58%". On the
+ *  rent roll re-assessed at the ask, as a buyer strikes it, and on the contract, not this month's cheque. */
+function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number): string | null {
+  const h = game.holdings[bbl], rec = resolveRec(parcels, game, bbl);
+  if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
+  const noi = contractNoiYr(rec, game.econ,
+    asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
+  return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
+}
+
+/** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
+ *  the counter, are on the building's Sale panel. A building with no bid yet comes last. */
+function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const [taking, setTaking] = useState<{ bbl: string; i: number } | null>(null);
+  const rows = bbls.flatMap((bbl) => {
+    const h = game.holdings[bbl], sale = h?.sale;
+    if (!sale) return [];
+    const bids = (sale.bids ?? []).map((b, i) => ({ b, i })).filter(({ b }) => !b.dropped);
+    return [{ bbl, h, sale, bids, ends: bids[0]?.b.expiresM ?? (bids.length ? game.month : 1e9) }];
+  }).sort((a, b) => a.ends - b.ends);
+  const t = taking && rows.find((r) => r.bbl === taking.bbl), bid = t?.bids.find((x) => x.i === taking?.i)?.b;
+  const name = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
+  return (
+    <>
+      {t && bid && (
+        <SaleAcceptConfirm address={name(t.bbl)} price={bid.price} close={closing(game, parcels, t.h, bid.price)}
+          exchangeNote={exchangeLine(game, parcels, t.h, bid.price)} contract pricedM={pricedBefore(game, bid)} record={buyerRecord(game, bid.firmId)}
+          onCancel={() => setTaking(null)}
+          onConfirm={() => { useStore.getState().takeBid(t.bbl, taking!.i, bid.name); setTaking(null); }} />
+      )}
+      <table className="tb deals-sales">
+        <thead><tr><th>Property</th><th className="n">Asking</th>{rows.some((r) => r.bids.length)
+          ? <><th className="n">Best bid</th><th>Buyer</th><th className="n">You net</th><th>Expires</th><th /></> : <th colSpan={5}>Bids</th>}</tr></thead>
+        <tbody>
+          {rows.map(({ bbl, h, sale, bids }) => {
+            const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
+            return (
+              <tr key={bbl} data-deal={`sale:${bbl}`}>
+                <td><button type="button" className="tb-link" onClick={() => go(bbl)}>{name(bbl)}</button></td>
+                <td className="n">{usd(sale.ask)}<div className="dim">{askCap(game, parcels, bbl, sale.ask)}</div></td>
+                {best && net ? <>
+                  <td className="n"><b>{usdExact(best.b.price)}</b><div className="dim">{vsAsk(best.b.price, sale.ask)}</div></td>
+                  <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
+                  <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
+                  <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
+                  <td className="n deals-acts">
+                    <button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(best.b.price)} for ${name(bbl)}`} onClick={() => setTaking({ bbl, i: best.i })}>Accept</button>
+                    <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
+                  </td>
+                </> : <td colSpan={5} className="dim">{sale.callM !== undefined ? `Bids due ${monthLabel(sale.callM)}` : "No bids"}</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -515,12 +513,15 @@ function ContractCash() {
   }, [nativeReadsVersion(), game, parcels]);
   if (!sum.n) return null;
   const have = spendable(game, parcels).total;
-  const how = sum.loans === 0 ? ", no loan available" : sum.loans < sum.n ? `, loans on ${sum.loans} of ${sum.n}` : sum.n === 1 ? " with a loan" : " with loans";
+  const how = sum.loans === 0 ? "No loan available" : sum.loans < sum.n ? `Loans on ${sum.loans} of ${sum.n}` : sum.n === 1 ? "With a loan" : "With loans";
   const theirs = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
   return (
-    <div className={"hint" + (sum.need > have || sum.fund > theirs ? " alarm" : "")}>
-      Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need + sum.fund)}{how}.{sum.fund > 0 && ` ${fundName(game)} pays ${usd(sum.fund)}, has ${usd(theirs)}.`}{(sum.need > 0 || !sum.fund) && ` ${sum.fund > 0 ? `You pay ${usd(sum.need)}, have` : "Cash and credit"} ${usd(have)}.`}
-    </div>
+    <KeyFigures items={[
+      { label: "Under contract", value: usdShort(sum.price), exact: usdExact(sum.price) },
+      { label: "Your cash to close", value: usdShort(sum.need), exact: usdExact(sum.need), note: how, tone: sum.need > have && "bad" },
+      { label: "Cash and credit", value: usdShort(have), exact: usdExact(have) },
+      sum.fund > 0 && { label: `${fundName(game)} pays`, value: usdShort(sum.fund), exact: usdExact(sum.fund), note: `Has ${usd(theirs)}`, tone: sum.fund > theirs && "bad" },
+    ]} />
   );
 }
 
@@ -532,11 +533,9 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
   const st = useStore.getState;
   return (
     <>
-      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }} disabled={!!off}
-        onClick={(e) => { e.stopPropagation(); st().acceptCounter(bbl); }}>Accept {usdExact(price)}</button>
-      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }}
-        onClick={(e) => { e.stopPropagation(); st().walkAway(bbl); }}>Walk away</button>
-      <span className={"debt-sub" + (note ? " neg" : " dim")} style={{ marginLeft: 8 }}>{note ?? `Accepting pays a ${usd(depositAt(price))} deposit, non-refundable.`}</span>
+      <button type="button" className="btn btn-sm" disabled={!!off} onClick={() => st().acceptCounter(bbl)}>Accept {usdExact(price)}</button>
+      <button type="button" className="btn btn-sm" onClick={() => st().walkAway(bbl)}>Walk away</button>
+      {note && <div className="neg">{note}</div>}
     </>
   );
 }
@@ -599,6 +598,8 @@ export function DealsPage() {
   for (const h of Object.values(game.holdings)) {
     if (h.sale) sales.push({ bbl: h.bbl, ask: h.sale.ask, offer: h.sale.offer });
   }
+  // one buyer's offer or contract has a card, answered there; bids still coming in are rows of a table
+  const onOffer = (bbl: string) => { const s = game.holdings[bbl]?.sale; return !!s?.offer && !s.bids?.some((b) => !b.dropped); };
   const saleCount = sales.length + (game.portfolioSale ? 1 : 0);
   const liveCount = Object.keys(game.talks ?? {}).length
     + (game.asks ?? []).filter((a) => !game.holdings[a.bbl]?.groundLeased).length
@@ -646,31 +647,15 @@ export function DealsPage() {
           <Gloss term="1031 exchange">1031 exchange</Gloss>{ex.what ? ` (${ex.what})` : ""}: buy {usd(Math.max(0, ex.minPrice - (ex.replaced ?? 0)))} more property by {monthLabel(ex.deadlineM)} to defer {usd(exchangeTaxAtRisk(ex))} tax. Any shortfall is taxed.
         </div>
       ))}
-      <div className="btn-row" style={{ marginBottom: 10 }} role="tablist" aria-label="Deals desk">
-        <button type="button" role="tab" aria-selected={desk === "live"}
-          className={"btn" + (desk === "live" ? " btn-on" : "")}
-          onClick={() => setDesk("live")}>
-          {/* It said "Letters" over purchase negotiations, counter-asks and
-              contracts as well as tenants' letters. */}
-          Open deals, {openCount}
-        </button>
-        <button type="button" role="tab" aria-selected={desk === "sales"}
-          className={"btn" + (desk === "sales" ? " btn-on" : "")}
-          onClick={() => setDesk("sales")}>
-          Your sales, {saleCount}
-        </button>
-        <button type="button" role="tab" aria-selected={desk === "build"}
-          className={"btn" + (desk === "build" ? " btn-on" : "")}
-          onClick={() => setDesk("build")}>
-          Construction, {jobCount}
-        </button>
-        <button type="button"
-          className={"btn btn-mini" + (game.noUnsolicited ? " btn-on" : "")}
-          style={{ marginLeft: "auto" }}
-          aria-pressed={!!game.noUnsolicited}
-          onClick={() => useStore.getState().setNoUnsolicited(!game.noUnsolicited)}>
-          {game.noUnsolicited ? "Unsolicited offers: off" : "Unsolicited offers: on"}
-        </button>
+      <div className="deals-bar">
+        <ViewSwitch<"live" | "sales" | "build"> label="Deals" on={desk} set={setDesk} views={[
+          { id: "live", label: "Open deals", n: openCount },
+          { id: "sales", label: "Your sales", n: saleCount },
+          { id: "build", label: "Construction", n: jobCount },
+        ]} />
+        <span className="controls-end">
+          <Menu label="More" items={[{ label: "Take unsolicited offers", tick: true, on: !game.noUnsolicited, act: () => useStore.getState().setNoUnsolicited(!game.noUnsolicited) }]} />
+        </span>
       </div>
       {/* One column: the live desk is a single <section>, and the two-column
           grid left the right half of the room empty. */}
@@ -701,28 +686,27 @@ export function DealsPage() {
           if (!live.length) return null;
           return (
             <>
-              <div className="page-section">Offers and contracts, {live.length}</div>
-              {live.map((t) => (
-                <div key={t.bbl} data-deal={`talks:${t.bbl}`} className="hint" style={{ cursor: "pointer", marginBottom: 6 }} onClick={() => go(t.bbl)}>
-                  <div>
-                    <strong>{parcels[t.bbl]?.address ?? t.bbl}</strong>
-                    {t.agreed ? (
-                      <>, under contract with {t.sellerName} at <b className="mono">{usd(t.agreedPrice ?? t.theirPrice)}</b>, deposit {usd(t.deposit ?? 0)}.
-                        Close by <b>{monthLabel((t.closeByM ?? game.month + 1) - 1)}</b> or forfeit the deposit</>
-                    ) : (
-                      <>, {t.sellerName} asks <b className="mono">{usd(t.theirPrice)}</b>, your offer {usd(t.yourPrice)},{" "}
-                        {t.final ? "final price" : t.round >= t.maxRounds ? "last round" : `round ${t.round} of ${t.maxRounds}`}</>
-                    )}
-                  </div>
-                  <button className={"btn btn-sm" + (t.agreed ? " btn-buy" : "")}
-                    style={{ marginTop: 5 }}
-                    onClick={(e) => { e.stopPropagation(); go(t.bbl); }}>
-                    {t.agreed ? "Choose financing" : "Open"}
-                  </button>
-                  {!t.agreed && <TalkAnswer game={game} parcels={parcels} bbl={t.bbl} price={t.theirPrice} />}
-                </div>
-              ))}
               <ContractCash />
+              <div className="page-section">Offers and contracts</div>
+              <table className="tb deals-talks">
+                <thead><tr><th>Property</th><th>Status</th><th className="n">Price</th><th className="n">Your offer</th><th className="n">Deposit</th><th /></tr></thead>
+                <tbody>
+                  {live.map((t) => (
+                    <tr key={t.bbl} data-deal={`talks:${t.bbl}`}>
+                      <td><button type="button" className="tb-link" onClick={() => go(t.bbl)}>{parcels[t.bbl]?.address ?? t.bbl}</button><div className="dim">{t.sellerName}</div></td>
+                      <td>{t.agreed ? <>Close by <b>{monthLabel((t.closeByM ?? game.month + 1) - 1)}</b></>
+                        : t.final ? "Final price" : t.round >= t.maxRounds ? "Last round" : `Round ${t.round} of ${t.maxRounds}`}</td>
+                      <td className="n"><b>{usdExact(t.agreed ? t.agreedPrice ?? t.theirPrice : t.theirPrice)}</b></td>
+                      <td className="n">{t.agreed ? "" : usdExact(t.yourPrice)}</td>
+                      <td className="n">{usd(t.agreed ? t.deposit ?? 0 : depositAt(t.theirPrice))}<div className="dim">{t.agreed ? "lost if not closed" : "to accept, non-refundable"}</div></td>
+                      <td className="n deals-acts">
+                        <button type="button" className={"btn btn-sm" + (t.agreed ? " btn-buy" : "")} onClick={() => go(t.bbl)}>{t.agreed ? "Choose financing" : "Open"}</button>
+                        {!t.agreed && <TalkAnswer game={game} parcels={parcels} bbl={t.bbl} price={t.theirPrice} />}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </>
           );
         })()}
@@ -747,7 +731,7 @@ export function DealsPage() {
                 const legal = read?.legal ?? 0;
                 const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
-                  <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
+                  <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 16 }}>
                     <div className="deal-head">
                       {a.name}{yrsIn >= 8 ? `, tenant ${yrsIn} yr` : ""}, {rec?.address ?? a.bbl}
                     </div>
@@ -756,7 +740,6 @@ export function DealsPage() {
                         <>
                           <Row k="Give back" v={`${sf(a.giveSf ?? 0)} of ${sf(a.sf)}`} strong />
                           <Row k="Rent lost" v={`${usd(Math.round(a.currentPsf * (a.giveSf ?? 0)))}/yr`} />
-                          <Row k="Space condition" v="Needs work before re-leasing" />
                         </>
                       ) : (
                         <>
@@ -767,22 +750,27 @@ export function DealsPage() {
                       )}
                       <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}`} />
                       {read && <Row k="Tenant's money, est." v={moneyLasts(a, read)} title={MONEY_RESTS_ON} bad={read.leastM !== null && read.leastM < 12} />}
-                      {read && read.market !== null && <Row k="Market rent" v={`$${read.market.toFixed(2)}/sf`} />}
-                      {read && read.no !== null && <Row k="Re-letting, est." v={`${usd(read.reletCost ?? 0)}, ${Math.round(read.waitM ?? 0)} mo empty`} />}
                       {read && read.no !== null && <Row k="Avg net rent, est." v={`$${(read.yes ?? 0).toFixed(2)}/sf granted, $${read.no.toFixed(2)} declined`} title="Over the lease offered: the rent while the tenant's money lasts, then the space re-let." />}
-                      {read && <Row k="Credit" v={CREDIT_LABEL[read.credit]} />}
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>
+                    <details className="more-fold"><summary>More</summary>
+                      <Facts rows={[
+                        a.kind === "giveback" && ["Space condition", "Needs work before re-leasing"],
+                        read && read.market !== null && ["Market rent", `$${read.market.toFixed(2)}/sf`],
+                        read && read.no !== null && ["Re-letting, est.", `${usd(read.reletCost ?? 0)}, ${Math.round(read.waitM ?? 0)} mo empty`],
+                        read && ["Credit", CREDIT_LABEL[read.credit]],
+                      ]} />
+                    </details>
                     {funds < legal && <div className="loi-line neg">Legal {usd(legal)}, cash and credit {usd(funds)}.</div>}
-                    <div className="modal-actions">
-                      <button className="btn btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
+                    <div className="btn-row">
+                      <button className="btn btn-sm btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
                         {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(legal)} legal
                       </button>
-                      <button className="btn" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
+                      <button className="btn btn-sm" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
                         Decline
                       </button>
-                      {read && read.fid !== null && <button className="btn" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
-                      <button className="btn" onClick={() => go(a.bbl)}>Open building</button>
+                      {read && read.fid !== null && <button className="btn btn-sm" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
+                      <button className="btn btn-sm" onClick={() => go(a.bbl)}>Open building</button>
                     </div>
                   </div>
                 );
@@ -810,8 +798,7 @@ export function DealsPage() {
             itself. What you asked, what they did, and what it was worth. */}
         {!!game.leaseReplies?.length && (
           <>
-            <div className="page-section" style={{ marginTop: 18 }}>Counter results, last {game.leaseReplies.length}</div>
-            <div className="mini-list">
+            <Fold id="deals:replies" title={`Counter results, ${game.leaseReplies.length}`}><div className="mini-list">
               {game.leaseReplies.map((r, i) => {
                 const delta = (r.theirRentPsf - r.askedRentPsf) * r.sf;
                 const free = (m = 0) => `${m || "no"} mo free`;
@@ -833,7 +820,7 @@ export function DealsPage() {
                   </button>
                 );
               })}
-            </div>
+            </div></Fold>
           </>
         )}
         {/* An off-market approach that you set aside has to be findable, or
@@ -870,13 +857,10 @@ export function DealsPage() {
             silent about the largest transaction you had open. A portfolio is a
             sale in progress; it goes with the sales in progress, and the whole
             desk comes with it so the bid can be answered from here. */}
-        <div className="page-section">
-          Sales in progress, {sales.length + (game.portfolioSale ? 1 : 0)}
-        </div>
-        {sales.length === 0 && !game.portfolioSale
-          && <div className="dim">None</div>}
+        {saleCount === 0 && <div className="dim">No sales</div>}
         {game.portfolioSale && <div style={{ marginBottom: 14 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
-        {sales.map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
+        {sales.filter((sl) => onOffer(sl.bbl)).map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
+        {sales.some((sl) => !onOffer(sl.bbl)) && <SalesTable bbls={sales.map((sl) => sl.bbl).filter((b) => !onOffer(b))} go={go} />}
       </section>}
 
       {desk === "build" && <section>
@@ -910,7 +894,6 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
   if (!jobs.length) return <div className="dim">No projects</div>;
   return (
     <>
-      <div className="page-section">Construction, {jobs.length}</div>
       <table className="tbl">
         <thead>
           <tr>
@@ -922,7 +905,6 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
             <th className="num">Interest reserve used</th>
             <th className="num">Opens</th>
             <th className="num">Pre-leased</th>
-            <th>Builder</th>
           </tr>
         </thead>
         <tbody>
@@ -948,7 +930,6 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
                 </td>
                 <td className="num">{monthLabel(j.deliverM)}</td>
                 <td className="num" title={j.preletSf > 0 ? `${sf(j.preletSf)} of ${sf(d.sf)}` : undefined}>{shareOf(j.preletSf, d.sf)}</td>
-                <td>{j.gc ?? ""}</td>
               </tr>
             );
           })}

@@ -6,6 +6,9 @@ export interface Warn {
   bad?: boolean;
   /** What is going on there, with nothing to do about it. */
   plain?: boolean;
+  /** Drawn as a tag of this class ("chip-distress"; "" for the plain one): the For sale list, whose tags' colours say who is
+   *  selling. `tip` is what the tag means: a hover on it, and a line under it in the "+2" list. */
+  chip?: string; tip?: string;
 }
 
 /**
@@ -17,11 +20,13 @@ export function OneWarning({ of }: { of: Warn[] }) {
   const [first, ...rest] = [...of.filter((w) => w.bad), ...of.filter((w) => !w.bad)];
   return (
     <span className="one-warn">
-      {first.act
+      {first.chip !== undefined
+        ? <span className={"chip " + first.chip} title={first.tip}>{first.label}</span>
+        : first.act
         ? <button type="button" className={"tb-link one-warn-first" + (first.bad ? " neg" : first.plain ? " one-warn-plain" : "")} onClick={(e) => { e.stopPropagation(); first.act!(); }}>{first.label}</button>
         : <span className={"one-warn-first " + (first.bad ? "neg" : "dim")}>{first.label}</span>}
       {rest.length > 0 && <Menu quiet plain label={`+${rest.length}`} bad={rest[0].bad}
-        items={rest.map((w, i) => ({ id: w.id ?? `${i}:${w.label}`, label: w.label, bad: w.bad, act: w.act ?? (() => {}) }))} />}
+        items={rest.map((w, i) => ({ id: w.id ?? `${i}:${w.label}`, label: w.label, note: w.tip, bad: w.bad, act: w.act ?? (() => {}) }))} />}
     </span>
   );
 }

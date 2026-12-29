@@ -32,8 +32,15 @@ impl Why {
             Why::LoanDue => "loan_due", Why::Behind => "behind", Why::Bleeding => "bleeding", Why::PlanEnd => "plan_end", Why::Trouble => "trouble",
         }
     }
-    /// It names no price and asks for none.
-    pub fn refuses(self) -> bool { matches!(self, Why::Family | Why::JustBought | Why::Partners | Why::Loss | Why::Content | Why::MidPlan | Why::OwnSite) }
+    /// It names no price and asks for none: the family's building, a plan it is in the middle of, a lot it will build on.
+    pub fn refuses(self) -> bool { matches!(self, Why::Family | Why::JustBought | Why::MidPlan | Why::OwnSite) }
+    /// It isn't looking to sell, and asked, says what it would take: `lowest` is what would move it, and it was kept back.
+    /// Nothing holds it to the building but its own wish, so the number is its answer (it needs no valuer for that).
+    pub fn not_looking(self) -> bool { matches!(self, Why::Partners | Why::Loss | Why::Content) }
+    /// Its `as_str`, as a save holds it on an owner that said a flat no before such an owner named its price.
+    pub fn was_flat_no(no: Option<&str>) -> bool { [Why::Partners, Why::Loss, Why::Content].iter().any(|w| no == Some(w.as_str())) }
+    /// Whether it says a price when asked, where `valued` is whether it had the property valued lately enough to know one.
+    pub fn quotes(self, valued: bool) -> bool { !self.refuses() && (valued || self.not_looking()) }
 }
 /// An owner's position today: the least it takes, why, and the month it would think again where it knows one.
 #[derive(Clone, Copy, Debug)]
@@ -53,7 +60,10 @@ const FOR_FAMILY: f64 = 0.25;
 const FOR_FAMILY_OLD: f64 = 0.40;
 /// An institution's core holdings, the ones it would not trade this year [K].
 const CORE_HOLDING: f64 = 0.35;
-/// Of owners with no plan either way, those who will not discuss it at all [K].
+/// Of owners with no plan either way, those not looking to sell at any usual price [K]. They say what it would take. No survey
+/// asks this of commercial owners. Home owners are far firmer: 2% would sell at 20% under their own value and 10% at 20% over,
+/// some 40% of the rest because it suits them and near 40% to keep it in the family (Lindner and others, OeNB Working Paper
+/// 283, Austria, 2021) [S].
 const NOT_INTERESTED: f64 = 0.30;
 /// The discount that sells within a quarter two times in three: about 25% off. UNC / Real Estate Research Institute, 2018 [S].
 const FAST_SALE: f64 = 0.25;
@@ -69,7 +79,8 @@ const FIRM_SETTLED_M: f64 = 12.0;
 /// the end of 2023 (MSCI, 2024) [S].
 const REMEMBERS_M: usize = 60;
 const FALL_MAX: f64 = 0.40;
-/// What moves an owner who is not selling: 1.25 to 3 times what it would otherwise take [K]. (Land assembly pays 15 to 40%
+/// What moves an owner who is not selling: 1.25 to 3 times what it would otherwise take [K]: 20% over moves one home owner in
+/// ten (above), and nobody has measured further. (Land assembly pays 15 to 40%
 /// over the market to people who had not planned to sell: Brooks and Lutz, 2016.)
 const UNPROMPTED: (f64, f64) = (1.25, 3.0);
 
@@ -276,10 +287,10 @@ pub fn says(st: &Stance, h: Option<&Holder>, blind: bool) -> String {
     match st.why {
         Why::Family => "No. This one stays in the family.".into(),
         Why::JustBought => format!("No. We only just bought it. Call me in {}.", when.unwrap_or_default()),
-        Why::Partners => "My partners and I don't agree on selling, so it's a no.".into(),
+        Why::Partners => "My partners and I don't agree on selling.".into(),
         Why::Loss => "Not at today's prices. I can wait.".into(),
-        Why::Content if firm => "It's a core holding. We're not selling.".into(),
-        Why::Content => "I'm not interested in selling.".into(),
+        Why::Content if firm => "It's a core holding. We're not looking to sell.".into(),
+        Why::Content => "I'm not looking to sell.".into(),
         Why::MidPlan => format!("We're partway through our plan for it. Call us in {}.", when.unwrap_or_default()),
         Why::OwnSite => "We're going to build on it ourselves.".into(),
         Why::Pays if firm => if blind { "It isn't for sale, but we'd read an offer." } else { "We'd sell at the right number, and this is it." }.into(),

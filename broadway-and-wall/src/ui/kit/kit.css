@@ -37,6 +37,7 @@ button.nx-fig.nx-drillable { cursor: pointer; text-decoration: underline dotted 
 button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); text-decoration-color: var(--accent); }
 .nx-pos, .nx-fig.nx-pos { color: var(--pos); }
 .nx-neg, .nx-fig.nx-neg { color: var(--neg); }
+.nx-dt-table td.nx-warn { color: var(--warn); }
 .nx-dim { color: var(--text-3); }
 .nx-spark path { stroke: var(--teal); }
 .nx-spark.nx-down path { stroke: var(--neg); }
@@ -213,12 +214,6 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-dt-table tr.on td { background: var(--accent-soft); }
 .nx-dt-act { width: 1%; text-align: right; }
 .nx-dt-cols { width: 1%; position: relative; text-align: right; }
-.nx-dt-pick { background: none; border: 0; cursor: pointer; font-size: var(--fs-head); color: var(--text-3); padding: 0 4px; }
-.nx-dt-menu {
-  position: absolute; right: 0; top: 100%; z-index: 5; background: var(--surface-1); border: 1px solid var(--border-strong);
-  box-shadow: 0 6px 18px rgba(40, 30, 10, 0.2); padding: 4px 8px; display: flex; flex-direction: column; gap: 2px;
-  text-transform: none;font: var(--fs-small) var(--font-ui); color: var(--text); text-align: left; white-space: nowrap;
-}
 .nx-strong-cell { font-weight: var(--fw-strong); }
 .nx-strong-cell .nx-chip { margin-left: 8px; font-size: var(--fs-small); }
 .nx-stage { font: var(--fw-strong) var(--fs-small) var(--font-ui);padding: 2px 8px; border-radius: var(--radius); background: var(--surface-2); }

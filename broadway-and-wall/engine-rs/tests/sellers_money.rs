@@ -264,3 +264,47 @@ fn an_heir_did_not_just_buy_it() {
     }
     println!("{heirs} owners with a new tax date on an old building, {said} just bought");
 }
+
+/// Half the private owners said a flat no and kept back what would move them. One that only isn't looking to sell says it, to you
+/// and to a competitor alike, at no less than before; a no with no price has a reason that holds it to the building.
+#[test]
+fn an_owner_not_looking_to_sell_says_what_it_would_take() {
+    let s = town();
+    let run = |t: &mut GameState, name: &str, args: Value| actions::offmarket::run(name, t, args.as_array().unwrap()).unwrap();
+    let lots: Vec<String> = lots::with_parcels(|p| p.0.iter().map(|x| x.0.clone()).collect());
+    let (mut priced, mut no, mut asked) = (Vec::new(), 0, 0);
+    let mut t = s.clone();
+    for b in lots {
+        if run(&mut t, "approachOwner", json!([b])).err.is_some() { continue; }
+        let a = t.approaches.get(&b).unwrap().clone();
+        asked += 1;
+        let Some(why) = a.no.clone() else { continue };
+        let private = engine_rs::state::firm_of(&s.rivals, &b).is_none();
+        if a.refused {
+            assert!(["family", "just_bought", "mid_plan", "own_site"].contains(&why.as_str()), "{b}: a flat no, {why}");
+            no += 1;
+        } else {
+            assert!(["content", "partners", "loss"].contains(&why.as_str()), "{b}: {why}");
+            assert!(a.ask.is_some() && a.holds == Some(true), "{b}: {a:?}");
+            // called again, its price still stands: it is no refusal
+            assert!(run(&mut t, "approachOwner", json!([b])).err.unwrap().contains("still stands"), "{b}");
+            priced.push((b, private));
+        }
+    }
+    assert!(priced.len() >= 20 && no >= 10, "{asked} asked: {} say a price, {no} say no", priced.len());
+    // a low counter costs nothing: it wasn't asking for one
+    for (b, _) in priced.iter().take(10) {
+        let was = t.approaches.get(b).unwrap().ask;
+        assert!(run(&mut t, "counterOffMarket", json!([b, was.unwrap().0 * 0.5])).err.is_none());
+        assert!(t.approaches.get(b).is_some_and(|a| !a.refused && a.ask == was), "{b}");
+    }
+    // a competitor who calls hears the same, but for what the owner adds for its hold on the block
+    let told = t;
+    let mut t = s.clone();
+    lots::with_parcels(|p| for (b, _) in priced.iter().filter(|x| x.1).take(20) {
+        let (rec, h) = { let mut sn = lots::TownSnap::new(&t, p); (lots::resolve_rec(p, &t, &mut sn, b).unwrap(), owners::holder_of(&t, p, &mut sn, b)) };
+        let ans = engine_rs::month::deskcalls::owner_answers_call(&mut t, p, &rec, h.as_ref(), 0).unwrap();
+        let yours = told.approaches.get(b).unwrap().reserve.unwrap().0 * (1.0 + stance::holdout(engine_rs::month::deskcalls::assemblage_pressure(&t, b, Some(0))));
+        assert!(ans.ask.is_some() && (ans.reserve - yours).abs() <= 2000.0, "{b}: {ans:?}, and to you {yours}");
+    });
+}

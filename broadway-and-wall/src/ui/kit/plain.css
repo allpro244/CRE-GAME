@@ -53,6 +53,11 @@
 /* ---------- the line of controls over a table: finding on the left, the menus on the right ---------- */
 .app .controls-end { margin-left: auto; display: inline-flex; gap: 8px; }
 
+/* ---------- the rest of a card, one click away: <details className="more-fold">. A section of a page is ui/Fold.tsx ---------- */
+.app .more-fold > summary { width: fit-content; padding: 4px 0; font-size: var(--fs-small); color: var(--text-2); cursor: pointer; }
+.app .more-fold > summary:hover, .app .more-fold > summary:focus-visible { color: var(--text); }
+.app .more-fold .tb .n { white-space: normal; }
+
 /* ---------- a thin line drawing beside a word (Icon.tsx): as tall as the word, and quieter than it ---------- */
 .icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; opacity: 0.85; }
 .icon-down { width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; }

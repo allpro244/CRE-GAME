@@ -10,6 +10,8 @@ import { gradeOf } from "@/iface/gen/rivals";
 import { approachLastM } from "@/iface/gen/acquire";
 import { usd, sf } from "@/ui/format";
 import { apMid, useLabel } from "@/ui/panels/shared";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
+import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { Gloss } from "@/ui/Glossary";
 import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
@@ -64,16 +66,18 @@ export const brokerCallsSeen = new Set<string>();
 /** Files the player has explicitly put down. Same scope, same reasoning. */
 export const brokerCallsAside = new Set<string>();
 
-/** Broker calls on or off, where they are read about: beside the list for sale, and at the head of the Brokers tab. */
-export function BrokerSwitch() {
-  const off = useStore((s) => !!s.game!.brokersOff);
-  return (
-    <button type="button" className={"btn btn-sm" + (off ? "" : " btn-on")} aria-pressed={!off}
-      onClick={() => useStore.getState().changeGame({ brokersOff: !off })}>
-      Broker calls: {off ? "off" : "on"}
-    </button>
-  );
-}
+/** What a buyer scans for, and the clock; the rest in the Columns menu. */
+const CALL_COLS: readonly (Choice & { head?: React.ReactNode; tip?: string })[] = [
+  { id: "ask", label: "Asking" },
+  { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value" },
+  { id: "cap", label: "Going-in cap", head: <Gloss term="going-in cap">Going-in cap</Gloss> },
+  { id: "occ", label: "Leased" },
+  { id: "ends", label: "Expires" },
+  { id: "noi", label: "NOI", head: <Gloss term="NOI">NOI</Gloss>, off: true },
+  { id: "stab", label: "Stabilized NOI", off: true },
+  { id: "yield", label: "Stabilized yield at asking", off: true },
+  { id: "dmd", label: "Demand, of 100", off: true },
+];
 
 /**
  * A BROKER'S CALL, AS A ROW ON THE TAPE.
@@ -101,6 +105,8 @@ export function BrokerCalls() {
   // state, so nothing else would notice when a row is set aside.
   const [, bump] = useState(0);
   const calls = liveBrokerCalls(game);
+  const off = !!game.brokersOff;
+  const cols = useColumns("broker-calls", CALL_COLS), draws = CALL_COLS.filter((c) => cols.has(c.id));
   // WHAT HAD ALREADY BEEN SEEN WHEN THIS PAGE OPENED — a copy, taken once, of
   // the set the effect below is about to fill in. Two things fall out of
   // snapshotting the SEEN side rather than the NEW side: the marks survive the
@@ -126,9 +132,12 @@ export function BrokerCalls() {
   const freshCount = calls.filter((c) => isFresh(c.bbl)).length;
   return (
     <>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <div className="page-section">{`Off market offers, ${calls.length}${freshCount ? `, ${freshCount} new` : ""}`}</div>
-        <BrokerSwitch />
+      <div className="mkt-bar">
+        <div className="page-section-head mkt-calls-head">{`Off market offers, ${calls.length}${freshCount ? `, ${freshCount} new` : ""}`}</div>
+        <span className="controls-end">
+          {calls.length > 0 && <ColumnsMenu of={cols} />}
+          <Menu label="More" items={[{ label: "Broker calls", tick: true, on: !off, act: () => useStore.getState().changeGame({ brokersOff: !off }) }]} />
+        </span>
       </div>
       {game.brokersOff
         ? <div>Calls are off: no new off market offers or early listings.{calls.length ? " Offers below stay open until they expire." : ""}</div>
@@ -137,10 +146,7 @@ export function BrokerCalls() {
         <div className="tb-scroll"><table className="tb">
           <thead>
             <tr>
-              <th>Property</th><th className="n">Asking</th><th className="n" title="Asking price against January's appraised value">vs appraisal</th>
-              <th className="n"><Gloss term="NOI">NOI</Gloss></th><th className="n"><Gloss term="going-in cap">Going-in cap</Gloss></th>
-              <th className="n">Stabilized NOI</th><th className="n">Yield at asking</th>
-              <th className="n">Leased</th><th className="n">Demand, of 100</th><th className="n">Expires</th><th />
+              <th>Property</th>{draws.map((c) => <th key={c.id} className="n" title={c.tip}>{c.head ?? c.label}</th>)}<th />
             </tr>
           </thead>
           <tbody>
@@ -159,33 +165,36 @@ export function BrokerCalls() {
               const over = v > 0 ? (a.ask / v - 1) * 100 : 0;
               const monthsLeft = lapseM - game.month;
               const aside = brokerCallsAside.has(bbl);
+              const cells: Record<string, () => React.ReactNode> = {
+                ask: () => <td key="ask" className="n"><b>{usd(a.ask!)}</b></td>,
+                vs: () => <td key="vs" className="n" style={over <= -3 ? { color: "var(--pos)" } : undefined} title={v > 0 ? `Appraised at ${usd(v)}` : undefined}>{over.toFixed(0) === "0" || over.toFixed(0) === "-0" ? "At" : `${Math.abs(over).toFixed(0)}% ${over > 0 ? "over" : "under"}`}</td>,
+                cap: () => <td key="cap" className="n">{noi > 0 ? `${goingInPct.toFixed(2)}%` : "No income"}</td>,
+                occ: () => <td key="occ" className="n">{(ip.occ * 100).toFixed(0)}%{ip.disclosed ? "" : ", est."}</td>,
+                // the engine's own sweep date, counted down
+                ends: () => <td key="ends" className={"n" + (monthsLeft <= 3 ? " warn" : "")}>{monthsLeft <= 0 ? "This month" : `${monthLabel(lapseM)}, ${monthsLeft} mo`}</td>,
+                noi: () => <td key="noi" className="n">{usd(noi)}</td>,
+                stab: () => <td key="stab" className="n">{usd(stab)}</td>,
+                yield: () => <td key="yield" className="n">{((stab / a.ask!) * 100).toFixed(2)}%</td>,
+                dmd: () => <td key="dmd" className="n">{Math.round(demandNow(game, rec))}</td>,
+              };
+              const acts: MenuItem[] = [
+                // the row dims and stops reading as new; the clock keeps running and the offer stays open until it lapses
+                { label: aside ? "Set aside" : "Decide later", why: aside ? "The offer stays open until it expires" : undefined, act: () => { brokerCallsAside.add(bbl); bump((n) => n + 1); } },
+                // The engine's own lapse, taken early: see `hangUpOnCall` in sim.ts. It deliberately does NOT write
+                // `refused`: that flag means the OWNER turned YOU away.
+                ...(firm ? [] : [{ label: "Decline", act: () => useStore.getState().hangUpCall(bbl) }]),
+              ];
               return (
                 <tr key={bbl} style={aside ? { opacity: 0.62 } : undefined}>
                   <td style={{ minWidth: 180 }}>
                     <b>{rec.address}</b>{isFresh(bbl) ? ", new" : ""}
-                    <div>{useLabel(rec)}, {rec.bldgArea > 0 ? `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` : sf(rec.lotArea)}</div>
+                    <div className="dim">{useLabel(rec)}, {rec.bldgArea > 0 ? `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` : sf(rec.lotArea)}</div>
                     {firm && <div>From {firm}, needs cash</div>}
                   </td>
-                  <td className="n"><b>{usd(a.ask)}</b></td>
-                  <td className={"n" + (over > 8 ? " neg" : "")}>{over.toFixed(0) === "0" || over.toFixed(0) === "-0" ? "At" : `${Math.abs(over).toFixed(0)}% ${over > 0 ? "over" : "under"}`}</td>
-                  <td className="n">{usd(noi)}</td>
-                  <td className={"n" + (goingInPct < game.econ.indexRate + 1.6 ? " neg" : "")}>{noi > 0 ? `${goingInPct.toFixed(2)}%` : "No income"}</td>
-                  <td className="n">{usd(stab)}</td>
-                  <td className="n">{((stab / a.ask) * 100).toFixed(2)}%</td>
-                  <td className="n">{(ip.occ * 100).toFixed(0)}%{ip.disclosed ? "" : ", est."}</td>
-                  <td className="n">{Math.round(demandNow(game, rec))}</td>
-                  {/* the engine's own sweep date, counted down */}
-                  <td className={"n" + (monthsLeft <= 3 ? " neg" : "")}>{monthsLeft <= 0 ? "This month" : `${monthLabel(lapseM)}, ${monthsLeft} mo`}</td>
-                  <td className="n">
-                    <button className="btn btn-sm btn-buy" onClick={() => useStore.getState().openProperty(bbl, "summary")}>Open</button>{" "}
-                    {/* the row dims and stops reading as new; the clock keeps running and the offer stays open until it lapses */}
-                    <button className="btn btn-sm" disabled={aside} onClick={() => { brokerCallsAside.add(bbl); bump((n) => n + 1); }}>
-                      {aside ? "Set aside" : "Decide later"}
-                    </button>{" "}
-                    {/* The engine's own lapse, taken early: see `hangUpOnCall` in
-                        sim.ts. It deliberately does NOT write `refused`: that flag
-                        means the OWNER turned YOU away. */}
-                    {!firm && <button className="btn btn-sm" onClick={() => useStore.getState().hangUpCall(bbl)}>Decline</button>}
+                  {draws.map((c) => cells[c.id]?.())}
+                  <td className="n nowrap">
+                    <button className="btn btn-sm" onClick={() => useStore.getState().openProperty(bbl, "summary")}>Open</button>{" "}
+                    <Menu quiet items={acts} />
                   </td>
                 </tr>
               );

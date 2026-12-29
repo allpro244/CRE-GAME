@@ -731,7 +731,7 @@ export function LandValueChart() {
         );
       })()}
       <div className="grid">
-        <Row k="Land index" v={`${(e.landIdx / from * 100).toFixed(0)}, start 100`} strong />
+        <Row k="Land index" v={`${((h[h.length - 1]?.landIdx ?? e.landIdx) / from * 100).toFixed(0)}, start 100`} strong />
         {yrsRow("5 yr", 60)}
         {yrsRow("20 yr", 240)}
         <Row k="As appraised in January" v="" />

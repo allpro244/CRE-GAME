@@ -879,7 +879,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
     const blocks = commercial ? f.vac.flatMap((v) => v.blocks) : [];
     if (blocks.length) {
-      rows.push(L("floors", "Vacant blocks", `${blocks.length}, ${sf(Math.round(blocks.reduce((a, b) => a + b.sf, 0)))}`, <FloorsLever {...p} />));
+      rows.push(L("floors", "Vacant blocks", String(blocks.length), <FloorsLever {...p} />));
     }
     if (!renovating) {
       const occ = physicalOcc(rec, h);

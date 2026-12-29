@@ -47,6 +47,8 @@ import { derive } from "@/ui/derive";
 import { Gloss } from "@/ui/Glossary";
 import Fold from "@/ui/Fold";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { WhyButton } from "@/ui/WhyChain";
+import { capWhy, rentWhy, vacWhy } from "@/ui/whyLinks";
 import { gainOf, gainText, spreadOf } from "./Today";
 import { Bars, ChartBox, PartKey, ShareBar, type Part } from "./MarketBars";
 import { useVacantLots } from "./vacantLots";
@@ -225,9 +227,9 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
     <div className="mq-tab">
       <h2 className="mc-head"><span className="mt-swatch" style={{ background: `var(--cls-${k})` }} />{label}<span className="chip">{bal.state[0].toUpperCase() + bal.state.slice(1)}</span></h2>
       <KeyFigures items={[
-        { label: "Asking rent", value: `$${ask.toFixed(2)}/sf`, note: k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss> },
-        { label: "Availability", value: `${(avail * 100).toFixed(1)}%`, note: hist.length > 12 && `${signed(bal.availCh * 100, 1)} pts in 1 yr` },
-        { label: "Cap rate", value: `${cap.toFixed(2)}%`, note: `${signed((cap - e.indexRate) * 100, 0)} bps over base rate` },
+        { label: "Asking rent", value: `$${ask.toFixed(2)}/sf`, note: <>{k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss>} <WhyButton id={rentWhy(game, k)} /></> },
+        { label: "Availability", value: `${(avail * 100).toFixed(1)}%`, note: <>{hist.length > 12 && `${signed(bal.availCh * 100, 1)} pts in 1 yr `}<WhyButton id={vacWhy(game, k)} /></> },
+        { label: "Cap rate", value: `${cap.toFixed(2)}%`, note: <>{signed((cap - e.indexRate) * 100, 0)} bps over base rate <WhyButton id={capWhy(game, k)} /></> },
         // the sign of the development spread, in dollars: value over cost here is yield on cost over cap rate there
         gain !== null && { label: "Building new, gain", value: gainText(gain), note: "Value less land and construction", exact: lateTitle },
       ]} />

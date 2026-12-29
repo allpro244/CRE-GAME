@@ -200,11 +200,10 @@ function ParcelPanelInner({
         <div className="panel-head">
           <div>
             <div className="panel-address">{rec.address}
-              {holding && <span style={{ marginLeft: 8 }}><OwnerName game={game} bbl={holding.bbl} /></span>}
-              {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>For sale</span>}
             </div>
+            {holding && <OwnerName game={game} bbl={holding.bbl} />}
           </div>
-          <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             {/* AVERAGE $/SF, TOP RIGHT (owner, 2026-12-01): the building's average
                 rent a foot (in place where the roll is known, else the market's) and
                 its value a rentable foot — the property page's own figures (readMemo). */}
@@ -305,7 +304,7 @@ function ParcelPanelInner({
           ? (pencils ? `Residual land value ${lotPsf(payNow(read))}.` : `Land value to hold ${lotPsf(read.holder)}.`)
           : `${payNow(read) > 0 ? `Residual land value ${lotPsf(payNow(read))}` : `Land value ${lotPsf(cityAppraisal(game, selectedBBL).land)}`}, as is ${lotPsf(standingPsf)} of land.`;
         return (
-          <div className="deal" style={{ marginTop: 0, marginBottom: 10 }}>
+          <div className="deal" style={{ marginTop: 0, marginBottom: 12 }}>
             <div className="deal-head">{head}</div>
             <div className="hint">{hint}</div>
             <button
@@ -355,16 +354,16 @@ function ParcelPanelInner({
                 book pays for itself. An owner whose cash flow is negative is
                 an owner with a reason to talk, and that was invisible on nine
                 buildings in ten. */}
-            <div className="dim mono" style={{ marginTop: 3 }}>
+            <div className="dim mono" style={{ marginTop: 4 }}>
               {usd(o.sheet.assets)} assets,{" "}
               {o.sheet.debt > 0 ? `${usd(o.sheet.debt)} debt, ${(o.sheet.ltv * 100).toFixed(0)}% LTV` : "no debt"},{" "}
               <span className={o.income.net < 0 ? "neg" : ""}>{usd(o.income.net)}/yr after debt service</span>
             </div>
-            <div style={{ marginTop: 3 }} className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>
+            <div style={{ marginTop: 4 }} className={o.cold ? "neg" : o.rel.deals > 0 ? "" : "dim"}>
               {o.standing}
             </div>
             {others.length > 0 && (
-              <div className="dim" style={{ marginTop: 3 }}>
+              <div className="dim" style={{ marginTop: 4 }}>
                 Also owns{" "}
                 {others.slice(0, 4).map((b, i) => (
                   <span key={b}>
@@ -1064,7 +1063,7 @@ function ParcelPanelInner({
                   finance block goes underneath the price conversation, not
                   above it. */}
               {!appr.countered && <OffMarketCounter bbl={selectedBBL} ask={appr.ask} />}
-              <div className="hint" style={{ marginTop: 6 }}>
+              <div className="hint" style={{ marginTop: 8 }}>
                 {appr.countered ? "Owner's price is final."
                   : `${appr.named ? "Near the owner's floor. " : ""}One counter only. Too low can end talks for 6 months or more.`}
               </div>
@@ -1219,7 +1218,7 @@ function ParcelPanelInner({
             </div>
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
-          <table className="tb" style={{ marginTop: 10 }}>
+          <table className="tb" style={{ marginTop: 12 }}>
             <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Appraisal</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
             <tbody>
               {PROGRAMS.map((p) => {
@@ -1577,7 +1576,7 @@ function PartnerSection({ bbl }: { bbl: string }) {
           const can = fundableNow(game, parcels) >= q.total;
           return (
             <>
-              <div className="grid" style={{ marginTop: 6 }}>
+              <div className="grid" style={{ marginTop: 8 }}>
                 <Row k="Buyout price" v={`${usd(q.price)}${q.premium ? `, incl. ${usd(q.premium)} fairness premium` : ""}${q.transferTax ? `, plus ${usd(q.transferTax)} transfer tax` : ""}`} />
                 <Row k="Appraisal basis" v={usd(q.appraisal)} />
               </div>

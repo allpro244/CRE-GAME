@@ -22,6 +22,6 @@ export function useColumns(table: string, all: readonly Choice[]): { has: (id: s
   };
   return { has, n: all.filter((c) => has(c.id)).length, items: all.map((c) => ({ label: c.label, on: has(c.id), tick: true, act: () => turn(c.id) })) };
 }
-export function ColumnsMenu({ of, label = "Columns", quiet }: { of: { items: MenuItem[] }; label?: string; quiet?: boolean }) {
-  return <Menu label={label} items={of.items} quiet={quiet} />;
+export function ColumnsMenu({ of, label = "Columns" }: { of: { items: MenuItem[] }; label?: string }) {
+  return <Menu label={label} items={of.items} />;
 }

@@ -155,12 +155,14 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
     let plans = s.cityPlans.clone().unwrap();
     let month = s.month.0;
     let mut keep: Vec<GameStateCityPlansItem> = Vec::with_capacity(plans.len());
+    // the month a site still on file can start: its closing, or the next one
+    let waits = |pl: GameStateCityPlansItem| GameStateCityPlansItem { breakM: JsNum(max(super::landclose::closes_m(&pl), month + 1.0)), ..pl };
     for pl in plans {
         let firm = pl.firmId.as_deref().and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none() && r.retiredM.is_none()));
         let Some(fi) = firm else { outcome(s, &pl, false); continue };
         // (a save from when plans went to the city first has sites long bought, with a later month to start in)
         let deed = super::landclose::has_deed(s, &pl);
-        if month < super::landclose::closes_m(&pl) && !deed { keep.push(GameStateCityPlansItem { breakM: JsNum(super::landclose::closes_m(&pl)), ..pl }); continue; }
+        if month < super::landclose::closes_m(&pl) && !deed { keep.push(waits(pl)); continue; }
         // a site its firm has sold since, or is selling, takes the scheme with it
         let selling = s.listings.iter().any(|l| l.bbl == pl.bbl) || s.portfolios.iter().flatten().any(|pf| pf.bbls.contains(&pl.bbl)) || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl);
         if !deed || selling { outcome(s, &pl, false); continue; }
@@ -168,7 +170,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let in_deal = s.talks.as_ref().and_then(|t| t.get(&pl.bbl)).is_some_and(|t| t.agreed == Some(true))
             || s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == pl.bbl && (n.state == NegotiationState::Psa
                 || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
-        if in_deal { keep.push(pl); continue; }
+        if in_deal { keep.push(waits(pl)); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
         let Some(read) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
         let pays = read.builds();

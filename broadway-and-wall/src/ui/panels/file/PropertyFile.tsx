@@ -35,7 +35,7 @@ import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
-import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
@@ -71,6 +71,8 @@ import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf }
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import { SaidDidStrip } from "./SaidDid";
 import { WhyButton } from "@/ui/WhyChain";
+import { ShareBar } from "@/ui/panels/markets/MarketBars";
+import "@/ui/panels/markets/today.css";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT, siteWatch } from "@/godot/bridge";
@@ -750,10 +752,27 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   );
 }
 
+/** The building's space, let and empty; of the empty, what is still being made ready after a move-out. */
+function SpaceBar({ f, occ }: { f: FileRead; occ: number }) {
+  const m = f.memo!, all = Math.round(m.rentable), let_ = Math.round(m.rentable * occ), empty = Math.max(0, all - let_);
+  const turning = Math.min(empty, Math.round(f.vac.reduce((a, v) => a + v.turning, 0)));
+  return (
+    <div style={{ "--mc": "var(--accent)" } as CSSProperties}>
+      <ShareBar parts={[
+        { label: "Leased", v: let_, text: `${let_.toLocaleString()} of ${sf(all)}`, fill: "solid" },
+        ...(turning > 0 ? [{ label: "Empty, being made ready", v: turning, text: sf(turning), fill: "hatch" as const }] : []),
+        { label: turning > 0 ? "Empty, ready to lease" : "Empty", v: empty - turning, text: sf(empty - turning), fill: "empty" },
+      ]} />
+    </div>
+  );
+}
+
 /** What the card that opened this desk has no room for, first on the desk. */
 function AnswerRest({ f, game, parcels, bench }: { f: FileRead; game: GameState; parcels: ParcelTable; bench: BenchMode }) {
   useNativeReads();
   const rows = answersOf(f, game, parcels).find((a) => a.mode === bench)?.more?.filter(Boolean);
+  const r = f.memo?.roll ? occRead(f.rec, f.memo.roll) : null;
+  if (bench === "full" && f.memo && !r?.fullyLet) return <SpaceBar f={f} occ={r?.occ ?? f.memo.occ} />;
   return rows?.length ? <KV rows={rows} /> : null;
 }
 

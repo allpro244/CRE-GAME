@@ -150,11 +150,12 @@ export function BanksPage() {
       <ViewSwitch label="Lenders" on={view} set={setView} views={[{ id: "lenders", label: "Lenders" }, { id: "market", label: "Credit market" }]} />
       {view === "market" ? <CreditMarket /> : <>
       <CreditTop market={() => setView("market")} />
+      <LoansDue />
       {/* ONE TABLE OF LENDERS, lowest rate first: the loan each is quoted by
           (ui/lenderQuote.ts, the same one City shows) with its terms, points and advance,
           whether it is lending and why not, and what you owe it. A row opens
           the lender's whole file. */}
-      <div className="tb-scroll">
+      <div className="tb-scroll" style={{ marginTop: 24 }}>
       <table className="tb tb-pick bank-list">
         <thead>
           <tr>
@@ -185,7 +186,6 @@ export function BanksPage() {
         </tbody>
       </table>
       </div>
-      <LoansDue />
       </>}
     </>
   );

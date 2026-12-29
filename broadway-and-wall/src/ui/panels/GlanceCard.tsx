@@ -150,7 +150,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
         <button type="button" className={"glance-alert" + (alert.tone ? ` ${alert.tone}` : "")} onClick={() => open(alert.tab)}>{alert.text}</button>
       )}
       <div className="btn-row glance-acts">
-        <button type="button" className="btn btn-sm" onClick={() => open()}>Open building</button>
+        <button type="button" className="btn btn-sm" onClick={() => open()}>{dirt ? "Open lot" : "Open building"}</button>
         {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "Bids" : "Sell"}</button>}
         {!h && (
           <button type="button" className={"btn btn-sm" + (starred ? " btn-on" : "")}

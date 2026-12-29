@@ -22,6 +22,8 @@ export const costWhy = (g: GameState) => whyAt(g, "cost");
 export const wageWhy = (g: GameState) => whyAt(g, "wage");
 export const taxWhy = (g: GameState) => whyAt(g, "tax");
 export const rateWhy = (g: GameState) => whyAt(g, "rate");
+/** The town's own month: its firms' jobs and what its households spend (why_econ.rs why_town), within a year. */
+export const townWhy = (g: GameState) => whyLatest(g, "town", 12);
 /** An industry's latest month in the ledger (economy.ts `whyIndustry`), within a year. */
 export const industryWhy = (g: GameState, id: string) => whyLatest(g, `industry:${id}`, 12);
 

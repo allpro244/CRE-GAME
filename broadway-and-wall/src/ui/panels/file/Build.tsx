@@ -2127,7 +2127,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {profitFig(now, opening)}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
-          <Commits p={plan} when={ok ? "Today" : "At the start"} can={ok && short <= 0 && !purse.closed} game={game} dayOne={today} margin={cash.margin} extra={["Of it, to clear the building", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <Commits p={plan} when={ok ? "Today" : "At the start"} can={ok && short <= 0 && !purse.closed} game={game} dayOne={today} margin={cash.margin} extra={["Of today, to clear the building", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
           <OffMarket bbls={[bbl]} />
           <button type="button" className="btn btn-buy pf-ground" disabled={!ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}

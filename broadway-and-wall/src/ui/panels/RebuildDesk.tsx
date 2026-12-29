@@ -22,6 +22,8 @@ import { Facts } from "@/ui/Facts";
 import { sf, usd } from "@/ui/format";
 
 const SHOW = 8;
+/** A question that opens under the fold is brought up. */
+const intoView = (e: HTMLElement | null) => e?.scrollIntoView({ block: "nearest" });
 const schemeOf = (r: Rebuild) => `${devUseLabel(r.use)}, ${r.floors} floor${r.floors === 1 ? "" : "s"}, ${sf(r.plan.sf)}`;
 
 /** On a standing building's Build tab: the best building for the lot or the one you choose, whether it beats the one there, and
@@ -73,7 +75,7 @@ export function RebuildStudy({ bbl, game, parcels }: { bbl: string; game: GameSt
       ]} foot={["Total", usd(r.cash), r.cash > have ? "neg" : ""]} />
       {stop && <div className="pf-lever-text pf-bad">{stop}</div>}
       {sure && args ? (
-        <div className="pf-confirm">
+        <div className="pf-confirm" ref={intoView}>
           <div className="pf-confirm-h">Demolish and break ground</div>
           <div className="pf-lever-text">Every lease ends and the building comes down this month. {schemeOf(r)}, standard quality, opens in {r.plan.months} mo. Cannot be undone.</div>
           <div className="pf-lever-acts">

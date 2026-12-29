@@ -570,7 +570,7 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
         <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>
         <Menu label="More" items={[
           ...(["build", "site", "history"] as const).map((m) => ({
-            label: m === "build" ? (f.built ? "Convert" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
+            label: m === "build" ? (f.built ? "Convert or rebuild" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
           })),
           ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
         ]} />

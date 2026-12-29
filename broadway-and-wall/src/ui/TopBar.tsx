@@ -275,7 +275,7 @@ export default function TopBar() {
     // What the leased feet pay on average — same deeds as occupancy.
     // Badges: one counter shared with the desk tabs, so the rail and the
     // tab inside the desk cannot disagree about what is waiting.
-    const counts = tabCounts(deferredGame);
+    const counts = tabCounts(deferredGame, parcels);
     // WHICH WAY, AND SINCE WHEN. ΔNW is the last two entries of the same tape
     // the Books chart draws; ΔCF walks the pre-advance snapshot with the same
     // portfolioMonthlyCF the readout uses — one quantity, one function, so the

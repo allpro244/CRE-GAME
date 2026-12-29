@@ -273,6 +273,8 @@ export type AttentionItem = {
     /** What it costs, $, for a list that adds several up (parts due), and how much of that is for jobs that do not earn it back. */
     cost?: number;
     lose?: number;
+    /** A loan that renews by itself: the rate it would sign today, and the cash that takes. */
+    renews?: { ratePct: number; cash: number };
 };
 export declare function attentionItems(s: GameState, parcels?: ParcelTable | null): AttentionItem[];
 /**

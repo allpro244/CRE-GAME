@@ -291,8 +291,8 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need ?? r.least, fmt: "usd",
     cell: (r) => (r.need !== null ? usd(r.need) : r.least !== null ? "More than you have" : ""), tone: (r) => (r.short || r.least !== null ? "neg" : undefined) },
   { id: "gross", label: "Value today", title: "Value of its properties at today's market", get: (r) => r.gross, fmt: "usd" },
-  { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
-  { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
+  { hidden: true, id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
+  { hidden: true, id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
   { id: "premium", label: "Premium", title: "Asking price over value today less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
 ];
 

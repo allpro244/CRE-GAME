@@ -22,6 +22,7 @@ import { MarketsMoney } from "@/ui/panels/markets/Money";
 import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { WholeReads } from "@/ui/WholeReads";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
@@ -86,17 +87,13 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
   const idxFmt = (v: number) => fine(v, 2);
   return (
     <>
-      <table className="tb" style={{ marginBottom: 12 }}>
-        <thead><tr><th>Region</th><th className="n">Now</th><th className="n">Change, 1 yr</th></tr></thead>
-        <tbody>
-          <Stat k="Jobs" v={(e.jobs ?? 0).toLocaleString()} ch={jobsYr} />
-          <Stat k="Unemployment" v={`${(unemp * 100).toFixed(1)}%`} bad={unemp > 0.085} />
-          <Stat k="Population, with mainland" v={(e.population ?? 0).toLocaleString()} ch={popYr} />
-          <Stat k={<>Average pay a year, change after inflation <WhyButton id={wageWhy(game)} /></>} v={dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : ""} ch={realYr} />
-          {col !== undefined && <Stat k={<span title="The US is priced at this game's price level too. City, Markets, Today has the level">Cost of living vs US, same price level</span>} v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
-          {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
-        </tbody>
-      </table>
+      <KeyFigures items={[
+        { label: "Jobs", value: (e.jobs ?? 0).toLocaleString(), note: jobsYr !== null && `${pctSigned(jobsYr, 1)} in 1 yr` },
+        { label: "Unemployment", value: `${(unemp * 100).toFixed(1)}%`, tone: unemp > 0.085 && "bad" },
+        { label: "Population, with mainland", value: (e.population ?? 0).toLocaleString(), note: popYr !== null && `${pctSigned(popYr, 1)} in 1 yr` },
+        { label: "Average pay a year", value: dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "None",
+          note: <>{realYr !== null && `${pctSigned(realYr, 1)} after inflation `}<WhyButton id={wageWhy(game)} /></> },
+      ]} />
 
       {tail.length >= 2 && (
         <div className="chart-grid">
@@ -111,6 +108,13 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
         </div>
       )}
       <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry</button>
+      <table className="tb" style={{ marginTop: 12 }}>
+        <thead><tr><th>Costs</th><th className="n">Now</th><th className="n">Change, 1 yr</th></tr></thead>
+        <tbody>
+          {col !== undefined && <Stat k={<span title="The US is priced at this game's price level too. City, Markets, Today has the level">Cost of living vs US, same price level</span>} v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
+          {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
+        </tbody>
+      </table>
 
       {tail.length >= 2 && (
         <details className="mq-fold">

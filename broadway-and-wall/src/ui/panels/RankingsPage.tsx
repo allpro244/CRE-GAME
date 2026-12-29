@@ -4,6 +4,7 @@ import { cityRankings } from "@/iface/gen/peers";
 import type { RankRow } from "@/shared/types/engine/peers";
 import { PEER_SOURCES } from "@/shared/peers";
 import { useNativeReads } from "@/state/nativeReads";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { nativeReadsVersion } from "@/iface/runtime";
 
 /**
@@ -59,9 +60,11 @@ export function RankingsPage() {
     const i = xs.findIndex((r) => r.you);
     return i >= 0 ? `${i + 1} of ${xs.length}` : "";
   };
+  const you = table.rows.find((r) => r.you);
   const past = table.year > table.recordEnds;
   return (
     <div>
+      <KeyFigures items={(["pop", "unemp", "pay", "afford"] as const).map((k) => ({ label: `${COLS.find((c) => c.key === k)!.label}, rank`, value: rankOf(k), note: you && fmt(k, val(you, k)) }))} />
       <div className="tb-note" style={{ margin: "0 0 8px" }}>
         {table.year}. Pay and rent in real US dollars of 2000, not this game's prices. {town} includes the mainland.{past ? ` * Projected: records end in ${table.recordEnds}.` : ""}
       </div>

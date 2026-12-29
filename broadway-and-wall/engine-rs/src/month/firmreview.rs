@@ -337,7 +337,7 @@ impl Pricer<'_> {
 
 /// What this firm would sign for on a lot today, by the test its own review puts to every site: its plan there, and what the
 /// site is worth to it over the ground's price. None: a lot it would leave, or one that is not there to sign for.
-pub(super) fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, r: &Rival, bbl: &str) -> Option<(super::devplan::Plan, f64)> {
+pub fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, r: &Rival, bbl: &str) -> Option<(super::devplan::Plan, f64)> {
     let taken = s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == bbl)
         || s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some())
         || crate::state::firm_of(&s.rivals, bbl).is_some()

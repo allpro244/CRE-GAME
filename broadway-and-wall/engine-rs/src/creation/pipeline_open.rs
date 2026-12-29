@@ -1,7 +1,7 @@
 //! THE CRANES THAT WERE ALREADY UP (dev.ts `seedOpeningPipeline`, `openingProject`, `openingPlansDue`,
 //! `openingFramesDue`, `rankQuotas`, `openingBuilderFirm`, `pastSpaceMarket`, and breakCityGround's backdated
 //! branch). The town's builders are on the street from the first day, each with its share of the frames standing
-//! and the plans on file, found on its own canvass, decided on the market of the month each was decided.
+//! and the sites signed for, found on its own canvass, decided on the market of the month each was decided.
 use std::collections::HashMap;
 use crate::jsnum::{fixed, max, min, round};
 use crate::month::appr::BUILT_CLASSES;
@@ -19,7 +19,7 @@ fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<std::sync
 fn stock(e: &Econ, k: &str) -> f64 { e.stock.get(k).map_or(0.0, |v| v.0) }
 fn mid_build(k: &str) -> f64 { let b = get(T::BUILD_MONTHS, k).unwrap(); (b[0] + b[1]) / 2.0 }
 
-/// dev.ts openingPlansDue: the plans on file by use, in typical buildings of floor area (citygrowth.rs TYPICAL_SF).
+/// dev.ts openingPlansDue: the sites signed for by use, in typical buildings of floor area (citygrowth.rs TYPICAL_SF).
 fn opening_plans_due(e: &Econ, want: f64) -> [f64; 4] {
     let mut due = [0.0; 4];
     let mut w = [0.0; 4];
@@ -29,7 +29,7 @@ fn opening_plans_due(e: &Econ, want: f64) -> [f64; 4] {
     let mut build = 0.0;
     for (i, k) in BUILT_CLASSES.iter().enumerate() { build += (w[i] / tot) * mid_build(k); }
     let rate = want / build;
-    for (i, k) in BUILT_CLASSES.iter().enumerate() { due[i] = rate * (w[i] / tot) * get(T::PLAN_LEAD_M, k).unwrap(); }
+    for (i, k) in BUILT_CLASSES.iter().enumerate() { due[i] = rate * (w[i] / tot) * T::CLOSE_WINDOW_M; }
     due
 }
 /// dev.ts openingFramesDue: the sites under way by use, in typical buildings of floor area.
@@ -193,7 +193,8 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         if lead != o.plan_class { continue; }
         let plate = crate::month::firmreview::city_coverage(use_);
         let ltv_max = crate::month::mind::mind_of(s, &s.rivals[fi]).ltvMax.0;
-        let lead_m = get(T::PLAN_LEAD_M, lead).unwrap();
+        // (a builder breaks ground the month it closes on the site)
+        let lead_m = T::CLOSE_WINDOW_M;
         let prod0 = product0.map(|i| crate::land::products::PRODUCTS[i].key);
         let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(ltv_max)) else { continue };
         // a site counts whole, a plan by the floor of its own class (as econ.startOwed counts it)
@@ -207,7 +208,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
             // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
-            let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0, crate::month::firmreview::hold_m(lead));
+            let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
             if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
         })();
         if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
@@ -235,7 +236,6 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false };
         let id = s.rivals[fi].id.clone();
         if crate::month::firmreview::commit_plan(s, None, &c, &id, ago, true, false) {
-            crate::month::landclose::open_with_deed(s, p, fi, &bbl, plan.land_basis);
             return Some((plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]), plan.sf * share / TYPICAL_SF));
         }
     }

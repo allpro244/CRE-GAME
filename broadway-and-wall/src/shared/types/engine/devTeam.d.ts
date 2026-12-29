@@ -71,7 +71,7 @@ export interface DevTeam {
  *
  *  - D [D]: months a slot is held, lead plus build. The median of its own last
  *    three commitments; else the town's over 24 months in its box classes;
- *    else today's lead to a start (dev.ts PLAN_LEAD_M) plus the middle of
+ *    else the 3 months of a land contract plus the middle of
  *    BUILD_MONTHS, over its box classes.
  *  - E [D]: (cost - the desk's sized loan) x sponsorShareOf. The median of its
  *    own last three jobs; else the town's jobs started in 24 months; else the

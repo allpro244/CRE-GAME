@@ -565,7 +565,7 @@ in order:
 | 7.14 | teardowns are redevelopment plans: the building stands, let, until the start |
 | 7.15-7.16 | every building firm starts by its team; the team has a payroll (BLS OES 11-9021 / ECEC), the player's too |
 | 7.17-7.18 | builders enter on an opening they can raise for and leave on a year with no work; the opening roster is pipeline sf / sf per establishment (UNDCON5, CBP 236116) |
-| 7.19 | PLAN_LEAD_M = ENTITLE_MONTHS mean + construction close = 19 months [S] |
+| 7.19 | PLAN_LEAD_M = ENTITLE_MONTHS mean + construction close = 19 months [S]. Gone since 29 December 2026: ground breaks at the closing |
 | 7.20 | trade-area centres go to the firm with the best B - price |
 | 7.21 | equityStretch kept: without it a credit crunch cuts starts less (measured, seeds 11/22) |
 | 7.22 | the sweep: builder firms decide on their own mind (`firmHurdle`) everywhere. Gone: `DeveloperProfile`, `developerVerdict`, `spreadFloor`, `momentumRead`, `exitRead`, `ownerBuildMargin`, `streetMargin`, the builder-shop screens in `townBuilderRead`, and every read of `Rival.builderProf`'s habits (spec, bar, floor, outlook, momentum, ltc, maxShare, maxFloors). `builderProf` stays as the builder marker; the old register (`s.builders`, `settleBuilder`, `merchantBook`) stays for saved jobs until step 10. `tools/rng-baseline.json` tightened to the measured counts. |

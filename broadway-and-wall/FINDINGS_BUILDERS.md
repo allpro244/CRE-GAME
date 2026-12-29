@@ -8,7 +8,7 @@ Whole projects followed from the lot to the sale, or to a year after opening if 
 2. **No new firm rises.** 0.07 new firms a town are in the top five at year 50, from 0.05 (all luck).
 3. **Builders founded in play still shrink**: 1.8% a year on average, from 5.4%. The middle one still loses 6.1% a year, from 7.6%. Its office takes 7% of its worth a year, and in half its years it has neither a job nor a plan.
 4. **Builders dealt at the start still lose 1.9% a year**, from 4.5% (luck 5%). All other firms make 2.8%.
-5. **Approvals take 19 months on a site signed for, and none on a lot already owned**, yours or a competitor's. Cured since, below.
+5. **Approvals take 19 months on a site signed for, and none on a lot already owned**, yours or a competitor's. Nobody waits for the city since 29 December 2026, below.
 6. **You pay an investor's tax on buildings put up to sell**, and may swap it away. By law that is ordinary income (26 USC 1221(a)(1)) and can't be swapped (26 USC 1031(a)(2)). Cured since too.
 7. Smaller gaps, not cured:
    - The tax break on new buildings goes only to you. Competitors plan on it and never get it.
@@ -137,7 +137,7 @@ Main `8f372ee`, after five more changes (land, warehouses, part empty buildings,
 
 ## The second draft: approvals and tax the same for everybody
 
-In the game since 27 December 2026. **Your half of the wait was taken out on 28 December: you file nothing, and ground breaks the month you click.** Competitors still wait, and the tax stays for everybody. As it stood on the 27th: your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
+In the game since 27 December 2026. **The wait was taken out: yours on 28 December, and competitors' on 29 December (owner: "Same rule for everyone").** You break ground the month you click. A competitor does too on land it owns, and on a site it signs for the month it closes on it, 3 months later. A lot is priced for a start this month, whoever builds. The tax stays for everybody. As it stood on the 27th: your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
 
 | | #2091 | Second draft | Luck |
 |---|---|---|---|
@@ -152,10 +152,9 @@ In the game since 27 December 2026. **Your half of the wait was taken out on 28 
 | Buildings sold a year | 34.1 | 29.6 | 0% |
 
 - It makes building safer and rarer. A third fewer flats get started, the opposite of what was asked for.
-- **Added before it went in** (`engine-rs/tests/one_rule_for_approvals.rs`):
+- **Added before it went in, and gone with the wait**:
   - A competitor files for its own lot only if building pays with the 19 months still to come, as for a site it signs for. It judged the lot as if ground broke that day.
   - **The city's answer stands while a competitor holds the lot.** A job it could not pay for in the very month of the answer was thrown away, and it asked again and waited 19 months more: 151 of 425 plans on one Great City map in ten years. Curing it took starts there from 250 to 304 in ten years.
-- **Not cured:** one filing covers the lot whatever a competitor then builds. In life another use would go in again. A town opens with no plans filed for lots firms already own, so fewer buildings start in its first two or three years.
 - Nobody played a holder in these runs, only a builder, and Great City was one run of three maps.
 
 ## With the other changes approved the same day

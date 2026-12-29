@@ -282,7 +282,7 @@ fn dev_pencils_uncapped(e: &Econ, k: &str) -> f64 {
     if !(rent > 0.0) { return 0.0; }
     let own_sf = crate::month::supply::rentable_from_spec(45_000.0, 3.0);
     let bm = get(T::BUILD_MONTHS, k).unwrap();
-    let fwd = forward_vacancy(e, k, own_sf, tab(T::PLAN_LEAD_M, k) + round(bm[0] + (bm[1] - bm[0]) * (3.0 - 1.0) / 20.0));
+    let fwd = forward_vacancy(e, k, own_sf, T::CLOSE_WINDOW_M + round(bm[0] + (bm[1] - bm[0]) * (3.0 - 1.0) / 20.0));
     let f = crate::month::econ::between_tenants_sf(1.0, k, e);
     let occ = 1.0 - max(fwd, f / (1.0 + f));
     let opex = crate::month::value::opex_psf(k, e) * pow(loc_mult, T::OPEX_LOC_ELASTICITY);

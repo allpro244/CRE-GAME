@@ -721,21 +721,6 @@ export declare const BUILD_MONTHS: {
     readonly multifamily: readonly [15, 34];
     readonly industrial: readonly [12, 20];
 };
-export declare const ENTITLE_MONTHS: readonly [10, 24];
-/** Loan documents, final permits and mobilization after approvals are in hand. */
-export declare const CONSTRUCTION_CLOSE_M = 2;
-/**
- * MONTHS FROM A DEVELOPER'S COMMITMENT TO THE START ON SITE (step 7 PR 7.19,
- * design D11): the mean planning time (ENTITLE_MONTHS, [S] Oliner/FRB and
- * Fairfax County) plus the construction close after approvals [D], the same
- * for every class because the municipality, not the use, sets it: 17 + 2 =
- * 19 months. It was a shape parameter [K] (office 15, flats and shops 9, a
- * shed 6). The site is bought in the first three of them and held through
- * the rest (engine-rs/src/month/landclose.rs). A study reads to its delivery date, the lead plus the build
- * (7.07). The player's own starts do not take it (PARITY_PLAN.md, 7.19).
- */
-export declare const PLAN_LEAD_ALL_M: number;
-export declare const PLAN_LEAD_M: Record<BuiltClass, number>;
 /**
  * HOW MANY PEOPLE WORK IN THIS TOWN, from the buildings that are standing.
  *

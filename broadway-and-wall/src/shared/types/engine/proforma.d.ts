@@ -516,9 +516,8 @@ export interface ProFormaInput {
     /** Land is priced as if vacant (appraisal practice): the residual skips demolition. */
     asIfVacant?: boolean;
     /**
-     * Months from the decision to the start on site: a city developer's lead
-     * (market.ts PLAN_LEAD_M), the land residual's buyer's; 0 (default) for a
-     * start now. The market study reads to delivery, this plus the build
+     * Months from the decision to the start on site: a competitor's contract on
+     * the site (3 months); 0 (default) for a start now, as the land is priced. The market study reads to delivery, this plus the build
      * (step 7 PR 7.07).
      */
     leadM?: number;

@@ -3703,12 +3703,8 @@ export interface Econ {
      * `orders -> breaks` came out CONTEMPORANEOUS, and negative once the draining
      * of the book was accounted for, against a leg that should run 0-18 months.
      *
-     * A decision to build is not a groundbreak. Site control, design, entitlement
-     * and a construction lender take six to eighteen months on a by-right
-     * commercial project in the United States, and considerably longer where the
-     * approval is discretionary. That is the queue this holds: dated orders that
-     * mature into `startOwed` when their pre-development is done. Same idiom as
-     * `cohorts`, one stage earlier in the pipeline.
+     * Dated orders that matured into `startOwed`. No longer written: only an
+     * old save has one.
      */
     entitling?: Record<BuiltClass, {
         m: number;
@@ -4465,8 +4461,6 @@ export interface Rival {
     taxYr?: [number, number];
     /** What each deed cost it, for the tax on a sale (month/seller.rs deed_cost). */
     costOf?: Record<string, number>;
-    /** The lots whose plans the city has answered, and the month it did. */
-    approved?: Record<string, number>;
     /** The clients of a pension or core account (month/clients.rs): the rest of their money, and what they have asked back. */
     clients?: { eq: number; other: number; paidIn: number; due: number; back: number };
     distributed?: number;

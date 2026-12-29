@@ -434,14 +434,14 @@ export function PortfolioPage() {
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
           holding the list button off the top of the screen. */}
-      {!long && <PortfolioSaleDesk bundle={bundle} clear={() => { setBundle([]); setBundling(false); }} />}
+      {!long && <PortfolioSaleDesk bundle={bundle} keep={setBundle} clear={() => { setBundle([]); setBundling(false); }} />}
       {long && bundling && (() => {
         const picked = bundle.filter((b) => game.holdings[b]).map((b) => rows.find((r) => r.h.bbl === b)).filter((r) => r !== undefined);
         const free = listed.filter((r) => !game.developments[r.h.bbl]), all = free.length > 0 && free.every((r) => bundle.includes(r.h.bbl));
         const toList = picked.filter((r) => !r.h.sale && !whyNoSale(game, r.h.bbl, r.h)), onSale = picked.filter((r) => r.h.sale);
         const leased = picked.filter((r) => r.rec && r.rec.class !== "land" && !r.h.groundLeased);
         const books = new Set(picked.map((r) => onFundBook(game, r.h.bbl)));
-        const noPackage = busy ? "One package at a time" : books.size > 1 ? "Fund and owned buildings cannot be sold together" : picked.length < 2 ? "Select at least two buildings" : undefined;
+        const noPackage = busy && !busy.unsolicited ? "One package at a time" : books.size > 1 ? "Fund and owned buildings cannot be sold together" : picked.length < 2 ? "Select at least two buildings" : undefined;
         const noPool = game.facility ? "You already have a portfolio facility" : picked.length < FACILITY_MIN_ASSETS ? `Select at least ${FACILITY_MIN_ASSETS} buildings` : undefined;
         const run = (go: () => Promise<void> | void) => { setWorking(true); void Promise.resolve(go()).finally(() => setWorking(false)); };
         const st = useStore.getState(), ids = (xs: PRow[]) => xs.map((r) => r.h.bbl);
@@ -462,7 +462,7 @@ export function PortfolioPage() {
                 <button type="button" className="btn btn-sm" disabled={!!noPool} title={noPool} onClick={() => openPool(ids(picked))}>Borrow on them together</button>
               </>}
             </div>
-            {packaging && !noPackage && <PortfolioSaleDesk bundle={ids(picked)} clear={() => { setBundle([]); setPackaging(false); setBundling(false); }} />}
+            {packaging && !noPackage && <PortfolioSaleDesk bundle={ids(picked)} keep={(b) => setBundle((was) => was.filter((x) => b.includes(x) || !ids(picked).includes(x)))} clear={() => { setBundle([]); setPackaging(false); setBundling(false); }} />}
           </>
         );
       })()}
@@ -888,7 +888,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
 export function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
   try { return portfolioQuote(game, parcels, bbls); } catch { return null; }
 }
-export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: () => void }) {
+export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; clear: () => void; /** The buildings left picked. */ keep?: (bbls: string[]) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
@@ -899,7 +899,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
   const [newAsk, setNewAsk] = useState<number | null>(null);
 
   // ---- a process already running -------------------------------------------
-  if (live) {
+  // (a bid you never asked for gives way to a package of your own)
+  if (live && !(live.unsolicited && bundle.length)) {
     const q = packageQuote(game, parcels, live.bbls);
     if (!q) return <div className="page-section">Loading</div>;
     const bid = live.bids?.[0];
@@ -1004,6 +1005,13 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
   const preview = portfolioSettlement(game, parcels, bundle, ask);
   // listed on their own: listing the package takes them down (actions/portfolio.rs list_portfolio)
   const separately = bundle.filter((b) => game.holdings[b]?.sale).length;
+  // what the engine refuses in a package (actions/portfolio.rs list_portfolio), by name, with one press to go on without it
+  const why = (b: string): string => {
+    const h = game.holdings[b], sale = h?.sale?.offer;
+    return game.workouts?.[b] ? "has a loan in workout" : game.developments?.[b] ? "is under construction" : (h?.jv?.share ?? 0) > 0 ? "has a JV partner"
+      : sale?.contract ? "is under contract" : game.merged?.[b] ? "is part of a larger site" : "";
+  };
+  const barred = bundle.filter(why), named = (b: string) => resolveRec(parcels, game, b)?.address ?? b;
   return (
     <div className="page-section">
       <div className="page-section-head">Package, {bundle.length} building{bundle.length === 1 ? "" : "s"}</div>
@@ -1037,11 +1045,13 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
           {/* up to double the indication (owner, 2026-12-07: "list for 100% more if you want"); the market, not the slider, says no */}
           <Slider min={80} max={200} step={1} value={askPct} onChange={setAskPct}
             label="Asking price, % of likely" format={(v: number) => `${v}%, ${usd(Math.round(q.indicative * (v / 100)))}`} />
-          <div className="hint">Expires after 9 mo with no bid.{separately > 0 && ` Ends ${separately} separate listing${separately === 1 ? "" : "s"}.`}</div>
+          {barred.length > 0 && <div className="neg">{barred.map((b) => `${named(b)} ${why(b)}.`).join(" ")}{" "}
+            {keep && <button type="button" className="btn btn-sm" onClick={() => keep(bundle.filter((b) => !barred.includes(b)))}>Leave {barred.length === 1 ? named(barred[0]) : `${barred.length} buildings`} out</button>}</div>}
+          <div className="hint">{live?.unsolicited && `Declines the bid from ${live.bids[0]?.name ?? "a buyer"}. `}{separately > 0 && `Ends ${separately} separate listing${separately === 1 ? "" : "s"}.`}</div>
           <div className="btn-row">
             <button
               className="btn btn-buy"
-              disabled={q.depth <= 0}
+              disabled={q.depth <= 0 || barred.length > 0}
               title={q.depth <= 0 ? "No buyer can pay for this package" : undefined}
               onClick={async () => {
                 setNewAsk(null);

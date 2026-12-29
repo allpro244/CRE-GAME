@@ -25,6 +25,8 @@ import { usd, usdSigned } from "@/ui/format";
 type Contract = { price: number; deposit: number; fund: number; seller: string; closeM: number };
 export type MoneyCard = { key: string; m: number; bbl: string } & (
   | ({ kind: "signed" } & Contract) | ({ kind: "last" } & Contract)
+  /** Several contracts in their last month: one card, as tests and paydowns are. */
+  | { kind: "lasts"; deals: ({ bbl: string } & Contract)[] }
   | { kind: "expired"; price: number; deposit: number; fund: number; seller: string }
   | { kind: "test"; test: LoanTest; next: boolean }
   | { kind: "paid"; paid: number }
@@ -86,12 +88,15 @@ export const swapsOut = (a: Facts, g: GameState): { ex: Facts["exchanges"][numbe
  */
 export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}, over?: Record<string, number>): MoneyCard[] {
   const out: MoneyCard[] = [], m = g.month;
+  const lasts: ({ bbl: string } & Contract)[] = [];
   for (const t of Object.values(g.talks ?? {})) {
     if (!t.agreed) continue;
     const at = { m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit ?? 0, fund: t.fundDeposit ?? 0, seller: t.sellerName, closeM: contractLastM(t) };
     if (!a.talks[t.bbl]?.agreed) out.push({ key: `signed:${t.bbl}:${m}`, kind: "signed", ...at });
-    else if (at.closeM <= m && contractLastM(a.talks[t.bbl]) > a.month) out.push({ key: `last:${t.bbl}:${m}`, kind: "last", ...at });
+    else if (at.closeM <= m && contractLastM(a.talks[t.bbl]) > a.month) lasts.push(at);
   }
+  if (lasts.length === 1) out.push({ key: `last:${lasts[0].bbl}:${m}`, kind: "last", m, ...lasts[0] });
+  else if (lasts.length) out.push({ key: `lasts:${m}`, kind: "lasts", m, bbl: "", deals: lasts });
   for (const t of Object.values(a.talks))
     // (the month it ran out, not the month the clock stopped: a year played at once was dated at its end)
     if (t.agreed && !g.talks?.[t.bbl]?.agreed && !g.holdings[t.bbl] && m > contractLastM(t) && (t.deposit ?? 0) > 0)
@@ -179,7 +184,7 @@ export function testCards(g: GameState, tests: LoanTest[], told: ToldTests): Mon
 
 /** Whether a card still says something true and open: a contract closed or a loan repaid since takes its card away. */
 export function cardHolds(c: MoneyCard, g: GameState): boolean {
-  return c.kind === "signed" || c.kind === "last" ? !!g.talks?.[c.bbl]?.agreed : c.kind === "test" ? testHolds(c.bbl, g) : c.kind === "tests" ? c.tests.some((t) => testHolds(t.bbl, g)) : true;
+  return c.kind === "signed" || c.kind === "last" ? !!g.talks?.[c.bbl]?.agreed : c.kind === "lasts" ? c.deals.some((d) => !!g.talks?.[d.bbl]?.agreed) : c.kind === "test" ? testHolds(c.bbl, g) : c.kind === "tests" ? c.tests.some((t) => testHolds(t.bbl, g)) : true;
 }
 export const testHolds = (bbl: string, g: GameState): boolean => !!(bbl === POOL ? g.facility : g.holdings[bbl]?.loan) && !g.noAutoCure;
 

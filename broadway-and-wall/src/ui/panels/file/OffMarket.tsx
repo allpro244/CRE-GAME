@@ -15,6 +15,7 @@ function leavesMarket(game: GameState, bbl: string): string | null {
   if (sale?.unsolicited) return `Turns down the offer from ${sale.offer?.from ?? "the buyer"}.`;
   if (sale) return `Takes it off the market${bids ? `, loses ${bids} bid${bids === 1 ? "" : "s"}` : sale.offer ? ", loses the offer" : ""}.`;
   const pkg = game.portfolioSale;
+  if (pkg?.unsolicited && pkg.bbls.includes(bbl)) return `Declines the bid from ${pkg.bids[0]?.name ?? "a buyer"} for ${pkg.bbls.length} buildings.`;
   return pkg?.bbls.includes(bbl) ? `Takes it out of the package for sale${pkg.bids.length ? ", loses the bids on it" : ""}.` : null;
 }
 

@@ -111,7 +111,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
         "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" | "plans" | "bts" => to("property", second),
-        "contract" | "talks" => to("deals", second),
+        "contract" | "contract-tenant" | "talks" => to("deals", second),
         "exchange" | "exchange-open" => to("portfolio", None),
         "note" | "npl" | "private-ask" | "private-borrow" => to("notes", None),
         "street-book" => to("market", None),

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { inPlace } from "@/iface/gen/value";
 import { useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { cardHolds, takenSums, testHolds, type MoneyCard } from "@/state/moneyCards";
@@ -42,13 +44,36 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     const own = bbls.map((b) => (b === POOL ? null : ownerOf(game, game.holdings[b]))), byFund = own.find((o) => o?.kind === "fund");
     return [own.some((o) => o?.kind !== "fund") && ["Cash", usd(game.cash)], byFund && game.fund && [`${byFund.label}, cash and uncalled`, usd(Math.max(0, game.fund.cash) + game.fund.uncalled)]];
   };
+  // a building under contract as it is today, and as it was when the price was agreed (not kept on a contract from an old save)
+  const incomeOf = (bbl: string, price: number): { noi: string; occ: string } => {
+    const rec = parcels?.[bbl], was = game.talks?.[bbl]?.incomeThen;
+    if (!rec?.bldgArea) return { noi: "", occ: "" };
+    const now = inPlace(rec, game, bbl, price), pc = (x: number) => `${Math.round(x * 100)}%`, then = (a: string, b?: string) => (b === undefined || a === b ? a : `${a}, was ${b}`);
+    return { noi: then(usd(now.noi), was && usd(was.noi)), occ: then(pc(now.occ), was && pc(was.occ)) };
+  };
+  let table: ReactNode = null;
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
     title = c.kind === "signed" ? `Offer accepted, ${at}` : `Last month to close, ${at}`;
     kicker = `${capFirst(c.seller)}, ${kicker}`;
     sub = `Close by ${monthLabel(c.closeM)} or lose the deposit.`;
-    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], c.fund > 0 && ["Paid by your fund", usd(c.fund)], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""]];
+    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], c.fund > 0 && ["Paid by your fund", usd(c.fund)], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""],
+      ...(c.kind === "last" ? [["NOI", incomeOf(c.bbl, c.price).noi], ["Occupancy", incomeOf(c.bbl, c.price).occ]] as Fact[] : [])];
     acts = [["Choose financing", () => open("summary")]];
+  } else if (c.kind === "lasts") {
+    const deals = c.deals.filter((d) => game.talks?.[d.bbl]?.agreed);
+    title = `Last month to close ${deals.length} purchase${deals.length === 1 ? "" : "s"}`;
+    sub = `Close by ${monthLabel(deals[0]?.closeM ?? game.month)} or lose the deposits.`;
+    table = (
+      <table className="tb">
+        <thead><tr><th>Property</th><th className="n">Price</th><th className="n">Deposit</th><th className="n">NOI</th><th className="n">Occupancy</th><th /></tr></thead>
+        <tbody>{deals.map((d) => { const now = incomeOf(d.bbl, d.price); return (
+          <tr key={d.bbl}>
+            <td>{placeName(parcels?.[d.bbl]?.address, d.bbl)}</td><td className="n">{usd(d.price)}</td><td className="n neg">{usd(d.deposit)}</td><td className="n">{now.noi}</td><td className="n">{now.occ}</td>
+            <td className="n"><button type="button" className="btn btn-sm" onClick={() => { done(); st.openProperty(d.bbl, "summary"); }}>Choose financing</button></td>
+          </tr>); })}</tbody>
+      </table>
+    );
   } else if (c.kind === "expired") {
     title = `Contract expired, ${at}`;
     kicker = `${capFirst(c.seller)}, ${kicker}`;
@@ -160,7 +185,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
         <div className="modal-kicker">{kicker}</div>
         <div className="modal-title">{title}</div>
         <div className="modal-sub">{sub}</div>
-        <Facts rows={rows} />
+        {table ?? <Facts rows={rows} />}
         <div className="btn-row" style={{ marginTop: 12, flexWrap: "wrap" }}>
           {acts.map(([label, go], i) => <button key={label} type="button" className={"btn" + (i ? "" : " btn-primary")} onClick={go}>{label}</button>)}
           <button type="button" className="btn" data-esc onClick={done}>{acts.length ? "Close" : "OK"}</button>

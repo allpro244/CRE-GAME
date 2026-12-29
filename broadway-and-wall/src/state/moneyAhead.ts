@@ -122,13 +122,16 @@ function lastContracts(month: number, talks: GameState["talks"], addr: (bbl: str
 /**
  * ONE TEST IS SAID ONCE, NOT EVERY MONTH IT IS AHEAD. What the player was last told of each loan: a loan that fails quarter
  * after quarter stopped the clock as each test came into sight, the month before it and the month it was made, for one $24K
- * loan. It is said again when it takes more and when there is no longer the cash to pay it, then once more in the last month to
- * act. The next quarter's test, at as much or less, is not new: one of $60K falling to $42K stopped it three times in six months.
+ * loan. It is said again when it takes a quarter more than was said, then once more in the last month to act where it takes a
+ * quarter of the cash there is: one card came back for a dollar more, and $917K went with no stop. The next quarter's test, at as
+ * much or less, is not new: one of $60K falling to $42K stopped it three times in six months.
  */
 export interface Told { testM: number; need: number; short: boolean; /** Told in the month before the test. */ last: boolean; loanM?: number }
 export type ToldTests = Record<string, Told>;
 /** Months between the tests of a loan that is failing (playerloans.rs COVENANT_TEST_EVERY_M): one that then passes a test has nothing told of it any more. */
 const TEST_EVERY_M = 3;
+/** A quarter more than was said, or of the cash that pays it, is worth saying again. A display threshold. */
+const QUARTER = 0.25;
 const isLast = (t: LoanTest, month: number) => t.testM - 1 === month;
 /** What was told of this loan's tests, while it goes on failing them: of this one, or of the quarter's before it. */
 const knownTest = (t: LoanTest, told: ToldTests, month: number): Told | undefined => {
@@ -140,8 +143,8 @@ export function testNews(month: number, tests: LoanTest[], told: ToldTests): { t
   return tests.flatMap((t) => {
     const was = knownTest(t, told, month), last = isLast(t, month), known = !!was;
     // (the facility keeps no count of what its tests take, so its last month is always said: `newMoney`)
-    if (last && !was?.last && (t.bbl === POOL || t.need > t.have)) return [{ t, last }];
-    const more = known && (t.need - was.need > BIG_PAYDOWN * Math.max(1, t.have) || (t.need > t.have && !was.short));
+    if (last && !was?.last && (t.bbl === POOL || t.need > QUARTER * t.have)) return [{ t, last }];
+    const more = known && t.need > (1 + QUARTER) * was.need;
     return !known || more ? [{ t, last }] : [];
   });
 }

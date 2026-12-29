@@ -177,6 +177,10 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
                       onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
                     {it.askOff && <span className="docket-off">{it.askOff}</span>}
                   </span>
+                ) : it.hire !== undefined ? (
+                  <span className="docket-lease-actions">
+                    <button type="button" className="year-rail-go" onClick={() => useStore.getState().broker(it.hire!, true)}>Hire broker</button>
+                  </span>
                 ) : it.apply ? (
                   <button type="button" className="year-rail-go docket-apply"
                     onClick={() => {

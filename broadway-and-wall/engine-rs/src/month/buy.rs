@@ -277,6 +277,25 @@ pub fn loans_when_agreed(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, b
             ltvCap: JsNum(q.ltv_cap), noi: JsNum(q.uw_noi), appraised: JsNum(q.appraised) })
     }).collect()
 }
+/// A building you are buying as its owner's paper has it today: its NOI a year at the price, how full it is, and its roll. None for a lot, or with no paper.
+pub fn income_on_paper(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64) -> Option<(f64, f64, Vec<Tenant>)> {
+    use super::holding;
+    let rec = super::lots::resolve_rec_only(p, s, bbl)?;
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return None; }
+    let d = holding::disclosure_for(s, bbl)?;
+    let h = holding::as_if_owned(s, bbl, price, &d, &rec);
+    Some((holding::contract_noi_yr(&rec, &s.econ, &h, s.month.0), holding::physical_occ(&rec, &h), h.tenants.to_vec()))
+}
+/// THE BUILDING THE PRICE WAS FOR: kept, to say what has changed by the closing. The tenants that matter are those with a tenth of its rent
+/// (leasingmonth.rs MAJOR_TENANT) that had not said they were leaving.
+pub fn income_when_agreed(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64) -> Option<IncomeWhenAgreed> {
+    let (noi, occ, roll) = income_on_paper(s, p, bbl, price)?;
+    let rent = roll.iter().fold(0.0, |a, t| a + t.rentPsf.0 * t.sf.0);
+    let tenants = roll.iter().filter(|t| !leaving(t) && t.rentPsf.0 * t.sf.0 >= super::leasingmonth::MAJOR_TENANT * rent).map(|t| t.name.clone()).collect();
+    Some(IncomeWhenAgreed { noi: JsNum(round(noi)), occ: JsNum(occ), tenants })
+}
+/// It has given notice, or signed for space elsewhere.
+pub fn leaving(t: &Tenant) -> bool { t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) }
 /// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender short of capital that would write it asks its parent for
 /// the rest, as it does for a competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month
 /// is struck (lenders.rs parentCall): the closing comes later than the handshake. Ten of twelve loans quoted on a building the

@@ -1027,6 +1027,8 @@ export function withReadStatus<T>(read: () => T) {
 export const readsUnanswered = (): number => unansweredReads - refusedReads;
 /** How many reads so far had no answer of their own for the state on screen (withReadStatus's `pending`, over a whole render). */
 export const readsMissed = (): number => nr.misses;
+/** A figure kept from reads that had no answer of their own yet, handed out again (ui/derive.ts): as unsettled as when it was read. */
+export const missedAgain = (): void => { nr.misses++; };
 /** Whether the engine still owes the screens an answer. */
 export const nativeReadsWanted = (): boolean => nr.want.size > 0;
 /** What the cache has done: answers served, misses (previous or empty answers), reads filled, fills (its version). */

@@ -1445,22 +1445,23 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
 // THE STILL PARTS. Switching the lens, picking a block or dragging the calendar
 // re-renders the file; these read only the deed's month and so sit that out.
 /**
- * THE CARDS OF A DEED BOUGHT A MOMENT AGO: a bar where each figure goes until the engine has answered, not zeros. Only
- * the first time: a figure asked anew each month leaves its card as it is, and one never answered does not hold it.
+ * A CARD SHOWS NO FIGURE THE ENGINE HAS NOT GIVEN. While some of it is on its way the card stays as it last stood whole, of
+ * this same building: after a month it read "0/100" and "$0" for half a second. A deed bought a moment ago has no such
+ * card: a bar where each figure goes. One never answered holds neither for long.
  */
 const figures = <P extends { f: FileRead }>(Card: (p: P) => ReactElement<{ className: string }>) => memo(function Figures(p: P) {
-  const { bbl, unread } = p.f;
-  const known = useRef("");
+  const { bbl, unread, month } = p.f, now = `${bbl}:${month}`;
+  const whole = useRef<{ bbl: string; card: ReactElement<{ className: string }> } | null>(null);
   const [late, setLate] = useState("");
   const { value: card, placeholder } = withReadStatus(() => Card(p));
-  if (!unread && !placeholder) known.current = bbl;
-  const waits = known.current !== bbl && late !== bbl;
+  if (!unread && !placeholder) whole.current = { bbl, card };
+  const kept = whole.current?.bbl === bbl ? whole.current.card : null, waits = kept !== card && late !== now;
   useEffect(() => {
     if (!waits) return;
-    const t = setTimeout(() => setLate(bbl), 8000);
+    const t = setTimeout(() => setLate(now), kept ? 2000 : 8000);
     return () => clearTimeout(t);
-  }, [waits, bbl]);
-  return waits ? cloneElement(card, { className: `${card.props.className} pf-waits` }) : card;
+  }, [waits, now, !kept]);    // eslint-disable-line react-hooks/exhaustive-deps
+  return !waits ? card : kept ?? cloneElement(card, { className: `${card.props.className} pf-waits` });
 });
 
 const IdentityM = memo(IdentityRaw);

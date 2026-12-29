@@ -232,3 +232,26 @@ assert.deepEqual(M.eventsBetween(...turned, {}, { b: 100_000 }).map((c) => [c.ki
 assert.deepEqual(M.paidAsSaid(...turned, {}, addr, { b: 100_000 }), ["$78K paid at 1 Anchor Ln's loan test"]);
 
 console.log("money-warnings: ok");
+
+// A FIGURE KEPT FROM AN OLD ANSWER IS NOT SETTLED THE SECOND TIME EITHER (src/ui/derive.ts). January's review waits for the
+// engine's answers, asked twice while net worth was still December's, and took the kept one for January's: +3.0% on the
+// message, +7.7% on the page it opened.
+{
+  const r = (globalThis.__r = { version: 1, missed: 0 });
+  const js = (await build({ stdin: { contents: `export { derive } from "@/ui/derive";`, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node",
+    plugins: [{ name: "stubs", setup(b) {
+      b.onResolve({ filter: /^@\// }, (a) => (a.path === "@/ui/derive" ? b.resolve("./src/ui/derive", { resolveDir: process.cwd(), kind: a.kind }) : { path: a.path, namespace: "stub" }));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ loader: "js", contents: a.path === "@/iface/runtime"
+        ? `const r = globalThis.__r; export const nativeReadsVersion = () => r.version, readsEmpty = () => 0, readsMissed = () => r.missed, missedAgain = () => { r.missed++; };`
+        : `export const capFirst = 0, netWorth = 0, streetStanding = 0, ownerOf = 0, holderOf = 0, ownerAt = 0;` }));
+    } }] })).outputFiles[0].text;
+  const { derive } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+  const g = { seed: 1, month: 12 };
+  let answered = false;
+  const read = () => { const was = r.missed, v = derive(g, "nw", () => { if (!answered) r.missed++; return answered ? 107 : 103; }); return { v, settled: r.missed === was }; };
+  assert.deepEqual(read(), { v: 103, settled: false });
+  assert.deepEqual(read(), { v: 103, settled: false }, "kept, and still last month's");
+  answered = true; r.version++;
+  assert.deepEqual(read(), { v: 107, settled: true });
+  assert.deepEqual(read(), { v: 107, settled: true });
+}

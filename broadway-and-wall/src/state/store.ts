@@ -42,6 +42,7 @@ import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopm
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf, standingOf } from "@/ui/derive";
+import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier } from "@/iface/gen/standing";
@@ -676,7 +677,8 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     // on the same render and swallow it
     if (r && !open) {
       const same = yearsAtRank(next, y, today), aim = isLive(next.goal) ? goalProgress(next, table) : null;
-      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
+      const values = nwMoveOf(next, table, r.from, r.to)?.by[CAUSES.findIndex((c) => c.k === "values")];
+      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${values && Math.abs(values) >= 1000 ? ` Property values ${usdSigned(values)}.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
       out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
     }
   }

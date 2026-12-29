@@ -3301,6 +3301,15 @@ pub struct HoldingApprBase {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub occ: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub resRentPsf: Option<JsNum>,
     pub tenants: Vec<Tenant>,
+    /// The market it was struck on, for the building's own uses (absent: struck before this was kept).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mkt: Option<HoldingApprMarket>,
+}
+/// The market an appraisal was struck on: the rent index and the cap rate by use, and what recent sales did to values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoldingApprMarket {
+    pub rent: JsMap<JsNum>,
+    pub cap: JsMap<JsNum>,
+    pub sales: JsNum,
 }
 
 /// What moved January's appraisal: the market, the leases, the building's condition, and what was paid over (under 0) or
@@ -3313,6 +3322,10 @@ pub struct HoldingYrWhy {
     pub income: JsNum,
     pub condition: JsNum,
     pub paid: JsNum,
+    /// Of `market`: rents, cap rates and recent sales. What is left of it is the rest (occupancy, costs, time).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rent: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sales: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

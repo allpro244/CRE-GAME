@@ -44,7 +44,8 @@ import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { capFirst, endStop, usd, usdExact } from "@/ui/format";
+import { capFirst, endStop, usd, usdExact, usdSigned } from "@/ui/format";
+import { OwnAppraisal, appraisalParts, appraisedJan } from "@/ui/panels/PropertyOverview";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import { Acts, Choice, Short, type P } from "./Bench";
 import { useRows, type Row } from "./rows";
@@ -334,8 +335,11 @@ function SaleRows({ row, f, game, parcels, h, price, ask, best, word, buyer }: P
     [<><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "pf-bad" : ""],
     ...recordRow(game, h, back),
   ]} />;
+  // WHY IT IS WORTH WHAT IT IS, first: what January's appraisal changed, and what did most of it
+  const jan = appraisedJan(h), why = jan !== null && f.built ? h.yrWhy : undefined, moved = why ? (h.yrApprV ?? 0) - why.from : 0, most = why && appraisalParts(why)[0];
   return (
     <>
+      {why && row("appraisal", `${monthLabel(jan!)} appraisal`, Math.abs(moved) < 1000 ? "Unchanged" : `${usdSigned(moved)}${most && Math.abs(most[1]) >= 1000 ? `, ${most[0].toLowerCase()} ${usdSigned(most[1])}` : ""}`, () => <OwnAppraisal game={game} parcels={parcels} rec={rec} h={h} bare />)}
       {hold ? row("hold", "Sell or hold", hold.shared ? "" : best === 0 && !asks ? "No bid today" : aheadWords(hold.edge) + at, () => (
         <>
           <table className="tb">

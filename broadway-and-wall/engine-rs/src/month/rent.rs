@@ -270,10 +270,13 @@ pub fn spec_rent_mult(spec: Option<JsNum>, use_: &str) -> f64 {
 pub fn market_leg_rent(rec: &ParcelRecord, econ: &Econ, u: &str, cond_idx: Option<f64>) -> f64 {
     placed_rent(rec, econ, u) * swing_of(econ, rec, u, overall_score(rec, econ, Some(u), cond_idx))
 }
+/// The city's rent index for a use, as leases sign.
+pub(super) fn rent_idx(econ: &Econ, u: &str) -> f64 {
+    match econ.effRentIdx.as_ref().and_then(|m| m.get(u)).filter(|v| !v.0.is_nan()) { Some(v) => v.0, None => or(econ.rentIdx.get(u), 0.0) }
+}
 /// market_leg_rent before its scores' swing: the index, the floor and the place, whatever the building's condition.
 pub(super) fn placed_rent(rec: &ParcelRecord, econ: &Econ, u: &str) -> f64 {
-    let idx = match econ.effRentIdx.as_ref().and_then(|m| m.get(u)).filter(|v| !v.0.is_nan()) { Some(v) => v.0, None => or(econ.rentIdx.get(u), 0.0) };
-    idx * plate_rent_mult(rec, u) * location_rent_mult(rec, econ, Some(u))
+    rent_idx(econ, u) * plate_rent_mult(rec, u) * location_rent_mult(rec, econ, Some(u))
 }
 /// useRentPsfYr: what deals sign at for one use here, at a condition (or a condition index).
 pub fn use_rent_psf_yr(rec: &ParcelRecord, econ: &Econ, condition: &str, use_: &str, cond_idx: Option<f64>) -> f64 {

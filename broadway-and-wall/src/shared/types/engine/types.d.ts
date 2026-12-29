@@ -1961,6 +1961,10 @@ export interface ApprMove {
     income: number;
     condition: number;
     paid: number;
+    /** Of `market`: city rents, cap rates and recent sales. Absent on an appraisal struck before they were kept. */
+    rent?: number;
+    cap?: number;
+    sales?: number;
 }
 export interface Bid {
     name: string;

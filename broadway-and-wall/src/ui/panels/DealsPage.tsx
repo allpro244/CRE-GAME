@@ -8,7 +8,7 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { resolveRec, useRentableSf } from "@/iface/gen/value";
+import { asIfOwned, capRateFor, contractNoiYr, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
@@ -330,7 +330,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
         />
       )}
       <button className="loi-addr" onClick={() => go(bbl)}>{parcels?.[bbl]?.address ?? bbl}</button>
-      {!signed && <div className="loi-line dim">{h?.sale?.unsolicited ? "Unsolicited" : `Asking ${usd(ask)}`}</div>}
+      {!signed && <div className="loi-line dim">{h?.sale?.unsolicited ? "Unsolicited" : [`Asking ${usd(ask)}`, parcels && askCap(game, parcels, bbl, ask)].filter(Boolean).join(", ")}</div>}
       {offer ? (
         <>
           <div className="loi-line">
@@ -409,6 +409,16 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
   );
 }
 
+/** YOUR ASK AS A CAP RATE, the number a buyer turns it into, beside this building's own market cap: "8.10% cap, market 8.58%". On the
+ *  rent roll re-assessed at the ask, as a buyer strikes it, and on the contract, not this month's cheque. */
+function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number): string | null {
+  const h = game.holdings[bbl], rec = resolveRec(parcels, game, bbl);
+  if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
+  const noi = contractNoiYr(rec, game.econ,
+    asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
+  return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
+}
+
 /** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
  *  the counter, are on the building's Sale panel. A building with no bid yet comes last. */
 function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
@@ -441,7 +451,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
             return (
               <tr key={bbl} data-deal={`sale:${bbl}`}>
                 <td><button type="button" className="tb-link" onClick={() => go(bbl)}>{name(bbl)}</button></td>
-                <td className="n">{usd(sale.ask)}</td>
+                <td className="n">{usd(sale.ask)}<div className="dim">{askCap(game, parcels, bbl, sale.ask)}</div></td>
                 {best && net ? <>
                   <td className="n"><b>{usdExact(best.b.price)}</b><div className="dim">{vsAsk(best.b.price, sale.ask)}</div></td>
                   <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>

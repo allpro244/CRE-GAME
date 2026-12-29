@@ -15,6 +15,7 @@ import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/iface/gen/households";
 import { CityHallBox, CityHallRecord } from "@/ui/panels/CityHall";
 import { WhyButton } from "@/ui/WhyChain";
+import { whyGet } from "@/iface/gen/why";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
 import { MarketsMoney } from "@/ui/panels/markets/Money";
@@ -27,7 +28,7 @@ import { INDUSTRIES } from "@/shared/industries";
 import { economyByIndustry } from "@/iface/gen/economy";
 import { Bars, ChartBox } from "@/ui/panels/markets/MarketBars";
 import { WholeReads } from "@/ui/WholeReads";
-import { wageWhy, taxWhy } from "@/ui/whyLinks";
+import { wageWhy, taxWhy, townWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 
@@ -82,9 +83,17 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
   const r1 = gh[gh.length - 1]?.roll, r0 = gh[gh.length - 2]?.roll;
   const rollYr = r1 && r0 ? r1 / r0 - 1 : null;
   const unemp = e.unemployment ?? 0;
-  const byType = new Map<string, number>();
-  for (const r of economyByIndustry(game) ?? []) byType.set(INDUSTRIES[r.id].type, (byType.get(INDUSTRIES[r.id].type) ?? 0) + r.heads);
-  const types = [...byType].map(([name, n]) => [name, Math.round(n)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const byType = new Map<string, number>(), moved = new Map<string, number>();
+  // the change is against the engine's own past year for each industry (economy.rs ema), as an industry's Drivers say it
+  (economyByIndustry(game) ?? []).forEach((r, i) => {
+    const t = INDUSTRIES[r.id].type, was = game.economy?.ema?.emp?.[i], now = game.economy?.emp?.[i];
+    byType.set(t, (byType.get(t) ?? 0) + r.heads);
+    if (was !== undefined && now !== undefined) moved.set(t, (moved.get(t) ?? 0) + now - was);
+  });
+  const types = [...byType].map(([name, n]) => ({ name, n: Math.round(n), d: Math.round(moved.get(name) ?? 0) })).filter((x) => x.n > 0).sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || b.n - a.n);
+  const jobChange = (d: number) => (d ? `${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString()}` : "0");
+  // THE DRIVERS COUNT EVERY JOB FIRMS WANT, and were written before the month's own jobless rate: the first line ties them to this page's figures
+  const unempWas = n > 1 ? h[n - 2].unemployment : undefined, why = townWhy(game), wanted = why === undefined ? undefined : whyGet(game, why)?.n?.jobs;
   const x: [string, string] = tail.length ? [monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)] : ["", ""];
   const at = (i: number) => monthLabel(tail[i]?.q ?? 0);
   const kFmt = (v: number) => `${+v.toFixed(2)}k`;
@@ -94,8 +103,8 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
   return (
     <div className="mn">
       <KeyFigures items={[
-        { label: "Jobs", value: (e.jobs ?? 0).toLocaleString(), note: jobsYr !== null && `${pctSigned(jobsYr, 1)} in 1 yr` },
-        { label: "Unemployment", value: `${(unemp * 100).toFixed(1)}%`, tone: unemp > 0.085 && "bad" },
+        { label: "Jobs", value: (e.jobs ?? 0).toLocaleString(), note: <>{jobsYr !== null && `${pctSigned(jobsYr, 1)} in 1 yr `}<WhyButton id={why} lead={`${(e.jobs ?? 0).toLocaleString()} jobs filled${wanted ? `, of ${Math.round(wanted).toLocaleString()} firms want` : ""}`} /></> },
+        { label: "Unemployment", value: `${(unemp * 100).toFixed(1)}%`, tone: unemp > 0.085 && "bad", note: <>{ago?.unemployment !== undefined && `${unemp >= ago.unemployment ? "+" : "−"}${Math.abs((unemp - ago.unemployment) * 100).toFixed(1)} pts in 1 yr `}<WhyButton id={why} lead={`Unemployment ${(unemp * 100).toFixed(1)}%${unempWas !== undefined ? `, ${(unempWas * 100).toFixed(1)}% a month ago` : ""}`} /></> },
         { label: "Population, with mainland", value: (e.population ?? 0).toLocaleString(), note: popYr !== null && `${pctSigned(popYr, 1)} in 1 yr` },
         { label: "Average pay a year", value: dollars && dollars.avgSalary > 0 ? `$${Math.round(dollars.avgSalary).toLocaleString()}` : "None",
           note: <>{realYr !== null && `${pctSigned(realYr, 1)} after inflation `}<WhyButton id={wageWhy(game)} /></> },
@@ -107,8 +116,8 @@ export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHi
         <ChartBox title={<>Unemployment</>}><LineChart height={136} series={[{ label: "unemployment", color: "var(--accent)", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} /></ChartBox>
         <ChartBox title={<>Real pay, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real pay", color: "var(--accent)", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
         </>}
-        {types.length > 0 && <ChartBox title="Jobs by industry">
-          <Bars many wide="lender" rows={types.slice(0, 7).map(([name, n]) => ({ label: name, text: n.toLocaleString(), tip: `${name}: ${n.toLocaleString()} jobs`, parts: [{ label: name, v: n, text: n.toLocaleString(), fill: "solid" as const }] }))} />
+        {types.length > 0 && <ChartBox title="Jobs by industry, change in 1 yr">
+          <Bars many wide="lender" rows={types.slice(0, 7).map(({ name, n, d }) => ({ label: name, text: jobChange(d), tip: `${name}: ${n.toLocaleString()} jobs, ${jobChange(d)} against its past year`, parts: [{ label: name, v: Math.abs(d), text: jobChange(d), fill: d < 0 ? "hatch" as const : "solid" as const }] }))} />
           <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>All industries</button>
         </ChartBox>}
         {tail.length >= 3 && <>

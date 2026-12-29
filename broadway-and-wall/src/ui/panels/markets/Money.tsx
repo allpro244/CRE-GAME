@@ -28,6 +28,8 @@ import { lenderRelOf } from "@/iface/gen/debt";
 import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
+import { WhyButton } from "@/ui/WhyChain";
+import { rateWhy } from "@/ui/whyLinks";
 import { lenderQuote, owedTo } from "@/ui/lenderQuote";
 import { derive } from "@/ui/derive";
 import { BankLink } from "@/ui/panels/BankProfile";
@@ -102,7 +104,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
   return (
     <div className="mn">
       <KeyFigures items={[
-        { label: "Base rate", value: `${e.indexRate.toFixed(2)}%`, note: [ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, e.rateRegime !== undefined && `long run ${e.rateRegime.toFixed(2)}%`].filter(Boolean).join(", ") },
+        { label: "Base rate", value: `${e.indexRate.toFixed(2)}%`, note: <>{[ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, e.rateRegime !== undefined && `long run ${e.rateRegime.toFixed(2)}%`].filter(Boolean).join(", ")} <WhyButton id={rateWhy(game)} /></> },
         { label: "City loans", value: money(book.bal), note: `${book.n.toLocaleString()} loans` },
         { label: "In default", value: share(book.dflt), note: `${share(book.watch)} in breach, still paying`, tone: book.bal > 0 && book.dflt / book.bal > 0.03 && "bad" },
         { label: "Forced sales, 12 mo", value: dist.length ? dist.length.toLocaleString() : "None", note: dist.length > 0 && money(distVol) },

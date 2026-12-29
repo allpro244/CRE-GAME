@@ -747,8 +747,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             format!("{} loan request on {} at {}%. Answer by {}", a.rivalName, a.address, fx(a.ratePct.0, 1), month_label(a.expiresM.0 - 1.0))) });
     }
     for q in s.privateBorrowQuotes.iter().flatten() {
-        out.push(Item { last_m: Some(q.expiresM.0 - 1.0), ..item(format!("private-borrow:{}", q.id),
-            format!("{} loan offer on {} at {}%. Answer by {}", q.lenderName, q.address, fx(q.ratePct.0, 1), month_label(q.expiresM.0 - 1.0))) });
+        out.push(item(format!("private-borrow:{}", q.id),
+            format!("{} loan offer on {} at {}%. Open while the loan is due", q.lenderName, q.address, fx(q.ratePct.0, 1))));
     }
     for pf in s.portfolios.iter().flatten() {
         if pf.player == Some(true) { continue; }

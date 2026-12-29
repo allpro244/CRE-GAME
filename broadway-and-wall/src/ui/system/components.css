@@ -129,7 +129,7 @@
   cursor: pointer;
 }
 .app .seg-btn:hover { color: var(--text); background: var(--surface-3); }
-.app .seg-btn.on { color: var(--text); background: var(--surface-1); box-shadow: var(--shadow-1); }
+.app .seg-btn.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 
 /* ---------- chips / tags / badges ---------- */
 .app .chip {
@@ -237,7 +237,7 @@
 .app .tbl tbody tr:nth-child(even) td { background-color: transparent; }
 .app .tbl tbody tr:hover td { background-color: var(--surface-2); }
 .app .tbl.tbl-static tbody tr:hover td { background-color: transparent; }
-.app .tbl tr.row-me td, .app .tbl tr.row-mine td { background: var(--accent-soft); }
+.app .tbl tbody tr.row-me:nth-child(n) td, .app .tbl tbody tr.row-mine:nth-child(n) td { background: var(--accent-soft); }
 .app .tbl-stmt td, .app .tbl-stmt th { padding-top: 4px; padding-bottom: 4px; }
 .app .tbl-stmt tr.is-rule td { border-top: 1px solid var(--border-strong); }
 .app .page .tbl, .app .modal .tbl {

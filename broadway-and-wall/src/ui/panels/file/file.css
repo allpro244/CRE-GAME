@@ -1013,7 +1013,7 @@
 .pf-staged { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 2px 8px 4px; }
 .pf-staged .pf-stage-bar { margin-bottom: 2px; }
 .pf-staged .pf-ask-top b { font-size: var(--fs-title); }
-.pf-stage-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px 24px; }
+.pf-stage-figs { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px 24px; }
 @media (max-width: 1280px) { .pf-stage-figs { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } }
 .pf-stage-fig { border: 0; padding: 0 0 8px; background: none; }
 .pf-stage-fig span { display: block; font-size: var(--fs-small); color: var(--text-3); }

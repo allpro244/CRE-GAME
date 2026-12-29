@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { endStop } from "@/ui/format";
 
 /**
  * A SECTION THAT CAN BE PUT AWAY.
@@ -44,7 +45,7 @@ export default function Fold({ id, title, summary, defaultOpen = false, force = 
   if (line) return (
     <div>
       <button type="button" className="tb-fold" aria-expanded={open} onClick={toggle}>
-        <span>{title}</span><span className="fold-says">{summary}{summary ? ". " : ""}<u>{open ? "Hide" : "Show"}</u></span>
+        <span>{title}</span><span className="fold-says">{typeof summary === "string" ? `${endStop(summary)} ` : summary ? <>{summary}. </> : ""}<u>{open ? "Hide" : "Show"}</u></span>
       </button>
       {open && <div className="fold-in">{children}</div>}
     </div>

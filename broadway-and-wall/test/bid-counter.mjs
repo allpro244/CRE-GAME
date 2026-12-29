@@ -110,20 +110,21 @@ for (const seed of [4242, 1717, 9001, 31337, 777, 2024, 12007, 550991, 7919, 11]
     const offer = a.s.holdings[bbl].sale.offer;
     // The bidder re-runs its numbers when you sign (acceptBid): one that can
     // no longer buy or fund it withdraws — a real outcome, like a retrade.
+    const cut = !offer && a.s.holdings[bbl].sale.bids.find((x) => x.name === b.name && !x.dropped);
+    if (cut) {
+      // It cut its price: still on the list, struck off the countered number. Signing re-runs the bidder's own numbers
+      // (acceptBid), so the room this test handed it above is gone and it comes back at its real walk-away.
+      check(cut.price < me.price && cut.final === true, `cut off the countered number (${usd(cut.price)} < ${usd(me.price)})`);
+      if (realMax !== undefined) check(cut.price === realMax, `the cut is to the bidder's own walk-away (${usd(cut.price)} = ${usd(realMax)})`);
+      check(a.s.holdings[bbl].sale.bids.filter((x) => !x.dropped).length === after.filter((x) => !x.dropped).length, "every other bid still stands");
+      tested++;
+      continue;
+    }
     if (!offer) {
       check(a.s.holdings[bbl].sale.bids.find((x) => x.name === b.name)?.dropped === true, `${b.name} withdrew and is off the list`);
       continue;
     }
     check(offer.from === b.name, `take best signs the bidder you countered (${offer.from})`);
-    if (offer.retrade) {
-      // A retrade is a real outcome, and it is struck off the countered number.
-      // Signing re-runs the bidder's own numbers (acceptBid), so the room this
-      // test handed it above is gone and it comes back at its real walk-away.
-      check(offer.price < me.price, `retrade struck off the countered number (${usd(offer.price)} < ${usd(me.price)})`);
-      if (realMax !== undefined) check(offer.price === realMax, `the retrade is the bidder's own walk-away (${usd(offer.price)} = ${usd(realMax)})`);
-      tested++;
-      continue;
-    }
     check(offer.price === me.price, `contract at the countered price ${usd(me.price)} (got ${usd(offer.price)}, original bid ${usd(b.price)})`);
     const { g: end, exit } = closeOut(a.s, bbl);
     // A buyer can run out of money between signing and closing: the sale is held at its price, then lapses, and the
@@ -154,7 +155,7 @@ check(tested > 0, "found a bidder who came up past the field and a sale of their
     const a = E.acceptBid(g, parcels, bbl, 0, want.name);
     // ...or, if that bidder can no longer fund it, that bidder withdraws.
     const so = a.s.holdings[bbl].sale;
-    check(!a.err && (so.offer ? so.offer.from === want.name : so.bids.find((x) => x.name === want.name)?.dropped === true),
+    check(!a.err && (so.offer ? so.offer.from === want.name : so.bids.some((x) => x.name === want.name && (x.dropped || /^Cut from/.test(x.note)))),
       `a named take acts on that bidder even from a stale index (${a.err ?? so.offer?.from ?? `${want.name} withdrew`})`);
     // Push the top bidder far past anything they would pay, at its horizon (a
     // year on its line): it walks, and the head of the list is somebody still

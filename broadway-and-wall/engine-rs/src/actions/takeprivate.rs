@@ -243,13 +243,17 @@ fn situation_str(x: Situation) -> &'static str { match x { Situation::Distressed
 /// takeprivate.ts offerTakePrivate(s, parcels, firmId, price, financing): the money checked first; at or over the
 /// ask the board takes the ask. Under it, it asks round first: a competitor that would pay more goes over you, by as little as
 /// wins it, and closes next month unless you go over that. With nobody else, the board takes what beats its owners' other
-/// choices (`Quote::keep`); under that it says no and will not take the call for a year (two if an insult).
+/// choices (`Quote::keep`); under that it says no and hears nothing less than its ask for a year (two if an insult).
 fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, financing: &str) -> Outcome {
     let Some(q) = quote(s, p, firm_id) else { return Outcome::err("No such firm.") };
     if !q.available { return Outcome::err(q.why.clone().unwrap_or_default()); }
     let offered = round(price);
     if !(offered > 0.0) { return Outcome::err("Name a price."); }
     let struck = min(offered, q.ask);
+    // (a board that turned you down still sells at its price: only less than that waits)
+    if let Some(c) = q.cool.filter(|_| struck < q.ask) {
+        return Outcome::err(format!("{} board turned you down. Below {}, no new talks before {}.", tp::poss(&q.name), in_full(q.ask), crate::month::econ::month_label(c)));
+    }
     let standing = s.takePrivate.as_ref().and_then(|t| t.bids.as_ref()?.iter().find(|b| b.firmId == firm_id));
     if let Some(b) = standing.filter(|b| struck < q.ask && struck <= b.price.0) { return Outcome::err(format!("{} has bid {}. Offer more than that.", b.by, in_full(b.price.0))); }
     let done = match run_close(s, p, firm_id, &q, struck, financing) {
@@ -299,9 +303,9 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         let pn = tp::poss(&q.name);
         // the board says what beats the offer
         let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation != Situation::Distressed { "without a sale" } else if s.rivals.iter().any(|r| r.id == firm_id && tp::time_to_sell(r)) { "from an ordinary sale of the buildings" } else { "from a quick sale of the buildings" });
-        news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No new talks for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
+        news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No offer below its asking price for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
         return Outcome {
-            msg: Some(format!("Refused. {why} No talks for {}.", if insult { "2 yr" } else { "1 yr" })),
+            msg: Some(format!("Refused. {why} No offer below its asking price for {}.", if insult { "2 yr" } else { "1 yr" })),
             ret: Some(serde_json::json!({ "refused": true })), ..Default::default()
         };
     };
@@ -346,7 +350,7 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
         Situation::Strained => "near its debt limits: it asks NAV (appraised values less debt, plus cash)".into(),
         Situation::Healthy => "its plans for the buildings are worth no more than appraised value: it asks NAV".into(),
     } };
-    let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
+    let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "coolM": q.cool.map(n), "situation": situation_str(q.situation),
         "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),
         "propertyEquity": n(q.property_equity), "nav": n(q.nav), "keep": n(q.keep), "premium": n(premium), "askWhy": [ask_why], "ask": n(q.ask),
         "noi": n(noi), "deposits": n(q.deposits), "apart": n(q.apart), "listed": q.on_sale, "listedAsk": n(q.on_sale_ask), "partsDue": n(due) });

@@ -920,9 +920,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
     return (
       <div className="hint neg" style={{ marginTop: 8 }}>
         {coldRefuseMsg(cold)}
-        <div className="dim" style={{ marginTop: 4 }}>
-          Asking price {usd(price)}, but not for sale to you.
-        </div>
+        <div className="btn-row"><button className="btn" disabled={!!noDeposit(price)} onClick={() => useStore.getState().offer(bbl, price, false)}>Offer asking, {usd(price)}</button></div>
       </div>
     );
   }

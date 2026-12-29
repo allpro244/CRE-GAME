@@ -94,7 +94,7 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
   if (n < 2) return <div className="hint">No history yet.</div>;
-  const PAD_L = 52, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
+  const PAD_L = 68, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
   let lo = Infinity, hi = -Infinity;
   for (const s of series) for (const v of s.pts) {
     if (!Number.isFinite(v)) continue;
@@ -278,7 +278,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
 }) {
   const [wrapRef, W] = useWidth();
   if (!groups.length) return <div className="hint">No data yet.</div>;
-  const PAD_L = 52, PAD_R = 8, PAD_T = 8, PAD_B = 20;
+  const PAD_L = 68, PAD_R = 8, PAD_T = 8, PAD_B = 20;
   let lo = 0, hi = 0;
   let any = false;
   for (const g of groups) for (const b of g.bars) {

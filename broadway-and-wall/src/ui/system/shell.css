@@ -570,6 +570,7 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
    button off the right edge. Same selectors, phone values. */
 @media (max-width: 760px) {
   .app .siderail:not(.siderail-compact) .rail-foot { display: flex; flex-direction: column; }
+  .app .rail-item:has(> .icon) { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding-inline: 0; }
   .app .siderail:not(.siderail-compact) .rail-foot .rail-item { flex-direction: row; min-height: 34px; padding: 4px 0; }
   .app .topbar { gap: 8px 8px; padding: 4px 8px; flex-wrap: wrap; }
   /* the readouts take the row beside the back arrow and wrap inside it... */

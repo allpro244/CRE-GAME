@@ -155,8 +155,6 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-stat-label { font-size: var(--fs-small);color: var(--text-3); }
 .nx-stat-value { font-size: var(--fs-title); font-weight: var(--fw-strong); margin-top: 2px; }
 .nx-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.nx-box { border: 1px solid var(--border); background: var(--surface-1); }
-.nx-box-head { font: var(--fw-strong) var(--fs-small) var(--font-ui);padding: 4px 8px; border-bottom: 1px solid var(--border); color: var(--text-3); }
 .nx-kv { width: 100%; border-collapse: collapse; }
 .nx-kv td { height: var(--row-h); padding: 0 8px; border-bottom: 1px dotted var(--border); }
 .nx-kv td:last-child { text-align: right; }
@@ -228,7 +226,6 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-ladder-v { font-size: var(--fs-small); color: var(--text-3); }
 .nx-ladder-y { font-size: var(--fs-small); }
 .nx-sec { border: 0; padding: 4px 0 0; }
-.nx-box-foot { padding: 4px 8px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .nx-kv3 td:nth-child(2) { text-align: right; }
 .nx-kv3 td:nth-child(3) { width: 56px; text-align: right; }
 .nx-kv3 tr.nx-strong td { font-weight: var(--fw-strong); }
@@ -315,22 +312,6 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .nx-thread-bad .nx-thread-what { color: var(--neg); font-weight: var(--fw-strong); }
 .nx-thread-warn .nx-thread-what { color: var(--accent); font-weight: var(--fw-strong); }
 
-/* ---- capital plan desk (CapitalDesk.tsx) */
-.nx-cap { margin: 12px 0; }
-.nx-cap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nx-seg { display: inline-flex; }
-.nx-seg .nx-btn { border-radius: 0; margin-left: -1px; }
-.nx-seg .nx-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
-.nx-seg .nx-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-.nx-cap-now td { color: var(--text-3); font-style: italic; }
-.nx-cap-d { display: inline-block; min-width: 46px; margin-left: 8px; font-size: var(--fs-small); text-align: right; color: var(--text-3); }
-.nx-cap-d.nx-pos { color: var(--pos); }
-.nx-cap-d.nx-neg { color: var(--neg); }
-.nx-cap-years td, .nx-cap-years th { padding: 0 4px; font-size: var(--fs-small); }
-.nx-cap-bar { display: inline-block; position: relative; width: 100%; min-width: 34px; text-align: right; }
-.nx-cap-bar::before { content: ""; position: absolute; left: 0; bottom: 3px; height: 3px; width: calc(var(--v) * 1%); background: var(--accent); opacity: 0.55; }
-.nx-cap-progs, .nx-cap-years { border-top: 1px solid var(--border-strong); }
-.nx-cap-foot { padding: 4px 8px; font-size: var(--fs-small); text-align: right; }
 
 /* Markets overview (CityNext MarketsOverview) */
 .nx-goto { margin-left: auto; margin-right: 8px; align-self: flex-start; font-size: var(--fs-small); padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: none; cursor: pointer; color: inherit; }

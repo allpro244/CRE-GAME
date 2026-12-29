@@ -949,8 +949,8 @@ function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}.${s.approaches[bbl]?.wants ? ` “${s.approaches[bbl]!.wants}”` : ""}`);
 }
 /** The bids on your building still standing, as a sentence. */
-function bidsLeft(s: GameState, bbl: string): string {
-  const n = s.holdings[bbl]?.sale?.bids?.filter((b) => !b.dropped).length ?? 0;
+function bidsLeft(s: GameState, bbl: string, besides?: string): string {
+  const n = s.holdings[bbl]?.sale?.bids?.filter((b) => !b.dropped && b.name !== besides).length ?? 0;
   return n === 0 ? "No other bids. Still listed." : `${n} other bid${n === 1 ? "" : "s"} open.`;
 }
 
@@ -2581,8 +2581,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const o = r.s.holdings[bbl]?.sale?.offer;
     if (o?.contract) toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`);
-    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}.`, "err");
-    else toast(`${r.msg ?? `${name ?? "The buyer"} withdrew.`} ${bidsLeft(r.s, bbl)}`, "err");
+    else toast(`${r.msg ?? `${name ?? "The buyer"} withdrew.`} ${bidsLeft(r.s, bbl, name)}`, "err");
     void persist(r.s);
     return !!o?.contract;
   },

@@ -12,6 +12,8 @@ import type { OwnerView } from "@/shared/engineTypes";
 import { capFirst, usd, sf } from "@/ui/format";
 import { useLabel } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -41,6 +43,11 @@ import { nativeReadsVersion } from "@/iface/runtime";
  * what it always was. An operator works the tape and can fail; a holder owns.
  * Both of them now hand you the same two statements.
  */
+const COLS: Choice[] = [
+  { id: "type", label: "Type" }, { id: "n", label: "Properties" }, { id: "area", label: "Area", off: true }, { id: "assets", label: "Assets" },
+  { id: "yield", label: "NOI yield", off: true }, { id: "debt", label: "Debt" }, { id: "eq", label: "Net worth", off: true },
+  { id: "net", label: "Cash flow" }, { id: "rel", label: "Relationship" },
+];
 /** `only` and `q`, when given, come from City → Players' own filter strip
  *  and search box, and the register's buttons stand down. */
 export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "private"; q?: string } = {}) {
@@ -53,6 +60,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
   const [allLikely, setAllLikely] = useState(false);
   const [onlyOwn, setOnly] = useState<"all" | "firms" | "private">("all");
   const only = onlyIn ?? onlyOwn;
+  const cols = useColumns("owners", COLS);
   const needle = q.trim().toLowerCase();
 
   const rows = useMemo(() => {
@@ -72,14 +80,12 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
 
   return (
     <div>
-      <table className="tb" style={{ marginBottom: 12 }}>
-        <tbody>
-          <tr><td>Firms</td><td className="n">{firms}</td></tr>
-          <tr><td>Private owners</td><td className="n">{rows.length - firms}</td></tr>
-          <tr><td>Property held</td><td className="n">{usd(totAssets)}</td></tr>
-          <tr><td>Held by 10 largest</td><td className="n">{totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%</td></tr>
-        </tbody>
-      </table>
+      <KeyFigures items={[
+        { label: "Private owners", value: (rows.length - firms).toLocaleString() },
+        { label: "Firms", value: firms.toLocaleString() },
+        { label: "Property held", value: usd(totAssets) },
+        { label: "Held by 10 largest", value: `${totAssets > 0 ? ((top10 / totAssets) * 100).toFixed(0) : 0}%` },
+      ]} />
       {/* WHO IS UNDER PRESSURE (holderLife.ts holdersUnderPressure): an
           estate in probate, a buyout owed, a balloon within the year, a
           partnership dissolved — what the public record dates. Said before
@@ -108,35 +114,36 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           <button key={k} className={"btn" + (only === k ? " btn-on" : "")} onClick={() => setOnly(k)}>{label}</button>
         ))}
       </div>}
+      <div className="controls-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
       <div className="tb-scroll"><table className="tb">
         <thead>
           <tr>
-            <th>Owner</th><th>Type</th><th className="n">Properties</th><th className="n">Area</th>
-            <th className="n">Assets</th><th className="n">NOI yield</th><th className="n">Debt</th><th className="n">Net worth</th>
-            <th className="n">Cash flow, a year</th><th>Relationship</th>
+            <th>Owner</th>{cols.has("type") && <th>Type</th>}{cols.has("n") && <th className="n">Properties</th>}{cols.has("area") && <th className="n">Area</th>}
+            {cols.has("assets") && <th className="n">Assets</th>}{cols.has("yield") && <th className="n">NOI yield</th>}{cols.has("debt") && <th className="n">Debt</th>}
+            {cols.has("eq") && <th className="n">Net worth</th>}{cols.has("net") && <th className="n">Cash flow, a year</th>}{cols.has("rel") && <th>Relationship</th>}
           </tr>
         </thead>
         <tbody>
-          {shown.length === 0 && <tr><td colSpan={10}>No match</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={cols.n + 1}>No match</td></tr>}
           {shown.map(({ o, sf: area }) => {
             const isOpen = open === o.id;
             return (
               <Fragment key={o.id}>
                 <tr className={isOpen ? "on" : undefined}>
                   <td><button type="button" className="tb-link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>{capFirst(o.name)}</button></td>
-                  <td>{o.failedM !== undefined ? "Failed" : o.operator ? (o.capital ? capitalLabel(o.capital) : "Firm") : `Private, ${o.kind}`}</td>
-                  <td className="n">{o.book.length}</td>
-                  <td className="n">{area > 0 ? sf(area) : ""}</td>
-                  <td className="n">{usd(o.sheet.assets)}</td>
-                  <td className="n">{o.sheet.assets > 0 ? `${((o.income.noi / o.sheet.assets) * 100).toFixed(1)}%` : ""}</td>
-                  <td className="n">{o.sheet.debt > 0 ? usd(o.sheet.debt) : "None"}</td>
-                  <td className={"n" + (o.sheet.equity < 0 ? " neg" : "")}>{usd(o.sheet.equity)}</td>
-                  <td className={"n" + (o.income.net < 0 ? " neg" : "")}>{usd(o.income.net)}</td>
-                  <td className={o.cold ? "neg" : undefined}>{o.standing}</td>
+                  {cols.has("type") && <td>{o.failedM !== undefined ? "Failed" : o.operator ? (o.capital ? capitalLabel(o.capital) : "Firm") : `Private, ${o.kind}`}</td>}
+                  {cols.has("n") && <td className="n">{o.book.length}</td>}
+                  {cols.has("area") && <td className="n">{area > 0 ? sf(area) : ""}</td>}
+                  {cols.has("assets") && <td className="n">{usd(o.sheet.assets)}</td>}
+                  {cols.has("yield") && <td className="n">{o.sheet.assets > 0 ? `${((o.income.noi / o.sheet.assets) * 100).toFixed(1)}%` : ""}</td>}
+                  {cols.has("debt") && <td className="n">{o.sheet.debt > 0 ? usd(o.sheet.debt) : "None"}</td>}
+                  {cols.has("eq") && <td className={"n" + (o.sheet.equity < 0 ? " neg" : "")}>{usd(o.sheet.equity)}</td>}
+                  {cols.has("net") && <td className={"n" + (o.income.net < 0 ? " neg" : "")}>{usd(o.income.net)}</td>}
+                  {cols.has("rel") && <td className={o.cold ? "neg" : /^No prior/.test(o.standing) ? "dim" : undefined}>{o.standing}</td>}
                 </tr>
                 {isOpen && (
                   <tr>
-                    <td colSpan={10} style={{ padding: "12px 0" }}>
+                    <td colSpan={cols.n + 1} style={{ padding: "12px 0" }}>
                       <OwnerStatement o={o} onFocus={(b) => focus(b, true)}
                         extra={(() => { const r = game.rivals?.find((x) => x.id === o.id); return r ? <FirmPage r={r} /> : undefined; })()} />
                     </td>

@@ -69,6 +69,7 @@
 .app .more-fold > summary { width: fit-content; padding: 4px 0; font-size: var(--fs-small); color: var(--text-2); cursor: pointer; }
 .app .more-fold > summary:hover, .app .more-fold > summary:focus-visible { color: var(--text); }
 .app .more-fold .tb .n { white-space: normal; }
+.app .controls-row { display: flex; margin: 0 0 8px; }
 
 /* ---------- a thin line drawing beside a word (Icon.tsx): as tall as the word, and quieter than it ---------- */
 .icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; opacity: 0.85; }

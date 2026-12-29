@@ -250,7 +250,7 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     <DataTable id="leasing-book" cols={cols} rows={leases} rowKey={(r) => r.key}
       initialSort={{ col: "end", dir: 1 }} empty={empty} maxHeight={560}
       onRow={(r) => go(r.bbl)}
-      actions={(r) => {
+      actions={!leases.some((l) => l.loi) ? undefined : (r) => {
         const loi = r.loi;
         if (!loi) return null;
         // The letter opens with its terms and cost: signing from here cut a rent by a quarter in one click.

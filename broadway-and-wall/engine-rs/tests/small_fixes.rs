@@ -220,3 +220,24 @@ fn main() {
     builders_do_not_run_out_of_names();
     a_groundbreaking_says_what_the_loan_covers();
 }
+
+/// A new house policy moves the buildings that stood at the old one, each setting on its own; what the player set on a building stays,
+/// until he includes it.
+#[test]
+fn a_house_policy_leaves_a_buildings_own_settings_alone() {
+    let run = |all: bool| {
+        town();
+        buy(OFFICE, 5e6); buy(SHOP, 5e6);
+        act("setOpsPolicy", json!([{ "service": 0, "plan": 1, "stance": 0 }, true, true])).unwrap();
+        act("setStance", json!([OFFICE, 1.25])).unwrap();
+        act("setStance", json!([SHOP, 0.5, "office"])).unwrap();
+        act("setOps", json!([SHOP, { "service": 1 }])).unwrap();
+        act("setOpsPolicy", json!([{ "service": -1, "plan": 0, "stance": -0.5 }, true, all])).unwrap();
+        look(|s| [OFFICE, SHOP].map(|b| {
+            let h = s.holdings.get(b).unwrap();
+            (h.stance.unwrap().0, h.stanceBy.is_some(), h.service.unwrap().0, h.plan.unwrap().0)
+        }))
+    };
+    assert_eq!(run(false), [(1.25, false, -1.0, 0.0), (0.0, true, 1.0, 0.0)]);
+    assert_eq!(run(true), [(-0.5, false, -1.0, 0.0), (-0.5, false, -1.0, 0.0)]);
+}

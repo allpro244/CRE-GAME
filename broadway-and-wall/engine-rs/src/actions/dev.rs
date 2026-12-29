@@ -17,7 +17,7 @@ fn money(x: f64) -> String { crate::month::demand::money(x) }
 /// (A done action's copy carries no noted reserves: action_json clears them, as cloneState does.)
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
-        "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1)),
+        "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1), arg(args, 2)),
         "demolish" => demolish(s, &super::text(args, 0)),
         // dev.ts clearBuildToSuit: the offer and the signed terms dropped; TS hands back the state untouched with neither
         "clearBuildToSuit" => {
@@ -223,23 +223,33 @@ fn ask_stance_of_pct(pct: f64) -> f64 {
 }
 
 /// dev.ts setOpsPolicy: the house policy, and (unless `applyToBook` is false) every deed but a leased fee run by it.
-pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value) -> Outcome {
+/// A setting the player gave a building of its own stays: only what still stood at the old policy moves, each of the three on its own.
+/// `exceptions`: those too.
+pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value, exceptions: &Value) -> Outcome {
     let Ok(ops) = serde_json::from_value::<GameStateOpsPolicy>(ops.clone()) else { return Outcome::err("setOpsPolicy: no policy") };
     // `applyToBook = true`: an argument left out is true, any other read as JavaScript reads it
     let apply = match apply { Value::Null => true, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(t) => !t.is_empty(), _ => true };
-    s.opsPolicy = Some(ops.clone());
+    let every = exceptions.as_bool() == Some(true);
+    let was = s.opsPolicy.replace(ops.clone());
     if apply {
+        let old_ask = ask_pct_of_stance(was.as_ref().and_then(|o| o.stance).map(|v| v.0));
+        let (old_service, old_plan) = was.as_ref().map_or((0.0, 1.0), |o| (o.service.0, o.plan.0));
         let st = ask_stance_of_pct(ask_pct_of_stance(ops.stance.map(|v| v.0)));
         for (_, h) in s.holdings.0.iter_mut() {
             if h.groundLeased == Some(true) { continue; }
-            crate::month::leasedesk::ask_changes(h);
-            h.service = Some(ops.service); h.plan = Some(ops.plan); h.stance = Some(JsNum(st));
+            let on_ask = ask_pct_of_stance(h.stance.map(|v| v.0)) == old_ask && h.stanceBy.iter().flat_map(|m| m.0.iter()).all(|(_, v)| ask_pct_of_stance(Some(v.0)) == old_ask);
+            if every || on_ask {
+                crate::month::leasedesk::ask_changes(h);
+                h.stance = Some(JsNum(st)); h.stanceBy = None;
+            }
+            if every || h.service.map_or(0.0, |v| v.0) == old_service { h.service = Some(ops.service); }
+            if every || h.plan.map_or(1.0, |v| v.0) == old_plan { h.plan = Some(ops.plan); }
         }
         // types.ts serviceSpec / planSpec labels
         let service = match ops.service.0 { x if x == -1.0 => "lean", x if x == 1.0 => "institutional", _ => "market" };
         let plan = if ops.plan.0 == 0.0 { "deferred" } else { "maintained" };
         let ask = if st > 0.0 { "push rents" } else if st < 0.0 { "fill space" } else { "market rents" };
-        news(s, format!("House policy: {ask}, {service} service, upkeep {plan}. Applies to all your buildings from this month."));
+        news(s, format!("House policy: {ask}, {service} service, upkeep {plan}. {}", if every { "Applies to all your buildings from this month." } else { "Buildings you set apart keep their own." }));
     }
     Outcome::ok()
 }

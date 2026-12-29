@@ -506,7 +506,9 @@ interface AppState {
   /** The standing orders, whole: a field left out is off. */
   standing: (o: StandingOrders) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
-  opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
+  opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }, exceptions?: boolean) => void;
+  /** The portfolio policy as picked on its page and not applied yet. */
+  policyDraft: NonNullable<GameState["opsPolicy"]> | null;
   brokerAll: (on: boolean) => void;
   /** A setting kept in the campaign itself (the clock's stop rule, brokers' calls). */
   changeGame: (patch: Partial<GameState>) => void;
@@ -1512,6 +1514,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   city: null,
   game: null,
   selectedBBL: null,
+  policyDraft: null,
   hoveredBBL: null,
   flyTo: null,
   fitBook: 0,
@@ -2510,13 +2513,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  opsPolicy: async (v) => {
+  opsPolicy: async (v, exceptions = false) => {
     const { game } = get();
     if (!game) return;
-    const next = await gameAfter(setOpsPolicy, [game, v]);
+    const next = await gameAfter(setOpsPolicy, [game, v, true, exceptions]);
     if (!next) return;
-    set({ game: next });
-    toast("Applied to every building you own or buy.");
+    set({ game: next, policyDraft: null });
+    toast(exceptions ? "Applied to every building you own or buy." : "Applied to buildings on standard and those you buy.");
     void persist(next);
   },
 
@@ -3355,7 +3358,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
+      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
       unsaid = null;
       saidLines(monthLines());
       tierFlashed.clear();

@@ -1338,12 +1338,12 @@ function ParcelPanelInner({
           </div>
           <button
             className="btn"
-            disabled={game.cash < taxAppeal.fee}
+            disabled={fundableNow(game, parcels) < taxAppeal.fee}
             onClick={() => useStore.getState().appealTax(selectedBBL)}
           >
             Appeal {usd(taxAppeal.fee)}
           </button>
-          <ShortBy need={taxAppeal.fee} have={game.cash} cash />
+          <ShortBy need={taxAppeal.fee} have={fundableNow(game, parcels)} />
         </div>
       )}
 

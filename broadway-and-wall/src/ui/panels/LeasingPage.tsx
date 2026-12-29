@@ -26,17 +26,19 @@ import { INDUSTRY_LABEL } from "@/shared/market";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
 import { MAJOR_LEASES } from "@/ui/advisor";
 import { letterRead, signingWords } from "@/ui/panels/LoiNegotiate";
-import { usd, sf } from "@/ui/format";
+import { usd, usdExact, usdShort, sf } from "@/ui/format";
+import Fold from "@/ui/Fold";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { renewalAhead } from "@/ui/renewalAhead";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
 import { LoiGrid } from "@/ui/panels/DealsPage";
-import { useLabel, occRead, occLabel, occTitle, Big, ViewSwitch, useDeskView } from "@/ui/panels/shared";
+import { useLabel, occRead, occLabel, occTitle, ViewSwitch, useDeskView } from "@/ui/panels/shared";
 import { Rollover } from "@/ui/rollups/Rollover";
 import { WhyButton } from "@/ui/WhyChain";
 import { whyGet } from "@/iface/gen/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
-import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
+import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { EXPIRING_M, LeasingExpiring } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -122,6 +124,7 @@ export function LeasingPage() {
   const rows = [...leaseRows].sort((a, b) => (b.rec.bldgArea ?? 0) - (a.rec.bldgArea ?? 0));
 
   const desk = game.lois.filter((l) => loiNeedsPrincipal(game, l));
+  const firstDue = Math.min(...desk.filter((l) => l.awaitM === undefined).map((l) => l.expiresM - 1));
   const ind = derive(game, "leasing.industries", () => portfolioIndustries(game));
 
   // Portfolio occupancy over LETTABLE feet, from the SAME function the top
@@ -147,19 +150,15 @@ export function LeasingPage() {
 
   return (
     <div className="lz">
-      <div className="stat-strip">
-        <Big
-          label="Occupancy"
-          value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : ""}
-          warn={totSf > 0 && totLeased / totSf < 0.8}
-          title={totRemainder ? `Excludes ${sf(totRemainder)} too small to lease on its own.` : undefined}
-          why={totRemainder > 0 ? <span className="dim lz-small">({sf(totRemainder)} unleasable)</span> : undefined}
-        />
-        <Big label="Leased" value={`${Math.round(totLeased).toLocaleString()} of ${sf(totSf)}`} />
-        <Big label="Rent/yr" value={usd(totRoll)} />
-        <Big label="Expiring, 12 mo" value={sf(totRolling)} warn={totRolling > totLeased * 0.25} />
-        <Big label="LOIs" value={String(desk.length)} />
-      </div>
+      <KeyFigures items={[
+        { label: "Occupancy", value: totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : "None",
+          note: `${Math.round(totLeased).toLocaleString()} of ${sf(totSf)}`,
+          exact: totRemainder ? `Excludes ${sf(totRemainder)} too small to lease on its own.` : undefined },
+        { label: "Rent/yr", value: usdShort(totRoll), exact: usdExact(totRoll) },
+        { label: "Expiring, 12 mo", value: sf(totRolling), note: totLeased > 0 ? `${pct0(totRolling / totLeased)} of leased` : undefined, onClick: () => setView("expiring") },
+        { label: "LOIs", value: String(desk.length), onClick: () => setView("letters"),
+          note: Number.isFinite(firstDue) ? `Answer by ${monthLabel(firstDue)}` : undefined, tone: firstDue <= q && "warn" },
+      ]} />
       <ViewSwitch<View>
         label="Leasing"
         on={view}
@@ -179,10 +178,7 @@ export function LeasingPage() {
             empty={!rows.length ? NO_BUILDINGS : totLeased > 0 ? `No commercial leases. ${sf(totLeased)} leased as apartments.` : "No tenants"} />
           <LeasedFees fees={leasedFees} go={go} />
           {ind.rows.length > 0 && (
-            <div className="page-section">
-              <div className="page-section-head">
-                Commercial rent by sector{shrinking > 0 ? `, ${(shrinking * 100).toFixed(0)}% contracting` : ""}
-              </div>
+            <Fold id="leasing:sectors" title="Commercial rent by sector" summary={shrinking > 0 ? `${(shrinking * 100).toFixed(0)}% contracting` : undefined}>
               <table className="tbl">
                 <thead>
                   <tr>
@@ -194,7 +190,7 @@ export function LeasingPage() {
                   {ind.rows.map((r) => (
                     <tr key={r.sector} className={r.stress > 0.4 ? "dim" : ""}>
                       <td>{INDUSTRY_LABEL[r.sector]}</td>
-                      <td className={"num" + (r.share > 0.45 ? " neg" : "")}>{(r.share * 100).toFixed(0)}%</td>
+                      <td className="num">{(r.share * 100).toFixed(0)}%</td>
                       <td className="num">{usd(r.income)}</td>
                       <td className="num">{sf(r.sf)}</td>
                       <td className="num">{r.tenants}</td>
@@ -205,7 +201,7 @@ export function LeasingPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </Fold>
           )}
         </>
       )}
@@ -237,18 +233,18 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     },
     { id: "addr", label: "Building", get: (r) => r.addr },
     { id: "sector", label: "Industry", get: (r) => tenantTrade(game, r.t), hidden: true },
-    { id: "credit", label: "Credit", title: "Tenant credit: A strongest, C weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
+    { id: "credit", label: "Credit", title: "Tenant credit: A strongest, C weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "" },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs market", get: vs, fmt: "pctd", tone: (r) => rollTone(vs(r)) },
+    { id: "vs", label: "vs market", get: vs, fmt: "pctd" },
     {
       id: "recov", label: "Expenses", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span>NNN</span>
         : rv === "base" ? <span title={`Tenant pays OpEx above $${(r.t.baseStopPsf ?? 0).toFixed(2)}/sf.`}>Base-year stop</span>
           : <span>Full gross</span>; },
     },
-    { id: "end", label: "Expires", get: (r) => r.t.endM, cell: (r) => <span className="mono">{monthLabel(r.t.endM)}</span>, tone: (r) => (r.t.endM - q <= 12 ? "neg" : undefined) },
-    { id: "left", label: "Mo left", get: (r) => r.t.endM - q, fmt: "n" },
+    { id: "end", label: "Expires", get: (r) => r.t.endM, cell: (r) => <span className="mono">{monthLabel(r.t.endM)}</span>, tone: (r) => (r.t.endM - q <= 6 ? "warn" : undefined) },
+    { id: "left", label: "Mo left", get: (r) => r.t.endM - q, fmt: "n", hidden: true },
   ];
   return (
     <DataTable id="leasing-book" cols={cols} rows={leases} rowKey={(r) => r.key}
@@ -325,7 +321,7 @@ function AskCell({ r }: { r: BookRow }) {
       <button type="button" className="btn btn-mini" aria-label={`Asking rent at ${where}, down 5%`} onClick={() => step(-5)}>−5%</button>
       <span className={pct !== saved ? "lz-ask-new" : ""}>${(placeholder ? last.current : value).toFixed(2)}{other && <span className="dim"> {USE_WORD[u]}</span>}</span>
       <button type="button" className="btn btn-mini" aria-label={`Asking rent at ${where}, up 5%`} onClick={() => step(5)}>+5%</button>
-      <button type="button" className="btn btn-mini" disabled={pct === saved} title={pct === saved ? "Change the rent first" : undefined}
+      <button type="button" className="btn btn-mini" style={{ visibility: pct === saved ? "hidden" : undefined }}
         onClick={() => useStore.getState().stance(r.h.bbl, askStanceOfPct(pct), many ? u : undefined)}>Set</button>
     </span>
   );
@@ -342,10 +338,10 @@ function Buildings({ rows, none, go }: { rows: BookRow[]; none: string; go: (bbl
   const gap = (r: BookRow) => (avg(r) > 0 && r.mkt > 0 ? avg(r) / r.mkt - 1 : null);
   const cols: Col<BookRow>[] = [
     { id: "addr", label: "Property", get: (r) => r.rec.address },
-    { id: "type", label: "Type", get: (r) => useLabel(r.rec) },
+    { id: "type", label: "Type", get: (r) => useLabel(r.rec), hidden: true },
     { id: "bsf", label: "GSF", get: (r) => r.rec.bldgArea, fmt: "n", hidden: true },
     {
-      id: "occ", label: "Occupancy", get: (r) => r.occ, num: true, tone: (r) => (r.occ < 0.75 ? "neg" : undefined),
+      id: "occ", label: "Occupancy", get: (r) => r.occ, num: true, 
       cell: (r) => {
         // WHY A FLAT EMPTIED: the households that left this month (households.ts)
         const id = game.households?.flatWhy?.[r.h.bbl];
@@ -361,14 +357,14 @@ function Buildings({ rows, none, go }: { rows: BookRow[]; none: string; go: (bbl
     },
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
     { id: "ask", label: "Asking rent", title: "New leases. Asking rent on comparable space plus or minus your setting.", num: true, get: (r) => askOf(game, r) || null, cell: (r) => <AskCell r={r} /> },
-    { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
+    { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf", hidden: true },
     { id: "mkt", label: "Market rent, net", title: "What new leases sign at after free rent and TI. Asking rent is before them.", get: (r) => r.mkt || null, fmt: "psf" },
-    { id: "gap", label: "vs market", get: gap, fmt: "pctd", tone: (r) => rollTone(gap(r)) },
+    { id: "gap", label: "vs market", get: gap, fmt: "pctd", hidden: true },
     // off by default: the page's tiles and Portfolio have both, and the list is about what is empty
     { id: "roll", label: "Rent/yr", get: (r) => r.rentRoll, fmt: "usd", hidden: true },
     { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true, hidden: true,
       cell: (r) => (r.commercial && r.h.tenants.length ? `${walt(r.h, q).toFixed(1)} yr` : "") },
-    { id: "rolling", label: "Expiring, 12 mo", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
+    { id: "rolling", label: "Expiring, 12 mo", get: (r) => r.rolling || null, fmt: "n", hidden: true },
     {
       id: "status", label: "Status",
       get: (r) => [

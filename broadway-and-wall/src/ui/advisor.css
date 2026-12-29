@@ -14,3 +14,10 @@
 .deal-net { align-self: center; font-size: 13px; color: var(--text-3); }
 /* The card you were sent to Deals for, outlined while you find it. */
 .deal-lit { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--radius); }
+
+/* Deals: its tabs and the menu beside them; a row's buttons on one line */
+.app .deals-bar { display: flex; align-items: flex-start; }
+.app .deals-acts { white-space: nowrap; }
+.app .deals-acts .btn + .btn { margin-left: 8px; }
+.app .deals-talks td, .app .deals-sales td { vertical-align: top; }
+.app .loi .more-fold .tb { font-size: 12px; }

@@ -2038,7 +2038,8 @@ export interface Approach {
     coldUntilM?: number;
     /**
      * NOT SELLING, with the owner's own reason (engine-rs month/stance.rs Why). The owner still reads an offer you send
-     * unasked (submitBlindBid); the field goes once it stops. Absent on a door you got shut in your face.
+     * unasked (submitBlindBid); the field goes once it stops. Absent on a door you got shut in your face. With an `ask`
+     * beside it: it isn't looking to sell, and that is what it would take.
      */
     no?: string;
     /** The month this owner said it would think again, where it has one. */

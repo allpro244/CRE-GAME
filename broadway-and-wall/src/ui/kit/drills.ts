@@ -290,8 +290,8 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
           { label: "Cost $/sf", value: `$${s.costPsf.toFixed(0)}` },
           { label: "Left for land", value: `$${s.psf.toFixed(0)}` },
         ] : []),
-        { label: "A builder pays today", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
-        { label: "An investor pays today", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
+        { label: "Builder pays today", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
+        { label: "Investor pays today", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
         { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} sales`, tone: lr.winner === "sales" ? "pos" : undefined },
         // only an older game still carries these: a new one opens on the bids
         ...(lr.seedW ? [{ label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${lr.seedW.toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" as const : undefined }] : []),

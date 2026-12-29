@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtFig, type FigFmt } from "./Figure";
 import { ColumnsMenu, useColumns } from "./Columns";
+import { glossFor } from "@/ui/Glossary";
 
 export interface Col<R> {
   id: string;
@@ -101,7 +102,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
         <thead>
           <tr>
             {visible.map((c) => (
-              <th key={c.id} className={(c.fmt || c.num ? "num " : "") + "nx-sortable" + (sort?.col === c.id ? " on" : "")} title={c.title} style={c.width ? { width: c.width } : undefined} onClick={() => clickHead(c)}>
+              <th key={c.id} className={(c.fmt || c.num ? "num " : "") + "nx-sortable" + (sort?.col === c.id ? " on" : "")} title={c.title ?? glossFor(c.label)} style={c.width ? { width: c.width } : undefined} onClick={() => clickHead(c)}>
                 {c.label}{sort?.col === c.id ? (sort.dir > 0 ? " ▲" : " ▼") : ""}
               </th>
             ))}

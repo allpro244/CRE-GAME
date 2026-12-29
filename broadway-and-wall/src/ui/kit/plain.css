@@ -56,3 +56,4 @@
 /* ---------- the rest of a card, one click away: <details className="more-fold">. A section of a page is ui/Fold.tsx ---------- */
 .app .more-fold > summary { width: fit-content; padding: 4px 0; font-size: 12px; color: var(--text-2); cursor: pointer; }
 .app .more-fold > summary:hover, .app .more-fold > summary:focus-visible { color: var(--text); }
+.app .more-fold .tb .n { white-space: normal; }

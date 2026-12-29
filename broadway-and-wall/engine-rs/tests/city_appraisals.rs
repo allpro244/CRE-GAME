@@ -132,3 +132,32 @@ fn a_landmark_is_appraised_that_day() {
     assert_ne!(now.k, was.k);
     assert_eq!(ask("cityAppraisal", json!([land])), bare, "the lot down the street is untouched");
 }
+
+/// A bare lot's property tax is on January's appraisal: the same all year, whatever its land does.
+#[cfg_attr(test, test)]
+fn a_lots_tax_is_the_same_all_year() {
+    town();
+    month();
+    let bare = look(|s| lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, s, &mut snap, b))
+        .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none()).map(|r| (r.bbl.clone(), r.lotArea.0)).take(60).collect::<Vec<_>>() }));
+    let rate = |b: &str, feet: f64| {
+        let carry = ask("lotStatementYr", json!([b])).get("carry").unwrap().as_f64().unwrap();
+        // less the insurance, a thousandth of the day's price
+        let now = ask("landPsfNow", json!([b])).as_f64().unwrap() * feet;
+        (carry - now * 0.001, now)
+    };
+    let was: Vec<_> = bare.iter().map(|(b, f)| (rate(b, *f), ask("cityAppraisal", json!([b])))).collect();
+    let mult = look(|s| engine_rs::month::value::tax_rate(&s.econ));
+    for ((b, f), ((tax, _), a)) in bare.iter().zip(&was) { assert!((tax - a["land"].as_f64().unwrap() * f * mult).abs() < 1.0, "{b}: {tax}, {a}"); }
+    for _ in 0..6 { month(); }
+    let later = look(|s| engine_rs::month::value::tax_rate(&s.econ));
+    let (mut same, mut moved) = (0, 0);
+    for ((b, f), ((tax, land), a)) in bare.iter().zip(&was) {
+        if ask("cityAppraisal", json!([b])) != *a || ask("lotStatementYr", json!([b])).is_null() { continue; }
+        let (t, l) = rate(b, *f);
+        assert!((t / later - tax / mult).abs() < 1.0 + tax / mult * 1e-9, "{b}: taxed on {} then, {} now", tax / mult, t / later);
+        same += 1;
+        if (l / land - 1.0).abs() > 0.01 { moved += 1; }
+    }
+    assert!(same > 30 && moved > 10, "{same} taxed the same, {moved} of them on land that moved");
+}

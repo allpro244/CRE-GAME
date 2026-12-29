@@ -11,6 +11,7 @@
  * Every figure is the engine's own (saleProceedsToSeller, sellerCashAtClose, contractNoiYr on asIfOwned at the price,
  * capRateFor, leaseholdQuote...). Every button is the store's own action.
  */
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { buyerFailed, cashWords, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
@@ -728,6 +729,7 @@ function LandLever({ f, game, parcels }: P) {
         </>
       )}
       {!q.ok && q.why && <div className="pf-lever-text pf-dim">{q.why}</div>}
+      {q.ok && <OffMarket bbls={[bbl]} />}
       <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>Sell land{q.ok ? `, net ${usd(q.toOwner)}` : ""}</button></Acts>
     </>
   );

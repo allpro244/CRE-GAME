@@ -1,3 +1,4 @@
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { jobBuilt } from "@/shared/cityJobs";
 import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
@@ -1251,6 +1252,7 @@ function ParcelPanelInner({
           )}
           {isBuilt && cond !== "good" && (
             <div className="btn-row">
+              <OffMarket bbls={[selectedBBL]} className="hint" />
               <button className="btn" disabled={!renovationFunding(rec, game)} onClick={() => renovate(selectedBBL)}>
                 Vacate and renovate {usd(renovationFunding(rec, game)?.total ?? 0)}
               </button>
@@ -1285,7 +1287,7 @@ function ParcelPanelInner({
                 {max.gsf > 0 && <Row k="Best size" v={`${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}`} />}
                 <Row k="Available cash and credit" v={usd(fundableNow(game, parcels))} bad={demoCost > fundableNow(game, parcels)} />
               </div>
-              {no && <div className="hint bad" role="status">{no}</div>}
+              {no ? <div className="hint bad" role="status">{no}</div> : <OffMarket bbls={[selectedBBL]} className="hint" />}
               <div className="modal-actions">
                 <button
                   className="btn btn-sell"
@@ -1520,7 +1522,7 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
           <Row k="Value after" v={`${usd(q.valueAfter)}, now ${usd(q.valueBefore)}`} />
         </div>
       )}
-      {!q.ok && q.why && <div className="hint">{q.why}</div>}
+      {!q.ok && q.why ? <div className="hint">{q.why}</div> : <OffMarket bbls={[bbl]} className="hint" />}
       <div className="btn-row">
         <button className="btn" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>
           Sell land

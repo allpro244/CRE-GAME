@@ -16,6 +16,7 @@
  * action. Nothing here forecasts: an ask shows what the empty feet pay AT the
  * ask, never when they let.
  */
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { purseWords } from "@/ui/kit/Owner";
 import { PLAN_HELP, SERVICE_HELP } from "@/ui/panels/OpsChoices";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -535,7 +536,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Buyouts {usd(clearCost)}, {has} {usd(purse)}.</div>}
       {noRaze && ask === null && (
         <div className="pf-lever-text"><b>To demolish:</b> {noRaze}
-          {owes && !h.sale && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open loan</button></>}
+          {owes && !signedSale(game, bbl) && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open loan</button></>}
         </div>
       )}
       {ask === "leases" ? (
@@ -561,6 +562,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
             { k: has, a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
             { k: "Land value", a: "", b: usd(dirt) },
           ]} note={<>{max.gsf > 0 ? `Most profitable build ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Land value <WhyButton id={landWhy(game)} /></>} />
+          <OffMarket bbls={[bbl]} />
           {demo > purse && <div className="pf-lever-text pf-bad">Demolition {usd(demo)}, {has} {usd(purse)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish, {usd(demo)}</button>
@@ -772,10 +774,11 @@ export function RenovateButton({ rec, h, game, parcels }: { rec: ParcelRecord; h
   const who = [n > 0 ? `${n} tenant${n === 1 ? "" : "s"}` : "", homes ? "households" : ""].filter(Boolean).join(" and ");
   const jobs = jobsOn(h).map((j) => PROGRAMS.find((p) => p.id === j.id)?.label.toLowerCase()).filter(Boolean);
   const label = `${who ? `Buy out ${who} and renovate` : "Renovate"}, ${usd(quote.total)}, ${quote.months} mo`;
-  const go = <button type="button" className="btn btn-sm btn-buy" disabled={quote.total > purse}
+  const go = <button type="button" className="btn btn-sm btn-buy" disabled={!!signedSale(game, bbl) || quote.total > purse}
     onClick={() => { if (!ask && (who || jobs.length)) setAsk(true); else { setAsk(false); useStore.getState().renovate(bbl); } }}>{label}</button>;
   return (
     <>
+      <OffMarket bbls={[bbl]} />
       {quote.total > purse && <div className="pf-lever-text pf-bad">Cost {usd(quote.total)}, {purseWords(game, bbl)} {usd(purse)}.</div>}
       {ask ? (
         <div className="pf-confirm">

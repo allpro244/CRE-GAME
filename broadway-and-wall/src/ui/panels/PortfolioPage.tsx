@@ -14,6 +14,7 @@ import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
+import { AskRow } from "@/ui/panels/file/Sale";
 import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { useColumns, ColumnsMenu, type Choice } from "@/ui/kit/Columns";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
@@ -520,6 +521,7 @@ export function PortfolioPage() {
             const menu: MenuItem[] = [];
             const noSale = whyNoSale(game, h.bbl, h);
             if (h.sale) {
+              if (!h.sale.unsolicited && !h.sale.offer?.contract) menu.push({ label: "Change price", on: listRow === h.bbl, act: () => setListRow(listRow === h.bbl ? null : h.bbl) });
               menu.push({ label: "Take off market", act: () => delistSale(h.bbl) });
             } else {
               menu.push({ label: "List for sale", on: listRow === h.bbl, why: noSale ?? undefined,
@@ -547,7 +549,7 @@ export function PortfolioPage() {
                 note: h.groundOffer ? `Offered for ${h.groundOffer.years} yr`
                   : h.loan ? "Requires loan payoff"
                   : game.facility?.bbls?.includes(h.bbl) ? "Requires release from the portfolio facility"
-                  : h.sale ? "Requires taking it off market" : undefined,
+                  : h.sale ? "Takes it off the market" : undefined,
                 act: () => setGlRow(glRow === h.bbl ? null : h.bbl),
               });
             }
@@ -625,7 +627,7 @@ export function PortfolioPage() {
             {listRow === h.bbl && (
               <tr>
                 <td colSpan={bookCols} style={{ background: "rgba(43,37,26,0.035)" }}>
-                  <ListSection bbl={h.bbl} appraisal={v} onDone={() => setListRow(null)} />
+                  {h.sale ? <AskRow bbl={h.bbl} onDone={() => setListRow(null)} /> : <ListSection bbl={h.bbl} appraisal={v} onDone={() => setListRow(null)} />}
                 </td>
               </tr>
             )}

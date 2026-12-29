@@ -259,6 +259,7 @@ fn answer_from(name: &str, s: &mut GameState, args: &str) -> Result<(String, boo
     let Some(o) = crate::month::fund::acting(|| RUNS.iter().find_map(|run| run(name, s, &args))) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     let refused = o.err.is_some() && !o.keep;
+    if o.err.is_none() { portfolio::off_market(s, name, &args); }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }

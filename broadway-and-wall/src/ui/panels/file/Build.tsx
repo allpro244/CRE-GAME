@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
 import { clearingOf } from "@/ui/rebuild";
@@ -282,12 +283,26 @@ export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number)
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
 }
 
+/** A design of more than one use, by its real shares, the largest first: "Retail 62%, apartments 38%". They add to 100. */
+function mixWords(mix: Partial<Record<BuiltClass, number>> | undefined): string | null {
+  const all = mixShares(mix);
+  return all.length < 2 ? null : all.sort((a, b) => b[1] - a[1]).map(([u, v], i) => { const w = devUseLabel(u as DevUse); return `${i ? w.toLowerCase() : w} ${v}%`; }).join(", ");
+}
+/** The share of each use in whole percent, made to add to 100: what is lost in rounding goes to the ones that lost most. */
+function mixShares(mix: Partial<Record<BuiltClass, number>> | undefined): [string, number][] {
+  const all = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005) as [string, number][], sum = all.reduce((a, [, v]) => a + v, 0);
+  const out = all.map(([u, v]): [string, number] => [u, Math.floor((v / sum) * 100)]);
+  const lost = all.map(([, v], i) => ({ i, r: (v / sum) * 100 - out[i][1] })).sort((a, b) => b.r - a.r);
+  for (let k = 100 - out.reduce((a, [, v]) => a + v, 0) - 1; k >= 0; k--) out[lost[k].i][1]++;
+  return out;
+}
+
 /** The drawing's key. The drawing fills whole floors, so a small use may have none: every use of the mix is named with its share. */
 export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>> | undefined; drawn: string[] }) {
   const at = (u: string) => (drawn.includes(u) ? drawn.indexOf(u) : drawn.length);   // ground up, as drawn
-  const shares = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005).sort((a, b) => at(a[0]) - at(b[0]));
+  const shares = mixShares(mix).sort((a, b) => at(a[0]) - at(b[0]));
   const uses: [string, number | undefined][] = shares.length > 1 ? shares : [...new Set(drawn)].map((u) => [u, undefined]);
-  return <>{uses.map(([u, v]) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${Math.round(v * 100)}%` : ""}</span>)}</>;
+  return <>{uses.map(([u, v]) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${v}%` : ""}</span>)}</>;
 }
 
 /**
@@ -1389,6 +1404,12 @@ function useReceipt(now: Figures | null, trying: boolean): Receipt {
   return trying ? live.current : last;
 }
 const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string, subBad = bad) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={subBad ? "pf-bad" : ""}>{sub}</em>}</div>;
+/** Where the equity comes from: your cash first, then the line. A fund's lot is paid from more than your cash: what is left of it all. */
+function paidFrom(d: DeskScheme, game: GameState | null, bbl: string): string {
+  if (!game || d.purse.fund || (game.holdings[bbl]?.fundShare ?? 0) > 0) return `${compact(d.have - d.need.whole)} left`;
+  const cash = Math.max(0, game.cash), line = d.need.whole - cash;
+  return line >= 500 ? `${usd(cash)} cash, ${usd(line)} from your line` : `${usd(Math.max(0, -line))} cash left`;
+}
 /** What "to spare" is counted from. */
 const spareNote = (fund: boolean) => (fund ? "From fund cash and uncalled capital" : "From cash and available credit");
 function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
@@ -1402,8 +1423,11 @@ function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
 /** The two ways out as one figure: sold leased on your study, with what it makes sold empty under it; or, with no study yet, sold empty. */
 function profitFig(now: Figures | null, opening: Opening) {
   const as = opening ? openedAs(opening) : "empty";
+  // (the two are apart by what leasing costs and what an empty building sells under that: on a study set below today's market
+  // they can come out alike, and then the second says nothing. Both are in the pro forma.)
+  const apart = now?.profit != null && now.empty != null && Math.abs(now.empty - now.profit) > 0.05 * Math.abs(now.profit);
   return now?.profit != null
-    ? stripFig("Profit, leased", signed(now.profit), now.empty != null ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.`, (now.empty ?? 0) < 0)
+    ? stripFig("Profit, leased", signed(now.profit), now.empty != null && apart ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.`, apart && (now.empty ?? 0) < 0)
     : stripFig(`Profit, ${as}`, now?.empty != null ? signed(now.empty) : "", "at opening", (now?.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.");
 }
 /**
@@ -1447,13 +1471,14 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       {p ? (
         <div className="pf-strip-figs">
+          {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : paidFrom(d, game, bbl), !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
           {stripFig("Total cost", usd(p.basisTotal + d.hedge), `${p.months} mo build`)}
           {stripFig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
           {profitFig(now, d.opening)}
-          {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} left`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       {p && game && !pricing && <Commits p={p} can={!d.why} game={game} dayOne={d.need.dayOne} margin={d.need.margin} extra={["Of today, land loan", d.siteDebt]} fund={d.purse.fund} staff={d.purse.fund ? 0 : jobStaffYr(game)} />}
+      <OffMarket bbls={[bbl]} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
@@ -1784,6 +1809,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
           <>
             <div className="pf-ask-top"><span>Build-to-suit</span><b>{termY} yr lease</b></div>
             <div className="pf-range-wrap"><input type="range" className="pf-range" min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} value={termY} aria-label="Lease term" onChange={(e) => setTermY(+e.target.value)} /></div>
+            {!offer && <OffMarket bbls={[bbl]} />}
             <Acts>
               <button type="button" className="btn btn-sm" onClick={() => s.proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</button>
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}
@@ -1985,7 +2011,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build" ref={box}>
-        {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
+        {L("use", "Use", d.product ? d.product.short : mixWords(plan?.mix) ?? devUseLabel(d.use), <UseLever st={st} />)}
         {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "" : missing.length ? `${missing.length} to enter` : "Complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : "", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
@@ -2102,6 +2128,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <Commits p={plan} when={el.ok ? "Today" : "At the start"} can={el.ok && short <= 0 && !purse.closed} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <OffMarket bbls={[bbl]} />
           <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>

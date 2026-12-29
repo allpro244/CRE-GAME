@@ -24,6 +24,7 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("Ground leased. The tenant who leases your land controls this building."); }
         let Some(rec) = rec.filter(|r| r.class != AssetClass::Land && r.bldgArea.0 != 0.0 && !r.bldgArea.0.is_nan()) else { return Outcome::err("Nothing to renovate on this lot.") };
         if let Some(why) = super::consent_for(s, Some(&h), Consent::Redevelop) { return Outcome::err(why); }
+        if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
         if h.condition.as_str() == "good" { return Outcome::err("Building is already in good condition."); }
         if h.renovatingUntilM.is_some() { return Outcome::err("Renovation already under way."); }
         let (build, buyout, dep) = funding(&rec, s, &h);

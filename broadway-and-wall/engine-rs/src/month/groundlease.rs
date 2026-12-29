@@ -415,7 +415,7 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let h = s.holdings.get_mut(key).unwrap();
             h.groundOffer = None;
             h.groundLeased = Some(true);
-            h.broker = None; h.leasingHold = None; h.specSuites = None; h.makeReady = None; h.planCutM = None; h.program = None;
+            h.broker = None; h.leasingHold = None; h.specSuites = None; h.makeReady = None; h.planCutM = None; super::parts::end_jobs(h);
             h.tenants = vec![];
             h.occ = None;
         }

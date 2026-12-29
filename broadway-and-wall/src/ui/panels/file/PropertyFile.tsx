@@ -350,6 +350,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (a.kind === "lens") { setLens(a.lens); setPick(null); }
     else if (a.kind === "extend") st.extendLease(bbl, a.idx);
     else if (a.kind === "appeal") st.appealTax(bbl);
+    else if (a.kind === "letAgain") st.holdLeasing(bbl, false);
     else if (a.kind === "loi") { st.setLoiFocus(a.id); st.setPage("deals"); }
   };
   const dev = game.developments[bbl];

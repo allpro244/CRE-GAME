@@ -209,6 +209,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             start_adaptive_reuse(s, &super::text(args, 0), target, mix.as_ref())
         }
         "proposeBuildToSuit" => propose_build_to_suit(s, &super::text(args, 0), &super::text(args, 1), num(args, 2), arg(args, 3).as_f64().unwrap_or(0.62), arg(args, 4).as_f64()),
+        // startPrograms(s, parcels, bbl, jobs: { id, grade }[]): several parts at once, all or none
+        "startPrograms" => {
+            let jobs: Vec<(String, Option<f64>)> = arg(args, 1).as_array().into_iter().flatten().map(|j| (super::text(std::slice::from_ref(&j["id"]), 0), j["grade"].as_f64())).collect();
+            start_programs(s, &super::text(args, 0), &jobs)
+        }
         "startProgram" => start_program(s, &super::text(args, 0), &super::text(args, 1), arg(args, 2).as_f64()),
         _ => return None,
     })
@@ -343,13 +348,17 @@ fn grade_for(rec: &ParcelRecord, part: usize, grade: Option<f64>) -> Option<f64>
 
 /// dev.ts startProgram (withinAdvanceCap over startProgramUncapped): a job on one part, like for like or one grade
 /// up or down, paid through the ledger now and done in its months.
-pub fn start_program(s: &mut GameState, bbl: &str, id: &str, grade: Option<f64>) -> Outcome {
+pub fn start_program(s: &mut GameState, bbl: &str, id: &str, grade: Option<f64>) -> Outcome { start_programs(s, bbl, &[(id.to_string(), grade)]) }
+/// Several parts' jobs side by side, each at its own full price: all of them, or none.
+fn start_programs(s: &mut GameState, bbl: &str, jobs: &[(String, Option<f64>)]) -> Outcome {
     let before = s.clone();
-    let o = lots::with_parcels(|p| start_program_uncapped(s, p, bbl, id, grade));
-    if o.err.is_none() {
-        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+    if jobs.is_empty() { return Outcome::err("No such program."); }
+    for (id, grade) in jobs {
+        let o = lots::with_parcels(|p| start_program_uncapped(s, p, bbl, id, *grade));
+        if o.err.is_some() { return o; }
     }
-    o
+    if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+    Outcome::ok()
 }
 fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, id: &str, grade: Option<f64>) -> Outcome {
     use crate::month::{dealview, parts};
@@ -364,7 +373,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Outcome::err("Nothing to improve on a vacant lot."); }
     if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Outcome::err(why); }
     if h.renovatingUntilM.is_some() { return Outcome::err("A renovation is already under way here."); }
-    if h.program.is_some() { return Outcome::err("Other work is already under way here."); }
+    if parts::jobs_on(h).any(|x| x.id == id) { return Outcome::err(format!("{label} work is already under way here.")); }
     let now = parts::parts_now(&rec, h, s.month.0);
     if g.is_none() && now[part] >= parts::part_new(&rec, s.month.0, part) - 0.005 { return Outcome::err(format!("The {} here is already in new condition.", label.to_lowercase())); }
     let cost_psf = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
@@ -376,7 +385,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
     crate::month::devmonth::capitalize_part(s, bbl, label, cost);
     let until = s.month.0 + cost_psf.1;
-    s.holdings.get_mut(bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(until), grade: g.map(JsNum) });
+    parts::start_job(s.holdings.get_mut(bbl).unwrap(), HoldingProgram { id: id.into(), untilM: JsNum(until), grade: g.map(JsNum) });
     let at = g.map_or(String::new(), |g| format!(" to {}", tier_label(g)));
     news(s, format!("{label}{at} started · {} · {}.", rec.address, money(cost)));
     Outcome::ok()
@@ -1190,7 +1199,7 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let g = grade_for(rec, part, grade);
     let to_part = match g { None => crate::jsnum::max(from_part, parts::part_new(rec, month, part)), Some(g) => parts::part_new(&with_part_grade(rec, part, g), month, part) };
     let due = parts::part_due_m(rec, part, from_part, month);
-    let state = if h.program.as_ref().is_some_and(|p| p.id == id) { "running" } else if due <= month { "due" } else { "fresh" };
+    let state = if parts::jobs_on(h).any(|p| p.id == id) { "running" } else if due <= month { "due" } else { "fresh" };
     let from = h.condIdx.map_or_else(|| parts::parts_mean(&ps), |v| v.0);
     let mut after = ps; after[part] = to_part;
     let to = parts::parts_mean(&after);
@@ -1399,7 +1408,7 @@ fn part_schedule(s: &GameState, rec: &ParcelRecord, h: &Holding, years: f64) -> 
     let mult = if h.plan.is_some_and(|v| v.0 == 0.0) { 0.0 } else { 1.0 };
     let repl = crate::month::value::replacement_cost(rec, &s.econ);
     let mut p = parts0(rec, h, s.month.0);
-    let running = h.program.as_ref().map(|x| x.id.clone());
+    let running = parts::job_bits(h);
     let mut rows = Vec::new();
     let mut m = 0.0;
     while m <= years * 12.0 {
@@ -1410,7 +1419,7 @@ fn part_schedule(s: &GameState, rec: &ParcelRecord, h: &Holding, years: f64) -> 
         }
         for (k, &(id, label, part)) in PROGRAMS.iter().enumerate() {
             let _ = k;
-            if m == 0.0 && running.as_deref() == Some(id) { continue; }
+            if m == 0.0 && running >> part & 1 == 1 { continue; }
             let new = building_new(rec, q);
             if parts::part_due_m(rec, part, p[part], q) <= q && new - p[part] >= 0.005 {
                 let cost = crate::jsnum::round(crate::month::dealview::program_area(rec, id) * T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1

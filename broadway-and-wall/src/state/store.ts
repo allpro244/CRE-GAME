@@ -38,7 +38,7 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startPrograms, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf, standingOf } from "@/ui/derive";
@@ -499,7 +499,7 @@ interface AppState {
   acceptCounter: (bbl: string) => void;
   walkAway: (bbl: string) => void;
   raze: (bbl: string) => void;
-  program: (bbl: string, id: string, grade?: number) => void;
+  program: (bbl: string, jobs: { id: string; grade?: number }[]) => void;
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
   flatsTerms: (bbl: string, t: { freeW?: number | null; renew?: "turn" | "ask" }) => void;
@@ -555,7 +555,7 @@ interface AppState {
   takePrivate: (firmId: string, price: number, financing: "cash" | "debt") => void;
   payOffAtDiscount: (bbl: string) => void;
   handBackKeys: (bbl: string) => void;
-  buyOutLeases: (bbl: string) => void;
+  buyOutLeases: (bbl: string, keepLeasing?: boolean) => void;
   holdLeasing: (bbl: string, on: boolean) => void;
   /** Auto-lease: the deed answers its own letters by its rent stance. A list sets many at once. */
   autoLease: (bbl: string | string[], on: boolean) => void;
@@ -2445,10 +2445,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  program: async (bbl, id, grade) => {
+  program: async (bbl, jobs) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(startProgram, [game, parcels, bbl, id, grade]);
+    const r = await runNow(startPrograms, [game, parcels, bbl, jobs]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Work started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}`);
@@ -2836,10 +2836,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   // Clear a building of its tenants, at a price. The only way to a demolition
   // that does not take a decade.
-  buyOutLeases: async (bbl) => {
+  buyOutLeases: async (bbl, keepLeasing = false) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(buyOutTenants, [game, parcels, bbl]);
+    const r = await runNow(buyOutTenants, [game, parcels, bbl, keepLeasing]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`All leases at ${addressOf(bbl)} terminated.${moneyMoved(game, r.s, bbl)}`);

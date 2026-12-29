@@ -110,3 +110,87 @@ fn a_renewal_the_page_puts_over_the_order_is_signed() {
     println!("{over} signed, {under} left");
     assert!(over >= 3, "{over} signed, {under} left");
 }
+
+fn act(name: &str, args: serde_json::Value) -> Result<(), String> {
+    let out = engine_rs::actions::act_held(name, &args.to_string()).unwrap();
+    let head: serde_json::Value = serde_json::from_str(out.split('\u{1}').next().unwrap()).unwrap();
+    match head["err"].as_str() { Some(e) => Err(e.to_string()), None => Ok(()) }
+}
+/// The player's own let building with the most tenants, every part worn to a twentieth, and money to work on it.
+fn worn() -> String {
+    hold("conserve-550991-m120.state.json.gz");
+    with(|s| {
+        by_hand(s);
+        s.cash = JsNum(1e9);
+        let b = s.holdings.0.iter().filter(|(b, h)| h.fundOwned.is_none() && h.fundShare.is_none() && h.jv.is_none() && h.program.is_none() && h.renovatingUntilM.is_none() && h.groundLeased.is_none()
+            && h.condition.as_str() != "good" && h.parts.is_some() && s.syndications.as_ref().is_none_or(|m| m.get(b).is_none())).max_by_key(|(_, h)| h.tenants.len()).expect("a building").0.clone();
+        let p = s.holdings.get_mut(&b).unwrap().parts.as_mut().unwrap();
+        (p.roof, p.facade, p.mech, p.lobby) = (JsNum(0.05), JsNum(0.05), JsNum(0.05), JsNum(0.05));
+        b
+    })
+}
+fn running(b: &str) -> Vec<(String, f64)> { with(|s| engine_rs::month::parts::jobs_on(s.holdings.get(b).unwrap()).map(|p| (p.id.clone(), p.untilM.0)).collect()) }
+
+#[test]
+fn several_parts_are_replaced_side_by_side() {
+    let one = |id: &str| { let b = worn(); let c = with(|s| s.cash.0); act("startProgram", json!([b, id])).unwrap(); c - with(|s| s.cash.0) };
+    let alone: f64 = ["roof", "facade", "systems", "lobby"].map(one).iter().sum();
+    let b = worn();
+    let (cash, m) = with(|s| (s.cash.0, s.month.0));
+    act("startPrograms", json!([b, [{ "id": "roof" }, { "id": "facade" }, { "id": "systems" }, { "id": "lobby" }]])).unwrap();
+    // each at its full price, all done together
+    assert_eq!(cash - with(|s| s.cash.0), alone);
+    assert_eq!(running(&b).len(), 4);
+    // a part under way is not begun again, and one refused starts none of the others
+    assert!(act("startPrograms", json!([b, [{ "id": "roof" }]])).is_err());
+    let ends = running(&b);
+    for (id, until) in &ends { assert_eq!(*until, m + if id == "roof" || id == "lobby" { 3.0 } else { 6.0 }); }
+    for _ in 0..3 { month(); }
+    assert_eq!(running(&b).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["facade", "systems"]);
+    for _ in 0..3 { month(); }
+    assert!(running(&b).is_empty());
+    with(|s| { let p = s.holdings.get(&b).unwrap().parts.as_ref().unwrap(); assert!([p.roof, p.facade, p.mech, p.lobby].iter().all(|x| x.0 > 0.6), "{p:?}"); });
+}
+
+#[test]
+fn an_order_replaces_every_part_due_and_a_funds_from_the_fund() {
+    let run = |fund_cash: Option<f64>| {
+        let b = worn();
+        with(|s| if let Some(c) = fund_cash {
+            s.fund = serde_json::from_value(json!({ "raisedM": 100, "size": 1e8, "uncalled": 0, "cash": c, "called": 1e8, "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": 180, "lifeEndM": 240, "pref": 0.08, "promote": 0.2, "gpCommit": 2e6, "lend": true })).unwrap_or_else(|e| panic!("{e}"));
+            s.holdings.get_mut(&b).unwrap().fundOwned = Some(true);
+        });
+        order(json!({ "parts": true }));
+        let before = with(|s| s.cash.0);
+        with(engine_rs::month::devmonth::tick_auto_replace);
+        (running(&b).len(), with(|s| before - s.cash.0), with(|s| s.standingLog.iter().flatten().filter(|x| x.bbl.as_deref() == Some(&*b)).map(|x| x.v.0).sum::<f64>()))
+    };
+    assert_eq!(run(None).0, 4);
+    assert_eq!(run(Some(0.0)).0, 0, "the order spent the player's money on the fund's building");
+    let (jobs, _, paid) = run(Some(1e8));
+    assert!(jobs == 4 && paid > 0.0);
+    assert_eq!(with(|s| s.fund.as_ref().unwrap().val().unwrap().cash.0), 1e8 - paid);
+}
+
+#[test]
+fn a_let_building_is_bought_out_and_renovated_in_one_act() {
+    let b = worn();
+    let tenants = with(|s| s.holdings.get(&b).unwrap().tenants.len());
+    assert!(tenants > 1);
+    act("startPrograms", json!([b, [{ "id": "lobby" }, { "id": "roof" }]])).unwrap();
+    // the buyout inside the renovation costs what buying the leases out alone does
+    let q: Vec<serde_json::Value> = ["renovationFunding", "buyoutQuote"].iter().map(|n| serde_json::from_str(engine_rs::actions::call_held(n, &json!([b]).to_string(), true).unwrap().split('\u{1}').nth(1).unwrap()).unwrap()).collect();
+    assert_eq!(q[0]["buyout"].as_f64().unwrap() + q[0]["refunds"].as_f64().unwrap(), q[1]["total"].as_f64().unwrap(), "{q:?}");
+    act("setLeasingHold", json!([b, true])).unwrap();
+    act("startRenovation", json!([b])).unwrap();
+    let until = with(|s| { let h = s.holdings.get(&b).unwrap(); assert!(h.tenants.is_empty()); h.renovatingUntilM.unwrap().0 });
+    assert!(running(&b).is_empty());
+    with(|s| { s.month = JsNum(until); engine_rs::month::devmonth::finish_renovations(s); });
+    with(|s| { let h = s.holdings.get(&b).unwrap(); assert!(h.renovatingUntilM.is_none() && h.leasingHold.is_none() && h.condition.as_str() == "good"); });
+    // bought out alone, the space is let again, unless the player stops it
+    for keep in [true, false] {
+        let b = worn();
+        act("buyOutTenants", json!([b, keep])).unwrap();
+        assert_eq!(with(|s| s.holdings.get(&b).unwrap().leasingHold), if keep { None } else { Some(true) });
+    }
+}

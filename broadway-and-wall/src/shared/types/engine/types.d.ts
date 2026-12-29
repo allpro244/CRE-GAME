@@ -1155,10 +1155,12 @@ export interface Holding {
         untilM: number;
         grade?: number;
     };
+    /** The jobs on other parts running beside `program`. */
+    programsAlso?: { id: string; untilM: number; grade?: number }[];
     /**
      * REPLACE PARTS WHEN DUE (BUILDING_QUALITY_PLAN.md §4.3, PR 9; off unless
      * set): the month a part falls due its job starts on its own, at the usual
-     * price, one job at a time, when cash and line can pay (dev.ts tickAutoReplace).
+     * price, when cash and line can pay (dev.ts tickAutoReplace).
      */
     autoReplace?: boolean;
     programsDone?: Record<string, number>;

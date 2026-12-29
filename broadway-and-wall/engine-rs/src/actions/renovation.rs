@@ -2,7 +2,6 @@
 //! its remaining tenants bought out, paid from cash and the line, refused where it would take a fund past its LPA's
 //! borrowing cap (fund.ts withinAdvanceCap).
 use serde_json::Value;
-use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::JsNum;
 use crate::month::{credit, lots, renovation, streetmonth};
@@ -10,11 +9,11 @@ use super::{text, Consent, Outcome};
 
 fn money(x: f64) -> String { crate::month::demand::money(x) }
 
-/// Occupied buildings require a negotiated surrender before immediate possession.
+/// Occupied buildings require a negotiated surrender before immediate possession, at what buying the leases out alone costs
+/// (leasing.rs `buyout_total`).
 /// Refunds settle liabilities separately and must never be booked as improvement costs.
 pub(super) fn funding(rec: &ParcelRecord, s: &GameState, h: &Holding) -> (f64, f64, f64) {
-    let buyout = crate::month::holding::vacant_possession_cost(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0);
-    (renovation::cost(rec, &s.econ), round(buyout), crate::month::deedexit::deposits_on(h))
+    (renovation::cost(rec, &s.econ), super::leasing::buyout_total(s, rec, h), crate::month::deedexit::deposits_on(h))
 }
 
 /// actions.ts startRenovationUncapped.
@@ -27,11 +26,6 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         if let Some(why) = super::consent_for(s, Some(&h), Consent::Redevelop) { return Outcome::err(why); }
         if h.condition.as_str() == "good" { return Outcome::err("Building is already in good condition."); }
         if h.renovatingUntilM.is_some() { return Outcome::err("Renovation already under way."); }
-        if lots::is_commercial(&rec) {
-            let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
-            if leased / max(1.0, lots::rentable_sf(&rec)) > 0.35 { return Outcome::err(format!("Building is {}% leased, max 35% to start a renovation.", crate::fmt::to_fixed(100.0 * leased / max(1.0, lots::rentable_sf(&rec)), 0))); }
-        }
-        if h.program.is_some() { return Outcome::err("Other work is under way here. It must finish first."); }
         let (build, buyout, dep) = funding(&rec, s, &h);
         let cost = build + buyout;
         let required = cost + dep;
@@ -59,6 +53,8 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         // refund settles a liability. Neither is a physical capital improvement.
         nh.renovationInProgress = Some(JsNum(build));
         nh.tenants = Vec::new();
+        // (what is under way on a part is torn out with the rest: the money in it is spent)
+        crate::month::parts::end_jobs(nh);
         if nh.occ.is_some() || rec.class == AssetClass::Multifamily { nh.occ = Some(JsNum(0.0)); }
         s.lois.retain(|l| l.bbl != bbl);
         let text = format!("Renovation started · {} · {} · {} months.", rec.address, money(cost), crate::fmt::number_to_string(renovation::months(&rec)));

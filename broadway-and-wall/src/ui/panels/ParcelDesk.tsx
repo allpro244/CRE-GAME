@@ -28,7 +28,8 @@ import { marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveR
 import { recoveryOf } from "@/shared/value";
 import { programCost, programEffect, demolitionCost, takeoverEquityNeed, maxBuildable } from "@/iface/gen/dev";
 import { gradeOf } from "@/iface/gen/rivals";
-import { PROGRAMS } from "@/shared/dev";
+import { PROGRAMS, jobsOn } from "@/shared/dev";
+import { RenovateButton } from "./file/Bench";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/iface/gen/actions";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/iface/gen/leasing";
@@ -99,7 +100,7 @@ function ParcelPanelInner({
   const adjacency = useStore((s) => s.adjacency);
   const select = useStore((s) => s.select);
   const game = useHeldGame(selectedBBL);
-  const { renovate, approach } = useStore.getState();
+  const { approach } = useStore.getState();
   // Which parcel has a demolition order waiting for a signature. Keyed by BBL
   // rather than a bare boolean so selecting a different building simply
   // dismisses the question instead of asking it about the wrong address.
@@ -1230,8 +1231,8 @@ function ParcelPanelInner({
                     <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
                     <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td><td className="n">{isNew || e.state === "running" || holding.yrApprY === undefined ? "" : usdSigned(e.adds)}</td>
                     <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
-                    <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
-                      onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>
+                    <td className="n"><button className="btn btn-sm" disabled={isNew || jobsOn(holding).some((x) => x.id === p.id)}
+                      onClick={() => useStore.getState().program(selectedBBL, [{ id: p.id }])}>Replace {usd(programCost(rec, game, p))}</button></td>
                   </tr>
                 );
               })}
@@ -1251,10 +1252,8 @@ function ParcelPanelInner({
           )}
           {isBuilt && cond !== "good" && (
             <div className="btn-row">
-              <button className="btn" disabled={!renovationFunding(rec, game)} onClick={() => renovate(selectedBBL)}>
-                Vacate and renovate {usd(renovationFunding(rec, game)?.total ?? 0)}
-              </button>
-              <span className="hint">{(() => { const q = renovationFunding(rec, game); return q ? `${q.months} mo. Incl. lease buyouts and deposits. ${afterCost(q.left)}.` : ""; })()}</span>
+              <RenovateButton rec={rec} h={holding} game={game} parcels={parcels} />
+              <span className="hint">{(() => { const q = renovationFunding(rec, game); return q ? `${afterCost(q.left)}.` : ""; })()}</span>
             </div>
           )}
         </div>

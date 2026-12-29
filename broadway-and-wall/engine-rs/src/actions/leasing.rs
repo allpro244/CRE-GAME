@@ -139,7 +139,7 @@ fn run_arm(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // blendExtend(s, parcels, bbl, idx)
         "blendExtend" => lots::with_parcels(|p| blend_extend(s, p, arg_str(a, 0), num(a, 1))),
         // buyOutTenants(s, parcels, bbl)
-        "buyOutTenants" => lots::with_parcels(|p| buy_out(s, p, arg_str(a, 0))),
+        "buyOutTenants" => lots::with_parcels(|p| buy_out(s, p, arg_str(a, 0), a.get(1).and_then(Value::as_bool) == Some(true))),
         _ => return None,
     })
 }
@@ -266,15 +266,18 @@ pub(super) fn flats_buyout(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f
     let sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
     (round(sf), round(sf * rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM))
 }
-/// leasing.ts buyOutTenants (buyoutQuote inline)
-fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
+fn leases_buyout(h: &Holding, month: f64) -> f64 { h.tenants.iter().map(|t| round(holding::rent_left(t, month) * T::BUYOUT_PREMIUM)).sum() }
+/// What buying every lease out costs, the deposits aside.
+pub(super) fn buyout_total(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 { leases_buyout(h, s.month.0) + flats_buyout(s, rec, h).1 }
+/// leasing.ts buyOutTenants (buyoutQuote inline). `keep`: the empty space is let again; else leasing stops until the player resumes it.
+fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, keep: bool) -> Outcome {
     let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };
     if h0.groundLeased == Some(true) { return Answer::err("Ground leased. The tenant who leases your land holds the leases here, so there are none to buy out."); }
     let mut snap = lots::TownSnap::new(s, p);
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Answer::err("Unknown parcel.") };
     let h0 = s.holdings.get(bbl).unwrap();
     let month = s.month.0;
-    let q_cost: f64 = h0.tenants.iter().map(|t| round(holding::rent_left(t, month) * T::BUYOUT_PREMIUM)).sum();
+    let q_cost = leases_buyout(h0, month);
     let q_sf: f64 = h0.tenants.iter().map(|t| t.sf.0).sum();
     let deposits: f64 = h0.tenants.iter().map(|t| t.deposit.map_or(0.0, |v| v.0)).sum();
     let occ = h0.occ.map_or(0.0, |v| v.0);
@@ -303,11 +306,11 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     h.tenants = Vec::new();
     h.occ = Some(JsNum(0.0));
     h.makeReady = Some(Vec::new());
-    h.leasingHold = Some(true);
+    h.leasingHold = if keep { None } else { Some(true) };
     s.lois.retain(|l| l.bbl != bbl);
-    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, {}% over remaining rent.{} Building vacant, leasing on hold.",
+    news(s, format!("Lease buyouts · {} · {} tenant{}, {}k sf for {}, {}% over remaining rent.{} Building vacant, leasing {}.",
         rec.address, n, if n == 1 { "" } else { "s" }, to_fixed(sf / 1000.0, 1), money(total), to_fixed((T::BUYOUT_PREMIUM - 1.0) * 100.0, 0),
-        if deposits > 0.0 { format!(" Deposits returned {}.", money(deposits)) } else { String::new() }));
+        if deposits > 0.0 { format!(" Deposits returned {}.", money(deposits)) } else { String::new() }, if keep { "open" } else { "on hold" }));
     Answer::msg(if deposits > 0.0 { format!("Building vacant · buyouts {}, deposits returned {}", money(total), money(deposits)) }
         else { format!("Building vacant · buyouts {}", money(total)) })
 }

@@ -49,16 +49,16 @@ fn a_job_adds_no_more_than_it_costs() {
             for q in [0.25, 0.4, 0.51, 0.53, 0.65, 0.8] {
                 if q > engine_rs::month::rent::cond_ceiling(rec, m) { continue; }
                 let d = holding::Disclosure { roll: Some(&[]), occ: Some(0.9), cond: Some(cond_grade(q)), cond_idx: Some(q), res_rent_psf: Some(20.0) };
-                let mark = |job: Option<&'static str>| {
+                let mark = |jobs: u8| {
                     let mut v = holding::as_if_owned(s, &rec.bbl, 1e6, &d, rec);
-                    (v.assessed, v.parts, v.program) = (Some(1e6), Some([q; 4]), job);
+                    (v.assessed, v.parts, v.jobs) = (Some(1e6), Some([q; 4]), jobs);
                     appraise::holding_value_parts(&lp, rec, &s.econ, &v, Some(m)).value
                 };
-                let was = mark(None);
+                let was = mark(0);
                 for (i, &(id, psf, _)) in T::PROGRAMS.iter().enumerate() {
                     if q >= parts::part_new(rec, m, i) - 0.005 { continue; }
                     let bill = engine_rs::month::dealview::program_area(rec, id) * psf * engine_rs::month::dealview::spec_cost_mult(parts::part_spec(rec, i)) * s.econ.costIdx.0;
-                    let gain = mark(Some(id)) - was;
+                    let gain = mark(1 << i) - was;
                     if gain > bill + 1.0 { over.push(((gain - bill) / was, format!("{} at {q}: {bill} of {id} adds {gain} to {was}", rec.address))); }
                     read += 1;
                     if gain >= bill * 0.99 { paid_back += 1; }

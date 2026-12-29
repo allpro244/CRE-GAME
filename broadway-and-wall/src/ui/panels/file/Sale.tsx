@@ -41,7 +41,7 @@ import { LEASEHOLD_STEP } from "@/shared/leasehold";
 import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
-import { buyerPlanWords } from "@/ui/panels/purchaseTerms";
+import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
 import { capFirst, endStop, usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import { Acts, Choice, Short, type P } from "./Bench";
@@ -185,14 +185,18 @@ function Ruler({ min, max, step, band, word, cheque, marks, others = [], limits 
     const p = share(line[i].v, min, max), before = i > 0 ? p - share(line[i - 1].v, min, max) : 99, after = i < line.length - 1 ? share(line[i + 1].v, min, max) - p : 99;
     return p < 9 || before < 20 ? "r" : p > 91 || after < 20 ? "l" : "";
   };
+  // (two names at one end lean the same way: the inner one starts where the outer one ends)
+  const names = line.map((m) => share(m.v, min, max));
+  for (let i = 1; i < names.length; i++) if (lean(i) === "r" && lean(i - 1) === "r") names[i] = Math.max(names[i], names[i - 1] + 15);
+  for (let i = names.length - 2; i >= 0; i--) if (lean(i) === "l" && lean(i + 1) === "l") names[i] = Math.min(names[i], names[i + 1] - 15);
   const mid = share(band.mid, min, max);
   return (
     <div className="pf-ruler">
       <div className="pf-ruler-over">
         {line.map((m, i) => {
           const say = <><b>{usd(m.v)}</b><span>{m.name}</span></>, cls = "pf-ruler-name" + (lean(i) ? ` ${lean(i)}` : "") + (m.on ? " on" : "");
-          return m.onPick ? <button key={m.id} type="button" className={cls} style={{ left: pos(m.v) }} aria-pressed={!!m.on} title="Show what it leaves you" onClick={m.onPick}>{say}</button>
-            : <div key={m.id} className={cls} style={{ left: pos(m.v) }}>{say}</div>;
+          return m.onPick ? <button key={m.id} type="button" className={cls} style={{ left: `${names[i]}%` }} aria-pressed={!!m.on} title="Show what it leaves you" onClick={m.onPick}>{say}</button>
+            : <div key={m.id} className={cls} style={{ left: `${names[i]}%` }}>{say}</div>;
         })}
       </div>
       <div className={"pf-ruler-bar" + (ask ? " pf-ruler-drag" : "")} ref={ref} onPointerDown={(e) => ask?.set!(at(e.clientX))}>
@@ -445,13 +449,14 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const mid = ap.mid;
   const step = nicePriceStep(mid);
   // the ask is changed only in its own box, never from the ruler
-  const [askOpen, setAskOpen] = useState(false);
+  const [askBox, setAskOpen] = useState(false);
   const [ask, setAsk] = useState(sale.ask);
   const I = useInstructions(sale.instructions, sale.ask, mid);
   const bids = sale.bids ?? [];
   const live = bids.filter((b) => !b.dropped);
   const offer = sale.offer;
   const contract = !!offer?.contract && !offer.held;
+  const askOpen = askBox && !contract && !sale.unsolicited;
   // THE ONE TO ANSWER: the bid picked, else the offer on the table, else the best bid
   const [picked, pick] = useState<number | null>(null);
   const top = live.reduce<number | null>((a, b) => { const i = bids.indexOf(b); return a === null || b.price > bids[a].price ? i : a; }, null);
@@ -472,7 +477,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const writing = counterPx !== null && canCounter;
   const price = writing ? counterPx! : askOpen ? ask : atAsk || hand === null ? sale.ask : hand;
   const from = writing ? "Your counter" : askOpen ? "New asking price" : atAsk || hand === null ? "Asking price" : bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract price" : "The offer";
-  const choose = (i: number | null) => { pick(i); setCounterPx(null); setAtAsk(false); };
+  const choose = (i: number | null) => { pick(i); setAskOpen(false); setAsk(sale.ask); setCounterPx(null); setAtAsk(false); };
   const hi = Math.round(Math.max(mid * 2, Math.max(sale.ask, ask, ...bids.map((b) => b.price), offer?.price ?? 0) * 1.12));
   const lo = Math.round(Math.min(mid * 0.6, sale.ask * 0.95, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
   const cheque = useMemo(() => chequeLine(game, parcels, h, hi), [nativeReadsVersion(), game, parcels, h, hi]);
@@ -493,7 +498,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const counterBtn = (their: number) => canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " btn-on" : "")} aria-expanded={counterPx !== null} onClick={() => openCounter(their)}>Counter</button>;
   const vs = (px: number) => (mid > 0 ? (Math.abs(px / mid - 1) < 0.005 ? `at ${word.toLowerCase()}` : `${Math.abs(Math.round((px / mid - 1) * 100))}% ${px < mid ? "under" : "over"} ${word.toLowerCase()}`) : "");
   const gone = offer ? buyerFailed(game, offer) : false, failed = offer ? closingFailed(offer) : false;
-  const forMo = game.month - sale.listedM;
+  const forMo = game.month - sale.listedM, lost = bids.filter((b) => b.dropped);
   const others = bids.map((b, i) => ({ b, i })).filter(({ b, i }) => i !== sel && !b.dropped);
   const buyer = bid ? [`${bid.name}:`, buyerPlanWords(bid.plan || planOf(bid.firmId), f.rec.class === "land"), buyerRecord(game, bid.firmId)].filter(Boolean) : [];
   return (
@@ -580,8 +585,8 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         </div>
       ) : (
         <div className="pf-ans">
-          <div className="pf-ans-h"><b>No bids yet</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
-          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
+          <div className="pf-ans-h"><b>{lost.length ? "No bids left" : "No bids yet"}</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
+          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div>{lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}<div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
         </div>
       )}
 

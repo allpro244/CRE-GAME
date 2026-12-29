@@ -600,8 +600,8 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, o?: { sub?: ReactNode; tone?: "bad" | "warn" }) => (
     <Lever key={k} label={label} value={v} sub={o?.sub} tone={o?.tone} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>
   );
-  // the cheapest loan on offer, as Refinance opens on its list
-  const offer = useMemo(() => { const q = refiQuotes(game, parcels, f.bbl).quotes.filter((x) => x.available && x.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct)[0]; return q ? `From ${q.ratePct.toFixed(2)}%` : "No loan on offer"; }, [nativeReadsVersion(), game, parcels, f.bbl]);
+  // the lowest rate on offer, as Refinance lists them
+  const offer = useMemo(() => { const q = refiQuotes(game, parcels, f.bbl).quotes.filter((x) => x.available && x.maxProceeds > 0).sort((a, b) => a.ratePct - b.ratePct)[0]; return q ? `From ${q.ratePct.toFixed(2)}%` : "No loan on offer"; }, [nativeReadsVersion(), game, parcels, f.bbl]);
   const row = useRows(f.bbl), test = l ? lenderTest(rec, game, h) : null;
   const rows: ReactNode[] = [];
   const shown = lever === "paydown" || lever === "refi" ? then : null;

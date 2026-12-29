@@ -85,7 +85,7 @@ for (const seed of SEEDS) {
   check(Number.isFinite(ownCh) && ownCh > -0.15, `owner households ${pct(ownCh)} over the run (> −15%)`);
 }
 // judged over the towns together: ten yearly points of one town are too few to say (seed 4242's offices read +0.11 one night,
-// -2.00 the night before, with three towns of the rest under zero)
+// -2.00 the night before; the ten other towns played with it read -0.70 to -3.99)
 console.log("the towns together");
 check(slope(pts.mf) < 0, `flats rent falls as vacancy rises (slope ${slope(pts.mf).toFixed(2)})`);
 check(slope(pts.off) < 0, `office rent falls as vacancy rises (slope ${slope(pts.off).toFixed(2)})`);

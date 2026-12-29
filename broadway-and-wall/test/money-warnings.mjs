@@ -4,7 +4,7 @@
 //
 //   node test/money-warnings.mjs          # ~1 s
 import assert from "node:assert/strict";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 
 const w = (globalThis.__w = {});
 const stub = (names, from) => `const w = globalThis.__w; ${names.map((n) => `export const ${n} = ${from(n)};`).join(" ")}`;
@@ -45,6 +45,13 @@ assert.equal(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: loan() } }
 // a loan due in month 10 is repaid or renewed before a test in month 14: $615K was said to be at stake on one due ten months earlier
 assert.deepEqual(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: { ...loan(), maturityM: 10 } } } }, { b: {} }), [], "a test after the loan is due is never made");
 
+// THE CREDIT LINE PAYS WHAT THE CASH DOES NOT (job 35): the split is said, and a large line makes no paydown small
+const both = M.testAhead("b", read(48_000), 500_000, 13, 32_000);
+assert.equal(M.testLine(both, "1 Main St"), "1 Main St: Mar 2001 DSCR test takes about $48K: $32K cash, $16K credit line");
+assert.equal(M.worthSaying(M.testAhead("b", read(48_000), 5e6, 13, 200_000)), true);
+assert.equal(M.testLine(M.testAhead("b", read(600_000), 500_000, 13, 32_000), "1 Main St"), "1 Main St: Mar 2001 DSCR test needs about $600K, more than your cash and credit to pay it");
+assert.equal(M.testAhead("b", read(48_000), 5e5, 13, 5e5).cash, undefined, "no room on the line: as before");
+
 // what stops a year: first seen, the month before the test, and a contract's last month; never the same thing twice
 const addr = () => "1 Anchor Ln";
 const test = { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1e6, at: 1, limit: 1.2 };
@@ -58,12 +65,14 @@ assert.equal(stop(5, now([test]), told(4)), undefined, "said already");
 assert.equal(stop(5, now([]), told(4)), undefined);
 assert.equal(stop(6, now([test]), M.tell(5, [], told(4))), undefined, "a month out of sight does not make it new");
 assert.equal(stop(6, now([{ ...test, need: 240_000 }]), told(4)), undefined);
-assert.equal(stop(6, now([{ ...test, need: 260_000 }]), told(4)), "loan-test:b", "it takes 5% of the cash more than was said");
+assert.equal(stop(6, now([{ ...test, need: 260_000 }]), told(4)), "loan-test:b", "it takes over a quarter more than was said");
 assert.equal(stop(6, now([{ ...test, need: 100_000 }]), told(4)), undefined, "less is no reason to stop");
-assert.equal(stop(6, now([{ ...test, have: 199_000 }]), told(4)), "loan-test:b", "the cash to pay it has gone");
+assert.equal(stop(6, now([{ ...test, need: 200_001, have: 200_000 }]), told(4)), undefined, "a dollar over the cash is not a second card");
 assert.equal(stop(13, now([test]), told(4)), undefined, "as it was said: a line in the month it is paid");
 const poor2 = { need: 260_000, have: 255_000 };
 assert.equal(stop(13, now([{ ...test, ...poor2 }]), told(4, poor2)), "loan-last:b", "the cash is not there: the last month to act");
+assert.equal(stop(13, now([{ ...test, need: 917_000, have: 3.6e6 }]), told(4, { need: 917_000, have: 3.6e6 })), "loan-last:b", "nor is a quarter of all the cash let go without a word");
+assert.equal(stop(13, now([{ ...test, need: 917_000, have: 3.6e6 }]), told(13, { need: 917_000, have: 3.6e6 })), undefined, "once");
 assert.equal(stop(13, now([{ ...test, need: 260_000 }]), told(4)), "loan-last:b", "or it takes more");
 assert.equal(stop(13, now([test]), told(13)), undefined);
 // THE SAME LOAN FAILING THE QUARTER AFTER at as much or less is not said again, however many quarters it goes on
@@ -131,6 +140,11 @@ const open = { ...talk, agreed: undefined };
 assert.deepEqual(kinds({ ...g, month: 1, talks: { c: open } }, { ...g, month: 2 }), ["signed"]);
 assert.deepEqual(kinds({ ...g, month: 2 }, { ...g, month: 3 }), []);
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4 }), ["last"]);
+{
+  const two = { c: talk, d: { ...talk, bbl: "d" } }, [all, ...more] = M.eventsBetween(M.factsOf({ ...g, month: 3, talks: two }), { ...g, month: 4, talks: two });
+  assert.deepEqual([all.kind, all.deals.map((x) => x.bbl), more.length], ["lasts", ["c", "d"], 0], "contracts in their last month together are one card");
+  assert.deepEqual([M.cardHolds(all, { ...g, talks: { d: two.d } }), M.cardHolds(all, { ...g, talks: {} })], [true, false], "until the last of them is closed");
+}
 assert.deepEqual(kinds({ ...g, month: 4 }, { ...g, month: 5, talks: {} }), ["expired"]);
 assert.equal(M.eventsBetween(M.factsOf({ ...g, month: 4 }), { ...g, month: 9, talks: {} })[0].m, 5, "dated when it ran out, not when the clock stopped");
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4, talks: {} }), [], "a contract that ended early was not left to run out");
@@ -248,3 +262,36 @@ assert.deepEqual(M.eventsBetween(...turned, {}, { b: 100_000 }).map((c) => [c.ki
 assert.deepEqual(M.paidAsSaid(...turned, {}, addr, { b: 100_000 }), ["$78K paid at 1 Anchor Ln's loan test"]);
 
 console.log("money-warnings: ok");
+
+// A FIGURE KEPT FROM AN OLD ANSWER IS NOT SETTLED THE SECOND TIME EITHER (src/ui/derive.ts). January's review waits for the
+// engine's answers, asked twice while net worth was still December's, and took the kept one for January's: +3.0% on the
+// message, +7.7% on the page it opened.
+{
+  const r = (globalThis.__r = { version: 1, missed: 0 });
+  const js = (await build({ stdin: { contents: `export { derive } from "@/ui/derive";`, resolveDir: process.cwd() }, bundle: true, write: false, format: "esm", platform: "node",
+    plugins: [{ name: "stubs", setup(b) {
+      b.onResolve({ filter: /^@\// }, (a) => (a.path === "@/ui/derive" ? b.resolve("./src/ui/derive", { resolveDir: process.cwd(), kind: a.kind }) : { path: a.path, namespace: "stub" }));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ loader: "js", contents: a.path === "@/iface/runtime"
+        ? `const r = globalThis.__r; export const nativeReadsVersion = () => r.version, readsEmpty = () => 0, readsMissed = () => r.missed, missedAgain = () => { r.missed++; };`
+        : `export const capFirst = 0, netWorth = 0, streetStanding = 0, ownerOf = 0, holderOf = 0, ownerAt = 0;` }));
+    } }] })).outputFiles[0].text;
+  const { derive } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+  const g = { seed: 1, month: 12 };
+  let answered = false;
+  const read = () => { const was = r.missed, v = derive(g, "nw", () => { if (!answered) r.missed++; return answered ? 107 : 103; }); return { v, settled: r.missed === was }; };
+  assert.deepEqual(read(), { v: 103, settled: false });
+  assert.deepEqual(read(), { v: 103, settled: false }, "kept, and still last month's");
+  answered = true; r.version++;
+  assert.deepEqual(read(), { v: 107, settled: true });
+  assert.deepEqual(read(), { v: 107, settled: true });
+}
+
+// A BUILD DESK WITH NO SCHEME PRICED YET HAS NO SHARES TO NAME (src/ui/panels/file/Build.tsx mixShares): an empty mix read
+// past its end, and the desk did not open the first time it was asked for. Else the shares add to 100.
+{
+  const text = (await import("node:fs")).readFileSync("src/ui/panels/file/Build.tsx", "utf8"), i = text.indexOf("function mixShares");
+  assert.ok(i > 0, "Build.tsx no longer has mixShares: bring this up to date");
+  const js = (await transform(text.slice(i, text.indexOf("\n}\n", i) + 3), { loader: "ts" })).code, mixShares = new Function(`${js}; return mixShares;`)();
+  assert.deepEqual([mixShares(undefined), mixShares({})], [[], []]);
+  for (const m of [{ office: 1 }, { retail: 0.625, multifamily: 0.375 }, { retail: 1 / 3, office: 1 / 3, multifamily: 1 / 3 }]) assert.equal(mixShares(m).reduce((n, x) => n + x[1], 0), 100, JSON.stringify(m));
+}

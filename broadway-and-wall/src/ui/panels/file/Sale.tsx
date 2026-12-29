@@ -24,7 +24,8 @@ import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
+import { buyerNoiYr } from "@/ui/deedMarks";
+import { capRateFor, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
@@ -43,7 +44,8 @@ import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { capFirst, endStop, usd, usdExact } from "@/ui/format";
+import { capFirst, endStop, usd, usdExact, usdSigned } from "@/ui/format";
+import { OwnAppraisal, appraisalParts, appraisedJan } from "@/ui/panels/PropertyOverview";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import { Acts, Choice, Short, type P } from "./Bench";
 import { useRows, type Row } from "./rows";
@@ -71,16 +73,14 @@ const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
 /** The yield a buyer reads off this price: your roll, re-assessed at the price (a sale reassesses). */
 function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number): { cap: number; noi: number; mkt: number | null } | null {
-  const { rec, h, bbl } = f;
+  const { rec, h } = f;
   if (price <= 0) return null;
   if (isLeasedFee(h)) {
     const noi = ownedContractNoiYr(game, parcels, h);
     return noi > 0 ? { cap: (noi / price) * 100, noi, mkt: null } : null;
   }
   if (rec.class === "land" || !rec.bldgArea) return null;
-  const noi = contractNoiYr(rec, game.econ,
-    asIfOwned(game, bbl, price, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec),
-    game.month);
+  const noi = buyerNoiYr(game, rec, h, price);
   return { cap: (noi / price) * 100, noi, mkt: capRateFor(rec, game.econ, h.condition, h.condIdx) };
 }
 
@@ -335,8 +335,11 @@ function SaleRows({ row, f, game, parcels, h, price, ask, best, word, buyer }: P
     [<><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "pf-bad" : ""],
     ...recordRow(game, h, back),
   ]} />;
+  // WHY IT IS WORTH WHAT IT IS, first: what January's appraisal changed, and what did most of it
+  const jan = appraisedJan(h), why = jan !== null && f.built ? h.yrWhy : undefined, moved = why ? (h.yrApprV ?? 0) - why.from : 0, most = why && appraisalParts(why)[0];
   return (
     <>
+      {why && row("appraisal", `${monthLabel(jan!)} appraisal`, Math.abs(moved) < 1000 ? "Unchanged" : `${usdSigned(moved)}${most && Math.abs(most[1]) >= 1000 ? `, ${most[0].toLowerCase()} ${usdSigned(most[1])}` : ""}`, () => <OwnAppraisal game={game} parcels={parcels} rec={rec} h={h} bare />)}
       {hold ? row("hold", "Sell or hold", hold.shared ? "" : best === 0 && !asks ? "No bid today" : aheadWords(hold.edge) + at, () => (
         <>
           <table className="tb">
@@ -402,7 +405,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
   const body = (
     <>
       {one("Accept at or over", take, setTake, Math.round(Math.max(ask, mid) * 1.05))}
-      {take !== null && <div className="pf-fx-note">Accepts unless you would owe cash.</div>}
+      {take !== null && <div className="pf-fx-note">Calls for final bids if there are several, then accepts the best. Never signs if you would owe cash.</div>}
       {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
       {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}
     </>
@@ -598,7 +601,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
             <span>{gone ? "" : failed ? `Contract ends after ${monthLabel(offer.expiresM)}` : contract ? `Closes ${monthLabel(offer.expiresM)}` : `Respond by ${monthLabel(offer.expiresM)}`}</span></div>
           <div className="pf-ans-v" title={usdExact(offer.price)}>{usd(offer.price)}</div>
           <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
-            {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}</div>
+            {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}{contract && offer.limit !== undefined ? ` Your broker accepted it, at or over your ${usd(offer.limit)} limit.` : ""}</div>
           {gone ? <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts> : (
             <Acts>
               <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{offer.contract ? "Close now" : "Accept"}, {closingWords(closeNet(offer.price), cashWords)}</button>
@@ -612,7 +615,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{lost.length ? "No bids left" : "No bids yet"}</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
           {lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}
-          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
+          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}{best > 0 && best < (sale.instructions?.declineBelow ?? 0) ? `. Your broker declines bids under ${usd(sale.instructions!.declineBelow!)}` : ""}</div></>}
         </div>
       )}
 
@@ -759,7 +762,7 @@ function LandLever({ f, game, parcels }: P) {
       )}
       {!q.ok && q.why && <div className="pf-lever-text pf-dim">{q.why}</div>}
       {q.ok && <OffMarket bbls={[bbl]} />}
-      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>Sell land{q.ok ? `, net ${usd(q.toOwner)}` : ""}</button></Acts>
+      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellLandLeaseBack(bbl)}>Sell land{!q.ok ? "" : q.toOwner < 0 ? `, pay ${usd(-q.toOwner)}` : `, net ${usd(q.toOwner)}`}</button></Acts>
     </>
   );
 }

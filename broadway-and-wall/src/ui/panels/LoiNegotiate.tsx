@@ -2,7 +2,7 @@
 // the Deals page. Two copies of the same sliders drifted the last time the
 // engine grew a knob the player could not see on both surfaces; this file is
 // the single desk.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import { CREDIT_LABEL, monthLabel } from "@/shared/types";
@@ -271,11 +271,13 @@ export function LoiCounterDraft({
   // THE DIALS OPEN ON WHAT THE TENANT OFFERED (owner, 2026-12-01: "the sliders
   // should start on what the tenant offered"). Rent opened 5% over their number,
   // a counter the card made for you; every dial now starts on their paper.
-  const [cRent, setCRent] = useState(+(initial?.rentPsf ?? loi.rentPsf).toFixed(2));
-  const [cTi, setCTi] = useState(initial?.tiPsf ?? loi.tiPsf);
-  const [cFree, setCFree] = useState(initial?.freeM ?? loi.freeM);
-  const [cBump, setCBump] = useState(initial?.bumpPct ?? loi.bumpPct ?? DEFAULT_BUMP_PCT);
-  const [cTerm, setCTerm] = useState(initial?.termM ?? loi.termM);
+  // One you were writing waits for you, and the marks on each dial still show the tenant's own terms beside it.
+  const from = useStore.getState().loiDrafts[loi.id] ?? initial;
+  const [cRent, setCRent] = useState(+(from?.rentPsf ?? loi.rentPsf).toFixed(2));
+  const [cTi, setCTi] = useState(from?.tiPsf ?? loi.tiPsf);
+  const [cFree, setCFree] = useState(from?.freeM ?? loi.freeM);
+  const [cBump, setCBump] = useState(from?.bumpPct ?? loi.bumpPct ?? DEFAULT_BUMP_PCT);
+  const [cTerm, setCTerm] = useState(from?.termM ?? loi.termM);
   const openTerm = loi.openTermM ?? loi.termM;
   // EVERYTHING ON THIS CARD IS STRUCK OVER THE TERM ON THE DIAL, not the term
   // they walked in with. The allowance cap, the free-rent cap, net effective and
@@ -296,6 +298,8 @@ export function LoiCounterDraft({
   const theirs = letterRead(game, parcels, loi);
   const yours = letterRead(game, parcels, asked);
   const same = cRent === +loi.rentPsf.toFixed(2) && cTiC === loi.tiPsf && cFreeC === loi.freeM && cBump === bumpOf(loi) && cTerm === loi.termM;
+  useEffect(() => { useStore.getState().keepLoiDraft(loi.id, same ? null : { rentPsf: cRent, tiPsf: cTi, freeM: cFree, bumpPct: cBump, termM: cTerm }); },
+    [loi.id, same, cRent, cTi, cFree, cBump, cTerm]);
   const funds = signingFunds(game, parcels, asked);
   // The tenant's own band — the same one the letter's term was drawn from, and
   // the same unit the engine scores the push in.

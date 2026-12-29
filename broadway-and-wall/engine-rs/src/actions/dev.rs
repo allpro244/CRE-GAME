@@ -19,6 +19,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1), arg(args, 2)),
         "demolish" => demolish(s, &super::text(args, 0)),
+        "clearAndBuild" => clear_and_build(s, args),
+        "clearAndDemolish" => clear_and_demolish(s, &super::text(args, 0)),
         // dev.ts clearBuildToSuit: the offer and the signed terms dropped; TS hands back the state untouched with neither
         "clearBuildToSuit" => {
             let b = super::text(args, 0);
@@ -203,10 +205,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // read only: the desk's plan (the fields Rust's plan carries, under DevPlan's names)
         "planDevelopment" => Outcome { ret: Some(lots::with_parcels(|p| plan_development_q(s, p, args))), ..Default::default() },
-        "startAdaptiveReuse" => {
+        "startAdaptiveReuse" | "clearAndConvert" => {
             let target = match arg(args, 1).as_str() { Some("mixed") => "mixed", _ => "multifamily" };
             let mix = super::ordered_mix(2, &[]);
-            start_adaptive_reuse(s, &super::text(args, 0), target, mix.as_ref())
+            (if name == "clearAndConvert" { clear_and_convert } else { start_adaptive_reuse })(s, &super::text(args, 0), target, mix.as_ref())
         }
         "proposeBuildToSuit" => propose_build_to_suit(s, &super::text(args, 0), &super::text(args, 1), num(args, 2), arg(args, 3).as_f64().unwrap_or(0.62), arg(args, 4).as_f64()),
         // startPrograms(s, parcels, bbl, jobs: { id, grade }[]): several parts at once, all or none
@@ -261,6 +263,73 @@ pub fn set_ops_policy(s: &mut GameState, ops: &Value, apply: &Value, exceptions:
 
 
 
+/// WHAT NO MONEY REMOVES: why this building can never come down, or not yet. Its loans and its tenants are not among them
+/// (`clear_building` pays those off).
+fn raze_bar(s: &GameState, rec: &ParcelRecord, bbl: &str) -> Option<String> {
+    let h = s.holdings.get(bbl)?;
+    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) {
+        return Some("The tenant who leases your land controls this building, so you cannot demolish it.".into());
+    }
+    if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Some(why); }
+    if h.groundRentOut.is_some() { return Some("You sold the land under this building. Buy the land back first.".into()); }
+    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Some("No building to demolish.".into()); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Some("This building is a landmark, so it cannot be demolished.".into()); }
+    if let Some(v) = s.landmarkCalendar.as_ref().and_then(|l| l.get(bbl)) { return Some(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(v.voteM.0))); }
+    if s.developments.get(bbl).is_some() { return Some("Construction is already underway.".into()); }
+    crate::month::sales::under_contract(s, bbl)
+}
+/// How much of a building is let: over a fifth, its tenants are bought out before it comes down or is converted.
+fn let_share(rec: &ParcelRecord, h: &Holding) -> f64 {
+    (h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(rec, "multifamily") * h.occ.map_or(0.0, |v| v.0)) / crate::jsnum::max(1.0, lots::rentable_sf(rec))
+}
+
+/// A BUILDING FREED FOR WHAT COMES NEXT, IN ONE PRESS: out of the portfolio facility, its loans paid off, its tenants bought
+/// out where more than a fifth of it is let. Each is the action you would press yourself, at its own charges and with its own
+/// refusals. A refusal part way leaves the state half done: the caller puts it back.
+pub(super) fn clear_building(s: &mut GameState, bbl: &str) -> Result<(), String> {
+    let step = |o: Outcome| o.err.map_or(Ok(()), Err);
+    if let Some(f) = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl)) {
+        // (the lender keeps no facility on fewer than two buildings: the last ones go when its whole balance is repaid)
+        let (n, bal) = (f.bbls.len(), f.balance.0);
+        step(if n <= 2 && bal > 0.0 { super::debt::repay_facility(s, bal, true) } else { super::debt::release_from_facility(s, bbl) })?;
+    }
+    let Some(h) = s.holdings.get(bbl) else { return Err("You don't own that.".into()) };
+    if h.loan.val().is_some() { step(super::debt::pay_off_loan(s, bbl))?; }
+    else if h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0) { step(super::debt::pay_off_mezz(s, bbl))?; }
+    let full = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).is_some_and(|rec| s.holdings.get(bbl).is_some_and(|h| let_share(&rec, h) > 0.2));
+    if full { step(super::leasing::buy_out_leases(s, bbl))?; }
+    Ok(())
+}
+/// The building cleared, then `then` done to it; any refusal along the way and nothing happened.
+pub(super) fn cleared_then(s: &mut GameState, bbl: &str, then: impl FnOnce(&mut GameState) -> Outcome) -> Outcome {
+    let before = s.clone();
+    let o = match clear_building(s, bbl) { Ok(()) => then(s), Err(e) => Outcome::err(e) };
+    if o.err.is_some() { *s = before; }
+    o
+}
+/// Everything between you and an empty lot, paid and done in one press.
+pub fn clear_and_demolish(s: &mut GameState, bbl: &str) -> Outcome {
+    let bar = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).and_then(|rec| raze_bar(s, &rec, bbl));
+    if let Some(why) = bar { return Outcome::err(why); }
+    cleared_then(s, bbl, |s| demolish(s, bbl))
+}
+/// The same, and ground broken on the new building (`args` are startDevelopment's own).
+fn clear_and_build(s: &mut GameState, args: &[Value]) -> Outcome {
+    let bbl = super::text(args, 0);
+    let before = s.clone();
+    let mut o = clear_and_demolish(s, &bbl);
+    if o.err.is_none() { o = start_development(s, args); }
+    if o.err.is_some() { *s = before; }
+    o
+}
+/// The same, and the conversion started in it.
+fn clear_and_convert(s: &mut GameState, bbl: &str, target: &str, mix: Option<&JsMap<JsNum>>) -> Outcome {
+    // (what money does not remove is said first, not a bill it would not help to pay)
+    let bar = lots::with_parcels(|p| reuse_whys(s, p, bbl)).0.into_iter().find(|w| !matches!(w.0, "loan" | "facility" | "let"));
+    if let Some((_, why)) = bar { return Outcome::err(why); }
+    cleared_then(s, bbl, |s| start_adaptive_reuse(s, bbl, target, mix))
+}
+
 /// dev.ts demolish (withinAdvanceCap over demolishUncapped): the building taken down to a vacant site, the wrecking
 /// paid from cash and the line, the tenants' deposits handed back.
 pub fn demolish(s: &mut GameState, bbl: &str) -> Outcome {
@@ -275,21 +344,12 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     let mut snap = lots::TownSnap::new(s, p);
     let rec = lots::resolve_rec(p, s, &mut snap, bbl);
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Outcome::err("You don't own that.") };
-    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) {
-        return Outcome::err("The tenant who leases your land controls this building, so you cannot demolish it.");
-    }
-    if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Outcome::err(why); }
-    if h.groundRentOut.is_some() { return Outcome::err("You sold the land under this building. Buy the land back first."); }
-    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Outcome::err("No building to demolish."); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("This building is a landmark, so it cannot be demolished."); }
-    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
-    if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
-    if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
+    if let Some(why) = raze_bar(s, &rec, bbl) { return Outcome::err(why); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return Outcome::err("Pay off the mortgage before demolishing."); }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Release this building from the portfolio facility first."); }
-    let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(&rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
-    if leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)) > 0.2 {
-        return Outcome::err(format!("The building is {}% leased, max 20% to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));
+    let leased = let_share(&rec, h);
+    if leased > 0.2 {
+        return Outcome::err(format!("The building is {}% leased, max 20% to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased, 1)));
     }
     let cost = crate::month::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
     let was = s.cash.0;
@@ -398,7 +458,6 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already under way."); }
     if s.btsProspects.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("A tenant has already signed build-to-suit terms here. Build for it, or go back to building on spec first."); }
     if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
-    if h.groundOffer.is_some() { return Outcome::err("It is offered for ground lease. Withdraw that first."); }
     if s.groundLeases.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there."); }
     if s.merged.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Market the whole site."); }
     lots::with_parcels(|p| {
@@ -409,6 +468,8 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
         let Some(plan) = crate::month::devplan::plan_development(s, p, bbl, &ask) else { return Outcome::err("That building does not fit this site. Change the floors or the lot coverage.") };
         let m = s.month;
         let h = s.holdings.get_mut(bbl).unwrap();
+        // (one offer on the land at a time: this one takes the ground lease offer's place)
+        h.groundOffer = None;
         let prev = h.btsOffer.take();
         let same = prev.as_ref().is_some_and(|x| x.r#use.as_str() == use_ && x.floors.0 == plan.floors && (x.coverage.0 - coverage).abs() < 0.001
             && crate::month::devplan::bts_term_y(x.termY.map(|v| v.0)) == term_y);

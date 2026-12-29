@@ -104,7 +104,7 @@ g2.holdings[L2.bbl].mezz = {
   originM: g2.month, origValue: 1_000_000, prepay: "open", prepayUntilM: g2.month,
 };
 const gl = E.offerGroundLease(g2, parcels, L2.bbl, 99);
-check(!!gl.err && /Pay off the mortgage/.test(gl.err), `ground lease blocked — ${gl.err}`);
+check(gl.err ? !!g2.holdings[L2.bbl].loan : !gl.s.holdings[L2.bbl].loan && !gl.s.holdings[L2.bbl].mezz, `a ground lease offer repays both loans first, or changes nothing (${gl.err ?? "repaid"})`);
 
 // Mezz-only workout can open
 E.openWorkout(g2, L2.bbl, "arrears", 200_000);

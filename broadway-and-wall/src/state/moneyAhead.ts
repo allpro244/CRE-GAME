@@ -36,8 +36,10 @@ export interface LoanTest {
   /** The month the test is made, and the cash is taken. */
   testM: number;
   need: number;
-  /** What can be paid: the cash that pays for this building. Under `need`, nothing is paid and a cash sweep starts. */
+  /** What can be paid: the cash that pays for this building, then the credit line. Under `need`, nothing is paid and a cash sweep starts. */
   have: number;
+  /** The part of `have` that is cash, where the credit line adds to it. */
+  cash?: number;
   /** The ratio the test will read, and its limit. */
   at: number;
   limit: number;
@@ -52,10 +54,13 @@ export interface LoanTest {
 }
 
 /** The test a loan fails next that takes cash, as the engine reads it ahead, or null. One no paydown would pass takes none. */
-export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number, month = Infinity): LoanTest | null =>
-  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.also ? { also: r.fails.also } : {}), ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}), ...(r.fails.rateUp !== undefined ? { rateUp: Math.round(r.fails.rateUp) } : {}) } : null;
-/** Large enough against the cash that would pay it for a card, a row or a stop. */
-export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, t.have);
+export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number, month = Infinity, cash = have): LoanTest | null =>
+  r?.fails && r.fails.need > 0 ? { ...(cash < have ? { cash } : {}), bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.also ? { also: r.fails.also } : {}), ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}), ...(r.fails.rateUp !== undefined ? { rateUp: Math.round(r.fails.rateUp) } : {}) } : null;
+const cashOf = (t: LoanTest): number => t.cash ?? t.have;
+/** Large enough against the cash that would pay it for a card, a row or a stop. A large credit line makes no paydown small. */
+export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, cashOf(t));
+/** What pays it: "$48K of cash", or "$48K: $32K cash, $16K credit line". */
+export const paidWith = (t: LoanTest): string => t.need <= cashOf(t) ? `${usd(t.need)} of cash` : `${usd(t.need)}: ${usd(cashOf(t))} cash, ${usd(t.need - cashOf(t))} credit line`;
 
 /**
  * The facility's first test, or null. It is tested every month once its first year is over (facility.rs tick_facility), so
@@ -86,8 +91,8 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
     const rec = parcels[bbl], r = rec ? inTerm(g.holdings[bbl].loan, loanTestAhead(rec, g, g.holdings[bbl], parcels)) : null;
     if (!r?.fails) continue;
     // (not answered yet it reads as no cash, and the row said "more than there is to pay it" beside $3.00M)
-    const { value: have, pending } = withReadStatus(() => fundableNow(g, parcels, { bbl, allowLoc: false }));
-    const t = pending ? null : testAhead(bbl, r, Math.max(0, have), g.month);
+    const { value: [have, cash], pending } = withReadStatus(() => [fundableNow(g, parcels, { bbl }), fundableNow(g, parcels, { bbl, allowLoc: false })]);
+    const t = pending ? null : testAhead(bbl, r, Math.max(0, have), g.month, Math.max(0, cash));
     if (t && !swept(g, bbl, t)) out.push({ ...t, loanM: g.holdings[bbl].loan!.originM });
   }
   if (g.facility && !g.spectator) {
@@ -101,7 +106,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
 /** The test and what it takes, in one line. `auto`: the firm pays by itself. */
 export function testLine(t: LoanTest, addr: string, auto = true): string {
   const what = `${addr}: ${monthLabel(t.testM)} ${t.kind} test`;
-  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than the cash to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
+  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than ${t.cash === undefined ? "the cash" : "your cash and credit"} to pay it` : `${what} takes about ${paidWith(t)}${t.rough ? ", rough estimate" : ""}`;
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? (x < 0 ? "below 0x" : `${x.toFixed(2)}x`) : `${(x * 100).toFixed(1)}%`;
 
@@ -122,13 +127,16 @@ function lastContracts(month: number, talks: GameState["talks"], addr: (bbl: str
 /**
  * ONE TEST IS SAID ONCE, NOT EVERY MONTH IT IS AHEAD. What the player was last told of each loan: a loan that fails quarter
  * after quarter stopped the clock as each test came into sight, the month before it and the month it was made, for one $24K
- * loan. It is said again when it takes more and when there is no longer the cash to pay it, then once more in the last month to
- * act. The next quarter's test, at as much or less, is not new: one of $60K falling to $42K stopped it three times in six months.
+ * loan. It is said again when it takes a quarter more than was said, then once more in the last month to act where it takes a
+ * quarter of the cash there is: one card came back for a dollar more, and $917K went with no stop. The next quarter's test, at as
+ * much or less, is not new: one of $60K falling to $42K stopped it three times in six months.
  */
 export interface Told { testM: number; need: number; short: boolean; /** Told in the month before the test. */ last: boolean; loanM?: number }
 export type ToldTests = Record<string, Told>;
 /** Months between the tests of a loan that is failing (playerloans.rs COVENANT_TEST_EVERY_M): one that then passes a test has nothing told of it any more. */
 const TEST_EVERY_M = 3;
+/** A quarter more than was said, or of the cash that pays it, is worth saying again. A display threshold. */
+const QUARTER = 0.25;
 const isLast = (t: LoanTest, month: number) => t.testM - 1 === month;
 /** What was told of this loan's tests, while it goes on failing them: of this one, or of the quarter's before it. */
 const knownTest = (t: LoanTest, told: ToldTests, month: number): Told | undefined => {
@@ -140,8 +148,8 @@ export function testNews(month: number, tests: LoanTest[], told: ToldTests): { t
   return tests.flatMap((t) => {
     const was = knownTest(t, told, month), last = isLast(t, month), known = !!was;
     // (the facility keeps no count of what its tests take, so its last month is always said: `newMoney`)
-    if (last && !was?.last && (t.bbl === POOL || t.need > t.have)) return [{ t, last }];
-    const more = known && (t.need - was.need > BIG_PAYDOWN * Math.max(1, t.have) || (t.need > t.have && !was.short));
+    if (last && !was?.last && (t.bbl === POOL || t.need > QUARTER * cashOf(t))) return [{ t, last }];
+    const more = known && t.need > (1 + QUARTER) * was.need;
     return !known || more ? [{ t, last }] : [];
   });
 }
@@ -206,9 +214,10 @@ export async function moneyHeld(from: GameState, month: number, parcels: ParcelT
     paid[bbl] = r?.paid ?? 0;
     const took = paid[bbl] > (from.holdings[bbl].loan?.curedPaid ?? 0);
     if (!r?.fails && !took) return;
-    const have = Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0);
-    if (took) cash[bbl] = have;
-    const t = testAhead(bbl, r, have, month);
+    const pot = async (o: object) => Math.max(0, (await ask("fundableNow", [{ bbl, ...o }]) as number | null) ?? 0);
+    const [have, own] = await Promise.all([pot({}), pot({ allowLoc: false })]);
+    if (took) cash[bbl] = own;
+    const t = testAhead(bbl, r, have, month, own);
     if (t && !swept(from, bbl, t)) found.push({ ...t, loanM: from.holdings[bbl].loan!.originM });
   }));
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)

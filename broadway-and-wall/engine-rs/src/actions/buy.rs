@@ -17,9 +17,10 @@ fn standing(n: &Negotiation, by: NegOfferBy) -> Option<&NegOffer> { n.offers.ite
 fn msg(m: impl Into<String>) -> Outcome { Outcome { msg: Some(m.into()), ..Outcome::default() } }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) { s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None }); }
 
-/// owners.ts coldRefuseMsg.
+/// An owner you fell out with: it hears nothing from you under its asking price, and sells to you at it like to anyone.
+/// (Lower offers wait, or they could be used to find the least it takes.)
 pub(super) fn cold_refuse_msg(name: &str) -> String {
-    format!("{name} will not sell to you after your past dealings. The property is still for sale to other buyers.")
+    format!("After your past dealings, {name} will only take the asking price from you.")
 }
 /// owners.ts coldOnDeed: the named holder of this deed who refuses you today (its name), or None.
 pub(super) fn cold_on_deed(s: &GameState, p: &P, bbl: &str) -> Option<String> {
@@ -127,7 +128,8 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
     let px = round(price);
     if !px.is_finite() || px <= 0.0 { return Outcome::err("Name a real number."); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
-    if let Some(name) = cold_on_deed(s, p, bbl) { return Outcome::err(cold_refuse_msg(&name)); }
+    let ask = s.listings.iter().find(|l| l.bbl == bbl).map_or(0.0, |l| l.ask.0);
+    if let Some(name) = cold_on_deed(s, p, bbl).filter(|_| px < ask) { return Outcome::err(cold_refuse_msg(&name)); }
     // (an offer that stands can be taken at any month end: one the fund could not close on is not made)
     let split = crate::month::buy::fund_split_of(s, p, bbl, round(price));
     if let Some(why) = crate::month::buy::fund_cannot(s, p, bbl, round(price), split) { return Outcome::err(tapetalk::fund_told(&why)); }
@@ -240,7 +242,8 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return Outcome::err("No open negotiation.") };
     if t.agreed == Some(true) { return Outcome::err("Price already agreed. Now close the purchase."); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
-    if let Some(name) = cold_on_deed(s, p, &t.bbl) { return Outcome::err(cold_refuse_msg(&name)); }
+    let ask = s.listings.iter().find(|l| l.bbl == t.bbl).map_or(f64::INFINITY, |l| l.ask.0);
+    if let Some(name) = cold_on_deed(s, p, &t.bbl).filter(|_| t.theirPrice.0 < ask) { return Outcome::err(cold_refuse_msg(&name)); }
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &t.bbl) };
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
     (|| -> Result<Outcome, String> {

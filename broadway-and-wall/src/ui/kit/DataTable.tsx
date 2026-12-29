@@ -27,13 +27,12 @@ export interface Col<R> {
 
 /**
  * ONE RULE FOR RENT AGAINST MARKET, on every table (UI clean-up, 2026-11; two
- * screens had read it opposite ways). From the owner's chair a lease well
- * ABOVE market rolls down when it renews — red; well BELOW market rolls up —
- * green. Within ten per cent it is noise and stays plain. `gap` = rent/market − 1.
+ * screens had read it opposite ways). A lease well BELOW market has rent to gain
+ * when it renews: green, as a price under the appraisal is. One above market is
+ * paying well today and stays plain (DECLUTTER rule 5). `gap` = rent/market − 1.
  */
-export function rollTone(gap: number | null | undefined): "pos" | "neg" | undefined {
-  if (gap == null || !Number.isFinite(gap)) return undefined;
-  return gap > 0.1 ? "neg" : gap < -0.1 ? "pos" : undefined;
+export function rollTone(gap: number | null | undefined): "pos" | undefined {
+  return gap != null && gap < -0.1 ? "pos" : undefined;
 }
 
 const ROW = 30;

@@ -1,4 +1,4 @@
-import { movedFrom, whenDue } from "@/ui/workoutDate";
+import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
@@ -80,7 +80,8 @@ const noticeKey = (w: Workout) => `default:${w.bbl}:${w.startM}:${w.stage}`;
 function noticesWaiting(g: GameState | null, seen: string[]): Workout[] {
   if (!g || g.gameOver) return [];
   return Object.values(g.workouts ?? {})
-    .filter((w) => w.stage !== "forbearance" && !seen.includes(noticeKey(w))
+    // (a loan that passes its tests again wants nothing: only a notice given this month is news)
+    .filter((w) => w.stage !== "forbearance" && !seen.includes(noticeKey(w)) && !(passesNow(w) && w.stage === "notice" && w.startM < g.month)
       && !!g.holdings[w.bbl] && !!defaultedLoan(w, g.holdings[w.bbl]))
     .sort((a, b) => (a.saleM ?? a.decideM) - (b.saleM ?? b.decideM));
 }
@@ -119,7 +120,7 @@ function DefaultNoticeBody() {
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
   const have = fundableNow(game, parcels, { bbl: open.bbl });
-  const canPay = have >= open.cure;
+  const canPay = have >= open.cure, passes = passesNow(open);
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
   const waits = due.pays;
   const payOff = open.cause === "balloon";
@@ -159,7 +160,7 @@ function DefaultNoticeBody() {
           {filed ? `We have filed to foreclose. Auction ${monthLabel(deadline)}${movedFrom(open)}. Pay, sell or return the deed before then.` : `${said} ${next}`}
         </div>
         <Facts rows={[
-          [payOff ? "Payoff amount" : <Gloss key="c" term="cure">Cure amount</Gloss>, <b key="v">{usd(open.cure)}</b>],
+          !passes && [payOff ? "Payoff amount" : <Gloss key="c" term="cure">Cure amount</Gloss>, <b key="v">{usd(open.cure)}</b>],
           ["Cash and available credit", usd(have)],
           !canPay && ["Shortfall", usd(open.cure - have), "neg"],
           [h.mezz ? "Mortgage and mezzanine balance" : "Loan balance", usd(owed)],
@@ -170,16 +171,16 @@ function DefaultNoticeBody() {
           ["Other buildings, after debt service", `${usd(others)}/mo`, others < monthly ? "neg" : ""],
         ]} />
         <div className="modal-note">
-          {auto}{calledOff}
+          {passes ? filed ? "The loan passes its tests." : "The loan passes its tests. The file closes after 2 good quarters." : auto}{calledOff}
           {filed ? " Returning the deed hurts your credit less than an auction."
-            : open.servicing ? "" : ` Paying ${usd(monthly)}/mo holds off foreclosure. ${payOff ? "The balance stays due." : "12 payments close the default."}`}
+            : open.servicing || passes ? "" : ` Paying ${usd(monthly)}/mo holds off foreclosure. ${payOff ? "The balance stays due." : "12 payments close the default."}`}
         </div>
         <div className="btn-row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-          <button className={"btn" + (canPay ? " btn-primary" : "")} disabled={!canPay}
+          {!passes && <button className={"btn" + (canPay ? " btn-primary" : "")} disabled={!canPay}
             title={canPay ? undefined : `Short ${usd(open.cure - have)}`} onClick={() => cureDefault(open.bbl)}>
             {payOff ? "Pay off" : "Cure"}, {usd(open.cure)}
-          </button>
-          {!filed && !open.servicing && (
+          </button>}
+          {!filed && !open.servicing && !passes && (
             <button className="btn" disabled={have < monthly}
               title={have < monthly ? `Short ${usd(monthly - have)}` : undefined}
               onClick={() => { serviceWorkout(open.bbl, true); dismiss(); }}>
@@ -668,7 +669,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 return (
                   <tr key={b}>
                     <td><button type="button" className="tb-link" onClick={() => { later(); useStore.getState().openProperty(b, "deal"); }}>{address}</button></td>
-                    <td className="n">{usdExact(top.b.price)}{all.length > 1 && <div className="dim">Best of {all.length}</div>}</td>
+                    <td className="n">{usdExact(top.b.price)}{(all.length > 1 || top.b.final) && <div className="dim">{[all.length > 1 && `Best of ${all.length}`, top.b.final && "Final"].filter(Boolean).join(", ")}</div>}</td>
                     <td className={"n" + (top.b.price < h.sale!.ask ? " neg" : "")}>{overUnder(top.b.price, h.sale!.ask)}</td>
                     <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
                     <td className="n"><button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(top.b.price)} for ${address}`} onClick={() => setSaleAcceptConfirm(bidsKey(b))}>Accept</button></td>
@@ -700,7 +701,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
-          <div className="modal-kicker">Bids, {address}</div>
+          <div className="modal-kicker">Bids, {address}{top.b.final ? ", best and final" : ""}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
             {live.length > 1 ? `Best of ${live.length}. ` : ""}{second ? `Second ${usd(second.b.price)}. ` : ""}{top.b.expiresM !== undefined ? `Expires ${monthLabel(top.b.expiresM)}. ` : ""}Asking {usd(sale.ask)}.

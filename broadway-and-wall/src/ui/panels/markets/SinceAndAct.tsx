@@ -15,7 +15,7 @@
  *
  * ACT ON THIS. Each line holds only while its condition does, and each
  * condition switches at a natural zero:
- *   building pays .... Spread > 0 (Today's own figure, land in the cost); the
+ *   building pays .... Gain > 0 (Today's own figure, land in the cost); the
  *                      count of lots for sale worth building on, the Land
  *                      tab's own (vacantLots.ts)
  *   debt adds ........ cap rate > the median rate the open desks quote
@@ -23,7 +23,7 @@
  *   supply meets roll  space delivering in the next 12 months in a class
  *                      where your own leases end in the same 12 months
  *   rents to reset ... a lease ending in 12 months whose rent is under the
- *                      building's market rent (value.ts marketRentPsfYr) by
+ *                      market rent for its own use (marketRentFor) by
  *                      more than a turn would cost: the months a suite sits
  *                      dark (proforma.ts leaseUpMonthsOf, the standing-
  *                      building clock) over the lease's own term
@@ -35,7 +35,9 @@ import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import { availability, deliverySchedule } from "@/iface/gen/space";
-import { resolveRec, marketRentPsfYr } from "@/iface/gen/value";
+import { resolveRec } from "@/iface/gen/value";
+import { dominantUse } from "@/iface/gen/mix";
+import { marketRentFor } from "@/iface/gen/leasing";
 import { leaseUpMonthsOf } from "@/iface/gen/proforma";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
@@ -138,12 +140,14 @@ function rollAhead(game: GameState, parcels: ParcelTable) {
     for (const h of Object.values(game.holdings ?? {})) {
       if (h.groundLeased) continue;
       const rec = resolveRec(parcels, game, h.bbl);
-      if (!rec || !CLASSES.includes(rec.class as BuiltClass)) continue;
-      const k = rec.class as BuiltClass;
-      const mkt = marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
-      const dark = leaseUpMonthsOf(game.econ, k, 0, 0, availability(game.econ, k), false);
+      if (!rec) continue;
       for (const t of h.tenants) {
         if (t.endM < game.month || t.endM >= game.month + 12) continue;
+        // against its own use's market, effective, as Leasing measures it
+        const k = (t.use ?? dominantUse(rec)) as BuiltClass;
+        if (!CLASSES.includes(k)) continue;
+        const mkt = marketRentFor(game.econ, rec, h, k, "effective");
+        const dark = leaseUpMonthsOf(game.econ, k, 0, 0, availability(game.econ, k), false);
         const o = (out[k] ??= { n: 0, sf: 0, reset: 0, gapSum: 0, gapSf: 0 });
         o.n++; o.sf += t.sf;
         const gap = mkt > 0 ? 1 - t.rentPsf / mkt : 0;
@@ -155,11 +159,12 @@ function rollAhead(game: GameState, parcels: ParcelTable) {
   }, [parcels]);
 }
 
-export function ActOn({ game, parcels, lots, late, spreads, quotedRate, openMarket, openLeasing, openLand }: {
+export function ActOn({ game, parcels, lots, late, spreads, gains, quotedRate, openMarket, openLeasing, openLand }: {
   game: GameState; parcels: ParcelTable;
   /** null: not read yet; `late`: an earlier month's, and what to say of them (vacantLots.ts). The spreads rest on them. */
   lots: VacantLots | null; late?: string;
-  spreads: Partial<Record<BuiltClass, number | null>>;
+  /** the spread orders the lines; the gain, $/sf, is what a line says (Today's own column) */
+  spreads: Partial<Record<BuiltClass, number | null>>; gains: Partial<Record<BuiltClass, number | null>>;
   quotedRate: number | null;
   openMarket: (k: BuiltClass, loan: boolean) => void; openLeasing: () => void; openLand: () => void;
 }) {
@@ -169,11 +174,11 @@ export function ActOn({ game, parcels, lots, late, spreads, quotedRate, openMark
   const sched = deliverySchedule(e, game.month, 1);
   const acts: Act[] = [];
   for (const k of CLASSES) {
-    const sp = spreads[k];
-    if (lots && sp !== null && sp !== undefined && sp > 0) {
+    const sp = spreads[k] ?? 0, gain = gains[k] ?? 0;
+    if (lots && gain > 0) {
       const n = lots.by[k].listed;
       acts.push({ key: `build.${k}`, size: sp, go: openLand, late,
-        text: `${SECTOR_LABEL[k]}: development spread ${(sp * 100).toFixed(0)} bps, ${n === 0 ? "no" : n} viable lot${n === 1 ? "" : "s"} for sale` });
+        text: `${SECTOR_LABEL[k]}: building new gains $${gain}/sf, ${n === 0 ? "no" : n} viable lot${n === 1 ? "" : "s"} for sale` });
     }
     const r = roll[k];
     const due = sched[k][0];

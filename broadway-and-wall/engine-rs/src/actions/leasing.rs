@@ -269,6 +269,8 @@ pub(super) fn flats_buyout(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f
 fn leases_buyout(h: &Holding, month: f64) -> f64 { h.tenants.iter().map(|t| round(holding::rent_left(t, month) * T::BUYOUT_PREMIUM)).sum() }
 /// What buying every lease out costs, the deposits aside.
 pub(super) fn buyout_total(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 { leases_buyout(h, s.month.0) + flats_buyout(s, rec, h).1 }
+/// Every lease bought out, as the button does it, for an action that needs the building empty (dev.rs clear_building).
+pub(super) fn buy_out_leases(s: &mut GameState, bbl: &str) -> Outcome { lots::with_parcels(|p| buy_out(s, p, bbl, false)) }
 /// leasing.ts buyOutTenants (buyoutQuote inline). `keep`: the empty space is let again; else leasing stops until the player resumes it.
 fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, keep: bool) -> Outcome {
     let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };

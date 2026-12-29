@@ -1125,6 +1125,8 @@ export interface Holding {
             rivals?: number; /** its final offer: the firm's deadline has come (negotiation.ts buyerAnswer) */
             final?: boolean; /** an assembler's walk-away: what completing its block is worth to it (actions.ts holdoutAssembler) */
             asm?: number;
+            /** Your broker signed it for you: the limit you had set to accept at or over (sales.rs broker_answers). */
+            limit?: number;
         };
         /** The month each firm first bid on a quiet listing: the start of its line (step 5 PR9). */
         firmT0?: Record<string, number>;
@@ -1961,6 +1963,10 @@ export interface ApprMove {
     income: number;
     condition: number;
     paid: number;
+    /** Of `market`: city rents, cap rates and recent sales. Absent on an appraisal struck before they were kept. */
+    rent?: number;
+    cap?: number;
+    sales?: number;
 }
 export interface Bid {
     name: string;
@@ -1988,6 +1994,8 @@ export interface Bid {
     expiresM?: number;
     /** Its best and final: no more counters to it. */
     final?: boolean;
+    /** It meets your limit, but closing it would leave you short, so your broker did not sign (sales.rs broker_answers). */
+    held?: boolean;
     /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
     read?: {
         m: number;
@@ -6653,6 +6661,8 @@ export interface Talks {
     offMarket?: boolean;
     /** What each lender offered on it the day the price was agreed (`loanSinceAgreed` says what changed). */
     loans?: { product: string; m: number; principal: number; ratePct: number; bench: number; ltvCap: number; noi: number; appraised: number }[];
+    /** NOI a year and occupancy the day the price was agreed, and the tenants that mattered to it then. Absent on a contract from before December 2026. */
+    incomeThen?: { noi: number; occ: number; tenants: string[] };
 }
 export type StartCash = (typeof START_CASH_CHOICES)[number];
 /** @deprecated the opening bankroll is chosen — see START_CASH_CHOICES. */

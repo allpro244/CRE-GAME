@@ -360,17 +360,20 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let mut breached = d_fail || l_fail;
 
     let uncurable = d.is_some_and(|d| d < min_dscr && d <= 0.0);
-    // The firm cures by itself only where the player has not asked to be asked, and only where the cash passes the
-    // test: money that leaves the loan in breach buys nothing, and the sweep starts either way.
+    // The firm cures by itself only where the player has not asked to be asked, and only where its cash and then its line of
+    // credit pass the test (a sponsor draws its revolver for a cure as for any other bill, and what is drawn early is swept
+    // back at month end, so a line kept for it paid nothing): money that leaves the loan in breach buys nothing, and the sweep starts either way.
     let mut cash_short = None;
     let failed = ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true);
     let over = if failed { over_worth(s, dv, rec, &h) } else { None };
     if failed && over.is_none() {
         let need = equity_cure_need(s, dv, rec, &h, d_fail);
-        let have = cr::fundable_on(s, dv, p, snap, false, bbl);
+        let have = cr::fundable_on(s, dv, p, snap, true, bbl);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
         else if need > 0.0 {
-            let pay = cr::pay_on(s, dv, p, snap, need, false, bbl);
+            let line0 = s.loc.balance.0;
+            let pay = cr::pay_on(s, dv, p, snap, need, true, bbl);
+            let drawn = max(0.0, s.loc.balance.0 - line0);
             {
                 let lm = loan_mut(s, bbl);
                 lm.balance = JsNum(max(0.0, lm.balance.0 - pay));
@@ -390,8 +393,8 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 lm.dscrFail = Some(false);
                 (lm.balance.0, lm.monthlyPmt.0)
             };
-            news(s, NewsItemKind::Warn, format!("Covenant cure · {addr}: {} paid down on the {lender} loan from your cash. {} failed the {} test{}. Balance {}, debt service ${}/mo. Automatic cures can be turned off on the Debt page.",
-                money(pay), legs.join(" and "), tests.join(" and "), if tests.len() > 1 { "s" } else { "" }, money(bal), crate::fmt::to_locale_string(pmt)));
+            news(s, NewsItemKind::Warn, format!("Covenant cure · {addr}: {} paid down on the {lender} loan{}. {} failed the {} test{}. Balance {}, debt service ${}/mo. Automatic cures can be turned off on the Debt page.",
+                money(pay), if drawn > 0.0 && pay - drawn < 1_000.0 { " from your credit line".into() } else if drawn > 0.0 { format!(", {} cash and {} credit line", money(max(0.0, pay - drawn)), money(drawn)) } else { " from your cash".into() }, legs.join(" and "), tests.join(" and "), if tests.len() > 1 { "s" } else { "" }, money(bal), crate::fmt::to_locale_string(pmt)));
             breached = false;
         }
     }
@@ -403,7 +406,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 (true, Some(d)) => format!("T-12 DSCR {}x", fx(d, 2)),
                 _ => format!("LTV {}%", fx(100.0 * lv.unwrap_or(0.0), 0)),
             };
-            let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have))) };
+            let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} of cash and credit, so nothing was paid. ", money(need), money(have))) };
             news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
             super::talklog::note_loan(s, bbl, "swept", None);
             bump_lender_rel(s, &lender, -3.0);

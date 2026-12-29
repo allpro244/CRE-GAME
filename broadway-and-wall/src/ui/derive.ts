@@ -19,7 +19,7 @@
  */
 import { capFirst } from "@/ui/format";
 import type { GameState } from "@/shared/engineTypes";
-import { nativeReadsVersion, readsEmpty } from "@/iface/runtime";
+import { missedAgain, nativeReadsVersion, readsEmpty, readsMissed } from "@/iface/runtime";
 import type { ParcelTable } from "@/data/types";
 import { netWorth } from "@/iface/gen/value";
 import { streetStanding } from "@/iface/gen/standing";
@@ -28,8 +28,9 @@ import { ownerOf } from "@/iface/gen/rivals";
 import { holderOf } from "@/iface/gen/owners";
 import { ownerAt } from "@/iface/gen/ownership";
 
-/** `owed`: worked out from a read not answered yet, so a zero in it may be nobody's figure. */
-type Entry = { deps: readonly unknown[]; value: unknown; owed: boolean };
+/** `owed`: worked out from a read not answered yet, so a zero in it may be nobody's figure. `old`: from one that gave its
+ *  answer on the state before, so the figure may be last month's. */
+type Entry = { deps: readonly unknown[]; value: unknown; owed: boolean; old: boolean };
 
 const cache = new WeakMap<object, Map<string, Entry>>();
 
@@ -62,8 +63,13 @@ export function derive<T>(game: object, key: string, fn: () => T, deps: readonly
   // the desktop engine's answers land after a first read gave its empty value: a fill is one more input
   const all = [...deps, nativeReadsVersion()];
   const hit = m.get(key);
-  if (hit && same(hit.deps, all)) { if (hit.owed) again++; return hit.value as T; }
-  const got = aside(fn);
+  if (hit && same(hit.deps, all)) {
+    if (hit.owed) again++;
+    // (whoever waits for the answers asks twice, and was given last month's net worth the second time as settled)
+    if (hit.old) missedAgain();
+    return hit.value as T;
+  }
+  const missed = readsMissed(), got = aside(fn);
   let { value, owed } = got;
   // (a state does not change: what was once answered on it is its value still)
   if (owed && hit && !hit.owed && same(hit.deps.slice(0, -1), deps)) { value = hit.value as T; owed = false; }
@@ -76,7 +82,7 @@ export function derive<T>(game: object, key: string, fn: () => T, deps: readonly
       if (e && !e.owed && same(e.deps.slice(0, -1), deps)) value = e.value as T;
     }
   }
-  m.set(key, { deps: all, value, owed });
+  m.set(key, { deps: all, value, owed, old: readsMissed() !== missed });
   return value;
 }
 

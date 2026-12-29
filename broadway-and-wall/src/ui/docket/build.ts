@@ -25,7 +25,8 @@ import { farUnder } from "@/ui/panels/file/read";
 import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
-import { fundableNow, locAvailable } from "@/iface/gen/credit";
+import { fundableNow } from "@/iface/gen/credit";
+import { loanTestAhead } from "@/iface/gen/debt";
 import { loseWords, usd } from "@/ui/format";
 import { askRead } from "@/iface/gen/leasing";
 import { moneyLasts } from "@/ui/advisor";
@@ -63,6 +64,8 @@ export interface DocketItem {
   due?: number;
   /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
   askId?: number;
+  /** The building a tenant is leaving, with no broker to let the space again: Hire broker on the row. */
+  hire?: string;
   /** Why Grant cannot be pressed today. */
   askOff?: string;
   /**
@@ -131,7 +134,7 @@ function catForKey(key: string): DocketCat {
  */
 function urgentKey(key: string): boolean {
   const head = key.split(":")[0];
-  if (head === "sweep" || head === "facility-sweep" || head === "workout") return true;
+  if (head === "facility-sweep" || head === "workout") return true;
   if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
@@ -201,7 +204,6 @@ export function buildDocket(
   // seeing; a dozen copies of the same fact is a wall. Two or more fold into
   // one line that names them. A NEW sweep still stops the clock on its own
   // (attentionItems keys it per deed) — folding is only what the desk shows.
-  const sweeps: { bbl: string; label: string; key: string }[] = [];
   const rolls: { bbl: string; label: string; key: string }[] = [];
   // FIRST LOOKS FOLD (first time player 11). Five brokers' first looks, all "this month" and all in red, pushed a
   // building's only tenant leaving off the list. Two or more are one row.
@@ -235,7 +237,7 @@ export function buildDocket(
   for (const a of attn) {
     const head = a.key.split(":")[0];
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
-    if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
+    if (head === "sweep") continue;   // (a row a loan, below)
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0, lose: a.lose ?? 0 }); continue; }
     if (head === "capital-plan") { unpaid.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
@@ -280,6 +282,7 @@ export function buildDocket(
       viewLoi: low?.far || undefined,
       due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
+      hire: (head === "leaving" || head === "nonrenew") && !game.holdings[a.key.split(":")[1]]?.broker ? a.key.split(":")[1] : undefined,
       askOff: ask && parcels && have() < legal
         ? `Legal fee ${usd(legal)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
       bbl: letter?.bbl ?? ask?.bbl,   // (the news of the same request then yields to this row)
@@ -327,18 +330,18 @@ export function buildDocket(
   // cash. The row is up from the first month the building fails, in the loan's free first year too, for coverage and
   // for loan to value (moneyAhead.ts), and is red: it cannot be put off, because the test will not be.
   if (parcels) {
-    const said = loanTests(game, parcels).filter(worthSaying), line = locAvailable(game, parcels);
+    const said = loanTests(game, parcels).filter(worthSaying);
     for (const t of said) {
       const pool = t.bbl === POOL, paid = pool ? 0 : game.holdings[t.bbl].loan!.curedPaid, key = `loan-test:${t.bbl}`;
       // THREE TESTS IN ONE MONTH: each row alone said it would take $600K of $1.91M, and no row that the three took all of it
       const same = said.filter((x) => x.testM === t.testM), all = same.reduce((n, x) => n + x.need, 0);
-      const gap = t.need - t.have, drawn = gap > 0 && line >= gap ? `Draw ${usd(gap)} on your credit line, or nothing is paid and the lender sweeps cash flow` : "";
+      const gap = t.need - t.have;
       items.push({
         key, attnKey: key, cat: "capital", bbl: pool ? undefined : t.bbl,
         urgent: game.noAutoCure ? undefined : true,
         due: t.testM - 1,
         title: testLine(t, loanName(t.bbl, addr), !game.noAutoCure),
-        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : gap > 0 ? drawn || "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${(paid ?? 0) >= 1000 ? `. ${usd(paid!)} paid so far` : ""}${!game.noAutoCure && same.length > 1 ? `. ${same.length} tests that month, ${usd(all)} in all` : ""}`,
+        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : gap > 0 ? "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${(paid ?? 0) >= 1000 ? `. ${usd(paid!)} paid so far` : ""}${!game.noAutoCure && same.length > 1 ? `. ${same.length} tests that month, ${usd(all)} in all` : ""}`,
       });
     }
   }
@@ -435,7 +438,19 @@ export function buildDocket(
       });
     }
   };
-  fold(sweeps, "sweep-fold", (n) => `Cash sweep at ${n} buildings`, true);
+  // A CASH SWEEP wants you the month it starts; after that it is a notice, with what ends it. Those going on fold into one row.
+  const going: { bbl: string; ends: string }[] = [];
+  for (const [bbl, h] of Object.entries(game.holdings)) {
+    const l = h.loan, rec = parcels?.[bbl];
+    if (!l?.sweep) continue;
+    // (a bond loan's sweep ends a little over its test: playerloans.rs sweep_ends_at)
+    const pay = rec && !l.trap ? loanTestAhead(rec, game, h, parcels)?.fails?.need ?? 0 : 0;
+    const ends = `${pay > 0 ? `Pay about ${usd(pay)} to end it, or pass` : "Ends after"} 2 quarter-end tests in a row`;
+    if ((l.breachMs ?? 0) <= 1) items.push({ key: `sweep:${bbl}`, attnKey: `sweep:${bbl}`, cat: "capital", urgent: true, title: `${addr(bbl)}: loan covenant breach. Lender is sweeping cash flow`, sub: ends, bbl });
+    else going.push({ bbl, ends });
+  }
+  if (going.length === 1) items.push({ key: `sweep:${going[0].bbl}`, attnKey: `sweep:${going[0].bbl}`, cat: "capital", title: `${addr(going[0].bbl)}: cash sweep`, sub: going[0].ends, bbl: going[0].bbl });
+  else if (going.length) items.push({ key: `sweep-fold:${going.map((x) => x.bbl).sort().join(",")}`, cat: "capital", title: `Cash sweep at ${going.length} buildings`, sub: names(going.map((x) => x.bbl)), page: "debt" });
   if (worn.length === 1) items.push({ key: worn[0].key, cat: "assets", title: worn[0].label, attnKey: worn[0].key, bbl: worn[0].bbl });
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
@@ -466,6 +481,8 @@ export function buildDocket(
       });
     }
   };
+  const hasRow = (bbl: string, name: string) => attn.some((a) => ["lease-roll", "leaving", "nonrenew"].some((k) => a.key.startsWith(`${k}:${bbl}:${name}:`)))
+    || game.lois.some((l) => l.kind === "renewal" && l.bbl === bbl && l.name === name);
   for (const [bbl, h] of Object.entries(game.holdings)) {
     horizon(bbl, h.loan, "");
     horizon(bbl, h.mezz, ":mezz");
@@ -474,12 +491,12 @@ export function buildDocket(
     // pretending to be several — the leasing desk should see it as one file.
     if (!h.groundLeased && h.tenants.length > 0) {
       let leased = 0;
-      let rolling = 0, first = Infinity;
+      let rolling = 0, first = Infinity, unsaid = false;   // (nothing to add where every one of them has a row of its own)
       for (const t of h.tenants) {
         leased += t.sf;
-        if (t.endM - month <= 12) { rolling += t.sf; first = Math.min(first, t.endM); }
+        if (t.endM - month <= 12) { rolling += t.sf; first = Math.min(first, t.endM); if (!hasRow(bbl, t.name)) unsaid = true; }
       }
-      if (leased > 0 && rolling / leased > 0.35) {
+      if (unsaid && leased > 0 && rolling / leased > 0.35) {
         items.push({
           key: `roll-cluster:${bbl}`,
           cat: "assets",

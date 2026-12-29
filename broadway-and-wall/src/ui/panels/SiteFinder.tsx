@@ -27,20 +27,21 @@ import { usd, sf } from "@/ui/format";
 import { CLASS_LABEL } from "@/data/types";
 import { glossFor } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
+import { Star } from "@/ui/kit/Star";
 import { openFrom } from "@/ui/listOrder";
 import { useSort } from "@/ui/kit/sort";
 import { buildNow, payNow } from "@/ui/kit/scheme";
 import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
-import { pctSigned } from "@/ui/format";
+import { pctSigned, usdSigned } from "@/ui/format";
 
-type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
+type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; gain: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
 export const schemeLabel = (use: string, floors: number) => `${CLASS_LABEL[use as keyof typeof CLASS_LABEL] ?? use}, ${floors} floor${floors === 1 ? "" : "s"}`;
 const SHOW = 8;
 /** One choice for both lists. Off: what the price and the ratio already say, and whose it is. */
 const COLS: readonly Choice[] = [
-  { id: "size", label: "Lot size" }, { id: "price", label: "Price" }, { id: "ratio", label: "Residual/price" }, { id: "scheme", label: "Scheme" },
+  { id: "size", label: "Lot size" }, { id: "price", label: "Price" }, { id: "gain", label: "Gain" }, { id: "scheme", label: "Scheme" },
   { id: "pay", label: "Residual", off: true }, { id: "demand", label: "Demand", off: true }, { id: "owner", label: "Owner, off market", off: true },
 ];
 
@@ -69,9 +70,9 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
     if (pencils) { pencilAtMarket++; if (ask === undefined && game.approaches[bbl]) pencilTalks++; }
     if (ask === undefined) continue;
     const sc = buildNow(read);
-    listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, works: landPencils(rec, game.econ, ask).pencils, scheme: sc ? schemeLabel(sc.use, sc.floors) : "None", dmd: demandNow(game, rec) });
+    listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, gain: pay - ask, works: landPencils(rec, game.econ, ask).pencils, scheme: sc ? schemeLabel(sc.use, sc.floors) : "None", dmd: demandNow(game, rec) });
   }
-  listed.sort((a, b) => b.ratio - a.ratio);
+  listed.sort((a, b) => b.gain - a.gain);
   // the off-market half is the engine's site list; an owner you are already
   // talking to is on the deals desk, not here
   yield;
@@ -82,7 +83,7 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
     const pay = p.builderPsf * p.lotArea, price = appraisedAt(game, parcels, p.bbl);
     const rec = resolveRec(parcels, game, p.bbl);
     offMarket.push({
-      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price, pay, ratio: p.value > 0 ? pay / p.value : 0,
+      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price, pay, gain: pay - price,
       scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "Unknown", dmd: rec ? demandNow(game, rec) : -1,
     });
   }
@@ -104,16 +105,16 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
 
   const cols = useColumns("sites", COLS);
   // best first, as each list comes: every column sorts it, all of it before the first few are shown
-  const val = (r: Row, k: string) => (k === "lot" ? r.address : k === "size" ? r.lotSf : k === "demand" ? (r.dmd >= 0 ? r.dmd : null) : k === "price" ? r.price : k === "pay" ? r.pay : r.ratio);
-  const sale = useSort("ratio"), market = useSort("price", 1);
-  const table = (all: Row[], showAll: boolean, { by, th }: ReturnType<typeof useSort>, priceLabel: string, times: string, owners: boolean) => { const sorted = by(all, val), rows = showAll ? sorted : sorted.slice(0, SHOW); return (
+  const val = (r: Row, k: string) => (k === "lot" ? r.address : k === "size" ? r.lotSf : k === "demand" ? (r.dmd >= 0 ? r.dmd : null) : k === "price" ? r.price : k === "pay" ? r.pay : r.gain);
+  const sale = useSort("gain"), market = useSort("gain");
+  const table = (all: Row[], showAll: boolean, { by, th }: ReturnType<typeof useSort>, priceLabel: string, owners: boolean) => { const sorted = by(all, val), rows = showAll ? sorted : sorted.slice(0, SHOW); return (
     <table className="tbl mkt-sites">
       <thead>
         <tr>
           {th("lot", "Lot", true)}
           {cols.has("size") && th("size", "Lot size")}
           {cols.has("price") && th("price", priceLabel)}
-          {cols.has("ratio") && th("ratio", <span title={glossFor("residual land value")}>{times}</span>)}
+          {cols.has("gain") && th("gain", <span title={`Residual land value less ${priceLabel.toLowerCase()}`}>Gain</span>)}
           {cols.has("scheme") && <th className="mkt-words">Scheme</th>}
           {cols.has("pay") && th("pay", <span title={glossFor("residual land value")}>Residual</span>)}
           {cols.has("demand") && th("demand", "Demand")}
@@ -123,11 +124,11 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
       <tbody>
         {rows.map((r) => (
           <tr key={r.bbl} onClick={() => openFrom(sorted.map((x) => x.bbl), r.bbl)} style={{ cursor: "pointer" }}>
-            <td>{r.address}</td>
+            <td>{owners && <Star bbl={r.bbl} />}{r.address}</td>
             {cols.has("size") && <td className="num">{sf(r.lotSf)}</td>}
             {/* dimmed: the dirt plus a builder's carry is more than you can fund today */}
             {cols.has("price") && <td className={"num" + (r.price * 1.4 > purse ? " dim" : "")} title={!late && r.price * 1.4 > purse ? "Exceeds your cash and credit with construction" : undefined}>{usd(r.price)}</td>}
-            {cols.has("ratio") && <td className="num">{r.ratio > 0 ? `${r.ratio.toFixed(2)}x` : "None"}</td>}
+            {cols.has("gain") && <td className={"num" + (r.gain > 0 ? " pos" : "")} title={r.price > 0 ? `${usd(r.pay)} residual land value, ${(r.pay / r.price).toFixed(2)}x` : undefined}>{usdSigned(r.gain)}</td>}
             {cols.has("scheme") && <td className="nowrap mkt-words">{r.scheme}</td>}
             {cols.has("pay") && <td className="num">{r.pay > 0 ? usd(r.pay) : "$0"}</td>}
             {cols.has("demand") && <td className="num">{r.dmd >= 0 ? Math.round(r.dmd) : ""}</td>}
@@ -161,7 +162,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
           <ColumnsMenu of={cols} />
         </span>
       </div>
-      {works.length > 0 ? table(works, allListed, sale, "Asking", "Residual/asking", false) : <div className="dim">{late ? "Loading" : "None worth building on at asking"}</div>}
+      {works.length > 0 ? table(works, allListed, sale, "Asking", false) : <div className="dim">{late ? "Loading" : "None worth building on at asking"}</div>}
       {more(allListed, setAllListed, works.length)}
 
       <div className="page-section">
@@ -171,7 +172,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
           ? <div className="dim">{late ? "Loading" : "None"}</div>
           : (
             <>
-              {table(offMarket, allOff, market, "Appraised value", "Residual/value today", true)}
+              {table(offMarket, allOff, market, "Appraised value", true)}
               {more(allOff, setAllOff, offMarket.length)}
             </>
           )}

@@ -3301,6 +3301,15 @@ pub struct HoldingApprBase {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub occ: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub resRentPsf: Option<JsNum>,
     pub tenants: Vec<Tenant>,
+    /// The market it was struck on, for the building's own uses (absent: struck before this was kept).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mkt: Option<HoldingApprMarket>,
+}
+/// The market an appraisal was struck on: the rent index and the cap rate by use, and what recent sales did to values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoldingApprMarket {
+    pub rent: JsMap<JsNum>,
+    pub cap: JsMap<JsNum>,
+    pub sales: JsNum,
 }
 
 /// What moved January's appraisal: the market, the leases, the building's condition, and what was paid over (under 0) or
@@ -3313,6 +3322,10 @@ pub struct HoldingYrWhy {
     pub income: JsNum,
     pub condition: JsNum,
     pub paid: JsNum,
+    /// Of `market`: rents, cap rates and recent sales. What is left of it is the rest (occupancy, costs, time).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rent: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sales: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3851,6 +3864,8 @@ pub struct Bid {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub expiresM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub read: Option<BidRead>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
+    /// Meets your limit, but the broker did not sign: closing it would leave you short (month/sales.rs broker_answers).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
 }
 
 /// What a building was to a buyer when it named its price (month/sales.rs bid_read).
@@ -3896,6 +3911,8 @@ pub struct HoldingSaleOffer {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rivals: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asm: Option<JsNum>,
+    /// Your broker signed it for you: the limit you had set, at or over which it was to accept (month/sales.rs broker_answers).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub limit: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5679,7 +5696,13 @@ pub struct Talks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offMarket: Option<bool>,
     /// what each lender offered on it the day the price was agreed, to say what changed by the closing (closingcheck.rs)
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loans: Option<Vec<LoanWhenAgreed>>,
+    /// what the building earned and how full it was the day the price was agreed, and the tenants that mattered to it then
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incomeThen: Option<IncomeWhenAgreed>,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct IncomeWhenAgreed { pub noi: JsNum, pub occ: JsNum, pub tenants: Vec<String> }
 
 /// One lender's quote the day a price was agreed, and what it was made of.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

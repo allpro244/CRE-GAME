@@ -2,6 +2,7 @@ import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { jobBuilt } from "@/shared/cityJobs";
 import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
+import { clearBill } from "@/ui/rebuild";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { stanceOf, costPaid } from "@/shared/value";
@@ -25,9 +26,9 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, physicalOcc, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
+import { marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
-import { programCost, programEffect, demolitionCost, takeoverEquityNeed, maxBuildable } from "@/iface/gen/dev";
+import { programCost, programEffect, takeoverEquityNeed, maxBuildable } from "@/iface/gen/dev";
 import { gradeOf } from "@/iface/gen/rivals";
 import { PROGRAMS, jobsOn } from "@/shared/dev";
 import { RenovateButton } from "./file/Bench";
@@ -1266,10 +1267,10 @@ function ParcelPanelInner({
           reads as a dead button. This card also says what the click is actually
           weighing: the wrecking bill against what the cleared dirt is worth. */}
       {razeAsk === selectedBBL && (() => {
-        const demoCost = demolitionCost(rec, game);
+        const bill = holding ? clearBill(game, parcels, holding, rec) : null, demoCost = bill?.total ?? 0;
         const dirt = landValue(rec, game.econ);
         const max = maxBuildable(rec);
-        const no = holding ? whyNoRaze(game, selectedBBL, holding, physicalOcc(rec, holding)) : null;
+        const no = holding ? whyNoRaze(game, selectedBBL, holding) : null;
         return (
           <div className="modal-backdrop">
             <div className="modal">
@@ -1280,7 +1281,8 @@ function ParcelPanelInner({
                 Cleared this month. All leases end. Cannot be undone.
               </div>
               <div className="grid">
-                <Row k="Demolition cost" v={usd(demoCost)} bad={demoCost > fundableNow(game, parcels)} strong />
+                {bill?.rows.map(([k, v]) => <Row key={k} k={k} v={usd(v)} />)}
+                <Row k={bill && bill.free > 0 ? "Total, demolition included" : "Demolition cost"} v={usd(demoCost)} bad={demoCost > fundableNow(game, parcels)} strong />
                 <Row k="Land value after" v={usd(dirt)} why={<WhyButton id={landWhy(game)} />} />
                 {max.gsf > 0 && <Row k="Best size" v={`${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}`} />}
                 <Row k="Available cash and credit" v={usd(fundableNow(game, parcels))} bad={demoCost > fundableNow(game, parcels)} />
@@ -1292,7 +1294,7 @@ function ParcelPanelInner({
                   disabled={demoCost > fundableNow(game, parcels) || !!no}
                   onClick={() => { setRazeAsk(null); useStore.getState().raze(selectedBBL); }}
                 >
-                  Demolish {usd(demoCost)}
+                  {bill && bill.free > 0 ? "Clear and demolish" : "Demolish"} {usd(demoCost)}
                 </button>
                 <button className="btn" data-esc onClick={() => setRazeAsk(null)}>Cancel</button>
                 <ShortBy need={demoCost} have={fundableNow(game, parcels)} />

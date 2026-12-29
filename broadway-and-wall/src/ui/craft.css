@@ -25,7 +25,6 @@
    keyboard can land on. :focus-visible keeps the ring off mouse clicks —
    pointer users already have the hover state. */
 .btn:focus-visible,
-.lens-btn:focus-visible,
 .advance-btn:focus-visible,
 .year-rail-go:focus-visible,
 a:focus-visible,

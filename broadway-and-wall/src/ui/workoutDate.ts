@@ -9,6 +9,8 @@ export interface WhenDue { m: number | null; pays: boolean }
 export function whenDue(game: GameState, w: Workout): WhenDue {
   return workoutHead(game, w.bbl) ?? { m: w.stage === "foreclosure" ? w.saleM ?? w.decideM : w.decideM, pays: false };
 }
+/** A covenant file whose loan passes its tests: nothing to pay, and the lender closes it after two straight quarters. */
+export const passesNow = (w: Workout): boolean => w.cause === "covenant" && w.cure <= 0;
 /** ", moved from Jul 2009": a later auction in the place of one that was called off. */
 export const movedFrom = (w: Workout): string => (w.stage === "foreclosure" && w.wasSaleM !== undefined && w.wasSaleM !== w.saleM ? `, moved from ${monthLabel(w.wasSaleM)}` : "");
 /** What the file says and its date, for a table's cell. */

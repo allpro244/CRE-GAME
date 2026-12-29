@@ -394,7 +394,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 (lm.balance.0, lm.monthlyPmt.0)
             };
             news(s, NewsItemKind::Warn, format!("Covenant cure · {addr}: {} paid down on the {lender} loan{}. {} failed the {} test{}. Balance {}, debt service ${}/mo. Automatic cures can be turned off on the Debt page.",
-                money(pay), if drawn > 0.0 { format!(", {} cash and {} credit line", money(max(0.0, pay - drawn)), money(drawn)) } else { " from your cash".into() }, legs.join(" and "), tests.join(" and "), if tests.len() > 1 { "s" } else { "" }, money(bal), crate::fmt::to_locale_string(pmt)));
+                money(pay), if drawn > 0.0 && pay - drawn < 1_000.0 { " from your credit line".into() } else if drawn > 0.0 { format!(", {} cash and {} credit line", money(max(0.0, pay - drawn)), money(drawn)) } else { " from your cash".into() }, legs.join(" and "), tests.join(" and "), if tests.len() > 1 { "s" } else { "" }, money(bal), crate::fmt::to_locale_string(pmt)));
             breached = false;
         }
     }

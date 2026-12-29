@@ -37,6 +37,7 @@ import { covenantLive, dscrMortgageLabel, dscrNow, dscrNowLabel, lenderTest, tes
 import { testOutcome, type LeverKey } from "./read";
 import { Effect, Lever, Acts, Short, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
+import { useRows } from "./rows";
 import { OwnerPays } from "@/ui/panels/FundSplit";
 import { LineChart } from "@/ui/Chart";
 import { useNativeReads } from "@/state/nativeReads";
@@ -521,10 +522,6 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   const l = h.loan, job = game.developments[f.bbl];
   const path = useMemo(() => l ? balancePath(l, game.month) : [], [nativeReadsVersion(), l, game.month]);
   const ds = dsYr(l, game.month);
-  const hist = (h.hist ?? []).filter((r) => r[0] <= game.month);
-  // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
-  const cover = ds > 0 ? hist.map((_, i) => { const w = hist.slice(Math.max(0, i - 3), i + 1); return w.reduce((a, r) => a + r[3], 0) / w.length / ds; }) : [];
-  const pace = ds > 0 ? hist.map((r) => r[3] / ds) : [];
   const cov = covenantRead(f, game, parcels), test = lenderTest(f.rec, game, h);
   const d = f.debt;
   // A FIGURE WITH A LEVER IS A DOOR (UI_IMPROVEMENTS_PLAN §6): a click opens
@@ -572,14 +569,20 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
         <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--neg)", pts: path }]} bands={bands}
           yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
       </>}
-      {l && cover.length > 1 && <>
-        <div className="pf-stage-sub">DSCR</div>
-        <LineChart height={150} series={[{ label: "Trailing 12 mo, tested", color: "var(--teal)", pts: cover }, { label: "Quarter annualized", color: "var(--accent)", pts: pace, dashed: true }]}
-          bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `Min ${xt(l.minDSCR)}` }] : []}
-          yFmt={(v) => xt(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
-      </>}
       {!l && d.facility > 0 && <div className="pf-lever-text pf-dim">Covenants are tested across all pledged buildings.</div>}
     </OnStage>
+  );
+}
+
+/** The DSCR the lender tests, back as far as the building's own books go, against its minimum. */
+function DscrChart({ h, month }: { h: P["f"]["h"]; month: number }) {
+  const l = h.loan!, ds = dsYr(l, month), hist = (h.hist ?? []).filter((r) => r[0] <= month);
+  // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
+  const cover = hist.map((_, i) => { const w = hist.slice(Math.max(0, i - 3), i + 1); return w.reduce((a, r) => a + r[3], 0) / w.length / ds; });
+  return (
+    <LineChart height={150} series={[{ label: "Trailing 12 mo, tested", color: "var(--teal)", pts: cover }, { label: "Quarter annualized", color: "var(--accent)", pts: hist.map((r) => r[3] / ds), dashed: true }]}
+      bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `Min ${xt(l.minDSCR)}` }] : []}
+      yFmt={(v) => xt(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
   );
 }
 
@@ -599,6 +602,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   );
   // the cheapest loan on offer, as Refinance opens on its list
   const offer = useMemo(() => { const q = refiQuotes(game, parcels, f.bbl).quotes.filter((x) => x.available && x.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct)[0]; return q ? `From ${q.ratePct.toFixed(2)}%` : "No loan on offer"; }, [nativeReadsVersion(), game, parcels, f.bbl]);
+  const row = useRows(f.bbl), test = l ? lenderTest(rec, game, h) : null;
   const rows: ReactNode[] = [];
   const shown = lever === "paydown" || lever === "refi" ? then : null;
   if (l) {
@@ -626,6 +630,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
       <DebtStage f={f} game={game} parcels={parcels} value={value} then={then} lever={lever} go={(k) => { if (lever !== k) toggle(k); }} />
       {value > 0 && !job && <CapitalStack now={now} then={shown} />}
       {rows}
+      {l && dsYr(l, game.month) > 0 && (h.hist ?? []).filter((r) => r[0] <= game.month).length > 1 && row("dscr", "DSCR", `${test ? x2(test.at) : x2(f.debt.now)}${l.minDSCR > 0 ? `, min ${xt(l.minDSCR)}` : ""}`, () => <DscrChart h={h} month={game.month} />)}
     </div>
   );
 }

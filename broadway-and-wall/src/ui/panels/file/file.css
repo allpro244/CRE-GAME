@@ -1186,9 +1186,7 @@ button.pf-ruler-name.on span { color: var(--text); text-decoration-color: curren
 .pf-ans-note { font-size: var(--fs-small); line-height: 1.45; color: var(--text-2); }
 .pf-ans-note.pf-warn { color: var(--warn); }
 .pf-bid-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 48px; gap: 8px; align-items: baseline; padding: 8px; border: 0; border-bottom: 1px solid var(--pf-line); background: none; font: inherit; font-size: var(--fs-body); color: inherit; text-align: left; cursor: pointer; }
-.pf-bid-row:hover:not(:disabled) { background: var(--pf-soft); }
-.pf-bid-row:disabled { cursor: default; }
-.pf-bid-row em { font-style: normal; font-size: var(--fs-small); color: var(--text-3); margin-left: 8px; }
+.pf-bid-row:hover { background: var(--pf-soft); }
 .pf-bid-row span:last-child { text-align: right; font-size: var(--fs-small); color: var(--text-2); }
 .pf-lever-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); cursor: pointer; }
 .pf-roll-row { margin-top: -2px; }

@@ -41,7 +41,7 @@ import { LEASEHOLD_STEP } from "@/shared/leasehold";
 import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
-import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
+import { buyerPlanWords } from "@/ui/panels/purchaseTerms";
 import { capFirst, endStop, usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import { Acts, Choice, Short, type P } from "./Bench";
@@ -278,7 +278,7 @@ function CostLines({ game, parcels, h, price }: { game: GameState; parcels: Parc
 // ---------------------------------------------------------------- the closed rows
 
 /** The rows every sale has, listed or not, at the price in hand. */
-function SaleRows({ row, f, game, parcels, h, price, word, mid }: P & { row: Row; h: Holding; price: number; word: Basis; mid: number }) {
+function SaleRows({ row, f, game, parcels, h, price, word, mid, buyer }: P & { /** what the bidder in hand means to do with it */ buyer?: string; row: Row; h: Holding; price: number; word: Basis; mid: number }) {
   useNativeReads();
   const { rec } = f;
   const v = useMemo(() => { try { return holdVsSell(game, parcels, rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, rec, h, price]);
@@ -314,15 +314,21 @@ function SaleRows({ row, f, game, parcels, h, price, word, mid }: P & { row: Row
         </>
       )) : mult && row("hold", "Return on your equity", `${back!.mult.toFixed(2)}x`, () => mult)}
       {row("costs", s.loan >= 1 ? "Loan, costs and tax" : "Costs and tax", usd(s.costs + s.loan + s.owed + s.tax), () => <CostLines game={game} parcels={parcels} h={h} price={price} />)}
-      {c && row("cap", "Going-in cap rate", `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`, () => (
-        <Kv rows={[[isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""], ...(f.built ? [["Leased", leasedWords(f, h, game)] as KvRow] : [])]} />
-      ))}
-      {(best !== null || lender.length > 0) && row("best", "Broker's estimate", best === null ? "" : best > 0 ? usd(best) : "No buyers today", () => (
-        <Kv rows={[
-          ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
-          ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, x, tone]): KvRow => ["Investor record at the best bid", x, tone])] : []),
-          ...lender,
-        ]} />
+      {(c || best !== null || lender.length > 0) && row("buyers", "What buyers pay", c ? `${c.noi > 0 ? `${c.cap.toFixed(2)}% cap` : "No income"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}` : best ? usd(best) : "", () => (
+        <>
+          <Kv rows={[
+            ...(c ? [
+              [<><Gloss term="going-in cap">Going-in cap</Gloss> at {usd(price)}</>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
+              [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
+            ] as KvRow[] : []),
+            ...(f.built ? [["Leased", leasedWords(f, h, game)] as KvRow] : []),
+            ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? usd(best) : "None today"] as KvRow] : []),
+            ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
+            ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, x, tone]): KvRow => ["Investor record at the best bid", x, tone])] : []),
+            ...lender,
+          ]} />
+          {buyer && <div className="pf-fx-note">{buyer}</div>}
+        </>
       ))}
     </>
   );
@@ -488,7 +494,8 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const vs = (px: number) => (mid > 0 ? (Math.abs(px / mid - 1) < 0.005 ? `at ${word.toLowerCase()}` : `${Math.abs(Math.round((px / mid - 1) * 100))}% ${px < mid ? "under" : "over"} ${word.toLowerCase()}`) : "");
   const gone = offer ? buyerFailed(game, offer) : false, failed = offer ? closingFailed(offer) : false;
   const forMo = game.month - sale.listedM;
-  const others = bids.map((b, i) => ({ b, i })).filter(({ i }) => i !== sel);
+  const others = bids.map((b, i) => ({ b, i })).filter(({ b, i }) => i !== sel && !b.dropped);
+  const buyer = bid ? [`${bid.name}:`, buyerPlanWords(bid.plan || planOf(bid.firmId), f.rec.class === "land"), buyerRecord(game, bid.firmId)].filter(Boolean) : [];
   return (
     <>
       {confirm && (() => {
@@ -510,7 +517,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
             ...(hand !== null ? [{ id: "hand", v: hand, name: bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract" : "Offer", kind: (bid ? "bid" : "offer") as Mark["kind"], on: price === hand, onPick: () => { setAtAsk(false); setCounterPx(null); } }] : []),
             ...(writing ? [{ id: "counter", v: counterPx!, name: "Counter", kind: "counter" as const, on: true }] : []),
           ]}
-          others={others.filter(({ b }) => !b.dropped).map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
+          others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
         {!contract && !sale.unsolicited && (askOpen ? (
           <div className="pf-askbox">
             <div className="pf-askbox-h"><b>New asking price</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
@@ -546,7 +553,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{sel === top ? "Best bid" : "Bid"}</b><span>{live.length} bid{live.length === 1 ? "" : "s"}{bid.expiresM !== undefined ? `, good to ${monthLabel(bid.expiresM)}` : ""}</span></div>
           <div className="pf-ans-v" title={usdExact(bid.price)}>{usd(bid.price)}</div>
-          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}. {[bid.note && endStop(capFirst(bid.note)), buyerRecord(game, bid.firmId), buyerPlanWords(bid.plan || planOf(bid.firmId), f.rec.class === "land")].filter(Boolean).join(" ")}</div>
+          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
             {counterBtn(bid.price)}
@@ -579,12 +586,12 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
       )}
 
       {others.map(({ b, i }) => (
-        <button key={b.name + i} type="button" className={"pf-bid-row" + (b.dropped ? " pf-dim" : "")} disabled={!!b.dropped} title={b.dropped ? undefined : "Read this bid"} onClick={() => choose(i)}>
-          <span>{b.name}{b.dropped && <em>{lostBidWords(b.note)}</em>}</span><b>{usd(b.price)}</b><span>{mid > 0 ? signedPct(Math.round((b.price / mid - 1) * 100) / 100, 0) : ""}</span>
+        <button key={b.name + i} type="button" className="pf-bid-row" title="Read this bid" onClick={() => choose(i)}>
+          <span>{b.name}</span><b>{usd(b.price)}</b><span>{mid > 0 ? signedPct(Math.round((b.price / mid - 1) * 100) / 100, 0) : ""}</span>
         </button>
       ))}
 
-      <SaleRows row={row} f={f} game={game} parcels={parcels} h={h} price={price} word={word} mid={mid} />
+      <SaleRows row={row} f={f} game={game} parcels={parcels} h={h} price={price} word={word} mid={mid} buyer={buyer.length > 1 ? buyer.join(" ") : undefined} />
       {!contract && !sale.unsolicited && row("limits", "Broker limits", <>{I.says}{!I.same && <span className="pf-warn">, not saved</span>}</>, () => I.body)}
       {/* (outside the row: a limit dragged on the ruler is not the broker's until it is saved) */}
       {!contract && !sale.unsolicited && !I.same && <Acts><button type="button" className="btn btn-sm btn-buy" disabled={I.bad} onClick={() => st.setSaleInstructions(bbl, I.ins)}>{I.ins ? "Save limits" : "Remove limits"}</button></Acts>}

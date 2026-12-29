@@ -58,19 +58,23 @@ fn a_firm_in_trouble_is_named_with_its_price() {
 #[cfg_attr(test, test)]
 fn a_matured_loan_says_when_its_lender_can_act() {
     let b = town()[0].clone();
-    let file = |cause: &'static str, pmt: f64| { let b = b.clone(); row("workout:", move |s| {
+    let file_of = |cause: &'static str, pmt: f64, cure: f64| { let b = b.clone(); row("workout:", move |s| {
         let m = s.month.0;
         s.cash = JsNum(5e6);
         s.loc.balance = JsNum(0.0);
         s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "savings", "principal": 2.4e6, "balance": 2.4e6, "ratePct": 6, "amortYears": 30, "monthlyPmt": pmt, "maturityM": m - 3.0,
             "spread": 2, "originM": m - 60.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
-        s.workouts = Some(serde_json::from_value(json!({ (b.as_str()): { "bbl": b, "lender": "Cordage Debt Partners", "stage": "notice", "cause": cause, "startM": m - 3.0, "decideM": m + 1.0, "cure": 2.4e6, "asks": 0, "missedMs": 0 } })).unwrap());
+        s.workouts = Some(serde_json::from_value(json!({ (b.as_str()): { "bbl": b, "lender": "Cordage Debt Partners", "stage": "notice", "cause": cause, "startM": m - 3.0, "decideM": m + 1.0, "cure": cure, "asks": 0, "missedMs": 0 } })).unwrap());
     }).unwrap() };
+    let file = |cause, pmt| file_of(cause, pmt, 2.4e6);
     let by = look(|s| month_label(s.month.0 + 8.0));
     let it = file("balloon", 15e3);
     assert!(it.label.contains(&format!("by {by}")) && it.label.contains("Sooner if a payment is missed") && it.key.ends_with(":met") && it.critical == Some(true), "{} {}", it.key, it.label);
     let it = file("covenant", 15e3);
     assert!(it.label.contains("if a payment is missed") && !it.label.contains("within"), "{}", it.label);
+    // its tests pass again: it wanted "$0 paid down" and stopped the clock for it
+    let it = file_of("covenant", 15e3, 0.0);
+    assert!(it.label.contains("closes the file after 2 good quarters") && !it.label.contains('$') && it.critical.is_none() && it.soft == Some(true), "{}", it.label);
     let it = file("balloon", 1e12);
     let now = look(|s| month_label(s.month.0));
     assert!(it.label.contains(&format!("by {now}, or it can foreclose")), "{}", it.label);

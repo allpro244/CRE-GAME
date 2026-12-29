@@ -1,5 +1,5 @@
+import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
-import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -224,8 +224,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const room = fundableNow(game, parcels, { bbl: w.bbl });
   // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
   const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
-  // (a covenant file whose tests pass has nothing to pay: the lender closes it after two quarters)
-  const passes = w.cause === "covenant" && w.cure <= 0;
+  const passes = passesNow(w);
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;

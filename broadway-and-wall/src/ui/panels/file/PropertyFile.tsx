@@ -227,6 +227,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "ask") openBench("full", "ask");
     else if (asked === "works") openBench("building", "works");
     else if (asked === "money") { if (f?.leasedFee) setDesk("money"); else openBench("debt", f?.debt.facility ? "loan" : "refi"); }
+    else if (asked === "paydown") openBench("debt", "paydown");
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
     else if (asked === "history") openBench("history");

@@ -320,7 +320,7 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
       {hold?.shared && <div className="pf-fx-note">Sell is your share. Hold is the whole building.</div>}
       <SalePayout game={game} parcels={parcels} h={h} price={price} />
       <ExchangeNote className="pf-fx-note" line={exchangeLine(game, parcels, h, price)} />
-      {exchange && <ExchangeLadder game={game} parcels={parcels} h={h} price={price} />}
+      {exchange && <details className="more-fold"><summary>Tax by what you buy</summary><ExchangeLadder game={game} parcels={parcels} h={h} price={price} /></details>}
     </>
   );
 }
@@ -384,6 +384,15 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
+  // what the estimate and the cap rate are made of, one click away
+  const more: KvRow[] = [
+    ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
+    ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, v, tone]): KvRow => ["Investor record at the best bid", v, tone])] : []),
+    ...(c ? [
+      [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
+      [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
+    ] as KvRow[] : []),
+  ];
   return (
     <>
       <OnStage title="Price">
@@ -401,12 +410,6 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
         [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
         ...lenderRow(game, parcels, f, word),
         ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "None today", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
-        ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
-        ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, v, tone]): KvRow => ["Investor record at that bid", v, tone])] : []),
-        ...(c ? [
-          [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
-          [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
-        ] as KvRow[] : []),
       ]} />
       <div className="pf-choices pf-two">
         <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
@@ -415,6 +418,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
           blurb="One buyer at a time." onPick={() => setMode("quiet")} />
       </div>
       <Proceeds game={game} parcels={parcels} f={f} h={hm} price={ask} />
+      {more.length > 0 && <details className="more-fold"><summary>Broker's estimate and cap rate</summary><Kv rows={more} /></details>}
       {I.toggles}
       <Acts>
         <button type="button" className="btn btn-sm btn-sell" disabled={I.bad}

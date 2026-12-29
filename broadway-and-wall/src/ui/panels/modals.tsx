@@ -23,6 +23,7 @@ import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
 import { sf, usd } from "@/ui/format";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import { apMid, devUseLabel, NWChart, Row } from "@/ui/panels/shared";
@@ -1008,7 +1009,7 @@ export function GameOverPage() {
         <div className="page-title">Game over</div>
         <p className="gameover-lost">{lost}{isIronman(game) ? " Ironman: this game cannot be loaded again." : ""}</p>
         {/* the way out sits above the long table, so no list of lost buildings pushes it off the screen */}
-        <div className="btn-row" style={{ margin: "0 0 12px" }}>
+        <div className="btn-row gameover-acts">
           {!isIronman(game) && (
             <button className="btn" onClick={() => useStore.getState().setPage("saves")}>
               Load save
@@ -1016,18 +1017,20 @@ export function GameOverPage() {
           )}
           <button className="btn btn-buy" onClick={() => useStore.getState().newRun()}>New game</button>
         </div>
+        <KeyFigures items={[
+          { label: "Final net worth", value: usd(finalNw), tone: finalNw < 0 && "bad" },
+          { label: "Peak net worth", value: usd(peak) },
+          { label: "Years", value: years },
+          best && { label: "Best size rank", value: `${ordinal(best.rank)} of ${best.of}`, note: `in ${START_YEAR + best.y}` },
+        ]} />
         <NWChart data={game.nwHistory} height={140} />
         <div className="gameover-stats">
           <Facts rows={[
-            ["Final net worth", usd(finalNw), finalNw < 0 ? "neg" : ""],
-            ["Peak net worth", usd(peak)],
             [gains < 0 ? "Loss on sales" : "Gain on sales", usd(Math.abs(gains)), gains < 0 ? "neg" : ""],
             ["Taxes paid", usd(game.taxesPaid ?? 0)],
           ]} />
           <Facts rows={[
-            ["Years", years],
             ["Sales", taken > 0 ? `${n}, ${taken} forced` : n],
-            best && ["Best size rank", `${ordinal(best.rank)} of ${best.of}, ${START_YEAR + best.y}`],
             ["Milestones", `${miles} of ${MILESTONES.length}`],
             goals.length > 0 && ["Goals", `${goals.filter((g) => g.doneM !== undefined).length} met, ${goals.filter((g) => g.failedM !== undefined).length} missed`],
           ]} />
@@ -1060,7 +1063,7 @@ function PostMortem() {
       <div className="tb-h">Operating cash flow, last {yrs.length === 1 ? "year" : `${yrs.length} years`}</div>
       <table className="tb">
         <thead>
-          <tr><th>Year</th><th className="n"><Gloss term="NOI" /></th><th className="n">Interest income</th><th className="n">Debt service</th><th className="n">Leasing and <Gloss term="capex" /></th><th className="n">Development</th><th className="n"><Gloss term="G&A" /></th><th className="n">Taxes</th><th className="n">Net cash flow</th></tr>
+          <tr><th>Year</th><th className="n"><Gloss term="NOI" /></th><th className="n">Interest income</th><th className="n">Debt service</th><th className="n">Leasing and <Gloss term="capex" /></th>{yrs.some((b) => b.dev) && <th className="n">Development</th>}<th className="n"><Gloss term="G&A" /></th><th className="n">Taxes</th><th className="n">Net cash flow</th></tr>
         </thead>
         <tbody>
           {yrs.map((b) => {
@@ -1072,7 +1075,7 @@ function PostMortem() {
                 <td className="n">{usd(b.interest)}</td>
                 <td className="n">{usd(-b.debtSvc)}</td>
                 <td className="n">{usd(-(b.leasing + b.capex))}</td>
-                <td className="n">{usd(-b.dev)}</td>
+                {yrs.some((x) => x.dev) && <td className="n">{usd(-b.dev)}</td>}
                 <td className="n">{usd(-b.ga)}</td>
                 <td className="n">{usd(-b.taxes)}</td>
                 <td className={"n" + (c < 0 ? " neg" : "")}><b>{usd(c)}</b></td>
@@ -1100,7 +1103,7 @@ function PostMortem() {
               if (j >= 0) used.add(j);
               return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, at: placeName(e.address, e.bbl), what: e.takenBy === "creditors" ? "Taken by creditors" : j >= 0 ? what(events[j]) : "Forced sale", price: usd(e.price), basis: usd(e.basis), short: j >= 0 ? events[j].amount : 0 };
             });
-            return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, at: e.address, what: what(e), price: "", basis: "", short: e.amount }])];
+            return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, at: e.address === "fund wind-down" ? "Fund wind-down" : e.address, what: what(e), price: "", basis: "", short: e.amount }])];
           })().sort((a, b) => a.m - b.m).map((r) => (
             <tr key={r.k}><td>{monthLabel(r.m)}</td><td>{r.at}</td><td>{r.what}</td><td className="n">{r.price}</td><td className="n">{r.basis}</td><td className="n">{r.short > 0 ? usd(r.short) : ""}</td></tr>
           ))}

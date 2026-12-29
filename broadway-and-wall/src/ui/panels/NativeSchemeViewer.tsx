@@ -1,6 +1,6 @@
-import { Menu } from "@/ui/kit/Menu";
+import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { schemeDrag, schemeHint } from "./schemeDrag";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
 import { closeDeskPreview, onWorn, requestDeskPreview, wornBy } from "@/godot/bridge";
 import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
@@ -26,16 +26,19 @@ let hoodKept = true;
 const GLIDE = 420, MOVING = 960, STANDING = 1600;
 const ease = (k: number) => 1 - (1 - k) ** 3;
 
-export function SchemeControls({ spin, go, walk, home = framed, children }: { spin: boolean; go: Move; walk?: boolean; home?: Partial<Camera>; children?: ReactNode }) {
+/** The picture's own buttons, in one menu (DECLUTTER.md rule 3): a drag turns it and the wheel zooms. */
+export function SchemeControls({ spin, go, walk, home = framed, first = [] }: { spin: boolean; go: Move; walk?: boolean; home?: Partial<Camera>; first?: MenuItem[] }) {
+  const down = walk !== undefined && { walk: false };
   return (
-    <div className="btn-row scheme-viewer-acts" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }} onClick={(e) => e.stopPropagation()}>
-      {children}
-      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Turn"}</button>
-      {walk === undefined
-        ? <button type="button" className="btn btn-sm" onClick={() => go({ el: 0.06 })}>Street view</button>
-        : <button type="button" className={"btn btn-sm" + (walk ? " btn-on" : "")} aria-pressed={walk} title="As you would see it walking past" onClick={() => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false })}>Street view</button>}
-      <button type="button" className="btn btn-sm" onClick={() => go({ el: 1.1, ...(walk !== undefined && { walk: false }) })}>Aerial</button>
-      <button type="button" className="btn btn-sm" onClick={() => go({ ...home, ...(walk !== undefined && { walk: false }) })}>Reset view</button>
+    <div className="scheme-viewer-acts" onClick={(e) => e.stopPropagation()}>
+      <Menu label="Camera" items={[
+        ...first,
+        walk === undefined ? { label: "Street view", act: () => go({ el: 0.06 }) }
+          : { label: "Street view", on: walk, act: () => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false }) },
+        { label: "Aerial", act: () => go({ el: 1.1, ...down }) },
+        { label: spin ? "Stop turning" : "Turn", act: () => go({ spin: !spin }) },
+        { label: "Reset view", act: () => go({ ...home, ...down }) },
+      ]} />
     </div>
   );
 }
@@ -314,23 +317,14 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       </div>
       {leases && loaded && !turned && <div className="pf-3d-hint">Drag to turn · click a floor</div>}
       {/* on a building's page the picture is one of several things: its camera is one button (DECLUTTER.md rule 3) */}
-      {leases ? (
-        <div style={{ position: "absolute", right: 6, bottom: 6 }} onClick={(e) => e.stopPropagation()}>
-          <Menu label="Camera" items={[
-            { label: "Zoom in", stay: true, act: () => grow.current(1.25) },
-            { label: "Zoom out", stay: true, act: () => grow.current(0.8) },
-            { label: "Street view", act: () => move.current({ el: 0.06 }) },
-            { label: "Aerial", act: () => move.current({ el: 1.1 }) },
-            { label: spin ? "Stop turning" : "Turn", act: () => move.current({ spin: !spin }) },
-            { label: "Reset view", act: () => move.current({ ...home }) },
-          ]} />
-        </div>
-      ) : <SchemeControls spin={spin} go={(change) => move.current(change)} walk={plain ? undefined : walk} home={home}>
-        {!plain && <>
-          {part && !walk && <button type="button" className={"btn btn-sm" + (whole ? "" : " btn-on")} aria-pressed={!whole} title={whole ? "Look closely at what this step changes" : "Back to the whole building"} onClick={() => setWhole(!whole)}>Close up</button>}
-          <button type="button" className={"btn btn-sm" + (hood ? " btn-on" : "")} aria-pressed={hood} title={hood ? "Hide the buildings around it" : "Show the buildings around it"} onClick={() => setHood(!hood)}>Context</button>
-        </>}
-      </SchemeControls>}
+      {leases ? <SchemeControls spin={spin} go={(change) => move.current(change)} home={home} first={[
+          { label: "Zoom in", stay: true, act: () => grow.current(1.25) },
+          { label: "Zoom out", stay: true, act: () => grow.current(0.8) },
+        ]} />
+        : <SchemeControls spin={spin} go={(change) => move.current(change)} walk={plain ? undefined : walk} home={home} first={plain ? [] : [
+          { label: "Buildings around it", tick: true, on: hood, act: () => setHood(!hood) },
+          ...(part && !walk ? [{ label: "Close up on this step", tick: true, on: !whole, act: () => setWhole(!whole) }] : []),
+        ]} />}
     </div>
   );
 }

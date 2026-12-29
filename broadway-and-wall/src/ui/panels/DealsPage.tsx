@@ -215,7 +215,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
             </div>
             <div className="loi-fig">
               <span className="loi-fig-k">Answer by</span>
-              <b className={"mono" + (loi.expiresM - 1 - game.month <= 1 ? " neg" : "")}>{monthLabel(loi.expiresM - 1)}</b>
+              <b className={"mono" + (loi.expiresM - 1 <= game.month ? " neg" : loi.expiresM - 2 <= game.month ? " warn" : "")}>{monthLabel(loi.expiresM - 1)}</b>
               {loi.expiresM - 1 <= game.month && <em className="neg">this month</em>}
             </div>
           </div>
@@ -433,7 +433,8 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
           onConfirm={() => { useStore.getState().takeBid(t.bbl, taking!.i, bid.name); setTaking(null); }} />
       )}
       <table className="tb deals-sales">
-        <thead><tr><th>Property</th><th className="n">Asking</th><th className="n">Best bid</th><th>Buyer</th><th className="n">You net</th><th>Expires</th><th /></tr></thead>
+        <thead><tr><th>Property</th><th className="n">Asking</th>{rows.some((r) => r.bids.length)
+          ? <><th className="n">Best bid</th><th>Buyer</th><th className="n">You net</th><th>Expires</th><th /></> : <th colSpan={5}>Bids</th>}</tr></thead>
         <tbody>
           {rows.map(({ bbl, h, sale, bids }) => {
             const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
@@ -720,7 +721,7 @@ export function DealsPage() {
                 const legal = read?.legal ?? 0;
                 const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
-                  <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
+                  <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 16 }}>
                     <div className="deal-head">
                       {a.name}{yrsIn >= 8 ? `, tenant ${yrsIn} yr` : ""}, {rec?.address ?? a.bbl}
                     </div>
@@ -751,15 +752,15 @@ export function DealsPage() {
                       ]} />
                     </details>
                     {funds < legal && <div className="loi-line neg">Legal {usd(legal)}, cash and credit {usd(funds)}.</div>}
-                    <div className="modal-actions">
-                      <button className="btn btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
+                    <div className="btn-row">
+                      <button className="btn btn-sm btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
                         {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(legal)} legal
                       </button>
-                      <button className="btn" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
+                      <button className="btn btn-sm" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
                         Decline
                       </button>
-                      {read && read.fid !== null && <button className="btn" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
-                      <button className="btn" onClick={() => go(a.bbl)}>Open building</button>
+                      {read && read.fid !== null && <button className="btn btn-sm" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
+                      <button className="btn btn-sm" onClick={() => go(a.bbl)}>Open building</button>
                     </div>
                   </div>
                 );

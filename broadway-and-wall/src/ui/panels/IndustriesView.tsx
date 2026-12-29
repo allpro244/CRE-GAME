@@ -98,7 +98,7 @@ export function Industries() {
               <td>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <Spark pts={tX} w={64} h={16} />
-                  <span className={"mono" + (tChg !== null && tChg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{tChg === null ? "" : pctSigned(tChg)}</span>
+                  <span className={"mono" + (tChg !== null && tChg < 0 ? " neg" : "")} style={{ fontSize: "var(--fs-small)" }}>{tChg === null ? "" : pctSigned(tChg)}</span>
                 </span>
               </td>
               {cols.has("firms") && <td className="n">{mine.reduce((a, r) => a + r.firms, 0).toLocaleString("en-US")}</td>}
@@ -119,7 +119,7 @@ export function Industries() {
                   <td>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                       <Spark pts={tr.x} w={64} h={16} />
-                      <span className={"mono" + (chg !== null && chg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{chg === null ? "" : pctSigned(chg)}</span>
+                      <span className={"mono" + (chg !== null && chg < 0 ? " neg" : "")} style={{ fontSize: "var(--fs-small)" }}>{chg === null ? "" : pctSigned(chg)}</span>
                     </span>
                   </td>
                   {cols.has("firms") && <td className="n">{r.firms.toLocaleString("en-US")}</td>}

@@ -694,8 +694,8 @@ function Section({ st, bbl, month, game, parcels, model }: { st: Studio; bbl: st
                 <rect x={tb.x0 - 5} y={tb.y0} width={10} height={tb.y1 - tb.y0} className="pf-st-hit" />
                 <rect x={tb.x1 - 5} y={tb.y0} width={10} height={tb.y1 - tb.y0} className="pf-st-hit" />
                 {tierShown && <>
-                  <rect x={tierX} y={tierY} width={tierLab.length * 6.2 + 12} height={16} rx={8} />
-                  <text x={tierX + (tierLab.length * 6.2 + 12) / 2} y={tierY + 11.5} textAnchor="middle">{tierLab}</text>
+                  <rect x={tierX} y={tierY} width={tierLab.length * 7 + 12} height={16} rx={8} />
+                  <text x={tierX + (tierLab.length * 7 + 12) / 2} y={tierY + 11.5} textAnchor="middle">{tierLab}</text>
                 </>}
               </g>
             )}

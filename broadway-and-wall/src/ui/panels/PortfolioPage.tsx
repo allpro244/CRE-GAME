@@ -1,3 +1,4 @@
+import { SearchBox } from "@/ui/kit/Icon";
 import { dueWords } from "@/ui/workoutDate";
 import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
@@ -380,8 +381,8 @@ export function PortfolioPage() {
       {/* ONE LINE OF CONTROLS: find a building; what is rare is in the two menus */}
       <div className="btn-row book-filter">
         {long && (
-          <input className="input" placeholder="Address, district or tenant" aria-label="Search portfolio" value={only.q}
-            onChange={(e) => setOnly({ ...only, q: e.target.value })} />
+          <SearchBox><input className="input" placeholder="Address, district or tenant" aria-label="Search portfolio" value={only.q}
+            onChange={(e) => setOnly({ ...only, q: e.target.value })} /></SearchBox>
         )}
         {long && types.length > 1 && (
           <select value={type} aria-label="Type" onChange={(e) => setOnly({ ...only, type: e.target.value })}>

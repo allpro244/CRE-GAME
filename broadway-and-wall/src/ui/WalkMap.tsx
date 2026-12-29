@@ -71,7 +71,7 @@ function me(g: CanvasRenderingContext2D, x: number, y: number, yaw: number, size
 }
 
 function names(g: CanvasRenderingContext2D, town: Town, X: (x: number) => number, Y: (y: number) => number, w: number, h: number) {
-  g.font = "600 11px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 3; g.lineJoin = "round";
+  g.font = '600 12px "Inter Variable", system-ui, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 3; g.lineJoin = "round";
   const taken: [number, number, number][] = [];
   for (const s of town.streets) {
     const x = X(s.x), y = Y(s.y), half = g.measureText(s.name).width / 2;

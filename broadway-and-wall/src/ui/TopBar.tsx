@@ -1,3 +1,4 @@
+import { Icon } from "@/ui/kit/Icon";
 import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
@@ -427,7 +428,7 @@ export default function TopBar() {
     dCf !== null && dCfSince !== null && { id: "dcf", label: `Cash flow since ${monthLabel(dCfSince)}`, value: `${usdSigned(dCf * 12)}/yr` },
     !!free && free.left >= 1000 && { id: "free", label: "Free rent left", value: usd(free.left), note: `to ${monthLabel(free.until)}` },
     (game.loc?.balance ?? 0) > 0 && { id: "loc", label: "Line of credit", value: `${usd(game.loc!.balance)} drawn`, note: `${locRate(game).toFixed(2)}%`, go: () => setPage("debt", "Line of credit") },
-    !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors") },
+    !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors", "Funds") },
     !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
     occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
     { id: "jobs", label: "Jobs", value: game.econ.phase, go: () => setPage("economy") },
@@ -706,7 +707,7 @@ export default function TopBar() {
                 aria-current={on ? "page" : undefined}
                 onClick={() => setPage(on && page !== "property" ? "none" : deskLanding(d, counts, game))}
               >
-                <span className="rail-label">{d.label}</span>
+                <Icon name={d.id} /><span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
                   : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "Loan or cash needs an answer" : "Loans due soon"}>!</span>
                   : null}

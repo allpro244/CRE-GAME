@@ -1,3 +1,4 @@
+import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -194,8 +195,8 @@ export function BuildingDatabase() {
   return (
     <div>
       <div className="mkt-bar">
-        <input className="input mkt-find" aria-label="Search buildings" value={q} placeholder="Address or owner"
-          onChange={(e) => { setQ(e.target.value); setPg(0); }} />
+        <SearchBox className="mkt-find"><input className="input" aria-label="Search buildings" value={q} placeholder="Address or owner"
+          onChange={(e) => { setQ(e.target.value); setPg(0); }} /></SearchBox>
         <select aria-label="Type" className={cls !== "all" ? "mkt-set" : undefined} value={cls} onChange={(e) => { setCls(e.target.value); setPg(0); }}>
           {["all", ...TYPES.filter((c) => byType[c] || cls === c)].map((c) => (
             <option key={c} value={c}>{c === "all" ? `All types, ${rows.length.toLocaleString()}` : `${c}, ${(byType[c] ?? 0).toLocaleString()}`}</option>
@@ -312,13 +313,13 @@ const MARKET_COLS: readonly Col[] = [
   { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true },
   // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
   { id: "cap", label: "Cap rate", tip: "NOI / asking price. * repairs or lease expirations will lower it", num: true, desc: true },
+  // What the tenants in place pay, and how long their leases have to run:
+  // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
+  { id: "rent", label: "Rent $/sf", tip: "Average in-place rent, $/sf a year", num: true, desc: true },
+  { id: "walt", label: "WALT", tip: "Weighted Average Lease Term. Years left on the leases, weighted by area", num: true, desc: true },
   { id: "psf", label: "$/sf", tip: "Asking price per GSF, or per lot sf for land", num: true, off: true },
   { id: "noi", label: "NOI/yr", tip: TIP.noi, num: true, desc: true, off: true },
   { id: "occ", label: "Occupancy", tip: "Leased share of rentable area", num: true, desc: true, off: true },
-  // What the tenants in place pay, and how long their leases have to run:
-  // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
-  { id: "rent", label: "Rent $/sf", tip: "Average in-place rent, $/sf a year", num: true, desc: true, off: true },
-  { id: "walt", label: "WALT", tip: "Weighted Average Lease Term. Years left on the leases, weighted by area", num: true, desc: true, off: true },
   { id: "yr", label: "Built", num: true, desc: true, off: true },
   { id: "dmd", label: "Demand", tip: "Location demand, 0 to 100", num: true, desc: true, off: true },
   { id: "score", label: "Score", tip: "Location and building, 0 to 100. Location only for land. Letter is building class", num: true, desc: true, off: true },
@@ -512,12 +513,12 @@ export function MarketPage() {
                     </tbody>
                   </table>
                 {p.talks && (
-                  <div className="hint" style={{ marginTop: 6 }}>
+                  <div className="hint" style={{ marginTop: 8 }}>
                     Seller at {usd(p.talks.theirPrice)}{p.talks.final ? ", final" : ""}
                   </div>
                 )}
                 <div className="btn-row" style={{ marginTop: 8, flexWrap: "wrap", gap: 8 }}>
-                  <label className="dim" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <label className="dim" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     Offer
                     <input
                       type="number"
@@ -548,7 +549,7 @@ export function MarketPage() {
                     Pay asking, {usd(need)} with closing
                   </button>
                 </div>
-                <div className="hint" style={{ marginTop: 6 }}>
+                <div className="hint" style={{ marginTop: 8 }}>
                   Cash only. If the seller takes your offer you pay at once and own all {p.bbls.length} buildings. {purseText(game.cash, purse).replace(/^y/, "Y")}{purse < need ? `, ${usd(need - purse + Math.max(0, -game.cash))} short of the ask with closing costs.` : "."}
                 </div>
                 </>}

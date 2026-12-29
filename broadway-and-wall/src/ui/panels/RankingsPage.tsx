@@ -74,7 +74,7 @@ export function RankingsPage() {
             <th className="n">Rank</th><th>City</th>
             {cols.map((c) => (
               <th key={c.key} className="n" aria-sort={sortBy === c.key ? (c.better === "high" ? "descending" : "ascending") : undefined}>
-                <button type="button" className="tb-link" style={{ fontWeight: sortBy === c.key ? 700 : 400, textAlign: "right" }}
+                <button type="button" className="tb-link" style={{ fontWeight: sortBy === c.key ? "var(--fw-strong)" : "var(--fw)", textAlign: "right" }}
                   onClick={() => setSortBy(c.key)}>{c.label}</button>
               </th>
             ))}
@@ -95,7 +95,7 @@ export function RankingsPage() {
       </table></div>
       <details style={{ marginTop: 12 }}>
         <summary className="dim">Sources</summary>
-        <ul className="dim" style={{ fontSize: 12 }}>
+        <ul className="dim" style={{ fontSize: "var(--fs-small)" }}>
           {PEER_SOURCES.map((x) => <li key={x.series}>{x.series}: {x.url}</li>)}
           <li>Unemployment and pay are for the city's county. Rent is for its HUD Fair Market Rent area.</li>
         </ul>

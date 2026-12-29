@@ -54,7 +54,7 @@
   border: none;
   background: none;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-small);
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
@@ -85,7 +85,7 @@
 }
 
 .docket-title {
-  font-size: 12px;
+  font-size: var(--fs-small);
   color: var(--text);
   line-height: 1.35;
   min-width: 0;
@@ -104,14 +104,14 @@
   /* \`font: inherit\` alone reset the 12px above to the rail's body size, so a
      linked row read at twice the size of an unlinked one */
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-small);
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
 }
 .docket-title-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .docket-sub {
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--text-3);
 }
 
@@ -120,7 +120,7 @@
 
 .docket-more {
   display: block;
-  font-size: 12px;
+  font-size: var(--fs-small);
   color: var(--text-3);
   padding-top: 2px;
 }
@@ -129,7 +129,7 @@
    is the sentence alone. The verbs are on the line under it. */
 .docket-group + .docket-group { margin-top: 8px; }
 .docket-group { display: flex; flex-direction: column; }
-.docket-group-h { font-size: 12px; font-weight: 600; color: var(--text); padding-bottom: 4px; }
+.docket-group-h { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--text); padding-bottom: 4px; }
 .app .docket .docket-row { grid-template-columns: 62px minmax(0, 1fr) auto; row-gap: 4px; align-items: start; }
 .app .docket .docket-row.docket-plain { grid-template-columns: minmax(0, 1fr) auto; }
 .app .docket .docket-row.docket-more { display: block; }
@@ -137,20 +137,20 @@
 .app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .app .docket .docket-plain > .docket-lease-actions, .app .docket .docket-plain > .docket-apply { grid-column: 1 / -1; }
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; white-space: nowrap; }
-.docket-off { font-size: 11px; color: var(--neg); }
+.docket-off { font-size: var(--fs-small); color: var(--neg); }
 .app .docket .year-rail-go:disabled { opacity: 0.45; cursor: default; }
-.docket-below { align-self: flex-start; padding: 4px 0 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.docket-below { align-self: flex-start; padding: 4px 0 0; border: 0; background: none; font: inherit; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--text-2); cursor: pointer; }
 .docket-below:hover { color: var(--text); }
 /* room for more of the list on a screen that has it (the rail around it scrolls) */
 @media (min-height: 900px) {
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }
 }
-.docket-due { font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
-.docket-due-now { color: var(--neg); font-weight: 600; }
+.docket-due { font-size: var(--fs-small); line-height: 1.35; color: var(--text-2); white-space: nowrap; }
+.docket-due-now { color: var(--neg); font-weight: var(--fw-strong); }
 /* the sentence in full, its figures on their own line under it */
 .app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .docket-line { display: block; }
-.app .docket .docket-sub { display: block; margin-top: 2px; font-family: var(--font-ui); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.4; color: var(--text-2); }
+.app .docket .docket-sub { display: block; margin-top: 2px; font-family: var(--font-ui); font-size: var(--fs-small); line-height: 1.4; color: var(--text-2); }
 .app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
 
 /* The same list under the top bar's button, over any page. */

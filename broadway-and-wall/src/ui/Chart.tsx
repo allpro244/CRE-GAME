@@ -94,7 +94,7 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(...series.map((s) => s.pts.length), 0);
   if (n < 2) return <div className="hint">No history yet.</div>;
-  const PAD_L = 52, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
+  const PAD_L = 68, PAD_R = 10, PAD_T = 10, PAD_B = xLabels ? 20 : 8;
   let lo = Infinity, hi = -Infinity;
   for (const s of series) for (const v of s.pts) {
     if (!Number.isFinite(v)) continue;
@@ -145,7 +145,7 @@ export function LineChart({
             stroke="#b9b099" strokeWidth={0.7} strokeDasharray="2 4" opacity={0.75}
             vectorEffect="non-scaling-stroke"
           />
-          <text x={PAD_L - 7} y={py(v) + 3.5} textAnchor="end" fontSize={10} fill="#8b8370" style={{ fontFamily: "var(--font-ui)" }}>{yFmt(v)}</text>
+          <text x={PAD_L - 7} y={py(v) + 3.5} textAnchor="end" fontSize="var(--fs-small)" fill="#8b8370" style={{ fontFamily: "var(--font-ui)" }}>{yFmt(v)}</text>
         </g>
       ))}
       {/* the plot's own floor and left edge, so the grid has a corner to sit in */}
@@ -205,13 +205,13 @@ export function LineChart({
       })}
       {/* the lines' names, over the series and ringed in paper: a line that ran past one struck it out */}
       {bands.map((b, i) => b.label && (
-        <text key={"t" + i} x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "var(--neg)"}
+        <text key={"t" + i} x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize="var(--fs-small)" fill={b.color ?? "var(--neg)"}
           stroke="var(--surface-1)" strokeWidth={3} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>{b.label}</text>
       ))}
       {xLabels && (
         <>
-          <text x={PAD_L} y={height - 4} fontSize={10} fill="#8b8370">{xLabels[0]}</text>
-          <text x={W - PAD_R} y={height - 4} fontSize={10} fill="#8b8370" textAnchor="end">{xLabels[1]}</text>
+          <text x={PAD_L} y={height - 4} fontSize="var(--fs-small)" fill="#8b8370">{xLabels[0]}</text>
+          <text x={W - PAD_R} y={height - 4} fontSize="var(--fs-small)" fill="#8b8370" textAnchor="end">{xLabels[1]}</text>
         </>
       )}
       {hover !== null && (
@@ -278,7 +278,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
 }) {
   const [wrapRef, W] = useWidth();
   if (!groups.length) return <div className="hint">No data yet.</div>;
-  const PAD_L = 52, PAD_R = 8, PAD_T = 8, PAD_B = 20;
+  const PAD_L = 68, PAD_R = 8, PAD_T = 8, PAD_B = 20;
   let lo = 0, hi = 0;
   let any = false;
   for (const g of groups) for (const b of g.bars) {
@@ -312,7 +312,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
             opacity={v === 0 ? 1 : 0.75}
             vectorEffect="non-scaling-stroke"
           />
-          <text x={PAD_L - 7} y={py(v) + 3.5} textAnchor="end" fontSize={10} fill="#8b8370" style={{ fontFamily: "var(--font-ui)" }}>{yFmt(v)}</text>
+          <text x={PAD_L - 7} y={py(v) + 3.5} textAnchor="end" fontSize="var(--fs-small)" fill="#8b8370" style={{ fontFamily: "var(--font-ui)" }}>{yFmt(v)}</text>
         </g>
       ))}
       {groups.map((g, gi) => (
@@ -330,7 +330,7 @@ export function BarChart({ groups, height = 120, yFmt = fmtNum, onPick, picked, 
               />
             );
           })}
-          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize={10} fill={picked === gi ? "var(--text)" : "#8b8370"} fontWeight={picked === gi ? 700 : undefined} textAnchor="middle">{g.label}</text>
+          <text x={PAD_L + gw * gi + gw / 2} y={height - 4} fontSize="var(--fs-small)" fill={picked === gi ? "var(--text)" : "#8b8370"} fontWeight={picked === gi ? "var(--fw-strong)" : undefined} textAnchor="middle">{g.label}</text>
           {onPick && (
             <rect className={"chart-pick" + (picked === gi ? " on" : "")} x={PAD_L + gw * gi} y={PAD_T} width={gw} height={height - PAD_T}
               onClick={(e) => { e.stopPropagation(); onPick(gi); }}>

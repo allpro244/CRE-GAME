@@ -1,3 +1,4 @@
+import { SearchBox } from "@/ui/kit/Icon";
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
 import { TheStreet } from "@/ui/panels/StreetDesk";
@@ -52,13 +53,13 @@ export function PlayersPage() {
             { id: "owners", label: "All owners" },
           ]}
         />
-        <input
-          className="input players-search"
+        <SearchBox className="players-search"><input
+          className="input"
           placeholder={view === "street" || view === "sale" ? "Firm name" : "Owner name"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-        />
-        <button type="button" className="btn"
+        /></SearchBox>
+        <button type="button" className="btn btn-sm"
           onClick={() => { setLens("owners"); setPage("none"); }}>
           Show on map
         </button>

@@ -94,7 +94,7 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
         </tbody>
       </table>
       <div className="dim" style={{ marginTop: 4 }}>{q.why}</div>
-      <div className="btn-row" style={{ marginTop: 6 }}>
+      <div className="btn-row" style={{ marginTop: 8 }}>
         <button className="btn" disabled={!!no} onClick={() => acceptPrivateBorrowQuote(q.id)}>Borrow {usd(q.principal)}</button>
         <button className="btn-mini" onClick={() => declinePrivateBorrowQuote(q.id)}>Decline</button>
         {no && <span className="hint neg">{no}</span>}
@@ -207,7 +207,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         </div>
       )}
       {quotes.length > fundableQuotes.length && (
-        <div className="hint" style={{ marginBottom: 6 }}>
+        <div className="hint" style={{ marginBottom: 8 }}>
           {fundableQuotes.length} of {quotes.length} loans offered{" "}
           <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(!showAllQuotes)}>{showAllQuotes ? "Hide declined" : "Show declined"}</button>
         </div>
@@ -230,7 +230,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
               <tr><td>Combined LTV, mortgage stays</td><td className="n">{(100 * mq.ltvCombined).toFixed(0)}%</td></tr>
             </tbody>
           </table>
-          <div className="btn-row" style={{ marginTop: 6 }}>
+          <div className="btn-row" style={{ marginTop: 8 }}>
             <button className="btn" disabled={!!mezzNo}
               onClick={() => placeMezz(bbl)}>Borrow {usd(mq.principal)}</button>
             {mezzNo && <span className="hint neg">{mezzNo}</span>}
@@ -343,7 +343,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           </tr>
         );
         return (
-          <div style={{ marginTop: 6 }}>
+          <div style={{ marginTop: 8 }}>
             <table className="tb">
               <thead>
                 <tr><th>On underwritten NOI</th><th className="n">Today</th><th className="n">After</th></tr>

@@ -420,7 +420,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             {counterOn !== null && sale.bids?.[counterOn] && !sale.bids[counterOn].dropped && (() => {
               const bb = bidCounterBounds(counterOn);
               return (
-              <div className="page-section" style={{ marginTop: 6 }}>
+              <div className="page-section" style={{ marginTop: 8 }}>
                 <Slider
                   label={`Counter ${sale.bids![counterOn].name}`}
                   value={counterPx}
@@ -927,7 +927,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   const cold = coldOnDeed(game, parcels, bbl);
   if (cold) {
     return (
-      <div className="hint neg" style={{ marginTop: 6 }}>
+      <div className="hint neg" style={{ marginTop: 8 }}>
         {coldRefuseMsg(cold)}
         <div className="dim" style={{ marginTop: 4 }}>
           Asking price {usd(price)}, but not for sale to you.
@@ -939,7 +939,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   if (refused) {
     const no = noDeposit(price);
     return (
-      <div style={{ marginTop: 6 }}>
+      <div style={{ marginTop: 8 }}>
         <div className="hint neg">Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. The seller will only take its asking price from you.</div>
         <div className="btn-row"><button className="btn" disabled={!!no} onClick={() => useStore.getState().offer(bbl, price, false)}>Offer asking, {usd(price)}</button></div>
         {no && <div className="hint neg" role="alert">{no}</div>}
@@ -989,13 +989,13 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   return (
     <>
       {earlyLeft > 0 && (
-        <div className="hint" style={{ marginTop: 6 }}>
+        <div className="hint" style={{ marginTop: 8 }}>
           <strong>First look</strong> from {earlyShop ?? "a broker"}, exclusive for {earlyLeft} mo.
           {early?.quietFrom ? " Motivated seller. Listed publicly after that." : " No answer needed. Passing means fewer first looks at this type from them."}
         </div>
       )}
       {card && (
-        <div className="hint dim" style={{ marginTop: 6 }}>
+        <div className="hint dim" style={{ marginTop: 8 }}>
           {lost ? "Bank owned" : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
           {!lost && card.yearsHeld > 0 ? `, held ${card.yearsHeld} yr` : ""}
           {card.lastSale ? `, last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
@@ -1087,13 +1087,13 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           owe on it and whether the book pays for itself, which is what decides
           whether they need this deal. Both halves used to exist only for the
           dozen firms on the street. */}
-      <div className="hint" style={{ marginTop: 6 }}>
+      <div className="hint" style={{ marginTop: 8 }}>
         Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} 
         {(() => {
           const o = lost ? null : ownerAt(game, parcels, bbl);
           if (!o || o.publicOwner) return null;
           return (
-            <div className="dim mono" style={{ marginTop: 3 }}>
+            <div className="dim mono" style={{ marginTop: 4 }}>
               {o.book.length} propert{o.book.length === 1 ? "y" : "ies"}, {usd(o.sheet.assets)} assets,{" "}
               {o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}% LTV` : "no debt"},{" "}
               <span className={o.income.net < 0 ? "neg" : ""}>{usd(o.income.net)}/yr after debt service</span>
@@ -1103,7 +1103,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       </div>
       {talks && (
         <>
-          <div className="grid" style={{ marginTop: 6 }}>
+          <div className="grid" style={{ marginTop: 8 }}>
             <Row k="Seller's price" v={usd(talks.theirPrice)} strong />
             <Row k="Your offer" v={usd(talks.yourPrice)} />
             <Row k="Gap" v={usd(Math.max(0, talks.theirPrice - talks.yourPrice))}
@@ -1173,7 +1173,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           the greyed button and the best-and-final box beside it read as moves
           you still had. */}
       {!done && (
-        <label className="hint" style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+        <label className="hint" style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
           <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
           Best and final (if they refuse, the talks end)
         </label>
@@ -1349,7 +1349,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
               <Row k="Price" v={usd(offerPrice)} strong />
             )}
           </div>
-          <div className="btn-row" style={{ marginTop: 10 }}>
+          <div className="btn-row" style={{ marginTop: 12 }}>
             <button type="button" className="btn btn-buy" onClick={() => setStage("structure")}>
               Select loan
             </button>
@@ -1391,7 +1391,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
             </button>
           )}
           {!pending && principal > 0 && prodDef && (
-            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef, selected)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
+            <div className="hint" style={{ marginTop: 8 }}>{loanWords(prodDef)}. {loanFacts(prodDef, selected)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
           )}
           {allNegLev && (
             <div className="hint neg" style={{ marginTop: 4 }}>
@@ -1422,7 +1422,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
               <Row k={<Gloss term="cash-on-cash">Cash on cash</Gloss>} v={`${fixed(coc, 1)}%`} bad={coc < 0} />
             </div>
           )}
-          <div className="btn-row" style={{ marginTop: 10 }}>
+          <div className="btn-row" style={{ marginTop: 12 }}>
             <button type="button" className="btn" onClick={() => setStage("thesis")}>Back</button>
             <button type="button" className="btn btn-buy" disabled={pending} onClick={() => setStage("commit")}>
               Review and close
@@ -1554,7 +1554,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
         <div className="hint">
           Few tenants look for land. When one comes, the lease is signed at that month's terms.
         </div>
-        <div className="btn-row" style={{ marginTop: 6 }}>
+        <div className="btn-row" style={{ marginTop: 8 }}>
           <button className="btn" onClick={() => { pullGroundOffer(bbl); onDone?.(); }}>
             Take back the offer
           </button>
@@ -1600,7 +1600,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
           ? `the land reverts to you, the building only if you buy it. Under ${GROUND_TOWER_TERM_MIN} yr, only small retail or storage gets built.`
           : "the land and building revert to you."}
       </div>
-      <div className="btn-row" style={{ marginTop: 6 }}>
+      <div className="btn-row" style={{ marginTop: 8 }}>
         <button className="btn btn-buy" onClick={() => { groundLease(bbl, years, review); onDone?.(); }}>
           Offer a {years} year ground lease
         </button>
@@ -1666,11 +1666,11 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
             : "Near market."}
       />
       <InstructionFields accept={insAccept} decline={insDecline} setAccept={setInsAccept} setDecline={setInsDecline} />
-      <div style={{ marginTop: 6 }}>
+      <div style={{ marginTop: 8 }}>
         At {usd(ask)} {closingWords(closing(game, parcels, asListed, ask), (v) => (v < 0 ? `you pay about ${usd(-v)}` : `you net about ${usd(v)}`))} after {off.slice(0, -1).join(", ")} and {off[off.length - 1]}.
         <ExchangeNote className="hint" line={later} />
       </div>
-      <div className="btn-row" style={{ marginTop: 6 }}>
+      <div className="btn-row" style={{ marginTop: 8 }}>
         <button className="btn btn-buy" disabled={instr.bad || resting} onClick={() => list("marketed")} title="Bids due in 2 months. Closes 2 months after you accept.">
           Market at {usd(ask)}, {usd(Math.round(ask * 0.025))} fee
         </button>

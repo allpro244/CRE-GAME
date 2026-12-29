@@ -272,7 +272,7 @@ pub fn line_base(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     LineBase { gav, debt, free, land, equity }
 }
 /// credit.ts lineSizing (the limit, and which test set it)
-pub struct LineSize { pub gav: f64, pub debt: f64, pub cut: f64, pub limit: f64, pub binding: &'static str, pub sizes: Option<(f64, f64, f64, f64)> }
+pub struct LineSize { pub gav: f64, pub debt: f64, pub cut: f64, pub limit: f64, pub binding: &'static str, pub sizes: Option<(f64, f64, f64, f64)>, pub base: LineBase, pub app_fac: f64, pub rate: f64 }
 pub fn line_sizing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> LineSize {
     let b = line_base(s, dv, p, snap);
     let ci = s.econ.creditIdx.0;
@@ -280,18 +280,19 @@ pub fn line_sizing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let (app_fac, failed) = match pricing::line_lender(s) { Some(l) => (min(1.02, 0.55 + 0.45 * l.appetite.0), l.failedM.is_some()), None => (1.0, false) };
     let cut = max(0.35, min(1.15, ci)) * (1.0 - min(0.6, 1.6 * st.advance_cut)) * app_fac;
     let k = min(1.0, cut);
-    if failed {
-        return LineSize { gav: b.gav, debt: b.debt, cut: k, limit: max(0.0, round(s.loc.balance.0)), binding: "receiver", sizes: None };
-    }
     let rate = max(1.0, s.econ.indexRate.0 + LOC_SPREAD) / 100.0;
-    let serviceable = (max(max(0.0, b.free) / (1.25 * rate), b.equity / 3.0) + b.land / 3.0) * app_fac;
+    if failed {
+        return LineSize { gav: b.gav, debt: b.debt, cut: k, limit: max(0.0, round(s.loc.balance.0)), binding: "receiver", sizes: None, base: b, app_fac, rate };
+    }
+    let (by_income, by_equity) = (max(0.0, b.free) / (1.25 * rate), b.equity / 3.0);
+    let serviceable = (max(by_income, by_equity) + b.land / 3.0) * app_fac;
     let room = k * (LOC_LTV * b.gav - b.debt);
     let floor_share = 0.10 + 0.20 * max(0.0, min(1.0, (k - 0.35) / 0.65));
     let floor = min(floor_share * (b.equity + b.land), max(0.0, room));
     let tested = min(room, serviceable);
     let limit = max(0.0, round(max(tested, floor)));
-    let binding = if floor > tested { "equity" } else if room <= serviceable { "leverage" } else { "coverage" };
-    LineSize { gav: b.gav, debt: b.debt, cut: k, limit, binding, sizes: Some((round(room), round(serviceable), round(floor), floor_share)) }
+    let binding = if floor > tested { "equity" } else if room <= serviceable { "leverage" } else if by_income >= by_equity { "cash flow" } else { "property equity" };
+    LineSize { gav: b.gav, debt: b.debt, cut: k, limit, binding, sizes: Some((round(room), round(serviceable), round(floor), floor_share)), base: b, app_fac, rate }
 }
 
 thread_local! {

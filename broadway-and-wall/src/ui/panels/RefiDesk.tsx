@@ -319,7 +319,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         step={0.02}
         onChange={setLev}
         format={() => usd(proceeds)}
-        marks={[{ at: 0.5, label: "50%" }, { at: 0.8, label: "80%" }, { at: 1, label: "Max" }]}
+        marks={[...(payoff > 0 && payoff <= q.maxProceeds ? [{ at: payoff / q.maxProceeds, label: `Same balance, ${usd(payoff)}` }] : []), { at: 0.5, label: "50%" }, { at: 0.8, label: "80%" }, { at: 1, label: "Max" }]}
       />
       {/* The building before and after, at the amount on the slider. */}
       {(() => {

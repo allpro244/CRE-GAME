@@ -399,7 +399,7 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
  */
 const OWN_VIEWS = new Set<Page>(["players", "buildings", "economy"]);
 /** Pages with one table, or with views of their own. */
-const NO_NAV = new Set<Page>(["portfolio", "debt", "banks", "investors", "books", "brokers"]);
+const NO_NAV = new Set<Page>(["portfolio", "debt", "banks", "investors", "books", "brokers", "leasing", "deals"]);
 const HEAD_SEL = ".page-section-head, .deal-head, .page-section";
 type Sec = { el: HTMLElement; label: string };
 

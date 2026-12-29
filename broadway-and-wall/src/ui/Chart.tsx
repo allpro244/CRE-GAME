@@ -111,7 +111,8 @@ export function LineChart({
   if (!(hi > lo)) { hi = lo + 1; }
   const pad = (hi - lo) * 0.08;
   lo -= pad; hi += pad;
-  const ys = ticks(lo, hi, 4);
+  // (a flat line: two marks that read the same are one)
+  const ys = ticks(lo, hi, 4).filter((v, i, a) => i === 0 || yFmt(v) !== yFmt(a[i - 1]));
   const px = (i: number, len: number) => PAD_L + ((W - PAD_L - PAD_R) * i) / Math.max(1, len - 1);
   const py = (v: number) => {
     const y = Number.isFinite(v) ? v : lo;

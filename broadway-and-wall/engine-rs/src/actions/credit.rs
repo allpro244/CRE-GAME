@@ -37,7 +37,8 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let total = z.debt + s.loc.balance.0;
             json!({
                 "gav": z.gav, "debt": z.debt, "lev": credit::LOC_LTV, "cut": z.cut, "limit": z.limit, "binding": z.binding,
-                "sizes": z.sizes.map(|(room, serviceable, floor, floor_share)| json!({ "room": room, "serviceable": serviceable, "floor": floor, "floorShare": floor_share })),
+                "sizes": z.sizes.map(|(room, serviceable, floor, floor_share)| json!({ "room": room, "serviceable": serviceable, "floor": floor, "floorShare": floor_share,
+                    "free": z.base.free, "rate": z.rate, "equity": z.base.equity, "land": z.base.land, "appetite": z.app_fac })),
                 // JSON has no Infinity: TypeScript's reads as null on the way out, as here
                 "leverage": if z.gav > 0.0 { json!(total / z.gav) } else if total > 0.0 { Value::Null } else { json!(0.0) },
             })

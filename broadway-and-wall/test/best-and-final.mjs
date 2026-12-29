@@ -142,8 +142,8 @@ console.log("Best and final on your own sale — each finalist goes as far as th
   const lone = run([B("A", 900_000, 1_000_000)]);
   ok("a lone bidder has nobody to beat and stands at its bid", lone.bids[0].price === 900_000 && !lone.bids[0].dropped);
   const two = run([B("A", 900_000, 1_000_000), B("B", 880_000, 950_000)]);
-  ok("two finalists: the leader goes to the runner-up's walk-away and leads; the runner-up to its own",
-    two.bids[0].name === "A" && two.bids[0].price === 950_000 && two.bids[1].name === "B" && two.bids[1].price === 950_000);
+  ok("two finalists: the leader goes a tick over the runner-up's walk-away, so they never tie; the runner-up to its own",
+    two.bids[0].name === "A" && two.bids[0].price === 950_000 + E.PRICE_TICK && two.bids[1].name === "B" && two.bids[1].price === 950_000);
   const four = run([B("A", 900_000, 1_000_000), B("D", 890_000, 890_000), B("B", 880_000, 950_000), B("C", 850_000, 870_000)]);
   const by = Object.fromEntries(four.bids.map((b) => [b.name, b]));
   // A finalist at its walk-away STANDS on its number (2026-11-28): a bidder
@@ -153,7 +153,7 @@ console.log("Best and final on your own sale — each finalist goes as far as th
   // the same law, negotiation.ts deadlineRound — would drop the leader in 5 of
   // 14 contested rooms at seed 12007 month 8 and lower the price.)
   ok("a finalist already at its walk-away stands at it; the rest go to what the room forces",
-    !by.D.dropped && by.D.price === 890_000 && by.A.price === 950_000 && by.B.price === 950_000 && four.bids[0].name === "A" && !by.C.dropped);
+    !by.D.dropped && by.D.price === 890_000 && by.A.price === 950_000 + E.PRICE_TICK && by.B.price === 950_000 && four.bids[0].name === "A" && !by.C.dropped);
   ok("a non-finalist's standing bid stays as it was", by.C.price === 850_000);
   const shut = run([B("A", 900_000, 1_000_000), B("B", 880_000, 880_000)]);
   ok("the runner-up stands at its walk-away; the leader has nobody above it and stands", shut.bids[0].name === "A" && shut.bids[0].price === 900_000

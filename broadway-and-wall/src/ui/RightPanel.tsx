@@ -115,7 +115,7 @@ export default function GamePanels() {
         if (hit) {
           e.preventDefault();
           const g = useStore.getState().game;
-          setPage(deskOf(page)?.id === hit.id && page !== "property" ? "none" : deskLanding(hit, g ? tabCounts(g) : undefined, g));
+          setPage(deskOf(page)?.id === hit.id && page !== "property" ? "none" : deskLanding(hit, g ? tabCounts(g, useStore.getState().parcels) : undefined, g));
           return;
         }
       }
@@ -354,7 +354,8 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
   useNativeReads();
   const game = useStore((s) => s.game);
   const setPage = useStore((s) => s.setPage);
-  const counts = useMemo(() => (game ? tabCounts(game) : {}), [nativeReadsVersion(), game]);
+  const parcels = useStore((s) => s.parcels);
+  const counts = useMemo(() => (game ? tabCounts(game, parcels) : {}), [nativeReadsVersion(), game, parcels]);
   const tabs = visibleTabs(desk, game, page);
   if (tabs.length < 2) return null;
   return (

@@ -568,19 +568,15 @@ export function LoiTermsGrid({
           what it nets against the market, the cheque, and the clock; those
           lead. The rest folds under a line that still says the gist, and a
           gross lease — every expense yours — never folds. */}
-      {!isFinal && <Row k="Rent" v={`$${loi.rentPsf.toFixed(2)}/sf`} strong />}
+      {!isFinal && prevRent === undefined && <Row k="Rent" v={`$${loi.rentPsf.toFixed(2)}/sf`} strong />}
       <Row
         k={<Gloss term="net effective">Net effective</Gloss>}
         v={`$${r.ne.toFixed(2)}/sf, ${vsMarketWords(r.vsMkt)} net effective ($${r.market.toFixed(2)})`}
         strong
         bad={r.vsMkt < -0.1}
       />
-      {/* What the leasing broker's 6% bought on this letter: the terms before and after its bargaining (leasingmonth.rs). */}
-      {loi.tourRead?.bid != null && loi.tourRead.firstBid != null && loi.tourRead.bid > loi.tourRead.firstBid && (
-        <Row k="Gained by broker" v={`+$${((loi.tourRead.bid - loi.tourRead.firstBid) * loi.tourRead.post).toFixed(2)}/sf net effective, included`} />
-      )}
       {left > 0 && <Row k="Leaves unleasable" v={`${sf(left)}, ${Math.round((left / rentable) * 100)}% of the space`} title="Under the building's smallest suite, so no tenant can take it." bad />}
-      {/* THE CHEQUE, AND WHAT IT IS MADE OF: the lines under it add up to it. */}
+      {/* THE CHEQUE; the lines that add up to it are in the fold. */}
       <Row
         k={loi.kind === "prelease" ? "Cost" : "Cash to sign"}
         v={loi.kind === "prelease" ? `${signingWords(loi, r.bill)}`
@@ -589,14 +585,8 @@ export function LoiTermsGrid({
               : usd(r.bill.now) + (funds.ok ? "" : ` · short ${usd(funds.short)}`)}
         bad={!funds.ok} strong
       />
-      {billLines(loi, r.bill).map(([k, n]) => (
-        <Row key={k} k={k} title={BILL_HELP[k]}
-          v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
-      ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
       {could && (<>
-        <Row k="Other space their size" v={could.places > 0 ? `${could.places} building${could.places === 1 ? "" : "s"}, from $${(could.from ?? 0).toFixed(2)}/sf net` : "None in this city"} />
-        <Row k="Moving would cost them" v={`~$${could.moving.toFixed(2)}/sf a year`} title="Usual for their trade: build-out before the old one wears out, and the removal or lost sales, over the lease." />
         {/* A RANGE, for a landlord cannot see its books: the top alone read as what a counter would get, and five of six came back at the first
             offer. Counted in engine-rs tests/renewal_bargaining.rs. */}
         {!isFinal && (could.market + could.moving > r.ne
@@ -621,6 +611,18 @@ export function LoiTermsGrid({
           ].filter(Boolean).join(", ")}</span>
         </summary>
         <div className="grid">
+      {billLines(loi, r.bill).map(([k, n]) => (
+        <Row key={k} k={k} title={BILL_HELP[k]}
+          v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
+      ))}
+      {/* What the leasing broker's 6% bought on this letter: the terms before and after its bargaining (leasingmonth.rs). */}
+      {loi.tourRead?.bid != null && loi.tourRead.firstBid != null && loi.tourRead.bid > loi.tourRead.firstBid && (
+        <Row k="Gained by broker" v={`+$${((loi.tourRead.bid - loi.tourRead.firstBid) * loi.tourRead.post).toFixed(2)}/sf net effective, included`} />
+      )}
+        {could && <>
+        <Row k="Other space their size" v={could.places > 0 ? `${could.places} building${could.places === 1 ? "" : "s"}, from $${(could.from ?? 0).toFixed(2)}/sf net` : "None in this city"} />
+        <Row k="Moving would cost them" v={`~$${could.moving.toFixed(2)}/sf a year`} title="Usual for their trade: build-out before the old one wears out, and the removal or lost sales, over the lease." />
+        </>}
         {!isFinal && <Row k="Annual increase" v={bumpWord(bump)} />}
         {recov !== "gross" && (
           <Row

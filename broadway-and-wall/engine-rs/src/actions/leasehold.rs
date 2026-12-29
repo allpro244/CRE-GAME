@@ -78,8 +78,10 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     if noi < rent_yr {
         return Err(Refused::Short(format!("No ground investor will buy: the ground rent would be ${} a year and the building's NOI is ${}.", loc(rent_yr), loc(round(noi))), q));
     }
-    if to_owner < 0.0 {
-        return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. The mortgage must be paid off at closing.", loc(round(-to_owner))), q));
+    // the mortgage must go at closing: what the price does not cover of it, the costs and the tax is yours to pay
+    let have = if to_owner < 0.0 { credit::fundable_on(s, dv, p, snap, true, bbl) } else { 0.0 };
+    if to_owner < 0.0 && have < -to_owner {
+        return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. You can raise ${}.", loc(round(-to_owner)), loc(round(have))), q));
     }
     Ok(q)
 }
@@ -134,6 +136,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             // leasehold.ts sellLandLeaseBack(s, parcels, bbl): the fee sold, the mortgage retired from the proceeds, leased back
             let q = match leasehold_quote(s, &mut dv, p, &mut snap, &bbl) { Ok(q) => q, Err(Refused::Blocked(e) | Refused::Short(e, _)) => return Outcome::err(e) };
             s.monthReserve = None;
+            let was = s.cash.0;
             let addr = lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address);
             let (bal, pen) = { let h = s.holdings.get(&bbl).unwrap(); facility::stack_payoff(h, s.month.0, &s.econ) };
             fund::log_books_deed(s, "sold", q.price - q.costs - bal, &bbl, false);
@@ -171,7 +174,8 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 if q.payoff > 0.0 { " Mortgage paid off at closing." } else { "" });
             let n = deal(s, text);
             s.news.insert(0, n);
-            Outcome { msg: Some(format!("Land sold for ${}. Net ${} after costs{} and tax.", loc(q.price), loc(round(q.to_owner)), if q.payoff > 0.0 { ", the mortgage" } else { "" })), ..Outcome::ok() }
+            if let Err(e) = credit::settle_short(s, p, was) { return Outcome::err(e); }
+            Outcome { msg: Some(format!("Land sold for ${}. {} ${} after costs{} and tax.", loc(q.price), if q.to_owner < 0.0 { "You paid" } else { "Net" }, loc(round(q.to_owner.abs())), if q.payoff > 0.0 { ", the mortgage" } else { "" })), ..Outcome::ok() }
         } else {
             // leasehold.ts buyLandBack(s, parcels, bbl): the fee bought back from the ground investor; freehold again
             let Some(h0) = s.holdings.get(&bbl).cloned().filter(|h| h.groundRentOut.is_some()) else { return Outcome::err("You already own this land.") };

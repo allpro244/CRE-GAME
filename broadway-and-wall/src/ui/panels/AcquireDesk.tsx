@@ -19,7 +19,7 @@ import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } fr
 import type { ParcelRecord } from "@/data/types";
 import { assetValue, cityAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
-import { demolitionCost } from "@/iface/gen/dev";
+import { clearBill, clearingOf } from "@/ui/rebuild";
 import { bestPlan } from "@/iface/gen/plans";
 import { buyQuote, quietFeeRate, saleFeeRate, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
 import { GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
@@ -76,12 +76,12 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
   const occupied = (bq?.tenants ?? 0) > 0 || (h.occ ?? 0) > 0.02;
   const resSf = bq?.flatsSf ?? 0;
   // leases, flats and the deposits handed back: what the buyout takes (leasing.rs buy_out_leases)
-  const clearCost = bq?.total ?? 0, deposits = bq?.deposits ?? 0;
-  const demoCost = demolitionCost(rec, game);
+  const clearCost = bq?.total ?? 0;
+  const bill = clearBill(game, parcels, h, rec);
   // The engine's own bar for a wrecking permit. Named on the button rather
   // than discovered by clicking it — see raze in actions.ts.
   const occNow = physicalOcc(rec as never, h);
-  const noRaze = whyNoRaze(game, bbl, h, occNow);
+  const noRaze = whyNoRaze(game, bbl, h);
   // the engine pays both from cash and then the line (buyOutTenants, demolish)
   const purse = spendable(game, parcels).total;
 
@@ -95,10 +95,9 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
         {occupied && h.tenants.length > 0 && (
           <Row k="Last lease ends" v={monthLabel(Math.max(...h.tenants.map((t) => t.endM)))} />
         )}
-        {occupied && <Row k="Lease buyouts" v={usd(clearCost - deposits)} strong />}
-        {deposits > 0 && <Row k="Deposits returned" v={usd(deposits)} />}
-        <Row k="Demolition" v={usd(demoCost)} />
-        {occupied && <Row k="Total to clear the site" v={usd(clearCost + demoCost)} strong bad={clearCost + demoCost > purse} />}
+        {bill.rows.map(([k, v]) => <Row key={k} k={k} v={usd(v)} />)}
+        <Row k="Demolition" v={usd(bill.demo)} />
+        {bill.free > 0 && <Row k="Total to clear the site" v={usd(bill.total)} strong bad={bill.total > purse} />}
       </div>
       <div className="btn-row">
         <button className={"btn" + (h.leasingHold ? " btn-on" : "")}
@@ -119,7 +118,7 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
           title={noRaze ?? undefined}
           onClick={onRaze}
         >
-          Demolish, {usd(demoCost)}
+          {bill.free > 0 ? "Clear and demolish" : "Demolish"}, {usd(bill.total)}
         </button>
       </div>
       {occupied && bq && bq.rows.length > 0 && (
@@ -1524,10 +1523,9 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
     : signedSale(game, bbl) ? signedSale(game, bbl)
     : game.developments[bbl] ? "Under construction."
     : game.merged?.[bbl] ? "Part of an assembled site. Lease the whole site."
-    : h.loan ? "Pay off the mortgage first."
-    : game.facility?.bbls?.includes(bbl)
-      ? "Release it from the portfolio facility first."
-      : null;
+    : null;
+  // (its loan is repaid in the same press: groundlease.rs offer)
+  const repay = vacant && !offer && !blocked ? clearingOf(game, parcels, h).payoff : 0;
   const q = vacant && !offer && !blocked
     ? groundLeaseQuote(game, parcels, bbl, years, review) : null;
 
@@ -1592,7 +1590,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
       <div className="btn-row" style={{ marginTop: 8 }}>
         <OffMarket bbls={[bbl]} className="hint" />
         <button className="btn btn-buy" onClick={() => { groundLease(bbl, years, review); onDone?.(); }}>
-          Offer a {years} year ground lease
+          {repay > 0 ? `Repay ${usd(repay)} and offer a ${years} year ground lease` : `Offer a ${years} year ground lease`}
         </button>
       </div>
     </div>

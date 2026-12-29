@@ -242,7 +242,7 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return Outcome::err("No open negotiation.") };
     if t.agreed == Some(true) { return Outcome::err("Price already agreed. Now close the purchase."); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
-    let ask = s.listings.iter().find(|l| l.bbl == t.bbl).map_or(0.0, |l| l.ask.0);
+    let ask = s.listings.iter().find(|l| l.bbl == t.bbl).map_or(f64::INFINITY, |l| l.ask.0);
     if let Some(name) = cold_on_deed(s, p, &t.bbl).filter(|_| t.theirPrice.0 < ask) { return Outcome::err(cold_refuse_msg(&name)); }
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &t.bbl) };
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };

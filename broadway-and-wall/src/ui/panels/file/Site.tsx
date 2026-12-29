@@ -41,6 +41,9 @@ import { isCivicLand } from "@/iface/gen/demand";
 import { blockReport } from "@/iface/gen/demand";
 import { usd, sf } from "@/ui/format";
 import { shortNow } from "@/ui/kit/scheme";
+import { clearBill, clearingOf } from "@/ui/rebuild";
+import { useClosingCheck } from "@/ui/closingCheck";
+import { whyNoRaze } from "./read";
 import { devUseLabel, useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";
 import type { FileRead, LeverKey } from "./read";
@@ -158,10 +161,14 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || game.groundLeases?.[bbl] || (!near.length && !eligible.length && !blocked.length)) return null;
   let text: string, btn = "View site";
-  if (eligible.length) {
-    const after = siteWith(rec, eligible.flatMap((x) => x.rec ?? []));
-    text = `${eligible.length} adjoining lot${eligible.length === 1 ? "" : "s"} can be assembled: ${sf(rec.lotArea)} to ${sf(after.lotArea)}.`;
+  // (a lot with a building on it is never picked for you: joining it takes the building down)
+  const empty = eligible.filter((x) => !x.clear);
+  if (empty.length) {
+    const after = siteWith(rec, empty.flatMap((x) => x.rec ?? []));
+    text = `${empty.length} adjoining lot${empty.length === 1 ? "" : "s"} can be assembled: ${sf(rec.lotArea)} to ${sf(after.lotArea)}.`;
     btn = "Assemble";
+  } else if (eligible.length) {
+    text = `${eligible[0].rec?.address ?? eligible[0].bbl} adjoins and is yours. Clear it for ${usd(eligible[0].clear)} to assemble.`;
   } else if (blocked.length) {
     text = `Cannot assemble ${blocked[0].rec?.address ?? blocked[0].bbl}: ${whyNot(blocked[0].why)}.`;
   } else {
@@ -171,7 +178,7 @@ export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game
   return (
     <div className="pf-asm-hint">
       <span>{text}</span>
-      <button type="button" className="btn btn-sm" onClick={() => { if (eligible.length && ctx) ctx.setJoins(eligible.map((x) => x.bbl)); onOpen(); }}>{btn}</button>
+      <button type="button" className="btn btn-sm" onClick={() => { if (empty.length && ctx) ctx.setJoins(empty.map((x) => x.bbl)); onOpen(); }}>{btn}</button>
     </div>
   );
 }
@@ -461,6 +468,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const adjacency = useStore((s) => s.adjacency);
   const { bbl, h } = f;
   const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
+  const [sure, setSure] = useState(false);
   const near = useNextDoorLots(game, parcels, bbl);
   const rec = resolveRec(parcels, game, bbl);
   if (!rec || !h) return null;
@@ -468,13 +476,17 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const mineNear = new Set([...eligible, ...blocked].map((x) => x.bbl));
   const others = near.filter((x) => !mineNear.has(x.bbl));
   const vacant = rec.class === "land" && rec.bldgArea === 0;
-  const selfBlocked = !vacant ? "Demolish this building first"
-    : game.groundLeases?.[bbl] ? "This lot is ground leased"
-    : signedSale(game, bbl)?.replace(/\.$/, "") ?? null;
+  const selfBlocked = game.groundLeases?.[bbl] ? "This lot is ground leased"
+    : (vacant ? signedSale(game, bbl) : whyNoRaze(game, bbl, h))?.replace(/\.$/, "") ?? null;
   const picked = ctx.joins.filter((n) => eligible.some((x) => x.bbl === n));
+  const empty = eligible.filter((x) => !x.clear);
+  // every building this press takes down, this one first
+  const down = picked.length && !selfBlocked ? [...(vacant ? [] : [{ name: rec.address, cost: clearBill(game, parcels, h, rec).total }]),
+    ...eligible.filter((x) => x.clear && picked.includes(x.bbl)).map((x) => ({ name: x.rec?.address ?? x.bbl, cost: x.clear }))] : [];
   const pickedDeeds = picked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
-  const payoff = picked.length ? assemblyPayoff(game, [bbl, ...picked]) : { due: 0, balance: 0, penalty: 0, deeds: [] as string[] };
+  const bare = [...(vacant ? [bbl] : []), ...picked.filter((n) => !eligible.find((x) => x.bbl === n)?.clear)];
+  const payoff = picked.length ? assemblyPayoff(game, bare) : { due: 0, balance: 0, penalty: 0, deeds: [] as string[] };
   const after = siteWith(rec, eligible.flatMap((x) => (picked.includes(x.bbl) && x.rec ? [x.rec] : [])));
   const rows: Fx[] = picked.length ? [
     { k: "Land", a: sf(rec.lotArea), b: sf(after.lotArea) },
@@ -482,13 +494,19 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   if (picked.length) {
     const pe0 = plateEfficiency(rec.lotArea * 0.62), pe1 = plateEfficiency(after.lotArea * 0.62);
     if (pe1 / pe0 > 1.005) rows.push({ k: "Rentable area per floor", a: "", b: `+${((pe1 / pe0 - 1) * 100).toFixed(1)}%`, tone: "good" });
+    for (const x of down) rows.push({ k: `Clear and demolish ${x.name}`, a: "", b: usd(x.cost), tone: "bad" });
     rows.push({ k: "Survey and legal", a: "", b: usd(cost) });
     if (payoff.due > 0) rows.push({ k: "Loan payoff", a: "", b: `${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} ${chargeWords(payoff.penalty, payoff.deeds.reduce((n, d) => n + (game.holdings[d] ? fileDueOn(game.holdings[d]) : 0), 0))}` : ""}` });
   }
+  const opts = { payoff: true, clear: down.length > 0 };
+  const sum = cost + payoff.due + down.reduce((n, x) => n + x.cost, 0);
+  // the whole press, run on a copy: what it takes, and what would still stop it
+  const { err: no, spent } = useClosingCheck(game, parcels, "assembleLots", picked.length && !selfBlocked && shortNow(game, parcels, sum) <= 0 ? [[bbl, ...picked], opts] : null);
+  const join = () => { setSure(false); useStore.getState().assemble([bbl, ...picked], opts); ctx.setJoins([]); ctx.setPick(null); };
   return (
     <Lever label="Assemble" open={open} onToggle={onToggle}
       value={picked.length ? `${picked.length} selected` : eligible.length ? `${eligible.length} eligible` : children.length ? `${children.length + 1} lots assembled` : near.length ? `${near.length} adjoining` : "None adjoining"}>
-      {eligible.length === 0 && <div className="pf-lever-text">Adjoining lots must be owned, vacant and unleased.</div>}
+      {eligible.length === 0 && <div className="pf-lever-text">Only adjoining lots you own can be assembled.</div>}
       {children.length > 0 && <div className="pf-lever-text">Assembled: {children.length + 1} lots.</div>}
       {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-warn">{selfBlocked}.</div>}
       <div className="pf-site-list">
@@ -499,7 +517,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
               onMouseEnter={() => ctx.setPick(x.bbl)}
               onClick={() => ctx.setJoins(on ? picked.filter((n) => n !== x.bbl) : [...picked, x.bbl])}>
               <i aria-hidden>{on ? "−" : "+"}</i><b>{x.rec?.address ?? x.bbl}</b>
-              <span>{sf(x.area)}{x.deeds > 1 ? `, ${x.deeds} lots` : ""}{x.loan > 0 ? `, ${usd(x.loan)} loan` : ""}</span>
+              <span>{sf(x.area)}{x.deeds > 1 ? `, ${x.deeds} lots` : ""}{x.clear > 0 && x.rec ? `, ${useLabel(x.rec)}, ${usd(x.clear)} to clear` : x.loan > 0 ? `, ${usd(x.loan)} loan` : ""}</span>
             </button>
           );
         })}
@@ -520,26 +538,36 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
       </>}
       <Effect rows={rows} />
       {picked.length > 0 && !selfBlocked && <OffMarket bbls={[bbl, ...picked]} />}
-      {picked.length > 0 && !selfBlocked && (
+      {picked.length > 0 && !selfBlocked && no && <div className="pf-lever-text pf-bad">{no}</div>}
+      {picked.length > 0 && !selfBlocked && (sure && down.length > 0 ? (
+        <div className="pf-confirm">
+          <div className="pf-confirm-h">Clear and assemble</div>
+          <div className="pf-lever-text">{down.map((x) => x.name).join(", ")} come{down.length === 1 ? "s" : ""} down this month. Every lease there ends. Cannot be undone.</div>
+          <Acts>
+            <PayBtn main cost={spent ?? sum} off={!!no} onClick={join}>Clear and assemble</PayBtn>
+            <button type="button" className="btn btn-sm" onClick={() => setSure(false)}>Cancel</button>
+          </Acts>
+        </div>
+      ) : (
         <Acts>
-          <PayBtn main cost={cost + payoff.due} onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>Assemble</PayBtn>
-          {eligible.length > 1 && picked.length < eligible.length && <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>Select all {eligible.length}</button>}
-          <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins([])}>Clear</button>
+          <PayBtn main cost={spent ?? sum} off={!!no} onClick={() => (down.length ? setSure(true) : join())}>{down.length ? "Clear and assemble" : "Assemble"}</PayBtn>
+          {empty.length > 1 && !empty.every((x) => picked.includes(x.bbl)) && <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(empty.map((x) => x.bbl))}>Select all {empty.length} empty lots</button>}
+          <button type="button" className="btn btn-sm" onClick={() => ctx.setJoins([])}>Clear selection</button>
         </Acts>
-      )}
-      {picked.length === 0 && eligible.length > 1 && !selfBlocked && (
-        <Acts><button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(eligible.map((x) => x.bbl))}>Select all {eligible.length}</button></Acts>
+      ))}
+      {picked.length === 0 && empty.length > 1 && !selfBlocked && (
+        <Acts><button type="button" className="btn btn-sm" onClick={() => ctx.setJoins(empty.map((x) => x.bbl))}>Select all {empty.length} empty lots</button></Acts>
       )}
     </Lever>
   );
 }
 
 /** A button that pays today. When your cash and your line of credit cannot cover it, it is off and says what is missing. */
-function PayBtn({ cost, main, onClick, children }: { cost: number; main?: boolean; onClick: () => void; children: ReactNode }) {
+function PayBtn({ cost, main, off, onClick, children }: { cost: number; main?: boolean; off?: boolean; onClick: () => void; children: ReactNode }) {
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
   const short = shortNow(game, parcels, cost);
   return (
-    <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0} onClick={onClick}>
+    <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0 || off} onClick={onClick}>
       {children} {usd(cost)}{short > 0 ? `, ${usd(short)} short` : ""}
     </button>
   );
@@ -595,7 +623,9 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
   const [review, setReview] = useState<GroundReview>("fixed");
   const st = useStore.getState();
   const offer = h.groundOffer;
-  const blockedBy = h.loan ? "Pay off the loan first." : game.facility?.bbls?.includes(bbl) ? "Release it from the portfolio facility first." : null;
+  const blockedBy = game.btsProspects?.[bbl] ? `${game.btsProspects[bbl].name} has signed for a build-to-suit here.` : null;
+  // no lender allows a ground lease on mortgaged land: the loan is repaid in the same press, tenant or no tenant
+  const owed = open && !offer ? clearingOf(game, parcels, h) : null, repay = owed?.payoff ?? 0;
   const oq = offer && open ? groundLeaseQuote(game, parcels, bbl, offer.years, offer.review ?? "fixed") : null;
   const q = !offer && !blockedBy && open ? groundLeaseQuote(game, parcels, bbl, years, review) : null;
   return (
@@ -629,7 +659,10 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             { k: "At expiration", a: "", b: q.padOnly ? "Land reverts, building not included" : "Land and building revert to you" },
           ]} note={q.termNote} />
           <OffMarket bbls={[bbl]} />
-          <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button></Acts>
+          {repay > 0 && <div className="pf-lever-text pf-warn">{usd(repay)} {owed!.release > 0 ? "releases it from the facility" : "repays its loan"} today{owed!.penalty > 0 ? `, incl. ${usd(owed!.penalty)} ${owed!.release > 0 ? "over its share" : chargeWords(owed!.penalty, fileDueOn(h))}` : ""}, even if no tenant signs.</div>}
+          {h.btsOffer && <div className="pf-lever-text pf-warn">Ends the build-to-suit listing.</div>}
+          <Acts>{repay > 0 ? <PayBtn main cost={repay} onClick={() => st.groundLease(bbl, years, review)}>Repay and offer ground lease,</PayBtn>
+            : <button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button>}</Acts>
           <div className="pf-fx-note">You carry the land until a tenant signs.</div>
         </>
       )}

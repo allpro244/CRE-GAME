@@ -24,6 +24,8 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
+import { clearBill } from "@/ui/rebuild";
+import { whyNoRaze } from "@/ui/panels/file/read";
 import { EXTENSIONS_MAX, LATE_EXTENSION, OVER_WORTH, defaultedLoan, overWorth } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
@@ -37,6 +39,8 @@ type AssembleCand = {
   deeds: number;
   /** the loans on it, retired at the filing */
   loan: number;
+  /** a building stands on it: what clearing and demolishing it takes, its loan included. 0 on an empty lot */
+  clear: number;
 };
 
 /** 0.0025 as "0.25", 0.03 as "3". */
@@ -56,7 +60,8 @@ export function useAssembleCandidates(
     if (!touch || !adjacency) return EMPTY_ASSEMBLE;
     const component = contiguousOwnedRoots(game, adjacency, bbl).filter((r) => r !== bbl);
     const candidates = component.map((n) => {
-      const r = resolveRec(parcels, game, n);
+      const r = resolveRec(parcels, game, n), h = game.holdings[n];
+      const stands = !!r && !!h && (r.class !== "land" || r.bldgArea > 0);
       const area = siteLotArea(game, parcels, n);
       const deeds = siteDeeds(game, n).length;
       const why = !r ? "Unknown parcel"
@@ -64,10 +69,11 @@ export function useAssembleCandidates(
         : game.groundLeases?.[n] ? "Ground leased"
         : signedSale(game, n) ? "Under contract"
         : game.landmarks?.[n] !== undefined ? "Landmark"
-        : r.class !== "land" || r.bldgArea > 0 ? `Not vacant, ${useLabel(r)}`
+        : stands ? whyNoRaze(game, n, h)?.replace(/\.$/, "") ?? null
         : null;
-      const loan = assemblyPayoff(game, [n]).due;
-      return { bbl: n, rec: r, why, area, deeds, loan };
+      const clear = stands && !why ? clearBill(game, parcels, h, r).total : 0;
+      const loan = clear ? 0 : assemblyPayoff(game, [n]).due;
+      return { bbl: n, rec: r, why, area, deeds, loan, clear };
     });
     return {
       eligible: candidates.filter((x) => !x.why),
@@ -596,7 +602,8 @@ export function AssembleSection({
   const adjacency = useStore((s) => s.adjacency);
   const { assemble } = useStore.getState();
   const [picked, setPicked] = useState<string[]>([]);
-  const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
+  // (the empty lots; one with a building on it joins on the building's own Site page, where its demolition is priced)
+  const { eligible: all, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl), eligible = all.filter((x) => !x.clear);
   const h = game.holdings[bbl];
   const rec = h ? resolveRec(parcels, game, bbl) : null;
   if (!h || !rec) return null;

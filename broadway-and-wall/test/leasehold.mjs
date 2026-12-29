@@ -38,10 +38,13 @@ for (const li of g.listings) {
 }
 check(!!bbl, `a building on a mortgage (${bbl})`);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-// A mortgage bigger than the land cannot be cleared by selling the land: the
-// fee buyer will not take it subject to your lender.
+// A mortgage bigger than the land is not cleared by the land's price alone: the
+// rest comes from your cash and credit, and with neither the sale is refused.
 {
+  const cash = g.cash, line = g.loc.balance;
+  g.cash = 0; g.loc.balance = 9e8; E.touched(g);
   const heavy = E.leaseholdQuote(g, parcels, bbl);
+  g.cash = cash; g.loc.balance = line; E.touched(g);
   const land = heavy.price, owed = heavy.payoff;
   check(owed > land && !heavy.ok && /mortgage/.test(heavy.why ?? ""), `a ${K(owed)} mortgage over ${K(land)} of land is refused, and says why`);
   // pay it down to half the land's value so the sale can retire it

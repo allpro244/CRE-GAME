@@ -77,8 +77,8 @@ pub(crate) struct Quote { pub land: f64, pub cap_pct: f64, pub rent_yr: f64, pub
 /// actions.ts groundLeaseQuote (the numbers the month reads).
 pub(crate) fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64, review: &str) -> Option<Quote> {
     let raw = p.get(bbl)?;
-    if raw.class != AssetClass::Land || raw.bldgArea.0 > 0.0 { return None; }
-    if s.built.get(bbl).map_or(0.0, |b| b.bldgArea.0) > 0.0 { return None; }
+    // (what stands there now: a lot whose building you took down is as empty as one that never had any)
+    if s.built.get(bbl).map_or(raw.class != AssetClass::Land || raw.bldgArea.0 > 0.0, |b| b.bldgArea.0 > 0.0) { return None; }
     if years < T::GROUND_TERM_MIN { return None; }
     let bare = bare_land_rec(p, s, snap, bbl)?;
     if !(bare.lotArea.0 != 0.0 && !bare.lotArea.0.is_nan()) { return None; }

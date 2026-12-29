@@ -729,8 +729,9 @@ export function whyNoSale(game: GameState, bbl: string, h: Holding): string | nu
   return null;
 }
 
-/** Why the city lets nobody demolish this building today, or null. The engine's own refusals (dev.rs demolish), said before the click. */
-export function whyNoRaze(game: GameState, bbl: string, h: Holding, occ: number): string | null {
+/** Why the city lets nobody demolish this building today, or null. The engine's own refusals (dev.rs raze_bar), said before the click:
+ *  a loan and tenants are none, the same press pays them off. */
+export function whyNoRaze(game: GameState, bbl: string, h: Holding): string | null {
   if (h.groundRentOut) return "Land sold. Buy it back first.";
   if (game.landmarks?.[bbl] !== undefined) return "Landmark. Can never be demolished.";
   const vote = game.landmarkCalendar?.[bbl];
@@ -739,7 +740,5 @@ export function whyNoRaze(game: GameState, bbl: string, h: Holding, occ: number)
   if (no) return no;
   const sold = signedSale(game, bbl);
   if (sold) return sold;
-  if (h.loan || (h.mezz?.balance ?? 0) > 0) return "Pay off the debt first.";
-  if (occ > 0.2) return `${(occ * 100).toFixed(0)}% leased, max 20%. Buy out the leases or stop leasing and let them expire.`;
   return null;
 }

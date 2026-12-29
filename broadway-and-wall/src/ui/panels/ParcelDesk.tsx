@@ -105,6 +105,8 @@ function ParcelPanelInner({
   // dismisses the question instead of asking it about the wrong address.
   const [razeAsk, setRazeAsk] = useState<string | null>(null);
   const masonry = useMasonry();
+  // the desk an offer is written at, on the map card: opened by Make offer
+  const [offering, setOffering] = useState(false);
   // SUMMARY UNTIL ASKED. This flipped to the full offering memorandum —
   // seventy-odd rows — once the campaign passed month 12, on the theory that a
   // veteran wants everything. A veteran who does picks Full OM once and the
@@ -939,7 +941,9 @@ function ParcelPanelInner({
         </div>
       )}
 
-      {on("deal") && listing && !holding && (() => {
+      {/* ON THE MAP CARD THE DESK OPENS ON "MAKE OFFER": it is three times the card, over what the card is for. Talks, a
+          contract and a job the buyer must fund show at once. */}
+      {on("deal") && listing && !holding && (!glance || offering || !!game.talks?.[selectedBBL] || !!listing.halfBuilt) && (() => {
         const t0 = game.talks?.[selectedBBL];
         const contract = t0?.agreed ? t0 : null;
         return (
@@ -1304,7 +1308,9 @@ function ParcelPanelInner({
           it: what is let, to whom, at what rent, expiring when. Renders on the
           acquire tab for anything the seller has actually shown you — a tape
           listing or an open off-market conversation — and on nothing else. */}
-      {on("deal") && !holding && isBuilt && <DisclosedRoll bbl={selectedBBL} />}
+      {on("deal") && !holding && isBuilt && (glance && goingIn(game, selectedBBL, value).disclosed
+        ? <details className="more-fold"><summary>Rent roll and income</summary><DisclosedRoll bbl={selectedBBL} /></details>
+        : <DisclosedRoll bbl={selectedBBL} />)}
 
       {on("deal") && holding && <SaleSection bbl={selectedBBL} value={value} />}
       {on("deal") && holding && ((isBuilt && !holding.groundLeased) || !!game.syndications?.[selectedBBL]) && <PartnerSection bbl={selectedBBL} />}
@@ -1360,7 +1366,7 @@ function ParcelPanelInner({
         </div>
       </div>}
       {!embedded && tab === undefined && !holding && listing && (
-        <BuyCta bbl={selectedBBL} ask={listing.ask} built={isBuilt} />
+        <BuyCta bbl={selectedBBL} ask={listing.ask} built={isBuilt} open={offering} onOpen={() => setOffering(true)} />
       )}
     </div>
   );
@@ -1376,7 +1382,7 @@ function ParcelPanelInner({
  * bottom of the card and takes you to the offer desk; it steps aside once the
  * desk itself is on screen, so the price is never shown twice at once.
  */
-function BuyCta({ bbl, ask, built }: { bbl: string; ask: number; built: boolean }) {
+function BuyCta({ bbl, ask, built, open, onOpen }: { bbl: string; ask: number; built: boolean; open: boolean; onOpen: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const [hidden, setHidden] = useState(false);
@@ -1387,13 +1393,17 @@ function BuyCta({ bbl, ask, built }: { bbl: string; ask: number; built: boolean 
     if (!panel || !desk) return;
     const io = new IntersectionObserver(([e]) => setHidden(e.isIntersecting), { root: panel, threshold: 0, rootMargin: "0px 0px -40px 0px" });
     io.observe(desk);
+    if (open) desk.scrollIntoView({ behavior: "smooth", block: "start" });
     return () => io.disconnect();
-  }, [bbl]);
+  }, [bbl, open]);
   const t = game.talks?.[bbl];
   const contract = t?.agreed ? t : null;
   const ip = built ? goingIn(game, bbl, contract?.agreedPrice ?? ask) : null;
   const yieldTxt = ip && ip.noi > 0 ? `${((ip.noi / Math.max(1, contract?.agreedPrice ?? ask)) * 100).toFixed(1)}% going-in cap` : built ? "no income" : "land";
-  const go = () => ref.current?.closest(".panel")?.querySelector("[data-buy-desk]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const go = () => {
+    const desk = ref.current?.closest(".panel")?.querySelector("[data-buy-desk]");
+    if (desk) desk.scrollIntoView({ behavior: "smooth", block: "start" }); else onOpen();
+  };
   return (
     <div ref={ref} className={"panel-cta" + (hidden ? " panel-cta-hidden" : "")} aria-hidden={hidden}>
       <div className="panel-cta-txt">

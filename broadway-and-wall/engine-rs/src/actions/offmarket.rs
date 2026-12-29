@@ -274,12 +274,13 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let month = s.month.0;
-    if let Some(prior) = s.approaches.get(bbl) {
+    // (in a save from before, an owner that isn't looking to sell had said no and kept its price back: it answers today)
+    if let Some(prior) = s.approaches.get(bbl).filter(|a| !(a.refused && stance::Why::was_flat_no(a.no.as_deref()))) {
         // (an owner that named a day is held to it: saves from before had the day twice)
         let shut = match prior.coldUntilM.filter(|_| prior.refused) { Some(c) => prior.callM.filter(|_| prior.no.is_some()).map_or(c.0, |d| min(c.0, d.0)), None => prior.q.0 + 6.0 };
         if month < shut {
             let yrs = (shut - month) / 12.0;
-            if let (true, Some(said)) = (prior.no.is_some(), prior.say.as_ref()) {
+            if let (true, Some(said)) = (prior.refused && prior.no.is_some(), prior.say.as_ref()) {
                 // (the later day is in its own words: two in one answer read as a contradiction)
                 if prior.callM.is_some_and(|d| d.0 > shut) { return Outcome::err(format!("The owner already said no: \"{said}\" You can send an offer now.")); }
                 return Outcome::err(format!("The owner already said no: \"{said}\" You can ask again from {}, or send an offer now.", crate::month::econ::month_label(shut)));
@@ -357,13 +358,16 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         (None, Some(h)) => stance::advice(stance::valued_m_ago(s, h, bbl)),
         _ => (1.0, false),
     };
+    let (quotes, not_looking) = (st.why.quotes(quotes), st.why.not_looking());
     let who = owner.map(|i| s.rivals[i].name.clone()).or_else(|| held.as_ref().map(|h| h.name.clone())).unwrap_or_else(|| "the owner".into());
     // the record: the papers already pulled (the roll), stamped where there are none yet
     let mut a = paper_a.unwrap_or_else(|| approach(month, false));
     a.q = s.month; a.refused = false; a.est = est;
     a.mode = Some(if quotes { ApproachMode::Ask } else { ApproachMode::Offer });
     a.reserve = Some(JsNum(number));
-    if owner.is_none() { a.holds = Some(true); }
+    // (an owner who isn't looking to sell is not put out by a low counter: it wasn't asking for one)
+    if owner.is_none() || not_looking { a.holds = Some(true); }
+    if not_looking { a.no = Some(st.why.as_str().to_string()); }
     let say = stance::says(&st, held.as_ref().filter(|_| owner.is_none()), !quotes);
     a.say = Some(say.clone());
     if !quotes {
@@ -378,7 +382,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     s.approaches.set(bbl, a);
     crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
     crate::month::talklog::note_deed_talk(s, bbl, "ask", None, Some(asked), None);
-    news(s, NewsItemKind::Info, format!("{}: {who} asks {}. \"{say}\" Good until {}.", rec.address, money(asked), good_until(s)));
+    news(s, NewsItemKind::Info, if not_looking { format!("{}: {who} is not looking to sell. \"{say}\" It would take {}, good until {}.", rec.address, money(asked), good_until(s)) }
+        else { format!("{}: {who} asks {}. \"{say}\" Good until {}.", rec.address, money(asked), good_until(s)) });
     Outcome { ret: Some(serde_json::json!({ "ask": asked })), ..Outcome::default() }
 }
 

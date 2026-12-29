@@ -45,6 +45,8 @@ import { negId } from "@/shared/negotiation";
 import { labelOf } from "@/iface/gen/storyline";
 import { streetView } from "@/iface/gen/firmDeals";
 import { situationCard } from "@/iface/gen/holderFloor";
+import { holdersUnderPressure } from "@/iface/gen/holderLife";
+import { WHY_SELL } from "@/ui/panels/OwnersDesk";
 import { ownerAt } from "@/iface/gen/ownership";
 import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
 import { assemblagePressure, buyQuote } from "@/iface/gen/actions";
@@ -786,6 +788,15 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
   }
   if (card && !lost && card.yearsHeld > 0) rows.push(["Held", `${card.yearsHeld} yr`]);
   if (card?.lastSale) rows.push(["Last sale", `${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}`]);
+  // the mortgage on this property, a public record: what is owed and when it falls due
+  const owes = !lost && !o?.publicOwner ? game.cityLoans?.[bbl] ?? game.streetLoans?.[bbl] : undefined;
+  if (owes && owes.balance > 0) {
+    const late = owes.status !== "current" && owes.status !== "watch", soon = owes.maturityM - game.month <= 12;
+    rows.push(["Mortgage", `${usd(owes.balance)}, ${late ? "in default" : `due ${monthLabel(owes.maturityM)}`}`, late || soon ? "pf-warn" : ""]);
+  }
+  // (a loan of its owner's that falls due may be on another property: this one's is the row above)
+  const why = useMemo(() => (holder ? holdersUnderPressure(game, parcels).find((x) => x.h.id === holder.id)?.why.filter((w) => w !== "maturity") : undefined), [nativeReadsVersion(), game, parcels, holder?.id]);
+  if (why?.length && !lost) rows.push(["Reason to sell", why.map((w) => WHY_SELL[w]).join(", "), "pf-warn"]);
   if (card?.estate) rows.push(["Estate tax due", `${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}`]);
   return (
     <table className="tb">
@@ -878,7 +889,8 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const x = xOf(value);
   // The ask and the seller's number share a line. Close together, each label
   // hangs off its own side of the gap so they never print over each other.
-  const lblAsk = ask !== null ? xOf(ask) : 0, lblThem = their !== null ? xOf(their) : 0;
+  const inside = (at: number) => Math.max(48, Math.min(W - 48, at));
+  const lblAsk = ask !== null ? inside(xOf(ask)) : 0, lblThem = their !== null ? inside(xOf(their)) : 0;
   const tight = ask !== null && their !== null && Math.abs(lblAsk - lblThem) < 96;
   const mid = (lblAsk + lblThem) / 2;
   const side = (at: number, left: boolean) => (!tight ? { x: at, textAnchor: "middle" as const }
@@ -1135,13 +1147,13 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
         <>
           {a.say && <div>“{a.say}”</div>}
           <Facts rows={[
-            ["Owner's price", usdExact(a.ask!)],
+            [a.no ? "It would take" : "Owner's price", usdExact(a.ask!)],
             ...(a.mode === "offer" && a.lastBid ? [["Your last bid", usdExact(a.lastBid)] as [string, ReactNode]] : []),
             ["Good until", monthLabel(phase.last)],
           ]} />
           {!a.countered ? (
             <>
-              <div className="pf-buy-small">{a.named ? "Near the owner's floor. " : ""}One counter only. Too low can end talks for 6 months or more.</div>
+              <div className="pf-buy-small">{a.named ? "Near the owner's floor. " : ""}{a.holds ? "One counter only. Their answer is final." : "One counter only. Too low can end talks for 6 months or more."}</div>
               <div className="pf-lever-acts">
                 <OwnerAction pending="Sending" className="btn" run={() => st().counterOff(bbl, p)}>Counter {usdExact(p)}</OwnerAction>
               </div>
@@ -1165,7 +1177,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
             ["Open until", monthLabel(phase.last)],
             ...(probes > 0 ? [["Bids", `${probes}${a.lastBid ? `, last ${usdExact(a.lastBid)}` : ""}`, probes >= 2 ? "pf-warn" : ""] as [string, ReactNode, string]] : []),
           ]} />
-          <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid ends talks." : "A very low bid, or a third low bid, can end talks."}</div>
+          <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid ends talks." : a.holds ? "A third low bid ends talks." : "A very low bid, or a third low bid, can end talks."}</div>
           <LandmarkAtButton bbl={bbl} game={game} />
           {bidReady ? <>
             <OfferPayer game={game} parcels={parcels} bbl={bbl} price={bid} />

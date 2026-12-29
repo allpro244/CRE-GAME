@@ -408,3 +408,38 @@ Fix 2, 2026-12-23. The rule is one file, `engine-rs/src/month/stance.rs`, with t
 4. **Land is still appraised too low**, so percentages on lots mean less than on buildings.
 5. Willing owners do not list sooner than before: the listing rule is unchanged.
 6. Judgements with no data behind them are marked [K] in the file: how many refuse to talk at all, how far over its number a "no" can be moved, and how many hold for the family.
+
+## 14. Owners who aren't looking to sell say their price (28 December 2026)
+
+The owner: "Feels like nobody answers ever." Measured with `tools/owner-calls.mjs` (15,964 calls in 8 new towns, months 1, 24 and 84, every unlisted property appraised at up to $57M).
+
+| Private owner's answer | Buildings before | Now | Lots before | Now |
+|---|---|---|---|---|
+| Flat no | 34 to 41% | 12 to 14% | 43 to 48% | 16 to 20% |
+| Names a price | 22 to 23% | 44 to 50% | 13 to 21% | 40 to 47% |
+| Asks for an offer | 36 to 43% | the same | 31 to 36% | 30 to 34% |
+
+- **What changed:** an owner with no plan to sell, partners who disagree and an owner who would lose on it now say what they would take. That number already existed and stayed hidden. No lowest price moved.
+- **Still a flat no:** a family building, one just bought, a plan half done, a lot it will build on. Each still reads two offers.
+- **Still dear:** the middle private owner wants 1.6 to 2.0 times the appraisal.
+- **The wider town, 12 towns over 20 years:** competitors hear the same price, so more of them stop at it. They buy less, which leaves private owners about ten more buildings a town.
+
+| A year, on average | Before | Now | Main against itself |
+|---|---|---|---|
+| Buildings sold | 40.2 | 37.9 | 39.7 |
+| Of them never listed | 8.75 | 8.09 | 8.85 |
+| Sold by private owners | 8.66 | 8.14 | 8.39 |
+| Price a foot | $314 | $319 | $317 |
+| Competitors alive | 44.6 | 42.6 | 43.8 |
+| Competitors failing | 3.45 | 3.44 | 3.39 |
+
+**Evidence found**
+
+| Topic | Figure | Source |
+|---|---|---|
+| Owners who would sell at a set price | Homes, not investments: 2% at 20% under the owner's own value, 10% at 20% over. Of the rest about 40% are content and near 40% keep it for the family; under 10% say the price is too low | [Lindner and others, OeNB Working Paper 283](https://www.oenb.at/dam/jcr:f919c0a9-f03f-4135-90de-7e77aadf0315/wp-283.pdf), Austria, 2021 survey |
+| How many commercial owners name a price when called | None found | |
+| How far over the market such a price is | None found beyond 15 to 42% paid in land assembly | section 7 |
+| How partners decide | By their agreement: a majority in some, all of them in others. No count found | New York cases |
+
+So the shares and the 1.25 to 3 range stay judgements [K], unchanged. The one survey points to fewer sellers, not more.

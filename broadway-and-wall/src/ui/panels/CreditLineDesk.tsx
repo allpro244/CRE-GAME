@@ -4,7 +4,9 @@ import { useStore } from "@/state/store";
 import { lineCovenant, locRate, locAvailable, spendable, lineLender } from "@/iface/gen/credit";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { usd, pct } from "@/ui/format";
+import { usd, usdExact, pct } from "@/ui/format";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { YourCash } from "@/ui/panels/BanksDesk";
 import { Facts } from "@/ui/panels/BankProfile";
 import { SponsorRecord } from "@/ui/panels/SponsorRecord";
 import { useNativeReads } from "@/state/nativeReads";
@@ -57,27 +59,14 @@ export function CreditLine() {
     + (((game.facility?.balance ?? 0) * (game.facility?.ratePct ?? 0)) + (balance + Math.min(amt, avail)) * rate) / 1200;
   const swept = game.cash + Math.min(amt, avail) > Math.max(month1, game.standing?.keep ?? 0);
   return (
-    <div className="page-section">
-      <div className="page-section-head">Line of credit</div>
-      <div className="cap-cols">
-        <Facts rows={[
-          ["Limit", usd(limit), limit <= 0 ? "neg" : ""],
-          ["Drawn", usd(balance), balance > limit * 0.8 ? "neg" : ""],
-          ["Available", usd(avail)],
-          // WHAT THE FIRM CAN ACTUALLY WRITE A CHEQUE FOR. Cash on its own was
-          // never the answer to "can I afford this" — the engine funds a need
-          // from cash and then the line, and the desks quote the same total.
-          ["Cash and line", usd(power.total)],
-        ]} />
-        <Facts rows={[
-          lineBank && ["Bank", `${lineBank.name}${lineBank.failedM !== undefined ? ", failed" : ""}`, lineBank.failedM !== undefined ? "neg" : ""],
-          ["Rate, floating", pct(rate)],
-          ["Total debt to assets", Number.isFinite(cov.leverage) ? `${(cov.leverage * 100).toFixed(0)}%, max ${(cov.lev * 100).toFixed(0)}%` : `Max ${(cov.lev * 100).toFixed(0)}%`, cov.leverage > cov.lev ? "neg" : ""],
-          ["Limit set by", basis, "cap-wrap"],
-          cov.cut < 0.995 && cov.binding === "leverage" && ["Credit conditions", `Limit at ${(cov.cut * 100).toFixed(0)}% of normal`, "warn"],
-          ["Interest paid to date", usd(game.loc?.interestPaid ?? 0)],
-        ]} />
-      </div>
+    <div>
+      <KeyFigures items={[
+        { label: "Available", value: usd(avail), exact: usdExact(avail), note: `Limit ${usd(limit)}`, tone: limit <= 0 && "bad" },
+        { label: "Drawn", value: usd(balance), exact: usdExact(balance), note: balance > 0 && `${usd((balance * rate) / 1200)}/mo interest`, tone: over > 1000 ? "bad" : balance > limit * 0.8 && balance > 0 && "warn" },
+        { label: "Rate, floating", value: pct(rate) },
+        // WHAT THE FIRM CAN ACTUALLY WRITE A CHEQUE FOR: the engine funds a need from cash and then the line
+        { label: "Cash and line", value: usd(power.total), exact: usdExact(power.total) },
+      ]} />
       {cov.binding === "receiver" && <div className="cap-note neg">Bank failed. No draws until the line is repaid and another bank writes a new one.</div>}
       {over > 1000 && <div className="cap-note neg">{usd(Math.round(over))} over the limit.{Object.keys(game.holdings).length ? " Repay from a sale or refinance." : ""}</div>}
       <div className="cap-note">Drawn automatically if cash runs out. Repaid at month end from cash above 1 mo of debt service.</div>
@@ -114,6 +103,16 @@ export function CreditLine() {
       ) : (
         <div className="dim">{balance > 0 ? "Fully drawn. No cash to repay." : "None available"}</div>
       )}
+      <div className="cap-cols cap-gap">
+        <Facts head="Terms" rows={[
+          lineBank && ["Bank", `${lineBank.name}${lineBank.failedM !== undefined ? ", failed" : ""}`, lineBank.failedM !== undefined ? "neg" : ""],
+          ["Total debt to assets", Number.isFinite(cov.leverage) ? `${(cov.leverage * 100).toFixed(0)}%, max ${(cov.lev * 100).toFixed(0)}%` : `Max ${(cov.lev * 100).toFixed(0)}%`, cov.leverage > cov.lev ? "neg" : ""],
+          ["Limit set by", basis, "cap-wrap"],
+          cov.cut < 0.995 && cov.binding === "leverage" && ["Credit conditions", `Limit at ${(cov.cut * 100).toFixed(0)}% of normal`, "warn"],
+          ["Interest paid to date", usd(game.loc?.interestPaid ?? 0)],
+        ]} />
+        <YourCash />
+      </div>
       <SponsorRecord />
     </div>
   );

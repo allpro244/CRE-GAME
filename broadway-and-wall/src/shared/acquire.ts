@@ -14,6 +14,8 @@ export const DEPOSIT_PCT = 0.015;
 
 /** The month an owner who said no takes your next call: the day it named, or the month its no lapses (offmarket.rs approach_owner). */
 export function reopensM(a: Approach): number {
+  // (a no from an old save, whose owner names its price today: stance.rs was_flat_no)
+  if (a.refused && a.no && ["partners", "loss", "content"].includes(a.no)) return a.q;
   if (!a.refused || a.coldUntilM === undefined) return a.q + 6;
   return a.no && a.callM !== undefined ? Math.min(a.coldUntilM, a.callM) : a.coldUntilM;
 }

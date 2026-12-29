@@ -6,7 +6,7 @@ import { useNativeReads } from "@/state/nativeReads";
 import { monthLabel, START_YEAR } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { NwMove } from "@/shared/types/engine/standing";
-import { usdExact } from "@/ui/format";
+import { usd, usdExact, usdSigned } from "@/ui/format";
 import { CAUSES, nwMoveOf, OF_VALUES, ON_DEEDS, recordFrom } from "./nwMove";
 import "./why.css";
 
@@ -58,14 +58,18 @@ function Parts({ rows, first = 6 }: { rows: Line[]; first?: number }) {
   );
 }
 
+const MAIN = 5;
 /** The causes, the largest first, between the two net worths they explain. */
 export function Causes({ m, start, end, compact }: { m: NwMove; start: string; end: string; compact?: boolean }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const rows = CAUSES.map((c, i) => ({ ...c, i, v: m.by[i] })).filter((r) => r.v !== 0).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  const most = Math.max(0, ...rows.map((r) => Math.abs(r.v)));
+  const [open, setOpen] = useState<string | null>(null), [all, setAll] = useState(false);
+  const every = CAUSES.map((c, i) => ({ ...c, i, v: m.by[i] })).filter((r) => r.v !== 0).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  // (on the year's card: the largest, in short figures, and the rest as one line that opens)
+  const rows = compact && !all && every.length > MAIN + 1 ? every.slice(0, MAIN) : every, rest = every.slice(rows.length);
+  const most = Math.max(0, ...rows.map((r) => Math.abs(r.v))), left = rest.reduce((n, r) => n + r.v, 0);
+  const say = compact ? usdSigned : moved, whole = compact ? usd : usdExact;
   return (
     <table className={"tb why-tb" + (compact ? " why-compact" : "")}>
-      <thead><tr><th>{start}</th><th /><th className="n">{usdExact(m.nw0)}</th></tr></thead>
+      <thead><tr><th>{start}</th><th /><th className="n" title={usdExact(m.nw0)}>{whole(m.nw0)}</th></tr></thead>
       <tbody>
         {rows.map((r) => {
           const parts = partsOf(m, r.i, OWN[r.k] ?? "Firm"), on = open === r.k;
@@ -73,14 +77,15 @@ export function Causes({ m, start, end, compact }: { m: NwMove; start: string; e
             <tr key={r.k} className={on ? "on" : undefined}>
               <td>{parts.length ? <button type="button" className={"why-open" + (on ? " on" : "")} aria-expanded={on} onClick={() => setOpen(on ? null : r.k)}>{r.label}</button> : <span className="why-flat">{r.label}</span>}</td>
               <td><Bar v={r.v} most={most} /></td>
-              <td className={cls(r.v)}>{moved(r.v)}</td>
+              <td className={cls(r.v)} title={moved(r.v)}>{say(r.v)}</td>
             </tr>,
             on && <Parts key={`${r.k}-parts`} rows={parts} />,
           ];
         })}
+        {rest.length > 0 && <tr><td><button type="button" className="linkish" onClick={() => setAll(true)}>{rest.length} smaller</button></td><td /><td className={cls(left)} title={moved(left)}>{say(left)}</td></tr>}
         {!rows.length && <tr><td className="dim">No change</td><td /><td /></tr>}
       </tbody>
-      <tfoot><tr><td>{end}</td><td className={"why-change " + cls(m.nw1 - m.nw0)}>{moved(m.nw1 - m.nw0)}</td><td className="n">{usdExact(m.nw1)}</td></tr></tfoot>
+      <tfoot><tr><td>{end}</td><td className={"why-change " + cls(m.nw1 - m.nw0)}>{say(m.nw1 - m.nw0)}</td><td className="n" title={usdExact(m.nw1)}>{whole(m.nw1)}</td></tr></tfoot>
     </table>
   );
 }

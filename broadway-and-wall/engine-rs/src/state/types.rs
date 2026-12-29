@@ -3849,6 +3849,8 @@ pub struct Bid {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub expiresM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub read: Option<BidRead>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
+    /// Meets your limit, but the broker did not sign: closing it would leave you short (month/sales.rs broker_answers).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
 }
 
 /// What a building was to a buyer when it named its price (month/sales.rs bid_read).
@@ -3894,6 +3896,8 @@ pub struct HoldingSaleOffer {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rivals: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asm: Option<JsNum>,
+    /// Your broker signed it for you: the limit you had set, at or over which it was to accept (month/sales.rs broker_answers).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub limit: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

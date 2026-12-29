@@ -30,7 +30,7 @@ async function runSeed(seed) {
       const r = E.listForSale(g, parcels, bbl, Math.round(E.ownedHoldingValue(g, parcels, h) * 0.97), "marketed");
       if (!r.err) { g = r.s; listed.push(bbl); }
     }
-    const came = {};
+    const came = {}, taken = new Map();
     for (let m = 0; m < 9; m++) {
       month();
       for (const [k, bbl] of listed.entries()) {
@@ -40,8 +40,9 @@ async function runSeed(seed) {
         if (g.month < came[bbl] + (k % 2)) continue;   // (every other one waits a month before it answers)
         const b = live.sort((x, y) => y.price - x.price)[0], r = E.acceptBid(g, parcels, bbl, b.i);
         g = r.s;
+        const busy = taken.get(b.firmId) === g.month; taken.set(b.firmId, g.month);
         const o = g.holdings[bbl]?.sale?.offer;
-        out.push({ seed, bbl, cls: E.resolveRec(parcels, g, bbl).class, waited: g.month - (b.read?.m ?? b.atM), price: b.price, now: o?.price ?? 0, why: o?.retrade ?? null, msg: r.msg ?? r.err, record: g.bidRecord?.[b.firmId] ?? null });
+        out.push({ seed, bbl, busy, cls: E.resolveRec(parcels, g, bbl).class, waited: g.month - (b.read?.m ?? b.atM), price: b.price, now: o?.price ?? 0, why: o?.retrade ?? null, msg: r.msg ?? r.err, record: g.bidRecord?.[b.firmId] ?? null });
         if (o) { const c = E.acceptSaleOffer(g, parcels, bbl); if (!c.err) g = c.s; }
       }
     }
@@ -62,7 +63,8 @@ else {
   const same = out.filter((r) => r.waited === 0), later = out.filter((r) => r.waited > 0);
   const by = cut(out).map((r) => 1 - r.now / r.price).sort((a, b) => a - b);
   assert.ok(same.length >= 15 && later.length >= 15, JSON.stringify({ same: same.length, later: later.length }));
-  assert.ok(same.every((r) => r.now === r.price), "a bid taken the month it was priced is signed at its price");
+  // (a firm whose bid on another building you took that month has less money left for this one)
+  assert.ok(same.every((r) => r.busy || r.now === r.price), "a bid taken the month it was priced is signed at its price");
   // (now and then one has no plan left for the building at any price)
   const walked = later.filter((r) => /no longer thinks/.test(r.msg)).length;
   assert.ok(walked <= later.length / 10, `${walked} of ${later.length} buyers walked over price: one whose value came down asks for less`);

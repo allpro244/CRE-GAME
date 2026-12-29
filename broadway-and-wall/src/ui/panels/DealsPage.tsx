@@ -8,7 +8,8 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { asIfOwned, capRateFor, contractNoiYr, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { capRateFor, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { buyerNoiYr } from "@/ui/deedMarks";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
@@ -414,8 +415,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number): string | null {
   const h = game.holdings[bbl], rec = resolveRec(parcels, game, bbl);
   if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
-  const noi = contractNoiYr(rec, game.econ,
-    asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
+  const noi = buyerNoiYr(game, rec, h, ask);
   return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
 }
 

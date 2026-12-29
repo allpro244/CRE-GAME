@@ -23,7 +23,8 @@ import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
+import { buyerNoiYr } from "@/ui/deedMarks";
+import { capRateFor, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
@@ -70,16 +71,14 @@ const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
 /** The yield a buyer reads off this price: your roll, re-assessed at the price (a sale reassesses). */
 function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number): { cap: number; noi: number; mkt: number | null } | null {
-  const { rec, h, bbl } = f;
+  const { rec, h } = f;
   if (price <= 0) return null;
   if (isLeasedFee(h)) {
     const noi = ownedContractNoiYr(game, parcels, h);
     return noi > 0 ? { cap: (noi / price) * 100, noi, mkt: null } : null;
   }
   if (rec.class === "land" || !rec.bldgArea) return null;
-  const noi = contractNoiYr(rec, game.econ,
-    asIfOwned(game, bbl, price, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec),
-    game.month);
+  const noi = buyerNoiYr(game, rec, h, price);
   return { cap: (noi / price) * 100, noi, mkt: capRateFor(rec, game.econ, h.condition, h.condIdx) };
 }
 

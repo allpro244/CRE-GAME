@@ -1305,11 +1305,12 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
             )}
             {debt.ltv !== null && (
               <div className="pf-gauge">
-                <div className="pf-gauge-top"><span>LTV, lender appraisal {usd(debt.lenderV ?? 0)}</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
+                <div className="pf-gauge-top"><span>LTV, lender's figure {usd(debt.lenderV ?? 0)}</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
                 <Meter v={debt.ltv} mark={debt.ltvTested ? debt.maxLtv : null} max={1} bad={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv} />
                 <div className="pf-gauge-sub">{debt.ltvTested && debt.maxLtv !== null
                   ? (debt.ltv <= debt.maxLtv ? `Max ${pc0(debt.maxLtv)}. Value cushion ${pc0(1 - debt.ltv / debt.maxLtv)}` : `Over max ${pc0(debt.maxLtv)}`)
                   : "No LTV covenant"}</div>
+                {!!m && !!debt.lenderV && Math.abs(debt.lenderV - m.value) > m.value * 0.01 && <div className="pf-gauge-sub">Moves part way to the {usd(m.value)} appraisal each year</div>}
               </div>
             )}
             <div className="pf-gauge">

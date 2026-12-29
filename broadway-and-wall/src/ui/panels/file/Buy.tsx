@@ -361,11 +361,13 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   //  - a named ask: the one counter, 70-98% of it (counterOffMarket's range);
   //  - blind: 0.5x to 4x what it is worth today, the same for every parcel, so where it
   //    stops says nothing about where this owner is.
+  //    and on a lot up to what a builder can pay for it;
+  const builder = useMemo(() => (built || blindMode || listing?.halfBuilt ? 0 : Math.max(0, payNow(landRead(rec, game.econ)) * rec.lotArea)), [nativeReadsVersion(), built, blindMode, listing, rec, game.econ]);
   const only = onlyPrice(game, bbl, phase, listing);
   const range = only !== null ? { lo: only, hi: only } : blindMode ? { lo: blindBidPrice(blindBasis * 0.5), hi: blindBidPrice(blindBasis * 4) }
     : namedMode ? { lo: anchor * 0.7, hi: anchor * 0.98 }
     : phase.k === "contract" ? { lo: anchor, hi: anchor }
-    : { lo: ap.lo > 0 ? Math.min(anchor * 0.6, ap.lo * 0.9) : anchor * 0.6, hi: Math.max(anchor * 1.12, ap.hi * 1.05) };
+    : { lo: ap.lo > 0 ? Math.min(anchor * 0.6, ap.lo * 0.9) : anchor * 0.6, hi: Math.max(anchor * 1.12, ap.hi * 1.05, builder) };
   const step = blindMode ? 1000 : nicePriceStep(anchor);
   const priceReady = phase.k === "contract" || only !== null || (range.hi > range.lo && !(blindMode && todayPending) && !(ap.pending && (blindMode || !(ap.mid > 0))));
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
@@ -384,7 +386,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
             askLabel={namedMode ? "Owner" : "Asking"}
             their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
-            blind={blindMode} lastBid={bidOn?.lastBid}
+            blind={blindMode} lastBid={bidOn?.lastBid} builder={builder}
           />;
   return (
     <div className="pf-main">
@@ -891,10 +893,11 @@ function RollBlock({ bbl, rec, ip, px }: { bbl: string; rec: ParcelRecord; ip: R
 
 const H = 128, PADX = 22, AXIS_Y = 60;
 
-function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, askLabel, their, trail, loanBasis, blind, lastBid, settle }: {
+function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, askLabel, their, trail, loanBasis, blind, lastBid, settle, builder }: {
   apLabel: string; lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
   ap: Ap; ask: number | null; askLabel: string; their: number | null; settle?: SettleRead | null;
   trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
+  /** what a builder can pay for the lot, 0 where there is none */ builder: number;
 }) {
   useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
@@ -914,7 +917,7 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const [clamped, setClamped] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
   const sG = settle?.known && ask !== null && settle.lo > 0 && settle.lo < ask - 0.5 ? { lo: settle.lo, hi: settle.hi, at: (settle.lo + settle.hi) / 2 } : null;
-  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG.lo, sG.hi] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
+  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG.lo, sG.hi] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : []), builder]
     .filter((x) => Number.isFinite(x) && x > 0);
   const dLo = Math.min(...marks) * 0.97, dHi = Math.max(...marks) * 1.02;
   const xOf = (v: number) => PADX + ((v - dLo) / Math.max(1, dHi - dLo)) * (W - 2 * PADX);
@@ -988,6 +991,8 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
             {[...new Set([sG.lo, sG.hi])].map((v) => <line key={v} x1={xOf(v)} x2={xOf(v)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-settle" />)}
             <text x={xOf(sG.at)} y={AXIS_Y + 34} className="pf-bpl-lbl" textAnchor="middle">Est. close {usd(sG.lo)}{usd(sG.hi) !== usd(sG.lo) ? ` to ${usd(sG.hi)}` : ""}</text></g>
         )}
+        {builder > 0 && <g><line x1={xOf(builder)} x2={xOf(builder)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-ask" />
+          <text x={Math.max(80, Math.min(W - 80, xOf(builder)))} y={AXIS_Y + 48} className="pf-bpl-lbl" textAnchor="middle">Worth to a builder {usd(builder)}</text></g>}
         {/* the talks so far: you below the line, them above it */}
         {trail.map((t, i) => (
           <circle key={i} cx={xOf(t.price)} cy={AXIS_Y} r={4} opacity={0.35 + (0.65 * (i + 1)) / trail.length}

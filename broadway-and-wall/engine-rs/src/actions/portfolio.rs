@@ -123,7 +123,8 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     if depth == 0 {
         return Outcome::err(format!("No firm in the city can pay for a {} package. Sell the buildings individually or wait for a larger buyer.", money(sum_parts)));
     }
-    for b in &clean { if let Some(h) = s.holdings.get_mut(b) { if h.sale.is_some() { h.sale = None; } } }
+    let m = s.month;
+    for b in &clean { if let Some(h) = s.holdings.get_mut(b) { crate::month::sales::pull(h, m); } }
     s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None });
     let eager = min(1.0, indicative / max(1.0, ask));
     let rich_ask = ask > indicative * 1.05;

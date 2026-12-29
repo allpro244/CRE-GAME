@@ -534,6 +534,12 @@ pub fn open_listings(s: &mut GameState) {
         if h.pulled.as_ref().is_some_and(|x| m - x.m.0 > T::CHASE_M) { h.pulled = None; }
     }
 }
+/// A listing withdrawn, and remembered as it stood (listed_again).
+pub fn pull(h: &mut Holding, m: JsNum) {
+    if let Some(sale) = h.sale.take().filter(|x| x.unsolicited != Some(true)) {
+        h.pulled = Some(std::boxed::Box::new(HoldingPulled { m, sale: HoldingSale { offer: None, ..sale } }));
+    }
+}
 /// THE SAME BUILDING LISTED AGAIN GOES ON FROM WHERE IT WAS: buyers know it, so it is not new to them; the bids still in
 /// date stand with the prices, counters and last words they had, and a firm that had let it go is not back with the same
 /// number. So withdrawing and listing again draws no new bidder and no new price.

@@ -27,7 +27,7 @@
  *                (loanbook.ts cityLoanBook: balance, watch, default)
  *   Your position the player's holdings of the class (occupancyRead, the rolls)
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -48,6 +48,7 @@ import { Gloss } from "@/ui/Glossary";
 import Fold from "@/ui/Fold";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { spreadOf } from "./Today";
+import { Bars, ChartBox, PartKey, ShareBar, type Part } from "./MarketBars";
 import { useVacantLots } from "./vacantLots";
 import { yourClass, startsAtFigure } from "./Today";
 import "./today.css";
@@ -75,13 +76,11 @@ function Fig({ k, v, sub, good, late, i }: { k: ReactNode; v: ReactNode; sub?: R
   );
 }
 
-/** `more`: the rows behind a "More", for who wants the working. */
-function Head({ name, children, more, charts = [], foot }: { name: string; children: ReactNode; more?: ReactNode; charts?: { title: string; chart: ReactNode }[]; foot?: ReactNode }) {
+function Head({ name, children, charts = [], foot }: { name: string; children: ReactNode; charts?: { title: string; chart: ReactNode }[]; foot?: ReactNode }) {
   return (
     <section className={"mq-head" + (charts.length ? " mq-head-chart" : "")}>
       <div>
         <table className="tb"><thead><tr><th colSpan={3}>{name}</th></tr></thead><tbody>{children}</tbody></table>
-        {more && <details className="more-fold"><summary>More</summary><table className="tb"><tbody>{more}</tbody></table></details>}
         {foot}
       </div>
       {charts.length > 0 && (
@@ -110,8 +109,10 @@ function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
   return placeholder ? [] : value.filter((g) => g.r > 0);
 }
 
-export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: {
+export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, children }: {
   k: BuiltClass; all?: boolean; openIndustries: () => void; openPortfolio: () => void; openBanks: () => void;
+  /** the page's own lists on this market, last under All figures */
+  children?: ReactNode;
 }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -210,36 +211,62 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const in3 = "sf in years 1, 2, 3";
   // no line to draw before the second month; one note stands in for every chart
   const charts = tail1.length >= 2;
+  // three months make a line worth drawing at the top of the page
+  const lines = tail1.length >= 3;
+  const sublet = Math.max(0, avail - (direct ?? avail));
+  const gain = land ? sp.value - land.psf - sp.build : null;
+  const costParts: Part[] = land ? [{ label: "Land", v: land.psf, text: `$${land.psf.toFixed(0)}`, fill: "land", tip: "Per buildable sf, as appraised in January" },
+    { label: "Construction", v: sp.build, text: `$${sp.build.toFixed(0)}`, fill: "cost", tip: "Low-rise, without land" }] : [];
   const link = (t: string, go: () => void) => <button type="button" className="tb-link tb-more" onClick={go}>{t}</button>;
 
   return (
     <div className="mq-tab">
-      <div className="mq-title">
-        <span className="mt-swatch" style={{ background: `var(--cls-${k})` }} />{label}: {bal.state}
-      </div>
+      <h2 className="mc-head"><span className="mt-swatch" style={{ background: `var(--cls-${k})` }} />{label}<span className="chip">{bal.state[0].toUpperCase() + bal.state.slice(1)}</span></h2>
       <KeyFigures items={[
-        { label: "Asking rent", value: `$${ask.toFixed(2)}/sf` },
+        { label: "Asking rent", value: `$${ask.toFixed(2)}/sf`, note: k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss> },
         { label: "Availability", value: `${(avail * 100).toFixed(1)}%`, note: hist.length > 12 && `${signed(bal.availCh * 100, 1)} pts in 1 yr` },
-        { label: "Cap rate", value: `${cap.toFixed(2)}%` },
-        sp.spread !== null && { label: "Development spread", value: `${signed(sp.spread * 100, 0)} bps`, note: "Yield on cost less cap rate", exact: lateTitle },
+        { label: "Cap rate", value: `${cap.toFixed(2)}%`, note: `${signed((cap - e.indexRate) * 100, 0)} bps over base rate` },
+        // the sign of the development spread, in dollars: value over cost here is yield on cost over cap rate there
+        gain !== null && { label: "Building new, gain", value: `${gain < 0 ? "−" : "+"}$${Math.abs(gain).toFixed(0)}/sf`, note: "Value less land and construction", exact: lateTitle },
       ]} />
-      {!charts && <div className="mt-empty">Charts start after 2 months</div>}
 
-      <Head name="Rent and development"
-        more={<>
-        <Fig k={<Gloss term="asking rent">Asking rent</Gloss>} v={`$${ask.toFixed(2)}/sf`} sub={k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss>} />
-        <Fig k="Net rent" v={`$${net.toFixed(2)}/sf`} sub="After OpEx and real estate taxes the landlord pays" />
-        {k !== "multifamily" && <Fig k={<Gloss term="TI">TI</Gloss>} v={`$${tiLo.toFixed(2)} to $${tiHi.toFixed(2)}/sf`} sub="Per lease year" />}
-        {grades.map((g) => <Fig key={g.g} k={g.g === "Trophy" ? "Effective rent, Trophy" : `Effective rent, class ${g.g}`} v={`$${g.r.toFixed(0)}/sf`} i />)}
-        <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}/sf`} sub={`At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap`} />
-        {starts !== null && <Fig k="Yield on cost, projects under way" v={`${starts.toFixed(2)}%`} sub="Projected at start" />}
-        </>}
-        charts={!charts ? [] : [
-          { title: "Rent, per sf a year",
-            chart: <LineChart height={96} series={[
+      <div className="mc-grid" style={{ "--mc": `var(--cls-${k})` } as CSSProperties}>
+        {direct !== undefined && <ChartBox title="Space">
+          <ShareBar parts={[
+            { label: "Leased", v: 1 - avail, text: `${((1 - avail) * 100).toFixed(1)}%`, fill: "solid", tip: `${sf(stock * (1 - avail))} sf in use` },
+            { label: "Sublet", v: sublet, text: `${(sublet * 100).toFixed(1)}%`, fill: "hatch", tip: `${sf(stock * sublet)} sf leased, offered by its tenants` },
+            { label: "Vacant", v: avail - sublet, text: `${((avail - sublet) * 100).toFixed(1)}%`, fill: "empty", tip: `${sf(stock * (avail - sublet))} sf empty` },
+          ]} />
+        </ChartBox>}
+        {grades.length > 1 && <ChartBox title={<><Gloss term="effective rent">Effective rent</Gloss> by class, per sf</>}>
+          <Bars rows={[...grades].reverse().map((g) => ({ label: g.g === "Trophy" ? "Trophy" : `Class ${g.g}`, text: `$${g.r.toFixed(0)}`, parts: [{ label: g.g, v: g.r, text: `$${g.r.toFixed(2)}/sf`, fill: "solid" as const }] }))} />
+        </ChartBox>}
+        {land && gain !== null && <ChartBox title="Cost to build and value, per sf">
+          <Bars rows={[
+            { label: "Cost", text: `$${(land.psf + sp.build).toFixed(0)}`, parts: costParts },
+            { label: "Value", text: `$${sp.value.toFixed(0)}`, parts: [{ label: "Value", v: sp.value, text: `$${sp.value.toFixed(0)}/sf`, fill: "solid", tip: `At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap` }] },
+          ]} />
+          <PartKey parts={costParts} />
+        </ChartBox>}
+        {lines && <>
+          <ChartBox title="Rent, per sf a year">
+            <LineChart height={136} series={[
               { label: "asking", color: `var(--cls-${k})`, pts: tail.map((h) => h.rent?.[k] ?? ask) },
-              { label: "effective", color: "#7d8a96", dashed: true, pts: tail.map((h) => h.effRent?.[k] ?? h.rent?.[k] ?? ask) },
-            ]} yFmt={(v) => `$${v.toFixed(Number.isInteger(v) ? 0 : 2)}`} xLabels={xl} xAt={xAt} /> },
+              { label: "effective", color: "var(--text-3)", dashed: true, pts: tail.map((h) => h.effRent?.[k] ?? h.rent?.[k] ?? ask) },
+            ]} yFmt={(v) => `$${v.toFixed(Number.isInteger(v) ? 0 : 2)}`} xLabels={xl} xAt={xAt} />
+          </ChartBox>
+          <ChartBox title="Availability">
+            <LineChart height={136} series={[{ label: "availability", color: `var(--cls-${k})`, pts: tail.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />
+          </ChartBox>
+          <ChartBox title="Cap rate">
+            <LineChart height={136} series={[{ label: "cap rate", color: `var(--cls-${k})`, pts: tail.map((h) => h.cap?.[k] ?? cap) }]} yFmt={(v) => `${v.toFixed(1)}%`} xLabels={xl} xAt={xAt} />
+          </ChartBox>
+        </>}
+      </div>
+
+      <Fold id="markets:all" title="All figures">
+      <Head name="Rent and development"
+        charts={!charts ? [] : [
           { title: "Asking rent vs construction cost, start = 100",
             chart: <LineChart height={110} toggle series={[
               { label: "asking rent", color: `var(--cls-${k})`, pts: rebase(tail1.map((h) => h.rent?.[k] ?? NaN)) },
@@ -247,19 +274,15 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
             ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} /> },
         ]}>
         <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={k === "multifamily" ? `Leases signed in the last 6 months, ${Math.abs(eff / ask - 1) < 0.0005 ? "at" : `${(Math.abs(eff / ask - 1) * 100).toFixed(1)}% ${eff > ask ? "above" : "below"}`} today's asking rent` : `${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
-        <Fig k="Construction cost" v={`$${sp.build.toFixed(0)}/sf`} sub="Low-rise, without land" />
-        <Fig k="Land" late={lateTitle} v={land ? `$${land.psf.toFixed(0)}/sf` : lots ? "None" : ""} sub={land ? `As appraised in January, per buildable sf, middle half $${land.lo.toFixed(0)} to $${land.hi.toFixed(0)}, ${land.n} lot${land.n === 1 ? "" : "s"}` : undefined} />
+        {land && <Fig k="Land, middle half" late={lateTitle} v={`$${land.lo.toFixed(0)} to $${land.hi.toFixed(0)}/sf`} sub={`${land.n} lot${land.n === 1 ? "" : "s"}, per buildable sf, as appraised in January`} />}
         <Fig k={<Gloss term="yield on cost">Yield on cost</Gloss>} late={lateTitle} v={sp.yoc !== null ? `${sp.yoc.toFixed(2)}%` : ""} sub="Before loan interest and leasing costs" />
+        <Fig k={<Gloss term="development spread">Development spread</Gloss>} late={lateTitle} v={sp.spread === null ? "" : `${signed(sp.spread * 100, 0)} bps`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0} sub="Yield on cost less cap rate" />
+        <Fig k="Net rent" v={`$${net.toFixed(2)}/sf`} sub="After OpEx and real estate taxes the landlord pays" />
+        {k !== "multifamily" && <Fig k={<Gloss term="TI">TI</Gloss>} v={`$${tiLo.toFixed(2)} to $${tiHi.toFixed(2)}/sf`} sub="Per lease year" />}
+        {starts !== null && <Fig k="Yield on cost, projects under way" v={`${starts.toFixed(2)}%`} sub="Projected at start" />}
       </Head>
 
       <Head name="Supply and demand" foot={link("Demand by industry", openIndustries)}
-        more={<>
-        <Fig k="Inventory" v={`${sf(stock)} sf`} sub={offMap > 1 ? `${sf(offMap)} outside the map, not for sale` : undefined} />
-        <Fig k="Occupied" v={`${sf(occ)} sf`} />
-        {direct !== undefined && <Fig k="Direct vacancy" v={`${(direct * 100).toFixed(1)}%`} i />}
-        {direct !== undefined && <Fig k={<Gloss term="sublet">Sublet</Gloss>} v={`${(Math.max(0, avail - direct) * 100).toFixed(1)}%`} i />}
-        <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        </>}
         charts={!charts ? [] : [
           { title: "Inventory and occupied space, sf",
             chart: <LineChart height={96} toggle series={[
@@ -269,6 +292,9 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           { title: "Net absorption, and deliveries below the line, sf a year",
             chart: <BarChart groups={flows} yFmt={(v) => sf(v)} height={90} /> },
         ]}>
+        <Fig k="Inventory" v={`${sf(stock)} sf`} sub={offMap > 1 ? `${sf(offMap)} outside the map, not for sale` : undefined} />
+        <Fig k="Occupied" v={`${sf(occ)} sf`} />
+        <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
         <Fig k={<><Gloss term="absorption">Net absorption</Gloss>, 12 mo</>} v={feet(abs12)} />
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
@@ -277,11 +303,6 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
       </Head>
 
       <Head name="Sales and pricing"
-        more={<>
-        <Fig k="Cap rate spread" v={`${signed((cap - e.indexRate) * 100, 0)} bps`} sub={`Over ${e.indexRate.toFixed(2)}% base rate`} />
-        {debtRate !== undefined && <Fig k="Buyer loan rate" v={`${debtRate.toFixed(2)}%`} />}
-        {read?.bidAsk !== undefined && !!read.win && <Fig k="Bid-ask gap" v={`${(read.bidAsk * 100).toFixed(0)} bps`} />}
-        </>}
         charts={!charts ? [] : [{ title: "Cap rate and base rate", chart: <LineChart height={100} series={[
           { label: "cap rate", color: `var(--cls-${k})`, pts: tail.map((h) => h.cap?.[k] ?? cap) },
           { label: "base rate", color: "#8a4b2a", dashed: true, pts: tail.map((h) => h.indexRate) },
@@ -289,18 +310,17 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Sales, 12 mo" v={sales.n} sub={sales.n ? money(sales.vol) : undefined} />
         {sales.n > 0 && <Fig k="Median price" v={`$${sales.medPsf.toFixed(0)}/sf`} sub={sales.medPsfPrev ? `${signed((sales.medPsf / sales.medPsfPrev - 1) * 100, 0)}% in 1 yr` : undefined} />}
         {sales.n > 0 && <Fig k="Forced sales" v={`${(sales.distShare * 100).toFixed(0)}%`} />}
-        <Fig k={<Gloss term="cap rate">Cap rate</Gloss>} v={`${cap.toFixed(2)}%`}
-          sub={!read ? undefined : !read.win ? "No sales or offers in 3 yr" : `${read.trades ? `${read.trades} sale${read.trades === 1 ? "" : "s"}` : "Offers only"} in ${read.win} mo, middle half ${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%`} />
+        {read && <Fig k="Cap rate, middle half" v={read.win ? `${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%` : "None"} sub={read.win ? `${read.trades ? `${read.trades} sale${read.trades === 1 ? "" : "s"}` : "Offers only"} in ${read.win} mo` : "No sales or offers in 3 yr"} />}
+        {debtRate !== undefined && <Fig k="Buyer loan rate" v={`${debtRate.toFixed(2)}%`} />}
+        {read?.bidAsk !== undefined && !!read.win && <Fig k="Bid-ask gap" v={`${(read.bidAsk * 100).toFixed(0)} bps`} />}
       </Head>
 
-      <Fold id="markets:debt" title="Debt" summary={`${(book.dflt * 100).toFixed(1)}% in default`}>
-      <Head name="Loans on this market" foot={link("Lenders and rates", openBanks)}>
+      <Head name="Debt" foot={link("Lenders and rates", openBanks)}>
         {desks.length === 0 ? <Fig k="Max LTV" v="No lenders" /> : desks.map((d) => <Fig key={d.name} k={<>Max <Gloss term="LTV">LTV</Gloss>, {d.name}</>} v={`${Math.round(d.ltv * 100)}%`} />)}
         <Fig k="Mortgages outstanding" v={money(book.bal)} sub={`${book.n.toLocaleString()} loan${book.n === 1 ? "" : "s"}`} />
         <Fig k="In breach, still paying" v={`${(book.watch * 100).toFixed(1)}%`} />
         <Fig k="In default" v={`${(book.dflt * 100).toFixed(1)}%`} />
       </Head>
-      </Fold>
 
       <Head name="Your portfolio" foot={y ? link("Portfolio", openPortfolio) : undefined}>
         {y ? <>
@@ -310,6 +330,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           <Fig k="Lease expirations" v={ending.map((x) => sf(x.s)).join(", ")} sub={in3} />
         </> : <tr><td colSpan={3}>None owned</td></tr>}
       </Head>
+      {children}
+      </Fold>
     </div>
   );
 }

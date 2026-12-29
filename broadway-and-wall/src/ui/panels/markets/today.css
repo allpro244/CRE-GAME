@@ -103,3 +103,30 @@
 .dm-level { background: var(--text-3); opacity: .5; }
 .dm-loose { background: var(--accent); }
 .mt-clock-cap span { white-space: nowrap; }
+
+/* ---- one market: figures, then charts (MarketBars.tsx), then All figures ------- */
+.app .mk .mc-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: var(--fs-large); }
+.app .mk .mc-head .mt-swatch { width: 16px; height: 16px; margin: 0; }
+.app .mk .keyfigs { margin-bottom: 16px; }
+.mc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .mc-grid { grid-template-columns: minmax(0, 1fr); } }
+.mc-box { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
+.mc-title { margin: 0 0 12px; font-size: var(--fs-body); }
+.mc-bar { display: flex; gap: 2px; height: 24px; min-width: 2px; }
+.mc-fill { flex: 0 1 0; min-width: 2px; }
+.mc-bar > .mc-fill:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.mc-solid { background: var(--mc); }
+.mc-hatch { background: repeating-linear-gradient(135deg, var(--mc) 0 3px, var(--surface-1) 3px 6px); }
+.mc-empty { background: var(--border-strong); }
+.mc-cost { background: var(--text-3); }
+.mc-land { background: repeating-linear-gradient(135deg, var(--text-3) 0 3px, var(--surface-1) 3px 6px); }
+.mc-key { list-style: none; margin: 8px 0 0; padding: 0; font-size: var(--fs-small); color: var(--text-2); }
+.mc-key li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.mc-key b { margin-left: auto; color: var(--text); }
+.mc-key-line { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mc-key-line b { margin-left: 0; }
+.mc-swatch { flex: none; width: 12px; height: 12px; }
+.mc-bars { display: grid; gap: 8px; }
+.mc-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 48px; align-items: center; gap: 8px; font-size: var(--fs-small); }
+.mc-name { color: var(--text-2); }
+.mc-box .chart-legend { margin-left: 0; }

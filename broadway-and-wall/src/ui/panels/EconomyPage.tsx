@@ -512,7 +512,7 @@ export function EconomyPage() {
       <MarketTab k={focus} all={span === "all"}
         openIndustries={() => useStore.getState().setPage("industries")}
         openPortfolio={() => useStore.getState().setPage("portfolio")}
-        openBanks={() => setSel("money")} />
+        openBanks={() => setSel("money")}>
       {focus === "multifamily" && (
         <details className="mq-fold">
           <summary>Mainland rentals and households</summary>
@@ -634,6 +634,7 @@ export function EconomyPage() {
       <DistrictMap k={focus} parcels={parcels} subs={subs} />
       {focus !== "multifamily" && <LargestTenants use={focus} label={SECTOR_LABEL[focus]} n={5} />}
       </details>
+      </MarketTab>
       </>}
 
       </WholeReads>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Econ } from "@/shared/engineTypes";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -9,7 +9,6 @@ import { SECTOR_LABEL } from "@/shared/market";
 import { submarkets } from "@/iface/gen/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned, sf } from "@/ui/format";
-import { TheBanks } from "@/ui/panels/BanksDesk";
 import { real, workStage, useDeskView, ViewSwitch } from "@/ui/panels/shared";
 import { Employers } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
@@ -23,6 +22,8 @@ import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
+import Fold from "@/ui/Fold";
+import { ChartBox } from "@/ui/panels/markets/MarketBars";
 import { WholeReads } from "@/ui/WholeReads";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
@@ -62,7 +63,7 @@ export function realRentYoy(e: Econ, k: BuiltClass): number {
  * Real wage, real output, price level and population charts sit under a fold;
  * build cost is on Money. The mainland housing tables are on Apartments.
  */
-export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
+export function TownView({ tail, spanYrs, linked = 0, children }: { tail: EconHistoryPoint[]; spanYrs: number; linked?: number; children?: ReactNode }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const e = game.econ;
@@ -95,51 +96,26 @@ export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs:
           note: <>{realYr !== null && `${pctSigned(realYr, 1)} after inflation `}<WhyButton id={wageWhy(game)} /></> },
       ]} />
 
-      {tail.length >= 2 && (
-        <div className="chart-grid">
-          <div className="chart-cell">
-            <div className="chart-title">Jobs, {spanYrs} yr</div>
-            <LineChart height={120} series={[{ label: "jobs", color: "#2f6f7a", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
-          </div>
-          <div className="chart-cell">
-            <div className="chart-title">Unemployment</div>
-            <LineChart height={120} series={[{ label: "unemployment", color: "#a8402e", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} />
-          </div>
-        </div>
-      )}
+      {tail.length >= 3 && <div className="mc-grid">
+        <ChartBox title={<>Jobs, {spanYrs} yr</>}><LineChart height={136} series={[{ label: "jobs", color: "var(--accent)", pts: tail.map((p) => (p.jobs ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} /></ChartBox>
+        <ChartBox title={<>Unemployment</>}><LineChart height={136} series={[{ label: "unemployment", color: "var(--accent)", pts: tail.map((p) => (p.unemployment ?? 0) * 100) }]} yFmt={(v) => `${fine(v, 1)}%`} xLabels={x} xAt={at} /></ChartBox>
+        <ChartBox title={<>Real pay, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real pay", color: "var(--accent)", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
+        <ChartBox title={<>Real output, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "real output", color: "var(--accent)", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
+        <ChartBox title={<>Prices, 2000 = 1.00</>}><LineChart height={136} series={[{ label: "prices", color: "var(--accent)", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} /></ChartBox>
+        <ChartBox title={<>Region population</>}><LineChart height={136} series={[{ label: "population", color: "var(--accent)", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} /></ChartBox>
+      </div>}
       <button type="button" className="tb-link tb-more" onClick={() => useStore.getState().setPage("industries")}>Jobs by industry</button>
-      <table className="tb" style={{ marginTop: 12 }}>
+
+      <Fold key={linked} force={linked > 0} id="markets:town-all" title="All figures">
+      <table className="tb">
         <thead><tr><th>Costs</th><th className="n">Now</th><th className="n">Change, 1 yr</th></tr></thead>
         <tbody>
           {col !== undefined && <Stat k={<span title="The US is priced at this game's price level too. City, Markets, Today has the level">Cost of living vs US, same price level</span>} v={`${col >= 1 ? "+" : "−"}${Math.abs((col - 1) * 100).toFixed(0)}%`} />}
           {e.gov && <Stat k={<>Real estate tax rate, change in assessed values <WhyButton id={taxWhy(game)} /></>} v={`${(e.gov.policy.propRate * 100).toFixed(2)}%`} ch={rollYr} plain />}
         </tbody>
       </table>
-
-      {tail.length >= 2 && (
-        <details className="mq-fold">
-          <summary>Pay, output, prices, population</summary>
-          <div className="chart-grid">
-            <div className="chart-cell">
-              <div className="chart-title">Real pay, 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "real pay", color: "#3a7d46", pts: tail.map((p) => real((p.wageIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-            </div>
-            <div className="chart-cell">
-              <div className="chart-title">Real output, 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "real output", color: "#3d6f9e", pts: tail.map((p) => real((p.outputIdx ?? w0) / w0, p.cpi)) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-            </div>
-            <div className="chart-cell">
-              <div className="chart-title">Prices, 2000 = 1.00</div>
-              <LineChart height={108} series={[{ label: "prices", color: "#8a5620", pts: tail.map((p) => p.cpi ?? 1) }]} yFmt={idxFmt} xLabels={x} xAt={at} />
-              <div className="chart-note">{pctSigned((e.cpi ?? 1) - 1, 0)} since 2000</div>
-            </div>
-            <div className="chart-cell">
-              <div className="chart-title">Region population</div>
-              <LineChart height={108} series={[{ label: "population", color: "#7a5c1e", pts: tail.map((p) => (p.population ?? 0) / 1000) }]} yFmt={kFmt} xLabels={x} xAt={at} />
-            </div>
-          </div>
-        </details>
-      )}
+        {children}
+      </Fold>
     </>
   );
 }
@@ -304,57 +280,6 @@ const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
 type Stance = BuiltClass | "today" | "land" | "money" | "town";
 const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town"];
 
-/**
- * THE REST OF THE STAT STRIP, WITH ITS HISTORY. The credit window, employment,
- * build costs and land index were printed as today's number only, though
- * recordHistory has been writing every one of them monthly. Each chart is
- * drawn ×100: the window in %, building cost against the record's first month
- * (`cost0`), so the line starts at 100. creditIdx, employIdx and costIdx are
- * optional on old saves, so each series starts at its first recorded month
- * instead of drawing a fake level before it existed.
- */
-function MacroCharts({ hist, cost0 }: { hist: EconHistoryPoint[]; cost0: number }) {
-  useNativeReads();
-  if (hist.length < 2) return <div className="mt-empty">Charts start after 2 months.</div>;
-  const cell = (
-    title: string,
-    color: string,
-    get: (p: EconHistoryPoint) => number | undefined,
-    note = "",
-    fmt: (v: number) => string = (v) => v.toFixed(0),
-    bands: { at: number; label?: string }[] = [],
-  ) => {
-    const start = hist.findIndex((p) => get(p) !== undefined);
-    const pts = start < 0 ? [] : hist.slice(start);
-    return (
-      <div className="chart-cell">
-        <div className="chart-title">{title}</div>
-        {pts.length < 2 ? (
-          <div className="dim">No data yet</div>
-        ) : (
-          <LineChart
-            height={108}
-            series={[{ label: title, color, pts: pts.map((p) => (get(p) ?? 0) * 100) }]}
-            bands={bands}
-            yFmt={fmt}
-            xLabels={[monthLabel(pts[0].q), monthLabel(pts[pts.length - 1].q)]}
-            xAt={(i) => monthLabel(pts[i]?.q ?? 0)}
-          />
-        )}
-        {note && <div className="chart-note">{note}</div>}
-      </div>
-    );
-  };
-  return (
-    <div className="chart-grid">
-      {cell("Credit availability, 100% = normal", "#5a4f8a", (p) => p.creditIdx,
-        "Below 70%: fewer lenders, smaller loans, higher rates",
-        (v) => `${v.toFixed(0)}%`, [{ at: 70, label: "tight" }])}
-      {cell("Construction cost and OpEx, start = 100", "#8a5620", (p) => (p.costIdx === undefined ? undefined : p.costIdx / cost0))}
-    </div>
-  );
-}
-
 export function EconomyPage() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -480,15 +405,10 @@ export function EconomyPage() {
       {sel === "money" && <>
         {spanSwitch()}
         <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
-        <details className="mq-fold">
-          <summary>Lenders, credit availability and construction cost</summary>
-          <MacroCharts hist={tail} cost0={hist.find((p) => p.costIdx !== undefined)?.costIdx || 1} />
-          <TheBanks />
-        </details>
       </>}
       {sel === "town" && <>
         {spanSwitch()}
-        <TownView tail={tail} spanYrs={spanYrs} />
+        <TownView tail={tail} spanYrs={spanYrs} linked={linked}>
         <details className="mq-fold">
           <summary>Hiring by industry</summary>
           <Employers />
@@ -504,6 +424,7 @@ export function EconomyPage() {
           <CityHallBox record={false} />
           <CityHallRecord />
         </details>
+        </TownView>
       </>}
       {isClass && spanSwitch()}
 

@@ -33,6 +33,10 @@ import { derive } from "@/ui/derive";
 import { BankLink } from "@/ui/panels/BankProfile";
 import { Gloss } from "@/ui/Glossary";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
+import type { CSSProperties } from "react";
+import Fold from "@/ui/Fold";
+import { TheBanks } from "@/ui/panels/BanksDesk";
+import { Bars, ChartBox } from "./MarketBars";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -89,6 +93,8 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
   const relWord = (r: number) => (r >= 80 ? "Strong" : r >= 55 ? "Good" : r >= 30 ? "Known" : "New");
   const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
 
+  const credit = tail.filter((p) => p.creditIdx !== undefined), cost = tail.filter((p) => p.costIdx !== undefined);
+  const cost0 = hist.find((p) => p.costIdx !== undefined)?.costIdx || 1;
   const share = (v: number) => `${(book.bal > 0 ? v / book.bal * 100 : 0).toFixed(1)}%`;
   const wallMax = Math.max(1, ...book.wall.map((w) => w.you + w.firms + w.private));
   const W = 560, H = 120, bw = W / WALL_Y;
@@ -102,39 +108,15 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         { label: "Forced sales, 12 mo", value: dist.length ? dist.length.toLocaleString() : "None", note: dist.length > 0 && money(distVol) },
       ]} />
 
-      {tail.length > 8 && (
-        <div className="mn-chart">
-          <div className="tb-h">Cap rates and base rate</div>
-          <LineChart height={150} series={[
-            { label: "base rate", color: "#8a4b2a", pts: tail.map((p) => p.indexRate) },
-            ...(tail.some((p) => p.rateRegime !== undefined) ? [{ label: "long-run rate", color: "#8b8370", dashed: true, pts: tail.map((p) => p.rateRegime ?? p.indexRate) }] : []),
+      <div className="mc-grid" style={{ "--mc": "var(--accent)" } as CSSProperties}>
+        {tail.length >= 3 && <ChartBox title="Cap rates and base rate">
+          <LineChart height={136} series={[
+            { label: "base rate", color: "var(--accent)", pts: tail.map((p) => p.indexRate) },
+            ...(tail.some((p) => p.rateRegime !== undefined) ? [{ label: "long-run rate", color: "var(--text-3)", dashed: true, pts: tail.map((p) => p.rateRegime ?? p.indexRate) }] : []),
             ...CLASSES.map((k) => ({ label: `${SECTOR_LABEL[k]} cap`, color: `var(--cls-${k})`, pts: tail.map((p) => p.cap?.[k] ?? e.capRate[k]) })),
           ]} toggle yFmt={(v) => `${v.toFixed(1)}%`} xLabels={[monthLabel(tail[0].q), monthLabel(tail[tail.length - 1].q)]} xAt={(i) => monthLabel(tail[i]?.q ?? 0)} />
-        </div>
-      )}
-
-      <div className="tb-scroll"><table className="tb" style={{ marginTop: 16 }}>
-        <thead>
-          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th>Relationship</th><th className="n">You owe</th></tr>
-        </thead>
-        <tbody>
-          {rows.map(({ l, quote, sp, open, rate, ltv, rel }) => (
-            <tr key={l.id} className={open ? "" : "mn-closed"}>
-              <td><BankLink name={l.name} /></td>
-              <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
-              <td>{quote?.words ?? ""}</td>
-              <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
-              <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
-              <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
-              <td>{relWord(rel)}</td>
-              <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-      <div className="mt-key">For a stabilized building, or a lot where marked land, with your relationship discount. Remaining balance is due at maturity.</div>
-
-      <div className="tb-h mn-h">Loan maturities by year, {money(book.termBal)} total</div>
+        </ChartBox>}
+        <ChartBox title={<>Loan maturities by year, {money(book.termBal)} total</>}>
       <svg className="mn-wall" width="100%" viewBox={`0 0 ${W} ${H + 16}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Loan maturities by year">
         {book.wall.map((w, i) => {
           let y = H;
@@ -161,6 +143,46 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         {book.matured > 0 && <span className="mn-leg">{START_YEAR + book.wall[0].yr} includes {money(book.matured)} past due</span>}
         <button type="button" className="tb-link" onClick={openCapital}>Your debt</button>
       </div>
+        </ChartBox>
+        {credit.length >= 3 && <ChartBox title="Credit availability, 100% = normal">
+          <LineChart height={136} bands={[{ at: 70, label: "tight" }]} series={[{ label: "credit", color: "var(--accent)", pts: credit.map((p) => (p.creditIdx ?? 0) * 100) }]}
+            yFmt={(v) => `${v.toFixed(0)}%`} xLabels={[monthLabel(credit[0].q), monthLabel(credit[credit.length - 1].q)]} xAt={(i) => monthLabel(credit[i]?.q ?? 0)} />
+        </ChartBox>}
+        <ChartBox title="Loan rate">
+          <Bars many wide="lender" rows={rows.filter((x) => x.rate !== null).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${x.rate!.toFixed(2)}%`, tip: x.quote?.words, parts: [{ label: x.l.name, v: x.rate!, text: `${x.rate!.toFixed(2)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
+        </ChartBox>
+        <ChartBox title={<>Max <Gloss term="LTV">LTV</Gloss></>}>
+          <Bars many wide="lender" rows={rows.filter((x) => x.ltv !== null).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${Math.round(x.ltv! * 100)}%`, parts: [{ label: x.l.name, v: x.ltv!, text: `${Math.round(x.ltv! * 100)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
+        </ChartBox>
+        {cost.length >= 3 && <ChartBox title="Construction cost and OpEx, start = 100">
+          <LineChart height={136} series={[{ label: "cost", color: "var(--accent)", pts: cost.map((p) => (p.costIdx ?? 0) / cost0 * 100) }]}
+            yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(cost[0].q), monthLabel(cost[cost.length - 1].q)]} xAt={(i) => monthLabel(cost[i]?.q ?? 0)} />
+        </ChartBox>}
+      </div>
+
+      <Fold id="markets:money-all" title="All figures">
+      <div className="tb-scroll"><table className="tb">
+        <thead>
+          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th>Relationship</th><th className="n">You owe</th></tr>
+        </thead>
+        <tbody>
+          {rows.map(({ l, quote, sp, open, rate, ltv, rel }) => (
+            <tr key={l.id} className={open ? "" : "mn-closed"}>
+              <td><BankLink name={l.name} /></td>
+              <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
+              <td>{quote?.words ?? ""}</td>
+              <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
+              <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
+              <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
+              <td>{relWord(rel)}</td>
+              <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      <div className="mt-key">For a stabilized building, or a lot where marked land, with your relationship discount. Remaining balance is due at maturity.</div>
+        <TheBanks />
+      </Fold>
     </div>
   );
 }

@@ -130,3 +130,10 @@
 .mc-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 48px; align-items: center; gap: 8px; font-size: var(--fs-small); }
 .mc-name { color: var(--text-2); }
 .mc-box .chart-legend { margin-left: 0; }
+.mc-for-use .mc-row { grid-template-columns: 80px minmax(0, 1fr) 72px; }
+.mc-for-lender .mc-row { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) 48px; }
+.mc-for-lender .mc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-many { gap: 2px; }
+.mc-many .mc-bar { height: 12px; }
+.mc-value { text-align: right; }
+.app .mk .mc-box .mt-key { margin: 4px 0 0; }

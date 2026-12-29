@@ -3,7 +3,7 @@
  * bars with their figure at the end. A new game has them from its first month. Drawn in the page, not in SVG, so their text
  * is the page's text. A part's fill says what it is with the colour taken away: solid, hatched, empty.
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export type Fill = "solid" | "hatch" | "empty" | "cost" | "land";
 export interface Part { label: string; v: number; text: string; fill: Fill; tip?: string }
@@ -27,14 +27,21 @@ export function ShareBar({ parts }: { parts: Part[] }) {
   );
 }
 
-/** Bars from one baseline, each with its figure at the end; a bar can be made of parts. `scale`: the longest bar's value. */
-export function Bars({ rows }: { rows: { label: ReactNode; text: string; parts: Part[]; tip?: string }[] }) {
+/** Bars from one baseline, each with its figure at the end; a bar can be made of parts. */
+export function Bars({ rows, many, wide }: {
+  /** `color`: the row's own, where the bars are not all one market's. */
+  rows: { label: ReactNode; text: string; parts: Part[]; tip?: string; color?: string }[];
+  /** More than five: thinner bars. */
+  many?: boolean;
+  /** Room for a name: a use, or a lender. */
+  wide?: "use" | "lender";
+}) {
   const sum = (ps: Part[]) => ps.reduce((a, p) => a + Math.max(0, p.v), 0);
   const top = Math.max(1e-9, ...rows.map((r) => sum(r.parts)));
   return (
-    <div className="mc-bars">
+    <div className={"mc-bars" + (many ? " mc-many" : "") + (wide ? ` mc-for-${wide}` : "")}>
       {rows.map((r, i) => (
-        <div key={i} className="mc-row" title={r.tip}>
+        <div key={i} className="mc-row" title={r.tip} style={r.color ? { "--mc": r.color } as CSSProperties : undefined}>
           <span className="mc-name">{r.label}</span>
           <span className="mc-track">
             <span className="mc-bar" style={{ width: `${(sum(r.parts) / top) * 100}%` }}>

@@ -214,9 +214,11 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
   // three months make a line worth drawing at the top of the page
   const lines = tail1.length >= 3;
   const sublet = Math.max(0, avail - (direct ?? avail));
-  const gain = land ? sp.value - land.psf - sp.build : null;
-  const costParts: Part[] = land ? [{ label: "Land", v: land.psf, text: `$${land.psf.toFixed(0)}`, fill: "land", tip: "Per buildable sf, as appraised in January" },
-    { label: "Construction", v: sp.build, text: `$${sp.build.toFixed(0)}`, fill: "cost", tip: "Low-rise, without land" }] : [];
+  // (whole dollars once, so that the parts, their total and the gain add up as printed)
+  const landD = Math.round(land?.psf ?? 0), buildD = Math.round(sp.build), valueD = Math.round(sp.value);
+  const gain = land ? valueD - landD - buildD : null;
+  const costParts: Part[] = land ? [{ label: "Land", v: landD, text: `$${landD}`, fill: "land", tip: "Per buildable sf, as appraised in January" },
+    { label: "Construction", v: buildD, text: `$${buildD}`, fill: "cost", tip: "Low-rise, without land" }] : [];
   const link = (t: string, go: () => void) => <button type="button" className="tb-link tb-more" onClick={go}>{t}</button>;
 
   return (
@@ -227,14 +229,14 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
         { label: "Availability", value: `${(avail * 100).toFixed(1)}%`, note: hist.length > 12 && `${signed(bal.availCh * 100, 1)} pts in 1 yr` },
         { label: "Cap rate", value: `${cap.toFixed(2)}%`, note: `${signed((cap - e.indexRate) * 100, 0)} bps over base rate` },
         // the sign of the development spread, in dollars: value over cost here is yield on cost over cap rate there
-        gain !== null && { label: "Building new, gain", value: `${gain < 0 ? "−" : "+"}$${Math.abs(gain).toFixed(0)}/sf`, note: "Value less land and construction", exact: lateTitle },
+        gain !== null && { label: "Building new, gain", value: `${gain < 0 ? "−" : gain > 0 ? "+" : ""}$${Math.abs(gain)}/sf`, note: "Value less land and construction", exact: lateTitle },
       ]} />
 
       <div className="mc-grid" style={{ "--mc": `var(--cls-${k})` } as CSSProperties}>
         {direct !== undefined && <ChartBox title="Space">
           <ShareBar parts={[
             { label: "Leased", v: 1 - avail, text: `${((1 - avail) * 100).toFixed(1)}%`, fill: "solid", tip: `${sf(stock * (1 - avail))} sf in use` },
-            { label: "Sublet", v: sublet, text: `${(sublet * 100).toFixed(1)}%`, fill: "hatch", tip: `${sf(stock * sublet)} sf leased, offered by its tenants` },
+            ...(sublet < 0.0005 ? [] : [{ label: "Sublet", v: sublet, text: `${(sublet * 100).toFixed(1)}%`, fill: "hatch" as const, tip: `${sf(stock * sublet)} sf leased, offered by its tenants` }]),
             { label: "Vacant", v: avail - sublet, text: `${((avail - sublet) * 100).toFixed(1)}%`, fill: "empty", tip: `${sf(stock * (avail - sublet))} sf empty` },
           ]} />
         </ChartBox>}
@@ -243,8 +245,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
         </ChartBox>}
         {land && gain !== null && <ChartBox title="Cost to build and value, per sf">
           <Bars rows={[
-            { label: "Cost", text: `$${(land.psf + sp.build).toFixed(0)}`, parts: costParts },
-            { label: "Value", text: `$${sp.value.toFixed(0)}`, parts: [{ label: "Value", v: sp.value, text: `$${sp.value.toFixed(0)}/sf`, fill: "solid", tip: `At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap` }] },
+            { label: "Cost", text: `$${landD + buildD}`, parts: costParts },
+            { label: "Value", text: `$${valueD}`, parts: [{ label: "Value", v: valueD, text: `$${valueD}/sf`, fill: "solid", tip: `At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap` }] },
           ]} />
           <PartKey parts={costParts} />
         </ChartBox>}

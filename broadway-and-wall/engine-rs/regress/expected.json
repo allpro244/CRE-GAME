@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a5565acfe29eb243",
+  "fnv": "25a85dd3fe2e750d",
   "month": 1,
   "cash": 2505701,
-  "why": "#2198: a bare lot's property tax is on January's appraisal, not each month's land price"
+  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "64e774b537b5067b",
+  "fnv": "195854d67d4ab616",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2198: a bare lot's property tax is on January's appraisal, not each month's land price"
+  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6b15adddc08b03e0",
+  "fnv": "1acb7a0892a1b039",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2198: a bare lot's property tax is on January's appraisal, not each month's land price"
+  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "43d40e8fcb71ac7a",
+  "fnv": "f92c67c3a455976b",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2198: a bare lot's property tax is on January's appraisal, not each month's land price"
+  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3ef13be6513fbcc1",
+  "fnv": "bc165e1434d85399",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2198: a bare lot's property tax is on January's appraisal, not each month's land price"
+  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
  }
 }

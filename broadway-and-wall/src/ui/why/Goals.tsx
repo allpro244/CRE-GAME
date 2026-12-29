@@ -14,13 +14,13 @@ export const goalLabel = (g: Goal): string => g.label ?? goalDef(g.id).label;
 export const goalDetail = (g: Goal): string => g.detail ?? goalDef(g.id).detail;
 
 /** The goals open today, the town's own first and the rest behind a click. */
-export function GoalPick({ picked }: { picked?: () => void }) {
+export function GoalPick({ picked, first = Infinity }: { picked?: () => void; /** How many before "Show more". */ first?: number }) {
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const [all, setAll] = useState(false);
   const open = goalsOpen(game, parcels);
   if (!open.length) return null;
-  const own = open.filter((d) => TOWN.has(d.id)), rows = all || !own.length ? open : own;
+  const own = open.filter((d) => TOWN.has(d.id)), rows = all ? open : (own.length ? own : open).slice(0, first);
   return (
     <table className="tb goal-pick">
       <thead><tr><th>Open goals</th><th className="n">Time</th><th /></tr></thead>

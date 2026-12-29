@@ -8,7 +8,8 @@ import { firmYear, grew, lastYear, yearsAtRank } from "@/shared/years";
 import { nwOf, standingOf } from "@/ui/derive";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { nth, usd, pctSigned } from "@/ui/format";
+import { nth, usd, usdExact, usdSigned, pctSigned } from "@/ui/format";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { FundPayout, PayoutButton } from "@/ui/panels/FundPayout";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
@@ -46,6 +47,7 @@ export default function YearReview() {
   const nw1 = own?.nw1 ?? t.nw1, nw0 = own?.nw0 ?? t.nw0, passed = t.rank0 - t.rank1, same = yearsAtRank(game, y, today), worth = y === latest ? nwOf(game, parcels) : 0;
   const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
   const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
+  const goals = y === latest && !game.setup?.sandbox && !game.spectator && !decided;
   const turn = (to: number) => useStore.getState().openYearReview(to);
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="yr-title" onClick={dismiss}>
@@ -57,16 +59,15 @@ export default function YearReview() {
             <button type="button" className="btn btn-sm" aria-label="Year after" disabled={y >= latest} title={y >= latest ? "Latest year" : undefined} onClick={() => turn(y + 1)}>›</button>
           </span>
         </div>
-        <div className="yr-sum">
-          <span>Net worth <b>{usd(nw1)}</b>, <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(grew(nw0, nw1))}</b></span>
-          {t.median !== null && <span>Median competitor <b>{pctSigned(t.median)}</b></span>}
-          {/* (a past year's rank would count only the firms still here: 14 of 20 became 14 of 16) */}
-          {y === latest && <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(t.rank1) : `${nth(t.rank0)} to ${nth(t.rank1)}`}</b> of {t.of}{same > 1 && `, same for ${same} yr`}</span>}
-          {worth > 0 && <span>Cash now <b>{usd(game.cash)}</b>, {Math.round((game.cash / worth) * 100)}% of net worth</span>}
-          {got.length > 0 && <span>Reached <b>{got.join(", ")}</b></span>}
-        </div>
-        {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} offer /> : <GoalPick />}</div>}
-        {now && y === latest && !game.spectator && <Openings leave={dismiss} />}
+        {/* (a past year's rank would count only the firms still here: 14 of 20 became 14 of 16) */}
+        <KeyFigures items={[
+          { label: "Net worth", value: usd(nw1), exact: usdExact(nw1), note: <span className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(grew(nw0, nw1))} in the year</span> },
+          t.median !== null && { label: "Median competitor", value: pctSigned(t.median) },
+          y === latest && { label: "Rank", value: `${nth(t.rank1)} of ${t.of}`, tone: passed < 0 && "bad", note: passed !== 0 ? `was ${nth(t.rank0)}` : same > 1 ? `same for ${same} yr` : undefined },
+          worth > 0 && { label: "Cash now", value: usd(game.cash), exact: usdExact(game.cash), note: `${Math.round((game.cash / worth) * 100)}% of net worth` },
+        ]} />
+        {got.length > 0 && <div className="yr-sum"><span>Reached <b>{got.join(", ")}</b></span></div>}
+        {goals && isLive(game.goal) && <div className="yr-goal"><GoalNow leave={dismiss} offer /></div>}
         <div className="yr-cols">
           {m && <Causes key={y} m={m} start={closeOf(own ? t.from : m.from)} end={now ? "Now" : closeOf(own ? t.to : m.to)} compact />}
           <div>
@@ -76,8 +77,8 @@ export default function YearReview() {
                 <tbody>{by.map((d) => {
                   const top = d.by.map((v, i) => ({ v, i })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
                   return (
-                    <tr key={d.bbl}><td>{d.held ? <button type="button" className="tb-link" onClick={() => open(d.bbl, "summary")}>{d.address}</button> : d.address}<div className="why-sub">{CAUSES[top.i].label} {moved(top.v)}</div></td>
-                      <td className={"n" + (d.sum < 0 ? " neg" : "")}>{moved(d.sum)}</td></tr>
+                    <tr key={d.bbl}><td>{d.held ? <button type="button" className="tb-link" onClick={() => open(d.bbl, "summary")}>{d.address}</button> : d.address}<div className="why-sub">{CAUSES[top.i].label} {usdSigned(top.v)}</div></td>
+                      <td className={"n" + (d.sum < 0 ? " neg" : "")} title={moved(d.sum)}>{usdSigned(d.sum)}</td></tr>
                   );
                 })}</tbody>
               </table>
@@ -96,7 +97,10 @@ export default function YearReview() {
             )}
           </div>
         </div>
-        <div className="btn-row" style={{ marginTop: 16 }}>
+        {/* what may come next, under what the year did */}
+        {goals && !isLive(game.goal) && <div className="yr-goal yr-next"><GoalPick first={3} /></div>}
+        {now && y === latest && !game.spectator && <Openings leave={dismiss} />}
+        <div className="btn-row yr-acts">
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
           <button type="button" className="btn" onClick={() => go("books")}>Books</button>
           <button type="button" className="btn" onClick={() => go("firm")}>Record</button>

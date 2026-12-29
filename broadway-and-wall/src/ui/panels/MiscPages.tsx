@@ -211,7 +211,7 @@ export function SettingsPage() {
         detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new central bank chair always stop the game."
       />
       {mutedAlerts.length > 0 && (
-        <div className="dim" style={{ margin: "4px 0 10px" }}>
+        <div className="dim" style={{ margin: "4px 0 12px" }}>
           Alerts turned off: {mutedAlerts.map((k, i) => (
             <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "central bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
               <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
@@ -243,7 +243,7 @@ export function SettingsPage() {
         detail="Adds $100M on the Saves page."
       />
       {!GODOT && (<>
-      <div className="page-section" style={{ marginTop: 10 }}>Look</div>
+      <div className="page-section">Look</div>
       <div className="btn-row">
         <button type="button" className={"btn" + (diorama ? " btn-on" : "")} onClick={() => setDiorama(true)}>Diorama</button>
         <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} onClick={() => setDiorama(false)}>Plain</button>
@@ -251,7 +251,7 @@ export function SettingsPage() {
       </>)}
       {GODOT && <WalkSettings />}
       <VideoSettings />
-      <div className="page-section" style={{ marginTop: 18 }}>Keyboard</div>
+      <div className="page-section">Keyboard</div>
       <table className="tb tb-text"><tbody>
         {([
           ["Space or G", "Play / pause"],
@@ -278,7 +278,7 @@ export function SavesPage() {
   return (
     <div>
       <SaveSlots />
-      {testMoney && <div className="page-section" style={{ marginTop: 22 }}>
+      {testMoney && <div className="page-section">
         <div className="page-section-head">Testing</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           {/* a test lever, not the page's primary action */}
@@ -301,7 +301,7 @@ function IronmanSaves() {
     <div className="page-section">
       <div className="page-section-head">Ironman</div>
       <div>One save. Decisions cannot be undone.</div>
-      <div className="dim" style={{ marginTop: 6 }}>
+      <div className="dim" style={{ marginTop: 8 }}>
         {auto.err ? `Last save failed: ${auto.err}` : auto.month !== null ? `Saved ${monthLabel(auto.month)}` : "Not saved yet"}
       </div>
     </div>
@@ -334,7 +334,7 @@ function YearlySaves() {
   }, [seed, month]);
   if (seed === undefined) return null;
   return (
-    <div style={{ marginTop: 14 }}>
+    <div style={{ marginTop: 16 }}>
       <div className="page-section-head">Yearly autosaves, last 5</div>
       {!points.length && <div className="dim">None yet</div>}
       {points.length > 0 && (
@@ -395,7 +395,7 @@ export function SaveSlots() {
       )}
       <div className="page-section-head">Named saves</div>
       {thisRun && (
-        <div className="dim" style={{ marginBottom: 6 }}>
+        <div className="dim" style={{ marginBottom: 8 }}>
           This game: {thisRun.setup?.sandbox ? "Sandbox, " : ""}{describeGame(thisRun)}, seed {thisRun.citySeed ?? thisRun.seed}
         </div>
       )}
@@ -445,7 +445,7 @@ export function SaveSlots() {
           }} />
         </label>
       </div>
-      <div style={{ marginTop: 10 }}>
+      <div style={{ marginTop: 12 }}>
         {slots.length > 0 ? (
           <table className="tb">
             <thead><tr><th>Name</th><th>Game</th><th className="n">Date</th><th className="n">Cash</th><th className="n">Saved</th><th /></tr></thead>

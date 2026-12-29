@@ -74,7 +74,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT, siteWatch } from "@/godot/bridge";
-import { WalkHere, walkTo } from "@/ui/WalkDrop";
+import { walkTo } from "@/ui/WalkDrop";
 import { Menu } from "@/ui/kit/Menu";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
@@ -535,13 +535,15 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
   return (
     <>
       <button type="button" className={"btn btn-sm" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")}>
-        Back to lot{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length} to do</span>}</button>
+        Back to lot{urgent > 0 && <span className="pf-count">{urgent} to do now</span>}</button>
       <span className="pf-room-facts">{factsOf(f, game).join(", ")}</span>
       <span className="pf-room-acts">
         {st && <>{step("undo")}{step("redo")}</>}
-        <button type="button" className="btn btn-sm" onClick={() => onBench("site")}>Nearby lots</button>
-        <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(f.bbl, true)}>Map</button>
-        <WalkHere bbl={f.bbl} />
+        <Menu label="More" items={[
+          { label: "Nearby lots", act: () => onBench("site") },
+          { label: "Map", act: () => useStore.getState().focus(f.bbl, true) },
+          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(f.bbl) }] : []),
+        ]} />
       </span>
     </>
   );
@@ -699,7 +701,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const saysAsk = askFar && Math.abs(gapAsk!.gap) > ASK_GAP_BAD;
   const rent: Answer = m ? {
     q: "Rent vs market", mode: "rent", door: "Rents",
-    v: mtm === null ? "Nothing leased" : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
+    v: mtm === null ? "No leases" : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
     // an asking rent far off the market empties a building while nobody looks: it comes before the rent in place
     line: saysAsk ? `Asking ${askGapWord(gapAsk!.gap)}` : mtm === null ? <><Gloss term="market rent">Market</Gloss> {psf2(m.marketRent)}/sf</> : `${psf2(m.inPlaceRent!)}/sf, market ${psf2(m.marketOnLet ?? m.marketRent)}`,
     lineTone: saysAsk ? "warn" : undefined,

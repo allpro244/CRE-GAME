@@ -92,6 +92,9 @@
 .app .goal-past td.n { width: 130px; }
 .app .goal-pick td { white-space: normal; text-align: left; }
 .app .goal-pick td.n { text-align: right; }
+.app .yr-card .keyfigs { gap: 12px 32px; margin: 8px 0 16px; }
 .app .yr-goal { margin-bottom: 16px; }
-.app .yr-open { margin-bottom: 16px; }
+.app .yr-next { margin: 16px 0 0; }
+.app .yr-acts { margin-top: 16px; }
+.app .yr-open { margin: 16px 0 0; }
 .app .yr-open td { vertical-align: top; }

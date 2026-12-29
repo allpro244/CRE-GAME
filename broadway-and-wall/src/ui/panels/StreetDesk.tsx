@@ -25,6 +25,8 @@ import { labelOf } from "@/iface/gen/storyline";
 import { mindOf } from "@/iface/gen/firmMind";
 import type { CapitalSource } from "@/shared/types/engine/firmMind";
 import Fold from "@/ui/Fold";
+import { Facts } from "@/ui/Facts";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 
 // THE STREET. Who else is buying, what they own, and how much rope they have
 // left. This is not decoration: the appetite number at the top is the same one
@@ -162,8 +164,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const ep = firmEntryPitch(game);
   const streetOpen = ep.leverage > 0 && ep.product > 0 && ep.pitch > 0;
   const entryWhy = !streetOpen
-    ? ep.leverage <= 0 ? "No, cap rates are below loan rates" : "No, no deals in 12 mo"
-    : `Yes, ${ep.traded} deal${ep.traded === 1 ? "" : "s"} by ${ep.firms} firm${ep.firms === 1 ? "" : "s"} in 12 mo`;
+    ? ep.leverage <= 0 ? "Cap rates are below loan rates" : "No deals in 12 mo"
+    : `${ep.traded} deal${ep.traded === 1 ? "" : "s"} by ${ep.firms} firm${ep.firms === 1 ? "" : "s"} in 12 mo`;
   const bids = game.founderBids ?? [];
   const board = [{ name: firmName(game), eq: playerEquity }, ...live.map((x) => ({ name: x.r.name, eq: rivalEquity(x.m, x.r) }))]
     .sort((a, b) => b.eq - a.eq);
@@ -176,22 +178,13 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
           <button type="button" className="btn" onClick={() => setOpen(approach.firmId)}>Review</button>
         </div>
       )}
-      <table className="tb" style={{ marginBottom: 12 }}>
-        <tbody>
-          <tr className="on"><td>Your rank by net worth</td><td className={"n" + (rank > (live.length + 1) / 2 ? " neg" : "")}>{rank} of {live.length + 1}</td></tr>
-          <tr><td>Largest firm</td><td className="n">{board[0].name}, {usd(board[0].eq)}</td></tr>
-          <tr><td>Buyer demand</td><td className="n">{appetite < 0.6 ? "Very low" : appetite < 0.9 ? "Low" : appetite > 1.15 ? "High" : "Normal"}</td></tr>
-          {/* THE DOOR TO THE STREET: firmEntryPitch is the engine's own raise
-              gate, pure, the same call `pnpm firms` audits. */}
-          <tr><td>New firms can raise</td><td className="n">{entryWhy}{streetOpen && ep.thin > 1.15 ? ", few bidders" : ""}</td></tr>
-          {bids.map((b) => (
-            <tr key={`${b.fromFirmId}:${b.readyM}:${b.person?.name ?? ""}`}>
-              <td>New firm raising: {b.person?.name ? `${b.person.name}, ex ${b.fromFirmName}` : `team from ${b.fromFirmName}`}</td>
-              <td className="n">{b.readyM > game.month ? `From ${monthLabel(b.readyM)}` : `${Math.max(0, FOUNDER_WINDOW_M - (b.openMs ?? 0))} mo left`}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <KeyFigures items={[
+        { label: "Your rank, net worth", value: `${rank} of ${live.length + 1}` },
+        { label: "Largest firm", value: usd(board[0].eq), note: board[0].name },
+        { label: "Buyer demand", value: appetite < 0.6 ? "Very low" : appetite < 0.9 ? "Low" : appetite > 1.15 ? "High" : "Normal" },
+        // THE DOOR TO THE STREET: firmEntryPitch is the engine's own raise gate, pure, the same call `pnpm firms` audits.
+        { label: "New firms can raise", value: streetOpen ? "Yes" : "No", note: `${entryWhy}${streetOpen && ep.thin > 1.15 ? ", few bidders" : ""}` },
+      ]} />
       <div ref={youRef}>
         <DataTable id="street-firms" cols={FIRM_COLS} rows={rows} rowKey={(r) => r.id} selected={YOU}
           initialSort={{ col: "eq", dir: -1 }} empty={noHit ? "No firm by that name" : "No firms"}
@@ -269,6 +262,10 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
       <Fold id="competitors:watch" title="Firms to watch">
         <HeadlinerStrip onOpen={(id) => setOpen(id)} />
       </Fold>
+      {bids.length > 0 && <Fold id="competitors:new" title={`New firms raising, ${bids.length}`}>
+        <Facts rows={bids.map((b) => [b.person?.name ? `${b.person.name}, ex ${b.fromFirmName}` : `Team from ${b.fromFirmName}`,
+          b.readyM > game.month ? `From ${monthLabel(b.readyM)}` : `${Math.max(0, FOUNDER_WINDOW_M - (b.openMs ?? 0))} mo left`])} />
+      </Fold>}
       <RaceChart />
     </>
   );
@@ -311,11 +308,12 @@ const FIRM_COLS: Col<FirmRow>[] = [
   },
   { id: "style", label: "Type", get: (r) => r.capital, cell: (r) => <span title={r.kind && KIND_NOTE[r.kind]}>{r.capital}</span> },
   { id: "gav", label: "Assets", get: (r) => r.gav, fmt: "usd" },
-  { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd" },
+  { id: "debt", label: "Debt", get: (r) => r.debt, fmt: "usd", hidden: true },
   // Playtest 2026-12-07: Assets − Debt ≠ Net worth on every row, because
   // equity carries cash (standing.ts rivalEquity: assets − debt + cash) and
-  // the Cash column was hidden. It shows, between them, so the row adds up.
-  { id: "cash", label: "Cash", get: (r) => r.cash, fmt: "usd", tone: (r) => ((r.cash ?? 0) < 0 ? "neg" : undefined) },
+  // the Cash column was hidden. Debt and Cash are both put away now: a player who
+  // picks one has the other beside it in the menu.
+  { id: "cash", label: "Cash", get: (r) => r.cash, fmt: "usd", hidden: true, tone: (r) => ((r.cash ?? 0) < 0 ? "neg" : undefined) },
   { id: "eq", label: "Net worth", get: (r) => r.eq, fmt: "usd", tone: (r) => ((r.eq ?? 0) < 0 ? "neg" : undefined) },
   { id: "ltv", label: "LTV", get: (r) => r.ltv, fmt: "pct", tone: (r) => ((r.ltv ?? 0) > 0.8 ? "neg" : undefined) },
   { id: "deals", label: "Deals, 12 mo", get: (r) => r.deals, fmt: "n" },

@@ -23,6 +23,7 @@ import { SECTOR_LABEL } from "@/shared/market";
 import { salesYear } from "@/iface/gen/comps";
 import { LineChart } from "@/ui/Chart";
 import { WhyButton } from "@/ui/WhyChain";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { landWhy } from "@/ui/whyLinks";
 import { useVacantLots } from "@/ui/panels/markets/vacantLots";
 import "./today.css";
@@ -59,19 +60,15 @@ export function MarketsLand() {
 
   return (
     <div className="mn">
-      <table className="tb">
-        <thead><tr><th>Land market, last 12 mo{partial ? ", partial year" : ""}</th><th /><th className="n">Change, 1 yr</th></tr></thead>
-        <tbody>
-          <tr><td>Land price index, start = 100 <WhyButton id={landWhy(game)} /></td><td className="n">{(e.landIdx / from * 100).toFixed(0)}</td><td className={"n" + (yr !== null && yr < 0 ? " neg" : "")}>{yr !== null ? signedPct(yr) : ""}</td></tr>
-          <tr><td>Lots sold</td><td className="n">{sales.n.toLocaleString()}</td><td /></tr>
-          {sales.n > 0 && <tr><td>Sales volume</td><td className="n">{money(sales.vol)}</td><td /></tr>}
-          {sales.medPsf > 0 && <tr><td>Median price, per sf of lot</td><td className="n">${sales.medPsf.toFixed(0)}</td><td className="n">{sales.medPsfPrev !== null && sales.medPsfPrev > 0 ? signedPct(sales.medPsf / sales.medPsfPrev - 1, 0) : ""}</td></tr>}
-          <tr className={old.trim() || undefined} title={lateTitle}><td>Vacant lots, excluding yours and the city's</td><td className="n">{lots ? lots.vacant.toLocaleString() : none}</td><td /></tr>
-          <tr className={old.trim() || undefined} title={lateTitle}><td>Viable for development</td><td className="n">{lots ? lots.worth.toLocaleString() : none}</td><td /></tr>
-        </tbody>
-      </table>
+      <KeyFigures items={[
+        { label: "Land price index, start = 100", value: (e.landIdx / from * 100).toFixed(0), note: <>{yr !== null && `${signedPct(yr)} in 1 yr `}<WhyButton id={landWhy(game)} /></> },
+        { label: `Lots sold, ${partial ? "partial year" : "12 mo"}`, value: sales.n.toLocaleString(), note: sales.n > 0 && money(sales.vol) },
+        sales.medPsf > 0 && { label: "Median price, per sf of lot", value: `$${sales.medPsf.toFixed(0)}`, note: sales.medPsfPrev !== null && sales.medPsfPrev > 0 && `${signedPct(sales.medPsf / sales.medPsfPrev - 1, 0)} in 1 yr` },
+        { label: "Viable for development", value: <span className={old.trim() || undefined}>{lots ? lots.worth.toLocaleString() : none}</span>, exact: lateTitle,
+          note: lots && `of ${lots.vacant.toLocaleString()} vacant lots, excluding yours and the city's` },
+      ]} />
 
-      <table className="tb" style={{ marginTop: 16 }}>
+      <table className="tb">
         <thead>
           <tr><th>Vacant lots by use</th><th className="n">Fits</th><th className="n">Viable</th><th className="n">Viable, for sale</th><th className="n" title="Vacant lots, as appraised in January">Land per buildable sf</th></tr>
         </thead>

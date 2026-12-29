@@ -34,7 +34,10 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, brokerRead } from "@/iface/gen/leasing";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
-import { programCost, programEffect, partGrades, demolitionCost, replacementCost, maxBuildable } from "@/iface/gen/dev";
+import { clearBill } from "@/ui/rebuild";
+import { useClosingCheck } from "@/ui/closingCheck";
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
+import { programCost, programEffect, partGrades, replacementCost, maxBuildable } from "@/iface/gen/dev";
 import { PROGRAMS } from "@/shared/dev";
 import { partSchedule } from "@/iface/gen/capplan";
 import { fundableNow } from "@/iface/gen/credit";
@@ -502,7 +505,7 @@ function RenewLever({ f, game, parcels }: P) {
   );
 }
 
-function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
+function EmptyLever({ f, game, parcels }: P) {
   useNativeReads();
   const { rec, h, bbl } = f;
   const [ask, setAsk] = useState<null | "leases" | "raze">(null);
@@ -510,15 +513,15 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
   const bq = buyoutQuote(game, bbl);
   const occupied = (bq?.tenants ?? 0) > 0 || (h.occ ?? 0) > 0.02;
   const resSf = bq?.flatsSf ?? 0;
-  // the tenants' deposits go back with them, on top of the buyout (leasing.rs buy_out_leases)
-  const deposits = bq?.deposits ?? 0;
   const clearCost = bq?.total ?? 0;
-  const demo = demolitionCost(rec, game);
+  const bill = clearBill(game, parcels, h, rec);
+  const demolish = `${bill.free > 0 ? "Clear and demolish" : "Demolish"}, ${usd(bill.total)}`;
   const occNow = physicalOcc(rec, h);
   const purse = fundableNow(game, parcels, { bbl });
   const has = purseWords(game, bbl);
-  const owes = !!h.loan || (h.mezz?.balance ?? 0) > 0;
-  const noRaze = whyNoRaze(game, bbl, h, occNow);
+  const noRaze = whyNoRaze(game, bbl, h);
+  // the whole press, run on a copy: what the engine would still refuse is said here
+  const { err: no } = useClosingCheck(game, parcels, "clearAndDemolish", ask === "raze" && !noRaze && bill.total <= purse ? [bbl] : null);
   const dirt = landValue(rec, game.econ);
   const max = maxBuildable(rec);
   return (
@@ -528,16 +531,13 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
         <div className="pf-kv-row"><span className="pf-kv-k">Occupied</span><span className="pf-kv-v">{(occNow * 100).toFixed(0)}%</span></div>
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Leased</span><span className="pf-kv-v">{[(bq?.tenants ?? 0) > 0 ? `${bq!.tenants} lease${bq!.tenants === 1 ? "" : "s"}` : "", resSf > 900 ? `${sf(Math.round(resSf))} of apartments` : ""].filter(Boolean).join(", ")}</span></div>}
         {occupied && h.tenants.length > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Last lease ends</span><span className="pf-kv-v">{monthLabel(Math.max(...h.tenants.map((t) => t.endM)))}</span></div>}
-        {occupied && <div className="pf-kv-row" title={`Remaining rent on every lease plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%.`}><span className="pf-kv-k">Lease buyouts</span><span className="pf-kv-v">{usd(clearCost - deposits)}</span></div>}
-        {deposits > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Deposits returned</span><span className="pf-kv-v">{usd(deposits)}</span></div>}
-        <div className="pf-kv-row"><span className="pf-kv-k">Demolition</span><span className="pf-kv-v">{usd(demo)}</span></div>
-        {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Total to clear the site</span><span className={"pf-kv-v pf-strong" + (clearCost + demo > purse ? " pf-bad" : "")}>{usd(clearCost + demo)}</span></div>}
+        {bill.rows.map(([k, v, early]) => <div key={k} className="pf-kv-row" title={k === "Lease buyouts" ? `Remaining rent on every lease plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%.` : undefined}><span className="pf-kv-k">{k}</span><span className="pf-kv-v">{usd(v)}{early > 0 ? `, incl. ${usd(early)} ${bill.rows.some((r) => r[0] === "Loan payoff") ? chargeWords(early, fileDueOn(h)) : "over its share"}` : ""}</span></div>)}
+        <div className="pf-kv-row"><span className="pf-kv-k">Demolition</span><span className="pf-kv-v">{usd(bill.demo)}</span></div>
+        {bill.free > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Total to clear the site</span><span className={"pf-kv-v pf-strong" + (bill.total > purse ? " pf-bad" : "")}>{usd(bill.total)}</span></div>}
       </div>
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Buyouts {usd(clearCost)}, {has} {usd(purse)}.</div>}
       {noRaze && ask === null && (
-        <div className="pf-lever-text"><b>To demolish:</b> {noRaze}
-          {owes && !signedSale(game, bbl) && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open loan</button></>}
-        </div>
+        <div className="pf-lever-text"><b>To demolish:</b> {noRaze}</div>
       )}
       {ask === "leases" ? (
         <div className="pf-confirm">
@@ -554,17 +554,17 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
         </div>
       ) : ask === "raze" ? (
         <div className="pf-confirm">
-          <div className="pf-confirm-h">Demolish</div>
-          <div className="pf-lever-text">Every lease ends. Cannot be undone.</div>
+          <div className="pf-confirm-h">{bill.free > 0 ? "Clear and demolish" : "Demolish"}</div>
+          <div className="pf-lever-text">{occupied ? "Every lease ends" : "The building comes down"} this month. Cannot be undone.</div>
           <Effect rows={[
             { k: "Building", a: `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`, b: "Demolished", tone: "bad" },
-            { k: has, a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
+            { k: has, a: usd(purse), b: usd(purse - bill.total), tone: bill.total > purse ? "bad" : undefined },
             { k: "Land value", a: "", b: usd(dirt) },
           ]} note={<>{max.gsf > 0 ? `Most profitable build ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Land value <WhyButton id={landWhy(game)} /></>} />
           <OffMarket bbls={[bbl]} />
-          {demo > purse && <div className="pf-lever-text pf-bad">Demolition {usd(demo)}, {has} {usd(purse)}.</div>}
+          {(bill.total > purse || no) && <div className="pf-lever-text pf-bad">{bill.total > purse ? `${usd(bill.total)} needed, ${has} ${usd(purse)}.` : no}</div>}
           <Acts>
-            <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish, {usd(demo)}</button>
+            <button type="button" className="btn btn-sm btn-sell" disabled={bill.total > purse || !!noRaze || !!no} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>{demolish}</button>
             <button type="button" className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
           </Acts>
         </div>
@@ -576,7 +576,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
             <button type="button" className="btn btn-sm btn-sell" disabled={clearCost > purse} onClick={() => setAsk("leases")}>Buy out all leases, {usd(clearCost)}</button>
           )}
           <button type="button" className="btn btn-sm btn-sell" disabled={!!noRaze}
-            onClick={() => setAsk("raze")}>Demolish, {usd(demo)}</button>
+            onClick={() => setAsk("raze")}>{demolish}</button>
         </Acts>
       )}
       {occupied && bq && bq.rows.length > 0 && (
@@ -883,7 +883,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     }
     if (!renovating) {
       const occ = physicalOcc(rec, h);
-      rows.push(L("empty", "Vacate building", h.leasingHold ? "Leasing stopped" : `${Math.round(occ * 100)}% occupied`, <EmptyLever {...p} onLoan={onBench ? () => onBench("debt", "paydown") : undefined} />, { tone: h.leasingHold ? "bad" : undefined }));
+      rows.push(L("empty", "Vacate building", h.leasingHold ? "Leasing stopped" : `${Math.round(occ * 100)}% occupied`, <EmptyLever {...p} />, { tone: h.leasingHold ? "bad" : undefined }));
     }
   } else if (mode === "rent") {
     if (!renovating) {

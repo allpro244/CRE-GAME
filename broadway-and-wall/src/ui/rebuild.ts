@@ -14,8 +14,8 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { CONSTRUCTION_LENDER } from "@/shared/types";
 import { DEV_MARGIN } from "@/shared/value";
-import { landRead, ownedContractNoiYr, ownedHoldingValue, resolveRec } from "@/iface/gen/value";
-import { devFundingNeed, planDevelopment } from "@/iface/gen/dev";
+import { landRead, ownedContractNoiYr, ownedHoldingValue, physicalOcc, resolveRec } from "@/iface/gen/value";
+import { demolitionCost, devFundingNeed, planDevelopment } from "@/iface/gen/dev";
 import { buyoutQuote } from "@/iface/gen/leasing";
 import { payOffDue } from "@/iface/gen/debt";
 import { allocatedAmount, releaseCost } from "@/iface/gen/facility";
@@ -61,6 +61,17 @@ export function clearingOf(g: GameState, parcels: ParcelTable, h: Holding) {
     buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0) + pool.over,
     payoff: liens.reduce((n, l) => n + l.due, 0) + pool.cash, release: pool.cash, clear: bq?.total ?? 0,
   };
+}
+
+/** What one press pays to free a building of its loans and its tenants, and to take it down (dev.rs clear_building, demolish).
+ *  Tenants in a fifth of it or less are not bought out: they leave with their deposits. */
+export function clearBill(g: GameState, parcels: ParcelTable, h: Holding, rec: ParcelRecord) {
+  const c = clearingOf(g, parcels, h), deposits = c.clear - c.buyouts;
+  const buyouts = physicalOcc(rec, h) > 0.2 ? c.buyouts : 0, demo = demolitionCost(rec, g), loan = c.payoff - c.release;
+  const free = c.payoff + buyouts + deposits;
+  const rows = ([["Loan payoff", loan, c.release > 0 ? 0 : c.penalty], [g.facility && g.facility.bbls.length <= FACILITY_MIN_ASSETS ? "Facility repaid in full" : "Release from facility", c.release, c.release > 0 ? c.penalty : 0],
+    ["Lease buyouts", buyouts, 0], ["Deposits returned", deposits, 0]] as const).filter((r) => r[1] > 0);
+  return { rows, buyouts, deposits, penalty: c.penalty, demo, /** all but the demolition */ free, total: free + demo };
 }
 
 /** A building that can never come down, or is not yours to take down. */

@@ -6,14 +6,14 @@ use crate::state::types::GameState;
 use super::{jn, text, Outcome};
 
 /// The closings a page may ask about; no other action runs from a read.
-const CLOSINGS: [&str; 9] = ["executePurchase", "closeDeal", "buyOffMarket", "refinance", "placeMezz", "startDevelopment", "startAdaptiveReuse", "openFacility", "acceptPrivateBorrowQuote"];
+const CLOSINGS: [&str; 12] = ["executePurchase", "closeDeal", "buyOffMarket", "refinance", "placeMezz", "startDevelopment", "startAdaptiveReuse", "clearAndDemolish", "clearAndConvert", "assembleLots", "openFacility", "acceptPrivateBorrowQuote"];
 
 fn check(s: &GameState, name: &str, args: &str) -> Value {
     let mut c = s.clone();
     let mut bbl = String::new();
     let second = name.ends_with("Mezz");
     crate::month::credit::loc_memo_clear();
-    let out = super::with_raw_args(args, |a| { bbl = text(a, 0); super::RUNS.iter().find_map(|run| run(name, &mut c, a)) });
+    let out = super::with_raw_args(args, |a| { bbl = super::arg(a, 0).get(0).and_then(Value::as_str).map_or_else(|| text(a, 0), String::from); super::RUNS.iter().find_map(|run| run(name, &mut c, a)) });
     crate::month::credit::loc_memo_clear();
     let Some(o) = out else { return json!({ "err": null }) };
     // (a refusal the action answers in words, an owner who holds out, is no fault of the loan's)
@@ -21,6 +21,8 @@ fn check(s: &GameState, name: &str, args: &str) -> Value {
     let loan = c.holdings.get(&bbl).and_then(|h| if second { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() });
     let old = s.holdings.get(&bbl).and_then(|h| h.loan.val());
     let mut v = json!({ "err": null });
+    // what it takes from your cash and credit line today (a fund building is paid for by the fund, in more ways than one)
+    if s.holdings.get(&bbl).is_some_and(|h| h.fundOwned != Some(true)) { v["spent"] = jn(s.cash.0 - s.loc.balance.0 - c.cash.0 + c.loc.balance.0); }
     if let Some(l) = loan.filter(|l| second || old != Some(*l)) {
         v["principal"] = jn(l.principal.0);
         v["ratePct"] = jn(l.ratePct.0);

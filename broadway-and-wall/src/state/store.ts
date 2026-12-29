@@ -38,7 +38,7 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, clearAndConvert, clearAndDemolish } from "@/iface/gen/dev";
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf, standingOf } from "@/ui/derive";
@@ -579,7 +579,7 @@ interface AppState {
   setCashMgmt: (p: { sweep?: boolean; keep?: number }) => void;
   setDebtPolicy: (p: { rollMaxJumpBp?: number }) => void;
   /** Fold contiguous owned lots into one site; `payoff` retires the loans on them at the filing. */
-  assemble: (bbls: string[], opts?: { payoff?: boolean }) => void;
+  assemble: (bbls: string[], opts?: { payoff?: boolean; clear?: boolean }) => void;
   groundLease: (bbl: string, years: number, review?: import("@/shared/types/engine/types").GroundReview) => void;
   pullGroundOffer: (bbl: string) => void;
   delistSale: (bbl: string) => void;
@@ -2399,7 +2399,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   convertUse: async (bbl, target, mix) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(startAdaptiveReuse, [game, parcels, bbl, target, mix]);
+    const r = await runNow(clearAndConvert, [game, parcels, bbl, target, mix]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2462,7 +2462,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   raze: async (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(demolish, [game, parcels, bbl]);
+    const r = await runNow(clearAndDemolish, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`${addressOf(bbl)} demolished.${moneyMoved(game, r.s, bbl)}`);

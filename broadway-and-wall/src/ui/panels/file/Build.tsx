@@ -29,7 +29,7 @@
 import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
-import { clearingOf } from "@/ui/rebuild";
+import { clearBill, clearingOf } from "@/ui/rebuild";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
@@ -51,10 +51,10 @@ import { CLASS_COLOR } from "@/data/types";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
-import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
+import { takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD } from "@/shared/dev";
-import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
+import { buildTier, resolveRec, gradesAt } from "@/iface/gen/value";
 import { jobStaffYr } from "@/iface/gen/sim";
 import { locRate, spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
@@ -2020,17 +2020,15 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   // every reason it cannot be converted yet, each with where to clear it (an engine without the list gives the first)
   const whys = (el as { whys?: { key: string; text: string }[] }).whys ?? (el.why ? [{ key: "never", text: el.why }] : []);
   // THE STUDY STANDS WHATEVER BARS THE START, as the new building's below it does: what clearing the building costs is in its sums
-  const never = whys.some((w) => w.key === "never"), leased = whys.some((w) => w.key === "let");
+  // (its loan and its tenants are no bar: the same press pays them off)
+  const never = whys.some((w) => w.key === "never"), leased = whys.some((w) => w.key === "let"), bars = whys.filter((w) => w.key !== "loan" && w.key !== "facility" && w.key !== "let"), ok = bars.length === 0;
   const bar = never ? null : reuseZoneBar(game, parcels, bbl, target, mixed);
   const plan = !never && !bar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
   const free = clearingOf(game, parcels, f.h);
-  const buyouts = leased ? free.buyouts : 0, clear = leased ? free.clear : 0, first = buyouts + free.penalty;
+  const buyouts = leased ? free.buyouts : 0, clear = leased ? free.clear : free.clear - free.buyouts, first = buyouts + free.penalty;
   const CLEAR: Record<string, [string, () => void]> = {
-    let: ["Vacate building", () => onBench("full", "empty")], loan: ["Open loan", () => onBench("debt")],
-    facility: ["Open loan", () => onBench("debt")], sale: ["Open sale", () => onBench("sale")],
+    sale: ["Open sale", () => onBench("sale")],
   };
-  // (a building may come down once it is no more than a fifth let: read.ts whyNoRaze)
-  const empty = physicalOcc(rec, f.h) <= 0.2;
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
@@ -2050,7 +2048,9 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const toStudy = () => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const ask = <button type="button" className="pf-link pf-link-in" onClick={toStudy}>Enter study</button>;
   const [sure, setSure] = useState(false);
-  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && el.ok && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  // the whole press, run on a copy: the bank lends on the emptied building, so what is due today is read from there
+  const { err: no, spent } = useClosingCheck(game, parcels, "clearAndConvert", plan && ok && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  const today = spent ?? free.payoff + clear + cash.dayOne, dayOne = Math.max(0, today - free.payoff - clear);
   const missing = plan ? stillToFill(plan, study) : [];
   const go = () => { setSure(false); take(); useStore.getState().convertUse(bbl, target, mixed); };
   return (
@@ -2061,7 +2061,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, new apartment interiors" onPick={() => pick("multifamily")} />
           <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% apartments, 20% office, 10% retail" onPick={() => pick("mixed")} />
         </div>}
-        {whys.map((w) => (
+        {bars.map((w) => (
           <Fragment key={w.key}>
             <div className="pf-lever-text pf-bad">{w.text}</div>
             {CLEAR[w.key] && <Acts><button type="button" className="btn btn-sm" onClick={CLEAR[w.key][1]}>{CLEAR[w.key][0]}</button></Acts>}
@@ -2081,7 +2081,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
                 ...(free.payoff > 0 ? [{ k: free.release > 0 ? "Cash to release it from the facility" : "Cash to pay off the loan", a: "", b: usd(free.payoff) }] : []),
                 ...(clear > 0 ? [{ k: "Cash for buyouts and deposits", a: "", b: usd(clear) }] : []),
                 { k: plan.commitment > 0 ? `Loan, ${plan.lender}` : "Loan", a: "", b: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "none" },
-                { k: "Equity", a: "", b: `${usd(cash.dayOne)} ${el.ok ? "today" : "at the start"}, ${usd(plan.equity - plan.equityAtClose)} later` },
+                { k: "Equity", a: "", b: `${usd(dayOne)} ${ok ? "today" : "at the start"}, ${usd(plan.equity - plan.equityAtClose)} later` },
                 { k: "Construction", a: "", b: `${plan.months} mo` },
               ]} note="No income during construction." />
               <div className="pf-bv pf-yours" ref={studyAt}>
@@ -2091,8 +2091,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           ) : <div className="pf-lever-text pf-dim">This conversion is not allowed.</div>}
         {game.landmarks?.[bbl] === undefined && <>
           <RebuildStudy bbl={bbl} game={game} parcels={parcels} />
-          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."}</div>
-          {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish" : "Vacate building"}</button></Acts>}
+          <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>Clear and demolish, {usd(clearBill(game, parcels, f.h, rec).total)}</button></Acts>
         </>}
       </div>
       {plan && now && (
@@ -2104,15 +2103,15 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {profitFig(now, opening)}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
-          <Commits p={plan} when={el.ok ? "Today" : "At the start"} can={el.ok && short <= 0 && !purse.closed} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <Commits p={plan} when={ok ? "Today" : "At the start"} can={ok && short <= 0 && !purse.closed} game={game} dayOne={today} margin={cash.margin} extra={["Of it, to clear the building", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
           <OffMarket bbls={[bbl]} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
+          <button type="button" className="btn btn-buy pf-ground" disabled={!ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>
-            {short > 0 ? `Short ${usd(short)}` : !el.ok ? "Cannot start yet" : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
+            {short > 0 ? `Short ${usd(short)}` : !ok ? "Cannot start yet" : taken ? "Starting" : `Convert, ${usd(today)} today`}
           </button>
           {no && <div className="pf-fx-note pf-bad">{no}</div>}
-          {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={now.cost} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
+          {sure && <ProfitUnknown missing={missing} today={today} cost={now.cost} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
         </div>
       )}
     </div>

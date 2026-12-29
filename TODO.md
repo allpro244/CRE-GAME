@@ -8,6 +8,8 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] The competitors' rank counts investors' money: a competitor's record does not say how much of its fund is its own (job 41).
 - [ ] The Market page can't say what land was worth last January: only the latest January is kept (job 37).
 - [ ] The card for bids on several buildings has no Counter button; the address opens the Sell desk, where it is.
+- [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
+- [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)

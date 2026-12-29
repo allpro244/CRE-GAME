@@ -157,7 +157,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
               a block is in — which is the question a city-wide ownership
               picture is actually read for. Where the estates are is a map
               worth having. */}
-          <div className="map-hud-label" style={{ marginTop: 6 }}>Private owners</div>
+          <div className="map-hud-label" style={{ marginTop: 8 }}>Private owners</div>
           {HOLDER_KEY.map(([kind, label]) => (
             <div className="map-hud-legend-row" key={kind}>
               <span

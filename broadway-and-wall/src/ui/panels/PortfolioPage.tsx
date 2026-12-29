@@ -970,7 +970,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
         </div>
         <PortfolioLegList book={book} caption={`At ${usd(live.ask)}`} />
           <>
-            <div className="hint" style={{ marginTop: 10 }}>
+            <div className="hint" style={{ marginTop: 12 }}>
               {inbound
                 ? "Bid expired."
                 : q.depth <= 0 ? "No bids. No buyer can pay for this package."

@@ -27,7 +27,7 @@ import { monthLabel } from "@/shared/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
+import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, roofLeaking, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
 import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
@@ -51,9 +51,9 @@ import { afterCost, usd, usdSigned, sf } from "@/ui/format";
 import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, whyNoSale, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
-import { IncomeStage } from "./Income";
+import { IncomeStage, OccHistory, occRange } from "./Income";
 import { OwnerPays } from "@/ui/panels/FundSplit";
-import { ScoreBreakdown } from "./ScoreCard";
+import { ScoreBreakdown, lowestPart } from "./ScoreCard";
 import { useSettled } from "@/ui/useSettled";
 import { leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
@@ -820,7 +820,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
   if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   const noSale = mode === "sale" && !f.h.sale ? whyNoSale(game, f.bbl, f.h) : null;
   if (noSale) return <div className="pf-bench"><div className="pf-lever-text">{noSale}</div></div>;
-  if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
+  if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} />;
   const { rec, h, bbl } = f;
   const p: P = { f, game, parcels };
   const month = game.month;
@@ -847,8 +847,11 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       // street" read as at market while the book stood 37% over it.
       const gapOf = (u: BuiltClass) => { const v = f.vac.find((x) => x.use === u && x.avail > 0.5 && x.mkt > 0); return v ? v.askNet / v.mkt - 1 : null; };
       const worst = askGap(f);
-      rows.push(L("ask", "Asking rent", same ? pctWord(pcts[0]) : uses.map((u, i) => `${useName(u)} ${pctWord(pcts[i])}`).join(", "), <AskLever {...p} />, {
-        sub: uses.map((u) => {
+      // one use, asked near enough what the market asks: the rent and where it stands fit on the row
+      const plain = uses.length === 1 && !((gapOf(uses[0]) !== null && Math.abs(gapOf(uses[0])!) >= 0.03));
+      const at = (p: number) => (p === 0 ? "at market asking" : pctWord(p));
+      rows.push(L("ask", "Asking rent", plain ? `${psf2(askOf(uses[0]))}/sf${uses[0] === "multifamily" ? " at turnover" : ""}, ${at(pcts[0])}` : same ? pctWord(pcts[0]) : uses.map((u, i) => `${useName(u)} ${pctWord(pcts[i])}`).join(", "), <AskLever {...p} />, {
+        sub: plain ? undefined : uses.map((u) => {
           const g = gapOf(u);
           const others = u !== "multifamily" && atMarketAsk(h, u);
           return <span key={u}>{psf2(askOf(u))}/sf{uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " at turnover" : ""}
@@ -889,42 +892,44 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
   } else if (mode === "earn") {
     if (!renovating) {
       const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
-      rows.push(L("service", "Service", svc.label, <ServiceLever {...p} />, { sub: `Tenant rating ${Math.round(100 * (h.svcIdx ?? SVC_START))}/100` }));
+      rows.push(L("service", "Service", `${svc.label}, tenant rating ${Math.round(100 * (h.svcIdx ?? SVC_START))}/100`, <ServiceLever {...p} />));
     }
     const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
     const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
     const taxSub = [
-      bill - mine > 1 ? `${usd(bill - mine)} recovered from tenants` : "",
       h.taxAppeal ? `appeal decision ${monthLabel(h.taxAppeal.decideM)}` : appeal && appeal.worth > 0 ? `appeal could save you ${usd(appeal.yours)}/yr` : "",
     ].filter(Boolean).join(", ");
-    rows.push(L("tax", "Property tax", `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
+    rows.push(L("tax", "Property tax", bill - mine > 1 ? `${usd(bill)}/yr, ${mine < 500 ? "tenants pay it" : `your share ${usd(mine)}`}` : `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
     const ex = commercial && h.tenants.length > 0 ? rentExposure(game, h) : null;
     if (ex && ex.byInd.length) {
       rows.push(L("payers", f.flats ? "Commercial rent by industry" : "Rent by industry", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
     }
+    const occ = occRange(f, month);
+    if (occ) rows.push(L("occ", "Occupancy history", occ, <OccHistory f={f} game={game} />));
   } else if (!renovating) {
     const plan = planSpec(h.plan);
     const planYr = capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, month), plan.mult) * 12;
-    rows.push(L("plan", "Upkeep", plan.label, <PlanLever {...p} />, {
-      sub: `Condition ${Math.round(condScore100(h.condIdx ?? 0.6))}/100${h.condition ? `, ${h.condition}` : ""}${planYr > 0 ? `, ${usd(planYr)}/yr` : ""}`,
+    rows.push(L("plan", "Upkeep", `${plan.label}${planYr > 0 ? `, ${usd(planYr)}/yr` : ""}`, <PlanLever {...p} />, {
       tone: h.condition === "obsolete" ? "bad" : h.condition === "worn" ? "warn" : undefined,
     }));
     const running = PROGRAMS.find((x) => x.id === h.program?.id);
     const dueN = PROGRAMS.filter((x) => programEffect(game, rec, h, x).state === "due").length;
-    rows.push(L("works", "Parts due", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length}` : "None", <WorksLever {...p} />, {
-      sub: running ? `Complete ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanical systems, lobby",
+    rows.push(L("works", "Parts due", running ? `${running.label}, complete ${monthLabel(h.program!.untilM)}` : dueN ? `${dueN} of ${PROGRAMS.length}` : "None", <WorksLever {...p} />, {
+      sub: h.parts && roofLeaking(h.parts) ? <b className="pf-bad">Roof leaking, wears out the rest sooner</b> : undefined,
     }));
-    if (h.condition !== "good") rows.push(L("gut", "Full renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: "Vacant until complete" }));
+    if (h.condition !== "good") rows.push(L("gut", "Full renovation", `${usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ))}, vacant until complete`, <GutLever {...p} />));
   }
 
   const sc = mode === "building" && !!rec.bldgArea;
+  const low = sc ? lowestPart(rec, h, game) : null;
+  if (low) rows.push(L("score", "Score by part", low, <ScoreBreakdown rec={rec} h={h} game={game} />));
   return (
     <div className="pf-bench">
       {mode === "earn" && <IncomeStage f={f} game={game} onRenew={onBench ? () => onBench("rent", "renew") : undefined} />}
       {renovating && <div className="pf-lever-text pf-bench-note">Renovating to {monthLabel(h.renovatingUntilM!)}. No leasing until complete.</div>}
+      {sc && <ScoreBreakdown rec={rec} h={h} game={game} top />}
       {rows}
       {rows.length === 0 && !renovating && <div className="pf-dim pf-quiet">None</div>}
-      {sc && <ScoreBreakdown rec={rec} h={h} game={game} />}
     </div>
   );
 }

@@ -73,7 +73,6 @@ for (const seed of SEEDS) {
     E.use(buildNow);
     const sites=candidates.map(({rec,bbl})=>({rec,bbl,sc:E.landRead(rec,nowEcon).scheme}));
     E.use(null);
-    const leads=Object.fromEntries(E.qaRead("planLeads"));
     const atExpected = { ...g, econ: { ...g.econ, gcs: undefined } };
     E.checkpoint(atExpected);
     for (const {rec,bbl,sc} of sites) {
@@ -105,8 +104,8 @@ for (const seed of SEEDS) {
       //    the path tenderQuote takes before the contractors have a book: the
       //    desk then prices the expected tender, as the land does.
       //  - THE RESIDUAL'S LEAD. Since 7.07 (#1074, 2026-12-08) the residual
-      //    reads a builder's lead to its start (PLAN_LEAD_M: entitlement and
-      //    closing) and the desk was asked for a start now.
+      //    read a builder's lead to its start; since 29 December 2026 the land is
+      //    priced for a start this month, as the desk is asked.
       //
       // Measured on main at 2f892b3e, seed 550991 month 72, 94 lots (70
       // industrial, 24 retail): as the desk's default, hurdle p05 0.859 /
@@ -119,11 +118,10 @@ for (const seed of SEEDS) {
       // (the ground as the land prices it: value.ts recCostMult, since 245b547
       // the lot's distance from the water, siteGroundMult)
       const ground = rec.siteAt?.ground ?? 1;
-      if(!Number.isFinite(leads[sc.use]))throw Error("missing plan lead time for "+sc.use);
       // The public player wrapper always requests the player's season.
       // Use the Rust desk directly so the test can pass the ground override.
       const [quote]=E.qaRead("residualPlan",bbl,sc.use,sc.floors,cov,ground,
-        sc.psf*rec.lotArea,leads[sc.use],sc.product);
+        sc.psf*rec.lotArea,0,sc.product);
       const h=quote??NaN;
       hs.push(h);
       uses[sc.product ?? sc.use] = (uses[sc.product ?? sc.use] ?? 0) + 1;

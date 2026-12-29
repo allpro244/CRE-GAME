@@ -54,10 +54,9 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let demo = if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
         if !(ds.on.start - demo >= ask) { return None; }
         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
-        let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max))?;
+        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::CLOSE_WINDOW_M, product, 0.5, Some(ltv_max))?;
         u.financeable.then_some((u.plan.basis_total, u.plan.ltc))
     });
     for ((bbl, ask), f) in ws.iter().zip(found) { if let Some((basis, ltc)) = f { fr::note_opening(s, bbl, basis, ltc, Some(*ask)); } }
@@ -128,8 +127,8 @@ fn founding(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<Strin
 }
 /// What a founder raises: its own cheque into the scheme, its office until the building opens, and a development manager while it is
 /// built (firmbills.rs managers), the building's opening
-/// being the first day it can bring money in: the months to plan it and to build one of its kind, as every firm's own team is
-/// timed (room.rs dev_team_of). It raised a year of them until 2026-12-25, so the 19 months of planning ate the money for the
+/// being the first day it can bring money in: the months to close on the site and to build one of its kind, as every firm's own team is
+/// timed (room.rs dev_team_of). It raised a year of them until 2026-12-25, so the 19 months the city then took ate the money for the
 /// building before it was started: 95% of small towns' new builders were gone in ten years, where 65% of the workplaces
 /// opened in the US in 2013 were [S: BLS, 34.7% still open in 2023].
 /// https://www.bls.gov/opub/ted/2024/34-7-percent-of-business-establishments-born-in-2013-were-still-operating-in-2023.htm
@@ -138,7 +137,7 @@ fn founder_need(s: &GameState, f: &Founding) -> f64 {
     let lead = f.use_;
     let build = T::get(T::BUILD_MONTHS, lead).unwrap();
     let building = (build[0] + build[1]) / 2.0;
-    let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + building;
+    let months = T::CLOSE_WINDOW_M + building;
     round(cheque + months * super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + building * super::firmbills::dev_team_cost_monthly(s, super::monthclose::job_managers(1)))
 }
 

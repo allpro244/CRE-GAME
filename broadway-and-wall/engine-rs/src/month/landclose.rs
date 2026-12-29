@@ -1,8 +1,8 @@
 //! A BUILDER CLOSES ON ITS SITE WITHIN THE WINDOW ANY BUYER HAS. A site signed for a scheme used to stay under contract
 //! until the ground broke, 19 months of approvals away, and nobody else could buy it all that time (102 sites signed in
 //! a town's first five years, held a median of 19 months). A contract runs CLOSE_WINDOW_M, yours or a firm's: by then the
-//! firm buys the site or walks, and its deposit stays with the owner. The approvals run on with the land in its name, at
-//! its cost, and the ground breaks on the same day as before (breakplans.rs).
+//! firm buys the site or walks, and its deposit stays with the owner. The ground breaks the month it buys (breakplans.rs):
+//! nobody's plans go to the city (owner, 29 December 2026).
 use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -48,7 +48,7 @@ pub fn close_on_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&J
     s.cityPlans = Some(keep);
 }
 
-/// One closing: the site read on today's numbers, with the approvals still to come. Returns what the site cost; None
+/// One closing: the site read on today's numbers. Returns what the site cost; None
 /// where the firm walks or the site is no longer there to buy.
 #[allow(clippy::too_many_arguments)]
 fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, pl: &GameStateCityPlansItem, fi: usize, memo: &mut super::firmend::StreetMemo) -> Option<f64> {
@@ -136,8 +136,8 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
     let bought = |b: &str| b == pl.bbl || kids.iter().any(|k| k == b);
     s.listings.retain(|l| !bought(&l.bbl));
     let n = kids.len();
-    let text = format!("Bought {}{} to build on, for {}. Building can start in {}", rec.address, if n > 0 { format!(" and {n} lot{} next door", if n > 1 { "s" } else { "" }) } else { String::new() },
-        super::demand::money(price), super::econ::month_label(max(pl.breakM.0, month)));
+    let text = format!("Bought {}{} to build on, for {}", rec.address, if n > 0 { format!(" and {n} lot{} next door", if n > 1 { "s" } else { "" }) } else { String::new() },
+        super::demand::money(price));
     firmops::log_firm(s, &id, FirmMove::Buy, text, Some(&pl.bbl), Some(price));
     if n >= 2 || (n > 0 && adj.and_then(|a| a.get(&pl.bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()))) {
         let text = format!("{who} bought {n} lot{} next to {} to build on: {} sf site, one {}-story building.", if n > 1 { "s" } else { "" }, rec.address,
@@ -145,20 +145,4 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: Some(pl.bbl.clone()), why: None, lease: None });
     }
     Some(price)
-}
-
-/// A scheme decided before the game opened, whose contract had run out by then: the firm bought the site in its month, and
-/// opens holding it.
-pub fn open_with_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, bbl: &str, price: f64) {
-    let Some(at) = s.cityPlans.iter().flatten().position(|pl| pl.bbl == bbl) else { return };
-    let (now, bought) = (s.month, closes_m(&s.cityPlans.as_ref().unwrap()[at]));
-    if now.0 < bought { return; }
-    s.month = JsNum(bought);
-    let town = super::maturities::Town::new(s, p);
-    transfer::transfer_deed(s, &town, bbl, fi, 0.0, true, None, &mut super::firmend::StreetMemo::new());
-    let r = &mut s.rivals[fi];
-    r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price)));
-    s.month = now;
-    let pl = &mut s.cityPlans.as_mut().unwrap()[at];
-    *pl = deeded(pl, round(price));
 }

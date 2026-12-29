@@ -1,23 +1,15 @@
 /**
- * THE SALE PANEL. What opens from the Value tile: the old Sell desk, on the page.
+ * THE SELL DESK (owner, 2026-12-29: "the right side of this column is way too overwhelming", "make some of those
+ * collapsable"). On the left the price: one ruler with the best bid, the asking price and the appraisal named and priced on
+ * it, and under it what the price in hand leaves you, as one bar. On the right the one thing to answer, the best bid or
+ * the price to list at, with its buttons; everything behind it is a closed row that says its answer in its head.
  *
- * One price line carries the whole sale. On it: the appraiser's range, the
- * price below which the sale leaves you writing a cheque, your ask (drag it
- * before you list), the broker's standing instructions, and once the sign is up
- * every bid and offer as a pin where it landed.
+ * ONCE LISTED, THE ASK AND THE COUNTER ARE APART (owner, 2026-12-07: "it's easy to move your listing price and you have to
+ * scroll down to click counter"). The ruler only shows them; the ask changes in its own box, behind its own button, and a
+ * counter is written right under the bid it answers.
  *
- * ONCE LISTED, THE ASK AND THE COUNTER ARE APART (owner, 2026-12-07: "it's easy
- * to move your listing price and you have to scroll down to click counter").
- * The line only shows them; the ask changes in its own box, behind its own
- * button, and a counter is written in a box right under the offer or bid it
- * answers, with its own number, quick picks and Send. Under it, one table shows
- * where the price goes, beside what holding is worth.
- *
- * Partners, where there are any, and selling the land sit below as levers.
- *
- * Every figure is the engine's own (saleProceedsToSeller, sellerCashAtClose,
- * contractNoiYr on asIfOwned at the price, capRateFor,
- * leaseholdQuote...). Every button is the store's own action.
+ * Every figure is the engine's own (saleProceedsToSeller, sellerCashAtClose, contractNoiYr on asIfOwned at the price,
+ * capRateFor, leaseholdQuote...). Every button is the store's own action.
  */
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { buyerFailed, cashWords, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
@@ -26,14 +18,14 @@ import { openForTyping } from "@/ui/selectAll";
 import { SalePayout } from "@/ui/panels/FundPayout";
 import { fundLive, fundName, fundPart } from "@/ui/kit/Owner";
 import { nativeReadsVersion } from "@/iface/runtime";
-import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, cityAppraisal, physicalOcc } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
-import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
 import { bestBidRange, streetBestBid } from "@/iface/gen/propmarket";
 import { recordAfterSale } from "@/iface/gen/reputation";
@@ -52,12 +44,11 @@ import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefor
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
 import { capFirst, endStop, usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
-import type { LeverKey } from "./read";
-import { Lever, Acts, Choice, Short, type P } from "./Bench";
+import { Acts, Choice, Short, type P } from "./Bench";
+import { useRows, type Row } from "./rows";
 import { Kv, type KvRow } from "./Debt";
 import { Gloss } from "@/ui/Glossary";
 import { OnStage } from "./Stage";
-import { LineChart } from "@/ui/Chart";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
@@ -117,8 +108,10 @@ function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: numbe
 
 // ---------------------------------------------------------------- the price line
 
-interface Handle { id: string; v: number; set: (n: number) => void; label: string; kind: "ask" | "take" | "pass" | "counter" }
-interface Pin { id: string; v: number; label: string; kind: "bid" | "offer" | "dropped" | "ask" | "counter"; on?: boolean; onPick?: () => void }
+/** A price named on the ruler: what it is and how much stand over its dot. `set`: it is dragged. */
+interface Mark { id: string; v: number; name: string; kind: "ask" | "bid" | "offer" | "counter"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
+/** The broker's two limits, ticks on the ruler. */
+interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
 
 /** "4.25m", "850k", "$4,250,000" → dollars; NaN when it is not a price. */
 function parsePrice(t: string): number {
@@ -157,170 +150,197 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
   );
 }
 
+/** A share of the ruler, 0 to 100. */
+const share = (v: number, lo: number, hi: number) => Math.max(0, Math.min(1, (v - lo) / Math.max(1, hi - lo))) * 100;
+
 /**
- * THE PRICE LINE. A scale of prices with everything about this sale placed on
- * it. Handles drag (or take the arrow keys); a click on the line moves the
- * first handle there. Pins are bids and offers, where they landed.
+ * THE RULER. The appraisal's range on a scale of prices, with the asking price and the bid in hand named and priced over
+ * their dots, the appraisal under it, the other bids as small dots, and the broker's limits as ticks. A name leans away from
+ * its neighbour when the two are close, and inward at an end. What has a `set` is dragged, or moved with the arrow keys.
  */
-function PriceLine({ min, max, step, band, word, cheque, handles, pins, marks }: {
-  word: Basis;
-  min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; cheque: number;
-  handles: Handle[]; pins: Pin[]; marks?: { at: number; k: string }[];
+function Ruler({ min, max, step, band, word, cheque, marks, others = [], limits = [], picks }: {
+  min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; word: Basis; cheque: number;
+  marks: Mark[]; others?: { id: string; v: number; name: string; onPick: () => void }[]; limits?: Limit[]; picks?: { at: number; k: string }[];
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
-  const span = Math.max(1, max - min);
-  const pos = (v: number) => `${(Math.max(0, Math.min(1, (v - min) / span)) * 100).toFixed(2)}%`;
+  const pos = (v: number) => `${share(v, min, max).toFixed(2)}%`;
   const snap = (v: number) => Math.max(min, Math.min(max, Math.round(v / step) * step));
-  const at = (clientX: number) => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return min;
-    return snap(min + ((clientX - r.left) / Math.max(1, r.width)) * span);
+  const at = (x: number) => { const r = ref.current?.getBoundingClientRect(); return r ? snap(min + ((x - r.left) / Math.max(1, r.width)) * (max - min)) : min; };
+  const slide = (id: string, v: number, set: (n: number) => void, name: string) => ({
+    role: "slider", tabIndex: 0, "aria-label": name, "aria-valuemin": min, "aria-valuemax": max, "aria-valuenow": v, "aria-valuetext": usd(v),
+    onPointerDown: (e: RPointerEvent<HTMLElement>) => { e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); setDrag(id); },
+    onPointerMove: (e: RPointerEvent<HTMLElement>) => { if (drag === id) set(at(e.clientX)); },
+    onPointerUp: () => setDrag(null), onPointerCancel: () => setDrag(null),
+    onKeyDown: (e: RKeyboardEvent) => {
+      const by = (e.shiftKey ? 10 : 1) * (e.key === "ArrowLeft" || e.key === "ArrowDown" ? -step : e.key === "ArrowRight" || e.key === "ArrowUp" ? step : 0);
+      if (by) { set(snap(v + by)); e.preventDefault(); }
+    },
+  });
+  // (three names do not fit side by side: with a counter being written, the asking price is a dot, and its box says it)
+  const line = marks.filter((m) => m.name).sort((a, b) => a.v - b.v), ask = marks.find((m) => m.set);
+  const lean = (i: number): "l" | "r" | "" => {
+    const p = share(line[i].v, min, max), before = i > 0 ? p - share(line[i - 1].v, min, max) : 99, after = i < line.length - 1 ? share(line[i + 1].v, min, max) - p : 99;
+    return p < 9 || before < 20 ? "r" : p > 91 || after < 20 ? "l" : "";
   };
-  const down = (hd: Handle) => (e: RPointerEvent<HTMLElement>) => {
-    e.stopPropagation(); e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    setDrag(hd.id);
-  };
-  const move = (hd: Handle) => (e: RPointerEvent<HTMLElement>) => { if (drag === hd.id) hd.set(at(e.clientX)); };
-  const up = (e: RPointerEvent<HTMLElement>) => { (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId); setDrag(null); };
-  const key = (hd: Handle) => (e: RKeyboardEvent) => {
-    const big = e.shiftKey ? 10 : 1;
-    if (e.key === "ArrowLeft" || e.key === "ArrowDown") { hd.set(snap(hd.v - step * big)); e.preventDefault(); }
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") { hd.set(snap(hd.v + step * big)); e.preventDefault(); }
-  };
-  const first = handles.find((x) => x.kind === "ask");
-  // the two limits' labels run away from each other, so they never cover one another
-  const labelSide = (hd: Handle) => {
-    const at = (hd.v - min) / span;
-    return hd.kind === "take" && at < 0.75 ? { left: 0, transform: "none" }
-      : hd.kind === "pass" && at > 0.2 ? { left: "100%", transform: "translateX(-100%)" } : undefined;
-  };
+  // (two names at one end lean the same way: the inner one starts where the outer one ends)
+  const names = line.map((m) => share(m.v, min, max));
+  for (let i = 1; i < names.length; i++) if (lean(i) === "r" && lean(i - 1) === "r") names[i] = Math.max(names[i], names[i - 1] + 15);
+  for (let i = names.length - 2; i >= 0; i--) if (lean(i) === "l" && lean(i + 1) === "l") names[i] = Math.min(names[i], names[i + 1] - 15);
+  const mid = share(band.mid, min, max);
   return (
-    <div className="pf-pl">
-      {/* near the right end a pin's label runs to its left, so it stays inside the panel */}
-      <div className="pf-pl-pins" style={pins.length ? undefined : { height: 4 }}>
-        {pins.map((p) => (
-          <button key={p.id} type="button" className={`pf-pl-pin pf-pl-${p.kind}` + (p.on ? " on" : "")} style={{ left: pos(p.v) }}
-            aria-label={`${p.label}, ${usd(p.v)}`} onClick={p.onPick}>
-            {p.on && <span style={(p.v - min) / span > 0.75 ? { transform: "rotate(45deg) translateX(calc(-100% - 20px))" } : undefined}>{p.label}</span>}
-          </button>
-        ))}
+    <div className="pf-ruler">
+      <div className="pf-ruler-over">
+        {line.map((m, i) => {
+          const say = <><b>{usd(m.v)}</b><span>{m.name}</span></>, cls = "pf-ruler-name" + (lean(i) ? ` ${lean(i)}` : "") + (m.on ? " on" : "");
+          return m.onPick ? <button key={m.id} type="button" className={cls} style={{ left: `${names[i]}%` }} aria-pressed={!!m.on} title="Show what it leaves you" onClick={m.onPick}>{say}</button>
+            : <div key={m.id} className={cls} style={{ left: `${names[i]}%` }}>{say}</div>;
+        })}
       </div>
-      <div className={"pf-pl-track" + (handles.some((x) => x.kind === "take" || x.kind === "pass") ? " pf-pl-two" : "")} ref={ref} onPointerDown={(e) => { if (first) { first.set(at(e.clientX)); } }}>
-        {cheque > min && <i className="pf-pl-cheque" style={{ width: pos(cheque) }} />}
-        <i className="pf-pl-band" style={{ left: pos(band.lo), width: `calc(${pos(band.hi)} - ${pos(band.lo)})` }} />
-        <b className="pf-pl-mid" style={{ left: pos(band.mid) }} />
-        {handles.map((hd) => (
-          <span key={hd.id} role="slider" tabIndex={0} aria-label={hd.label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={hd.v} aria-valuetext={usd(hd.v)}
-            className={`pf-pl-h pf-pl-h-${hd.kind}` + (drag === hd.id ? " drag" : "")} style={{ left: pos(hd.v) }}
-            onPointerDown={down(hd)} onPointerMove={move(hd)} onPointerUp={up} onPointerCancel={up} onKeyDown={key(hd)}>
-            <em style={labelSide(hd)}>{hd.label}</em>
-          </span>
-        ))}
+      <div className={"pf-ruler-bar" + (ask ? " pf-ruler-drag" : "")} ref={ref} onPointerDown={(e) => ask?.set!(at(e.clientX))}>
+        {cheque > min && <i className="pf-ruler-owe" style={{ width: pos(cheque) }} title={`Below ${usd(cheque)} you owe cash at closing.`} />}
+        {band.hi > band.lo && <i className="pf-ruler-band" style={{ left: pos(band.lo), width: `calc(${pos(band.hi)} - ${pos(band.lo)})` }} title={`Appraisal range ${usd(band.lo)} to ${usd(band.hi)}`} />}
+        <b className="pf-ruler-mid" style={{ left: pos(band.mid) }} />
+        {others.map((o) => <button key={o.id} type="button" className="pf-ruler-dot small" style={{ left: pos(o.v) }} aria-label={`${o.name}, ${usd(o.v)}`} title={`${o.name}, ${usd(o.v)}`} onPointerDown={(e) => e.stopPropagation()} onClick={o.onPick} />)}
+        {limits.map((l) => <span key={l.id} className={`pf-ruler-tick ${l.kind}`} style={{ left: pos(l.v) }} title={`${l.name} ${usd(l.v)}`} {...slide(l.id, l.v, l.set, l.name)} />)}
+        {marks.map((m) => <span key={m.id} className={`pf-ruler-dot ${m.kind}` + (drag === m.id ? " drag" : "")} style={{ left: pos(m.v) }} {...(m.set ? slide(m.id, m.v, m.set, m.name) : {})} />)}
       </div>
-      <div className="pf-pl-axis">
-        <span>{usd(min)}</span>
-        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">{word} {usd(band.mid)}</span>
-        <span>{usd(max)}</span>
+      <div className="pf-ruler-under">
+        <div className={"pf-ruler-name" + (mid < 9 ? " r" : mid > 91 ? " l" : "")} style={{ left: `${mid.toFixed(2)}%` }}><b>{usd(band.mid)}</b><span>{word}</span></div>
       </div>
-      <div className="pf-dim pf-lever-text">{word === "Cost" || !(band.hi > 0) ? "" : `Appraisal range ${usd(band.lo)} to ${usd(band.hi)}.`}{cheque > min ? ` Below ${usd(cheque)} you owe cash at closing.` : ""}</div>
-      {marks && marks.length > 0 && first && (
+      {picks && ask && (
         <div className="pf-amt-marks">
-          {marks.map((m) => (
-            <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(first.v - m.at) < step ? " on" : "")} onClick={() => first.set(snap(m.at))}>{m.k}</button>
-          ))}
+          {picks.map((m) => <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask.v - m.at) < step ? " on" : "")} onClick={() => ask.set!(snap(m.at))}>{m.k}</button>)}
         </div>
       )}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- what reaches you, at every price
+// ---------------------------------------------------------------- where the price goes
 
-/**
- * CASH AT CLOSING AT EACH PRICE, on the stage, yours and the fund's: swept across the
- * price line's own range, so the line above and the curve below read the same
- * prices left to right. Below zero the closing asks you for a cheque.
- */
-function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; parcels: ParcelTable; h: Holding; lo: number; hi: number; at: number; atLabel: string }) {
+/** One price taken apart, every way the desk says it: the bar, and the rows behind it, are these same figures. */
+function splitOf(game: GameState, parcels: ParcelTable, h: Holding, price: number) {
+  const p = saleProceedsToSeller(game, parcels, h, price), c = closing(game, parcels, h, price);
+  const exchange = saleClosesIntoExchange(game, h, p.tax), tax = exchange ? 0 : p.tax;
+  const costs = price - p.net, loan = p.loanPayoff + p.kick + p.breakFee + p.release, owed = p.deposits + p.bills;
+  const you = c.you + tax, fund = c.share > 0 ? c.fund : 0;
+  return { p, c, exchange, tax, costs, loan, owed, you, fund, partners: Math.max(0, price - costs - loan - owed - Math.max(0, you) - Math.max(0, fund)) };
+}
+
+/** WHAT THE PRICE IN HAND LEAVES: one bar, you first, then who else takes from it, and one line on tax. */
+function Keep({ game, parcels, h, price, from }: { game: GameState; parcels: ParcelTable; h: Holding; price: number; from: string }) {
   useNativeReads();
-  const N = 41;
-  const prices = useMemo(() => Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1)), [nativeReadsVersion(), lo, hi]);
-  const all = useMemo(() => prices.map((px) => closing(game, parcels, h, px)), [nativeReadsVersion(), game, parcels, h, prices]);
-  const here = closing(game, parcels, h, at), fund = here.share > 0;
-  // a fund's own building leaves you only your tax: its line is the fund's
-  const series = [
-    ...(fund ? [{ label: `${here.name} gets`, color: "var(--teal)", pts: all.map((c) => c.fund) }] : []),
-    ...(here.share < 1 ? [{ label: "Cash to you", color: fund ? "var(--text)" : "var(--teal)", pts: all.map((c) => c.you) }] : []),
-  ];
+  const s = splitOf(game, parcels, h, price), short = Math.max(0, -s.you) + Math.max(0, -s.fund);
+  const L = useMemo(() => { try { return s.exchange ? saleExchangeLadder(game, parcels, h, price) : null; } catch { return null; } }, [nativeReadsVersion(), game, parcels, h, price, s.exchange]);
+  const parts = ([
+    ["you", "You, before tax", s.you], ["fund", s.c.name, s.fund], ["partners", "Partners", s.partners],
+    ["loan", "Loan", s.loan], ["costs", s.owed >= 1 ? "Costs, deposits" : "Costs", s.costs + s.owed],
+  ] as [string, string, number][]).filter(([, , v]) => v >= 1);
+  const sum = parts.reduce((n, [, , v]) => n + v, 0);
   return (
-    <div className="pf-net">
-      <div className="pf-net-h">
-        <span>{fund ? "Net by price" : "Net to you by price"}</span>
-        <span>{atLabel} {usd(at)}, <b className={here.you < 0 && here.share < 1 ? "pf-bad" : ""}>{closingWords(here, cashWords)}</b></span>
+    <div className="pf-keep">
+      <div className="pf-ans-h"><b>{s.you < 0 ? "What you owe" : "What you keep"} at {usd(price)}</b><span>{from}</span></div>
+      <div className="pf-keep-bar">{parts.map(([k, name, v]) => <i key={k} className={k} style={{ width: `${(v / Math.max(1, sum)) * 100}%` }} title={`${name} ${usdExact(v)}`} />)}</div>
+      <div className="pf-keep-parts">
+        {short >= 1 && <div className="owe"><b className="pf-bad">{usd(short)}</b><span>{s.you < 0 ? "You pay in" : `${s.c.name} pays in`}</span></div>}
+        {parts.map(([k, name, v]) => <div key={k} className={k}><b>{usd(v)}</b><span>{name}</span></div>)}
       </div>
-      <LineChart height={170} split={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} series={series}
-        bands={series.some((x) => x.pts.some((v) => v < 0)) ? [{ at: 0, label: fund ? "Owed below $0" : "You owe below $0" }] : []}
-        yFmt={(v) => usd(v)} xLabels={[usd(lo), usd(hi)]} xAt={(i) => `at ${usd(prices[i])}`} />
+      <div className="pf-keep-tax">{s.p.tax < 1 ? "No tax" : L ? `Tax ${usd(s.p.tax)}, or none if you buy ${usd(L.minPrice)} of property within ${L.byM - game.month} mo` : `Tax ${usd(s.p.tax)}, leaving ${signed(s.c.you)}`}</div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- where the price goes
-
-/**
- * The price less costs of sale, the lender, tax and partners, beside the same
- * building held (engine/holdSell.ts). `h` is the holding as the sale would run.
- */
-function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: ParcelTable; f: P["f"]; h: Holding; price: number }) {
+/** Costs and tax, line by line, down to what reaches you. */
+function CostLines({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
   useNativeReads();
-  const p = saleProceedsToSeller(game, parcels, h, price);
-  const yours = sellerCashAtClose(game, parcels, h, price);
-  const exchange = saleClosesIntoExchange(game, h, p.tax);
-  const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, f.rec, h, price]);
-  // (with a fund in it the hold column would set the whole building against your slice)
-  const hold = v && v.keep > 0 && price > 0 && !(fundPart(game, h) > 0) ? v : null;
-  const costs = price - p.net;
-  const lender = p.loanPayoff + p.kick + p.breakFee + p.release;
-  const c = closing(game, parcels, h, price), fund = c.share > 0;
-  const others = Math.max(0, price - costs - lender - p.deposits - p.bills - (exchange ? 0 : p.tax) - Math.max(0, yours));
+  const { p, c, exchange, partners } = splitOf(game, parcels, h, price);
   const rows = ([
-    [hold ? "Price, hold value" : "Price", price, hold?.keep ?? 0],
-    ["Selling costs", -costs, 0],
-    ["Loan payoff", -p.loanPayoff, -(hold?.debt ?? 0)],
-    [chargeLabel(p.breakFee, fileDueOn(h)), -p.breakFee, 0],
-    ["Lender profit share", -p.kick, 0],
-    ["Facility release premium", -p.release, 0],
-    ["Tenant deposits", -p.deposits, -p.deposits],
-    ["Unpaid leasing bills", -p.bills, -p.bills],
-    [`Tax on ${usd(p.gain)} gain`, exchange ? 0 : -p.tax, 0],
-    ["Partners' share", fund ? 0 : -others, 0],
-  ] as [string, number, number][]).filter(([, a, b]) => Math.abs(a) >= 1 || (hold && Math.abs(b) >= 1));
-  const cell = (x: number) => (Math.abs(x) >= 1 ? signed(x) : "");
-  // WHAT COMES BACK OF WHAT WENT IN (first time player 14: "+3%" on the building, 0.66 of the money put in returned)
-  const back = useMemo(() => soldAt(game, parcels, h, price), [nativeReadsVersion(), game, parcels, h, price]);
+    ["Price", price], ["Selling costs", -(price - p.net)], ["Loan payoff", -p.loanPayoff], [chargeLabel(p.breakFee, fileDueOn(h)), -p.breakFee],
+    ["Lender profit share", -p.kick], ["Facility release premium", -p.release], ["Tenant deposits", -p.deposits], ["Unpaid leasing bills", -p.bills],
+    [`Tax on ${usd(p.gain)} gain`, exchange ? 0 : -p.tax], ["Partners' share", -partners],
+  ] as [string, number][]).filter(([, v]) => Math.abs(v) >= 1);
   return (
     <>
       <table className="tb">
-        <thead><tr><th>Proceeds</th><th className="n">Sell at {usd(price)}</th>{hold && <th className="n">Hold</th>}</tr></thead>
-        <tbody>{rows.map(([k, a, b]) => <tr key={k}><td>{k}</td><td className="n">{cell(a)}</td>{hold && <td className="n">{cell(b)}</td>}</tr>)}</tbody>
+        <tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="n">{signed(v)}</td></tr>)}</tbody>
         <tfoot>
-          <tr><td>{yours < 0 ? (c.share >= 1 ? "Your tax" : "You owe at closing") : "Net to you"}</td><td className={"n" + (yours < 0 ? " pf-bad" : "")}>{usd(Math.abs(yours))}</td>{hold && <td className="n">{signed(hold.keepEquity)}</td>}</tr>
-          {fund && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{usd(c.fund)}</td></tr>}
-          {back && <tr><td>Equity invested</td><td className="n">{usd(back.put)}</td>{hold && <td />}</tr>}
-          {back && <tr><td><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</td><td className={"n" + (back.mult < 1 ? " pf-bad" : "")}>{back.mult.toFixed(2)}x</td>{hold && <td />}</tr>}
-          {recordRow(game, h, back).map(([k, v, tone]) => <tr key="record"><td>{k}</td><td className={`n ${tone ?? ""}`}>{v}</td>{hold && <td />}</tr>)}
-          {hold && !hold.shared && <tr><td>Hold less sell</td><td /><td className="n">{signed(hold.edge)}</td></tr>}
+          <tr><td>{c.you < 0 ? (c.share >= 1 ? "Your tax" : "You owe at closing") : "Net to you"}</td><td className={"n" + (c.you < 0 ? " pf-bad" : "")}>{usd(Math.abs(c.you))}</td></tr>
+          {c.share > 0 && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{signed(c.fund)}</td></tr>}
         </tfoot>
       </table>
       {p.forgiven > 0 && <div className="pf-fx-note">Lender writes off {usd(p.forgiven)}.</div>}
-      {hold?.shared && <div className="pf-fx-note">Sell is your share. Hold is the whole building.</div>}
       <SalePayout game={game} parcels={parcels} h={h} price={price} />
       <ExchangeNote className="pf-fx-note" line={exchangeLine(game, parcels, h, price)} />
-      {exchange && <details className="more-fold"><summary>Tax by what you buy</summary><ExchangeLadder game={game} parcels={parcels} h={h} price={price} /></details>}
+      {exchange && <ExchangeLadder game={game} parcels={parcels} h={h} price={price} />}
     </>
   );
+}
+
+// ---------------------------------------------------------------- the closed rows
+
+/** The rows every sale has, listed or not, at the price in hand. */
+function SaleRows({ row, f, game, parcels, h, price, word, mid, buyer }: P & { /** what the bidder in hand means to do with it */ buyer?: string; row: Row; h: Holding; price: number; word: Basis; mid: number }) {
+  useNativeReads();
+  const { rec } = f;
+  const v = useMemo(() => { try { return holdVsSell(game, parcels, rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, rec, h, price]);
+  // (with a fund in it the hold column would set the whole building against your slice)
+  const hold = v && v.keep > 0 && price > 0 && !(fundPart(game, h) > 0) ? v : null;
+  // WHAT COMES BACK OF WHAT WENT IN (first time player 14: "+3%" on the building, 0.66 of the money put in returned)
+  const back = useMemo(() => soldAt(game, parcels, h, price), [nativeReadsVersion(), game, parcels, h, price]);
+  const best = useBestBid({ f, game, parcels }, mid), range = best ? bestBidRange(best) : null;
+  const atBest = useMemo(() => (best ? soldAt(game, parcels, h, best) : null), [nativeReadsVersion(), game, parcels, h, best]);
+  const c = capAt(game, parcels, f, price), s = splitOf(game, parcels, h, price), lender = lenderRow(game, parcels, f, word);
+  const mult = back && <Kv rows={[
+    ["Equity invested", usd(back.put)],
+    [<><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "pf-bad" : ""],
+    ...recordRow(game, h, back),
+  ]} />;
+  return (
+    <>
+      {hold ? row("hold", "Sell or hold", hold.shared ? "" : hold.edge >= 0 ? `Hold is ${usd(hold.edge)} ahead` : `Selling is ${usd(-hold.edge)} ahead`, () => (
+        <>
+          <table className="tb">
+            <thead><tr><th /><th className="n">Sell</th><th className="n">Hold</th></tr></thead>
+            <tbody>
+              <tr><td>Price, hold value</td><td className="n">{usd(hold.price)}</td><td className="n">{usd(hold.keep)}</td></tr>
+              <tr><td>Selling costs</td><td className="n">{signed(-hold.costs)}</td><td /></tr>
+              {(hold.payoff >= 1 || hold.debt >= 1) && <tr><td>Loan, with any penalty to repay it</td><td className="n">{signed(-hold.payoff)}</td><td className="n">{signed(-hold.debt)}</td></tr>}
+              {hold.owed >= 1 && <tr><td>Deposits and bills</td><td className="n">{signed(-hold.owed)}</td><td className="n">{signed(-hold.owed)}</td></tr>}
+              {hold.tax >= 1 && <tr><td>Tax</td><td className="n">{signed(-hold.tax)}</td><td /></tr>}
+            </tbody>
+            <tfoot><tr><td>Yours</td><td className={"n" + (hold.sellCash < 0 ? " pf-bad" : "")}>{signed(hold.sellCash)}</td><td className={"n" + (hold.keepEquity < 0 ? " pf-bad" : "")}>{signed(hold.keepEquity)}</td></tr></tfoot>
+          </table>
+          {hold.shared && <div className="pf-fx-note">Sell is your share. Hold is the whole building.</div>}
+          {mult}
+        </>
+      )) : mult && row("hold", "Return on your equity", `${back!.mult.toFixed(2)}x`, () => mult)}
+      {row("costs", s.loan >= 1 ? "Loan, costs and tax" : "Costs and tax", usd(s.costs + s.loan + s.owed + s.tax), () => <CostLines game={game} parcels={parcels} h={h} price={price} />)}
+      {(c || best !== null || lender.length > 0) && row("buyers", "What buyers pay", c ? `${c.noi > 0 ? `${c.cap.toFixed(2)}% cap` : "No income"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}` : best ? usd(best) : "", () => (
+        <>
+          <Kv rows={[
+            ...(c ? [
+              [<><Gloss term="going-in cap">Going-in cap</Gloss> at {usd(price)}</>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
+              [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
+            ] as KvRow[] : []),
+            ...(f.built ? [["Leased", leasedWords(f, h, game)] as KvRow] : []),
+            ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? usd(best) : "None today"] as KvRow] : []),
+            ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
+            ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, x, tone]): KvRow => ["Investor record at the best bid", x, tone])] : []),
+            ...lender,
+          ]} />
+          {buyer && <div className="pf-fx-note">{buyer}</div>}
+        </>
+      ))}
+    </>
+  );
+}
+const leasedWords = (f: P["f"], h: Holding, game: GameState) => { const u = unitStatus(f.rec, h, game.month); return `${pc(physicalOcc(f.rec, h))}, ${u.leased} of ${u.total} spaces`; };
+
+/** THE BROKER'S ESTIMATE: the best bid a broker's listing would bring today at the appraisal (sales.rs best_bid_today). Null while it is not one to give. */
+function useBestBid({ f, game, parcels }: P, mid: number): number | null {
+  const { h, bbl } = f;
+  return useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
 }
 
 /** Two dials for the broker: accept anything at or over, decline anything under. Off by default. */
@@ -330,103 +350,91 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
   const ins: SaleInstructions | null = take === null && pass === null ? null
     : { ...(take !== null ? { acceptAtOrAbove: take } : {}), ...(pass !== null ? { declineBelow: pass } : {}) };
   const bad = take !== null && pass !== null && pass > take;
-  const toggles = (
-    <div className="pf-ins">
-      <span>Broker limits</span>
-      <button type="button" className={"pf-amt-mark" + (take !== null ? " on" : "")} aria-pressed={take !== null}
-        onClick={() => setTake(take === null ? Math.round(Math.max(ask, mid) * 1.05) : null)}>Auto-accept</button>
-      <button type="button" className={"pf-amt-mark" + (pass !== null ? " on" : "")} aria-pressed={pass !== null}
-        onClick={() => setPass(pass === null ? Math.round(Math.min(ask, mid) * 0.9) : null)}>Auto-decline</button>
-      {take !== null && <span>Accepts unless you would owe cash.</span>}
-      {bad && <span className="pf-bad">Decline limit is above the accept limit.</span>}
-    </div>
+  const step = nicePriceStep(mid);
+  const one = (label: string, v: number | null, set: (n: number | null) => void, start: number) => (
+    <>
+      <label className="pf-lever-check"><input type="checkbox" checked={v !== null} onChange={() => set(v === null ? start : null)} /> {label}</label>
+      {v !== null && <PriceInput label={label} value={v} onChange={set} min={step} max={Infinity} step={step} />}
+    </>
   );
-  const handles: Handle[] = [
-    ...(take !== null ? [{ id: "take", v: take, set: setTake, label: `Accept from ${usd(take)}`, kind: "take" as const }] : []),
-    ...(pass !== null ? [{ id: "pass", v: pass, set: setPass, label: `Decline under ${usd(pass)}`, kind: "pass" as const }] : []),
+  const body = (
+    <>
+      {one("Accept at or over", take, setTake, Math.round(Math.max(ask, mid) * 1.05))}
+      {take !== null && <div className="pf-fx-note">Accepts unless you would owe cash.</div>}
+      {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
+      {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}
+    </>
+  );
+  const limits: Limit[] = [
+    ...(take !== null ? [{ id: "take", v: take, set: setTake, name: "Accept at or over", kind: "take" as const }] : []),
+    ...(pass !== null ? [{ id: "pass", v: pass, set: setPass, name: "Decline under", kind: "pass" as const }] : []),
   ];
+  const says = [take !== null && `Accept ${usd(take)}`, pass !== null && `decline ${usd(pass)}`].filter(Boolean).join(", ");
   const same = (start?.acceptAtOrAbove ?? null) === take && (start?.declineBelow ?? null) === pass;
-  return { ins, bad, toggles, handles, same };
+  return { ins, bad, body, limits, same, says: says ? capFirst(says) : "None" };
 }
 
 // ---------------------------------------------------------------- price it and list it
 
-function PriceStep({ f, game, parcels, value }: P & { value: number }) {
+function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: Row }) {
   useNativeReads();
   const { h, bbl } = f;
   const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const cap0 = capAt(game, parcels, f, Math.max(mid, nicePriceStep(mid)));   // (a leasehold can be appraised at $0)
-  // the line reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
+  // the ruler reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
   const incomeVal = cap0 && cap0.mkt ? cap0.noi / (cap0.mkt / 100) : 0;
   const step = nicePriceStep(mid);
   // (the appraisal until you name a price: kept from the first draw, before the engine had answered, it was $0)
   const [named, setAsk] = useState<number | null>(null);
   const ask = named ?? Math.max(step, Math.round(mid / step) * step);
-  // the line runs to double the appraisal (owner, 2026-12-07) and stretches to any price you name: an ask is the seller's to
+  // the ruler runs to double the appraisal (owner, 2026-12-07) and stretches to any price you name: an ask is the seller's to
   // name, and buyers answer it
   const hi = Math.round(Math.max(mid * 2, incomeVal * 1.3, ask * 1.1));
   const lo = Math.round(Math.min(mid * 0.6, ask * 0.9));
   const [mode, setMode] = useState<"marketed" | "quiet">("marketed");
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
-  const c = capAt(game, parcels, f, ask);
-  // THE BROKER'S ESTIMATE: the best bid a broker's listing would bring today at the appraisal (sales.rs best_bid_today).
-  const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
-  const range = best ? bestBidRange(best) : null;
-  const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
+  const best = useBestBid({ f, game, parcels }, mid);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
-  // what the estimate and the cap rate are made of, one click away
-  const more: KvRow[] = [
-    ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
-    ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, v, tone]): KvRow => ["Investor record at the best bid", v, tone])] : []),
-    ...(c ? [
-      [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
-      [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
-    ] as KvRow[] : []),
-  ];
   return (
     <>
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={[]}
-          handles={[{ id: "ask", v: ask, set: setAsk, label: `Ask ${usd(ask)}`, kind: "ask" }, ...I.handles]}
-          marks={[
+        <Ruler min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} limits={I.limits} marks={[{ id: "ask", v: ask, name: "Asking", kind: "ask", set: setAsk }]}
+          picks={[
             { at: mid * 0.92, k: "−8%" }, { at: mid, k: word }, { at: mid * 1.15, k: "+15%" },
             ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
           ]} />
-        <NetCurve game={game} parcels={parcels} h={hm} lo={lo} hi={hi} at={ask} atLabel="At" />
+        <Keep game={game} parcels={parcels} h={hm} price={ask} from="Asking price" />
       </OnStage>
-      <div className="pf-sub-h">Asking price</div>
-      <PriceInput label="Asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
-      <Kv rows={[
-        [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
-        ...lenderRow(game, parcels, f, word),
-        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "None today", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
-      ]} />
-      <div className="pf-choices pf-two">
-        <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-          blurb="Shown to every buyer. Closes 2 mo after you accept." onPick={() => setMode("marketed")} />
-        <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
-          blurb="One buyer at a time." onPick={() => setMode("quiet")} />
+      <div className="pf-ans">
+        <div className="pf-ans-h"><b>Asking price</b><span>{mid > 0 ? Math.abs(ask / mid - 1) < 0.005 ? `At ${word.toLowerCase()}` : vsAp(ask, mid, word) : "Appraised at $0"}</span></div>
+        <PriceInput label="Asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
+        {best !== null && <div className={"pf-ans-note" + (best < mid * 0.95 ? " pf-warn" : "")}>{best > 0 ? `Broker expects ${usd(best)}, ${vsAp(best, mid, word)}` : "Broker expects no bid today"}</div>}
+        <div className="pf-choices pf-two">
+          <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
+            blurb="Shown to every buyer. Closes 2 mo after you accept." onPick={() => setMode("marketed")} />
+          <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
+            blurb="One buyer at a time." onPick={() => setMode("quiet")} />
+        </div>
+        <Acts>
+          <button type="button" className="btn btn-buy" disabled={I.bad}
+            onClick={() => useStore.getState().listSale(bbl, ask, mode, I.ins ?? undefined)}>
+            List at {usd(ask)}
+          </button>
+        </Acts>
       </div>
-      <Proceeds game={game} parcels={parcels} f={f} h={hm} price={ask} />
-      {more.length > 0 && <details className="more-fold"><summary>Broker's estimate and cap rate</summary><Kv rows={more} /></details>}
-      {I.toggles}
-      <Acts>
-        <button type="button" className="btn btn-sm btn-sell" disabled={I.bad}
-          onClick={() => useStore.getState().listSale(bbl, ask, mode, I.ins ?? undefined)}>
-          List at {usd(ask)}
-        </button>
-      </Acts>
+      <SaleRows row={row} f={f} game={game} parcels={parcels} h={hm} price={ask} word={word} mid={mid} />
+      {row("limits", "Broker limits", I.says, () => I.body)}
     </>
   );
 }
 
 // ---------------------------------------------------------------- listed
 
-function ListedStep({ f, game, parcels, value }: P & { value: number }) {
+function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: Row }) {
   useNativeReads();
   const { h, bbl } = f;
   const sale = h.sale!;
@@ -434,52 +442,60 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const step = nicePriceStep(mid);
-  // the ask is changed only in its own box (AskBox), never from the line
-  const [askOpen, setAskOpen] = useState(false);
+  // the ask is changed only in its own box, never from the ruler
+  const [askBox, setAskOpen] = useState(false);
   const [ask, setAsk] = useState(sale.ask);
   const I = useInstructions(sale.instructions, sale.ask, mid);
   const bids = sale.bids ?? [];
   const live = bids.filter((b) => !b.dropped);
   const offer = sale.offer;
   const contract = !!offer?.contract && !offer.held;
-  const [sel, setSel] = useState<number | null>(null);
-  const [counterPx, setCounterPx] = useState<number | null>(null);
+  const askOpen = askBox && !contract && !sale.unsolicited;
+  // THE ONE TO ANSWER: the bid picked, else the offer on the table, else the best bid
+  const [picked, pick] = useState<number | null>(null);
+  const top = live.reduce<number | null>((a, b) => { const i = bids.indexOf(b); return a === null || b.price > bids[a].price ? i : a; }, null);
+  const sel = picked !== null && bids[picked] && !bids[picked].dropped ? picked : offer ? null : top;
+  // a counter is to one buyer: if another takes the top while it is being written, it is put away, not sent to them
+  const to = sel !== null ? `${bids[sel].firmId ?? ""}:${bids[sel].name}` : `offer:${offer?.firmId ?? ""}:${offer?.from ?? ""}`;
+  const [draft, setDraft] = useState<{ to: string; px: number } | null>(null);
+  const counterPx = draft?.to === to ? draft.px : null;
+  const setCounterPx = (px: number | null) => setDraft(px === null ? null : { to, px });
   const openCounter = (their: number) => (counterPx === null ? readThen(() => counterFrom(sale.ask, their), setCounterPx) : setCounterPx(null));
   const [confirm, setConfirm] = useState<null | { bid?: number }>(null);
-  const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
-  const hi = Math.round(Math.max(mid * 2, top * 1.12));
-  const lo = Math.round(Math.min(mid * 0.6, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
+  // the bar reads the price in hand: the counter being written, the new ask, or whichever of the two names on the ruler is picked
+  const [atAsk, setAtAsk] = useState(false);
+  const bid = sel !== null ? bids[sel] : null, hand = bid?.price ?? offer?.price ?? null;
+  const canCounter = bid
+    ? bid.counterM !== game.month && (sale.round ?? 0) === 0 && !bid.final
+    : !!offer && !offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month;
+  const writing = counterPx !== null && canCounter;
+  const price = writing ? counterPx! : askOpen ? ask : atAsk || hand === null ? sale.ask : hand;
+  const from = writing ? "Your counter" : askOpen ? "New asking price" : atAsk || hand === null ? "Asking price" : bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract price" : "The offer";
+  const choose = (i: number | null) => { pick(i); setAskOpen(false); setAsk(sale.ask); setCounterPx(null); setAtAsk(false); };
+  const hi = Math.round(Math.max(mid * 2, Math.max(sale.ask, ask, ...bids.map((b) => b.price), offer?.price ?? 0) * 1.12));
+  const lo = Math.round(Math.min(mid * 0.6, sale.ask * 0.95, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
   const cheque = useMemo(() => chequeLine(game, parcels, h, hi), [nativeReadsVersion(), game, parcels, h, hi]);
   const planOf = (firmId?: string) => {
     const r = firmId ? game.rivals?.find((x) => x.id === firmId) : undefined;
     // read today, so the return it would ask for now is left off: it is not the one it bid on
     return r ? (bestPlan(game, parcels, r, f.rec)?.label ?? "").split(" · ")[0] : "";
   };
-  // the price under study: the counter being written, else the picked bid, else the offer, else the ask
-  const focus = counterPx !== null ? counterPx : sel !== null && bids[sel] ? bids[sel].price : offer ? offer.price : sale.ask;
-  const pins: Pin[] = [
-    { id: "ask", v: askOpen ? ask : sale.ask, label: askOpen && ask !== sale.ask ? `New ask ${usd(ask)}` : `Ask ${usd(sale.ask)}`, kind: "ask", on: askOpen },
-    ...(counterPx !== null ? [{ id: "counter", v: counterPx, label: `Counter ${usd(counterPx)}`, kind: "counter" as const, on: true }] : []),
-    ...bids.map((b, i) => ({ id: `b${i}`, v: b.price, label: b.name, kind: (b.dropped ? "dropped" : "bid") as Pin["kind"], on: sel === i && counterPx === null, onPick: () => { setSel(sel === i ? null : i); setCounterPx(null); } })),
-    ...(offer ? [{ id: "offer", v: offer.price, label: offer.from ?? "Offer", kind: "offer" as const, on: sel === null && counterPx === null }] : []),
-  ];
   const closeNet = (px: number) => closing(game, parcels, h, px);
-  const c = offer ? capAt(game, parcels, f, offer.price) : null;
-  const u = offer && f.built ? unitStatus(f.rec, h, game.month) : null;
-  const occ = offer && f.built ? physicalOcc(f.rec, h) : null;
+  // (the month's own estimate at your price, the one Open items gives, till you change the price)
+  const today = useBestBid({ f, game, parcels }, sale.ask), best = sale.est ?? today;
   // a counter sits above the number it answers
   const cb = (px: number) => { const b = counterPriceBounds(px, mid); return { ...b, min: Math.max(b.min, px + b.step) }; };
-  // one counter a month to each buyer; a best and final is final, and a retrade or an agreed number stands
-  const canCounter = sel !== null
-    ? !!bids[sel] && !bids[sel].dropped && bids[sel].counterM !== game.month && (sale.round ?? 0) === 0 && !bids[sel].final
-    : !!offer && !offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month;
-  // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
-  const handles: Handle[] = sale.unsolicited ? [] : I.handles;
-  const counterBox = (to: string, their: number) => counterPx !== null && canCounter && (
-    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={counterPx} bounds={cb(their)} net={closingWords(closeNet(counterPx), cashWords)}
+  const counterBox = (to: string, their: number) => writing && (
+    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={counterPx!} bounds={cb(their)} net={closingWords(closeNet(counterPx!), cashWords)}
       onChange={setCounterPx} onCancel={() => setCounterPx(null)}
-      onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx); setCounterPx(null); }} />
+      onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx!); else st.counterSale(bbl, counterPx!); setCounterPx(null); }} />
   );
+  const counterBtn = (their: number) => canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " btn-on" : "")} aria-expanded={counterPx !== null} onClick={() => openCounter(their)}>Counter</button>;
+  const vs = (px: number) => (mid > 0 ? (Math.abs(px / mid - 1) < 0.005 ? `at ${word.toLowerCase()}` : `${Math.abs(Math.round((px / mid - 1) * 100))}% ${px < mid ? "under" : "over"} ${word.toLowerCase()}`) : "");
+  const gone = offer ? buyerFailed(game, offer) : false, failed = offer ? closingFailed(offer) : false;
+  const forMo = game.month - sale.listedM, lost = bids.filter((b) => b.dropped);
+  const others = bids.map((b, i) => ({ b, i })).filter(({ b, i }) => i !== sel && !b.dropped);
+  const buyer = bid ? [`${bid.name}:`, buyerPlanWords(bid.plan || planOf(bid.firmId), f.rec.class === "land"), buyerRecord(game, bid.firmId)].filter(Boolean) : [];
   return (
     <>
       {confirm && (() => {
@@ -490,119 +506,96 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
               else st.acceptOffer(bbl);
-              setConfirm(null); setSel(null);
+              setConfirm(null); choose(null);
             }} />
         );
       })()}
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={pins} handles={handles} />
-        <NetCurve game={game} parcels={parcels} h={h} lo={lo} hi={hi} at={focus}
-          atLabel={counterPx !== null ? "Counter" : sel !== null && bids[sel] ? `${bids[sel].name}` : offer ? "Offer" : "Ask"} />
-      </OnStage>
-      <Kv rows={[
-        ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid, word)}</>],
-        ...lenderRow(game, parcels, f, word),
-        ["Listed", `${sale.unsolicited ? "Unsolicited offer" : sale.mode === "marketed" ? "Marketed" : "Off market"}, ${monthLabel(sale.listedM)}`],
-        ...(sale.est !== undefined && !live.length && !offer ? [["Best bid, broker's estimate", sale.est > 0 ? `${usd(sale.est)}, ${vsAp(sale.est, mid, word)}` : "None today"] as KvRow] : []),
-      ]} />
-
-      {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
-      {bids.length > 0 && (
-        <div className="pf-bids">
-          {mid > 0 && <div className="pf-dim pf-lever-text">Bids vs {word.toLowerCase()}</div>}
-          {bids.map((b, i) => (
-            <div key={b.name + i} className={"pf-bid" + (b.dropped ? " pf-dim" : "") + (sel === i ? " on" : "")}>
-              <button type="button" className="pf-bid-main" onClick={() => { setSel(sel === i ? null : i); setCounterPx(null); }}>
-                <b>{b.name}</b>
-                <span className="pf-mono">{usdExact(b.price)}</span>
-                <em>{mid > 0 ? `${b.price >= mid ? "+" : "−"}${Math.abs(Math.round((b.price / mid - 1) * 100))}%` : ""}</em>
-                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId), f.rec.class === "land"), b.note, buyerRecord(game, b.firmId), b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}, or until it spends the money elsewhere.` : ""].filter(Boolean).join(" ")}</span>
-              </button>
-              {sel === i && !b.dropped && (
-                <div className="pf-bid-acts">
-                  <FirmLink name={b.name} id={b.firmId} />
-                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usdExact(b.price)}, {closingWords(closeNet(b.price), cashWords)}</button>
-                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(b.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
-                </div>
-              )}
-              {sel === i && !b.dropped && counterBox(b.name, b.price)}
+        <Ruler min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} limits={sale.unsolicited ? [] : I.limits}
+          marks={[
+            ...(sale.unsolicited ? [] : [{ id: "ask", v: askOpen ? ask : sale.ask, name: writing ? "" : askOpen ? "New asking" : "Asking", kind: "ask" as const, on: price === (askOpen ? ask : sale.ask) && !writing, onPick: hand !== null && !askOpen ? () => { setAtAsk(true); setCounterPx(null); } : undefined }]),
+            ...(hand !== null ? [{ id: "hand", v: hand, name: bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract" : "Offer", kind: (bid ? "bid" : "offer") as Mark["kind"], on: price === hand, onPick: () => { setAtAsk(false); setCounterPx(null); } }] : []),
+            ...(writing ? [{ id: "counter", v: counterPx!, name: "Counter", kind: "counter" as const, on: true }] : []),
+          ]}
+          others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
+        {!contract && !sale.unsolicited && (askOpen ? (
+          <div className="pf-askbox">
+            <div className="pf-askbox-h"><b>New asking price</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
+            <PriceInput label="New asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
+            <div className="pf-amt-marks">
+              {[{ k: word, v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
+                <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
+              ))}
             </div>
-          ))}
-          {(sale.round ?? 0) === 0 && live.length > 1 && (
-            <Acts><button type="button" className="btn btn-sm" onClick={() => st.runBestAndFinal(bbl)}>Best and final, top {Math.min(3, live.length)}</button></Acts>
-          )}
-          {(sale.round ?? 0) === 0 && live.length > 1 && <div className="pf-fx-note">One last round. Bidders may raise, hold or drop. No counters to them after.</div>}
+            {ask !== sale.ask && <div className="pf-fx-note">{ask < sale.ask ? "Draws offers, and signals a motivated seller." : "A higher ask loses buyers."}</div>}
+            <Acts>
+              <button type="button" className="btn btn-sm btn-buy" disabled={ask === sale.ask} onClick={() => { st.reprice(bbl, ask); setAskOpen(false); }}>
+                {ask === sale.ask ? "New price" : `${ask < sale.ask ? "Cut" : "Raise"} the price to ${usd(ask)}`}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(false); }}>Cancel</button>
+            </Acts>
+          </div>
+        ) : (
+          <>
+            <Acts>
+              <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(true); }}>Change price</button>
+              <button type="button" className="btn btn-sm btn-sell" onClick={() => st.delistSale(bbl)}>Delist</button>
+            </Acts>
+            {(live.length > 0 || !!offer) && (
+              <div className="pf-fx-note">{live.length > 0 ? "If you delist, the bids stand again only if you relist before they expire." : "Delisting loses the offer."}</div>
+            )}
+          </>
+        ))}
+        <Keep game={game} parcels={parcels} h={h} price={price} from={from} />
+      </OnStage>
+
+      {bid ? (
+        <div className="pf-ans">
+          <div className="pf-ans-h"><b>{sel === top ? "Best bid" : "Bid"}</b><span>{live.length} bid{live.length === 1 ? "" : "s"}{bid.expiresM !== undefined ? `, good to ${monthLabel(bid.expiresM)}` : ""}</span></div>
+          <div className="pf-ans-v" title={usdExact(bid.price)}>{usd(bid.price)}</div>
+          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
+          <Acts>
+            <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
+            {counterBtn(bid.price)}
+            {(sale.round ?? 0) === 0 && live.length > 1 && <button type="button" className="btn btn-sm" title="One last round. Bidders may raise, hold or drop. No counters to them after." onClick={() => st.runBestAndFinal(bbl)}>Best and final, top {Math.min(3, live.length)}</button>}
+          </Acts>
+          {counterBox(bid.name, bid.price)}
           {(sale.round ?? 0) > 0 && <div className="pf-fx-note">Final round over, no counters. After you accept, the buyer can still retrade or withdraw.</div>}
         </div>
-      )}
-
-      {/* THE OFFER ON THE TABLE (or the contract) */}
-      {offer && sel === null && (
-        <div className={"pf-offer" + (offer.retrade ? " pf-offer-retrade" : "")}>
-          <div className="pf-offer-h">
-            <span>{buyerFailed(game, offer) ? "Buyer failed, sale is off" : closingFailed(offer) ? "Closing failed" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
-            <b>{usdExact(offer.price)}</b>
-          </div>
-          <div className="pf-fx-note">
-            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ${buyerRecord(game, offer.firmId)} ` : ""}{buyerFailed(game, offer) ? "" : closingFailed(offer) ? `${closingFailedWhy(offer)} The contract ends after ${monthLabel(offer.expiresM)}.` : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
-            {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}
-          </div>
-          <Kv rows={[
-            ...(c ? [[<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`, offer.price < mid * 0.95 ? "pf-bad" : ""] as KvRow] : []),
-            ["vs ask", signedPct(offer.price / sale.ask - 1), offer.price < sale.ask * 0.92 ? "pf-bad" : ""],
-            ...(occ !== null && u ? [["Leased", `${pc(occ)}, ${u.leased} of ${u.total} spaces`] as KvRow] : []),
-          ]} />
-        </div>
-      )}
-
-      {offer && sel === null && buyerFailed(game, offer) && (
-        <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts>
-      )}
-      {offer && sel === null && !buyerFailed(game, offer) && (
-        <Acts>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{offer.contract ? "Close now" : `Accept ${usdExact(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
-          {!contract && <button type="button" className="btn btn-sm" onClick={() => (closingFailed(offer) ? st.dropFailedBuyer(bbl) : st.declineOffer(bbl))}>{closingFailed(offer) ? "End the contract" : "Decline"}</button>}
-          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(offer.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
-        </Acts>
-      )}
-      {offer && sel === null && !buyerFailed(game, offer) && counterBox(offer.from ?? "the buyer", offer.price)}
-
-      <Proceeds game={game} parcels={parcels} f={f} h={h} price={focus} />
-
-      {!contract && (
-        <div className="pf-listing-acts">
-          {!sale.unsolicited && I.toggles}
-          {askOpen && (
-            <div className="pf-askbox">
-              <div className="pf-askbox-h"><b>New ask</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
-              <PriceInput label="New asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
-              <div className="pf-amt-marks">
-                {[{ k: word, v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
-                  <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
-                ))}
-              </div>
-              {ask !== sale.ask && <div className="pf-fx-note">{ask < sale.ask ? "Draws offers, and signals a motivated seller." : "A higher ask loses buyers."}</div>}
-              <Acts>
-                <button type="button" className="btn btn-sm btn-buy" disabled={ask === sale.ask} onClick={() => { st.reprice(bbl, ask); setAskOpen(false); }}>
-                  {ask === sale.ask ? "Change price" : `${ask < sale.ask ? "Cut" : "Raise"} the price to ${usd(ask)}`}
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(false); }}>Cancel</button>
-              </Acts>
-            </div>
+      ) : offer ? (
+        <div className="pf-ans">
+          <div className="pf-ans-h"><b className={offer.retrade || failed || gone ? "pf-bad" : ""}>{gone ? "Buyer failed, sale is off" : failed ? "Closing failed" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}</b>
+            <span>{gone ? "" : failed ? `Contract ends after ${monthLabel(offer.expiresM)}` : contract ? `Closes ${monthLabel(offer.expiresM)}` : `Respond by ${monthLabel(offer.expiresM)}`}</span></div>
+          <div className="pf-ans-v" title={usdExact(offer.price)}>{usd(offer.price)}</div>
+          <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
+            {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}</div>
+          {gone ? <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts> : (
+            <Acts>
+              <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{offer.contract ? "Close now" : "Accept"}, {closingWords(closeNet(offer.price), cashWords)}</button>
+              {counterBtn(offer.price)}
+              {!contract && <button type="button" className="btn btn-sm" onClick={() => (failed ? st.dropFailedBuyer(bbl) : st.declineOffer(bbl))}>{failed ? "End the contract" : "Decline"}</button>}
+            </Acts>
           )}
-          <Acts>
-            {!askOpen && <button type="button" className="btn btn-sm" onClick={() => { setAsk(sale.ask); setAskOpen(true); }}>Change the asking price</button>}
-            {!sale.unsolicited && !I.same && (
-              <button type="button" className="btn btn-sm" disabled={I.bad} onClick={() => st.setSaleInstructions(bbl, I.ins)}>
-                {I.ins ? "Save limits" : "Remove limits"}
-              </button>
-            )}
-            <button type="button" className="btn btn-sm btn-sell" onClick={() => st.delistSale(bbl)}>Delist</button>
-          </Acts>
-          {!sale.unsolicited && !!offer && <div className="pf-fx-note">Delisting loses the offer.</div>}
-          {!sale.unsolicited && live.length > 0 && <div className="pf-fx-note">If you delist, the bids stand again only if you relist before they expire.</div>}
+          {!gone && counterBox(offer.from ?? "the buyer", offer.price)}
+        </div>
+      ) : (
+        <div className="pf-ans">
+          <div className="pf-ans-h"><b>{lost.length ? "No bids left" : "No bids yet"}</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
+          {lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}
+          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}</div></>}
         </div>
       )}
+
+      {others.map(({ b, i }) => (
+        <button key={b.name + i} type="button" className="pf-bid-row" title="Read this bid" onClick={() => choose(i)}>
+          <span>{b.name}</span><b>{usd(b.price)}</b><span>{mid > 0 ? signedPct(Math.round((b.price / mid - 1) * 100) / 100, 0) : ""}</span>
+        </button>
+      ))}
+
+      <SaleRows row={row} f={f} game={game} parcels={parcels} h={h} price={price} word={word} mid={mid} buyer={buyer.length > 1 ? buyer.join(" ") : undefined} />
+      {!contract && !sale.unsolicited && row("limits", "Broker limits", <>{I.says}{!I.same && <span className="pf-warn">, not saved</span>}</>, () => I.body)}
+      {/* (outside the row: a limit dragged on the ruler is not the broker's until it is saved) */}
+      {!contract && !sale.unsolicited && !I.same && <Acts><button type="button" className="btn btn-sm btn-buy" disabled={I.bad} onClick={() => st.setSaleInstructions(bbl, I.ins)}>{I.ins ? "Save limits" : "Remove limits"}</button></Acts>}
     </>
   );
 }
@@ -742,26 +735,20 @@ function LandLever({ f, game, parcels }: P) {
 
 // ---------------------------------------------------------------- the panel
 
-export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
+export function SaleBench({ f, game, parcels }: P) {
   useNativeReads();
   const { h, bbl } = f;
   const p: P = { f, game, parcels };
   const value = f.memo?.value ?? cityAppraisal(game, bbl).v;
-  const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
-  const rows: ReactNode[] = [];
+  const row = useRows(bbl);
   const syn = !!game.syndications?.[bbl];
-  const v = syn ? "LPs" : h.fundShare && fundLive(game) ? `${fundName(game)} ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
-  if (v) {
-    rows.push(<Lever key="owners" label="Partners" value={v} open={lever === "owners"} onToggle={() => toggle("owners")}><PartnerLever {...p} /></Lever>);
-  }
-  if (f.built && !h.groundLeased) {
-    rows.push(<Lever key="land" label={h.groundRentOut ? "Ground lease" : "Land sale-leaseback"} value={h.groundRentOut ? `${usd(h.groundRentOut.rentYr)}/yr` : ""} open={lever === "land"} onToggle={() => toggle("land")}><LandLever {...p} /></Lever>);
-  }
+  const who = syn ? "LPs" : h.fundShare && fundLive(game) ? `${fundName(game)} ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
   return (
     <div className="pf-bench pf-sale">
       {/* keyed by the building too: a price typed for one never carries over to the next */}
-      {h.sale ? <ListedStep key={`${bbl}:${h.sale.listedM}`} {...p} value={value} /> : <PriceStep key={bbl} {...p} value={value} />}
-      {rows}
+      {h.sale ? <ListedStep key={`${bbl}:${h.sale.listedM}`} {...p} value={value} row={row} /> : <PriceStep key={bbl} {...p} value={value} row={row} />}
+      {who && row("owners", "Partners", who, () => <PartnerLever {...p} />)}
+      {f.built && !h.groundLeased && row("land", h.groundRentOut ? "Ground lease" : "Land sale-leaseback", h.groundRentOut ? `${usd(h.groundRentOut.rentYr)}/yr` : "", () => <LandLever {...p} />)}
     </div>
   );
 }

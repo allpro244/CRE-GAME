@@ -240,11 +240,11 @@ pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
     Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
 }
 /// WHAT TO BUILD ON A LOT NOW: the use, and its scheme, that leaves the most for the land once it is built and the builder
-/// has its margin, for an owner who breaks ground this month. The land's price waits for a builder's plans (land PLAN_LEAD_M)
-/// and discounts each use's bid for the lots that would be built before it (queue_factor); you wait for neither.
+/// has its margin, for an owner who breaks ground this month. The land's price is struck for a start this month too, but
+/// discounts each use's bid for the lots that would be built before it (queue_factor), which you do not wait for.
 /// With it, what it leaves for the land, $/sf: what the lot is worth to you to build on.
 pub fn built_now(kr: &crate::land::market::Rec, mk: &crate::land::market::Market) -> Option<(f64, usize, crate::land::UseScheme)> {
-    let sc = crate::land::residual_scheme(kr, &crate::land::Ctx::start_now(mk))?;
+    let sc = crate::land::residual_scheme(kr, &crate::land::Ctx::new(mk))?;
     let mut top: Option<(f64, usize, crate::land::UseScheme)> = None;
     for (u, _, us) in sc.all {
         let Some(us) = us else { continue };

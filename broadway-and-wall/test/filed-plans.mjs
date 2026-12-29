@@ -1,10 +1,10 @@
-// COMPETITORS' PLANS ON FILE ARE PUBLIC (step 7 PR 7.06), AND YOU FILE NONE: click, and ground breaks that month.
+// THE SITES COMPETITORS HAVE SIGNED FOR ARE PUBLIC (step 7 PR 7.06), AND NOBODY WAITS FOR THE CITY: click, and ground breaks that month.
 //
 //   pnpm engine && node test/filed-plans.mjs
 //
 // dev.ts syncFiledPlans puts the town's decided-not-started schemes on the
 // month's record (econ.filed, by lead class; filedAt by lot) with planRho, the
-// share of resolved plans that started over the trailing lead window, and
+// share of resolved plans that started over the last three months, and
 // market.ts forwardVacancy counts them, the asker's own lot left out.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";

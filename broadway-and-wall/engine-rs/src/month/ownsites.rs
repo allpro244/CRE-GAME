@@ -303,24 +303,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             back(s, &x.bbl, &was); continue;
         }
-        // (a building on a site the firm already has waits for the city as one on a site it signs for; a conversion keeps its shell)
-        if super::room::played(s) && !x.reuse && s.rivals[ri].approved.as_ref().is_none_or(|a| a.get(&x.bbl).is_none()) {
-            let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(x.use_));
-            let price = JsNum(round(plan.land_basis));
-            let pl = GameStateCityPlansItem {
-                bbl: x.bbl.clone(), r#use: x.use_.into(), floors: JsNum(plan.floors), plate: JsNum(plan.coverage), spec: JsNum(0.5), ltc: JsNum(plan.ltc),
-                decidedM: JsNum(month), breakM: JsNum(month + T::get(T::PLAN_LEAD_M, lead).unwrap()), lead: TenantUse::from_js(lead), sf: Some(JsNum(round(plan.sf))), builderId: None,
-                firmId: Some(s.rivals[ri].id.clone()), assemble: None, redev: if x.redev { Some(true) } else { None },
-                contract: Some(GameStateCityPlansItemContract { price, deposit: price, holder: None, limit: price, lots: None }),
-            };
-            // (the test of a site it signs for, and of the day it breaks ground: worth building on with the city's answer still to come)
-            if !super::breakplans::site_read(s, p, &mk, &pl, ri, None, Some(price.0)).is_some_and(|r| r.builds()) { continue; }
-            s.cityPlans.get_or_insert_with(Vec::new).push(pl);
-            means = Default::default();
-            continue;
-        }
         (means, broke) = (Default::default(), true);
-        if let Some(a) = s.rivals[ri].approved.as_mut() { a.remove(&x.bbl); }
         super::rivaldebt::draw_line(s, ri, draw);
         super::groundbreak::break_ground(s, p, ri, &x.bbl, &x.rec, x.use_, &x.plan, x.redev, x.reuse, Some(deal));
     }

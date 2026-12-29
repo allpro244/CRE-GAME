@@ -3,7 +3,7 @@ export { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_IO_M, MINI_PERM_TERM_M, PROGR
 import { resolveRec, type PartId, zoneUseBar } from "./value";
 import type { ParcelTable, ParcelRecord, BuildGrades } from "@/data/types";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Econ, GameState, Rival, UseMix } from "./types";
-import { PLAN_LEAD_M, type RngChannel } from "./market";
+import { type RngChannel } from "./market";
 import { type ProductKey, type ProductSite } from "./products";
 export { zoneUseBar };
 export { blockDatumFloors, heightCapFloors, townMaturity, type DatumMemo } from "./value";
@@ -537,7 +537,7 @@ export declare function projectCostMult(s: GameState, bbl: string, use: DevUse, 
 export declare function underwriteDevelopment(s: GameState, parcels: ParcelTable, bbl: string, use: DevUse, floors: number, coverage?: number, landBasisOverride?: number, spec?: number, ltcWanted?: number, 
 /** A product type (products.ts), when the land market priced the lot as one. */
 product?: ProductKey, 
-/** Months from this decision to the start on site (a city developer's lead, `PLAN_LEAD_M`); 0 for a start now. */
+/** Months from this decision to the start on site (a site signed for: the contract's 3 months); 0 for a start now. */
 leadM?: number): DevelopmentUnderwriting | null;
 /**
  * Publish what the order desk can actually build on real parcels.
@@ -1279,13 +1279,11 @@ export declare function openingValue(s: GameState, parcels: ParcelTable, bbl: st
  */
 export declare function reserveGap(p: DevPlan): number;
 export declare function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n: number): string[];
-export { PLAN_LEAD_M };
 /**
  * THE PLANS ON FILE, AS THE MONTH'S PUBLIC RECORD SHOWS THEM (step 7 PR
- * 7.06). A scheme decided and not yet started is a filing: the planning
- * application and the permit are public (Dodge's planning reports, the data
- * behind ENTITLE_MONTHS' 17 months, and the Census building-permit survey),
- * and every study counts "proposed" beside "under construction". This
+ * 7.06). A scheme decided and not yet started is a site under contract, its
+ * building to start the month the contract closes (Dodge's planning reports
+ * list them), and every study counts "proposed" beside "under construction". This
  * reverses 2026-10-13, which hid them (see developerLook).
  *   filed_k   = the town's `cityPlans` by lead class, plus the player's open
  *               offerings (an offering is a filing: parity)
@@ -1308,7 +1306,7 @@ export declare function syncFiledPlans(s: GameState): void;
 /**
  * THE COMMITTED SCHEMES COME DUE (step 7 PR 7.12). A plan's commitment is a
  * land contract with the lot's holder closing at the start (developerLook).
- * At breakM the firm re-reads the scheme on today's numbers:
+ * At its closing, 3 months on, the firm re-reads the scheme on today's numbers:
  *   B = its own residual for the land at its bar (its limit, as at signing),
  *       or nothing if no desk will lend and it cannot fund it alone;
  *   W = the lot's worth to it held for a later start (propmarket.ts

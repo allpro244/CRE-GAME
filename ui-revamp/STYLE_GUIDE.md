@@ -132,6 +132,7 @@ foot. A new one is added to `SHAPES` from Lucide, never drawn or taken from anot
 | Tabs | `.desk-tab`, then `ViewSwitch` | Two levels at most |
 | Key figures | `KeyFigures` | The top of a page, four at most |
 | Table | `.tb`; `.tbl` where rows open something | Lists to compare |
+| Closed row | `useRows` (`panels/file/rows.tsx`) | What is behind a desk's one answer: shut at first, its own answer in its head |
 | Warning | `OneWarning` | One on a row or card, then "+2" |
 
 **What can be pressed looks it:** a box or an underline. Nothing else is underlined, but for a dotted line under a term the

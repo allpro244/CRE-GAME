@@ -238,8 +238,8 @@ fn schemes_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// Whether the game is being played: not the two years a town lives before it, nor the day it opens.
 pub(super) fn played(s: &GameState) -> bool { s.month.0 > 0.0 }
 /// The equity a buyer keeps in hand past the price. One with a plan to build: the scheme's own, after its other sites'. Any
-/// other: what its schemes on file still need. It kept nothing for them, so a builder with a site bought and its approvals on
-/// the way spent the building's money on something else for sale, and could not start (24 of 45 starts that still paid, over three
+/// other: what its schemes on file still need. It kept nothing for them, so a builder with a site signed for
+/// spent the building's money on something else for sale, and could not start (24 of 45 starts that still paid, over three
 /// small towns and 25 years). (Until the game opens it is kept the old way: opening land prices are on hold.)
 pub fn build_keep(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, build: f64, bbl: &str) -> f64 {
     if !(build > 0.0) { return if played(s) { schemes_equity(s, lp, recs, r, bbl) } else { 0.0 }; }
@@ -734,7 +734,7 @@ fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>)
     let mut held: Vec<(Option<&str>, f64, f64, String)> = Vec::new();
     for p in s.cityPlans.as_deref().unwrap_or(&[]) {
         let k = match &p.lead { Some(l) => l.as_str().to_string(), None => if p.r#use == "mixed" { "office".into() } else { p.r#use.clone() } };
-        held.push((p.firmId.as_deref(), p.decidedM.0, (p.breakM.0 - p.decidedM.0) + mid_build(&k), k));
+        held.push((p.firmId.as_deref(), p.decidedM.0, T::CLOSE_WINDOW_M + mid_build(&k), k));
     }
     let jobs = s.cityJobs.as_deref().unwrap_or(&[]);
     for j in jobs {
@@ -751,7 +751,7 @@ fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>)
     let town: Vec<f64> = held.iter().filter(|h| h.1 >= month - 24.0 && in_box(&h.3)).map(|h| h.2).collect();
     let d = if !own.is_empty() { median_of(own.iter().map(|h| h.2).collect()) }
         else if !town.is_empty() { median_of(town) }
-        else { let ks: Vec<String> = box_.clone().unwrap_or_else(|| vec!["multifamily".into()]); median_of(ks.iter().map(|k| T::get(T::PLAN_LEAD_M, k).unwrap() + mid_build(k)).collect()) };
+        else { let ks: Vec<String> = box_.clone().unwrap_or_else(|| vec!["multifamily".into()]); median_of(ks.iter().map(|k| T::CLOSE_WINDOW_M + mid_build(k)).collect()) };
     let d = max(1.0, d);
     let share = sponsor_share_of(s, r);
     let eq_of = |j: &GameStateCityJobsItem| max(0.0, j.cost.map_or(0.0, |v| v.0) - j.commitment.map_or(0.0, |v| v.0)) * share;

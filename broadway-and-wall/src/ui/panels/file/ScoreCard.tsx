@@ -4,7 +4,6 @@
  * Read off engine/value.ts scoreCard; this file does no arithmetic of its own
  * beyond showing the weights.
  */
-import { demandNow } from "@/iface/gen/demand";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/shared/engineTypes";
@@ -39,21 +38,31 @@ function newerNote(game: GameState, parcels: ParcelTable | null, rec: ParcelReco
   return `. ${nw.n} newer ${useWord} building${nw.n === 1 ? "" : "s"} since ${since}: ${nw.latest.map((x) => `${x.address} (${x.year})`).join(", ")}${more > 0 ? `, ${more} more` : ""}`;
 }
 
-export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding; game: GameState }) {
+/** The lowest of the building's own parts, for the closed row. */
+export function lowestPart(rec: ParcelRecord, h: Holding, game: GameState): string | null {
+  const b = scoreCard(rec, game.econ, undefined, h.condIdx).building;
+  if (!b) return null;
+  const [k, v] = ([["structure", b.bones], ["condition", b.condition], ["newness", b.newness]] as const).reduce((a, x) => (x[1] < a[1] ? x : a));
+  return `Lowest: ${k} ${v}`;
+}
+
+/** The two halves of the score, `top`; the building's own parts under them otherwise. */
+export function ScoreBreakdown({ rec, h, game, top }: { rec: ParcelRecord; h: Holding; game: GameState; top?: boolean }) {
   useNativeReads();
   const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
   const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
   const useWord = rec.class === "multifamily" ? "apartment" : rec.class === "industrial" ? "industrial" : rec.class === "retail" ? "retail" : "office";
+  if (top) return (
+    <div className="pf-scorecard pf-sc-top">
+      <Line k="Location" v={c.location} w={c.locWeight} />
+      {b && <Line k="Building" v={b.score} w={1 - c.locWeight} />}
+    </div>
+  );
   return (
     <div className="pf-scorecard">
-      <div className="pf-sc-head">
-        Quality score <b>{c.overall}</b>
-      </div>
-      <Line k="Location" v={c.location} w={c.locWeight} note={`Demand ${Math.round(demandNow(game, rec))}/100`} />
       {b && <>
-        <Line k="Building" v={b.score} w={1 - c.locWeight} />
         <Line sub k="Structure" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build, fixed`} />
         <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts || !h.condition ? undefined : h.condition[0].toUpperCase() + h.condition.slice(1)} />
         {h.parts && PART_IDS.map((k) => {

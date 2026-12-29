@@ -1,4 +1,4 @@
-//! You click, and ground breaks that month: a competitor's plans wait for the city, yours are never filed (owner, 28 December 2026).
+//! You click, and ground breaks that month: nobody's plans wait for the city (owner, 28 and 29 December 2026).
 //! And a building put up to be sold is a builder's stock (FINDINGS_BUILDERS.md).
 #![cfg(feature = "typed-state")]
 
@@ -123,47 +123,51 @@ fn a_signed_tenant_gives_you_a_year() {
     panic!("no tenant signed");
 }
 
-/// A competitor's building on a lot it already owns had its plans before the city.
+/// A competitor builds on a lot it already owns the month it decides to, with no plans on file, and on a site it signs for the
+/// month it closes on it.
 #[cfg_attr(test, test)]
-fn a_competitor_waits_on_its_own_lot() {
+fn a_competitor_waits_for_nobody_either() {
     town();
-    let mut began = 0;
+    let (mut own, mut signed) = (0, 0);
     for _ in 0..48 {
-        let (jobs, plans): (HashSet<String>, HashSet<String>) = look(|s| (s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect(),
-            s.cityPlans.iter().flatten().map(|p| p.bbl.clone()).chain(s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| b.clone()))).collect()));
-        let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
-        assert!(run["at"].is_null());
-        for (b, reuse) in look(|s| s.cityJobs.iter().flatten().map(|j| (j.bbl.clone(), j.shell.is_some())).collect::<Vec<_>>()) {
-            if reuse || jobs.contains(&b) { continue; }
-            began += 1;
-            assert!(plans.contains(&b), "{b}: ground broke with no plans before the city");
-        }
-    }
-    println!("{began} began");
-    assert!(began > 0, "nothing began in four years");
-}
-
-/// The city's answer stands while a competitor holds the lot: a job it could not pay for the month the
-/// answer came starts later without asking again. It used to file afresh and wait 19 months more.
-#[cfg_attr(test, test)]
-fn an_answer_stands_for_a_competitor_too() {
-    let (mut kept, mut late) = (HashSet::new(), 0);
-    // (two towns: in the first a competitor built on two such lots in six years at best, too few to survive any change to who bids)
-    for save in [&include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..]] { town_at(save); for _ in 0..72 {
-        let before: HashSet<(String, String)> = look(|s| s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| (r.id.clone(), b.clone()))).collect());
-        let jobs: HashSet<String> = look(|s| s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect());
+        let (jobs, plans): (HashSet<String>, HashSet<String>) = look(|s| (s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect(), s.cityPlans.iter().flatten().map(|p| p.bbl.clone()).collect()));
         play();
         look(|s| {
-            for r in &s.rivals { for (b, _) in r.approved.iter().flat_map(|a| &a.0) {
-                assert!(r.bbls.contains(b), "{b}: {} has the city's answer for a lot it no longer owns", r.name);
-                assert!(!s.cityPlans.iter().flatten().any(|p| p.bbl == *b), "{b}: asked the city twice");
-                kept.insert(b.clone());
-            } }
-            late += s.cityJobs.iter().flatten().filter(|j| !jobs.contains(&j.bbl) && before.iter().any(|(f, b)| *b == j.bbl && Some(f) == j.firmId.as_ref())).count();
+            for j in s.cityJobs.iter().flatten().filter(|j| j.shell.is_none() && !jobs.contains(&j.bbl)) { if plans.contains(&j.bbl) { signed += 1 } else { own += 1 } }
+            // (one more month where the site is being talked about)
+            for p in s.cityPlans.iter().flatten() { assert!(s.month.0 <= p.decidedM.0 + 3.0 || s.talks.as_ref().is_some_and(|t| t.get(&p.bbl).is_some()) || s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == p.bbl), "{}: signed for in {} and still waiting", p.bbl, p.decidedM.0); }
         });
-    } }
-    println!("{} lots kept their answer, {late} built on later", kept.len());
-    assert!(late > 0, "{} lots kept their answer and none was built on", kept.len());
+    }
+    println!("{own} on lots owned, {signed} on sites signed for");
+    assert!(own > 0 && signed > 0);
+}
+
+/// A save from when a competitor's plans went to the city opens, and its sites bought long ago break ground the next month.
+#[cfg_attr(test, test)]
+fn an_old_save_does_not_wait_out_its_plans() {
+    town();
+    // each firm's bare lots with a scheme on file, the site bought 10 months ago and the city's answer 9 months off
+    let filed: Vec<(String, String, String, f64)> = look(|s| s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none())
+        .flat_map(|r| r.bbls.iter().map(|b| (r.id.clone(), b.clone()))).collect::<Vec<_>>()).into_iter().filter_map(|(f, b)| {
+            let read = look(|s| engine_rs::actions::valuereads::run("landRead", s, &[json!(b)])).unwrap().ret?;
+            Some((f, b, read["best"]["use"].as_str()?.to_string(), read["best"]["floors"].as_f64()?))
+        }).collect();
+    let mut old: Value = look(|s| serde_json::to_value(&*s).unwrap());
+    let (month, plans) = (old["month"].as_f64().unwrap(), old["cityPlans"].as_array_mut().unwrap());
+    plans.clear();
+    for (f, b, u, floors) in &filed {
+        plans.push(json!({ "bbl": b, "use": u, "floors": floors, "plate": 0.6, "spec": 0.5, "ltc": 0.6, "decidedM": month - 10.0, "breakM": month + 9.0, "firmId": f, "contract": { "price": 1, "deposit": 1, "limit": 1 } }));
+    }
+    for r in old["rivals"].as_array_mut().unwrap() { r["approved"] = json!({ "x": month }); }
+    engine_rs::month::hold_state(serde_json::from_value(old).expect("an old save opens"));
+    engine_rs::month::step_held("breakCommittedPlans").unwrap();
+    let began = look(|s| {
+        // (one its firm is talking about selling waits for the answer, a month at a time)
+        assert!(!s.cityPlans.iter().flatten().any(|p| p.breakM.0 > s.month.0 + 1.0), "a site already bought still waits");
+        filed.iter().filter(|x| s.cityJobs.iter().flatten().any(|j| j.bbl == x.1)).count()
+    });
+    println!("{} schemes on file, {began} broke ground", filed.len());
+    assert!(began > 0, "{} schemes on file and none broke ground", filed.len());
 }
 
 /// Sold within a year of its opening, the profit is income, and there is no swap. Kept longer, it is an investment.

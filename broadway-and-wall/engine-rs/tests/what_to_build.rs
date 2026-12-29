@@ -31,10 +31,10 @@ fn bare_lots() -> Vec<String> {
 }
 
 /// `best` is the use whose bid for the land is highest for a start this month, before the discount for the lots built ahead of it.
-/// The price keeps its own: a builder's, whose plans come first.
+/// The price is struck on the same start, less that discount: one timing for you and for a competitor.
 #[cfg_attr(test, test)]
 fn the_best_building_waits_behind_nobody() {
-    let (mut lots, mut other, mut wait) = (0, 0, 0);
+    let (mut lots, mut other) = (0, 0);
     for state in [&include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..]] {
         town_at(state);
         // a long line of lots for flats ahead of every one of these: the price of the land falls, what pays best here does not
@@ -46,24 +46,22 @@ fn the_best_building_waits_behind_nobody() {
             for b in bare_lots() {
                 let read = ask("landRead", json!([b]));
                 if read["scheme"].is_null() || read["best"].is_null() { continue; }
-                let (now, planned) = look(|s| lots::with_parcels(|p| {
+                let now = look(|s| lots::with_parcels(|p| {
                     let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b).unwrap();
                     let (kr, mk) = (month::land::rec_of(&rec, &s.econ).unwrap(), month::land::market_of(&s.econ).unwrap());
                     let bids = |cx: land::Ctx| land::residual_scheme(&kr, &cx).map_or(vec![], |sc| sc.all.iter().filter_map(|(u, psf, us)| us.as_ref().map(|us| (*u, us.floors, psf / us.work.queue))).collect::<Vec<_>>());
                     let top = |v: Vec<(usize, f64, f64)>| v.into_iter().max_by(|x, y| x.2.total_cmp(&y.2)).map(|x| (month::land::class_of(x.0), x.1));
-                    (top(bids(land::Ctx::start_now(&mk))).unwrap(), top(bids(land::Ctx::new(&mk))))
+                    top(bids(land::Ctx::new(&mk))).unwrap()
                 }));
                 assert_eq!(read["best"]["use"], now.0, "{b}");
                 assert_eq!(read["best"]["floors"].as_f64(), Some(now.1), "{b}");
-                if planned != Some(now) { wait += 1; }
                 lots += 1;
                 if read["best"]["use"] != read["scheme"]["use"] { other += 1; }
             }
         }
     }
-    println!("{lots} lots, {other} priced on another use, {wait} where the wait for plans would change the building");
+    println!("{lots} lots, {other} priced on another use");
     assert!(other > 0, "the line of lots turned no price: nothing was tested");
-    assert!(wait > 0, "the wait for a builder's plans changes no building here: the start this month was not tested");
 }
 
 /// Whether a lot is worth its ask is judged on the building named for it, started now.

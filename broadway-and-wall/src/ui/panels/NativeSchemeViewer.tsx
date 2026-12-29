@@ -304,13 +304,13 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const year = p?.year ?? START_YEAR + Math.floor(month / 12);
   return (
     <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height }}>
-      <div ref={box} title={leases ? undefined : schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
+      <div ref={box} title={leases ? undefined : schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: "var(--radius)", overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
         {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Loading"}</div>}
       </div>
-      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px", borderRadius: "8px 8px 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
+      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "8px", borderRadius: "var(--radius) var(--radius) 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
         background: "rgba(214, 224, 230, 0.88)" }}>
         {title && <b>{title}</b>}
         {says ?? (p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building")}

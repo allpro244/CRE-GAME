@@ -63,7 +63,7 @@ fn quick_search_against_every_floor(save: &str) {
             let Some(r0) = mland::rec_of(rec, &s.econ) else { continue };
             for rents in [1.0, 2.0, 3.0] {
                 let r = r0.clone();
-                let cx = Ctx { m: &mk, own: Rents::of(&mk), uw: v::underwriting_rents(&mk, rents), plain: false, lead_m: v::PLAN_LEAD_M };
+                let cx = Ctx { m: &mk, own: Rents::of(&mk), uw: v::underwriting_rents(&mk, rents), plain: false };
                 let lot = r.lot_area;
                 let worth = |s: &land::Scheme| land::pro_forma(&r, &cx, s).filter(|p| p.exit_yield_pct > 0.0).map(|p| (p.stab_noi / (p.exit_yield_pct / 100.0) / (1.0 + v::DEV_MARGIN) - p.non_land_basis - p.lease_up_forgone) / (1.0 + p.land_carry_rate));
                 // the schemes the search tried, by use
@@ -77,7 +77,7 @@ fn quick_search_against_every_floor(save: &str) {
                     let mut best = (f64::NEG_INFINITY, 0.0);
                     let mut f = 1.0;
                     while f <= v::floors_top(u, env[u]) {
-                        let s = land::Scheme { use_: u, floors: f, coverage: v::coverage_at(u, env[u], f), envelope_far: env[u], product: None, cost_mult: r.ground, lead_m: v::PLAN_LEAD_M };
+                        let s = land::Scheme { use_: u, floors: f, coverage: v::coverage_at(u, env[u], f), envelope_far: env[u], product: None, cost_mult: r.ground, lead_m: 0.0 };
                         if let Some(w) = worth(&s) { if w > best.0 { best = (w, f); } }
                         f += 1.0;
                     }

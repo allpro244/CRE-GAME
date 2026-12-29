@@ -4,7 +4,7 @@
 //
 //   node test/money-warnings.mjs          # ~1 s
 import assert from "node:assert/strict";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 
 const w = (globalThis.__w = {});
 const stub = (names, from) => `const w = globalThis.__w; ${names.map((n) => `export const ${n} = ${from(n)};`).join(" ")}`;
@@ -270,4 +270,14 @@ console.log("money-warnings: ok");
   answered = true; r.version++;
   assert.deepEqual(read(), { v: 107, settled: true });
   assert.deepEqual(read(), { v: 107, settled: true });
+}
+
+// A BUILD DESK WITH NO SCHEME PRICED YET HAS NO SHARES TO NAME (src/ui/panels/file/Build.tsx mixShares): an empty mix read
+// past its end, and the desk did not open the first time it was asked for. Else the shares add to 100.
+{
+  const text = (await import("node:fs")).readFileSync("src/ui/panels/file/Build.tsx", "utf8"), i = text.indexOf("function mixShares");
+  assert.ok(i > 0, "Build.tsx no longer has mixShares: bring this up to date");
+  const js = (await transform(text.slice(i, text.indexOf("\n}\n", i) + 3), { loader: "ts" })).code, mixShares = new Function(`${js}; return mixShares;`)();
+  assert.deepEqual([mixShares(undefined), mixShares({})], [[], []]);
+  for (const m of [{ office: 1 }, { retail: 0.625, multifamily: 0.375 }, { retail: 1 / 3, office: 1 / 3, multifamily: 1 / 3 }]) assert.equal(mixShares(m).reduce((n, x) => n + x[1], 0), 100, JSON.stringify(m));
 }

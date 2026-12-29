@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f6102047b360e293",
+  "fnv": "cd7111b4ff948093",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
+  "why": "#2225: January's appraisal keeps the rents, cap rates and sales it was struck on, and splits the market's part into them"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1acb7a0892a1b039",
+  "fnv": "5d5ea7f3b7136ec4",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
+  "why": "#2225: January's appraisal keeps the rents, cap rates and sales it was struck on, and splits the market's part into them"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f92c67c3a455976b",
+  "fnv": "c8fe0e55aa3b17f2",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
+  "why": "#2225: January's appraisal keeps the rents, cap rates and sales it was struck on, and splits the market's part into them"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc165e1434d85399",
+  "fnv": "e7d95e69fb1ebc6e",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2202: competitors break ground at once, as you do, and a lot is priced for a start this month"
+  "why": "#2225: January's appraisal keeps the rents, cap rates and sales it was struck on, and splits the market's part into them"
  }
 }

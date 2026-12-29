@@ -1,4 +1,5 @@
 import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -61,7 +62,7 @@ export function useAssembleCandidates(
       const why = !r ? "Unknown parcel"
         : game.developments[n] ? "Under construction"
         : game.groundLeases?.[n] ? "Ground leased"
-        : game.holdings[n]?.sale ? "Listed for sale"
+        : signedSale(game, n) ? "Under contract"
         : game.landmarks?.[n] !== undefined ? "Landmark"
         : r.class !== "land" || r.bldgArea > 0 ? `Not vacant, ${useLabel(r)}`
         : null;
@@ -605,7 +606,7 @@ export function AssembleSection({
   const selfBlocked = !vacant
     ? `demolish the ${useLabel(rec).toLowerCase()} first`
     : game.groundLeases?.[bbl] ? "land is ground leased"
-    : h.sale ? "delist it first"
+    : signedSale(game, bbl) ? "under contract to a buyer"
     : null;
   if (!children.length && !eligible.length && !blocked.length) return null;
 
@@ -703,6 +704,7 @@ export function AssembleSection({
                 )}
                 {payoff.due > 0 && <Row k="Cash at closing" v={usd(cost + payoff.due)} strong />}
               </div>
+              <OffMarket bbls={[bbl, ...livePicked]} className="hint" />
               <button
                 className="btn"
                 onClick={() => {
@@ -920,6 +922,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <div className="hint">
             You pay land taxes until a tenant signs.{review === "fmv" ? " Market reset takes longer to place." : ""}
           </div>
+          <OffMarket bbls={[bbl]} className="hint" />
           <button className="btn" onClick={() => groundLease(bbl, years, review)}>
             Offer ground lease
           </button>

@@ -12,6 +12,7 @@
  * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
  * switching the lens only re-colour what is already here.
  */
+import { signedSale } from "./OffMarket";
 import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -736,7 +737,8 @@ export function whyNoRaze(game: GameState, bbl: string, h: Holding, occ: number)
   if (vote) return `Landmark vote ${monthLabel(vote.voteM)}. No demolition before it.`;
   const no = consentFor(game, h, "redevelop");
   if (no) return no;
-  if (h.sale) return "Listed for sale. Withdraw it first.";
+  const sold = signedSale(game, bbl);
+  if (sold) return sold;
   if (h.loan || (h.mezz?.balance ?? 0) > 0) return "Pay off the debt first.";
   if (occ > 0.2) return `${(occ * 100).toFixed(0)}% leased, max 20%. Buy out the leases or stop leasing and let them expire.`;
   return null;

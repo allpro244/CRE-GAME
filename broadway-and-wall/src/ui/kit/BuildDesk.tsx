@@ -15,6 +15,7 @@
  * footer's Break ground, which reads the same scheme. The model is the
  * building itself (SchemeViewer), redrawn on every choice.
  */
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { useEffect, useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
@@ -400,6 +401,7 @@ function Partners({ d, bbl }: { d: DeskScheme; bbl: string }) {
             ? <><span className="bd-terms" style={{ paddingLeft: 0 }}>{`${d.prospect.name}: ${sf(d.prospect.sf)} at $${d.prospect.rentPsf.toFixed(2)}/sf, ${Math.round(d.prospect.termM / 12)} yr`}</span><Chip on={false} title="Builds on spec" onClick={() => useStore.getState().clearBts(bbl)}>Drop tenant</Chip></>
             : <>
               <Slider label="Lease term" value={termY} min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} onChange={setTermY} format={(v) => `${v} yr`} />
+              {!offer && <OffMarket bbls={[bbl]} className="hint" />}
               <Chip on={!!offer} title="No fee"
                 onClick={() => useStore.getState().proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</Chip>
               {offer && <Chip on={false} onClick={() => useStore.getState().clearBts(bbl)}>Withdraw</Chip>}
@@ -479,11 +481,12 @@ export function breakGround(d: DeskScheme, bbl: string) {
 }
 
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
-  return (
+  return (<>
+    <OffMarket bbls={[bbl]} className="hint" />
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
       {d.why ? offLabel(d, usd) : `Break ground, ${usd(d.need.dayOne)} today`}
     </button>
-  );
+  </>);
 }
 
 /** The scheme in a few words, for a footer or a card. */

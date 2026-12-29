@@ -4,6 +4,7 @@ import { useStore } from "@/state/store";
 import { lineCovenant, locRate, locAvailable, spendable, lineLender } from "@/iface/gen/credit";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
+import { monthLabel } from "@/shared/types";
 import { usd, usdExact, pct } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { YourCash } from "@/ui/panels/BanksDesk";
@@ -27,9 +28,11 @@ function lineBasis(game: GameState, parcels: ParcelTable): string {
   const c = lineCovenant(game, parcels);
   const z = c.sizes;
   if (c.binding === "receiver" || !z) return "Bank failure";
-  if (c.binding === "leverage") return `Total debt max ${(c.lev * 100).toFixed(0)}% of assets`;
-  if (c.binding === "coverage") return "Cash flow after debt service at 1.25x interest, or one third of property equity";
-  return `${(z.floorShare * 100).toFixed(0)}% of property equity`;
+  if (c.binding === "leverage") return `Total debt: ${(c.lev * 100).toFixed(0)}% of ${usd(c.gav)} of assets, less ${usd(c.debt)} owed`;
+  const more = `${z.land > 0 ? `, plus one third of ${usd(z.land)} of land` : ""}${Math.abs(z.appetite - 1) >= 0.005 ? `. The bank lends ${(z.appetite * 100).toFixed(0)}% of that` : ""}`;
+  if (c.binding === "cash flow") return `Cash flow: ${usd(z.free)}/yr after debt service carries ${usd(z.free / (1.25 * z.rate))} at 1.25x interest${more}`;
+  if (c.binding === "property equity") return `Property equity: one third of ${usd(z.equity)}${more}`;
+  return `${(z.floorShare * 100).toFixed(0)}% of ${usd(z.equity + z.land)} of property equity`;
 }
 
 export function CreditLine() {
@@ -41,6 +44,8 @@ export function CreditLine() {
   const cov = lineCovenant(game, parcels);
   const basis = lineBasis(game, parcels);
   const limit = cov.limit;
+  // (the last December's, off the year end balance sheet)
+  const was = (game.balanceHistory ?? []).filter((b) => b.m < game.month).at(-1);
   const balance = game.loc?.balance ?? 0;
   // The engine's number, not a second copy of the subtraction: `locAvailable`
   // is what every refusal and every automatic draw is measured against, so a
@@ -108,6 +113,7 @@ export function CreditLine() {
           lineBank && ["Bank", `${lineBank.name}${lineBank.failedM !== undefined ? ", failed" : ""}`, lineBank.failedM !== undefined ? "neg" : ""],
           ["Total debt to assets", Number.isFinite(cov.leverage) ? `${(cov.leverage * 100).toFixed(0)}%, max ${(cov.lev * 100).toFixed(0)}%` : `Max ${(cov.lev * 100).toFixed(0)}%`, cov.leverage > cov.lev ? "neg" : ""],
           ["Limit set by", basis, "cap-wrap"],
+          was && usd(was.locLim) !== usd(limit) && [`Limit, ${monthLabel(was.m)}`, usd(was.locLim)],
           cov.cut < 0.995 && cov.binding === "leverage" && ["Credit conditions", `Limit at ${(cov.cut * 100).toFixed(0)}% of normal`, "warn"],
           ["Interest paid to date", usd(game.loc?.interestPaid ?? 0)],
         ]} />

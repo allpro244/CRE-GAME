@@ -442,7 +442,8 @@ export function PortfolioPage() {
         const leased = picked.filter((r) => r.rec && r.rec.class !== "land" && !r.h.groundLeased);
         const books = new Set(picked.map((r) => onFundBook(game, r.h.bbl)));
         const noPackage = busy && !busy.unsolicited ? "One package at a time" : books.size > 1 ? "Fund and owned buildings cannot be sold together" : picked.length < 2 ? "Select at least two buildings" : undefined;
-        const noPool = game.facility ? "You already have a portfolio facility" : picked.length < FACILITY_MIN_ASSETS ? `Select at least ${FACILITY_MIN_ASSETS} buildings` : undefined;
+        const fac = game.facility, toAdd = fac ? picked.filter((r) => !fac.bbls.includes(r.h.bbl)) : picked;
+        const noPool = fac ? toAdd.length ? undefined : "Already in the portfolio loan" : picked.length < FACILITY_MIN_ASSETS ? `Select at least ${FACILITY_MIN_ASSETS} buildings` : undefined;
         const run = (go: () => Promise<void> | void) => { setWorking(true); void Promise.resolve(go()).finally(() => setWorking(false)); };
         const st = useStore.getState(), ids = (xs: PRow[]) => xs.map((r) => r.h.bbl);
         return (
@@ -459,7 +460,7 @@ export function PortfolioPage() {
                 <button type="button" className="btn btn-sm" disabled={working || !toList.length} onClick={() => run(() => st.listEach(toList.map((r) => ({ bbl: r.h.bbl, ask: Math.round(r.v) }))))}>List {toList.length} at appraised value</button>
                 {onSale.length > 0 && <button type="button" className="btn btn-sm" disabled={working} onClick={() => run(() => st.delistEach(ids(onSale)))}>Take {onSale.length} off market</button>}
                 <button type="button" className={"btn btn-sm" + (packaging ? " btn-on" : "")} disabled={!!noPackage} title={noPackage} onClick={() => setPackaging(!packaging)}>Sell as package</button>
-                <button type="button" className="btn btn-sm" disabled={!!noPool} title={noPool} onClick={() => openPool(ids(picked))}>Borrow on them together</button>
+                <button type="button" className="btn btn-sm" disabled={!!noPool} title={noPool} onClick={() => openPool(fac ? [...fac.bbls, ...ids(toAdd)] : ids(picked))}>{fac ? "Add to portfolio loan" : "Borrow on them together"}</button>
               </>}
             </div>
             {packaging && !noPackage && <PortfolioSaleDesk bundle={ids(picked)} keep={(b) => setBundle((was) => was.filter((x) => b.includes(x) || !ids(picked).includes(x)))} clear={() => { setBundle([]); setPackaging(false); setBundling(false); }} />}
@@ -534,6 +535,7 @@ export function PortfolioPage() {
               act: () => open(h.bbl, "money"),
             });
             if (h.loan && !game.facility?.bbls?.includes(h.bbl)) {
+              menu.push({ label: "Pay down", act: () => open(h.bbl, "paydown") });
               const due = paydownDue(game, h.bbl, Math.round(h.loan.balance));   // (the mezzanine loan is paid off with it)
               const canPay = fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               menu.push({

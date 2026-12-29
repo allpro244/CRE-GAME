@@ -80,7 +80,7 @@
   background: none;
   border: 0;
   padding: 2px 4px;
-  font-size: 12px;
+  font-size: var(--fs-small);
   line-height: 1;
   color: var(--text-3);
   cursor: pointer;

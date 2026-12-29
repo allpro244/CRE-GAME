@@ -25,7 +25,7 @@ export function OneWarning({ of }: { of: Warn[] }) {
         : first.act
         ? <button type="button" className={"tb-link one-warn-first" + (first.bad ? " neg" : first.plain ? " one-warn-plain" : "")} onClick={(e) => { e.stopPropagation(); first.act!(); }}>{first.label}</button>
         : <span className={"one-warn-first " + (first.bad ? "neg" : "dim")}>{first.label}</span>}
-      {rest.length > 0 && <Menu quiet label={`+${rest.length}`} bad={rest[0].bad}
+      {rest.length > 0 && <Menu quiet plain label={`+${rest.length}`} bad={rest[0].bad}
         items={rest.map((w, i) => ({ id: w.id ?? `${i}:${w.label}`, label: w.label, note: w.tip, bad: w.bad, act: w.act ?? (() => {}) }))} />}
     </span>
   );

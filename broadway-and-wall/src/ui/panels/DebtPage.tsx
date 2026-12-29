@@ -442,7 +442,7 @@ export function DebtPage() {
       {view === "loans" && <>
         <KeyFigures items={[
           { label: "Debt", value: usd(agg.total), exact: usdExact(agg.total), note: shared ? `Your part ${usd(yours)}` : agg.val > 0 && `${pc(agg.ltv)} LTV`, onClick: show("totals") },
-          agg.ds > 0 && { label: "Debt service/yr", value: usd(agg.ds), exact: usdExact(agg.ds), tone: agg.noi < agg.ds && "bad", note: `NOI ${usd(Math.round(agg.noi))}`, onClick: show("totals") },
+          agg.ds > 0 && { label: "Debt service/yr", value: usd(agg.ds), exact: usdExact(agg.ds), tone: agg.noi < agg.ds && "bad", note: agg.noi < agg.ds ? `${usd(agg.ds - agg.noi)} more than NOI` : `NOI ${usd(Math.round(agg.noi))}`, onClick: show("totals") },
           nextDue && { label: "Next loan due", value: monthLabel(nextDue.m), tone: nextDue.m <= game.month ? "bad" : nextDue.m - game.month <= 24 && "warn", note: `${usd(nextDue.bal)}, ${nextDue.name}`, onClick: show("ahead", "Loans due") },
           agg.bal > 0 && { label: "Loans near a limit", value: near.length || "None", tone: near.some((n) => !n.early && (n.failing || n.cure !== 0)) ? "bad" : near.length > 0 && "warn",
             note: worst && `${parcels[worst.bbl]?.address ?? worst.bbl}, ${worst.kind} ${ratioOf(worst.kind, worst.then ?? worst.at)}, ${worst.kind === "DSCR" ? "min" : "max"} ${ratioOf(worst.kind, worst.limit)}`,

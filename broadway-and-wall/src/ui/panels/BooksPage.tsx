@@ -222,7 +222,7 @@ function BalanceSheet({ part }: { part: "sheet" | "deeds" }) {
   return (
     <div>
       {part === "sheet" && <div>
-        <div className="btn-row" style={{ marginBottom: 10 }}>
+        <div className="btn-row" style={{ marginBottom: 8 }}>
           <button
             type="button"
             className={"btn btn-sm" + (view === "today" ? " btn-on" : "")}

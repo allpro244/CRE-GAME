@@ -338,7 +338,7 @@ export function FundClosedCard() {
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
         <div className="delivery-title" id="fund-title">{fundName(game)} closed at {usd(f.size)}</div>
         <Facts rows={rows} />
-        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+        <div className="btn-row" style={{ marginTop: 16, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" onClick={() => { useStore.getState().setPage("market"); close(); }}>Find a deal</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("investors", "Funds"); close(); }}>Funds page</button>
           <button type="button" className="btn" data-esc onClick={close}>Close</button>

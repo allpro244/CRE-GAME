@@ -21,8 +21,8 @@
 .tl-empty .btn { margin-top: 12px; }
 
 /* ---- what you built: you said, it did (ui/panels/file/SaidDid.tsx) ---- */
-.br-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 22px; margin: 2px 0 12px; }
-.br-sum > div { display: grid; gap: 1px; padding-left: 10px; border-left: 2px solid var(--border-strong); }
+.br-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 24px; margin: 2px 0 12px; }
+.br-sum > div { display: grid; gap: 1px; padding-left: 8px; border-left: 2px solid var(--border-strong); }
 .br-sum span { font-size: 11px;color: var(--text-3); }
 .br-sum b { font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
 .br-sum em { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--text-3); }

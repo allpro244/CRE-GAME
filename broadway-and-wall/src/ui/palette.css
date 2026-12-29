@@ -12,7 +12,7 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: calc(var(--topbar-h, 91px) + 34px) 16px 16px;
+  padding: calc(var(--topbar-h, 91px) + 32px) 16px 16px;
 }
 
 .palette {
@@ -22,9 +22,9 @@
   flex-direction: column;
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-2);
-  padding: 13px 15px 9px;
+  padding: 12px 16px 8px;
   animation: palette-arrive 0.16s var(--ease);
 }
 @keyframes palette-arrive {
@@ -43,14 +43,14 @@
   background: rgba(255, 252, 244, 0.72);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px 11px;
+  padding: 8px 12px;
   outline: none;
 }
 .palette-input:focus { border-color: var(--focus); }
 .palette-input::placeholder { color: var(--text-3); opacity: 0.8; }
 
 .palette-list {
-  margin-top: 6px;
+  margin-top: 4px;
   min-height: 0;
   overflow-y: auto;
   display: flex;
@@ -61,14 +61,14 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--text-3);
-  margin: 8px 3px 2px;
+  margin: 8px 2px 2px;
 }
 .palette-group:first-child .palette-group-kicker { margin-top: 4px; }
 
 .palette-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 8px;
   align-items: baseline;
   width: 100%;
   text-align: left;
@@ -77,7 +77,7 @@
   background: none;
   border: none;
   border-radius: var(--radius);
-  padding: 5px 8px 5px 8px;
+  padding: 4px 8px 4px 8px;
   cursor: pointer;
 }
 .palette-row-on {
@@ -113,15 +113,15 @@
   white-space: nowrap;
 }
 
-.palette-empty { padding: 10px 4px 4px; }
+.palette-empty { padding: 8px 4px 4px; }
 
 .palette-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin-top: 8px;
-  padding: 7px 3px 2px;
+  padding: 8px 2px 2px;
   border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--text-3);

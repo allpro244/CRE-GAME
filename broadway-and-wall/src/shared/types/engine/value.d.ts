@@ -2234,6 +2234,12 @@ export interface Disclosure {
  * so. A building with no disclosure (nobody has listed it, nobody has rung)
  * still gets the class model, because there is nothing else to read.
  */
+/**
+ * A PROPERTY'S APPRAISAL AS EVERY PAGE SHOWS IT (engine-rs month/cityappr.rs): the city's of last January, kept until the
+ * next, or your own deed's (`cost`: at what you paid, until its first January). `m` is the month it was struck, `land` its
+ * land a foot of lot, appraised by the city in `landM`; `use` and `usable` (feet of building a foot of lot) are what a vacant lot was priced on. marketAppraisal is a lender's, today.
+ */
+export declare function cityAppraisal(s: GameState, bbl: string): { v: number; land: number; m: number; landM: number; cost: boolean; use?: string; usable?: number };
 export declare function marketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number;
 /** The appraisal before the market check (marketAdj): what the comps and the building's income say. */
 export declare function rawMarketAppraisal(s: GameState, rec: ParcelRecord, bbl: string, grade: Condition | undefined, parcels: Record<string, ParcelRecord>): number;
@@ -2905,7 +2911,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "works" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "works" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;

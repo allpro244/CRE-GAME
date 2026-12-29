@@ -16,7 +16,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { assetValue, cityAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { demolitionCost } from "@/iface/gen/dev";
 import { bestPlan } from "@/iface/gen/plans";
@@ -50,7 +50,7 @@ import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
+import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
@@ -183,7 +183,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   // the ask, so the going-in cap under the contract and the one in the
   // statement beside it disagreed on the same screen.
   const agreedPx = game.talks?.[bbl]?.agreed ? game.talks[bbl].agreedPrice : undefined;
-  const px = at ?? agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels);
+  const px = at ?? agreedPx ?? li?.ask ?? game.approaches[bbl]?.ask ?? cityAppraisal(game, bbl).v;
   const h = asIfOwned(game, bbl, px, d, rec);
   // what the assessor's roll says today, before the sale resets it to the price
   const standingAssessed = assetValue(rec, game.econ, d.cond ?? gradeOf(game, rec), d.condIdx);
@@ -653,7 +653,8 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   return (
     <div className="deal">
       <div className="deal-head">Sell</div>
-      <ValueBridgeFold mixed={!!saleRec && isMixedUse(saleRec)} br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} summary={<>Appraisal: {band(bbl, value)}.</>} />
+      <div className="hint">{appraisedLabel(game, bbl)}: {band(bbl, value)}.</div>
+      <ValueBridgeFold mixed={!!saleRec && isMixedUse(saleRec)} br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} />
       <Slider
         label="Asking price"
         value={price}
@@ -1032,7 +1033,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           <Row k={<><Gloss term="going-in cap">Going-in cap</Gloss></>} v={`${fixed(goingInPct, 2)}%`} strong />
           {rec && rec.class !== "land" && (() => {
             const br = marketValueBridge(game, rec, bbl, gradeOf(game, rec), parcels);
-            return br ? <ValueBridgeFold mixed={isMixedUse(rec)} br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} summary={<>Appraised at {usd(br.band.lo)} to {usd(br.band.hi)}</>} /> : null;
+            return br ? <ValueBridgeFold mixed={isMixedUse(rec)} br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} /> : null;
           })()}
           {/* Stabilised beside it and never instead of it. If this line is far
               above the one at the top, you are buying a leasing job. */}
@@ -1049,7 +1050,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             const h = ip?.h;
             const mktCap = capRateFor(rec, game.econ, h?.condition ?? grade, h?.condIdx);
             const br = marketValueBridge(game, rec, bbl, grade, parcels);
-            const v = priceVerdict(offerPriceRounded, apMid(bbl, marketAppraisal(game, rec, bbl, grade, parcels)));
+            const v = priceVerdict(offerPriceRounded, apMid(bbl, cityAppraisal(game, bbl).v));
             return (
               <Row k="Market cap rate" v={`${mktCap.toFixed(2)}%${br ? ` on ${usd(br.info.stabNoi)} leased-up NOI` : ""}, ${v}`} />
             );
@@ -1615,9 +1616,9 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
   const listSale = useStore((s) => s.listSale);
   const [picked, setAsk] = useState<number | null>(null);
   const h = game.holdings[bbl];
-  // today's appraisal, the one the file's Sell page measures an asking price against; the book's own value is January's
+  // the appraisal the file's Sell page measures an asking price against
   const rec = resolveRec(parcels, game, bbl);
-  const today = h && rec ? apMid(bbl, marketAppraisal(game, rec, bbl, h.condition, parcels)) : 0;
+  const today = h && rec ? apMid(bbl, cityAppraisal(game, bbl).v) : 0;
   const appraisal = today > 0 ? today : january;
   const ask = picked ?? Math.round(appraisal * 1.02);
   const quiet = quietFeeRate(game);

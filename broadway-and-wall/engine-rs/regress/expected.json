@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "57e07ff04becf16e",
+  "fnv": "eff8bcb6541c5d45",
   "month": 1,
   "cash": 2505701,
-  "why": "#2173: a sitting tenant pays no more than its move would cost, and its landlord meets an offer it would rather meet"
+  "why": "#2189: every property's January appraisal is kept in the state; nothing else moves"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d9241bac58689928",
+  "fnv": "d29981a0d5a2ab6a",
   "month": 13,
   "cash": 1856760.7263265694,
-  "why": "#2173: a sitting tenant pays no more than its move would cost, and its landlord meets an offer it would rather meet"
+  "why": "#2189: every property's January appraisal is kept in the state; nothing else moves"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2973f1ac40aafee7",
+  "fnv": "28f8ef1fbb454be5",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2173: a sitting tenant pays no more than its move would cost, and its landlord meets an offer it would rather meet"
+  "why": "#2189: every property's January appraisal is kept in the state; nothing else moves"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1fa94c2d81b3d9cd",
+  "fnv": "11979b3be37a2192",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2173: a sitting tenant pays no more than its move would cost, and its landlord meets an offer it would rather meet"
+  "why": "#2189: every property's January appraisal is kept in the state; nothing else moves"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8166de1ab7f1b67a",
+  "fnv": "34969a2b73c2426e",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2173: a sitting tenant pays no more than its move would cost, and its landlord meets an offer it would rather meet"
+  "why": "#2189: every property's January appraisal is kept in the state; nothing else moves"
  }
 }

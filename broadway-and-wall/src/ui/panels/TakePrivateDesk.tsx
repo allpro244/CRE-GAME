@@ -108,13 +108,13 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
             <tbody>
               <tr><td>Situation</td><td className={"n" + (q.situation === "distressed" ? " neg" : "")}>{SIT_WORD[q.situation]}</td></tr>
               {q.situation !== "healthy" && <tr><td className="i" colSpan={2}>{plain(q.situationWhy)}</td></tr>}
-              <tr><td>Appraised value, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
+              <tr><td>Value today, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
               {q.deeds.some((d) => d.work) && <tr><td className="i">Its projects, counted at land and cost to date</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work ? d.value : 0), 0))}</td></tr>}
               {q.deeds.some((d) => d.work) && <tr><td className="i">What builders would pay for them now</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work?.sells ?? 0), 0))}</td></tr>}
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(q.noi)}{q.gross > 0 ? `, ${((q.noi / q.gross) * 100).toFixed(1)}% cap` : ""}</td></tr>
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>
-              <tr className="on"><td>Net worth at today's appraisals</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
+              <tr className="on"><td>Net worth at today's values</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
               <tr className="on"><td>Asking price{q.ask > q.nav + 1000 ? ", above net worth" : q.ask < q.nav - 1000 ? ", below net worth" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>
               <tr><td>Asking price plus debt, less cash</td><td className="n">{usd(q.ask + q.debt - q.cash)}</td></tr>
@@ -124,11 +124,11 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                   : <button type="button" className="tb-link" disabled={wantsParts} onClick={() => setPartsAsked(`${game.month}:${firmId}`)}>{wantsParts ? "Calculating" : "Calculate"}</button>}
               </td></tr>}
               {/* (a building nobody can buy today is not worth nothing: it is kept, so the line above leaves it out) */}
-              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, appraised value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
+              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
               {q.partsDue > 0 && <tr><td>Parts due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>
-          {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Appraised building by building. The balance sheet uses averages, so the two differ.</div>}
+          {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Valued building by building, today. The balance sheet uses January's appraisals, so the two differ.</div>}
 
           <div className="tb-scroll"><table className="tb">
             <thead>
@@ -290,10 +290,10 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
   { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need ?? r.least, fmt: "usd",
     cell: (r) => (r.need !== null ? usd(r.need) : r.least !== null ? "More than you have" : ""), tone: (r) => (r.short || r.least !== null ? "neg" : undefined) },
-  { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
+  { id: "gross", label: "Value today", title: "Value of its properties at today's market", get: (r) => r.gross, fmt: "usd" },
   { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
   { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
-  { id: "premium", label: "Premium", title: "Asking price over appraised value less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
+  { id: "premium", label: "Premium", title: "Asking price over value today less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
 ];
 
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {

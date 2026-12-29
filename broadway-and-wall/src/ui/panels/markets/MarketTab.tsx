@@ -234,7 +234,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         {k !== "multifamily" && <Fig k={<Gloss term="TI">TI</Gloss>} v={`$${tiLo.toFixed(2)} to $${tiHi.toFixed(2)}/sf`} sub="Per lease year" />}
         {grades.map((g) => <Fig key={g.g} k={g.g === "Trophy" ? "Effective rent, Trophy" : `Effective rent, class ${g.g}`} v={`$${g.r.toFixed(0)}/sf`} i />)}
         <Fig k="Construction cost" v={`$${sp.build.toFixed(0)}/sf`} sub="Low-rise, without land" />
-        <Fig k="Land" late={lateTitle} v={land ? `$${land.psf.toFixed(0)}/sf` : lots ? "None" : ""} sub={land ? `Per buildable sf, middle half $${land.lo.toFixed(0)} to $${land.hi.toFixed(0)}, ${land.n} lot${land.n === 1 ? "" : "s"}` : undefined} />
+        <Fig k="Land" late={lateTitle} v={land ? `$${land.psf.toFixed(0)}/sf` : lots ? "None" : ""} sub={land ? `As appraised in January, per buildable sf, middle half $${land.lo.toFixed(0)} to $${land.hi.toFixed(0)}, ${land.n} lot${land.n === 1 ? "" : "s"}` : undefined} />
         <Fig k="Stabilized value" v={`$${sp.value.toFixed(0)}/sf`} sub={`At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap`} />
         <Fig k={<Gloss term="yield on cost">Yield on cost</Gloss>} late={lateTitle} v={sp.yoc !== null ? `${sp.yoc.toFixed(2)}%` : ""} sub="Before loan interest and leasing costs" />
         <Fig k="Development spread" late={lateTitle} v={sp.spread === null ? "" : `${signed(sp.spread * 100, 0)} bps`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0} sub="Yield on cost less cap rate" />

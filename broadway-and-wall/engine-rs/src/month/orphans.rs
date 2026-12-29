@@ -114,7 +114,7 @@ pub fn site_sells_for(s: &GameState, j: &GameStateCityJobsItem, rec: &ParcelReco
     let bids = mk.map_or(Vec::new(), |mk| room_bids(s, j, rec, mk));
     max(lot, round(bids.get(1).or(bids.first()).copied().unwrap_or(0.0)))
 }
-fn stalled_on<'a>(s: &'a GameState, bbl: &str) -> Option<&'a GameStateCityJobsItem> {
+pub(super) fn stalled_on<'a>(s: &'a GameState, bbl: &str) -> Option<&'a GameStateCityJobsItem> {
     s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.orphaned == Some(true))
 }
 /// The stalled job is worth more to some builder than its bare site is.

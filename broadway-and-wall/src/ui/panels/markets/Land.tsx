@@ -73,7 +73,7 @@ export function MarketsLand() {
 
       <table className="tb" style={{ marginTop: 16 }}>
         <thead>
-          <tr><th>Vacant lots by use</th><th className="n">Fits</th><th className="n">Viable</th><th className="n">Viable, for sale</th><th className="n">Land per buildable sf</th></tr>
+          <tr><th>Vacant lots by use</th><th className="n">Fits</th><th className="n">Viable</th><th className="n">Viable, for sale</th><th className="n" title="Vacant lots, as appraised in January">Land per buildable sf</th></tr>
         </thead>
         <tbody>
           {CLASSES.map((k) => {

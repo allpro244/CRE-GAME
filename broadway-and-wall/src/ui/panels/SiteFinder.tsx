@@ -19,6 +19,7 @@ import { ownerName } from "@/ui/derive";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 import { useStore } from "@/state/store";
 import { landRead, landValue, resolveRec } from "@/iface/gen/value";
+import { appraisedAt } from "@/ui/panels/broker";
 import { sitesThatPencil, isOpenSite, landPencils } from "@/iface/gen/buybox";
 import { demandNow } from "@/iface/gen/demand";
 import { spendable } from "@/iface/gen/credit";
@@ -70,10 +71,10 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
   for (const p of sitesThatPencil(game, parcels, 999)) {
     if (game.approaches[p.bbl]) continue;
     yield;
-    const pay = p.builderPsf * p.lotArea;
+    const pay = p.builderPsf * p.lotArea, price = appraisedAt(game, parcels, p.bbl);
     const rec = resolveRec(parcels, game, p.bbl);
     offMarket.push({
-      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price: p.value, pay, ratio: p.value > 0 ? pay / p.value : 0,
+      bbl: p.bbl, address: p.address, lotSf: p.lotArea, price, pay, ratio: p.value > 0 ? pay / p.value : 0,
       scheme: schemeLabel(p.use, p.floors), owner: ownerName(game, parcels, p.bbl) ?? "Unknown", dmd: rec ? demandNow(game, rec) : -1,
     });
   }
@@ -157,12 +158,12 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
       )}
 
       <div className="page-section" style={{ marginTop: 10 }}>Off market</div>
-      <div className="hint">Worth building on at market value. Owners usually want more.</div>
+      <div className="hint">Worth building on at today's market value. Appraised each January. Owners usually want more.</div>
       {offMarket.length === 0
         ? <div className="dim">{late ? "Loading" : "None"}</div>
         : (
           <>
-            {table(offMarket, allOff, market, "Market value", "Residual/value", true)}
+            {table(offMarket, allOff, market, "Appraised value", "Residual/value today", true)}
             {more(allOff, setAllOff, offMarket.length)}
           </>
         )}

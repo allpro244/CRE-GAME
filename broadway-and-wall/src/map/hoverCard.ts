@@ -1,7 +1,7 @@
 // THE HOVER CARD — a building's numbers before you commit to a click.
 //
 // Everything here is read off the same functions the property panel prints
-// (marketAppraisal, goingIn, marketRentPsfYr, ownerAt), so pointing and
+// (cityAppraisal, goingIn, marketRentPsfYr, ownerAt), so pointing and
 // clicking can never disagree about a building. Nothing is computed for the
 // card alone. Occupancy is labelled the way the panel labels it: "in place"
 // only when the owner has shown a rent roll (or it is yours), otherwise the
@@ -10,12 +10,11 @@ import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
-import { marketAppraisal, resolveRec } from "@/iface/gen/value";
-import { gradeOf } from "@/iface/gen/rivals";
+import { cityAppraisal, resolveRec } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { mixOf } from "@/iface/gen/mix";
 import { productOf } from "@/shared/products";
-import { goingIn, occRead } from "@/ui/panels/shared";
+import { apMid, appraisedLabel, goingIn, occRead } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";
 
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -33,8 +32,8 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   const bbl = rec0.bbl;
   const rec = resolveRec(parcels, g, bbl) ?? rec0;
   const own = g.holdings?.[bbl];
-  // the grade it stands at today, as the property page reads it, not the one its age suggests
-  const appraised = marketAppraisal(g, rec, bbl, own?.condition ?? gradeOf(g, rec), parcels);
+  // January's, at the middle of its range, as the card and the page have it
+  const appraised = apMid(bbl, cityAppraisal(g, bbl).v);
   const building = rec.class !== "land" && rec.bldgArea > 0 && !g.developments?.[bbl];
   let occ: number | null = null;
   if (building) {
@@ -83,7 +82,7 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
   return [
     `<div class="ht-addr">${esc(b.address)}</div>`,
     row("Asset class", b.assetClass),
-    row("Appraised", usd(b.appraised)),
+    row(appraisedLabel(g, rec0.bbl, "Appraised"), usd(b.appraised)),
     row("Demand", `${b.demand} / 100`),
     ...(b.uc ? [
       row("Building", `${b.uc.uses.join(" + ")} · ${b.uc.sf.toLocaleString()} sf`),

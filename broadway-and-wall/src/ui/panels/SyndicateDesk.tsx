@@ -133,7 +133,7 @@ export function SyndicateDesk() {
         <thead><tr><th>Top investor records</th><th>Score</th><th>Experience, ranks equal scores</th><th>Record</th></tr></thead>
         <tbody>
           {street.map((f) => (
-            <tr key={f.id} style={{ fontWeight: f.id === "you" ? 600 : undefined }}>
+            <tr key={f.id} style={{ fontWeight: f.id === "you" ? "var(--fw-strong)" : undefined }}>
               <td>{f.rank}. {f.name}</td><td>{f.score.toFixed(1).replace("-", "−")}</td><td>{f.n.toFixed(1)}</td><td>{f.band}</td>
             </tr>
           ))}

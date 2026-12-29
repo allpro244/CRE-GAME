@@ -2,7 +2,7 @@
    dimmed. Nothing in this style may read as a control. */
 .advisor-line {
   grid-column: 1 / -1;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.5;
   color: var(--text-3);
   margin-top: 8px;
@@ -11,6 +11,6 @@
 }
 
 /* Deals: what a sale leaves you with, beside the button that takes it. */
-.deal-net { align-self: center; font-size: 13px; color: var(--text-3); }
+.deal-net { align-self: center; font-size: var(--fs-body); color: var(--text-3); }
 /* The card you were sent to Deals for, outlined while you find it. */
 .deal-lit { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--radius); }

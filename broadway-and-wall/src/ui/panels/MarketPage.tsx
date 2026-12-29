@@ -1,3 +1,4 @@
+import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -176,17 +177,11 @@ export function BuildingDatabase() {
     <div>
       <div className="btn-row" style={{ marginBottom: 6, alignItems: "center" }}>
         {["all", ...TYPES.filter((c) => byType[c] || cls === c)].map((c) => (
-          <button key={c} className={"btn" + (cls === c ? " btn-on" : "")} onClick={() => { setCls(c); setPg(0); }}>
+          <button key={c} className={"btn btn-sm" + (cls === c ? " btn-on" : "")} onClick={() => { setCls(c); setPg(0); }}>
             {c === "all" ? `All ${rows.length}` : `${c} ${byType[c] ?? 0}`}
           </button>
         ))}
-        <input
-          value={q}
-          onChange={(e) => { setQ(e.target.value); setPg(0); }}
-          placeholder="Address or owner"
-          style={{ flex: 1, minWidth: 120, background: "transparent", border: "1px solid rgba(120,100,70,0.35)",
-                   borderRadius: 4, padding: "4px 8px", font: "inherit", color: "inherit" }}
-        />
+        <SearchBox className="mkt-find"><input value={q} placeholder="Address or owner" onChange={(e) => { setQ(e.target.value); setPg(0); }} /></SearchBox>
         {q.trim() !== "" && <span className="mkt-fcount"><b className="mono">{shown.length}</b> match</span>}
       </div>
       <table className="tbl mkt-all">

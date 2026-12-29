@@ -254,7 +254,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
           {status === "nomap" ? "The 3D model needs the city map to be showing." : status === "nolot" ? "No lot outline to stand the model on." : "3D is not available in this browser."}
         </div>
       )}
-      <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)", pointerEvents: "none" }}>
+      <div style={{ position: "absolute", left: 8, top: 6, fontSize: "var(--fs-small)", color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)", pointerEvents: "none" }}>
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round((H || p.floors * FLOOR_M) * 3.281)} ft tall · opens ${year}` : "Choose a use and floors to see the building"}
       </div>
       <SchemeControls spin={spin} go={go} />

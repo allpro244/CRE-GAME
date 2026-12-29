@@ -4,25 +4,26 @@
 .app .cap-cols.cap-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
 .app .cap-cols > .cap-all { grid-column: 1 / -1; }
 .app .cap-gap { margin-top: 12px; }
-.app .cap-note { font-size: 12px; color: var(--text-2); margin: 4px 0 8px; }
+.app .cap-note { font-size: var(--fs-small); color: var(--text-2); margin: 4px 0 8px; }
 .app .cap-note.neg { color: var(--neg); }
 .app .cap-note.warn { color: var(--warn); }
 .app .tb td.cap-wrap { white-space: normal; }
 .app .tb td .btn-row { margin: 0; gap: 4px; justify-content: flex-end; }
 .app .tb tr.cap-on td { background: var(--accent-soft); }
-.app .tb tr.cap-sub td { border-top: 0; color: var(--text-2); font-size: 12px; }
+.app .tb tr.cap-sub td { border-top: 0; color: var(--text-2); font-size: var(--fs-small); }
 .app .tb tr.cap-top > td { border-bottom: 0; }
 .app .tb tr.cap-static, .app .tb tr.cap-static tr { cursor: default; }
 .app .tb tr.cap-static:hover td { background: none; }
 .app .tb tr.cap-static .tb-pick tbody tr { cursor: pointer; }
 .app .tb tr.cap-static .tb-pick tbody tr:hover td { background: var(--surface-2); }
 .app .tb td.cap-indent { padding-left: 16px; }
-.app .debt-sub { font-size: 11px; line-height: 1.3; color: var(--text-2); }
+.app .debt-sub { font-size: var(--fs-small); line-height: 1.3; color: var(--text-2); }
 .app .debt-sub.neg { color: var(--neg); }
 
 /* Debt: the loan table's dates and figures stay on one line, its buttons wrap. */
 .app .debt-loans > thead th { vertical-align: bottom; }
-.app .debt-loans > tbody > tr > td:first-child { min-width: 110px; }
+.app .debt-loans > tbody > tr > td:first-child { min-width: 116px; }
+.app .debt-loans > tbody > tr > td:nth-child(7) { min-width: 72px; }
 .app .debt-loans > tbody > tr > td.debt-act { white-space: normal; min-width: 200px; }
 .app .debt-loans > tbody > tr > td.debt-behind { padding-left: 16px; }
 .app .debt-refi-open { margin: 8px 0 12px; padding: 8px 0 12px; border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); max-width: 100%; overflow-wrap: anywhere; }

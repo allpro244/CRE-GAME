@@ -1,16 +1,9 @@
-/* THREE FACES, EACH WITH ONE JOB.
-   Source Serif 4 — display: page titles, addresses, the wordmark.
-   Inter          — the interface: labels, prose, buttons.
-   JetBrains Mono — every figure, tabular, so a column of money lines up.
-   Latin subsets only (≈140 KB together), bundled so the single-file build
-   carries them and the game looks the same offline. */
-@font-face {
-  font-family: "Source Serif 4 Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 900;
-  src: url("../../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2") format("woff2-variations");
-}
+/* ONE FACE: Inter (SIL Open Font License 1.1), the Latin subset, bundled so the single-file build carries it and the game
+   looks the same offline. Sizes and weights: tokens.css.
+   FIGURES OF EQUAL WIDTH, EVERYWHERE, so a column lines up and a figure does not shift as it counts: the ten digits come
+   from inter-digits.woff2, the same Inter with its own equal-width digits in the digits' places (made with fontTools from
+   the file below: its `tnum` forms written over 0 to 9). Asked for as `tabular-nums` they came with wide hyphens and
+   colons in every sentence, and each `font:` shorthand lost them again. */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -19,9 +12,10 @@
   src: url("../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
 }
 @font-face {
-  font-family: "JetBrains Mono Variable";
+  font-family: "Inter Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 100 800;
-  src: url("../../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  unicode-range: U+30-39;
+  src: url("./inter-digits.woff2") format("woff2-variations");
 }

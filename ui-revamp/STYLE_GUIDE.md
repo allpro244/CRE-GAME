@@ -71,9 +71,36 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 2. Color means gain, loss or warning.
 3. No gradients, glows, colored side stripes, pill badges, decorative glyphs, oversized headings or idle space.
    Exception: the red, amber and gray distress tags on the For sale list stay. Their color carries meaning.
-4. Type 11, 12, 13, 15, 20. Text inside a page is one step larger: 12, 13, 14, 15, headings 17 and 20. All from `src/ui/system/tokens.css`.
+4. Five sizes of type and two weights: see Type.
 5. One solid button per decision, the rest outlined. One table style, one input style.
 6. Check at 1920x1080 and 1280x720.
+
+## Type
+
+One face, Inter. Digits are all one width, everywhere, without asking.
+
+| Token | px | Use |
+|---|---|---|
+| `--fs-small` | 12 | Labels, table heads, the line under a figure |
+| `--fs-body` | 14 | What is read and pressed. Tables of more than eight columns |
+| `--fs-head` | 16 | A block's heading |
+| `--fs-large` | 20 | A figure that leads where 24 does not fit |
+| `--fs-title` | 24 | A page's title and its key figures |
+| `--fs-note`, `--fs-text` | 12, 14 | Shared pieces that also stand on the map: inside a page they are 14 and 16 |
+
+`--fw` (400) for text, `--fw-strong` (600) for headings, totals, buttons and what is chosen. No third weight, no other size:
+set size, color or space apart instead.
+
+## Icons
+
+Lucide thin lines, drawn by `Icon` in `kit/Icon.tsx`. They go in three places and nowhere else:
+
+1. The six desks in the menu.
+2. A box that searches: `SearchBox`.
+3. A button that opens a list: the arrow, which `Menu` and every `select` carry already. Not "+2", which says what is behind it.
+
+An icon never stands without its word. Not beside a figure, a heading, a warning or an ordinary button, and none on the menu's
+foot. A new one is added to `SHAPES` from Lucide, never drawn or taken from another set.
 
 ## Spacing, lines and corners
 
@@ -111,7 +138,7 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 glossary has.
 
 `node tools/css-scale.mjs` (in `smoke`) fails on a value off the scale, a third line width, another corner, and a colour name that
-does not exist. A line that has to stay carries `scale-ok: <why>`.
+does not exist, or a size, weight or face of type that is not a token. A line that has to stay carries `scale-ok: <why>`.
 
 ## Before and after, from the buying page
 

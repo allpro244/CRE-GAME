@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { overPage } from "@/ui/kit/overPage";
+import { Icon } from "@/ui/kit/Icon";
 import "./plain.css";
 
 export interface MenuItem {
@@ -22,8 +23,10 @@ export interface MenuItem {
  * ONE BUTTON, A LIST UNDER IT. The rare controls of a row, a table or a page (ui-revamp/DECLUTTER.md rule 3).
  * `quiet`: a button drawn on every row of a table is plain text until its row is pointed at.
  */
-export function Menu({ items, label = "Actions", quiet, className = "", bad }: {
+export function Menu({ items, label = "Actions", quiet, className = "", bad, plain }: {
   items: MenuItem[]; label?: string; quiet?: boolean; className?: string; bad?: boolean;
+  /** No arrow: a count that says there is more behind it ("+2"). */
+  plain?: boolean;
 }) {
   // where the list hangs, on the window: inside the table its frame cut the list off under the last rows
   const [at, setAt] = useState<{ right?: number; left?: number; top?: number; bottom?: number } | null>(null);
@@ -65,7 +68,7 @@ export function Menu({ items, label = "Actions", quiet, className = "", bad }: {
   return (
     <span className="row-menu" onClick={(e) => e.stopPropagation()}>
       <button ref={btn} type="button" className={"btn btn-sm row-menu-btn" + (quiet ? " row-menu-quiet" : "") + (open || items.some((i) => i.on && !i.tick) ? " btn-on" : "") + (bad ? " neg" : "") + (className && ` ${className}`)}
-        aria-haspopup="menu" aria-expanded={open} onClick={toggle}>{label}</button>
+        aria-haspopup="menu" aria-expanded={open} onClick={toggle}>{label}{!plain && <Icon name="down" />}</button>
       {at && overPage(
         <div className="row-menu-list" role="menu" ref={list} style={{ ...at, maxHeight: at.top !== undefined ? window.innerHeight - at.top - 8 : window.innerHeight - at.bottom! - 8 }}>
           {items.map((i) => (

@@ -150,20 +150,20 @@ export function CompsSheet() {
                 onClick={() => { setPage("none"); select(c.bbl); }}>
                 <td>
                   <div>{c.address}{c.distress ? ", distressed" : ""}</div>
-                  <div className="dim" style={{ fontSize: 11 }}>
+                  <div className="dim" style={{ fontSize: "var(--fs-small)" }}>
                     {[monthLabel(c.m), CLASS_LABEL[c.cls as keyof typeof CLASS_LABEL] ?? c.cls, vintage(c)].filter(Boolean).join(", ")}
                   </div>
                 </td>
                 <td className="num">
                   {usd(c.price)}
-                  <div className="dim" style={{ fontSize: 11 }}>
+                  <div className="dim" style={{ fontSize: "var(--fs-small)" }}>
                     {c.sf > 0 ? `$${c.psf.toFixed(0)}/sf` : `$${c.psf.toFixed(0)}/sf land`}
                     {c.capRate > 0 ? `, ${c.capRate.toFixed(2)}% cap` : ""}
                   </div>
                 </td>
                 <td>
                   <div className={c.buyer === firmShort(game) ? "" : "dim"}>{c.buyer}</div>
-                  <div className={c.seller === firmShort(game) ? "" : "dim"} style={{ fontSize: 11 }}>from {c.seller}</div>
+                  <div className={c.seller === firmShort(game) ? "" : "dim"} style={{ fontSize: "var(--fs-small)" }}>from {c.seller}</div>
                 </td>
               </tr>
             ))}

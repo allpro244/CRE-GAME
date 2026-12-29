@@ -10,18 +10,18 @@
 .biz-sheet {
   width: min(760px, 100%); background: var(--surface-1); color: var(--text);
   border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-3);
-  padding: var(--sp-4) var(--sp-5); font-size: var(--fs-sm);
+  padding: var(--sp-4) var(--sp-5); font-size: var(--fs-note);
 }
 .biz-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: var(--sp-3); }
-.biz-kicker { font-size: var(--fs-2xs);color: var(--text-3); }
-.biz-title { font-family: var(--font-ui); font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.biz-kicker { font-size: var(--fs-small);color: var(--text-3); }
+.biz-title { font-family: var(--font-ui); font-size: var(--fs-title); line-height: var(--lh-tight); }
 .biz-sub { color: var(--text-2); margin-top: 2px; }
 .biz-link {
   background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer;
   text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; text-align: left;
 }
 .biz-link:hover { color: var(--accent); }
-.biz-lab { font-size: var(--fs-xs); color: var(--text-3); }
+.biz-lab { font-size: var(--fs-note); color: var(--text-3); }
 .biz-spark { display: block; }
 .biz-why { margin-bottom: var(--sp-3); }
 .biz-trend { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }

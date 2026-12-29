@@ -1,3 +1,4 @@
+import { Icon } from "@/ui/kit/Icon";
 import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
@@ -706,7 +707,7 @@ export default function TopBar() {
                 aria-current={on ? "page" : undefined}
                 onClick={() => setPage(on && page !== "property" ? "none" : deskLanding(d, counts, game))}
               >
-                <span className="rail-label">{d.label}</span>
+                <Icon name={d.id} /><span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
                   : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "Loan or cash needs an answer" : "Loans due soon"}>!</span>
                   : null}

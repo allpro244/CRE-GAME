@@ -4,11 +4,11 @@
 /* ---------- at most four figures, large: space sets them apart, not boxes ---------- */
 .app .keyfigs { display: flex; flex-wrap: wrap; gap: 12px 48px; margin: 0 0 24px; }
 .app .keyfig { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; }
-.app .keyfig-label { font-size: 12px; color: var(--text-3); }
-.app .keyfig-value { font-size: 20px; font-weight: 600; line-height: 1.25; color: var(--text); }
+.app .keyfig-label { font-size: var(--fs-small); color: var(--text-3); }
+.app .keyfig-value { font-size: var(--fs-title); font-weight: var(--fw-strong); line-height: 1.25; color: var(--text); }
 .app .keyfig-value.neg { color: var(--neg); }
 .app .keyfig-value.warn { color: var(--warn); }
-.app .keyfig-note { font-size: 12px; color: var(--text-2); }
+.app .keyfig-note { font-size: var(--fs-small); color: var(--text-2); }
 .app .keyfig-go { cursor: pointer; }
 .app .keyfig-go .keyfig-label { text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .app .keyfig-go:hover .keyfig-label { color: var(--text); text-decoration-color: currentColor; }
@@ -19,7 +19,7 @@
 .row-menu-btn { padding-left: 8px; padding-right: 8px; line-height: 1; }
 /* WHAT CAN BE PRESSED LOOKS IT: a box (a button) or an underline (a link, and a button drawn many times over). Nothing else is
    underlined, and nothing that opens something goes without. */
-.app .row-menu-btn.row-menu-quiet:not(.btn-on) { background: none; border-color: transparent; color: var(--text-2); font-weight: 400; }
+.app .row-menu-btn.row-menu-quiet:not(.btn-on) { background: none; border-color: transparent; color: var(--text-2); font-weight: var(--fw); }
 .app .row-menu-btn.row-menu-quiet:not(.btn-on), .app .pf-vital-door, .app button.tstat .tstat-label, .app .bar-more-btn .tstat-value {
   text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px;
 }
@@ -34,21 +34,29 @@
 }
 .row-menu-item {
   all: unset; box-sizing: border-box; cursor: pointer; flex: none;
-  padding: 4px 8px; border-radius: var(--radius); font-size: 13px; color: var(--text);
+  padding: 4px 8px; border-radius: var(--radius); font-size: var(--fs-body); color: var(--text);
   white-space: nowrap; text-align: left;
 }
 .row-menu-item.neg { color: var(--neg); }
 .row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--accent-soft); }
 .row-menu-item:disabled { color: var(--text-3); opacity: 0.6; cursor: default; }
-.row-menu-item.row-menu-on { font-weight: 600; }
+.row-menu-item.row-menu-on { font-weight: var(--fw-strong); }
 .row-menu-item input { margin: 0 8px 0 0; vertical-align: -2px; pointer-events: none; }
-.row-menu-why { display: block; font-size: 12px; }
+.row-menu-why { display: block; font-size: var(--fs-small); }
 
 /* ---------- one warning ---------- */
-.app .one-warn { display: inline-flex; align-items: baseline; gap: 2px; min-width: 0; max-width: 100%; font-size: 12px; }
+.app .one-warn { display: inline-flex; align-items: baseline; gap: 2px; min-width: 0; max-width: 100%; font-size: var(--fs-small); }
 .app .one-warn-first { min-width: 0; text-align: left; }
 .app .one-warn-plain:not(:hover) { color: var(--text-3); text-decoration: none; border-bottom-color: transparent; }
-.app .one-warn .row-menu-btn { padding: 0 4px; font-size: 12px; min-height: 0; height: 17px; }
+.app .one-warn .btn.row-menu-btn { padding: 0 4px; font-size: var(--fs-small); min-height: 0; height: 17px; }
 
 /* ---------- the line of controls over a table: finding on the left, the menus on the right ---------- */
 .app .controls-end { margin-left: auto; display: inline-flex; gap: 8px; }
+
+/* ---------- a thin line drawing beside a word (Icon.tsx): as tall as the word, and quieter than it ---------- */
+.icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; opacity: 0.85; }
+.icon-down { width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; }
+.btn > .icon-down { margin-left: 0; }
+.search-box { position: relative; display: inline-flex; }
+.search-box .icon { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.app .search-box input { flex: 1; min-width: 0; padding-left: 32px; }

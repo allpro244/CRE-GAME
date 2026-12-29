@@ -260,7 +260,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                     cursor: x.available && x.maxProceeds > 0 ? "pointer" : "not-allowed",
                     opacity: x.available && x.maxProceeds > 0 ? undefined : 0.5,
                     background: x.id === picked ? "rgba(120,160,255,0.14)" : undefined,
-                    fontWeight: x.id === picked ? 600 : undefined,
+                    fontWeight: x.id === picked ? "var(--fw-strong)" : undefined,
                   }}
                   onClick={() => { if (x.available && x.maxProceeds > 0) choose(x.id); }}
                   // The table is the picker (a row of buttons above it said the
@@ -271,7 +271,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                 >
                   <td>
                     {x.lender}, {loanWords(x)}
-                    <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>
+                    <div className="dim" style={{ fontSize: "var(--fs-small)", fontWeight: "var(--fw)" }}>
                       {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "Declined")}
                     </div>
                     {/* A desk whose `why` already names the rent-roll haircut
@@ -279,10 +279,10 @@ export function RefiSection({ bbl }: { bbl: string }) {
                         window or its own appetite cutting the stated advance.
                         Both reasons, or the player fixes the wrong one. */}
                     {x.why && px > 0 && x.advanceWhy && !x.why.includes(x.advanceWhy) && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>{x.advanceWhy}</div>
+                      <div className="dim" style={{ fontSize: "var(--fs-small)", fontWeight: "var(--fw)" }}>{x.advanceWhy}</div>
                     )}
                     {x.available && (x.sheetWhy || (px > 0 && Math.abs(x.advanceToday - x.advanceLtv) > 0.02)) && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>Max LTV {(x.advanceLtv * 100).toFixed(0)}%{x.sheetWhy ? `: ${x.sheetWhy}` : ""}</div>
+                      <div className="dim" style={{ fontSize: "var(--fs-small)", fontWeight: "var(--fw)" }}>Max LTV {(x.advanceLtv * 100).toFixed(0)}%{x.sheetWhy ? `: ${x.sheetWhy}` : ""}</div>
                     )}
                   </td>
                   <td className="num">{x.available ? pct(x.ratePct) : ""}</td>

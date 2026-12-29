@@ -1,8 +1,11 @@
 import { OwnerMark, fundName, fundPart } from "@/ui/kit/Owner";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import Fold from "@/ui/Fold";
+import { useViewJump } from "@/ui/deskView";
+import { ViewSwitch } from "@/ui/panels/shared";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { BooksYear, GameState } from "@/shared/engineTypes";
@@ -14,8 +17,7 @@ import { balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView } fro
 import type { BalanceSheetView, PnlView } from "@/shared/types/engine/books";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { NOL_SHELTER_CAP } from "@/shared/tax";
-import { compFlows } from "@/iface/gen/comps";
-import { usd, pct } from "@/ui/format";
+import { usd, usdExact, pct } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import { syndicateView } from "@/iface/gen/syndicate";
 import { CompsSheet } from "@/ui/panels/CompsSheet";
@@ -47,7 +49,12 @@ const addYear = (a: BooksYear, b: BooksYear) =>
   Object.fromEntries(Object.keys({ ...a, ...b }).map((k) => [k, ((a as never)[k] ?? 0) + ((b as never)[k] ?? 0)])) as unknown as BooksYear;
 const partners = (game: GameState, b: BooksYear) => game.fund ? 0 : (b.lpCalled ?? 0) + (b.fees ?? 0) - (b.lpDistributed ?? 0);
 
-type BooksTab = "balance" | "pnl" | "cash";
+type BooksTab = "worth" | "balance" | "pnl" | "cash" | "deeds" | "sales";
+const HOME: Record<string, BooksTab> = {
+  "Net worth change": "worth", "Property tax appeals": "worth", "Property-tax desk": "worth", "Balance sheet": "balance", "Income statement": "pnl", "Cash flow": "cash",
+  "By property": "deeds", "Market activity": "sales", "All sales": "sales",
+};
+const WHOLE = new Set(["Net worth change", "Balance sheet", "Income statement", "Cash flow", "By property", "Market activity", "All sales"]);
 const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** A statement figure: blank at zero, brackets for a loss or a cost. */
 const amount = (v: number) => Math.abs(v) < 0.5 ? "" : v < 0 ? `(${usd(-v)})` : usd(v);
@@ -58,11 +65,9 @@ export function BooksPage() {
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);
   const setPage = useStore((s) => s.setPage);
-  // Portfolio's link still asks for the tax section by its old name.
-  const pageJump = useStore((s) => s.pageJump);
-  useEffect(() => { if (pageJump === "Property-tax desk") useStore.setState({ pageJump: "Property tax appeals" }); }, [pageJump]);
   const select = useStore((s) => s.select);
-  const [tab, setTab] = useState<BooksTab>("balance");
+  const [tab, setTab] = useState<BooksTab>("worth");
+  useViewJump("books", HOME, WHOLE, setTab);
   // THE SAME NET WORTH THE TOP BAR PRINTS. This read `nwHistory`, the figure
   // stamped at the last tick — so for the rest of any month in which you
   // bought or sold, the tile disagreed with the bar above it ($2.54M against
@@ -84,39 +89,24 @@ export function BooksPage() {
     const rec = resolveRec(parcels, game, h.bbl);
     return q && q.worth > 0 && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
   }).sort((a, b) => b.worth - a.worth);
+  const peak = Math.max(0, ...(game.nwHistory ?? [])), peakAt = (game.nwHistory ?? []).lastIndexOf(peak);
   const goProperty = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
   return (
     <div>
-      {/* The page opens with the change attributed: where the move came from,
-          before the totals that only say how big it was. */}
+      <ViewSwitch<BooksTab> label="Books" on={tab} set={setTab} views={[
+        { id: "worth", label: "Net worth" }, { id: "balance", label: "Balance sheet" }, { id: "pnl", label: "Income statement" }, { id: "cash", label: "Cash flow" },
+        { id: "deeds", label: "By property" }, { id: "sales", label: "Market sales" },
+      ]} />
+      {tab === "worth" && <>
+      <KeyFigures items={[
+        { label: "Net worth", value: usd(nw), exact: usdExact(nw), tone: nw < 0 && "bad", note: peak > nw * 1.005 && `Peak ${usd(peak)}, ${monthLabel(peakAt)}`, onClick: () => setTab("balance") },
+        { label: "Cash", value: usd(game.cash), exact: usdExact(game.cash), tone: game.cash < 0 && "bad", onClick: () => setTab("cash") },
+        { label: "Gain on sales, all time", value: usd(realized), exact: usdExact(realized), tone: realized < 0 && "bad", note: `${exits.length} sold`, onClick: () => setPage("portfolio") },
+        { label: "Taxes paid, all time", value: usd(game.taxesPaid ?? 0), exact: usdExact(game.taxesPaid ?? 0), note: (game.taxLossCarry ?? 0) > 0 && `${usd(game.taxLossCarry!)} loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income` },
+      ]} />
+      {/* where the move came from, and by building */}
       <NetWorthWhy />
-      <div className="cap-cols">
-        <Facts rows={[
-          ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
-        ]} />
-        <Facts rows={[
-          ["Properties sold", String(game.exits.length)],
-          ["Gain on sales, all time", usd(realized), realized < 0 ? "neg" : ""],
-          ["Taxes paid, all time", usd(game.taxesPaid ?? 0)],
-          yearLoss > 0 && ["Losses on sales, off January's tax", usd(yearLoss)],
-          (game.taxLossCarry ?? 0) > 0 && [`Tax loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income`, usd(game.taxLossCarry ?? 0)],
-        ]} />
-      </div>
-
-      <div className="btn-row" style={{ marginBottom: 12 }}>
-        <button className={"btn" + (tab === "balance" ? " btn-on" : "")} onClick={() => setTab("balance")}>
-          Balance sheet
-        </button>
-        <button className={"btn" + (tab === "pnl" ? " btn-on" : "")} onClick={() => setTab("pnl")}>
-          Income statement
-        </button>
-        <button className={"btn" + (tab === "cash" ? " btn-on" : "")} onClick={() => setTab("cash")}>
-          Cash flow
-        </button>
-      </div>
-
-      {tab === "balance" ? <BalanceSheet /> : tab === "pnl" ? <ProfitAndLoss /> : <IncomeStatementTab />}
-
+      {yearLoss > 0 && <Facts rows={[["Losses on sales, off January's tax", usd(yearLoss)]]} />}
       {(pendingAppeals.length > 0 || appealable.length > 0) && (
         <div className="page-section">
           <div className="page-section-head">Property tax appeals</div>
@@ -143,10 +133,22 @@ export function BooksPage() {
         </div>
       )}
 
+      {/* Dispositions and milestones were second copies: every exit is on
+          Portfolio's realized record and every milestone on The Record's
+          strip. The ledger points at them rather than repeating them. */}
+      <div className="btn-row">
+        <button type="button" className="linkish" onClick={() => setPage("portfolio")}>{exits.length ? `Your ${exits.length} sale${exits.length === 1 ? "" : "s"}` : "Your sales"}</button>
+        <button type="button" className="linkish" onClick={() => setPage("firm")}>Milestones, {achieved.length} of {MILESTONES.length}</button>
+      </div>
+      </>}
+      {tab === "balance" && <BalanceSheet part="sheet" />}
+      {tab === "deeds" && <BalanceSheet part="deeds" />}
+      {tab === "pnl" && <ProfitAndLoss />}
+      {tab === "cash" && <IncomeStatementTab />}
+      {/* the city's sales, the evidence a price is argued from; and who has been buying */}
+      {tab === "sales" && <>
+        <CompsSheet />
       {(() => {
-        const peak = Math.max(0, ...(game.nwHistory ?? [0]));
-        const peakAt = (game.nwHistory ?? []).lastIndexOf(peak);
-        const flows = compFlows(game, 120).slice(0, 5);
         const failed = (game.rivals ?? [])
           .filter((r) => r.failedM !== undefined)
           .sort((a, b) => (b.failedM ?? 0) - (a.failedM ?? 0))
@@ -155,14 +157,10 @@ export function BooksPage() {
           .filter((c) => c.sf > 0)
           .sort((a, b) => b.price - a.price)
           .slice(0, 3);
-        if (!flows.length && !failed.length && !decadePrints.length && peak <= 0) return null;
+        if (!failed.length && !decadePrints.length) return null;
         return (
-          <Fold id="books:census" title="Market activity">
+          <div className="cap-gap">
             <div className="cap-cols">
-              {peak > 0 && <Facts head="Your net worth" rows={[
-                [`Peak${peakAt >= 0 ? `, ${monthLabel(peakAt)}` : ""}`, usd(peak)],
-                ["Now", usd(nw), nw < peak * 0.7 ? "neg" : ""],
-              ]} />}
               {failed.length > 0 && <Facts head="Failed firms" rows={failed.map((r) => [r.name, monthLabel(r.failedM!)])} />}
               {decadePrints.length > 0 && (
                 <table className="tb">
@@ -172,33 +170,12 @@ export function BooksPage() {
                   ))}</tbody>
                 </table>
               )}
-              {flows.length > 0 && (
-                <table className="tb">
-                  <thead><tr><th>Top buyers, 10 yr</th><th className="n">Bought</th><th className="n">Sold</th><th className="n">Net</th></tr></thead>
-                  <tbody>{flows.map((f) => (
-                    <tr key={f.name}><td>{f.name}</td><td className="n">{usd(f.bought)}</td><td className="n">{usd(f.sold)}</td><td className="n">{f.net >= 0 ? "+" : "−"}{usd(Math.abs(f.net))}</td></tr>
-                  ))}</tbody>
-                </table>
-              )}
             </div>
-          </Fold>
+          </div>
         );
       })()}
 
-      {/* EVERY CLOSED SALE. The Tape page (headlines and a front page) was
-          removed on the owner's word (2026-12-12); the prints it carried are
-          the town's price evidence, so they live here now. */}
-      <Fold id="books:sales" title="All sales">
-        <CompsSheet />
-      </Fold>
-
-      {/* Dispositions and milestones were second copies: every exit is on
-          Portfolio's realized record and every milestone on The Record's
-          strip. The ledger points at them rather than repeating them. */}
-      <div className="btn-row">
-        <button type="button" className="linkish" onClick={() => setPage("portfolio")}>{exits.length ? `Your ${exits.length} sale${exits.length === 1 ? "" : "s"}` : "Your sales"}</button>
-        <button type="button" className="linkish" onClick={() => setPage("firm")}>Milestones, {achieved.length} of {MILESTONES.length}</button>
-      </div>
+      </>}
     </div>
   );
 }
@@ -220,7 +197,7 @@ function Row({ k, v, sub, strong, bad }: { k: string; v: number; sub?: boolean; 
  * so the Books page cannot disagree with the TopBar or the lender's sizing.
  * December of each year is frozen so you can reopen last year's close.
  */
-function BalanceSheet() {
+function BalanceSheet({ part }: { part: "sheet" | "deeds" }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
@@ -244,10 +221,7 @@ function BalanceSheet() {
 
   return (
     <div>
-      <div className="page-section">
-        <div className="page-section-head">
-          Balance sheet · {monthLabel(showingHistory ? sheet.m : game.month)}
-        </div>
+      {part === "sheet" && <div>
         <div className="btn-row" style={{ marginBottom: 10 }}>
           <button
             type="button"
@@ -269,9 +243,9 @@ function BalanceSheet() {
         <BalanceSheetTables sheet={sheet} theirs={showingHistory ? null : [
           [`${fundName(game)}'s part`, others.fund - fundOnly], ["Partners' part", others.partner],
         ]} />
-      </div>
+      </div>}
 
-      {!showingHistory && sheet.cipN > 0 && (
+      {part === "sheet" && !showingHistory && sheet.cipN > 0 && (
         <div className="page-section">
           <div className="page-section-head">Under construction</div>
           <table className="tb tb-pick">
@@ -302,9 +276,8 @@ function BalanceSheet() {
         </div>
       )}
 
-      {!showingHistory && (
-        <div className="page-section">
-          <div className="page-section-head">By property · {holdings.length}</div>
+      {part === "deeds" && (
+        <div>
           <div className="tb-scroll">
             {/* ONE EQUITY, ONE ANSWER. The rows used to read value less the senior
                 loan at 100% for every deed, fund and partner deeds included, and
@@ -418,36 +391,41 @@ function BalanceSheetTables({ sheet, theirs }: { sheet: BalanceSheetView; theirs
   );
 }
 
+/** A year of the ledger, line by line. It opens on where the big money went; the running costs are in its Columns menu. */
+const CASH: readonly (Choice & { of: (b: BooksYear) => number })[] = [
+  { id: "noi", label: "NOI", of: (b) => b.noi }, { id: "debt", label: "Debt service", of: (b) => -b.debtSvc }, { id: "loans", label: "Net new loans", of: (b) => b.borrowed ?? 0 },
+  { id: "bought", label: "Bought", of: (b) => -b.bought }, { id: "sold", label: "Sold", of: (b) => b.sold }, { id: "tax", label: "Taxes", of: (b) => -(b.taxes ?? 0) },
+  { id: "earned", label: "Interest income", off: true, of: (b) => b.interest ?? 0 }, { id: "lc", label: "TI and LC", off: true, of: (b) => -(b.leasing ?? 0) }, { id: "capex", label: "Capex", off: true, of: (b) => -(b.capex ?? 0) },
+  { id: "ga", label: "G&A", off: true, of: (b) => lost(b) - (b.ga ?? 0) }, { id: "lost", label: "Lost deposits", off: true, of: (b) => -lost(b) }, { id: "dev", label: "Construction", off: true, of: (b) => -(b.dev ?? 0) },
+];
+
 function IncomeStatementTab() {
   const game = useStore((s) => s.game)!;
-  const years = [...(game.books ?? [])].reverse().slice(0, 15), dead = years.some((b) => lost(b) > 0);
+  const cols = useColumns("cash-years", CASH), years = [...(game.books ?? [])].reverse().slice(0, 15), dead = years.some((b) => lost(b) > 0), shown = CASH.filter((c) => cols.has(c.id) && (c.id !== "lost" || dead));
   return (
     <div>
       <IncomeStatement />
       <div className="page-section">
-        <div className="page-section-head">Cash flow by year</div>
+        <div className="btn-row"><span className="page-section-head">Cash flow by year</span><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
         <div className="tb-scroll">
           <table className="tb">
             <thead>
               <tr>
-                <th>Year</th><th className="n">NOI</th><th className="n">Interest income</th><th className="n">Net new loans</th><th className="n">Debt service</th>
-                <th className="n">TI and LC</th><th className="n">Capex</th><th className="n">G&A</th>{dead && <th className="n">Lost deposits</th>}<th className="n">Construction</th><th className="n">Taxes</th>
-                <th className="n">Bought</th><th className="n">Sold</th><th className="n">Change in cash</th>
+                <th>Year</th>{shown.map((c) => <th key={c.id} className="n">{c.label}</th>)}<th className="n">Change in cash</th>
               </tr>
             </thead>
             <tbody>
               {years.map((b) => {
                 const net = yearMove(game, b.yr)?.change ?? named(game, b);
-                const cells = [b.noi, b.interest ?? 0, b.borrowed ?? 0, -b.debtSvc, -(b.leasing ?? 0), -(b.capex ?? 0), lost(b) - (b.ga ?? 0), ...(dead ? [-lost(b)] : []), -(b.dev ?? 0), -(b.taxes ?? 0), -b.bought, b.sold];
                 return (
                   <tr key={b.yr}>
                     <td>{START_YEAR + b.yr}</td>
-                    {cells.map((v, i) => <td key={i} className="n">{amount(v)}</td>)}
+                    {shown.map((c) => <td key={c.id} className="n">{amount(c.of(b))}</td>)}
                     <td className={"n" + (net < 0 ? " neg" : "")}><b>{amount(net)}</b></td>
                   </tr>
                 );
               })}
-              {!years.length && <tr><td colSpan={dead ? 14 : 13} className="dim">None</td></tr>}
+              {!years.length && <tr><td colSpan={shown.length + 2} className="dim">None</td></tr>}
             </tbody>
           </table>
         </div>
@@ -530,45 +508,22 @@ export function IncomeStatement() {
     );
   };
 
-  const recentMonths = months.slice(-12);
-
   return (
-    <div className="page-section">
-      <div className="page-section-head">Cash flow · {headLabel}</div>
-      <div className="btn-row" style={{ marginBottom: 10 }}>
-        <button
-          type="button"
-          className={"btn btn-sm" + (period === "year" ? " btn-on" : "")}
-          onClick={() => setPeriod("year")}
-        >
-          Yearly
-        </button>
-        <button
-          type="button"
-          className={"btn btn-sm" + (period === "month" ? " btn-on" : "")}
-          disabled={!months.length}
-          title={months.length ? undefined : "No months yet"}
-          onClick={() => months.length && setPeriod("month")}
-        >
-          Monthly
-        </button>
-      </div>
+    <div>
       <div className="btn-row">
-        {period === "year"
-          ? books.slice(-8).map((b) => (
-            <button key={b.yr} className={"btn btn-sm" + (yearCur && b.yr === yearCur.yr ? " btn-on" : "")} onClick={() => setYr(b.yr)}>
-              {START_YEAR + b.yr}
-            </button>
-          ))
-          : recentMonths.map((b) => (
-            <button
-              key={b.m}
-              className={"btn btn-sm" + (monthCur && b.m === monthCur.m ? " btn-on" : "")}
-              onClick={() => setMo(b.m)}
-            >
-              {monthLabel(b.m)}
-            </button>
-          ))}
+        <span className="seg" role="group" aria-label="Period">
+          <button type="button" className={"btn btn-sm" + (period === "year" ? " btn-on" : "")} aria-pressed={period === "year"} onClick={() => setPeriod("year")}>Yearly</button>
+          <button type="button" className={"btn btn-sm" + (period === "month" ? " btn-on" : "")} aria-pressed={period === "month"} disabled={!months.length} title={months.length ? undefined : "No months yet"} onClick={() => setPeriod("month")}>Monthly</button>
+        </span>
+        {period === "year" ? (
+          <select aria-label="Year" value={yearCur?.yr ?? ""} onChange={(e) => setYr(Number(e.target.value))}>
+            {[...books].reverse().slice(0, 8).map((b) => <option key={b.yr} value={b.yr}>{START_YEAR + b.yr}</option>)}
+          </select>
+        ) : (
+          <select aria-label="Month" value={monthCur?.m ?? ""} onChange={(e) => setMo(Number(e.target.value))}>
+            {[...months].reverse().slice(0, 12).map((b) => <option key={b.m} value={b.m}>{monthLabel(b.m)}</option>)}
+          </select>
+        )}
       </div>
       {!cur ? (
         <div className="dim">None</div>
@@ -652,7 +607,7 @@ function ProfitAndLoss() {
   );
   return (
     <div className="page-section">
-      <div className="page-section-head">Income statement{game.fund ? ", excl. fund" : ""}</div>
+      {game.fund && <div className="cap-note">Excludes your fund</div>}
       <table className="tb">
         <thead>
           <tr>

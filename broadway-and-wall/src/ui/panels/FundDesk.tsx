@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { PlayerFund } from "@/shared/types/engine/fund";
@@ -11,7 +11,9 @@ import { fundShareOf } from "@/iface/gen/vehicles";
 import { locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
-import { usd } from "@/ui/format";
+import { usd, usdExact } from "@/ui/format";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { deedMark, deedDebtService, deedSheet, yourPart } from "@/ui/deedMarks";
 import { fundIrr, investorMultiple } from "@/ui/fundReturns";
 import { Facts } from "@/ui/Facts";
@@ -49,7 +51,7 @@ function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund, lpNow?: 
 const Table = ({ head, rows, foot }: { head: string; rows: [ReactNode, ReactNode, boolean?][]; foot?: [ReactNode, ReactNode] }) => (
   <table className="tb">
     <thead><tr><th>{head}</th><th /></tr></thead>
-    <tbody>{rows.map(([k, v, bad], i) => <tr key={i}><td>{k}</td><td className={"n" + (bad ? " pf-bad" : "")}>{v}</td></tr>)}</tbody>
+    <tbody>{rows.map(([k, v, bad], i) => <tr key={i}><td>{k}</td><td className={"n" + (bad ? " neg" : "")}>{v}</td></tr>)}</tbody>
     {foot && <tfoot><tr><td>{foot[0]}</td><td className="n">{foot[1]}</td></tr></tfoot>}
   </table>
 );
@@ -123,8 +125,14 @@ const FLOW: [string, string[]][] = [
  * THE FUNDS PAGE (FUND_SYSTEM_PLAN.md part 6): your fund and your own money in the same columns, where every dollar of
  * the fund went, how far it is from paying promote, what you decide, and what its investors watch.
  */
-export function FundDesk() {
+const COLS: readonly Choice[] = [
+  { id: "cash", label: "Cash" }, { id: "uncalled", label: "Uncalled" }, { id: "value", label: "Value" }, { id: "debt", label: "Debt" }, { id: "buys", label: "Buys until", off: true }, { id: "ends", label: "Ends", off: true },
+  { id: "irr", label: "IRR", off: true }, { id: "tvpi", label: "TVPI", off: true }, { id: "dpi", label: "DPI", off: true }, { id: "fees", label: "Fees to you", off: true }, { id: "promote", label: "Promote to you", off: true },
+];
+
+export function FundDesk({ part }: { part: "fund" | "returns" | "next" }) {
   useNativeReads();
+  const cols = useColumns("fund", COLS);
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { callFundCapital, distributeFund, openProperty } = useStore.getState();
@@ -136,8 +144,7 @@ export function FundDesk() {
     <div className="pf-buy-small pf-bad">{f?.defaultM !== undefined ? `Your last fund defaulted in ${monthLabel(f.defaultM)}. Its investors took the buildings.` : `Your last fund lost investors money, ${monthLabel(game.fundFailedM)}.`} It is on your record.</div>
   );
   if (!live) return (
-    <div className="page-section">
-      <div className="page-section-head">Funds</div>
+    <div>
       {failed}
       {(game.trustNote?.balance ?? 0) > 0 && <Table head="Your last fund's unsold buildings" rows={[["Your part, owed to you", usd(game.trustNote!.balance)], ["Paid each month", usd(game.trustNote!.monthly)]]} />}
       {roadRow ?? <RaiseTerms game={game} />}
@@ -164,21 +171,49 @@ export function FundDesk() {
   const jobs = r.deeds.filter((x) => x.h.fundOwned && game.developments[x.h.bbl]);
   const act = useStore.getState();
   const conflicts = (game.fundConflicts ?? []).filter((c) => c.m >= live.raisedM).length;
+  if (part === "next") return (
+    <div>
+      {roadRow ?? (successorBar(live, game.month) ? <div className="pf-buy-small">{successorBar(live, game.month)}</div> : <RaiseTerms game={game} />)}
+      <PastFunds game={game} />
+    </div>
+  );
+  if (part === "returns") return (
+    <div className="fund-cols">
+      <div>
+          <Table head="Until you earn promote" rows={[
+            ["Capital to return", usd(capital)],
+            [<><Gloss term="preferred return">Pref</Gloss> owed, {pc(live.pref)}/yr</>, usd(live.prefAccrued)],
+            ...(owed > 0 ? [["Owed to you first", usd(owed)] as [string, string]] : []),
+            ["Fund value today", usd(r.nav)],
+          ]} foot={toGo > 0 ? ["Short by", <span key="s" className="pf-bad">{usd(toGo)}</span>] : ["Promote if sold today", usd(r.w.promote)]} />
+          <Table head={`Your pay from ${name}`} rows={[
+            [`Fees, ${((live.mgmtFee ?? 0) * 100).toFixed(2)}%/yr`, `${usd(live.feesPaid ?? 0)} so far`],
+            [`Your ${pc(live.gpCommit / live.size)}, worth today`, usd(r.w.toGpCoinvest)],
+            ["Promote paid", usd(live.promotePaid)],
+            ...(fs && fs.giveBack >= 1 ? [[<Gloss key="g" term="clawback">Clawback</Gloss>, usd(-fs.giveBack), true] as [ReactNode, string, boolean]] : []),
+          ]} foot={["In your net worth", usd(gpInterestInFund(live, r.nav))]} />
+      </div>
+      <div>
+          {live.flows && <Table head={`${name}'s money`} rows={uses.map(([k, v]) => [k, usd(v)])} foot={["Cash", usd(live.cash)]} />}
+          {(r.moves.length > 0 || r.unlisted > 1) && (
+            <table className="tb">
+              <thead><tr><th>Calls and distributions</th><th /><th className="n">Investors</th><th className="n">You</th></tr></thead>
+              <tbody>
+                {[...r.moves].reverse().slice(0, 12).map((x, i) => { const you = x.you ?? 0; return (
+                  <tr key={i}><td>{monthLabel(x.m)}</td><td>{x.amt < 0 ? "Distributed" : x.m === live.raisedM && you ? "Called at closing" : `Called${x.bbl ? `, ${addr(x.bbl)}` : ""}`}</td>
+                    <td className="n">{usd(-(x.amt - you))}</td><td className="n">{you ? usd(-you) : ""}</td></tr>); })}
+                {r.unlisted > 1 && <tr><td colSpan={2}>Called earlier</td><td className="n">{usd(-(r.unlisted - (r.moves.some((x) => x.amt > 0 && x.you) ? 0 : live.gpCommit)))}</td><td className="n">{r.moves.some((x) => x.amt > 0 && x.you) ? "" : usd(-live.gpCommit)}</td></tr>}
+              </tbody>
+            </table>
+          )}
+      </div>
+    </div>
+  );
+  const lastM = live.extendedTo ?? live.lifeEndM;
+  const c = (id: string, cell: ReactNode) => cols.has(id) && cell;
   return (
-    <div className="page-section">
-      <div className="page-section-head">Funds</div>
+    <div>
       {failed}
-      <table className="tb fund-top">
-        <thead><tr><th /><th className="n">Cash</th><th className="n">Uncalled</th><th className="n">Value</th><th className="n">Debt</th><th className="n"><Gloss term="IRR" /></th><th className="n"><Gloss term="TVPI" /></th><th className="n"><Gloss term="DPI" /></th><th className="n">Fees to you</th><th className="n"><Gloss term="promote">Promote</Gloss> to you</th><th className="n">Buys until</th><th className="n">Ends</th></tr></thead>
-        <tbody>
-          <tr><td><OwnerShape kind="fund" /> {name}, {usd(live.size)}</td><td className="n">{usd(live.cash)}</td><td className="n">{usd(live.uncalled)}</td><td className="n">{usd(r.value)}</td><td className="n">{usd(r.debt)}</td>
-            <td className="n">{r.irr === null ? "" : `${(r.irr * 100).toFixed(1)}%`}</td><td className={"n" + (r.moic < 1 ? " pf-bad" : "")}>{mult(r.moic)}</td><td className="n">{mult(r.dpi)}</td>
-            <td className="n">{usd(live.feesPaid ?? 0)}</td><td className="n">{usd(live.promotePaid)}</td>
-            <td className={"n" + (live.lpEndedM !== undefined ? " pf-bad" : "")}>{live.lpEndedM !== undefined ? `Stopped ${monthLabel(live.lpEndedM)}` : game.month > live.investEndM ? `Ended ${monthLabel(live.investEndM)}` : buying ? monthLabel(live.investEndM) : `${monthLabel(live.investEndM)}, no cash left`}</td>
-            <td className="n">{monthLabel(live.extendedTo ?? live.lifeEndM)}</td></tr>
-          <tr><td><OwnerShape kind="you" /> Your own</td><td className="n">{usd(game.cash)}</td><td className="n">Line {usd(sp.line)}</td><td className="n">{usd(myV)}</td><td className="n">{usd(myD)}</td><td colSpan={7} /></tr>
-        </tbody>
-      </table>
       {(fs?.unpaid ?? 0) >= 1 && (
         <div className="fund-short">
           <div className="pf-bad">{name} cannot pay {usd(fs!.unpaid)} of bills. Its investors remove you in {monthLabel((live.shortM ?? game.month) + 3)}.</div>
@@ -188,6 +223,29 @@ export function FundDesk() {
           </div>
         </div>
       )}
+      <KeyFigures items={[
+        { label: "Cash to buy with", value: usd(live.cash + live.uncalled), exact: usdExact(live.cash + live.uncalled), note: `${usd(live.uncalled)} uncalled` },
+        { label: "Worth to investors", value: mult(r.moic), tone: r.moic < 1 && "bad", note: r.irr === null ? "per $1 called" : `per $1 called, ${(r.irr * 100).toFixed(1)}% IRR` },
+        toGo > 0 ? { label: "Until you earn promote", value: usd(toGo), exact: usdExact(toGo), note: "more value needed" } : { label: "Promote if sold today", value: usd(r.w.promote), exact: usdExact(r.w.promote) },
+        { label: ending ? "Ends" : "Buys until", value: monthLabel(ending ? lastM : live.lpEndedM ?? live.investEndM), tone: live.lpEndedM !== undefined ? "bad" : ending && "warn",
+          note: live.lpEndedM !== undefined ? "Stopped by investors" : ending ? `${r.deeds.length} building${r.deeds.length === 1 ? "" : "s"} to sell` : `${buying || game.month > live.investEndM ? "" : "No cash left. "}Ends ${monthLabel(lastM)}` },
+      ]} />
+      {/* what costs you if missed: the pace its investors vote on, and what you owe or are owed */}
+      {atRisk && <div className="cap-note neg">Buying ends at the vote in {monthLabel(d.nextReviewM)} at this pace: {Math.round(d.behindM)} mo behind, max {FUND_LP_REVIEW_M}.</div>}
+      {limits.some(([, now, most]) => now > most) && <div className="cap-note neg">Over limit: {limits.filter(([, now, most]) => now > most).map(([k, now, most]) => `${LIMIT[k]} ${pc(now)}, max ${pc(most)}`).join(". ")}.</div>}
+      <div className="btn-row"><span className="controls-end"><ColumnsMenu of={cols} /></span></div>
+      <div className="tb-scroll"><table className="tb fund-top">
+        <thead><tr><th />{c("cash", <th className="n">Cash</th>)}{c("uncalled", <th className="n">Uncalled</th>)}{c("value", <th className="n">Value</th>)}{c("debt", <th className="n">Debt</th>)}{c("buys", <th className="n">Buys until</th>)}{c("ends", <th className="n">Ends</th>)}{c("irr", <th className="n"><Gloss term="IRR" /></th>)}{c("tvpi", <th className="n"><Gloss term="TVPI" /></th>)}{c("dpi", <th className="n"><Gloss term="DPI" /></th>)}{c("fees", <th className="n">Fees to you</th>)}{c("promote", <th className="n"><Gloss term="promote">Promote</Gloss> to you</th>)}</tr></thead>
+        <tbody>
+          <tr><td><OwnerShape kind="fund" /> {name}, {usd(live.size)}</td>{c("cash", <td className="n">{usd(live.cash)}</td>)}{c("uncalled", <td className="n">{usd(live.uncalled)}</td>)}{c("value", <td className="n">{usd(r.value)}</td>)}{c("debt", <td className="n">{usd(r.debt)}</td>)}
+            {c("buys", <td className={"n" + (live.lpEndedM !== undefined ? " neg" : "")}>{live.lpEndedM !== undefined ? `Stopped ${monthLabel(live.lpEndedM)}` : game.month > live.investEndM ? `Ended ${monthLabel(live.investEndM)}` : buying ? monthLabel(live.investEndM) : `${monthLabel(live.investEndM)}, no cash left`}</td>)}
+            {c("ends", <td className="n">{monthLabel(lastM)}</td>)}
+            {c("irr", <td className="n">{r.irr === null ? "" : `${(r.irr * 100).toFixed(1)}%`}</td>)}{c("tvpi", <td className={"n" + (r.moic < 1 ? " neg" : "")}>{mult(r.moic)}</td>)}{c("dpi", <td className="n">{mult(r.dpi)}</td>)}
+            {c("fees", <td className="n">{usd(live.feesPaid ?? 0)}</td>)}{c("promote", <td className="n">{usd(live.promotePaid)}</td>)}</tr>
+          <tr><td><OwnerShape kind="you" /> Your own</td>{c("cash", <td className="n">{usd(game.cash)}</td>)}{c("uncalled", <td className="n">Line {usd(sp.line)}</td>)}{c("value", <td className="n">{usd(myV)}</td>)}{c("debt", <td className="n">{usd(myD)}</td>)}
+            {COLS.slice(4).map((x) => <Fragment key={x.id}>{c(x.id, <td />)}</Fragment>)}</tr>
+        </tbody>
+      </table></div>
       <div className="fund-cols">
         <div>
           {ending && r.deeds.length > 0 && (
@@ -202,14 +260,13 @@ export function FundDesk() {
                   </div></td></tr>); })}</tbody>
             </table>
           )}
-          {live.flows && <Table head={`${name}'s money`} rows={uses.map(([k, v]) => [k, usd(v)])} foot={["Cash", usd(live.cash)]} />}
           {r.deeds.length > 0 && (
             <table className="tb tb-pick">
               <thead><tr><th>Buildings, {name}'s part</th><th className="n">Value</th><th className="n">Debt</th><th className="n">Equity</th><th className="n">Cash flow</th></tr></thead>
               <tbody>{r.deeds.map((x) => (
                 <tr key={x.h.bbl} onClick={() => openProperty(x.h.bbl, "summary")}>
                   <td><OwnerMark game={game} bbl={x.h.bbl} /> {x.addr}{x.share < 1 ? `, ${pc(x.share)}` : ""}{x.h.sale ? ", for sale" : ""}</td>
-                  <td className="n">{usd(x.v * x.share)}</td><td className="n">{usd(x.debt * x.share)}</td><td className={"n" + (x.eq < 0 ? " pf-bad" : "")}>{usd(x.eq)}</td><td className="n">{usd((deedMark(game, parcels, x.h.bbl).noi - deedDebtService(game, parcels, x.h.bbl).dsMo * 12) * x.share)}/yr</td>
+                  <td className="n">{usd(x.v * x.share)}</td><td className="n">{usd(x.debt * x.share)}</td><td className={"n" + (x.eq < 0 ? " neg" : "")}>{usd(x.eq)}</td><td className="n">{usd((deedMark(game, parcels, x.h.bbl).noi - deedDebtService(game, parcels, x.h.bbl).dsMo * 12) * x.share)}/yr</td>
                 </tr>))}</tbody>
             </table>
           )}
@@ -227,31 +284,8 @@ export function FundDesk() {
                 <button key={x} type="button" className="btn" onClick={() => distributeFund(x)}>Distribute {usd(x)}, {usd(payout(x))} to you</button>))}</div>}
             </div>
           </div>
-          {(r.moves.length > 0 || r.unlisted > 1) && (
-            <table className="tb">
-              <thead><tr><th>Calls and distributions</th><th /><th className="n">Investors</th><th className="n">You</th></tr></thead>
-              <tbody>
-                {[...r.moves].reverse().slice(0, 12).map((x, i) => { const you = x.you ?? 0; return (
-                  <tr key={i}><td>{monthLabel(x.m)}</td><td>{x.amt < 0 ? "Distributed" : x.m === live.raisedM && you ? "Called at closing" : `Called${x.bbl ? `, ${addr(x.bbl)}` : ""}`}</td>
-                    <td className="n">{usd(-(x.amt - you))}</td><td className="n">{you ? usd(-you) : ""}</td></tr>); })}
-                {r.unlisted > 1 && <tr><td colSpan={2}>Called earlier</td><td className="n">{usd(-(r.unlisted - (r.moves.some((x) => x.amt > 0 && x.you) ? 0 : live.gpCommit)))}</td><td className="n">{r.moves.some((x) => x.amt > 0 && x.you) ? "" : usd(-live.gpCommit)}</td></tr>}
-              </tbody>
-            </table>
-          )}
         </div>
         <div>
-          <Table head="Until you earn promote" rows={[
-            ["Capital to return", usd(capital)],
-            [<><Gloss term="preferred return">Pref</Gloss> owed, {pc(live.pref)}/yr</>, usd(live.prefAccrued)],
-            ...(owed > 0 ? [["Owed to you first", usd(owed)] as [string, string]] : []),
-            ["Fund value today", usd(r.nav)],
-          ]} foot={toGo > 0 ? ["Short by", <span key="s" className="pf-bad">{usd(toGo)}</span>] : ["Promote if sold today", usd(r.w.promote)]} />
-          <Table head={`Your pay from ${name}`} rows={[
-            [`Fees, ${((live.mgmtFee ?? 0) * 100).toFixed(2)}%/yr`, `${usd(live.feesPaid ?? 0)} so far`],
-            [`Your ${pc(live.gpCommit / live.size)}, worth today`, usd(r.w.toGpCoinvest)],
-            ["Promote paid", usd(live.promotePaid)],
-            ...(fs && fs.giveBack >= 1 ? [[<Gloss key="g" term="clawback">Clawback</Gloss>, usd(-fs.giveBack), true] as [ReactNode, string, boolean]] : []),
-          ]} foot={["In your net worth", usd(gpInterestInFund(live, r.nav))]} />
           <Table head="What investors watch" rows={[
             ["Invested", live.deployUnmeasured ? "Not recorded in this save" : `${usd(d.deployed)} of ${usd(live.size)}`],
             ...(reviewing ? [["Pace", d.behindM > 0 ? `${Math.round(d.behindM)} mo behind` : `${Math.round(-d.behindM)} mo ahead`, atRisk || d.behindM >= FUND_LP_REVIEW_M / 2] as [string, string, boolean],
@@ -261,7 +295,7 @@ export function FundDesk() {
           {limits.length > 0 && (
             <table className="tb">
               <thead><tr><th>Limits</th><th className="n">Now</th><th className="n">Most</th></tr></thead>
-              <tbody>{limits.map(([k, now, most]) => <tr key={k}><td>{LIMIT[k]}</td><td className={"n" + (now > most ? " pf-bad" : "")}>{pc(now)}</td><td className="n">{pc(most)}</td></tr>)}</tbody>
+              <tbody>{limits.map(([k, now, most]) => <tr key={k}><td>{LIMIT[k]}</td><td className={"n" + (now > most ? " neg" : "")}>{pc(now)}</td><td className="n">{pc(most)}</td></tr>)}</tbody>
             </table>
           )}
           <div>
@@ -272,9 +306,6 @@ export function FundDesk() {
           {owed > 0 && <Table head="Your loan to it" rows={[["Owed to you", `${usd(owed)} at ${locRate(game).toFixed(2)}%`], [`Limit, ${pc(FUND_BORROW_CAP)} of size`, usd(fundAdvanceCap(live)), owed > fundAdvanceCap(live) * 0.7], ["Past the limit", "Investors take the buildings", true]]} />}
         </div>
       </div>
-      <div className="tb-h">Next fund</div>
-      {roadRow ?? (successorBar(live, game.month) ? <div className="pf-buy-small">{successorBar(live, game.month)}</div> : <RaiseTerms game={game} />)}
-      <PastFunds game={game} />
     </div>
   );
 }
@@ -285,7 +316,7 @@ function PastFunds({ game }: { game: GameState }) {
   return (
     <table className="tb">
       <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Distributed</th><th className="n"><Gloss term="DPI" />, investors</th></tr></thead>
-      <tbody>{h.map((x, i) => { const back = investorMultiple(x); return <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (back !== undefined && back < 1 ? " pf-bad" : "")}>{back === undefined ? "" : mult(back)}</td></tr>; })}</tbody>
+      <tbody>{h.map((x, i) => { const back = investorMultiple(x); return <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (back !== undefined && back < 1 ? " neg" : "")}>{back === undefined ? "" : mult(back)}</td></tr>; })}</tbody>
     </table>
   );
 }

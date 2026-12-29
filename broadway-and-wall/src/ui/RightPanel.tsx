@@ -398,6 +398,8 @@ function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
  * here, once, after the first scan finds it.
  */
 const OWN_VIEWS = new Set<Page>(["players", "buildings", "economy"]);
+/** Pages with one table, or with views of their own. */
+const NO_NAV = new Set<Page>(["portfolio", "debt", "banks", "investors", "books"]);
 const HEAD_SEL = ".page-section-head, .deal-head, .page-section";
 type Sec = { el: HTMLElement; label: string };
 
@@ -531,8 +533,8 @@ function SectionNav({ page, pageRef }: { page: Page; pageRef: React.RefObject<HT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageJump, secs]);
 
-  // (Portfolio and Debt: a third row of tabs over a table; what asks for one of their sections by name still lands on it)
-  if (secs.length < 3 || page === "portfolio" || page === "debt") return null;
+  // (on these it would be a third row of tabs; what asks for one of their sections by name still lands on it)
+  if (secs.length < 3 || NO_NAV.has(page)) return null;
   return (
     <nav className="page-nav" aria-label="Sections on this page" ref={navRef}>
       {secs.map((sec, i) => (

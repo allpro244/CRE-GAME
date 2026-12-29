@@ -1981,7 +1981,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}” ${ownerShut(r.s, bbl) ?? ""}`
       : r.blind || ask === undefined
         ? "The owner is open to offers."
-        : `The owner wants ${usdShort(ask)}.`;
+        : r.s.approaches[bbl]?.no ? `“${r.s.approaches[bbl]!.say}” It would take ${usdShort(ask)}.` : `The owner wants ${usdShort(ask)}.`;
     toast(toastMsg, r.refused ? "err" : "ok");
     void persist(r.s);
   },

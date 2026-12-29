@@ -3,8 +3,7 @@
 //   node test/land-contract.mjs [months]
 //
 // A firm that signs for a building site pays the owner a deposit and buys the site within three months or walks from it
-// (the deposit stays with the owner). Its approvals run on with the land in its name, and it breaks ground when they are
-// in. No lot stays promised to a firm that has not bought it for longer than that: not one of several it is putting
+// (the deposit stays with the owner). It breaks ground the month it buys. No lot stays promised to a firm that has not bought it for longer than that: not one of several it is putting
 // together, not one signed before the game opened, not one in a save from when a contract ran until the ground broke.
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
@@ -61,6 +60,7 @@ if (sample) {
   const n = E.advanceMonth(sample, parcels, bbls, adjacency);
   const left = promised(n).filter((x) => x.bbl === p.bbl && x.age > WINDOW);
   const mine = n.rivals.find((r) => r.id === p.firmId)?.bbls.includes(p.bbl), kept = (n.cityPlans ?? []).some((x) => id(x) === id(p));
-  ok(!left.length && mine === kept, `an old save's long contract ends the next month (${mine ? "bought" : "given up"})`);
+  const built = (n.cityJobs ?? []).some((j) => j.bbl === p.bbl && j.firmId === p.firmId);
+  ok(!left.length && !kept && (mine || !built), `an old save's long contract ends the next month (${built ? "bought and built on" : mine ? "bought" : "given up"})`);
 }
 process.exit(fails ? 1 : 0);

@@ -1,7 +1,7 @@
 //! THE COMMITTED SCHEMES COME DUE (dev.ts `breakCommittedPlans`, step 7 PR 7.12; RUST_PORT_PLAN.md phase 3 item 5):
-//! each plan on file whose start month has come is re-read on today's numbers and the firm's own mind. It starts
+//! each site signed for, the month its contract runs out, is re-read on today's numbers and the firm's own mind. It starts
 //! (`breakCityGround`: the job on the city's list, the firm's claim, the contract signed at its bid) or the firm keeps
-//! the lot for later. The land was bought within the contract's three months (landclose.rs). With dev.ts
+//! the lot for later. The land is bought that month (landclose.rs). With dev.ts
 //! `assemblyFree` and `demolishFor`.
 use crate::jsnum::{fixed, max, round};
 use crate::state::types::*;
@@ -107,7 +107,7 @@ pub(super) fn outcome(s: &mut GameState, pl: &GameStateCityPlansItem, started: b
 }
 
 /// A site as its firm reads it on today's numbers: the lot, its plan, and what it is worth built on, held as it stands,
-/// and sold. `build` is what the site is worth with the approvals still to come and the land carried through them.
+/// and sold.
 pub struct SiteRead { pub rec: ParcelRecord, pub standing: bool, pub u: super::devplan::Underwriting, pub build: f64, pub hold: f64, pub land: f64 }
 impl SiteRead {
     /// Whether the firm would build here on this read.
@@ -132,21 +132,20 @@ pub fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::m
     let redev = pl.redev == Some(true);
     let rec = rec_of(s, p, &pl.bbl).filter(|r| redev || r.class == AssetClass::Land)?;
     let standing = redev && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-    let wait = max(0.0, pl.breakM.0 - s.month.0);
     let stretch = super::streetread::equity_stretch(s);
     let s: &GameState = s;
-    let uw = |land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &pl.r#use, pl.floors.0, pl.plate.0, land, wait, None, pl.spec.0, Some(pl.ltc.0));
+    let uw = |land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &pl.r#use, pl.floors.0, pl.plate.0, land, 0.0, None, pl.spec.0, Some(pl.ltc.0));
     let now = uw(if standing && land_ov.is_none() { Some(super::devfeas::redevelopment_basis(s, &rec, mk)) } else { land_ov })?;
     let land = now.plan.land_basis;
     let u = match price { Some(px) => uw(Some(px)).unwrap_or(now), None => now };
     let r = &s.rivals[fi];
-    let build = if u.financeable || super::streetread::builds_without_bank(s, r) { super::streetread::site_worth(s, r, &u.plan, &pl.r#use, mk, stretch, wait) } else { f64::NEG_INFINITY };
+    let build = if u.financeable || super::streetread::builds_without_bank(s, r) { super::streetread::site_worth(s, r, &u.plan, &pl.r#use, mk, stretch) } else { f64::NEG_INFINITY };
     let hold = left_alone(s, r, &rec, mk);
     Some(SiteRead { rec, standing, u, build, hold, land })
 }
 
-/// The schemes on file, once a month: the contracts that have run out are closed on (landclose.rs), and a scheme whose
-/// approvals are in starts, on land its firm holds. One that no longer pays, or cannot be paid for, leaves the firm the lot.
+/// The schemes on file, once a month: the contracts that have run out are closed on (landclose.rs), and each scheme starts
+/// that month, on land its firm holds. One that no longer pays, or cannot be paid for, leaves the firm the lot.
 pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>) {
     if s.cityPlans.as_ref().is_none_or(|x| x.is_empty()) { return; }
     let Some(mk) = super::land::market_of(&s.econ) else { return };
@@ -156,22 +155,23 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
     let plans = s.cityPlans.clone().unwrap();
     let month = s.month.0;
     let mut keep: Vec<GameStateCityPlansItem> = Vec::with_capacity(plans.len());
+    // the month a site still on file can start: its closing, or the next one
+    let waits = |pl: GameStateCityPlansItem| GameStateCityPlansItem { breakM: JsNum(max(super::landclose::closes_m(&pl), month + 1.0)), ..pl };
     for pl in plans {
         let firm = pl.firmId.as_deref().and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none() && r.retiredM.is_none()));
         let Some(fi) = firm else { outcome(s, &pl, false); continue };
-        if month < super::landclose::closes_m(&pl) { keep.push(pl); continue; }
+        // (a save from when plans went to the city first has sites long bought, with a later month to start in)
+        let deed = super::landclose::has_deed(s, &pl);
+        if month < super::landclose::closes_m(&pl) && !deed { keep.push(waits(pl)); continue; }
         // a site its firm has sold since, or is selling, takes the scheme with it
         let selling = s.listings.iter().any(|l| l.bbl == pl.bbl) || s.portfolios.iter().flatten().any(|pf| pf.bbls.contains(&pl.bbl)) || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl);
-        if !super::landclose::has_deed(s, &pl) || selling { outcome(s, &pl, false); continue; }
+        if !deed || selling { outcome(s, &pl, false); continue; }
         // (nor does a firm build on a site it has agreed to sell, or is talking to another firm about: it waits for the answer)
         let in_deal = s.talks.as_ref().and_then(|t| t.get(&pl.bbl)).is_some_and(|t| t.agreed == Some(true))
             || s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == pl.bbl && (n.state == NegotiationState::Psa
                 || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
-        if month < pl.breakM.0 || in_deal { keep.push(pl); continue; }
+        if in_deal { keep.push(waits(pl)); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
-        // The city's answer stands for this lot while the firm holds it: a job that
-        // cannot start this month can start in a later one (ownsites.rs), and does not wait for the city twice.
-        s.rivals[fi].approved.get_or_insert_with(JsMap::new).set(&pl.bbl, s.month);
         let Some(read) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
         let pays = read.builds();
         let SiteRead { rec, standing, land, .. } = read;
@@ -179,7 +179,6 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let o = CityGround { spec: Some(pl.spec.0), ltc: Some(pl.ltc.0), firm_id: pl.firmId.as_deref(), land_basis: Some(price.unwrap_or(land)), quiet: false, product: None };
         let go = pays && break_city_ground(s, p, adj, &pl.bbl, &rec, &pl.r#use, pl.floors.0, pl.plate.0, &o);
         if go {
-            s.rivals[fi].approved.as_mut().unwrap().remove(&pl.bbl);
             if standing { let name = s.rivals[fi].name.clone(); demolish_for(s, p, &pl.bbl, &rec, &name, &pl.r#use); }
             super::supply::sync_supply_views(&mut s.econ, true);
         } else {

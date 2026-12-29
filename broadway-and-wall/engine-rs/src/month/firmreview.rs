@@ -22,9 +22,6 @@ const RETAIL_YIELDS_ABOVE: f64 = 6.0;
 
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
 fn lead_of(use_: &str) -> &'static str { super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_)) }
-fn plan_lead_m(lead: &str) -> f64 { T::get(T::PLAN_LEAD_M, lead).unwrap() }
-/// The months a firm holds a site it signs for today before it can build there.
-pub(crate) fn hold_m(lead: &str) -> f64 { max(0.0, plan_lead_m(lead) - T::CLOSE_WINDOW_M) }
 
 /// devTeam.ts teamFor(s, r).L: the stored team's looks, or the sizing read off the record without storing it.
 pub fn team_looks(s: &GameState, r: &Rival) -> Option<f64> {
@@ -245,7 +242,7 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
     let month = s.month.0;
     s.cityPlans.get_or_insert_with(Vec::new).push(GameStateCityPlansItem {
         bbl: b.bbl.clone(), r#use: b.use_.clone(), floors: JsNum(b.floors), plate: JsNum(b.plate), spec: JsNum(b.spec), ltc: JsNum(b.ltc),
-        decidedM: JsNum(month - ago), breakM: JsNum(month - ago + plan_lead_m(lead)), firmId: Some(owner.to_string()),
+        decidedM: JsNum(month - ago), breakM: JsNum(month - ago + T::CLOSE_WINDOW_M), firmId: Some(owner.to_string()),
         assemble: if b.kids.is_empty() { None } else { Some(b.kids.clone()) }, redev: if b.redev { Some(true) } else { None }, contract,
         lead: TenantUse::from_js(lead), sf: Some(JsNum(round(b.sf))), builderId: None,
     });
@@ -309,10 +306,10 @@ impl Pricer<'_> {
         let use_: &'static str = if ds.on.use_ == "retail" && retail_wants_mixed(s, site) { "mixed" } else { ds.on.use_ };
         let plate = city_coverage(use_);
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, plan_lead_m(lead_of(use_)), product, sp, Some(self.ltv_max));
+        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max));
         let mut u = uw(land_ov, spec)?;
         // the sum its start will be held to (breakplans.rs), on the same plan
-        let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch, hold_m(lead_of(use_)));
+        let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch);
         let mut worth = worth_of(&u);
         let land = u.plan.land_basis;
         if !(worth - land >= 0.0) { return None; }
@@ -340,7 +337,7 @@ impl Pricer<'_> {
 
 /// What this firm would sign for on a lot today, by the test its own review puts to every site: its plan there, and what the
 /// site is worth to it over the ground's price. None: a lot it would leave, or one that is not there to sign for.
-pub(super) fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, r: &Rival, bbl: &str) -> Option<(super::devplan::Plan, f64)> {
+pub fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, r: &Rival, bbl: &str) -> Option<(super::devplan::Plan, f64)> {
     let taken = s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == bbl)
         || s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some())
         || crate::state::firm_of(&s.rivals, bbl).is_some()

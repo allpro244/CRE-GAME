@@ -171,7 +171,7 @@ A 12 floor City office: hard 49%, empty months 29. The engine does not split har
 1. **The first price is struck with the wrong number of workers.** Contractors price their first job in month 1, before the engine has counted the town's crews, so it assumes 10 in every
    town (`contractors.rs:73`; the count comes later, `citygrowth.rs:62`). Small towns look half empty and open with builders bidding 8% *under* cost. Great Cities look swamped and open 39% over.
    Both then drift to normal: up in small towns, down in big ones. The code's own comment says contractors' capital had to wait for that count; the first price was missed.
-2. **Builders charge for work nobody has ordered.** A competitor's scheme counts as work on contractors' books from the day it signs for the land, up to 19 months before it could start
+2. **Builders charge for work nobody has ordered.** A competitor's scheme counts as work on contractors' books from the day it signs for the land, up to 19 months before it could start (3 since 29 December 2026: it breaks ground the month it closes)
    (`econ.rs:357`, `citygrowth.rs:53`). Of 453 such schemes, 72% never started. Half of those fell away within three months; the rest
    sat for 18 months and then did not start. On paper they filled 26% to 33% of all crews, about as much as the real jobs did, and the count starts at zero, so it
    climbs through years 1 and 2. Real contractors' backlog is signed construction contracts only (ABC's definition).

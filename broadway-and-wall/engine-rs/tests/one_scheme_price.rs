@@ -36,10 +36,8 @@ fn a_firm_signs_only_for_what_it_would_start() {
                     let mk = land::market_of(&s.econ).unwrap();
                     // (a site it puts together from several lots has no contract to read its price from)
                     let new: Vec<_> = s.cityPlans.iter().flatten().filter(|pl| pl.decidedM.0 == now && !before.contains(&pl.bbl) && pl.assemble.is_none() && pl.contract.is_some()).cloned().collect();
-                    lots::with_parcels(|p| for mut pl in new {
+                    lots::with_parcels(|p| for pl in new {
                         let Some(fi) = s.rivals.iter().position(|r| pl.firmId.as_deref() == Some(r.id.as_str())) else { continue };
-                        // (signed on the wait from the day it will own the site, the end of the contract's window)
-                        pl.breakM = JsNum(pl.breakM.0 - (landclose::closes_m(&pl) - now));
                         let Some(x) = breakplans::site_read(&mut s, p, &mk, &pl, fi, None, None) else { continue };
                         signed += 1;
                         if !x.builds() { refused.push(format!("{} at {}: built on {:.0}, left alone {:.0}, the ground {:.0}", s.rivals[fi].name, x.rec.address, x.build, x.hold, x.land)); }

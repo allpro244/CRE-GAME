@@ -16,7 +16,7 @@ const stubs = {
   "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} };`,
   "@/state/nativeReads": `export const settleReads = async (f) => f();`,
 };
-const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhead"; export * from "@/state/moneyCards"; export * from "@/state/monthNews"; export { swapTaxLeft } from "@/shared/tax";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhead"; export * from "@/state/moneyCards"; export * from "@/state/monthNews"; export * from "@/ui/bidsSeen"; export { swapTaxLeft } from "@/shared/tax";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node",
   plugins: [{ name: "stubs", setup(b) {
     b.onResolve({ filter: /^@\// }, (a) => (stubs[a.path] ? { path: a.path, namespace: "stub" } : b.resolve("./src/" + a.path.slice(2), { resolveDir: process.cwd(), kind: a.kind })));
@@ -183,6 +183,22 @@ assert.deepEqual([f1.kind, f1.wound, f1.why, f1.lp, f1.marked], ["fund", true, "
 const [f2] = M.eventsBetween(M.factsOf({ ...quiet, month: 23, fund: fund() }), { ...quiet, month: 24, fund: fund({ lpEndedM: 24 }) });
 assert.deepEqual([f2.kind, f2.wound], ["fund", false], "with buildings in it, only its buying ends");
 assert.deepEqual(kinds({ ...quiet, month: 24, fund: fund({ lpEndedM: 24 }) }, { ...quiet, month: 25, fund: fund({ lpEndedM: 24 }) }), [], "said once");
+
+// A LIST OF BIDS PUT OFF COMES BACK for a new bidder, a higher best price and the best bid's last month, once each; not for a month gone by
+{
+  const bid = (name, price, expiresM = 9) => ({ name, price, expiresM }), key = (m, ...b) => M.bidsSeenKey("bids:b:1", b, m);
+  const seen = [key(4, bid("Rook", 100), bid("Acme", 90))];
+  const off = (m, ...b) => M.bidsPutOff(key(m, ...b), seen);
+  assert.equal(off(5, bid("Rook", 100), bid("Acme", 90)), true, "a month gone by");
+  assert.equal(off(5, bid("Rook", 95)), true, "a lower price, and a bidder gone");
+  assert.equal(off(5, bid("Rook", 101)), false, "a higher best price");
+  assert.equal(off(5, bid("Rook", 100), bid("Old", 80)), false, "a new bidder");
+  assert.equal(off(9, bid("Rook", 100)), false, "its last month");
+  seen.push(key(9, bid("Rook", 100)));
+  assert.equal(off(9, bid("Rook", 100)), true);
+  assert.equal(off(11, bid("Rook", 100, 11)), true, "renewed, its next last month is not said again");
+  assert.equal(M.bidsPutOff(M.bidsSeenKey("bids:b:7", [bid("Rook", 90)], 7), seen), false, "another listing");
+}
 
 // a letter that ran out unanswered has a line; one a leasing team answers, a counter still out and one you signed do not
 const letter = (id, x = {}) => ({ id, bbl: "b", name: "Battery Laundromat", kind: "renewal", expiresM: 4, ...x });

@@ -19,5 +19,6 @@
 .app .deals-bar { display: flex; align-items: flex-start; }
 .app .deals-acts { white-space: nowrap; }
 .app .deals-acts .btn + .btn { margin-left: 8px; }
+.app .ask-row { max-width: 460px; }
 .app .deals-talks td, .app .deals-sales td { vertical-align: top; }
 .app .loi .more-fold .tb { font-size: var(--fs-small); }

@@ -19,6 +19,8 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 // (a site of several lots has a deposit with each owner, #2027)
 const deposits = (p) => (p.contract?.holder ? p.contract.deposit : 0) + (p.contract?.lots ?? []).reduce((a, l) => a + l.deposit, 0);
 const WINDOW = 3;
+/** You and the site's owner agreed on a sale: its firm closes on it and does not break ground. */
+const agreedOn = (bbl, month) => ({ [bbl]: { bbl, openedM: month, sellerName: "", sellerKind: "developer", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: month + 3 } });
 let sites = 0, broke = 0, dropped = 0, starts = 0;
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
 let s = E.firstListings(E.newGame(5, parcels), parcels, bbls);
@@ -32,7 +34,7 @@ for (let m = 0; m < 130; m++) {
     for (const p of ready) for (const agreed of [false, true]) {   // (nothing agreed first: only a site it goes on to buy is asked twice)
       const g = JSON.parse(text, reviver);
       g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
-      if (agreed) g.talks = { [p.bbl]: { bbl: p.bbl, openedM: g.month, sellerName: "", sellerKind: "developer", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: g.month + 3 } };
+      if (agreed) g.talks = agreedOn(p.bbl, g.month);
       E.touched(g); E.checkpoint(g);
       const r = E.rs.state_step_held("breakCommittedPlans");
       assert.ok(!String(r).startsWith("error"), r);
@@ -58,6 +60,7 @@ for (let m = 0; m < 130; m++) {
     // (the lender carries the lot at $2M, over any price here: one sold for more than its book, with no loss to win back, moves nothing)
     g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 2e6, reoLoss: 0, reoShare: 1 });
     g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
+    g.talks = agreedOn(p.bbl, g.month);   // (so what it pays is the lot's price alone, with no building begun the same month)
     const cash = firm(g).cash;
     E.touched(g); E.checkpoint(g);
     const r = E.rs.state_step_held("breakCommittedPlans");

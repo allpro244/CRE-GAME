@@ -28,8 +28,7 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
     if h.jv.is_some() || h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return consent_for(s, Some(h), Consent::GroundLease); }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { return Some("Pledged to your portfolio facility. Release it first.".into()); }
     if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("The loan is in workout. No land sale until it is resolved.".into()); }
-    if h.sale.is_some() { return Some("The building is listed for sale. Pull the listing first.".into()); }
-    if let Some(why) = super::portfolio::package_bar(s, &h.bbl) { return Some(why); }
+    if let Some(why) = crate::month::sales::under_contract(s, &h.bbl) { return Some(why); }
     if s.developments.get(&h.bbl).is_some() || h.renovatingUntilM.is_some_and(|m| s.month.0 < m.0) { return Some("Not available during construction.".into()); }
     None
 }

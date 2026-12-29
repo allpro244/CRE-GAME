@@ -23,6 +23,7 @@
  * Every figure is the engine's own: landRead, landmarkHardship, groundLeaseQuote, leasedFeeValue, mergeCost,
  * assemblyPayoff, blockReport, ownerOf / holderOf.
  */
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
@@ -469,7 +470,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   const vacant = rec.class === "land" && rec.bldgArea === 0;
   const selfBlocked = !vacant ? "Demolish this building first"
     : game.groundLeases?.[bbl] ? "This lot is ground leased"
-    : h.sale ? "Withdraw this lot's listing first" : null;
+    : signedSale(game, bbl)?.replace(/\.$/, "") ?? null;
   const picked = ctx.joins.filter((n) => eligible.some((x) => x.bbl === n));
   const pickedDeeds = picked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
@@ -487,7 +488,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
   return (
     <Lever label="Assemble" open={open} onToggle={onToggle}
       value={picked.length ? `${picked.length} selected` : eligible.length ? `${eligible.length} eligible` : children.length ? `${children.length + 1} lots assembled` : near.length ? `${near.length} adjoining` : "None adjoining"}>
-      {eligible.length === 0 && <div className="pf-lever-text">Adjoining lots must be owned, vacant, unlisted and unleased.</div>}
+      {eligible.length === 0 && <div className="pf-lever-text">Adjoining lots must be owned, vacant and unleased.</div>}
       {children.length > 0 && <div className="pf-lever-text">Assembled: {children.length + 1} lots.</div>}
       {selfBlocked && (eligible.length > 0 || blocked.length > 0) && <div className="pf-lever-text pf-warn">{selfBlocked}.</div>}
       <div className="pf-site-list">
@@ -518,6 +519,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
         </div>
       </>}
       <Effect rows={rows} />
+      {picked.length > 0 && !selfBlocked && <OffMarket bbls={[bbl, ...picked]} />}
       {picked.length > 0 && !selfBlocked && (
         <Acts>
           <PayBtn main cost={cost + payoff.due} onClick={() => { useStore.getState().assemble([bbl, ...picked], { payoff: payoff.due > 0 }); ctx.setJoins([]); ctx.setPick(null); }}>Assemble</PayBtn>
@@ -626,6 +628,7 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
             { k: "Rent adjustments", a: "", b: q.reviewNote },
             { k: "At expiration", a: "", b: q.padOnly ? "Land reverts, building not included" : "Land and building revert to you" },
           ]} note={q.termNote} />
+          <OffMarket bbls={[bbl]} />
           <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.groundLease(bbl, years, review)}>Offer ground lease</button></Acts>
           <div className="pf-fx-note">You carry the land until a tenant signs.</div>
         </>

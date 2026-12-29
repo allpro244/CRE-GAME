@@ -142,7 +142,6 @@ fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let Some(h) = s.holdings.get(bbl) else { return Answer::err("You don't own that parcel.") };
     if h.renovatingUntilM.is_some_and(|u| s.month.0 < u.0) { return Answer::err("Cannot list during a renovation. Finish the work first."); }
     if s.developments.get(bbl).is_some() { return Answer::err("Cannot sell during construction. Finish the building first."); }
-    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Answer::err(why); }
     if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Answer::err(why); }
     let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
     let ask = ask.unwrap_or(f64::NAN);
@@ -155,6 +154,7 @@ fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let h = s.holdings.get_mut(bbl).unwrap();
     h.sale = Some(crate::month::sales::listed_again(h, sale));
     h.pulled = None;
+    super::portfolio::leave_packages(s, p, bbl);
     news(s, NewsItemKind::Info, if marketed {
         format!("Listed with broker · {} · asking price {} · 2.5% fee.", rec.address, money(ask))
     } else { format!("Listed quietly · {} · ask {} · no broker.", rec.address, money(ask)) });

@@ -31,14 +31,55 @@ pub fn mixes_vehicles(s: &GameState, bbls: &[String]) -> bool {
     fund > 0 && fund < bbls.len()
 }
 
-/// Why a building in a package cannot be changed or offered another way: its buyers are bidding on it as it stands.
-pub fn package_bar(s: &GameState, bbl: &str) -> Option<String> {
-    if let Some(ps) = s.portfolioSale.as_ref().filter(|ps| ps.bbls.iter().any(|b| b == bbl)) {
-        return Some(if ps.unsolicited == Some(true) {
-            format!("{} has a bid in for it as part of {} of your buildings. Accept or decline that bid first.", ps.bids.first().map_or("A buyer", |b| b.name.as_str()), ps.bbls.len())
-        } else { "It is part of a portfolio package you have listed. Withdraw that package first.".into() });
+/// WHAT YOU DO WITH A BUILDING THAT IS FOR SALE TAKES IT OFF THE MARKET BY ITSELF (owner, 2026-12-29). Asked once the action has
+/// gone through, so one that is refused leaves the listing and its bids as they were. Only a signed contract stops one
+/// (month/sales.rs under_contract). An offer you never asked for is turned down by it.
+pub fn off_market(s: &mut GameState, action: &str, args: &[Value]) {
+    let bbls: Vec<String> = match action {
+        "startDevelopment" | "startAdaptiveReuse" | "startRenovation" | "demolish" | "proposeBuildToSuit" | "offerGroundLease" | "sellLandLeaseBack" => vec![super::text(args, 0)],
+        "assembleLots" => arg(args, 0).as_array().map_or(Vec::new(), |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()),
+        _ => return,
+    };
+    // (a site offered to a tenant is the same site to a buyer: put back up, it goes on from there. Any other is a new thing to buy)
+    let same = matches!(action, "proposeBuildToSuit" | "offerGroundLease");
+    lots::with_parcels(|p| for bbl in &bbls {
+        let m = s.month;
+        let Some(h) = s.holdings.get_mut(bbl) else { continue };
+        if let Some(sale) = h.sale.clone() {
+            crate::month::sales::pull(h, m);
+            if !same { h.pulled = None; }
+            let bids = sale.bids.iter().flatten().filter(|b| b.dropped != Some(true)).count();
+            let address = p.get(bbl).map_or(bbl.as_str(), |r| r.address.as_str());
+            news(s, NewsItemKind::Info, if sale.unsolicited == Some(true) { format!("Offer turned down · {address}.") }
+                else { format!("Off the market · {address}{}.", match (bids, &sale.offer) { (0, None) => String::new(), (0, Some(_)) => " · its offer is lost".into(), (1, _) => " · its bid is lost".into(), (n, _) => format!(" · its {n} bids are lost") }) });
+        }
+        leave_packages(s, p, bbl);
+    });
+}
+/// A building out of the package it was for sale in: the rest are asked at their share of the price, and the bids, made for
+/// all of them, are gone. With fewer than two left there is no package, nor one that a buyer asked for as it was.
+pub fn leave_packages(s: &mut GameState, p: &P, bbl: &str) {
+    let gone = |s: &mut GameState, left: usize| {
+        let address = p.get(bbl).map_or(bbl, |r| r.address.as_str());
+        news(s, NewsItemKind::Info, if left > 1 { format!("{address} left the package for sale. {left} buildings remain. Bids on the package are lost.") } else { format!("{address} left the package for sale. The package is withdrawn.") });
+    };
+    if let Some(mut ps) = s.portfolioSale.take_if(|ps| ps.bbls.iter().any(|b| b == bbl)) {
+        ps.bbls.retain(|b| b != bbl);
+        let left = if ps.unsolicited == Some(true) { 0 } else { ps.bbls.len() };
+        if left > 1 {
+            let sum = crate::month::portfolio::portfolio_quote(s, p, &ps.bbls).0;
+            ps.ask = JsNum(round(ps.ask.0 * min(1.0, sum / max(1.0, ps.sumOfParts.0))));
+            ps.sumOfParts = JsNum(sum);
+            ps.bids.clear();
+            s.portfolioSale = Some(ps);
+        }
+        gone(s, left);
     }
-    s.holdings.get(bbl).is_some_and(|h| h.inPackage == Some(true)).then(|| "It is part of a portfolio package you have listed. Withdraw that package first.".into())
+    if s.holdings.get(bbl).is_some_and(|h| h.inPackage == Some(true)) {
+        let Some(id) = s.portfolios.iter().flatten().find(|x| x.player == Some(true) && x.bbls.iter().any(|b| b == bbl)).map(|x| x.id.clone()) else { return };
+        withdraw_portfolio(s, &id);
+        gone(s, 0);
+    }
 }
 /// Why these buildings cannot be listed as a package on what each of them already is, or None.
 fn deed_bar(s: &GameState, p: &P, bbls: &[String]) -> Option<String> {

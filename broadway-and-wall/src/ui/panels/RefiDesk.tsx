@@ -90,7 +90,7 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
           <tr><td>Fee</td><td className="n">{usd(fee)}</td></tr>
           {owed > 0 && <tr><td>Loan payoff</td><td className="n">{usd(owed)}</td></tr>}
           <tr><td>{net >= 0 ? "Net to you" : "You owe"}</td><td className={"n" + (net >= 0 ? "" : " neg")}>{usd(Math.abs(net))}</td></tr>
-          <tr><td>Expires</td><td className="n">{monthLabel(q.expiresM)}</td></tr>
+          <tr><td>Open</td><td className="n">While the loan is due</td></tr>
         </tbody>
       </table>
       <div className="dim" style={{ marginTop: 4 }}>{q.why}</div>
@@ -319,7 +319,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         step={0.02}
         onChange={setLev}
         format={() => usd(proceeds)}
-        marks={[{ at: 0.5, label: "50%" }, { at: 0.8, label: "80%" }, { at: 1, label: "Max" }]}
+        marks={[...(payoff > 0 && payoff <= q.maxProceeds ? [{ at: payoff / q.maxProceeds, label: `Same balance, ${usd(payoff)}` }] : []), { at: 0.5, label: "50%" }, { at: 0.8, label: "80%" }, { at: 1, label: "Max" }]}
       />
       {/* The building before and after, at the amount on the slider. */}
       {(() => {

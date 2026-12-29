@@ -116,8 +116,8 @@ console.log("\nLAND LOAN BLOCKS THE OFFER\n");
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };
   const blocked = E.offerGroundLease(g2, parcels, landBbl, 75, "fixed");
-  check(!!blocked.err && /mortgage|lender/i.test(blocked.err),
-    "offer refused while a land loan is outstanding");
+  check(blocked.err ? /payoff|short/i.test(blocked.err) : !blocked.s.holdings[landBbl].loan && !!blocked.s.holdings[landBbl].groundOffer,
+    `an offer repays the land loan first, or says it cannot (${blocked.err ?? "repaid"})`);
   delete g2.holdings[landBbl].loan;
   const tooShort = E.offerGroundLease(g2, parcels, landBbl, 30, "fixed");
   check(!!tooShort.err && /49|years/i.test(tooShort.err),

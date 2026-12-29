@@ -37,6 +37,7 @@ import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { OneWarning, type Warn } from "@/ui/kit/OneWarning";
 import { ratioOf } from "@/state/moneyAhead";
 import { nativeReadsVersion } from "@/iface/runtime";
+import { renewals, renewsWords } from "@/ui/renewal";
 
 
 /**
@@ -387,6 +388,7 @@ export function DebtPage() {
     ...rows.flatMap(({ h, rec }) => [h.loan, h.mezz].flatMap((l) => (l && l.balance > 0 && !game.workouts?.[h.bbl] ? [{ m: l.maturityM, bal: l.balance, name: rec!.address }] : []))),
     ...(fac ? [{ m: fac.maturityM, bal: fac.balance, name: "Portfolio facility" }] : []),
   ].sort((a, b) => a.m - b.m || b.bal - a.bal)[0];
+  const renew = renewals(game, parcels);
   const nearOf = new Map(near.map((n) => [n.bbl, n]));
   const worst = near.find((n) => !n.early) ?? near[0];
   const show = (v: DebtView, jump?: string) => () => { setView(v); if (jump) useStore.setState({ pageJump: jump }); };
@@ -404,7 +406,7 @@ export function DebtPage() {
         : n?.early ? [{ label: `${n.kind} test from ${monthLabel(n.testM)}`, act: file }]
         : n && n.cure !== 0 ? [{ label: `Will fail ${n.kind} test ${monthLabel(n.testM)}`, bad: true, act: file }]
         : n ? [{ label: `Near ${n.kind} limit`, act: file }] : []),
-      ...(left > 0 && left <= 24 ? [{ label: `Due in ${left} mo`, act: refi }] : []),
+      ...(left > 0 && left <= 24 ? [renew.get(h.bbl)?.rolls ? { label: renewsWords(renew.get(h.bbl)!), plain: true, act: refi } : { label: `Due in ${left} mo`, act: refi }] : []),
     ];
   };
   const sub = (x: ReactNode) => <div className="debt-sub">{x}</div>;
@@ -473,6 +475,7 @@ export function DebtPage() {
               const appraisal = rec ? lenderValue(game, rec, h, parcels) : undefined;
               const menu: MenuItem[] = [
                 { label: "Refinance", on: refiRow === h.bbl, act: () => (refiRow === h.bbl ? setRefiRow(null) : pickLoan(h.bbl)) },
+                { label: "Pay down", act: () => useStore.getState().openProperty(h.bbl, "paydown") },
                 { label: `${mz ? "Pay off both" : "Pay off"}, ${usd(due)}`,
                   why: jvBlock ? jvBlock : pledged(game, h.bbl) ? "Release it from the facility first" : purseHas < due ? `${purseWords(game, h.bbl)}, short ${usd(due - purseHas)}` : undefined,
                   note: charged > 0 ? `Includes ${usd(charged)} ${chargeWords(charged, charges)}` : undefined, act: () => useStore.getState().payOffLoan(h.bbl) },
@@ -489,7 +492,7 @@ export function DebtPage() {
                   dscr: <><span className={uncovered(d) ? "neg" : ""}>{times(d)}</span>
                     {test ? <div className="debt-sub">{test.label.replace("Lender's test", "Test")} <span className={test.failing ? "neg" : ""}>{times(test.at)}</span>, min {test.min.toFixed(2)}x</div> : sub("Not tested")}</>,
                   ltv: <><span className={ltvTested(l) && lv !== null && lv > l.maxLTV ? "neg" : ""}>{lv !== null ? pc(lv) : ""}</span>{sub(ltvTested(l) ? `Max ${pc(l.maxLTV)}` : "Not tested")}</>,
-                  due: <span className={dueTone(left)}>{monthLabel(l.maturityM)}</span>,
+                  due: <span className={renew.get(h.bbl)?.rolls ? "" : dueTone(left)}>{monthLabel(l.maturityM)}</span>,
                   status: <OneWarning of={said(h, left, !!test?.failing)} />,
                   lender: <><BankLink name={loanLender(l)} />{sub(recourseWord(l.recourse ?? productById(l.product).recourse))}</>,
                   value: appraisal !== undefined && usd(appraisal),
@@ -603,7 +606,7 @@ export function DebtPage() {
                 </div>
                 <div className="debt-sub">{game.noAutoCure
                   ? "Only a lender's extension fee and paydown are paid. Cash sweep continues. After 2 yr in breach a loan is in default (CMBS excepted), and a missed payment can mean foreclosure."
-                  : "Pays the full cure from cash, plus the line for a default. Pays nothing if that is not enough, or on a building worth less than its debt."}</div>
+                  : "Pays the full cure from cash, then the credit line. Pays nothing if that is not enough, or on a building worth less than its debt."}</div>
               </td>
             </tr>
             <tr>

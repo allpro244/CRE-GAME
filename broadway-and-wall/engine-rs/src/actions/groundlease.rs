@@ -44,34 +44,26 @@ fn quote(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: 
     })
 }
 
-/// actions.ts offerGroundLease: the lot offered for a ground lease (a listing on the holding, not a deal).
+/// actions.ts offerGroundLease: the lot offered for a ground lease (a listing on the holding, not a deal), its loan repaid first.
 fn offer(s: &mut GameState, bbl: &str, years: f64, review: &str) -> Outcome {
     let Some(h) = s.holdings.get(bbl) else { return Outcome::err("You don't own that.") };
     if let Some(why) = super::consent_for(s, Some(h), Consent::GroundLease) { return Outcome::err(why); }
     if h.groundRentOut.is_some() { return Outcome::err("You ground lease this land and do not own it."); }
     if s.groundLeases.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("Already ground leased."); }
     if h.groundOffer.is_some() { return Outcome::err("Already offered for ground lease."); }
-    if h.btsOffer.is_some() || s.btsProspects.as_ref().is_some_and(|m| m.get(bbl).is_some()) {
-        return Outcome::err("Marketed for a build-to-suit. Withdraw that first.");
-    }
-    if h.sale.is_some() { return Outcome::err("Listed for sale. Withdraw the listing first."); }
-    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Outcome::err(why); }
+    if s.btsProspects.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("A tenant has already signed build-to-suit terms here."); }
+    if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already under way."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of an assemblage. Ground-lease the whole site."); }
-    let loan = h.loan.val().map(|l| l.balance.0);
-    let mezz = h.mezz.as_ref().and_then(|m| m.val()).map(|m| m.balance.0);
-    if loan.is_some() || mezz.unwrap_or(0.0) > 0.0 {
-        let bal = round(loan.unwrap_or(0.0) + mezz.unwrap_or(0.0));
-        return Outcome::err(format!("Pay off the mortgage first, ${} owed. No lender allows a ground lease on mortgaged land.", crate::fmt::to_locale_string(bal)));
-    }
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
-        return Outcome::err("Release this lot from the portfolio facility first. The facility does not lend on ground-leased land.");
-    }
     let term = round(years);
     if term < T::GROUND_TERM_MIN { return Outcome::err(format!("Ground lease term too short, min {} years.", n(T::GROUND_TERM_MIN))); }
     let q = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); groundlease::ground_lease_quote(s, p, &mut snap, bbl, term, review).map(|q| q.rent_yr) });
     if !q.is_some_and(|r| r > 0.0) { return Outcome::err("No ground tenant demand for this site."); }
     let pad = term < T::GROUND_TOWER_TERM_MIN;
+    // No lender allows a ground lease on mortgaged land: its loan is repaid now, and it comes out of the portfolio facility.
+    if let Err(e) = super::dev::clear_building(s, bbl) { return Outcome::err(e); }
+    // (one offer on the land at a time: this one takes the build-to-suit's place)
+    s.holdings.get_mut(bbl).unwrap().btsOffer = None;
     s.holdings.get_mut(bbl).unwrap().groundOffer = Some(HoldingGroundOffer {
         years: crate::state::JsNum(term), sinceM: s.month, review: HoldingGroundOfferReview::from_js(review), takeAcc: None,
     });

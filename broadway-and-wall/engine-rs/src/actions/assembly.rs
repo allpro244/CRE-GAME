@@ -115,14 +115,29 @@ fn assemble_blocker(s: &GameState, p: &P, bbl: &str, payoff: bool) -> Option<Str
         }
         if s.developments.get(&d).is_some() { return Some(format!("Construction is already underway at {}.", rec.address)); }
         let h = s.holdings.get(&d).unwrap();
-        if h.sale.is_some() { return Some(format!("{} is on the market. Withdraw the listing first.", rec.address)); }
-        if super::portfolio::package_bar(s, &d).is_some() { return Some(format!("{} is in a package for sale. Accept a bid for it or withdraw the package first.", rec.address)); }
+        if let Some(why) = crate::month::sales::under_contract(s, &d) { return Some(format!("{}: {why}", rec.address)); }
         if s.groundLeases.as_ref().is_some_and(|m| m.get(&d).is_some()) { return Some(format!("{} is under a ground lease. Only its tenant can build there.", rec.address)); }
         if !payoff && (h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0)) {
             return Some(format!("{} still has a mortgage. Pay it off before you join the lots.", rec.address));
         }
     }
     None
+}
+
+/// The same, with every building on the lots cleared and taken down first (dev.rs clear_and_demolish), in the one press.
+fn clear_and_assemble(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
+    let before = s.clone();
+    let mut roots: Vec<String> = Vec::new();
+    for b in bbls { let r = site_root(s, b); if !roots.contains(&r) { roots.push(r); } }
+    let mut refused = None;
+    for r in &roots {
+        let stands = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), r)).filter(|x| x.class != AssetClass::Land || x.bldgArea.0 > 0.0);
+        let Some(rec) = stands else { continue };
+        if let Some(e) = super::dev::clear_and_demolish(s, r).err { refused = Some(format!("{}: {e}", rec.address)); break; }
+    }
+    let o = match refused { Some(e) => Outcome::err(e), None => assemble_lots(s, bbls, payoff) };
+    if o.err.is_some() { *s = before; }
+    o
 }
 
 /// actions.ts assembleLots: your touching lots folded into one site, the filing paid (and, asked, their loans retired).
@@ -258,7 +273,8 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "hasOwnedSiteNeighbor" => ans(json!(has_owned_site_neighbor(s, &text(a, 0)))),
         "contiguousOwnedRoots" => ans(json!(contiguous_owned_roots(s, &text(a, 0)))),
         "assemblyPayoff" => { let (due, balance, penalty, deeds) = assembly_payoff(s, &strings(arg(a, 0))); ans(json!({ "due": due, "balance": balance, "penalty": penalty, "deeds": deeds })) }
-        "assembleLots" => assemble_lots(s, &strings(arg(a, 0)), arg(a, 1).get("payoff").and_then(Value::as_bool).unwrap_or(false)),
+        "assembleLots" => { let asked = |k: &str| arg(a, 1).get(k).and_then(Value::as_bool).unwrap_or(false);
+            (if asked("clear") { clear_and_assemble } else { assemble_lots })(s, &strings(arg(a, 0)), asked("payoff")) }
         _ => return None,
     })
 }

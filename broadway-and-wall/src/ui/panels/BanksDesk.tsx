@@ -2,10 +2,9 @@ import { useState, Fragment } from "react";
 import { districtLabelOf } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
 import { lenderHealth, capitalRatio, targetCapital, cashSplit, depositApy, insuredLimit } from "@/iface/gen/lenders";
-import { onIncome, statedLtv } from "@/iface/gen/debt";
 import { sweepApy } from "@/iface/gen/types";
 import { INCOME_TAX_RATE } from "@/shared/tax";
-import { PRODUCTS } from "@/shared/debt";
+import { lenderQuote } from "@/ui/lenderQuote";
 import { LineChart } from "@/ui/Chart";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
@@ -21,11 +20,6 @@ export function TheBanks() {
   const lenders = game.lenders ?? [];
   const [open, setOpen] = useState<string | null>(null);
   if (!lenders.length) return null;
-  // The most each lends on a sound office building today, before its own cut.
-  const reach = (name: string) => {
-    const p = PRODUCTS.find((x) => x.lender === name && !x.mezz && onIncome(x));
-    return p ? statedLtv(game, p).ltv : null;
-  };
   return (
     <>
       <div className="page-section">Lenders</div>
@@ -72,7 +66,7 @@ export function TheBanks() {
           {lenders.map((l) => {
             const h = lenderHealth(l, game.econ);
             const failed = l.failedM !== undefined, shut = failed || l.appetite < 0.12;
-            const most = reach(l.name);
+            const most = lenderQuote(game, l)?.ltv ?? null;
             return (
               <Fragment key={l.id}>
                 <tr className={open === l.id ? "cap-on" : undefined} aria-expanded={open === l.id} onClick={() => setOpen(open === l.id ? null : l.id)}>

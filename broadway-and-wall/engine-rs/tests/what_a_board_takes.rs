@@ -61,7 +61,9 @@ fn a_board_takes_what_beats_its_owners_other_choices() {
     let q = qs.iter().filter(|q| n(q, "keep") < n(q, "nav") - 20_000.0 && n(q, "keep") > 200_000.0).max_by(|a, b| n(a, "gross").total_cmp(&n(b, "gross"))).expect("a firm that would take less");
     let id = q["firmId"].as_str().unwrap();
     assert!(!offer(id, n(q, "keep") - 5_000.0), "sold for less than its owners have without a sale");
-    assert_eq!(ask("takePrivateQuote", json!([id]))["available"], false, "no year without talks");
+    // for a year it hears nothing under its asking price, which it still takes
+    let after = ask("takePrivateQuote", json!([id]));
+    assert!(after["available"] == true && n(&after, "coolM") == look(|s| s.month.0) + 12.0, "no year without lower offers: {}", after["coolM"]);
     look(|s| *s = start.clone());
     assert!(offer(id, n(q, "keep") + 1_000.0), "refused what beats every other choice its owners have");
 }

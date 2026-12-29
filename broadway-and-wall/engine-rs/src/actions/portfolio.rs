@@ -31,14 +31,63 @@ pub fn mixes_vehicles(s: &GameState, bbls: &[String]) -> bool {
     fund > 0 && fund < bbls.len()
 }
 
-/// Why a building in a package cannot be changed or offered another way: its buyers are bidding on it as it stands.
-pub fn package_bar(s: &GameState, bbl: &str) -> Option<String> {
-    if let Some(ps) = s.portfolioSale.as_ref().filter(|ps| ps.bbls.iter().any(|b| b == bbl)) {
-        return Some(if ps.unsolicited == Some(true) {
-            format!("{} has a bid in for it as part of {} of your buildings. Accept or decline that bid first.", ps.bids.first().map_or("A buyer", |b| b.name.as_str()), ps.bbls.len())
-        } else { "It is part of a portfolio package you have listed. Withdraw that package first.".into() });
+/// WHAT YOU DO WITH A BUILDING THAT IS FOR SALE TAKES IT OFF THE MARKET BY ITSELF (owner, 2026-12-29). Asked once the action has
+/// gone through, so one that is refused leaves the listing and its bids as they were. Only a signed contract stops one
+/// (month/sales.rs under_contract). An offer you never asked for is turned down by it.
+pub fn off_market(s: &mut GameState, action: &str, args: &[Value]) {
+    let bbls: Vec<String> = match action {
+        "startDevelopment" | "startAdaptiveReuse" | "startRenovation" | "demolish" | "proposeBuildToSuit" | "offerGroundLease" | "sellLandLeaseBack" => vec![super::text(args, 0)],
+        "assembleLots" => arg(args, 0).as_array().map_or(Vec::new(), |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()),
+        _ => return,
+    };
+    // (a site offered to a tenant is the same site to a buyer: put back up, it goes on from there. Any other is a new thing to buy)
+    let same = matches!(action, "proposeBuildToSuit" | "offerGroundLease");
+    lots::with_parcels(|p| for bbl in &bbls {
+        let m = s.month;
+        let Some(h) = s.holdings.get_mut(bbl) else { continue };
+        if let Some(sale) = h.sale.clone() {
+            crate::month::sales::pull(h, m);
+            if !same { h.pulled = None; }
+            let bids = sale.bids.iter().flatten().filter(|b| b.dropped != Some(true)).count();
+            let address = p.get(bbl).map_or(bbl.as_str(), |r| r.address.as_str());
+            news(s, NewsItemKind::Info, if sale.unsolicited == Some(true) { format!("Offer turned down · {address}.") }
+                else { format!("Off the market · {address}{}.", match (bids, &sale.offer) { (0, None) => String::new(), (0, Some(_)) => " · its offer is lost".into(), (1, _) => " · its bid is lost".into(), (n, _) => format!(" · its {n} bids are lost") }) });
+        }
+        leave_packages(s, p, bbl);
+    });
+}
+/// A bid on several of your buildings that you never asked for, turned down by what you did with one of them. Nothing else is owed:
+/// the firm rings a player once (month/portfolio.rs rangPlayerM), so it brings no fresh bid sooner.
+fn turn_down(s: &mut GameState) {
+    if let Some(ps) = s.portfolioSale.take_if(|ps| ps.unsolicited == Some(true)) {
+        news(s, NewsItemKind::Info, format!("You turned down {} for {} buildings.", ps.bids.first().map_or("the bid".to_string(), |b| format!("{} from {}", money(b.price.0), b.name)), ps.bbls.len()));
     }
-    s.holdings.get(bbl).is_some_and(|h| h.inPackage == Some(true)).then(|| "It is part of a portfolio package you have listed. Withdraw that package first.".into())
+}
+/// A building out of the package it was for sale in: the rest are asked at their share of the price, and the bids, made for
+/// all of them, are gone. With fewer than two left there is no package, nor one that a buyer asked for as it was.
+pub fn leave_packages(s: &mut GameState, p: &P, bbl: &str) {
+    let gone = |s: &mut GameState, left: usize| {
+        let address = p.get(bbl).map_or(bbl, |r| r.address.as_str());
+        news(s, NewsItemKind::Info, if left > 1 { format!("{address} left the package for sale. {left} buildings remain. Bids on the package are lost.") } else { format!("{address} left the package for sale. The package is withdrawn.") });
+    };
+    if s.portfolioSale.as_ref().is_some_and(|ps| ps.bbls.iter().any(|b| b == bbl)) { turn_down(s); }
+    if let Some(mut ps) = s.portfolioSale.take_if(|ps| ps.bbls.iter().any(|b| b == bbl)) {
+        ps.bbls.retain(|b| b != bbl);
+        let left = ps.bbls.len();
+        if left > 1 {
+            let sum = crate::month::portfolio::portfolio_quote(s, p, &ps.bbls).0;
+            ps.ask = JsNum(round(ps.ask.0 * min(1.0, sum / max(1.0, ps.sumOfParts.0))));
+            ps.sumOfParts = JsNum(sum);
+            ps.bids.clear();
+            s.portfolioSale = Some(ps);
+        }
+        gone(s, left);
+    }
+    if s.holdings.get(bbl).is_some_and(|h| h.inPackage == Some(true)) {
+        let Some(id) = s.portfolios.iter().flatten().find(|x| x.player == Some(true) && x.bbls.iter().any(|b| b == bbl)).map(|x| x.id.clone()) else { return };
+        withdraw_portfolio(s, &id);
+        gone(s, 0);
+    }
 }
 /// Why these buildings cannot be listed as a package on what each of them already is, or None.
 fn deed_bar(s: &GameState, p: &P, bbls: &[String]) -> Option<String> {
@@ -92,37 +141,32 @@ pub fn portfolio_settlement(s: &mut GameState, p: &P, bbls: &[String], price: f6
 
 /// portfolio.ts listPortfolio(s, parcels, bbls, ask).
 fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcome {
-    if let Some(ps) = &s.portfolioSale {
-        let buyer = ps.bids.first().map(|b| b.name.clone());
-        return Outcome::err(if ps.unsolicited == Some(true) {
-            format!("{} has an open bid on {} of your buildings as a package. Accept or decline it before you list your own. One package at a time.",
-                buyer.unwrap_or_else(|| "A buyer".into()), ps.bbls.len())
-        } else { "You already have a package for sale. One at a time.".into() });
-    }
+    if s.portfolioSale.as_ref().is_some_and(|ps| ps.unsolicited != Some(true)) { return Outcome::err("You already have a package for sale. One at a time."); }
     let mut clean: Vec<String> = Vec::new();
     for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
     clean.retain(|b| s.holdings.get(b).is_some());
     if mixes_vehicles(s, &clean) {
         return Outcome::err("Fund buildings and your own cannot sell in one package: conflict with the fund's investors. Sell the fund's buildings separately.");
     }
-    if clean.iter().any(|b| partner_share(s, s.holdings.get(b).unwrap()) > 0.0) {
-        return Outcome::err("One building has a JV partner with consent rights. Sell it alone or buy the partner out first.");
+    let address = |b: &str| p.get(b).map_or_else(|| b.to_string(), |r| r.address.clone());
+    if let Some(b) = clean.iter().find(|b| partner_share(s, s.holdings.get(b).unwrap()) > 0.0) {
+        return Outcome::err(format!("{} has a JV partner with consent rights. Sell it alone or buy the partner out first.", address(b)));
     }
     if clean.len() < 2 { return Outcome::err("A package needs at least two buildings."); }
     if let Some(why) = deed_bar(s, p, &clean) { return Outcome::err(why); }
-    if clean.iter().any(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())) {
-        return Outcome::err("One building has a loan in workout. Settle that first.");
+    if let Some(b) = clean.iter().find(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())) {
+        return Outcome::err(format!("{} has a loan in workout. Settle that first or leave it out.", address(b)));
     }
-    let cranes = clean.iter().filter(|b| s.developments.get(b).is_some()).count();
-    if cranes > 0 {
-        return Outcome::err(if cranes == 1 { "1 of these is under construction. Finish it first or leave it out.".to_string() }
-            else { format!("{cranes} of these are under construction. Finish them first or leave them out.") });
+    if let Some(b) = clean.iter().find(|b| s.developments.get(b).is_some()) {
+        return Outcome::err(format!("{} is under construction. Finish it first or leave it out.", address(b)));
     }
     let (sum_parts, indicative, depth) = portfolio_quote_depth(s, p, &clean);
     if ask <= 0.0 { return Outcome::err("Enter a price."); }
     if depth == 0 {
         return Outcome::err(format!("No firm in the city can pay for a {} package. Sell the buildings individually or wait for a larger buyer.", money(sum_parts)));
     }
+    // (a bid you never asked for gives way to a package of your own)
+    turn_down(s);
     let m = s.month;
     for b in &clean { if let Some(h) = s.holdings.get_mut(b) { crate::month::sales::pull(h, m); } }
     s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None });

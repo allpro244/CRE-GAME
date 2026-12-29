@@ -111,7 +111,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
         "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" | "plans" | "bts" => to("property", second),
-        "contract" | "talks" => to("deals", second),
+        "contract" | "contract-tenant" | "talks" => to("deals", second),
         "exchange" | "exchange-open" => to("portfolio", None),
         "note" | "npl" | "private-ask" | "private-borrow" => to("notes", None),
         "street-book" => to("market", None),
@@ -136,7 +136,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             match h.filter(|h| crate::month::brokercalls::is_cold(s, &h.id)) { Some(h) => serde_json::to_value(h).unwrap(), None => Value::Null }
         }
         // coldRefuseMsg(held): the holder by its name
-        "coldRefuseMsg" => json!(format!("{} will not sell to you after your past dealings. The property is still for sale to other buyers.", arg_str(a, 0))),
+        "coldRefuseMsg" => json!(super::buy::cold_refuse_msg(arg_str(a, 0))),
         // distressTally(s, months = 12)
         "distressTally" => { let (defaults, firms, banks) = crate::month::opening::distress_tally(s, a.first().and_then(Value::as_f64).unwrap_or(12.0));
             json!({ "defaults": defaults, "firms": firms, "banks": banks }) }

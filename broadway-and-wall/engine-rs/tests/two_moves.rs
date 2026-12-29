@@ -1,5 +1,5 @@
 //! TWO MOVES ON ONE BUILDING (FINDINGS_BREAKAGES.md): the second move meets the first one as it stands. Land sold from
-//! under a building stays sold when the building goes; a lot in a package is not joined to another, and a package never
+//! under a building stays sold when the building goes; a lot joined to another leaves its package, and a package never
 //! sells a lot twice; a building being rebuilt takes no tenants and backs no second loan; a signed contract holds; and
 //! nothing the player does leaves the account below zero.
 #![cfg(feature = "typed-state")]
@@ -146,14 +146,13 @@ fn package(bbls: &[&str], of: &[&str]) {
 fn joined() { look(|s| s.merged.get_or_insert_with(Default::default).set(LOTS[1], LOTS[0].to_string())); }
 
 #[cfg_attr(test, test)]
-fn a_lot_in_a_package_is_not_joined_to_another() {
+fn a_lot_joined_to_another_leaves_its_package() {
     town();
     for b in LOTS { buy(b, 50_000.0); }
     package(&[LOTS[1], LOTS[2]], &[LOTS[1], LOTS[2]]);
-    let why = act("assembleLots", json!([[LOTS[0], LOTS[1]], {}])).unwrap_err();
-    assert!(why.contains("package"), "{why}");
-    act("delistPortfolio", json!([])).unwrap();
+    // joining one takes it out of the package, which has one lot left and is over
     act("assembleLots", json!([[LOTS[0], LOTS[1]], {}])).unwrap();
+    look(|s| assert!(s.portfolioSale.is_none(), "a package of one lot is still for sale"));
     let kid = look(|s| if s.merged.as_ref().unwrap().get(LOTS[1]).is_some() { LOTS[1] } else { LOTS[0] });
     let why = act("listPortfolio", json!([[kid, LOTS[2]], 60_000])).unwrap_err();
     assert!(why.contains("larger site"), "{why}");
@@ -294,7 +293,7 @@ fn a_sale_for_less_than_the_loan_is_paid_for_at_the_table() {
 #[cfg(not(test))]
 fn main() {
     land_sold_from_under_a_building_stays_sold();
-    a_lot_in_a_package_is_not_joined_to_another();
+    a_lot_joined_to_another_leaves_its_package();
     a_package_sells_a_joined_site_once();
     a_conversion_takes_no_tenants();
     a_building_being_rebuilt_backs_no_portfolio_loan();

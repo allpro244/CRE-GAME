@@ -13,6 +13,7 @@
 import { useClosingCheck } from "@/ui/closingCheck";
 import { chargeLabel, chargeWords, fileDueOn, ioWords } from "@/ui/loanCharges";
 import { nativeReadsVersion } from "@/iface/runtime";
+import { renewals, renewsWords } from "@/ui/renewal";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { Holding, Loan } from "@/shared/types/engine/types";
@@ -21,7 +22,7 @@ import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, paydownDue, payO
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { capPremiumOn, coverageKept, nextCovenantTestMonth } from "@/shared/debt";
 import { balancePath, recastPayment } from "@/shared/amortize";
-import { fundableNow } from "@/iface/gen/credit";
+import { fundableNow, spendable } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
 import { annualPayment } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
@@ -106,7 +107,7 @@ function CapitalStack({ now, then }: { now: Stack; then?: Stack | null }) {
 
 // ---------------------------------------------------------------- a money slider
 
-function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; set: (n: number) => void; label: string; marks?: { at: number; k: string }[] }) {
+function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; set: (n: number) => void; label: string; marks?: { at: number; k: string; go?: () => void }[] }) {
   const step = Math.max(1000, Math.round(max / 200 / 1000) * 1000);
   return (
     <div className="pf-amt">
@@ -117,7 +118,7 @@ function AmountSlider({ v, max, set, label, marks }: { v: number; max: number; s
       {marks && marks.length > 0 && (
         <div className="pf-amt-marks">
           {marks.map((m) => (
-            <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(v - m.at) < step ? " on" : "")} onClick={() => set(m.at)}>{m.k}</button>
+            <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(v - m.at) < step ? " on" : "")} onClick={m.go ?? (() => set(m.at))}>{m.k}</button>
           ))}
         </div>
       )}
@@ -164,7 +165,7 @@ export function covenantRead(f: P["f"], game: P["game"], parcels: P["parcels"]):
   }
   const room = noi > 0 ? 1 - need / noi : 0;
   return {
-    text: `NOI can fall ${Math.round(room * 100)}% (${usd(Math.round(noi - need))}/yr) before a breach. Next test ${when}. A breach sweeps cash to principal until 2 straight quarter-end tests pass.${trap ? " No default." : ""}`,
+    text: `Next test ${when}. NOI is ${usd(Math.round(noi - need))}/yr above the minimum. A breach sweeps cash to principal until 2 straight quarter-end tests pass.${trap ? " No default." : ""}`,
     bad: false, close: room < TEST_CLOSE,
   };
 }
@@ -239,7 +240,9 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const blocked = pledged ? "Pledged to the portfolio facility. Release it first." : jv;
   return (
     <>
-      <div className="pf-ask-top"><span>Paydown</span><b>{usd(amt)}</b></div>
+      <div className="pf-ask-top"><span>Paydown</span>
+        <input className="input" type="number" min={0} max={bal} step={1000} style={{ width: 120 }} value={amt || ""} placeholder="Amount" aria-label="Amount to pay down"
+          onChange={(e) => setAmt(Math.max(0, Math.min(bal, Math.floor(+e.target.value || 0))))} /></div>
       <AmountSlider v={amt} max={bal} set={(n) => setAmt(Math.max(0, Math.min(bal, Math.round(n))))} label="Paydown"
         marks={[
           ...(cure > 0 && cure < bal ? [{ at: cure, k: `${matured ? "Pass tests" : "Cure"} ${usd(cure)}` }] : []),
@@ -353,7 +356,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
         <>
           <div className="pf-ask-top"><span>Loan</span><b>{usd(proceeds)}</b></div>
           <AmountSlider v={proceeds} max={q.maxProceeds} label="Loan amount" set={(n) => setLev(Math.max(0, Math.min(1, Math.round((n / Math.max(1, q.maxProceeds)) * 50) / 50)))}
-            marks={[{ at: Math.round(q.maxProceeds * 0.5), k: "50%" }, { at: Math.round(q.maxProceeds * 0.8), k: "80%" }, { at: q.maxProceeds, k: "Max" }]} />
+            marks={[...(h.loan && payoff > 0 && payoff <= q.maxProceeds ? [{ at: Math.round(payoff), k: `Same balance, ${usd(payoff)}`, go: () => setLev(payoff / q.maxProceeds) }] : []), { at: Math.round(q.maxProceeds * 0.5), k: "50%" }, { at: Math.round(q.maxProceeds * 0.8), k: "80%" }, { at: q.maxProceeds, k: "Max" }]} />
           <Effect rows={rows} note={`Fees ${usd(fee)}${breakCost > 0 ? `, incl. ${usd(breakCost)} ${chargeWords(breakCost, fileDueOn(h))} on the old loan` : ""}.`} />
           <Kv rows={[
             ["Lender", <>{q.lender} <WhyButton id={loanWhy(game, q.lender)} /></>],
@@ -473,7 +476,7 @@ function PrivateLoan({ pq, game, parcels, payoff }: { pq: NonNullable<P["game"][
               ["Term", yearsWord(pq.termM)],
               ["Fee", usd(Math.round(pq.principal * pq.points))],
               [net < 0 ? "You owe" : "Net after payoff", usd(Math.abs(net)), net < 0 ? "pf-bad" : ""],
-              ["Expires", monthLabel(pq.expiresM)],
+              ["Open", "While the loan is due"],
             ]} />
             <div className="pf-lever-text pf-dim">{pq.why}</div>
             {no && <div className="pf-lever-text pf-bad">{no}</div>}
@@ -488,20 +491,30 @@ function PrivateLoan({ pq, game, parcels, payoff }: { pq: NonNullable<P["game"][
 /** A building inside the portfolio facility: its share of that one loan, and what taking it out costs. */
 function FacilityLever({ f, game, parcels }: P) {
   useNativeReads();
+  const [sure, setSure] = useState(false);
   const fac = game.facility;
   if (!fac) return null;
   const cost = releaseCost(game, parcels, f.bbl), room = fundableNow(game, parcels, { bbl: f.bbl });
   const m = facilityMetrics(game, parcels);
-  // the engine keeps two buildings behind the loan until it is repaid (debt.rs release_from_facility)
-  const no = fac.bbls.length <= 2 ? "The facility needs 2 buildings. Repay it on the Debt page to free this one." : null;
+  // the engine keeps two buildings behind the loan until it is repaid (debt.rs release_from_facility); it is repaid with no penalty
+  const last = fac.bbls.length <= 2, whole = Math.ceil(fac.balance), purse = spendable(game, parcels).total;
+  const both = fac.bbls.length === 2 ? "free both" : "free this one";
   return (
     <>
       <Kv rows={[
         ...(m.dscr !== null ? [["Facility DSCR", `${x2(m.dscr)}, min ${xt(fac.minDSCR)}`] as KvRow] : []),
-        ["Release price", `${usd(cost)}, share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%`],
+        ...(last ? [] : [["Release price", `${usd(cost)}, share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%`] as KvRow]),
       ]} />
-      {no ? <div className="pf-lever-text pf-bad">{no}</div> : <Short need={cost} have={room} />}
-      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!no || cost > room} onClick={() => useStore.getState().releaseFacility(f.bbl)}>Release, {usd(cost)}</button></Acts>
+      <Short need={last ? whole : cost} have={last ? purse : room} />
+      {!last ? <Acts><button type="button" className="btn btn-sm btn-buy" disabled={cost > room} onClick={() => useStore.getState().releaseFacility(f.bbl)}>Release, {usd(cost)}</button></Acts>
+        : !sure ? <Acts><button type="button" className="btn btn-sm btn-buy" disabled={whole > purse} onClick={() => setSure(true)}>Repay the whole loan, {usd(whole)}, and {both}</button></Acts>
+        : <div className="pf-confirm">
+            <div className="pf-lever-text">{usd(whole)} from cash, then the line. Cash {usd(Math.max(0, game.cash))}.</div>
+            <Acts>
+              <button type="button" className="btn btn-sm btn-buy" disabled={whole > purse} onClick={() => useStore.getState().repayFacility(whole, true)}>Repay {usd(whole)}</button>
+              <button type="button" className="btn btn-sm" onClick={() => setSure(false)}>Cancel</button>
+            </Acts>
+          </div>}
     </>
   );
 }
@@ -521,7 +534,7 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   const { h } = f;
   const l = h.loan, job = game.developments[f.bbl];
   const path = useMemo(() => l ? balancePath(l, game.month) : [], [nativeReadsVersion(), l, game.month]);
-  const ds = dsYr(l, game.month);
+  const ds = dsYr(l, game.month), renew = renewals(game, parcels).get(f.bbl);
   const cov = covenantRead(f, game, parcels), test = lenderTest(f.rec, game, h);
   const d = f.debt;
   // A FIGURE WITH A LEVER IS A DOOR (UI_IMPROVEMENTS_PLAN §6): a click opens
@@ -534,7 +547,7 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   ) : (
     <div key={k} className={"pf-stage-fig" + (bad ? " bad" : "")}><span>{k}</span><b>{v}</b>{sub && <em>{sub}</em>}</div>
   );
-  const limitAmt = l && ltvTested(l) ? l.maxLTV * value : null;
+  const limitAmt = l && ltvTested(l) ? l.maxLTV * value : null, row = useRows(f.bbl);
   const touch = (v: number) => Math.abs(value - v) < 0.11 * Math.max(value, l?.balance ?? 0);
   const bands = [
     // two lines closer than their labels are tall print over each other: the value's label then says both
@@ -542,6 +555,12 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
     ...(limitAmt !== null ? [{ at: limitAmt, label: touch(limitAmt) ? "" : `LTV limit ${pc(l!.maxLTV)}` }] : []),
     ...(then && (lever === "paydown" || lever === "refi") && Math.abs(then.senior - (l?.balance ?? 0)) > 1 ? [{ at: then.senior, color: "var(--accent-bright)", label: `After ${usd(then.senior)}` }] : []),
   ];
+  // (a balance that hardly moves draws a level line: shut until it is asked for)
+  const flat = !!l && path.length > 1 && path[path.length - 1] > l.balance * 0.9;
+  const chart = () => (
+    <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--neg)", pts: path }]} bands={bands}
+      yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l!.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
+  );
   return (
     <OnStage title="Loan">
       <div className={"pf-stage-figs"}>
@@ -550,10 +569,10 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
           {fig("Debt service", `${usd(ds)}/yr`, ioWords(l, game.month) || "amortizing")}
           {/* (the DSCR of last month is on the card above, and the LTV on the stack beside; the LTV stands here only where the lender tests it) */}
           {ltvTested(l) && fig("LTV", d.ltv !== null ? pc(d.ltv) : "None", `max ${pc(l.maxLTV)}`, d.ltv !== null && d.ltv > l.maxLTV, { to: "paydown", verb: "Pay down" })}
-          {test ? fig(test.label, x2(test.at), `min ${xt(test.min)}`, test.failing, { to: "paydown", verb: "Pay down" }) : fig("Lender's test", "None", "no DSCR covenant")}
-          {fig("Matures", monthLabel(l.maturityM), `balloon ${usd(path[path.length - 1] ?? l.balance)}`, (d.monthsToMaturity ?? 99) <= 12, { to: "refi", verb: "Refinance" })}
+          {test ? fig(test.under ? test.label : "NOI can fall", test.under ? x2(test.at) : pc(1 - test.min / test.at), test.under ? `min ${xt(test.min)}` : test.words, test.failing, { to: "paydown", verb: "Pay down" }) : fig("Lender's test", "None", "no DSCR covenant")}
+          {fig("Matures", monthLabel(l.maturityM), renew?.rolls ? renewsWords(renew) : `balloon ${usd(path[path.length - 1] ?? l.balance)}`, (d.monthsToMaturity ?? 99) <= 0 || renew?.rolls === false, { to: "refi", verb: "Refinance" })}
         </> : d.facility > 0 && game.facility ? <>
-          {fig("Facility share", usd(d.facility), `of ${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: "Release" })}
+          {fig("Facility share", usd(d.facility), `of ${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, false, { to: "loan", verb: game.facility.bbls.length > 2 ? "Release" : "Repay" })}
           {fig("Debt service", `${usd(d.dsYr)}/yr`, `${game.facility.ratePct.toFixed(2)}% ${game.facility.floating ? "floating" : "fixed"}`)}
           {fig("Matures", monthLabel(game.facility.maturityM), game.facility.lender)}
           {fig("Appraisal", usd(value))}
@@ -564,11 +583,10 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
         </>}
       </div>
       {cov && <div className={"pf-lever-text" + (cov.bad ? " pf-bad" : "")}>{cov.text}</div>}
-      {l && path.length > 1 && <>
+      {l && path.length > 1 && (flat ? row("balance", "Balance to maturity", usd(path[path.length - 1]), chart) : <>
         <div className="pf-stage-sub">Balance to maturity</div>
-        <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--neg)", pts: path }]} bands={bands}
-          yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
-      </>}
+        {chart()}
+      </>)}
       {!l && d.facility > 0 && <div className="pf-lever-text pf-dim">Covenants are tested across all pledged buildings.</div>}
     </OnStage>
   );
@@ -615,7 +633,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `${l.cap.strike.toFixed(2)}%` : "None", l.cap ? <div className="pf-lever-text">SOFR capped at {l.cap.strike.toFixed(2)}% to {monthLabel(l.cap.expiresM)}.</div> : <CapLever {...p} />));
     rows.push(L("second", "Mezzanine", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "None", <SecondLever {...p} />));
   } else if (f.debt.facility > 0) {
-    rows.push(L("loan", "Portfolio facility", `${usd(f.debt.facility)} share`, <FacilityLever {...p} />, { sub: "Release to borrow separately" }));
+    rows.push(L("loan", "Portfolio facility", `${usd(f.debt.facility)} share`, <FacilityLever {...p} />, { sub: (game.facility?.bbls.length ?? 0) > 2 ? "Release to borrow separately" : "Repay to borrow separately" }));
   } else if (job) {
     // no mortgage until it opens: the job's own loan is the debt (the bench offered a first loan on the lot, at 0% LTV)
     rows.push(L("loan", "Construction loan", job.commitment > 0 ? `${usd(job.loanBalance)} of ${usd(job.commitment)}` : "None", <div className="pf-lever-text">Opens {monthLabel(job.deliverM)}.</div>));

@@ -489,6 +489,8 @@ export declare function planAdaptiveReuse(s: GameState, parcels: ParcelTable, bb
 export declare const MARKET_QUOTE = "@market";
 export declare function planReuseAt(s: GameState, parcels: ParcelTable, bbl: string, opportunity: number, target?: "multifamily" | "mixed", customMix?: UseMix, lender?: string): DevPlan | null;
 export declare function startAdaptiveReuse(...a: Parameters<typeof startAdaptiveReuseUncapped>): ReturnType<typeof startAdaptiveReuseUncapped>;
+/** The building cleared as clearAndDemolish clears it, and its conversion started. */
+export declare function clearAndConvert(...a: Parameters<typeof startAdaptiveReuseUncapped>): ReturnType<typeof startAdaptiveReuseUncapped>;
 declare function startAdaptiveReuseUncapped(s: GameState, parcels: ParcelTable, bbl: string, target?: "multifamily" | "mixed", customMix?: UseMix): {
     s: GameState;
     err?: string;
@@ -748,6 +750,8 @@ export declare function groundbreakPurse(s: GameState, parcels: ParcelTable, bbl
     closed: string | null;
 };
 export declare function startDevelopment(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped>;
+/** The building there cleared as clearAndDemolish clears it, and ground broken on the new one. */
+export declare function clearAndBuild(...a: Parameters<typeof startDevelopmentUncapped>): ReturnType<typeof startDevelopmentUncapped>;
 declare function startDevelopmentUncapped(s: GameState, parcels: ParcelTable, bbl: string, use: DevUse, floors: number, coverage?: number, contract?: Contract, ltcWanted?: number, custom?: {
     mix?: UseMix;
     suites?: Partial<Record<BuiltClass, number>>;
@@ -809,6 +813,8 @@ export declare function demolitionCost(rec: {
     bldgArea: number;
 }, s: GameState): number;
 export declare function demolish(...a: Parameters<typeof demolishUncapped>): ReturnType<typeof demolishUncapped>;
+/** The building's loans paid off, its tenants bought out where over a fifth is let, and the building down, in one press. */
+export declare function clearAndDemolish(...a: Parameters<typeof demolishUncapped>): ReturnType<typeof demolishUncapped>;
 declare function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;
     err?: string;

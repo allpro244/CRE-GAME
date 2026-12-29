@@ -27,6 +27,8 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { byStep } from "@/ui/listOrder";
+import { Beside } from "./Beside";
 import { inPlaceCover } from "@/ui/loanCharges";
 import { landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
@@ -35,7 +37,7 @@ import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
-import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
@@ -71,6 +73,8 @@ import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf }
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import { SaidDidStrip } from "./SaidDid";
 import { WhyButton } from "@/ui/WhyChain";
+import { ShareBar } from "@/ui/panels/markets/MarketBars";
+import "@/ui/panels/markets/today.css";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT, siteWatch } from "@/godot/bridge";
@@ -214,7 +218,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const hotSink = useRef<((k: string | null) => void) | null>(null);
   // a different building is a different file
   // (a building site opens on its job: the job is what there is to read there, and To do is one step back)
-  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); setAsOf(null); setDesk(null); if (!byStep(bbl)) { setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); } siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   // a desk asked for by name from elsewhere ("Open the Build desk" on the map card): leasing and
   // operations are this file's benches, the rest open as its drawer
   const asked = useStore((s) => s.propertyTab);
@@ -227,6 +231,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     else if (asked === "ask") openBench("full", "ask");
     else if (asked === "works") openBench("building", "works");
     else if (asked === "money") { if (f?.leasedFee) setDesk("money"); else openBench("debt", f?.debt.facility ? "loan" : "refi"); }
+    else if (asked === "paydown") openBench("debt", "paydown");
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
     else if (asked === "history") openBench("history");
@@ -567,10 +572,11 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
+        <Beside game={game} bbl={bbl} />
         <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>
         <Menu label="More" items={[
           ...(["build", "site", "history"] as const).map((m) => ({
-            label: m === "build" ? (f.built ? "Convert" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
+            label: m === "build" ? (f.built ? "Convert or rebuild" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
           })),
           ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
         ]} />
@@ -750,10 +756,27 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   );
 }
 
+/** The building's space, let and empty; of the empty, what is still being made ready after a move-out. */
+function SpaceBar({ f, occ }: { f: FileRead; occ: number }) {
+  const m = f.memo!, all = Math.round(m.rentable), let_ = Math.round(m.rentable * occ), empty = Math.max(0, all - let_);
+  const turning = Math.min(empty, Math.round(f.vac.reduce((a, v) => a + v.turning, 0)));
+  return (
+    <div style={{ "--mc": "var(--accent)" } as CSSProperties}>
+      <ShareBar parts={[
+        { label: "Leased", v: let_, text: `${let_.toLocaleString()} of ${sf(all)}`, fill: "solid" },
+        ...(turning > 0 ? [{ label: "Empty, being made ready", v: turning, text: sf(turning), fill: "hatch" as const }] : []),
+        { label: turning > 0 ? "Empty, ready to lease" : "Empty", v: empty - turning, text: sf(empty - turning), fill: "empty" },
+      ]} />
+    </div>
+  );
+}
+
 /** What the card that opened this desk has no room for, first on the desk. */
 function AnswerRest({ f, game, parcels, bench }: { f: FileRead; game: GameState; parcels: ParcelTable; bench: BenchMode }) {
   useNativeReads();
   const rows = answersOf(f, game, parcels).find((a) => a.mode === bench)?.more?.filter(Boolean);
+  const r = f.memo?.roll ? occRead(f.rec, f.memo.roll) : null;
+  if (bench === "full" && f.memo && !r?.fullyLet) return <SpaceBar f={f} occ={r?.occ ?? f.memo.occ} />;
   return rows?.length ? <KV rows={rows} /> : null;
 }
 
@@ -1306,11 +1329,12 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
             )}
             {debt.ltv !== null && (
               <div className="pf-gauge">
-                <div className="pf-gauge-top"><span>LTV, lender appraisal {usd(debt.lenderV ?? 0)}</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
+                <div className="pf-gauge-top"><span>LTV, lender's figure {usd(debt.lenderV ?? 0)}</span><b className={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv ? "pf-bad" : ""}>{pc0(debt.ltv)}</b></div>
                 <Meter v={debt.ltv} mark={debt.ltvTested ? debt.maxLtv : null} max={1} bad={debt.ltvTested && debt.maxLtv !== null && debt.ltv > debt.maxLtv} />
                 <div className="pf-gauge-sub">{debt.ltvTested && debt.maxLtv !== null
                   ? (debt.ltv <= debt.maxLtv ? `Max ${pc0(debt.maxLtv)}. Value cushion ${pc0(1 - debt.ltv / debt.maxLtv)}` : `Over max ${pc0(debt.maxLtv)}`)
                   : "No LTV covenant"}</div>
+                {!!m && !!debt.lenderV && Math.abs(debt.lenderV - m.value) > m.value * 0.01 && <div className="pf-gauge-sub">Moves part way to the {usd(m.value)} appraisal each year</div>}
               </div>
             )}
             <div className="pf-gauge">
@@ -1446,22 +1470,23 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
 // THE STILL PARTS. Switching the lens, picking a block or dragging the calendar
 // re-renders the file; these read only the deed's month and so sit that out.
 /**
- * THE CARDS OF A DEED BOUGHT A MOMENT AGO: a bar where each figure goes until the engine has answered, not zeros. Only
- * the first time: a figure asked anew each month leaves its card as it is, and one never answered does not hold it.
+ * A CARD SHOWS NO FIGURE THE ENGINE HAS NOT GIVEN. While some of it is on its way the card stays as it last stood whole, of
+ * this same building: after a month it read "0/100" and "$0" for half a second. A deed bought a moment ago has no such
+ * card: a bar where each figure goes. One never answered holds neither for long.
  */
 const figures = <P extends { f: FileRead }>(Card: (p: P) => ReactElement<{ className: string }>) => memo(function Figures(p: P) {
-  const { bbl, unread } = p.f;
-  const known = useRef("");
+  const { bbl, unread, month } = p.f, now = `${bbl}:${month}`;
+  const whole = useRef<{ bbl: string; card: ReactElement<{ className: string }> } | null>(null);
   const [late, setLate] = useState("");
   const { value: card, placeholder } = withReadStatus(() => Card(p));
-  if (!unread && !placeholder) known.current = bbl;
-  const waits = known.current !== bbl && late !== bbl;
+  if (!unread && !placeholder) whole.current = { bbl, card };
+  const kept = whole.current?.bbl === bbl ? whole.current.card : null, waits = kept !== card && late !== now;
   useEffect(() => {
     if (!waits) return;
-    const t = setTimeout(() => setLate(bbl), 8000);
+    const t = setTimeout(() => setLate(now), kept ? 2000 : 8000);
     return () => clearTimeout(t);
-  }, [waits, bbl]);
-  return waits ? cloneElement(card, { className: `${card.props.className} pf-waits` }) : card;
+  }, [waits, now, !kept]);    // eslint-disable-line react-hooks/exhaustive-deps
+  return !waits ? card : kept ?? cloneElement(card, { className: `${card.props.className} pf-waits` });
 });
 
 const IdentityM = memo(IdentityRaw);

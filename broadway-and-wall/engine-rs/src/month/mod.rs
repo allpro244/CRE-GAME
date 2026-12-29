@@ -1670,7 +1670,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 nums.extend([rr, lv, ov, cr::covenant_noi_yr(s, &rec, &h), cr::owned_holding_noi_yr_from_rec(s, &rec, &h)]);
             }
             let c = cr::line_sizing(s, &mut dv, p, &mut snap);
-            let bind = match c.binding { "leverage" => 1.0, "coverage" => 2.0, "receiver" => 3.0, _ => 4.0 };
+            let bind = match c.binding { "leverage" => 1.0, "cash flow" | "property equity" => 2.0, "receiver" => 3.0, _ => 4.0 };
             let (z0, z1, z2, z3) = c.sizes.unwrap_or((-1.0, -1.0, -1.0, -1.0));
             nums.extend([c.gav, c.debt, c.cut, c.limit, bind, z0, z1, z2, z3]);
             let sp = cr::spendable(s, &mut dv, p, &mut snap, true);

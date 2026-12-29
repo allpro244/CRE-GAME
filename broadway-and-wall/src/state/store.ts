@@ -1,4 +1,4 @@
-import { askAgain } from "@/shared/acquire";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -38,10 +38,11 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, clearAndBuild, clearAndConvert, clearAndDemolish } from "@/iface/gen/dev";
 import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf, standingOf } from "@/ui/derive";
+import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier } from "@/iface/gen/standing";
@@ -109,8 +110,9 @@ export interface DesignPreview {
   /** the building that stands there now, as the city draws it: the rest of the scheme is not read */
   stands?: boolean;
 }
+export type LoiDraft = { rentPsf: number; tiPsf: number; freeM: number; bumpPct: number; termM: number };
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
-export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works";
+export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works" | "paydown";
 
 export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers" | "orders";
 
@@ -468,7 +470,7 @@ interface AppState {
   recapBuyout: (bbl: string) => void;
   cancelRaise: (bbl: string) => void;
   closeRaiseNow: (bbl: string) => void;
-  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/shared/types/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number) => void;
+  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/shared/types/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number, /** the building there is cleared and demolished first */ clear?: boolean) => void;
   /** The scheme on the Build desk, drawn on its lot in the 3D city while you design it. */
   designPreview: DesignPreview | null;
   /** The landmark forms the previewed lot can hold, as the 3D city drew it (null until it has). */
@@ -491,6 +493,9 @@ interface AppState {
   setDesignSpin: (v: boolean) => void;
   /** Persist an in-progress development scheme so leaving the lot does not wipe it. Pass null to clear. */
   setDevDraft: (bbl: string, draft: Partial<DevDraft> | null) => void;
+  /** What you picked on each property you are buying. Kept while the game is open, never saved. */
+  buyDraft: Record<string, BuyDraft>;
+  setBuyDraft: (bbl: string, patch: BuyDraft) => void;
   proposeBts: (bbl: string, use: DevUse, floors: number, coverage: number, termY?: number) => void;
   clearBts: (bbl: string) => void;
   convertUse: (bbl: string, target: "multifamily" | "mixed", mix?: UseMix) => void;
@@ -578,7 +583,7 @@ interface AppState {
   setCashMgmt: (p: { sweep?: boolean; keep?: number }) => void;
   setDebtPolicy: (p: { rollMaxJumpBp?: number }) => void;
   /** Fold contiguous owned lots into one site; `payoff` retires the loans on them at the filing. */
-  assemble: (bbls: string[], opts?: { payoff?: boolean }) => void;
+  assemble: (bbls: string[], opts?: { payoff?: boolean; clear?: boolean }) => void;
   groundLease: (bbl: string, years: number, review?: import("@/shared/types/engine/types").GroundReview) => void;
   pullGroundOffer: (bbl: string) => void;
   delistSale: (bbl: string) => void;
@@ -593,8 +598,13 @@ interface AppState {
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
   rateCap: (bbl: string) => void;
-  setLoiFocus: (id: number | null) => void;
+  /** `counter`: opens the counter's sliders, not the letter as it stands. */
+  setLoiFocus: (id: number | null, counter?: boolean) => void;
   loiFocusId: number | null;
+  loiFocusCounter: boolean;
+  /** Counters being written, by letter: kept until the tenant has one, or the letter ends. */
+  loiDrafts: Record<number, LoiDraft>;
+  keepLoiDraft: (id: number, draft: LoiDraft | null) => void;
   /** Paper a cross-collateralised facility over a pool of buildings. */
   openFacility: (bbls: string[], productId: string, lev: number) => void;
   /** Pay the facility down out of cash. */
@@ -678,7 +688,8 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     // on the same render and swallow it
     if (r && !open) {
       const same = yearsAtRank(next, y, today), aim = isLive(next.goal) ? goalProgress(next, table) : null;
-      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
+      const values = nwMoveOf(next, table, r.from, r.to)?.by[CAUSES.findIndex((c) => c.k === "values")];
+      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${values && Math.abs(values) >= 1000 ? ` Property values ${usdSigned(values)}.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
       out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
     }
   }
@@ -936,11 +947,29 @@ function ownerShut(s: GameState, bbl: string): string | null {
   const a = s.approaches[bbl];
   return a?.refused ? askAgain(a) : null;
 }
+/**
+ * What you picked while buying a property. The price and its "best and final" tick belong to one moment of the talks (`at`),
+ * the loan to one price agreed or named (`loanAt`): past it they are not read. Never a quoted rate, only the choice.
+ */
+export interface BuyDraft {
+  at?: string; bid?: number; /** the asking price it was set against */ ask?: number; isFinal?: boolean;
+  loanAt?: string; product?: string; lev?: number;
+  /** the building tried on the lot; its floors once the engine has sized it */
+  design?: { use: DevUse; floors?: number; cov?: number };
+}
+/** The lot is yours, or empty: the building you tried on it opens on the Build desk, and the rest is forgotten. */
+function deedIsYours(bbl: string): void {
+  const st = useStore.getState(), d = st.buyDraft[bbl];
+  if (!d || !st.game?.holdings[bbl]) return;
+  const { [bbl]: _drop, ...rest } = st.buyDraft;
+  useStore.setState({ buyDraft: rest });
+  if (d.design?.floors && d.design.cov) st.setDevDraft(bbl, { use: d.design.use, floors: d.design.floors, cov: d.design.cov });
+}
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
   `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
-/** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
-export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
+/** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file that still holds. */
+export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -951,8 +980,8 @@ function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}.${s.approaches[bbl]?.wants ? ` “${s.approaches[bbl]!.wants}”` : ""}`);
 }
 /** The bids on your building still standing, as a sentence. */
-function bidsLeft(s: GameState, bbl: string): string {
-  const n = s.holdings[bbl]?.sale?.bids?.filter((b) => !b.dropped).length ?? 0;
+function bidsLeft(s: GameState, bbl: string, besides?: string): string {
+  const n = s.holdings[bbl]?.sale?.bids?.filter((b) => !b.dropped && b.name !== besides).length ?? 0;
   return n === 0 ? "No other bids. Still listed." : `${n} other bid${n === 1 ? "" : "s"} open.`;
 }
 
@@ -1537,7 +1566,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
   deliveriesWaiting: [],
-  loiFocusId: null,
+  loiFocusId: null, loiFocusCounter: false, loiDrafts: {},
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
   // letters as pop-ups by default (owner, 2026-12-12: "keep letters as pop ups"); the docket carries them too
@@ -1646,7 +1675,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "early-look" || kind0 === "firm-offer") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
     // (a signed contract opens where it is closed)
-    if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "contract" || kind0 === "contract-tenant") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books", "Net worth change"); return; }
     if (kind0 === "goal") { const g = get().game?.goal; if (g) set({ goalCard: g.doneM !== undefined ? "done" : "failed" }); return; }
@@ -1673,7 +1702,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     // A letter, a bid or a contract opens on its own card, and a loan warning at the section that holds the loan.
     const [kind, id] = key.split(":");
-    if (kind === "loi" && Number(id)) set({ loiFocusId: Number(id) });
+    if (kind === "loi" && Number(id)) set({ loiFocusId: Number(id), loiFocusCounter: false });
     const pageJump = route.page === "deals" ? key : route.page !== "debt" ? null : kind === "line-over" || kind === "cash-runway" ? "Line of credit"
       : kind.startsWith("facility") ? "Portfolio facility" : route.bbl ? "Loan by loan" : null;
     // Opening a desk leaves map-only — the skyline mode is for watching, not answering.
@@ -1948,6 +1977,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       r.refused ? "err" : "ok",
     );
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   buyOff: async (bbl, product, lev, bid) => {
@@ -1958,6 +1988,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     ownerAnswered(r.s, bbl, bid);
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   bidBlind: async (bbl, bid) => {
@@ -1981,7 +2012,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // so the next line of UI ("no asking price") looked like a bug.
     const ask = r.s.approaches[bbl]?.ask;
     const toastMsg = r.refused
-      ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}” ${ownerShut(r.s, bbl) ?? ""}`
+      ? `“${r.s.approaches[bbl]?.say ?? "I'm not selling."}”`
       : r.blind || ask === undefined
         ? "The owner is open to offers."
         : r.s.approaches[bbl]?.no ? `“${r.s.approaches[bbl]!.say}” It would take ${usdShort(ask)}.` : `The owner wants ${usdShort(ask)}.`;
@@ -2301,10 +2332,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(`Raise closed. Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s)}`);
     void persist(r.s);
   },
-  develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
+  develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5, clear = false) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
+    const r = await runNow(clear ? clearAndBuild : startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2318,6 +2349,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(`Construction started at ${addressOf(bbl)}.${moneyMoved(game, r.s, bbl)}${job ? ` Completes ${monthLabel(job.deliverM)}.` : ""}`);
     void persist(r.s);
   },
+
+  buyDraft: {},
+  setBuyDraft: (bbl, patch) => set((st) => ({ buyDraft: { ...st.buyDraft, [bbl]: { ...st.buyDraft[bbl], ...patch } } })),
 
   setDevDraft: (bbl, draft) => {
     const { game } = get();
@@ -2376,7 +2410,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   convertUse: async (bbl, target, mix) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(startAdaptiveReuse, [game, parcels, bbl, target, mix]);
+    const r = await runNow(clearAndConvert, [game, parcels, bbl, target, mix]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2413,6 +2447,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s }); void persist(r.s);
     const paid = game.talks?.[bbl]?.agreedPrice;
     toast(`Closed on ${addressOf(bbl)}${paid ? ` at ${usdShort(paid)}` : ""}.`);
+    deedIsYours(bbl);
   },
 
   acceptCounter: async (bbl) => {
@@ -2438,11 +2473,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   raze: async (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(demolish, [game, parcels, bbl]);
+    const r = await runNow(clearAndDemolish, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`${addressOf(bbl)} demolished.${moneyMoved(game, r.s, bbl)}`);
     void persist(r.s);
+    deedIsYours(bbl);
   },
 
   program: async (bbl, id, grade) => {
@@ -2584,8 +2620,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const o = r.s.holdings[bbl]?.sale?.offer;
     if (o?.contract) toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`);
-    else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}.`, "err");
-    else toast(`${r.msg ?? `${name ?? "The buyer"} withdrew.`} ${bidsLeft(r.s, bbl)}`, "err");
+    else toast(`${r.msg ?? `${name ?? "The buyer"} withdrew.`} ${bidsLeft(r.s, bbl, name)}`, "err");
     void persist(r.s);
     return !!o?.contract;
   },
@@ -3249,7 +3284,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  setLoiFocus: (id) => set({ loiFocusId: id }),
+  setLoiFocus: (id, counter = false) => set({ loiFocusId: id, loiFocusCounter: counter }),
+  keepLoiDraft: (id, draft) => set((st) => ({ loiDrafts: Object.fromEntries([...Object.entries(st.loiDrafts).filter(([k]) => Number(k) !== id && st.game?.lois.some((l) => l.id === Number(k) && !l.countered)), ...(draft ? [[id, draft] as const] : [])]) })),
 
   drawCredit: async (amt) => {
     const { game, parcels } = get();
@@ -3358,7 +3394,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
+      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], loiDrafts: {}, ...NOTHING_SAID });
       unsaid = null;
       saidLines(monthLines());
       tierFlashed.clear();
@@ -3732,3 +3768,7 @@ useStore.subscribe((st) => {
   });
 });
 
+// another game, or an earlier month of this one: what was picked in the last one does not carry over
+useStore.subscribe((st, was) => {
+  if (st.game !== was.game && was.game && (st.game?.seed !== was.game.seed || st.game.month < was.game.month) && Object.keys(st.buyDraft).length) useStore.setState({ buyDraft: {} });
+});

@@ -12,6 +12,7 @@
  * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
  * switching the lens only re-colour what is already here.
  */
+import { signedSale } from "./OffMarket";
 import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -40,7 +41,7 @@ import { letterRead, loiAskPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
 import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
-import { inTerm, loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
+import { inTerm, loanTests, paidWith, ratioOf, worthSaying } from "@/state/moneyAhead";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -564,7 +565,7 @@ export function testOutcome(game: GameState, parcels: ParcelTable, { h, rec, bbl
     : `No paydown passes the ${at}. A cash sweep starts.`;
   // (the cash that pays for this building: a fund's own is the fund's)
   const t = loanTests(game, parcels).find((x) => x.bbl === bbl);
-  return !t ? "" : t.need > t.have ? `${at} needs about ${usd(t.need)}, ${usd(t.have)} available. If short, a cash sweep starts.` : `${at} takes about ${usd(t.need)} cash as paydown.`;
+  return !t ? "" : t.need > t.have ? `${at} needs about ${usd(t.need)}, ${usd(t.have)} available. If short, a cash sweep starts.` : `${at} takes about ${paidWith(t)}.`;
 }
 
 /**
@@ -616,7 +617,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     // THE TEST THAT IS COMING: the building passes today's average and fails on its test's own date. Open items had $596K of cash
     // going that way while this list said "None"
     const t = loanTests(game, parcels).find((x) => x.bbl === bbl && worthSaying(x));
-    if (t) out.push({ key: "dscr", tone: "urgent", verb: "Loan test ahead", line: `${monthLabel(t.testM)} ${t.kind} test ${game.noAutoCure ? "fails and a cash sweep starts" : t.need > t.have ? `needs about ${usd(t.need)}, cash ${usd(t.have)}` : `takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`}. ${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+    if (t) out.push({ key: "dscr", tone: "urgent", verb: "Loan test ahead", line: `${monthLabel(t.testM)} ${t.kind} test ${game.noAutoCure ? "fails and a cash sweep starts" : t.need > t.have ? `needs about ${usd(t.need)}, ${usd(t.have)} available` : `takes about ${paidWith(t)}${t.rough ? ", rough estimate" : ""}`}. ${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;
@@ -728,16 +729,16 @@ export function whyNoSale(game: GameState, bbl: string, h: Holding): string | nu
   return null;
 }
 
-/** Why the city lets nobody demolish this building today, or null. The engine's own refusals (dev.rs demolish), said before the click. */
-export function whyNoRaze(game: GameState, bbl: string, h: Holding, occ: number): string | null {
+/** Why the city lets nobody demolish this building today, or null. The engine's own refusals (dev.rs raze_bar), said before the click:
+ *  a loan and tenants are none, the same press pays them off. */
+export function whyNoRaze(game: GameState, bbl: string, h: Holding): string | null {
   if (h.groundRentOut) return "Land sold. Buy it back first.";
   if (game.landmarks?.[bbl] !== undefined) return "Landmark. Can never be demolished.";
   const vote = game.landmarkCalendar?.[bbl];
   if (vote) return `Landmark vote ${monthLabel(vote.voteM)}. No demolition before it.`;
   const no = consentFor(game, h, "redevelop");
   if (no) return no;
-  if (h.sale) return "Listed for sale. Withdraw it first.";
-  if (h.loan || (h.mezz?.balance ?? 0) > 0) return "Pay off the debt first.";
-  if (occ > 0.2) return `${(occ * 100).toFixed(0)}% leased, max 20%. Buy out the leases or stop leasing and let them expire.`;
+  const sold = signedSale(game, bbl);
+  if (sold) return sold;
   return null;
 }

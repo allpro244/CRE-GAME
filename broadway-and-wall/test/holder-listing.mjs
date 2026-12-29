@@ -59,15 +59,18 @@ ok("holder cold after offence", E.isCold(g, target.id));
 ok("hang-up refuses other approach", !!g.approaches[other]?.refused);
 ok("hang-up drops open talks (not under contract)", !g.talks?.[other]);
 
-const buy = E.buyListing(g, parcels, target.bbl, "cash");
-ok("buyListing blocked", !!buy.err && /will not sell/i.test(buy.err));
+const ask = g.listings.find((l) => l.bbl === target.bbl).ask;
+g.cash = Math.max(g.cash, ask * 3);
+E.touched(g);
+const buy = E.buyListing(g, parcels, target.bbl, "cash", 1, ask - 1);
+ok("buyListing under the ask blocked", !!buy.err && /only take the asking price/i.test(buy.err));
 
 const neg = E.negotiate(g, parcels, target.bbl, Math.round(g.listings.find((l) => l.bbl === target.bbl).ask * 0.85));
 ok("negotiate blocked", !!neg.err);
 
-// Over the ask too: a cold holder takes no number at all (buyListing joins the round only past the door).
-const over = E.buyListing(g, parcels, target.bbl, "cash", 1, Math.round(g.listings.find((l) => l.bbl === target.bbl).ask * 1.2));
-ok("an offer over the ask is blocked when cold", !!over.err && !over.s.holdings?.[target.bbl]);
+// Its asking price it takes from anybody (owner, 2026-12-29).
+const full = E.buyListing(g, parcels, target.bbl, "cash");
+ok("the asking price is taken when cold", !full.err && !!full.s.holdings?.[target.bbl]);
 
 // Mid-flight off-market doors — re-plant a live ask and prove each mutator.
 g.approaches[other] = { q: g.month, refused: false, ask: 1_000_000, mode: "ask" };
@@ -96,7 +99,7 @@ g.talks = {
   },
 };
 const take = E.acceptCounter(g, parcels, other);
-ok("acceptCounter blocked when cold", !!take.err && /will not sell/i.test(take.err));
+ok("acceptCounter blocked when cold", !!take.err && /only take the asking price/i.test(take.err));
 
 // Still on the tape for the market — cold is personal, not a delisting.
 ok("listing still on tape when cold", g.listings.some((l) => l.bbl === target.bbl));

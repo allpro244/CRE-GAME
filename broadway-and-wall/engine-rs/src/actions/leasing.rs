@@ -266,6 +266,8 @@ pub(super) fn flats_buyout(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f
     let sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
     (round(sf), round(sf * rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), "multifamily", None) * T::BUYOUT_PREMIUM))
 }
+/// Every lease bought out, as the button does it, for an action that needs the building empty (dev.rs clear_building).
+pub(super) fn buy_out_leases(s: &mut GameState, bbl: &str) -> Outcome { lots::with_parcels(|p| buy_out(s, p, bbl)) }
 /// leasing.ts buyOutTenants (buyoutQuote inline)
 fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     let Some(h0) = s.holdings.get(bbl) else { return Answer::err("You don't own that.") };

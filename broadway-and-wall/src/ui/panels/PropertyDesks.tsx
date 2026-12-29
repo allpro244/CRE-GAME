@@ -1,4 +1,5 @@
-import { movedFrom, whenDue } from "@/ui/workoutDate";
+import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
+import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -23,6 +24,8 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
+import { clearBill } from "@/ui/rebuild";
+import { whyNoRaze } from "@/ui/panels/file/read";
 import { EXTENSIONS_MAX, LATE_EXTENSION, OVER_WORTH, defaultedLoan, overWorth } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
@@ -36,6 +39,8 @@ type AssembleCand = {
   deeds: number;
   /** the loans on it, retired at the filing */
   loan: number;
+  /** a building stands on it: what clearing and demolishing it takes, its loan included. 0 on an empty lot */
+  clear: number;
 };
 
 /** 0.0025 as "0.25", 0.03 as "3". */
@@ -55,18 +60,20 @@ export function useAssembleCandidates(
     if (!touch || !adjacency) return EMPTY_ASSEMBLE;
     const component = contiguousOwnedRoots(game, adjacency, bbl).filter((r) => r !== bbl);
     const candidates = component.map((n) => {
-      const r = resolveRec(parcels, game, n);
+      const r = resolveRec(parcels, game, n), h = game.holdings[n];
+      const stands = !!r && !!h && (r.class !== "land" || r.bldgArea > 0);
       const area = siteLotArea(game, parcels, n);
       const deeds = siteDeeds(game, n).length;
       const why = !r ? "Unknown parcel"
         : game.developments[n] ? "Under construction"
         : game.groundLeases?.[n] ? "Ground leased"
-        : game.holdings[n]?.sale ? "Listed for sale"
+        : signedSale(game, n) ? "Under contract"
         : game.landmarks?.[n] !== undefined ? "Landmark"
-        : r.class !== "land" || r.bldgArea > 0 ? `Not vacant, ${useLabel(r)}`
+        : stands ? whyNoRaze(game, n, h)?.replace(/\.$/, "") ?? null
         : null;
-      const loan = assemblyPayoff(game, [n]).due;
-      return { bbl: n, rec: r, why, area, deeds, loan };
+      const clear = stands && !why ? clearBill(game, parcels, h, r).total : 0;
+      const loan = clear ? 0 : assemblyPayoff(game, [n]).due;
+      return { bbl: n, rec: r, why, area, deeds, loan, clear };
     });
     return {
       eligible: candidates.filter((x) => !x.why),
@@ -217,8 +224,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const room = fundableNow(game, parcels, { bbl: w.bbl });
   // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
   const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
-  // (a covenant file whose tests pass has nothing to pay: the lender closes it after two quarters)
-  const passes = w.cause === "covenant" && w.cure <= 0;
+  const passes = passesNow(w);
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
@@ -596,7 +602,8 @@ export function AssembleSection({
   const adjacency = useStore((s) => s.adjacency);
   const { assemble } = useStore.getState();
   const [picked, setPicked] = useState<string[]>([]);
-  const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
+  // (the empty lots; one with a building on it joins on the building's own Site page, where its demolition is priced)
+  const { eligible: all, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl), eligible = all.filter((x) => !x.clear);
   const h = game.holdings[bbl];
   const rec = h ? resolveRec(parcels, game, bbl) : null;
   if (!h || !rec) return null;
@@ -606,7 +613,7 @@ export function AssembleSection({
   const selfBlocked = !vacant
     ? `demolish the ${useLabel(rec).toLowerCase()} first`
     : game.groundLeases?.[bbl] ? "land is ground leased"
-    : h.sale ? "delist it first"
+    : signedSale(game, bbl) ? "under contract to a buyer"
     : null;
   if (!children.length && !eligible.length && !blocked.length) return null;
 
@@ -704,6 +711,7 @@ export function AssembleSection({
                 )}
                 {payoff.due > 0 && <Row k="Cash at closing" v={usd(cost + payoff.due)} strong />}
               </div>
+              <OffMarket bbls={[bbl, ...livePicked]} className="hint" />
               <button
                 className="btn"
                 onClick={() => {
@@ -921,6 +929,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <div className="hint">
             You pay land taxes until a tenant signs.{review === "fmv" ? " Market reset takes longer to place." : ""}
           </div>
+          <OffMarket bbls={[bbl]} className="hint" />
           <button className="btn" onClick={() => groundLease(bbl, years, review)}>
             Offer ground lease
           </button>

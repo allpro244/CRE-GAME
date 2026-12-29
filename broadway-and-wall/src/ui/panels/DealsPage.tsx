@@ -1,14 +1,17 @@
 import { OwnerMark, fundName } from "@/ui/kit/Owner";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FirmLink } from "@/ui/FirmLink";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
+import { WriteOwners } from "@/ui/kit/Star";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { asIfOwned, capRateFor, contractNoiYr, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { capRateFor, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { buyerNoiYr } from "@/ui/deedMarks";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
@@ -25,6 +28,7 @@ import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, ViewSwitch, apMid, devUseLabel } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { AskRow } from "@/ui/panels/file/Sale";
 import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
@@ -133,10 +137,10 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
   const loiFocusId = useStore((s) => s.loiFocusId);
   const { respondLoi, setLoiFocus } = useStore.getState();
   const rec = parcels[loi.bbl];
-  const [countering, setCountering] = useState(loiFocusId === loi.id);
+  const [countering, setCountering] = useState(false);
   useEffect(() => {
     if (loiFocusId === loi.id) {
-      setCountering(true);
+      setCountering(useStore.getState().loiFocusCounter);
       setLoiFocus(null);
     }
   }, [loiFocusId, loi.id, setLoiFocus]);
@@ -414,13 +418,12 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number): string | null {
   const h = game.holdings[bbl], rec = resolveRec(parcels, game, bbl);
   if (!rec || !h || rec.class === "land" || !rec.bldgArea || ask <= 0) return null;
-  const noi = contractNoiYr(rec, game.econ,
-    asIfOwned(game, bbl, ask, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec), game.month);
+  const noi = buyerNoiYr(game, rec, h, ask);
   return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
 }
 
 /** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
- *  the counter, are on the building's Sale panel. A building with no bid yet comes last. */
+ *  the counter, are on the building's Sale panel. The bid nearest its asking price first, then no bids, longest for sale first. */
 function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -430,8 +433,12 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
     const h = game.holdings[bbl], sale = h?.sale;
     if (!sale) return [];
     const bids = (sale.bids ?? []).map((b, i) => ({ b, i })).filter(({ b }) => !b.dropped);
-    return [{ bbl, h, sale, bids, ends: bids[0]?.b.expiresM ?? (bids.length ? game.month : 1e9) }];
-  }).sort((a, b) => a.ends - b.ends);
+    return [{ bbl, h, sale, bids, near: bids.length ? bids[0].b.price / Math.max(1, sale.ask) : -1 }];
+  }).sort((a, b) => b.near - a.near || a.sale.listedM - b.sale.listedM);
+  // (a row being repriced stays where it is)
+  const [pricing, setPricing] = useState<{ bbl: string; order: string[] } | null>(null);
+  if (pricing) rows.sort((a, b) => pricing.order.indexOf(a.bbl) - pricing.order.indexOf(b.bbl));
+  const open = pricing?.bbl;
   const t = taking && rows.find((r) => r.bbl === taking.bbl), bid = t?.bids.find((x) => x.i === taking?.i)?.b;
   const name = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
   return (
@@ -448,21 +455,27 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
         <tbody>
           {rows.map(({ bbl, h, sale, bids }) => {
             const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
+            const change = !sale.unsolicited && <button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
+              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>;
             return (
-              <tr key={bbl} data-deal={`sale:${bbl}`}>
+              <Fragment key={bbl}>
+              <tr data-deal={`sale:${bbl}`}>
                 <td><button type="button" className="tb-link" onClick={() => go(bbl)}>{name(bbl)}</button></td>
-                <td className="n">{usd(sale.ask)}<div className="dim">{askCap(game, parcels, bbl, sale.ask)}</div></td>
+                <td className="n" title={askCap(game, parcels, bbl, sale.ask) ?? undefined}>{usd(sale.ask)}</td>
                 {best && net ? <>
-                  <td className="n"><b>{usdExact(best.b.price)}</b><div className="dim">{vsAsk(best.b.price, sale.ask)}</div></td>
+                  <td className="n">{usdExact(best.b.price)}<div><b>{vsAsk(best.b.price, sale.ask)}</b></div></td>
                   <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
                   <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
                   <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
                   <td className="n deals-acts">
                     <button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(best.b.price)} for ${name(bbl)}`} onClick={() => setTaking({ bbl, i: best.i })}>Accept</button>
                     <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
+                    {change}
                   </td>
-                </> : <td colSpan={5} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td>}
+                </> : <><td colSpan={4} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td><td className="n deals-acts">{change}</td></>}
               </tr>
+              {open === bbl && <tr><td colSpan={7}><AskRow bbl={bbl} onDone={() => setPricing(null)} /></td></tr>}
+              </Fragment>
             );
           })}
         </tbody>
@@ -543,7 +556,6 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
 /** Your shortlist, written to in one go, and the owners who said no: with what they said, so nobody is asked twice. */
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
   const parcels = useStore((s) => s.parcels)!;
-  const [busy, setBusy] = useState(false);
   const n = lettersTo(game).length;
   const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
   if (!n && !nos.length) return null;
@@ -552,9 +564,7 @@ function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void
       {n > 0 && <div className="hint" style={{ marginTop: 12 }}>
         {n} shortlisted propert{n === 1 ? "y" : "ies"} not for sale
         <div className="btn-row" style={{ marginTop: 8 }}>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await useStore.getState().writeOwners(); } finally { setBusy(false); } }}>
-            {busy ? "Sending" : `Write to ${n} owner${n === 1 ? "" : "s"}`}
-          </button>
+          <WriteOwners n={n} />
         </div>
       </div>}
       {nos.length > 0 && <div className="page-section">Owners who declined, {nos.length}</div>}
@@ -562,7 +572,7 @@ function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void
         {nos.map(([bbl, a]) => (
           <button key={bbl} className="neighbor" onClick={() => go(bbl)}>
             <span className="neighbor-addr">{parcels[bbl]?.address ?? bbl}</span>
-            <span className="neighbor-meta">“{a.say}” {monthLabel(a.q)}</span>
+            <span className="neighbor-meta">“{a.say}” {(game.month < reopensM(a) && askAgain(a)) || monthLabel(a.q)}</span>
           </button>
         ))}
       </div>}
@@ -611,9 +621,7 @@ export function DealsPage() {
   const answers = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
   const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
   const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
-  // the page stays up behind the others: each visit opens where the badge on the rail says something waits
-  const visiting = useStore((s) => s.page === "deals");
-  useEffect(() => { if (visiting) setDesk(first); }, [visiting]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // (the page stays up behind the others: it comes back on the tab it was left on, unless a notice asks for another)
   // SENT HERE FOR ONE DEAL (Counter on the desk strip, a notice, Next due): show
   // the tab it is on, bring its card into view and outline it for a moment.
   const room = useRef<HTMLDivElement>(null);

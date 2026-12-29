@@ -41,8 +41,16 @@ async function runSeed(seed) {
         const b = live.sort((x, y) => y.price - x.price)[0], r = E.acceptBid(g, parcels, bbl, b.i);
         g = r.s;
         const busy = taken.get(b.firmId) === g.month; taken.set(b.firmId, g.month);
+        // (one that cuts stays on the list at its lower price, and taken again it signs there)
+        const cut = g.holdings[bbl]?.sale?.offer ? null : g.holdings[bbl]?.sale?.bids?.find((x) => x.firmId === b.firmId && !x.dropped) ?? null;
+        if (cut) {
+          const left = g.holdings[bbl].sale.bids.filter((x) => !x.dropped).length;
+          assert.equal(left, live.length, "a cut leaves every other bid standing");
+          g = E.acceptBid(g, parcels, bbl, 0, cut.name).s;
+          assert.equal(g.holdings[bbl].sale.offer?.price, cut.price, "it signs at the price it cut to");
+        }
         const o = g.holdings[bbl]?.sale?.offer;
-        out.push({ seed, bbl, busy, cls: E.resolveRec(parcels, g, bbl).class, waited: g.month - (b.read?.m ?? b.atM), price: b.price, now: o?.price ?? 0, why: o?.retrade ?? null, msg: r.msg ?? r.err, record: g.bidRecord?.[b.firmId] ?? null });
+        out.push({ seed, bbl, busy, cls: E.resolveRec(parcels, g, bbl).class, waited: g.month - (b.read?.m ?? b.atM), price: b.price, now: o?.price ?? 0, why: cut?.note ?? null, msg: r.msg ?? r.err, record: g.bidRecord?.[b.firmId] ?? null });
         if (o) { const c = E.acceptSaleOffer(g, parcels, bbl); if (!c.err) g = c.s; }
       }
     }

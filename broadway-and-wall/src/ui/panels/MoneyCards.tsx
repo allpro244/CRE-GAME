@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { inPlace } from "@/iface/gen/value";
 import { useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { cardHolds, takenSums, testHolds, type MoneyCard } from "@/state/moneyCards";
@@ -42,32 +44,57 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     const own = bbls.map((b) => (b === POOL ? null : ownerOf(game, game.holdings[b]))), byFund = own.find((o) => o?.kind === "fund");
     return [own.some((o) => o?.kind !== "fund") && ["Cash", usd(game.cash)], byFund && game.fund && [`${byFund.label}, cash and uncalled`, usd(Math.max(0, game.fund.cash) + game.fund.uncalled)]];
   };
+  // a building under contract as it is today, and as it was when the price was agreed (not kept on a contract from an old save)
+  const incomeOf = (bbl: string, price: number): { noi: string; occ: string } => {
+    const rec = parcels?.[bbl], was = game.talks?.[bbl]?.incomeThen;
+    if (!rec?.bldgArea) return { noi: "", occ: "" };
+    const now = inPlace(rec, game, bbl, price), pc = (x: number) => `${Math.round(x * 100)}%`, then = (a: string, b?: string) => (b === undefined || a === b ? a : `${a}, was ${b}`);
+    return { noi: then(usd(now.noi), was && Math.abs(now.noi - was.noi) > 0.005 * Math.abs(was.noi) ? usd(was.noi) : undefined), occ: then(pc(now.occ), was && pc(was.occ)) };
+  };
+  let table: ReactNode = null;
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
     title = c.kind === "signed" ? `Offer accepted, ${at}` : `Last month to close, ${at}`;
     kicker = `${capFirst(c.seller)}, ${kicker}`;
     sub = `Close by ${monthLabel(c.closeM)} or lose the deposit.`;
-    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], c.fund > 0 && ["Paid by your fund", usd(c.fund)], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""]];
+    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], c.fund > 0 && ["Paid by your fund", usd(c.fund)], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""],
+      ...(c.kind === "last" ? [["NOI", incomeOf(c.bbl, c.price).noi], ["Occupancy", incomeOf(c.bbl, c.price).occ]] as Fact[] : [])];
     acts = [["Choose financing", () => open("summary")]];
+  } else if (c.kind === "lasts") {
+    const deals = c.deals.filter((d) => game.talks?.[d.bbl]?.agreed);
+    title = `Last month to close ${deals.length} purchase${deals.length === 1 ? "" : "s"}`;
+    sub = `Close by ${monthLabel(deals[0]?.closeM ?? game.month)} or lose the deposits.`;
+    table = (
+      <table className="tb">
+        <thead><tr><th>Property</th><th className="n">Price</th><th className="n">Deposit</th><th className="n">NOI</th><th className="n">Occupancy</th><th /></tr></thead>
+        <tbody>{deals.map((d) => { const now = incomeOf(d.bbl, d.price); return (
+          <tr key={d.bbl}>
+            <td>{placeName(parcels?.[d.bbl]?.address, d.bbl)}</td><td className="n">{usd(d.price)}</td><td className="n neg">{usd(d.deposit)}</td>{[now.noi, now.occ].map((x, i) => { const [a, b] = x.split(", "); return <td key={i} className="n">{a}{b && <div className="dim">{b}</div>}</td>; })}
+            <td className="n"><button type="button" className="btn btn-sm" onClick={() => { done(); st.openProperty(d.bbl, "summary"); }}>Choose financing</button></td>
+          </tr>); })}</tbody>
+      </table>
+    );
   } else if (c.kind === "expired") {
     title = `Contract expired, ${at}`;
     kicker = `${capFirst(c.seller)}, ${kicker}`;
     sub = "You did not close in time. The seller keeps the deposit.";
     rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
-    const t = c.test, short = t.need > t.have;
+    const t = c.test, short = t.need > t.have, from = t.cash === undefined ? whose : `${whose} and credit line`;
     title = `${c.next ? "Loan test next month" : "Loan forecast to fail its test"}, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
-    sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
-      : `The paydown comes out of ${whose}: more if a tenant leaves or value falls before the test, less if they recover.${t.rateUp === undefined ? "" : " The rate floats and can rise before then."} You can pay down, refinance or sell before then.`;
+    sub = short ? `The paydown is more than ${from}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
+      : `The paydown comes out of ${from}: more if a tenant leaves or value falls before the test, less if they recover.${t.rateUp === undefined ? "" : " The rate floats and can rise before then."} You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
       [t.kind, readOf(t), "neg"],
       t.also && [t.also.kind, readOf(t.also), "neg"],
       [`Paydown${t.also ? " to pass both" : ""}, ${t.rough ? "rough estimate" : "about"}`, usd(t.need), "neg"],
       t.rateUp !== undefined && ["Paydown if the rate rises 0.25 points", usd(t.rateUp), "neg"],
-      [purse, usd(t.have)],
+      [purse, usd(t.cash ?? t.have)],
+      t.cash !== undefined && ["Credit line", usd(t.have - t.cash)],
+      t.cash !== undefined && !short && t.need > t.cash && ["Paid with", `${usd(t.cash)} cash, ${usd(t.need - t.cash)} credit line`],
       loan && ["Loan balance", usd(loan.balance)],
       loan && ["Recourse", loan.recourse ? "Yes" : "None"],
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],
@@ -156,11 +183,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   }
   return (
     <div className="modal-backdrop modal-layer-default" data-queue={waiting} data-waiting={waits(c.key)}>
-      <div className="modal money-card" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
+      <div className="modal money-card" role="dialog" aria-modal="true" style={table ? { width: "min(760px, 100%)" } : { maxWidth: 520 }}>
         <div className="modal-kicker">{kicker}</div>
         <div className="modal-title">{title}</div>
         <div className="modal-sub">{sub}</div>
-        <Facts rows={rows} />
+        {table ?? <Facts rows={rows} />}
         <div className="btn-row" style={{ marginTop: 12, flexWrap: "wrap" }}>
           {acts.map(([label, go], i) => <button key={label} type="button" className={"btn" + (i ? "" : " btn-primary")} onClick={go}>{label}</button>)}
           <button type="button" className="btn" data-esc onClick={done}>{acts.length ? "Close" : "OK"}</button>

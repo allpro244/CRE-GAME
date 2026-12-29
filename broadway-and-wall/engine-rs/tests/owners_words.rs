@@ -3,7 +3,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{lots, talks as t, tapetalk, with_held};
+use engine_rs::month::{lots, owners, talks as t, tapetalk, with_held};
 use engine_rs::state::types::{GameState, NegotiationState, StreetLoanStatus};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -180,4 +180,27 @@ fn an_owner_that_says_no_says_what_it_would_take() {
         }
     });
     assert!(near >= 5 && far >= 3, "{near} near, {far} far");
+}
+
+#[test]
+fn an_owner_you_fell_out_with_takes_its_asking_price() {
+    let mut sold = 0;
+    towns(|| {
+        for (b, ask) in look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect::<Vec<_>>()) {
+            let Some(id) = look(|s| lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, &b).map(|h| h.id) })) else { continue };
+            let before = look(|s| s.clone());
+            look(|s| { let m = s.month.0; s.holderRel.get_or_insert_with(engine_rs::state::JsMap::new).set(&id, serde_json::from_value(json!({ "coldUntilM": m + 12.0 })).unwrap()); });
+            for (act_as, args) in [("negotiate", json!([b, ask - 1.0, false])), ("buyListing", json!([b, "cash", 1, ask - 1.0]))] {
+                let low = act(act_as, args);
+                assert!(low.as_ref().is_err_and(|e| e.contains("only take the asking price")), "{b} {act_as}: {low:?}");
+            }
+            // (a firm that has offered as much is still ahead of you)
+            if look(|s| lots::with_parcels(|_| tapetalk::standing_top(s, &b).0)) < ask && act("negotiate", json!([b, ask, false])).is_ok() {
+                assert_eq!(talks(&b), Some(true), "{b}: its asking price, and no deal");
+                sold += 1;
+            }
+            look(|s| *s = before);
+        }
+    });
+    assert!(sold > 3, "{sold} deals to go on");
 }

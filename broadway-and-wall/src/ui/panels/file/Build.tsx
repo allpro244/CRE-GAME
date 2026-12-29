@@ -26,9 +26,10 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
-import { clearingOf } from "@/ui/rebuild";
+import { clearBill, clearingOf } from "@/ui/rebuild";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
@@ -50,10 +51,10 @@ import { CLASS_COLOR } from "@/data/types";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
-import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
+import { takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD } from "@/shared/dev";
-import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
+import { buildTier, resolveRec, gradesAt } from "@/iface/gen/value";
 import { jobStaffYr } from "@/iface/gen/sim";
 import { locRate, spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
@@ -282,12 +283,27 @@ export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number)
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
 }
 
+/** A design of more than one use, by its real shares, the largest first: "Retail 62%, apartments 38%". They add to 100. */
+function mixWords(mix: Partial<Record<BuiltClass, number>> | undefined): string | null {
+  const all = mixShares(mix);
+  return all.length < 2 ? null : all.sort((a, b) => b[1] - a[1]).map(([u, v], i) => { const w = devUseLabel(u as DevUse); return `${i ? w.toLowerCase() : w} ${v}%`; }).join(", ");
+}
+/** The share of each use in whole percent, made to add to 100: what is lost in rounding goes to the ones that lost most. */
+function mixShares(mix: Partial<Record<BuiltClass, number>> | undefined): [string, number][] {
+  const all = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005) as [string, number][], sum = all.reduce((a, [, v]) => a + v, 0);
+  if (!all.length) return [];   // the desk opens before the engine has priced a design: no mix yet
+  const out = all.map(([u, v]): [string, number] => [u, Math.floor((v / sum) * 100)]);
+  const lost = all.map(([, v], i) => ({ i, r: (v / sum) * 100 - out[i][1] })).sort((a, b) => b.r - a.r);
+  for (let k = 100 - out.reduce((a, [, v]) => a + v, 0) - 1; k >= 0; k--) out[lost[k].i][1]++;
+  return out;
+}
+
 /** The drawing's key. The drawing fills whole floors, so a small use may have none: every use of the mix is named with its share. */
 export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>> | undefined; drawn: string[] }) {
   const at = (u: string) => (drawn.includes(u) ? drawn.indexOf(u) : drawn.length);   // ground up, as drawn
-  const shares = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005).sort((a, b) => at(a[0]) - at(b[0]));
+  const shares = mixShares(mix).sort((a, b) => at(a[0]) - at(b[0]));
   const uses: [string, number | undefined][] = shares.length > 1 ? shares : [...new Set(drawn)].map((u) => [u, undefined]);
-  return <>{uses.map(([u, v]) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${Math.round(v * 100)}%` : ""}</span>)}</>;
+  return <>{uses.map(([u, v]) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${v}%` : ""}</span>)}</>;
 }
 
 /**
@@ -1389,6 +1405,12 @@ function useReceipt(now: Figures | null, trying: boolean): Receipt {
   return trying ? live.current : last;
 }
 const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string, subBad = bad) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={subBad ? "pf-bad" : ""}>{sub}</em>}</div>;
+/** Where the equity comes from: your cash first, then the line. A fund's lot is paid from more than your cash: what is left of it all. */
+function paidFrom(d: DeskScheme, game: GameState | null, bbl: string): string {
+  if (!game || d.purse.fund || (game.holdings[bbl]?.fundShare ?? 0) > 0) return `${compact(d.have - d.need.whole)} left`;
+  const cash = Math.max(0, game.cash), line = d.need.whole - cash;
+  return line >= 500 ? `${usd(cash)} cash, ${usd(line)} from your line` : `${usd(Math.max(0, -line))} cash left`;
+}
 /** What "to spare" is counted from. */
 const spareNote = (fund: boolean) => (fund ? "From fund cash and uncalled capital" : "From cash and available credit");
 function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
@@ -1402,8 +1424,11 @@ function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
 /** The two ways out as one figure: sold leased on your study, with what it makes sold empty under it; or, with no study yet, sold empty. */
 function profitFig(now: Figures | null, opening: Opening) {
   const as = opening ? openedAs(opening) : "empty";
+  // (the two are apart by what leasing costs and what an empty building sells under that: on a study set below today's market
+  // they can come out alike, and then the second says nothing. Both are in the pro forma.)
+  const apart = now?.profit != null && now.empty != null && Math.abs(now.empty - now.profit) > 0.05 * Math.abs(now.profit);
   return now?.profit != null
-    ? stripFig("Profit, leased", signed(now.profit), now.empty != null ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.`, (now.empty ?? 0) < 0)
+    ? stripFig("Profit, leased", signed(now.profit), now.empty != null && apart ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.`, apart && (now.empty ?? 0) < 0)
     : stripFig(`Profit, ${as}`, now?.empty != null ? signed(now.empty) : "", "at opening", (now?.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.");
 }
 /**
@@ -1447,13 +1472,14 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
       {p ? (
         <div className="pf-strip-figs">
+          {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : paidFrom(d, game, bbl), !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
           {stripFig("Total cost", usd(p.basisTotal + d.hedge), `${p.months} mo build`)}
           {stripFig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
           {profitFig(now, d.opening)}
-          {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} left`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       {p && game && !pricing && <Commits p={p} can={!d.why} game={game} dayOne={d.need.dayOne} margin={d.need.margin} extra={["Of today, land loan", d.siteDebt]} fund={d.purse.fund} staff={d.purse.fund ? 0 : jobStaffYr(game)} />}
+      <OffMarket bbls={[bbl]} />
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
@@ -1784,6 +1810,8 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
           <>
             <div className="pf-ask-top"><span>Build-to-suit</span><b>{termY} yr lease</b></div>
             <div className="pf-range-wrap"><input type="range" className="pf-range" min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} value={termY} aria-label="Lease term" onChange={(e) => setTermY(+e.target.value)} /></div>
+            {!offer && <OffMarket bbls={[bbl]} />}
+            {held?.groundOffer && <div className="pf-lever-text pf-warn">Ends the ground lease offer.</div>}
             <Acts>
               <button type="button" className="btn btn-sm" onClick={() => s.proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</button>
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}
@@ -1985,7 +2013,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build" ref={box}>
-        {L("use", "Use", d.product ? d.product.short : devUseLabel(d.use), <UseLever st={st} />)}
+        {L("use", "Use", d.product ? d.product.short : mixWords(plan?.mix) ?? devUseLabel(d.use), <UseLever st={st} />)}
         {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "" : missing.length ? `${missing.length} to enter` : "Complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : "", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
@@ -2017,17 +2045,15 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   // every reason it cannot be converted yet, each with where to clear it (an engine without the list gives the first)
   const whys = (el as { whys?: { key: string; text: string }[] }).whys ?? (el.why ? [{ key: "never", text: el.why }] : []);
   // THE STUDY STANDS WHATEVER BARS THE START, as the new building's below it does: what clearing the building costs is in its sums
-  const never = whys.some((w) => w.key === "never"), leased = whys.some((w) => w.key === "let");
+  // (its loan and its tenants are no bar: the same press pays them off)
+  const never = whys.some((w) => w.key === "never"), leased = whys.some((w) => w.key === "let"), bars = whys.filter((w) => w.key !== "loan" && w.key !== "facility" && w.key !== "let"), ok = bars.length === 0;
   const bar = never ? null : reuseZoneBar(game, parcels, bbl, target, mixed);
   const plan = !never && !bar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
   const free = clearingOf(game, parcels, f.h);
-  const buyouts = leased ? free.buyouts : 0, clear = leased ? free.clear : 0, first = buyouts + free.penalty;
+  const buyouts = leased ? free.buyouts : 0, clear = leased ? free.clear : free.clear - free.buyouts, first = buyouts + free.penalty;
   const CLEAR: Record<string, [string, () => void]> = {
-    let: ["Vacate building", () => onBench("full", "empty")], loan: ["Open loan", () => onBench("debt")],
-    facility: ["Open loan", () => onBench("debt")], sale: ["Open sale", () => onBench("sale")],
+    sale: ["Open sale", () => onBench("sale")],
   };
-  // (a building may come down once it is no more than a fifth let: read.ts whyNoRaze)
-  const empty = physicalOcc(rec, f.h) <= 0.2;
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
   const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
@@ -2047,7 +2073,9 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const toStudy = () => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const ask = <button type="button" className="pf-link pf-link-in" onClick={toStudy}>Enter study</button>;
   const [sure, setSure] = useState(false);
-  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && el.ok && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  // the whole press, run on a copy: the bank lends on the emptied building, so what is due today is read from there
+  const { err: no, spent } = useClosingCheck(game, parcels, "clearAndConvert", plan && ok && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  const today = spent ?? free.payoff + clear + cash.dayOne, dayOne = Math.max(0, today - free.payoff - clear);
   const missing = plan ? stillToFill(plan, study) : [];
   const go = () => { setSure(false); take(); useStore.getState().convertUse(bbl, target, mixed); };
   return (
@@ -2058,7 +2086,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, new apartment interiors" onPick={() => pick("multifamily")} />
           <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% apartments, 20% office, 10% retail" onPick={() => pick("mixed")} />
         </div>}
-        {whys.map((w) => (
+        {bars.map((w) => (
           <Fragment key={w.key}>
             <div className="pf-lever-text pf-bad">{w.text}</div>
             {CLEAR[w.key] && <Acts><button type="button" className="btn btn-sm" onClick={CLEAR[w.key][1]}>{CLEAR[w.key][0]}</button></Acts>}
@@ -2078,7 +2106,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
                 ...(free.payoff > 0 ? [{ k: free.release > 0 ? "Cash to release it from the facility" : "Cash to pay off the loan", a: "", b: usd(free.payoff) }] : []),
                 ...(clear > 0 ? [{ k: "Cash for buyouts and deposits", a: "", b: usd(clear) }] : []),
                 { k: plan.commitment > 0 ? `Loan, ${plan.lender}` : "Loan", a: "", b: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "none" },
-                { k: "Equity", a: "", b: `${usd(cash.dayOne)} ${el.ok ? "today" : "at the start"}, ${usd(plan.equity - plan.equityAtClose)} later` },
+                { k: "Equity", a: "", b: `${usd(dayOne)} ${ok ? "today" : "at the start"}, ${usd(plan.equity - plan.equityAtClose)} later` },
                 { k: "Construction", a: "", b: `${plan.months} mo` },
               ]} note="No income during construction." />
               <div className="pf-bv pf-yours" ref={studyAt}>
@@ -2088,8 +2116,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           ) : <div className="pf-lever-text pf-dim">This conversion is not allowed.</div>}
         {game.landmarks?.[bbl] === undefined && <>
           <RebuildStudy bbl={bbl} game={game} parcels={parcels} />
-          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."}</div>
-          {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish" : "Vacate building"}</button></Acts>}
+          <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>Clear and demolish, {usd(clearBill(game, parcels, f.h, rec).total)}</button></Acts>
         </>}
       </div>
       {plan && now && (
@@ -2101,14 +2128,15 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {profitFig(now, opening)}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
-          <Commits p={plan} when={el.ok ? "Today" : "At the start"} can={el.ok && short <= 0 && !purse.closed} game={game} dayOne={cash.dayOne} margin={cash.margin} extra={["Before the start", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={!el.ok || short > 0 || !!purse.closed || !!no || taken}
+          <Commits p={plan} when={ok ? "Today" : "At the start"} can={ok && short <= 0 && !purse.closed} game={game} dayOne={today} margin={cash.margin} extra={["Of today, to clear the building", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          <OffMarket bbls={[bbl]} />
+          <button type="button" className="btn btn-buy pf-ground" disabled={!ok || short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>
-            {short > 0 ? `Short ${usd(short)}` : !el.ok ? "Cannot start yet" : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
+            {short > 0 ? `Short ${usd(short)}` : !ok ? "Cannot start yet" : taken ? "Starting" : `Convert, ${usd(today)} today`}
           </button>
           {no && <div className="pf-fx-note pf-bad">{no}</div>}
-          {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={now.cost} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
+          {sure && <ProfitUnknown missing={missing} today={today} cost={now.cost} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
         </div>
       )}
     </div>

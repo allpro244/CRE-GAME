@@ -173,6 +173,102 @@ fn nor_does_one_at_a_receivers_sale() {
     });
 }
 
+/// A failed loan test took cash or nothing: with $1,000 of cash and a credit line that covers it, the lender swept the building.
+/// Turned off, the switch keeps the line out of it too.
+#[cfg_attr(test, test)]
+fn a_failed_test_is_paid_from_the_line_when_the_cash_is_short() {
+    for off in [false, true] {
+        town(|s, p| {
+            s.month = JsNum((s.month.0 / 3.0).floor() * 3.0 + 2.0);   // a quarter's last month: tests are read
+            let loan = s.holdings.get(DEED).unwrap().loan.clone();
+            one_deed(s, p);
+            s.holdings.get_mut(DEED).unwrap().loan = loan;
+            flush(s);
+            s.cash = JsNum(1_000.0);
+            s.noAutoCure = Some(off);
+            let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), DEED).unwrap();
+            let v = today(s, p, DEED);
+            worth(s, DEED, v);
+            let m = s.month.0;
+            {
+                let l = s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap();
+                (l.originM, l.maturityM, l.maxLTV, l.sweep, l.testM, l.curedPaid) = (JsNum(m - 36.0), JsNum(m + 60.0), JsNum(9.0), false, None, None);
+                (l.balance, l.breachMs, l.dscrFail) = (JsNum(v * 0.3), None, None);
+                engine_rs::month::signing::recast_payment(l, m);
+            }
+            let h = s.holdings.get(DEED).unwrap().clone();
+            let at = playerloans::dscr(s, &rec, &h).unwrap();
+            assert!(at > 0.0, "the building earns nothing");
+            s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap().minDSCR = JsNum(at * 1.03);
+            playerloans::tick_loan(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p), Some(&rec), DEED, 0.0, &mut 0.0);
+            let l = s.holdings.get(DEED).unwrap().loan.val().unwrap();
+            let (paid, drawn) = (l.curedPaid.map_or(0.0, |v| v.0), s.loc.balance.0);
+            if off { assert!(paid == 0.0 && drawn == 0.0 && l.sweep, "{paid} paid, {drawn} drawn"); }
+            else {
+                assert!(paid > 1_000.0 && !l.sweep && (paid - 1_000.0 - drawn).abs() <= 1.0, "{paid} paid, {drawn} of it drawn");
+                assert!(s.news.iter().any(|n| n.text.starts_with("Covenant cure") && n.text.contains("credit line")), "{}", s.news[0].text);
+            }
+        });
+    }
+}
+
+/// The only offer that saved a building lapsed after two months, and no other came for a year. It stands on its terms while
+/// the loan is due, and goes when the loan does.
+#[cfg_attr(test, test)]
+fn a_rescue_offer_stands_while_it_is_needed() {
+    use engine_rs::month::privatecredit::{decline_private_borrow_quote, tick_private_borrow};
+    town(|s, p| {
+        let loan = s.holdings.get(DEED).unwrap().loan.clone();
+        one_deed(s, p);
+        s.holdings.get_mut(DEED).unwrap().loan = loan;
+        flush(s);
+        let v = today(s, p, DEED);
+        worth(s, DEED, v);
+        let m = s.month.0;
+        {
+            let h = s.holdings.get_mut(DEED).unwrap();
+            h.lastPrivateBridgeM = None;
+            let l = h.loan.val_mut().unwrap();
+            (l.originM, l.maturityM, l.balance) = (JsNum(m - 36.0), JsNum(m + 4.0), JsNum((v * 0.9).round()));
+        }
+        (s.privateBorrowQuotes, s.privateQuoteCool) = (None, None);
+        for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()).take(6) {
+            r.capital = serde_json::from_value(json!("opportunity_fund")).unwrap();
+            (r.mind, r.stressMs, r.cash) = (None, None, JsNum(2e8));
+        }
+        // (what they ask of a loan: 4 points over the index. This town's own firms ask more than any borrower pays, and lend nothing)
+        for i in 0..s.rivals.len() {
+            if s.rivals[i].cash.0 != 2e8 { continue; }
+            let mut mind = engine_rs::month::mind::mind_of(s, &s.rivals[i]).clone();
+            mind.premiumPp = JsNum(4.0);
+            s.rivals[i].mind = Some(mind);
+        }
+        let mut tick = |s: &mut GameState| tick_private_borrow(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p));
+        tick(s);
+        let first = s.privateBorrowQuotes.as_ref().unwrap().first().cloned().expect("nobody offered");
+        for _ in 0..8 {
+            s.month.0 += 1.0;
+            tick(s);
+            let q = s.privateBorrowQuotes.as_ref().unwrap();
+            assert_eq!(q.len(), 1);
+            assert_eq!((&q[0].id, q[0].principal, q[0].ratePct, q[0].points, q[0].termM), (&first.id, first.principal, first.ratePct, first.points, first.termM));
+            assert!(q[0].expiresM.0 > s.month.0, "it can be signed");
+        }
+        // declined, the building is not offered another for a year
+        decline_private_borrow_quote(s, &first.id).unwrap();
+        s.month.0 += 1.0;
+        tick(s);
+        assert!(s.privateBorrowQuotes.as_ref().unwrap().is_empty());
+        // and one whose loan is repaid goes at once
+        s.privateQuoteCool = None;
+        tick(s);
+        assert_eq!(s.privateBorrowQuotes.as_ref().unwrap().len(), 1);
+        s.holdings.get_mut(DEED).unwrap().loan = Nullable::Null;
+        tick(s);
+        assert!(s.privateBorrowQuotes.as_ref().unwrap().is_empty());
+    });
+}
+
 #[cfg(not(test))]
 fn main() {
     no_last_cash_goes_on_a_hopeless_loan();
@@ -180,4 +276,6 @@ fn main() {
     the_first_lender_gives_its_own_notice();
     a_low_bid_leaves_you_no_worse_than_none();
     nor_does_one_at_a_receivers_sale();
+    a_failed_test_is_paid_from_the_line_when_the_cash_is_short();
+    a_rescue_offer_stands_while_it_is_needed();
 }

@@ -42,6 +42,7 @@ import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space
 import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from "@/iface/gen/mix";
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
+import type { ApprMove } from "@/shared/types/engine/types";
 import { cover, pct, usd, sf, pctSigned, usdSigned } from "@/ui/format";
 import { renewalAhead } from "@/ui/renewalAhead";
 import { ValueBridgeFold, bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
@@ -558,30 +559,39 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
   );
 }
 
+/** The January your building was last appraised in, or null: none yet, or struck again since. */
+// (a partner coming in keeps the price paid as the year's value: no January has struck one yet, credit.rs hold_mark)
+export const appraisedJan = (h: Holding): number | null => (h.yrApprM === undefined && h.yrApprY !== undefined && h.yrApprY * 12 > h.boughtM ? h.yrApprY * 12 : null);
+/** What moved it, the largest first. */
+export const appraisalParts = (w: ApprMove): [string, number][] => ([
+  ...(w.rent === undefined ? [["Market", w.market]] : [["Rents", w.rent], ["Cap rates", w.cap ?? 0], ["Recent sales", w.sales ?? 0]]),
+  ["Leases", w.income], ["Condition", w.condition], ["First appraisal against price paid", w.paid],
+] as [string, number][]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+
 /**
  * YOUR OWN BUILDING'S APPRAISAL, step by step, as a listing's page shows it: what January changed and why, the market's
  * cap rate and rent on the two dates, and the steps to its value at today's market.
  */
-export function OwnAppraisal({ game, parcels, rec, h }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; h: Holding }) {
+export function OwnAppraisal({ game, parcels, rec, h, bare }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; h: Holding; /** inside a row that names it already */ bare?: boolean }) {
   useNativeReads();
   const br = marketValueBridge(game, rec, h.bbl, h.condition, parcels);
   if (!br) return null;
-  // (a partner coming in keeps the price paid as the year's value: no January has struck one yet, credit.rs hold_mark)
-  const jan = h.yrApprM === undefined && h.yrApprY !== undefined && h.yrApprY * 12 > h.boughtM ? h.yrApprY * 12 : null, w = jan === null ? null : h.yrWhy;
+  const jan = appraisedJan(h), w = jan === null ? null : h.yrWhy;
   const hist = game.econ.history ?? [], at = (m: number) => hist.find((x) => x.q === m);
   const now = jan === null ? undefined : at(jan), was = jan === null ? undefined : at(Math.max(jan - 12, h.boughtM));
   const use = dominantUse(rec) as BuiltClass, cls = useLabel(rec).toLowerCase();
-  const part = (k: string, x: number): [string, string, { bad: boolean }] | false => Math.abs(x) >= 1000 && [k, usdSigned(x), { bad: x < 0 }];
-  return (
-    <Section title="Appraisal" wide>
+  const caps = now?.cap?.[use] !== undefined && was?.cap?.[use] !== undefined ? `city ${cls} ${pct(now.cap[use])}, was ${pct(was.cap[use])}` : "";
+  const rents = now?.rent?.[use] !== undefined && was?.rent?.[use] !== undefined ? `city ${cls} ${pctSigned(now.rent[use] / was.rent[use] - 1)}` : "";
+  // (what is too small for a row, and what the market did that has no name, is Other: the rows add up to the change)
+  const parts = !w ? [] : appraisalParts(w).filter(([, x]) => Math.abs(x) >= 1000), rest = w ? (h.yrApprV ?? 0) - w.from - parts.reduce((n, [, x]) => n + x, 0) : 0;
+  const note: Record<string, string> = { Rents: rents, "Cap rates": caps, Market: [rents && `rents ${rents}`, caps && `cap rates ${caps}`].filter(Boolean).join(", ") };
+  const row = (k: string, x: number): [string, string, { bad: boolean }] => [note[k] ? `${k}, ${note[k]}` : k, usdSigned(x), { bad: x < 0 }];
+  const told = (
+    <>
       <KV rows={[
-        jan !== null && [`${monthLabel(jan)} appraisal`, `${usd(h.yrApprV ?? 0)}${w ? `, was ${usd(w.from)}` : ""}`, { strong: true }],
-        !!w && part("Market", w.market),
-        !!w && part("Leases", w.income),
-        !!w && part("Condition", w.condition),
-        !!w && part("First appraisal against price paid", w.paid),
-        now?.cap?.[use] !== undefined && was?.cap?.[use] !== undefined && [`City cap rate, ${cls}`, `${pct(now.cap[use])}, was ${pct(was.cap[use])} in ${monthLabel(was.q)}`],
-        now?.rent?.[use] !== undefined && was?.rent?.[use] !== undefined && [`City rent, ${cls}`, `${pctSigned(now.rent[use] / was.rent[use] - 1)} since ${monthLabel(was.q)}`],
+        jan !== null && [bare ? "Appraised at" : `${monthLabel(jan)} appraisal`, `${usd(h.yrApprV ?? 0)}${w ? `, was ${usd(w.from)}` : ""}`, { strong: true }],
+        ...parts.map(([k, x]) => row(k, x)),
+        Math.abs(rest) >= 1000 && row("Other", rest),
       ]} />
       <table className="tbl tbl-static memo-tbl">
         <thead><tr><th>At today's market</th><th className="num">Amount</th></tr></thead>
@@ -590,8 +600,9 @@ export function OwnAppraisal({ game, parcels, rec, h }: { game: GameState; parce
           <tr className="is-rule"><td className="v-strong">Value today</td><td className="num v-strong">{usd(br.total)}</td></tr>
         </tbody>
       </table>
-    </Section>
+    </>
   );
+  return bare ? told : <Section title="Appraisal" wide>{told}</Section>;
 }
 
 function ValuationSection({ game, parcels, m }: { game: GameState; parcels: ParcelTable; m: MemoRead }) {

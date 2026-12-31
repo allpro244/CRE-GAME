@@ -1139,6 +1139,7 @@
 .pf-ruler-under .pf-ruler-name { bottom: auto; top: 0; }
 .pf-ruler-name.r { transform: translateX(-8px); align-items: flex-start; }
 .pf-ruler-name.l { transform: translateX(calc(-100% + 8px)); align-items: flex-end; }
+.pf-ruler-name .say { color: var(--text); white-space: nowrap; }
 .pf-ruler-name b { font-size: var(--fs-body); color: var(--text); }
 button.pf-ruler-name { cursor: pointer; }
 button.pf-ruler-name span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }

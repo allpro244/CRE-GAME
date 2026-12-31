@@ -118,7 +118,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "rentableFromSpec" => ans(n(crate::month::supply::rentable_from_spec(num(args, 0), num(args, 1)))),
         // ---- the land, the marks and the net worth
         // (parcels, s, bbl)
-        // (lens): a map lens's value for every lot at once (src/ui/next/lensData.ts compute, land/zoning/vacancy): one
+        // (lens): a map lens's value for every lot at once (src/ui/kit/lensData.ts compute, value/land/zoning/vacancy): one
         // call, where a lot at a time is thousands of messages to the desktop's native engine
         "lensValues" => {
             let lens = text(args, 0);
@@ -133,6 +133,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                         "land" => {
                             if !(lot > 0.0) { continue; }
                             let a = crate::month::cityappr::of(s, p, &rec); raw.push((bbl.clone(), crate::month::cityappr::land_shown(s, &a, &bbl)));
+                        }
+                        // the appraisal every page shows for the property (cityAppraisal)
+                        "value" => {
+                            let v = crate::month::cityappr::read(s, p, &rec).v;
+                            if v > 0.0 { let v = if s.holdings.get(&bbl).is_some() { v } else { crate::month::screens::appraise(&bbl, v).1 }; raw.push((bbl, v)); }
                         }
                         "zoning" => {
                             if !(lot > 0.0) { continue; }

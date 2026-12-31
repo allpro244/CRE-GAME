@@ -1,6 +1,7 @@
 //! BANDED GRANITE, after a tower on Seventh Avenue, New York, 1986: to every floor a band of pale stone and one of polished
 //! granite with square windows in pairs, a dark base with a tall arch to go in by, and high in the middle of each front one
-//! great arched window. Shapes: the arch in a pale crown; in a top that stands back; at the head of a glazed bay from the base up.
+//! great arched window. Shapes: the arch in a pale crown; in a top that stands back; at the
+//! head of a frame of the same bands from the base up.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -15,6 +16,8 @@ const HEAD: f64 = 2.95;
 const BAND: f64 = 0.20;
 const BASE: f64 = 0.28;
 const SLAB: f64 = 0.55;
+/// the legs of the tall arch
+const LEG: f64 = 0.45;
 /// solid wall at the corners, between two pairs of windows, and the post between the two
 const END: f64 = 1.0;
 const PIER: f64 = 1.25;
@@ -104,7 +107,7 @@ fn bands(k: &mut Kit, a: &Front, pairs: &[V2], z: V2, floors: std::ops::Range<i3
     k.grid(s, &Grid { mat: "Granite", u: s.span(0.0), z, cols: &one, rows: &rows, win: &win, ..GRID });
     k.m.l = was;
     // (from afar a band is as much higher as its lit upper edge and the sills on it look)
-    let (mut y, more) = (z[0], k.m.pick(0.0, 0.0, 0.16));
+    let (mut y, more) = (z[0], k.m.pick(0.0, 0.0, 0.32));
     for r in rows.iter().copied().chain([[z[1] - more, z[1]]]) { if r[0] - y > 0.05 { k.steps(&[*s], "Wall", y, 0.0, &[[r[0] - y + more, BAND]]); } y = r[1] }
 }
 /// The banded floors `low` and over them the pale crown: openings all its floors high, and in the middle the great window.
@@ -116,35 +119,55 @@ fn crown(k: &mut Kit, a: &Front, want: f64, z: [f64; 3], low: std::ops::Range<i3
     let (cols, half) = beside(a, want);
     let rows: Vec<V2> = floors.clone().map(|f| [k.z(f) + if f == floors.start { 1.0 } else { 0.55 }, k.z(f) + 3.0]).collect();
     let win = Win { panes: Panes::One, deep: 0.36, bar: 0.08, ..WIN };
-    k.grid(s, &Grid { u: s.span(0.0), z: [y, z[2]], cols: &cols, rows: &rows, win: &win, apron: "Granite", ..GRID });
-    for c in cols.iter().filter(|c| c[1] - c[0] > 2.7) { let m = (c[0] + c[1]) / 2.0; k.pier(s, "Metal", [m - 0.13, m + 0.13], [-0.26, 0.05], [rows[0][0], rows[rows.len() - 1][1]], true) }
+    k.grid(s, &Grid { u: s.span(0.0), z: [y, z[2]], cols: &cols, rows: &rows, win: &win, apron: "Cap", ..GRID });
+    for c in cols.iter().filter(|c| c[1] - c[0] > 2.7) { let m = (c[0] + c[1]) / 2.0; k.pier(s, "Cap", [m - 0.13, m + 0.13], [-0.26, 0.05], [rows[0][0], rows[rows.len() - 1][1]], true) }
     let c = s.l / 2.0;
     let u = [c - half, c + half];
     let (z0, z1) = (y + 0.75, z[2] - RING - 0.45);
     let r = (half - EDGE).min((z1 - z0) * 0.40);
     let h = Hole { u: [c - r, c + r], z: [z0, z1], arch: r };
     slab(k, s, "Wall", u, [y, z[2]], SLAB, &h);
-    great(k, s, &h, SLAB, "Wall", "Granite", "Glass", 0.50, 0);
+    great(k, s, &h, SLAB, "Wall", "Granite", "Glass", 0.50);
     let p = around(s, u, SLAB);
     let t = cornice(k, &p, z[2]);
     // over it the parapet is a block a step higher
     k.bx(s, "Wall", u, [-0.39, SLAB], [t, t + 1.35], "b");
     k.bx(s, "Cap", [u[0] - 0.08, u[1] + 0.08], [-0.45, SLAB + 0.08], [t + 1.35, t + 1.55], "");
 }
-/// A front whose middle is one glazed bay from the base up, with an arch at its head.
+/// A front whose middle stands in the frame of one tall arch from the base up. The bands run on through it and round its legs,
+/// so that it is told by its shadow alone; at its head is the great window.
 fn bay(k: &mut Kit, a: &Front, want: f64, z: V2, floors: std::ops::Range<i32>) {
     let s = &a.s;
     let (cols, half) = beside(a, want);
-    let last = floors.end;
-    bands(k, a, &cols, z, floors);
     let c = s.l / 2.0;
     let r = half - EDGE;
     let spring = z[1] + 0.95 - half; // (its head ends in the parapet, so that the roof stays level)
-    let h = Hole { u: [c - r, c + r], z: [z[0] + 0.3, spring + r], arch: r };
-    slab(k, s, "Wall", [c - half, c + half], [z[0], spring], SLAB, &hole(h.u, h.z[0], spring));
+    // the great window begins on a sill of its floor, about as far under the springing as its arch is high
+    let from = floors.clone().rev().find(|f| k.z(*f) + SILL <= spring - 0.9 * r).unwrap_or(floors.start);
+    let mut low = [z[0], z[0] + 0.3];
+    if from > floors.start {
+        low = [k.z(from) - FL + HEAD, k.z(from) + SILL];
+        // under it the windows of the rest, a little wider
+        let (gap, free) = (PIER * 0.6, 2.0 * r - 0.9);
+        let n = ((free + gap) / 5.6).round().max(1.0);
+        let one = (free + gap) / n;
+        let own = (0..n as usize).map(|i| c - free / 2.0 + one * i as f64).map(|u| [u, u + one - gap]);
+        let (l, q) = cols.split_at(cols.len() / 2);
+        let all: Vec<V2> = l.iter().copied().chain(own).chain(q.iter().copied()).collect();
+        bands(k, a, &all, [z[0], k.z(from)], floors.start..from);
+        // the legs of the arch: both stones once more, further out
+        if k.m.mid() && s.street() { for u in [[c - half, c - r], [c + r, c + half]] {
+            k.bx(s, "Granite", [u[0] + 0.10, u[1] - 0.10], [0.0, LEG - 0.12], [z[0], low[0]], "kbt");
+            let mut y = z[0];
+            for f in floors.start..from { let t = k.z(f) + SILL; k.bx(s, "Wall", u, [0.0, LEG], [y, t], "k"); y = k.z(f) + HEAD }
+        } }
+    }
+    bands(k, a, &cols, [if from > floors.start { k.z(from) } else { z[0] }, z[1]], from..floors.end);
+    let h = Hole { u: [c - r, c + r], z: [low[1], spring + r], arch: r };
+    slab(k, s, "Wall", [c - half, c + half], [low[0], spring], SLAB, &hole(h.u, h.z[0], spring));
     ring(k, s, "Wall", c, [spring, spring], [r, half], [0.0, SLAB]);
     // (its glass lies in front of the bands, which run on behind it)
-    great(k, s, &h, SLAB, "Wall", "Granite", "Glass", SLAB - BAND - 0.05, last);
+    great(k, s, &h, SLAB, "Wall", "Granite", "Glass", SLAB - BAND - 0.05);
     // the cornice, and the curved one that it dies into
     let big = half + 0.40;
     let at = (big * big - (z[1] - 0.35 - spring).powi(2)).max(0.0).sqrt() - 0.2;
@@ -188,9 +211,8 @@ fn ring(k: &mut Kit, s: &Side, mat: &str, c: f64, z: V2, r: V2, w: V2) {
     }
 }
 /// What fills an arched hole in a wall `w` out: its sides, a ring of stone, glass with a room to every light, bars of bronze.
-/// Below floor `floors` it is a bay with a bronze panel at every floor.
 #[allow(clippy::too_many_arguments)]
-fn great(k: &mut Kit, s: &Side, h: &Hole, w: f64, wall: &str, stone: &str, glass: &str, deep: f64, floors: i32) {
+fn great(k: &mut Kit, s: &Side, h: &Hole, w: f64, wall: &str, stone: &str, glass: &str, deep: f64) {
     let (r, c, z0) = (h.w() / 2.0, h.mid(), h.z[0]);
     let spring = h.z[1] - r;
     let n = k.m.pick(12, 6, 4);
@@ -205,12 +227,10 @@ fn great(k: &mut Kit, s: &Side, h: &Hole, w: f64, wall: &str, stone: &str, glass
     }
     let m = (2.0 * (r / 1.55).round()).max(2.0);
     let wide = |y: f64| if y > spring { (r * r - (y - spring).powi(2)).max(0.0).sqrt() } else { r };
-    // the glass: a bay is one sheet whose floors the bronze panels hide, a great window one light after the other
+    // the glass: one light after the other
     let floor = |z: f64| if z < GH { z / GH } else { 1.0 + (z - GH) / FL };
     let top = ROOM[1] * (k.n + 5) as f64;
-    let first = if floors > 0 { (floor(spring).floor() as i32).min(floors) } else { 0 };
-    if floors > 0 { let y = k.z(first); let x = |u: f64| ROOM[0] * m * u; k.m.quad_uv(glass, s.at(h.u[0], back, z0), s.at(h.u[1], back, z0), s.at(h.u[1], back, y), s.at(h.u[0], back, y), [[0.0, ROOM[1] * floor(z0)], [x(1.0), ROOM[1] * floor(z0)], [x(1.0), ROOM[1] * first as f64], [0.0, ROOM[1] * first as f64]], [x(1.0), top]) }
-    for f in first..=floor(h.z[1]) as i32 {
+    for f in 0..=floor(h.z[1]) as i32 {
         let (y0, y1) = (k.z(f).max(z0), k.z(f + 1).min(h.z[1]));
         if y1 - y0 < 0.05 { continue }
         let mut side = vec![[wide(y0), y0]];
@@ -231,8 +251,7 @@ fn great(k: &mut Kit, s: &Side, h: &Hole, w: f64, wall: &str, stone: &str, glass
     for f in 1..2 * floors_to(h.z[1]) {
         let (y, whole) = (if f % 2 == 0 { k.z(f / 2) } else { k.z(f / 2) + if f < 2 { GH / 2.0 } else { FL / 2.0 } }, f % 2 == 0);
         if y < z0 + 0.6 || y > h.z[1] - 0.5 { continue }
-        if whole && f / 2 < floors && y < spring - 0.5 { k.quad(s, "Metal", h.u, [y - 0.20, y + SILL], back + 0.03); continue }
-        if !whole && (f / 2 < floors && y < spring || k.m.l == 2) { continue }
+        if !whole && k.m.l == 2 { continue }
         let t = if whole { t * 1.6 } else { t * 0.8 };
         k.quad(s, "Metal", [c - wide(y + t), c + wide(y + t)], [y - t, y + t], back + 0.03);
     }
@@ -269,7 +288,7 @@ fn ground(k: &mut Kit, f: &[Front], kind: u8, base: i32, want: f64) {
             let r = (half - EDGE + 0.15).min((up - 1.0) * 0.42).min(3.6);
             let h = Hole { u: [c - r, c + r], z: [0.0, up - 0.95], arch: r };
             slab(k, s, "Base", g, [0.0, up], SLAB, &h);
-            great(k, s, &h, SLAB, "Base", "Wall", "Shop", 1.0, 0);
+            great(k, s, &h, SLAB, "Base", "Wall", "Shop", 1.0);
             let d = r.min(1.3);
             k.door(s, [c - d, c + d], 0.0, 2.8, SLAB - 0.85, "Metal", "Shop", 2);
             if k.m.near() { k.lamps(s, &[c - r - RING - 0.35, c + r + RING + 0.35], SLAB, 2.3) }
@@ -299,7 +318,7 @@ fn ground(k: &mut Kit, f: &[Front], kind: u8, base: i32, want: f64) {
                 let holes: Vec<Hole> = cols.iter().map(|c| Hole { u: *c, z: [0.0, head], arch: (c[1] - c[0]) / 2.0 }).collect();
                 k.panel(s, "Base", u, [0.0, k.z(tall)], BASE, &holes);
                 for (i, h) in holes.iter().enumerate() {
-                    great(k, s, h, BASE, "Base", "Wall", "Shop", 0.9, 0);
+                    great(k, s, h, BASE, "Base", "Wall", "Shop", 0.9);
                     if first && (2 * i + 1).abs_diff(n) <= 1 { k.door(s, [h.mid() - 1.1, h.mid() + 1.1], 0.0, 2.7, BASE - 0.75, "Metal", "Shop", 2) }
                 }
                 if base > tall { let rows = k.rows(tall, base, 0.8, 2.9); let z = k.z(tall); upper(k, z, &rows, &win) }

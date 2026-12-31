@@ -1,5 +1,5 @@
 //! BROADWAY CORNER, after The Laureate, Broadway, New York, 2008: pale stone with belt courses and a deep cornice, stacks of
-//! bronze bay windows, iron balconies. Shapes: a round street corner; a top set back under a metal roof; bay windows all along
+//! stone bay windows, iron balconies. Shapes: a round street corner; a top set back under a metal roof; bay windows all along
 //! under a storey of metal.
 use crate::kit::*;
 use crate::mesh::*;
@@ -85,6 +85,8 @@ fn bays(s: &Side, shape: u8) -> Vec<(V2, bool)> {
 }
 /// where there is a bay window below, two windows
 fn pairs(f: &Front) -> Vec<V2> { f.b.iter().flat_map(|(c, on)| if *on { split(&[*c], 2, 0.5) } else { vec![*c] }).collect() }
+/// the wall; from afar in a colour that holds its pale sills and frames too
+fn skin(k: &Kit) -> &'static str { if k.m.mid() { "Wall" } else { "WallF" } }
 /// The stone wall with its windows; behind a bay window it is blank.
 fn wall(k: &mut Kit, f: &Front, z: V2, floors: Range<i32>, all: bool) {
     let s = &f.s;
@@ -94,7 +96,7 @@ fn wall(k: &mut Kit, f: &Front, z: V2, floors: Range<i32>, all: bool) {
         let win = Win { frame: "Metal", deep: 0.26, bar: 0.08, sill: "Trim", ..WIN };
         if f.round { Win { panes: Panes::Tee(1), over: Over::Lintel("Trim", 0.18), ..win } } else { Win { panes: Panes::Tee(2), trim: "Trim", trim_w: 0.17, ..win } }
     };
-    k.grid(s, &Grid { u: s.span(0.0), z, cols: &cols, rows: &k.rows(floors.start, floors.end, SILL, HEAD), win: &win, apron: if s.street() { "Panel" } else { "" }, ..GRID });
+    k.grid(s, &Grid { mat: skin(k), u: s.span(0.0), z, cols: &cols, rows: &k.rows(floors.start, floors.end, SILL, HEAD), win: &win, apron: if s.street() { "Panel" } else { "" }, ..GRID });
 }
 /// Flat columns between the windows of the last floors.
 fn order(k: &mut Kit, f: &Front, z: V2) {
@@ -115,23 +117,26 @@ fn hang(k: &mut Kit, f: &Front, floors: Range<i32>) {
     for r in f.b.split(|b| b.1) { if let (Some(a), Some(b)) = (r.first(), r.last()) { if floors.len() > 1 { k.balcony(s, [a.0[0] - 0.22, b.0[1] + 0.22], 0.0, z, 0.85, "Trim", "rail", "Iron") } } }
 }
 const JUT: f64 = 0.90;
-/// A stack of metal bay windows. It stands on the base, and its roof is a balcony.
+/// A stack of bay windows in the wall's own stone or brick: in metal it stood out as a dark stripe from top to bottom (owner,
+/// 2026-12-31). It stands on the base, and its roof is a balcony.
 fn bay(k: &mut Kit, s: &Side, c: V2, floors: Range<i32>) {
     let (u, slant) = ([c[0] - 0.25, c[1] + 0.25], 0.60);
     let z = [k.z(floors.start) + 0.30, k.z(floors.end) + 0.12];
-    let rows = k.rows(floors.start, floors.end, 0.58, 3.02);
+    let rows = k.rows(floors.start, floors.end, SILL, HEAD);
     let walls = jut(s, u, JUT, slant);
     for (i, b) in walls.iter().enumerate() {
         // (from afar its narrow sides are plain)
-        if i != 1 && !k.m.mid() { k.quad(b, "Metal", b.span(0.0), z, 0.0); continue }
+        if i != 1 && !k.m.mid() { k.quad(b, skin(k), b.span(0.0), z, 0.0); continue }
         // (from afar the glass has no sides to it: any deeper and one looks past it at the slim corner)
-        let win = Win { panes: Panes::Tee(if i == 1 { 3 } else { 1 }), frame: "Metal", deep: if k.m.near() { 0.10 } else { 0.05 }, bar: 0.08, ..WIN };
-        k.grid(b, &Grid { mat: "Metal", u: b.span(0.0), z, cols: &[[0.12, b.l - 0.12]], rows: &rows, win: &win, apron: "Inlay", ..GRID });
+        let win = Win { panes: Panes::Tee(if i == 1 { 2 } else { 1 }), frame: "Metal", deep: if k.m.near() { 0.16 } else if k.m.mid() { 0.05 } else { 0.01 }, bar: 0.08, sill: "Trim", ..WIN };
+        // (stone between and beside its windows, so that it is a part of the wall)
+        let cols = if i != 1 { vec![[0.26, b.l - 0.26]] } else if b.l < 2.6 { vec![[0.34, b.l - 0.34]] } else { split(&[[0.34, b.l - 0.34]], 2, 0.42) };
+        k.grid(b, &Grid { mat: skin(k), u: b.span(0.0), z, cols: &cols, rows: &rows, win: &win, apron: "Panel", ..GRID });
     }
     let p = |w: f64, z: f64| -> Vec<V3> { vec![s.at(u[0], 0.0, z), s.at(u[0] + slant, w, z), s.at(u[1] - slant, w, z), s.at(u[1], 0.0, z)] };
-    let top = k.steps(&walls, "Metal", z[1], 0.0, &[[0.18, 0.10]]);
-    k.m.poly("Metal", &p(JUT, top));
-    k.m.poly("Metal", &p(JUT, z[0]).into_iter().rev().collect::<Vec<_>>());
+    let top = k.steps(&walls, "Trim", z[1], 0.0, &[[0.18, 0.10]]);
+    k.m.poly("Trim", &p(JUT, top));
+    k.m.poly("Wall", &p(JUT, z[0]).into_iter().rev().collect::<Vec<_>>());
     k.rail(&p(JUT + 0.02, top), 0.95, "Iron");
 }
 /// A balcony that follows the round corner.

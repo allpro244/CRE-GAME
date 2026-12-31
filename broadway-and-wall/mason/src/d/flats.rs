@@ -1,6 +1,6 @@
 //! BRICK FLATS, after the Astral Apartments (Brooklyn, 1886) and the big brick apartment houses New York built in the forty
-//! years after it: one solid block with bay windows stacked from the ground up, a stone base, quoins, a top floor of round
-//! arches under a corbelled cornice, and a parapet with stepped gables, urns and chimneys. SHAPE 1 has tall arched recesses
+//! years after it: one solid block of one brick with bay windows stacked from the ground up (bays, quoins, jambs and tower are
+//! all of that brick; stone runs across it, as sills, courses and base), a top floor of round arches under a corbelled cornice, and a parapet with stepped gables, urns and chimneys. SHAPE 1 has tall arched recesses
 //! in its front, closed by the base below and the top floor above, 2 a round or eight sided tower on its corner under a tiled
 //! hat, 3 steps back at the top, the same from both ends, up to a storey under tiles.
 use crate::mesh::*;
@@ -214,18 +214,17 @@ impl<'a> B<'a> {
     fn panel(&mut self, w: &Wall, mat: &str, u0: f64, u1: f64, z0: f64, z1: f64, holes: &[Hole], dress: u8) {
         if u1 - u0 < 0.01 || z1 - z0 < 0.01 { return }
         if self.m.l == 2 {
-            self.q(w, mat, u0, u1, 0.0, z0, z1);
+            // (`WallF`: brick with its sills, heads and frames as one colour, the same all over the house)
+            self.q(w, if mat == "Wall" { "WallF" } else { mat }, u0, u1, 0.0, z0, z1);
             let first = |k: usize| !(0..k).any(|q| (holes[q].a - holes[k].a).abs() < 1e-6);
             let high = |a: f64| holes.iter().filter(|q| (q.a - a).abs() < 1e-6).fold(0.0f64, |t, q| t.max(q.t));
             if dress == 3 && holes.len() > 1 { // off the streets a column of windows is one strip in the colour of windows and wall
                 for (k, h) in holes.iter().enumerate() { if first(k) { self.q(w, "WinF", h.a, h.b, 0.05, h.s, high(h.a)) } }
                 return;
             }
-            let strip = dress > 0 && holes.len() > 2;
-            if strip { for (k, h) in holes.iter().enumerate() { if first(k) { self.q(w, "TrimF", h.a - 0.17, h.b + 0.17, 0.03, h.s - 0.26, high(h.a) + 0.3) } } }
-            for h in holes { // the stone round it as one face behind the glass, that is smaller by its bars and blind
+            for h in holes { // the stone round an arch or in the base as one face behind the glass, that is smaller by its bars and blind
                 let g = (h.b - h.a) * if dress == 0 { 0.12 } else { 0.1 };
-                if dress > 0 && !strip { self.q(w, if h.k == Pane::Arch || mat == "Base" { "Trim" } else { "TrimF" }, h.a - 0.17, h.b + 0.17, 0.03, h.s - 0.26, h.t + if h.k == Pane::Arch { 0.2 } else { 0.36 }) }
+                if dress > 0 && (h.k == Pane::Arch || mat == "Base") { self.q(w, "Trim", h.a - 0.17, h.b + 0.17, 0.03, h.s - 0.26, h.t + if h.k == Pane::Arch { 0.2 } else { 0.36 }) }
                 self.gl(w, "Glass", h.a + g, h.b - g, if dress == 0 { 0.03 } else { 0.06 }, h.s + 0.12, h.t - if dress == 0 { 0.62 } else { 0.42 });
             }
             return;
@@ -249,6 +248,8 @@ impl<'a> B<'a> {
         if u1 - u > 1e-3 { self.q(w, mat, u, u1, 0.0, z0, z1) }
         for (h, _) in holes.iter().zip(&lie).filter(|h| *h.1) { self.sash(w, h, dress) }
     }
+    /// the brick of a plain piece of wall: from afar in the colour of brick and windows' stone, as `panel` draws it there
+    fn brick(&self) -> &'static str { if self.m.l == 2 { "WallF" } else { "Wall" } }
     /// Far up a very big house: details there are left out.
     fn high(&self, z: f64) -> bool { self.big > 1 && z > 24.0 }
     /// A window laid flat on its wall: from further off, and on the back of a big house, nobody sees how deep it sits. From
@@ -537,7 +538,7 @@ impl<'a> B<'a> {
             if l.f0 == 0 && (p.door || (p.a + p.b) / 2.0 > shops) { self.base(&w, l, p, front) }
         }
         let zt = zf(ft);
-        for (a, b) in [(x0, 0.0), (l.us[n], x1)] { if b - a > 0.02 { self.q(&w, "Wall", a, b, 0.0, zf(fa), zt); if l.f0 == 0 && shops < 0.1 { self.q(&w, "Base", a, b, 0.0, 0.0, GH) } } }
+        for (a, b) in [(x0, 0.0), (l.us[n], x1)] { if b - a > 0.02 { self.q(&w, self.brick(), a, b, 0.0, zf(fa), zt); if l.f0 == 0 && shops < 0.1 { self.q(&w, "Base", a, b, 0.0, 0.0, GH) } } }
         // the courses of stone: over the base, round the shaft, under the arches
         let band = |s: &mut Self, z0: f64, z1: f64, o: f64| { let (a, b) = B::ends(l.di, x0, x1, l.e0, l.e1, o, 0.0); s.bs(&w, "Trim", a, b, 0.0, o, z0, z1, "k", "ft") };
         if l.f0 == 0 && l.f1 > 1 { band(self, GH - 0.36, GH + 0.06, 0.14) }
@@ -587,20 +588,21 @@ impl<'a> B<'a> {
             let sp = t - rise;
             self.info.area -= ww * dp * (f1 - f0) as f64;
             // the wall round it, its sides and its head
-            self.q(w, "Wall", p.a, a, 0.0, z0, z1);
-            self.q(w, "Wall", b, p.b, 0.0, z0, z1);
+            let brick = self.brick();
+            self.q(w, brick, p.a, a, 0.0, z0, z1);
+            self.q(w, brick, b, p.b, 0.0, z0, z1);
             let arc = if far { let q = t - rise * 0.2; vec![[a, q], [b, q]] } else { self.bow(a, b, t, rise, 0.0) };
             let (top, side) = (if far { arc[0][1] } else { t }, arc[0][1]);
-            self.q(w, "Wall", a, b, 0.0, top, z1);
+            self.q(w, brick, a, b, 0.0, top, z1);
             if !far {
                 let m = arc.len() / 2;
                 let mut l = vec![[a, t]]; l.extend(&arc[..=m]);
                 let mut r = vec![[b, t]]; r.extend(&arc[m..]);
-                for f in [l, r] { let q: Vec<V3> = f.iter().map(|q| w.at(q[0], 0.0, q[1])).collect(); self.m.poly_uv("Wall", &q, &f, [0.0; 2]) }
+                for f in [l, r] { let q: Vec<V3> = f.iter().map(|q| w.at(q[0], 0.0, q[1])).collect(); self.m.poly_uv(brick, &q, &f, [0.0; 2]) }
             }
-            self.m.quad("Wall", w.at(a, 0.0, z0), w.at(a, -dp, z0), w.at(a, -dp, side), w.at(a, 0.0, side));
-            self.m.quad("Wall", w.at(b, -dp, z0), w.at(b, 0.0, z0), w.at(b, 0.0, side), w.at(b, -dp, side));
-            for q in arc.windows(2) { self.m.quad("Wall", w.at(q[0][0], -dp, q[0][1]), w.at(q[1][0], -dp, q[1][1]), w.at(q[1][0], 0.0, q[1][1]), w.at(q[0][0], 0.0, q[0][1])) }
+            self.m.quad(brick, w.at(a, 0.0, z0), w.at(a, -dp, z0), w.at(a, -dp, side), w.at(a, 0.0, side));
+            self.m.quad(brick, w.at(b, -dp, z0), w.at(b, 0.0, z0), w.at(b, 0.0, side), w.at(b, -dp, side));
+            for q in arc.windows(2) { self.m.quad(brick, w.at(q[0][0], -dp, q[0][1]), w.at(q[1][0], -dp, q[1][1]), w.at(q[1][0], 0.0, q[1][1]), w.at(q[0][0], 0.0, q[0][1])) }
             self.lid(w, "Trim", a, b, -dp, 0.0, z0 + 0.05);
             // its back wall: a pair of windows to a floor, doors where they have a balcony, a great arched one in its head
             let (f2, z2) = (f1 - 1, zf(f1 - 1));
@@ -615,15 +617,15 @@ impl<'a> B<'a> {
                 self.rail(&back, a, b, 0.9, z + 0.04, 1.0);
             } }
             if ww > 2.6 { self.balusters(w, 0, a, b, 0, 0, z0 + 0.05) }
-            // stones up its jambs and round its head
-            if far { for (u0, u1) in [(a - 0.42, a), (b, b + 0.42)] { self.q(w, "Quoin", u0, u1, 0.05, z0, sp) } self.q(w, "Trim", a - 0.42, b + 0.42, 0.05, top, z1 - 0.04); continue }
+            // its jambs are toothed in brick, and stones stand round its head
+            if far { self.q(w, "Trim", a - 0.42, b + 0.42, 0.05, top, z1 - 0.04); continue }
             let k = rnd((sp - z0) / (FL / 4.0)).max(1);
             let st = (sp - z0) / k as f64;
             for q in 0..k {
                 let (e, i, z) = (if q % 2 == 0 { 0.52 } else { 0.3 }, if q % 2 == 0 { 0.3 } else { 0.52 }, z0 + st * q as f64);
                 for (u0, u1, s) in [(a - e, a, -1.0), (b, b + e, 1.0)] {
-                    self.q(w, "Trim", u0, u1, 0.05, z + 0.03, z + st - 0.03);
-                    if near { let (u, o) = (if s < 0.0 { a + 0.02 } else { b - 0.02 }, if s < 0.0 { [0.05, -i] } else { [-i, 0.05] }); self.m.quad("Trim", w.at(u, o[0], z + 0.03), w.at(u, o[1], z + 0.03), w.at(u, o[1], z + st - 0.03), w.at(u, o[0], z + st - 0.03)) }
+                    self.q(w, "Wall", u0, u1, 0.05, z + 0.03, z + st - 0.03);
+                    if near { let (u, o) = (if s < 0.0 { a + 0.02 } else { b - 0.02 }, if s < 0.0 { [0.05, -i] } else { [-i, 0.05] }); self.m.quad("Wall", w.at(u, o[0], z + 0.03), w.at(u, o[1], z + 0.03), w.at(u, o[1], z + st - 0.03), w.at(u, o[0], z + st - 0.03)) }
                 }
             }
             let outer = self.bow(a, b, t, rise, 0.38);
@@ -640,19 +642,19 @@ impl<'a> B<'a> {
         let k = rnd((u1 - u0) / (gap * match self.big { 0 => 0.24, 1 => 0.34, 2 => 0.5, _ => 0.75 })).max(1);
         for q in 1..k { let u = u0 + (u1 - u0) * q as f64 / k as f64; self.bx(w, "Iron", u - 0.02, u + 0.02, o, o, z, z + 0.92, "btlr") }
     }
-    /// Blocks of stone up the corners that a street sees.
+    /// Quoins of brick up the corners that a street sees: long and short, out of the wall by half a brick.
     fn quoins(&mut self, l: &Line, z0: f64, z1: f64) {
-        if l.di % 2 == 1 { return }
+        if l.di % 2 == 1 || self.m.l == 2 { return }
         for (e, u, s) in [(l.e0, 0.0, 1.0), (l.e1, l.us[l.run.len()], -1.0)] {
             let z1 = z1 - 0.62;
             if e != 1 || (l.di == 2 && s < 0.0) || z1 < z0 + 0.5 { continue } // (none on the north west one)
-            let k = if self.m.l == 2 { 1 } else { rnd((z1 - z0) / (FL / 4.0)).max(1) };
+            let k = rnd((z1 - z0) / (FL / 4.0)).max(1);
             let st = (z1 - z0) / k as f64;
             for q in 0..k {
-                let (p, r, mat, g) = if self.m.l == 2 { (0.42, 0.42, "Quoin", 0.0) } else if q % 2 == 0 { (0.56, 0.34, "Trim", 0.03) } else { (0.34, 0.56, "Trim", 0.03) };
+                let (p, r) = if q % 2 == 0 { (0.56, 0.34) } else { (0.34, 0.56) };
                 let (a, b) = if s > 0.0 { (u - 0.05, u + p) } else { (u - p, u + 0.05) };
                 let z = z0 + st * q as f64;
-                self.skin(&l.w, mat, a, b, -r, 0.05, z + g, z + st - g, if s > 0.0 { "fl" } else { "fr" });
+                self.skin(&l.w, "Wall", a, b, -r, 0.05, z + 0.03, z + st - 0.03, if s > 0.0 { "fl" } else { "fr" });
             }
         }
     }
@@ -797,7 +799,7 @@ impl<'a> B<'a> {
         let ground = l.f0 == 0 && self.gr == 1;
         let z1 = zf(fb) - if ft > fb { 0.0 } else { 0.7 };
         if z1 < zf(fa) + 1.0 && !ground { return self.panel(w, "Wall", a, b, zf(fa), zf(ft), &[], 0) }
-        if z1 < zf(ft) && ft == fb { self.q(w, "Wall", a, b, 0.0, z1, zf(ft)) }
+        if z1 < zf(ft) && ft == fb { self.q(w, self.brick(), a, b, 0.0, z1, zf(ft)) }
         let cut = 0.72f64.min(bw * 0.28);
         let ring = |o: f64| [w.p(a - o, 0.0), w.p(a + cut - o * 0.41, OUT + o), w.p(b - cut + o * 0.41, OUT + o), w.p(b + o, 0.0)];
         let r = ring(0.0);
@@ -811,10 +813,13 @@ impl<'a> B<'a> {
             self.m.poly("Roof", &hi.map(|p| at(p, GH + 0.6)));
             return;
         }
-        self.bay_faces(&r, "Bay", zf(fa), z1, fa, fb);
-        for f in fa..=fb {
-            let (z, h, o) = if f == fb { (z1 - 0.12, 0.3, 0.2) } else { (zf(f) - 0.1, 0.24, 0.1) };
-            if f < fb && (self.m.l == 2 || (f == fa && !ground)) { continue }
+        self.bay_faces(&r, "Wall", zf(fa), z1, fa, fb);
+        // a course of stone over the base, one sill all round at every floor, level with those of the wall, and a stone top
+        let mut rings: Vec<(i32, V3)> = (fa..fb).map(|f| (f, [zf(f) + 0.64, 0.18, 0.08])).collect();
+        if ground { rings.insert(0, (fa, [zf(fa) - 0.1, 0.24, 0.1])) }
+        rings.push((fb, [z1 - 0.12, 0.3, 0.2]));
+        for (f, [z, h, o]) in rings {
+            if f < fb && self.m.l == 2 { continue }
             let q = ring(o);
             for k in 0..3 { self.m.quad("Trim", at(q[k], z), at(q[k + 1], z), at(q[k + 1], z + h), at(q[k], z + h)) }
             if f == fb || (self.m.near() && !self.high(z)) { self.m.poly("Trim", &q.map(|p| at(p, z + h))) }
@@ -847,7 +852,7 @@ impl<'a> B<'a> {
     fn bay_faces(&mut self, r: &[V2; 4], mat: &str, z0: f64, z1: f64, f0: i32, f1: i32) {
         for k in 0..3 {
             let (w, l) = Wall::to(r[k], r[k + 1]);
-            if self.m.l == 2 && k != 1 { self.q(&w, if mat == "Bay" { "BayS" } else { mat }, 0.0, l, 0.0, z0, z1); continue } // from afar its sides are one colour
+            if self.m.l == 2 && k != 1 { self.q(&w, if mat == "Wall" { "BayS" } else { mat }, 0.0, l, 0.0, z0, z1); continue } // from afar its sides are one colour
             let n = if k == 1 && self.m.mid() { rnd(l / 1.25).max(1) } else { 1 };
             let g = if n > 1 { 0.2 } else { cl(l * 0.18, 0.14, 0.3) };
             let mut h = vec![];
@@ -861,8 +866,8 @@ impl<'a> B<'a> {
                     h.push(Hole { a: a + g / 2.0, b: b - g / 2.0, s, t, k: Pane::Sash });
                 }
             }
-            self.panel(&w, if self.m.l == 2 && mat == "Bay" { "BayF" } else { mat }, 0.0, l, z0, z1, &h, 0);
-            if self.m.near() { for f in f0.max(1)..f1 { let z = zf(f); if z + 0.7 < z1 && !self.high(z) { self.q(&w, "BayD", 0.22, l - 0.22, 0.015, z + 0.24, z + 0.66) } } }
+            self.panel(&w, mat, 0.0, l, z0, z1, &h, 0);
+            if self.m.near() { for f in f0.max(1)..f1 { let z = zf(f); if z + 0.7 < z1 && !self.high(z) { self.q(&w, "Head", 0.22, l - 0.22, 0.015, z + 0.10, z + 0.50) } } }
         }
     }
     /// The ground floor of a part of a wall.
@@ -923,7 +928,7 @@ impl<'a> B<'a> {
             put([f(0.0, 0.0, 0.0), f(0.0, 0.5, 0.0), f(1.0, 0.5, 0.0), f(1.0, 0.0, 0.0)]);
         }
         if !self.m.near() { return }
-        self.bx(w, "BayD", c - 0.17, c + 0.17, o, o + 0.08, za + 0.03, za + 0.36, "k");
+        self.bx(w, "Base", c - 0.17, c + 0.17, o, o + 0.08, za + 0.03, za + 0.36, "k");
         let g = g - 0.12;
         for s in [-1.0, 1.0] { let u = c + s * (g - e / 2.0); self.lamp(&w.at(u, 0.42, h.s + 1.9)) }
     }
@@ -1155,8 +1160,8 @@ impl<'a> B<'a> {
                 let (v0, v1) = if whole { (u0, u1) } else { ((s0 + s1 - sw) / 2.0, (s0 + s1 + sw) / 2.0) };
                 let win = v1 - v0 > 0.5;
                 if win { for f in 1..n { let z = zf(f); h.push(Hole { a: v0, b: v1, s: z + 0.8, t: z + 2.7, k: Pane::Sash }) } }
-                self.panel(&w, "Bay", 0.0, l, GH, zr + 0.25, &h, 0);
-                if self.m.near() && win { for f in 1..n { let z = zf(f); self.q(&w, "BayD", v0 - 0.06, v1 + 0.06, 0.015, z + 0.24, z + 0.62) } }
+                self.panel(&w, "Wall", 0.0, l, GH, zr + 0.25, &h, 0);
+                if self.m.near() && win { for f in 1..n { let z = zf(f); self.q(&w, "Head", v0 - 0.06, v1 + 0.06, 0.02, z + 2.7, z + 3.0) } }
                 // the ground
                 let shop = self.gr == 2 && whole;
                 let door = whole && self.gr == 2 && w.o[0] > 0.6 && w.o[1] < -0.3;
@@ -1172,11 +1177,11 @@ impl<'a> B<'a> {
                 }
             }
             // the room at the top looks all round
-            self.panel(&w, "Bay", 0.0, l, zr + 0.25, zt, &[Hole { a: u0, b: u1, s: zr + 1.3, t: zt - 0.5, k: Pane::Arch }], 0);
+            self.panel(&w, "Wall", 0.0, l, zr + 0.25, zt, &[Hole { a: u0, b: u1, s: zr + 1.3, t: zt - 0.5, k: Pane::Arch }], 0);
         }
         let near = self.m.near();
         for f in 1..=n + 1 {
-            let (z, h, o) = if f == n + 1 { (zt - 0.05, 0.35, 0.34) } else if f == n || f == 1 { (zf(f) - 0.3, 0.42, 0.22) } else { (zf(f) - 0.08, 0.22, 0.1) };
+            let (z, h, o) = if f == n + 1 { (zt - 0.05, 0.35, 0.34) } else if f == n || f == 1 { (zf(f) - 0.3, 0.42, 0.22) } else { (zf(f) + 0.62, 0.18, 0.08) };
             if self.m.mid() || f >= n { let q = ring(r + o); self.m.prism("Trim", &q, z, z + h, Some("Trim"), if near { Some("Trim") } else { None }) }
         }
         let q = ring(r + 0.42);

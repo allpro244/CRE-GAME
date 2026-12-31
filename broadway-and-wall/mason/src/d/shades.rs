@@ -1,10 +1,10 @@
 //! BRICK BALCONY HOUSE, after Butterfield House, New York, 1962: the good ordinary apartment block. One brick mass from end to
 //! end of its lot: a stone foot, brick piers that run up to the cornice, and between them window bays and stacks of
-//! balconies in turn, the same from both ends. A ribbon of slats climbs the middle of each stack and parts the balconies
-//! of two homes. Shape 1 is the plain block under a tank house, 2 has a set-back top, 3 has balconies that turn the
+//! balconies in turn, the same from both ends. All of it is one brick: the fronts of the balconies too, under a thin coping of
+//! stone, and the ribbed pier that climbs the middle of each stack and parts the balconies of two homes. Shape 1 is the plain block under a tank house, 2 has a set-back top, 3 has balconies that turn the
 //! street corner (south east) under a corner tower.
 //!
-//! What repeats is cheap: brick, piers, jambs, glass, window bars and slats each run the whole height in one piece; only
+//! What repeats is cheap: brick, piers, jambs, glass, window bars and ribs each run the whole height in one piece; only
 //! sills, brick panels and balconies are drawn floor by floor.
 use crate::mesh::*;
 use crate::{Board, Info, Lot, Tray};
@@ -27,6 +27,8 @@ const SLAB: f64 = 0.22;
 /// over a balcony's floor: the kerb at its edge, and the top of its front
 const LIP: f64 = 0.05;
 const RAIL: f64 = 0.9;
+/// how thick the coping of a balcony's front is
+const COPE: f64 = 0.1;
 const SILL: f64 = 0.72;
 const HEAD: f64 = 2.56;
 /// the stone foot stands out by
@@ -100,7 +102,7 @@ fn front(l: f64, calm: bool, below: usize) -> Vec<Bay> {
 
 /// Where a front has its doors to the homes: one, and more on a very long one.
 fn doors_at(l: f64) -> Vec<f64> { let n = (l / 55.0).round().max(1.0); (0..n as i32).map(|q| l * (q as f64 + 0.5) / n).collect() }
-/// A long front would be a bare row of equal bays: its first and last stacks and those over the doors stand between stone
+/// A long front would be a bare row of equal bays: its first and last stacks and those over the doors stand between stronger
 /// piers under a higher parapet. (Two as near to a door as each other both do, so that the front stays even.)
 fn stress(bays: &mut [Bay], l: f64) {
     let at: Vec<usize> = (0..bays.len()).filter(|q| bays[*q].k == K::B).collect();
@@ -268,7 +270,8 @@ impl<'a> S<'a> {
         if f.bays[f.bays.len() - 1].k != K::C { at.push((l - PW, l + round[1], false)) }
         for (a, b, strong) in at {
             let faces = if self.m.l == 2 && a > 0.0 && b < l { "f" } else { "flr" }; // (at a corner the side closes the gap)
-            if strong { self.skin(&w, "Trim", a, b, 0.0, pr + 0.06, sh.z0, zc, faces) } else { self.up(sh, zc, |s, m, p, q| s.skin(&w, m, a, b, 0.0, pr, p, q, faces)) }
+            let pr = if strong { pr + 0.16 } else { pr };
+            self.up(sh, zc, |s, m, p, q| s.skin(&w, m, a, b, 0.0, pr, p, q, faces));
         }
         // the string course under the attic, and on a tall shaft one more every nine floors or so
         let top = if sh.za < sh.z1 { self.band(f, sh.za - 0.24, sh.za + 0.1, 0.32); sh.f1 - 2 } else { sh.f1 };
@@ -326,48 +329,63 @@ impl<'a> S<'a> {
         let (h, faces) = if thin > 1 { (0.07, "f") } else { (0.035, "flr") };
         for u in u { let u = cl(u, a + h, b - h); self.skin(w, "Frame", u - h, u + h, -REC, 0.07 - REC, sh.z0, sh.z1, faces) }
     }
-    /// A stack of balconies between two piers: one recess the whole height with glass at the back, a slab and a front at each
-    /// floor, and the ribbon of slats up its middle as far as the attic, where the top balcony lies open.
+    /// what a balcony's front is of at height z: the wall it hangs on
+    fn front(&self, sh: &Shaft, z: f64) -> &'static str { if z > sh.za - 0.1 { "Attic" } else { "Brick" } }
+    /// a balcony's front from afar: brick, and the coping as broad as the sills are there
+    fn far_front(&mut self, w: &Wall, mat: &str, a: f64, b: f64, z: f64, out: f64) {
+        self.q(w, mat, a, b, out, z - SLAB, z + RAIL - 0.04);
+        self.q(w, "Trim", a, b, out, z + RAIL - 0.04, z + RAIL + COPE);
+        if self.m.l == 2 { self.skin(w, mat, a, b, 0.0, out, z, z + RAIL + COPE, "t") }
+    }
+    /// A stack of balconies between two piers: one recess the whole height with glass between brick at the back, a slab and a
+    /// front at each floor, and the ribbed pier up its middle as far as the attic, where the top balcony lies open.
     fn stack(&mut self, w: &Wall, di: usize, b: Bay, sh: &Shaft, key: i32) {
         let (a, b, l, out) = (b.a, b.b, self.m.l, OUT[di]);
-        let (m, rh, zr) = ((a + b) / 2.0, cl((b - a) * 0.08, 0.32, 0.55), sh.za.min(sh.z1)); // the ribbon: its middle, half its width, its top
+        let (m, rh, zr) = ((a + b) / 2.0, cl((b - a) * 0.08, 0.32, 0.55), sh.za.min(sh.z1)); // the middle pier: its middle, half its width, its top
         self.i.area -= (b - a) * DEEP * (sh.f1 - sh.f0) as f64;
         let floors = if sh.foot { sh.f0 } else { sh.f0 + 1 }..sh.f1; // (a terrace lies before the first floor of an upper tier)
         if l == 2 {
-            self.q(w, "Deep~", a, b, 0.04, sh.z0, sh.z1);
-            for f in floors { let z = self.z(f); self.skin(w, "Front~", a, b, 0.0, out, z - SLAB, z + RAIL, "f"); self.skin(w, "Deck", a, b, 0.0, out, z, z + RAIL, "t") }
-            return self.q(w, "Slats~", m - rh, m + rh, out + 0.05, sh.z0, zr)
+            self.q(w, "Deep~", a, b, 0.04, sh.z0, sh.za.min(sh.z1));
+            if sh.za < sh.z1 { self.q(w, "Glass~", a, b, 0.04, sh.za, sh.z1) }
+            for f in floors { let z = self.z(f); let mat = self.front(sh, z); self.far_front(w, mat, a, b, z, out) }
+            return self.q(w, "Brick", m - rh, m + rh, out + 0.05, sh.z0, zr)
         }
         self.up(sh, sh.z1, |s, m, p, q| s.cheeks(w, m, a, b, -DEEP, 0.0, p, q));
         self.skin(w, "Ceiling", a, b, -DEEP, 0.0, sh.z1, sh.z1, "d");
         self.gl(w, "Glass", a, b, -DEEP, sh.z0, sh.z1, 6.0, key);
-        self.q(w, "Brick", m - rh * 0.8, m + rh * 0.8, 0.05 - DEEP, sh.z0, sh.z1);
+        self.up(sh, sh.z1, |s, mat, y, z| s.q(w, mat, m - rh * 0.8, m + rh * 0.8, 0.05 - DEEP, y, z));
+        // the wall at the back is brick beside and over the glass
+        let e = cl((b - a) * 0.1, 0.3, 0.6);
+        for (p, q) in [(a, a + e), (b - e, b)] { self.up(sh, sh.z1, |s, mat, y, z| s.q(w, mat, p, q, 0.1 - DEEP, y, z)) }
+        if self.thin < 2 { for f in sh.f0..sh.f1 { let z = self.z(f); self.q(w, if z > sh.za - 0.1 { "Attic" } else { "Brick" }, a, b, 0.12 - DEEP, z + HEAD, z + FL - SLAB) } }
         for f in floors {
             let z = self.z(f);
+            let mat = self.front(sh, z);
             self.skin(w, "Deck", a, b, -DEEP, out, z + LIP, z + LIP, "t");
             if self.thin > 1 {
-                if self.thin > 2 { self.q(w, "Front~", a, b, out, z - SLAB, z + RAIL) } else { self.q(w, "Edge", a, b, out, z - SLAB, z + LIP); self.balustrade(w, a, b, z, out, self.m.pick("f", "ft", "f")) }
-                self.skin(w, "Front", a, b, 0.0, out, z - SLAB, z + RAIL, "lr");
-                if l == 0 && di < 2 { self.skin(w, "Ceiling", a, b, -DEEP, out, z - SLAB, z - SLAB, "d") } // (one looks up at it from the street)
+                if self.thin > 2 { self.far_front(w, mat, a, b, z, out) } else { self.q(w, mat, a, b, out, z - SLAB, z + LIP); self.balustrade(w, mat, a, b, z, out, self.m.pick("f", "ft", "f")) }
+                self.skin(w, mat, a, b, 0.0, out, z - SLAB, z + RAIL, "lr");
+                if l == 0 && di < 2 { self.skin(w, "Panel", a, b, -DEEP, out, z - SLAB, z - SLAB, "d") } // (one looks up at it from the street)
                 continue
             }
-            self.skin(w, "Edge", a, b, 0.0, out, z - SLAB, z + LIP, "flr");
-            self.skin(w, "Ceiling", a, b, -DEEP, out, z - SLAB, z - SLAB, "d");
-            if z > sh.za - 0.1 { self.balustrade(w, a, b, z, out, "ftlr") } else { self.balustrade(w, a, m - rh, z, out, "ftl"); self.balustrade(w, m + rh, b, z, out, "ftr") }
-            for (p, q) in [(a, a + 0.09), (b - 0.09, b)] { self.skin(w, "Front", p, q, 0.0, out - 0.13, z + LIP, z + RAIL, "lrt") }
+            self.skin(w, mat, a, b, 0.0, out, z - SLAB, z + LIP, "flr");
+            self.skin(w, "Panel", a, b, -DEEP, out, z - SLAB, z - SLAB, "d");
+            if z > sh.za - 0.1 { self.balustrade(w, mat, a, b, z, out, "ftlr") } else { self.balustrade(w, mat, a, m - rh, z, out, "ftl"); self.balustrade(w, mat, m + rh, b, z, out, "ftr") }
+            for (p, q) in [(a, a + 0.09), (b - 0.09, b)] { self.skin(w, mat, p, q, 0.0, out - 0.13, z + LIP, z + RAIL, "lrt") }
         }
-        // the wall between two homes, and before it the ribbon: battens on a board, so that it stays one calm line from afar
+        // the wall between two homes, and before it the pier: ribs of brick on brick, so that it stays one calm line from afar
         self.skin(w, "Brick", m - 0.07, m + 0.07, -DEEP, out - 0.1, sh.z0, zr, "flr");
-        self.skin(w, "Slats~", m - rh, m + rh, out - 0.13, out + 0.02, sh.z0, zr, self.m.pick("fklrt", "flrt", "f"));
+        self.skin(w, "Brick", m - rh, m + rh, out - 0.13, out + 0.02, sh.z0, zr, self.m.pick("fklrt", "flrt", "f"));
         for q in 0..=6 { let u = cl(a + (b - a) * q as f64 / 6.0, a + 0.04, b - 0.04); if (u - m).abs() > rh * 0.8 { self.skin(w, "Frame", u - 0.04, u + 0.04, -DEEP, 0.08 - DEEP, sh.z0, sh.z1, if self.thin > 1 { "f" } else { "flr" }) } }
         if l == 1 { return }
         let k = (2.0 * rh / 0.21).round().max(3.0) as i32;
-        for q in 0..k { let u = m - rh + 2.0 * rh * (q as f64 + 0.5) / k as f64; self.skin(w, "Slats", u - 0.06, u + 0.06, out + 0.02, out + 0.09, sh.z0, zr, if self.thin > 0 { "f" } else { "flrt" }) }
+        for q in 0..k { let u = m - rh + 2.0 * rh * (q as f64 + 0.5) / k as f64; self.skin(w, "Brick", u - 0.06, u + 0.06, out + 0.02, out + 0.09, sh.z0, zr, if self.thin > 0 { "f" } else { "flrt" }) }
     }
-    /// The front of a balcony, a hand behind the edge of its slab: a solid parapet and a rail over it.
-    fn balustrade(&mut self, w: &Wall, a: f64, b: f64, z: f64, out: f64, faces: &str) {
-        self.skin(w, "Front", a, b, out - 0.13, out - 0.04, z + LIP, z + RAIL, faces);
-        if self.thin < 1 { self.skin(w, "Metal", a + 0.04, b - 0.04, out - 0.11, out - 0.06, z + RAIL + 0.1, z + RAIL + 0.15, "ftlr") }
+    /// The front of a balcony, a hand behind the edge of its slab: a parapet of brick and a thin coping of stone, level with the sills.
+    #[allow(clippy::too_many_arguments)]
+    fn balustrade(&mut self, w: &Wall, mat: &str, a: f64, b: f64, z: f64, out: f64, faces: &str) {
+        self.skin(w, mat, a, b, out - 0.13, out - 0.04, z + LIP, z + RAIL, faces);
+        self.skin(w, "Trim", a, b, out - 0.16, out + 0.01, z + RAIL, z + RAIL + COPE, if self.thin < 1 { "ftklr" } else { "ft" });
     }
     /// The balconies that turn the street corner: slabs in the form of an L, glass walls behind, one pier at the corner.
     fn corner(&mut self, t: &Tier, sh: &Shaft) {
@@ -380,19 +398,20 @@ impl<'a> S<'a> {
         let lay = |m: &mut Mesh, mat: &str, z: f64, up: bool| { let mut p: Vec<V3> = ring(out, g).iter().map(|p| at(*p, z)).collect(); if !up { p.reverse() } m.poly(mat, &p) };
         for f in sh.f0..t.f1 {
             let z = self.z(f);
+            let mat = self.front(sh, z);
             for (w, a, b) in [(&s, sl - c, sl + out), (&e, -out, c)] {
-                if l == 2 { self.skin(w, "Front~", a, b, 0.0, out, z - SLAB, z + RAIL, "f"); self.skin(w, "Deck", a, b, 0.0, out, z, z + RAIL, "t"); continue }
-                self.q(w, "Edge", a, b, out, z - SLAB, z + LIP);
+                if l == 2 { self.far_front(w, mat, a, b, z, out); continue }
+                self.q(w, mat, a, b, out, z - SLAB, z + LIP);
                 let (p, q) = if w.d[0] > 0.5 { (a, b - 0.04) } else { (a + 0.04, b) }; // the two fronts meet over the kerb
-                self.balustrade(w, p, q, z, out, "ft");
+                self.balustrade(w, mat, p, q, z, out, "ft");
             }
             if l == 2 { continue }
             for (w, a, b, side) in [(&s, sl - c, sl - c + 0.09, "lrt"), (&e, c - 0.09, c, "rlt")] {
-                self.skin(w, "Edge", a, b, 0.0, out, z - SLAB, z + LIP, &side[..1]);
-                self.skin(w, "Front", a, b, 0.0, out - 0.04, z + LIP, z + RAIL, if l == 0 { side } else { &side[..1] })
+                self.skin(w, mat, a, b, 0.0, out, z - SLAB, z + LIP, &side[..1]);
+                self.skin(w, mat, a, b, 0.0, out - 0.04, z + LIP, z + RAIL, if l == 0 { side } else { &side[..1] })
             }
             lay(self.m, "Deck", z + LIP, true);
-            if l == 0 { lay(self.m, "Ceiling", z - SLAB, false) }
+            if l == 0 { lay(self.m, "Panel", z - SLAB, false) }
         }
         self.up(sh, sh.z1, |s, m, p, q| s.m.prism(m, &rect(x1 - 0.56, y0, x1, y0 + 0.56), p, q, None, None));
     }

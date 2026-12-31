@@ -23,12 +23,12 @@ CrestF 9e9b92 0.5 0.1
 ShopF 888b88 0.4 0
 GateF af9c78 0.5 0
 finish
-Stone ab7550 0.85 0 brick
+Stone 9d8062 0.85 0 brick
 Trim cfc3a4 0.7 0
 Base c2b494 0.8 0 block
 Crest 8a7657 0.45 0
-Spandrel 4f4138 0.45 0
-Metal b8ad8e 0.6 0
+Spandrel 513f31 0.45 0
+Metal a99b81 0.6 0
 Black 4a3f39 0.3 0
 Bronze 7f633f 0.45 0.3
 Canopy 6e675b 0.5 0.2
@@ -40,11 +40,11 @@ Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
 Glass glass low_iron office b8ad8e
 Lobby glass low_iron lobby b8ad8e
-StripF 8d9179 0.5 0.2
-HeadF 867659 0.7 0
-CrestF 827358 0.5 0.1
-ShopF a5997e 0.4 0
-GateF af9c78 0.5 0
+StripF 877c67 0.5 0.2
+HeadF 867357 0.7 0
+CrestF 827055 0.5 0.1
+ShopF aa9c81 0.4 0
+GateF 98896e 0.5 0
 finish
 Stone 8e8b84 0.5 0 block
 Trim aba69b 0.5 0.1

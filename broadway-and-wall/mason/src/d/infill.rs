@@ -1,5 +1,6 @@
 //! BRICK INFILL APARTMENTS, after the new blocks of Fourth Avenue, Brooklyn, 2010s: a plain brick grid, two floors to each
-//! opening, tall black windows with metal panels between them. Shapes: one even block; a metal penthouse set back; a glazed corner.
+//! opening, tall black windows with metal panels between them. Shapes: one even block; a metal penthouse set back; balconies up
+//! the corner bay, which is of the same brick.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -25,10 +26,10 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let z = k.steps(&ss, "Sill", GH, 0.0, &[[0.30, 0.14], [0.12, 0.26]]);
 
     for s in &ss {
-        let glazed = lot.shape == 3 && s.street() && s.l > 9.0;
-        // the glazed corner: metal and glass over the last bay of both streets
+        let corner = lot.shape == 3 && s.street() && s.l > 9.0;
+        // the corner: the last bay of both streets, solid brick between its floors
         let end = if s.main() { [0.0, s.l - CORNER] } else { [CORNER, s.l] };
-        let u = if glazed { end } else { [0.0, s.l] };
+        let u = if corner { end } else { [0.0, s.l] };
         let part = s.part(u[0], u[1]);
         let mut f = 1;
         while f < main {
@@ -42,11 +43,17 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             if s.street() {
                 for c in &cols { k.guard(&part, [c[0] + 0.04, c[1] - 0.04], -0.12, rows[g as usize - 1][0], "Metal") }
                 // a course of bricks on end under each pair
-                k.quad(&part, "Sill", part.span(0.0), [z0 + 0.02, z0 + 0.24], 0.02);
+                k.quad(s, "Sill", s.span(0.0), [z0 + 0.02, z0 + 0.24], 0.02);
+            }
+            if corner {
+                let (u, c) = if s.main() { ([s.l - CORNER, s.u1(0.0)], [s.l - CORNER + 0.45, s.l - 0.85]) } else { ([s.u0(0.0), CORNER], [0.85, CORNER - 0.45]) };
+                k.grid(s, &Grid { u, z: [z0, z1], cols: &[c], rows: &rows, win: &Win { panes: Panes::Leaves(3), ..win }, ..GRID });
+                // in the row of the other windows' rails a balcony over the main street, round the corner the same rail
+                let i = f + g - 1;
+                if s.main() && i > 1 { k.balcony(s, [u[0] + 0.25, s.l - 0.25], 0.0, k.z(i) + 0.08, 1.2, "Sill", "rail", "Metal") } else { k.guard(s, [c[0] + 0.04, c[1] - 0.04], -0.12, rows[g as usize - 1][0], "Metal") }
             }
             f += g;
         }
-        if glazed { corner(&mut k, s, if s.main() { [s.l - CORNER, s.l] } else { [0.0, CORNER] }, z, main) }
     }
     let roof = k.z(main);
     k.steps(&ss, "Wall", roof - 0.02, 0.0, &[[0.16, 0.08], [0.16, 0.16], [0.40, 0.24]]);
@@ -72,13 +79,3 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
 }
 const PITCH: f64 = 3.75;
 const CORNER: f64 = 4.2;
-/// The corner bay in metal and glass, with a balcony on every floor.
-fn corner(k: &mut Kit, s: &Side, u: V2, z: f64, n: i32) {
-    let end = if s.main() { [u[0], s.u1(0.0)] } else { [s.u0(0.0), u[1]] };
-    let c = if s.main() { [u[0] + 0.25, s.l - 0.12] } else { [0.12, u[1] - 0.25] };
-    let win = Win { panes: Panes::Leaves(3), frame: "Metal", deep: 0.16, ..WIN };
-    let rows = k.rows(1, n, 0.45, 3.0);
-    let top = k.z(n);
-    k.grid(s, &Grid { mat: "Metal", u: end, z: [z, top], w: 0.0, cols: &[c], rows: &rows, win: &win, ..GRID });
-    if s.main() { for f in 2..n { let y = k.z(f); k.balcony(s, [u[0] + 0.3, s.l - 0.25], 0.0, y + 0.1, 1.2, "Metal", "glass", "Metal") } }
-}

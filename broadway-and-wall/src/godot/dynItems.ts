@@ -135,9 +135,9 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
 export function mainUse(mix: Partial<Record<BuiltClass, number>>): BuiltClass {
   return (Object.entries(mix) as [BuiltClass, number][]).reduce((a, b) => (b[1] > a[1] ? b : a), ["office", -Infinity] as [BuiltClass, number])[0];
 }
-/** What a job goes up as is what it opens as: its main use, and shops or none at the street. */
 /** The share of its lot it is drawn on, where that is not all of it. */
 const drawn = (...a: Parameters<typeof drawnShare>) => { const fill = drawnShare(...a); return fill === undefined ? {} : { fill }; };
+/** What a job goes up as is what it opens as: its main use, and shops or none at the street. */
 const opensAs = (j: { use: string; mix?: Partial<Record<BuiltClass, number>> }) =>
   ({ cls: j.mix ? mainUse(j.mix) : j.use === "mixed" ? "office" : j.use, ...(j.mix && { shops: (j.mix.retail ?? 0) > 0.001 }) });
 

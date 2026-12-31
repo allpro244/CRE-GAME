@@ -328,7 +328,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           price={offer.price}
           close={closeNet(offer.price)}
           exchangeNote={parcels ? exchangeLine(game, parcels, h, offer.price) : null}
-          closeM={offer.contract ? undefined : offer.closeM}
+          closeM={offer.contract ? undefined : offer.closeM ?? 2}
           record={buyerRecord(game, offer.firmId)}
           onCancel={() => setTaking(false)}
           onConfirm={() => { acceptOffer(bbl); setTaking(false); }}

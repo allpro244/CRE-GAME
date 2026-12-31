@@ -45,8 +45,23 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
     // how long each buyer needs, by how many came: one figure for all of them would be no choice
     let mut takes = [0; 4];
     let mut signed = 0;
-    for _ in 0..4 {
+    // each contract is followed to its end: it closes on the month it names, or it is off and the building is still yours
+    let (mut closed, mut off, mut open) = (0, 0, Vec::new());
+    for i in 0..8 {
         month();
+        look(|s| for (b, due, px) in &open {
+            match s.exits.iter().rev().find(|e| &e.bbl == b && e.soldM.0 == s.month.0) {
+                Some(e) => { assert_eq!((e.soldM.0, e.price.0), (*due, *px), "{b} did not close as signed"); closed += 1; }
+                None if s.month.0 >= *due => {
+                    assert!(s.holdings.get(b).is_some(), "{b} is gone with no sale");
+                    println!("{b} off: {:?}", s.holdings.get(b).and_then(|h| h.sale.as_ref()).map(|x| x.offer.as_ref().map(|o| (o.contract, o.held, o.expiresM.0, o.price.0, *px))));
+                    off += 1;
+                }
+                None => {}
+            }
+        });
+        // the last months only see the signed ones out
+        if i >= 4 { open = look(|s| contracts(s, &mine)); continue; }
         for b in &mine {
             let Some(sale) = look(|s| s.holdings.get(b).and_then(|h| h.sale.clone())) else { continue };
             let bids: Vec<_> = sale.bids.iter().flatten().filter(|x| x.dropped != Some(true)).cloned().collect();
@@ -68,24 +83,11 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
             assert!(look(|s| s.holdings.get(b).is_some() && s.cash.0 == cash), "money moved at the signing");
             signed += 1;
         }
+        open = look(|s| contracts(s, &mine));
     }
     println!("closes in 1, 2, 3 months: {:?}; {} signed", &takes[1..], signed);
     assert!(takes[1] > 0 && takes[2] > 0, "every buyer needs as long as the next");
     assert!(signed >= 20);
-    // each contract is followed to its end: it closes on the month it names, or it is off and the building is still yours
-    let (mut closed, mut off) = (0, 0);
-    let mut open = look(|s| contracts(s, &mine));
-    for _ in 0..5 {
-        month();
-        look(|s| for (b, due, px) in &open {
-            match s.exits.iter().rev().find(|e| &e.bbl == b && e.soldM.0 == s.month.0) {
-                Some(e) => { assert_eq!((e.soldM.0, e.price.0), (*due, *px), "{b} did not close as signed"); closed += 1; }
-                None if s.month.0 >= *due => { assert!(s.holdings.get(b).is_some(), "{b} is gone with no sale"); off += 1; }
-                None => {}
-            }
-        });
-        open = look(|s| contracts(s, &mine));
-    }
     println!("{closed} closed on their month, {off} did not");
     assert!(closed >= 20 && closed > 3 * off, "{closed} closed on their month, {off} did not");
 }

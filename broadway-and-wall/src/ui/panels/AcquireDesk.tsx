@@ -338,7 +338,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               close={closeNet(px)}
               exchangeNote={parcels ? exchangeLine(game, parcels, holding, px) : null}
               contract={acceptConfirm.bidIndex !== undefined}
-              closeM={acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].closeM : sale.offer!.contract ? undefined : sale.offer!.closeM}
+              closeM={acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].closeM : sale.offer!.contract ? undefined : sale.offer!.closeM ?? 2}
               pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, sale.bids![acceptConfirm.bidIndex]) : undefined}
               record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].firmId : sale.offer!.firmId)}
               onCancel={() => setAcceptConfirm(null)}

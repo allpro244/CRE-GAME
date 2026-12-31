@@ -585,7 +585,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         const px = confirm.bid !== undefined ? bids[confirm.bid].price : offer!.price;
         return (
           <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} close={closeNet(px)} pricedM={confirm.bid !== undefined ? pricedBefore(game, bids[confirm.bid]) : undefined} record={buyerRecord(game, confirm.bid !== undefined ? bids[confirm.bid].firmId : offer!.firmId)} exchangeNote={exchangeLine(game, parcels, h, px)}
-            contract={confirm.bid !== undefined} closeM={confirm.bid !== undefined ? bids[confirm.bid].closeM : contract ? undefined : offer!.closeM} onCancel={() => setConfirm(null)}
+            contract={confirm.bid !== undefined} closeM={confirm.bid !== undefined ? bids[confirm.bid].closeM : contract ? undefined : offer!.closeM ?? 2} onCancel={() => setConfirm(null)}
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
               else st.acceptOffer(bbl);

@@ -917,7 +917,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         price={offer.price}
         close={closing(game, parcels, h, offer.price)}
         exchangeNote={exchangeLine(game, parcels, h, offer.price)}
-        closeM={offer.contract ? undefined : offer.closeM}
+        closeM={offer.contract ? undefined : offer.closeM ?? 2}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
           acceptOffer(offerBbl!);

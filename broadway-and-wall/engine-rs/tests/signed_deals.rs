@@ -247,3 +247,38 @@ fn a_firm_whose_name_ends_in_s_takes_an_apostrophe() {
         for x in said { assert!(x.starts_with("signed at Ostrander Builders' new building"), "{x}"); }
     }));
 }
+
+// (the owner's report: every building on auto-lease, no size limit, and the renewals still came to the desk, each building having one tenant)
+#[cfg_attr(test, test)]
+fn auto_lease_renews_the_only_tenant_of_a_building() {
+    town(YEAR_10);
+    let mine = buy_all();
+    look(|s| lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let (mut signed, mut limited) = (0, 0);
+        for bbl in &mine {
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
+            let Some(i) = s.holdings.get(bbl).unwrap().tenants.iter().position(|t| t.sf.0 > autolease::commercial_sf(&rec) / 2.0) else { continue };
+            let t = s.holdings.get(bbl).unwrap().tenants[i].clone();
+            let (m, was) = (s.month.0, s.clone());
+            // it offers to stay at half as much again as it pays the market
+            let u = t.r#use.map_or(rec.class.as_str().to_string(), |u| u.as_str().to_string());
+            let market = engine_rs::month::rent::use_rent_psf_yr(&rec, &s.econ, "good", &u, None);
+            s.holdings.get_mut(bbl).unwrap().autoLease = Some(true);
+            s.lois = vec![serde_json::from_value(json!({ "id": 1, "bbl": bbl, "name": t.name, "kind": "renewal", "use": u, "sf": t.sf, "rentPsf": 1.5 * market, "termM": 60,
+                "tiPsf": 0, "freeM": 0, "sector": "finance", "credit": 1, "net": true, "tenantIdx": i, "expiresM": m + 3.0 })).unwrap()];
+            let letter = s.clone();
+            autolease::auto_lease_desk(s, p, &mut snap);
+            assert!(s.lois.is_empty(), "{}: {} sq ft came to you", rec.address, t.sf.0);
+            signed += s.autoLeaseLog.iter().flatten().filter(|e| e.v.as_str() == "signed").count();
+            // your size limit still sends it to you
+            *s = letter;
+            s.autoCaps = Some(serde_json::from_value(json!({ "maxSf": t.sf })).unwrap());
+            autolease::auto_lease_desk(s, p, &mut snap);
+            assert_eq!(s.lois.first().and_then(|l| l.referred), Some(true), "{}: over the limit", rec.address);
+            limited += 1;
+            *s = was;
+        }
+        assert!(limited > 0 && signed == limited, "{signed} of {limited} signed");
+    }));
+}

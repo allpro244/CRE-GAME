@@ -147,7 +147,10 @@ impl<'a> Ctx<'a> {
 /// groundFloorValuePsfOf (proforma.ts)
 fn ground_floor_value_psf(l: &LotReads, u: usize) -> f64 {
     let m = l.m;
-    let rent = at(&m.effRentIdx, u).or(m.rentIdx.get(u).copied()).unwrap_or(0.0) * l.loc_rent(u);
+    // (the climb is the pro forma's own, at the address: the floor's shape is not known yet)
+    let place = l.loc_rent(u);
+    let climb = m.rentClimb.as_ref().and_then(|c| c.get(u)).map_or(1.0, |c| climb_mult(c.by, c.at, place));
+    let rent = at(&m.effRentIdx, u).or(m.rentIdx.get(u).copied()).unwrap_or(0.0) * place * climb;
     let fwd = l.supply(u).forward_vacancy(0.0, (BUILD_MONTHS[u][0] + BUILD_MONTHS[u][1]) / 2.0);
     let noi = rent * (1.0 - max(fwd, l.turning(u)));
     let cap = max(0.5, m.capRate.get(u).copied().unwrap_or(7.0)) / 100.0;

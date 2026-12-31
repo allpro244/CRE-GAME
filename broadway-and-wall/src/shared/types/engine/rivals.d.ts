@@ -736,8 +736,8 @@ export declare function inHandCounts(s: GameState, exceptBbl?: string): Map<stri
  * the leases, repeated for each asset [S~: AZ Big Media, "A due diligence
  * checklist for commercial real estate portfolio acquisitions"; Akin Gump,
  * portfolio-sale issues on top of a single-asset sale's], and each deed is a
- * closing. So it needs one free slot to start, and room in the year's count
- * for all k deeds; the team then works the k buildings at its own pace,
+ * closing. So it needs one free slot to start and one deal left in the
+ * year; the team then works the k buildings at its own pace,
  * `slots` at a time (notePackage), and starts nothing else meanwhile — the
  * longer underwriting a portfolio takes, paid in the team's time. Portfolio
  * buyers were held to nothing: measured (seed 12007, months 1-120, the

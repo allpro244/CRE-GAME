@@ -426,7 +426,7 @@ pub fn lease_shape(face0: f64, eff: f64, ti_per_yr: f64, term_m: f64, k: &str, f
 
 /// recordLease: a commercial lease signed, as a comp
 #[allow(clippy::too_many_arguments)]
-pub fn record_lease(e: &mut Econ, k: &str, m: f64, face: f64, eff: f64, mkt: f64, sf: f64, band: f64, band_rent: f64, renewal: bool, loc_band: Option<f64>) {
+pub fn record_lease(e: &mut Econ, k: &str, m: f64, face: f64, eff: f64, mkt: f64, sf: f64, band: f64, band_rent: f64, renewal: bool, loc_band: Option<f64>, place: Option<f64>) {
     if k == "multifamily" || !(mkt > 0.0) || !(sf > 0.0) || !(face > 0.0) || !(eff > 0.0) { return; }
     let idx = e.effRentIdx.as_ref().and_then(|x| x.get(k)).map(|v| v.0).or_else(|| e.rentIdx.get(k).map(|v| v.0)).unwrap_or(0.0);
     if !(idx > 0.0) { return; }
@@ -435,7 +435,7 @@ pub fn record_lease(e: &mut Econ, k: &str, m: f64, face: f64, eff: f64, mkt: f64
     let list = comps.get_mut(k).unwrap();
     let fx = face / mkt * idx; let ex = eff / mkt * idx;
     list.push(Comp { m: JsNum(m), f: JsNum(fixed(fx, 4)), e: JsNum(fixed(ex, 4)), b: JsNum(band), nb: JsNum(fixed(ex * max(0.05, band_rent), 4)), sf: JsNum(round(sf)),
-        r: if renewal { Some(JsNum(1.0)) } else { None }, lb: loc_band.map(JsNum) });
+        r: if renewal { Some(JsNum(1.0)) } else { None }, lb: loc_band.map(JsNum), g: place.map(|g| JsNum(fixed(g, 4))) });
     let mut drop = 0;
     while drop < list.len() && list[drop].m.0 < m - COMP_WINDOW_M { drop += 1; }
     list.drain(..drop);

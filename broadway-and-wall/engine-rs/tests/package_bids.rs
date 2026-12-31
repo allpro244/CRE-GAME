@@ -114,5 +114,32 @@ fn a_package_bid_that_cannot_close_goes() {
     assert_eq!(look(|s| (s.cash.0, s.holdings.0.len())), (cash, owned), "nothing sold and no money moved");
 }
 
+// (the owner's report, 2026-12-31: a package could not be listed, "no buyer can pay", with firms in town holding $2bn in cash)
+#[cfg_attr(test, test)]
+fn a_package_is_one_deal_and_can_be_listed_before_anyone_can_buy_it() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    look(|s| s.cash = JsNum(2e8));
+    let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
+    for (b, px) in list { let _ = actions::act_held("executePurchase", &json!([b, px, "cash", true, 1]).to_string()); }
+    let bbls: Vec<String> = look(|s| s.holdings.0.iter().map(|(b, _)| b.to_string()).collect());
+    let cash: Vec<JsNum> = look(|s| s.rivals.iter_mut().map(|r| std::mem::replace(&mut r.cash, JsNum(0.0))).collect());
+    let quote = || with_held(|s| engine_rs::month::lots::with_parcels(|p| Ok(engine_rs::month::portfolio::portfolio_quote_depth(s, p, &bbls)))).unwrap();
+    let (_, likely, depth) = quote();
+    assert_eq!(depth, 0, "nobody has a dollar");
+    let said = act("listPortfolio", json!([bbls, likely.round()]));
+    println!("{} buildings: {said}", bbls.len());
+    for _ in 0..3 { month(); look(|s| for r in s.rivals.iter_mut() { r.cash = JsNum(0.0); }); }
+    assert!(look(|s| s.portfolioSale.as_ref().is_some_and(|p| p.bids.is_empty())), "it stands for sale with nobody to buy it");
+    // more buildings than any team here buys in a year, and money in hand
+    look(|s| for (r, c) in s.rivals.iter_mut().zip(cash) { r.cash = JsNum(c.0 + 1e9); });
+    let small = look(|s| s.rivals.iter().filter(|r| r.failedM.is_none() && r.builderProf.is_none() && engine_rs::month::room::staff_of(s, r).0 < bbls.len() as f64
+        && engine_rs::month::room::package_room(s, r, bbls.len() as f64)).count());
+    println!("{} can buy it, {small} small teams with room", quote().2);
+    assert!(small > 0, "a team that buys fewer than {} buildings a year has no room for one sale of them", bbls.len());
+    assert!(quote().2 > 0);
+}
+
 #[cfg(not(test))]
-fn main() { a_buyer_that_walked_from_a_package_stays_away(); a_package_bid_that_cannot_close_goes(); }
+fn main() { a_package_is_one_deal_and_can_be_listed_before_anyone_can_buy_it(); a_buyer_that_walked_from_a_package_stays_away(); a_package_bid_that_cannot_close_goes(); }

@@ -787,6 +787,7 @@ function TaxLever({ f, game, parcels }: P) {
   const won = q ? { ...h, assessed: q.target } : h;
   const bill2 = grossTaxYr(rec, won, game.econ), mine2 = propertyTaxYr(rec, won, game.econ);
   const shared = bill - mine > 1;
+  const purse = fundableNow(game, parcels);
   return (
     <>
       {shared && <div className="pf-lever-text">Recovered from tenants {usd(bill - mine)} of {usd(bill)}. Your share {usd(mine)}/yr.</div>}
@@ -801,13 +802,13 @@ function TaxLever({ f, game, parcels }: P) {
             ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined }] : []),
           ]} note={`If won: the assessment must still be over value by more than 5% when decided, in ${q.months} mo. Savings end ${monthLabel(q.untilM)}, when the city reassesses. Fee not refundable.`} />
           {q.worth <= 0 && <div className="pf-lever-text pf-bad">Loses {usd(-q.worth)} after the fee, even if won.</div>}
-          {game.cash < q.fee && <div className="pf-lever-text pf-bad">Fee {usd(q.fee)}, cash {usd(game.cash)}.</div>}
+          {q.fee > purse && <div className="pf-lever-text pf-bad">Fee {usd(q.fee)}, cash and credit {usd(purse)}.</div>}
           <Acts>
-            <button type="button" className="btn btn-sm btn-buy" disabled={game.cash < q.fee} onClick={() => useStore.getState().appealTax(bbl)}>Appeal, {usd(q.fee)}</button>
+            <button type="button" className="btn btn-sm btn-buy" disabled={q.fee > purse} onClick={() => useStore.getState().appealTax(bbl)}>Appeal, {usd(q.fee)}</button>
           </Acts>
         </>
       ) : (
-        <div className="pf-lever-text pf-dim">Assessed at or below market value. No grounds to appeal.</div>
+        <div className="pf-lever-text pf-dim">An appeal needs an assessment over 5% above market value.</div>
       )}
     </>
   );
@@ -890,7 +891,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
       askRow();
       const n = f.tenants.filter((x) => x.extend).length;
       if (f.tenants.length > 0) rows.push(L("renew", "Extend early", n ? `${n} available` : "None",
-        n ? <RenewLever {...p} /> : <div className="pf-lever-text pf-dim">Available with 9 mo to 6 yr left on the lease.</div>));
+        n ? <RenewLever {...p} /> : <div className="pf-lever-text pf-dim">Available with over 6 mo and up to 6 yr left on the lease.</div>));
     }
   } else if (mode === "earn") {
     if (!renovating) {

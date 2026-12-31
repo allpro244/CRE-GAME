@@ -878,7 +878,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   }
   if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
-  const purse = fundableNow(game, parcels, { bbl: f.bbl });
+  const purse = fundableNow(game, parcels, { bbl: f.bbl }), own = fundableNow(game, parcels);
   const onJob = !!game.developments[f.bbl];
   // (the Sell desk opens on its own answer; a building that cannot be sold has only the card's own facts to show)
   const selling = bench === "sale" && (!!f.h.sale || !whyNoSale(game, f.bbl, f.h));
@@ -906,15 +906,16 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
       {f.moves.length === 0 && <div className="pf-dim pf-quiet">None</div>}
       <div className="pf-moves">
         {f.moves.map((m) => {
-          // an appeal is paid from cash alone; a commission from cash, then the line of credit
-          const cash = m.act.kind === "appeal" ? game.cash < m.act.fee : m.act.kind === "extend" && m.act.cost > purse;
+          // your own cash and credit pay for an appeal; a commission comes from what the building's owner has
+          const has = m.act.kind === "appeal" ? own : purse;
+          const cash = m.act.kind === "appeal" ? m.act.fee > has : m.act.kind === "extend" && m.act.cost > has;
           return (
             <div key={m.key} className={`pf-move pf-move-${m.tone}`}>
               <div className="pf-move-text">
                 <div className="pf-move-verb">{m.verb}</div>
                 <div className="pf-move-line">{m.line}</div>
                 {m.why && <div className="pf-move-why">{m.why}</div>}
-                {cash && <div className="pf-move-why pf-bad">Short. {m.act.kind === "appeal" ? `Cash ${usd(game.cash)}` : `Cash and available credit ${usd(purse)}`}</div>}
+                {cash && <div className="pf-move-why pf-bad">Short. Cash and available credit {usd(has)}</div>}
               </div>
               <button type="button" className={"btn btn-sm" + (m.tone === "urgent" ? " btn-buy" : "")} disabled={cash}
                 onClick={() => doMove(m)}>{m.act.label}</button>

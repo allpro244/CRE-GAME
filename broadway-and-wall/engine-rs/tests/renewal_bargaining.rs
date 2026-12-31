@@ -415,3 +415,34 @@ fn the_range_on_the_card_is_true() {
 }
 
 fn main() {}
+
+/// A lease can be extended until its renewal starts, and not after: no month with neither, none with both.
+#[cfg_attr(test, test)]
+fn a_lease_is_extended_until_its_renewal_starts() {
+    let bbls = town();
+    let too_late = |why: &str| why.starts_with("Early extension needs");
+    let at = |left: f64| look(|s, p| {
+        let mut out = Vec::new();
+        for b in &bbls {
+            let rec = rec_of(s, p, b);
+            let h = s.holdings.get(b).unwrap();
+            for (i, t) in h.tenants.iter().enumerate() {
+                if t.endM.0 - s.month.0 == left && t.renewal.is_none() { out.push((b.clone(), t.name.clone(), blend_extend_quote(s, &rec, h, i as f64).err())); }
+            }
+        }
+        out
+    });
+    // every lease seven months from its end
+    look(|s, _| { let m = s.month.0; for b in &bbls { for t in s.holdings.get_mut(b).unwrap().tenants.iter_mut() { t.endM = JsNum(m + 7.0); } } });
+    let open = at(7.0);
+    assert!(open.len() > 20 && open.iter().all(|x| !x.2.as_deref().is_some_and(too_late)), "{open:?}");
+    month();
+    let shut = at(6.0);
+    assert!(shut.len() > 20 && shut.iter().all(|x| x.2.is_some()), "{shut:?}");
+    let asked = look(|s, _| shut.iter().filter(|(b, name, _)| {
+        let h = s.holdings.get(b).unwrap();
+        let i = h.tenants.iter().position(|t| t.name == *name).unwrap();
+        h.tenants[i].nonRenewM.is_some() || s.lois.iter().any(|l| l.bbl == *b && l.tenantIdx.map(|v| v.0) == Some(i as f64))
+    }).count());
+    assert!(asked * 10 > shut.len() * 9, "{asked} of {} asked about renewing", shut.len());
+}

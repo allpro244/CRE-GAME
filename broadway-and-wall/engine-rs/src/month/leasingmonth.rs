@@ -16,6 +16,10 @@ use super::leasedesk::{bump_of, recovery_of};
 use super::streetmonth::DeskViews;
 use super::tables as T;
 
+/// Months before a lease ends that its tenant is asked about renewing. Until then it can be extended early (actions/leasing.rs
+/// `blend_extend_quote`), so there is never a month with neither, nor one with both. (The rule was here as a bare 6.)
+pub const RENEWAL_M: f64 = 6.0;
+
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
@@ -778,7 +782,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         while i < hr!().tenants.len() && !on(hr!().leasingHold) {
             let ix = i;
             i += 1;
-            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() && hr!().tenants[ix].nonRenewM.is_some() { continue; }
+            if hr!().tenants[ix].endM.0 > q + RENEWAL_M || hr!().tenants[ix].next.is_some() && hr!().tenants[ix].nonRenewM.is_some() { continue; }
             let t = hr!().tenants[ix].clone();
             if t.nonRenewM.is_some() {
                 // it goes, and has signed nowhere yet: it looks while its lease here runs

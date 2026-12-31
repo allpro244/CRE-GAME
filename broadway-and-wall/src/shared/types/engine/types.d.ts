@@ -5587,6 +5587,8 @@ export interface GameState {
     blockFoot?: Record<string, number>;
     /** the footfall round each block the day the game opened: trips an acre to its offices and sheds, its homes and its shops. What blockE is measured from */
     blockOpen?: Record<string, [number, number, number]>;
+    /** the last ten points of demand the news told for each block of yours: 2 for 20 up, -1 for 10 down */
+    blockSaid?: Record<string, number>;
     /**
      * Civic works. A station, a park, a bridge — rumoured first, argued over,
      * funded, opened; the ground reprices at each step, and buying on the rumour

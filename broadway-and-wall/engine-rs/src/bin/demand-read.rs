@@ -58,7 +58,8 @@ fn ring(s: &engine_rs::state::types::GameState, y: usize, file: &mut std::fs::Fi
             let mut g = s.clone();
             let mut n = 0;
             for o in &m.blocks {
-                let d = ((o.cx - b.cx).powi(2) + (o.cy - b.cy).powi(2)).sqrt();
+                let (dx, dy) = (o.cx - b.cx, o.cy - b.cy);
+                let d = (dx * dx + dy * dy).sqrt();
                 if d > 160.0 || o.id == b.id { continue; }
                 n += 1;
                 for l in &o.bbls {

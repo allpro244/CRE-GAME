@@ -211,7 +211,8 @@ pub(super) fn live_demand_at(s: &GameState, base: f64, block: &str, drift: f64) 
     if !truthy(moved) { return start; }
     let p = max(0.005, min(0.995, start / 100.0));
     let x = fmath::log(p / (1.0 - p)) + moved * T::DRIFT_LOGIT_PER_PT;
-    max(2.0, min(100.0, 100.0 / (1.0 + fmath::exp(-x))))
+    // (from where it stands: a lot at 100 has no log-odds of its own, and fell to 99.5 on its first move, up or down)
+    max(2.0, min(100.0, start + 100.0 * (1.0 / (1.0 + fmath::exp(-x)) - p)))
 }
 
 // ── the record (value.ts resolveRecOnly, resolveBase, anchorOpen) ───────

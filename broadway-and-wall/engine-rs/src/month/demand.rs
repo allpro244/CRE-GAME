@@ -612,28 +612,29 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     for b in &model.blocks { let v = in_reach(b, &who); foot.set(&b.id, JsNum(v.jobs + v.homes)); }
     s.blockFoot = Some(foot);
 
-    let blocks_e = s.blockE.get_or_insert_with(JsMap::new);
-    let mut moved = Vec::with_capacity(model.blocks.len());
     for (b, by) in model.blocks.iter().zip(&p.by) {
-        let was = or(blocks_e.get(&b.id), 0.0);
-        let e = fixed(was + (by.iter().sum::<f64>() - p.centre - was) * T::MOMENTUM, 2);
-        if e == 0.0 { blocks_e.remove(&b.id); } else { blocks_e.set(&b.id, JsNum(e)); }
-        moved.push(e);
-    }
-    for (b, e) in model.blocks.iter().zip(moved) {
         let anchor = or(s.blockA.as_ref().and_then(|a| a.get(&b.id)), 0.0);
         let now = or(s.blockD.get(&b.id), 0.0);
+        // from the score it has: a game saved under the old limits can hold more in `blockE` than ever showed
+        let was = now - anchor;
+        let e = fixed(was + (by.iter().sum::<f64>() - p.centre - was) * T::MOMENTUM, 2);
+        let blocks_e = s.blockE.get_or_insert_with(JsMap::new);
+        if e == 0.0 { blocks_e.remove(&b.id); } else { blocks_e.set(&b.id, JsNum(e)); }
         let next = fixed(anchor + e, 2);
         if next == 0.0 { s.blockD.remove(&b.id); } else { s.blockD.set(&b.id, JsNum(next)); }
         if let Some((addr, base)) = mine.get(&b.id) {
-            // each ten points of its score, up or down, since the opening; the same line once in ten years
+            // each ten points of its score, up or down, since the opening, and none of them twice: `blockSaid` is the furthest
+            // one told, or where it stood when the block became yours
             let at = |d: f64| lots::live_demand_at(s, *base, &b.id, d);
-            let (a, z) = (((at(now) - at(anchor)) / 10.0).trunc(), ((at(next) - at(anchor)) / 10.0).trunc());
-            if z.abs() > a.abs() || z * a < 0.0 {
+            let z = ((at(next) - at(anchor)) / 10.0).trunc();
+            let told = s.blockSaid.as_ref().and_then(|m| m.get(&b.id)).map(|x| x.0);
+            let new = told.is_some_and(|a| z != 0.0 && (z.abs() > a.abs() || z * a < 0.0));
+            if new || told.is_none() { s.blockSaid.get_or_insert_with(JsMap::new).set(&b.id, JsNum(z)); }
+            if new {
                 let (step, year) = (number_to_string(z.abs() * 10.0), number_to_string(T::START_YEAR));
                 let (kind, text) = if z > 0.0 { ("deal", format!("Demand up {step} points around {addr} since {year}. Rents, tenant credit and land values rising.")) }
                     else { ("warn", format!("Demand down {step} points around {addr} since {year}. Vacancy rising, values falling.")) };
-                if !s.news.iter().any(|n| n.text == text && s.month.0 - n.q.0 < 120.0) { news_at(s, kind, text, None); }
+                news_at(s, kind, text, None);
             }
         }
     }

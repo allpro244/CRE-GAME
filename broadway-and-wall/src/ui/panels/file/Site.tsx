@@ -43,7 +43,7 @@ import { shortNow } from "@/ui/kit/scheme";
 import { clearBill, clearingOf } from "@/ui/rebuild";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { whyNoRaze } from "./read";
-import { demandDrivers, demandMove, devUseLabel, useLabel } from "@/ui/panels/shared";
+import { demandDrivers, demandMove, demandShift, devUseLabel, useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";
 import type { FileRead, LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx } from "./Bench";
@@ -667,7 +667,7 @@ function HoodLever({ game, parcels, rec, open, onToggle }: { game: GameState; pa
       <Effect rows={[
         { k: "Residents", a: "", b: n(r.residents) },
         { k: "Retail", a: "", b: sf(r.amenitySf) },
-        { k: "Demand since 2000", a: "", b: demandMove(r), tone: tone(r.now - r.open) },
+        { k: "Demand since 2000", a: "", b: demandMove(r), tone: tone(demandShift(r)) },
         ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"}, ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12))} yr` : "open"}, demand +${r.line.pts} pts` }] : []),
       ]} note={`Demand drivers: ${demandDrivers(r)}`} />
       <div className="pf-site-mix" aria-hidden>

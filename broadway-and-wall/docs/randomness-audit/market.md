@@ -62,7 +62,7 @@ market.ts:4547, 4610 (off-map occupancy in [0, offSf]); 4679 (occupied ≤ stree
 
 ## GUARD (keep; should never bind)
 
-market.ts:1655 (q secant step ±1.5); 1700 (cost level ≥ 0.35 P); 1701-1704 (opening land 0.05-80); 2085 (hpi ≥ 0.2); 2716 (unemployment Okun floor, smooth); 3372 (scale ≥ 0.2); 3786 (cpiXS); 3869 (kDeep ±5%, NEW); 4146 (secular idx 0.45-2.2); 4174, 4178 (retail/manuf idx ≥ 0.3; watch manuf); 4660 (absorption ±3% of occupied); 4922 (intensity 0.15-6); 4990 (growthExp input ±15%); 5284 (cost idx ≥ 0.2); demand.ts:106/1281 (LOG_CAP ±0.62, tagged "[K] a guard rail"; measure), 114/1336 (DRIFT_CAP 34) and 116/1348 (TOTAL_CAP 36), both tagged "[K] a rail"; re-measure, 306/971 (EMP_CAP 16, "[K] a rail"); bands.ts:294, 299 (band rent ≥ 0.2).
+market.ts:1655 (q secant step ±1.5); 1700 (cost level ≥ 0.35 P); 1701-1704 (opening land 0.05-80); 2085 (hpi ≥ 0.2); 2716 (unemployment Okun floor, smooth); 3372 (scale ≥ 0.2); 3786 (cpiXS); 3869 (kDeep ±5%, NEW); 4146 (secular idx 0.45-2.2); 4174, 4178 (retail/manuf idx ≥ 0.3; watch manuf); 4660 (absorption ±3% of occupied); 4922 (intensity 0.15-6); 4990 (growthExp input ±15%); 5284 (cost idx ≥ 0.2); demand.ts LOG_CAP, DRIFT_CAP, TOTAL_CAP and EMP_CAP (gone 2026-12-31, `../../ECONOMY.md` last section); bands.ts:294, 299 (band rent ≥ 0.2).
 
 Dead code still standing: market.ts:1363 `cityClassFactor` has no caller. market.ts:4994 and 5012 draw `rrange` and discard it (cap and land noise), kept to hold the national stream; remove in a stream-breaking commit. `cycleDev` (market.ts:3556-3558) is still computed each month but only the history record (5466) and the invariants read it.
 

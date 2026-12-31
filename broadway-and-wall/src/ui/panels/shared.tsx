@@ -291,11 +291,14 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
 }
 
 type BlockRead = NonNullable<ReturnType<typeof blockReport>>;
+/** Points of demand since the game opened, between the two scores as the page rounds them: 64 to 61 is −3. (28.5 and 28.4 round apart, and are no move.) */
+export function demandShift(r: BlockRead): number {
+  return Math.abs(r.now - r.open) < 0.5 ? 0 : Math.round(r.now) - Math.round(r.open);
+}
 /** A lot's demand since the game opened: `46 to 50, heading to 67`. */
 export function demandMove(r: BlockRead): string {
   const [open, now, to] = [r.open, r.now, r.to].map(Math.round);
-  // (28.5 and 28.4 round apart, and are no move)
-  return `${open === now || Math.abs(r.now - r.open) < 0.5 ? `Unchanged at ${now}` : `${open} to ${now}`}${Math.abs(r.to - r.now) >= 1 ? `, heading to ${to}` : ""}`;
+  return `${demandShift(r) ? `${open} to ${now}` : `Unchanged at ${now}`}${Math.abs(r.to - r.now) >= 1 ? `, heading to ${to}` : ""}`;
 }
 /** What takes it from where it opened to where it is heading, largest first: `Workers +14, shoppers +3, citywide growth −6`. */
 export function demandDrivers(r: BlockRead): string {
@@ -323,7 +326,7 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
         <Row k="Jobs" v={n(r.jobs)} />
         <Row k="Residents" v={n(r.residents)} />
         <Row k="Retail" v={sf(r.amenitySf)} />
-        <Row k="Demand since 2000" v={demandMove(r)} strong={r.now - r.open > 0.5} warn={r.now - r.open < -0.5} />
+        <Row k="Demand since 2000" v={demandMove(r)} strong={demandShift(r) > 0} warn={demandShift(r) < 0} />
         <Row k="Demand drivers" v={demandDrivers(r)} />
         <Row k="Jobs by industry" v={r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")} />
         {r.line ? (() => {

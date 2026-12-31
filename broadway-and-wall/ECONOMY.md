@@ -2709,6 +2709,9 @@ block down by the mean. Three changes:
    blocks no longer set it. (Measured alone this moved little; kept because
    an acre that did not change should not be marked down.)
 
+(Superseded 2026-12-31 for 1 and 3: works come off the average again, and
+it is taken over the feet the town opened with. See the last section.)
+
 After: fixed vacant lots' median demand 28 -> 21 (was -> 13); lots on the
 floor 22-32% (was 38-45%); blocks on the drift cap 2%; median block drift
 +2.8.

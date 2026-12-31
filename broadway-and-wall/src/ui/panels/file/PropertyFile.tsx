@@ -68,7 +68,7 @@ import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
-import { band, demandDrivers, demandMove, useLabel, occRead } from "@/ui/panels/shared";
+import { band, demandDrivers, demandMove, demandShift, useLabel, occRead } from "@/ui/panels/shared";
 import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf } from "./Build";
@@ -635,7 +635,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
   const value = m ? m.value : cityAppraisal(game, bbl).v;
   const br = blockReport(game, parcels, rec.block, rec.bbl);
-  const drift = br ? br.now - br.open : 0;
+  const drift = br ? demandShift(br) : 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
   // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance;

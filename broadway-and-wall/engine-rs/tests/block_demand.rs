@@ -137,26 +137,84 @@ fn the_panels_account_adds_up() {
     });
 }
 
-/// A game not yet played has moved nobody (what the panels showed on the opening screen of a new game, once).
+/// A new game, dealt as the game deals it, has moved nobody but where a public work or a big employer is already talked of
+/// (what the panels showed on the opening screen of a new game, once).
 #[cfg_attr(test, test)]
 fn a_new_game_has_moved_nothing() {
+    town(|_, _| ());
+    let mut s = engine_rs::creation::new_game(12007.0, 2_500_000.0, None, None, true).unwrap();
+    engine_rs::creation::first_listings(&mut s).unwrap();
+    assert!(s.blockOpen.is_some(), "nobody counted the streets on opening day");
+    (s.lines, s.poles) = (None, None);
+    lots::with_parcels(|p| for b in &demand::demand_model(p).blocks {
+        let top = b.bbls.iter().max_by(|x, y| p.get(x).unwrap().demandScore.0.total_cmp(&p.get(y).unwrap().demandScore.0)).unwrap();
+        let q = demand::block_report(&s, p, &b.id, top).unwrap();
+        let f = |k: &str| q[k].as_f64().unwrap();
+        // (a tenth of a point is where the last digit falls)
+        assert!((f("open") - f("to")).abs() < 0.11 && (f("now") - f("to")).abs() < 0.11, "block {} is to move on the opening screen, {} to {}: {}", b.id, q["now"], q["to"], q["why"]);
+    });
+}
+
+/// A game saved under the old limits walks to the new scores from the one it shows. `blockE` could hold 34 points where the
+/// limit let 21 of them show, and the other 13 would have come out in one month.
+#[cfg_attr(test, test)]
+fn an_old_save_walks_from_the_score_it_shows() {
     town(|s, p| {
         let mut s = s.clone();
-        s.month = JsNum(0.0); s.lines = None; s.poles = None; s.econ.structTight = None;
-        s.blockE = None; s.blockD = s.blockA.clone().unwrap_or_default();
-        demand::note_opening(&mut s, p);
-        for b in &demand::demand_model(p).blocks {
-            let q = demand::block_report(&s, p, &b.id, &b.bbls[0]).unwrap();
-            let f = |k: &str| q[k].as_f64().unwrap();
-            // (a tenth of a point is where the last digit falls, and a lot at the very top reads 99.5 once anything moves)
-            if f("open") > 99.5 { continue; }
-            assert!((f("open") - f("to")).abs() < 0.11 && (f("now") - f("to")).abs() < 0.11, "block {} is to move on the opening screen, {} to {}: {}", b.id, q["now"], q["to"], q["why"]);
+        (s.blockOpen, s.blockSaid) = (None, None);
+        let id = demand::demand_model(p).blocks[0].id.clone();
+        s.blockA.get_or_insert_with(JsMap::new).set(&id, JsNum(15.0));
+        s.blockE.get_or_insert_with(JsMap::new).set(&id, JsNum(34.0));
+        s.blockD.set(&id, JsNum(36.0));
+        let (by, centre) = demand::push_table(&s, p);
+        let to = by[0].iter().sum::<f64>() - centre;
+        demand::tick_demand(&mut s, p);
+        let got = s.blockD.get(&id).unwrap().0;
+        assert!((got - (36.0 + (to - 21.0) * 0.07)).abs() < 0.1, "a block at 36 with {to:.1} to go to went to {got}");
+    });
+}
+
+/// A lot at the top of the scale moves by little, and the way it was pushed.
+#[cfg_attr(test, test)]
+fn the_top_of_the_scale_has_no_step() {
+    town(|s, p| {
+        let mut s = s.clone();
+        let id = demand::demand_model(p).blocks[0].id.clone();
+        s.blockA = None;
+        let mut at = |d: f64| { s.blockD.set(&id, JsNum(d)); lots::live_demand(&s, 100.0, &id) };
+        assert_eq!(at(0.0), 100.0);
+        assert!(at(1.0) == 100.0 && at(-1.0) < 100.0 && at(-1.0) > 99.9 && at(-20.0) < at(-1.0), "{} {} {}", at(1.0), at(-1.0), at(-20.0));
+    });
+}
+
+/// The news tells each ten points once, however often the score crosses the line.
+#[cfg_attr(test, test)]
+fn the_news_tells_each_ten_points_once() {
+    town(|s, p| {
+        let mut s = s.clone();
+        let b = &demand::demand_model(p).blocks[middling(&s, p).0];
+        let (id, bbl) = (b.id.clone(), b.bbls[0].clone());
+        s.holdings.set(&bbl, serde_json::from_value(json!({ "bbl": bbl, "boughtM": 60, "costBasis": 1, "assessed": 1, "loan": null, "condition": "good", "tenants": [], "cfHistory": [] })).unwrap());
+        let anchor = s.blockA.as_ref().and_then(|a| a.get(&id)).map_or(0.0, |x| x.0);
+        let mut told = Vec::new();
+        s.blockSaid = None;
+        for d in [0.0, 25.0, 0.0, 25.0, 0.0, -25.0, 25.0] {
+            s.blockD.set(&id, JsNum(anchor + d));
+            s.news.clear();
+            demand::tick_demand(&mut s, p);
+            told.push(s.news.iter().filter(|n| n.text.starts_with("Demand ")).map(|n| n.text.split(" points").next().unwrap().to_string()).collect::<Vec<_>>().join("; "));
         }
+        assert!(told[0].is_empty(), "the month it became yours is no news: {told:?}");
+        assert!(told[1].starts_with("Demand up") && told[2].is_empty() && told[3].is_empty() && told[4].is_empty(), "{told:?}");
+        assert!(told[5].starts_with("Demand down") && told[6].starts_with("Demand up"), "{told:?}");
     });
 }
 
 #[cfg(not(test))]
 fn main() {
+    an_old_save_walks_from_the_score_it_shows();
+    the_top_of_the_scale_has_no_step();
+    the_news_tells_each_ten_points_once();
     a_new_game_has_moved_nothing();
     towers_round_a_block_lift_it_and_more_lift_it_more();
     a_building_counts_the_same_whoever_owns_it();

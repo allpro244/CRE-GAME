@@ -466,5 +466,115 @@
     }
    }
   }
+ },
+ "world": {
+  "pop": 613077,
+  "cbp": 165,
+  "builders0": 14,
+  "most": 285,
+  "fields": {
+   "standard": {
+    "firms": 165,
+    "firmPctOfStock": 28.1,
+    "kinds": {
+     "reit_listed": {
+      "seats": 26,
+      "pct": 14.2,
+      "bookM": 87.2,
+      "equityM": 56.7
+     },
+     "reit_nontraded": {
+      "seats": 2,
+      "pct": 1,
+      "bookM": 79,
+      "equityM": 43.4
+     },
+     "pension_sma": {
+      "seats": 21,
+      "pct": 13.8,
+      "bookM": 105.2,
+      "equityM": 88.3
+     },
+     "core_open_end": {
+      "seats": 9,
+      "pct": 6.1,
+      "bookM": 108.4,
+      "equityM": 84
+     },
+     "value_add_fund": {
+      "seats": 8,
+      "pct": 7.8,
+      "bookM": 155.8,
+      "equityM": 70.1
+     },
+     "cross_border": {
+      "seats": 7,
+      "pct": 5.4,
+      "bookM": 122.3,
+      "equityM": 97.9
+     },
+     "syndicator": {
+      "seats": 20,
+      "pct": 11.5,
+      "bookM": 91.5,
+      "equityM": 29.8
+     },
+     "private_operator": {
+      "seats": 72,
+      "pct": 40.2,
+      "bookM": 89.2,
+      "equityM": 33.5
+     }
+    }
+   },
+   "prefunds": {
+    "firms": 165,
+    "firmPctOfStock": 27.6,
+    "kinds": {
+     "reit_listed": {
+      "seats": 27,
+      "pct": 14.5,
+      "bookM": 84.1,
+      "equityM": 54.7
+     },
+     "reit_nontraded": {
+      "seats": 2,
+      "pct": 1,
+      "bookM": 79.1,
+      "equityM": 43.5
+     },
+     "pension_sma": {
+      "seats": 21,
+      "pct": 14.8,
+      "bookM": 110.6,
+      "equityM": 92.9
+     },
+     "core_open_end": {
+      "seats": 10,
+      "pct": 6.5,
+      "bookM": 102.6,
+      "equityM": 79.5
+     },
+     "cross_border": {
+      "seats": 7,
+      "pct": 6,
+      "bookM": 135,
+      "equityM": 108
+     },
+     "syndicator": {
+      "seats": 20,
+      "pct": 11.7,
+      "bookM": 91.6,
+      "equityM": 29.8
+     },
+     "private_operator": {
+      "seats": 78,
+      "pct": 45.4,
+      "bookM": 91.3,
+      "equityM": 34.2
+     }
+    }
+   }
+  }
  }
 }

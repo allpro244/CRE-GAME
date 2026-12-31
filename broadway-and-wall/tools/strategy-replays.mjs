@@ -452,7 +452,7 @@ async function play(run) {
       worth: Math.round(s.worth), profit: Math.round(s.profit), noi: Math.round(p.stabNoi), cap: +p.marketCap.toFixed(2), yoc: +p.yieldOnCost.toFixed(2), hurdle: +p.hurdleRatio.toFixed(2), equity: Math.round(p.equity), loan: Math.round(p.commitment), rate: p.ratePct, months: p.months, tau: p.leaseUpTauM, residual: Math.round((lr.builder ?? 0) * rr.lotArea), lot: rr.lotArea, idx: g.econ.costIndex });
     return !r.err;
   };
-  const jobsMax = cfg.build?.jobs ?? (run.size === "giant" ? 16 : 8);
+  const jobsMax = cfg.build?.jobs ?? (run.size === "giant" || run.size === "world" ? 16 : 8);
   const opened = new Set();
   const build = () => {
     const keep = () => 60_000 + 0.03 * Object.values(g.developments).reduce((a, d) => a + d.costTotal, 0);

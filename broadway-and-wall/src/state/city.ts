@@ -153,7 +153,7 @@ export function setCash0(v: number): void {
 
 /**
  * The size slot is per-city and it does not mean the same thing in both. A
- * generated island stores one of the five SIZES; Manhattan stores an EXTENT —
+ * generated island stores one of the SIZES; Manhattan stores an EXTENT —
  * how far uptown the map goes — because scaling a traced coastline is not a
  * smaller Manhattan, it is a different island. The key is already namespaced by
  * city, so the two cannot collide; only the default differs.

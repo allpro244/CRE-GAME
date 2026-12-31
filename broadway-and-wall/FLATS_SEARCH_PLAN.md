@@ -1447,7 +1447,8 @@ town's land index (87 against 54 in year 56).
 - Drawing each building once on a renter's list, not once a flat: big towers did
   not fill in year 20.
 - The mainland's supply curve over owned homes as well as let ones: owning fell
-  further (33% to 22%) and its homes stood 12% empty.
+  further (33% to 22%) and its homes stood 12% empty. (The curve is gone, and its
+  new homes are sold now: the next section.)
 
 **Found on the way: land prices could run away in a town nearly built out.** The
 line that prices land has five terms and started from the town's empty lots
@@ -1459,11 +1460,112 @@ main, but nothing in main prevented it. Every lot in the town now counts in that
 starting line as three (`tick_land_comps`).
 
 **Still open:**
-- Owning falls from 62% to about 32% of the region's households in 56 years (the
-  US stays near 65%). Judging a newcomer by its pay, and solving `ownMu` for
-  tastes that last, kept 2 to 3 points of it over 20 years, so neither is the
-  main cause. A house nobody buys turns into a rental for good rather than
-  falling in price: look there next.
+- Owning fell from 62% to about 32% of the region's households in 56 years:
+  fixed in the next section (62% after 25 years).
 - A big tower's first months are still faster than life: 30% of it let in the
   first. The average lease-up signs 10 to 11 flats a month
   (https://www.realpage.com/analytics/us-webcast-recap-2q-2024/).
+
+## Homes for the households a town gains (built 2026-12-31)
+
+The owner: "building a lot of apartments" should push rents down and vacancy
+up, and new flats "fill almost at once at full rent, however many get built".
+
+**Why.** Households living with others for want of a home take each new flat, and
+the town kept making more of them, because the region across the water did not
+grow with it. Found by keeping a ledger of every home there:
+
+1. **A home vanished whenever two owners married.** One was paid for and then was
+   nowhere: 0.35 to 0.5% of the region's homes a year.
+2. **No new home could be bought.** Each was let, though three in four are built
+   for their owners in the US (75.5% of those finished 2000 to 2024,
+   https://www.census.gov/construction/nrc/xls/comps_quarterly_cust.xlsx).
+3. **Building followed the rent of the best flats against that rent at the
+   opening**, so a growing town had to see it climb for ever to house anyone. A
+   new game added no homes for ten years while its households grew 8%.
+4. **Owners left town every month and none arrived as owners**, so owning fell
+   from 62% to a third.
+
+**What was built** (`tick_mainland`, `tick_tenure`, `unite`, `buy_on_arrival` in
+`households.rs`):
+
+- The second home goes up for sale when two owners marry.
+- A finished home goes up for sale. Who pays most gets it: a household at what a
+  lender lets it pay, or a landlord at what the rent is worth. Households living
+  with others can buy (19% of first-time buyers came straight from relatives or
+  friends, 2005 to 2014,
+  https://www.nar.realtor/blogs/economists-outlook/which-buyers-live-with-friends-or-family-prior-to-purchasing).
+- Builders build for the households the region gained in the past year, less the
+  homes to let that stand empty beyond those between tenants (more, where fewer
+  than that are empty), which is how new homes needed are counted (McCue 2024,
+  https://www.jchs.harvard.edu/sites/default/files/research/files/harvard_jchs_household_projections_mccue_2024.pdf),
+  and more or fewer as homes sell for more or less than they cost to build
+  (`FORMULA_LEDGER.md` row 30).
+- An owner who moves to the region buys on arrival with what its last home left it.
+
+The two years lived before a game opens are as they were, so opening rents stay.
+
+**What it does, left alone** (main at df0778d, then this):
+
+| Town | Year | Vacancy | Rent after inflation | Own | Living with others |
+|---|---|---|---|---|---|
+| 2058 save | 0 | 4.8% | | 37% | 3% |
+| | 10 | 6.1%, 4.7% | +14%, +20% | 34%, 36% | 3%, 3% |
+| 2056 save | 0 | 5.8% | | 33% | 19% |
+| | 10 | 5.4%, 4.8% | +5%, -17% | 31%, 52% | 16%, 5% |
+| New game | 0 | 9.2% | | 62% | 3% |
+| | 10 | 4.7%, 5.6% | +13%, -2% | 51%, 61% | 9%, 4% |
+| | 25 | 5.7%, 6.8% | +27%, +20% | 44%, 62% | 13%, 5% |
+| Town a (seed 101) | 15 | 5.3%, 7.2% | +7%, 0% | 57%, 63% | 4%, 4% |
+| Town b (seed 4242) | 15 | 5.2%, 4.1% | -13%, -19% | 52%, 63% | 8%, 5% |
+
+**10% more flats finished over a year** (13% in a and b, whose first ones come at
+once), against the same town without them, main then this:
+
+| Town, flats from | Peak vacancy | Rent 3 years on |
+|---|---|---|
+| 2056 save, year 5 | 9.7%, 15.0% | -1%, -9% (-14% after 4) |
+| 2056 save, now | 7.9%, 8.0% | +2%, +2% |
+| 2058 save, now | 11.3%, 11.1% | -16%, -14% |
+| New game, year 0 | 13.8%, 13.6% | -15%, -10% |
+| New game, year 5 | 11.6%, 7.9% | -14%, -11% |
+| New game, year 15 | 11.2%, 11.7% | -15%, -15% |
+| a, year 0 and 10 | 19.1% and 13.8%, 20.1% and 15.7% | -15% and -8%, -17% and -16% |
+| b, year 0 and 10 | 16.6% and 14.2%, 18.1% and 16.6% | -14% and -8%, -18% and -9% |
+
+So main already answered such a wave where few live with others ("Each
+building's own lettings", above). It did not where a fifth do, and it was making
+every town into that one. In a new game the answer is a little smaller than on
+main: rents start lower, and the region has homes to sell.
+
+**Living with others in life:** 3.7 in 100 US households in 2023, 3.2 to 4.2 over
+2000 to 2023 (families inside another's home, Census table FG7,
+https://www2.census.gov/programs-surveys/demo/tables/families/2023/cps-2023/tabfg7-all.xls).
+
+**Checked and not a cause:** the 19,000 households a month that look at 5,500
+open flats in the 2056 save and mostly cannot pay. They are the same backlog. As
+the region builds, they fall to 5,000 in eight years.
+
+**Tried and left out:**
+- Building to the cube of price over cost: the 2056 save built 9% more homes in a
+  year, twice what Austin permitted at its peak, and vacancy reached 16%.
+- Building the nation's 0.97% a year whatever the region gained: a new game that
+  grew faster had 10% living with others by year 15.
+- Building for the households gained without counting empty homes: in the 2058
+  save the homes to let standing empty went from 17% to 35%.
+- Builders reading what the next home would fetch in place of what homes sold
+  for: no better in two towns, and still 1.4 to 1.5 times cost in the 2058 save.
+- Landlords selling homes nobody rents: owning in the 2058 save went from 37% to
+  48% in a year and the island's vacancy to 22%.
+
+**Still open:**
+- The 2058 save opens with 17% of its homes to let standing empty, the oldest,
+  at the least a landlord can ask. The builders wait for those to fill, though a
+  home there sells for 1.8 times what one costs, so its homes grow 0.6% in ten
+  years (6.5% on main) and its rents climb 20%, against 14%. In life such homes
+  are sold to live in or torn down; here a home to let is never either.
+- A 2056 save's backlog still takes the first flats: five years pass before more
+  of them lower rents.
+- Most homes sell at one going price, a formula of pay and mortgage rates
+  (`FORMULA_LEDGER.md` row 29), and only what nobody pays that for goes to bids.
+- Moving here and setting up a home do not depend on whether there is one.

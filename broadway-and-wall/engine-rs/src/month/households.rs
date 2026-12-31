@@ -1102,11 +1102,11 @@ fn plans_to_buy(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt) -> bool {
     log(H.uc_mo / max(1.0, buy_rent(mo, r, a, i, a.rent.get(i)))) <= r.ownMu.unwrap().0
 }
 /// The most a lender and its savings let a first-time buyer pay.
-fn reach_of(a: &Cols, i: usize, H: &HomeMkt) -> f64 {
+fn most_for_a_home(a: &Cols, i: usize, H: &HomeMkt) -> f64 {
     min(((T::DTI * lend_pay(a, i)) / 12.0) / ((1.0 - DOWN_FIRST) * H.amort + T::TAX_INS / 12.0), a.sav.get(i) / (DOWN_FIRST + CLOSING))
 }
 fn buy_home(r: &mut Reg, a: &mut Cols, i: usize, H: &HomeMkt, m: f64) {
-    let P = max(H.starter, min(H.std, reach_of(a, i, H)));
+    let P = max(H.starter, min(H.std, most_for_a_home(a, i, H)));
     buy_at(r, a, i, H, P, m);
 }
 /// Is there a home for a buyer to buy? (From the day the game opens. Homes were bought with none for sale.)
@@ -1747,7 +1747,7 @@ fn tick_tenure(mo: &mut Mo, r: &mut Reg, a: &mut Cols, gone: &mut Marks, H: &Hom
             let mut bids: Vec<(usize, f64)> = Vec::new();
             for &(i, rent) in &seek {
                 if a.ten.get(i) == TEN_OWN || a.age.get(i) >= 75.0 || a.credit.get(i) >= 3.0 || a.owed.get(i) > 0.0 { continue; }
-                let bid = min(H.starter, min(reach_of(a, i, H), rent / uc));
+                let bid = min(H.starter, min(most_for_a_home(a, i, H), rent / uc));
                 if bid > floor { bids.push((i, bid)); }
             }
             bids.sort_by(|x, y| js_cmp(y.1 - x.1));

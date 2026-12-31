@@ -1433,3 +1433,12 @@ The owner asked for buildings that look better and a Glass tab with new glass de
 - Lobbies behind glass had one bright picture of a sunset on every wall. They now have timber or stone walls, and two of three a quiet canvas, no two alike.
 - Triangles near, middle and far of a middling building: Park Avenue glass 7,170, 2,641 and 700; Clear glass tower 11,922, 4,138 and 1,026; White frame apartments 9,230, 3,271 and 878; Bottle glass lofts 10,519, 2,327 and 690.
 - Judged in the city at Max on software Vulkan. Not judged: Ultra's reflections in motion, and frame time, on a graphics card.
+
+## The other six glass designs, 31 December 2026
+
+The Glass tab now has fifteen designs, ten of them new: five for offices and five for apartments, low to tall.
+
+- Offices: **Grey glass office** (500 Park Avenue, 1960), **Marble-end slab** (the UN Secretariat, 1952) and **Vertical fin tower** (One Manhattan West, 2019). Apartments: **Bronze glass apartments** (Olympic Tower, 1975), **Blue glass apartments** (The Orion, 2006) and **Striped glass apartments** (One57, 2014).
+- How they differ: flat glass, floor bands, solid marble ends, upright fins, bronze frames, balconies with a sliding door behind each, and stripes of three glasses. The apartments have a bar across every window and panes that open.
+- The town: from the years their models were built, each at a small weight. Glass stays the exception among its new buildings.
+- Triangles near, middle and far on lots of 9 to 60 m by 60 m, the mean of 60 each: 3,233 to 17,019, 857 to 5,941 and 514 to 2,079.

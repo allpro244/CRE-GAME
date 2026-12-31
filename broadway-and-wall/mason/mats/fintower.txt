@@ -1,0 +1,87 @@
+# fintower: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass blue office a4aaac
+Span glass blue panel 3f5a70
+Metal a4aaac 0.42 0.45
+Edge 3c566a 0.35 0.1
+Stone a5a49e 0.8 0 block
+Column a2a19b 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 666662 0.8 0
+Louvre 8d9294 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby a4aaac
+Shop glass low_iron shop a4aaac
+Board 26292b 0.6 0
+Canopy 737778 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame a4aaac 0.45 0.4
+finish
+Glass glass silver office bab9b2
+Span glass silver panel a5aaa9
+Metal bab9b2 0.42 0.45
+Edge 9da2a1 0.35 0.1
+Stone bab5a8 0.8 0 block
+Column b6b1a5 0.75 0
+Foot 737068 0.8 0
+Louvre a09f99 0.5 0.4
+Lobby glass low_iron lobby bab9b2
+Shop glass low_iron shop bab9b2
+Canopy 82827d 0.5 0.4
+Frame bab9b2 0.45 0.4
+finish
+Glass glass graphite office 3b3e41
+Span glass graphite panel 303335
+Metal 3b3e41 0.42 0.45
+Edge 2e3032 0.35 0.1
+Stone 5f6061 0.8 0 block
+Column 5d5e5f 0.75 0
+Foot 3b3c3c 0.8 0
+Louvre 333538 0.5 0.4
+Lobby glass low_iron lobby 3b3e41
+Shop glass low_iron shop 3b3e41
+Canopy 292b2e 0.5 0.4
+Frame 3b3e41 0.45 0.4
+finish
+Glass glass bronze office 6d5541
+Span glass bronze panel 594434
+Metal 6d5541 0.42 0.45
+Edge 554131 0.35 0.1
+Stone b19b79 0.8 0 block
+Column ad9877 0.75 0
+Foot 6e604b 0.8 0
+Louvre 5e4938 0.5 0.4
+Lobby glass low_iron lobby 6d5541
+Shop glass low_iron shop 6d5541
+Canopy 4c3b2e 0.5 0.4
+Frame 6d5541 0.45 0.4
+finish
+Glass glass champagne office b3a68c
+Span glass champagne panel 8b7a5e
+Metal b3a68c 0.42 0.45
+Edge 847459 0.35 0.1
+Stone bba98a 0.8 0 block
+Column b7a687 0.75 0
+Foot 746956 0.8 0
+Louvre 9a8f78 0.5 0.4
+Lobby glass low_iron lobby b3a68c
+Shop glass low_iron shop b3a68c
+Canopy 7d7462 0.5 0.4
+Frame b3a68c 0.45 0.4
+finish
+Glass glass black office 8c8f8f
+Span glass black panel 1f2224
+Metal 8c8f8f 0.42 0.45
+Edge 1d2022 0.35 0.1
+Stone 4a4b4d 0.8 0 block
+Column 494a4b 0.75 0
+Foot 2e2e30 0.8 0
+Louvre 787b7b 0.5 0.4
+Lobby glass low_iron lobby 8c8f8f
+Shop glass low_iron shop 8c8f8f
+Canopy 626464 0.5 0.4
+Frame 8c8f8f 0.45 0.4

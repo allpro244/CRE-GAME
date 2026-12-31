@@ -63,18 +63,18 @@ pub fn spec_cost_mult(spec: f64) -> f64 { 1.0 + 0.62 * (crate::land::value::clam
 pub fn part_new(rec: &ParcelRecord, month: f64) -> f64 { min(rent::cond_ceiling(rec, month), crate::land::value::opening_cond_idx(rec.buildSpec.map(|x| x.0).unwrap_or(0.5))) }
 /// dev.ts catchUpCapex with the building's parts: each part below standard at its job's price per point of its life (no parts: four at the condition).
 pub fn catch_up_capex_parts(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
-    remaining_capex(rec, cond_idx, cost_idx, month, parts, None)
+    remaining_capex(rec, cond_idx, cost_idx, month, parts, 0)
 }
 
 /// A prepaid replacement covers only its own component until delivery.
-pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>) -> f64 {
+pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: u8) -> f64 {
     let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
     if !(rec.bldgArea.0 > 0.0) { return 0.0; }
 
     let mut cost = 0.0;
     for &(id, cost_psf, _) in T::PROGRAMS {
-        if funded == Some(id) { continue; }
         let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
+        if funded >> i & 1 == 1 { continue; }
         let short = to - parts.map(|p| p[i]).unwrap_or(cond_idx);
         if short <= 0.0 { continue; }
         // Use the same new condition and grade as the actual replacement job.
@@ -86,7 +86,7 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
     cost
 }
 
-/// Replacements on a building, and where they leave it: its condition, the bill, and the months they take one after another.
+/// Replacements on a building, and where they leave it: its condition, the bill, and the months they take side by side.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Works { pub cond_idx: f64, pub cost: f64, pub months: f64, pub due_done: bool,
     /// which of the parts it replaces, a bit each in PART_IDS' order
@@ -96,18 +96,18 @@ pub type WorkSets = ([Works; 15], usize);
 /// THE REPLACEMENTS WORTH ASKING ABOUT ON A BUILDING: every set of its four parts, each part at the price an owner pays
 /// for the job (actions/dev.rs start_program) and left as that job leaves it, from the set that lifts its condition most
 /// down, less those that cost more than one lifting it as far. `parts`: the four as they stand (none on record: each at
-/// `idx`); `idx` their mean; `funded`: a job already paid for, left out. An item is curable where doing it adds more than
+/// `idx`); `idx` their mean; `funded`: the jobs already paid for, left out (parts.rs `job_bits`). An item is curable where doing it adds more than
 /// it costs, and that is asked item by item (the cost to cure, The Appraisal of Real Estate, Appraisal Institute): asked
 /// of all four together, a roof that paid for itself four times over was turned down along with a facade that did not.
-pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>) -> WorkSets {
+pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: u8) -> WorkSets {
     let mut out = [Works::default(); 15];
     if !(rec.bldgArea.0 > 0.0) { return (out, 0); }
     let due_to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
     let mut jobs = [(0.0, 0.0, false, 0.0, 0u8); 4];
     let (mut n, mut due) = (0, 0);
     for &(id, cost_psf, months) in T::PROGRAMS {
-        if funded == Some(id) { continue; }
         let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
+        if funded >> i & 1 == 1 { continue; }
         let now = parts.map_or(idx, |p| p[i]);
         let new = super::parts::part_new(rec, month, i);
         // (a part in new condition is not replaced: start_program refuses it)
@@ -121,7 +121,7 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     let sets = (1usize << n) - 1;
     for (k, o) in all.iter_mut().enumerate().take(sets) {
         let (mut q, mut cost, mut left, mut months, mut which) = (idx, 0.0, due, 0.0, 0);
-        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months += j.3; which |= j.4; } }
+        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months = max(months, j.3); which |= j.4; } }
         *o = Works { cond_idx: q, cost, months, due_done: due > 0 && left == 0, parts: which };
     }
     let all = &mut all[..sets];
@@ -136,7 +136,7 @@ pub struct Worthy { pub works: Works, pub let_v: f64 }
 /// The sets of works_on worth pricing, the likeliest to pay first. The let building's income over its yield is worked out as
 /// it stands (`stab`) and with every part done; what a shorter list adds to it is read off the line between them, by the
 /// condition it reaches (`income`: the let building's). A set whose bill is over KEENEST times that gain is nobody's to do.
-pub(super) fn works_worth(rec: &ParcelRecord, e: &Econ, income: &value::Income, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64) -> ([Worthy; 15], usize) {
+pub(super) fn works_worth(rec: &ParcelRecord, e: &Econ, income: &value::Income, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: u8, stab: f64) -> ([Worthy; 15], usize) {
     let mut out = [Worthy::default(); 15];
     let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
     if n == 0 { return (out, 0); }
@@ -191,10 +191,9 @@ pub fn best_of_works<W>(left: W, sets: &[Worthy], stab: f64, worth: impl Fn(&W) 
 #[derive(Debug)]
 pub struct Improved { pub works: Works, stab_pre: std::sync::OnceLock<f64>, upkeep: std::sync::OnceLock<(f64, f64)> }
 
-/// The parts once the replacement under way is done.
-pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
-    let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, "lobby" => 3, _ => return parts };
-    parts[i] = max(parts[i], super::parts::part_new(rec, month, i));
+/// The parts once the replacements under way are done.
+pub fn with_jobs(rec: &ParcelRecord, mut parts: [f64; 4], jobs: u8, month: f64) -> [f64; 4] {
+    for (i, p) in parts.iter_mut().enumerate() { if jobs >> i & 1 == 1 { *p = max(*p, super::parts::part_new(rec, month, i)); } }
     parts
 }
 /// The condition a building stands at once the deferred maintenance `catch_up_capex` prices is done: each part below
@@ -308,7 +307,7 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
 /// What a deal's buyers could do to the building's parts: what works_worth reads of it, and its answer, worked out once for
 /// all of them.
 #[derive(Debug)]
-pub struct Plant { rec: ParcelRecord, income: value::Income, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<(Vec<Worthy>, Vec<Improved>)> }
+pub struct Plant { rec: ParcelRecord, income: value::Income, month: f64, parts: Option<[f64; 4]>, funded: u8, worth: std::sync::OnceLock<(Vec<Worthy>, Vec<Improved>)> }
 /// The deal's numbers that do not depend on the bidder (DealView, less its roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
@@ -436,11 +435,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         Some(v) => v,
         None => holding::cond_idx_for_grade(s, rec, Some(c)),
     };
-    // your own building's parts as they stand, a job paid for counted as done (appraise::holding_value_parts)
-    let funded = own.and_then(|o| o.program.as_ref()).map(|p| p.id.as_str());
-    let parts = own.and_then(|o| o.parts.as_ref()).map(super::parts::of).map(|p| match funded { Some(id) => with_program(rec, p, id, e.m.map_or(s.month.0, |v| v.0)), None => p });
-    let q_seen = match (funded, &parts) { (Some(_), Some(p)) => super::parts::parts_mean(p), _ => q_seen };
-    let c = if funded.is_some() && parts.is_some() { cond_grade(q_seen) } else { c };
+    // your own building's parts as they stand, the jobs paid for counted as done (appraise::holding_value_parts)
+    let funded = own.map_or(0, super::parts::job_bits);
+    let parts = own.and_then(|o| o.parts.as_ref()).map(super::parts::of).map(|p| with_jobs(rec, p, funded, e.m.map_or(s.month.0, |v| v.0)));
+    let q_seen = match (funded, &parts) { (1.., Some(p)) => super::parts::parts_mean(p), _ => q_seen };
+    let c = if funded != 0 && parts.is_some() { cond_grade(q_seen) } else { c };
     let q = if steps { min(q_seen, T::COND_BANDS.iter().find(|(_, lo)| q_seen >= *lo).map_or(q_seen, |b| b.1)) } else { q_seen };
     let k = rec.class.as_str();
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
@@ -473,7 +472,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { remaining_capex(rec, q, e.costIdx.0, e_month, parts, funded) };
     let plant = (!stabilised).then(|| std::sync::Arc::new(Plant { rec: rec.clone(), income, month: e_month, parts,
-        funded: funded.and_then(|f| T::PROGRAMS.iter().find(|p| p.0 == f)).map(|p| p.0), worth: Default::default() }));
+        funded, worth: Default::default() }));
     // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
     // none of the others will.

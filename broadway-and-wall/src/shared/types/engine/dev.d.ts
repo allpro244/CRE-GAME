@@ -944,11 +944,16 @@ declare function startProgramUncapped(s: GameState, parcels: ParcelTable, bbl: s
     s: GameState;
     err?: string;
 };
+/** Several parts at once, side by side, each at its own price: all of them or none. */
+export declare function startPrograms(s: GameState, parcels: ParcelTable, bbl: string, jobs: { id: string; grade?: number }[]): {
+    s: GameState;
+    err?: string;
+};
 export declare function tickPrograms(s: GameState, parcels: ParcelTable): void;
 /**
  * REPLACE WHEN DUE (BUILDING_QUALITY_PLAN.md PR 9). On a building set to it,
- * the part longest past its due date gets its job, with the same checks a
- * click gets (one job at a time, the cash and line test, the ledger), so
+ * every part past its due date gets its job, with the same checks a
+ * click gets (the cash and line test, the ledger), so
  * nothing here is cheaper or surer than
  * doing it by hand (programRefusal, beginProgram), in place in the month like
  * the upkeep bill. A month it cannot be paid for, it waits and tries again.

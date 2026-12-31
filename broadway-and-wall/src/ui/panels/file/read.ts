@@ -32,7 +32,7 @@ import { dscrNow, dscrNowLabel, testLabel } from "@/ui/dscrNow";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { consentFor } from "@/iface/gen/vehicles";
 import { programCost, programEffect } from "@/iface/gen/dev";
-import { PROGRAMS } from "@/shared/dev";
+import { PROGRAMS, jobsOn } from "@/shared/dev";
 import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
@@ -239,6 +239,7 @@ export interface Move {
     | { kind: "extend"; idx: number; label: string; cost: number }
     | { kind: "loi"; id: number; label: string }
     | { kind: "appeal"; label: string; fee: number }
+    | { kind: "letAgain"; label: string }
     | { kind: "lens"; lens: Lens; label: string };
 }
 
@@ -529,7 +530,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   if (debt.facility > 0 && game.facility) pins.push({ m: game.facility.maturityM, label: "Facility matures", detail: `${usd(balloonOf(game.facility, month))} due, ${game.facility.bbls.length} buildings`, tone: "debt" });
   if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezzanine matures", detail: `${usd(balloonOf(h.mezz, month))} due`, tone: "debt" });
   if (h.renovatingUntilM !== undefined && h.renovatingUntilM > month) pins.push({ m: h.renovatingUntilM, label: "Renovation complete", detail: "", tone: "work" });
-  if (h.program && h.program.untilM > month) pins.push({ m: h.program.untilM, label: "Capital work complete", detail: "", tone: "work" });
+  for (const p of jobsOn(h)) if (p.untilM > month) pins.push({ m: p.untilM, label: `${PROGRAMS.find((x) => x.id === p.id)?.label ?? "Capital work"} complete`, detail: "", tone: "work" });
   if (h.taxAbate && h.taxAbate.untilM > month) pins.push({ m: h.taxAbate.untilM, label: "Tax abatement ends", detail: `${Math.round(h.taxAbate.pct * 100)}% abatement`, tone: "tax" });
   if (h.taxAppeal) pins.push({ m: h.taxAppeal.decideM, label: "Tax appeal decision", detail: "", tone: "tax" });
   const gl = game.groundLeases?.[bbl];
@@ -686,7 +687,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       verb: h.leasingHold ? "Leasing on hold" : far ? "Reprice" : "Lease up",
       line: `${sf(Math.round(v.avail))} ${v.use} vacant${far ? `, asking ${askGapWord(over)}` : ""}${v.onMarketM !== null && v.onMarketM > 0 ? `, ${v.onMarketM} mo on market` : ""}`,
       why: `Asking $${v.ask.toFixed(2)}/sf${atMarketAsk(h, v.use) ? ", same as competitors" : ""}, net effective $${v.askNet.toFixed(2)}, market $${v.mkt.toFixed(2)}. ${v.outlook ? outlookLine(v.outlook, v.use) : `${v.looking.firms} tenant${v.looking.firms === 1 ? "" : "s"} seeking space`}`,
-      act: far ? { kind: "bench", mode: "full", lever: "ask", label: "Set asking rent" } : { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "View space" },
+      act: h.leasingHold ? { kind: "letAgain", label: "Resume leasing" } : far ? { kind: "bench", mode: "full", lever: "ask", label: "Set asking rent" } : { kind: "pick", pick: { kind: "vacant", use: v.use }, label: "View space" },
     });
   }
   if (f.flats && f.flats.total > 0 && f.flats.leased < f.flats.total * 0.85) {
@@ -694,7 +695,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
   const worn = h.condition === "worn" || h.condition === "obsolete";
-  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left, together: !!e.counted?.ids.includes(p.id) }] : []; }) : [];
+  const due = f.built ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left, together: !!e.counted?.ids.includes(p.id) }] : []; }) : [];
   if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
     out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: due.length > 0 ? "Parts due" : "Condition",
       line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}, ${usd(due.reduce((a, p) => a + p.cost, 0))}, ${partsPay(due)}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });

@@ -104,7 +104,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let Some(h) = s.holdings.get(&b) else { return Value::Null };
             let (work, buyout, refunds) = super::renovation::funding(rec, s, h);
             let mk = crate::month::land::market_kept(&s.econ);
-            let sum = crate::month::renovation::full(s, &crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &crate::month::holding::HoldView::of(h));
+            let sum = crate::month::renovation::full(s, &crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &crate::month::holding::HoldView::of(h), buyout);
             serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds, "months": n(sum.months), "rentNow": n(sum.rent_now), "rent": n(sum.rent), "now": n(sum.now), "left": n(sum.left)})
         })),
         "renovationCost" => or_null(with_rec(s, &b, |rec| n(crate::month::renovation::cost(rec, &s.econ)))),

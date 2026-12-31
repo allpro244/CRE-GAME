@@ -1,0 +1,240 @@
+# telephone: name, screen colour, roughness, metalness, grain (src/mats.rs). W0 to W9: the brick from the street to the top
+finish
+W0 783219 0.9 0 brick
+W1 803a20 0.9 0 brick
+W2 874327 0.9 0 brick
+W3 8d4b2e 0.9 0 brick
+W4 945335 0.9 0 brick
+W5 9c5d3c 0.9 0 brick
+W6 a36543 0.9 0 brick
+W7 a96d4b 0.9 0 brick
+W8 b17652 0.9 0 brick
+W9 b87e59 0.9 0 brick
+F0 6e2508 0.9 0 brick
+F1 752f13 0.9 0 brick
+F2 7e3a1c 0.9 0 brick
+F3 854425 0.9 0 brick
+F4 8c4e2f 0.9 0 brick
+F5 945939 0.9 0 brick
+F6 9c6342 0.9 0 brick
+F7 a46d4c 0.9 0 brick
+F8 ab7755 0.9 0 brick
+F9 b38260 0.9 0 brick
+S0 692b12 0.9 0 brick
+S1 6e3218 0.9 0 brick
+S2 73391e 0.9 0 brick
+S3 793f23 0.9 0 brick
+S4 7e4529 0.9 0 brick
+S5 834c2f 0.9 0 brick
+S6 885334 0.9 0 brick
+S7 8d593a 0.9 0 brick
+S8 935f40 0.9 0 brick
+Cap c9a883 0.8 0
+Granite 4a3a36 0.5 0
+Bronze 5a4028 0.45 0.5
+Frame 3f3026 0.45 0.4
+Board 3f3026 0.6 0
+Awning 6a3a26 0.85 0
+Glass glass low_iron office 3f3026
+Shop glass low_iron shop 5a4028
+Lobby glass low_iron lobby 5a4028
+Paving 8a8378 0.85 0 block
+Iron 26282a 0.5 0.4
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+finish
+W0 4c241d 0.9 0 brick
+W1 522820 0.9 0 brick
+W2 592d24 0.9 0 brick
+W3 5f3127 0.9 0 brick
+W4 66362a 0.9 0 brick
+W5 6c3a2e 0.9 0 brick
+W6 733f31 0.9 0 brick
+W7 794334 0.9 0 brick
+W8 804838 0.9 0 brick
+W9 864c3b 0.9 0 brick
+F0 40120c 0.9 0 brick
+F1 471a12 0.9 0 brick
+F2 4f2219 0.9 0 brick
+F3 57291f 0.9 0 brick
+F4 5f3126 0.9 0 brick
+F5 673a2d 0.9 0 brick
+F6 6e4234 0.9 0 brick
+F7 764a3b 0.9 0 brick
+F8 7e5241 0.9 0 brick
+F9 865948 0.9 0 brick
+S0 45211b 0.9 0 brick
+S1 4a241d 0.9 0 brick
+S2 4e271d 0.9 0 brick
+S3 53291f 0.9 0 brick
+S4 572c21 0.9 0 brick
+S5 5c2f23 0.9 0 brick
+S6 613125 0.9 0 brick
+S7 653427 0.9 0 brick
+S8 693628 0.9 0 brick
+Cap b39a80 0.8 0
+Granite 3a3230 0.5 0
+Bronze 4a3626 0.45 0.5
+Frame 33291f 0.45 0.4
+Board 33291f 0.6 0
+Awning 4a2a24 0.85 0
+Glass glass low_iron office 33291f
+Shop glass low_iron shop 4a3626
+Lobby glass low_iron lobby 4a3626
+finish
+W0 4a3222 0.9 0 brick
+W1 513826 0.9 0 brick
+W2 583e2a 0.9 0 brick
+W3 5f442e 0.9 0 brick
+W4 664a32 0.9 0 brick
+W5 6e5036 0.9 0 brick
+W6 75563a 0.9 0 brick
+W7 7c5c3e 0.9 0 brick
+W8 836242 0.9 0 brick
+W9 8a6846 0.9 0 brick
+F0 3f2615 0.9 0 brick
+F1 472e1b 0.9 0 brick
+F2 503722 0.9 0 brick
+F3 593f28 0.9 0 brick
+F4 62462e 0.9 0 brick
+F5 6a4e36 0.9 0 brick
+F6 72573c 0.9 0 brick
+F7 7c5f43 0.9 0 brick
+F8 846749 0.9 0 brick
+F9 8d6f4f 0.9 0 brick
+S0 432e1f 0.9 0 brick
+S1 473220 0.9 0 brick
+S2 4c3623 0.9 0 brick
+S3 513a26 0.9 0 brick
+S4 563e28 0.9 0 brick
+S5 5b422a 0.9 0 brick
+S6 60452d 0.9 0 brick
+S7 654a30 0.9 0 brick
+S8 6a4d32 0.9 0 brick
+Cap b8a180 0.8 0
+Granite 3b342e 0.5 0
+Bronze 5a4228 0.45 0.5
+Frame 352b21 0.45 0.4
+Board 352b21 0.6 0
+Awning 4c3a28 0.85 0
+Glass glass low_iron office 352b21
+Shop glass low_iron shop 5a4228
+Lobby glass low_iron lobby 5a4228
+finish
+W0 816745 0.9 0 brick
+W1 886e4b 0.9 0 brick
+W2 8e7552 0.9 0 brick
+W3 957c58 0.9 0 brick
+W4 9b835e 0.9 0 brick
+W5 a28a65 0.9 0 brick
+W6 a8916b 0.9 0 brick
+W7 af9871 0.9 0 brick
+W8 b59f78 0.9 0 brick
+W9 bca67e 0.9 0 brick
+F0 765e3c 0.9 0 brick
+F1 7e6544 0.9 0 brick
+F2 856d4b 0.9 0 brick
+F3 8c7552 0.9 0 brick
+F4 937d5a 0.9 0 brick
+F5 998561 0.9 0 brick
+F6 a18c69 0.9 0 brick
+F7 a89470 0.9 0 brick
+F8 af9d77 0.9 0 brick
+F9 b6a47f 0.9 0 brick
+S0 705b3c 0.9 0 brick
+S1 766042 0.9 0 brick
+S2 7a6646 0.9 0 brick
+S3 7f6a4b 0.9 0 brick
+S4 837050 0.9 0 brick
+S5 887555 0.9 0 brick
+S6 8d7a5a 0.9 0 brick
+S7 927f5e 0.9 0 brick
+S8 968463 0.9 0 brick
+Cap cdbd98 0.8 0
+Granite 5a5044 0.5 0
+Bronze 5c4629 0.45 0.5
+Frame 4a3d2c 0.45 0.4
+Board 4a3d2c 0.6 0
+Awning 6b5232 0.85 0
+Glass glass low_iron office 4a3d2c
+Shop glass low_iron shop 5c4629
+Lobby glass low_iron lobby 5c4629
+finish
+W0 968a74 0.9 0 brick
+W1 9c9079 0.9 0 brick
+W2 a1957e 0.9 0 brick
+W3 a79b83 0.9 0 brick
+W4 aca088 0.9 0 brick
+W5 b2a68e 0.9 0 brick
+W6 b7ab93 0.9 0 brick
+W7 bdb198 0.9 0 brick
+W8 c2b69d 0.9 0 brick
+W9 c8bca2 0.9 0 brick
+F0 8c826d 0.9 0 brick
+F1 928872 0.9 0 brick
+F2 978d79 0.9 0 brick
+F3 9e937e 0.9 0 brick
+F4 a39884 0.9 0 brick
+F5 a99f89 0.9 0 brick
+F6 aea58e 0.9 0 brick
+F7 b4aa94 0.9 0 brick
+F8 bab099 0.9 0 brick
+F9 c0b69f 0.9 0 brick
+S0 827a67 0.9 0 brick
+S1 867d6a 0.9 0 brick
+S2 8b816e 0.9 0 brick
+S3 8e8572 0.9 0 brick
+S4 938976 0.9 0 brick
+S5 968d7a 0.9 0 brick
+S6 9b917d 0.9 0 brick
+S7 9e9582 0.9 0 brick
+S8 a29985 0.9 0 brick
+Cap cfc4ad 0.8 0
+Granite 6a645a 0.5 0
+Bronze 4d463c 0.45 0.5
+Frame 46423a 0.45 0.4
+Board 46423a 0.6 0
+Awning 5c564a 0.85 0
+Glass glass low_iron office 46423a
+Shop glass low_iron shop 4d463c
+Lobby glass low_iron lobby 4d463c
+finish
+W0 40282e 0.9 0 brick
+W1 462d33 0.9 0 brick
+W2 4c3137 0.9 0 brick
+W3 52363c 0.9 0 brick
+W4 583b40 0.9 0 brick
+W5 5f3f45 0.9 0 brick
+W6 654449 0.9 0 brick
+W7 6b494e 0.9 0 brick
+W8 714d52 0.9 0 brick
+W9 775257 0.9 0 brick
+F0 361b24 0.9 0 brick
+F1 3d222a 0.9 0 brick
+F2 452931 0.9 0 brick
+F3 4c3038 0.9 0 brick
+F4 54383e 0.9 0 brick
+F5 5c3f44 0.9 0 brick
+F6 64474b 0.9 0 brick
+F7 6b4e51 0.9 0 brick
+F8 735558 0.9 0 brick
+F9 7c5d5f 0.9 0 brick
+S0 3a252a 0.9 0 brick
+S1 3d282e 0.9 0 brick
+S2 422a31 0.9 0 brick
+S3 462d33 0.9 0 brick
+S4 4a3036 0.9 0 brick
+S5 4e3339 0.9 0 brick
+S6 53363b 0.9 0 brick
+S7 56393f 0.9 0 brick
+S8 5b3b42 0.9 0 brick
+Cap a8958c 0.8 0
+Granite 35302f 0.5 0
+Bronze 4a3a30 0.45 0.5
+Frame 2f2728 0.45 0.4
+Board 2f2728 0.6 0
+Awning 4a333a 0.85 0
+Glass glass low_iron office 2f2728
+Shop glass low_iron shop 4a3a30
+Lobby glass low_iron lobby 4a3a30

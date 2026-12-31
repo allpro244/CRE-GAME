@@ -1,0 +1,87 @@
+# sunpyre: name, screen colour, roughness, metalness, grain (src/mats.rs). The glazed terracotta of the bands, tuned to each
+# brick: Field its ground, Figure the stepped figures, Spot what is within them, Line the narrow courses; FieldF, FigureF: a
+# whole band from afar
+finish
+Wall a8916c 0.9 0 brick
+Inlay 947d5a 0.9 0 brick
+Stone a8987b 0.8 0
+Cap bba983 0.8 0
+Field 3d6862 0.5 0
+Figure a17e4c 0.5 0
+Spot 7d4534 0.5 0
+Line bfae88 0.5 0
+FieldF 72785f 0.5 0
+FigureF 937f59 0.5 0
+Bronze 5a4430 0.45 0.5
+Pale 8a6c44 0.45 0.5
+Frame 4a4036 0.5 0.4
+Foot 4a4038 0.5 0
+Board 33291f 0.6 0
+Awning 24463f 0.85 0
+Roof 5f5c56 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass glass low_iron office 4a4036
+Shop glass low_iron shop 5a4430
+Lobby glass low_iron lobby 5a4430
+finish
+Wall 7f4030 0.9 0 brick
+Inlay 6e3629 0.9 0 brick
+Stone 927e67 0.8 0
+Cap a99878 0.8 0
+Field 34554c 0.5 0
+Figure b5a585 0.5 0
+Spot a07f49 0.5 0
+Line b5a585 0.5 0
+FieldF 758167 0.5 0
+FigureF a09274 0.5 0
+Awning 5a4636 0.85 0
+finish
+Wall 8a6b55 0.9 0 brick
+Inlay 775b48 0.9 0 brick
+Stone 978470 0.8 0
+Cap a8957a 0.8 0
+Field 48676a 0.5 0
+Figure b3a387 0.5 0
+Spot 7a4032 0.5 0
+Line 96784c 0.5 0
+FieldF 7b7e6f 0.5 0
+FigureF 988a75 0.5 0
+Awning 6a3428 0.85 0
+finish
+Wall c0b596 0.9 0 brick
+Inlay aca081 0.9 0 brick
+Stone b6aa8d 0.8 0
+Cap bdb294 0.8 0
+Field 4b726c 0.5 0
+Figure aa8b5a 0.5 0
+Spot 84493a 0.5 0
+Line 8f7349 0.5 0
+FieldF 7b7d64 0.5 0
+FigureF 96835f 0.5 0
+Awning 7a3a2c 0.85 0
+finish
+Wall 57392c 0.9 0 brick
+Inlay 4a3026 0.9 0 brick
+Stone 7b6753 0.8 0
+Cap 8b765c 0.8 0
+Field 3c5c59 0.5 0
+Figure 92753f 0.5 0
+Spot a7977a 0.5 0
+Line 85693c 0.5 0
+FieldF 6d6e54 0.5 0
+FigureF 84734c 0.5 0
+Awning 2f4542 0.85 0
+finish
+Wall 3f5346 0.9 0 brick
+Inlay 35483c 0.9 0 brick
+Stone 7d7b66 0.8 0
+Cap 97907a 0.8 0
+Field 957848 0.5 0
+Figure b0a283 0.5 0
+Spot 733f30 0.5 0
+Line b0a283 0.5 0
+FieldF a28a60 0.5 0
+FigureF a79371 0.5 0
+Awning 6a3428 0.85 0

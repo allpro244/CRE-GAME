@@ -304,7 +304,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         macro_rules! hr { () => { s.holdings.get(&bbl).unwrap() } }
         if on(hr!().groundLeased) {
             let h = hm!();
-            h.broker = None; h.leasingHold = None; h.specSuites = None; h.makeReady = None; h.planCutM = None; h.program = None;
+            h.broker = None; h.leasingHold = None; h.specSuites = None; h.makeReady = None; h.planCutM = None; super::parts::end_jobs(h);
             if !h.tenants.is_empty() { h.tenants = Vec::new(); }
             h.occ = None; h.flats = None;
             continue;

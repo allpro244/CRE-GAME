@@ -43,6 +43,9 @@ export const MINI_PERM_TERM_M = 60;
  * insulation, runs about $10-18 a foot of roof in 2020s US cost guides
  * (RSMeans; NRCA) [S~]; the other three as before.
  */
+export type PartJob = { id: string; untilM: number; grade?: number };
+/** The parts being replaced on a building, side by side (engine-rs parts.rs jobs_on). */
+export const jobsOn = (h: { program?: PartJob; programsAlso?: PartJob[] } | undefined): PartJob[] => [...(h?.program ? [h.program] : []), ...(h?.programsAlso ?? [])];
 export const PROGRAMS: CapProgram[] = [
   // What each job does to a building is computed, not written here: programEffect.
   { id: "roof", label: "Roof", part: "roof", costPsf: 14, months: 3, blurb: "a new roof: membrane, insulation, drains" },

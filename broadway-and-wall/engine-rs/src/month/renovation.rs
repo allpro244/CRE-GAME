@@ -87,15 +87,15 @@ fn sum_of(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView, r
     let left = match dark { Some(d) => done / wait - now - d, None => (done - now) / wait } - bill;
     Sum { cost: bill, months, rent_now: round(rent_yr(rec, e, q(h))), rent: round(rent_yr(rec1, e, q(h1))), now: round(now), left: round(left) }
 }
-/// A full renovation of a building somebody holds, its tenants bought out in the bill.
-pub fn full(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView) -> Sum {
+/// A full renovation of a building somebody holds, its tenants bought out (`buyout`) in the bill.
+pub fn full(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView, buyout: f64) -> Sum {
     let (e, month, m) = (&s.econ, s.month.0, months(rec));
-    let bill = cost(rec, e) + round(holding::vacant_possession_cost(rec, e, h, month));
+    let bill = cost(rec, e) + buyout;
     let (rec1, q) = after(rec, month);
     let mut h1 = h.clone();
     h1.tenants = &[];
     if h.occ.is_some() || rec.class == AssetClass::Multifamily { h1.occ = Some(0.0); }
-    (h1.condition, h1.cond_idx, h1.parts, h1.program, h1.vac) = (holding::cond_grade(q), Some(q), None, None, None);
+    (h1.condition, h1.cond_idx, h1.parts, h1.jobs, h1.vac) = (holding::cond_grade(q), Some(q), None, 0, None);
     // (standing dark it still costs its taxes and its insurance)
     let dark = holding::holding_noi_yr(rec, e, &HoldView { renovating_until: Some(month + m), ..h.clone() }, month);
     sum_of(s, lp, rec, h, &rec1, &h1, m, bill, Some(-dark * m / 12.0))

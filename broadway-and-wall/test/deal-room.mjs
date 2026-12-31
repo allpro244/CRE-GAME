@@ -104,7 +104,10 @@ delete g.holdings.__contract;
 
 console.log("\nA PORTFOLIO: ONE TRANSACTION, EVERY BUILDING'S DILIGENCE\n");
 r.deals = [];
-check(E.packageRoom(g, r, N) && !E.packageRoom(g, r, N + 1), `room in the year's count for every deed: ${N} yes, ${N + 1} no`);
+check(E.packageRoom(g, r, N + 1), `one deal in the year's count, however many buildings: ${N + 1} in a team of ${N} a year`);
+r.deals = Array.from({ length: N }, (_, i) => ({ m: g.month - 6, to: g.month - 3, bbl: `__done${i}` }));
+check(!E.packageRoom(g, r, 2), `none once its ${N} deals of the year are done`);
+r.deals = [];
 for (let i = 0; i < slots; i++) E.noteDeal(r, `__deed${i}`, g.month);
 check(!E.packageRoom(g, r, 2), "no free slot to start it, no package");
 r.deals = [];

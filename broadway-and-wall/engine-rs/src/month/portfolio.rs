@@ -194,9 +194,9 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
     let before = round(sum * (1.0 + sum_why(&why)));
     let keys: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
     let depth = portfolio_buyers(s, p, &keys, before).len();
-    if depth == 0 { why.push(("No buyer can pay for the whole package".into(), -0.08)); } else {
+    if depth == 0 { why.push(("No firm can buy the whole package today".into(), -0.08)); } else {
         let thin = if depth == 1 { -0.06 } else if depth == 2 { -0.025 } else { 0.0 };
-        if thin < 0.0 { why.push((format!("Only {depth} buyer{} can pay for the whole package", if depth == 1 { "" } else { "s" }), thin)); }
+        if thin < 0.0 { why.push((format!("Only {depth} buyer{} can take the whole package", if depth == 1 { "" } else { "s" }), thin)); }
     }
     let ci = s.econ.creditIdx.0;
     let credit = -max(0.0, 1.0 - ci) * 0.18;
@@ -365,7 +365,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
                 if age > 0.0 && age % 12.0 == 0.0 && able > 0 {
                     news(s, NewsItemKind::Warn, "Every firm that can pay for your package has turned down your price. They return if you ask less or its value rises.".into());
                 } else if age > 0.0 && age % 12.0 == 0.0 {
-                    news(s, NewsItemKind::Warn, format!("No firm in the city can pay for your package, appraised at {}. It stays for sale. The buildings may sell one by one.", money(sum_parts)));
+                    news(s, NewsItemKind::Warn, format!("No firm in the city can buy your whole package, appraised at {}. It stays for sale. The buildings may sell one by one.", money(sum_parts)));
                 }
             } else {
                 let due = |s: &GameState, i: usize| listed_m + package_read(s, i, &bbls).2;

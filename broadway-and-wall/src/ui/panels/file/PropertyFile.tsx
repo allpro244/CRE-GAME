@@ -606,10 +606,11 @@ interface Answer {
   q: string; v: ReactNode; exact?: string; line?: ReactNode;
   /** red: money being lost, or a limit broken; amber: close to it */
   bad?: boolean; lineTone?: "bad" | "warn";
-  mode?: BenchMode; door?: string; more?: KvRow[];
+  /** `lever`: what the card opens on its desk, where its link names one */
+  mode?: BenchMode; lever?: LeverKey; door?: string; more?: KvRow[];
 }
 
-export function Vital({ q, v, line, bad, lineTone, exact, onClick, door, on }: Omit<Answer, "mode" | "more"> & {
+export function Vital({ q, v, line, bad, lineTone, exact, onClick, door, on }: Omit<Answer, "mode" | "lever" | "more"> & {
   onClick?: () => void;
   /** it is open, beside the building */
   on?: boolean;
@@ -731,7 +732,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const owes: Answer = job && !h.loan
     // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised
     ? { q: "Debt", v: job.commitment > 0 ? usd(job.loanBalance) : "No loan", line: job.commitment > 0 ? `Drawn of ${usd(job.commitment)}, ${job.ratePct.toFixed(2)}% construction loan` : "Equity funded" }
-    : { q: "Debt", mode: "debt", door: "Manage", v: debtAll > 0 ? usd(debtAll) : "No debt", exact: debtAll > 0 ? usdExact(debtAll) : undefined, bad: debt.sweep || !!test?.failing || (ltvOver && live), line: debtLine, lineTone: wrong[0]?.[1] };
+    : { q: "Debt", mode: "debt", lever: debt.facility > 0 && !h.loan ? "loan" : "refi", door: h.loan ? "Refinance" : debt.facility > 0 ? "Manage" : "Borrow", v: debtAll > 0 ? usd(debtAll) : "No debt", exact: debtAll > 0 ? usdExact(debtAll) : undefined, bad: debt.sweep || !!test?.failing || (ltvOver && live), line: debtLine, lineTone: wrong[0]?.[1] };
   const demandSince = game.month < 12 ? null : `Demand ${Math.abs(drift) >= 0.5 ? points(drift) : "flat"} since ${START_YEAR}`;
   const place: Answer = {
     q: b ? "Score" : "Demand", mode: b ? "building" : undefined, door: b ? "Manage" : undefined, v: `${b ? sp.score : Math.round(demandNow(game, rec))}/100`,
@@ -747,10 +748,10 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   useNativeReads();
   return (
     <div className="pf-vitals">
-      {answersOf(f, game, parcels).map(({ mode, more: _, ...a }) => (
+      {answersOf(f, game, parcels).map(({ mode, lever, more: _, ...a }) => (
         // a second click on the open answer puts the card back to the list of things to do
         <Vital key={a.q} {...a} on={!!mode && bench === mode}
-          onClick={!mode ? undefined : mode === "debt" && f.leasedFee ? () => onDesk("money") : () => onBench(bench === mode ? "todo" : mode)} />
+          onClick={!mode ? undefined : mode === "debt" && f.leasedFee ? () => onDesk("money") : () => (bench === mode ? onBench("todo") : onBench(mode, lever))} />
       ))}
     </div>
   );

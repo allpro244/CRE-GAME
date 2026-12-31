@@ -1036,11 +1036,12 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     devplan::drop_bts_prospect(s, bbl);
     if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }
-    crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.clone()),
+    let named = lots::named_use(&use_, &plan.mix, plan.floors);
+    crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(named.to_string()),
         sf: Some(JsNum(plan.sf)), floors: Some(JsNum(plan.floors)), party: Some(who), otherParty: None, amount: None, outcome: None });
     let text = format!("Groundbreaking · {}: {} floor{}, {}k sf of {} at {} FAR on a {} contract. ${}M budget, {}, {}. Delivery {}.",
         rec.address, crate::fmt::number_to_string(plan.floors), if plan.floors == 1.0 { "" } else { "s" }, crate::fmt::to_fixed(plan.sf / 1000.0, 0),
-        match use_.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) }, crate::fmt::number_to_string(plan.far), if contract == "gmp" { "GMP" } else { "cost-plus" },
+        match named { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) }, crate::fmt::number_to_string(plan.far), if contract == "gmp" { "GMP" } else { "cost-plus" },
         crate::fmt::to_fixed(plan.cost_total / 1e6, 1), funded_words(plan.commitment, plan.cost_total, plan.lender),
         match &bts_held { Some(b) => format!("for {} on a {}-year build-to-suit", b.name, crate::fmt::number_to_string(crate::jsnum::round(b.termM.0 / 12.0))), None => "on spec".into() },
         crate::month::econ::month_label(m + plan.months));

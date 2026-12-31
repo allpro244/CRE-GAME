@@ -28,6 +28,25 @@ fn asset(c: &str) -> AssetClass { AssetClass::from_js(c).expect("class") }
 
 // ── the use mix (mix.ts) ────────────────────────────────────────────────
 
+/// OFFICES OR FLATS OVER SHOPS ARE OFFICES OR FLATS (owner, 2026-12-07, and again 2026-12-31: "When you build an office
+/// building with retail on the bottom it should not be called mixed use, same with apartments"). The use upstairs when the
+/// building is that use and shops, and the shops are its ground floor or less than half of it; None otherwise. It used to stop
+/// at 1.25 floors of shops, and an 8 floor building with 16% retail was "Mixed-Use". A name only: rents, values and the
+/// splits by use still read the whole mix.
+pub fn over_shops<'a>(mix: impl Iterator<Item = (&'a str, f64)>, floors: f64) -> Option<&'a str> {
+    let (mut shops, mut up, mut n) = (0.0, None, 0);
+    for (u, v) in mix {
+        if !(v > 0.001) { continue; }
+        if u == "retail" { shops = v; } else { up = Some(u); n += 1; }
+    }
+    if !(shops > 0.0) || n != 1 || !matches!(up, Some("office" | "multifamily")) || !(floors >= 2.0) { return None; }
+    if shops < 0.5 || shops <= 1.25 / floors { up } else { None }
+}
+/// The use a job is named by: a mixed scheme that is offices or flats over shops is that use.
+pub fn named_use<'a>(use_: &'a str, mix: &'a JsMap<JsNum>, floors: f64) -> &'a str {
+    if use_ != "mixed" { return use_; }
+    over_shops(mix.0.iter().map(|(k, v)| (k.as_str(), v.0)), floors).unwrap_or(use_)
+}
 /// mixOf: the building's shares by use; a land or a house lets none.
 pub fn mix_of(rec: &ParcelRecord) -> Vec<(String, f64)> {
     let mut out = Vec::new();
@@ -619,4 +638,22 @@ pub fn with_parcels<R>(f: impl FnOnce(&JsMap<ParcelRecord>) -> R) -> R {
 /// The table is this thread's loaded one (on a lane, its caller's).
 pub(super) fn is_loaded(parcels: &JsMap<ParcelRecord>) -> bool {
     match LOANED.get() { Some(p) => std::ptr::eq(p.as_ptr(), parcels), None => PARCELS.with(|p| p.borrow().as_ref().is_some_and(|t| std::ptr::eq(t, parcels))) }
+}
+
+#[cfg(test)]
+mod named_tests {
+    use super::*;
+    fn mix(m: &[(&str, f64)]) -> JsMap<JsNum> { let mut o = JsMap::new(); for (k, v) in m { o.set(k, JsNum(*v)); } o }
+    #[test]
+    fn offices_or_flats_over_shops_are_named_by_what_is_upstairs() {
+        for up in ["office", "multifamily"] {
+            // one floor of shops, a little over one (the 16% of 8 floors that read "Mixed-Use"), and two storeys with shops below
+            for (shops, floors) in [(0.125, 8.0), (0.16, 8.0), (0.3, 4.0), (0.5, 2.0)] {
+                assert_eq!(named_use("mixed", &mix(&[("retail", shops), (up, 1.0 - shops)]), floors), up);
+            }
+            assert_eq!(named_use("mixed", &mix(&[("retail", 0.6), (up, 0.4)]), 5.0), "mixed", "mostly shops");
+        }
+        assert_eq!(named_use("mixed", &mix(&[("retail", 0.15), ("office", 0.45), ("multifamily", 0.4)]), 8.0), "mixed");
+        assert_eq!(named_use("mixed", &mix(&[("office", 0.5), ("multifamily", 0.5)]), 8.0), "mixed");
+    }
 }

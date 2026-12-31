@@ -39,7 +39,8 @@ let gone = 0, stillThere = 0, seatsShort = 0;
 for (const r of g.rivals) {
   // a firm bought or closed before January has no seats left to leave: its people stay on its record as they were
   if (r.failedM !== undefined && r.failedM < 12) continue;
-  const now = (r.mind?.people ?? []).map((p) => p.name);
+  // (a firm founded this very month has its people from its founding, and they go on its record at its first review: mindOf has both)
+  const now = E.mindOf(g, r).people.map((p) => p.name);
   if (now.length < 2 && r.failedM === undefined) seatsShort++;
   for (const n of old.get(r.id) ?? []) if (now.includes(n)) stillThere++; else gone++;
 }

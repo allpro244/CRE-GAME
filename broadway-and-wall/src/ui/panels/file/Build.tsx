@@ -1887,7 +1887,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
   return (
     <div className="pf-bench pf-job">
       <div className="pf-job-top">
-        <b>{d.floors} floor{d.floors === 1 ? "" : "s"}, {devUseLabel(d.use).toLowerCase()}, {sf(d.sf)}</b>
+        <b>{d.floors} floor{d.floors === 1 ? "" : "s"}, {devUseLabel(d.use, d.mix, d.floors).toLowerCase()}, {sf(d.sf)}</b>
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Money</div>

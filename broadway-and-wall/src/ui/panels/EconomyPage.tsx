@@ -9,7 +9,7 @@ import { SECTOR_LABEL } from "@/shared/market";
 import { submarkets } from "@/iface/gen/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned, sf } from "@/ui/format";
-import { real, workStage, useDeskView, ViewSwitch } from "@/ui/panels/shared";
+import { devUseLabel, real, workStage, useDeskView, ViewSwitch } from "@/ui/panels/shared";
 import { Employers } from "@/ui/panels/CityStances";
 import { LargestTenants } from "@/ui/panels/LargestTenants";
 import { mainlandStats, payInDollars } from "@/iface/gen/households";
@@ -342,7 +342,8 @@ export function EconomyPage() {
         : p.source === "rival" ? "A competitor"
         : (j?.builderId && (game.builders ?? []).find((b) => b.id === j.builderId)?.name) || "A local developer";
       const floors = d?.floors ?? j?.floors ?? 0;
-      const legs = Object.values(p.sfByUse).filter((v) => (v ?? 0) > 0).length;
+      const parts = Object.entries(p.sfByUse).filter(([, v]) => (v ?? 0) > 0), all = parts.reduce((a, [, v]) => a + (v ?? 0), 0);
+      const shares = Object.fromEntries(parts.map(([u, v]) => [u, (v ?? 0) / all]));
       rows.push({
         bbl: p.bbl,
         who,
@@ -350,7 +351,7 @@ export function EconomyPage() {
         floors,
         deliverM: p.deliverM,
         stalled: p.status === "stalled" || !!j?.orphaned,
-        mixed: legs > 1,
+        mixed: parts.length > 1 && devUseLabel("mixed", shares, floors) === "Mixed-Use",
       });
     }
     return rows.sort((a, b) => b.sf - a.sf);

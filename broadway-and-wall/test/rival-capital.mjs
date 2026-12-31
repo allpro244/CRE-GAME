@@ -108,7 +108,11 @@ console.log("\nE. in a real game");
   }
   const priced = formed.filter((f) => f.jv.pitch !== undefined);
   console.log(`  six years: ${formed.length} syndicated jobs formed · ${priced.length} with a pitch · terms ${[...new Set(formed.map((f) => `${f.band}:${(1 - f.jv.g) / f.jv.g}`))].join(" ")}`);
-  ok(formed.length > 0 && formed.every((f) => f.jv.g > 0 && f.jv.g < 1), "every deal formed records the sponsor's share it was raised on");
+  // `g` is the firm's share of the money still to come (claimjob.rs). A lot bought with partners can break ground the same month
+  // since #2202: with the partners' whole commitment in the lot and none signing for the building, the firm pays the rest, 1
+  const paidUp = (jv) => jv.g === 1 && jv.committed > 0 && jv.lp === jv.committed;
+  ok(formed.length > 0 && formed.every((f) => f.jv.g > 0 && (f.jv.g < 1 || paidUp(f.jv))), "every deal formed records the sponsor's share it was raised on");
+  ok(formed.filter((f) => paidUp(f.jv)).length <= formed.length / 10, "and hardly any has had all its partners' money by the month's end");
   ok(priced.length > 0 && priced.every((f) => Number.isFinite(f.jv.pitch)), "jobs that break ground on a plan carry the offering's pitch");
   ok(Object.keys(g.reputation?.street ?? {}).length > 0, "the quarterly ranking leaves every rival's band where a raise can read it");
   const rows = g.rivals.flatMap((r) => r.realised ?? []).filter((x) => x.lp && x.pitch !== undefined);

@@ -76,9 +76,10 @@ ok("the " + (seededRow ?? "—") + " page prints a non-zero Under construction f
 // 3. THE MARKETPLACE LEADS WITH THE TAPE.
 const market = render(g, <MarketPage />);
 const tape = market.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
-ok("the tape is on the page, every listing on it", tape.includes("|All |" + g.listings.length + "|"));
+// (its first tab was "All" until #2217, which gave your own listings a tab beside it)
+ok("the tape is on the page, every listing on it", tape.includes("|For sale |" + g.listings.length + "|"));
 // (packages of buildings go over it, when there are any)
-ok("the tape is the page's first section", (g.portfolios ?? []).length > 0 || tape.startsWith("|All |" + g.listings.length + "|"));
+ok("the tape is the page's first section", (g.portfolios ?? []).length > 0 || tape.startsWith("|For sale |" + g.listings.length + "|"));
 if ((g.portfolios ?? []).length === 0) {
   // an empty books desk is no section at all: a zero drops out of the summary line (cleanup plan §3)
   ok("an empty books desk takes no room", !market.includes("mkt-pkg"));

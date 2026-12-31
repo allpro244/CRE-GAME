@@ -662,7 +662,7 @@ func _plan_block_families() -> void:
 		if reserved.has(id) or not adjacent.has(id) or b.deco!="" or b.base>0.5: continue
 		var midrise: bool = b.cls=="office" and b.floors>=4 and _top_of(b)<45.0
 		if not midrise and adjacent[id].is_empty() and _top_of(b)<45.0: continue
-		var ring := _ring2(b.ring)
+		var ring := _ring2(b.get("was",b.ring))      # (its look goes by the outline its plan gave it)
 		if ring.size()<3: continue
 		if midrise:
 			if not offices.has(id) or _area(offices[id].ring)<_area(ring): offices[id]={"volume":b,"ring":ring}
@@ -5046,6 +5046,8 @@ func _plan_lots() -> void:
 	var by_lot := {}
 	for b in P["buildings"]:
 		b["r2"] = _ring2(b["ring"])
+		if b.has("was"): b["was2"] = _ring2(b["was"])      # (before it was drawn out to its lot: src/godot/fillLots.ts)
+		if b.has("fill"): b["fill2"] = _ring2(b["fill"])
 		var lot := str(b["bbl"])
 		if lot == "" or str(b["deco"]) != "" or landmark_bbls.has(lot): continue
 		if not by_lot.has(lot): by_lot[lot] = [b]

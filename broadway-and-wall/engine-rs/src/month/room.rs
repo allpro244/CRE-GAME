@@ -648,11 +648,15 @@ fn deal_log(r: &Rival) -> impl Iterator<Item = (f64, f64)> + '_ {
     r.deals.iter().flatten().map(|x| (x.m.0, x.to.0)).chain(since.into_iter().flat_map(|h| h.0.iter().map(|(_, m)| (m.0, m.0 + T::DEAL_WORK_M))))
 }
 
-/// rivals.ts closesAt: the month a deal on this deed would close.
-pub fn closes_at(s: &GameState, bbl: &str) -> f64 {
+/// The month a deal with this firm on this deed would close: a signed contract's, else as many months on as its bid or offer
+/// says it needs (closing.rs closing_months), or the usual two before it has made one.
+pub fn closes_at(s: &GameState, bbl: &str, firm: Option<&str>) -> f64 {
     let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return s.month.0 };
-    if let Some(o) = &sale.offer { return if o.contract == Some(true) { o.expiresM.0 } else { s.month.0 }; }
-    if sale.bids.is_some() || sale.mode == Some(HoldingSaleMode::Marketed) { s.month.0 + T::CONTRACT_CLOSE_M } else { s.month.0 }
+    if let Some(o) = sale.offer.as_ref().filter(|o| o.contract == Some(true)) { return o.expiresM.0; }
+    let its = |id: &Option<String>| firm.is_some() && id.as_deref() == firm;
+    let takes = sale.offer.iter().filter(|o| its(&o.firmId)).find_map(|o| o.closeM)
+        .or_else(|| sale.bids.iter().flatten().filter(|b| b.dropped != Some(true) && its(&b.firmId)).find_map(|b| b.closeM));
+    s.month.0 + takes.map_or(T::CONTRACT_CLOSE_M, |v| v.0)
 }
 
 /// rivals.ts dealsInHand(...).length: the firm's live numbers on your buildings other than on `except`.
@@ -859,9 +863,12 @@ pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.
 pub fn deal_room(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option<&std::collections::HashMap<String, f64>>) -> f64 {
+    deal_room_at(s, r, except, in_hand, match except { None => s.month.0, Some(b) => closes_at(s, b, Some(&r.id)) })
+}
+/// deal_room in the month `at`.
+pub fn deal_room_at(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option<&std::collections::HashMap<String, f64>>, at: f64) -> f64 {
     // (what it signed for while it could buy, it closes on)
     if buys_no_more(s, r) && (r.runOffM.is_some() || !except.is_some_and(|b| signed_on(s, r, b))) { return 0.0; }
-    let at = match except { None => s.month.0, Some(b) => closes_at(s, b) };
     if r.builderProf.is_some() {
         // builderRoom
         if dev_team_slots(s, r).is_none() { return f64::INFINITY; }

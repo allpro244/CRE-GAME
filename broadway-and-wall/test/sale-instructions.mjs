@@ -10,10 +10,10 @@
 //      offer with no `offer:` attention item ever raised for it, and the exit
 //      is recorded with the broker's news line.
 //   B. The close is the SAME close as a manual accept: on the state the offer
-//      landed in, the instruction path and acceptSaleOffer leave identical
-//      cash, books, exits and deed ledgers — and the integrated run's exit is
-//      the offer the control run received (same month, same price), because
-//      instructions draw no dice.
+//      landed in, the instruction path and acceptSaleOffer sign the same
+//      contract and move no money, and it closes on its month with identical
+//      cash, books, exits and deed ledgers. The integrated run's exit is the
+//      offer the control run received, at its price, its months later.
 //   C. A floor above every offer leaves the building unsold, with no offer
 //      ever on the desk, and the broker's turn-downs on the tape.
 //   D. An accept that would leave the account short is held for the owner.
@@ -23,6 +23,7 @@
 //
 // A test that cannot fail is a fake: remove the applySaleInstructions call
 // from tickSales and A and C fail (checked when this was written).
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,11 +76,11 @@ console.log("\nSTANDING SALE INSTRUCTIONS — the broker takes the call\n");
 
 // ---- control: no instructions — when does the first offer land, and at what?
 const ctl = setUp(SEED);
-let gC = ctl.g, offerM = -1, offerPx = 0, atOffer = null;
+let gC = ctl.g, offerM = -1, offerPx = 0, takesM = 0, atOffer = null;
 for (let m = 0; m < HZ && offerM < 0; m++) {
   gC = E.advanceMonth(gC, parcels, bbls, adjacency);
   const o = gC.holdings[ctl.bbl]?.sale?.offer;
-  if (o) { offerM = gC.month; offerPx = o.price; atOffer = clone(gC); }
+  if (o) { offerM = gC.month; offerPx = o.price; takesM = o.closeM; atOffer = clone(gC); }
 }
 check(offerM >= 0, `control: an offer landed (${offerM >= 0 ? `${M(offerPx)} in month ${offerM}, ask ${M(ctl.ask)}` : "none in " + HZ + " months"})`);
 check(offerM >= 0 && offerKeys(gC, ctl.bbl).length > 0, "control: without instructions it is an attention item, as before");
@@ -98,8 +99,8 @@ check(offerM >= 0 && offerKeys(gC, ctl.bbl).length > 0, "control: without instru
   check(raised === 0, `A: no offer attention item was ever raised for it (${raised})`);
   check(g.news.some((n) => /accepted .* on your standing instruction/.test(n.text)), "A: the tape says the broker accepted on your standing instruction");
   // ---- B1: the integrated run closed the offer the control run received
-  check(!!ex && ex.soldM === offerM && ex.price === offerPx,
-    `B: same month and price as the control's offer (${ex ? `${ex.soldM} ${M(ex.price)}` : "-"} vs ${offerM} ${M(offerPx)})`);
+  check(!!ex && ex.soldM === offerM + takesM && takesM >= 1 && takesM <= 3 && ex.price === offerPx,
+    `B: the same price, ${takesM} months after the control's offer (${ex ? `${ex.soldM} ${M(ex.price)}` : "-"} vs ${offerM} ${M(offerPx)})`);
 }
 
 // ---- B2: on the very state the offer landed in, instruction path == manual accept
@@ -109,7 +110,15 @@ if (atOffer) {
   auto.holdings[ctl.bbl].sale.instructions = { acceptAtOrAbove: offerPx };
   E.applySaleInstructions(auto, parcels);
   check(!man.err, `B: manual accept succeeds (${man.err ?? "ok"})`);
-  check(!auto.holdings[ctl.bbl], "B: the instruction path closed it");
+  const deal = (s) => JSON.stringify([s.holdings[ctl.bbl]?.sale?.offer?.contract, s.holdings[ctl.bbl]?.sale?.offer?.expiresM]);
+  check(deal(man.s) === deal(auto) && deal(auto) === JSON.stringify([true, atOffer.month + takesM]), `B: both sign, closing ${takesM} months on (${deal(man.s)} and ${deal(auto)})`);
+  check(man.s.cash === atOffer.cash && auto.cash === atOffer.cash, "B: no money moves at the signing");
+  const early = E.acceptSaleOffer(man.s, parcels, ctl.bbl, false);
+  check(/cannot close sooner/.test(early.err ?? "") && !!early.s.holdings[ctl.bbl], `B: a signed sale cannot be closed early (${early.err ?? "it closed"})`);
+  for (const s of [man.s, auto]) s.holdings[ctl.bbl].sale.offer.held = true;
+  man.s = E.acceptSaleOffer(man.s, parcels, ctl.bbl, false).s;
+  Object.assign(auto, E.acceptSaleOffer(clone(auto), parcels, ctl.bbl, false).s);
+  check(!man.s.holdings[ctl.bbl] && !auto.holdings[ctl.bbl], "B: both close on the month");
   check(auto.cash === man.s.cash, `B: cash moved by the same amount (auto ${M(auto.cash - atOffer.cash)}, manual ${M(man.s.cash - atOffer.cash)})`);
   const lastBooks = (s) => JSON.stringify(s.books?.[s.books.length - 1]);
   check(lastBooks(auto) === lastBooks(man.s), "B: identical books");

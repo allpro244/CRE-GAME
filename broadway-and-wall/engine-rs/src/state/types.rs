@@ -3885,6 +3885,8 @@ pub struct Bid {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub expiresM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub read: Option<BidRead>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
+    /// The months it needs to close once you accept (month/closing.rs closing_months).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub closeM: Option<JsNum>,
     /// Meets your limit, but the broker did not sign: closing it would leave you short (month/sales.rs broker_answers).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
 }
@@ -3932,6 +3934,8 @@ pub struct HoldingSaleOffer {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rivals: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r#final: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asm: Option<JsNum>,
+    /// The months it needs to close once you accept (month/closing.rs closing_months).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub closeM: Option<JsNum>,
     /// Your broker signed it for you: the limit you had set, at or over which it was to accept (month/sales.rs broker_answers).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub limit: Option<JsNum>,
 }
@@ -8541,6 +8545,12 @@ pub struct PortfolioSaleBidsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmId: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub limit: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub refused: Option<JsNum>,
+    /// The months it needs to close once you accept (month/closing.rs closing_months).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub closeM: Option<JsNum>,
+    /// You accepted it: the month it closes.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signedM: Option<JsNum>,
+    /// Its closing fell through once: it has one month more.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

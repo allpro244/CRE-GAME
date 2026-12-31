@@ -182,7 +182,7 @@ fn a_building_sold_in_the_month_it_was_bought_goes_on_record_at_the_money_put_in
         let firms: Vec<(String, String)> = look(|s| s.rivals.iter().map(|r| (r.id.clone(), r.name.clone())).collect());
         let done = firms.iter().any(|(id, name)| {
             look(|s| { let m = s.month.0; if let Some(x) = s.holdings.get_mut(b).and_then(|h| h.sale.as_mut()) {
-                x.offer = Some(serde_json::from_value(json!({ "price": (px * 0.9).round(), "expiresM": m + 2.0, "from": name, "firmId": id, "contract": true })).unwrap());
+                x.offer = Some(serde_json::from_value(json!({ "price": (px * 0.9).round(), "expiresM": m, "from": name, "firmId": id, "contract": true, "held": true })).unwrap());
             } });
             act("acceptSaleOffer", json!([b])).is_ok()
         });

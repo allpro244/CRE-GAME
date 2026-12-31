@@ -152,7 +152,7 @@ export function tabCounts(g: GameState, parcels: ParcelTable | null): TabCounts 
   const deals = loisOnDesk
     + asksOnDesk
     + Object.keys(g.talks ?? {}).length
-    + (g.portfolioSale?.bids?.length ?? 0)
+    + (g.portfolioSale?.bids?.filter((b) => b.signedM === undefined).length ?? 0)
     + Object.values(g.holdings).filter(buyerWaits).length;
   // What happened THIS MONTH that was not routine.
   // Off-market files lapse when their number does (approachLastM) whether or not

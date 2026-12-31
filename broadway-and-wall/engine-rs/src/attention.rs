@@ -326,6 +326,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         out.push(item(format!("delivered:{}:{}", h.bbl, ns(month)), format!("{a} is finished{}", b.unwrap_or_default())));
     }
     for b in s.portfolioSale.as_ref().map(|x| x.bids.clone()).unwrap_or_default() {
+        if let Some(m) = b.signedM {
+            out.push(Item { soft: Some(true), ..item(format!("package-close:{}", ns(b.price.0)), format!("Package sale signed at {}, closes {}", money(b.price.0), month_label(m.0))) });
+            continue;
+        }
         out.push(item(format!("portfolio-bid:{}:{}", b.name, ns(b.price.0)), format!("{} bid {} for your package", b.name, money(b.price.0))));
     }
     // canClose: the purse read once, lazily

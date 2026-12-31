@@ -2696,7 +2696,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // a buyer that cannot close takes its bid with it: the state changed though nothing sold
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    toast(`Package sold.${moneyMoved(game, r.s)}`);
+    toast(r.msg ?? "Package under contract.");
     void persist(r.s);
   },
 
@@ -3074,6 +3074,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
+    // signed today, paid for when the buyer is ready to close (sales.rs sign_offer)
+    const o = r.s.holdings[bbl]?.sale?.offer;
+    if (o?.contract) { toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`); void persist(r.s); return; }
     const n = r.s.exits?.length ?? 0;
     // The close sweeps idle cash against a drawn line, so the account's move
     // understates the proceeds by the paydown — added back. A vehicle deed's

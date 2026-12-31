@@ -14,6 +14,8 @@ export function buyerFailed(game: Pick<GameState, "rivals">, offer: { firmId?: s
   return !(game.rivals ?? []).some((r) => r.failedM === undefined && (offer.firmId ? r.id === offer.firmId : r.name === offer.from));
 }
 
+/** How long a buyer needs to pay once you accept (engine-rs month/closing.rs closing_months): "closes in 3 mo". */
+export const closesIn = (b: { closeM?: number }): string => (b.closeM === undefined ? "" : `closes in ${b.closeM} mo`);
 /** A sale you signed that could not close on its date, and why (sales.rs apply_sale_instructions); it has one more month. */
 export const closingFailed = (offer: { contract?: boolean; held?: boolean }): boolean => !!offer.contract && !!offer.held;
 export function closingFailedWhy(offer: { heldWhy?: string }): string {

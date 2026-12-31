@@ -13,7 +13,7 @@
  */
 import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
-import { buyerFailed, cashWords, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
+import { buyerFailed, cashWords, closesIn, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
 import { openForTyping } from "@/ui/selectAll";
 import { SalePayout } from "@/ui/panels/FundPayout";
@@ -474,7 +474,7 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
         {best !== null && <div className={"pf-ans-note" + (best < mid * 0.95 ? " pf-warn" : "")}>{best > 0 ? `Broker's estimate ${vsAp(best, mid, word)}` : "Broker expects no bid today"}</div>}
         <div className="pf-choices pf-two">
           <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-            blurb="Shown to every buyer. Closes 2 mo after you accept." onPick={() => setMode("marketed")} />
+            blurb="Shown to every buyer." onPick={() => setMode("marketed")} />
           <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
             blurb="One buyer at a time." onPick={() => setMode("quiet")} />
         </div>
@@ -577,7 +577,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         const px = confirm.bid !== undefined ? bids[confirm.bid].price : offer!.price;
         return (
           <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} close={closeNet(px)} pricedM={confirm.bid !== undefined ? pricedBefore(game, bids[confirm.bid]) : undefined} record={buyerRecord(game, confirm.bid !== undefined ? bids[confirm.bid].firmId : offer!.firmId)} exchangeNote={exchangeLine(game, parcels, h, px)}
-            contract={confirm.bid !== undefined} onCancel={() => setConfirm(null)}
+            contract={confirm.bid !== undefined} closeM={confirm.bid !== undefined ? bids[confirm.bid].closeM : contract ? undefined : offer!.closeM} onCancel={() => setConfirm(null)}
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
               else st.acceptOffer(bbl);
@@ -614,7 +614,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{sel === top ? "Best bid" : "Bid"}</b><span>{live.length} bid{live.length === 1 ? "" : "s"}{bid.expiresM !== undefined ? `, good to ${monthLabel(bid.expiresM)}` : ""}</span></div>
           <div className="pf-ans-v" title={usdExact(bid.price)}>{usd(bid.price)}</div>
-          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}{atCap(bid.price)}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
+          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}{atCap(bid.price)}{bid.closeM !== undefined && <>, <b>{closesIn(bid)}</b></>}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
             {counterBtn(bid.price)}
@@ -630,11 +630,12 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           <div className="pf-ans-h"><b className={offer.retrade || failed || gone ? "pf-bad" : ""}>{gone ? "Buyer failed, sale is off" : failed ? "Closing failed" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}</b>
             <span>{gone ? "" : failed ? `Contract ends after ${monthLabel(offer.expiresM)}` : contract ? `Closes ${monthLabel(offer.expiresM)}` : `Respond by ${monthLabel(offer.expiresM)}`}</span></div>
           <div className="pf-ans-v" title={usdExact(offer.price)}>{usd(offer.price)}</div>
-          <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}{atCap(offer.price)}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
+          <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}{atCap(offer.price)}{!contract && offer.closeM !== undefined && <>, <b>{closesIn(offer)}</b></>}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
             {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}{contract && offer.limit !== undefined ? ` Your broker accepted it, at or over your ${usd(offer.limit)} limit.` : ""}</div>
           {gone ? <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts> : (
             <Acts>
-              <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{offer.contract ? "Close now" : "Accept"}, {closingWords(closeNet(offer.price), cashWords)}</button>
+              {contract && !failed ? <div className="pf-ans-note">At closing, {closingWords(closeNet(offer.price), cashWords)}</div>
+                : <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{failed ? "Close sale" : "Accept"}, {closingWords(closeNet(offer.price), cashWords)}</button>}
               {counterBtn(offer.price)}
               {!contract && <button type="button" className="btn btn-sm" onClick={() => (failed ? st.dropFailedBuyer(bbl) : st.declineOffer(bbl))}>{failed ? "End the contract" : "Decline"}</button>}
             </Acts>
@@ -651,7 +652,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
 
       {others.map(({ b, i }) => (
         <button key={b.name + i} type="button" className="pf-bid-row" title="Read this bid" onClick={() => choose(i)}>
-          <span>{b.name}</span><b>{usd(b.price)}</b><span>{mid > 0 ? signedPct(Math.round((b.price / mid - 1) * 100) / 100, 0) : ""}</span>
+          <span>{b.name}{b.closeM !== undefined && <em>{closesIn(b)}</em>}</span><b>{usd(b.price)}</b><span>{mid > 0 ? signedPct(Math.round((b.price / mid - 1) * 100) / 100, 0) : ""}</span>
         </button>
       ))}
 

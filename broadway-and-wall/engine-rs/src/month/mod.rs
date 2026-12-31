@@ -1235,7 +1235,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let visit: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.to_string())
                 .chain(s.listings.iter().enumerate().filter(|(i, _)| i % 9 == 4).map(|(_, l)| l.bbl.clone())).collect();
             for b in &visit {
-                nums.push(room::closes_at(s, b));
+                nums.push(room::closes_at(s, b, None));
                 let by = room::in_hand_counts(s, Some(b));
                 for r in &live { nums.extend([room::deal_room(s, r, Some(b), None), room::deal_room(s, r, Some(b), Some(&by))]); }
             }

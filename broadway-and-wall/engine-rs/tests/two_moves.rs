@@ -67,13 +67,13 @@ fn best_buyer(bbl: &str) -> (f64, String) {
             .fold((0.0, String::new()), |a, b| if b.0 > a.0 { b } else { a })
     }))
 }
-/// An offer from a firm, taken.
+/// A firm's signed offer, on its closing day.
 fn sell_to(bbl: &str, firm: &str, price: f64) -> Result<String, String> {
     look(|s| {
         let m = s.month.0;
         let name = s.rivals.iter().find(|r| r.id == firm).unwrap().name.clone();
         s.holdings.get_mut(bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": price, "listedM": m, "mode": "quiet",
-            "offer": { "price": price, "expiresM": m + 2.0, "from": name, "firmId": firm } })).unwrap());
+            "offer": { "price": price, "expiresM": m, "from": name, "firmId": firm, "contract": true, "held": true } })).unwrap());
     });
     act("acceptSaleOffer", json!([bbl]))
 }
@@ -131,7 +131,7 @@ fn land_sold_from_under_a_building_stays_sold() {
 
 // ---------------------------------------------------------------- 2 and 3: a package and a joined lot
 
-/// These lots listed as a package, with a bid in from a firm that can pay for `of` them.
+/// These lots listed as a package, signed to a firm and due today, that can pay for `of` them.
 fn package(bbls: &[&str], of: &[&str]) {
     lots::with_parcels(|p| look(|s| {
         let m = s.month.0;
@@ -139,7 +139,7 @@ fn package(bbls: &[&str], of: &[&str]) {
         let i = (0..s.rivals.len()).find(|&i| s.rivals[i].failedM.is_none() && portfolio::package_can_close(s, p, i, &of, 60_000.0, false)).expect("a firm that would buy them");
         let r = &s.rivals[i];
         s.portfolioSale = Some(serde_json::from_value(json!({ "bbls": bbls, "ask": 60_000, "listedM": m, "sumOfParts": 60_000,
-            "bids": [{ "name": r.name, "price": 60_000, "expiresM": m + 3.0, "firmId": r.id, "limit": 1.1 }] })).unwrap());
+            "bids": [{ "name": r.name, "price": 60_000, "expiresM": m, "signedM": m, "firmId": r.id, "limit": 1.1 }] })).unwrap());
     }));
 }
 /// A save from before the check: two of the package's lots joined, the first the site.

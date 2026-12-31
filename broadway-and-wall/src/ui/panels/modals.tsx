@@ -37,7 +37,7 @@ import { bidsPutOff, bidsSeenKey } from "@/ui/bidsSeen";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
-import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
+import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -504,7 +504,7 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // Somebody ringing about deeds you never put up is an opportunity: it waits
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
-  if (g.portfolioSale?.bids?.[0] && (opp || !g.portfolioSale.unsolicited)) return true;
+  if (g.portfolioSale?.bids?.some((b) => b.signedM === undefined) && (opp || !g.portfolioSale.unsolicited)) return true;
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
   for (const h of Object.values(g.holdings)) {
@@ -611,7 +611,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
      to set by hand. */
   // Cards off: only the letters (which always take the screen) are drawn.
   const cardsOff = useStore.getState().popupsOff;
-  const pb = cardsOff ? undefined : game.portfolioSale?.bids?.[0];
+  const pb = cardsOff ? undefined : game.portfolioSale?.bids?.find((b) => b.signedM === undefined);
   const pKey = pb ? bidsSeenKey(`portfolio:${game.portfolioSale!.listedM}`, game.portfolioSale!.bids, game.month) : "";
   if (pb && !bidsPutOff(pKey, seen)) {
     const live = game.portfolioSale!;
@@ -658,7 +658,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       return (
         <SaleAcceptConfirm waiting={waits(`confirm:${bidsKey(taking)}`)} address={placeName(resolveRec(parcels, game, taking)?.address, taking)}
           price={top.b.price} close={closing(game, parcels, h, top.b.price)} exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
-          contract pricedM={pricedBefore(game, top.b)} record={buyerRecord(game, top.b.firmId)}
+          contract closeM={top.b.closeM} pricedM={pricedBefore(game, top.b)} record={buyerRecord(game, top.b.firmId)}
           onCancel={() => setSaleAcceptConfirm(null)}
           onConfirm={() => { void takeBid(taking, top.i, top.b.name); setSaleAcceptConfirm(null); }} />
       );
@@ -677,7 +677,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 return (
                   <tr key={b}>
                     <td><button type="button" className="tb-link" onClick={() => { later(); useStore.getState().openProperty(b, "deal"); }}>{address}</button></td>
-                    <td className="n">{usdExact(top.b.price)}{(all.length > 1 || top.b.final) && <div className="dim">{[all.length > 1 && `Best of ${all.length}`, top.b.final && "Final"].filter(Boolean).join(", ")}</div>}</td>
+                    <td className="n">{usdExact(top.b.price)}{(all.length > 1 || top.b.final || top.b.closeM !== undefined) && <div className="dim">{[all.length > 1 && `Best of ${all.length}`, top.b.final && "Final", closesIn(top.b)].filter(Boolean).join(", ")}</div>}</td>
                     <td className={"n" + (top.b.price < h.sale!.ask ? " neg" : "")}>{overUnder(top.b.price, h.sale!.ask)}</td>
                     <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
                     <td className="n"><button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(top.b.price)} for ${address}`} onClick={() => setSaleAcceptConfirm(bidsKey(b))}>Accept</button></td>
@@ -719,7 +719,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             [h.yrApprY === undefined && costPaid(h) > 0 ? "Against cost" : "Against appraisal", overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))],
           ]} />
           {(top.b.note || buyerRecord(game, top.b.firmId)) && <div className="modal-note">Buyer: {[top.b.note, buyerRecord(game, top.b.firmId)].filter(Boolean).join(" ")}</div>}
-          <div className="modal-note">Closes in 2 months.{pricedM !== undefined && ` The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`}{counter > top.b.price && ` If you counter: ${COUNTER_RULE}`}</div>
+          <div className="modal-note">{capFirst(closesIn({ closeM: top.b.closeM ?? 2 }))} once you sign.{pricedM !== undefined && ` The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`}{counter > top.b.price && ` If you counter: ${COUNTER_RULE}`}</div>
           <div className="modal-actions">
             <button className="btn btn-buy" onClick={() => void takeBid(bidBbl, top.i, top.b.name)}>
               Sign contract at {usd(top.b.price)}
@@ -917,6 +917,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         price={offer.price}
         close={closing(game, parcels, h, offer.price)}
         exchangeNote={exchangeLine(game, parcels, h, offer.price)}
+        closeM={offer.contract ? undefined : offer.closeM}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
           acceptOffer(offerBbl!);
@@ -968,6 +969,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         <SaleCosts h={h} price={offer.price} first={[
           !h.sale!.unsolicited && ["Against asking price", overUnder(offer.price, h.sale!.ask)],
           /* The room behind the number: the next-best bid that month (bid round). */
+          !offer.contract && offer.closeM !== undefined && ["Closes in", `${offer.closeM} mo`],
           offer.cover && ["Next best bid", `${usd(offer.cover.price)}, ${offer.cover.from}`],
           ["Against appraisal", overUnder(offer.price, apMid(offerBbl!, value))],
           costPaid(h) > 0 && ["Against cost", overUnder(offer.price, costPaid(h))],
@@ -976,7 +978,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         {offer.countered && <div className="modal-note">Buyer accepted your counter.</div>}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(offKey)}>
-            {offer.contract ? "Close now" : "Accept offer"}
+            {offer.contract ? "Close sale" : "Accept offer"}
           </button>
           {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
             <button className="btn" onClick={() => readThen(() => counterFrom(h.sale!.ask, offer.price), (px) => { setScPx(px); setSaleCounter(true); })}>

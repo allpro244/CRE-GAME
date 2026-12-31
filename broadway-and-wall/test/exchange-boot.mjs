@@ -12,6 +12,7 @@
 // smaller deed left a negative basis.
 //
 //   pnpm engine && node test/exchange-boot.mjs
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -186,7 +187,7 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
   const q = E.saleProceedsToSeller(s, parcels, s.holdings[A.bbl], px);
   const net = E.sellerCashAtClose(s, parcels, s.holdings[A.bbl], px);
   const t0 = taxes(s);
-  const sold = E.acceptSaleOffer(s, parcels, A.bbl);
+  const sold = closeSale(E, s, parcels, A.bbl);
   check(!sold.err && q.tax > 0, `sold at ${M(px)} with ${M(q.tax)} of tax on the gain (${sold.err ?? "ok"})`);
   if (!sold.err) {
     const ex1 = sold.s.exchanges?.[0];
@@ -227,7 +228,7 @@ for (const sameMonth of [true, false]) {
   // a signed contract: the buyer is bound, so the close checks only its cheque
   s.holdings[A.bbl].sale.offer = { price: px, expiresM: s.month + 2, from: firm?.name ?? "X", firmId: firm?.id, contract: true };
   const q = E.saleProceedsToSeller(s, parcels, s.holdings[A.bbl], px);
-  const sold = E.acceptSaleOffer(s, parcels, A.bbl);
+  const sold = closeSale(E, s, parcels, A.bbl);
   check(!sold.err && q.tax > 0, `${sameMonth ? "same month" : "a month apart"}: sold A at ${M(px)}, ${M(q.tax)} of tax (${sold.err ?? "ok"})`);
   if (sold.err) continue;
   const basisAfter = sold.s.holdings[B.bbl].costBasis;

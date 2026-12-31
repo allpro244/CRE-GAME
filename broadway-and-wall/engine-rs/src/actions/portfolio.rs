@@ -169,7 +169,7 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     turn_down(s);
     let m = s.month;
     for b in &clean { if let Some(h) = s.holdings.get_mut(b) { crate::month::sales::pull(h, m); } }
-    s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None });
+    s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None, passed: None });
     let eager = min(1.0, indicative / max(1.0, ask));
     let rich_ask = ask > indicative * 1.05;
     let book = portfolio_settlement(s, p, &clean, round(ask));
@@ -197,7 +197,7 @@ fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
     let old = ps.ask.0;
     ps.ask = JsNum(round(ask));
     if ask > old * 1.02 {
-        ps.bids = Vec::new();
+        for b in std::mem::take(&mut ps.bids) { if let Some(at) = b.refused { crate::month::portfolio::let_go(s, &b, at.0); } }
         news(s, NewsItemKind::Warn, format!("Package asking price raised to {}. Open bids withdrawn.", money(ask)));
     } else {
         news(s, NewsItemKind::Info, format!("Package repriced to {}.", money(ask)));
@@ -214,7 +214,7 @@ fn bid_of(s: &GameState, who: &str) -> Result<(usize, PortfolioSaleBidsItem), St
 }
 
 /// portfolio.ts counterPortfolio(s, price, who): inside the bidder's limit it splits the difference; past it, a no
-/// (its bid stands, final) or, a limit's room again past it, a goodbye.
+/// (its bid stands to its date, final) or, a limit's room again past it, a goodbye. Neither is back at the same number (let_go).
 fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
     let (at, best) = match bid_of(s, who) { Ok(x) => x, Err(e) => return Outcome::err(e) };
     if best.countered == Some(true) { return Outcome::err("Already countered. One counter per bid."); }
@@ -233,10 +233,12 @@ fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
     }
     let over = (stretch - limit) / max(0.01, limit - 1.0);
     if over < 1.0 {
+        s.portfolioSale.as_mut().unwrap().bids[at].refused = Some(JsNum(round(price)));
         news(s, NewsItemKind::Warn, format!("{} declined {}, holds at {}, final.", best.name, money(price), money(best.price.0)));
         return said("Bid held.");
     }
     s.portfolioSale.as_mut().unwrap().bids.retain(|b| b.name != best.name);
+    crate::month::portfolio::let_go(s, &best, round(price));
     news(s, NewsItemKind::Warn, format!("{} withdrew its package bid after a {} counter.", best.name, money(price)));
     said("Bidder withdrew.")
 }

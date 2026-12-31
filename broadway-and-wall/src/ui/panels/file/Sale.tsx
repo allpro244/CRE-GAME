@@ -519,6 +519,9 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const [draft, setDraft] = useState<{ to: string; px: number } | null>(null);
   const counterPx = draft?.to === to ? draft.px : null;
   const setCounterPx = (px: number | null) => setDraft(px === null ? null : { to, px });
+  // ONE PRICE TO EVERY BIDDER who can still be countered this month (owner, 2026-12-31), beside the counter to one
+  const open = live.filter((b) => !b.final), can = open.filter((b) => b.counterM !== game.month);
+  const allPx = draft?.to === "all" && can.length > 0 ? draft.px : null;
   const openCounter = (their: number) => (counterPx === null ? readThen(() => counterFrom(sale.ask, their), setCounterPx) : setCounterPx(null));
   const [confirm, setConfirm] = useState<null | { bid?: number }>(null);
   // the bar reads the price in hand: the counter being written, the new ask, or whichever of the two names on the ruler is picked
@@ -527,12 +530,12 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const canCounter = bid
     ? bid.counterM !== game.month && (sale.round ?? 0) === 0 && !bid.final
     : !!offer && !offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month;
-  const writing = counterPx !== null && canCounter;
+  const writing = counterPx !== null && canCounter, draftPx = writing ? counterPx : allPx;
   // (the month's own estimate at your price, the one Open items gives, till you change the price)
   const today = useBestBid({ f, game, parcels }, sale.ask), best = sale.est ?? today;
   // (no bid yet: what it should bring, by the broker)
-  const price = writing ? counterPx! : askOpen ? ask : atAsk ? sale.ask : hand ?? (best || sale.ask);
-  const from = writing ? "Your counter" : askOpen ? "New asking price" : atAsk || (hand === null && !best) ? "Asking price" : hand === null ? "Broker's estimate" : bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract price" : "The offer";
+  const price = draftPx ?? (askOpen ? ask : atAsk ? sale.ask : hand ?? (best || sale.ask));
+  const from = draftPx !== null ? "Your counter" : askOpen ? "New asking price" : atAsk || (hand === null && !best) ? "Asking price" : hand === null ? "Broker's estimate" : bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract price" : "The offer";
   const choose = (i: number | null) => { pick(i); setAskOpen(false); setAsk(sale.ask); setCounterPx(null); setAtAsk(false); };
   const hi = Math.round(Math.max(mid * 2, Math.max(sale.ask, ask, ...bids.map((b) => b.price), offer?.price ?? 0) * 1.12));
   const lo = Math.round(Math.min(mid * 0.6, sale.ask * 0.95, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
@@ -545,10 +548,21 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const closeNet = (px: number) => closing(game, parcels, h, px);
   // a counter sits above the number it answers
   const cb = (px: number) => { const b = counterPriceBounds(px, mid); return { ...b, min: Math.max(b.min, px + b.step) }; };
+  const high = Math.max(...can.map((b) => b.price)), low = Math.min(...can.map((b) => b.price));
   const counterBox = (to: string, their: number) => writing && (
     <CounterBox to={to} their={their} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={counterPx!} bounds={cb(their)} net={closingWords(closeNet(counterPx!), cashWords)}
       onChange={setCounterPx} onCancel={() => setCounterPx(null)}
       onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx!); else st.counterSale(bbl, counterPx!); setCounterPx(null); }} />
+  );
+  const counterAllBtn = (sale.round ?? 0) === 0 && live.length > 1 && open.length > 0 && can.length !== 1 && (
+    <button type="button" className={"btn btn-sm" + (allPx !== null ? " btn-on" : "")} aria-expanded={allPx !== null} disabled={!can.length}
+      title={can.length ? undefined : "Every bidder answered this month. Counter again next month."}
+      onClick={() => (allPx !== null ? setDraft(null) : readThen(() => counterFrom(sale.ask, sale.ask > low ? low : high), (px) => setDraft({ to: "all", px })))}>Counter all</button>
+  );
+  const counterAllBox = allPx !== null && (
+    <CounterBox to={can.length === live.length ? `all ${live.length} bidders` : `${can.length} of ${live.length} bidders`} their={high} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={allPx} bounds={{ ...cb(high), min: cb(low).min }} net={closingWords(closeNet(allPx), cashWords)}
+      all={{ under: can.filter((b) => b.price < allPx).length, over: can.filter((b) => b.price >= allPx).length }}
+      onChange={(px) => setDraft({ to: "all", px })} onCancel={() => setDraft(null)} onSend={() => { st.counterAll(bbl, allPx); setDraft(null); }} />
   );
   const counterBtn = (their: number) => canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " btn-on" : "")} aria-expanded={counterPx !== null} onClick={() => openCounter(their)}>Counter</button>;
   const atCap = (px: number) => { const c = capAt(game, parcels, f, px); return c && c.noi > 0 ? `, ${c.cap.toFixed(2)}% cap` : ""; };
@@ -574,9 +588,9 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
       <OnStage title="Price">
         <Ruler min={lo} max={hi} step={step} band={ap} word={word} est={hand === null ? best : null} cheque={cheque} limits={sale.unsolicited ? [] : I.limits}
           marks={[
-            ...(sale.unsolicited ? [] : [{ id: "ask", v: askOpen ? ask : sale.ask, name: writing ? "" : askOpen ? "New asking" : "Asking", kind: "ask" as const, on: price === (askOpen ? ask : sale.ask) && !writing, onPick: hand !== null && !askOpen ? () => { setAtAsk(true); setCounterPx(null); } : undefined }]),
+            ...(sale.unsolicited ? [] : [{ id: "ask", v: askOpen ? ask : sale.ask, name: draftPx !== null ? "" : askOpen ? "New asking" : "Asking", kind: "ask" as const, on: price === (askOpen ? ask : sale.ask) && draftPx === null, onPick: hand !== null && !askOpen ? () => { setAtAsk(true); setCounterPx(null); } : undefined }]),
             ...(hand !== null ? [{ id: "hand", v: hand, name: bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract" : "Offer", kind: (bid ? "bid" : "offer") as Mark["kind"], on: price === hand, onPick: () => { setAtAsk(false); setCounterPx(null); } }] : []),
-            ...(writing ? [{ id: "counter", v: counterPx!, name: "Counter", kind: "counter" as const, on: true }] : []),
+            ...(draftPx !== null ? [{ id: "counter", v: draftPx, name: "Counter", kind: "counter" as const, on: true }] : []),
           ]}
           others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
         {!contract && !sale.unsolicited && <AskCap f={f} game={game} parcels={parcels} ask={askOpen ? ask : sale.ask} />}
@@ -604,9 +618,11 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
             {counterBtn(bid.price)}
+            {counterAllBtn}
             {(sale.round ?? 0) === 0 && live.length > 1 && <button type="button" className="btn btn-sm" title="One last round. Bidders may raise, hold or drop. No counters to them after." onClick={() => st.runBestAndFinal(bbl)}>Best and final, top {Math.min(3, live.length)}</button>}
           </Acts>
           {counterBox(bid.name, bid.price)}
+          {counterAllBox}
           {(sale.round ?? 0) > 0 && <div className="pf-fx-note">Final round over, no counters. After you accept, the buyer can still retrade or withdraw.</div>}
         </div>
       ) : offer ? (
@@ -652,9 +668,11 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
  * quick picks between their price and your ask, what it nets you, and Send.
  * Your asking price is not touched. A package's counters are written here too
  * (panels/PackageBids.tsx); on a bid you did not ask for there is no `ask`.
+ * One price to every bidder is written here as well: `their` is then the best
+ * of their bids, and `all` how many are under the price and how many are not.
  */
-export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, bounds, net, rule = "One counter a month. They may raise, hold or walk.", onChange, onSend, onCancel }: {
-  to: string; their: number; ask?: number; mid: number; midName?: string; value: number; bounds: { min: number; max: number; typedMax: number; step: number };
+export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, bounds, net, rule = "One counter a month. They may raise, hold or walk.", all, onChange, onSend, onCancel }: {
+  to: string; their: number; all?: { under: number; over: number }; ask?: number; mid: number; midName?: string; value: number; bounds: { min: number; max: number; typedMax: number; step: number };
   /** What reaches you at the counter, in words. */
   net: string; rule?: string;
   onChange: (n: number) => void; onSend: () => void; onCancel: () => void;
@@ -668,16 +686,16 @@ export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, 
   ];
   return (
     <div className="pf-counterbox">
-      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">bid {usdExact(their)}{ask !== undefined && `, ask ${usdExact(ask)}`}</span></div>
+      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">{all ? "best bid" : "bid"} {usdExact(their)}{ask !== undefined && `, ask ${usdExact(ask)}`}</span></div>
       <PriceInput label="Counter price" value={value} onChange={onChange} min={bounds.min} max={bounds.typedMax} step={step} />
       <div className="pf-amt-marks">
         {picks.map((m) => (
           <button key={m.k} type="button" className={"pf-amt-mark" + (value === snap(m.v) ? " on" : "")} onClick={() => onChange(snap(m.v))}>{m.k}</button>
         ))}
       </div>
-      <div className="pf-fx-note">{`${signedPct(value / their - 1)} vs bid${ask === undefined ? "" : `, ${signedPct(value / ask - 1)} vs ask`}. ${capFirst(net)} at closing. ${rule}`}</div>
+      <div className="pf-fx-note">{all && all.over > 0 && all.under > 0 ? `${all.over === 1 ? "1 bid is" : `${all.over} bids are`} at or over this price. Accept ${all.over === 1 ? "it" : "one"} instead. ` : ""}{`${signedPct(value / their - 1)} vs ${all ? "best " : ""}bid${ask === undefined ? "" : `, ${signedPct(value / ask - 1)} vs ask`}. ${capFirst(net)} at closing. ${rule}`}</div>
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter, {usdExact(value)}</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={all?.under === 0} title={all?.under === 0 ? "Every bid is at or over this price. Accept one instead." : undefined} onClick={onSend}>{all ? `Counter ${all.under} at` : "Send counter,"} {usdExact(value)}</button>
         <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
       </Acts>
     </div>

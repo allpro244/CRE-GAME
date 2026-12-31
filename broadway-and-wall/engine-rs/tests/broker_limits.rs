@@ -1,5 +1,5 @@
 //! YOUR BROKER ANSWERS THE BIDS ON A LISTING WITHIN YOUR LIMITS, and a buyer that cuts its price once you accept leaves the
-//! other bids standing.
+//! other bids standing. And one counter put to every bidder at once.
 #![cfg(feature = "typed-state")]
 use engine_rs::actions;
 use engine_rs::month::{lots, with_held};
@@ -172,4 +172,65 @@ fn your_broker_takes_the_next_best_when_the_best_goes_back_on_it() {
     let t = said(&b);
     assert!(t.iter().any(|t| t.contains("has cut its price") || t.contains("withdrew")), "{t:?}");
     assert!(sale(&b).offer.is_some_and(|o| o.contract == Some(true) && o.price.0 >= limit && o.price.0 < bids[0].price.0), "{t:?}");
+}
+
+#[cfg_attr(test, test)]
+fn one_counter_to_every_bidder_is_answered_as_each_would_alone() {
+    let mine = town(None, None);
+    let b = (0..4).find_map(|_| { month(); mine.iter().map(|x| x.0.clone()).find(|b| live(b).len() >= 4) }).expect("a building with four bids");
+    // two of them a year on: at its horizon a firm takes your number or walks
+    look(|s| { let m = s.month.0; for x in s.holdings.get_mut(&b).unwrap().sale.as_mut().unwrap().bids.as_mut().unwrap().iter_mut().filter(|x| x.dropped != Some(true)).skip(1).step_by(2) { x.atM = Some(JsNum(m - 24.0)); } });
+    let (was, kept) = (live(&b), look(|s| s.clone()));
+    let of = |v: &[Bid], x: &Bid| v.iter().find(|y| y.firmId == x.firmId).cloned().unwrap();
+    let all = |b: &str| sale(b).bids.unwrap();
+    let mut kinds = std::collections::HashSet::new();
+    for px in [was[0].price.0, was[0].price.0 * 1.03, was[0].price.0 * 1.6] {
+        let px = px.round();
+        let under: Vec<&Bid> = was.iter().filter(|x| x.price.0 < px).collect();
+        let news = look(|s| s.news.len());
+        let r = act("counterAll", json!([b, px])).unwrap();
+        let after = all(&b);
+        println!("{}", r["msg"]);
+        assert!(r["msg"].as_str().unwrap().starts_with(&format!("Countered {} bidders at $", under.len())), "{r}");
+        assert!(!r["msg"].as_str().unwrap().contains(".."), "{r}");
+        assert_eq!(look(|s| s.news.len()), news + 1, "one line of news");
+        let money_dice = |s: &GameState| (s.cash, s.rng, serde_json::to_string(&s.streams).unwrap());
+        assert_eq!(look(|s| money_dice(s)), money_dice(&kept), "no money and no dice");
+        let live_now: Vec<f64> = after.iter().filter(|x| x.dropped != Some(true)).map(|x| x.price.0).collect();
+        assert!(live_now.windows(2).all(|w| w[0] >= w[1]), "best first");
+        for x in &was {
+            let y = of(&after, x);
+            if x.price.0 >= px { assert_eq!(&y, x, "at your price or over it: left alone"); continue; }
+            assert!(y.countered == Some(true) && y.counterM == Some(kept.month), "{} was not asked", x.name);
+            kinds.insert(if y.dropped == Some(true) { "walked" } else if y.price.0 == px { "agreed" } else if y.price.0 > x.price.0 { "raised" } else { "held" });
+        }
+        // nobody hears it twice in a month
+        if under.len() == was.len() {
+            let e = act("counterAll", json!([b, px * 1.1])).unwrap_err();
+            assert!(e.contains("already answered this month"), "{e}");
+        } else {
+            assert!(act("counterAll", json!([b, px])).is_err(), "only the bid at that price is left, and it is not under it");
+        }
+        assert_eq!(all(&b), after, "a refusal changes nothing");
+        // each answered as it would have with your counter put to it alone, on the bids as they stood
+        for x in &under {
+            look(|s| *s = kept.clone());
+            let i = all(&b).iter().position(|y| y.firmId == x.firmId).unwrap();
+            act("counterBid", json!([b, i, px])).unwrap();
+            assert_eq!(of(&all(&b), x), of(&after, x), "{} alone", x.name);
+        }
+        // and in whatever order the bids lie
+        for turn in 1..=was.len() {
+            look(|s| { *s = kept.clone(); let v = s.holdings.get_mut(&b).unwrap().sale.as_mut().unwrap().bids.as_mut().unwrap(); if turn == was.len() { v.reverse() } else { v.rotate_left(turn) } });
+            act("counterAll", json!([b, px])).unwrap();
+            for x in &was { assert_eq!(of(&all(&b), x), of(&after, x), "{}, turn {turn}", x.name); }
+        }
+        look(|s| *s = kept.clone());
+    }
+    println!("{kinds:?}");
+    assert!(kinds.len() >= 3, "{kinds:?}");
+    // no price under every bid, and none after a best and final
+    assert!(act("counterAll", json!([b, 1000])).unwrap_err().contains("Accept one instead"));
+    act("bestAndFinal", json!([b])).unwrap();
+    assert!(act("counterAll", json!([b, was[0].price.0 * 2.0])).unwrap_err().contains("best and final"));
 }

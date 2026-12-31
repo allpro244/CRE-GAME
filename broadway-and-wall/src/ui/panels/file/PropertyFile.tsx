@@ -526,7 +526,7 @@ function BrokeGround({ dev, month }: { dev: Development; month: number }) {
   return (
     <div className="pf-broke">
       <b>{month === dev.startM ? "Ground broken" : left > 0 ? `${left} mo to opening` : "Opening"}</b>
-      <span>{devUseLabel(dev.use)}, {dev.floors} {dev.floors === 1 ? "floor" : "floors"}, opens {monthLabel(dev.deliverM)}</span>
+      <span>{devUseLabel(dev.use, dev.mix, dev.floors)}, {dev.floors} {dev.floors === 1 ? "floor" : "floors"}, opens {monthLabel(dev.deliverM)}</span>
       <button type="button" className="btn btn-buy" onClick={() => { useStore.getState().focus(dev.bbl, true); if (GODOT && dev.shell === undefined) siteWatch.start(dev.bbl); }}>{GODOT && dev.shell === undefined ? "Watch site" : "View on map"}</button>
     </div>
   );

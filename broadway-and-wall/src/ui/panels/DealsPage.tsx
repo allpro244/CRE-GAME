@@ -925,7 +925,7 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
                   <OwnerMark game={game} bbl={j.bbl} />{j.address}
                   {j.stalled && <span className="neg" title={`Construction lender failed.${j.replaceM !== null ? ` Replacement lender possible ${monthLabel(j.replaceM)}.` : ""}`}>, stopped, no lender</span>}
                 </td>
-                <td>{devUseLabel(d.use)}</td>
+                <td>{devUseLabel(d.use, d.mix, d.floors)}</td>
                 <td className="num">{usd(j.budget)}</td>
                 <td className="num" title={usd(j.spent)}>{shareOf(j.spent, j.budget)}</td>
                 <td className={"num" + (j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf ? " neg" : "")}

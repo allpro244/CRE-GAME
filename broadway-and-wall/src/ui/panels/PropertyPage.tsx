@@ -299,7 +299,7 @@ export function PropertyPage() {
         <div className="page-section">
           <div className="page-section-head">{dev.mode === "reuse" ? "Conversion under way" : "Under construction"}</div>
           <div className="grid">
-            <Row k="Building" v={`${devUseLabel(dev.use)}, ${sf(dev.sf)}, ${dev.floors} floors`} strong />
+            <Row k="Building" v={`${devUseLabel(dev.use, dev.mix, dev.floors)}, ${sf(dev.sf)}, ${dev.floors} floors`} strong />
             {dev.bts && (
               <Row k="Build-to-suit tenant"
                 v={`${dev.bts.name}, ${sf(dev.bts.sf)} at $${dev.bts.rentPsf.toFixed(2)}/sf, ${Math.round(dev.bts.termM / 12)} yr`}

@@ -491,6 +491,6 @@ function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
 
 /** The scheme in a few words, for a footer or a card. */
 export function schemeName(d: DeskScheme): string {
-  return d.product ? d.product.short : `${devUseLabel(d.use)}, ${d.floors} floor${d.floors === 1 ? "" : "s"}`;
+  return d.product ? d.product.short : `${devUseLabel(d.use, d.plan?.mix, d.floors)}, ${d.floors} floor${d.floors === 1 ? "" : "s"}`;
 }
 

@@ -12,7 +12,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Empty buildings selling like let ones / lease-up risk / a premium for signed leases / core money buying vacancy: `broadway-and-wall/LEASE_RISK_PLAN.md` (owner, 2026-12-14).
 - Lending realism study (2026-12-22, findings only: who lends, the credit chain, 20-year cycles against real data, eleven ranked fixes with trial results, eight bugs): `broadway-and-wall/LENDING_REALISM_STUDY.md`.
 - Banks' margins / spreads too wide / making lenders compete deal by deal: `broadway-and-wall/BANKING_COMPETITION_PLAN.md`.
-- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player), who leads by decade and why small firms never rise: `broadway-and-wall/FIRM_CHARACTER_PLAN.md`; its script is `tools/firm-lives.mjs`.
+- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player), who leads by decade and why small firms never rise, who buys the small buildings and how a large firm outgrows them: `broadway-and-wall/FIRM_CHARACTER_PLAN.md`; its scripts are `tools/firm-lives.mjs` and `tools/firm-sizes.mjs`.
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Economy realism audit of the Rust engine (2026-12-22): 41 unreal outcomes ranked, each with its line of code, fix and trial result: `broadway-and-wall/ECONOMY_REALISM_AUDIT.md`.

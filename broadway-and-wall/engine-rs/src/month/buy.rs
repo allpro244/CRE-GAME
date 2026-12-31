@@ -206,7 +206,7 @@ fn nw(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) -> f64 {
 pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, lev: f64) -> BuyQuote {
     use super::{playerquote as pq, quote as qt};
     let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
-    let closing = round(price * super::tables::BUY_CLOSING);
+    let closing = super::closingcost::paid(s, price);
     let deposits = incoming_deposits(s, bbl);
     let base = BuyQuote { equity: price + closing - deposits, deposits, bind: "none", uw_basis: price, hair: 1.0, ..Default::default() };
     let Some(rec) = rec.filter(|_| product != "cash") else { return base };

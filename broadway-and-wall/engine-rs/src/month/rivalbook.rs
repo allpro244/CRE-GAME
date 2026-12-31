@@ -121,7 +121,7 @@ pub fn reprice_rows(s: &mut GameState, id: &str) -> Vec<usize> {
         if !p.floating { continue; }
         if x.spread.is_none() { x.spread = Some(JsNum(crate::jsnum::fixed(x.ratePct.0 - idx, 2))); }
         if x.cap.as_ref().is_some_and(|c| month >= c.expiresM.0) { x.cap = None; }
-        let eff = match &x.cap { Some(c) => crate::jsnum::min(idx, c.strike.0), None => idx };
+        let eff = super::ratecap::index_paid(idx, x.cap.as_ref());
         x.ratePct = JsNum(crate::jsnum::fixed(eff + x.spread.unwrap().0, 2));
     }
     at
@@ -195,6 +195,7 @@ pub(super) fn rival_money_in(s: &mut GameState, town: &super::maturities::Town, 
     r.run = (!mk.run.is_empty()).then_some(mk.run);
     let id = r.id.clone();
     let rows = reprice_rows(s, &id);
+    super::ratecap::renew_firm(s, i, &rows);
     let (interest, amort, by_row) = {
         let book = s.cityLoans.as_ref().map_or(&[][..], |l| &l.0);
         firmbills::monthly_service_on(s, &s.rivals[i], &rows.iter().map(|&k| &book[k].1).collect::<Vec<_>>())

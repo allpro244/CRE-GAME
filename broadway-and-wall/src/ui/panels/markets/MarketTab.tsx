@@ -322,7 +322,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
       <Head name="Debt" foot={link("Lenders and rates", openBanks)}>
         {desks.length === 0 ? <Fig k="Max LTV" v="No lenders" /> : desks.map((d) => <Fig key={d.name} k={<>Max <Gloss term="LTV">LTV</Gloss>, {d.name}</>} v={`${Math.round(d.ltv * 100)}%`} />)}
         <Fig k="Mortgages outstanding" v={money(book.bal)} sub={`${book.n.toLocaleString()} loan${book.n === 1 ? "" : "s"}`} />
-        <Fig k="In breach, still paying" v={`${(book.watch * 100).toFixed(1)}%`} />
+        <Fig k="At risk, still paying" v={`${(book.watch * 100).toFixed(1)}%`} />
         <Fig k="In default" v={`${(book.dflt * 100).toFixed(1)}%`} />
       </Head>
 

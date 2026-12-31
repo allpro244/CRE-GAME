@@ -45,7 +45,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     deposits: number;
     capPremium: number;
     pointsFee: number;
-    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "guarantor";
+    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "guarantor" | "cash";
+    /** The dollars your cash after closing falls short of what this lender asks, where that is why it lends nothing. */
+    cashShort?: number;
     ltvCap: number;
     uwDscr: number;
     appraised: number;

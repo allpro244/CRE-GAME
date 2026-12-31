@@ -12,6 +12,16 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
+## What a lender checks before it lends (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] Leases and condition are read for every borrower, whether or not the seller has shown the rent roll.
+- [x] A bridge loan counts the plan's income only where the plan earns more, and no loan is asked for more coverage than it closed with.
+- [x] Keystone wants 9 months of payments left in cash and credit after closing, from everyone.
+- [x] A rate cap is priced from rates, and the next one is bought when it runs out.
+- [ ] Meridian and the insurers do not ask for cash left after closing: no loan document or guide with a figure was found.
+- [ ] The portfolio loan is not tested for cash left after closing.
+- [ ] The 20% most that leases take off a loan, and the portfolio loan's 8.5% income to debt minimum, have no source.
+- [ ] A private owner pays no 1% closing cost when its loan is renewed.
+
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
 - [x] All 174 fixed by 2026-12-29; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
 - [ ] Not tested by anyone: joining lots, buying a loan in default, tenant buyouts, Ironman.

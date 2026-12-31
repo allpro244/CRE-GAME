@@ -7045,6 +7045,8 @@ export interface StreetLoan {
     ratePct: number;
     /** Floating paper: the margin over the short index. */
     spread?: number;
+    /** Its rate cap. Absent on a fixed rate, and where the last one ran out and its owner could not pay for the next. */
+    cap?: { strike: number; expiresM: number };
     product: string;
     originM: number;
     maturityM: number;

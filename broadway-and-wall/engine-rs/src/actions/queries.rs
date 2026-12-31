@@ -358,6 +358,7 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
                 let m = o.as_object_mut().unwrap();
                 if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
                 if let Some(x) = q.test_m { m.insert("testM".into(), n(x)); }
+                if q.cash_short > 0.0 { m.insert("cashShort".into(), n(q.cash_short)); }
                 for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why), ("leasesWhy", q.hair_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
                 o
             }))

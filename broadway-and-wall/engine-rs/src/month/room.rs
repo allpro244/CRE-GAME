@@ -372,8 +372,9 @@ pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
 /// a price, on the lesser of the price and the appraisal.
 fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) -> f64 {
-    use super::{dealview, holding};
-    let grade = holding::initial_condition(rec);
+    use super::dealview;
+    let read = super::balloon::read_bought(s, rec);
+    let grade = read.condition.unwrap_or("standard");
     // (marketAppraisal on a deed of yours: the year's appraisal)
     let appraised = match s.holdings.get(&rec.bbl) {
         Some(h) => owned_holding_value(s, rec, h),
@@ -382,7 +383,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, rec));
-    let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(grade), standing: true, ..Default::default() };
+    let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, read, uses: Some(super::closing::taken(price)), standing: true, ..Default::default() };
     purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, borrows(s, r).on_new(price)), ask, None).0)
 }
 
@@ -410,12 +411,13 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
     let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
     let deeds: Vec<(ParcelRecord, f64)> = bbls.iter().filter_map(|b| recs(b.as_ref())).map(|rec| { let v = max(1.0, super::mark::deed_value(s, &lp, &rec)); (rec, v) }).collect();
     let all: f64 = deeds.iter().fold(0.0, |a, d| a + d.1);
-    let items: Vec<(f64, f64, Option<&str>, Option<&str>)> = deeds.iter().map(|(rec, v)| {
+    let items: Vec<(f64, f64, Option<&str>, super::quote::Reading)> = deeds.iter().map(|(rec, v)| {
         let px = price * v / max(1.0, all);
         let noi = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { 0.0 } else { in_place_noi_as(s, rec, &rec.bbl, px, outside) };
-        (px, noi, Some(rec.class.as_str()), Some(super::holding::initial_condition(rec)))
+        let read = if super::dealview::hidden_from_street(s, &rec.bbl, outside) { super::quote::Reading::from(Some(super::holding::initial_condition(rec))) } else { super::balloon::read_bought(s, rec) };
+        (px, noi, Some(rec.class.as_str()), read)
     }).collect();
-    min(price, super::rivaldebt::package_loans(s, &r.id, borrows(s, r).on_new(price), &items).iter().sum())
+    min(price, super::rivaldebt::package_loans(s, &r.id, borrows(s, r).on_new(price), 0.0, &items).iter().sum())
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an

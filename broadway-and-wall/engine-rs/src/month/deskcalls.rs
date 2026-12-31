@@ -79,7 +79,7 @@ pub fn public_leads(s: &mut GameState) -> Vec<(String, &'static str, f64)> {
     let proceeds = lanes::each(requests.len(), 8, |k| {
         let x = requests[k];
         let rooms: Vec<f64> = left.iter().zip(ls).map(|(v, l)| v + if l.name == x.lender && l.failedM.is_none() { x.balance.0 * x.share.map_or(1.0, |v| v.0) } else { 0.0 }).collect();
-        super::rivaldebt::most_lent_in(s, &rooms, x.value.0, x.noiYr.0, 0.95, super::rivaldebt::Ask { klass: Some(&x.klass), ..Default::default() }).0
+        super::rivaldebt::most_lent_in(s, &x.holderId, &rooms, x.value.0, x.noiYr.0, 0.95, super::rivaldebt::Ask { klass: Some(&x.klass), ..Default::default() }).0
     });
     for (x, quote) in candidates {
         match quote {

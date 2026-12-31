@@ -9,29 +9,33 @@ use crate::state::types::*;
 use crate::state::JsMap;
 use super::maturities::Town;
 use super::tables as T;
-use super::{dealview, firmplans, holding, mark, rivaldebt, room, workout};
+use super::playerquote::StabView;
+use super::{dealview, firmplans, mark, quote, rivaldebt, room, workout};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price): the underwriting a desk writes a buyer's loan on, the
 /// lesser of the price and the appraisal; `of` is the loan for one firm (its own leverage cap).
-pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<f64>, klass: AssetClass, grade: &'static str }
+pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<StabView>, pub read: quote::Reading<'static>, klass: AssetClass, price: f64 }
 impl AcqLoan {
     pub fn new(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64) -> AcqLoan {
-        let grade = holding::initial_condition(rec);
+        let read = super::balloon::read_bought(s, rec);
+        let grade = read.condition.unwrap_or("standard");
         let appraised = super::planning::market_appraisal(s, p, rec, &rec.bbl, Some(grade));
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
         let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None, super::appraise::ground_on(s, rec));
-        AcqLoan { uw, noi, stab, klass: rec.class, grade }
+        AcqLoan { uw, noi, stab, read, klass: rec.class, price }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
-        let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, condition: Some(self.grade), standing: true, ..Default::default() };
+        let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, read: self.read, uses: Some(taken(self.price)), standing: true, ..Default::default() };
         room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::borrows(s, r).on_new(self.uw)), ask, None).0)
     }
 }
 
+/// What a purchase takes, its loan's own costs aside.
+pub fn taken(price: f64) -> f64 { price + round(price * T::BUY_CLOSING) }
 /// rivals.ts closingCheque: the equity and the closing costs.
 pub fn closing_cheque(price: f64, debt: f64) -> f64 { price - debt + round(price * T::BUY_CLOSING) }
 
@@ -66,15 +70,18 @@ pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs:
 pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64) -> f64 {
     if !(debt > 0.0) { return 0.0; }
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
-    let stab = dealview::stab_view_for(rec, &s.econ, holding::initial_condition(rec), price, None, super::appraise::ground_on(s, rec));
-    closing_fee_on(s, i, rec, price, debt, noi, stab)
+    let read = super::balloon::read_bought(s, rec);
+    let stab = dealview::stab_view_for(rec, &s.econ, read.condition.unwrap_or("standard"), price, None, super::appraise::ground_on(s, rec));
+    closing_fee_on(s, i, rec, price, debt, (noi, stab, read))
 }
-/// closing_fee on the income its lender has read already. A building of yours is read before it leaves your books: read again after, its
+/// The income, the plan and the building as a lender has read them.
+pub(super) type Known = (f64, Option<StabView>, quote::Reading<'static>);
+/// closing_fee on what its lender has read already. A building of yours is read before it leaves your books: read again after, its
 /// leases gone, the loan was the same and its fee four times as much.
-pub(super) fn closing_fee_on(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64, noi: f64, stab: Option<f64>) -> f64 {
+pub(super) fn closing_fee_on(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64, (noi, stab, read): Known) -> f64 {
     if !(debt > 0.0) { return 0.0; }
-    let (cond, klass) = (holding::initial_condition(rec), rec.class.as_str());
-    rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), ..Default::default() })
+    let klass = rec.class.as_str();
+    rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, read, uses: Some(taken(price)), ..Default::default() })
 }
 
 /// rivals.ts hasPlanAt: the firm's best plan for the deed, on the deal as offered, is worth at least `price`.
@@ -145,7 +152,7 @@ pub fn sale_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &Pa
     if let Some(b) = close_block(s, p, i, rec, price, bound) { return Some(b); }
     let loan = AcqLoan::new(s, p, rec, price);
     let debt = loan.of(s, &s.rivals[i]);
-    let fee = closing_fee_on(s, i, rec, price, debt, loan.noi, loan.stab);
+    let fee = closing_fee_on(s, i, rec, price, debt, (loan.noi, loan.stab, loan.read));
     let town = Town::new(s, p);
     let held = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl)));
     let fin = closing_finance(s, &town, &s.rivals[i], price, debt, held, fee);

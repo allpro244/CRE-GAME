@@ -7,6 +7,7 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use crate::state::JsMap;
+use super::playerquote::StabView;
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
@@ -235,12 +236,16 @@ pub struct StreetLoan { pub principal: f64, pub rate_pct: f64, pub lender: &'sta
 const INCOME_DESKS: [&str; 3] = ["savings", "harbor", "cordage"];
 const LAND_DESKS: [&str; 1] = ["land"];
 /// debt.ts streetRefiProceeds: the desks a borrower who is not the player walks, and the most any writes.
-pub fn street_refi_proceeds(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64, stab: Option<f64>, only: Option<&[&str]>) -> StreetLoan {
+pub fn street_refi_proceeds(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64, stab: Option<StabView>, only: Option<&[&str]>) -> StreetLoan {
+    street_proceeds_on(s, value, noi_yr, max_ltv, stab, only, quote::Reading::default())
+}
+/// ... on a building its lenders have read.
+fn street_proceeds_on(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64, stab: Option<StabView>, only: Option<&[&str]>, read: quote::Reading) -> StreetLoan {
     let desks: &[&str] = if noi_yr > 0.0 { only.unwrap_or(&INCOME_DESKS) } else { &LAND_DESKS };
     best_proceeds(value, max_ltv, desks.iter().filter_map(|id| {
         let p = quote::product_by_id(id)?;
         if !quote::window_open(s, &p) { return None; }
-        let (principal, rate) = quote::street_quote(s, &p, value, noi_yr, None, stab, None);
+        let (principal, rate) = quote::street_quote(s, &p, value, noi_yr, None, stab, read);
         Some((p, principal, rate))
     }))
 }
@@ -265,14 +270,10 @@ fn best_proceeds(value: f64, max_ltv: f64, offers: impl Iterator<Item = (Product
     out
 }
 
-/// debt.ts stabViewFor: the stabilised value the bridge desk sizes on. `ground` is the lease the building's land is on
-/// (appraise::ground_on): what the borrower's own part of the property is worth.
-pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>, ground: Ground) -> Option<f64> {
-    let stab_noi = value::pro_forma_noi_yr(rec, e, condition, basis + ground.pv);
-    let stab_cap = value::cap_rate_for(rec, e, condition, cond_idx);
-    if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
-    let v = (stab_noi / stab_cap) * 100.0 - ground.pv;
-    if v > 0.0 { Some(v) } else { None }
+/// debt.ts stabViewFor: the plan a bridge lender sizes on (balloon.rs has it, for you and for the street alike). `ground` is
+/// the lease the building's land is on (appraise::ground_on): what the borrower's own part of the property earns and is worth.
+pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>, ground: Ground) -> Option<StabView> {
+    super::balloon::stab_view_for(rec, e, condition, basis, cond_idx, ground)
 }
 
 /// value.ts noiAfterTaxYr: a building's income less the tax the price assesses; a lot's is its noiYr, the lot's
@@ -322,6 +323,8 @@ pub struct DealView {
     /// the ground lease the building stands on: `noi_pre`, `stab_pre` and what they are worth are the land's and the
     /// building's together, and this is what of it goes to the land's owner
     pub ground: Ground,
+    /// what a lender reads of the building (balloon.rs read_of)
+    pub read: quote::Reading<'static>,
     /// the management fee in `stab_pre`: what an owner that runs others beside it keeps part of (manage.rs)
     pub fee: f64,
     /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
@@ -384,11 +387,11 @@ pub fn street_read(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_no
 
 const BRIDGE_DESKS: [&str; 1] = ["cordage"];
 #[allow(clippy::too_many_arguments)]
-fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, price: f64, noi: f64, desks: &[&str], ground: Ground) -> StreetLoan {
+fn street_loan(s: &GameState, rec: &ParcelRecord, read: quote::Reading, cond_idx: f64, price: f64, noi: f64, desks: &[&str], ground: Ground) -> StreetLoan {
     // the plan's value is a bridge sheet's alone (quote.rs quote_on), and a lot with no income goes to the land desk
     let bridge = noi > 0.0 && desks.iter().any(|d| quote::product_by_id(d).is_some_and(|p| p.bridge));
-    let stab = if bridge { stab_view_for(rec, &s.econ, cond, price, Some(cond_idx), ground) } else { None };
-    street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
+    let stab = if bridge { stab_view_for(rec, &s.econ, read.condition.unwrap_or("standard"), price, Some(cond_idx), ground) } else { None };
+    street_proceeds_on(s, price, noi, 0.95, stab, Some(desks), read)
 }
 
 thread_local! {
@@ -477,20 +480,21 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
     // none of the others will.
     let more = |principal: f64, dearer: f64| if dearer >= principal * 1.45 { f64::INFINITY } else { max(principal, dearer) };
-    let grade = Some(holding::initial_condition(rec));
-    let shelf = (!no_loan && !steps && noi_at > 0.0).then(|| match super::lendtape::tape(s) { Some(t) => t.shelf(s, Some(k), grade), None => std::rc::Rc::new(quote::Shelf::of(s, Some(k), grade)) });
-    let mut rd_curve = shelf.as_ref().map(|x| x.curve(p_ref, noi_at, Some(k), grade, e.indexRate.0)).filter(|v| !v.is_empty());
+    // (nobody outside has read the leases of a building of yours that is not for sale)
+    let read = if no_loan { quote::Reading::default() } else if hidden { quote::Reading { condition: Some(c), cheap: super::balloon::cheap(rec), kept: 1.0 } } else { super::balloon::read_of(s, rec, Some(c)) };
+    let shelf = (!no_loan && !steps && noi_at > 0.0).then(|| match super::lendtape::tape(s) { Some(t) => t.shelf(s, Some(k), read), None => std::rc::Rc::new(quote::Shelf::of(s, Some(k), read)) });
+    let mut rd_curve = shelf.as_ref().map(|x| x.curve(p_ref, noi_at, Some(k), read, e.indexRate.0)).filter(|v| !v.is_empty());
     let (mut debt_a, mut debt_cap, mut rd) = (0.0, 0.0, 0.0);
     if let (Some(x), Some(&(reach, rate))) = (&shelf, rd_curve.as_ref().and_then(|v| v.last())) {
         (debt_a, rd) = (reach, rate);
-        debt_cap = more(reach * p_ref, x.most(p_ref * 1.5, noi_at - tau * p_ref * 0.5, Some(k), grade));
+        debt_cap = more(reach * p_ref, x.most(p_ref * 1.5, noi_at - tau * p_ref * 0.5, Some(k), read));
     } else if !no_loan {
-        let q1 = street_loan(s, rec, c, q, p_ref, noi_at, &BRIDGE_DESKS, ground);
+        let q1 = street_loan(s, rec, read, q, p_ref, noi_at, &BRIDGE_DESKS, ground);
         if let Some(p) = q1.product.and_then(quote::product_by_id).filter(|_| q1.principal > 0.0) {
             let clock = |rate: f64| e.indexRate.0 + quote::spread_of(s, p.id, rate) + quote::over_of(s, &p, rate, T::HOLD_YR);
             debt_a = q1.principal / p_ref;
             rd = clock(q1.rate_pct);
-            debt_cap = more(q1.principal, street_loan(s, rec, c, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS, ground).principal);
+            debt_cap = more(q1.principal, street_loan(s, rec, read, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS, ground).principal);
             let mut v: Vec<(f64, f64)> = quote::REACHES.iter().filter(|l| **l < debt_a - 0.01).map(|l| (*l, min(rd, clock(street_rate_at(s, &p, *l, None))))).collect();
             v.push((debt_a, rd));
             rd_curve = Some(v);
@@ -528,7 +532,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
+        roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, read, fee, plant,
     })
 }
 

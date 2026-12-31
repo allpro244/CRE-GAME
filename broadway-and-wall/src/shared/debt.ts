@@ -239,21 +239,11 @@ export const PRODUCTS: LoanProduct[] = [
  */
 export const STAB_LTV = 0.65;
 
-/**
- * WHAT A RATE CAP COSTS AT CLOSING, as a share of the notional. A
- * three-year cap struck about a point over the index on SOFR paper priced
- * around 1-1.5% of notional through the 2010s; 1.25% is the middle of that.
- * A calibrated market fact, not a tuning knob — it lived as a bare 0.0125 in
- * eight places (the close, the refi, the cap desk, the purchase card and three
- * UI cells), which is how a card and a close come to disagree.
- */
-// [S~ for 2022-23 only: a 2-year cap at a 4% strike cost 0.39% of a $25M loan
-// in Feb 2022 and 2.28% in Mar 2023 (Chatham data, Commercial Observer,
-// 7 Mar 2023); 0.23% -> 1.04% on a $337.5M loan (Derivative Logic, Commercial
-// Observer, 27 Mar 2023). A cap is an option on the rate: its price moves with
-// the rate's level and volatility, which this constant does not — open.]
-export const CAP_PREMIUM_PCT = 0.0125;
-export const capPremiumOn = (notional: number): number => Math.round(notional * CAP_PREMIUM_PCT);
+/** Whether a rate cap can be bought on this loan: it floats, has none, and is not past due or behind (ratecap.rs next_of). */
+export const takesCap = (l: { floating?: boolean; product: string; cap?: unknown; maturityM: number; arrearsMs?: number }, month: number): boolean =>
+  (l.floating ?? l.product === "float") && !l.cap && l.maturityM > month && !((l.arrearsMs ?? 0) > 0);
+/** How long a cap bought today runs: three years, or to the loan's end (tables.rs CAP_TERM_M). */
+export const capRuns = (l: { maturityM: number }, month: number): string => yearsWord(Math.min(36, l.maturityM - month));
 
 /** The coverage a loan on this quote must keep if it closes at `dscr`; 0 where the lender never tests. A bond loan's level
  * follows the coverage it closes at (engine-rs playerloans.rs coverage_test). */

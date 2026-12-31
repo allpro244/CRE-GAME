@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use crate::jsnum::{fixed, min};
 use crate::state::types::*;
-use crate::month::{playerloans, playerquote as pq, quote as qt, tables as T};
+use crate::month::{playerloans, playerquote as pq, quote as qt, ratecap, tables as T};
 use super::{arg, num, text, Outcome};
 
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
@@ -25,8 +25,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "advanceFactor" => ans(n(min(1.02, 0.55 + 0.45 * crate::month::lenders::lender_appetite(s, &text(args, 0))))),
         "capStrikeFor" => {
             let l = arg(args, 0);
-            let idx = if l.get("bench").and_then(|b| b.as_str()) == Some("short") { crate::month::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
-            ans(n(fixed(idx + 0.5, 2)))
+            ans(n(if l.get("bench").and_then(|b| b.as_str()) == Some("short") { ratecap::strike(&s.econ) } else { fixed(s.econ.indexRate.0 + ratecap::STRIKE_OVER, 2) }))
         }
         "covenantTestMonth" => ans(json!(playerloans::covenant_test_month(num(args, 0)))),
         "creditDiscount" => {
@@ -60,7 +59,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let klass = o.get("klass").and_then(|v| v.as_str());
             ans(n(qt::product_spread(s, &p, ltv, klass)))
         }
-        "rateCapCost" => ans(n(crate::month::rivaldebt::cap_premium_on(num(&[arg(args, 0).get("balance").cloned().unwrap_or(Value::Null)], 0)))),
+        "rateCapCost" => {
+            let of = |k: &str| arg(args, 0).get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            ans(n(ratecap::cost(&s.econ, of("balance"), of("maturityM") - s.month.0)))
+        }
         "relDiscount" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| pq::rate_off(s, &p)))),
         "standardsWord" => {
             let st = num(args, 0);

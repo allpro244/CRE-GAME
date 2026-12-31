@@ -469,7 +469,6 @@ pub const HOUSE_LIMIT_SHARE: f64 = 0.75;
 // record shows few and large moves, not what sets them.
 pub const LOAN_MIN_STEP: f64 = 1.25;
 pub const REFI_FEE: f64 = 0.01;
-pub const CAP_PREMIUM_PCT: f64 = 0.0125;
 pub const CAP_TERM_M: f64 = 36.0;
 /// [S] A borrower is in default once it is past due more than 90 days on a loan that matters (12 CFR 217.101, wholesale
 /// obligors: https://www.law.cornell.edu/cfr/text/12/217.101).

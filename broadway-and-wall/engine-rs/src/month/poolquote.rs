@@ -77,16 +77,16 @@ impl Pool {
 /// tested), `test_m` the months between tests; `need`: the coverage it was sized to. `over`: what it costs a year besides
 /// its coupon, in points.
 #[derive(Clone)]
-pub struct FQuote { pub lender: &'static str, pub label: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, pub spread: f64, pub over: f64,
+pub struct FQuote { pub lender: &'static str, pub label: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, /** the share of it a rate cap costs */ pub hedge: f64, pub spread: f64, pub over: f64,
     pub recourse: bool, pub need: f64, pub min_dscr: f64, pub test_m: Option<f64>, pub trap: bool, pub max_ltv: f64, pub ltv_tested: bool,
     pub amort_years: f64, pub term_m: f64, pub io_m: f64, pub points: f64, pub prepay: &'static str, pub prepay_m: f64,
     pub binding: &'static str, pub payoff: f64, pub penalties: f64, pub fees: f64, pub net_to_you: f64, pub available: bool, pub why: Option<String>, pub quality: PoolQ, pub noi: f64 }
 impl FQuote {
     /// The part of the loan its closing costs.
-    pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + if self.floating { T::CAP_PREMIUM_PCT } else { 0.0 } }
+    pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + self.hedge }
     /// What closing a loan of `draw` costs: the 1% of a refinance, the lender's points, and a floating loan's rate cap.
     pub fn closing_fees(&self, draw: f64) -> f64 {
-        round(draw * T::REFI_FEE) + round(draw * self.points) + if self.floating { rivaldebt::cap_premium_on(draw) } else { 0.0 }
+        round(draw * T::REFI_FEE) + round(draw * self.points) + round(draw * self.hedge)
     }
     /// The coverage a loan of `draw` must keep, and the months between its tests, as on one building (balloon.rs
     /// `coverage_kept`): read on the payment that also repays principal, where the loan has one.
@@ -153,7 +153,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let (_, recourse, prepay, prepay_m, _) = *T::PRODUCT_TERMS.iter().find(|r| r.0 == pr.id).unwrap();
         let bench = if pr.floating { super::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
         let mut f = FQuote { lender: pr.lender, label: T::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == pr.id).map_or("", |x| x.1), product_id: pr.id,
-            rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), over: qt::over_of(s, &pr, rate_pct, T::HOLD_YR),
+            rate_pct, base, floating: pr.floating, hedge: super::ratecap::hedge(&s.econ, &pr), spread: fixed(rate_pct - bench, 2), over: qt::over_of(s, &pr, rate_pct, T::HOLD_YR),
             recourse, need: of.mix(|k| qt::required_dscr(s, &pr, k.condition)), min_dscr: 0.0, test_m: None, trap: super::playerloans::is_trap(s, &pr),
             max_ltv: pr.max_ltv, ltv_tested: super::playerloans::product_row(pr.id).1,
             amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points: T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0), prepay, prepay_m,

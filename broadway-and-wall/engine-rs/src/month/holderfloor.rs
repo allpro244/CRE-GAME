@@ -110,7 +110,7 @@ fn deed_note(s: &GameState, h: &Holder, bbl: &str, value: f64, dirt: bool, noi: 
         };
     }
     // before they are seeded: the opening note (streetLoans.ts openingNote)
-    let deed = sl::OpenDeed { bbl, v: value, noi, dirt, klass: if dirt { "land" } else { klass }, condition };
+    let deed = sl::OpenDeed { bbl, v: value, noi, dirt, klass: if dirt { "land" } else { klass }, read: condition.into() };
     let Some((amount, into)) = (if value > 0.0 { sl::opening_note(s, h, &deed) } else { None }) else { return (0.0, 0.0, 0.0) };
     let rate_pct = fixed(s.econ.indexRate.0 + 1.6 + 1.6 * owners::hash01(&format!("{bbl}:cpn")), 2);
     let i = rate_pct / 100.0 / 12.0;

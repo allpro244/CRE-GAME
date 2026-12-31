@@ -103,7 +103,7 @@ fn firm_bid_at(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Pa
     let mut debt = room::purchase_loan(min(min(view.debt_a, book.on_new(bid)) * bid, view.debt_cap));
     if debt > 0.0 && !li.opening {
         // the loan it counts on is one a lender with money left for this firm will write; past that it pays its own way
-        let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: dealview::stab_view_for(rec, &s.econ, view.cond, bid, Some(view.cond_idx), view.ground), condition: Some(view.cond), standing: true, ..Default::default() };
+        let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: dealview::stab_view_for(rec, &s.econ, view.cond, bid, Some(view.cond_idx), view.ground), read: view.read, uses: Some(super::closing::taken(bid)), standing: true, ..Default::default() };
         let lent = super::rivaldebt::most_lent(s, &r.id, bid, view.noi_at(bid), min(1.0, book.on_new(bid)), ask, None).0;
         if lent < debt {
             afford = affordable_on(s, lp, recs, r, view, &li.bbl, mx, keep, lent);

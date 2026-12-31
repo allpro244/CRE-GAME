@@ -8,6 +8,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable, Adjacency } from "@/data/types";
+import { lenderValue } from "@/iface/gen/debt";
 import { cityAppraisal, ownedHoldingValue, resolveRec, landPsfNow, landRead, plateEfficiency } from "@/iface/gen/value";
 import { workoutMood } from "@/iface/gen/workout";
 import { fundableNow } from "@/iface/gen/credit";
@@ -258,7 +259,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         <Row k="Lender" v={w.lender} />
         <Row k={mezz > 0 ? "Mortgage" : "Loan balance"} v={usd(bal)} strong />
         {mezz > 0 && <Row k="Mezzanine" v={usd(mezz)} />}
-        <Row k="Appraised value" v={usd(value)} />
+        <Row k="Lender's appraisal" v={usd(lenderValue(game, rec, h, parcels))} />
+        <Row k="Market value today" v={usd(value)} />
         <Row k="Equity" v={usd(equity)} bad={equity < 0} strong={equity > 0} />
         <Row k="Recourse" v={loan.recourse ? "Full, you owe any shortfall" : "None"}
           bad={loan.recourse} />

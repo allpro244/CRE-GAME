@@ -234,7 +234,7 @@ console.log("\nTHE FACILITY'S RECEIVER — sells what covers the balance, releas
       s.facility = {
         bbls: [...got], balance, drawn: balance, ratePct: 7, lender, productId: "pool", originM: 0, maturityM: s.month + 60,
         ioUntilM: s.month + 60, amortYears: 30, monthlyPmt: Math.round(balance * 0.07 / 12), minDSCR: 1.25, maxLTV: 0.65,
-        recourse, accelM: s.month - 3, accelWhy: "arrears",
+        recourse, accelM: s.month - 30, accelWhy: "arrears",   // (filed long enough ago for a July sale to have come)
       };
       return s;
     };

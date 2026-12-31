@@ -144,6 +144,15 @@ struct Stream<'a> {
     cp: Option<(&'static str, f64, &'a [(f64, f64)], f64)>,
 }
 
+impl Stream<'_> {
+    /// Whether two plans of one building for one firm are to the last digit the same, so that one price does for both. (Only
+    /// what `stream_of` sets from the plan is asked: the rest is the building's and the firm's.)
+    fn same(&self, o: &Stream) -> bool {
+        [self.stab_pre, self.vac, self.let_y, self.vs, self.upfront, self.own].map(f64::to_bits) == [o.stab_pre, o.vac, o.let_y, o.vs, o.upfront, o.own].map(f64::to_bits)
+            && self.cp.is_some() == o.cp.is_some()
+    }
+}
+
 /// plans.ts signedOf: what the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt).
 fn signed_of(st: &Stream, r: f64) -> f64 {
     st.cp.as_ref().map_or(0.0, |(k, p, l, o)| value::contract_premium_at(k, *p, l, *o, r))
@@ -193,27 +202,32 @@ fn growth_left(t: usize) -> f64 {
     static KEPT: std::sync::LazyLock<[f64; 80]> = std::sync::LazyLock::new(|| std::array::from_fn(|t| exp(-T::GROWTH_DECAY * (t as f64 - 2.0))));
     KEPT.get(t).copied().unwrap_or_else(|| exp(-T::GROWTH_DECAY * (t as f64 - 2.0)))
 }
-/// noiPath: year t's NOI before tax (t = 1..years) and the growth index.
-fn noi_path(st: &Stream, years: usize) -> (Vec<f64>, Vec<f64>) {
-    let (mut noi, mut gi) = (Vec::with_capacity(years + 1), Vec::with_capacity(years + 1));
-    noi.push(0.0);
-    gi.push(0.0);
+/// How much of the gap to the market's rent is still open in year t of a plan with no leases to read.
+fn gap_left(t: usize) -> f64 {
+    static KEPT: std::sync::LazyLock<[f64; 104]> = std::sync::LazyLock::new(|| std::array::from_fn(|t| pow(1.0 - T::GAP_CLOSE_YR, t as f64 - 1.0)));
+    KEPT.get(t).copied().unwrap_or_else(|| pow(1.0 - T::GAP_CLOSE_YR, t as f64 - 1.0))
+}
+/// noiPath: year t's NOI before tax (t = 1..years) and the growth index, side by side.
+fn noi_path(st: &Stream, years: usize) -> Vec<(f64, f64)> {
+    let mut out = Vec::with_capacity(years + 1);
+    out.push((0.0, 0.0));
     let mut g = 1.0;
     let g_c = st.noi_pre - st.stab_pre + st.vac - st.flat_gap;
     let w_sum = st.leases.as_ref().map_or(0.0, |l| l.iter().fold(0.0, |a, x| a + x.0));
+    // (with no gap in the flats' rents, how fast it closes is nothing to any year)
+    let flat = (st.flat_gap != 0.0 || !(st.flat_k > 0.0 && st.flat_k < 1.0)).then(|| Powers::of(1.0 - st.flat_k));
     for t in 1..=years {
         let tf = t as f64;
         if t > 1 { g *= 1.0 + st.g_base + st.b0 * growth_left(t); }
         let f_let = max(0.0, min(1.0, st.let_y - (tf - 1.0)));
         let f_lease = match &st.leases {
             Some(l) if w_sum > 0.0 => l.iter().fold(0.0, |a, x| a + x.0 * max(0.0, min(1.0, x.1 - (tf - 1.0)))) / w_sum,
-            _ => pow(1.0 - T::GAP_CLOSE_YR, tf - 1.0),
+            _ => gap_left(t),
         };
-        let f_flat = pow(1.0 - st.flat_k, tf - 1.0);
-        noi.push(g * (st.stab_pre - st.vac * f_let + g_c * f_lease + st.flat_gap * f_flat));
-        gi.push(g);
+        let f_flat = flat.map_or(1.0, |p| p.at(tf - 1.0));
+        out.push((g * (st.stab_pre - st.vac * f_let + g_c * f_lease + st.flat_gap * f_flat), g));
     }
-    (noi, gi)
+    out
 }
 
 /// gapYears.
@@ -227,38 +241,47 @@ fn gap_years(st: &Stream, n: f64) -> f64 {
 
 enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep }
 
+/// The most years a plan's powers are worked out side by side for; a longer one asks for them on the heap.
+const YEARS_MOST: usize = 32;
+/// `f` on the powers 1 to `n` of a plan's rate, or -1 to -n where `down` (Powers::years).
+#[inline]
+fn discounts<R>(of: &Powers, down: bool, room: &mut [f64; YEARS_MOST], n: usize, f: impl FnOnce(&[f64]) -> R) -> R {
+    if n <= YEARS_MOST { of.years(down, &mut room[..n]); return f(&room[..n]); }
+    let mut v = vec![0.0; n];
+    of.years(down, &mut v);
+    f(&v)
+}
 /// solve: the price that earns the target.
 fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
     let h = gap_years(st, years);
-    let (noi, gi) = noi_path(st, (years + 1.0 + h) as usize);
+    // (each year's income, and the growth index)
+    let path = noi_path(st, (years + 1.0 + h) as usize);
     let yi = years as usize;
+    let next = path[yi + 1].1;
     let g_long = st.g_base + st.b0 * exp(-T::GROWTH_DECAY * years);
     let gap_pv = |rate: f64| {
-        let (mut x, up) = (0.0, Powers::of(1.0 + rate));
-        for j in 1..=(h as usize + 1) { x += (noi[yi + j] - st.stab_pre * gi[yi + j]) / up.at(j as f64); }
-        x
+        let mut up = [0.0; YEARS_MOST];
+        discounts(&Powers::of(1.0 + rate), false, &mut up, h as usize + 1, |up| path[yi + 1..].iter().zip(up).fold(0.0, |x, (p, u)| x + (p.0 - st.stab_pre * p.1) / u))
     };
     let tv = match terminal {
         Terminal::Sell { cost, px: Some(px), .. } => max(0.0, *px) * (1.0 - cost),
         Terminal::Sell { cap, cost, px: None } =>
-            (st.stab_pre * gi[yi + 1] / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
-        Terminal::Keep => (st.stab_pre + st.own - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
+            (st.stab_pre * next / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
+        Terminal::Keep => (st.stab_pre + st.own - st.lease_cap) * next / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING_SHARE };
     // (the loan's points are in its rate: quote::carried_cost)
     // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
     let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
-        let up = Powers::of(1.0 + r_disc);
+        let (up, mut each) = (Powers::of(1.0 + r_disc), [0.0; YEARS_MOST]);
         let (mut a, mut b, mut k) = (-st.upfront - st.abate - st.bill + signed, 0.0, 0.0);
-        for t in 1..=yi {
-            let tf = t as f64;
-            let d = up.at(-tf);
-            a += (noi[t] + (st.own - st.lease_cap) * gi[t]) * d;
-            if tf - 1.0 < st.t_r { b += st.bills * gi[t] * d; } else { a -= st.bills * st.vs * gi[t] * d; }
-            b += st.prem * gi[t] * d;
+        discounts(&up, true, &mut each, yi, |each| for (i, (&(noi, g), &d)) in path[1..].iter().zip(each).enumerate() {
+            a += (noi + (st.own - st.lease_cap) * g) * d;
+            if (i as f64) < st.t_r { b += st.bills * g * d; } else { a -= st.bills * st.vs * g * d; }
+            b += st.prem * g * d;
             k += rr.rd * d;
-        }
+        });
         let dn = up.at(-years);
         (a + tv * dn, b, k + dn)
     };
@@ -886,6 +909,8 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let bill = if o.owner { 0.0 } else { super::closingcost::bill(s) + super::staff::next_closing(s, r) };
 
     let mut seen: Option<ExitSeen> = None;
+    // the building kept as it stands, with what it leaves the firm to pay: the plan with no work in it is the same one
+    let (mut kept, rates): (Option<(Stream, f64, f64)>, _) = (None, (rr.r.to_bits(), rr.target.to_bits()));
     // HOLD / LEASE UP
     if holds {
         // It keeps the building as it stands, at the rent it gets so, and spends nothing on the wear it bought: no holding
@@ -893,11 +918,13 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let st = Stream { own, bill, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0) };
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
+        kept = Some((st, cap, p));
+        let st = &kept.as_ref().unwrap().0;
         let plan = if sells {
             if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
         } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
         if p > 0.0 {
-            let inputs = inputs_of(&rr, n, &st, if sells { Some(cap * 100.0) } else { None });
+            let inputs = inputs_of(&rr, n, st, if sells { Some(cap * 100.0) } else { None });
             out.push(PlanValue { plan, value: p, label: String::new(), inputs });
         }
     }
@@ -915,7 +942,13 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
             let st = Stream { own, bill, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0) };
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
-            let p = solve(&st, rr, years, &terminal(cap), o) - ground;
+            let p = match &kept {
+                Some((as_is, at, p)) if at.to_bits() == cap.to_bits() && rates == (rr.r.to_bits(), rr.target.to_bits()) && as_is.same(&st) => {
+                    debug_assert_eq!(p.to_bits(), (solve(&st, rr, years, &terminal(cap), o) - ground).to_bits());
+                    *p
+                }
+                _ => solve(&st, rr, years, &terminal(cap), o) - ground,
+            };
             (p, PlanInputs { works: Some(works), ..inputs_of(rr, n, &st, if sells { Some(cap * 100.0) } else { None }) })
         };
         if !sets.is_empty() {
@@ -1076,9 +1109,8 @@ impl OwnInputs<'_> {
     pub(super) fn price(&self) -> f64 {
         let (st, c, y) = (&self.st, self.c, self.y);
         let h = gap_years(st, 0.0);
-        let (noi, g) = noi_path(st, (h + 1.0) as usize);
-        let (mut gap, up) = (0.0, Powers::of(1.0 + y));
-        for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / up.at(t as f64); }
+        let (path, mut up) = (noi_path(st, (h + 1.0) as usize), [0.0; YEARS_MOST]);
+        let gap = discounts(&Powers::of(1.0 + y), false, &mut up, h as usize + 1, |up| path[1..].iter().zip(up).fold(0.0, |x, (p, u)| x + (p.0 - st.stab_pre * p.1) / u));
         max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(st, y) - self.ground)
     }
 }

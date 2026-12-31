@@ -135,7 +135,7 @@ async function settled(quietMs: number, maxMs: number, t0: number): Promise<numb
 // THE GAME'S POP-UPS STAY OUT OF A BENCHMARK (owner, 2026-12-17: "pop ups ruin it"): the cards, toasts, the
 // year review, milestone flashes, the primer offer and the chips over buildings would cover the city mid-pass
 // and land in the frame times. Hidden for the run only; the desks being timed are not touched.
-const QUIET = [".milestone-flash", ".delivery-ceremony", ".primer-offer", ".card-queue", ".lease-toasts", ".at-risk",
+const QUIET = [".milestone-flash", ".delivery-ceremony", ".primer-offer", ".lease-toasts",
   ".toast-stack", ".map-pop", ".godot-hover-tip", ".alert-back", ".modal-layer-default"];
 function quietPopups(): void {
   const st = document.createElement("style");

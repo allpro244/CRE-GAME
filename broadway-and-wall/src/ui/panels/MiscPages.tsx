@@ -1,7 +1,7 @@
 import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { overPage } from "@/ui/kit/overPage";
 import "@/ui/cleanup-leasing.css";
 import { useStore, rewindPrefix } from "@/state/store";
@@ -126,6 +126,9 @@ function ThemePicker() {
   );
 }
 
+/** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */
+const DEV = new URLSearchParams(location.search).get("dev") === "1";
+
 /** Walking the streets: how the mouse turns the view (godot/walk.ts keeps both). */
 function WalkSettings() {
   const [speed, setSpeed] = useState(lookSettings.speed());
@@ -135,8 +138,9 @@ function WalkSettings() {
       <div className="page-section">Walking</div>
       <div className="setting-row">
         <div className="setting-text">Mouse speed</div>
-        <input type="range" aria-label="Mouse speed" min={LOOK_MIN} max={LOOK_MAX} step={0.05} value={speed}
-          onChange={(e) => { const v = Number(e.target.value); lookSettings.setSpeed(v); setSpeed(v); }} />
+        <span className="slider setting-range"><input type="range" aria-label="Mouse speed" min={LOOK_MIN} max={LOOK_MAX} step={0.05} value={speed}
+          style={{ "--fill": `${(100 * (speed - LOOK_MIN)) / (LOOK_MAX - LOOK_MIN)}%` } as CSSProperties}
+          onChange={(e) => { const v = Number(e.target.value); lookSettings.setSpeed(v); setSpeed(v); }} /></span>
         <span className="num" style={{ minWidth: 44, textAlign: "right" }}>{Math.round(speed * 100)}%</span>
       </div>
       <Toggle on={invert} set={(v) => { lookSettings.setInvert(v); setInvert(v); }} label="Invert look" />
@@ -160,6 +164,9 @@ export function SettingsPage() {
   const setFpsOn = useStore((s) => s.setFpsOn);
   const testMoney = useStore((s) => s.testMoney);
   const setTestMoney = useStore((s) => s.setTestMoney);
+  const [money] = useState(testMoney || DEV);   // (once shown it stays while the page is open, to be switched back)
+  const perfOn = useStore((s) => s.perfOn);
+  const setPerfOn = useStore((s) => s.setPerfOn);
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
   const flip = useStore((s) => s.changeGame);
@@ -237,11 +244,16 @@ export function SettingsPage() {
         label="Frame rate"
       />
       <Toggle
+        on={perfOn}
+        set={setPerfOn}
+        label="Performance box"
+      />
+      {money && <Toggle
         on={testMoney}
         set={setTestMoney}
         label="Testing money"
         detail="Adds $100M on the Saves page."
-      />
+      />}
       {!GODOT && (<>
       <div className="page-section">Look</div>
       <div className="btn-row">

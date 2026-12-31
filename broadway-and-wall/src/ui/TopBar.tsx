@@ -478,7 +478,7 @@ export default function TopBar() {
                 drawn it said what was OWED, not what was LEFT — the owner asked
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
-            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep />
+            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep delta={<CashStep />} />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = lineLeft;
@@ -814,6 +814,20 @@ const OVER_TIP = "Game over";
 // goes first, then 2, and anything unranked never goes. Every one of these
 // numbers is also on a page — Books, the Economy — so losing one costs a
 // glance, not information. The controls are not rankable: they stay.
+
+/** What the months you just played did to your cash: over the figure for a moment, in place of a message (owner, 2026-12-31). */
+function CashStep() {
+  const step = useStore((s) => s.cashStep);
+  const [gone, setGone] = useState<number | null>(null);
+  useEffect(() => {
+    if (!step) return;
+    const t = setTimeout(() => setGone(step.at), Math.max(0, step.at + CASH_STEP_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [step]);
+  if (!step || gone === step.at) return null;
+  return <span className={"cash-step " + (step.up ? "pos" : "neg")} role="status">{step.text}</span>;
+}
+const CASH_STEP_MS = 3000;
 
 /**
  * A READOUT THAT KEEPS ITS PLACE.

@@ -281,8 +281,14 @@ export function startGodotBridge() {
   window.addEventListener("dblclick", (e) => {
     if (!drop.get().on && !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
   }, { capture: true, passive: true });
+  // The browser the panels run in stays out of sight: its own menu only where there is text to cut and paste, and none of
+  // its keys (reload, find, print, zoom, downloads, its developer tools).
   window.addEventListener("contextmenu", (e) => {
-    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
+    if (!(e.target as Element | null)?.closest?.("input:not([type=range],[type=checkbox],[type=radio]), textarea, [contenteditable]")) e.preventDefault();
+  }, { capture: true });
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (/^f(3|5|7|12)$/.test(k) || ((e.ctrlKey || e.metaKey) && !e.altKey && (/^[rpfgjuo0=+_-]$/.test(k)))) e.preventDefault();
   }, { capture: true });
   // Typing in a field must not drive the camera.
   const focusMsg = () => {

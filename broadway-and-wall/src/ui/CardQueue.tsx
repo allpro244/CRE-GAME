@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * HOW MANY CARDS ARE WAITING.
@@ -7,11 +7,15 @@ import { useEffect, useState } from "react";
  * the moments (the year, a goal, an exit, a delivery) now take the screen one
  * at a time — hud.css draws only the first. Without a count, answering one
  * and having another appear reads as the game nagging; with one, it reads as
- * a short stack of mail. It counts the cards actually mounted on the shell,
+ * a short stack of mail. The words stand in the head of the card itself
+ * (hud.css data-more): in a box of their own they lay over the map's buttons.
+ * It counts the cards actually mounted on the shell,
  * so it can never disagree with what is behind the one you are reading.
  */
 export default function CardQueue({ extra = 0 }: { extra?: number }) {
   const [n, setN] = useState(0);
+  const [card, setCard] = useState<HTMLElement | null>(null);
+  const marked = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const app = document.querySelector(".app");
     if (!app) return;
@@ -33,6 +37,7 @@ export default function CardQueue({ extra = 0 }: { extra?: number }) {
         if (!inner.contains(document.activeElement)) inner.focus({ preventScroll: true });
       }
       if (!inner) shown = null;
+      setCard(inner);
     };
     // The queue inside a card changes without the card remounting.
     const mo2 = new MutationObserver(count);
@@ -42,11 +47,11 @@ export default function CardQueue({ extra = 0 }: { extra?: number }) {
     mo.observe(app, { childList: true });
     return () => { mo.disconnect(); mo2.disconnect(); };
   }, []);
-  const total = n + (n > 0 ? extra : 0);
-  if (total < 2) return null;
-  return (
-    <div className="card-queue" role="status" aria-live="polite">
-      {total - 1} more waiting
-    </div>
-  );
+  const total = n + (n > 0 ? extra : 0), words = total < 2 ? "" : `${total - 1} more waiting`;
+  useEffect(() => {
+    if (marked.current && marked.current !== card) marked.current.removeAttribute("data-more");
+    marked.current = card;
+    if (words) card?.setAttribute("data-more", words); else card?.removeAttribute("data-more");
+  }, [card, words]);
+  return <div className="sr-live" role="status" aria-live="polite">{words}</div>;
 }

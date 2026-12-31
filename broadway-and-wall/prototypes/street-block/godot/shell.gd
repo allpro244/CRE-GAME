@@ -107,12 +107,24 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
-	status = Label.new()
-	status.position = Vector2(240, 70)
-	status.add_theme_font_size_override("font_size", 20)
-	status.add_theme_color_override("font_outline_color", Color.BLACK)
-	status.add_theme_constant_override("outline_size", 6)
-	status.text = "Loading the game's panels…"
+	status = Label.new()   # a line in a white box in the middle, as the panels' own boxes look (gone while it is empty)
+	status.add_theme_font_override("font", name_face())
+	status.add_theme_font_size_override("font_size", 16)
+	status.add_theme_constant_override("line_spacing", 6)
+	status.add_theme_color_override("font_color", Color("1b2129"))
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color.WHITE
+	box.border_color = Color("d9d9d4")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(2)
+	box.content_margin_left = 24.0; box.content_margin_right = 24.0
+	box.content_margin_top = 16.0; box.content_margin_bottom = 16.0
+	status.add_theme_stylebox_override("normal", box)
+	status.set_anchors_preset(Control.PRESET_CENTER)
+	status.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	status.grow_vertical = Control.GROW_DIRECTION_BOTH
+	status.text = "Loading"
 	layer.add_child(status)
 
 	if OS.get_cmdline_user_args().has("--fake-page"):
@@ -132,7 +144,8 @@ func _ready() -> void:
 			return
 	# END DEV BRIDGE
 	if not ClassDB.class_exists("WebView"):
-		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
+		push_error("the web view add-on did not load (godot_wry)")
+		status.text = "The game's panels cannot open: a file is missing.\nExtract the whole zip into one folder, then start the game from there."
 		return
 	# Each part of a long answer reaches the page as a script (_send_raw), and Chrome keeps the scripts it compiled,
 	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
@@ -151,7 +164,7 @@ func _open_page(layer: Node, back := false) -> void:
 	web.set("full_window_size", true)
 	web.set("transparent", true)
 	web.set("forward_input_events", true)
-	web.set("devtools", true)
+	web.set("devtools", OS.is_debug_build() or _flag("--dev"))
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
 	# the page answers its reads and actions in its own Rust (the interface switch; the typed WebAssembly beside the
@@ -161,6 +174,7 @@ func _open_page(layer: Node, back := false) -> void:
 	if _flag("--ts-page"): query.append("rust=off")
 	if pcb: query.append(pcb.page_query())
 	if back: query.append("back=1")
+	if _flag("--dev"): query.append("dev=1")
 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
@@ -186,8 +200,7 @@ func _page_died(keep: bool) -> void:
 	sel_i = -1
 	sel_site = []
 	if marks: marks.set_selection([])
-	status.visible = true
-	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
+	_say("The panels stopped. Opening them again" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save.")
 	if not keep:
 		return
 	game_back = game_mark
@@ -197,6 +210,12 @@ func _page_died(keep: bool) -> void:
 	await get_tree().process_frame
 	_open_page(layer, true)
 	_queue_fit()
+
+
+# What the player is told where there are no panels to tell it.
+func _say(text: String) -> void:
+	status.text = text
+	status.visible = text != "" and not photo
 
 
 # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
@@ -353,7 +372,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if page_phase == "" and world == null: _load_ahead()
 			page_phase = str(m.get("phase", ""))
 			if page_phase == "playing":
-				status.text = ""
+				_say("")
 				if raising: _let_go()   # (the page waited a minute on a town that had stopped)
 				settle_of = 0
 				get_viewport().disable_3d = false
@@ -370,7 +389,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			# photo frame: Godot's own captions go with the game's chrome
 			photo = bool(m.get("on", false))
 			captions_off = photo
-			status.visible = not photo
+			_say(status.text)
 			marks.visible = not photo   # and the lines round lots and the gold on roofs: a picture is of the town
 			if not photo:
 				_photo_lens(false)
@@ -387,7 +406,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			watch = m.get("bbls", [])
 			proj_key = ""
 		"ready":
-			status.text = ""
+			_say("")
 			_send(_engine_ready())
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
@@ -1165,7 +1184,7 @@ func _self_test() -> void:
 
 # --fake-page: play the page's side of the conversation without a web view, and save what Godot draws
 func _fake_page() -> void:
-	status.text = ""
+	_say("")
 	var best := -1
 	for i in B.size():
 		if str(B[i]["b"]["bbl"]) != "" and (best < 0 or float(B[i]["y1"]) > float(B[best]["y1"])):
@@ -1526,7 +1545,7 @@ func _clear_city() -> void:
 		marks.set_parcels([])
 	_select(-1)
 	_build_owned([])
-	status.text = ""
+	_say("")
 
 
 func _attach_life(payload: Dictionary) -> void:
@@ -1649,7 +1668,7 @@ func _blocks_stand() -> void:
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
 	walk_flights = false
-	status.text = ""
+	_say("")
 	var frames := 12
 	var motion := ""
 	var eye_range := -1.0

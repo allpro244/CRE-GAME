@@ -213,7 +213,7 @@ console.log("\n(vi) — a hand-written cure follows the same rule as the automat
 
 console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
 {
-  const cured = (s, share) => {
+  const cured = (s, share, spent = false) => {
     const h = s.holdings[B], L = h.loan;
     L.sweep = false; L.cleanQs = 0; L.breachMs = 0; delete L.dscrFail; delete L.curedPaid;
     s.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
@@ -222,6 +222,8 @@ console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
     const need = E.equityCureNeed(E.resolveRec(parcels, s, B), s, h, parcels);
     s.cash = Math.round(share === undefined ? L.balance : need * share);
     E.touched(s);
+    // (the credit line drawn to its limit: nothing but the cash can pay)
+    if (spent) { s.loc.balance = E.lineCovenant(s, parcels).limit; E.touched(s); }
     const n = adv(s), L1 = n.holdings[B].loan;
     return { need, paid: L1.curedPaid ?? 0, sweep: L1.sweep, short: n.news.some((x) => x.q === n.month && /Covenant breach.*nothing was paid/.test(x.text)),
       d: E.dscr(E.resolveRec(parcels, n, B), n, n.holdings[B]), min: L1.minDSCR, pmt: L1.monthlyPmt };
@@ -241,9 +243,11 @@ console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
   const s = beforeQuarterEnd(g), h = s.holdings[B];
   h.loan.minDSCR = 1.2;
   h.noi12 = Array(12).fill(h.loan.monthlyPmt * 0.7);
-  const r = cured(s, 0.4);
-  check(r.paid === 0 && r.sweep, `with 40% of the ${K(r.need)} it takes, nothing is paid (${K(r.paid)}) and the sweep starts`);
-  check(r.short, "and the notice says what passing takes and what cash there is");
+  const r = cured(structuredClone(s), 0.4, true);
+  check(r.paid === 0 && r.sweep, `with 40% of the ${K(r.need)} it takes and no credit left, nothing is paid (${K(r.paid)}) and the sweep starts`);
+  check(r.short, "and the notice says what passing takes and what there is to pay it");
+  const w = cured(structuredClone(s), 0.4);
+  check(w.paid > 0 && !w.sweep, `with the same cash and a credit line, the line pays the rest (${K(w.paid)}) and nothing is swept`);
   // the last interest-only month: tested on the interest-only payment, so cured on it too
   const io = beforeQuarterEnd(g), k = io.holdings[B], L = k.loan;
   L.minDSCR = 1.2; L.ioUntilM = io.month + 1;

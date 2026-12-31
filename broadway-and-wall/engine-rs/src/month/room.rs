@@ -462,7 +462,9 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// (`on_books`); and what each party has seen of the comps, by class (firmplans.rs comps_cap_read), which are written
 /// where the books are, by a sale or a round that closed or failed.
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3] }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)> }
+/// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
+pub(super) type Lent = Vec<(String, f64)>;
 #[derive(Default)]
 struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 8], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
@@ -513,7 +515,7 @@ impl Carried {
     }
 }
 /// The scope of a pass that reads `s`: a copy of the state a read makes on its way (owned_holding_value) keeps nothing.
-fn scope_on(s: &GameState) -> RoomMemoScope {
+pub(super) fn scope_on(s: &GameState) -> RoomMemoScope {
     let scope = room_memo_scope();
     if let Some(m) = lend() { let mut x = m.nums.lock().unwrap(); if x.at == 0 { x.at = s as *const GameState as usize; } }
     scope
@@ -528,6 +530,14 @@ pub(super) fn cycle_seen(s: &GameState, k: &str, f: impl FnOnce() -> Option<(f64
 /// What each desk has left for a borrower past the opening (rivaldebt.rs desk_rooms): a firm asks it for every building it
 /// bids on.
 pub(super) fn desks_seen(s: &GameState, id: &str, f: impl FnOnce() -> Vec<f64>) -> std::sync::Arc<Vec<f64>> { memo_in(s, id, |x| &mut x.desks, || f().into()) }
+/// `f` on what each lender has out on `s`, added up by `sum` once a scope; None outside one, and for any state but the scope's.
+pub(super) fn lent_out<T>(s: &GameState, sum: impl Fn() -> Lent, f: impl FnOnce(&Lent) -> T) -> Option<T> {
+    let (memo, at) = (lend()?, s as *const GameState as usize);
+    { let mut x = memo.nums.lock().unwrap(); if x.at == 0 { x.at = at; } if x.at != at { return None; } }
+    let (of, out) = memo.lent.get_or_init(|| (at, sum()));
+    debug_assert!(*of != at || *out == sum(), "room memo: a loan was written inside the pass");
+    (*of == at).then(|| f(out))
+}
 fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
     let Some(memo) = lend() else { return f() };
     let at = s as *const GameState as usize;

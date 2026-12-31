@@ -413,18 +413,17 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             step("openingLandSurvey", s, &[Value::Bool(true)])?;
         },
         "seedOpeningPipeline" => {
-            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            let keys: Vec<String> = p.keys().map(String::from).collect();
-            crate::month::heldviews::standing(|| pipeline_open::seed_opening_pipeline(s, &p, &keys));
+            crate::month::lots::with_parcels(|p| {
+                let keys: Vec<String> = p.keys().map(String::from).collect();
+                crate::month::heldviews::standing(|| pipeline_open::seed_opening_pipeline(s, p, &keys));
+            });
         }
         "openingFirmReviews" => {
-            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            crate::month::heldviews::standing(|| first::opening_firm_reviews(s, &p));
+            crate::month::lots::with_parcels(|p| crate::month::heldviews::standing(|| first::opening_firm_reviews(s, p)));
         }
-        "refreshListingsOpening" => {
-            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            crate::month::listings::refresh_listings_opening(s, &p);
-        }
+        // (on the loaded table itself: what a lane keeps of the town, its buildings counted, is kept for that one, and a
+        // copy of it was counted again for every building asked who holds it)
+        "refreshListingsOpening" => crate::month::lots::with_parcels(|p| crate::month::listings::refresh_listings_opening(s, p)),
         // the whole of firstListings on this state
         "firstListings" => first_listings(s)?,
         "noteFirmLive0" => first::note_firm_live0(s),

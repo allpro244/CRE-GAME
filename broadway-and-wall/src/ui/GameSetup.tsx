@@ -39,6 +39,7 @@ const MAP_LINE: Record<string, string> = {
 const SIZE_LINE: Record<string, string> = {
   metro: "2x standard land, more competitors",
   giant: "4x standard land, more competitors",
+  world: "About 8x standard land, more competitors. Slower to start, slower months",
 };
 
 const DEV_LINE: Record<string, string> = {
@@ -196,11 +197,11 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   };
 
   /** A row of choices: one segmented control. */
-  const seg = <T extends string | number | null>(items: { id: T; label: string; title?: string; disabled?: boolean }[], on: T, set: (v: T) => void, label: string) => (
+  const seg = <T extends string | number | null>(items: { id: T; label: string; sub?: string; title?: string; disabled?: boolean }[], on: T, set: (v: T) => void, label: string) => (
     <div className="hs-seg" role="radiogroup" aria-label={label}>
       {items.map((it) => (
         <button key={String(it.id)} type="button" role="radio" aria-checked={it.id === on} disabled={it.disabled}
-          className={"hs-seg-btn" + (it.id === on ? " on" : "")} title={it.title} onClick={() => set(it.id)}>{it.label}</button>
+          className={"hs-seg-btn" + (it.id === on ? " on" : "")} title={it.title} onClick={() => set(it.id)}>{it.label}{it.sub ? <span className="hs-seg-sub">{it.sub}</span> : null}</button>
       ))}
     </div>
   );
@@ -240,8 +241,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           </div>
           {drawn
             ? row("Size", <span>{size}</span>,
-                "About 3x the largest island. A new game takes minutes to start and months are slow.")
-            : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name })), d.size, (v) => up({ size: v }), "Size"), SIZE_LINE[d.size])}
+                "About 3x a Great City. A new game takes minutes to start and months are slow.")
+            : row("Size", seg(sizes.map((s) => ({ id: s.id, label: s.name, sub: `${s.usual.toLocaleString()} lots` })), d.size, (v) => up({ size: v }), "Size"), SIZE_LINE[d.size])}
           {!drawn && row("Build-out", (
             <div className="hs-slider">
               <input type="range" min={0} max={devs.length - 1} step={1} value={devIdx} aria-label="Build-out"

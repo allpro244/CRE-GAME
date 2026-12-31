@@ -14,7 +14,7 @@ for (let m = 0; m < +from; m++) g0 = E.advanceMonth(g0, P, B, c.adjacency);
 g0 = structuredClone(g0); g0.cash = 5e8; g0.gameOver = null; E.touched(g0);
 const rec = (g, b) => E.resolveRec(P, g, b);
 // every standing building of an ordinary size, in turn by use and by condition (worst, middle, best third of its use)
-const all = B.map((b) => rec(g0, b)).filter((r) => r && r.class !== "land" && r.bldgArea >= 3000 && r.bldgArea <= (size === "giant" ? 150000 : 60000) && !g0.landmarks?.[r.bbl]);
+const all = B.map((b) => rec(g0, b)).filter((r) => r && r.class !== "land" && r.bldgArea >= 3000 && r.bldgArea <= (size === "giant" || size === "world" ? 150000 : 60000) && !g0.landmarks?.[r.bbl]);
 const cond = (r) => E.unrecordedCondIdx ? E.unrecordedCondIdx(r, g0.month) : 0;
 const pick = [], used = new Set();
 const uses = ["office", "retail", "multifamily", "industrial"].map((u) => all.filter((r) => r.class === u).sort((a, b) => a.yearBuilt - b.yearBuilt || (a.bbl < b.bbl ? -1 : 1)));

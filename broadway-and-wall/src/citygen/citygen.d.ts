@@ -52,10 +52,11 @@ declare module "@/citygen/index.mjs" {
   export const CITY_PLAN: number;
   /** The first plan cut with the town's own maths (maths.mjs), the same in every browser. */
   export const FIXED_MATHS_PLAN: number;
-  export function sizeList(): { id: string; k: number; name: string; note: string }[];
+  /** `usual`: the lots an ordinary seed gives; `lots`: a size every seed is stretched to hold. */
+  export function sizeList(): { id: string; k: number; usual: number; lots?: number; name: string; note: string }[];
   export function developmentList(): { id: string; name: string; note: string }[];
   export const DEFAULT_DEVELOPMENT: string;
-  export const SIZES: Record<string, { k: number; name: string; note: string }>;
+  export const SIZES: Record<string, { k: number; usual: number; lots?: number; name: string; note: string }>;
   export function randomSeed(): number;
   export function cityList(): { id: string; name: string; tagline: string }[];
   /** The id of the written-down city. */

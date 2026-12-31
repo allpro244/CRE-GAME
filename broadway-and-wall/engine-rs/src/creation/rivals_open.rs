@@ -32,7 +32,7 @@ pub fn opening_deal(s: &GameState, parcels: &JsMap<ParcelRecord>) -> Deal {
     let target = C::town_target(deeds, pop, dollar, !drop.contains(&"value_add_fund"));
     let builders0 = if s.builderFirms == Some(true) { C::opening_builders(&s.econ) } else { 0.0 };
     let w: Vec<f64> = (0..NF).map(|k| if drop.contains(&T::FIRM_KINDS[k]) { 0.0 } else { target.deeds[k] }).collect();
-    let (seats, party) = seat_and_deal(&target.rows, C::cbp_firms(pop, builders0), w);
+    let (seats, party) = seat_and_deal(&target.rows, C::cbp_firms(pop, builders0, crate::month::playerquote::firm_most(s)), w);
     Deal { target, seats, party, builders0 }
 }
 /// The firm seats of each kind of money and each deed's party. A listed or non-traded REIT or a private operator is named

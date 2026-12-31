@@ -148,7 +148,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mix=s.registerMix.clone().unwrap_or_else(|| engine_rs::creation::first::register_mix(s,p));
             let tiers=["major","middle","small"].map(|t|mix.get(t).map_or(Vec::new(),|r|r.iter().map(|x|x.0).collect()));
             json!({
-                "dollar":brokercalls::dollar_level(&s.econ),"builders":C::opening_builders(&s.econ),
+                "dollar":brokercalls::dollar_level(&s.econ),"builders":C::opening_builders(&s.econ),"most":engine_rs::month::playerquote::firm_most(s),
                 "holders":owners::build_register(p,s.seed.0,&tiers).len()+s.retiredHolders.as_ref().map_or(0,|r|r.len()),
                 "money":s.rivals.iter().map(|r|(r.id.clone(),json!(mind::source_of(r)))).collect::<serde_json::Map<_,_>>()
             })
@@ -162,7 +162,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let (pop,drop)=(num(&a[1]),list(&a[4]));
             let without=|k:&str|drop.iter().any(|d|d==k);
             let t=C::town_target(deeds,pop,num(&a[2]),!without("value_add_fund"));
-            let n=C::cbp_firms(pop,num(&a[3]));
+            let n=C::cbp_firms(pop,num(&a[3]),a[5].as_f64().unwrap_or(T::FIRM_CEILING_MAX));
             let seats=C::apportion(n,&(0..C::NF).map(|k|if without(T::FIRM_KINDS[k]) {0.0} else {t.deeds[k]}).collect::<Vec<_>>());
             let value:std::collections::HashMap<&str,f64>=t.rows.iter().map(|r|(r.id.as_str(),r.v)).collect();
             let mut dealt=[0.0;C::NP];

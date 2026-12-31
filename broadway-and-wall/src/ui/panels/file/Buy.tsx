@@ -38,8 +38,8 @@ import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { openForTyping } from "@/ui/selectAll";
 import { cityAppraisal, resolveRec, marketValueBridge, capRateFor, capPlanBillMo, condWear, remainingAbatement, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
 import type { ValueBridge } from "@/shared/types/engine/value";
-import { maxBuildable, planDevelopment, programCost, programEffect, replacementCost, takeoverEquityNeed, tierProfit } from "@/iface/gen/dev";
-import { PROGRAMS } from "@/shared/dev";
+import { maxBuildable, planDevelopment, replacementCost, takeoverEquityNeed, tierProfit } from "@/iface/gen/dev";
+import { BuyScore } from "./BuyScore";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { jobSite, othersAtWork } from "@/shared/cityJobs";
@@ -380,7 +380,6 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             {built && br && <AppraisalTable br={br} mixed={isMixedUse(rec)} rentVs={memo.roll ? leaseRentVsMarket(game.econ, rec, memo.roll) : null} />}
           </Fold>}
           {!built && <Fold line id="buy:land-sales" title="Land sales nearby"><LandComps game={game} parcels={parcels} bbl={bbl} /></Fold>}
-          {built && memo.disclosed && ip.h && <Fold line id="buy:parts" title="Parts" summary="What each costs to replace, and what it earns"><PartsTable rec={rec} game={game} h={ip.h} /></Fold>}
           {built && <OwnedTable game={game} parcels={parcels} rec={rec} px={px} noi={ip.noi} />}
           {!built && <Fold line id="buy:block" title="Block">
             <div className="pf-stage-bar"><span className="tb-h">Block</span><SiteLensCtl /></div>
@@ -401,6 +400,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             {built && ip.disclosed && <RollBlock bbl={bbl} rec={rec} ip={ip} px={px} />}
           </div>
         </div>
+        {built && <BuyScore rec={rec} game={game} condIdx={memo.condIdx} h={memo.disclosed ? ip.h : null} />}
       </div>
     </div>
   );
@@ -547,33 +547,6 @@ function BuiltTable({ memo, ip, rec, px, resaleAt, contract, blank }: { contract
       <table className="tb"><thead><tr><th /><th className="n">In place</th><th className="n">Market</th><th className="n">Spread</th></tr></thead><tbody>{rest}</tbody></table>
     </Fold>}
   </>);
-}
-
-/**
- * WHAT EACH PART COSTS TO REPLACE AND WHAT IT EARNS, before the bid: the owned building's own figures (programEffect), read
- * on the building as it would convey. Shown once the rent roll is.
- */
-function PartsTable({ rec, game, h }: { rec: ParcelRecord; game: GameState; h: NonNullable<ReturnType<typeof inPlace>["h"]> }) {
-  useNativeReads();
-  const { value: rows, placeholder } = withReadStatus(() => PROGRAMS.map((p) => ({ p, e: programEffect(game, rec, h, p), cost: programCost(rec, game, p) })));
-  if (placeholder) return <div className="pf-dim" role="status">Pricing parts</div>;
-  const soon = rows.filter((r) => r.e.dueM <= game.month + 24), sum = soon.reduce((a, r) => a + r.cost, 0);
-  // one part alone can lose its whole cost and pay beside another (the owned building's page, Bench.tsx WorksLever, says the same)
-  const now = rows[0]?.e.counted, best = rows.filter(({ p }) => now?.ids.includes(p.id));
-  return (
-    <table className="tb">
-      <thead><tr><th>Parts</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">Alone, after cost</th></tr></thead>
-      <tbody>{rows.map(({ p, e, cost }) => (
-        <tr key={p.id}><td>{p.label}</td><td className={"n" + (e.dueM <= game.month ? " pf-bad" : "")}>{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{usd(cost)}</td>
-          <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "Unchanged"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx {signedPc(e.opexPct, 0)}</div> : null}</td>
-          <td className={"n" + (e.left < 0 ? " pf-bad" : "")}>{usdSigned(e.left)}</td></tr>
-      ))}</tbody>
-      {(sum > 0 || best.length > 1) && <tfoot>
-        {sum > 0 && <tr><td colSpan={2}>Due within 2 yr</td><td className="n">{usd(sum)}</td><td colSpan={2} /></tr>}
-        {best.length > 1 && <tr><td colSpan={2}>Best together: {best.map(({ p }, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}</td><td className="n">{usd(now.cost)}</td><td /><td className="n">{usdSigned(now.gain)}</td></tr>}
-      </tfoot>}
-    </table>
-  );
 }
 
 function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameState; parcels: ParcelTable; px: number }) {

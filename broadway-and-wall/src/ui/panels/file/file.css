@@ -1053,6 +1053,11 @@
 .pf-scorecard { margin-top: 8px; padding: 8px 2px 2px; border-top: 1px solid var(--pf-soft); display: grid; gap: 4px; font-size: var(--fs-body); }
 .pf-lever-body .pf-scorecard, .pf-sc-top { margin: 0; padding: 0; border: 0; }
 .pf-sc-top { margin-bottom: 8px; }
+.buy-score { gap: 12px; }
+.buy-score .pf-scorecard { margin: 0; padding: 0; border: 0; gap: 8px; }
+.buy-score .pf-sc-line { grid-template-columns: 84px minmax(0, 1fr) 30px 84px; }
+.buy-score-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: var(--fw-strong); }
+.buy-score-h b { font-size: var(--fs-head); }
 .pf-sc-hint { margin-left: auto; font-size: var(--fs-small); color: var(--text-3); }
 .pf-sc-line { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px 52px; gap: 8px; align-items: center; }
 .pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }

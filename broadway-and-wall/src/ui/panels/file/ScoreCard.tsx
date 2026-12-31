@@ -18,13 +18,13 @@ import { useNativeReads } from "@/state/nativeReads";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
-function Line({ k, v, w, note, sub, sub2, warn }: { k: string; v: number; w?: number; note?: string; sub?: boolean; sub2?: boolean; warn?: boolean }) {
+export function Line({ k, v, w, of = "wt", note, sub, sub2, warn }: { k: string; v: number; w?: number; of?: string; note?: string; sub?: boolean; sub2?: boolean; warn?: boolean }) {
   return (
     <div className={"pf-sc-line" + (sub ? " pf-sc-sub" : "") + (sub2 ? " pf-sc-sub2" : "") + (warn ? " pf-sc-warn" : "")}>
       <span className="pf-sc-k">{k}</span>
       <div className="pf-meter"><div className="pf-meter-fill pf-meter-ink" style={{ width: `${Math.max(0, Math.min(100, v)).toFixed(0)}%` }} /></div>
       <b className="pf-sc-v">{v}</b>
-      <span className="pf-sc-w">{w !== undefined ? `${pct(w)} wt` : ""}</span>
+      <span className="pf-sc-w">{w !== undefined ? `${pct(w)} ${of}` : ""}</span>
       {note && <span className="pf-sc-note">{note}</span>}
     </div>
   );

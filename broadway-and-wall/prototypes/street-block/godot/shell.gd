@@ -51,7 +51,7 @@ var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var crash = null                 # the report when the game ends badly (crash_report.gd)
-var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
+var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the chosen site, white, and the lot under the pointer
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
 var game_mark := ""              # the page's last word on its game
@@ -184,6 +184,7 @@ func _page_died(keep: bool) -> void:
 	# what the new page starts without, and so never says: a map lens, a lot picked
 	lens_mode = "none"; transit.enabled = false
 	sel_i = -1
+	sel_site = []
 	if marks: marks.set_selection([])
 	status.visible = true
 	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
@@ -370,6 +371,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			photo = bool(m.get("on", false))
 			captions_off = photo
 			status.visible = not photo
+			marks.visible = not photo   # and the lines round lots and the gold on roofs: a picture is of the town
 			if not photo:
 				_photo_lens(false)
 		"orbitLens":
@@ -409,7 +411,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			sel_i = parts[0] if not parts.is_empty() else -1
 			# Vacant lots have no building index. Use the deeds for the ground rim.
 			var site: Array = m.get("site", [b]) if b != null else []
-			marks.set_selection(site)
+			_mark_site(site)
 		"siteWatch":
 			var bbl := str(m.get("bbl", ""))
 			_watch_end()
@@ -502,7 +504,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 func _select(i: int) -> void:
 	# The desktop page owns the card. Never draw the prototype's building prism.
 	sel_i = i
-	marks.set_selection([B[i]["b"]["bbl"]] if i >= 0 else [])
+	_mark_site([B[i]["b"]["bbl"]] if i >= 0 else [])
 
 
 # A click on the city goes to the game, which decides what is selected and sends it back.
@@ -1074,8 +1076,8 @@ func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
 		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		c -= right * off * w
-	fly_from = {"focus": focus, "dist": dist}
-	fly_to = {"focus": c, "dist": d}
+	fly_from = {"focus": focus, "dist": dist, "tilt": tilt}
+	fly_to = {"focus": c, "dist": d, "tilt": 0.0}
 	fly_dur = secs
 	fly_t = 0.0
 
@@ -1087,6 +1089,7 @@ func _fly_step(delta: float) -> void:
 	var u := smoothstep(0.0, 1.0, fly_t)
 	focus = fly_from["focus"].lerp(fly_to["focus"], u)
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
+	tilt = lerpf(fly_from.get("tilt", 0.0), fly_to.get("tilt", 0.0), u)
 
 
 # --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
@@ -1117,6 +1120,34 @@ func _build_owned(bbls: Array) -> void:
 		var st: Dictionary = owned_status.get(str(b), {})
 		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
+	if not sel_site.is_empty(): _mark_site(sel_site)   # what stands on it may have changed
+
+
+# the chosen site: its lots on the ground and its roof edges
+var sel_site: Array = []
+func _mark_site(site: Array) -> void:
+	sel_site = site
+	var runs := []
+	for b in site: runs.append_array(_roof_edge(str(b)))
+	marks.set_selection(site, runs)
+
+
+# The edges of the roofs on a lot, just over their parapets, as runs of points; none on a lot being built on.
+func _roof_edge(bbl: String) -> Array:
+	for it in dyn_items:
+		if str(it["bbl"]) == bbl and (bool(it.get("cons", false)) or float(it.get("h", 0.0)) <= 0.0): return []
+	var m: Dictionary = world.mason.stands(bbl) if world else {}
+	if not m.is_empty():
+		return world.mason.edge(m, bbl).map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, 0.8, 0.0)))
+	var runs := []
+	for j in by_bbl.get(bbl, []):
+		var top := float(B[j]["b"]["height"]) + 1.25
+		var run := []
+		for p in B[j]["ring"]: run.append(Vector3(p.x, top, p.y))
+		if run.size() > 2:
+			run.append(run[0])
+			runs.append(run)
+	return runs
 # --- end buildings
 
 
@@ -1316,7 +1347,10 @@ func _say_how_far() -> void:
 
 func _open_on_town() -> void:
 	if opening_shot == Vector3.INF: return
-	_fly_to(opening_shot, 700.0, 0.0, 5.5)
+	# down to where the town has walls and depth: from 700 m and 62 degrees it was a sheet of roofs (the benchmark keeps
+	# that view, so that its runs can be compared with the old ones)
+	_fly_to(opening_shot, 700.0 if pcb else 520.0, 0.0, 5.5)
+	if pcb == null: fly_to["tilt"] = -0.35
 	opening_shot = Vector3.INF
 
 
@@ -1397,6 +1431,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 			var ext: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
 			focus = Vector3((float(ext[0]) + float(ext[2])) * 0.5, 0, -(float(ext[1]) + float(ext[3])) * 0.5)
 			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
+			tilt = 0.0
 			opening_shot = Vector3(c.x, 0, -c.y)
 			if slice <= 0.0 or page_phase == "playing": _open_on_town()
 	_select(-1)

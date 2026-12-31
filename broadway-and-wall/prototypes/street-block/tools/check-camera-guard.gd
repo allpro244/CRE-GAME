@@ -79,6 +79,15 @@ func run() -> void:
 	v.focus = Vector3(100, 0, 100); v.dist = 500.0
 	frame(v)
 	expect(sound(v) and not v.cam.global_transform.is_equal_approx(good), "good values move it again")
+	# the opening shot looks along the town; the flight after it goes back to looking down, and keeps the player's own turn
+	v.pitch_off = 0.1
+	v.opening_shot = Vector3(50, 0, 50)
+	v._open_on_town()
+	for i in 80: frame(v)
+	expect(is_equal_approx(v.tilt, -0.35) and is_equal_approx(v.dist, 520.0), "the opening shot is tilted")
+	v._fly_to(Vector3(20, 0, 20), 300.0, 0.0, 0.9)
+	for i in 12: frame(v)
+	expect(is_zero_approx(v.tilt) and is_equal_approx(v.pitch_off, 0.1), "the next flight takes the tilt away and nothing else")
 	v.free()
 	print("CAMERA GUARD failures=%d" % failures)
 	quit(1 if failures else 0)

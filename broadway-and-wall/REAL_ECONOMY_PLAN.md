@@ -987,7 +987,7 @@ From the same audit. A change that breaks any of these is a regression.
 - **The policy rate has no hard floor** (Rogoff 2016), and flats are priced on guest cards, which is a real rule.
 - **Sourced constants:**
   - `DEV_MARGIN`, `HARD_COST_PSF`, `EQUITY_PREMIUM` (the table), `RISK_PRICE`;
-  - `HOUSING_SUPPLY_ELAST`, `ENTRY_YR` / `EXIT_YR`, `MOVE_ELAST`, `WAGE_CURVE`;
+  - `BUILD_YR`, `BUILD_ELAST`, `ENTRY_YR` / `EXIT_YR`, `MOVE_ELAST`, `WAGE_CURVE`;
   - the lenders' `BOOK_SPREAD` / `NORMAL_NIM` / `DEPOSIT_SPREAD_PCT`;
   - `RENT_VOL_PRIOR`, `Z_RHO` / `Z_SIG`.
 - **Money:** the player's identity reconciles to $0 over 1,200 months, and the city ledger sums to zero.

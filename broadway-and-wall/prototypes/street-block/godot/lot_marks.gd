@@ -1,13 +1,14 @@
 # Lot marks (buildings in the game): the outlines the old map drew over its 3D layer
 # (MapView.tsx "bw-select-top"), in the same colours and weights:
-#   the selected site   gold  #f2c353, 5 px, every deed of an assembled site traced as one lot
+#   the selected site   white with a dark edge, 4 px, every deed of an assembled site traced as one lot on the ground, and
+#                       once more along its roof edges (sel_line.gdshader); walls hide it. Gold means yours, and only that
 #   the lot under the pointer  white, 2 px, 80%
 #   your buildings      a gilt lid on the roof, a band round the parapet saying what the deed is
 #                       doing (gold; listed: it breathes; a covenant sweep: rust; a workout: red),
 #                       and a gold lot line, 2 px, 70%; on your fund's the lid, the band and the line are
 #                       teal, on one you own with it the line alone ({t:"owned", bbls, status}: ownedMessage.ts;
 #                       empty when the map bar's Mine is off)
-# The page sends the site's deeds. Only the ground rim marks selection.
+# The page sends the site's deeds; shell.gd adds their roof edges.
 extends Node3D
 
 const GOLD := Color("f2c353")
@@ -33,7 +34,7 @@ const RAIL := 0.8        # metres
 
 
 func _ready() -> void:
-	sel_mi = _layer(GOLD, 5.0, 12)
+	sel_mi = _layer(Color.WHITE, 4.0, 12, preload("res://sel_line.gdshader"))
 	hov_mi = _layer(HOVER, 2.0, 10)
 	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
 	fund_line_mi = _layer(Color(FUND.r, FUND.g, FUND.b, 0.9), 2.0, 9)
@@ -45,10 +46,10 @@ func _ready() -> void:
 	add_child(owned_mi)
 
 
-func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
+func _layer(col: Color, px: float, prio: int, how: Shader = preload("res://lot_line.gdshader")) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://lot_line.gdshader")
+	m.shader = how
 	m.set_shader_parameter("col", col)
 	m.set_shader_parameter("px", px)
 	m.render_priority = prio
@@ -102,10 +103,38 @@ func set_assemblies(parents: Dictionary, boundaries: Dictionary) -> void:
 	_refresh_hover()
 
 
-func set_selection(sel_site: Array) -> void:
+# `roofs`: the site's roof edges, runs of points (shell.gd _roof_edge)
+func set_selection(sel_site: Array, roofs: Array = []) -> void:
 	site = sel_site.map(func(b): return str(b))
-	sel_mi.mesh = _lines(_union(site))
+	var runs := roofs.duplicate()
+	for r in _union(site):
+		var run := []
+		for p in r: run.append(Vector3(p.x, LIFT, p.y))
+		run.append(run[0])
+		runs.append(run)
+	sel_mi.mesh = _strokes(runs)
 	_refresh_hover()
+
+
+# runs of points as lines that face the camera: four vertices a stretch, each with the way it runs (CUSTOM0.xyz), its side
+# (CUSTOM0.w) and its end (UV.x), which the shader pushes apart by the line's width in pixels
+func _strokes(runs: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var any := false
+	for run in runs:
+		for k in run.size() - 1:
+			var a: Vector3 = run[k]
+			var b: Vector3 = run[k + 1]
+			if a.distance_squared_to(b) < 1e-4: continue
+			any = true
+			var t := (b - a).normalized()
+			for v in [[a, -1.0, -1.0], [b, -1.0, 1.0], [b, 1.0, 1.0], [a, -1.0, -1.0], [b, 1.0, 1.0], [a, 1.0, -1.0]]:
+				st.set_custom(0, Color(t.x, t.y, t.z, v[1]))
+				st.set_uv(Vector2(v[2], v[1]))
+				st.add_vertex(v[0])
+	return st.commit() if any else null
 
 
 func set_hover(bbl: String) -> void:

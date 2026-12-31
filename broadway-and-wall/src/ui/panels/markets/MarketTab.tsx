@@ -220,7 +220,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
   const landD = Math.round(land?.psf ?? 0), buildD = Math.round(sp.build), valueD = Math.round(sp.value);
   const gain = gainOf(sp);
   const costParts: Part[] = land ? [{ label: "Land", v: landD, text: `$${landD}`, fill: "land", tip: "Per buildable sf, as appraised in January" },
-    { label: "Construction", v: buildD, text: `$${buildD}`, fill: "cost", tip: "Low-rise, without land" }] : [];
+    { label: "Cost to build", v: buildD, text: `$${buildD}`, fill: "cost", tip: "Low-rise, without land" }] : [];
   const link = (t: string, go: () => void) => <button type="button" className="tb-link tb-more" onClick={go}>{t}</button>;
 
   return (
@@ -242,12 +242,12 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
             { label: "Vacant", v: avail - sublet, text: `${((avail - sublet) * 100).toFixed(1)}%`, fill: "empty", tip: `${sf(stock * (avail - sublet))} sf empty` },
           ]} />
         </ChartBox>}
-        {grades.length > 1 && <ChartBox title={<><Gloss term="effective rent">Effective rent</Gloss> by class, per sf</>}>
+        {grades.length > 1 && <ChartBox title={<><Gloss term="effective rent">Net effective rent</Gloss> by class, per sf</>}>
           <Bars rows={[...grades].reverse().map((g) => ({ label: g.g === "Trophy" ? "Trophy" : `Class ${g.g}`, text: `$${g.r.toFixed(0)}`, parts: [{ label: g.g, v: g.r, text: `$${g.r.toFixed(2)}/sf`, fill: "solid" as const }] }))} />
         </ChartBox>}
-        {land && gain !== null && <ChartBox title="Cost to build and value, per sf">
+        {land && gain !== null && <ChartBox title="Land, cost to build and value, per sf">
           <Bars rows={[
-            { label: "Cost", text: `$${landD + buildD}`, parts: costParts },
+            { label: "Total cost", text: `$${landD + buildD}`, parts: costParts },
             { label: "Value", text: `$${valueD}`, parts: [{ label: "Value", v: valueD, text: `$${valueD}/sf`, fill: "solid", tip: `At ${((1 - avail) * 100).toFixed(1)}% leased, ${cap.toFixed(2)}% cap` }] },
           ]} />
           <PartKey parts={costParts} />
@@ -277,7 +277,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks, ch
               { label: "construction cost", color: "#b07f1e", dashed: true, pts: rebase(tail1.map((h) => h.costIdx ?? NaN)) },
             ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} /> },
         ]}>
-        <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={k === "multifamily" ? `Leases signed in the last 6 months, ${Math.abs(eff / ask - 1) < 0.0005 ? "at" : `${(Math.abs(eff / ask - 1) * 100).toFixed(1)}% ${eff > ask ? "above" : "below"}`} today's asking rent` : `${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
+        <Fig k={<Gloss term="effective rent">Net effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={k === "multifamily" ? `Leases signed in the last 6 months, ${Math.abs(eff / ask - 1) < 0.0005 ? "at" : `${(Math.abs(eff / ask - 1) * 100).toFixed(1)}% ${eff > ask ? "above" : "below"}`} today's asking rent` : `${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
         {land && <Fig k="Land, middle half" late={lateTitle} v={`$${land.lo.toFixed(0)} to $${land.hi.toFixed(0)}/sf`} sub={`${land.n} lot${land.n === 1 ? "" : "s"}, per buildable sf, as appraised in January`} />}
         <Fig k={<Gloss term="yield on cost">Yield on cost</Gloss>} late={lateTitle} v={sp.yoc !== null ? `${sp.yoc.toFixed(2)}%` : ""} sub="Before loan interest and leasing costs" />
         <Fig k={<Gloss term="development spread">Development spread</Gloss>} late={lateTitle} v={sp.spread === null ? "" : `${signed(sp.spread * 100, 0)} bps`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0} sub="Yield on cost less cap rate" />

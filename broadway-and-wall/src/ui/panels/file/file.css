@@ -1190,3 +1190,5 @@ button.pf-ruler-name.on span { color: var(--text); text-decoration-color: curren
 .pf-roll-row { margin-top: -2px; }
 .pf-lever-body > .pf-roster { border: 0; padding: 0; background: none; box-shadow: none; }
 .pf-lever-body > .pf-roster > .pf-h { display: none; }
+/* another builder's job is the whole box: no rule over it */
+:is(.app, .pf-drawer) .pf-buy-col > .deal:first-child { margin-top: 0; padding-top: 0; border-top: 0; }

@@ -48,6 +48,21 @@ g.cityJobs = [{ ...job, bbl: R, use: "multifamily", mix: { multifamily: 1 } }];
 g.holdings[A] = { bbl: A, deliveredM: g.month - 1 };
 g.holdings[B] = { bbl: B, deliveredM: g.month - 9 };
 
+// A SITE IS DRAWN AS A SITE UNTIL IT OPENS (the owner's report, 2026-12-31: a building that looked complete on vacant land):
+// a job in its last month, one stopped for years and taken up again, one still stopped, and one you took over half built
+{
+  const m = 200, at = (o, dev) => DI.dynItems({ ...g, month: m, built: {}, developments: dev ? { [J]: { ...job, bbl: J, coverage: 0.8, ...o } } : {}, cityJobs: dev ? [] : [{ ...job, bbl: J, ...o }] }, lots).find((i) => i.bbl === J).prog;
+  if (!(at({ startM: m - 20, deliverM: m + 1 }) < 0.95)) fail("a job in its last month is drawn finished");
+  // a conversion's building stands on the map all along, so no page may call its lot vacant land
+  if (DI.jobSite({ cityJobs: [{ bbl: J, shell: null }] }, J) !== "Building being converted" || DI.jobSite({ cityJobs: [{ bbl: J }] }, J) !== "Building site" || DI.jobSite({}, J) !== null) fail("a lot with a job on it is not vacant land");
+  const again = at({ startM: 100, idleM: 90, deliverM: m + 12, firmId: "x" });
+  if (!(again > 0.4 && again < 0.6)) fail("a job idle for 90 months and restarted should be half built", again);
+  const stopped = at({ startM: 0, deliverM: 24, orphaned: true, cost: 100, spent: 50 });
+  if (!(Math.abs(stopped - 0.5) < 0.01)) fail("half its money is in it: half built, however long ago it stopped", stopped);
+  const taken = at({ startM: m, deliverM: m + 10, builtM: 10 }, true);
+  if (!(taken >= 0.5 && taken < 0.6)) fail("a half built job you take over is drawn half built", taken);
+}
+
 const items = DI.dynItems(g, lots);
 const a = items.find((i) => i.bbl === A), b = items.find((i) => i.bbl === B), c = items.find((i) => i.bbl === C);
 if (!a || !b || !c) { console.error("missing items"); process.exit(1); }

@@ -268,8 +268,9 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
     if s.holdings.get(bbl).is_some() { return Outcome::err("You own it."); }
     if s.listings.iter().any(|l| l.bbl == bbl) { return Outcome::err("Already listed. See the Market tab."); }
-    if s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
-        return Outcome::err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.");
+    if let Some(j) = s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.orphaned != Some(true)) {
+        let who = j.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)).map_or("Another owner", |r| r.name.as_str());
+        return Outcome::err(format!("{who} is {}. Not for sale until the work is done, due {}.", if j.shell.is_some() { "converting the building" } else { "building here" }, crate::month::econ::month_label(j.deliverM.0)));
     }
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }

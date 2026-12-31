@@ -1507,6 +1507,8 @@ export interface Development {
     startM: number;
     deliverM: number;
     baseMonths: number;
+    /** A job taken over part built: the months of work in place that day (month/takeover.rs). */
+    builtM?: number;
     signed?: PreLet[];
     /** Pre-let interest earned, sf: the frame's fair share of the class's lettings, accumulated until a tenant's worth signs. */
     preletAcc?: number;
@@ -5462,6 +5464,8 @@ export interface GameState {
         slipCash?: number;
         /** The month of that first missed draw: the cure period runs from it (rivals.ts cureOrStop). */
         slipM?: number;
+        /** Months the site stood still, short of money or stopped: neither work done nor work to do (month/cityjobs.rs months_share). */
+        idleM?: number;
         ratePct?: number;
         /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
         lender?: string;

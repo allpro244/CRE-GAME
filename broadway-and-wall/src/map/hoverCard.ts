@@ -8,6 +8,7 @@
 // market's estimate — a glance must not leak what a buyer cannot know.
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { GameState } from "@/shared/types/engine/types";
+import { jobSite } from "@/shared/cityJobs";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { cityAppraisal, resolveRec } from "@/iface/gen/value";
@@ -54,7 +55,7 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   // ...AND WHETHER IT IS IN TROUBLE (engine/jobTrouble.ts)
   const job = (g.cityJobs ?? []).find((j) => j.bbl === bbl);
   const trouble = job ? jobTrouble(g, job) : null;
-  return { address: rec.address, assetClass: assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+  return { address: rec.address, assetClass: (!building && jobSite(g, bbl)) || assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
 }
 
 /**

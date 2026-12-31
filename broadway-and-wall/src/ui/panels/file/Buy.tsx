@@ -42,6 +42,8 @@ import { maxBuildable, planDevelopment, programCost, programEffect, replacementC
 import { PROGRAMS } from "@/shared/dev";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
+import { jobSite, othersAtWork } from "@/shared/cityJobs";
+import { OthersJob } from "./OthersJob";
 import { gradeOf, ownerOf } from "@/iface/gen/rivals";
 import { sellerOf, lastMonthOf, approachLive, approachLastM, settleRead } from "@/iface/gen/acquire";
 type SettleRead = ReturnType<typeof settleRead>;
@@ -206,13 +208,17 @@ export function BuyFile({ bbl }: { bbl: string }) {
   const built = rec.class !== "land" && rec.bldgArea > 0;
   const listing = game.listings.find((l) => l.bbl === bbl);
   const phase = phaseOf(game, parcels, bbl, !!listing);
+  // somebody is building here: there is nothing to buy until it opens (offmarket.rs approach_owner)
+  const building = !listing && phase.k !== "contract" && othersAtWork(game, bbl);
   return (
     <SiteCtx.Provider value={siteSel}>
       <div className="pf pf-buy">
         <BuyHeader rec={rec} bbl={bbl} game={game} phase={phase} listed={!!listing} onDrawer={setDrawer} />
         {built && <LandmarkBanner bbl={bbl} game={game} parcels={parcels} />}
-        <BuyBody key={bbl} rec={rec} bbl={bbl} game={game} parcels={parcels} built={built} phase={phase}
-          adjacency={adjacency} />
+        {building ? <div className="pf-main"><div className="pf-card pf-buy-col">
+          <OthersJob game={game} bbl={bbl} />
+        </div></div> : <BuyBody key={bbl} rec={rec} bbl={bbl} game={game} parcels={parcels} built={built} phase={phase}
+          adjacency={adjacency} />}
         {drawer && <BuyDrawer bbl={bbl} built={built} game={game} tab={drawer} onTab={setDrawer} onClose={() => setDrawer(null)} />}
       </div>
     </SiteCtx.Provider>
@@ -225,12 +231,13 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   useNativeReads();
   const watching = !!game.watch?.includes(bbl);
   const facts: string[] = [];
+  const job = (game.cityJobs ?? []).find((j) => j.bbl === bbl);
   if (rec.class !== "land" && rec.bldgArea > 0) {
     facts.push(capFirst(isMixedUse(rec) ? mixName(rec) : useLabel(rec)), `${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${Math.round(rec.bldgArea).toLocaleString()} GSF`, `Built ${rec.yearBuilt}`);
-  } else facts.push("Land", `${sf(rec.lotArea)} lot`);
+  } else facts.push(jobSite(game, bbl) ?? "Land", `${sf(rec.lotArea)} lot`);
   facts.push(districtLabel(rec));
   const listing = game.listings.find((l) => l.bbl === bbl);
-  const status = phase.k === "contract" ? "Under contract" : listed ? "For sale" : "Off market";
+  const status = phase.k === "contract" ? "Under contract" : listed ? "For sale" : job && !job.orphaned ? (job.shell !== undefined ? "Under conversion" : "Under construction") : "Off market";
   return (
     <div className="pf-id">
       <div className="pf-id-facts">

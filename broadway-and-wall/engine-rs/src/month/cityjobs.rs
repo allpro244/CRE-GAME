@@ -94,11 +94,30 @@ pub(super) fn pay_points(s: &mut GameState, ri: usize, bbl: &str, points: f64) {
     note_deployed(r, points - partners_in);
     tag_dev(month, r, points, bbl);
 }
+/// THE SHARE OF ITS MONTHS OF WORK A JOB HAS HAD, this one counted. Months the site stood still (`idleM`) are neither work done
+/// nor work to do: a job stopped for three years and started again is where it was the day it stopped.
+pub fn months_share(j: &GameStateCityJobsItem, month: f64) -> f64 {
+    let from = j.startM.0 + o(j.idleM, 0.0);
+    max(0.0, min(1.0, (month - from + 1.0) / max(1.0, j.deliverM.0 - from)))
+}
+/// The money a job has taken by that share of its months: slow out of the ground, slow at the finishes.
+fn money_share(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
+/// A STOPPED JOB TAKEN UP AGAIN, whoever takes it: the months of work already in place, read off the money that is in it (the
+/// curve above, turned round), and the months left, with two to bring a crew and a crane back and never under three.
+pub fn resume_months(work_m: f64, spent_share: f64) -> (f64, f64) {
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..40 { let t = (lo + hi) * 0.5; if money_share(t) < spent_share { lo = t } else { hi = t } }
+    let behind = min(work_m, round(work_m * lo));
+    (behind, max(3.0, round(work_m - behind) + 2.0))
+}
+/// A month with nobody on site: the opening moves out by it, and the work stays where it is.
+fn stand_still(j: &mut GameStateCityJobsItem) {
+    j.deliverM = JsNum(j.deliverM.0 + 1.0);
+    j.idleM = Some(JsNum(o(j.idleM, 0.0) + 1.0));
+}
 /// rivals.ts monthJobSpend: the gap to the S-curve's target this month.
 fn month_job_spend(j: &GameStateCityJobsItem, month: f64) -> f64 {
-    let span = max(1.0, j.deliverM.0 - j.startM.0);
-    let t1 = min(1.0, (month - j.startM.0 + 1.0) / span);
-    let target = round(job_cost_now(j) * (t1 * t1 * (3.0 - 2.0 * t1)));
+    let target = round(job_cost_now(j) * money_share(months_share(j, month)));
     max(0.0, target - o(j.spent, 0.0))
 }
 
@@ -326,12 +345,10 @@ pub fn fund_jobs(s: &mut GameState) {
         let Some(firm) = j.firmId.clone().filter(|f| !f.is_empty()) else { fund_anonymous(s, ji); continue };
         let Some(ri) = s.rivals.iter().position(|x| x.id == firm).filter(|&i| s.rivals[i].failedM.is_none()) else { orphan_city_job(s, ji); continue };
         let bbl = j.bbl.clone();
-        let (cost, deliver, start) = (o(j.cost, 0.0), j.deliverM.0, j.startM.0);
+        let (cost, deliver, gone) = (o(j.cost, 0.0), j.deliverM.0, money_share(months_share(j, month)));
         if cost > 0.0 && deliver > month {
-            let span = max(1.0, deliver - start);
-            let t1 = min(1.0, (month - start + 1.0) / span);
             // competitors sign at a fixed price (their plans pay CONTRACT_PREMIUM_GMP), so they run a fixed price's risks
-            let ev = site_risk(s, t1 * t1 * (3.0 - 2.0 * t1), true, "rivals");
+            let ev = site_risk(s, gone, true, "rivals");
             if let Some((frac, late)) = ev {
                 let j = job(s, ji);
                 if frac > 0.0 {
@@ -374,9 +391,7 @@ pub fn fund_jobs(s: &mut GameState) {
             j.spent = Some(JsNum(o(j.spent, 0.0) + spend));
             let j = &s.cityJobs.as_ref().unwrap()[ji];
             if month >= o(j.replaceM, 0.0) {
-                let span = max(1.0, j.deliverM.0 - j.startM.0);
-                let t1 = min(1.0, (month - j.startM.0 + 1.0) / span);
-                let progress = t1 * t1 * (3.0 - 2.0 * t1);
+                let progress = money_share(months_share(j, month));
                 let to_complete = max(0.0, o(j.cost, 0.0) * (1.0 - progress));
                 let equity_left = max(0.0, o(j.equityLeft, 0.0));
                 let held = j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
@@ -414,7 +429,7 @@ pub fn fund_jobs(s: &mut GameState) {
                 let cash = s.rivals[ri].cash.0;
                 let j = job(s, ji);
                 if o(j.spent, 0.0) > o(j.cost, 0.0) * 0.15 && cure_or_stop(j, cash, month) {
-                    j.deliverM = JsNum(j.deliverM.0 + 1.0);
+                    stand_still(j);
                     let d = j.deliverM.0;
                     if !bbl.is_empty() { reschedule_supply_project(s, &bbl, d); }
                     continue;
@@ -461,7 +476,7 @@ pub fn fund_jobs(s: &mut GameState) {
                 j.debt = Some(JsNum(o(j.debt, 0.0) + cap));
                 super::rivaldebt::sync_debt(s, ri);
                 let j = job(s, ji);
-                j.deliverM = JsNum(j.deliverM.0 + 1.0);
+                stand_still(j);
                 let d = j.deliverM.0;
                 if !bbl.is_empty() { reschedule_supply_project(s, &bbl, d); }
                 continue;
@@ -472,6 +487,37 @@ pub fn fund_jobs(s: &mut GameState) {
             let r = &mut s.rivals[ri];
             r.cash = JsNum(r.cash.0 - cash_interest);
             tag_dev(month, r, cash_interest, &bbl);
+        }
+    }
+}
+
+#[cfg(test)]
+mod standing_still {
+    use super::*;
+    fn job(start: f64, deliver: f64) -> GameStateCityJobsItem {
+        serde_json::from_value(serde_json::json!({ "bbl": "a", "use": "office", "sf": 1000, "floors": 4, "startM": start, "deliverM": deliver, "cost": 1000, "spent": 0 })).unwrap()
+    }
+    /// The owner's report (2026-12-31): a site stood on the map as a finished building, called vacant land, month after month.
+    #[test]
+    fn a_month_nobody_works_builds_nothing() {
+        let mut j = job(0.0, 20.0);
+        let at = months_share(&j, 9.0);
+        for k in 1..=6 { stand_still(&mut j); assert_eq!(months_share(&j, 9.0 + k as f64), at); }
+        assert_eq!(j.deliverM.0, 26.0);
+        assert_eq!(months_share(&j, 25.0), 1.0, "and it still finishes on its last month");
+    }
+    #[test]
+    fn a_stopped_job_goes_on_from_what_is_in_it() {
+        for done in [0.0, 0.05, 0.3, 0.5, 0.8, 0.95] {
+            let (behind, left) = resume_months(24.0, done);
+            assert!(behind + left <= 27.0 && left >= 3.0, "{behind} {left}");
+            // stopped at `behind` months, idle for five years, taken up again
+            let mut j = job(0.0, 24.0);
+            j.idleM = Some(JsNum(60.0));
+            j.deliverM = JsNum(60.0 + behind + left);
+            let now = months_share(&j, 60.0 + behind - 1.0);
+            assert!((money_share(now) - done).abs() < 0.12, "{done}: starts again at {now}");
+            assert!(now < 0.95);
         }
     }
 }

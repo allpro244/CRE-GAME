@@ -16,6 +16,7 @@
  * action. Nothing here forecasts: an ask shows what the empty feet pay AT the
  * ask, never when they let.
  */
+import { AttorneyCase, historicOf } from "@/ui/kit/Historic";
 import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { purseWords } from "@/ui/kit/Owner";
 import { PLAN_HELP, SERVICE_HELP } from "@/ui/panels/OpsChoices";
@@ -538,6 +539,9 @@ function EmptyLever({ f, game, parcels }: P) {
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Buyouts {usd(clearCost)}, {has} {usd(purse)}.</div>}
       {noRaze && ask === null && (
         <div className="pf-lever-text"><b>To demolish:</b> {noRaze}</div>
+      )}
+      {noRaze && ask === null && historicOf(game, bbl) && !h.groundRentOut && (
+        <AttorneyCase game={game} parcels={parcels} bbl={bbl} />
       )}
       {ask === "leases" ? (
         <div className="pf-confirm">

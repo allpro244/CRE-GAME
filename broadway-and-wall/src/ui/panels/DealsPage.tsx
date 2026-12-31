@@ -1,3 +1,4 @@
+import { HistoricChip } from "@/ui/kit/Historic";
 import { OwnerMark, fundName } from "@/ui/kit/Owner";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FirmLink } from "@/ui/FirmLink";
@@ -701,7 +702,7 @@ export function DealsPage() {
                 <tbody>
                   {live.map((t) => (
                     <tr key={t.bbl} data-deal={`talks:${t.bbl}`}>
-                      <td><button type="button" className="tb-link" onClick={() => go(t.bbl)}>{parcels[t.bbl]?.address ?? t.bbl}</button><div className="dim">{t.sellerName}</div></td>
+                      <td><button type="button" className="tb-link" onClick={() => go(t.bbl)}>{parcels[t.bbl]?.address ?? t.bbl}</button> <HistoricChip game={game} bbl={t.bbl} /><div className="dim">{t.sellerName}</div></td>
                       <td>{t.agreed ? <>Close by <b>{monthLabel((t.closeByM ?? game.month + 1) - 1)}</b></>
                         : t.final ? "Final price" : t.round >= t.maxRounds ? "Last round" : `Round ${t.round} of ${t.maxRounds}`}</td>
                       <td className="n"><b>{usdExact(t.agreed ? t.agreedPrice ?? t.theirPrice : t.theirPrice)}</b></td>
@@ -838,7 +839,7 @@ export function DealsPage() {
         {calls.length > 0 && <div className="mini-list">
           {calls.map((c) => (
             <button key={c.bbl} className="neighbor" onClick={() => go(c.bbl)}>
-              <span className="neighbor-addr">{parcels[c.bbl]?.address ?? c.bbl}</span>
+              <span className="neighbor-addr">{parcels[c.bbl]?.address ?? c.bbl} <HistoricChip game={game} bbl={c.bbl} /></span>
               <span className="neighbor-meta">
                 {c.blind ? "Open to offers" : `Asks ${usd(c.ask!)}`}, until {monthLabel(c.lapseM)}{c.lapseM <= game.month ? " (this month)" : ""}
               </span>

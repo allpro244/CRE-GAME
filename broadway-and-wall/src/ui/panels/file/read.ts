@@ -258,7 +258,7 @@ export type LeverKey =
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "owners" | "land"
   | "use" | "tier" | "study" | "look" | "partners" | "proforma"
-  | "assemble" | "landmark" | "ground" | "hood";
+  | "assemble" | "ground" | "hood";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;
@@ -734,9 +734,9 @@ export function whyNoSale(game: GameState, bbl: string, h: Holding): string | nu
  *  a loan and tenants are none, the same press pays them off. */
 export function whyNoRaze(game: GameState, bbl: string, h: Holding): string | null {
   if (h.groundRentOut) return "Land sold. Buy it back first.";
-  if (game.landmarks?.[bbl] !== undefined) return "Landmark. Can never be demolished.";
+  if (game.landmarks?.[bbl] !== undefined) return "Historic landmark. An attorney has to win the case first.";
   const vote = game.landmarkCalendar?.[bbl];
-  if (vote) return `Landmark vote ${monthLabel(vote.voteM)}. No demolition before it.`;
+  if (vote) return `Historic landmark vote ${monthLabel(vote.voteM)}. No demolition before it.`;
   const no = consentFor(game, h, "redevelop");
   if (no) return no;
   const sold = signedSale(game, bbl);

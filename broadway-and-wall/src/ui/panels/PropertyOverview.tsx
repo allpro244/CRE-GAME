@@ -16,6 +16,7 @@
  * shown you a roll for is priced off the market model and every figure says
  * "estimate".
  */
+import { HISTORIC_STOPS } from "@/ui/kit/Historic";
 import { ioWords } from "@/ui/loanCharges";
 import { useMemo, type ReactNode } from "react";
 import { useStore } from "@/state/store";
@@ -309,7 +310,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
         ["Class", b ? `${b.grade}, quality score ${sp.score}/100` : `Quality score ${sp.score}/100`, { strong: true }],
         b && ["Building score", `${b.score}/100, ${Math.round((1 - sp.locWeight) * 100)}% weight: structure ${b.structure}/40, condition ${b.condition}/35, newness ${b.competitiveness}/25`],
         ["Condition", COND_WORD[m.cond] + (renovating ? `, renovating to ${monthLabel(h!.renovatingUntilM!)}` : ""), { bad: m.cond === "obsolete" || m.cond === "worn" }],
-        game.landmarks?.[m.bbl] !== undefined && ["Landmark", "No demolition or enlargement"],
+        game.landmarks?.[m.bbl] !== undefined && ["Historic landmark", HISTORIC_STOPS, { bad: true }],
       ]} />
     </Section>
   );

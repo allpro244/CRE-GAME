@@ -273,8 +273,8 @@ fn raze_bar(s: &GameState, rec: &ParcelRecord, bbl: &str) -> Option<String> {
     if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Some(why); }
     if h.groundRentOut.is_some() { return Some("You sold the land under this building. Buy the land back first.".into()); }
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Some("No building to demolish.".into()); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Some("This building is a landmark, so it cannot be demolished.".into()); }
-    if let Some(v) = s.landmarkCalendar.as_ref().and_then(|l| l.get(bbl)) { return Some(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(v.voteM.0))); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Some("This is a historic landmark. It cannot be demolished unless an attorney gets the landmark lifted.".into()); }
+    if let Some(v) = s.landmarkCalendar.as_ref().and_then(|l| l.get(bbl)) { return Some(format!("The city votes in {} on making this a historic landmark. No demolition until then.", crate::month::econ::month_label(v.voteM.0))); }
     if s.developments.get(bbl).is_some() { return Some("Construction is already underway.".into()); }
     crate::month::sales::under_contract(s, bbl)
 }
@@ -591,7 +591,7 @@ fn reuse_whys(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> (Vec<(&'stat
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return never("There is no building here to convert."); }
     let mf = lots::mix_of(&rec).iter().find(|x| x.0 == "multifamily").map_or(0.0, |x| x.1);
     if rec.class == AssetClass::Multifamily || mf > 0.5 { return never("This building is already mostly apartments."); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return never("This building is a landmark, so it cannot be converted."); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return never("This is a historic landmark. It cannot be converted unless an attorney gets the landmark lifted."); }
     if s.developments.get(bbl).is_some() { return never("Work is already under way here."); }
     if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return never("The tenant who leases your land controls this building."); }
     let mut out = Vec::new();
@@ -877,8 +877,8 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if rec.class != AssetClass::Land { return Outcome::err("Demolish the existing building first."); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Outcome::err(why); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked: the existing building cannot be replaced."); }
-    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("This is a historic landmark. The building cannot be replaced unless an attorney gets the landmark lifted."); }
+    if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The city votes in {} on making this a historic landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
     // the anchor is the one on the book: the signed terms held against this site, when the caller's copy is them

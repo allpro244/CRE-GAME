@@ -1,3 +1,4 @@
+import { HISTORIC_STOPS } from "@/ui/kit/Historic";
 import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
@@ -68,7 +69,7 @@ export function useAssembleCandidates(
         : game.developments[n] ? "Under construction"
         : game.groundLeases?.[n] ? "Ground leased"
         : signedSale(game, n) ? "Under contract"
-        : game.landmarks?.[n] !== undefined ? "Landmark"
+        : game.landmarks?.[n] !== undefined ? "Historic landmark"
         : stands ? whyNoRaze(game, n, h)?.replace(/\.$/, "") ?? null
         : null;
       const clear = stands && !why ? clearBill(game, parcels, h, r).total : 0;
@@ -849,7 +850,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
   const landmarked = game.landmarks?.[bbl] !== undefined;
   const planning = landmarked && (
     <div className="hint">
-      Landmark: no demolition or enlargement, permanently. Rents about 7% above market.
+      Historic landmark. {HISTORIC_STOPS} Rents about 7% above market.
     </div>
   );
 

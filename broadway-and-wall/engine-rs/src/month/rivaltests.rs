@@ -111,13 +111,11 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
         }
         if breached {
             if !swept_on {
-                rivaldebt::bump_rival_rel(&mut s.rivals[i], &x.lender, -3.0);
                 let what = match dscr { Some(d) if d_fail => format!("income {}x the payments, {}x asked", fixed(d, 2), fixed(min_dscr, 2)), _ => format!("the loan {}% of the value, {}% allowed", round(100.0 * ltv.unwrap_or(0.0)), round(100.0 * max_ltv)) };
                 firmops::log_firm(s, &id, FirmMove::Event, format!("Failed a loan test from {}: {what}. Spare rent now pays down the loan", x.lender), Some(&bbl), None);
             }
             let was = t.breachMs.map_or(0.0, |b| b.0);
             (t.sweep, t.cleanQs, t.breachMs) = (Some(true), None, Some(JsNum(was + 1.0)));
-            if pl::breach_opens_file(was + 1.0) && !pl::breach_opens_file(was) && !trap { rivaldebt::bump_rival_rel(&mut s.rivals[i], &x.lender, -6.0); }
             // Owners give a building up where both hold: it is worth less than its loan, and it does not earn its payments
             // (Goldberg and Capone, "A Dynamic Double-Trigger Model of Multifamily Mortgage Default", Real Estate
             // Economics 30(1), 2002). A loan the firm stands behind it goes on paying.
@@ -128,7 +126,6 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
             // (a bond loan's trap opens a little over its test: playerloans.rs TRAP_OPENS_OVER)
             let clean = if trap && dscr.is_some_and(|d| d < min_dscr + pl::TRAP_OPENS_OVER) { 0.0 } else { t.cleanQs.map_or(0.0, |c| c.0) + 1.0 };
             t.cleanQs = Some(JsNum(clean));
-            rivaldebt::bump_rival_rel(&mut s.rivals[i], &x.lender, 0.1);
             if clean >= 2.0 { (t.sweep, t.breachMs, t.cleanQs, t.swept) = (None, None, None, None); }
         }
         let spare = if t.sweep == Some(true) { min(max(0.0, round(cash_yr / 12.0 - pmt)), workout::row_on(s, &id, &bbl).map_or(0.0, |x| x.balance.0)) } else { 0.0 };

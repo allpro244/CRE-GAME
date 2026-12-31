@@ -70,6 +70,7 @@ pub mod value;
 pub mod street;
 pub mod trades;
 pub mod lenders;
+pub mod lenderfile;
 pub mod creditnews;
 pub mod bestloan;
 pub mod quote;
@@ -2090,8 +2091,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let names: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
                 for n in &names {
                     let b = |x: bool| if x { 1.0 } else { 0.0 };
-                    out.push(b(W::desk_will_extend(s, n, 20.0, None))); out.push(b(W::desk_will_extend(s, n, 50.0, None)));
-                    out.push(b(W::desk_will_extend(s, n, 50.0, Some((noi, noi * [0.5, 1.0, 2.0][k % 3])))));
+                    out.push(b(W::desk_will_extend(s, n, None)));
+                    out.push(b(W::desk_will_extend(s, n, Some((noi, noi * [0.5, 1.0, 2.0][k % 3])))));
                     out.push(W::extension_fee_pct(s, n)); out.push(W::extension_bump_pct(s, n));
                 }
                 let mut snap = lots::TownSnap::new(s, p);

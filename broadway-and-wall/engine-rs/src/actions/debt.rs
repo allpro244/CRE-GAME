@@ -272,8 +272,6 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     crate::month::playerloans::log_principal(s, -balance, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
     clear(s);
-    crate::month::playerloans::bump_lender_rel(s, &lender, 0.5);
-    if mezz.is_some() { crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 0.5); }
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     let and_mezz = if mezz.is_some() { " and Cordage (mezzanine loan)" } else { "" };
     let text = if penalty > 0.0 {
@@ -311,7 +309,6 @@ fn pay_off_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     // (a default file on the first loan is that lender's, and stays open)
     if let Some(w) = s.workouts.as_mut() { if w.get(bbl).is_some_and(|w| w.junior == Some(true)) { w.remove(bbl); } }
     let holder = crate::month::playerloans::loan_lender(&mezz);
-    crate::month::playerloans::bump_lender_rel(s, &holder, 0.5);
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     news(s, NewsItemKind::Deal, format!("Paid off the mezzanine loan on {addr}: ${} to {holder}{plus}. First mortgage unchanged.", loc_str(balance)));
     Outcome { msg: Some(format!("Mezzanine loan paid off: ${}.", loc_str(due))), ..Default::default() }
@@ -479,8 +476,8 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     })).expect("the mezz note");
     // a NaN appraisal is saved as null and the key stays (set as JsNum, not through json!)
     let mut mezz = mezz; mezz.origValue = Some(JsNum(orig_value));
+    crate::month::lenderfile::note_borrowed(s, "Cordage Debt Partners", q.principal);
     s.holdings.get_mut(bbl).unwrap().mezz = Some(crate::state::Nullable::Val(mezz));
-    crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 2.0);
     let cr0 = s.creditRec.clone();
     s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, cr0, q.termM));
     let text = format!("Mezzanine loan closed · {} · Cordage · {} at {}%, {} points, due {}. Net proceeds {}.", rec.address, crate::month::demand::money(q.principal),
@@ -617,12 +614,6 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     Outcome::default()
 }
 
-/// debt.ts productById(id).lender: any sheet the engine writes, internal ones too; an unknown id reads as the first.
-fn lender_of(id: &str) -> &'static str {
-    let rows = crate::month::tables::LOAN_PRODUCT_ROWS;
-    rows.iter().find(|r| r.0 == id).unwrap_or(&rows[0]).1
-}
-
 /// facility.ts openFacility: the pledged deeds' mortgages and mezz repaid out of a crossed facility's proceeds
 /// at `lev` of the borrowing base (a live facility refinanced at the same table); a shortfall from cash, then the line.
 pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: f64) -> Outcome {
@@ -648,20 +639,13 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
             return Outcome::err(format!("The facility is {} short of the existing loans, fees and {} of prepayment penalties. Your cash and available credit do not cover it.", money(cost - draw), money(q.penalties)));
         }
         if draw >= cost { s.cash = JsNum(s.cash.0 + (draw - cost)); } else { credit::fund_cash_need(s, dv, p, snap, cost - draw, true); }
+        crate::month::lenderfile::note_borrowed(s, q.lender, draw);
         let replacing = s.facility.is_some();
         s.facility = None;
         for b in &pool {
-            let (loan_prod, mezz_holder) = match s.holdings.get(b) {
-                Some(h) => (h.loan.val().map(|l| l.product.clone()), h.mezz.as_ref().and_then(|m| m.val()).map(|m| m.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()))),
-                None => (None, None),
-            };
-            if let Some(prod) = loan_prod {
-                crate::month::playerloans::bump_lender_rel(s, lender_of(&prod), 0.4);
-                s.holdings.get_mut(b).unwrap().loan = crate::state::Nullable::Null;
-            }
-            if let Some(holder) = mezz_holder {
-                crate::month::playerloans::bump_lender_rel(s, &holder, 0.3);
-                s.holdings.get_mut(b).unwrap().mezz = Some(crate::state::Nullable::Null);
+            if let Some(h) = s.holdings.get_mut(b) {
+                h.loan = crate::state::Nullable::Null;
+                if h.mezz.is_some() { h.mezz = Some(crate::state::Nullable::Null); }
             }
             if let Some(w) = s.workouts.as_mut() { w.remove(b); }
         }
@@ -675,6 +659,8 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
             ioUntilM: JsNum(month + q.io_m), amortYears: JsNum(q.amort_years), monthlyPmt: JsNum(pmt), minDSCR: JsNum(q.min_dscr),
             maxLTV: JsNum(q.advance), recourse: q.recourse, breachedSince: None, sweep: None, arrearsMs: None, accelM: None, accelWhy: None, noticedM: None,
         });
+        let rec = s.creditRec.take();
+        s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, rec, q.term_m));
         for b in &pool { crate::month::deedexit::pool_deed_ledger(s, b); }
         crate::month::fund::log_books(s, "debtSvc", fees + q.penalties);
         { let d = draw - q.payoff; if d != 0.0 && d.is_finite() { crate::month::fund::log_books(s, "borrowed", d); } }

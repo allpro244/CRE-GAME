@@ -1,24 +1,20 @@
-import { useState, Fragment } from "react";
-import { districtLabelOf } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
 import { lenderHealth, capitalRatio, targetCapital, cashSplit, depositApy, insuredLimit } from "@/iface/gen/lenders";
 import { sweepApy } from "@/iface/gen/types";
 import { INCOME_TAX_RATE } from "@/shared/tax";
-import { lenderQuote } from "@/ui/lenderQuote";
+import { lenderQuote, owedTo } from "@/ui/lenderQuote";
 import { LineChart } from "@/ui/Chart";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
-import { bankStatement } from "@/ui/panels/NotesPage";
-import { lineLender } from "@/iface/gen/credit";
-import { BankLink, Facts, LoanBook, classWord, type Fact } from "@/ui/panels/BankProfile";
-import { appetiteAdvance } from "@/iface/gen/pricing";
+import { BankLink, Facts, openBank } from "@/ui/panels/BankProfile";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function TheBanks() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
   const lenders = game.lenders ?? [];
-  const [open, setOpen] = useState<string | null>(null);
+  const owed = owedTo(game, parcels);
   if (!lenders.length) return null;
   return (
     <>
@@ -68,8 +64,7 @@ export function TheBanks() {
             const failed = l.failedM !== undefined, shut = failed || l.appetite < 0.12;
             const most = lenderQuote(game, l)?.ltv ?? null;
             return (
-              <Fragment key={l.id}>
-                <tr className={open === l.id ? "cap-on" : undefined} aria-expanded={open === l.id} onClick={() => setOpen(open === l.id ? null : l.id)}>
+                <tr key={l.id} onClick={() => openBank(l.name)}>
                   <td><BankLink name={l.name} /></td>
                   <td className="n">{usd(l.book)}</td>
                   <td className={"n" + (h.bad ? " neg" : "")}>{(capitalRatio(l) * 100).toFixed(1)}%</td>
@@ -80,68 +75,14 @@ export function TheBanks() {
                   <td className="n">{l.chargeOffsYr > 0 ? usd(l.chargeOffsYr) : ""}</td>
                   <td className={"n" + (l.appetite < 0.5 ? " neg" : "")}>{failed ? "" : l.appetite.toFixed(2)}</td>
                   <td className={"n" + (shut ? " neg" : "")}>{shut ? "Not lending" : most !== null ? `${(most * 100).toFixed(0)}%` : ""}</td>
-                  <td className="n">{l.yours > 0 ? usd(l.yours) : ""}</td>
+                  <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>
                   <td className={h.bad ? "neg" : ""}>{h.word.charAt(0).toUpperCase() + h.word.slice(1)}</td>
                 </tr>
-                {open === l.id && <tr className="cap-static"><td colSpan={10} style={{ padding: "8px 0 16px 16px" }}><Statement name={l.name} /></td></tr>}
-              </Fragment>
             );
           })}
         </tbody>
       </table>
       </div>
-    </>
-  );
-}
-
-/** One lender's row opened: its funding and book in figures, then its loans. */
-function Statement({ name }: { name: string }) {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const l = game.lenders!.find((x) => x.name === name)!;
-  const h = lenderHealth(l, game.econ);
-  const failed = l.failedM !== undefined;
-  const conc = l.book > 0 ? l.yours / l.book : 0;
-  const book = bankStatement(game, parcels, name);
-  const cityTotal = book.reduce((a, r) => a + r.balance, 0);
-  const nim = (l.bookYield ?? 0) - Math.max(0, l.fundCost ?? 0);
-  const sum = (key: "klass" | "district") => {
-    const by: Record<string, number> = {};
-    for (const r of book) by[r[key]] = (by[r[key]] ?? 0) + r.balance;
-    return Object.entries(by).sort((a, b) => b[1] - a[1]);
-  };
-  const classCap = l.kind === "bank" ? 0.45 : l.kind === "life" ? 0.55 : l.kind === "conduit" ? 0.65 : 1;
-  const shares = sum("klass"), districts = sum("district").slice(0, 3);
-  const share = (v: number) => `${(100 * v / cityTotal).toFixed(0)}%`;
-  const full = (v: number) => cityTotal > 40_000_000 && classCap < 1 && v / cityTotal > classCap;
-  const stranded = book.filter((r) => r.yours && h.bad && r.matM - game.month <= 60).length;
-  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-  return (
-    <>
-      {failed && <div className="cap-note neg">Failed. Existing loans are still owed. No new loans.</div>}
-      {stranded > 0 && <div className="cap-note neg">{stranded} of your loans here mature within 5 years. You may need another lender.</div>}
-      <div className="cap-cols">
-        <Facts head="Lender" rows={[
-          ["Capital", usd(l.capital), l.capital <= 0 ? "neg" : ""],
-          !failed && l.appetite >= 0.12 && l.appetite < 0.6 && ["Advance, of normal", `${(100 * appetiteAdvance(l.appetite)).toFixed(0)}%`, "warn"],
-          l.dep?.rate !== undefined && ["Deposits", `${usd(l.dep.total)} at ${l.dep.rate.toFixed(2)}%`],
-          !failed && l.bookYield !== undefined && l.fundCost !== undefined && ["Loan yield, cost of funds", `${l.bookYield.toFixed(2)}%, ${Math.max(0, l.fundCost).toFixed(2)}%`],
-          !failed && l.bookYield !== undefined && l.fundCost !== undefined && ["Net interest margin", `${nim.toFixed(2)}%`, nim < 1.5 ? "neg" : ""],
-          (l.divYr ?? 0) > 0 && ["Dividends this year", usd(l.divYr!)],
-          ["Charge-offs, all time", usd(l.chargeOffsTotal)],
-        ]} />
-        <Facts head="Loans and lines" rows={[
-          l.yours > 0 && ["Yours", `${usd(l.yours)}, ${(conc * 100).toFixed(2)}%`, conc > 0.06 ? "warn" : ""],
-          lineLender(game)?.id === l.id && (game.loc?.balance ?? 0) > 0 && ["Your line, drawn", usd(game.loc.balance)],
-          l.namedBook !== undefined && ["Known owners, yours included", usd(l.namedBook)],
-          l.namedBook !== undefined && ["Everyone else", usd(Math.max(0, l.book - l.namedBook))],
-          (l.namedDefault ?? 0) > 0 && ["In default", usd(l.namedDefault ?? 0), "neg"],
-          cityTotal > 0 && ["Listed below", usd(cityTotal)],
-        ]} />
-        {cityTotal > 0 && <Facts head="By property type" rows={shares.map(([k, v]) => [cap(classWord(k)), `${share(v)}${full(v) ? `, limit ${(classCap * 100).toFixed(0)}%, lending less` : ""}`, full(v) ? "neg" : ""] as Fact)} />}
-        {districts.length > 1 && <Facts head="By district" rows={districts.map(([k, v]) => [districtLabelOf(parcels, k), share(v)] as Fact)} />}
-      </div>
-      {book.length > 0 && <LoanBook rows={book} />}
     </>
   );
 }

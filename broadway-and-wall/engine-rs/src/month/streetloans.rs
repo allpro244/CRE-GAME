@@ -140,7 +140,7 @@ impl Offer {
 /// borrows from takes a little off (`rivaldebt::Regular`).
 pub fn quotes_to(s: &GameState, holder_id: &str, value: f64, noi_yr: f64, klass: Option<&str>, condition: Option<&str>) -> Vec<quote::DeskQuote> {
     let mut out = quote::desk_quotes_for(s, value, noi_yr, klass, None, condition, T::DIRECT_HOLD_Y);
-    let regular = rivaldebt::Regular::owner(s, holder_id);
+    let regular = super::lenderfile::Regular::owner(s, holder_id);
     for q in &mut out { q.rate_pct = max(0.05, q.rate_pct - regular.off(q.lender)); }
     let cost = |q: &quote::DeskQuote| quote::spread_of(s, q.product, q.rate_pct) + q.over;
     super::firmops::js_sort_by(&mut out, |a, b| cost(a) - cost(b));
@@ -666,7 +666,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let coupon = x.balance.0 * x.ratePct.0 / 100.0;
         let (fee, bump, down) = workout::ext_due(s, &x.lender, x.balance.0);
         let cash = cash_of(s, &x.holderId);
-        if x.balloonM.is_none() && workout::may_extend(x.extensions) && cash >= down && workout::desk_will_extend(s, &x.lender, T::FILE_OPENS_AT, Some((x.noiYr.0, coupon))) {
+        if x.balloonM.is_none() && workout::may_extend(x.extensions) && cash >= down && workout::desk_will_extend(s, &x.lender, Some((x.noiYr.0, coupon))) {
             let paid = down + if cash - down >= fee { fee } else { 0.0 };
             s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(round(cash - paid)));
             x.balance = JsNum(round(x.balance.0 - down + if paid > down { 0.0 } else { fee }));

@@ -303,7 +303,7 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };
     qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
-    playerloans::bump_lender_rel(s, product.lender, 2.0);
+    super::lenderfile::note_borrowed(s, product.lender, principal);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);
     loan

@@ -290,6 +290,19 @@ fn package_read(s: &GameState, r_ix: usize, bbls: &[String]) -> (f64, f64, f64) 
     (0.88 + 0.14 * u("pfpx"), js_num(&to_fixed(1.04 + 0.12 * u("pflim"), 3)), 1.0 + (u("pfdd") * 3.0).floor())
 }
 
+/// A firm that turned your price for the package down, and that price: it keeps no bid here after that (sales.rs let_go, for one building).
+pub fn let_go(s: &mut GameState, bid: &PortfolioSaleBidsItem, at: f64) {
+    if let Some(ps) = s.portfolioSale.as_mut() { ps.passed.get_or_insert_with(JsMap::new).set(bid.firmId.as_deref().unwrap_or(&bid.name), JsNum(at)); }
+}
+/// What a firm that turned your price down would have to pay to be back: that price, or your ask where it is now less. None: it never did.
+/// It returns once its own limit reaches that, because the buildings have come to be worth more or you ask less, and bids it.
+/// It was back the month after, at the same number, for as long as the package stood (owner, 2026-12-31).
+fn back_at(s: &GameState, i: usize) -> Option<f64> {
+    let (ps, r) = (s.portfolioSale.as_ref()?, &s.rivals[i]);
+    let m = ps.passed.as_ref()?;
+    m.get(&r.id).or_else(|| m.get(&r.name)).map(|v| min(ps.ask.0, v.0))
+}
+
 /// vehicles.ts purseOf(...) === "fund" (portfolio.ts onFundBook).
 pub(crate) fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
 
@@ -317,9 +330,15 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
         let nbbls = bbls.len();
         let (sum_parts, indicative) = if unsolicited { (0.0, 0.0) } else { portfolio_quote(s, p, &bbls) };
         // a bid stands to its date; on a package you listed the bidder then renews it where it would still pay that and can
+        // (one that turned your price down lets it run out: it has said its last)
         let mut bids = std::mem::take(&mut s.portfolioSale.as_mut().unwrap().bids);
         bids.retain_mut(|b| {
             if month <= b.expiresM.0 { return true; }
+            if let Some(at) = b.refused.filter(|_| !unsolicited) {
+                let_go(s, b, at.0);
+                news(s, NewsItemKind::Warn, format!("{} let its {} package bid expire: your {} is above its limit.", b.name, money(b.price.0), money(at.0)));
+                return false;
+            }
             let ri = s.rivals.iter().position(|r| b.firmId.as_deref().map_or(r.name == b.name, |id| r.id == id));
             let stays = !unsolicited && ri.is_some_and(|i| {
                 let (open, limit, _) = package_read(s, i, &bbls);
@@ -336,12 +355,16 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
             s.portfolioSale = None;
             news(s, NewsItemKind::Info, format!("Unsolicited bid on {} of your buildings lapsed. You can list a package again.", number_to_string(nbbls as f64)));
         } else if !unsolicited {
-            let pool: Vec<usize> = portfolio_buyers(s, p, &bbls, min(ask, indicative)).into_iter().filter(|&i| {
+            let mut pool: Vec<usize> = portfolio_buyers(s, p, &bbls, min(ask, indicative)).into_iter().filter(|&i| {
                 let r = &s.rivals[i];
                 !s.portfolioSale.as_ref().unwrap().bids.iter().any(|x| x.firmId.as_deref() == Some(r.id.as_str()) || x.name == r.name)
             }).collect();
+            let able = pool.len();
+            pool.retain(|&i| back_at(s, i).is_none_or(|px| { let (open, limit, _) = package_read(s, i, &bbls); px <= round(indicative * open * limit) && package_can_close(s, p, i, &bbls, px, false) }));
             if pool.is_empty() && nbids == 0 {
-                if age > 0.0 && age % 12.0 == 0.0 {
+                if age > 0.0 && age % 12.0 == 0.0 && able > 0 {
+                    news(s, NewsItemKind::Warn, "Every firm that can pay for your package has turned down your price. They return if you ask less or its value rises.".into());
+                } else if age > 0.0 && age % 12.0 == 0.0 {
                     news(s, NewsItemKind::Warn, format!("No firm in the city can pay for your package, appraised at {}. It stays for sale. The buildings may sell one by one.", money(sum_parts)));
                 }
             } else {
@@ -351,10 +374,11 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
                 if !ready.is_empty() && nbids < 3 {
                     let who = ready[0];
                     let (open, limit, _) = package_read(s, who, &bbls);
-                    let price = round(min(ask, indicative * open));
+                    // one that comes back knows what you would take, and has the money for it now
+                    let price = back_at(s, who).unwrap_or_else(|| round(min(ask, indicative * open)));
                     let (name, id) = (s.rivals[who].name.clone(), s.rivals[who].id.clone());
                     let live = s.portfolioSale.as_mut().unwrap();
-                    live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) });
+                    live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None });
                     firmops::js_sort_by(&mut live.bids, |a, b| b.price.0 - a.price.0);
                     let inside = pct0((1.0 - price / max(1.0, sum_parts)) * 100.0);
                     raise_alert(s, "good", format!("Package bid from {name}"),
@@ -404,8 +428,8 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     let month = s.month.0;
     let limit = bidder_limit(s);
     let (name, id) = (s.rivals[bi].name.clone(), s.rivals[bi].id.clone());
-    s.portfolioSale = Some(PortfolioSale { bbls: bbls.clone(), ask: JsNum(price), listedM: s.month, sumOfParts: JsNum(sum_parts), unsolicited: Some(true),
-        bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)) }] });
+    s.portfolioSale = Some(PortfolioSale { bbls: bbls.clone(), ask: JsNum(price), listedM: s.month, sumOfParts: JsNum(sum_parts), unsolicited: Some(true), passed: None,
+        bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None }] });
     let n = bbls.len();
     let rel = if price >= sum_parts { "above".to_string() } else { format!("{}% under", pct0((1.0 - price / sum_parts) * 100.0)) };
     raise_alert(s, "good", format!("Unsolicited package bid from {name} on {n} of your buildings"),

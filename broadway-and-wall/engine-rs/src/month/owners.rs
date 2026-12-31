@@ -153,6 +153,16 @@ fn land_tier_of(rec: &ParcelRecord, r: f64) -> HolderTier {
 /// The register and its pools by tier (all, and the dirt pools with no institutions).
 pub struct Reg { pub holders: Vec<Holder>, all: [Vec<usize>; 3], dirt: [Vec<usize>; 3] }
 
+impl Reg {
+    /// The hash-derived holder of this id (`holder_id_of`, turned round).
+    fn by_id(&self, id: &str) -> Option<&Holder> {
+        let tier = match id.as_bytes().first()? { b'M' => HolderTier::Major, b'm' => HolderTier::Middle, b's' => HolderTier::Small, _ => return None };
+        let i: usize = id[1..].parse().ok()?;
+        let h = &self.holders[*self.all[TIERS.iter().position(|t| *t == tier)?].get(i)?];
+        (h.id == id).then_some(h)
+    }
+}
+
 thread_local! {
     static BUILT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static REG: RefCell<Option<(Vec<u64>, std::sync::Arc<Reg>)>> = const { RefCell::new(None) };
@@ -232,6 +242,15 @@ pub fn kept_by<'a>(s: &'a GameState, bbl: &str) -> Option<&'a Holder> {
     let last = s.lastTradeM.as_ref().and_then(|l| l.get(bbl)).map_or(-1.0, |v| v.0);
     if last <= pin.m.0 { s.retiredHolders.as_ref()?.iter().find(|x| x.id == pin.id) } else { None }
 }
+/// WHO THE REGISTER LAST FOUND HOLDING THE DEED (streetloans.rs read_holders), until it is sold: a sale by its holder, or a
+/// lender taking it, strikes the entry off, and a buyer off the street's books is noted in `registerBuys` till the next read.
+/// Below, a buyer is picked by the lot's class and size, so without this a building torn down or a lot added to was sold:
+/// its owner was paid the appraisal and its loan paid off, by nobody, and a lot it had listed stayed on the tape in its name.
+fn on_record<'a>(s: &'a GameState, reg: &'a Reg, bbl: &str) -> Option<&'a Holder> {
+    let id = s.streetDeedHolder.as_ref()?.get(bbl)?;
+    if s.registerBuys.as_ref().is_some_and(|b| b.get(bbl).is_some()) { return None; }
+    reg.by_id(id).or_else(|| s.retiredHolders.as_ref()?.iter().find(|h| h.id == *id))
+}
 /// holderOf for a record the caller has already found on no firm's or the player's books (`firm_owned` false): the
 /// same answer without walking every firm's deeds again (CPU_USE_REPORT.md).
 pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord) -> Option<Holder> {
@@ -239,6 +258,7 @@ pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str
     if let Some(h) = kept_by(s, bbl) { return Some(h.clone()); }
     let reg = base_register(s, parcels);
     if reg.holders.is_empty() { return None; }
+    if let Some(h) = on_record(s, &reg, bbl) { return Some(h.clone()); }
     let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
     let key = match s.deedSalt.as_ref().and_then(|d| d.get(bbl)) { Some(v) => format!("{bbl}:sold{}", number_to_string(v.0)), None => bbl.to_string() };
     let r = hash01(&format!("{key}:t"));

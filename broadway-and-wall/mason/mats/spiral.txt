@@ -45,7 +45,7 @@ Box 8d7453 0.8 0
 Accent 3f5a4e 0.7 0
 Sign 3c2c26 0.7 0
 Glass glass bronze office 6a5138
-Shop wall exchange 3a4148
+Shop glass low_iron shop 6a5138
 Pave a8a297 0.9 0 block
 Roof 99968d 0.9 0 gravel
 Soffit b5afa2 0.8 0
@@ -79,7 +79,7 @@ Box 3d4543 0.8 0
 Accent a5673c 0.7 0
 Sign 2b3138 0.7 0
 Glass glass smoke office 3c3f41
-Shop wall exchange 3a4148
+Shop glass low_iron shop 3c3f41
 Pave a8a297 0.9 0 block
 Roof 99968d 0.9 0 gravel
 Soffit b5afa2 0.8 0

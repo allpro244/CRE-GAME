@@ -40,7 +40,7 @@ Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 2c2e30 0.5 0.4
 Glass glass smoke office 3a3d40
-Shop wall harbor 3a4148
+Shop glass low_iron shop 3a3d40
 finish
 Green 4f616e 0.15 0
 GreenA 4a5c68 0.15 0
@@ -61,7 +61,7 @@ Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 8f9698 0.5 0.4
 Glass glass blue office 9aa1a6
-Shop wall harbor 3a4148
+Shop glass low_iron shop 9aa1a6
 finish
 Green 4f4034 0.15 0
 GreenA 49392e 0.15 0

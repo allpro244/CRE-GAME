@@ -57,6 +57,11 @@ import { mulberry32, ringArea, centroid, bboxOfRing, convexHull } from "./geom.m
 import { chaikin, crinkle, inRing, rect, offsetInward } from "./citygen.mjs";
 import { cut } from "./cities.mjs";
 import * as TM from "./maths.mjs";
+import { coastBearingAt } from "./natural.mjs";
+import {
+  PER_KM2, PARK_M, SQUARE_M, STATION_GAP_M, SECOND_W, THIRD_P, THIRD_W,
+  centreReach, dealCharacters, edgeWaves, presetOf, quarterAt, spread, PARK_SHAPES, SQUARE_SHAPES,
+} from "./quarters.mjs";
 
 const TAU = Math.PI * 2;
 const R2D = 180 / Math.PI;
@@ -819,6 +824,8 @@ const DEFAULT_STREETS = ["Market St", "Church St", "Mill St", "Bridge St", "Scho
 const OLD_DISTRICT = ["The Landing", "Harborside", "The Wharves", "Old Town", "The Quays", "Dockhead", "The Slips", "The Battery", "Shipside"];
 const CORE_DISTRICT = ["The Exchange", "The Change", "Bankside", "Custom House", "Merchants Row", "The Counting House", "The Cross"];
 const IND_DISTRICT = ["The Yards", "Millside", "The Ropewalk", "Foundry Flats", "Tannery Flats", "The Gasworks", "The Drydocks"];
+const SECOND_NAMES = ["Midtown", "The Circle", "Central Square", "The Crossroads", "Grand Cross"];
+const THIRD_NAMES = ["The Junction", "Borough Hall", "The Plaza", "Fulton Corner"];
 const RESI_DISTRICT = ["The Brownstones", "The Terraces", "The Crescents", "Uptown", "The Rows"];
 
 const COMPASS = ["East", "Northeast", "North", "Northwest", "West", "Southwest", "South", "Southeast"];
@@ -903,6 +910,9 @@ export function islandConfig(seed, opts = {}) {
   // this flag and reads the SAME draws in the same order, so a saved plan-3
   // town rebuilds byte-identical.
   const frontage = (opts.planV ?? 3) >= 4;
+  // A town larger than the standard island, from plan 25, on natural streets: how many times as wide it will be stretched.
+  // What follows the land's own size (quarters.mjs) is drawn here at 1/K, so that the stretch gives it its real one.
+  const K = (opts.planV ?? 3) >= 25 && opts.streets === "natural" && opts.k > 1 ? opts.k : 1;
   const nm = islandNaming(s);
 
   // --- 1. the shoreline ------------------------------------------------------
@@ -921,7 +931,7 @@ export function islandConfig(seed, opts = {}) {
   // or a Hamlet would come out smooth and unfractured.
   const spacing = Dc.f(215, 255);
   const coastAmp = Dc.f(15, 26);
-  const esplanade = Dc.f(22, 26);
+  const esplanade = Dc.f(22, 26) / K;         // a promenade is as wide in a big town as in a small one
   // WHAT KIND OF ISLAND THIS IS, from the water. Own salt so the coast
   // stream (area, spacing, noise) still draws in the same order; the
   // programme only scales which lobes `profile` applies. Lots move — the
@@ -1679,7 +1689,7 @@ export function islandConfig(seed, opts = {}) {
     resi: [kResi, ...(hasRole("resiB") && kResi2 ? [kResi2] : [])],
   };
   const leaves = leavesOf(partition);
-  const leafOf = (p) => leaves.find((l) => inLeaf(l.hp, p))?.district ?? null;
+  let leafOf = (p) => leaves.find((l) => inLeaf(l.hp, p))?.district ?? null;
   for (const l of land) l.d = leafOf(l.p);
 
   // --- 4. the street grammars ------------------------------------------------
@@ -2114,6 +2124,106 @@ export function islandConfig(seed, opts = {}) {
       role: c.role,
     }));
 
+  const quarters = K > 1 ? layQuarters() : null;
+
+  /**
+   * A TOWN LARGER THAN THE STANDARD ISLAND IS MADE OF MORE NEIGHBOURHOODS (quarters.mjs). The roles above keep what they are
+   * for: they say where downtown, the landing, the yards and the housing lie. Here the ground is given out again, to as many
+   * neighbourhoods as it has room for, round the centres and between them, and each gets its own streets, lots, age and name.
+   */
+  function layQuarters() {
+    const Dq = dice(stream(s, 0x9a127e));
+    const Dw = dice(stream(s, 0xb0a7d5));
+    const far = Math.max(...land.map((l) => dist(l.p, cores[0].xy)));
+    const reach = centreReach(K);
+    const main = cores[0];
+    // THE CENTRES. Downtown stays where the town started. The second stands farther up the island than the standard one's
+    // midtown, so that low ground lies between the two; the seats that only marked the far end go to the shopping streets.
+    const secondAt = wants(ptAt(quantile(Dq.f(0.66, 0.80))), null, 80) ?? cores[1].xy;
+    const second = { xy: [Math.round(secondAt[0]), Math.round(secondAt[1])], w: +Dq.f(SECOND_W[0], SECOND_W[1]).toFixed(2), r: Math.round(Dq.f(225, 285)), role: "mid" };
+    const third = K >= 2.4 && Dq.chance(THIRD_P) ? (() => {
+      const [p] = spread(1, land, [main.xy, second.xy], Dq, { clear: 70, draws: 14 });
+      return p ? { xy: p.map(Math.round), w: +Dq.f(THIRD_W[0], THIRD_W[1]).toFixed(2), r: Math.round(Dq.f(190, 240)), role: "third" } : null;
+    })() : null;
+    // (every port this size has its yards: where the drawing had no room for them, on the shore farthest from the centres)
+    const docks = cores.find((c) => c.role === "ind")
+      ?? { xy: spread(1, land, [main.xy, second.xy], Dq, { draws: 14, want: (l) => l.edge > 60 && l.edge < 160 })[0].map(Math.round), w: 0.58, r: Math.round(Dq.f(160, 205)), role: "ind" };
+    cores.length = 0;
+    cores.push(main, second, ...(third ? [third] : []), docks);
+    for (const c of cores) c.r = Math.round(c.r * reach);
+
+    // THE NEIGHBOURHOODS: one round each centre, one at the landing, one at the docks, the rest spread over what is left.
+    const seeds = [{ role: "core", xy: main.xy, name: disp.core }, { role: "second", xy: second.xy, name: Dq.pick(SECOND_NAMES) }];
+    if (third) seeds.push({ role: "third", xy: third.xy, name: Dq.pick(THIRD_NAMES) });
+    const landing = hasRole("old") ? wants(roleMid("old"), kOld, 40) : null;
+    if (landing && dist(landing, main.xy) > 500 / K) seeds.push({ role: "old", xy: landing, name: disp.old });
+    seeds.push({ role: "ind", xy: docks.xy, name: disp.ind });
+    const km2 = (land.length * STEP * STEP * K * K) / 1e6;
+    const n = Math.max(Object.keys(roleLand).length + 1, Math.round(km2 * PER_KM2.quarters));
+    for (const xy of spread(Math.max(0, n - seeds.length), land, seeds.map((q) => q.xy), Dq, { clear: 40 })) seeds.push({ role: "open", xy });
+    for (const q of seeds) q.pull = q.role === "open" ? Dq.f(0.86, 1.16) : q.role === "third" || q.role === "ind" ? 0.86 : 1;
+    const waves = edgeWaves(Dq, K);
+    const lay = { k: 1, waves, seeds: seeds.map((q, i) => ({ key: String(i), xy: q.xy, pull: q.pull })) };
+    let at = quarterAt(lay);
+    // the open ones settle toward the middle of their own ground, which evens out the slivers a scatter leaves
+    for (let it = 0; it < 2; it++) {
+      const sum = seeds.map(() => [0, 0, 0]);
+      for (const l of land) { const m = sum[Number(at(l.p))]; m[0] += l.p[0]; m[1] += l.p[1]; m[2]++; }
+      seeds.forEach((q, i) => { if (q.role === "open" && sum[i][2]) lay.seeds[i].xy = q.xy = [q.xy[0] * 0.4 + (sum[i][0] / sum[i][2]) * 0.6, q.xy[1] * 0.4 + (sum[i][1] / sum[i][2]) * 0.6]; });
+      at = quarterAt(lay);
+    }
+    for (const q of seeds) { q.n = 0; q.wet = 0; q.x = 0; q.y = 0; }
+    for (const l of land) { const q = seeds[Number(at(l.p))]; q.n++; q.x += l.p[0]; q.y += l.p[1]; if (l.edge < 260 / K) q.wet++; }
+    // (one left with next to no ground is no neighbourhood: its blocks go to the ones round it)
+    const live = seeds.filter((q) => q.n * STEP * STEP * K * K > 0.12e6);
+    for (const q of live) q.mid = [q.x / q.n, q.y / q.n];
+
+    // WHO LIVES WHERE: the kinds are dealt from the centre outward, each at the distance it is found at in a real city.
+    const open = live.filter((q) => q.role === "open")
+      .map((q) => ({ q, t: Math.min(1, Math.min(dist(q.mid, main.xy), dist(q.mid, second.xy) + 0.12 * far) / (0.75 * far)), shore: q.wet / q.n }))
+      .sort((a, b) => a.t - b.t);
+    dealCharacters(open, Dw).forEach((c, i) => { open[i].q.kind = c; });
+
+    const taken = new Set([disp.core, disp.old, disp.ind]);
+    for (const q of live) {
+      if (q.kind) {
+        const side = cardinal(dirOf(q.mid));
+        const pool = [...q.kind.names, ...(side ? [side + " Side"] : []), Dq.pick(nm.words) + " Hill", Dq.pick(nm.words) + " Heights", Dq.pick(nm.words) + " Village"].filter((x) => !taken.has(x));
+        q.name = Dq.chance(0.65) ? pool[Dq.i(0, q.kind.names.filter((x) => !taken.has(x)).length - 1)] : Dq.pick(pool);
+      }
+      taken.add(q.name);
+      q.key = key(q.name) || "quarter" + live.indexOf(q);
+    }
+    for (const q of live) while (live.some((o) => o !== q && o.key === q.key)) q.key += "b";
+
+    // THE STREETS EACH WAS LAID OUT WITH. Every other neighbourhood keeps to one of the town's surveys; the rest were set
+    // out square to the water in front of them, as the waterfront grids of the older ports are.
+    for (const k of Object.keys(districts)) { delete districts[k]; delete districtRole[k]; }
+    for (const q of live) {
+      if (!q.kind) {
+        buildDistrict(q.key, q.role === "old" ? "old" : q.role === "ind" ? "ind" : "core", q.role === "old" ? "old" : q.role === "ind" ? "industrial" : "core");
+        continue;
+      }
+      const c = q.kind, stPitch = Math.round(Dq.f(c.pitch[0], c.pitch[1])), avePitch = Math.round(stPitch * Dq.f(c.aspect[0], c.aspect[1]));
+      const survey = SURVEY[Dq.i(0, nSurveys - 1)];
+      const shoreward = q.wet / q.n > 0.3 && Dq.chance(0.5) ? 90 - coastBearingAt(inner, q.mid) : null;
+      const bearingDeg = +fold((shoreward ?? survey.bearing) + Dq.f(-4, 4)).toFixed(1);
+      districts[q.key] = {
+        flavor: c.flavor, fl: presetOf(c), character: c.id, bearingDeg, fullBlockP: 0.02, kind: c.id === "crooked" ? "organic" : c.id === "estate" ? "superblock" : "lattice",
+        lot: LOTWAYS[c.way], lotWay: c.way,
+        ...(c.id === "rows" || c.id === "villas" ? (Dq.chance(0.4) ? { alley: ALLEY_W } : {}) : {}),
+        stPitch, avePitch, streetW: c.id === "crooked" ? 11 : streetWOf(stPitch), aveW: aveWOf(avePitch), warpAmp: Math.round(survey.warp), numbered: false,
+        // (the slabs inside an estate's ring, as buildDistrict cuts them)
+        ...(c.id === "estate" ? { superCell: [Math.round(stPitch * avePitch * 0.26), Math.round(stPitch * avePitch * 0.52)] } : {}),
+      };
+      districtRole[q.key] = c.flavor === "old" ? "old" : "resiA";
+    }
+    const keyed = { k: 1, waves, seeds: live.map((q) => ({ key: q.key, xy: q.xy.map(Math.round), pull: +q.pull.toFixed(3) })) };
+    leafOf = quarterAt(keyed);
+    for (const l of land) l.d = leafOf(l.p);
+    return { live, data: keyed, km2 };
+  }
+
   /**
    * A RADIAL PLAN IS AIMED AT SOMETHING, and that is the whole of what makes it
    * one. Karlsruhe's thirty-two avenues converge on the Schloss; L'Enfant's on
@@ -2510,7 +2620,8 @@ export function islandConfig(seed, opts = {}) {
   // small ones lean to the wedge and the cut corner and the great one above
   // does not.
   const SHAPES = ["square", "clipped", "wedge", "lozenge", "round", "square", "wedge", "round"];
-  for (let i = 1; i < nPark; i++) {
+  if (quarters) layGreens();
+  else for (let i = 1; i < nPark; i++) {
     const target = cores[i % cores.length].xy;
     const w = Dp.f(programme.rest[0], programme.rest[1]);
     // A jittered aim point, or every park after the first lands on the same
@@ -2518,6 +2629,33 @@ export function islandConfig(seed, opts = {}) {
     const aim = [target[0] + Dp.f(-260, 260), target[1] + Dp.f(-260, 260)];
     const shape = SHAPES[Math.floor(Dp.rand() * SHAPES.length) % SHAPES.length];
     placePark(aim, w, w * Dp.f(0.66, 1.0), parkName(i), { shape });
+  }
+
+  /**
+   * THE GREENS OF A BIGGER TOWN (quarters.mjs). The great one above is the town's own and grows with it. The rest are
+   * neighbourhood ground: as many as the land calls for, each its real size, the first in every neighbourhood near its
+   * middle and the others wherever the town is farthest from one. The parks setting moves the count, as it does the rest.
+   */
+  function layGreens() {
+    const Dgr = dice(stream(s, 0x67ee45));
+    const more = PARK_ODDS?.n ?? 1, side = ([a, b]) => Dgr.f(a, b) / K;
+    const nm1 = (tails) => {
+      for (;;) {
+        const n = `${Dgr.pick(STEM)}${Dgr.pick(TAILS)} ${Dgr.pick(tails)}`;
+        if (!usedNames.has(n)) { usedNames.add(n); return n; }
+      }
+    };
+    const near = (q) => [q.mid[0] + Dgr.f(-150, 150) / K, q.mid[1] + Dgr.f(-150, 150) / K];
+    const lay = (n, first, size, tails, shapes) => {
+      const aims = [...first.slice(0, n)];
+      for (const p of spread(Math.max(0, n - aims.length), land, [...parks.map((q) => [q.cx, q.cy]), ...aims], Dgr, { clear: 45 / K })) aims.push(p);
+      for (const aim of aims) {
+        const w = side(size);
+        placePark(aim, w, w * Dgr.f(0.62, 1.0), nm1(tails), { shape: Dgr.pick(shapes), clear: 30 / K });
+      }
+    };
+    lay(Math.round(quarters.km2 * PER_KM2.parks * more) - 1, quarters.live.map(near), PARK_M, ["Park", "Park", "Green", "Field", "Gardens"], PARK_SHAPES);
+    lay(Math.round(quarters.km2 * PER_KM2.squares * more), cores.map((c) => [c.xy[0] + Dgr.f(-90, 90) / K, c.xy[1] + Dgr.f(-90, 90) / K]), SQUARE_M, ["Square", "Square", "Triangle", "Place", "Plaza"], SQUARE_SHAPES);
   }
 
   // PUBLIC GROUND THAT IS NOT "A PARK". Same rings — flavour is dressing,
@@ -2987,7 +3125,8 @@ export function islandConfig(seed, opts = {}) {
     const Dsl = dice(stream(s, 0x5115));
     const nSlip = coastProg.key === "river" ? Dsl.i(0, 2) : Dsl.i(2, 4);
     const used = [];
-    const quay = TM.sortBy(land.filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, harbourHead) < 380), (l) => dist(l.p, harbourHead));
+    // (a town with quarters digs its slips below: at their own size, as many as the shore is long)
+    const quay = quarters ? [] : TM.sortBy(land.filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, harbourHead) < 380), (l) => dist(l.p, harbourHead));
     for (const l of quay) {
       if (used.length >= nSlip) break;
       if (used.some((q) => dist(q, l.p) < 70)) continue;
@@ -3005,7 +3144,7 @@ export function islandConfig(seed, opts = {}) {
       used.push(l.p);
     }
     // Ferry notch in the cove — a working landing that is not the harbour.
-    if (Dsl.chance(0.72)) {
+    if (Dsl.chance(0.72) && !quarters) {
       const coveLand = TM.sortBy(land.filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, coveHead) < 220), (l) => dist(l.p, coveHead))[0];
       if (coveLand) {
         const inland = [mid[0] - coveLand.p[0], mid[1] - coveLand.p[1]];
@@ -3080,6 +3219,22 @@ export function islandConfig(seed, opts = {}) {
     for (let k = 0; k < 2; k++) addPier(C.th.cove + Dw.f(-0.4, 0.4));
   }
 
+  // THE SLIPS GO AS THE SHORE, which is as long as the town's stretch: two to four on the standard island's, in the harbour
+  // and off the docks, each 45 to 70 m into the quay from the water's edge whatever the town's size.
+  if (quarters) {
+    const Dsp = dice(stream(s, 0x5117)), dug = [];
+    const shore = [...dockThetas, ...Array.from({ length: 40 }, (_, k) => C.th.harbour + C.wHarb * (k / 20 - 1))];
+    const dig = (th, long, wide, name) => {
+      const { p, n } = anchorAt(th), c = [p[0] - n[0] * (long / 2 - 8) / K, p[1] - n[1] * (long / 2 - 8) / K];
+      if (dug.some((q) => dist(q, c) < 110 / K)) return;
+      streams.push({ ring: rect(c[0], c[1], long / K, wide / K, (TM.atan2(n[1], n[0]) * R2D + 360) % 360).map(([x, y]) => [Math.round(x * K) / K, Math.round(y * K) / K]), name, kind: "slip" });
+      dug.push(c);
+    };
+    if (Dsp.chance(0.72)) dig(C.th.cove, Dsp.f(45, 60), Dsp.f(16, 24), `${nm.words[4]} Ferry`);
+    const want = Math.round((coastProg.key === "river" ? Dsp.f(0, 2) : Dsp.f(2, 4)) * K) + dug.length;
+    for (let go = 0; go < 60 && dug.length < want; go++) dig(Dsp.pick(shore), Dsp.f(45, 70), Dsp.f(18, 30), `${nm.words[1]} Slip`);
+  }
+
   const cranes = [];
   for (const pier of piers.slice(-2)) {
     const c = centroid(pier);
@@ -3146,11 +3301,18 @@ export function islandConfig(seed, opts = {}) {
   const stations = [];
   const addStation = (xy, name) => {
     if (!xy) return;
-    if (stations.some((q) => dist(q.xy, xy) < 210)) return;
+    if (stations.some((q) => dist(q.xy, xy) < (quarters ? STATION_GAP_M / K : 210))) return;
     const lines = [];
-    if (Math.abs(across(xy)) < 300) lines.push("1");
-    if (along(xy) > quantile(0.45)) lines.push("2");
-    if (along(xy) < quantile(0.55)) lines.push("A");
+    if (quarters) {
+      // lines up the island side by side, and one across it at each centre
+      lines.push(["A", "1", "4"][Math.min(2, Math.floor(3 * crossShare(across(xy))))]);
+      cores.forEach((c, i) => { if (c.role !== "ind" && Math.abs(along(xy) - along(c.xy)) < 300 / K) lines.push(["7", "L", "S"][Math.min(2, i)]); });
+      if (cores.some((c) => c.role !== "ind" && dist(xy, c.xy) < 330 / K)) lines.push("2");
+    } else {
+      if (Math.abs(across(xy)) < 300) lines.push("1");
+      if (along(xy) > quantile(0.45)) lines.push("2");
+      if (along(xy) < quantile(0.55)) lines.push("A");
+    }
     if (leafOf(xy) === kInd) lines.push("W");
     // WHAT MAKES A STATION BUSY — the platform, not the heat under it.
     //
@@ -3165,7 +3327,7 @@ export function islandConfig(seed, opts = {}) {
     const leaf = leafOf(xy);
     const downtown = cores[0] && dist(xy, cores[0].xy) < 200;
     const mill = leaf === kInd || /wharf|mill|works|yard/i.test(name);
-    const home = leaf === kResi || (kResi2 && leaf === kResi2);
+    const home = quarters ? districtRole[leaf] === "resiA" : leaf === kResi || (kResi2 && leaf === kResi2);
     const oldTown = leaf === kOld;
     const ferryStop = /ferry/i.test(name);
     const weight = 30
@@ -3191,6 +3353,8 @@ export function islandConfig(seed, opts = {}) {
   // one nearest downtown gives the downtown platform its name, and the largest
   // greens elsewhere get a stop of their own because that is where the traffic
   // is on a Sunday.
+  const crossRange = land.map((l) => across(l.p)).sort((a, b) => a - b);
+  const crossShare = (c) => { let i = 0; while (i < crossRange.length && crossRange[i] < c) i++; return i / crossRange.length; };
   const parkArea = (p) => p.w * p.h;
   const nearestPark = (xy) => parks.reduce(
     (best, p) => (best === null || dist([p.cx, p.cy], xy) < dist([best.cx, best.cy], xy) ? p : best), null);
@@ -3198,7 +3362,29 @@ export function islandConfig(seed, opts = {}) {
   const sq = nearestPark(cores[0].xy);
   // ...and the two biggest that are not already the downtown stop.
   const [cm, gr] = byArea.filter((p) => p !== sq).slice(0, 2);
-  addStation(cores[0].xy, sq && dist([sq.cx, sq.cy], cores[0].xy) < 320 ? sq.name : disp.core);
+  addStation(cores[0].xy, sq && dist([sq.cx, sq.cy], cores[0].xy) < 320 / K ? sq.name : disp.core);
+  if (quarters) layStations();
+  else layLine();
+  // As many as the land calls for (quarters.mjs): one at each centre, one in each neighbourhood, one at the great park, the
+  // rest wherever the walk is longest.
+  function layStations() {
+    const Dst = dice(stream(s, 0x57a7e));
+    const named = new Set(), street = () => {
+      for (;;) {
+        const n = Dst.chance(0.4) ? Dst.pick(ALPHA_STREETS) + " St" : Dst.pick(STEM) + Dst.pick(TAILS) + Dst.pick([" St", " St", " Ave"]);
+        if (!named.has(n)) { named.add(n); return n; }
+      }
+    };
+    const near = (xy) => wants(xy, null, 40 / K) ?? xy;
+    for (const q of quarters.live) addStation(near(q.kind || q.role === "old" ? q.mid : q.xy), q.name);
+    if (byArea[0]) addStation(near([byArea[0].cx, byArea[0].cy]), byArea[0].name);
+    const n = Math.max(10, Math.round(quarters.km2 * PER_KM2.stations));
+    for (const xy of spread(n * 2, land, stations.map((q) => q.xy), Dst, { clear: 70 / K, draws: 14 })) {
+      if (stations.length >= n) break;
+      addStation(xy, street());
+    }
+  }
+  function layLine() {
   if (cm) addStation(wants([cm.cx, cm.cy], null, 30), cm.name);
   addStation(wants(ptAt(quantile(fOld * 0.5)), kOld, 45), "Custom House");
   addStation(cores[1].xy, "Midtown");
@@ -3222,6 +3408,7 @@ export function islandConfig(seed, opts = {}) {
   }
   if (railProg.key === "ferry") {
     addStation(wants(coveHead, null, 40) ?? coveHead, `${nm.words[4]} Ferry`);
+  }
   }
   if (railProg.key === "terminal" && stations[0]) {
     stations[0].weight = Math.round(stations[0].weight * 1.35);
@@ -3253,12 +3440,16 @@ export function islandConfig(seed, opts = {}) {
     const at = c && (wants(c, k, 30) ?? wants(c, k, 0));
     if (at) labels.push({ name: text.toUpperCase(), labelKind: "district", xy: [Math.round(at[0]), Math.round(at[1])] });
   };
+  if (quarters) for (const q of quarters.live) labelDistrict(q.key, q.name);
+  else {
   labelDistrict(kOld, disp.old);
   labelDistrict(kCore, disp.core);
   if (districtKeys.ind) labelDistrict(kInd, disp.ind);
   labelDistrict(districtKeys.resi[0], disp.resi);
   if (districtKeys.resi[1]) labelDistrict(districtKeys.resi[1], disp.resi2);
-  for (const p of parks) labels.push({ name: p.name, labelKind: "park", xy: [p.cx, p.cy] });
+  }
+  // (a triangle has no name on a map of the whole town)
+  for (const p of parks) if (!quarters || p.w * K > PARK_M[0] * 0.8) labels.push({ name: p.name, labelKind: "park", xy: [p.cx, p.cy] });
   for (let i = 0; i < seams.length; i++) {
     const sm = seams[i];
     labels.push({
@@ -3299,6 +3490,17 @@ export function islandConfig(seed, opts = {}) {
   // --- 11. the street names --------------------------------------------------
   const Dst = dice(stream(s, 0x57ee7));
   const streets = { default: DEFAULT_STREETS };
+  const newWord = () => Dst.pick(STEM) + Dst.pick(TAILS);
+  if (quarters) {
+    // each neighbourhood names its own streets: a run of the alphabet, or names of its own; the older trades keep theirs
+    let a = Dst.i(0, ALPHA_STREETS.length - 1);
+    for (const q of quarters.live) {
+      const own = Array.from({ length: 12 }, () => newWord() + " St");
+      streets[q.key] = q.role === "old" ? [...OLD_STREETS] : q.role === "ind" ? [...IND_STREETS, ...own.slice(0, 5)]
+        : q.role === "core" ? [...CORE_STREETS, ...own.slice(0, 5)]
+          : [...Array.from({ length: 5 }, () => ALPHA_STREETS[a++ % ALPHA_STREETS.length] + " St"), ...own];
+    }
+  } else {
   streets[kOld] = Dst.some(OLD_STREETS, Dst.i(9, 13));
   streets[kCore] = Dst.some(CORE_STREETS, Dst.i(7, 10));
   if (districtKeys.ind) streets[kInd] = Dst.some(IND_STREETS, Dst.i(6, 9));
@@ -3308,11 +3510,24 @@ export function islandConfig(seed, opts = {}) {
     streets[k] = ALPHA_STREETS.slice(start % ALPHA_STREETS.length, (start % ALPHA_STREETS.length) + 8)
       .map((n) => n + " St");
   });
+  }
   const avenues = [
     Dst.pick(["The Boulevard", "Grand Ave", nm.stem + "way", "The Parade"]),
     nm.stem + " Ave",
-    ...Dst.some(AVENUE_POOL, 5),
+    ...(quarters ? [...Dst.some(AVENUE_POOL, 14), ...Array.from({ length: 10 }, () => newWord() + " Ave")] : Dst.some(AVENUE_POOL, 5)),
   ];
+  // Every neighbourhood has a shopping street of its own: the ground round its middle is worth a little more, as the far
+  // seat's is on the standard island, and citygen.mjs finds the avenue that runs through it.
+  const highStreets = [];
+  if (quarters) {
+    const Dh = dice(stream(s, 0x415e));
+    for (const q of quarters.live) {
+      if (q.role === "core" || q.role === "second" || q.role === "ind") continue;
+      const xy = q.xy.map(Math.round);
+      highStreets.push(xy);
+      if (q.role !== "third") cores.push({ xy, w: +Dh.f(0.14, 0.24).toFixed(2), r: Math.round(200 / K), role: "local" });
+    }
+  }
 
   return {
     name: nm.name,
@@ -3329,6 +3544,7 @@ export function islandConfig(seed, opts = {}) {
     lighthouse: [Math.round(headlandTip[0]), Math.round(headlandTip[1])],
     cores,
     partition,
+    ...(quarters ? { quarters: quarters.data, highStreets, size: K } : {}),
     districts,
     parks,
     diagonals,

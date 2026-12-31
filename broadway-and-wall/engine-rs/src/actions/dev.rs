@@ -357,6 +357,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
     if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
     credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
+    crate::month::citygrowth::retire_building(s, &rec);
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
@@ -643,10 +644,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     let was = s.cash.0;
     pay_from_purse(s, &mut dv, p, &mut snap, bbl, day_one, fund);
     let old_mix = lots::mix_of(&rec);
-    for u in ["office", "retail", "multifamily", "industrial"] {
-        let old = lots::use_rentable_sf(&rec, u);
-        if old > 0.0 { crate::month::devmonth::add_stock(&mut s.econ, u, -old); }
-    }
+    crate::month::citygrowth::retire_building(s, &rec);
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
     if let Err(e) = credit::settle_short(s, p, was) { return Outcome::err(e); }

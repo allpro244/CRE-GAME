@@ -3828,6 +3828,8 @@ export interface Econ {
      * with nothing in lease-up, which is the old picture of standing stock.
      */
     darkSf?: Record<BuiltClass, number>;
+    /** Feet let in buildings that came down since the town's space was last counted: off `occupied` that day, in the next count's absorption. */
+    clearedLet?: Record<BuiltClass, number>;
     cityVac: Record<BuiltClass, number>;
     /**
      * The pre-history's space market, month by month (regime.ts vacMultOf):

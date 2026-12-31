@@ -532,5 +532,5 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s) => phase(s));
   phase(useStore.getState());
-  runBench(send);   // only with ?bench=1 (GodotPanelsTest.exe -- --pcbench): bench.ts
+  runBench(send);   // only with ?bench=1 ("Broadway and Wall.exe" -- --pcbench): bench.ts
 }

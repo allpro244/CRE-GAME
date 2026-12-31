@@ -136,3 +136,36 @@ fn a_loan_request_goes_with_the_building() {
         Ok(())
     }).unwrap();
 }
+
+/// A town built out to its last few empty lots goes on pricing all its land near what it was priced at. Four lots priced the
+/// whole town, by a line with five terms, and a district no land had sold in went to thousands of times its price in a quarter.
+#[test]
+fn a_town_nearly_built_out_keeps_its_land_prices() {
+    town(|s| lots::with_parcels(|p| {
+        apprmonth::tick_land_comps(s, p);
+        apprmonth::tick_land_kept(s, p);
+        let every = all(s, p);
+        let bare: Vec<String> = every.iter().filter(|r| empty(r)).map(|r| r.bbl.clone()).collect();
+        // (one lot has sold lately, and all the empty lots but four are gone)
+        s.landTape = None;
+        let one = s.comps.iter().flatten().rev().find(|c| c.sf.0 == 0.0 && c.inc.is_some_and(|v| v.0 > 0.0) && c.distress != Some(true)).unwrap().bbl.clone();
+        s.comps.as_mut().unwrap().retain(|c| c.sf.0 != 0.0 || c.bbl == one);
+        let kept = s.landKept.clone().unwrap();
+        let (mut worst, mut n) = (0.0, 0);
+        for four in bare.chunks_exact(4).take(8) {
+            let mut k = kept.clone();
+            k.0.retain(|(b, _)| !bare.contains(b) || four.contains(b));
+            // (what the last four lots of such a town, seed 202, were carried at in its 31st year, in its opening dollars)
+            for (b, px) in four.iter().zip([68.1, 147.0, 174.0, 2400.0]) { if let Some(x) = k.get_mut(b) { x.0 = JsNum(px); } }
+            s.landKept = Some(engine_rs::state::JsMap::of(k.0));
+            apprmonth::tick_land_comps(s, p);
+            for r in every.iter().filter(|r| !empty(r)) {
+                let Some(was) = kept.get(&r.bbl).filter(|k| k.0.0 > 0.0) else { continue };
+                let now = evidence(s, r).1;
+                if now > 0.0 { worst = f64::max(worst, now / was.0.0 / s.econ.cpi.map_or(1.0, |v| v.0)); n += 1; }
+            }
+        }
+        println!("{} empty lots, four at a time: the most any of {n} readings came to is {worst:.1} times the lot's price", bare.len());
+        assert!(n > 100 && worst < 10.0, "a lot reads at {worst:.0} times its price");
+    }));
+}

@@ -49,32 +49,31 @@ fn a_building_that_lets_faster_than_the_town_asks_more_and_a_slow_one_less() {
     assert!(fast > slow + 0.005, "both ask alike: {fast} and {slow}");
 }
 
-/// A full building goes on from the rent it asks. It used to be put back to the street's at every month's end, whatever
-/// its own flats had let for, so none of them could learn that it was too cheap.
+/// A full building learns too. It was put back to the street's rent at every month's end, whatever its own flats had let
+/// for, so none of them could learn that it was too cheap.
 #[cfg_attr(test, test)]
-fn a_full_building_keeps_the_rent_it_learned() {
+fn a_full_building_prices_on_its_own_lettings_too() {
     town();
     live(6);
     let set = look(|s| {
-        let l = rolls(s);
         let mut full = 0;
-        for (_, r) in l.iter_mut().filter(|x| x.1.vac.is_none()) {
-            (r.px, r.lx, r.ln) = (Some(JsNum(0.05)), Some(JsNum(4.0)), Some(JsNum(4.0)));
+        rolls(s).iter_mut().map(|(_, r)| {
+            if r.vac.is_some() { return None; }
             full += 1;
-        }
-        assert!(full > 0, "a town with no full building");
-        l.iter().map(|x| x.1.vac.is_none()).collect::<Vec<_>>()
+            let fast = full % 2 == 0;
+            (r.lx, r.ln) = if fast { (Some(JsNum(4.0)), Some(JsNum(16.0))) } else { (Some(JsNum(16.0)), Some(JsNum(4.0))) };
+            Some(fast)
+        }).collect::<Vec<_>>()
     });
     live(1);
-    let (kept, all) = look(|s| {
-        let l: Vec<_> = rolls(s).iter().zip(&set).filter(|x| *x.1 && x.0.1.vac.is_none()).map(|x| n(x.0.1.px)).collect();
-        // (the index takes the town's mean out of every building's)
-        let rest: Vec<_> = rolls(s).iter().zip(&set).filter(|x| !*x.1).map(|x| n(x.0.1.px)).collect();
-        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
-        (mean(&l) - mean(&rest), l.len())
+    let mean = |want: bool| look(|s| {
+        let l: Vec<f64> = rolls(s).iter().zip(&set).filter(|x| *x.1 == Some(want) && x.0.1.vac.is_none()).map(|x| n(x.0.1.px)).collect();
+        assert!(l.len() >= 20, "{} full buildings", l.len());
+        l.iter().sum::<f64>() / l.len() as f64
     });
-    println!("{all} full buildings ask {:.1}% more than the rest a month on", 100.0 * kept);
-    assert!(kept > 0.025, "full buildings went back to the street's rent: {kept}");
+    let (fast, slow) = (mean(true), mean(false));
+    println!("full buildings ask {:+.1}% over the market's where flats went fast, {:+.1}% where they went slowly", 100.0 * fast, 100.0 * slow);
+    assert!(fast > slow + 0.01, "full buildings ask alike: {fast} and {slow}");
 }
 
 /// What the buildings sign is counted as the town counts it: all of them together let at about the town's pace.

@@ -2663,8 +2663,7 @@ fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f
     });
     let px0 = match roll.px { Some(v) if v.0.is_finite() => v.0, _ => comp.unwrap_or(0.0) };
     let mut px = roll.px;
-    // (a full building with its own lettings to go by prices on them too: it marked itself to the street's, whatever came to its door)
-    let priced = (free > 0.0 || own.is_some()) && clock.is_some();
+    let priced = free > 0.0 && clock.is_some();
     let slow = own.unwrap_or(1.0);
     if priced {
         // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask against the rents the clock was read at (`comp`), toward the best months on the market plus the make-ready, by the share of the clock that is new this month (`fresh`, 1 / seen)
@@ -2681,7 +2680,10 @@ fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f
         return Pricing { card, px, fm: fixed(fm, 2), ld: now.len() as f64 };
     }
     let fm = match clock { Some(c) if free > 0.0 => fixed(own_wait_at(c, ready_m, px.map_or(px0, |v| v.0), comp, slow), 2), _ => 0.0 };
-    if let Some(c) = comp.filter(|_| !priced) { px = Some(JsNum(fixed(c, 5))); }
+    // a full building asks the street's rent, and over or under it what its own lettings say. (It asked the street's alone, so
+    // none could learn that it was too cheap. Moving its last rent by the town's clock instead, with nothing standing empty to
+    // time, swung a small town's rents every three years.)
+    if let Some(c) = comp.filter(|_| !priced) { px = Some(JsNum(fixed(c - log(slow) / MF_EPS, 5))); }
     Pricing { card, px, fm, ld: 0.0 }
 }
 /// streetRolls.ts `clockWaitAt`: the months past its make-ready a flat stands empty at ask `x`, off the town's clock.
@@ -2690,7 +2692,7 @@ fn clock_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>) -> f64 { m
 fn own_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>, slow: f64) -> f64 { max(0.0, slow * (ready_m + clock_wait_at(clock, ready_m, x, comp)) - ready_m) }
 /// WHAT A BUILDING'S OWN LETTINGS SAY OF ITS RENT (FLATS_SEARCH_PLAN.md, step 7). Every landlord read the town's average
 /// time to let and nothing of its own, so all of them moved their rents by the same step: over fifty years the cheapest
-/// quarter of the flats, with five renters looking for each one that came free, stayed as far under the dearest as the
+/// quarter of the flats, with a queue for each one that came free, stayed as far under the dearest as the
 /// day they were first priced, and a new tower beside them filled in a month.
 /// `lx`: the lettings the town's clock looks for from the flats that stood empty in it, at the rent it asked that month.
 /// `ln`: those it signed. Both over the clock's own six months, the latest counting most.
@@ -2699,7 +2701,7 @@ fn own_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>, slow: f64) -
 /// more is. That is the gamma-Poisson estimate by moments (Robbins 1956; Efron and Morris 1975): `k` lettings of the town's word
 /// to each building's own.
 struct Lettings { tie: f64, k: f64 }
-const CLOCK_M: f64 = 6.0;
+use T::RENT_COMP_WINDOW_M as CLOCK_M;
 impl Lettings {
     fn count(was: (Option<JsNum>, Option<JsNum>), empty: f64, town: f64, signed: f64) -> (f64, f64) {
         let keep = 1.0 - 1.0 / CLOCK_M;

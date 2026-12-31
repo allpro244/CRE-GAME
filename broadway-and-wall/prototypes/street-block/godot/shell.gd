@@ -1074,8 +1074,8 @@ func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
 		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		c -= right * off * w
-	fly_from = {"focus": focus, "dist": dist}
-	fly_to = {"focus": c, "dist": d}
+	fly_from = {"focus": focus, "dist": dist, "tilt": tilt}
+	fly_to = {"focus": c, "dist": d, "tilt": 0.0}
 	fly_dur = secs
 	fly_t = 0.0
 
@@ -1087,6 +1087,7 @@ func _fly_step(delta: float) -> void:
 	var u := smoothstep(0.0, 1.0, fly_t)
 	focus = fly_from["focus"].lerp(fly_to["focus"], u)
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
+	tilt = lerpf(fly_from.get("tilt", 0.0), fly_to.get("tilt", 0.0), u)
 
 
 # --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
@@ -1316,7 +1317,10 @@ func _say_how_far() -> void:
 
 func _open_on_town() -> void:
 	if opening_shot == Vector3.INF: return
-	_fly_to(opening_shot, 700.0, 0.0, 5.5)
+	# down to where the town has walls and depth: from 700 m and 62 degrees it was a sheet of roofs (the benchmark keeps
+	# that view, so that its runs can be compared with the old ones)
+	_fly_to(opening_shot, 700.0 if pcb else 520.0, 0.0, 5.5)
+	if pcb == null: fly_to["tilt"] = -0.35
 	opening_shot = Vector3.INF
 
 
@@ -1397,6 +1401,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 			var ext: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
 			focus = Vector3((float(ext[0]) + float(ext[2])) * 0.5, 0, -(float(ext[1]) + float(ext[3])) * 0.5)
 			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
+			tilt = 0.0
 			opening_shot = Vector3(c.x, 0, -c.y)
 			if slice <= 0.0 or page_phase == "playing": _open_on_town()
 	_select(-1)

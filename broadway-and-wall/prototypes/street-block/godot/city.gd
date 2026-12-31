@@ -51,6 +51,9 @@ var pitch_off := 0.0:
 	set(v):
 		if is_finite(v): pitch_off = v
 		else: _refuse_camera("pitch_off", v, pitch_off)
+# The opening shot looks along the town and not down on its roofs. That goes with the next flight (shell.gd _fly_to) and
+# as the camera comes down, and what the player turned themselves (pitch_off) is left alone.
+var tilt := 0.0
 # The normal map distance remains the unit of zoom, pan speed and property flights.
 var orbit_lens := 72.0:
 	set(v):
@@ -657,7 +660,7 @@ func _advance_orbit(delta: float) -> void:
 func _place_map_camera() -> void:
 	# pitch follows the zoom: looking down on the city from far, level with the street up close
 	var s := smoothstep(log(4.0), log(700.0), log(dist))
-	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
+	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off + tilt * smoothstep(120.0, 420.0, dist), deg_to_rad(2.0), deg_to_rad(88.0))
 	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
 	var reach := dist
 	if orbit_mix > 0.0:

@@ -7,9 +7,9 @@ Belt c3b8a2 0.65 0
 Base b4a891 0.65 0
 Ledge a59a85 0.85 0
 Joint 857b69 0.8 0
-Glass wall harbor 3a4148
-Bay 5b564e 0.6 0
-Lobby wall exchange 3a4148
+Glass glass low_iron home b9ad96
+Bay 736e65 0.6 0
+Lobby glass low_iron lobby b9ad96
 Spandrel 5a4a3b 0.45 0.4
 Metal 40372f 0.45 0.4
 Stone aaa294 0.85 0 block
@@ -28,9 +28,9 @@ Belt b9ad97 0.7 0
 Base b0a48d 0.7 0
 Ledge 9c9180 0.85 0
 Joint 56392d 0.8 0
-Glass wall harbor 3a4148
-Bay 4f443e 0.6 0
-Lobby wall exchange 3a4148
+Glass glass pewter home 7d5443
+Bay 635b55 0.6 0
+Lobby glass low_iron lobby 7d5443
 Spandrel 38393a 0.45 0.4
 Metal 2b2d2f 0.45 0.4
 Stone ab9f8e 0.85 0 block
@@ -49,9 +49,9 @@ Belt a19e97 0.65 0
 Base 85827d 0.65 0
 Ledge 8b8882 0.85 0
 Joint 63615d 0.8 0
-Glass wall harbor 3a4148
-Bay 4f5250 0.6 0
-Lobby wall exchange 3a4148
+Glass glass low_iron home 928f8a
+Bay 656665 0.6 0
+Lobby glass low_iron lobby 928f8a
 Spandrel 55585a 0.6 0
 Metal 33383a 0.45 0.4
 Stone a19d95 0.85 0 block
@@ -70,7 +70,7 @@ Belt 4f5054 0.65 0
 Base 36373b 0.65 0
 Ledge 5a5b5e 0.85 0
 Joint 28292c 0.8 0
-Bay 453f3c 0.6 0
+Bay 5b5752 0.6 0
 Spandrel 6a5138 0.45 0.4
 Metal 5a4632 0.45 0.4
 Stone 8f8c86 0.85 0 block
@@ -84,7 +84,7 @@ Belt c0b598 0.65 0
 Base b5aa8e 0.65 0
 Ledge a59a80 0.85 0
 Joint 3a322e 0.8 0
-Bay 4d4b42 0.6 0
+Bay 656158 0.6 0
 Spandrel 5d4a3a 0.45 0.4
 Metal 2c2a28 0.45 0.4
 Accent 5e2529 0.8 0
@@ -96,6 +96,6 @@ Belt c3b08a 0.65 0
 Base a08158 0.65 0
 Ledge 9a7f5a 0.85 0
 Joint 7a6142 0.8 0
-Bay 575041 0.6 0
+Bay 6d6354 0.6 0
 Spandrel 5a4733 0.6 0
 Metal 33302b 0.45 0.4

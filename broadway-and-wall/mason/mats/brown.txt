@@ -32,7 +32,7 @@ WinR 5e5c58 .7 0
 Step 8f7d6c .85 0
 Riser 7d6c5d .85 0
 Grate 413a36 .7 0
-VeilR 836a51 .7 0
+VeilR 8e705e .7 0
 Veil 574439 .7 0
 VeilB 677143 .7 0
 VeilF 3f3936 .7 0
@@ -48,8 +48,8 @@ AwnA 4c6a57 .9 0
 AwnB 8e4a40 .9 0
 AwnC b9ab8c .9 0
 AwnD 3f5468 .9 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2f3334
+Shop glass low_iron shop 2f3334
 Iron 2f3334 .5 .3
 Brass b08d4e .4 .5
 RoofS 8c8f8c .6 0
@@ -69,7 +69,7 @@ Path a39884 .9 0 block
 Gravel b3a994 .95 0 gravel
 Soil 5c4a3a .9 0
 Lawn 6c8148 .95 0 leaf
-BedF 5f7440 .95 0 leaf
+BedF 6b6b45 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 5f7b46 .95 0 leaf
 Leaf 65803f .95 0 leaf
@@ -93,7 +93,7 @@ finish
 BaseA 7a5f4e .85 0 block
 WallA 8d4c3a .85 0 brick
 TrimA a79d85 .8 0
-WinFA 736f63 .7 0
+WinFA 848275 .7 0
 BaseB a99e85 .85 0 block
 WallB 9d5a45 .85 0 brick
 TrimB aca28c .8 0
@@ -122,7 +122,7 @@ WinR 5e5c58 .7 0
 Step 9e9684 .85 0
 Riser 8b8474 .85 0
 Grate 4f3b37 .7 0
-VeilR 836a51 .7 0
+VeilR 927663 .7 0
 Veil 71483c .7 0
 VeilB 727245 .7 0
 VeilF 4c3a37 .7 0
@@ -138,8 +138,8 @@ AwnA 4c6a57 .9 0
 AwnB 8e4a40 .9 0
 AwnC b9ab8c .9 0
 AwnD 3f5468 .9 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2f3334
+Shop glass low_iron shop 2f3334
 Iron 2f3334 .5 .3
 Brass b08d4e .4 .5
 RoofS 8c8f8c .6 0
@@ -159,7 +159,7 @@ Path a39884 .9 0 block
 Gravel b3a994 .95 0 gravel
 Soil 5c4a3a .9 0
 Lawn 6c8148 .95 0 leaf
-BedF 5f7440 .95 0 leaf
+BedF 6b6c46 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 5f7b46 .95 0 leaf
 Leaf 65803f .95 0 leaf
@@ -183,7 +183,7 @@ finish
 BaseA a3987e .85 0 block
 WallA b5a98d .85 0 block
 TrimA aea68f .8 0
-WinFA 767267 .7 0
+WinFA 878376 .7 0
 BaseB aea38b .85 0 block
 WallB a8916d .85 0 brick
 TrimB aba189 .8 0
@@ -212,7 +212,7 @@ WinR 5e5c58 .7 0
 Step 9e9583 .85 0
 Riser 8b8373 .85 0
 Grate 534c41 .7 0
-VeilR 836a51 .7 0
+VeilR 947965 .7 0
 Veil 796a54 .7 0
 VeilB 757c4e .7 0
 VeilF 383937 .7 0
@@ -228,8 +228,8 @@ AwnA 4c6a57 .9 0
 AwnB 8e4a40 .9 0
 AwnC b9ab8c .9 0
 AwnD 3f5468 .9 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2f3334
+Shop glass low_iron shop 2f3334
 Iron 2f3334 .5 .3
 Brass b08d4e .4 .5
 RoofS 8c8f8c .6 0
@@ -249,7 +249,7 @@ Path a39884 .9 0 block
 Gravel b3a994 .95 0 gravel
 Soil 5c4a3a .9 0
 Lawn 6c8148 .95 0 leaf
-BedF 5f7440 .95 0 leaf
+BedF 6c6c47 .95 0 leaf
 Green 4f6d38 .95 0 leaf
 Green2 5f7b46 .95 0 leaf
 Leaf 65803f .95 0 leaf
@@ -299,6 +299,8 @@ Veil 685345 .7 0
 VeilB 6d7345 .7 0
 VeilF 3e3a38 .7 0
 Sign 2c3a33 .7 0
+VeilR 917462 .7 0
+BedF 6b6b46 .95 0 leaf
 finish
 BaseA a49f93 .85 0 block
 WallA c5beae .85 0 brick
@@ -334,6 +336,8 @@ Veil 6a574b .7 0
 VeilB 747e55 .7 0
 VeilF 403a38 .7 0
 Sign 2c3440 .7 0
+VeilR 907361 .7 0
+BedF 6b6b46 .95 0 leaf
 finish
 BaseA 343538 .85 0 block
 WallA 45464a .85 0 brick
@@ -369,3 +373,5 @@ Veil 59463b .7 0
 VeilB 646e41 .7 0
 VeilF 403b38 .7 0
 Sign 2b2c2e .7 0
+VeilR 8f7462 .7 0
+BedF 6b6b46 .95 0 leaf

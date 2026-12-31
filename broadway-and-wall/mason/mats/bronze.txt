@@ -8,7 +8,7 @@ Pave aca391 0.9 0
 Roof a59c8b 0.9 0 gravel
 Lobby c9a672 0.6 0 lamp
 Accent 2f5a58 0.7 0
-Glass wall harbor 3a4148
+Glass glass bronze office 86694a
 Soil 4a3d30 1 0
 Green 55733c 0.95 0 leaf
 Leaf 7b9150 0.95 0 leaf
@@ -17,23 +17,23 @@ Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
 Front~ 67523b 0.8 0
 Crown~ 68533b 0.8 0
-Gap~ 6a543c 0.8 0
-Shop~ a7947c 0.8 0
+Gap~ 866a4c 0.8 0
+Shop~ 9f8d76 0.8 0
 Hedge~ 7f8761 0.95 0 leaf
 Blades~ 675139 0.8 0
 Canopy~ 6b6056 0.8 0
 Hall~ 93897b 0.8 0
 Lift~ 938a7c 0.8 0
 Pier~ 735a3f 0.8 0
-Bay~ 3a3f44 0.8 0
-Far~ 4c4541 0.8 0
-Slot~ 74695c 0.8 0
-Bed~ 6d7d52 0.95 0 leaf
+Bay~ 5c544a 0.8 0
+Far~ 635445 0.8 0
+Slot~ 7e6e5c 0.8 0
+Bed~ 64734a 0.95 0 leaf
 Rail~ 896c4f 0.8 0
-Side~ 65564a 0.8 0
-Back~ 534942 0.8 0
-Flank~ 7d5e41 0.8 0
-Dusk~ 494746 0.8 0
+Side~ 76614d 0.8 0
+Back~ 625343 0.8 0
+Flank~ 856544 0.8 0
+Dusk~ 62564a 0.8 0
 finish
 Bronze 67645a 0.6 0.12
 Louvre 3e3d38 0.65 0.12
@@ -43,7 +43,7 @@ Pave 97958c 0.9 0
 Roof 9c9b95 0.9 0 gravel
 Lobby c2a679 0.6 0 lamp
 Accent 6f3a30 0.7 0
-Glass wall harbor 3a4148
+Glass glass graphite office 67645a
 Soil 4a3d30 1 0
 Green 55733c 0.95 0 leaf
 Leaf 7b9150 0.95 0 leaf
@@ -52,23 +52,23 @@ Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
 Front~ 535249 0.8 0
 Crown~ 54534a 0.8 0
-Gap~ 55544c 0.8 0
-Shop~ 8e897b 0.8 0
+Gap~ 67655c 0.8 0
+Shop~ 868178 0.8 0
 Hedge~ 737f5c 0.95 0 leaf
 Blades~ 525148 0.8 0
 Canopy~ 5a5950 0.8 0
 Hall~ 7b786f 0.8 0
 Lift~ 777975 0.8 0
 Pier~ 5d5c52 0.8 0
-Bay~ 3b4042 0.8 0
-Far~ 454645 0.8 0
-Slot~ 64635c 0.8 0
-Bed~ 66794f 0.95 0 leaf
+Bay~ 5c5d5c 0.8 0
+Far~ 595856 0.8 0
+Slot~ 6b6a64 0.8 0
+Bed~ 5e7049 0.95 0 leaf
 Rail~ 6c6b60 0.8 0
-Side~ 55544b 0.8 0
-Back~ 484840 0.8 0
+Side~ 64635d 0.8 0
+Back~ 555552 0.8 0
 Flank~ 6a695e 0.8 0
-Dusk~ 434543 0.8 0
+Dusk~ 5d5d5b 0.8 0
 finish
 Bronze 484641 0.45 0.3
 Louvre 272623 0.55 0.25
@@ -78,16 +78,16 @@ Pave a89f8d 0.9 0
 Roof a39a8a 0.9 0 gravel
 Lobby c4aa7c 0.6 0 lamp
 Accent 6a2f2a 0.7 0
-Glass wall harbor 3a4148
+Glass glass pewter office 484641
 Soil 4a3d30 1 0
 Green 55733c 0.95 0 leaf
 Leaf 7b9150 0.95 0 leaf
 Water 3b5a60 0.1 0
 Lamp ffe0a6 0.5 0 lamp
 Wood 96704a 0.75 0 board
-Front~ 393835 0.8 0
+Front~ 403e3b 0.8 0
 Crown~ 393935 0.8 0
-Gap~ 383733 0.8 0
+Gap~ 474642 0.8 0
 Shop~ 847b6e 0.8 0
 Hedge~ 78815a 0.95 0 leaf
 Blades~ 373632 0.8 0
@@ -95,15 +95,15 @@ Canopy~ 50504a 0.8 0
 Hall~ 827b6d 0.8 0
 Lift~ 817b6c 0.8 0
 Pier~ 3f3d39 0.8 0
-Bay~ 333a3f 0.8 0
-Far~ 353838 0.8 0
-Slot~ 5a5852 0.8 0
-Bed~ 6a7a4e 0.95 0 leaf
-Rail~ 4b4a45 0.8 0
-Side~ 404140 0.8 0
-Back~ 363938 0.8 0
+Bay~ 5c5c5a 0.8 0
+Far~ 535250 0.8 0
+Slot~ 67635c 0.8 0
+Bed~ 5f7046 0.95 0 leaf
+Rail~ 524f4a 0.8 0
+Side~ 585753 0.8 0
+Back~ 4c4c4a 0.8 0
 Flank~ 484641 0.8 0
-Dusk~ 373c3e 0.8 0
+Dusk~ 595957 0.8 0
 finish
 Bronze 979c9c 0.5 0.4
 Louvre 5a6063 0.5 0.4
@@ -113,25 +113,25 @@ Pave 8a8985 0.9 0
 Roof 94938f 0.9 0 gravel
 Lobby c2a679 0.6 0 lamp
 Accent 2a3a4e 0.7 0
-Front~ 777972 0.8 0
+Front~ 7d807d 0.8 0
 Crown~ 787d7a 0.8 0
-Gap~ 797e7f 0.8 0
-Shop~ 9f9f98 0.8 0
+Gap~ 979ea1 0.8 0
+Shop~ 959896 0.8 0
 Hedge~ 707c58 0.95 0 leaf
-Blades~ 757774 0.8 0
+Blades~ 787d7e 0.8 0
 Canopy~ 767873 0.8 0
 Hall~ 6e7170 0.8 0
 Lift~ 666c6d 0.8 0
 Pier~ 848887 0.8 0
-Bay~ 3d454b 0.8 0
-Far~ 555b60 0.8 0
-Slot~ 696b6b 0.8 0
-Bed~ 66794f 0.95 0 leaf
+Bay~ 645c54 0.8 0
+Far~ 696663 0.8 0
+Slot~ 787673 0.8 0
+Bed~ 5d714a 0.95 0 leaf
 Rail~ 9b9f9b 0.8 0
-Side~ 72787b 0.8 0
-Back~ 5d6468 0.8 0
-Flank~ 928f83 0.8 0
-Dusk~ 4b4f52 0.8 0
+Side~ 807f7c 0.8 0
+Back~ 696969 0.8 0
+Flank~ 979994 0.8 0
+Dusk~ 68615c 0.8 0
 finish
 Bronze 694535 0.6 0
 Louvre 4b3227 0.6 0
@@ -142,23 +142,23 @@ Roof a09c93 0.9 0 gravel
 Accent 2f4a3c 0.7 0
 Front~ 543a2d 0.8 0
 Crown~ 55392c 0.8 0
-Gap~ 54372a 0.8 0
-Shop~ 958375 0.8 0
+Gap~ 694536 0.8 0
+Shop~ 8b7a6d 0.8 0
 Hedge~ 7a8460 0.95 0 leaf
 Blades~ 54392c 0.8 0
 Canopy~ 5c4f4b 0.8 0
 Hall~ 868076 0.8 0
 Lift~ 837e75 0.8 0
 Pier~ 5c3c2e 0.8 0
-Bay~ 383c41 0.8 0
-Far~ 413839 0.8 0
+Bay~ 5c5449 0.8 0
+Far~ 5b4b40 0.8 0
 Slot~ 695f58 0.8 0
-Bed~ 6a7b50 0.95 0 leaf
+Bed~ 607149 0.95 0 leaf
 Rail~ 6e4b3c 0.8 0
-Side~ 54423f 0.8 0
-Back~ 463a39 0.8 0
+Side~ 685144 0.8 0
+Back~ 58463c 0.8 0
 Flank~ 684535 0.8 0
-Dusk~ 444142 0.8 0
+Dusk~ 5f5248 0.8 0
 finish
 Bronze c2bdae 0.6 0
 Louvre 2c2e31 0.6 0
@@ -167,22 +167,22 @@ Joint 37383a 0.85 0
 Pave 8f8d88 0.9 0
 Roof 94938f 0.9 0 gravel
 Accent 5c2a27 0.7 0
-Front~ 8c897d 0.8 0
+Front~ 9b978b 0.8 0
 Crown~ 9a988f 0.8 0
-Gap~ d8d5c8 0.8 0
-Shop~ 9c998f 0.8 0
+Gap~ cbc8bb 0.8 0
+Shop~ aea99e 0.8 0
 Hedge~ 62734a 0.95 0 leaf
 Blades~ 979489 0.8 0
 Canopy~ 7d7c77 0.8 0
 Hall~ 737572 0.8 0
 Lift~ 686966 0.8 0
-Pier~ 9b9991 0.8 0
-Bay~ 40474e 0.8 0
-Far~ 666867 0.8 0
-Slot~ 93928b 0.8 0
-Bed~ 6b804d 0.95 0 leaf
-Rail~ b3b0a3 0.8 0
+Pier~ a4a299 0.8 0
+Bay~ 605750 0.8 0
+Far~ 766f67 0.8 0
+Slot~ 8b847a 0.8 0
+Bed~ 5e7149 0.95 0 leaf
+Rail~ c1bcad 0.8 0
 Side~ 8f8e87 0.8 0
 Back~ 727572 0.8 0
-Flank~ c3bca9 0.8 0
-Dusk~ 5b6062 0.8 0
+Flank~ c7c1b0 0.8 0
+Dusk~ 6c645c 0.8 0

@@ -20,8 +20,9 @@ Glow f0cb86 0.5 0 lamp
 Hedge 4a5a38 0.95 0 leaf
 Rail 8d9091 0.5 0.4
 Screen 6f7577 0.6 0
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 8d9091
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 8a9498 0.9 0 brick
 Sill a5a8a6 0.8 0
@@ -43,8 +44,9 @@ Glow f0cb86 0.5 0 lamp
 Hedge 4a5a38 0.95 0 leaf
 Rail 8d9091 0.5 0.4
 Screen 5b6367 0.6 0
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home c6c5be
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall b59c78 0.9 0 brick
 Sill bcae91 0.8 0
@@ -66,8 +68,9 @@ Glow f0cb86 0.5 0 lamp
 Hedge 4a5a38 0.95 0 leaf
 Rail 6b5a47 0.5 0.4
 Screen 6b5a47 0.6 0
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 4b3f34
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 884838 0.9 0 brick
 Sill b5ab98 0.8 0

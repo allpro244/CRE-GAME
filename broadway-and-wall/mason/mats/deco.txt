@@ -15,12 +15,12 @@ Sign 6b3f39 0.6 0
 Lamp f0dcae 0.5 0 lamp
 Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-StripF 7a8184 0.5 0.2
+Glass glass low_iron office 8f9698
+Lobby glass low_iron lobby 8f9698
+StripF 7f8689 0.5 0.2
 HeadF a19c91 0.7 0
 CrestF 9e9b92 0.5 0.1
-ShopF 636569 0.4 0
+ShopF 888b88 0.4 0
 GateF af9c78 0.5 0
 finish
 Stone ab7550 0.85 0 brick
@@ -38,12 +38,12 @@ Sign 3b2b27 0.6 0
 Lamp f0dcae 0.5 0 lamp
 Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Glass glass low_iron office b8ad8e
+Lobby glass low_iron lobby b8ad8e
 StripF 8d9179 0.5 0.2
-HeadF 7f7c65 0.7 0
-CrestF 77816b 0.5 0.1
-ShopF 796f5d 0.4 0
+HeadF 867659 0.7 0
+CrestF 827358 0.5 0.1
+ShopF a5997e 0.4 0
 GateF af9c78 0.5 0
 finish
 Stone 8e8b84 0.5 0 block
@@ -61,12 +61,12 @@ Sign 4a3a2c 0.6 0
 Lamp f0dcae 0.5 0 lamp
 Green 5b7143 0.95 0 leaf
 Leaf 62794a 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-StripF 646a6d 0.5 0.2
-HeadF 86806f 0.7 0
-CrestF 96845f 0.5 0.1
-ShopF 505151 0.4 0
+Glass glass low_iron office 7f8487
+Lobby glass low_iron lobby 7f8487
+StripF 6d7276 0.5 0.2
+HeadF a48c61 0.7 0
+CrestF a2895c 0.5 0.1
+ShopF 747674 0.4 0
 GateF b4a079 0.5 0
 finish
 Stone 3b3b3e 0.85 0 brick
@@ -80,10 +80,10 @@ Canopy 5a5d5f 0.5 0.2
 Awning 2a3a4e 0.7 0
 Pave 9a9790 0.9 0 block
 Sign 26282a 0.6 0
-StripF 6e7679 0.5 0.2
-HeadF 929297 0.7 0
+StripF 767d80 0.5 0.2
+HeadF 999e9d 0.7 0
 CrestF 959696 0.5 0.1
-ShopF 54585c 0.4 0
+ShopF 757a7c 0.4 0
 GateF aaa38e 0.5 0
 finish
 Stone ab9067 0.85 0 brick
@@ -97,9 +97,9 @@ Canopy 6e5c48 0.5 0.2
 Awning 5c2a27 0.7 0
 Sign 3b2b27 0.6 0
 StripF 6c614e 0.5 0.2
-HeadF 7a5f4f 0.7 0
-CrestF 745847 0.5 0.1
-ShopF 5a5243 0.4 0
+HeadF 735643 0.7 0
+CrestF 6e5242 0.5 0.1
+ShopF 7d7157 0.4 0
 GateF af986e 0.5 0
 finish
 Stone c7c2b3 0.85 0 brick
@@ -113,7 +113,7 @@ Awning 2c2e30 0.7 0
 Pave a09c92 0.9 0 block
 Sign 26282a 0.6 0
 StripF 737d7e 0.5 0.2
-HeadF 73807a 0.7 0
+HeadF 717775 0.7 0
 CrestF 6b7c73 0.5 0.1
-ShopF 616163 0.4 0
+ShopF 898a87 0.4 0
 GateF ada07d 0.5 0

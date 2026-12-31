@@ -149,7 +149,7 @@ pub enum Cover<'a> { None, Cloth(&'a str), Metal(&'a str) }
 /// glass, the stone round it ("": none), what shelters it, and a pair of lamps.
 #[derive(Clone, Copy, Debug)]
 pub struct Entry<'a> { pub wide: f64, pub head: f64, pub frame: &'a str, pub glass: &'a str, pub stone: &'a str, pub cover: Cover<'a>, pub lamps: bool }
-pub const ENTRY: Entry = Entry { wide: 2.4, head: 1.0, frame: "Iron", glass: "Shop", stone: "", cover: Cover::None, lamps: false };
+pub const ENTRY: Entry = Entry { wide: 2.4, head: 1.0, frame: "Iron", glass: "Lobby", stone: "", cover: Cover::None, lamps: false };
 /// A street level. With shops: one every `bay` metres between piers `pier` wide. Without (`bay` 0): windows `back` metres
 /// apart. `end`: solid wall at the corners. `head`: wall over the openings; `sill`: under the windows. `arch`: how high the
 /// heads rise, as a share of the opening's width (0.5: round).

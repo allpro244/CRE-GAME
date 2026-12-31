@@ -12,7 +12,7 @@ const PITCH: f64 = 2.15;
 const SILL: f64 = 0.98;
 const HEAD: f64 = 3.02;
 /// how far the ribs stand out, and the middle of a long front
-const RIB: f64 = 0.17;
+const RIB: f64 = 0.24;
 const FORTH: f64 = 0.60;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
@@ -111,7 +111,7 @@ fn skin(k: &mut Kit, s: &Side, [f0, f1]: [i32; 2], z0: f64, flat: bool) {
     let (cols, ribs) = bays(s);
     let rows = k.rows(f0, f1, SILL, HEAD);
     let z1 = k.z(f1);
-    let win = Win { panes: Panes::One, deep: 0.20, frame: "Frame", bar: 0.08, ..WIN };
+    let win = Win { panes: Panes::One, deep: 0.26, frame: "Frame", bar: 0.08, ..WIN };
     let was = k.m.l;
     if flat { k.m.l = 1 }
     k.grid(s, &Grid { u: s.span(0.0), z: [z0, z1], cols: &cols, rows: &rows, win: &win, apron: "Panel", ..GRID });

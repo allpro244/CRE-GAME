@@ -17,20 +17,20 @@ Soil 4a3d30 1 0
 Green 4c6638 0.95 0 leaf
 Leaf 627a45 0.95 0 leaf
 Lamp ffe0a6 0.5 0 lamp
-Glass wall harbor 3a4148
-Accent 2d4638 0.6 0
-Awn 2f4a3a 0.8 0
+Glass glass pewter home bfb5a2
+Accent 43342b 0.6 0
+Awn 5a3a30 0.8 0
 Awn2 5f2e2a 0.8 0
 Soffit 97724e 0.7 0 board
 Lit 8d8166 0.4 0
-Shop~ 554f49 0.7 0
+Shop~ 7b6e64 0.7 0
 Hall~ 474b4d 0.7 0
 Blind 6a7072 0.5 0
-Win~ 484544 0.7 0
+Win~ 5a5855 0.7 0
 Pane 4c5658 0.25 0.1
-End~ 44494d 0.7 0
+End~ 646360 0.7 0
 Hedge~ 5f7b3d 0.95 0 leaf
-Skin~ 6b5142 0.6 0
+Skin~ 806f63 0.6 0
 Joint 664837 0.6 0
 finish
 Wall b3a68d 0.8 0
@@ -40,9 +40,11 @@ Top 5d6d65 0.6 0.05
 TopB 55635c 0.6 0.05
 TopC 67776f 0.6 0.05
 Reveal 877b68 0.8 0
-Win~ 504845 0.7 0
+Win~ 605c58 0.7 0
 Skin~ 968978 0.6 0
 Joint 958973 0.8 0
+End~ 656562 0.7 0
+Shop~ 84796d 0.7 0
 finish
 Wall 85847f 0.5 0.15
 WallB 7b7a75 0.5 0.15
@@ -53,9 +55,11 @@ TopC 666d73 0.5 0.1
 Reveal 6e5647 0.6 0.1
 Accent 2c3a4a 0.6 0
 Awn 2c3a4a 0.8 0
-Win~ 514947 0.7 0
-Skin~ 73736f 0.6 0
+Win~ 5f5955 0.7 0
+Skin~ 837f77 0.6 0
 Joint 6d6c68 0.6 0
+End~ 656461 0.7 0
+Shop~ 77736d 0.7 0
 finish
 Wall 4f5b54 0.6 0
 WallB 48534d 0.6 0
@@ -67,9 +71,11 @@ Reveal 383f3a 0.6 0.1
 Accent 5e2529 0.6 0
 Awn 5e2529 0.8 0
 Awn2 2f4a3a 0.8 0
-Win~ 454443 0.7 0
-Skin~ 656055 0.6 0
+Win~ 5b5855 0.7 0
+Skin~ 737168 0.6 0
 Joint 3f4742 0.6 0
+End~ 646361 0.7 0
+Shop~ 786c64 0.7 0
 finish
 Wall 3a3c3f 0.5 0.15
 WallB 343639 0.5 0.15
@@ -80,9 +86,11 @@ TopC 755a3f 0.5 0.15
 Reveal 6a5138 0.6 0.1
 Accent 5e2529 0.6 0
 Awn 5e2529 0.8 0
-Win~ 504844 0.7 0
-Skin~ 625a51 0.6 0
+Win~ 635c55 0.7 0
+Skin~ 6f6a63 0.6 0
 Joint 2b2d2f 0.6 0
+End~ 646360 0.7 0
+Shop~ 786a62 0.7 0
 finish
 Wall 755f3e 0.5 0.15
 WallB 6c5739 0.5 0.15
@@ -91,6 +99,8 @@ Top 4b4038 0.5 0.15
 TopB 43392f 0.5 0.15
 TopC 544840 0.5 0.15
 Reveal 46382a 0.6 0.1
-Win~ 464342 0.7 0
-Skin~ 706051 0.6 0
+Win~ 585654 0.7 0
+Skin~ 7d7263 0.6 0
 Joint 5e4c33 0.6 0
+End~ 646360 0.7 0
+Shop~ 7a6e64 0.7 0

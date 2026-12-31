@@ -1,13 +1,13 @@
 # steelskin: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Wall 969b9c 0.5 0.4
-Panel a3a7a6 0.45 0.5
-Rib a3a7a6 0.5 0.4
-Band 9a9fa0 0.5 0.4
+Wall a6abab 0.5 0.1
+Panel b9bebd 0.45 0.1
+Rib c3c7c5 0.4 0.1
+Band b4b9b8 0.45 0.1
 Slot 33393e 0.6 0
 Frame 5d6366 0.5 0.4
-Base 1f2a35 0.25 0.2
-Trim a0a5a5 0.45 0.5
+Base 2a3338 0.35 0
+Trim b4b9b8 0.45 0.2
 Foot 4a4d50 0.8 0
 Board 20262c 0.6 0
 Awning 23303e 0.85 0
@@ -16,17 +16,18 @@ Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass smoke office 5d6366
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
-Wall 988d7b 0.5 0.4
-Panel a69b88 0.45 0.5
-Rib a89d89 0.5 0.4
-Band 9d9280 0.5 0.4
+Wall 988d7b 0.5 0.1
+Panel a69b88 0.45 0.1
+Rib a89d89 0.4 0.1
+Band 9d9280 0.45 0.1
 Slot 3a322a 0.6 0
 Frame 5a4e40 0.5 0.4
-Base 2b2520 0.25 0.2
-Trim a89d89 0.45 0.5
+Base 2b2520 0.35 0
+Trim a89d89 0.45 0.2
 Foot 544c44 0.8 0
 Board 2a2420 0.6 0
 Awning 4a2a26 0.85 0
@@ -35,17 +36,18 @@ Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass pewter office 5a4e40
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
-Wall 5a5f61 0.5 0.4
-Panel 717677 0.45 0.5
-Rib 858a8b 0.5 0.4
-Band 666b6d 0.5 0.4
+Wall 5a5f61 0.5 0.1
+Panel 717677 0.45 0.1
+Rib 858a8b 0.4 0.1
+Band 666b6d 0.45 0.1
 Slot 1f2326 0.6 0
 Frame 2b2f31 0.5 0.4
-Base 22262a 0.25 0.2
-Trim 7b8080 0.45 0.5
+Base 22262a 0.35 0
+Trim 7b8080 0.45 0.2
 Foot 4a4845 0.8 0
 Board 1c2023 0.6 0
 Awning 23303e 0.85 0
@@ -54,42 +56,43 @@ Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass graphite office 2b2f31
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
-Wall 4d4033 0.5 0.4
-Panel 584a3b 0.45 0.5
-Rib 625343 0.5 0.4
-Band 514436 0.5 0.4
+Wall 4d4033 0.5 0.1
+Panel 584a3b 0.45 0.1
+Rib 625343 0.4 0.1
+Band 514436 0.45 0.1
 Slot 231c17 0.6 0
 Frame 3a2c20 0.5 0.4
-Base b3a78f 0.8 0
-Trim 625343 0.45 0.5
+Base b3a78f 0.35 0
+Trim 625343 0.45 0.2
 Foot 7a7264 0.8 0
 Board 3a2f26 0.6 0
 Awning 4a3528 0.85 0
 Canopy 4a3528 0.85 0
 finish
-Wall 323437 0.5 0.4
+Wall 323437 0.5 0.1
 Panel 36383c 0.45 0.1
-Rib 7a7f80 0.5 0.4
-Band 323437 0.5 0.4
+Rib 7a7f80 0.4 0.1
+Band 323437 0.45 0.1
 Slot 1a1c1e 0.6 0
 Frame 6d7375 0.5 0.4
-Base 4a4c4e 0.25 0.2
-Trim 8b9091 0.45 0.5
+Base 4a4c4e 0.35 0
+Trim 8b9091 0.45 0.2
 Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 finish
-Wall 44554b 0.5 0.4
+Wall 44554b 0.5 0.1
 Panel 4e6055 0.45 0.1
-Rib 878d8b 0.5 0.4
-Band 495a50 0.5 0.4
+Rib 878d8b 0.4 0.1
+Band 495a50 0.45 0.1
 Slot 232c28 0.6 0
 Frame 38443e 0.5 0.4
-Base 262b29 0.25 0.2
-Trim 8d9391 0.45 0.5
+Base 262b29 0.35 0
+Trim 8d9391 0.45 0.2
 Board 2b3a33 0.6 0
 Awning 2f4a3c 0.85 0
 Canopy 2d4638 0.85 0

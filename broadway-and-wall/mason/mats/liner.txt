@@ -11,7 +11,7 @@ Plinth 3a3634 0.4 0
 Steel 2a2d2f 0.5 0.3
 Metal 6d6a64 0.4 0.6
 Black 23262a 0.3 0
-Glass wall harbor 3a4148
+Glass glass low_iron office 6d6a64
 Awn 2f4a3a 0.85 0
 Awn2 5a2a2c 0.85 0
 Green 2f4a3c 0.6 0
@@ -24,14 +24,14 @@ Zinc 6e7470 0.5 0.4
 Roof 8d877c 0.95 0 gravel
 Tile a59b88 0.9 0
 Flash 6b665d 0.9 0
-LightF 59636a 0.5 0
+LightF 5d6060 0.5 0
 Glow ffe0a6 0.5 0 lamp
 Lit d9b57e 0.8 0 lamp
 Pave a8a296 0.9 0
 LobbyF 5f5a55 0.6 0
-ShopF 7a6a55 0.6 0
+ShopF 7c7160 0.6 0
 DockF 5c5a55 0.6 0
-BackF 705a50 0.7 0
+BackF 927765 0.7 0
 finish
 Wall b09468 0.9 0 brick
 WallR b09468 0.9 0 brick
@@ -44,7 +44,7 @@ Plinth 2f3234 0.4 0
 Steel 24272a 0.5 0.3
 Metal 6d6d6b 0.4 0.6
 Black 23262a 0.3 0
-Glass wall harbor 3a4148
+Glass glass low_iron office 6d6d6b
 Awn 2a3448 0.85 0
 Awn2 2f4a3a 0.85 0
 Green 2c3c50 0.6 0
@@ -57,14 +57,14 @@ Zinc 6e7470 0.5 0.4
 Roof 8d877c 0.95 0 gravel
 Tile a59b88 0.9 0
 Flash 6b665d 0.9 0
-LightF 59636a 0.5 0
+LightF 5d6060 0.5 0
 Glow ffe0a6 0.5 0 lamp
 Lit d9b57e 0.8 0 lamp
 Pave a8a296 0.9 0
 LobbyF 5f5d5a 0.6 0
-ShopF 7d6f5a 0.6 0
+ShopF 757468 0.6 0
 DockF 5a5a58 0.6 0
-BackF 85765e 0.7 0
+BackF a59478 0.7 0
 finish
 Wall 827e77 0.9 0 brick
 WallR 827e77 0.9 0 brick
@@ -77,7 +77,7 @@ Plinth 4a4038 0.4 0
 Steel 4f4033 0.5 0.4
 Metal 7a6248 0.4 0.7
 Black 2b2622 0.3 0
-Glass wall harbor 3f433f
+Glass glass low_iron office 7a6248
 Awn 5a2a2c 0.85 0
 Awn2 2f4a3a 0.85 0
 Green 4a3c30 0.6 0.2
@@ -90,14 +90,14 @@ Zinc 6e7470 0.5 0.4
 Roof 8d877c 0.95 0 gravel
 Tile a59b88 0.9 0
 Flash 6b665d 0.9 0
-LightF 59636a 0.5 0
+LightF 5f6060 0.5 0
 Glow ffe0a6 0.5 0 lamp
 Lit d9b57e 0.8 0 lamp
 Pave a8a296 0.9 0
 LobbyF 6a6258 0.6 0
 ShopF 7d6f5a 0.6 0
 DockF 65594b 0.6 0
-BackF 8c826f 0.7 0
+BackF 8f8778 0.7 0
 finish
 Wall 5a4037 0.9 0 brick
 WallR 5a4037 0.9 0 brick
@@ -112,9 +112,10 @@ Awn 5a2a2c 0.85 0
 Awn2 2f4a3a 0.85 0
 Trim c3b18c 0.8 0
 LobbyF 5d554d 0.6 0
-ShopF 7b664f 0.6 0
+ShopF 776a57 0.6 0
 DockF 58544b 0.6 0
 BackF 645241 0.7 0
+LightF 5d6060 0.5 0
 finish
 Wall 505a63 0.9 0 brick
 WallR 505a63 0.9 0 brick
@@ -130,9 +131,10 @@ Green 2c3c50 0.6 0
 Red 6e2f2e 0.7 0
 Gate 2f3a48 0.55 0.1
 LobbyF 5f5c59 0.6 0
-ShopF 7d6858 0.6 0
+ShopF 7b6c63 0.6 0
 DockF 5b5854 0.6 0
-BackF 67635e 0.7 0
+BackF 7c7b74 0.7 0
+LightF 5d6060 0.5 0
 finish
 Wall 3e4043 0.9 0 brick
 WallR 3e4043 0.9 0 brick
@@ -149,6 +151,7 @@ Red 6e2f2e 0.7 0
 Gate 33373b 0.55 0.1
 Trim b5b0a2 0.8 0
 LobbyF 575553 0.6 0
-ShopF 756052 0.6 0
+ShopF 73645c 0.6 0
 DockF 565350 0.6 0
 BackF 58544f 0.7 0
+LightF 5d6060 0.5 0

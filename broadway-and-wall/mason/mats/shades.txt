@@ -14,10 +14,10 @@ Slats 7a4233 0.75 0 board
 Slats~ 6b392c 0.8 0
 Frame c9bd9f 0.6 0
 Metal 2f3234 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
-Glass~ 717370 0.8 0
-Deep~ 5e4f46 0.8 0
+Glass glass low_iron home c9bd9f
+Shop glass low_iron shop c9bd9f
+Glass~ 8b8c80 0.8 0
+Deep~ 695a53 0.8 0
 Dark~ 454648 0.8 0
 Roof 8a8378 0.9 0 gravel
 Pave a39c90 0.9 0 block
@@ -52,8 +52,8 @@ Sign 222a3b 0.6 0
 Copper 565d66 0.8 0
 Front~ a9a499 0.8 0
 Grille 55524d 0.8 0
-Glass~ 5a5d60 0.8 0
-Deep~ 40403f 0.8 0
+Glass~ 6e6f6d 0.8 0
+Deep~ 565859 0.8 0
 Panel~ 7e7b74 0.9 0 brick
 finish
 Brick ab9270 0.9 0 brick
@@ -74,10 +74,10 @@ Bronze 4a3d33 0.5 0.3
 Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
 Copper 5f7f73 0.8 0
-Front~ 74624f 0.8 0
+Front~ 7c6b57 0.8 0
 Grille 5a4d40 0.8 0
-Glass~ 5e5e5b 0.8 0
-Deep~ 46423c 0.8 0
+Glass~ 71706a 0.8 0
+Deep~ 656057 0.8 0
 Panel~ a18b6b 0.9 0 brick
 finish
 Brick c5beae 0.9 0 brick
@@ -92,11 +92,11 @@ Ceiling b0aa9b 0.85 0
 Slats 4b4b49 0.75 0 board
 Slats~ 82817a 0.8 0
 Frame 333536 0.6 0
-Glass~ 666a6b 0.8 0
-Deep~ 56514c 0.8 0
+Glass~ 777976 0.8 0
+Deep~ 716f6b 0.8 0
 Bronze 2f3032 0.5 0.3
 Copper 5d6b64 0.8 0
-Front~ 827f76 0.8 0
+Front~ 7a7871 0.8 0
 Grille 555451 0.8 0
 Panel~ b0ad9b 0.9 0 brick
 Canvas 2c2e30 0.9 0
@@ -113,8 +113,8 @@ Edge c0b291 0.8 0
 Slats 523a30 0.75 0 board
 Slats~ 48342b 0.8 0
 Frame c2b799 0.6 0
-Glass~ 76776f 0.8 0
-Deep~ 4b443d 0.8 0
+Glass~ 8e8b7d 0.8 0
+Deep~ 5b554f 0.8 0
 Bronze 3a302a 0.5 0.3
 Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
@@ -134,8 +134,8 @@ Ceiling 9b968c 0.85 0
 Slats 604e3f 0.75 0 board
 Slats~ 463e38 0.8 0
 Frame 2a2c2e 0.6 0
-Glass~ 54585c 0.8 0
-Deep~ 443e3a 0.8 0
+Glass~ 676868 0.8 0
+Deep~ 52504e 0.8 0
 Bronze 2a2c2e 0.5 0.3
 Canvas 2b3650 0.9 0
 Sign 222a3b 0.6 0

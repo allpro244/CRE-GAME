@@ -5,8 +5,8 @@ Splay 94866d 0.85 0
 Board 928977 0.92 0
 Groove 716a5c 0.92 0
 Soffit 94765a 0.75 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass pewter office 4b3b2d
+Shop glass low_iron shop 4b3b2d
 Frame 4b3b2d 0.45 0.55
 Pave a39a8b 0.92 0
 Gravel 978b7b 0.98 0 gravel
@@ -22,16 +22,16 @@ Sign 35322d 0.8 0
 Glow ffdc9e 0.5 0 lamp
 Lit f6dfb4 0.8 0 lamp
 Splay~ a39685 0.85 0
-Slim~ a08a80 0.85 0
-Tall~ 474d41 0.85 0
-Shade~ 61745c 0.85 0
+Slim~ ac9c84 0.85 0
+Tall~ 616359 0.85 0
+Shade~ 79816e 0.85 0
 Slit~ 726b59 0.85 0
 Wide~ 5a5757 0.85 0
 Dim~ 7c6249 0.9 0
 Board~ 8d8473 0.9 0
 Deck~ 977c5f 0.9 0
 Lit~ c3b090 0.9 0
-Shop~ 8d7f68 0.9 0
+Shop~ 857a65 0.9 0
 finish
 Cast c4b79c 0.85 0
 Splay a5967b 0.85 0
@@ -44,9 +44,9 @@ Gravel 958e84 0.98 0 gravel
 Awn 2c3a4a 0.85 0
 Sign 2f3a36 0.8 0
 Splay~ b1a78c 0.85 0
-Slim~ a8a38d 0.85 0
-Tall~ 4f4c4a 0.85 0
-Shade~ 716b69 0.85 0
+Slim~ bbac8f 0.85 0
+Tall~ 66625d 0.85 0
+Shade~ 877f76 0.85 0
 Slit~ 7a756b 0.85 0
 Wide~ 5c5c5a 0.85 0
 Dim~ 887156 0.9 0
@@ -66,15 +66,16 @@ Gravel 8a8a86 0.98 0 gravel
 Awn 2d4638 0.85 0
 Sign 3a2e28 0.8 0
 Splay~ 8b8784 0.85 0
-Slim~ 848581 0.85 0
-Tall~ 47514a 0.85 0
-Shade~ 586474 0.85 0
+Slim~ 938f86 0.85 0
+Tall~ 5e625d 0.85 0
+Shade~ 6f7579 0.85 0
 Slit~ 6f7169 0.85 0
 Wide~ 545d5d 0.85 0
 Dim~ 957a5d 0.9 0
 Board~ 787975 0.9 0
 Deck~ 92795d 0.9 0
-Shop~ 867f6a 0.9 0
+Shop~ 7c7767 0.9 0
+Leaf~ 455438 0.95 0 leaf
 finish
 Cast 5a5b5e 0.85 0
 Splay 4a4b4e 0.85 0
@@ -85,9 +86,9 @@ Frame 26282a 0.45 0.55
 Pave 84827c 0.92 0
 Gravel 7d7b77 0.98 0 gravel
 Sign 2b2c2e 0.8 0
-Splay~ 55565b 0.85 0
+Splay~ 505154 0.85 0
 Slim~ 525258 0.85 0
-Tall~ 333a39 0.85 0
+Tall~ 515350 0.85 0
 Shade~ 415051 0.85 0
 Slit~ 4e504d 0.85 0
 Wide~ 4d5353 0.85 0
@@ -96,6 +97,7 @@ Board~ 494a4c 0.9 0
 Deck~ 856b50 0.9 0
 Lit~ 988e7e 0.9 0
 Shop~ 776b59 0.9 0
+Leaf~ 425235 0.95 0 leaf
 finish
 Cast 6b4437 0.85 0
 Splay 5c3a2f 0.85 0
@@ -106,9 +108,9 @@ Frame 2b2826 0.45 0.55
 Pave 9a9084 0.92 0
 Gravel 8f8478 0.98 0 gravel
 Awn 2f3a36 0.85 0
-Splay~ 67443a 0.85 0
+Splay~ 623e32 0.85 0
 Slim~ 634038 0.85 0
-Tall~ 383632 0.85 0
+Tall~ 4f504e 0.85 0
 Shade~ 4a4845 0.85 0
 Slit~ 594d45 0.85 0
 Wide~ 565855 0.85 0
@@ -116,7 +118,8 @@ Dim~ 8a7757 0.9 0
 Board~ 573a31 0.9 0
 Deck~ a28c6e 0.9 0
 Lit~ a9836b 0.9 0
-Shop~ 817660 0.9 0
+Shop~ 78705e 0.9 0
+Leaf~ 435032 0.95 0 leaf
 finish
 Cast 9c7e57 0.85 0
 Splay 876c4a 0.85 0
@@ -129,8 +132,8 @@ Gravel 958a76 0.98 0 gravel
 Awn 2f4438 0.85 0
 Sign 263d31 0.8 0
 Splay~ 917756 0.85 0
-Slim~ 8a7053 0.85 0
-Tall~ 424337 0.85 0
+Slim~ 977852 0.85 0
+Tall~ 58574f 0.85 0
 Shade~ 5b5f4e 0.85 0
 Slit~ 6b5f4c 0.85 0
 Wide~ 585a54 0.85 0
@@ -138,4 +141,5 @@ Dim~ 8c7a58 0.9 0
 Board~ 7a6447 0.9 0
 Deck~ b39d79 0.9 0
 Lit~ c0a278 0.9 0
-Shop~ 8b8166 0.9 0
+Shop~ 827a62 0.9 0
+Leaf~ 455334 0.95 0 leaf

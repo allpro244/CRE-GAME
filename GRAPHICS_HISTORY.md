@@ -1442,3 +1442,14 @@ The Glass tab now has fifteen designs, ten of them new: five for offices and fiv
 - How they differ: flat glass, floor bands, solid marble ends, upright fins, bronze frames, balconies with a sliding door behind each, and stripes of three glasses. The apartments have a bar across every window and panes that open.
 - The town: from the years their models were built, each at a small weight. Glass stays the exception among its new buildings.
 - Triangles near, middle and far on lots of 9 to 60 m by 60 m, the mean of 60 each: 3,233 to 17,019, 857 to 5,941 and 514 to 2,079.
+
+## The existing buildings: rooms behind the windows and the weakest 15, 31 December 2026
+
+All 54 Modern and Historic designs were photographed in the city at three distances and scored from 1 to 10. Landmarks were left as they are, and every design keeps its name and key.
+
+- **What was wrong with nearly all of them**: the panes borrowed the glass of an older wall, which shows a flat blue sheet, and shop windows were a plain lit color. Every design now names its glass (`Glass glass smoke office a39a8e`), so there is a room, a blind, a ceiling, goods on shelves or a lobby behind it. Front doors look into a lobby and no longer into a shop (`kit.rs ENTRY`).
+- **The weakest 15** (scores before, 4.5 to 6): Steel panels, Folded window hotel, Postwar apartments, Granite stairs, White brick apartments, Concrete grid, Copper block, Granite piers, Glazed terracotta, Daylight factory, Deep precast, Banded granite, Rippled balconies, Brick infill, Brick warehouse.
+- Windows sit deeper in the wall (White brick 0.18 to 0.30 m, Concrete grid 0.35 to 0.50, Brick infill 0.30 to 0.42). Ribs and piers stand further out. White brick has a pale stone belt over its base and a cornice; Brick infill a corbelled top and a pale course under each pair of floors; Granite piers a dark attic under a broad stone lid; Brick warehouse a stone coping.
+- Six that read as nearly black from the play camera have lighter walls: Steel panels (paint now, no dark mirror), Granite stairs, Glazed terracotta, Banded granite, Folded window hotel and Daylight factory. Copper block lost its green sign band.
+- Colors worn only far away were matched again to the new glass in every finish (`mason tones`).
+

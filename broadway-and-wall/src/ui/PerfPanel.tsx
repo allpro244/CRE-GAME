@@ -3,7 +3,7 @@ import { useStore } from "@/state/store";
 import { cityBuildState } from "@/ui/cityBuild";
 
 /**
- * PERFORMANCE, ON A TOGGLE (owner, 2026-12-01: "a toggle button that pops up
+ * PERFORMANCE, ON A TOGGLE, once Settings asks for it (Display, Performance box). (Owner, 2026-12-01: "a toggle button that pops up
  * performance specs, frame rate and how hard my PC is working"). A small
  * button at the bottom left opens a panel with the frame rate, frame times,
  * how much of each second the page's main thread was blocked, memory, how

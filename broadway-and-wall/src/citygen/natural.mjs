@@ -52,6 +52,34 @@ function inRing(p, ring) {
   return inside;
 }
 
+/**
+ * `inRing` for many points against one ring, the same answer from a few of its edges: an edge counts only where it
+ * crosses the point's own height, so the edges are kept by height and the rest are not read.
+ */
+export function ringTester(ring) {
+  const n = ring.length, B = Math.max(1, Math.min(512, n >> 1));
+  let y0 = Infinity, y1 = -Infinity;
+  for (const p of ring) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  const h = (y1 - y0) / B || 1, bin = (y) => Math.min(B - 1, Math.floor((y - y0) / h));
+  const bins = Array.from({ length: B }, () => []);
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi === yj) continue;
+    for (let b = bin(Math.min(yi, yj)); b <= bin(Math.max(yi, yj)); b++) bins[b].push(xi, yi, xj, yj);
+  }
+  return (p) => {
+    const x = p[0], y = p[1];
+    if (!(y >= y0 && y <= y1)) return false;
+    const e = bins[bin(y)];
+    let inside = false;
+    for (let q = 0; q < e.length; q += 4) {
+      const xi = e[q], yi = e[q + 1], xj = e[q + 2], yj = e[q + 3];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 function ringAreaSigned(r) {
   let a = 0;
   for (let i = 0; i < r.length; i++) {
@@ -160,8 +188,35 @@ export function buildField(spec) {
       }
     }
   }
+  // The same search as shoreAt below, in the same order, without the maths that cannot change its answer: a segment
+  // plainly farther than the best so far is left on its squared distance, and the angle is worked out once, at the end.
+  const shoreNear = (p) => {
+    let best = Infinity, lim = Infinity, bs = -1;
+    const px = p[0], py = p[1], gx0 = Math.floor(px / BK), gy0 = Math.floor(py / BK);
+    for (let r = 0; r < 40; r++) {
+      for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
+        for (let gy = gy0 - r; gy <= gy0 + r; gy += Math.abs(gx - gx0) === r ? 1 : 2 * r) {
+          const b = bucket.get(bk(gx, gy));
+          if (b) for (let q = 0; q < b.length; q++) {
+            const s = b[q], ax = SX[s], ay = SY[s], ex = EX[s], ey = EY[s];
+            let t = ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey || 1);
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const dx = px - ax - ex * t, dy = py - ay - ey * t;
+            if (dx * dx + dy * dy > lim) continue;
+            const d = TM.hypot(dx, dy);
+            if (d < best) { best = d; lim = d * d * (1 + 1e-9); bs = s; }
+          }
+        }
+      }
+      if (best < (r - 1) * BK) break;
+    }
+    return [best, bs < 0 ? 0 : TM.atan2(EY[bs], EX[bs])];
+  };
+  const SX = Float64Array.from(ring, (a) => a[0]), SY = Float64Array.from(ring, (a) => a[1]);
+  const EX = SX.map((x, s) => SX[(s + 1) % ring.length] - x), EY = SY.map((y, s) => SY[(s + 1) % ring.length] - y);
   /** nearest shore segment: [distance, tangent angle] */
   const shoreAt = (p) => {
+    if (TM.plain) return shoreNear(p);
     let best = Infinity, ang = 0;
     const gx0 = Math.floor(p[0] / BK), gy0 = Math.floor(p[1] / BK);
     for (let r = 0; r < 40; r++) {
@@ -189,12 +244,13 @@ export function buildField(spec) {
   // to the next is still read as a kink; over ~250 a district of 600 m never
   // reaches its own bearing anywhere and every town comes out one bent grid.
   const nd = spec.districts.length;
+  const onLand = ringTester(ring);
   const dW = Array.from({ length: nd }, () => new Float32Array(N));
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       const p = [X(i), Y(j)];
       const k = j * W + i;
-      land[k] = inRing(p, ring) ? 1 : 0;
+      land[k] = onLand(p) ? 1 : 0;
       const l = spec.labelAt(p);
       label[k] = l;
       if (l >= 0) dW[l][k] = 1;
@@ -251,6 +307,7 @@ export function buildField(spec) {
     if (dF > 1) add(0.8 * old * (1 - TM.exp(-(TM.pow(dF / 80, 2)))), TM.atan2(p[1] - F[1], p[0] - F[0]) + Math.PI / 2);
     // squares: the streets frame them. A round green pulls a ring.
     for (const pk of parks) {
+      if (TM.plain && (pk.round || pk.beyond?.(p, 410))) continue;   // past 410 m the weight below is under 0.01
       const d = pk.dist(p);
       // A ROUND green adds nothing: its rings and spokes would meet in a knot
       // of slivers round a 60 m circle. The streets simply stop at its
@@ -311,9 +368,12 @@ export function buildField(spec) {
   }
 
   const oldness = new Float32Array(N);
-  for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) {
-      const k = j * W + i;
+  // A CELL IS WORKED OUT WHEN A STREET FIRST READS IT. It depends on nothing but its own place, so which cells are asked
+  // for, and in what order, changes no answer; most of the grid is open water nobody asks about.
+  const done = new Uint8Array(N);
+  const work = (k) => {
+      done[k] = 1;
+      const i = k % W, j = (k - i) / W;
       const p = [X(i), Y(j)];
       let [cx, cy, old] = natural(p, k);
       let ws = 0, a = 0, b = 0;
@@ -355,19 +415,29 @@ export function buildField(spec) {
         }
         sA[k] = a / ws; sB[k] = b / ws; sw[k] = ws;
       }
-    }
-  }
+  };
+  const workAll = () => { for (let k = 0; k < N; k++) if (!done[k]) work(k); };
+  if (!TM.plain) workAll();   // whose calls are counted, in the order they always came
   // fill pitch where no district reached (open water round the island)
-  let fa = 0, fb = 0, fn = 0;
-  for (let k = 0; k < N; k++) if (sw[k] > 0) { fa += sA[k]; fb += sB[k]; fn++; }
-  fa = fn ? fa / fn : 90; fb = fn ? fb / fn : 180;
-  for (let k = 0; k < N; k++) if (!(sw[k] > 0)) { sA[k] = fa; sB[k] = fb; }
+  // (the mean of every cell a district reached, so the first such water read has the whole grid worked out)
+  let filled = false;
+  const fill = () => {
+    filled = true;
+    workAll();
+    let fa = 0, fb = 0, fn = 0;
+    for (let k = 0; k < N; k++) if (sw[k] > 0) { fa += sA[k]; fb += sB[k]; fn++; }
+    fa = fn ? fa / fn : 90; fb = fn ? fb / fn : 180;
+    for (let k = 0; k < N; k++) if (!(sw[k] > 0)) { sA[k] = fa; sB[k] = fb; }
+  };
+  if (!TM.plain) fill();
 
   const at = (arr, p) => {
     const fx = (p[0] - bx0) / CELL, fy = (p[1] - by0) / CELL;
     const i = Math.max(0, Math.min(W - 2, Math.floor(fx))), j = Math.max(0, Math.min(H - 2, Math.floor(fy)));
     const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fy - j));
     const k = j * W + i;
+    if (!done[k]) work(k); if (!done[k + 1]) work(k + 1); if (!done[k + W]) work(k + W); if (!done[k + W + 1]) work(k + W + 1);
+    if (!filled && (arr === sA || arr === sB) && !(sw[k] > 0 && sw[k + 1] > 0 && sw[k + W] > 0 && sw[k + W + 1] > 0)) fill();
     return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + W] * (1 - u) + arr[k + W + 1] * u) * v;
   };
   return {
@@ -377,7 +447,7 @@ export function buildField(spec) {
     /** spacing of the family along `dir` and of the one across it */
     sep(p, fam) { return (fam === 0 ? at(sA, p) : at(sB, p)); },
     oldness(p) { return at(oldness, p); },
-    land(p) { return inRing(p, ring); },
+    land: onLand,
     shoreDist(p) { return shoreAt(p)[0]; },
   };
 }

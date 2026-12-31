@@ -370,8 +370,11 @@ function cutCity(cityId, seed, opts) {
   // names, with one street network grown over it instead of a template per
   // district (natural.mjs). The survey SEAMS go — they are the hard lines the
   // natural network exists to remove; the boulevards stay.
+  // (one drawing for every stretch it is tried at: scaleCity copies what it stretches)
+  let drawing = null;
   const island = (k) => {
-    const cfg = scaleCity(islandConfig(seed, { planV, parks: opts?.parks, streets: opts?.streets, k: SIZES[sizeId]?.k }), k);
+    if (!drawing || !TM.plain) drawing = islandConfig(seed, { planV, parks: opts?.parks, streets: opts?.streets, k: SIZES[sizeId]?.k });
+    const cfg = scaleCity(drawing, k);
     return opts?.streets === "natural" ? naturalConfig(cfg, k) : cfg;
   };
   let sizeK = manhattan || drawn ? 0 : SIZES[sizeId].lots ? stretchFor(SIZES[sizeId], island, cut) : SIZES[sizeId].k;

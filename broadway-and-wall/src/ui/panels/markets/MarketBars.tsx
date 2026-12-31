@@ -8,6 +8,9 @@ import type { CSSProperties, ReactNode } from "react";
 export type Fill = "solid" | "hatch" | "empty" | "cost" | "land";
 export interface Part { label: string; v: number; text: string; fill: Fill; tip?: string }
 
+/** Parts that add up to less than 1 fill only that much of their bar (the CSS rule for flex-grow): a 25% loan was drawn at 6%. */
+const grow = (v: number) => v * 1000;
+
 /** One framed chart: its name, and the chart. */
 export function ChartBox({ title, children }: { title: ReactNode; children: ReactNode }) {
   return <section className="mc-box"><h3 className="mc-title">{title}</h3>{children}</section>;
@@ -18,7 +21,7 @@ export function ShareBar({ parts }: { parts: Part[] }) {
   return (
     <>
       <div className="mc-bar mc-share">
-        {parts.filter((p) => p.v > 0).map((p) => <span key={p.label} className={`mc-fill mc-${p.fill}`} style={{ flexGrow: p.v }} title={p.tip ?? `${p.label} ${p.text}`} />)}
+        {parts.filter((p) => p.v > 0).map((p) => <span key={p.label} className={`mc-fill mc-${p.fill}`} style={{ flexGrow: grow(p.v) }} title={p.tip ?? `${p.label} ${p.text}`} />)}
       </div>
       <ul className="mc-key">
         {parts.map((p) => <li key={p.label} title={p.tip}><i className={`mc-swatch mc-${p.fill}`} />{p.label}<b>{p.text}</b></li>)}
@@ -45,7 +48,7 @@ export function Bars({ rows, many, wide }: {
           <span className="mc-name">{r.label}</span>
           <span className="mc-track">
             <span className="mc-bar" style={{ width: `${(sum(r.parts) / top) * 100}%` }}>
-              {r.parts.filter((p) => p.v > 0).map((p) => <span key={p.label} className={`mc-fill mc-${p.fill}`} style={{ flexGrow: p.v }} title={p.tip ?? `${p.label} ${p.text}`} />)}
+              {r.parts.filter((p) => p.v > 0).map((p) => <span key={p.label} className={`mc-fill mc-${p.fill}`} style={{ flexGrow: grow(p.v) }} title={p.tip ?? `${p.label} ${p.text}`} />)}
             </span>
           </span>
           <b className="mc-value">{r.text}</b>

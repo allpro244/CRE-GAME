@@ -356,7 +356,9 @@ const NAMES = Object.keys(FIXED);
 // What the generator calls. They are swapped as a set for the length of one town (withMaths), and stand at FIXED
 // whenever no town is being cut, so the shapes the page works out by itself are the same everywhere too.
 export let { sin, cos, tan, exp, log, pow, hypot, atan2, acos } = FIXED;
-function use(m) { ({ sin, cos, tan, exp, log, pow, hypot, atan2, acos } = m); }
+/** fdlibm's answers and nobody counting: a call may be left out or made twice. False while a town's list is written or played back (calls are counted). */
+export let plain = true;
+function use(m) { ({ sin, cos, tan, exp, log, pow, hypot, atan2, acos } = m); plain = m === FIXED; }
 
 /** The browser's own answers, with every one that is not fdlibm's written down: `list()` when the town is done. */
 function noting() {

@@ -43,6 +43,7 @@ import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
+import { jobSite } from "@/shared/cityJobs";
 import { monthLabel } from "@/shared/types";
 import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
@@ -513,7 +514,7 @@ function factsOf(f: FileRead, game: GameState): string[] {
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${Math.round(rec.bldgArea).toLocaleString()} GSF`, `Built ${rec.yearBuilt}${rec.effYear ? `, effective ${Math.round(rec.effYear)}` : ""}`);
   } else {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
-    facts.push(f.leasedFee ? "Ground leased" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
+    facts.push(f.leasedFee ? "Ground leased" : jobSite(game, bbl) ?? "Vacant land", `${sf(rec.lotArea)} lot`);
   }
   facts.push(districtLabel(rec), `Acquired ${monthLabel(h.boughtM)}`);
   return facts.filter(Boolean);

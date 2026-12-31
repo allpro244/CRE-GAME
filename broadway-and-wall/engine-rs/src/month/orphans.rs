@@ -319,7 +319,10 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         jm.equityLeft = Some(JsNum(restart_equity(&j)));
         jm.cost = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + to_finish + max(0.0, j.contingency.map_or(0.0, |v| v.0))));
         jm.ratePct = Some(JsNum(rate));
-        jm.deliverM = JsNum(month + max(6.0, round((j.deliverM.0 - j.startM.0) * 0.5)));
+        let idle = j.idleM.map_or(0.0, |v| v.0);
+        let (behind, left) = super::cityjobs::resume_months(max(1.0, j.deliverM.0 - j.startM.0 - idle), half_built_of(&j).progress.0);
+        jm.idleM = Some(JsNum(max(0.0, month - j.startM.0 - behind)));
+        jm.deliverM = JsNum(month + left);
     }
     s.listings.retain(|l| l.bbl != j.bbl);
     let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &j.bbl).map_or_else(|| j.bbl.clone(), |r| r.address) };

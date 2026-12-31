@@ -264,7 +264,7 @@ export interface HouseholdRegister {
     /**
      * THE MAINLAND'S RENTAL MARKET (REAL_ECONOMY_PLAN 5c, 2a; `tickMainland`):
      * its homes (weighted households' worth), the opening's homes, going rent,
-     * flats' cap rate and cost index (the builders' pencil reads against them),
+     * flats' cap rate and cost index then,
      * the renters there last month, its landlords' pricing state, the homes its
      * builders have started and when they finish, and this month's guest cards
      * (log of each looking household's budget over the going rent) and the
@@ -290,13 +290,21 @@ export interface HouseholdRegister {
         homesB?: number;
         askB?: number;
         askB0?: number;
+        /** what a starter home sold for over the past year, what one costs to build (land and the builder's margin with it), and the one over the other */
         homeValue?: number;
         homeCost?: number;
         pencil?: number;
-        /** the builders' pencil the month the mainland opened: the point its supply curve passes through (`tickMainland`) */
+        /** the two years before the opening alone (`opening_starts`), and saves from before 2026-12-31: what the builders went by */
         pencil0?: number;
-        /** the older tiers' homes the month the mainland opened: with homes0, the stock the supply curve passes through */
         homesB0?: number;
+        /** of the homes for sale (`resale`), those just built */
+        fresh?: number;
+        /** the past twelve months, this one last: the homes sold, their prices over the cost of building them, summed, and the households off the island (`tick_mainland`) */
+        sold?: {
+            w: number;
+            x: number;
+            hh: number;
+        }[];
         /** movers with a job offer turned away for want of a home, still looking: their month, weight and bid (`tickMainland` ladder) */
         queue?: {
             m: number;
@@ -334,7 +342,7 @@ export interface HouseholdRegister {
     ownMu?: number;
     locMu?: number;
     islandWant?: number;
-    /** Homes for sale in the region, households' worth: the ones owners left (sold up, died out), not yet bought (`tickTenure`). */
+    /** Homes for sale in the region, households' worth: the ones owners left (sold up, died out, moved in with a partner) and new ones (`mk.fresh`), not yet bought (`tickTenure`). */
     resale?: number;
     /** the households across the water that wanted an island flat last month and found none empty (the street's waiting list) */
     unmet?: number;
@@ -356,7 +364,7 @@ export interface HouseholdRegister {
     theta?: number;
     /** The nation's consumption mood (market.ts dem.cMood) the register opened in: its households' spending moves with the mood against it. */
     mood0?: number;
-    /** The region's households (weighted) last month, what the mainland's rent moves with (HOUSING_SUPPLY_ELAST). */
+    /** The region's households (weighted) last month. */
     hhRef?: number;
     /** The region's renters' shelter index, chained, the last thirteen months (`shelterRead`), and the island flats' rent index last month. */
     shelterIdx?: number[];
@@ -527,10 +535,10 @@ export declare function mainlandStats(s: GameState): {
     rentOpen: number;
     building: number;
     due12: number;
+    forSale: number;
     homeValue: number | undefined;
     homeCost: number | undefined;
     pencil: number | undefined;
-    pencil0: number | undefined;
     households: number;
     islandRenters: number;
     mainlandRenters: number;

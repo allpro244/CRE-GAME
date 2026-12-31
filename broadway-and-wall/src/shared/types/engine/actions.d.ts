@@ -992,6 +992,12 @@ export declare function counterBid(s: GameState, parcels: ParcelTable, bbl: stri
     err?: string;
     msg?: string;
 };
+/** Your price put to every bidder who can still be countered this month and is under it, all in the same moment. */
+export declare function counterAll(s: GameState, parcels: ParcelTable, bbl: string, price: number): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
 /**
  * A NEW NUMBER ON THE SAME SIGN.
  *

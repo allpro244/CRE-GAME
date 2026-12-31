@@ -19,7 +19,7 @@ import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { routeAttention } from "@/ui/attentionRoute";
 import { openViewOn } from "@/ui/deskView";
-import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation, setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid } from "@/iface/gen/actions";
+import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, counterAll, repriceListing, startRenovation, setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid } from "@/iface/gen/actions";
 import type { BuyProduct } from "@/shared/types/engine/actions";
 import { negotiate, acceptCounter, walkAway, closeDeal } from "@/iface/gen/acquire";
 import { respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps, depositsHeld } from "@/iface/gen/leasing";
@@ -594,6 +594,8 @@ interface AppState {
   counterSale: (bbl: string, price: number) => void;
   /** `who`: the bidder the screen showed there, noted at the click. */
   counterBid: (bbl: string, index: number, price: number, who?: string) => void;
+  /** One price to every bidder who can still be countered this month. */
+  counterAll: (bbl: string, price: number) => void;
   reprice: (bbl: string, ask: number) => void;
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
@@ -3100,6 +3102,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const b = bids[at];
     if (b && r.s.holdings[bbl]?.sale?.bids?.find((x) => x.name === b.name)?.dropped) toast(`${b.name} withdrew. ${bidsLeft(r.s, bbl)}`, "err");
     else if (r.msg) toast(r.msg);
+  },
+
+  counterAll: async (bbl, price) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(counterAll, [game, parcels, bbl, price]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s }); void persist(r.s);
+    toast(r.msg ?? "", r.s.holdings[bbl]?.sale?.bids?.some((b) => !b.dropped) ? undefined : "err");
   },
 
   reprice: async (bbl, ask) => {

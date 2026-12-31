@@ -1,0 +1,179 @@
+# canal: name, screen colour, roughness, metalness, grain (src/mats.rs). Wall0 to Wall15: the brick from the street to the top
+finish
+Wall0 7f4333 0.9 0 brick
+Wall1 824837 0.9 0 brick
+Wall2 864e3c 0.9 0 brick
+Wall3 895340 0.9 0 brick
+Wall4 8d5944 0.9 0 brick
+Wall5 905e48 0.9 0 brick
+Wall6 93644d 0.9 0 brick
+Wall7 976a52 0.9 0 brick
+Wall8 9d745b 0.9 0 brick
+Wall9 a27d64 0.9 0 brick
+Wall10 a8866c 0.9 0 brick
+Wall11 ad8f75 0.9 0 brick
+Wall12 b3987e 0.9 0 brick
+Wall13 b8a287 0.9 0 brick
+Wall14 beab8f 0.9 0 brick
+Wall15 c3b498 0.9 0 brick
+Stone c4b89f 0.8 0
+Base bbae95 0.85 0 block
+Panel 7f6549 0.45 0.4
+Bead 5b4935 0.45 0.4
+Frame 4a3b2d 0.45 0.4
+Metal 4f3f2f 0.45 0.5
+Foot 6a645b 0.8 0 block
+Board 3a3128 0.6 0
+Awning 4c382b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Iron 26282a 0.5 0.4
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 4a3b2d
+Shop glass low_iron shop 4f3f2f
+Lobby glass low_iron lobby 4f3f2f
+finish
+Wall0 8a6846 0.9 0 brick
+Wall1 8e6d4a 0.9 0 brick
+Wall2 92724f 0.9 0 brick
+Wall3 967753 0.9 0 brick
+Wall4 9b7c58 0.9 0 brick
+Wall5 9f805c 0.9 0 brick
+Wall6 a38561 0.9 0 brick
+Wall7 a78b66 0.9 0 brick
+Wall8 ab916c 0.9 0 brick
+Wall9 b09773 0.9 0 brick
+Wall10 b49d7a 0.9 0 brick
+Wall11 b8a381 0.9 0 brick
+Wall12 bca988 0.9 0 brick
+Wall13 c1af8e 0.9 0 brick
+Wall14 c5b595 0.9 0 brick
+Wall15 c9bb9c 0.9 0 brick
+Stone c8bb9f 0.8 0
+Base b9a988 0.85 0 block
+Panel 5b4a38 0.45 0.4
+Bead 423528 0.45 0.4
+Frame 3a3129 0.45 0.4
+Metal 3a3129 0.45 0.5
+Foot 5f584e 0.8 0 block
+Board 2f2923 0.6 0
+Awning 5c4a36 0.85 0
+Glass glass low_iron home 3a3129
+Shop glass low_iron shop 3a3129
+Lobby glass low_iron lobby 3a3129
+finish
+Wall0 4b3228 0.9 0 brick
+Wall1 50362b 0.9 0 brick
+Wall2 553a2d 0.9 0 brick
+Wall3 5a3e30 0.9 0 brick
+Wall4 5f4133 0.9 0 brick
+Wall5 634535 0.9 0 brick
+Wall6 684938 0.9 0 brick
+Wall7 6e4e3b 0.9 0 brick
+Wall8 745440 0.9 0 brick
+Wall9 7a5b45 0.9 0 brick
+Wall10 80614a 0.9 0 brick
+Wall11 87684f 0.9 0 brick
+Wall12 8d6e54 0.9 0 brick
+Wall13 937559 0.9 0 brick
+Wall14 9a7b5e 0.9 0 brick
+Wall15 a08263 0.9 0 brick
+Stone a58a6c 0.8 0
+Base 8d7359 0.85 0 block
+Panel 5a4330 0.45 0.4
+Bead 413023 0.45 0.4
+Frame 33291f 0.45 0.4
+Metal 33291f 0.45 0.5
+Foot 4a4039 0.8 0 block
+Board 2c241d 0.6 0
+Awning 4f3a2c 0.85 0
+Glass glass low_iron home 33291f
+Shop glass low_iron shop 33291f
+Lobby glass low_iron lobby 33291f
+finish
+Wall0 55585a 0.9 0 brick
+Wall1 5b5d5f 0.9 0 brick
+Wall2 606364 0.9 0 brick
+Wall3 666869 0.9 0 brick
+Wall4 6c6e6e 0.9 0 brick
+Wall5 717373 0.9 0 brick
+Wall6 777978 0.9 0 brick
+Wall7 7d7f7e 0.9 0 brick
+Wall8 858684 0.9 0 brick
+Wall9 8e8e8a 0.9 0 brick
+Wall10 969590 0.9 0 brick
+Wall11 9e9d97 0.9 0 brick
+Wall12 a6a49d 0.9 0 brick
+Wall13 afaca3 0.9 0 brick
+Wall14 b7b3aa 0.9 0 brick
+Wall15 bfbbb0 0.9 0 brick
+Stone bebab0 0.8 0
+Base a7a49b 0.85 0 block
+Panel 57544d 0.45 0.4
+Bead 3f3c37 0.45 0.4
+Frame 33373a 0.45 0.4
+Metal 33373a 0.45 0.5
+Foot 5a5a57 0.8 0 block
+Board 2b2e30 0.6 0
+Awning 45494c 0.85 0
+Glass glass low_iron home 33373a
+Shop glass low_iron shop 33373a
+Lobby glass low_iron lobby 33373a
+finish
+Wall0 5f2f27 0.9 0 brick
+Wall1 633229 0.9 0 brick
+Wall2 67352b 0.9 0 brick
+Wall3 6b382d 0.9 0 brick
+Wall4 6f3b2f 0.9 0 brick
+Wall5 733f31 0.9 0 brick
+Wall6 774233 0.9 0 brick
+Wall7 7b4535 0.9 0 brick
+Wall8 804a39 0.9 0 brick
+Wall9 844f3d 0.9 0 brick
+Wall10 895441 0.9 0 brick
+Wall11 8e5945 0.9 0 brick
+Wall12 925d49 0.9 0 brick
+Wall13 97624d 0.9 0 brick
+Wall14 9b6751 0.9 0 brick
+Wall15 a06c55 0.9 0 brick
+Stone a5735c 0.8 0
+Base 8f624f 0.85 0 block
+Panel 4a3830 0.45 0.4
+Bead 352823 0.45 0.4
+Frame 2f2a27 0.45 0.4
+Metal 2f2a27 0.45 0.5
+Foot 4d423b 0.8 0 block
+Board 2a2523 0.6 0
+Awning 463029 0.85 0
+Glass glass low_iron home 2f2a27
+Shop glass low_iron shop 2f2a27
+Lobby glass low_iron lobby 2f2a27
+finish
+Wall0 a99b85 0.9 0 brick
+Wall1 ac9e88 0.9 0 brick
+Wall2 afa18b 0.9 0 brick
+Wall3 b1a48e 0.9 0 brick
+Wall4 b4a791 0.9 0 brick
+Wall5 b7ab95 0.9 0 brick
+Wall6 baae98 0.9 0 brick
+Wall7 bdb19b 0.9 0 brick
+Wall8 bfb39e 0.9 0 brick
+Wall9 c1b6a1 0.9 0 brick
+Wall10 c3b9a4 0.9 0 brick
+Wall11 c6bba7 0.9 0 brick
+Wall12 c8beaa 0.9 0 brick
+Wall13 cac1ad 0.9 0 brick
+Wall14 cdc3b0 0.9 0 brick
+Wall15 cfc6b3 0.9 0 brick
+Stone cfc6b3 0.8 0
+Base c0b6a1 0.85 0 block
+Panel 6d5d49 0.45 0.4
+Bead 4e4335 0.45 0.4
+Frame 3f3a34 0.45 0.4
+Metal 3f3a34 0.45 0.5
+Foot 77726a 0.8 0 block
+Board 33302c 0.6 0
+Awning 6a5f4e 0.85 0
+Glass glass low_iron home 3f3a34
+Shop glass low_iron shop 3f3a34
+Lobby glass low_iron lobby 3f3a34

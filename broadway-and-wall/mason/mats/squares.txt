@@ -1,0 +1,96 @@
+# squares: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b9af9c 0.6 0
+Edge c9bfa9 0.6 0
+Joint a59e8f 0.8 0
+Base 8a8579 0.6 0
+Hall 8f887a 0.8 0
+Ceiling b8b1a2 0.8 0
+Metal 4a5056 0.45 0.5
+Frame 343a40 0.45 0.5
+FrameM 30353b 0.45 0.5
+Board 2b3035 0.6 0
+Pave 8f8b82 0.8 0
+Iron 26282a 0.5 0.4
+Foot 8a8579 0.6 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass smoke office 343a40
+Shop glass low_iron shop 343a40
+Lobby glass low_iron lobby 343a40
+finish
+Wall a48d6d 0.6 0
+Edge b89f7c 0.6 0
+Joint 877559 0.8 0
+Base 6b5d4a 0.6 0
+Hall 6e5f4b 0.8 0
+Ceiling a08b6e 0.8 0
+Metal 5a4836 0.45 0.5
+Frame 43382d 0.45 0.5
+FrameM 3f3327 0.45 0.5
+Board 332b24 0.6 0
+Pave 7f7566 0.8 0
+Glass glass low_iron office 43382d
+Shop glass low_iron shop 43382d
+Lobby glass low_iron lobby 43382d
+finish
+Wall 7a7773 0.6 0
+Edge 8c8984 0.6 0
+Joint 55524f 0.8 0
+Base 3f3d3b 0.6 0
+Hall 45423f 0.8 0
+Ceiling 7d7a76 0.8 0
+Metal 3a3d40 0.45 0.5
+Frame 26292c 0.45 0.5
+FrameM 212327 0.45 0.5
+Board 202326 0.6 0
+Pave 6b6965 0.8 0
+Glass glass black office 26292c
+Shop glass low_iron shop 26292c
+Lobby glass low_iron lobby 26292c
+finish
+Wall 805343 0.6 0
+Edge 8f604e 0.6 0
+Joint 6f4a3b 0.8 0
+Base 4d3a31 0.6 0
+Hall 58433a 0.8 0
+Ceiling 7d5a4b 0.8 0
+Metal 4c3c32 0.45 0.5
+Frame 382e28 0.45 0.5
+FrameM 332822 0.45 0.5
+Board 2a2320 0.6 0
+Pave 7a6c62 0.8 0
+Glass glass low_iron office 382e28
+Shop glass low_iron shop 382e28
+Lobby glass low_iron lobby 382e28
+finish
+Wall 939998 0.6 0
+Edge a9aeac 0.6 0
+Joint 7d8281 0.8 0
+Base 5f6464 0.6 0
+Hall 666b6b 0.8 0
+Ceiling 969b9a 0.8 0
+Metal 43494d 0.45 0.5
+Frame 2f3539 0.45 0.5
+FrameM 2b3034 0.45 0.5
+Board 272c30 0.6 0
+Pave 7c7f7e 0.8 0
+Glass glass smoke office 2f3539
+Shop glass low_iron shop 2f3539
+Lobby glass low_iron lobby 2f3539
+finish
+Wall 6a5140 0.6 0
+Edge 7b604c 0.6 0
+Joint 544033 0.8 0
+Base 3d3029 0.6 0
+Hall 4a3a30 0.8 0
+Ceiling 75604f 0.8 0
+Metal 7a6040 0.45 0.5
+Frame 4a3a2a 0.45 0.5
+FrameM 473524 0.45 0.5
+Board 2c241e 0.6 0
+Pave 6d6359 0.8 0
+Glass glass low_iron office 4a3a2a
+Shop glass low_iron shop 4a3a2a
+Lobby glass low_iron lobby 4a3a2a

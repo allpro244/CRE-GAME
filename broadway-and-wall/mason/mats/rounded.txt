@@ -1,0 +1,101 @@
+# rounded: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8b6450 0.85 0 brick
+WallF 865f4b 0.85 0 brick
+Curve 8b6450 0.85 0 brick
+Stone b39f8a 0.8 0
+Panel 55504d 0.5 0.2
+Frame 35373a 0.45 0.4
+Base 7c4a34 0.85 0 brick
+BaseCurve 7c4a34 0.85 0 brick
+Metal 33302e 0.45 0.4
+Granite 45403d 0.5 0
+Iron 26282a 0.5 0.4
+Board 2f2b29 0.6 0
+Awning 5c3829 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 35373a
+Shop glass low_iron shop 33302e
+Lobby glass low_iron lobby 33302e
+finish
+Wall a08867 0.85 0 brick
+WallF 9c8463 0.85 0 brick
+Curve a08867 0.85 0 brick
+Stone c3b594 0.8 0
+Panel 565045 0.5 0.2
+Frame 3a342c 0.45 0.4
+Base 765638 0.85 0 brick
+BaseCurve 765638 0.85 0 brick
+Metal 38312a 0.45 0.4
+Granite 48423a 0.5 0
+Board 332c25 0.6 0
+Awning 5a432e 0.85 0
+Glass glass low_iron home 3a342c
+Shop glass low_iron shop 38312a
+Lobby glass low_iron lobby 38312a
+finish
+Wall 83827e 0.85 0 brick
+WallF 7e7e7b 0.85 0 brick
+Curve 83827e 0.85 0 brick
+Stone aaa79e 0.8 0
+Panel 4a4e50 0.5 0.2
+Frame 2f3336 0.45 0.4
+Base 55544f 0.85 0 brick
+BaseCurve 55544f 0.85 0 brick
+Metal 2c2f31 0.45 0.4
+Granite 3b3b3a 0.5 0
+Board 2a2c2e 0.6 0
+Awning 3f4447 0.85 0
+Glass glass low_iron home 2f3336
+Shop glass low_iron shop 2c2f31
+Lobby glass low_iron lobby 2c2f31
+finish
+Wall b6ab96 0.85 0 brick
+WallF b2a894 0.85 0 brick
+Curve b6ab96 0.85 0 brick
+Stone c8bda8 0.8 0
+Panel 645e53 0.5 0.2
+Frame 423d35 0.45 0.4
+Base 8d7a62 0.85 0 brick
+BaseCurve 8d7a62 0.85 0 brick
+Metal 3f3932 0.45 0.4
+Granite 554f46 0.5 0
+Board 3a352e 0.6 0
+Awning 6e5c46 0.85 0
+Glass glass low_iron home 423d35
+Shop glass low_iron shop 3f3932
+Lobby glass low_iron lobby 3f3932
+finish
+Wall 754537 0.85 0 brick
+WallF 704132 0.85 0 brick
+Curve 754537 0.85 0 brick
+Stone b0a088 0.8 0
+Panel 464240 0.5 0.2
+Frame 2c2b2b 0.45 0.4
+Base 55342a 0.85 0 brick
+BaseCurve 55342a 0.85 0 brick
+Metal 2b2927 0.45 0.4
+Granite 3d3835 0.5 0
+Board 292624 0.6 0
+Awning 47302a 0.85 0
+Glass glass low_iron home 2c2b2b
+Shop glass low_iron shop 2b2927
+Lobby glass low_iron lobby 2b2927
+finish
+Wall 5b473c 0.85 0 brick
+WallF 544036 0.85 0 brick
+Curve 5b473c 0.85 0 brick
+Stone 927e69 0.8 0
+Panel 6d5642 0.45 0.4
+Frame 3a2f27 0.45 0.4
+Base 43362f 0.85 0 brick
+BaseCurve 43362f 0.85 0 brick
+Metal 5a4636 0.45 0.4
+Granite 35302c 0.5 0
+Board 2e2722 0.6 0
+Awning 4c3b2f 0.85 0
+Glass glass low_iron home 3a2f27
+Shop glass low_iron shop 5a4636
+Lobby glass low_iron lobby 5a4636

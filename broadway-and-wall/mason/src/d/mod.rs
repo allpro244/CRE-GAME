@@ -1,9 +1,11 @@
 //! The designs, one file each.
 use crate::{Design, Plain};
 
+mod arched;
 mod arches;
 mod banded;
 mod bank;
+mod basket;
 mod battery;
 mod blades;
 mod blueglass;
@@ -12,6 +14,7 @@ mod bowed;
 mod bronze;
 mod bronzeglass;
 mod brown;
+mod canal;
 mod castiron;
 mod chelsea;
 mod clearglass;
@@ -20,6 +23,7 @@ mod copper;
 mod corinth;
 mod daylight;
 mod deco;
+mod deepgrid;
 mod eastend;
 mod fintower;
 mod fitzroy;
@@ -27,6 +31,7 @@ mod flats;
 mod flex;
 mod ford;
 mod frames;
+mod franklin;
 mod garment;
 mod georgian;
 mod glassbank;
@@ -60,9 +65,12 @@ mod ribbon;
 mod ripple;
 mod rods;
 mod rosehill;
+mod rounded;
 mod saw;
 mod shades;
+mod speckle;
 mod spiral;
+mod squares;
 mod stairs;
 mod steelskin;
 mod steps;
@@ -98,6 +106,14 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "rosehill", mats: include_str!("../../mats/rosehill.txt"), build: rosehill::build, step: Plain { shape: 2, street: 2, least: 1, edge: (1, "Wall", "Bronze") } },
     Design { key: "corinth", mats: include_str!("../../mats/corinth.txt"), build: corinth::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
     Design { key: "ford", mats: include_str!("../../mats/ford.txt"), build: ford::build, step: Plain { shape: 1, street: 2, least: 1, edge: (2, "Wall", "Cap") } },
+    Design { key: "basket", mats: include_str!("../../mats/basket.txt"), build: basket::build, step: Plain { shape: 1, street: 2, least: 1, edge: (0, "Wall", "Cap") } },
+    Design { key: "squares", mats: include_str!("../../mats/squares.txt"), build: squares::build, step: Plain { shape: 1, street: 2, least: 1, edge: (0, "Wall", "Wall") } },
+    Design { key: "arched", mats: include_str!("../../mats/arched.txt"), build: arched::build, step: Plain { shape: 2, street: 2, least: 1, edge: (1, "Wall", "Cap") } },
+    Design { key: "franklin", mats: include_str!("../../mats/franklin.txt"), build: franklin::build, step: Plain { shape: 2, street: 2, least: 1, edge: (2, "Wall", "Stone") } },
+    Design { key: "canal", mats: include_str!("../../mats/canal.txt"), build: canal::build, step: Plain { shape: 1, street: 2, least: 1, edge: (4, "Wall8", "Stone") } },
+    Design { key: "speckle", mats: include_str!("../../mats/speckle.txt"), build: speckle::build, step: Plain { shape: 2, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "rounded", mats: include_str!("../../mats/rounded.txt"), build: rounded::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Wall", "Stone") } },
+    Design { key: "deepgrid", mats: include_str!("../../mats/deepgrid.txt"), build: deepgrid::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Wall", "Stone") } },
     Design { key: "parkglass", mats: include_str!("../../mats/parkglass.txt"), build: parkglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "clearglass", mats: include_str!("../../mats/clearglass.txt"), build: clearglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "whiteframe", mats: include_str!("../../mats/whiteframe.txt"), build: whiteframe::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },

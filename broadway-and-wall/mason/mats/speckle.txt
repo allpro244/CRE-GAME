@@ -1,0 +1,93 @@
+# speckle: name, screen colour, roughness, metalness, grain (src/mats.rs). Dark, Light: bricks among the rest; Apron: under a window; Vent: louvres under the tall windows
+finish
+Wall 7f604c 0.9 0 brick
+WallF 7f5f4b 0.9 0 brick
+Apron 785b47 0.9 0 brick
+Dark 755845 0.9 0 brick
+Light 886a54 0.9 0 brick
+Vent 655041 0.45 0.4
+Cope 9d7457 0.85 0
+Stone b59a7c 0.8 0
+Sill b8a48a 0.8 0
+Frame 3b332d 0.45 0.4
+Metal 4a3c30 0.45 0.5
+Louver 413024 0.45 0.4
+Foot 8a8176 0.8 0 block
+Board 35291f 0.6 0
+Awning 46382c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Iron 26282a 0.5 0.4
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 3b332d
+Shop glass low_iron shop 4a3c30
+Lobby glass low_iron lobby 4a3c30
+finish
+Wall 6e3f33 0.9 0 brick
+WallF 6d3e31 0.9 0 brick
+Apron 64382e 0.9 0 brick
+Dark 64382e 0.9 0 brick
+Light 764437 0.9 0 brick
+Vent 5e3e32 0.45 0.4
+Louver 3a2a22 0.45 0.4
+Cope 7f5848 0.85 0
+Stone 9b8069 0.8 0
+Sill a08a74 0.8 0
+Foot 6b625a 0.8 0 block
+finish
+Wall aa9673 0.9 0 brick
+WallF aa9673 0.9 0 brick
+Apron 9e8a68 0.9 0 brick
+Dark 9e8a68 0.9 0 brick
+Light b29e7c 0.9 0 brick
+Vent 8d7b60 0.45 0.4
+Louver 463c2f 0.45 0.4
+Cope b3a180 0.85 0
+Stone c2b496 0.8 0
+Sill c6b99d 0.8 0
+Foot 9a9080 0.8 0 block
+Awning 5a4a38 0.85 0
+finish
+Wall 625d59 0.9 0 brick
+WallF 615c58 0.9 0 brick
+Apron 5a5552 0.9 0 brick
+Dark 585450 0.9 0 brick
+Light 6a6460 0.9 0 brick
+Vent 545250 0.45 0.4
+Cope 79736c 0.85 0
+Stone 9f978a 0.8 0
+Sill a69e92 0.8 0
+Frame 2c2f31 0.45 0.4
+Metal 34383b 0.45 0.5
+Louver 2e2e2e 0.45 0.4
+Foot 5d5b59 0.8 0 block
+Board 26292b 0.6 0
+Awning 3a3e41 0.85 0
+Glass glass low_iron home 2c2f31
+Shop glass low_iron shop 34383b
+Lobby glass low_iron lobby 34383b
+finish
+Wall 6b5440 0.9 0 brick
+WallF 6a533f 0.9 0 brick
+Apron 624c39 0.9 0 brick
+Dark 614c38 0.9 0 brick
+Light 745c46 0.9 0 brick
+Vent 5c4939 0.45 0.4
+Louver 3a2e24 0.45 0.4
+Cope 7d6752 0.85 0
+Stone 9a8670 0.8 0
+Sill 9f8c77 0.8 0
+Foot 6f6559 0.8 0 block
+finish
+Wall c0b5a1 0.9 0 brick
+WallF c0b5a2 0.9 0 brick
+Apron b5a994 0.9 0 brick
+Dark b6aa96 0.9 0 brick
+Light c5baa6 0.9 0 brick
+Vent a0937f 0.45 0.4
+Louver 4b4238 0.45 0.4
+Cope c4baa6 0.85 0
+Stone cbc1ae 0.8 0
+Sill cbc1ae 0.8 0
+Foot 9b9488 0.8 0 block
+Awning 5c5447 0.85 0

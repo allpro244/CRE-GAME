@@ -1464,3 +1464,14 @@ The owner asked for more styles and variety, still New York. Five are in the His
 - From afar, brick between windows takes a color of its own (`WallF`, set with `mason tones`), so a tower keeps its color as the camera pulls back.
 - Triangles near, middle and far: from 12,226, 4,818 and 770 (Printing house, 28 by 26 m, 9 floors) to 42,244, 5,898 and 2,724 (Round bay tower, 34 by 30 m, 30 floors). Copper pyramid tower at 40 floors has the heaviest middle, 12,672.
 - Judged in the city at Max on software Vulkan. Not judged: Ultra's reflections in motion, and frame time, on a graphics card.
+
+## Eight designs after recent New York towers, 31 December 2026
+
+The owner asked for twenty towers proposed or built in New York over the last few years, to take ideas from. These are the eight that fit the game's streets: brick and stone, one solid block, nothing from Miami. All are in the Modern tab.
+
+- Offices: **Woven brick office** (515 Seventh Avenue, proposed 2024) and **Tall stone grid** (415 Madison Avenue, proposed 2021).
+- Apartments, some also hotels or offices: **Arched setback tower** (520 Fifth Avenue, 2026), **Brick arch apartments** (65 Franklin Street), **Fading brick lofts** (277 Canal Street), **Speckled brick tower** (175 East 82nd Street, due 2027), **Round-corner apartments** (Bronx Point) and **Deep frame apartments** (147-27 Archer Avenue, Queens).
+- A reviewer who had not built them scored all eight. Two passed as they were (Fading brick lofts 8.3, Arched setback tower 7.6); the six under 7.5 were changed on each point raised, and not scored again.
+- `cargo test` found a wall with nothing behind it on Arched setback tower: on a narrow lot, a strip of the lower wall rose past the end of the wall behind it. Such a strip now stops as low as the corner.
+- The town builds them from 2010 to 2018 on, at small weights (`mason.gd USUAL`).
+- Triangles near, middle and far on a usual lot: from 12,646, 3,756 and 1,122 (Deep frame, 16 floors) to 33,588, 8,638 and 1,928 (Arched setback, 36 floors). Large lots cost more: Arched setback reached 104,676 near on a random lot of up to 60 m.

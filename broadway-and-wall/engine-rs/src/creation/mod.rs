@@ -162,12 +162,12 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
         Some(p) => format!("{}% of lots are vacant", number_to_string(p)),
     };
     let size = s.citySize.as_deref();
-    let size_label = match size { Some("hamlet") => "a hamlet", Some("town") => "a town", Some("metro") => "a metropolis", Some("giant") => "a great city", Some("island") => "Manhattan", _ => "the city" };
+    let size_label = match size { Some("hamlet") => "a hamlet", Some("town") => "a town", Some("metro") => "a metropolis", Some("giant") => "a great city", Some("world") => "a world city", Some("island") => "Manhattan", _ => "the city" };
     let cash = to_fixed(cash0 / 1e6, 2);
     let cash = cash.strip_suffix(".00").unwrap_or(&cash).to_string();
     let tail = match size {
         Some("hamlet" | "town") => "Small market, one firm can move it.",
-        Some("metro" | "giant") => "Competitors and banks are sized to the city.",
+        Some("metro" | "giant" | "world") => "Competitors and banks are sized to the city.",
         Some("island") => "Competitors and banks are sized to the existing buildings.",
         _ => "Competitors and banks are sized to the existing buildings.",
     };

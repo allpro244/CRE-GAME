@@ -17,6 +17,13 @@ pub fn size_area_scale(s: &GameState) -> f64 {
     let k = match s.cityLots { Some(l) if l.0 > 0.0 => (l.0 / T::STANDARD_LOTS).sqrt(), _ => 1.0 };
     max(0.35, min(24.0, k * k))
 }
+/// The most firms the street carries: 150 (owner, 2026-12-01: every living firm prices every listing every month, so the
+/// street's size is the month's cost, "cap it at 100-150 depending on the size of the town"). That was set for towns up to
+/// a Great City. A World City, sized by its lots, keeps a Great City's firms to the lot.
+pub fn firm_most(s: &GameState) -> f64 {
+    if s.citySize.as_deref() != Some("world") { return T::FIRM_CEILING_MAX; }
+    round(T::FIRM_CEILING_MAX * size_area_scale(s) / T::get(T::SIZE_AREA_SCALE, "giant").unwrap())
+}
 /// debt.ts holdMaxOf
 pub fn hold_max_of(s: &GameState, p: &Product) -> Option<f64> {
     if p.max_loan == 0.0 { return None; }

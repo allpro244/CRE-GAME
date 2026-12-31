@@ -33,21 +33,24 @@ const c = loadCity(0, E.normalizeParcels);
 const g = E.newGame(7919, c.parcels, undefined, undefined, { citySize: "town", cityLots: c.bbls.length });
 const near1 = (s) => Math.abs(Object.values(s).reduce((a, x) => a + x, 0) - 1) < 1e-12;
 
-// ---- the count: [population, builders at the opening, CBP rate, N uncapped, N]
+// ---- the count: [population, builders at the opening, CBP rate, N uncapped, N], and the most firms a size carries
+const OPENING = JSON.parse(readFileSync(new URL("../src/data/openingFirms.json", import.meta.url), "utf8"));
+const MOST = (size) => OPENING[size].most ?? 150;   // playerquote.rs firm_most
 const SIZES = {
   hamlet: [25063, 10, "24.80", 6, 6], town: [56820, 21, "26.08", 15, 15], city: [94181, 35, "30.99", 29, 29],
   metro: [204749, 60, "27.09", 55, 55], giant: [401757, 60, "27.21", 109, 90],
+  world: [613077, 14, "26.86", 165, 165],
 };
 for (const [size, [pop, b0, rate, ncbp, n]] of Object.entries(SIZES)) {
   check(E.cbpRate(pop).toFixed(2) === rate, `${size}: CBP rate ${E.cbpRate(pop).toFixed(2)} per 100k (design ${rate})`);
   const free = Math.round(E.cbpRate(pop) * pop / 1e5);
-  check(free === ncbp && E.cbpFirms(pop, b0) === n, `${size}: CBP count ${free}, ${E.cbpFirms(pop, b0)} under the ceiling less ${b0} builders (design ${ncbp} -> ${n})`);
+  check(free === ncbp && E.cbpFirms(pop, b0, MOST(size)) === n, `${size}: CBP count ${free}, ${E.cbpFirms(pop, b0, MOST(size))} under the ceiling less ${b0} builders (design ${ncbp} -> ${n})`);
 }
 let prev = 0, rising = true;
 for (let pop = 5e3; pop < 2e7; pop *= 1.01) { const x = E.cbpRate(pop) * pop; if (x < prev) rising = false; prev = x; }
 check(rising, "the firm count rises with population (5k to 20M)");
 check((100 * E.empShare(20_000)).toFixed(2) === "7.44", `employer share, micropolitan: ${(100 * E.empShare(20_000)).toFixed(2)}% (design 7.44%)`);
-const EMP = { hamlet: "7.44", town: "7.67", city: "8.51", metro: "8.57", giant: "8.90" };
+const EMP = { hamlet: "7.44", town: "7.67", city: "8.51", metro: "8.57", giant: "8.90", world: "8.78" };
 const empAt = Object.entries(SIZES).map(([size, [pop]]) => [size, (100 * E.empShare(pop)).toFixed(2)]);
 check(empAt.every(([size, x]) => x === EMP[size]), `employer share by size: ${empAt.map(([, x]) => x).join(" / ")}% (design ${Object.values(EMP).join(" / ")}%)`);
 // the design's tier table: mean population (tier people over areas) and CBP rate there
@@ -117,7 +120,6 @@ check(sums, "largest-remainder seats sum to the count, for 0 to 150 seats");
 const N = E.cbpFirms(g.econ.population, g.builderFirms ? E.openingBuilders(g) : 0);
 const seats = E.apportion(N, w);
 // what the setup page says such a town deals (measured by tools/town-mix.mjs --write), not a copy of it here
-const OPENING = JSON.parse(readFileSync(new URL("../src/data/openingFirms.json", import.meta.url), "utf8"));
 const SEATS = Object.fromEntries(Object.entries(OPENING.town.fields.standard.kinds).map(([k, v]) => [k, v.seats]));
 check(N === 15 && E.FIRM_KINDS.every((k) => seats[k] === (SEATS[k] ?? 0)),
   `town: ${N} firms: ${E.FIRM_KINDS.filter((k) => seats[k]).map((k) => `${k} ${seats[k]}`).join(", ")} (the setup page's table: ${E.FIRM_KINDS.filter((k) => SEATS[k]).map((k) => `${k} ${SEATS[k]}`).join(", ")})`);
@@ -183,7 +185,7 @@ for (const [sz, n] of Object.entries(SZ)) {
 }
 check(range("no-such-size").firms === SZ.city, "a size the table does not name reads the measured size nearest it (the standard island: city)");
 const OF = OPENING;
-for (const sz of Object.keys(SZ)) check(E.cbpFirms(OF[sz].pop, OF[sz].builders0) === SZ[sz], `${sz}: the table's count is cbpFirms at its population and builders (${OF[sz].pop}, ${OF[sz].builders0})`);
+for (const sz of Object.keys(SZ)) check(E.cbpFirms(OF[sz].pop, OF[sz].builders0, MOST(sz)) === SZ[sz], `${sz}: the table's count is cbpFirms at its population and builders (${OF[sz].pop}, ${OF[sz].builders0})`);
 
 // ---- the register (step 8 8.23): first.rs register_mix is the holders' shares of this town's deeds
 console.log("\nthe register:");

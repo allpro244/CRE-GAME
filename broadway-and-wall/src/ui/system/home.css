@@ -59,6 +59,8 @@
 .hs-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .hs-seg { display: inline-flex; flex-wrap: wrap; }
 .hs-seg-btn { padding: 4px 12px; font: var(--fw-strong) var(--fs-body) var(--font-ui); color: #2b251a; background: #fff; border: 1px solid var(--border-strong); margin-left: -1px; cursor: pointer; white-space: nowrap; }
+.hs-seg-sub { display: block; font-size: var(--fs-small); color: #6f6550; }
+.hs-seg-btn.on .hs-seg-sub { color: inherit; }
 .hs-seg-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
 .hs-seg-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .hs-seg-btn:hover:not(:disabled):not(.on) { background: var(--accent-soft); }

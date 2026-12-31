@@ -51,12 +51,17 @@ export const cut = (px, py, deg) => {
  * entirely fringe — one small bright middle and miles of nothing — which is a
  * different city rather than a bigger one.
  */
+// `usual`: how many lots an ordinary seed gives, for the New Game screen. test/lot-counts.mjs holds it to the towns cut.
 export const SIZES = {
-  hamlet: { k: 0.55, name: "Hamlet", note: "A few hundred lots — same opening cheque, small pond. You can hold every corner, and own a real slice of it." },
-  town:   { k: 0.78, name: "Town", note: "Half the standard map. Tight, and every mistake is visible." },
-  city:   { k: 1.00, name: "City", note: "The standard island — about fourteen hundred lots, two miles end to end." },
-  metro:  { k: 1.45, name: "Metropolis", note: "Twice the land. Same cheque, deeper pond — rivals and bank holds sized up with the map." },
-  giant:  { k: 2.00, name: "Great City", note: "Four times the land. Same opening money; you are a minnow. A career is not long enough to learn all of it." },
+  hamlet: { k: 0.55, usual: 330, name: "Hamlet", note: "A few hundred lots — same opening cheque, small pond. You can hold every corner, and own a real slice of it." },
+  town:   { k: 0.78, usual: 680, name: "Town", note: "Half the standard map. Tight, and every mistake is visible." },
+  city:   { k: 1.00, usual: 1100, name: "City", note: "The standard island, two miles end to end." },
+  metro:  { k: 1.45, usual: 2400, name: "Metropolis", note: "Twice the land. Same cheque, deeper pond — rivals and bank holds sized up with the map." },
+  giant:  { k: 2.00, usual: 4600, name: "Great City", note: "Four times the land. Same opening money; you are a minnow. A career is not long enough to learn all of it." },
+  // Sized by its lots, not by its land: at one stretch two seeds are 40% apart (7,986 and 11,202 lots at 2.7), and this
+  // town is the largest the game carries, so each seed's island is stretched until it holds the number (index.mjs
+  // stretchFor). `k` is only where the search starts: what an ordinary seed needs.
+  world:  { k: 2.75, usual: 10_000, lots: 10_000, name: "World City", note: "Ten thousand lots, whatever the seed." },
 };
 export const DEFAULT_SIZE = "city";
 

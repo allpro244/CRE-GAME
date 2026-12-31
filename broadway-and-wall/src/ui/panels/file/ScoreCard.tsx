@@ -8,7 +8,8 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/shared/engineTypes";
 import { OPS_SERVICE, SVC_START } from "@/shared/types";
-import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
+import { uses as usesOf } from "@/iface/gen/mix";
+import { scoreCard, buildTier, condScore100, partDueM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
 import type { PartId } from "@/shared/types/engine/value";
 import { monthLabel } from "@/shared/types";
@@ -51,7 +52,8 @@ export function lowestPart(rec: ParcelRecord, h: Holding, game: GameState): stri
 export function PartLine({ part, rec, h, game }: { part: PartId; rec: ParcelRecord; h: Holding; game: GameState }) {
   if (!h.parts) return null;
   const q = h.parts[part], due = partDueM(rec, part, q, game.month), late = due <= game.month;
-  const age = Math.round(partEffAgeM(rec, part, q, game.month) / 12), life = Math.round(partLifeM(part, rec.buildSpec) / 12);
+  // (the life left and the age together are this part's own life, at its own grade)
+  const eff = partEffAgeM(rec, part, q, game.month), age = Math.round(eff / 12), life = Math.round((due - game.month + eff) / 12);
   return <Line sub2 k={PART_LABEL[part]} v={Math.round(condScore100(q))} w={PART_WEIGHT[part]} warn={late}
     note={part === "roof" && roofLeaking(h.parts) ? "Past its life and leaking. Speeds wear on facade, systems and lobby."
       : `${age} of ${life} yr, ${late ? "due now" : `due ${monthLabel(due)}`}`} />;
@@ -63,7 +65,7 @@ export function ScoreBreakdown({ rec, h, game, top }: { rec: ParcelRecord; h: Ho
   const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
-  const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
+  const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!, uses = usesOf(rec);
   const useWord = rec.class === "multifamily" ? "apartment" : rec.class === "industrial" ? "industrial" : rec.class === "retail" ? "retail" : "office";
   if (top) return (
     <div className="pf-scorecard pf-sc-top">
@@ -82,7 +84,7 @@ export function ScoreBreakdown({ rec, h, game, top }: { rec: ParcelRecord; h: Ho
       </>}
       <div className="pf-sc-svc">
         Service <b>{svc.label}</b> {Math.round(100 * (h.svcIdx ?? SVC_START))}/100
-        <span className="pf-sc-hint">{rec.class === "multifamily" ? "No effect on apartments" : "Affects renewals only"}</span>
+        <span className="pf-sc-hint">{!uses.includes("multifamily") ? "Affects renewals only" : uses.length > 1 ? "Affects commercial renewals only" : "No effect on apartments"}</span>
       </div>
     </div>
   );

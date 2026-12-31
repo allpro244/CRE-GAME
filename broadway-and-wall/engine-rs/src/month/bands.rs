@@ -8,7 +8,7 @@
 //! array, its holes null (NaN here). A null in the state's JSON reads as NaN
 //! here and as null there: at a `??` both take the default.
 use crate::fmath::{exp, log, pow};
-use crate::jsnum::{fixed, max, min};
+use crate::jsnum::{max, min};
 use crate::state::types::{Comp, Econ, EconBandsEntry, EconLocBandsEntry, EconRentClimbEntry, EconRentFiltEntry};
 use crate::state::{JsMap, JsNum};
 use super::market::truthy;
@@ -127,8 +127,9 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
 /// firms have the budget for the best, so over three towns and six years (573 leases) a place worth twice as much signed for 1.3 to 1.5 times
 /// the rent, and the best corners stood empty for years at a "market rent" nobody paid. An appraiser reads that climb off the
 /// leases signed, and so does this: the line through each new lease's rent over its quoted rent against its place's worth, moved as far as the
-/// month's leases are evidence (the same filter as the bands). It turns about the average place let when it is first read, so the going rent
-/// stays where it was. `first` reads the whole window: a street that has none yet, or a save from before.
+/// month's leases are evidence (the same filter as the bands). It turns about the average place of every lease read so
+/// far, so the going rent stays where it was: one month's two or three leases are no average. `first` reads the whole window: a street that has
+/// none yet, or a save from before.
 pub fn read_climb(e: &mut Econ, k: &str, m: f64) {
     if !super::tenantmkt::own_budgets(k) { return; }
     let idx = e.effRentIdx.as_ref().and_then(|x| x.get(k)).map_or(0.0, |v| v.0);
@@ -145,13 +146,13 @@ pub fn read_climb(e: &mut Econ, k: &str, m: f64) {
     let (mg, mr) = (new.iter().fold(0.0, |a, x| a + x.1) / n, new.iter().fold(0.0, |a, x| a + x.2) / n);
     // (before any was read the climb may be as far off as one lease stands from another)
     let first = was.is_none();
-    let was = was.unwrap_or(EconRentClimbEntry { by: JsNum(1.0), at: JsNum(fixed(mg, 4)), P: JsNum(rv) });
+    let was = was.unwrap_or(EconRentClimbEntry { by: JsNum(1.0), at: JsNum(0.0), n: JsNum(0.0), P: JsNum(rv) });
     let p = was.P.0 + tb::RENT_Q;
-    let (mut span, mut with) = (0.0, 0.0);
-    for x in new.iter().filter(|x| first || x.0 == m) { span += (x.1 - mg) * (x.1 - mg); with += (x.1 - mg) * (x.2 - mr); }
+    let (mut span, mut with, mut places, mut read) = (0.0, 0.0, was.at.0 * was.n.0, was.n.0);
+    for x in new.iter().filter(|x| first || x.0 == m) { span += (x.1 - mg) * (x.1 - mg); with += (x.1 - mg) * (x.2 - mr); places += x.1; read += 1.0; }
     let kk = if span > 0.0 { p / (p + rv / span) } else { 0.0 };
     let by = if span > 0.0 { was.by.0 + kk * with / span } else { was.by.0 };
-    e.rentClimb.get_or_insert_with(JsMap::new).set(k, EconRentClimbEntry { by: JsNum(by), at: was.at, P: JsNum((1.0 - kk) * p) });
+    e.rentClimb.get_or_insert_with(JsMap::new).set(k, EconRentClimbEntry { by: JsNum(by), at: JsNum(places / read), n: JsNum(read), P: JsNum((1.0 - kk) * p) });
 }
 
 /// locBandsFor (bands.ts): the class's location swings, opened at one.

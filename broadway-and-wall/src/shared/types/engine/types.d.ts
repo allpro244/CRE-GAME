@@ -2999,10 +2999,11 @@ export interface Econ {
         w: number[];
         read?: number[];
     }>>;
-    /** How far rents climb with a place's worth, read off new leases (bands.rs `read_climb`): `by`, the share of the formula's full step that leases sign for; `at`, the log place it turns about; `P`, the read's variance. */
+    /** How far rents climb with a place's worth, read off new leases (bands.rs `read_climb`): `by`, the share of the formula's full step that leases sign for; `at`, the log place it turns about, the mean of the `n` leases read; `P`, the read's variance. */
     rentClimb?: Partial<Record<BuiltClass, {
         by: number;
         at: number;
+        n: number;
         P: number;
     }>>;
     /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */

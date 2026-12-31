@@ -617,16 +617,17 @@ function ServiceLever({ f, game, parcels }: P) {
   const noiAt = (service: -1 | 0 | 1) => holdingNOIYr(rec, game.econ, { ...h, service }, game.month);
   const now = noiAt(saved);
   const pick = OPS_SERVICE.find((o) => o.key === d)!;
+  const flats = usesOf(rec).every((u) => u === "multifamily");
   return (
     <>
       <div className="pf-choices">
         {OPS_SERVICE.map((o) => (
-          <Choice key={o.key} on={d === o.key} now={saved === o.key} label={o.label} blurb={SERVICE_HELP[o.key]} onPick={() => setD(o.key)}
+          <Choice key={o.key} on={d === o.key} now={saved === o.key} label={o.label} blurb={flats ? SERVICE_HELP[o.key].replace(/\. .*/, ".") : SERVICE_HELP[o.key]} onPick={() => setD(o.key)}
             right={saved === o.key ? null : <i className={now - noiAt(o.key) > 0 ? "pf-bad" : "pf-good"}>{perYr(now - noiAt(o.key))}</i>} />
         ))}
       </div>
       {usesOf(rec).includes("multifamily") && <div className="pf-lever-text">Apartments: no effect on renewals or rents, only on cost. Parts wear by the Upkeep plan and their grade.</div>}
-      {d !== saved && <Effect rows={engineRows(game, parcels, f, { ...h, service: d })} note="Tenant rating moves over about 3 yr." />}
+      {d !== saved && <Effect rows={engineRows(game, parcels, f, { ...h, service: d })} note={flats ? undefined : "Tenant rating moves over about 3 yr."} />}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { service: d })}>{d === saved ? "Select a level" : `Switch to ${pick.label}`}</button>
         {d !== saved && <button type="button" className="btn btn-sm" onClick={() => setD(saved)}>Reset</button>}

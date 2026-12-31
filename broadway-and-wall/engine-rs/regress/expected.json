@@ -2,7 +2,7 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9a3c1dc16a1c427f",
+  "fnv": "6da5a37849971479",
   "month": 1,
   "cash": 2505701,
   "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
@@ -10,7 +10,7 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "aa7f35bc577cd243",
+  "fnv": "5b0b288eec4dffb8",
   "month": 13,
   "cash": 1856720.8927327537,
   "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
@@ -18,7 +18,7 @@
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b1f7cd6a71465ac2",
+  "fnv": "9f07f69805a2e745",
   "month": 61,
   "cash": 1978057.791790948,
   "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
@@ -26,7 +26,7 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cb1971754ddbd858",
+  "fnv": "33ca2e6f61671ec9",
   "month": 121,
   "cash": 988515.9897062395,
   "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
@@ -34,7 +34,7 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "436abbd68dfec8b8",
+  "fnv": "71d4679f31052689",
   "month": 240,
   "cash": 137923.2287069526,
   "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"

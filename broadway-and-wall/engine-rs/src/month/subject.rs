@@ -28,14 +28,15 @@ fn paid_share(term_m: f64, free_m: f64) -> f64 {
 pub fn note_subject_rent(e: &mut Econ, rec: &ParcelRecord, k: &str, m: f64, eff: f64, mkt: f64) {
     if !(eff > 0.0) || !(mkt > 0.0) || !(rec.bldgArea.0 > 0.0) { return; }
     let Some((pb, r, rho)) = terms(k) else { return };
+    let climb = rent::climb_ln(e, rec, k);
     let all = e.subjRent.get_or_insert_with(JsMap::new);
     if all.get(&rec.bbl).is_none() { all.set(&rec.bbl, JsMap::new()); }
     let by = all.get_mut(&rec.bbl).unwrap();
     let was = by.get(k).filter(|w| w.yb.0 == rec.yearBuilt.0 && w.a.0 == round(rec.bldgArea.0));
-    let (cy, cp) = match was { Some(w) => carry(pb, rho, w.y.0, w.P.0, m - w.m.0), None => (0.0, pb) };
+    let (cy, cp) = match was { Some(w) => carry(pb, rho, rent::subject_y(w, pb, climb), w.P.0, m - w.m.0), None => (0.0, pb) };
     let kk = cp / (cp + r);
     let y = cy + kk * (log(eff / mkt) - cy);
-    by.set(k, SubjectRead { y: JsNum(fixed(y, 5)), P: JsNum(fixed((1.0 - kk) * cp, 6)), m: JsNum(m), yb: rec.yearBuilt, a: JsNum(round(rec.bldgArea.0)) });
+    by.set(k, SubjectRead { y: JsNum(fixed(y, 5)), c: if climb != 0.0 { Some(JsNum(fixed(climb, 5))) } else { None }, P: JsNum(fixed((1.0 - kk) * cp, 6)), m: JsNum(m), yb: rec.yearBuilt, a: JsNum(round(rec.bldgArea.0)) });
 }
 
 /// noteStreetSubjectRents with sim.ts's market: the street desk's own view of the building

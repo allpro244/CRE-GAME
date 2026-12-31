@@ -2085,6 +2085,8 @@ pub struct Comp {
 pub struct EconRentClimbEntry {
     pub by: JsNum,
     pub at: JsNum,
+    /// the leases `at` is the mean of
+    pub n: JsNum,
     pub P: JsNum,
 }
 
@@ -2104,6 +2106,9 @@ pub struct EconRentFiltEntry {
 #[allow(non_snake_case)]
 pub struct SubjectRead {
     pub y: JsNum,
+    /// the log climb in the quote the read was last taken against (none: the full step)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")]
+    pub c: Option<JsNum>,
     pub P: JsNum,
     pub m: JsNum,
     pub yb: JsNum,

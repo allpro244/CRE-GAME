@@ -941,6 +941,21 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
         )}
       </>
     );
+    if (bid?.signedM !== undefined) {
+      const book = portfolioSettlement(game, parcels, live.bbls, bid.price);
+      return (
+        <div className="page-section">
+          <div className="page-section-head">Package under contract, {live.bbls.length} buildings</div>
+          <div className="grid">
+            <Row k="Buyer" v={bid.name} />
+            <Row k="Price" v={usd(bid.price)} strong />
+            <Row k={bid.held ? "Closing failed, buyer waits until" : "Closes"} v={monthLabel(bid.signedM)} bad={bid.held} />
+            <PortfolioProceeds book={book} />
+          </div>
+          <PortfolioLegList book={book} />
+        </div>
+      );
+    }
     // THE BIDS COME FIRST, every one of them, and are answered in the list; what the picked one brings is under it.
     if (bid) return (
       <div className="page-section">

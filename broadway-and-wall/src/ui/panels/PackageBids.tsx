@@ -64,7 +64,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
       {taken && (() => {
         const s = settle(taken.price);
         return (
-          <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
+          <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} closeM={taken.closeM} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
             close={s.toFund ? { you: -s.tax, fund: s.netToYou, share: 1, name: fundName(game) } : { you: s.netToYou, fund: 0, share: 0, name: "" }}
             against={overUnder(taken.price, q.sumOfParts)}
             onCancel={() => setTaking(null)} onConfirm={() => { setTaking(null); acceptPortfolio(taken.name); onDone?.(); }} />
@@ -76,6 +76,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
           {!inbound && <span>Against asking</span>}
           <span className={inbound ? undefined : "pkg-wide"}>Against appraisal</span>
           <span>{book.toFund ? "Net to fund" : "Net proceeds"}</span>
+          <span>Closes in</span>
           <span>Expires</span>
         </div>
         {bids.map((b) => {
@@ -88,6 +89,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
                 {!inbound && <span>{overUnder(b.price, live.ask)}</span>}
                 <span className={inbound ? undefined : "pkg-wide"}>{overUnder(b.price, q.sumOfParts)}</span>
                 <span className={net.netToYou < 0 ? "neg" : undefined}>{usd(net.netToYou)}</span>
+                <span>{b.closeM !== undefined && `${b.closeM} mo`}</span>
                 <span className={b.expiresM - game.month <= 1 ? "neg" : undefined}>{monthLabel(b.expiresM)}</span>
               </button>
               {on && (

@@ -4,7 +4,7 @@ import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
-import { cashWords, closing, closingWords } from "@/ui/saleClose";
+import { cashWords, closesIn, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 import { FirmLink } from "@/ui/FirmLink";
@@ -338,6 +338,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               close={closeNet(px)}
               exchangeNote={parcels ? exchangeLine(game, parcels, holding, px) : null}
               contract={acceptConfirm.bidIndex !== undefined}
+              closeM={acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].closeM : sale.offer!.contract ? undefined : sale.offer!.closeM}
               pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, sale.bids![acceptConfirm.bidIndex]) : undefined}
               record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].firmId : sale.offer!.firmId)}
               onCancel={() => setAcceptConfirm(null)}
@@ -370,7 +371,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             </div>
             <table className="tbl">
               <thead>
-                <tr><th>Bidder</th><th className="num">Price</th><th className="num">vs appraisal</th><th>Plan</th><th>Note</th><th /></tr>
+                <tr><th>Bidder</th><th className="num">Price</th><th className="num">vs appraisal</th><th className="num">Closes in</th><th>Plan</th><th>Note</th><th /></tr>
               </thead>
               <tbody>
                 {sale.bids.map((b, i) => (
@@ -378,6 +379,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                     <td><FirmLink name={b.name} id={b.firmId} /></td>
                     <td className="num">{usd(b.price)}</td>
                     <td className="num">{((b.price / apMid(bbl, value) - 1) * 100).toFixed(0)}%</td>
+                    <td className="num">{b.closeM !== undefined && `${b.closeM} mo`}</td>
                     {/* WHAT THIS BUYER MEANS TO DO WITH IT (plans.ts, the firm's own
                         numbers): the plan it priced the bid on, and what that is built
                         on, never the walk-away. A bid from before bids carried their
@@ -458,7 +460,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                 ? <><b>Price cut</b>{sale.offer.from ? <>, <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""}, {sale.offer.retrade}. Now <b className="mono">{usd(sale.offer.price)}</b>, expires {monthLabel(sale.offer.expiresM)}.</>
                 : sale.offer.contract && !sale.offer.held
                   ? <>Under contract{sale.offer.from ? <>, <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""}, <b className="mono">{usd(sale.offer.price)}</b>, closes {monthLabel(sale.offer.expiresM)}.</>
-                  : <>Offer{sale.offer.from ? <>, <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""}, <b className="mono">{usd(sale.offer.price)}</b>, expires {monthLabel(sale.offer.expiresM)}.</>}
+                  : <>Offer{sale.offer.from ? <>, <FirmLink name={sale.offer.from} id={sale.offer.firmId} /></> : ""}, <b className="mono">{usd(sale.offer.price)}</b>, expires {monthLabel(sale.offer.expiresM)}{sale.offer.closeM !== undefined && <>, <b>{closesIn(sale.offer)}</b></>}.</>}
               {tq.tax > 0 && <> Tax <b className="mono">{usd(tq.tax)}</b> on {usd(tq.gain)} gain{saleClosesIntoExchange(game, holding, tq.tax) ? ", deferred if you buy within 6 mo" : ""}.</>}
             </div>
             {/* WHAT THEY ARE ACTUALLY BUYING. A price is a price; the cap rate
@@ -503,9 +505,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               );
             })()}
             <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>
-                {sale.offer.contract ? "Close now" : `Accept ${usd(sale.offer.price)}`}, {closingWords(closeNet(sale.offer.price), cashWords)}
-              </button>
+              {sale.offer.contract && !sale.offer.held ? <span>At closing, {closingWords(closeNet(sale.offer.price), cashWords)}</span> : (
+                <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>
+                  {sale.offer.contract ? "Close sale" : `Accept ${usd(sale.offer.price)}`}, {closingWords(closeNet(sale.offer.price), cashWords)}
+                </button>
+              )}
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
             {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !sale.offer.contract && counterBounds && (

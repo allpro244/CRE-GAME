@@ -166,7 +166,7 @@ fn month_label(m: f64) -> String { crate::month::econ::month_label(m) }
 fn idx_of(a: &[Value], i: usize) -> Option<usize> { arg_num(a, i).filter(|x| *x >= 0.0 && x.fract() == 0.0).map(|x| x as usize) }
 fn empty_offer(price: f64, expires: f64, from: &str, firm_id: Option<String>) -> HoldingSaleOffer {
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: firm_id, retrade: None, held: None, heldWhy: None, contract: None,
-        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, limit: None }
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, closeM: None, limit: None }
 }
 
 /// actions.ts counterSale(s, parcels, bbl, price): your number to the buyer behind the offer on your desk.
@@ -464,27 +464,27 @@ pub(crate) fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
         return Answer::msg(format!("{} cut its bid to {}: {reason}.", b.name, money(walk)));
     }
     crate::month::sales::note_taken(s, b.firmId.as_deref(), false, false);
-    let close_m = m + T::CONTRACT_CLOSE_M;
+    let close_m = m + b.closeM.map_or(T::CONTRACT_CLOSE_M, |v| v.0);
     let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     let mut o = empty_offer(b.price.0, close_m, &b.name, b.firmId.clone());
     o.contract = Some(true);
+    o.closeM = b.closeM;
     o.cover = next;
     ns.offer = Some(o);
     ns.bids = None;
-    news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}. Early close and 1031 available.", b.name, money(b.price.0), month_label(close_m)));
+    news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}.", b.name, money(b.price.0), month_label(close_m)));
     Answer::msg(format!("Under contract with {} at {}. Closes {}.", b.name, money(b.price.0), month_label(close_m)))
 }
 
 /// The sale actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
     const NAMES: [&str; 10] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "counterAll", "bestAndFinal", "acceptBid"];
-    // actions.ts acceptSaleOffer: its checks read the state as handed, and sales.rs accept_sale_offer settles the
-    // clone's reserves where TypeScript clones (a refusal is the state as it was)
+    // your yes to an offer signs it, to close when its buyer is ready (sales.rs sign_offer); a refusal is the state as it was
     if name == "acceptSaleOffer" {
         let b = arg_str(a, 0).to_string();
         // (on what the buyer keeps back today, as the end of the month asked it, not the figure it noted when its month opened)
         let noted = s.monthReserve.take();
-        return Some(match lots::with_parcels(|p| crate::month::sales::accept_sale_offer(s, p, &b)) { Ok(()) => Answer::ok(), Err(e) => { s.monthReserve = noted; Answer::err(e) } });
+        return Some(match lots::with_parcels(|p| crate::month::sales::sign_offer(s, p, &b, false)) { Ok(()) => Answer::ok(), Err(e) => { s.monthReserve = noted; Answer::err(e) } });
     }
     if !NAMES.contains(&name) { return None; }
     // each answers on a clone (actions.ts clone), which carries none of the month's noted reserves

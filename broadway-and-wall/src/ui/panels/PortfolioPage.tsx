@@ -1,3 +1,4 @@
+import { HistoricChip } from "@/ui/kit/Historic";
 import { SearchBox } from "@/ui/kit/Icon";
 import { dueWords } from "@/ui/workoutDate";
 import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
@@ -619,7 +620,7 @@ export function PortfolioPage() {
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop">
                 <div className="book-prop-in">
-                <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</span>
+                <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl} <HistoricChip game={game} bbl={h.bbl} /></span>
                 <span className="book-under"><OneWarning of={said} /></span>
                 </div>
               </td>

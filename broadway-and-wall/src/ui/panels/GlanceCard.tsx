@@ -11,13 +11,14 @@
  * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR of last month), so
  * the card and the file cannot disagree.
  */
+import { HistoricBanner } from "@/ui/kit/Historic";
 import type { ReactNode } from "react";
 import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { jobSite } from "@/shared/cityJobs";
-import { cityAppraisal, inPlace } from "@/iface/gen/value";
+import { buildingScore, cityAppraisal, inPlace, scoreParts } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { dscrNow, dscrNowLabel, lastNoi, lenderTest, uncovered } from "@/ui/dscrNow";
 import { walt } from "@/iface/gen/leasing";
@@ -88,6 +89,11 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const d = h ? dscrNow(rec, game, h) : null, test = h ? lenderTest(rec, game, h) : null;
   // what decides, then the rest under "More": the area, the rent and the value a foot are in the card's head (ParcelDesk)
   const facts: Fact[] = [], more: Fact[] = [];
+  // the page's own score and grade (PropertyOverview.tsx, OpsChoices.tsx)
+  if (memo) {
+    const sp = scoreParts(rec, game.econ, undefined, memo.condIdx), b = sp.building ?? buildingScore(rec, { condIdx: memo.condIdx }, game);
+    facts.push(["Building score", b ? `${sp.score}/100, ${b.grade === "Trophy" ? "Trophy" : `Class ${b.grade}`}` : `${sp.score}/100`]);
+  }
   const job = game.developments[bbl], site = jobSite(game, bbl);
   facts.push(["Type", dirt || job ? site ?? useLabel(rec) : `${useLabel(rec)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   // an asking price is on the card above: the appraisal it is read against goes here
@@ -118,6 +124,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 
   return (
     <div className="glance">
+      <HistoricBanner brief game={game} parcels={parcels} bbl={bbl} />
       <div className="glance-figs">
         {dirt ? (
           <>

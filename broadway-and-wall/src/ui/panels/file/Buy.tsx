@@ -80,7 +80,7 @@ import { rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf, landRead, lotSta
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { streetBestBid } from "@/iface/gen/propmarket";
 import { buildNow, payNow } from "@/ui/kit/scheme";
-import { landmarkHardship } from "@/iface/gen/zoning";
+import { HistoricBanner, historicWord } from "@/ui/kit/Historic";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { capFirst, usd, usdExact, sf } from "@/ui/format";
@@ -214,7 +214,7 @@ export function BuyFile({ bbl }: { bbl: string }) {
     <SiteCtx.Provider value={siteSel}>
       <div className="pf pf-buy">
         <BuyHeader rec={rec} bbl={bbl} game={game} phase={phase} listed={!!listing} onDrawer={setDrawer} />
-        {built && <LandmarkBanner bbl={bbl} game={game} parcels={parcels} />}
+        {built && <HistoricBanner bbl={bbl} game={game} parcels={parcels} />}
         {building ? <div className="pf-main"><div className="pf-card pf-buy-col">
           <OthersJob game={game} bbl={bbl} />
         </div></div> : <BuyBody key={bbl} rec={rec} bbl={bbl} game={game} parcels={parcels} built={built} phase={phase}
@@ -243,8 +243,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
       <div className="pf-id-facts">
         <span className="pf-fact pf-strong">{status}</span>
         {listing?.distress && <span className="pf-fact pf-warn">{listing.reason === "maturity" ? "Seller's loan is due" : "Motivated seller"}</span>}
-        {game.landmarks?.[bbl] !== undefined && <span className="pf-fact pf-bad">Landmark</span>}
-        {game.landmarkCalendar?.[bbl] && game.landmarks?.[bbl] === undefined && <span className="pf-fact pf-bad">Landmark vote pending</span>}
+        {historicWord(game, bbl) && <span className="pf-fact pf-warn pf-strong">{historicWord(game, bbl)}</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">
@@ -260,40 +259,6 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
       </div>
     </div>
   );
-}
-
-/**
- * A LANDMARK SAYS SO BEFORE YOU BUY IT (owner, 2026-12-12: "it's easy to miss
- * that you're buying something you can't tear down"). A chip among the facts
- * was all a designated building showed, so the buyer learned it at the
- * demolish button. This sits under the header in the alarm colour, says what
- * the designation takes away, and states the only way out — hardship relief,
- * the law's test (zoning.ts landmarkHardship) — with its bar on today's roll.
- * No verdict: what the building earns for a buyer depends on the price and the
- * reassessment after the sale, and the card beside it shows the income.
- * A building the commission has calendared says when it votes.
- */
-function LandmarkBanner({ bbl, game, parcels }: { bbl: string; game: GameState; parcels: ParcelTable }) {
-  useNativeReads();
-  const designated = game.landmarks?.[bbl] !== undefined;
-  const cal = game.landmarkCalendar?.[bbl];
-  if (!designated && !cal) return null;
-  const hq = landmarkHardship(game, parcels, bbl);
-  return (
-    <div className="pf-landmark-warn" role="alert">
-      <b>{designated ? "Landmark" : `Landmark vote ${monthLabel(cal!.voteM)}`}</b>{" "}
-      {designated ? "No demolition, enlargement or lot assembly. Rents run about 7% above market."
-        : "No demolition before the vote. If designated: no demolition, enlargement or lot assembly, permanently."}
-      {hq && ` Hardship exemption: NOI under 6% of assessed value, ${usd(hq.needed)} a year today and reset on sale. Legal ${usd(hq.counsel)}.`}
-    </div>
-  );
-}
-
-/** One line at the button: the same warning where the money is committed. */
-function LandmarkAtButton({ bbl, game }: { bbl: string; game: GameState }) {
-  const designated = game.landmarks?.[bbl] !== undefined;
-  if (!designated && !game.landmarkCalendar?.[bbl]) return null;
-  return <div className="pf-landmark-line">{designated ? "Landmark: cannot be demolished or enlarged." : "Landmark vote pending: may become impossible to demolish."}</div>;
 }
 
 /** The price the page reads at: the number on the table, else the appraisal's centre. */
@@ -1143,7 +1108,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
     case "cold": return (
       <>
         <div className="pf-bad">{phase.msg}</div>
-        <LandmarkAtButton bbl={bbl} game={game} />
+        <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
         <OfferPayer game={game} parcels={parcels} bbl={bbl} price={phase.px} />
         <div className="pf-lever-acts"><button type="button" className="btn btn-buy" disabled={!!noDeposit(phase.px)} onClick={() => st().offer(bbl, phase.px, false)}>Offer {usdExact(phase.px)}</button></div>
         {shortNote}
@@ -1196,7 +1161,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
               Best and final. A refusal ends talks.
             </label>
           )}
-          <LandmarkAtButton bbl={bbl} game={game} />
+          <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           <OfferPayer game={game} parcels={parcels} bbl={bbl} price={done && t ? Math.round(t.theirPrice) : p} />
           <div className="pf-lever-acts">
             {!done && <button type="button" className="btn btn-buy" disabled={offeredThisMonth || !!noDeposit(p)}
@@ -1266,7 +1231,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
             ...(probes > 0 ? [["Bids", `${probes}${a.lastBid ? `, last ${usdExact(a.lastBid)}` : ""}`, probes >= 2 ? "pf-warn" : ""] as [string, ReactNode, string]] : []),
           ]} />
           <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid ends talks." : a.holds ? "A third low bid ends talks." : "A very low bid, or a third low bid, can end talks."}</div>
-          <LandmarkAtButton bbl={bbl} game={game} />
+          <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           {bidReady ? <>
             <OfferPayer game={game} parcels={parcels} bbl={bbl} price={bid} />
             <div className="pf-lever-acts"><OwnerAction pending="Sending" className="btn btn-buy" disabled={!!noDeposit(bid) || !!refused} run={() => st().bidBlind(bbl, bid)}>Bid {usdExact(bid)}</OwnerAction></div>
@@ -1282,6 +1247,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
       return (
         <>
           <div className="pf-buy-small">{a.ask !== undefined ? `Owner's price of ${usd(a.ask)} has expired.` : `Bidding has expired.${a.lastBid ? ` Last bid ${usd(a.lastBid)}.` : ""}`}</div>
+          <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           <div className="pf-lever-acts"><OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction></div>
         </>
       );
@@ -1296,6 +1262,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
           {a.say && <div>“{a.say}”</div>}
           {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
           {a.endM === undefined ? <div className="pf-buy-small">Declined {monthLabel(a.q)}.</div> : <Facts rows={endedRows(a)} />}
+          <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
           </div>}
@@ -1317,6 +1284,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
       return (
         <>
           {holdout && <div className="pf-buy-small pf-warn">You own adjoining lots. Expect a premium.</div>}
+          <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           <div className="pf-lever-acts"><OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction></div>
         </>
       );
@@ -1481,7 +1449,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
       </Fold>}
       <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
       {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} after={check.line} />}
-      <LandmarkAtButton bbl={bbl} game={game} />
+      <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
       <div className="pf-lever-acts">
         <button type="button" className="btn btn-buy" disabled={pending || short > 0 || !!refused} onClick={() => {
           if (off) useStore.getState().buyOff(bbl, closeProduct as never, closeLev);

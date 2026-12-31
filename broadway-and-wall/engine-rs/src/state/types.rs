@@ -171,6 +171,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub varianceApp: Option<VarianceApplication>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landmarks: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landmarkCalendar: Option<JsMap<GameStateLandmarkCalendarEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landmarkCases: Option<JsMap<LandmarkCase>>,
     pub landAdj: JsMap<JsNum>,
     pub blockD: JsMap<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockA: Option<JsMap<JsNum>>,
@@ -6226,6 +6227,14 @@ pub struct GameStateLandmarkCalendarEntry {
     pub voteM: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub contest: Option<GameStateLandmarkCalendarEntryContest>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub designated: Option<bool>,
+}
+
+/// What the commission has ruled on a building's hardship: the strongest case it refused (0 to 1), and the month it let go.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct LandmarkCase {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub refused: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wonM: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

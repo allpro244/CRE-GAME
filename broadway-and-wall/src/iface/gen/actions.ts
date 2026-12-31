@@ -16,6 +16,7 @@ export const buyOffMarket: typeof T.buyOffMarket = via("buyOffMarket", {"ret":"a
 export const buyQuote: typeof T.buyQuote = via("buyQuote", {"ret":"read","args":["state","parcels","bbl","json","json","json"],"none":{"uwNoi":0,"modelBound":false,"reqDscr":0,"stabValue":0,"stabNoi":0,"principal":0,"ratePct":0,"equity":0,"deposits":0,"capPremium":0,"pointsFee":0,"bind":"income","ltvCap":0,"uwDscr":0,"appraised":0,"uwBasis":0,"overpay":0,"allInPct":0,"haircut":0}});
 export const closingCheck: typeof T.closingCheck = via("closingCheck", {"ret":"read","args":["state","parcels","json","json"],"none":{"err":null}});
 export const contiguousOwnedRoots: typeof T.contiguousOwnedRoots = via("contiguousOwnedRoots", {"ret":"read","args":["state","adj","bbl"],"none":[]});
+export const counterAll: typeof T.counterAll = via("counterAll", {"ret":"act","args":["state","parcels","bbl","json"]});
 export const counterBid: typeof T.counterBid = via("counterBid", {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const counterFrom: typeof T.counterFrom = via("counterFrom", {"ret":"read","args":["json","json"],"none":0});
 export const counterOffMarket: typeof T.counterOffMarket = via("counterOffMarket", {"ret":"act","args":["state","parcels","adj","bbl","json"]});

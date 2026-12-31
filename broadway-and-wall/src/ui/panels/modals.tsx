@@ -2,6 +2,7 @@ import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
+import type { ParcelRecord } from "@/data/types";
 import { isIronman } from "@/shared/setup";
 import { farUnder } from "@/ui/panels/file/read";
 import { FirmLink } from "@/ui/FirmLink";
@@ -12,7 +13,7 @@ import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
-import { uses as usesOf } from "@/iface/gen/mix";
+import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { soldAt } from "@/ui/soldAt";
 import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
@@ -26,7 +27,7 @@ import { capFirst, sf, usd, usdExact } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
-import { apMid, devUseLabel, NWChart, Row } from "@/ui/panels/shared";
+import { apMid, devUseLabel, NWChart, occLabel, occRead, Row, useLabel } from "@/ui/panels/shared";
 import { Facts, type Fact } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
@@ -46,6 +47,13 @@ const AUTO_LEASE_HINT = 10;
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
 const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Apartment" };
+
+/** The building a letter is for, in the words its own page opens with: a street address alone does not say which one it is. */
+const buildingFacts = (game: GameState, rec: ParcelRecord, h: Holding) => {
+  const job = game.developments[rec.bbl];
+  const what = job ? devUseLabel(job.use, job.mix, job.floors) : isMixedUse(rec) ? mixName(rec) : useLabel(rec), n = job ? job.floors : rec.floors;
+  return [capFirst(what), `${n} floor${n === 1 ? "" : "s"}`, districtLabel(rec), !job && rec.bldgArea > 0 && `${occLabel(occRead(rec, h))} leased`].filter(Boolean).join(", ");
+};
 
 /**
  * THE JULY AUCTION — one card, once a year.
@@ -815,9 +823,13 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                   : "LOI"}
             {isFinal ? ", best and final" : ""}{loiKey(loi).endsWith(":last") ? ", last month to answer" : ""}{loi.referred ? ", referred by your leasing team" : ""}
           </div>
-          <div className="modal-title">{loi.name}</div>
+          <div className="modal-title">{loi.name} at <button type="button" className="tb-link" title="Open this building" onClick={() => {
+            markCardSeen(loiKey(loi));
+            useStore.getState().openProperty(loi.bbl, "leasing");
+          }}>{placeName(rec.address, loi.bbl)}</button></div>
+          <div className="modal-place">{buildingFacts(game, rec, h)}</div>
           <div className="modal-sub">
-            {tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}. {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space at {placeName(rec.address, loi.bbl)}.
+            {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space. {tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}.
           </div>
           <LoiTermsGrid loi={loi} game={game} ask={ask} feeRate={fee} />
           {low.why && <div className="modal-note neg">{low.why}</div>}

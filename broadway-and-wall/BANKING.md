@@ -274,11 +274,12 @@ paid twice.
    - **A bank's rate.** 12.9 basis points off at the whole of a borrower's
      lending over five years (Bharath, Dahiya, Saunders and Srinivasan), less in
      easy credit and more in a crunch, 20 points of swing (Bolton, Freixas,
-     Gambacorta and Mistrulli, BIS WP 417). Nothing while a loan there is late.
+     Gambacorta and Mistrulli, BIS WP 417). Nothing while a loan there is late,
+     nor for ten years after that bank lost money on the borrower.
      Insurers, the agency and the bond lender give nothing for it: the rate they
      quote is what the loan sells for.
-   - **The credit page's lender pillar:** months paid of months owed, over the
-     ten years a lender looks back.
+   - **The credit page's lender pillar:** months with every loan paid, of the
+     months with a loan, over the ten years a lender looks back (`payLog`).
    More time at a loan's date is decided by what the lender can carry and what the
    building earns, not by who asks.
 

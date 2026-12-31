@@ -81,36 +81,23 @@ fn squares(s: &Side) -> Vec<V2> {
     if s.l < 3.2 { let w = (s.l * 0.52).min(1.6) / 2.0; return vec![[s.l / 2.0 - w, s.l / 2.0 + w]] }
     pairs(s, 0.30).iter().flat_map(|c| if c[1] - c[0] > 2.6 { split(&[*c], 2, 0.42) } else { vec![[(c[0] + c[1]) / 2.0 - 0.85, (c[0] + c[1]) / 2.0 + 0.85]] }).collect()
 }
-/// Which windows are in the middle of a broad front: there metal joins them from floor to floor.
+/// The brick wall of a tier with its square windows.
 fn wall(k: &mut Kit, s: &Side, b: Bit, z0: f64, f: Range<i32>) {
-    let (u, z) = (s.span(0.0), [z0, k.z(f.end)]);
+    let (u, z, far) = (s.span(0.0), [z0, k.z(f.end)], k.m.l == 2);
     let cols = squares(s);
-    if b == Bit::Turn || cols.is_empty() { k.quad(s, "Wall", u, z, 0.0); return }
+    // (from afar the brick has the stone lines in it)
+    let mat = if far { "WallF" } else { "Wall" };
+    if b == Bit::Turn || cols.is_empty() { k.quad(s, mat, u, z, 0.0); return }
     let win = Win { panes: Panes::One, frame: "Frame", deep: 0.24, bar: k.m.pick(0.08, 0.08, 0.0), ..WIN };
     let rows = k.rows(f.start, f.end, SILL, HEAD);
-    let g = Grid { z, rows: &rows, win: &win, ..GRID };
-    // the middle bays under the arches: panels of metal between the windows, brick piers beside them
-    let mid = strips(s);
-    let mut x = u[0];
-    for m in mid.iter().chain([&[u[1], u[1]]]) {
-        let c: Vec<V2> = cols.iter().copied().filter(|c| c[0] > x && c[1] < m[0] + 0.01).collect();
-        k.windows(s, &Grid { u: [x, m[0]], cols: &c, ..g });
-        if m[1] > m[0] {
-            let c: Vec<V2> = cols.iter().copied().filter(|c| c[0] >= m[0] && c[1] <= m[1]).collect();
-            k.windows(s, &Grid { u: *m, cols: &c, apron: "Panel", win: &Win { sill: "", ..win }, ..g });
-        }
-        x = m[1];
-    }
-    // a line of stone under the windows of every floor, left out over the metal (from afar it is in the colour of the brick)
-    if k.m.l == 2 || k.m.l == 1 && k.lean > 0 { return }
-    for r in &rows { let mut x = u[0]; for m in mid.iter().chain([&[u[1], u[1]]]) { if m[0] - x > 0.05 { k.quad(s, "Stone", [x, m[0]], [r[0] - 0.24, r[0]], 0.03) } x = m[1] } }
-}
-/// The bays of a broad front that rise into the tall arches: every other one, both halves alike.
-fn strips(s: &Side) -> Vec<V2> {
-    if s.l < 6.0 { return vec![] }
-    let p = pairs(s, 0.30);
-    let n = p.len();
-    p.iter().enumerate().filter(|(i, _)| n < 3 || (i.min(&(n - 1 - i)) % 2 == 1)).map(|(_, c)| [c[0] - 0.16, c[1] + 0.16]).collect()
+    k.windows(s, &Grid { mat, u, z, cols: &cols, rows: &rows, win: &win, ..GRID });
+    if far { return }
+    // a flat pier of the same brick between two pairs of windows, up to the arches
+    let p = if s.l < 3.2 { vec![] } else { pairs(s, 0.30) };
+    for c in p.windows(2) { let (m, h) = ((c[0][1] + c[1][0]) / 2.0, ((c[1][0] - c[0][1]) / 2.0 - 0.14).min(0.30)); if h > 0.1 { k.pier(s, "Wall", [m - h, m + h], [0.0, 0.12], z, false) } }
+    // a line of stone under the windows of every floor
+    if k.m.l == 1 && k.lean > 0 { return }
+    for r in &rows { k.quad(s, "Stone", u, [r[0] - 0.24, r[0]], 0.03) }
 }
 /// The floors under the cornice, in stone: a tall arch to every pair of windows.
 fn arcade(k: &mut Kit, s: &Side, b: Bit, z0: f64, f: Range<i32>) {

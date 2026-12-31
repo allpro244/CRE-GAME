@@ -192,9 +192,9 @@ fn a_founder_signs_for_its_site() {
             if on.is_none() && s.cityPlans.iter().flatten().any(|pl| pl.firmId.as_deref() == Some(r.id.as_str()) && pl.decidedM.0 == r.bornM.0) { better += 1; continue; }
             let gone = on.is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == site) || s.holdings.get(site).is_some() || s.rivals.iter().any(|x| x.id != r.id && x.bbls.iter().any(|b| b == site));
             // (whether this firm would still sign there, on the test it set up on: it can only have changed its mind where ground broke
-            // elsewhere this month, after it set up)
+            // elsewhere the month it set up, before its review; it is read a month later)
             let mk = land::market_of(&s.econ).unwrap();
-            let begun = s.cityJobs.iter().flatten().any(|j| j.startM.0 == s.month.0);
+            let begun = s.cityJobs.iter().flatten().any(|j| j.startM.0 == r.bornM.0);
             let pays = !begun || lots::with_parcels(|p| firmreview::would_sign(s, p, engine_rs::state::ADJACENCY.with(|a| a.borrow().clone()).as_deref(), &mk, streetread::equity_stretch(&mut s.clone()), r, site)).is_some();
             if !gone && !pays { passed += 1; }
             if !gone && pays { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }

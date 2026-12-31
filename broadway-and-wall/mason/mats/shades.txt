@@ -6,18 +6,13 @@ Lintel 703a2d 0.9 0 brick
 Attic c4b698 0.85 0 block
 Trim c4b698 0.8 0
 Stone b8ab92 0.85 0 block
-Front c4b698 0.8 0
-Edge c4b698 0.8 0
 Ceiling a99d86 0.85 0
 Deck 8f8574 0.9 0
-Slats 7a4233 0.75 0 board
-Slats~ 6b392c 0.8 0
 Frame c9bd9f 0.6 0
-Metal 2f3234 0.5 0.4
 Glass glass low_iron home c9bd9f
 Shop glass low_iron shop c9bd9f
-Glass~ 8b8c80 0.8 0
-Deep~ 695a53 0.8 0
+Glass~ 969182 0.8 0
+Deep~ 76675d 0.8 0
 Dark~ 454648 0.8 0
 Roof 8a8378 0.9 0 gravel
 Pave a39c90 0.9 0 block
@@ -27,8 +22,7 @@ Bronze 4a3d33 0.5 0.3
 Canvas 2f4a38 0.9 0
 Sign 22332a 0.6 0
 Glow e8c98a 0.6 0 lamp
-Copper 5f7f73 0.8 0
-Front~ c4b698 0.8 0
+Copper 64917f 0.8 0
 Grille 5c544c 0.8 0
 Panel~ 875544 0.9 0 brick
 finish
@@ -38,65 +32,50 @@ Lintel 6b6863 0.9 0 brick
 Attic aba69b 0.85 0 block
 Trim aba69b 0.8 0
 Stone a09b90 0.85 0 block
-Front a8a398 0.8 0
-Edge aba69b 0.8 0
 Ceiling 9b968c 0.85 0
 Deck 86827a 0.9 0
-Slats 767370 0.75 0 board
-Slats~ 676460 0.8 0
 Frame 3b3834 0.6 0
 Plinth 5f5d5a 0.8 0
 Bronze 34363a 0.5 0.3
 Canvas 2b3650 0.9 0
 Sign 222a3b 0.6 0
 Copper 565d66 0.8 0
-Front~ a9a499 0.8 0
 Grille 55524d 0.8 0
-Glass~ 6e6f6d 0.8 0
-Deep~ 565859 0.8 0
+Glass~ 777672 0.8 0
+Deep~ 6d6e6e 0.8 0
 Panel~ 7e7b74 0.9 0 brick
 finish
 Brick ab9270 0.9 0 brick
 Panel 9b8362 0.9 0 brick
 Lintel 8f7857 0.9 0 brick
 Attic bcaf93 0.85 0 block
-Trim bcaf93 0.8 0
+Trim 5d4a3a 0.8 0
 Stone b0a488 0.85 0 block
-Front 5d4a3a 0.5 0.3
-Edge bcaf93 0.8 0
 Ceiling a3977d 0.85 0
 Deck 8f8574 0.9 0
-Slats 94795a 0.5 0.3
-Slats~ 836b4f 0.8 0
 Frame 3b332b 0.6 0
 Plinth 6b655d 0.8 0
 Bronze 4a3d33 0.5 0.3
 Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
-Copper 5f7f73 0.8 0
-Front~ 7c6b57 0.8 0
+Copper 64917f 0.8 0
 Grille 5a4d40 0.8 0
-Glass~ 71706a 0.8 0
-Deep~ 656057 0.8 0
+Glass~ 66625d 0.8 0
+Deep~ 797062 0.8 0
 Panel~ a18b6b 0.9 0 brick
 finish
 Brick c5beae 0.9 0 brick
 Panel b5ae9d 0.9 0 brick
 Lintel a8a190 0.9 0 brick
 Attic c9c3b4 0.85 0 block
-Trim c9c3b4 0.8 0
+Trim 4b4b49 0.8 0
 Stone b5afa1 0.85 0 block
-Front 4b4b49 0.8 0
-Edge c9c3b4 0.8 0
 Ceiling b0aa9b 0.85 0
-Slats 4b4b49 0.75 0 board
-Slats~ 82817a 0.8 0
 Frame 333536 0.6 0
-Glass~ 777976 0.8 0
-Deep~ 716f6b 0.8 0
+Glass~ 646563 0.8 0
+Deep~ 83827c 0.8 0
 Bronze 2f3032 0.5 0.3
-Copper 5d6b64 0.8 0
-Front~ 7a7871 0.8 0
+Copper 53806e 0.8 0
 Grille 555451 0.8 0
 Panel~ b0ad9b 0.9 0 brick
 Canvas 2c2e30 0.9 0
@@ -108,17 +87,12 @@ Lintel 47312a 0.9 0 brick
 Attic c0b291 0.85 0 block
 Trim c0b291 0.8 0
 Stone b0a284 0.85 0 block
-Front c0b291 0.8 0
-Edge c0b291 0.8 0
-Slats 523a30 0.75 0 board
-Slats~ 48342b 0.8 0
 Frame c2b799 0.6 0
-Glass~ 8e8b7d 0.8 0
-Deep~ 5b554f 0.8 0
+Glass~ 948f7f 0.8 0
+Deep~ 6c655c 0.8 0
 Bronze 3a302a 0.5 0.3
 Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
-Front~ bbad8d 0.8 0
 Grille 4a4038 0.8 0
 Panel~ 604e42 0.9 0 brick
 finish
@@ -128,18 +102,13 @@ Lintel 343538 0.9 0 brick
 Attic 8e8b84 0.85 0 block
 Trim 8e8b84 0.8 0
 Stone 84817a 0.85 0 block
-Front 5d4b3d 0.8 0
-Edge 9a968d 0.8 0
 Ceiling 9b968c 0.85 0
-Slats 604e3f 0.75 0 board
-Slats~ 463e38 0.8 0
 Frame 2a2c2e 0.6 0
-Glass~ 676868 0.8 0
-Deep~ 52504e 0.8 0
+Glass~ 6e6e6b 0.8 0
+Deep~ 63615d 0.8 0
 Bronze 2a2c2e 0.5 0.3
 Canvas 2b3650 0.9 0
 Sign 222a3b 0.6 0
 Copper 565d66 0.8 0
-Front~ 6b5f53 0.8 0
 Grille 4b4a49 0.8 0
 Panel~ 574f4a 0.9 0 brick

@@ -77,7 +77,7 @@ finish
 Wall 8a4e3f 0.9 0 brick
 Base a1957c 0.82 0 block
 Cap a5997f 0.78 0
-Panel 9f937a 0.6 0
+Panel 84594a 0.6 0
 Frame a1957d 0.5 0.4
 Louvre 3a2a24 0.6 0
 Foot 5b5750 0.8 0
@@ -88,8 +88,8 @@ finish
 Wall 3c3d40 0.6 0
 Base 333438 0.82 0 block
 Cap 4a4b4e 0.78 0
-Panel 75593b 0.6 0
-Frame 8a6d47 0.5 0.4
+Panel 4d4238 0.6 0
+Frame 6f5b42 0.5 0.4
 Metal 6a5138 0.45 0.5
 Louvre 1f1a16 0.6 0
 Foot 26282a 0.8 0

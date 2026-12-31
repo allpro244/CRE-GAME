@@ -2119,5 +2119,6 @@ color: var(--text-3);
 .book-spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .book-spark.down polyline { stroke: var(--warn); }
 .app .tbl tfoot .book-total td { font-weight: var(--fw-strong); border-top: 2px solid var(--border); border-bottom: 0; cursor: default; }
-.app .primer-offer.start-card { width: min(520px, calc(100vw - 36px)); }
-.start-card td:first-child { white-space: nowrap; font-weight: var(--fw-strong); vertical-align: top; }
+.app .primer-offer.start-card { width: min(560px, calc(100vw - 36px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.start-card-line { margin-top: 2px; color: var(--text-2); }
+.app .start-card .btn-row { margin: 0; flex-wrap: nowrap; }

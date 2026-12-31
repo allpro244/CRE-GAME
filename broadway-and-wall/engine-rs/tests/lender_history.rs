@@ -2,8 +2,8 @@
 //! more off its rate for more of your borrowing, and a save from before the records were kept opens with what it can show.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{ledgerbook, lenderfile, lots, playerquote, quote, with_held};
-use engine_rs::state::types::{Facility, GameState};
+use engine_rs::month::{ledgerbook, lenderfile, lots, playerquote, quote, rivaldebt, with_held};
+use engine_rs::state::types::{Facility, GameState, LossClass};
 use engine_rs::state::JsNum;
 use serde_json::json;
 use std::io::Read;
@@ -33,6 +33,7 @@ fn months(s: &mut GameState, n: usize) {
     for _ in 0..n {
         s.month.0 += 1.0;
         lots::with_parcels(|p| ledgerbook::tick_ledger(s, p, &mut lots::TownSnap::new(s, p)));
+        lenderfile::roll_yours(s);
     }
 }
 
@@ -50,10 +51,67 @@ fn a_portfolio_loan_is_history_with_its_lender() {
         assert!(f.owed5.0 > 17e6 && f.owed5.0 < 18e6, "five years at $20M averages {}", f.owed5.0);
         assert!(lenderfile::your_share(s, BONDS) > 0.99);
         assert_eq!(lenderfile::your_off(s, BONDS), 0.0, "a lender that sells its loans gives nothing for it");
-        // a missed payment is a late month
-        s.facility.as_mut().unwrap().arrearsMs = Some(JsNum(1.0));
+        assert_eq!(lenderfile::your_months(s).0, 60.0);
+        // a loan past its date and unpaid is late, as a missed payment is
+        s.facility.as_mut().unwrap().noticedM = Some(s.month);
         months(s, 1);
         assert_eq!(lenderfile::yours(s).get(BONDS).unwrap().lateM.0, 1.0);
+        s.facility.as_mut().unwrap().noticedM = None;
+        s.facility.as_mut().unwrap().arrearsMs = Some(JsNum(1.0));
+        months(s, 1);
+        assert_eq!(lenderfile::yours(s).get(BONDS).unwrap().lateM.0, 2.0);
+    });
+}
+
+/// Two lenders for thirty months is thirty months of payments, not sixty, and what is older than ten years is off the record.
+#[cfg_attr(test, test)]
+fn a_month_is_one_month_whoever_you_owe() {
+    town(|s| {
+        (s.lenderFiles, s.payLog) = (None, None);
+        facility(s, BONDS, "conduit", 20e6);
+        s.facility.as_mut().unwrap().arrearsMs = Some(JsNum(1.0));
+        months(s, 2);
+        s.facility.as_mut().unwrap().arrearsMs = None;
+        months(s, 28);
+        assert_eq!(lenderfile::your_months(s), (28.0, 2.0));
+        months(s, 100);
+        assert_eq!(lenderfile::your_months(s), (120.0, 0.0));
+        // nothing owed is nothing paid
+        s.facility = None;
+        s.holdings.get_mut(DEED).unwrap().loan = engine_rs::state::Nullable::Null;
+        s.loc.balance = JsNum(0.0);
+        months(s, 20);
+        assert_eq!(lenderfile::your_months(s), (100.0, 0.0));
+    });
+}
+
+/// Money owed to a firm in town is part of what you owe: a bank with a tenth of your borrowing is not your only lender.
+#[cfg_attr(test, test)]
+fn a_private_loan_is_borrowing_too() {
+    town(|s| {
+        s.lenderFiles = None;
+        let l = s.holdings.get(DEED).unwrap().loan.val().unwrap().balance.0;
+        facility(s, "Quayle & Co.", "conduit", l * 9.0);
+        months(s, 200);
+        let share = lenderfile::your_share(s, BANK);
+        assert!(share > 0.05 && share < 0.2, "{share} of it at the bank");
+    });
+}
+
+/// A bank that lost money on a firm gives it nothing for the business that ended so.
+#[cfg_attr(test, test)]
+fn a_loss_ends_a_firms_discount() {
+    town(|s| {
+        months(s, 24);
+        let (id, bank) = s.rivals.iter().filter(|r| r.failedM.is_none()).find_map(|r| {
+            let me = lenderfile::Regular::firm(s, &r.id);
+            r.owed5.as_ref()?.0.iter().find(|(l, _)| me.off(l) > 0.0).map(|(l, _)| (r.id.clone(), l.clone()))
+        }).expect("no firm with a bank's discount");
+        let who = rivaldebt::Who { borrower: "it".into(), id: Some(id.clone()), bbl: None, cls: LossClass::Income, how: None, why: None };
+        rivaldebt::charge_lender_loss(s, &bank, 1e5, Some(who));
+        assert_eq!(lenderfile::Regular::firm(s, &id).off(&bank), 0.0);
+        s.month.0 += 120.0;
+        assert!(lenderfile::Regular::firm(s, &id).off(&bank) > 0.0, "ten years on it is off its record");
     });
 }
 

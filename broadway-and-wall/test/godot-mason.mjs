@@ -95,6 +95,25 @@ for (const w of M.WHOLES) {
 const usual = /const USUAL := \{([\s\S]*?)\n\}/.exec(gd)?.[1] ?? "";
 const given = new Set([...usual.matchAll(/"([a-z]+)": \[/g)].map((m) => m[1]));
 assert.deepEqual([...given].sort(), Object.keys(fits).sort(), "mason.gd USUAL hands out every design it has, and no other");
+// the colours of a skyline: what mason.gd TINT calls each finish is what the desk paints it
+const tint = table("TINT"), few = Object.fromEntries([...(/const FEW := \{([^}]*)\}/.exec(gd)?.[1] ?? "").matchAll(/"([a-z]+)": (\d+)/g)].map((m) => [m[1], +m[2]]));
+const lab = (p) => {
+  const [r, g, b] = [1, 3, 5].map((c) => parseInt(p.slice(c, c + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map((t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116));
+  return { light: 116 * y - 16, deep: Math.hypot(500 * (x - y), 200 * (y - z)), hue: ((Math.atan2(200 * (y - z), 500 * (x - y)) * 180) / Math.PI + 360) % 360 };
+};
+const colour = (p) => {
+  const { light, deep, hue } = lab(p);
+  if (deep >= 7 && hue >= 110 && hue <= 300) return 4;                                                     // blue or green
+  if (deep >= 9.5 && (hue < 100 || hue > 340)) return hue >= 68 && light >= 56 ? (deep < 17 || light >= 74 ? 0 : 1) : light >= 27 ? 2 : 0; // cream, buff, red or brown
+  return light >= 38 && light < 72 ? 3 : 0;                                                                // grey
+};
+for (const w of M.WHOLES.filter((w) => w.kind !== "landmark")) {
+  assert.deepEqual(tint[w.key], w.paints.map(colour), `${w.key}: mason.gd TINT says what colour each finish is (0 cream, white or black, 1 buff, 2 red or brown, 3 grey, 4 blue or green)`);
+  if (w.floors[3] >= 12) assert.ok(new Set(tint[w.key]).size > 1, `${w.key}: a tall design comes in more than one colour`);
+}
+for (const key of Object.keys({ ...tint, ...few })) assert.ok(fits[key], `${key} of mason.gd TINT or FEW is a design`);
+assert.ok(few.banded, "mason.gd FEW is read");
 const heirs = Object.fromEntries([...(/const HEIRS := \{([\s\S]*?)\}/.exec(gd)?.[1] ?? "").matchAll(/"(\w+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
 assert.deepEqual(Object.keys(heirs).sort(), Object.keys(M.RETIRED).sort(), "every retired style has a design named for it");
 for (const [style, key] of Object.entries(heirs)) assert.ok(fits[key], `${style} goes to a design of the game`);

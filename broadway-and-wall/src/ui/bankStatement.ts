@@ -42,8 +42,9 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
       const h = game.holdings[x.bbl!], rec = h ? resolveRec(parcels, game, x.bbl!) : null;
       const v = h && rec ? lenderValue(game, rec, h, parcels) : 0, first = h?.loan?.balance ?? 0;
       // a mezzanine loan is behind the first one: its loan to value has both
-      if (x.kind === "mezz") return { ...row, sub: "Mezzanine", ltv: v > 0 ? (first + x.balance) / v : null };
-      return { ...row, ltv: v > 0 ? x.balance / v : null, status: x.status === "watch" && !game.workouts?.[x.bbl!] ? "swept" : x.status === "current" && game.month >= x.maturityM! ? "due" : x.status };
+      const w = game.workouts?.[x.bbl!];
+      if (x.kind === "mezz") return { ...row, sub: "Mezzanine", ltv: v > 0 ? (first + x.balance) / v : null, status: w?.junior ? "default" : x.status };
+      return { ...row, ltv: v > 0 ? x.balance / v : null, status: w && !w.junior ? "default" : x.status === "watch" ? "swept" : x.status === "current" && game.month >= x.maturityM! ? "due" : x.status };
     }
     // the whole loan against the building, where this lender kept only a share of it
     const c = game.cityLoans?.[x.bbl!], o = game.streetLoans?.[x.bbl!];

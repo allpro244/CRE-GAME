@@ -31,7 +31,7 @@ import {
   isConvex, cleanRing, splitConvex, convexHull, sharedBoundaryLength,
   longestEdgeAngle, extentAlong, pointAt,
 } from "./geom.mjs";
-import { buildField, traceStreets, polygonize, convexCells, simplify, natStream } from "./natural.mjs";
+import { buildField, traceStreets, polygonize, convexCells, simplify, natStream, ringTester } from "./natural.mjs";
 import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
 import { balanceUses, recordUses } from "./demand.mjs";
@@ -1422,11 +1422,13 @@ export function generateCity(cfg) {
     // WHERE THE TOWN STARTED: the landing (makeCity, natural.mjs landingPoint)
     const founding = cfg.founding ?? cfg.cores?.[0]?.xy ?? [0, 0];
     const parkSpec = cfg.parks.map((p, i) => {
-      const ring = PARKS_M[i];
+      const ring = PARKS_M[i], [x0, y0, x1, y1] = bboxOfRing(ring);
       return {
         c: centroid(ring), ang: ((p.deg ?? 0) * Math.PI) / 180,
         round: !!p.ring && p.ring.length > 10,
         dist: (q) => (inRing(q, ring) ? 0 : distToRing(q, ring)),
+        // surely farther than `m`: outside the box round it by that much
+        beyond: (q, m) => q[0] < x0 - m || q[0] > x1 + m || q[1] < y0 - m || q[1] > y1 + m,
       };
     });
     const creeks = (cfg.streams ?? []).filter((st) => st.kind !== "pond" && st.kind !== "slip" && !st.cut && st.ring?.length >= 3).map((st) => st.ring);
@@ -1446,12 +1448,15 @@ export function generateCity(cfg) {
     // a street stops at a square's frontage and at standing water
     const PARK_RES = APRONS.slice(0, cfg.parks.length);
     const STILL = (cfg.streams ?? []).filter((st) => (st.kind === "pond" || st.kind === "slip") && st.ring?.length >= 3).map((st) => st.ring);
-    const blocked = (p) => PARK_RES.some((r) => inRing(p, r)) || STILL.some((r) => inRing(p, r));
+    // (each square behind its box, a metre wide of it: a town of eighty squares asks this at every step of every street)
+    const boxed = [...PARK_RES, ...STILL].map((r) => { const [x0, y0, x1, y1] = bboxOfRing(r); return { r, x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1 }; });
+    const blocked = (p) => boxed.some((b) => p[0] > b.x0 && p[0] < b.x1 && p[1] > b.y0 && p[1] < b.y1 && inRing(p, b.r));
+    const onLand = ringTester(innerRing);
     // fallback seeds over all the land, so no corner of it is left unreached
     const fb = [];
     for (let x = bbox[0]; x <= bbox[2]; x += 110) for (let y = bbox[1]; y <= bbox[3]; y += 110) {
       const p = [x, y];
-      if (inRing(p, innerRing) && !blocked(p)) fb.push({ p });
+      if (onLand(p) && !blocked(p)) fb.push({ p });
     }
     field.fallback = fb;
     const seeds = [founding, ...(cfg.cores ?? []).map((c) => c.xy)].filter((p) => inRing(p, innerRing) && !blocked(p));
@@ -2834,7 +2839,9 @@ export function generateCity(cfg) {
         const L2 = ex * ex + ey * ey;
         let t = L2 > 1e-12 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        best = Math.min(best, Math.max(0, TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) - w / 2));
+        const dx = p[0] - a[0] - ex * t, dy = p[1] - a[1] - ey * t, reach = best + w / 2;
+        if (TM.plain && dx * dx + dy * dy > reach * reach * (1 + 1e-9)) continue;   // plainly farther than the best so far
+        best = Math.min(best, Math.max(0, TM.hypot(dx, dy) - w / 2));
       }
     }
     return Number.isFinite(best) ? best : 9999;

@@ -5,7 +5,7 @@ Stone 938b7d 0.85 0 block
 Base 5c5b58 0.6 0
 Trim cbc6b8 0.85 0
 Frame c9c6bc 0.6 0
-Accent c8c5bb 0.6 0
+Accent b1ab9e 0.6 0
 Accent2 4a5054 0.5 0.2
 Pier 565b5e 0.8 0 brick
 Roof 99958c 0.9 0 block
@@ -18,7 +18,7 @@ Sign 2f3b36 0.7 0
 Can 2f4a3c 0.9 0
 Brass a5895a 0.4 0.5
 WallF a6a196 0.8 0
-BalF c1beb4 0.6 0
+BalF b4afa3 0.6 0
 DeckF 7f7c75 0.9 0
 Glass glass low_iron home c9c6bc
 Shop glass low_iron shop c9c6bc
@@ -36,7 +36,7 @@ Stone b4a78e 0.85 0 block
 Base 6a5e50 0.7 0
 Trim c9bd9f 0.85 0
 Frame cbc2a9 0.6 0
-Accent c6ba9d 0.6 0
+Accent 97624e 0.6 0
 Accent2 3f4245 0.5 0.2
 Pier 56352b 0.85 0 brick
 Roof 9a9284 0.9 0 block
@@ -49,7 +49,7 @@ Sign 2b2c2e 0.7 0
 Can 2c3a4c 0.9 0
 Brass a5895a 0.4 0.5
 WallF 8d5a4a 0.8 0
-BalF bfb599 0.6 0
+BalF a58672 0.6 0
 DeckF 7d7565 0.9 0
 Glass glass low_iron home cbc2a9
 Shop glass low_iron shop cbc2a9
@@ -67,7 +67,7 @@ Stone a89c86 0.85 0 block
 Base 5b5146 0.7 0
 Trim bfb193 0.85 0
 Frame 54453a 0.5 0.3
-Accent 5d4a3a 0.5 0.3
+Accent b09771 0.5 0.3
 Accent2 4b3c30 0.5 0.3
 Pier 5a4a3a 0.8 0 brick
 Roof 9a9080 0.9 0 block
@@ -80,7 +80,7 @@ Sign 3a2f29 0.7 0
 Can 632f2c 0.9 0
 Brass a5895a 0.4 0.5
 WallF ac926a 0.8 0
-BalF 6f5f4e 0.6 0
+BalF a08b6c 0.6 0
 DeckF 6b6152 0.9 0
 Glass glass low_iron home 54453a
 Shop glass low_iron shop 54453a
@@ -98,14 +98,14 @@ Stone 8f8c85 0.85 0 block
 Base 4b4c4d 0.6 0
 Trim cbc5b6 0.85 0
 Frame 2f3234 0.5 0.4
-Accent 3a3c3f 0.6 0
+Accent c7c1b2 0.6 0
 Accent2 2c2e31 0.5 0.2
 Pier 4a4c4e 0.8 0 brick
 Shell 565b5e 0.5 0.3
 Sign 2b2c2e 0.7 0
 Can 23262a 0.9 0
 WallF bab4a7 0.8 0
-BalF 726e69 0.6 0
+BalF b1ab9f 0.6 0
 DeckF 6b6860 0.9 0
 Metal 2b2d2f 0.5 0.4
 finish
@@ -114,12 +114,12 @@ Stone a89c86 0.85 0 block
 Base 54493f 0.6 0
 Trim c3b698 0.85 0
 Frame c6bb9f 0.6 0
-Accent bfb190 0.6 0
+Accent 735c4c 0.6 0
 Accent2 3b3330 0.5 0.2
 Pier 43322b 0.8 0 brick
 Shell 54493f 0.5 0.3
 WallF 705e51 0.8 0
-BalF b6aa8d 0.6 0
+BalF 8f806e 0.6 0
 DeckF 797162 0.9 0
 Metal 34312e 0.5 0.4
 finish
@@ -128,13 +128,13 @@ Stone 9a9b98 0.85 0 block
 Base 4d5356 0.6 0
 Trim c5c2b8 0.85 0
 Frame c6c4ba 0.6 0
-Accent c2bfb4 0.6 0
+Accent 767e84 0.6 0
 Accent2 3c444a 0.5 0.2
 Pier 3f4a53 0.8 0 brick
 Shell 6b757b 0.5 0.3
 Sign 2c3440 0.7 0
 Can 632f2c 0.9 0
 WallF 727376 0.8 0
-BalF b9b6ac 0.6 0
+BalF 919494 0.6 0
 DeckF 7a7871 0.9 0
 Metal 34373a 0.5 0.4

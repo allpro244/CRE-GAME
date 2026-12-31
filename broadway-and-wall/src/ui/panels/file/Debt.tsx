@@ -557,7 +557,7 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
   // (a balance that hardly moves draws a level line: shut until it is asked for)
   const flat = !!l && path.length > 1 && path[path.length - 1] > l.balance * 0.9;
   const chart = () => (
-    <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--neg)", pts: path }]} bands={bands}
+    <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--text-3)", pts: path }]} bands={bands}
       yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l!.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
   );
   return (

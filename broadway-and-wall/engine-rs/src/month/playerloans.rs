@@ -569,6 +569,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             // a fee the player cannot pay goes on the new loan, which has room for it
             fresh.balance = JsNum(write + (costs - costs_paid));
             fresh.principal = fresh.balance;
+            super::lenderfile::note_borrowed(s, lad.product.lender, fresh.balance.0);
             // (its coverage test is read on the loan written, which can be less than the most this lender would write)
             let (keeps, test_m) = balloon::coverage_kept(s, &lad.product, Some(cond), fresh.balance.0, fresh.ratePct.0, c.noi);
             fresh.minDSCR = JsNum(keeps);

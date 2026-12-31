@@ -8,6 +8,8 @@
 
 .wall-row,
 .roll-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) auto; gap: 8px; align-items: center; }
+/* the amounts have a column of one width, so every track is as long as the next and the bars can be compared */
+.wall-row { grid-template-columns: 46px minmax(120px, 1fr) 144px; }
 
 .wall-year {
   font-family: var(--font-ui);
@@ -21,16 +23,15 @@
   background: rgba(43, 37, 26, 0.05); overflow: hidden;
 }
 
-/* min-width: fit-content — a year with little due still prints its coverage
-   figures; the mono total on the right carries the exact quantity, the bar
-   only carries the shape. */
-.wall-bar { display: flex; gap: 1px; height: 100%; min-width: fit-content; }
+/* The bar's length is the year's money, on one scale with every other year (MaturityWall.tsx). */
+.wall-bar { display: flex; gap: 1px; height: 100%; min-width: min-content; }
 
-/* One segment per loan. The minimum width exists so the coverage figure
-   always fits — a sliver you cannot read is a number you do not have. */
+/* One segment per loan, 8px at the least so it can be pressed. One too short
+   for its coverage figure stands without it; the loan table has them all. */
 .wall-seg {
-  appearance: none; border: 0; margin: 0; padding: 0 2px;
-  min-width: 48px; cursor: pointer;
+  appearance: none; border: 0; margin: 0; padding: 0;
+  flex: 1 1 0; min-width: 8px; cursor: pointer; container-type: inline-size;
+  background: var(--text-3);
   display: flex; align-items: center; justify-content: center;
   font-family: var(--font-ui);
   font-size: var(--fs-small); color: var(--surface-1);
@@ -38,12 +39,10 @@
   transition: filter 0.15s var(--ease);
 }
 .wall-seg:hover { filter: brightness(1.12); }
-.wall-ok    { background: var(--pos); }
-.wall-thin  { background: var(--warn); }
-.wall-under { background: var(--neg); }
-/* Interest-only or untested paper: the figure prints, the verdict does not —
-   there is no covenant to be on the wrong side of yet. */
-.wall-mute  { background: var(--text-3); }
+.wall-red, .wall-key i { background: var(--neg); }
+@container (max-width: 40px) { .wall-seg > span { display: none; } }
+.wall-key { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; font-size: var(--fs-small); color: var(--text-3); }
+.wall-key i { width: 10px; height: 10px; border-radius: var(--radius); }
 
 .wall-amt {
   font-family: var(--font-ui);

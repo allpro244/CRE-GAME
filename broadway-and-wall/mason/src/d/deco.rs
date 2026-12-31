@@ -1,6 +1,7 @@
 //! STEPPED ART DECO, after the Empire State Building (1931), the Guardian Building (1929) and the Eastern Columbia
 //! Building (1930). The plan is a grid of whole bays and every bay has a height in whole floors. Walls, piers, caps,
 //! parapets and terraces all follow from that one height map, so no step can cut a bay.
+use crate::kit::{grow, hole, sides, block, Hole, Kit, Side};
 use crate::mesh::*;
 use crate::{Board, Info, Lot, Tray};
 use std::collections::HashMap;
@@ -83,15 +84,23 @@ struct B<'a> {
     /// a step of a player's own building with another on it: one sheer block
     sheer: bool,
     step: bool,
+    /// the plan of the lantern or the tank house in the middle of the highest roof, where that is broad enough for one
+    spot: Option<Spot>,
 }
+
+/// Where the lantern or the tank house stands: its plan, and the length its heights are measured by.
+#[derive(Clone, Copy)]
+struct Spot { r: [f64; 4], u: f64 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut b = B::plan(m, lot);
     b.m.soft.push("Leaf".into());
+    b.spot = b.room(lot);
     b.piers();
     b.bays();
     b.roofs();
     b.beds();
+    if let Some(p) = b.spot { let (roof, sh, cr) = (b.top as f64 * FL + 0.05, b.sh, b.cr); let crest = b.crown_h(2) * 1.12; if sh == 1 { lantern(b.m, lot, p, roof, cr, crest) } else { tanks(b.m, lot, p, roof, cr, crest) } }
     b.info.foot = crate::Foot { floors: b.b as u32, z: b.zb, each: FL };
     // (the street level of a step that stands on another is not seen)
     if !lot.raised { b.ground() }
@@ -108,7 +117,7 @@ impl<'a> B<'a> {
             m, info: Info::default(), w, d, n, sh: lot.shape.clamp(1, 3), gr: lot.ground.clamp(1, 3), nx, ny, bx, by,
             x: (0..=nx).map(|i| -w / 2.0 + MG + bx * i as f64).collect(), y: (0..=ny).map(|j| -d / 2.0 + MG + by * j as f64).collect(),
             b, zb: b as f64 * FL, h: vec![], top: 0, cr: if n >= 60 { 1.3 } else if n >= 40 { 1.15 } else if n >= 24 { 1.0 } else if n >= 12 { 0.8 } else { 0.62 },
-            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0, sheer: lot.under, step: lot.step(),
+            runs: vec![], rank: HashMap::new(), tray: vec![vec![false; ny as usize]; nx as usize], much: 0, sheer: lot.under, step: lot.step(), spot: None,
         };
         s.h = s.hmap();
         s.top = s.h.iter().flatten().copied().max().unwrap_or(n);
@@ -193,7 +202,9 @@ impl<'a> B<'a> {
         (if k % 2 == 0 { self.nx } else { self.ny }, if k % 2 == 0 { self.bx } else { self.by }, self.wall(k, match k { 0 | 3 => 0, 2 => self.ny, _ => self.nx }))
     }
     fn ustart(&self, k: usize) -> f64 { -(if k % 2 == 0 { self.bx * self.nx as f64 } else { self.by * self.ny as f64 }) / 2.0 }
-    fn crown_h(&self, kind: i32) -> f64 { self.cr * match kind { 2 => 5.6, 1 => 4.3, _ => 3.0 } }
+    /// how high the crest stands over the roof. Round a lantern or a tank house it is a third lower in the middle, so that the
+    /// tower is seen to go on up into it
+    fn crown_h(&self, kind: i32) -> f64 { self.cr * match (kind, self.spot.is_some()) { (2, false) => 5.6, (1, false) => 4.3, (2, true) => 3.8, (1, true) => 3.4, _ => 3.0 } }
 
     // ------------------------------------------------------------ faces in a wall frame
     #[allow(clippy::too_many_arguments)]
@@ -435,6 +446,22 @@ impl<'a> B<'a> {
         } } } }
         best
     }
+    /// Where the lantern of the shoulders and the tank house of the wedding cake stand: none on a low building, on a narrow
+    /// top or on a player's own steps.
+    fn room(&self, lot: Lot) -> Option<Spot> {
+        if lot.step() || self.n < 16 || self.sh > 2 { return None }
+        let (_, [i0, j0, i1, j1]) = self.biggest(self.top);
+        let r = [self.x[i0 as usize], self.y[j0 as usize], self.x[i1 as usize + 1], self.y[j1 as usize + 1]];
+        let (lx, ly) = (r[2] - r[0], r[3] - r[1]);
+        let least = lx.min(ly);
+        if least < 9.0 { return None }
+        let high = self.top as f64 * FL;
+        let (w, u, long) = if self.sh == 1 { ((0.66 * least).min(0.16 * high), (0.60 * least).min(0.13 * high), 1.6) } else { let w = (0.68 * least).min(0.17 * high); (w, w, 1.45) };
+        // (as many times longer than wide as the top is, up to `long`)
+        let half = |l: f64| w / 2.0 * (l / least).min(long);
+        let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        Some(Spot { r: [c[0] - half(lx), c[1] - half(ly), c[0] + half(lx), c[1] + half(ly)], u })
+    }
     fn roofs(&mut self) {
         let mut lv: Vec<i32> = self.h.iter().flatten().copied().collect();
         lv.sort();
@@ -444,7 +471,17 @@ impl<'a> B<'a> {
         cand.retain(|c| c.2 == self.top);
         for (_, [i0, j0, i1, j1], hh) in cand {
             let ins = if hh == self.top { 1.0 } else { 0.75 };
-            self.info.trays.push(Tray { x0: self.x[i0 as usize] + ins, y0: self.y[j0 as usize] + ins, x1: self.x[i1 as usize + 1] - ins, y1: self.y[j1 as usize + 1] - ins, z: hh as f64 * FL + 0.05 });
+            let (free, z) = ([self.x[i0 as usize] + ins, self.y[j0 as usize] + ins, self.x[i1 as usize + 1] - ins, self.y[j1 as usize + 1] - ins], hh as f64 * FL + 0.05);
+            match self.spot {
+                None => self.info.trays.push(Tray { x0: free[0], y0: free[1], x1: free[2], y1: free[3], z }),
+                // (beside what stands on this roof: what is left at its two ends, if that is of any use)
+                Some(Spot { r: s, .. }) => {
+                    let gap = 0.9;
+                    let ends = if free[3] - free[1] >= free[2] - free[0] { [[free[0], free[1], free[2], s[1] - gap], [free[0], s[3] + gap, free[2], free[3]]] } else { [[free[0], free[1], s[0] - gap, free[3]], [s[2] + gap, free[1], free[2], free[3]]] };
+                    for e in ends { if (e[2] - e[0]).min(e[3] - e[1]) >= 6.0 { self.info.trays.push(Tray { x0: e[0], y0: e[1], x1: e[2], y1: e[3], z }) } }
+                    if self.info.trays.is_empty() { self.info.eaves = hh as f64 * FL }
+                }
+            }
             for i in i0..=i1 { for j in j0..=j1 { self.tray[i as usize][j as usize] = true } }
         }
         // paving, held back where a parapet stands
@@ -999,3 +1036,147 @@ fn arcade(n: i32) -> Vec<i32> {
 /// rank of a bay in its run: 2 in the middle third, 1 beside it, 0 at the ends
 fn kind(r: &Run, n: i32) -> i32 { let e = n.min(r.cnt() - 1 - n); if e >= 2 { 2 } else if e == 1 || r.cnt() == 1 { 1 } else { 0 } }
 fn csec(k: f64, e: f64, n: f64, back: f64) -> Vec<V2> { vec![[-back, -k], [e, -k], [e, -n], [n + 0.1, -n], [n + 0.1, n + 0.1], [-n, n + 0.1], [-n, e], [-k, e], [-k, -back], [-back, -back]] }
+
+// ---------------------------------------------------------------- what stands on the highest roof
+/// A rectangle with its corners cut, `c` along each side.
+fn eight(r: [f64; 4], c: f64) -> Vec<V2> { let [x0, y0, x1, y1] = r; vec![[x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c]] }
+/// A wall of stone fins with tall narrow openings between them, `gap` wide, closed by glass or by a panel: `mat`.
+#[allow(clippy::too_many_arguments)]
+fn fins(k: &mut Kit, s: &Side, z: V2, open: V2, gap: f64, fin: f64, mat: &str) {
+    let n = ((s.l - 2.0 * fin) / (gap + fin)).floor().max(0.0) as usize;
+    if n == 0 { k.quad(s, "Stone", [0.0, s.l], z, 0.0); return }
+    // (what is over goes to the two ends)
+    let x0 = (s.l - n as f64 * gap - (n - 1) as f64 * fin) / 2.0;
+    let us: Vec<V2> = (0..n).map(|i| { let a = x0 + i as f64 * (gap + fin); [a, a + gap] }).collect();
+    let glass = mat == "Glass";
+    if !k.m.near() {
+        k.quad(s, "Stone", [0.0, s.l], z, 0.0);
+        for u in &us { k.next(); if glass { k.pane(s, mat, *u, open, 0.05, 0.0) } else { k.quad(s, mat, *u, open, 0.05) } }
+        return;
+    }
+    let deep = 0.30;
+    let holes: Vec<Hole> = us.iter().map(|u| hole(*u, open[0], open[1])).collect();
+    k.panel(s, "Stone", [0.0, s.l], z, 0.0, &holes);
+    for u in &us {
+        k.cheeks(s, "Stone", *u, [-deep, 0.0], open);
+        k.strip(s, "Stone", Some(*u), -deep, 0.0, open[0], true);
+        k.strip(s, "Stone", Some(*u), -deep, 0.0, open[1], false);
+        if glass {
+            let m = ((open[1] - open[0]) / 2.2).round().max(1.0) as usize;
+            for i in 0..m { let y = |i: usize| open[0] + (open[1] - open[0]) * i as f64 / m as f64; k.next(); k.pane(s, mat, *u, [y(i), y(i + 1)], -deep, 0.0); if i > 0 { k.quad(s, "Metal", *u, [y(i) - 0.09, y(i) + 0.09], -deep + 0.05) } }
+            let c = (u[0] + u[1]) / 2.0;
+            k.quad(s, "Metal", [c - 0.05, c + 0.05], open, -deep + 0.06);
+        } else {
+            k.quad(s, mat, *u, open, -deep);
+            // the blades of a grille
+            let m = ((open[1] - open[0]) / 0.55).floor() as usize;
+            for i in 1..m { let y = open[0] + (open[1] - open[0]) * i as f64 / m as f64; k.quad(s, "Metal", *u, [y - 0.05, y + 0.05], -deep + 0.06) }
+        }
+    }
+    // a thin rib on every fin, from the foot to over its head
+    for i in 0..=n { let c = if i == 0 { us[0][0] - fin / 2.0 } else { us[i - 1][1] + fin / 2.0 }; k.bx(s, "Stone", [c - fin * 0.27, c + fin * 0.27], [0.0, 0.16], [open[0] - 0.4, open[1] + 0.35], "b") }
+}
+/// how far inside its foot the last stage of the lantern stands, as a share of its width
+const TOP: f64 = 0.165;
+/// Shape 1: a lantern of three stages with cut corners, each smaller than the one under it, on stepped buttresses, and a low
+/// stepped cap of metal (after 70 Pine Street and 20 Exchange Place). `z`: the roof; `cr`: how large the crown is; `crest`: how
+/// high the crest round it stands.
+fn lantern(m: &mut Mesh, lot: Lot, p: Spot, z: f64, cr: f64, crest: f64) {
+    let mut k = Kit::new(m, lot, FL, FL);
+    let Spot { r, u } = p;
+    let w = (r[2] - r[0]).min(r[3] - r[1]);
+    // the foot, solid, higher than the crest of the tower
+    let za = z + 5.6 * cr + 0.16 * u;
+    let stages = [(0.0, z, za, za - 0.06 * u, 0.52, "Spandrel"), (0.045, za, za + 0.56 * u, za + 0.50 * u, 0.68, "Glass"), (TOP, za + 0.56 * u, za + 0.86 * u, za + 0.80 * u, 0.55, "Glass")];
+    let mut y = z;
+    for (i, (ins, z0, z1, head, gap, mat)) in stages.into_iter().enumerate() {
+        let q = grow(r, -ins * w);
+        let s = (q[2] - q[0]).min(q[3] - q[1]);
+        let c = s * 0.23;
+        let (p, z0) = (eight(q, c), z0.min(y));
+        let gap = (gap * w / 10.0).clamp(0.45, 1.2);
+        let foot = if i == 0 { z + crest + 0.12 * (za - z - crest) } else { z0 + 0.075 * u };
+        for (j, side) in sides(&p).iter().enumerate() {
+            let fin = gap * if j % 2 == 0 { 0.62 } else { 0.5 };
+            // (the buttresses stand before the slanting sides of the foot)
+            if i == 0 && j % 2 == 1 { k.quad(side, "Stone", [0.0, side.l], [z0, z1], 0.0) } else { fins(&mut k, side, [z0, z1], [foot, head], gap, fin, mat) }
+        }
+        // a stone band and a thin edge of metal on it
+        let t = 0.022 * w;
+        y = k.ledge(&sides(&p), "Trim", z1, 0.0, &[[t.max(0.16), 0.10], [t.max(0.16), 0.20]]);
+        k.m.poly("Pave", &p.iter().map(|q| at(*q, y)).collect::<Vec<_>>());
+        // blocks on its corners stand up over the band (those of the foot are its buttresses)
+        let b = (0.042 * w).max(0.22);
+        if i > 0 && (k.m.mid() || i < 2) { for (j, v) in p.iter().enumerate() {
+            let o = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+            let v = [v[0] - (v[0] - o[0]).signum() * b * 0.8, v[1] - (v[1] - o[1]).signum() * b * 0.8];
+            if k.m.l == 2 && j % 2 == 1 { continue }
+            k.m.bx("Stone", v[0] - b, v[1] - b, z1 - 0.02, v[0] + b, v[1] + b, y + 0.065 * u, "b");
+        } }
+    }
+    // on each of its four corners three blocks, one behind the other, that step up to the first stage
+    let c = 0.23 * w;
+    let steps = [(-0.02, 0.74, z + crest * 0.55 + (za - z) * 0.45), (0.20, 0.92, za + 0.05 * u), (0.42, 1.06, za + 0.21 * u)];
+    for (x, v) in [(0, 1), (2, 1), (2, 3), (0, 3)] {
+        let of = |a: f64, b: f64, i: usize| if i < 2 { [r[i] + a * c, r[i] + b * c] } else { [r[i] - b * c, r[i] - a * c] };
+        for (j, (a, b, top)) in steps.into_iter().enumerate() {
+            let (px, py) = (of(a, b, x), of(a, b, v));
+            k.m.bx("Stone", px[0], py[0], if j == 0 { z } else { steps[j - 1].2 - 0.05 }, px[1], py[1], top, "b");
+            if k.m.mid() { let e = 0.09; k.m.bx("Trim", px[0] - e, py[0] - e, top, px[1] + e, py[1] + e, top + 0.20, "") }
+        }
+    }
+    // the cap: three steps of metal, the last one a low eight sided roof
+    let q = grow(r, -TOP * w);
+    let s = (q[2] - q[0]).min(q[3] - q[1]);
+    for (i, (ins, h)) in [(0.045, 0.060), (0.095, 0.060), (0.145, 0.055)].into_iter().enumerate() {
+        let p = eight(grow(q, -ins * w), s * 0.23);
+        let e = eight(grow(q, -ins * w + k.m.pick(0.08, 0.0, 0.0)), s * 0.23);
+        k.m.prism("Metal", &p, y - 0.02, y + h * u, None, None);
+        k.m.poly("Crest", &e.iter().map(|q| at(*q, y + h * u)).collect::<Vec<_>>());
+        if k.m.near() { k.m.prism("Crest", &e, y + h * u - 0.16, y + h * u, None, Some("Crest")) }
+        y += h * u;
+        if i == 2 { k.m.loft("Crest", &eight(grow(q, -0.160 * w), s * 0.2), &eight(grow(q, -s * 0.46), s * 0.02), y, y + 0.10 * u) }
+    }
+}
+/// Shape 2: the brick house of the tanks and the lifts, in two plain boxes with buttresses on their corners, flat on top (after
+/// 120 Wall Street).
+fn tanks(m: &mut Mesh, lot: Lot, p: Spot, z: f64, cr: f64, crest: f64) {
+    let mut k = Kit::new(m, lot, FL, FL);
+    let r = p.r;
+    let w = (r[2] - r[0]).min(r[3] - r[1]);
+    let za = z + 5.9 * cr + 0.24 * w;
+    let mut y = z;
+    for (i, (ins, z1)) in [(0.0, za), (0.16, za + 0.30 * w)].into_iter().enumerate() {
+        let q = grow(r, -ins * w);
+        let s = (q[2] - q[0]).min(q[3] - q[1]);
+        let (p, b) = (block(q, 0.0), s * if i == 0 { 0.17 } else { 0.19 });
+        let open = [if i == 0 { z + crest + 0.10 * (za - z - crest) } else { y + 0.05 * w }, z1 - 0.075 * w];
+        for side in sides(&p) {
+            // the wall between two buttresses
+            let mid = side.part(b, side.l - b);
+            fins(&mut k, &mid, [y, z1], open, (0.15 * s * (1.0 - b / s * 2.0)).clamp(0.4, 1.4), (0.11 * s * (1.0 - b / s * 2.0)).clamp(0.35, 1.2), "Spandrel");
+        }
+        let h = 0.9f64.min(0.09 * w).max(0.6);
+        // the buttresses, a step lower at their outer edge
+        for (x, v) in [(0, 1), (2, 1), (2, 3), (0, 3)] {
+            let o = 0.28;
+            let (a, c) = (if x == 0 { [q[0] - o, q[0] + b] } else { [q[2] - b, q[2] + o] }, if v == 1 { [q[1] - o, q[1] + b] } else { [q[3] - b, q[3] + o] });
+            k.m.bx("Stone", a[0], c[0], y, a[1], c[1], z1 + h * 0.55, "b");
+            if k.m.mid() {
+                let e = 0.07;
+                k.m.bx("Trim", a[0] - e, c[0] - e, z1 + h * 0.55, a[1] + e, c[1] + e, z1 + h * 0.55 + 0.20, "");
+                let g = b * 0.24;
+                k.m.bx("Stone", a[0] + g, c[0] + g, z1 + h * 0.55 + 0.2, a[1] - g, c[1] - g, z1 + h * 0.55 + 0.2 + 0.05 * w, "b");
+            }
+        }
+        // the parapet between them
+        let t = 0.32;
+        for side in sides(&p) {
+            if k.m.l == 2 { k.bx(&side, "Trim", [b, side.l - b], [-t, 0.0], [z1, z1 + h + 0.2], "b"); continue }
+            k.bx(&side, "Stone", [b, side.l - b], [-t, 0.0], [z1, z1 + h], "bt");
+            k.bx(&side, "Trim", [b, side.l - b], [-t - 0.05, 0.10], [z1 + h, z1 + h + k.m.pick(0.18, 0.22, 0.0)], "");
+        }
+        k.m.poly("Pave", &p.iter().map(|q| at(*q, z1 + 0.05)).collect::<Vec<_>>());
+        y = z1 + 0.05;
+    }
+}

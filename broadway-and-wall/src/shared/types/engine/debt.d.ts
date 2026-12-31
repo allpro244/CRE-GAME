@@ -192,9 +192,6 @@ export declare function relDiscount(s: GameState, p: LoanProduct): number;
  * not the name).
  */
 export declare function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number;
-export declare function bumpLenderRel(s: GameState, lender: string | undefined, amt: number): void;
-/** Move one borrower's file at one desk, inside 0-100; returns the file (made if absent). */
-export declare function bumpFile(file: Record<string, number> | undefined, lender: string, amt: number): Record<string, number>;
 /**
  * FULL ON A NAME, FULL ON A CLASS.
  *

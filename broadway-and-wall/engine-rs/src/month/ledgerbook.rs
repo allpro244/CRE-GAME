@@ -99,14 +99,13 @@ fn roll_histories(s: &mut GameState) {
         let of = match owed.get_mut(who) { Some(of) => of, None => owed.entry(who.to_string()).or_default() };
         match of.iter_mut().find(|x| x.0 == lender) { Some(x) => x.1 += v, None => of.push((lender.to_string(), v)) }
     };
-    for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { if !truthy(&x.heldBy) { add(&x.obligorId, &x.lender, x.balance.0 * or(x.share, 1.0)); } }
+    for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { add(&x.obligorId, x.heldBy.as_deref().filter(|h| !h.is_empty()).unwrap_or(&x.lender), x.balance.0 * or(x.share, 1.0)); }
     for j in s.cityJobs.iter().flatten() { if let Some(f) = j.firmId.as_deref().filter(|f| !f.is_empty()) { add(f, j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), or(j.debt, 0.0)); } }
     for r in &s.rivals { if let Some(b) = r.lineBank.as_deref() { add(&r.id, b, or(r.lineBal, 0.0)); } }
     for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()) {
         let of: Vec<(&str, f64)> = owed.get(&r.id).map_or(Vec::new(), |o| o.iter().map(|(l, v)| (l.as_str(), *v)).collect());
         super::lenderfile::roll_firm(r, &of);
     }
-    super::lenderfile::roll_yours(s);
 }
 
 /// ledger.ts tickLedger

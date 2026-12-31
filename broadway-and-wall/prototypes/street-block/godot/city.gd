@@ -51,6 +51,9 @@ var pitch_off := 0.0:
 	set(v):
 		if is_finite(v): pitch_off = v
 		else: _refuse_camera("pitch_off", v, pitch_off)
+# The opening shot looks along the town and not down on its roofs. That goes with the next flight (shell.gd _fly_to) and
+# as the camera comes down, and what the player turned themselves (pitch_off) is left alone.
+var tilt := 0.0
 # The normal map distance remains the unit of zoom, pan speed and property flights.
 var orbit_lens := 72.0:
 	set(v):
@@ -275,17 +278,30 @@ func _lights_and_sky() -> void:
 	atmo.setup(sun, env)
 
 
+# The names over the town stand in the letters the panels are set in (Inter, SIL Open Font License 1.1: the file the page
+# ships, kept beside the scripts since Godot cannot read inside the page).
+static var _face: Font = null
+static func name_face() -> Font:
+	if _face == null and ResourceLoader.exists("res://inter.woff2"):
+		var f := FontVariation.new()
+		f.base_font = load("res://inter.woff2")
+		f.variation_opentype = {"wght": 600}
+		_face = f
+	return _face
+
+
 func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
+	l.font = name_face()
 	l.position = at
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.fixed_size = true
 	l.pixel_size = 0.0009
 	l.font_size = size
-	l.outline_size = 10
+	l.outline_size = 5
 	l.modulate = col
-	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.outline_modulate = Color(0, 0, 0, 0.7)
 	l.no_depth_test = true
 	l.render_priority = 10
 	l.layers = 2   # labels sit on their own layer: cloud-shadow decals and reflection probes skip them
@@ -347,14 +363,13 @@ var place_labels: Array = []     # Label3D, meta "kind"
 var civic_labels: Array = []
 var seams_mi: MeshInstance3D
 const NAME_RANK := {"district": 0, "station": 1, "civic": 2, "park": 3, "water": 4}
-const NAME_SIZE := {"district": 40, "station": 30, "civic": 28, "park": 30, "water": 34}
-const NAME_COL := {"district": Color(1, 1, 1), "station": Color(1.0, 0.85, 0.6), "civic": Color(0.95, 0.95, 0.85), "park": Color(0.8, 1.0, 0.75), "water": Color(0.75, 0.9, 1.0)}
+const NAME_SIZE := {"district": 28, "station": 24, "civic": 24, "park": 24, "water": 24}
 const HOOD_LENSES := ["demand", "land", "sites", "leases", "vacancy", "pencils"]
 
 
 func _place_label(kind: String, text: String, at: Vector3, civic := false) -> void:
 	var k := kind if NAME_RANK.has(kind) else "station"
-	var l := _label(text, at + (Vector3(0, 48, 0) if k == "district" else Vector3.ZERO), NAME_SIZE[k], NAME_COL[k])
+	var l := _label(text, at + (Vector3(0, 48, 0) if k == "district" else Vector3.ZERO), NAME_SIZE[k], Color.WHITE)
 	l.set_meta("kind", k)
 	(civic_labels if civic else place_labels).append(l)
 
@@ -402,8 +417,8 @@ func _place_names() -> void:
 	var placed: Array = []   # [Rect2, name, centre]
 	for l in cand:
 		var p := cam.unproject_position(l.global_position)
-		# measured off a frame: a Label3D here prints ~0.55 x its font size a character, 1.15 x tall
-		var w: float = l.font_size * 0.55 * l.text.length() * 0.5 + 4.0
+		# a Label3D here prints ~0.6 x its font size a character (Inter, semibold), 1.15 x tall
+		var w: float = l.font_size * 0.6 * l.text.length() * 0.5 + 4.0
 		var hh: float = l.font_size * 0.58 + 2.0
 		var r := Rect2(p - Vector2(w, hh), Vector2(w * 2.0, hh * 2.0))
 		var nm: String = l.text.to_lower()
@@ -657,7 +672,7 @@ func _advance_orbit(delta: float) -> void:
 func _place_map_camera() -> void:
 	# pitch follows the zoom: looking down on the city from far, level with the street up close
 	var s := smoothstep(log(4.0), log(700.0), log(dist))
-	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
+	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off + tilt * smoothstep(120.0, 420.0, dist), deg_to_rad(2.0), deg_to_rad(88.0))
 	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
 	var reach := dist
 	if orbit_mix > 0.0:
@@ -1221,7 +1236,8 @@ func _bbl_parts(i: int) -> Array:
 	return out
 
 
-func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color) -> void:
+# `sided`: the walls darker than the roof, by which way they face, so that a block in one flat colour still has a shape
+func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color, sided := false) -> void:
 	var x: Dictionary = B[i]
 	var r: PackedVector2Array = x["ring"]
 	if Geometry2D.is_polygon_clockwise(r):
@@ -1238,8 +1254,12 @@ func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color) -> void:
 		var b: Vector2 = r[(k + 1) % r.size()]
 		var A0 := Vector3(a.x, y0, a.y); var B0 := Vector3(b.x, y0, b.y)
 		var A1 := Vector3(a.x, y1, a.y); var B1 := Vector3(b.x, y1, b.y)
+		if sided:
+			var f := 0.72 + 0.10 * (b - a).normalized().dot(Vector2(0.6, 0.8))
+			st.set_color(Color(col.r * f, col.g * f, col.b * f, col.a))
 		st.add_vertex(A0); st.add_vertex(B0); st.add_vertex(B1)
 		st.add_vertex(A0); st.add_vertex(B1); st.add_vertex(A1)
+	st.set_color(col)
 	var tri := Geometry2D.triangulate_polygon(r)
 	for k in range(0, tri.size(), 3):
 		for m in [0, 2, 1]:
@@ -1412,7 +1432,7 @@ func _build_lens() -> void:
 		if site_view and float(B[i]["y1"]) <= 0.0:
 			continue
 		c.a = 1.0 if site_view else 0.9
-		_prism_arrays(st, i, 0.25, c)
+		_prism_arrays(st, i, 0.25, c, true)
 	for p in C["parcels"]:
 		var c: Color
 		if vals.has(p["bbl"]):
@@ -1435,6 +1455,7 @@ func _build_lens() -> void:
 				st.add_vertex(v)
 	overlay_mi.mesh = st.commit()
 	var mat := _flat_material(1.0)
+	mat.vertex_color_is_srgb = true   # the key's own colours: read as linear they came out pale, and matched nothing on it
 	if site_view:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	overlay_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

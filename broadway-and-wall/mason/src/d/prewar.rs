@@ -1,5 +1,6 @@
 //! PRE-WAR APARTMENT HOUSE, after the blocks of West End Avenue, 1925: brick over a limestone base, sash windows by ones and
-//! threes with stone between the floors, a deep cornice. Shapes: a cornice all round; terraces under the roof; a stone corner.
+//! threes, a deep cornice. Shapes: a cornice all round; terraces under the roof; a corner cut off, under a gable. (Every bay, corner and
+//! quoin wears the brick of the wall: stone only runs across, or is a sill or a lintel.)
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -45,15 +46,15 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     for s in &ss {
         front(&mut k, s, "Wall", 0.0, z, base..shaft, &sash);
         if s.street() && k.m.near() && shaft > base + 1 { for b in marked(s) { k.balcony(s, [b[0] - 0.2, b[1] + 0.2], 0.0, k.z(base + 1) + 0.10, 0.7, "Stone", "rail", "Iron") } }
-        if s.street() && cut == 0.0 { k.quoins(s, "Stone", [z, roof], 0.62, 0.38, [true, true]) }
+        if s.street() && cut == 0.0 { k.quoins(s, "Wall", [z, roof], 0.62, 0.38, [true, true]) }
     }
     if attic > 0 {
         let z0 = k.course(&ss, "Stone", k.z(shaft), 0.34, 0.30);
         for s in &ss { front(&mut k, s, "Wall", 0.0, z0, shaft..main, &if s.street() { Win { over: Over::Hood("Stone"), ..sash } } else { sash }) }
     }
     let top = cornice(&mut k, &ss, roof);
-    // over a stone corner the parapet stands up as a gable
-    if let (Some(s), true) = (ss.iter().find(|s| s.cut()), steps == 0) { let mid = s.l / 2.0; k.bx(s, "Base", [0.2, s.l - 0.2], [-0.5, 0.05], [top, top + 1.5], "b"); k.bx(s, "Base", [mid - s.l * 0.26, mid + s.l * 0.26], [-0.5, 0.05], [top + 1.5, top + 2.1], "b"); k.bx(s, "Cap", [mid - s.l * 0.30, mid + s.l * 0.30], [-0.56, 0.12], [top + 2.1, top + 2.3], "") }
+    // over the cut corner the parapet stands up as a gable
+    if let (Some(s), true) = (ss.iter().find(|s| s.cut()), steps == 0) { let mid = s.l / 2.0; k.bx(s, "Wall", [0.2, s.l - 0.2], [-0.5, 0.05], [top, top + 1.5], "b"); k.bx(s, "Wall", [mid - s.l * 0.26, mid + s.l * 0.26], [-0.5, 0.05], [top + 1.5, top + 2.1], "b"); k.bx(s, "Cap", [mid - s.l * 0.30, mid + s.l * 0.30], [-0.56, 0.12], [top + 2.1, top + 2.3], "") }
     k.roof(&ring, roof, top - roof + 0.75, "Wall", "Stone", "Roof", steps > 0);
     k.area(&ring, main);
     for i in 1..=steps {
@@ -76,13 +77,14 @@ fn bays(s: &Side) -> Vec<(V2, bool)> {
     one.into_iter().zip(mark).map(|(c, b)| { let mid = (c[0] + c[1]) / 2.0; if b && s.street() { ([mid - 1.15, mid + 1.15], true) } else { (c, false) } }).collect()
 }
 fn marked(s: &Side) -> Vec<V2> { bays(s).into_iter().filter(|b| b.1).map(|b| b.0).collect() }
-/// The windows of some floors of a front: single sashes in brick; in its marked bays three under one lintel, with stone from floor to floor.
+/// The windows of some floors of a front: single sashes; in its marked bays three under one lintel, on a
+/// flat pier of the same brick.
 fn front(k: &mut Kit, s: &Side, mat: &str, w: f64, z0: f64, floors: std::ops::Range<i32>, win: &Win) {
     let (rows, end) = (k.rows(floors.start, floors.end, SILL, HEAD), k.z(floors.end));
     if s.cut() {
-        let e = (s.l * 0.17).max(0.35);
-        let t = Win { panes: Panes::Leaves(3), ..*win };
-        k.grid(s, &Grid { mat: "Base", u: s.span(w), z: [z0, end], w, cols: &[[e, s.l - e]], rows: &rows, win: &t, apron: "Panel", ..GRID });
+        // the cut corner: the same sashes, side by side
+        let (e, n) = ((s.l * 0.14).max(0.35), if s.l > 4.0 { 3 } else if s.l > 2.7 { 2 } else { 1 });
+        k.grid(s, &Grid { mat, u: s.span(w), z: [z0, end], w, cols: &split(&[[e, s.l - e]], n, 0.42), rows: &rows, win, ..GRID });
         return;
     }
     let b = bays(s);
@@ -97,7 +99,7 @@ fn front(k: &mut Kit, s: &Side, mat: &str, w: f64, z0: f64, floors: std::ops::Ra
         if i == b.len() { break }
         let c = b[i].0;
         from = c[1] + 0.22;
-        k.grid(s, &Grid { mat: "Stone", u: [c[0] - 0.22, from], z: [z0, end], w: w + 0.04, cols: &[c], rows: &rows, win: &Win { panes: Panes::Leaves(3), over: Over::None, ..*win }, apron: "Panel", ..GRID });
+        k.grid(s, &Grid { mat, u: [c[0] - 0.22, from], z: [z0, end], w: w + 0.04, cols: &[c], rows: &rows, win: &Win { panes: Panes::Leaves(3), ..*win }, ..GRID });
     }
 }
 fn cornice(k: &mut Kit, ss: &[Side], z: f64) -> f64 {

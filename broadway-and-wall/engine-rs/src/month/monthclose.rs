@@ -519,9 +519,8 @@ pub fn firm_capital_tier(s: &GameState) -> f64 { firm_capital_read(s).tier }
 /// firmCapital.ts firmCapital's inputs and scores: the lender standing, clean exits, the vehicle, the book.
 pub struct FirmCapitalRead { pub paid_m: f64, pub late_m: f64, pub exits: f64, pub live_fund: bool, pub fund_failed: bool, pub fund_realised: bool, pub nw: f64, pub holdings: f64, pub pillars: [f64; 4], pub score: f64, pub tier: f64 }
 pub fn firm_capital_read(s: &GameState) -> FirmCapitalRead {
-    // months with a loan paid as agreed, all lenders together, against those with one missed; a full record is as long as
-    // lenders look back
-    let (paid, late) = super::lenderfile::yours(s).0.iter().fold((0.0, 0.0), |a, (_, f)| (a.0 + f.paidM.0, a.1 + f.lateM.0));
+    // months with every loan paid against those with one late, over the ten years lenders look back; ten years is a full record
+    let (paid, late) = super::lenderfile::your_months(s);
     let exits = s.exits.iter().filter(|e| e.forced != Some(true) && e.gain.0 > 0.0).count() as f64;
     let fund = s.fund.as_ref().and_then(|f| f.val());
     let live_fund = fund.is_some_and(|f| f.settled != Some(true));

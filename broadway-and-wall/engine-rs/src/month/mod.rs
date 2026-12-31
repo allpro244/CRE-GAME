@@ -2763,7 +2763,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            if name == "tickWorkouts" { playerworkout::tick_workouts(s, &mut dv, p, &mut snap) } else { playerworkout::reinstate_funded_foreclosures(s, &mut dv, p, &mut snap) }
+            if name == "tickWorkouts" { playerworkout::tick_workouts(s, &mut dv, p, &mut snap); lenderfile::roll_yours(s) } else { playerworkout::reinstate_funded_foreclosures(s, &mut dv, p, &mut snap) }
         }),
         // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here),
         // and what each loan took, and of it the sweep's prepayment

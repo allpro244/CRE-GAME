@@ -87,10 +87,8 @@ fn front(k: &mut Kit, s: &Side, n: usize, z0: f64, floors: Range<i32>, on: Range
     let win = Win { panes: Panes::Tee(3), frame: "Copper", sill: "Copper", deep: 0.36, bar: 0.10, ..WIN };
     k.grid(s, &Grid { mat: "Glaze", u: s.span(0.0), z: [z0, roof], cols: &cols, rows: &rows, win: &win, apron: "Flute", ..GRID });
     let up = roof + PARAPET;
-    // (a long front has its end bays and those over the entrance in copper)
-    let mark = strong(n);
     for (i, c) in cols.iter().enumerate() {
-        for r in rows.windows(2) { pleats(k, s, if flat && mark[i] { "Copper" } else { "Flute" }, *c, [r[0][1] + 0.04, r[1][0] - 0.12], 0.0) }
+        for r in rows.windows(2) { pleats(k, s, "Flute", *c, [r[0][1] + 0.04, r[1][0] - 0.12], 0.0) }
         pleats(k, s, "Flute", *c, [roof - FL + HEAD + 0.12, if on.contains(&i) { roof + SILL - 0.12 } else if flat { roof } else { up - 0.10 }], 0.0);
     }
     for i in 1..n { if flat || i > on.start && i < on.end { pier(k, s, i as f64 * b, 0.40, [z0, roof], false) } else { pier(k, s, i as f64 * b, 0.40, [z0, up + OVER], true) } }

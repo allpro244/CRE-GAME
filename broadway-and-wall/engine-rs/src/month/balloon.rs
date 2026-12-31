@@ -308,7 +308,6 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
         cap,
     };
     qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
-    super::lenderfile::note_borrowed(s, product.lender, principal);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);
     loan

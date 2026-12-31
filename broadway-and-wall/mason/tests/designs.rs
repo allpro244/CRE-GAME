@@ -190,6 +190,28 @@ fn the_gold_line_follows_the_walls() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The owner's rule (2026-12-31): a front has one wall. Bays, corners, stair towers and balconies wear its brick or its stone;
+/// another colour runs across a building or is the same thin line at every window, never a strip up the front.
+/// Houses and shops of seven floors at most may stand in a row of colours.
+#[test]
+fn no_front_has_a_strip_of_another_colour() {
+    // (what stands beside what in these is not a wall and a strip on it: a frame of rods, gardens up the front, a service
+    // tower beside the glass, two wide fields of glass between stone piers, pale fins before dark glass)
+    const OTHER: [&str; 6] = ["rods", "spiral", "bronze", "ford", "copper", "blades"];
+    let mut bad = Vec::new();
+    for f in ranges().iter().filter(|f| !f.tower() && f.tall > 7.0 && !OTHER.contains(&f.key.as_str())) {
+        for (w, d, floors) in [(26.0f64, 28.0f64, 18.0f64), (46.0, 20.0, 14.0)] { for shape in 1..=3 {
+            let floors = floors.min(f.tall).min(f.slim * w.min(d) / 3.6).max(f.low).floor();
+            let (m, _) = building(&f.key, Lot { w, d, floors: floors as u32, shape, ..Lot::default() }, "", 1).unwrap();
+            // (how far off its colour is, times how much of the front's height it covers: the old bronze bays came to 12 to 22)
+            for s in look::strips(&m, &f.key, floors * 3.4).iter().filter(|s| s.share > 0.15 && s.off * s.share > 8.8) {
+                bad.push(format!("{} on {w} x {d} m, shape {shape}, finish {}, side {}: a strip from {:.1} to {:.1} m, {:.0} off", f.key, s.finish, s.side, s.from, s.to, s.off));
+            }
+        } }
+    }
+    assert!(bad.is_empty(), "{} strips of another colour:\n{}", bad.len(), bad.join("\n"));
+}
+
 /// The shader's table of surfaces holds so many rows (mason.gdshader `kinds`).
 #[test]
 fn the_surfaces_fit_the_shaders_table() {

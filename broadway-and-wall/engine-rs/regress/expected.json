@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "145848620f01f1e7",
+  "fnv": "698f270af72a3ed9",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2231: competitors' and owners' works on several parts run side by side and take the longest job's months, not the sum"
+  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "665db1be014d73e6",
+  "fnv": "99c247289919d319",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2231: competitors' and owners' works on several parts run side by side and take the longest job's months, not the sum"
+  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c8fe0e55aa3b17f2",
+  "fnv": "2614709e927dc965",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2225: January's appraisal keeps the rents, cap rates and sales it was struck on, and splits the market's part into them"
+  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "54c6fdb3156cf5ad",
+  "fnv": "a671094f49a62803",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2231: competitors' and owners' works on several parts run side by side and take the longest job's months, not the sum"
+  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
  }
 }

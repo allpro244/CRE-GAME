@@ -154,16 +154,16 @@ function Stat({ k, v, ch, bad, plain }: { k: React.ReactNode; v: string; ch?: nu
   );
 }
 
-/** The mainland's rental market and where the region's households live: apartment demand, on the Apartments tab. */
+/** The mainland's homes to let and for sale, and where the region's households live: apartment demand, on the Apartments tab. */
 export function MainlandHousing() {
   return <div className="stat-cols"><MainlandFigures /></div>;
 }
 
 /**
- * ACROSS THE WATER: the mainland's rental market, where most of the town's
- * workers live (households.ts `tickMainland`). Its homes and how full they
- * are, the going rent, what its builders have under way and the sum they
- * build on, and who lives where. Everything is read off the register
+ * ACROSS THE WATER, where most of the town's workers live (households.rs
+ * `tick_mainland`): the homes to let, how full they are and the going rent;
+ * the homes for sale, what its builders have under way, what a home sells for
+ * and costs to build; and who lives where. Everything is read off the register
  * (`mainlandStats`), so the page shows the builders' own numbers.
  */
 function MainlandFigures() {
@@ -194,12 +194,18 @@ function MainlandFigures() {
             {row("Standard unit rent, a month", `$${n(m.rent)}`)}
             {row("Change, 1 yr", pctSigned(rentYr, 1), rentYr > 0.06 ? "neg" : undefined)}
             {row("Rent at game start", `$${n(m.rentOpen)}`)}
-            {row("Under construction", `${n(m.building)} units`)}
-            {row("Opening within 12 mo", `${n(m.due12)} units`)}
+          </tbody>
+        </table>
+        <table className="tb">
+          <thead><tr><th colSpan={2}>Mainland homes for sale</th></tr></thead>
+          <tbody>
+            {row("For sale", n(m.forSale))}
+            {row("Under construction", n(m.building))}
+            {row("Finished within 12 mo", n(m.due12))}
             {m.pencil !== undefined && <>
-              {row("New unit value", `$${n(m.homeValue ?? 0)}`)}
-              {row("New unit cost", `$${n(m.homeCost ?? 0)}`)}
-              {row("Value / cost, builders add more above the start level", `${m.pencil.toFixed(2)}x${m.pencil0 !== undefined ? `, start ${m.pencil0.toFixed(2)}x` : ""}`, m.pencil0 !== undefined && m.pencil < m.pencil0 ? "neg" : undefined)}
+              {row("Starter home price", `$${n(m.homeValue ?? 0)}, 12 mo average`)}
+              {row("Cost, land and margin in", `$${n(m.homeCost ?? 0)}`)}
+              {row("Price / cost", `${m.pencil.toFixed(2)}x`, m.pencil < 1 ? "neg" : undefined)}
             </>}
           </tbody>
         </table>

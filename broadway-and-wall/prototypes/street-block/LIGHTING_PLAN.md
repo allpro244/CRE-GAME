@@ -31,8 +31,8 @@ The second command writes test-scene frames under Godot's user directory. Diagno
 [PC benchmark](BENCH.md) example for the Windows export:
 
 ```powershell
-.\GodotPanelsTest.exe -- --pcbench --pcbench-cam=quick --pcbench-q=high,max --pcbench-years=1 --pcbench-out=lighting-max.json
-.\GodotPanelsTest.exe -- --pcbench --pcbench-cam=quick --pcbench-q=medium --pcbench-years=1 --pcbench-out=lighting-medium.json
+& ".\Broadway and Wall.exe" -- --pcbench --pcbench-cam=quick --pcbench-q=high,max --pcbench-years=1 --pcbench-out=lighting-max.json
+& ".\Broadway and Wall.exe" -- --pcbench --pcbench-cam=quick --pcbench-q=medium --pcbench-years=1 --pcbench-out=lighting-medium.json
 ```
 
 Measure the full runs bracketing each disabled effect. Treat differences within their variation as noise. For a proposed 60 fps target, investigate passes over 16.7 ms and inspect the worst frames. Record VRAM use and stutters during streaming. Cloud software rendering cannot establish PC performance.

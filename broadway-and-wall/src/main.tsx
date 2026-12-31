@@ -16,13 +16,17 @@ import "./ui/system/home.css";
 import "./ui/declutter.css";
 // Last: the status bar, the cards and the docket. See UI_PRINCIPLES.md.
 import "./ui/hud.css";
+// Very last: the new look, whole under its own mark (ui/look.ts).
+import "./ui/system/late.css";
 import { applyTheme } from "./ui/theme";
+import { applyLook } from "./ui/look";
 import { startIface } from "./iface/page";
 import { ifaceMode } from "./iface/runtime";
 import { startNativeReads } from "./state/nativeReads";
 import { startMoneyCards } from "./state/moneyCards";
 
 applyTheme();
+applyLook();
 
 // The interface switch (src/iface; RUST_PORT_PLAN.md): `?iface=rs|shadow`, or the one setting (`?rust=on`,
 // engine/rustSetting.ts), starts it. It is imported statically,

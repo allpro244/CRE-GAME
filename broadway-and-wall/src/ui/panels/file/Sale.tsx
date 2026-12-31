@@ -419,6 +419,17 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
   return { ins, bad, body, limits, same, says: says ? capFirst(says) : "None" };
 }
 
+/** THE CAP RATE AN ASKING PRICE GIVES A BUYER, under the price (owner, 2026-12-31): it was two folds down, in What buyers pay. */
+function AskCap({ f, game, parcels, ask }: P & { ask: number }) {
+  useNativeReads();
+  const c = capAt(game, parcels, f, ask);
+  if (!c) return null;
+  return (
+    <div className="pf-ans-h pf-ask-cap"><b>{c.noi > 0 ? <>{c.cap.toFixed(2)}% <Gloss term="cap rate">cap rate</Gloss></> : "No income"}</b>
+      <span>At the asking price{c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}</span></div>
+  );
+}
+
 // ---------------------------------------------------------------- price it and list it
 
 function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: Row }) {
@@ -459,6 +470,7 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
       <div className="pf-ans">
         <div className="pf-ans-h"><b>Asking price</b><span>{mid > 0 ? Math.abs(ask / mid - 1) < 0.005 ? `At ${word.toLowerCase()}` : vsAp(ask, mid, word) : "Appraised at $0"}</span></div>
         <PriceInput label="Asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
+        <AskCap f={f} game={game} parcels={parcels} ask={ask} />
         {best !== null && <div className={"pf-ans-note" + (best < mid * 0.95 ? " pf-warn" : "")}>{best > 0 ? `Broker's estimate ${vsAp(best, mid, word)}` : "Broker expects no bid today"}</div>}
         <div className="pf-choices pf-two">
           <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
@@ -539,6 +551,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
       onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx!); else st.counterSale(bbl, counterPx!); setCounterPx(null); }} />
   );
   const counterBtn = (their: number) => canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " btn-on" : "")} aria-expanded={counterPx !== null} onClick={() => openCounter(their)}>Counter</button>;
+  const atCap = (px: number) => { const c = capAt(game, parcels, f, px); return c && c.noi > 0 ? `, ${c.cap.toFixed(2)}% cap` : ""; };
   const vs = (px: number) => (mid > 0 ? (Math.abs(px / mid - 1) < 0.005 ? `at ${word.toLowerCase()}` : `${Math.abs(Math.round((px / mid - 1) * 100))}% ${px < mid ? "under" : "over"} ${word.toLowerCase()}`) : "");
   const gone = offer ? buyerFailed(game, offer) : false, failed = offer ? closingFailed(offer) : false;
   const forMo = game.month - sale.listedM, lost = bids.filter((b) => b.dropped);
@@ -566,6 +579,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
             ...(writing ? [{ id: "counter", v: counterPx!, name: "Counter", kind: "counter" as const, on: true }] : []),
           ]}
           others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
+        {!contract && !sale.unsolicited && <AskCap f={f} game={game} parcels={parcels} ask={askOpen ? ask : sale.ask} />}
         {!contract && !sale.unsolicited && (askOpen ? (
           <AskBox bbl={bbl} was={sale.ask} mid={mid} word={word} value={ask} onChange={setAsk} onDone={(sent) => { if (!sent) setAsk(sale.ask); setAskOpen(false); }} />
         ) : (
@@ -586,7 +600,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{sel === top ? "Best bid" : "Bid"}</b><span>{live.length} bid{live.length === 1 ? "" : "s"}{bid.expiresM !== undefined ? `, good to ${monthLabel(bid.expiresM)}` : ""}</span></div>
           <div className="pf-ans-v" title={usdExact(bid.price)}>{usd(bid.price)}</div>
-          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
+          <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}{atCap(bid.price)}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
             {counterBtn(bid.price)}
@@ -600,7 +614,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           <div className="pf-ans-h"><b className={offer.retrade || failed || gone ? "pf-bad" : ""}>{gone ? "Buyer failed, sale is off" : failed ? "Closing failed" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}</b>
             <span>{gone ? "" : failed ? `Contract ends after ${monthLabel(offer.expiresM)}` : contract ? `Closes ${monthLabel(offer.expiresM)}` : `Respond by ${monthLabel(offer.expiresM)}`}</span></div>
           <div className="pf-ans-v" title={usdExact(offer.price)}>{usd(offer.price)}</div>
-          <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
+          <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}{atCap(offer.price)}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
             {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}{contract && offer.limit !== undefined ? ` Your broker accepted it, at or over your ${usd(offer.limit)} limit.` : ""}</div>
           {gone ? <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts> : (
             <Acts>

@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 const SHARES: [(&str, i32); 6] = [("syncStreetRolls", 480), ("growOpeningHouseholds", 325), ("seedOpeningPipeline", 75),
     ("markOpeningBooks", 15), ("openingFirmReviews", 55), ("refreshListingsOpening", 50)];
 
+/// Told each step as it begins (month-bench times them).
+pub static TOLD: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
 static NOW: AtomicI32 = AtomicI32::new(-1);
 static FROM: AtomicI32 = AtomicI32::new(0);
 static SPAN: AtomicI32 = AtomicI32::new(0);
@@ -20,6 +22,7 @@ impl Dealing {
     pub fn start() -> Dealing { SPAN.store(0, Relaxed); FROM.store(0, Relaxed); NOW.store(0, Relaxed); Dealing(()) }
     /// `name` begins, so all before it is done.
     pub fn step(&self, name: &str) {
+        if let Some(f) = TOLD.get() { f(name); }
         let from = FROM.load(Relaxed) + SPAN.load(Relaxed);
         FROM.store(from, Relaxed);
         SPAN.store(SHARES.iter().find(|s| s.0 == name).map_or(0, |s| s.1), Relaxed);

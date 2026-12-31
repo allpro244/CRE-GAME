@@ -44,7 +44,17 @@ fn new_game(dir: &str) {
     let args = serde_json::json!([deal["runSeed"], deal["money"], setup, deal["where"], true]);
     let made = ok(engine_rs::creation_json("newGame", &args.to_string(), "null"), "newGame");
     let made: String = serde_json::from_str(after(&made)).unwrap();
+    // the opening's steps by the clock: each lasts till the next begins
+    static STEPS: std::sync::Mutex<Vec<(String, f64)>> = std::sync::Mutex::new(Vec::new());
+    let _ = engine_rs::creation::dealt::TOLD.set(|name| STEPS.lock().unwrap().push((name.into(), clock())));
+    let town_ms = ms(t);
     let listed = ok(engine_rs::creation_json("firstListings", "[]", &made), "firstListings");
+    let (steps, end) = (std::mem::take(&mut *STEPS.lock().unwrap()), clock());
+    println!("firms, banks and books {town_ms:.0} ms, then the opening's long steps, ms:");
+    for (i, (name, from)) in steps.iter().enumerate() {
+        let took = steps.get(i + 1).map_or(end, |x| x.1) - from;
+        if took >= 50.0 { println!("{took:8.0}  {name}"); }
+    }
     // stamped in the text itself: read into a JSON value and written again, its maps would come out in another order, and
     // a map's order is the order a month sums it in
     let mut s = listed[..listed.find('\u{1}').unwrap()].to_string();

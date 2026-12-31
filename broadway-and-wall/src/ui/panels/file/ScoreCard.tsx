@@ -8,8 +8,10 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/shared/engineTypes";
 import { OPS_SERVICE, SVC_START } from "@/shared/types";
-import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
+import { uses as usesOf } from "@/iface/gen/mix";
+import { scoreCard, buildTier, condScore100, partDueM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
+import type { PartId } from "@/shared/types/engine/value";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { useNativeReads } from "@/state/nativeReads";
@@ -46,13 +48,24 @@ export function lowestPart(rec: ParcelRecord, h: Holding, game: GameState): stri
   return `Lowest: ${k} ${v}`;
 }
 
+/** One part of the building: its condition out of 100, its age against its life, and when it is due. Score by part and Parts due both draw it. */
+export function PartLine({ part, rec, h, game }: { part: PartId; rec: ParcelRecord; h: Holding; game: GameState }) {
+  if (!h.parts) return null;
+  const q = h.parts[part], due = partDueM(rec, part, q, game.month), late = due <= game.month;
+  // (the life left and the age together are this part's own life, at its own grade)
+  const eff = partEffAgeM(rec, part, q, game.month), age = Math.round(eff / 12), life = Math.round((due - game.month + eff) / 12);
+  return <Line sub2 k={PART_LABEL[part]} v={Math.round(condScore100(q))} w={PART_WEIGHT[part]} warn={late}
+    note={part === "roof" && roofLeaking(h.parts) ? "Past its life and leaking. Speeds wear on facade, systems and lobby."
+      : `${age} of ${life} yr, ${late ? "due now" : `due ${monthLabel(due)}`}`} />;
+}
+
 /** The two halves of the score, `top`; the building's own parts under them otherwise. */
 export function ScoreBreakdown({ rec, h, game, top }: { rec: ParcelRecord; h: Holding; game: GameState; top?: boolean }) {
   useNativeReads();
   const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
-  const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!;
+  const svc = OPS_SERVICE.find((o) => o.key === (h.service ?? 0))!, uses = usesOf(rec);
   const useWord = rec.class === "multifamily" ? "apartment" : rec.class === "industrial" ? "industrial" : rec.class === "retail" ? "retail" : "office";
   if (top) return (
     <div className="pf-scorecard pf-sc-top">
@@ -65,23 +78,13 @@ export function ScoreBreakdown({ rec, h, game, top }: { rec: ParcelRecord; h: Ho
       {b && <>
         <Line sub k="Structure" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build, fixed`} />
         <Line sub k="Condition" v={b.condition} w={BUILDING_WEIGHTS.condition} note={h.parts || !h.condition ? undefined : h.condition[0].toUpperCase() + h.condition.slice(1)} />
-        {h.parts && PART_IDS.map((k) => {
-          const q = h.parts![k];
-          const due = partDueM(rec, k, q, game.month);
-          const age = Math.round(partEffAgeM(rec, k, q, game.month) / 12);
-          const life = Math.round(partLifeM(k, rec.buildSpec) / 12);
-          const late = due <= game.month;
-          const leak = k === "roof" && roofLeaking(h.parts!);
-          return <Line key={k} sub2 k={PART_LABEL[k]} v={Math.round(condScore100(q))} w={PART_WEIGHT[k]}
-            note={leak ? "Past its life and leaking. Speeds wear on facade, systems and lobby."
-              : `${age} of ${life} yr, ${late ? "due now" : `due ${monthLabel(due)}`}`} warn={late} />;
-        })}
+        {h.parts && PART_IDS.map((k) => <PartLine key={k} part={k} rec={rec} h={h} game={game} />)}
         <Line sub k="Newness" v={b.newness} w={BUILDING_WEIGHTS.newness}
           note={(b.stockYear !== null ? `Built ${b.built}, city ${useWord} average ${b.stockYear}` : `Built ${b.built}`) + newerNote(game, parcels, rec, h, useWord)} />
       </>}
       <div className="pf-sc-svc">
         Service <b>{svc.label}</b> {Math.round(100 * (h.svcIdx ?? SVC_START))}/100
-        <span className="pf-sc-hint">Affects renewals only</span>
+        <span className="pf-sc-hint">{!uses.includes("multifamily") ? "Affects renewals only" : uses.length > 1 ? "Affects commercial renewals only" : "No effect on apartments"}</span>
       </div>
     </div>
   );

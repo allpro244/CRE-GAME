@@ -1912,7 +1912,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             if e2.comps.is_none() { e2.comps = Some(JsMap::new()); }
             for a in 0..30usize {
                 let af = a as f64;
-                tm::record_lease(&mut e2, ["office", "retail", "industrial", "multifamily"][a % 4], month - (a % 9) as f64, 30.0 + af, 25.0 + af * 0.5, if a % 6 != 0 { 28.0 } else { 0.0 }, 1000.0 + af * 333.3, (a % 5) as f64, 0.9 + 0.01 * af, a % 2 == 0, if a % 3 != 0 { Some(af / 10.0) } else { None });
+                tm::record_lease(&mut e2, ["office", "retail", "industrial", "multifamily"][a % 4], month - (a % 9) as f64, 30.0 + af, 25.0 + af * 0.5, if a % 6 != 0 { 28.0 } else { 0.0 }, 1000.0 + af * 333.3, (a % 5) as f64, 0.9 + 0.01 * af, a % 2 == 0, if a % 3 != 0 { Some(af / 10.0) } else { None }, None);
             }
             ret(&(nums, e2.comps))
         }),

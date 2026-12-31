@@ -461,8 +461,8 @@ export interface LOI {
      */
     tourId?: number;
     /**
-     * AUTO-LEASE SENT THIS UP: a major lease (leasing.ts isMajorLease) on a
-     * building on auto-lease, left for the owner to answer.
+     * AUTO-LEASE SENT THIS UP: one over the size limit, or a big tenant's
+     * renewal it would have turned down, left for the owner to answer.
      */
     referred?: boolean;
     /** The player's listing broker brought it, on a building still going up. */
@@ -979,7 +979,8 @@ export interface Holding {
      * AUTO-LEASE: every letter at this building — new tenants, renewals,
      * expansions, and tenants' relief or give-back requests — is answered for
      * you by one rule (leasing.ts autoAccept) inside the concession caps, and
-     * only a major lease reaches your desk. Same terms, same commission and the
+     * only one over your size limit, or a big tenant's renewal it would
+     * turn down, reaches your desk. Same terms, same commission and the
      * same tenant reactions as clicking the buttons yourself (see autoLeaseDesk).
      */
     autoLease?: boolean;
@@ -2998,6 +2999,13 @@ export interface Econ {
         rent: number[];
         w: number[];
         read?: number[];
+    }>>;
+    /** How far rents climb with a place's worth, read off new leases (bands.rs `read_climb`): `by`, the share of the formula's full step that leases sign for; `at`, the log place it turns about, the mean of the `n` leases read; `P`, the read's variance. */
+    rentClimb?: Partial<Record<BuiltClass, {
+        by: number;
+        at: number;
+        n: number;
+        P: number;
     }>>;
     /** The concession package on offer, by class: every landlord's book (street and player) weighted by its feet to let (streetRolls.ts). */
     postedPkg?: Partial<Record<BuiltClass, number>>;

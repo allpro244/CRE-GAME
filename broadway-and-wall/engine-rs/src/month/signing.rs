@@ -634,8 +634,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
                 let eff = l.rentPsf.0 * tm::paid_share(l.termM.0, l.freeM.0);
                 let band = max(0.0, min(T::N_BANDS - 1.0, (sc / 10.0).floor()));
                 let swing = rent::swing_of(&s.econ, rec, &use_, sc);
-                let lb = lr::loc_band_of(rec, &use_);
-                tm::record_lease(&mut s.econ, &use_, month, l.rentPsf.0, eff, mkt_here, sf, band, swing, kind(l) == "renewal", Some(lb));
+                let (lb, place) = (lr::loc_band_of(rec, &use_), rent::place_ln(&s.econ, rec, &use_));
+                tm::record_lease(&mut s.econ, &use_, month, l.rentPsf.0, eff, mkt_here, sf, band, swing, kind(l) == "renewal", Some(lb), place);
                 if kind(l) != "renewal" { subject::note_subject_rent(&mut s.econ, rec, &use_, month, eff, mkt_here); }
             }
         }

@@ -1034,7 +1034,7 @@ function VacantCard({ f, game, parcels, v, back, onBench }: { f: FileRead; game:
         ["Rent at ask", `${usd(Math.max(0, v.vacant - v.dead) * v.ask)}/yr`],
         ["Building tours, 12 mo", `${f.tours12}`, { warn: f.tours12 === 0 }],
         ["Tenants looking", `${v.looking.firms}, ${sf(Math.round(v.looking.sf))}`, { warn: v.looking.firms === 0 }],
-        v.outlook && ["Fit this space", `${v.outlook.fit}. ${v.outlook.would >= 0.95 ? `~${Math.round(v.outlook.would)}` : v.outlook.would >= 0.05 ? "Under 1" : "None"} would sign at your minimum`, { warn: v.outlook.would < 1 }],
+        v.outlook && ["Fit this space", `${v.outlook.fit}. ${v.outlook.would >= 0.95 ? `~${Math.round(v.outlook.would)}` : v.outlook.would >= 0.05 ? "Under 1" : "None"} would pay your minimum`, { warn: v.outlook.would < 1 }],
         v.outlook && v.outlook.would < 1 && outlookWhy(v.outlook) && ["Shortfall", outlookWhy(v.outlook), { warn: true }],
         f.h.leasingHold && ["Leasing", "On hold", { warn: true }],
       ]} />

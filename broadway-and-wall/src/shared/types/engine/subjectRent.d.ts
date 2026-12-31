@@ -25,6 +25,8 @@ export declare const SUBJECT_TERMS: Record<Comm, {
  */
 export interface SubjectRead {
     y: number;
+    /** The log climb in the quote the read was last taken against (types.d.ts `rentClimb`); none is the full step. */
+    c?: number;
     P: number;
     m: number;
     yb: number;

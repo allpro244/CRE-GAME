@@ -251,7 +251,7 @@ export function buildCityData(src) {
   function bucketIndex(pts, cell) {
     const m = new Map();
     for (const p of pts) {
-      const k = Math.floor(p.xy[0] / cell) + ":" + Math.floor(p.xy[1] / cell);
+      const k = Math.floor(p.xy[0] / cell) * 65536 + Math.floor(p.xy[1] / cell);
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(p);
     }
@@ -261,7 +261,7 @@ export function buildCityData(src) {
       let acc = 0;
       for (let dx = -r; dx <= r; dx++)
         for (let dy = -r; dy <= r; dy++)
-          for (const p of m.get((gx + dx) + ":" + (gy + dy)) ?? []) {
+          for (const p of m.get((gx + dx) * 65536 + gy + dy) ?? []) {
             const d = TM.hypot(c[0] - p.xy[0], c[1] - p.xy[1]);
             if (d <= radius) acc += fn(p, d);
           }

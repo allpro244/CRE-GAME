@@ -148,18 +148,29 @@ export function useNativeReads(): number {
  * A CARD THAT OPENS BY ITSELF WAITS FOR ITS FIGURES. The card gives what it returns the name of what it is about and puts
  * the answer on its outer element as `data-waiting`: true until one drawing of the card, with everything in it, has asked
  * nothing the engine has not answered, and undefined from then on for as long as it is about the same thing. A waiting
- * card says Loading and its buttons are not there to press (index.css): cards opened on "Sign, $0" and "Net proceeds $0",
- * live, for about a second. The card calls useNativeReads too, so an answer draws it again.
+ * card's buttons are not there to press: cards opened on "Sign, $0" and "Net proceeds $0", live, for about a second. For
+ * its first half second it is not drawn either ("soon", hud.css): most cards are ready by then, and an empty white box
+ * flashed over the town before each of them. Later than that ("late") it says Loading (index.css). The card calls
+ * useNativeReads too, so an answer draws it again.
  */
-export function useCardWait(): (about: string) => true | undefined {
+const CARD_LATE_MS = 500;
+export function useCardWait(): (about: string) => "soon" | "late" | undefined {
   const before = readsMissed(), about = useRef<string | null>(null), [done, setDone] = useState<string | null>(null);
+  const [late, setLate] = useState<string | null>(null), clock = useRef<{ what: string; t: ReturnType<typeof setTimeout> } | null>(null);
   about.current = null;
   // (after every drawing: what is in the card has drawn, and asked, by now)
   useLayoutEffect(() => { if (about.current !== null && done !== about.current && readsMissed() === before) setDone(about.current); });
+  useEffect(() => {
+    const what = about.current;
+    if (what === null || done === what || clock.current?.what === what) return;
+    if (clock.current) clearTimeout(clock.current.t);
+    clock.current = { what, t: setTimeout(() => setLate(what), CARD_LATE_MS) };
+  });
+  useEffect(() => () => { if (clock.current) clearTimeout(clock.current.t); clock.current = null; }, []);
   // a read the engine refuses is never answered: with nothing left on the way, the card opens as it is
   useEffect(() => {
     const t = setInterval(() => { if (about.current !== null && !nativeReadsWanted()) setDone(about.current); }, 1000);
     return () => clearInterval(t);
   }, []);
-  return (what) => { about.current = what; return done === what ? undefined : true; };
+  return (what) => { about.current = what; return done === what ? undefined : late === what ? "late" : "soon"; };
 }

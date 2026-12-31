@@ -15,7 +15,7 @@ WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
 P="$OUT/proj"; [ -n "${FULL:-}" ] && rm -rf "$P"; rm -rf "$OUT/windows" "$OUT/linux"; rm -f "$P"/*.gd "$P"/*.gdshader "$P"/*.gdshaderinc; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
 G="$HERE/godot"
 # no baked city: the game sends its own and world.gd builds it
-cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
+cp -L "$G/city_view.json" "$G/shell.tscn" "$G/inter.woff2" "$P/"
 # every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
 for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac

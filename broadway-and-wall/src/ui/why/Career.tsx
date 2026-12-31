@@ -38,7 +38,7 @@ function Lines({ game }: { game: GameState }) {
   const { deals } = dealsOf(game, parcels);
   const n = nw.length;
   if (n < 3) return null;
-  const L = 72, R = 64, H1 = 190, H2 = 64, GAP = 26, LANE = 15;
+  const L = 72, R = 84, H1 = 190, H2 = 64, GAP = 26, LANE = 15;
   const lanes: { label: string; at: { m: number; t: string }[] }[] = [
     { label: "Bought", at: deals.map((d) => ({ m: d.boughtM, t: d.address })) },
     { label: "Opened", at: (game.builtRecords ?? []).map((b) => ({ m: b.openedM, t: parcels[b.bbl]?.address ?? b.bbl })) },

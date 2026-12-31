@@ -57,7 +57,7 @@ import { mulberry32, ringArea, centroid, bboxOfRing, convexHull } from "./geom.m
 import { chaikin, crinkle, inRing, rect, offsetInward } from "./citygen.mjs";
 import { cut } from "./cities.mjs";
 import * as TM from "./maths.mjs";
-import { coastBearingAt } from "./natural.mjs";
+import { coastBearingAt, ringTester } from "./natural.mjs";
 import {
   PER_KM2, PARK_M, SQUARE_M, STATION_GAP_M, SECOND_W, THIRD_P, THIRD_W,
   centreReach, dealCharacters, edgeWaves, presetOf, quarterAt, spread, PARK_SHAPES, SQUARE_SHAPES,
@@ -363,6 +363,26 @@ function bufferAsCapsules(path, width) {
     if (d) rings.push(d);
   }
   return rings;
+}
+
+/** `distToRing(p, ring) > clear` for many points: an edge plainly farther than that is left on its squared distance. */
+function clearTester(ring) {
+  const n = ring.length, E = new Float64Array(n * 5);
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1];
+    E.set([a[0], a[1], ex, ey, ex * ex + ey * ey], i * 5);
+  }
+  return (p, clear) => {
+    const lim = clear * clear * (1 + 1e-9), px = p[0], py = p[1];
+    for (let q = 0; q < E.length; q += 5) {
+      const ax = E[q], ay = E[q + 1], ex = E[q + 2], ey = E[q + 3], L2 = E[q + 4];
+      let t = L2 > 1e-12 ? ((px - ax) * ex + (py - ay) * ey) / L2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = px - (ax + t * ex), dy = py - (ay + t * ey);
+      if (dx * dx + dy * dy <= lim && !(TM.hypot(dx, dy) > clear)) return false;
+    }
+    return true;
+  };
 }
 
 /** Shortest distance from a point to a ring's boundary. */
@@ -2338,12 +2358,15 @@ export function islandConfig(seed, opts = {}) {
   // `clear` is how close to the water this park may come. Everything inland
   // keeps the old street's-width standoff; an esplanade is allowed to reach the
   // shore, because reaching the shore is the entire point of one.
+  const inInner = ringTester(inner), clearOfInner = clearTester(inner);
   const fitsRing = (ring, cx, cy, w, h, clear = 14, seamPad = 26) => {
+    // too near another green, asked first where the order of the asking is nobody's business (maths.mjs `plain`): most candidates fall here
+    if (TM.plain && parks.some((q) => !(dist([cx, cy], [q.cx, q.cy]) > (Math.max(w, h) + Math.max(q.w, q.h)) * 0.75))) return false;
     const probes = [...ring, ...ring.map((p, i) => {
       const q = ring[(i + 1) % ring.length];
       return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     }), [cx, cy]];
-    return probes.every((p) => inRing(p, inner) && distToRing(p, inner) > clear)
+    return probes.every((p) => inInner(p) && (TM.plain ? clearOfInner(p, clear) : distToRing(p, inner) > clear))
       && parks.every((q) => dist([cx, cy], [q.cx, q.cy]) > (Math.max(w, h) + Math.max(q.w, q.h)) * 0.75)
       // Nor ON TOP OF a seam street. Both are obstacles the generator
       // differences out of the same cells, so a common laid ACROSS one comes

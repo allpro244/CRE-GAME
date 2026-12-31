@@ -1,0 +1,87 @@
+# puck: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 85442f 0.9 0 brick
+WallF 864229 0.9 0 brick
+Base 7c4030 0.9 0 brick
+Trim 97563c 0.85 0
+Stone 8c6b55 0.8 0
+Panel 3f3a34 0.6 0
+Frame 38332d 0.55 0
+Door 2f3230 0.55 0.2
+Timber 4b3426 0.8 0 board
+Metal 4a4e4e 0.6 0.2
+Copper 4a4742 0.6 0.2
+Iron 26282a 0.5 0.4
+Foot 625d56 0.8 0 block
+Board 2f3230 0.6 0
+Awning 5a4636 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 38332d
+Shop glass low_iron shop 2f3230
+Lobby glass low_iron lobby 2f3230
+finish
+Wall a48f72 0.9 0 brick
+WallF a89375 0.9 0 brick
+Base 988468 0.9 0 brick
+Trim b3a185 0.85 0
+Stone b7a98d 0.8 0
+Panel 4a3c2f 0.6 0
+Frame 443629 0.55 0
+Door 3a3028 0.55 0.2
+Board 3a3028 0.6 0
+Awning 6b4632 0.85 0
+Glass glass low_iron office 443629
+Copper 4d5b53 0.7 0.1
+finish
+Wall 5b3b32 0.9 0 brick
+WallF 5f3f34 0.9 0 brick
+Base 53372f 0.9 0 brick
+Trim 6b483b 0.85 0
+Stone a4967e 0.8 0
+Panel 2c2d2e 0.6 0
+Frame b5a88f 0.55 0
+Door 26282a 0.55 0.2
+Board 26282a 0.6 0
+Awning a5977c 0.85 0
+Glass glass low_iron office b5a88f
+Copper 4a4d4e 0.6 0.2
+finish
+Wall 8c4a34 0.9 0 brick
+WallF 915139 0.9 0 brick
+Base bcb097 0.85 0 block
+Trim c0b49c 0.8 0
+Stone bfb39b 0.8 0
+Panel 3d4240 0.6 0
+Frame c4baa4 0.55 0
+Door 333836 0.55 0.2
+Copper 4a4d4e 0.6 0.2
+Awning 7a5a44 0.85 0
+Glass glass low_iron office c4baa4
+finish
+Wall bdb29b 0.85 0 brick
+WallF bfb49d 0.85 0 brick
+Base b3a890 0.85 0 brick
+Trim c6bca6 0.8 0
+Stone 98907f 0.8 0
+Panel 34383b 0.6 0
+Frame 2f3336 0.55 0
+Door 2f3336 0.55 0.2
+Copper 565c60 0.6 0.2
+Board 2f3336 0.6 0
+Awning 474d50 0.85 0
+Glass glass low_iron office 2f3336
+finish
+Wall 6f6a65 0.9 0 brick
+WallF 736e68 0.9 0 brick
+Base 66615c 0.9 0 brick
+Trim 7f7a73 0.85 0
+Stone a19a8b 0.8 0
+Panel 2f3234 0.6 0
+Frame 2c2f31 0.55 0
+Door 2a2c2e 0.55 0.2
+Copper 4b5052 0.6 0.2
+Board 2a2c2e 0.6 0
+Awning 45433f 0.85 0
+Glass glass low_iron office 2c2f31

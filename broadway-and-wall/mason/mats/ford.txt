@@ -1,0 +1,66 @@
+# ford: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 9a8070 0.7 0 block
+WallF 9c8171 0.7 0 block
+Cap 8a7061 0.7 0
+Steel 6b4734 0.75 0.2
+Foot 5d483d 0.6 0
+Iron 26282a 0.5 0.4
+Board 3b2a22 0.6 0
+Awning 5d4637 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 54392c
+Shop glass low_iron shop 54392c
+Lobby glass low_iron lobby 54392c
+finish
+Wall bdb299 0.75 0 block
+WallF c1b69c 0.75 0 block
+Cap b0a58c 0.7 0
+Steel 4b3a2d 0.6 0.3
+Foot 857b68 0.6 0
+Glass glass low_iron office 4b3a2d
+Shop glass low_iron shop 4b3a2d
+Lobby glass low_iron lobby 4b3a2d
+finish
+Wall 787570 0.7 0 block
+WallF 797671 0.7 0 block
+Cap 6b6863 0.7 0
+Steel 2c2e30 0.5 0.4
+Foot 4c4a47 0.6 0
+Board 26282a 0.6 0
+Awning 3b4146 0.85 0
+Glass glass low_iron office 2c2e30
+Shop glass low_iron shop 2c2e30
+Lobby glass low_iron lobby 2c2e30
+finish
+Wall 7a4233 0.9 0 brick
+WallF 7b4030 0.9 0 brick
+Cap 6b3a2d 0.8 0
+Steel 33302e 0.5 0.4
+Foot 4d3a33 0.6 0
+Board 2b2826 0.6 0
+Awning 80705a 0.85 0
+Glass glass low_iron office 33302e
+Shop glass low_iron shop 33302e
+Lobby glass low_iron lobby 33302e
+finish
+Wall 5f5753 0.6 0 block
+WallF 5f5753 0.6 0 block
+Cap 423c3a 0.6 0
+Steel 7a5638 0.45 0.5
+Foot 332f2e 0.6 0
+Board 2b2726 0.6 0
+Glass glass low_iron office 7a5638
+Shop glass low_iron shop 7a5638
+Lobby glass low_iron lobby 7a5638
+finish
+Wall a08867 0.9 0 brick
+WallF a38a68 0.9 0 brick
+Cap 8f7757 0.8 0
+Steel 4a3428 0.75 0.2
+Foot 6d573f 0.6 0
+Glass glass low_iron office 4a3428
+Shop glass low_iron shop 4a3428
+Lobby glass low_iron lobby 4a3428

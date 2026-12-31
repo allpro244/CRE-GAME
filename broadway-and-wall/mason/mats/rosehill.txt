@@ -1,0 +1,72 @@
+# rosehill: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 625852 0.85 0 brick
+WallF 615650 0.85 0 brick
+Bronze 94704a 0.45 0.5
+Pale a98a5c 0.45 0.5
+Frame 5a4430 0.45 0.5
+Granite 3d3936 0.4 0
+Iron 26282a 0.5 0.4
+Foot 3d3936 0.4 0
+Board 2b2622 0.6 0
+Awning 5a4636 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 5a4430
+Shop glass low_iron shop 7a5a3a
+Lobby glass low_iron lobby 7a5a3a
+finish
+Wall 5c4034 0.85 0 brick
+WallF 5a3829 0.85 0 brick
+Bronze 4a3526 0.45 0.5
+Pale 6b4d36 0.45 0.5
+Frame 3f2f24 0.45 0.5
+Granite 332b27 0.4 0
+Glass glass low_iron home 3f2f24
+Shop glass low_iron shop 4a3526
+Lobby glass low_iron lobby 4a3526
+finish
+Wall 858078 0.85 0 brick
+WallF 88827a 0.85 0 brick
+Bronze 4e4c49 0.45 0.5
+Pale 716e69 0.45 0.5
+Frame 403e3b 0.45 0.5
+Granite 3b3936 0.4 0
+Board 2b2e30 0.6 0
+Awning 45494c 0.85 0
+Glass glass low_iron home 403e3b
+Shop glass low_iron shop 4e4c49
+Lobby glass low_iron lobby 4e4c49
+finish
+Wall c2b8a1 0.85 0 brick
+WallF cbc1a8 0.85 0 brick
+Bronze 6a4f36 0.45 0.5
+Pale 876848 0.45 0.5
+Frame 58422f 0.45 0.5
+Granite 4b4540 0.4 0
+Glass glass low_iron home 58422f
+Shop glass low_iron shop 6a4f36
+Lobby glass low_iron lobby 6a4f36
+finish
+Wall 8c4e3a 0.85 0 brick
+WallF 8e4b35 0.85 0 brick
+Bronze 5c4a3c 0.45 0.5
+Pale 54575a 0.45 0.5
+Frame 2c2e31 0.45 0.5
+Granite 3a3836 0.4 0
+Board 26282a 0.6 0
+Awning 3c3f42 0.85 0
+Glass glass low_iron home 2c2e31
+Shop glass low_iron shop 33353a
+Lobby glass low_iron lobby 33353a
+finish
+Wall a18c6b 0.85 0 brick
+WallF a7906b 0.85 0 brick
+Bronze 453a2f 0.45 0.5
+Pale 66563f 0.45 0.5
+Frame 3a3129 0.45 0.5
+Granite 3b332c 0.4 0
+Glass glass low_iron home 3a3129
+Shop glass low_iron shop 453a2f
+Lobby glass low_iron lobby 453a2f

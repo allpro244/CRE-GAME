@@ -45,6 +45,16 @@ const FLOORS := {
 	"flats": [4.3, 3.35], "ladies": [4.1, 3.1], "lofts": [4.6, 3.55], "mainst": [4.25, 3.55], "manor": [4.2, 3.55],
 	"mansard": [4.9, 3.45], "shades": [4.4, 3.1], "steps": [4.3, 3.55],
 	"prewar": [4.6, 3.4], "tenement": [4.1, 3.3], "infill": [4.4, 3.3],
+	"castiron": [4.9, 4.0],
+	"puck": [5.0, 3.9],
+	"chelsea": [4.7, 3.5],
+	"tudor": [4.8, 3.2],
+	"garment": [5.2, 3.7],
+	"ribbon": [5.0, 3.6],
+	"pyramid": [5.8, 3.7],
+	"rosehill": [5.4, 3.35],
+	"corinth": [5.0, 3.15],
+	"ford": [5.4, 3.8],
 }
 const CODE := """
 shader_type spatial;

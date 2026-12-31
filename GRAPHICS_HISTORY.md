@@ -1442,3 +1442,15 @@ The Glass tab now has fifteen designs, ten of them new: five for offices and fiv
 - How they differ: flat glass, floor bands, solid marble ends, upright fins, bronze frames, balconies with a sliding door behind each, and stripes of three glasses. The apartments have a bar across every window and panes that open.
 - The town: from the years their models were built, each at a small weight. Glass stays the exception among its new buildings.
 - Triangles near, middle and far on lots of 9 to 60 m by 60 m, the mean of 60 each: 3,233 to 17,019, 857 to 5,941 and 514 to 2,079.
+
+## Ten more New York designs, 31 December 2026
+
+The owner asked for more styles and variety, still New York. Five are in the Historic tab and five in Modern, each after a real building.
+
+- Historic: **Cast-iron front** (72 to 76 Greene Street, 1873), **Printing house** (the Puck Building, 1886), **Victorian hotel** (Hotel Chelsea, 1884), **Setback loft building** (Garment Center Capitol, 1921) and **Tudor apartments** (Prospect Tower, Tudor City, 1927).
+- Modern: **Limestone ribbons** (445 Park Avenue, 1947), **Granite and steel office** (the Ford Foundation, 1967), **Round bay tower** (The Corinthian, 1988), **Copper pyramid tower** (One Worldwide Plaza, 1989) and **New Art Deco tower** (Rose Hill, 2021).
+- Every one is a solid block with a base, an even beat of windows and a top. Every panel, frame and awning is in a color of its own building. The town builds them too, from their real years, at small weights (`mason.gd USUAL`).
+- The parts they share are new and in a file of their own, `mason/src/kit/more.rs`: folded and round bays, tall arches, columns, gables, battlements, chimneys, a hipped roof with dormers, iron balconies. No older design changed.
+- From afar, brick between windows takes a color of its own (`WallF`, set with `mason tones`), so a tower keeps its color as the camera pulls back.
+- Triangles near, middle and far: from 12,226, 4,818 and 770 (Printing house, 28 by 26 m, 9 floors) to 42,244, 5,898 and 2,724 (Round bay tower, 34 by 30 m, 30 floors). Copper pyramid tower at 40 floors has the heaviest middle, 12,672.
+- Judged in the city at Max on software Vulkan. Not judged: Ultra's reflections in motion, and frame time, on a graphics card.

@@ -71,6 +71,7 @@ import { drawsForm, readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
+import { FundCannotBuild } from "@/ui/panels/FundSplit";
 import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
 import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
@@ -2019,6 +2020,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : "", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "Raising equity" : game.holdings[bbl]?.btsOffer ? "Marketed to tenants" : d.use === "multifamily" ? "Leases at opening" : d.use === "mixed" || d.product ? "You" : "None", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
         {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} game={game} /></div>)}
+        <FundCannotBuild game={game} bbl={bbl} />
         {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
       </div>
       <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />

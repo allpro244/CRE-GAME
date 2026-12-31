@@ -3360,6 +3360,9 @@ export function generateCity(cfg) {
     blockNo++;
   }
 
+  // A trial cut asks only how many lots there are (index.mjs stretchFor).
+  if (cfg.countOnly) return { lots: parcels.features.length };
+
   // Every lot is cut; now the years can be centred on them. See yearFor.
   settleYears();
 

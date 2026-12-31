@@ -64,7 +64,7 @@ The game also has longer runs of its own, without the launcher's readings:
 |---|---|---|
 | `--pcbench` | | turns the benchmark on |
 | `--pcbench-town` | `somewhere` | the map: `somewhere` (the island) or another the game has, by its id |
-| `--pcbench-size` | `giant` | map size: `city`, `metro` or `giant` (Great City) |
+| `--pcbench-size` | `giant` | map size: `city`, `metro`, `giant` (Great City) or `world` (World City, 10,000 lots) |
 | `--pcbench-dev` | `metropolis` | build-out: `village` (Young town) or `metropolis` |
 | `--pcbench-seed` | 20261216 | the map seed |
 | `--pcbench-runseed` | 777 | the economy's seed, pinned so every run plays the same months |

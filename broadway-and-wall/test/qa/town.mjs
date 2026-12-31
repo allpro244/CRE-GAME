@@ -43,7 +43,9 @@ export default (E,{read,sync,step})=>{
       return g;
     },
     cbpRate:pop=>read("cbpRate","",pop),
-    cbpFirms:(pop,builders)=>read("cbpFirms","",pop,builders),
+    cbpFirms:(pop,builders,most)=>read("cbpFirms","",pop,builders,most),
+    /** the most firms the street carries in this town */
+    firmMost:g=>{sync(g);return read("firmMost");},
     empShare:pop=>read("empShare","",pop),
     syndicatorShare:()=>table().SYNDICATOR_SHARE,
     cbecsBand:sf=>read("cbecsBand","",sf),

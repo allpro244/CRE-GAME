@@ -10,9 +10,6 @@ use super::tables as T;
 use super::firmreview as fr;
 
 const FOUNDER_ROWS: [&str; 2] = ["merchant_builder", "developer_owner"];
-/// rivals.ts FIRM_CEILING_MIN / FIRM_CEILING_MAX.
-const FIRM_CEILING_MIN: f64 = 100.0;
-const FIRM_CEILING_MAX: f64 = 150.0;
 /// rivals.ts FIRST_TIME_SHARE: what first-time sponsors raise of the year's money (Preqin 2015-2023) [S].
 const FIRST_TIME_SHARE: f64 = 0.06;
 
@@ -62,18 +59,10 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for ((bbl, ask), f) in ws.iter().zip(found) { if let Some((basis, ltc)) = f { fr::note_opening(s, bbl, basis, ltc, Some(*ask)); } }
 }
 
-/// rivals.ts firmCeiling: the street's seats, grown with the built stock from the street the town opened with.
-fn firm_ceiling(s: &mut GameState) -> f64 {
-    let now: f64 = ["office", "retail", "multifamily", "industrial"].iter().map(|k| max(0.0, s.econ.stock.get(k).map_or(0.0, |v| v.0))).sum();
-    if !s.firmStock0.is_some_and(|v| v.0 > 0.0) && now > 0.0 { s.firmStock0 = Some(JsNum(now)); }
-    let grow = match s.firmStock0 { Some(v) if v.0 > 0.0 => now / v.0, _ => 1.0 };
-    let base = max(FIRM_CEILING_MIN, min(FIRM_CEILING_MAX, s.firmLive0.map_or(FIRM_CEILING_MIN, |v| v.0)));
-    max(FIRM_CEILING_MIN, min(FIRM_CEILING_MAX, round(base * grow)))
-}
 /// rivals.ts firmSeats: seats open on the street for a new firm.
 fn firm_seats(s: &mut GameState) -> f64 {
     let live = s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()).count() as f64;
-    firm_ceiling(s) - live
+    super::heirfirm::firm_ceiling(s) - live
 }
 /// rivals.ts firstCloseOf (local and family): what a first-time sponsor raises this year.
 fn first_close_of(s: &mut GameState) -> f64 {

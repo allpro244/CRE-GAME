@@ -328,6 +328,25 @@ export function makeCity(cityId, seed, opts) {
   if (diffs) town.mathsDiffs = diffs;
   return town;
 }
+/**
+ * HOW FAR A SEED'S ISLAND IS STRETCHED TO HOLD A NUMBER OF LOTS.
+ *
+ * Lots go as the land, and the land as the square of the stretch, but how many
+ * lots a square kilometre holds is the seed's own (its blocks, its lot ways,
+ * its parks). So the same island is cut once at two thirds of the stretch, only
+ * to count its lots, and the count says how far to go. A town's lots per square
+ * kilometre move by up to 4% between the two on most seeds and by 10% on a few
+ * (1 in 15), so a town that comes out more than NEAR off is stretched again
+ * from its own count. Everything here comes from the town's own address, so a
+ * save rebuilds the same stretch.
+ */
+const TRIAL = 2 / 3, NEAR = 0.08, TRIES = 3;
+const nearer = (size, k, lots) => Math.round(1e4 * k * Math.sqrt(size.lots / lots)) / 1e4;
+function stretchFor(size, island, cut) {
+  const k = size.k * TRIAL;
+  const { lots } = generateCity({ ...island(k), ...cut, countOnly: true });
+  return nearer(size, k, lots);
+}
 function cutCity(cityId, seed, opts) {
   if (LEGACY_DRAWN.has(cityId)) {
     throw new Error(`removed city: ${cityId} — all islands are generated from a seed now`);
@@ -345,19 +364,29 @@ function cutCity(cityId, seed, opts) {
   const sizeId = drawn ? "island" : manhattan
     ? (opts?.size && EXTENTS[opts.size] ? opts.size : DEFAULT_EXTENT)
     : (opts?.size && SIZES[opts.size] ? opts.size : DEFAULT_SIZE);
-  const cfg0 = drawn ? manhattanIslandConfig(seed) : manhattan
-    ? manhattanConfig(seed, { extent: sizeId, planV: opts?.planV ?? CITY_PLAN })
-    : scaleCity(islandConfig(seed, { planV: opts?.planV ?? CITY_PLAN, parks: opts?.parks }), SIZES[sizeId].k);
+  const planV = opts?.planV ?? CITY_PLAN;
+  const cut = { seed: seed >>> 0, density: opts?.density, planV };
   // NATURAL STREETS (beta): the same island, coast, parks, boulevards and
   // names, with one street network grown over it instead of a template per
   // district (natural.mjs). The survey SEAMS go — they are the hard lines the
   // natural network exists to remove; the boulevards stay.
-  const cfg = !manhattan && !drawn && opts?.streets === "natural" ? naturalConfig(cfg0, SIZES[sizeId].k) : cfg0;
+  const island = (k) => {
+    const cfg = scaleCity(islandConfig(seed, { planV, parks: opts?.parks }), k);
+    return opts?.streets === "natural" ? naturalConfig(cfg, k) : cfg;
+  };
+  let sizeK = manhattan || drawn ? 0 : SIZES[sizeId].lots ? stretchFor(SIZES[sizeId], island, cut) : SIZES[sizeId].k;
+  let cfg = drawn ? manhattanIslandConfig(seed) : manhattan ? manhattanConfig(seed, { extent: sizeId, planV }) : island(sizeK);
   // The street plan: the current one unless a save asks for the plan its
   // town was cut with (see CITY_PLAN and GameState.cityPlan).
-  const city = generateCity({ ...cfg, seed: seed >>> 0, density: opts?.density, planV: opts?.planV ?? CITY_PLAN });
+  let city = generateCity({ ...cfg, ...cut });
+  const want = manhattan || drawn ? 0 : SIZES[sizeId].lots;
+  for (let go = 1; want && go < TRIES && Math.abs(city.stats.lots / want - 1) > NEAR; go++) {
+    sizeK = nearer(SIZES[sizeId], sizeK, city.stats.lots);
+    cfg = island(sizeK);
+    city = generateCity({ ...cfg, ...cut });
+  }
   const data = buildCityData({
-    planV: opts?.planV ?? CITY_PLAN,
+    planV,
     rawParcels: city.parcels,
     rawBuildings: city.buildings,
     rawStations: city.stations,
@@ -369,7 +398,7 @@ function cutCity(cityId, seed, opts) {
     id: cityId,
     seed: seed >>> 0,
     size: sizeId,
-    sizeK: manhattan || drawn ? 0 : SIZES[sizeId].k,
+    sizeK,
     name: cfg.name,
     parcels: data.parcels,
     adjacency: data.adjacency,

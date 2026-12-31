@@ -68,8 +68,8 @@ const code = buildSync({ stdin: { contents: SHARE, resolveDir: APP, loader: "ts"
   define: { "import.meta.url": '"file:///town"' }, external: ["node:fs/promises"] }).outputFiles[0].text;
 
 // 3 and 4: the towns (the older plans' first, then cut again in the other from the list each gives)
-const SIZES = ["hamlet", "town", "city", "metro", "giant"], DEVS = ["village", "metropolis"];
-const NEW = [...SIZES.flatMap((size, i) => [1, 2, 3, 4].map((n) => ["somewhere", 1000 * i + 7 * n, size, DEVS[n % 2], "natural"])),
+const SIZES = ["hamlet", "town", "city", "metro", "giant", "world"], DEVS = ["village", "metropolis"];
+const NEW = [...SIZES.flatMap((size, i) => (size === "world" ? [1, 2] : [1, 2, 3, 4]).map((n) => ["somewhere", 1000 * i + 7 * n, size, DEVS[n % 2], "natural"])),
   ["manhattan-island", 3, "island", "metropolis"]];
 const OLDER = [["somewhere", 7, "hamlet", "village", "natural", 23], ["somewhere", 9, "town", "metropolis", "natural", 23], ["somewhere", 1703, "hamlet", "village", undefined, 21],
   ["somewhere", 5, "hamlet", "village", undefined, 1], ["somewhere", 8, "city", "village", "natural", 23], ["somewhere", 33, "hamlet", "metropolis", undefined, 11]];

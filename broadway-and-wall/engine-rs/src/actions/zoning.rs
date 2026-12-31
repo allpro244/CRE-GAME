@@ -19,7 +19,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             Some(c) => {
                 let filed = s.landmarkCalendar.as_ref().and_then(|l| l.get(&b)).and_then(|e| e.contest.as_ref()).map(|x| c.odds(x.cost.0));
                 // (a small case has fewer: two that round to one fee are one stop)
-                let mut fees: Vec<f64> = (0..=20).map(|i| round_to(c.against * 0.25 * 40f64.powf(i as f64 / 20.0))).collect();
+                let mut fees: Vec<f64> = (0..=20).map(|i| round_to(c.against * 0.25 * crate::fmath::pow(40.0, i as f64 / 20.0))).collect();
                 fees.dedup();
                 fees.retain(|x| *x > 0.0);
                 let stops: Vec<Value> = fees.iter().map(|&x| json!({ "spend": x, "odds": c.odds(x) })).collect();

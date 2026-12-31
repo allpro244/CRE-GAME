@@ -14,7 +14,8 @@
  *                          (shared/market.ts); fixed for the game
  *   Avail. ............... space.ts availability; range: history[].avail
  *   Asking ............... econ.rentIdx on LEASE_BASIS
- *   Net eff. ............. value.ts netEquivalentRent(effRentIdx); Y/Y: realRentYoy
+ *   Net effective ........ econ.effRentIdx, on the asking rent's own basis
+ *   Net after OpEx ....... value.ts netEquivalentRent(effRentIdx); Y/Y: realRentYoy
  *   Cap .................. econ.capRate; range: history[].cap
  *   Land ................. value.ts landRead: each vacant lot's price
  *                          (landPsfNow, $/sf of LOT) over the floor-area ratio
@@ -193,9 +194,9 @@ function lendingNow(game: GameState) {
 // ---- the page ---------------------------------------------------------------
 
 const COLS: Choice[] = [
-  { id: "net", label: "Net rent after OpEx", off: true }, { id: "real", label: "Real rent, 1 yr" }, { id: "capch", label: "Cap rate, 1 yr", off: true },
+  { id: "eff", label: "Net effective rent" }, { id: "net", label: "Net rent after OpEx", off: true }, { id: "real", label: "Real rent, 1 yr" }, { id: "capch", label: "Cap rate, 1 yr", off: true },
   { id: "off", label: "Rent / cap rate, vs 5 yr high", off: true }, { id: "own", label: "You own" },
-  { id: "land", label: "Land", off: true }, { id: "build", label: "Construction cost", off: true },
+  { id: "land", label: "Land", off: true }, { id: "build", label: "Cost to build" },
 ];
 
 export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
@@ -237,13 +238,14 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th>Market</th>
             <th className="n" colSpan={ranges ? 2 : 1}>Availability</th>
             <th className="n">Asking rent</th>
+            {has("eff") && <th className="n"><Gloss term="effective rent">Net effective rent</Gloss></th>}
             {has("net") && <th className="n">Net rent after OpEx</th>}
             {has("real") && <th className="n">Real rent, 1 yr</th>}
             <th className="n" colSpan={ranges ? 2 : 1}><Gloss term="cap rate">Cap rate</Gloss></th>
             {has("capch") && <th className="n">Cap rate, 1 yr</th>}
             {has("off") && <th className="n">Rent / cap rate, vs 5 yr high</th>}
             {has("land") && <th className="n">Land</th>}
-            {has("build") && <th className="n">Construction cost</th>}
+            {has("build") && <th className="n">Cost to build</th>}
             <th className="n">Building new, gain</th>
             <th className="n">Under construction</th>
             {has("own") && <th className="n">You own</th>}
@@ -269,6 +271,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                   <RangeBar series={hist.map((h) => (h.avail?.[k] ?? h.vac?.[k] ?? NaN) * 100)} now={v * 100} q={q} fmt={(x) => `${x.toFixed(1)}%`} />
                 </td>}
                 <td className="n">${rent.toFixed(2)}</td>
+                {has("eff") && <td className="n" title={k === "multifamily" ? "Leases signed in the last 6 months" : undefined}>${(e.effRentIdx?.[k] ?? rent).toFixed(2)}</td>}
                 {has("net") && <td className="n">${sp.net.toFixed(2)}</td>}
                 {has("real") && <td className="n">{ago ? pctCh(ry) : ""}</td>}
                 <td className="n">{pct2(cap)}</td>
@@ -278,7 +281,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                 {has("capch") && <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>}
                 {has("off") && <td className="n">{off !== undefined ? pctCh(off) : ""}</td>}
                 {has("land") && <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>}
-                {has("build") && <td className="n">${sp.build.toFixed(0)}</td>}
+                {has("build") && <td className="n">${sp.build.toFixed(0)}/sf</td>}
                 <td className={"n" + (gain !== null && gain > 0 ? " pos" : "") + old} title={lateTitle}>
                   {gain === null ? "" : gainText(gain)}
                 </td>
@@ -290,7 +293,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
         </tbody>
       </table></div>
       <div className="mt-key">
-        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Construction per sf."} Gain is value less land and construction, before loan interest and leasing costs.
+        Rents per sf a year.{has("land") && " Land per buildable sf, as appraised in January."}{has("build") && " Cost to build is without land."} Gain is value less land and construction, before loan interest and leasing costs.
       </div>
 
       <KeyFigures items={[

@@ -67,7 +67,7 @@ import {
   closingLines, covenantTest, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
 } from "@/ui/panels/purchaseTerms";
-import { CancelPurchaseButton } from "@/ui/panels/SaleConfirm";
+import { CancelPurchaseButton, LeaveTalks } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { fundName } from "@/ui/kit/Owner";
@@ -192,7 +192,7 @@ function onlyPrice(game: GameState, bbl: string, phase: Phase, listing: GameStat
 
 /** The conversation a bid of yours can go to: an owner who asked for one, or who said no and still reads offers. */
 const bidOnOf = (phase: Phase): Approach | null =>
-  phase.k === "blind" ? phase.a : phase.k === "refused" && phase.a.no && phase.a.reserve !== undefined ? phase.a : null;
+  phase.k === "blind" ? phase.a : phase.k === "refused" && !phase.a.left && phase.a.no && phase.a.reserve !== undefined ? phase.a : null;
 
 // ---------------------------------------------------------------- the file
 
@@ -254,7 +254,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
           { label: "Facts", act: () => onDrawer("memo") },
           { label: "History", act: () => onDrawer("history") },
           { label: "Show on map", act: () => useStore.getState().focus(bbl, true) },
-          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
+          ...(GODOT ? [{ label: "Street view", act: () => walkTo(bbl) }] : []),
         ]} />
       </div>
     </div>
@@ -1064,9 +1064,9 @@ const DepositLine = ({ price, month }: { price: number; month: number }) => (
 
 /** What was said before an owner ended the talks. */
 const endedRows = (a: Approach): [string, ReactNode, string?][] => [
-  ["Owner ended talks", monthLabel(a.endM!), "pf-warn"],
+  a.left ? ["You ended talks", monthLabel(a.endM!)] : ["Owner ended talks", monthLabel(a.endM!), "pf-warn"],
   ...(a.ask !== undefined ? [["Owner's price", usd(a.ask)] as [string, ReactNode]] : []),
-  ...(a.lastBid ? [[(a.probes ?? 1) > 1 ? `Your last bid, of ${a.probes}` : "Your bid", `${usdExact(a.lastBid)}, refused`] as [string, ReactNode]] : []),
+  ...(a.lastBid ? [[(a.probes ?? 1) > 1 ? `Your last bid, of ${a.probes}` : "Your bid", `${usdExact(a.lastBid)}${a.left ? "" : ", refused"}`] as [string, ReactNode]] : []),
 ];
 
 function Facts({ rows }: { rows: [string, ReactNode, string?][] }) {
@@ -1171,7 +1171,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
             {!t && listing && p !== Math.round(listing.ask) && <button type="button" className="btn" disabled={!!noDeposit(listing.ask)} onClick={() => st().offer(bbl, listing.ask, false)}>Offer {usdExact(listing.ask)}</button>}
             {t && <button type="button" className={"btn" + (done ? " btn-buy" : "")} disabled={!!noDeposit(t.theirPrice)}
               onClick={() => st().acceptCounter(bbl)}>Accept {usdExact(t.theirPrice)}</button>}
-            {t && <button type="button" className="btn" onClick={() => st().walkAway(bbl)}>Walk away</button>}
+            {t && <LeaveTalks bbl={bbl} />}
           </div>
           {shortNote}
           {!done && <div className="pf-buy-small">Your offer stands until you change it. The seller can accept at any month end.</div>}
@@ -1209,9 +1209,13 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
               <div className="pf-buy-small">{a.named ? "Near the owner's floor. " : ""}{a.holds ? "One counter only. Their answer is final." : "One counter only. Too low can end talks for 6 months or more."}</div>
               <div className="pf-lever-acts">
                 <OwnerAction pending="Sending" className="btn" run={() => st().counterOff(bbl, p)}>Counter {usdExact(p)}</OwnerAction>
+                <LeaveTalks bbl={bbl} />
               </div>
             </>
-          ) : <div className="pf-buy-small">Owner's price is final.</div>}
+          ) : <>
+            <div className="pf-buy-small">Owner's price is final.</div>
+            <div className="pf-lever-acts"><LeaveTalks bbl={bbl} /></div>
+          </>}
           <Finance bbl={bbl} price={a.ask!} at={`named:${a.askM ?? a.q}`} off heading={`Purchase at ${usd(a.ask!)}`} />
         </>
       );
@@ -1234,7 +1238,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap, blank, isF
           <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} />
           {bidReady ? <>
             <OfferPayer game={game} parcels={parcels} bbl={bbl} price={bid} />
-            <div className="pf-lever-acts"><OwnerAction pending="Sending" className="btn btn-buy" disabled={!!noDeposit(bid) || !!refused} run={() => st().bidBlind(bbl, bid)}>Bid {usdExact(bid)}</OwnerAction></div>
+            <div className="pf-lever-acts"><OwnerAction pending="Sending" className="btn btn-buy" disabled={!!noDeposit(bid) || !!refused} run={() => st().bidBlind(bbl, bid)}>Bid {usdExact(bid)}</OwnerAction><LeaveTalks bbl={bbl} /></div>
             {refused && <div className="pf-buy-small pf-bad" role="alert">{refused}</div>}
             {shortNote}
             <DepositLine price={bid} month={game.month} />

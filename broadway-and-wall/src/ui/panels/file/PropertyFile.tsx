@@ -553,7 +553,7 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
         <Menu label="More" items={[
           { label: "Nearby lots", act: () => onBench("site") },
           { label: "Map", act: () => useStore.getState().focus(f.bbl, true) },
-          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(f.bbl) }] : []),
+          ...(GODOT ? [{ label: "Street view", act: () => walkTo(f.bbl) }] : []),
         ]} />
       </span>
     </>
@@ -580,7 +580,7 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
           ...(["build", "site", "history"] as const).map((m) => ({
             label: m === "build" ? (f.built ? "Convert or rebuild" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
           })),
-          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
+          ...(GODOT ? [{ label: "Street view", act: () => walkTo(bbl) }] : []),
         ]} />
       </div>
     </div>

@@ -30,7 +30,7 @@ import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, ViewSwitch, apMid, devUseLabel } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { AskRow } from "@/ui/panels/file/Sale";
-import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords, type Closing } from "@/ui/saleClose";
@@ -548,7 +548,7 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
   return (
     <>
       <button type="button" className="btn btn-sm" disabled={!!off} onClick={() => st().acceptCounter(bbl)}>Accept {usdExact(price)}</button>
-      <button type="button" className="btn btn-sm" onClick={() => st().walkAway(bbl)}>Walk away</button>
+      <LeaveTalks bbl={bbl} className="btn btn-sm" />
       {note && <div className="neg">{note}</div>}
     </>
   );
@@ -558,7 +558,7 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
   const parcels = useStore((s) => s.parcels)!;
   const n = lettersTo(game).length;
-  const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
+  const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && !a.left && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
   if (!n && !nos.length) return null;
   return (
     <>

@@ -51,7 +51,7 @@ import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
-import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { CancelPurchaseButton, ExchangeNote, LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
@@ -857,6 +857,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
         >
           Bid {usd(bid)}
         </button>
+        <LeaveTalks bbl={bbl} />
       </div>
       {refused && <div className="hint neg" role="alert">{refused}</div>}
       {(() => {
@@ -1194,7 +1195,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             <button className="btn btn-buy" disabled={!!noDeposit(talks.theirPrice)} onClick={() => useStore.getState().acceptCounter(bbl)}>
               Accept {usd(talks.theirPrice)}, {usd(depositAt(talks.theirPrice))} deposit
             </button>
-            <button className="btn" onClick={() => useStore.getState().walkAway(bbl)}>Walk away</button>
+            <LeaveTalks bbl={bbl} />
           </>
         )}
       </div>

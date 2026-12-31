@@ -5426,6 +5426,8 @@ pub struct Approach {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub est: Option<ApproachEst>,
     /// The month it ended the talks. The books it showed, its price and your last bid stay on the record.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endM: Option<JsNum>,
+    /// You left the talks yourself (`endM`): its price stands to its own date, and a call before then picks up where you left off.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub left: Option<bool>,
     /// The month it showed its books, where that was an earlier call than this one (`q`).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub seenM: Option<JsNum>,
 }

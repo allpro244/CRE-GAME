@@ -132,7 +132,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
       {GODOT && (
         <>
           <span className="map-controls-sep" aria-hidden="true" />
-          <div className="map-controls-group" role="group" aria-label="Walk"><WalkerButton /></div>
+          <div className="map-controls-group" role="group" aria-label="Street view"><WalkerButton /></div>
         </>
       )}
     </div>
@@ -163,7 +163,7 @@ function SiteWatch() {
 /** Back from the street to the map (F2 does the same). */
 function BackToMap() {
   return (
-    <div className="map-controls-group" role="group" aria-label="Walk">
+    <div className="map-controls-group" role="group" aria-label="Street view">
       <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="F2">
         <span className="map-controls-label">Map</span>
       </button>

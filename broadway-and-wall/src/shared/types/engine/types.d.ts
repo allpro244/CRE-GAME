@@ -2075,6 +2075,8 @@ export interface Approach {
     est?: { v: number; noi: number };
     /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
     endM?: number;
+    /** You left the talks yourself (`endM`): its price stands to its own date, and a call before then picks up where you left off. */
+    left?: boolean;
     /** The month it showed its books, where that was an earlier call than this one (`q`). */
     seenM?: number;
     ask?: number;

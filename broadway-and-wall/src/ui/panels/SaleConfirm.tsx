@@ -93,6 +93,11 @@ export function SaleAcceptConfirm({
   );
 }
 
+/** Out of the talks with a seller or an owner, at no cost. */
+export const LeaveTalks = ({ bbl, className = "btn" }: { bbl: string; className?: string }) => (
+  <button type="button" className={className} onClick={() => void useStore.getState().walkAway(bbl)}>Walk away</button>
+);
+
 /** Leaving a purchase under contract. The deposit is lost, so the button carries the amount and asks once. */
 export function CancelPurchaseButton({ bbl, deposit }: { bbl: string; deposit: number }) {
   const [asking, setAsking] = useState(false);

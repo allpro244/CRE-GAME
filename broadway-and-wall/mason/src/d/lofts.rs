@@ -342,14 +342,14 @@ impl B<'_> {
         if self.m.near() { self.bx(&pl, sill, o.a() - 0.12, o.b() + 0.12, o.zb - 0.17, o.zb, 0.0, 0.13, if self.lean { "blr" } else { "b" }) } else { let (a, b, z) = (o.a() - 0.12, o.b() + 0.12, o.zb); self.q(&pl, sill, a, b, z - 0.17, z, 0.13); self.f4(&pl, sill, [a, z, 0.13], [b, z, 0.13], [b, z, 0.0], [a, z, 0.0]) }
         if !back && !shut { self.shutters(&pl, &o, dice) }
     }
-    /// One storey of a stack of loading doors, between two bands of stone that run up the whole wall.
+    /// One storey of a stack of loading doors, between two flat piers of the wall itself that run up the whole of it.
     #[allow(clippy::too_many_arguments)]
     fn loading(&mut self, s: &Side, i: usize, z0: f64, z1: f64, dice: &mut Dice) {
         let pl = s.pl;
         let r = s.wide * 0.62;
         let o = Op { c: s.mid(i), r, zb: z0 + 0.1, zs: z0 + 2.5, rise: 0.24 };
         self.cell(&pl, s.tone, s.u(i), s.u(i + 1), z0, z1, &o, DEEP);
-        for u in [o.a() - 0.3, o.b()] { if self.m.near() { self.bx(&pl, "Trim", u, u + 0.3, z0, z1, 0.0, 0.10, "btd") } else { self.q(&pl, "Trim", u, u + 0.3, z0, z1, 0.10) } }
+        for u in [o.a() - 0.3, o.b()] { if self.m.near() { self.bx(&pl, s.tone, u, u + 0.3, z0, z1, 0.0, 0.10, "btd") } else { self.q(&pl, s.tone, u, u + 0.3, z0, z1, 0.10) } }
         self.doors(&pl, &o, dice.f() < 0.3);
         if self.m.near() { self.bx(&pl, "Trim", o.a(), o.b(), o.zs + 0.3, o.zs + 0.62, 0.0, 0.10, "blr"); self.bx(&pl, "Trim", o.a() - 0.36, o.b() + 0.36, z0 - 0.14, z0 + 0.1, 0.0, 0.42, "b") }
         else { self.q(&pl, "Trim", o.a(), o.b(), o.zs + 0.3, o.zs + 0.62, 0.10); self.band(&pl, "Trim", o.a() - 0.36, o.b() + 0.36, z0 - 0.14, z0 + 0.1, 0.42, "bdlr") }

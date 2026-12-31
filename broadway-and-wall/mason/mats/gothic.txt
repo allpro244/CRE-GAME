@@ -11,7 +11,7 @@ Trim c8bda6 .85 0
 Base b3a78f .85 0 block
 Spandrel 4a4c48 .5 .2
 Louvre 4b4a44 .8 0
-Copper 55756a .55 .15
+Copper 5a8775 .55 .15
 Seam 66877b .5 .15
 Bronze 4e4033 .4 .35
 Brass a88a50 .35 .4
@@ -23,7 +23,7 @@ Canvas 2f4a3c .85 0
 Sign 2b3a33 .7 0
 BandF b3a78f .85 0
 BayF 89857b .85 0
-TallF 75736c .85 0
+TallF 90897b .85 0
 CrownF 74746e .85 0
 TraceM 8f8776 .85 0
 GroundF 868271 .85 0
@@ -44,7 +44,7 @@ Trim c6baa0 .85 0
 Base b7aa90 .85 0 block
 Spandrel 4a4c48 .5 .2
 Louvre 4b4a44 .8 0
-Copper 55756a .55 .15
+Copper 5a8775 .55 .15
 Seam 66877b .5 .15
 Bronze 4e4033 .4 .35
 Brass a88a50 .35 .4
@@ -56,7 +56,7 @@ Canvas 5e2f2b .85 0
 Sign 3a2623 .7 0
 BandF b5a287 .85 0
 BayF 7a7068 .85 0
-TallF 615753 .85 0
+TallF 7e6b5f .85 0
 CrownF 70736d .85 0
 TraceM 8f8776 .85 0
 GroundF 888472 .85 0
@@ -89,7 +89,7 @@ Canvas 2a3442 .85 0
 Sign 262c34 .7 0
 BandF 88837b .85 0
 BayF 747472 .85 0
-TallF 656664 .85 0
+TallF 72716d .85 0
 CrownF 6a6b6a .85 0
 TraceM 777571 .85 0
 GroundF 696b64 .85 0
@@ -108,12 +108,12 @@ Sunk 7f7461 .85 0
 BlindM 988c76 .85 0
 Trim bbb098 .85 0
 Base ab9f88 .85 0 block
-Copper 57766a .55 .15
+Copper 5b8876 .55 .15
 Seam 658578 .5 .15
 Pave a09c92 .85 0
 BandF a49781 .85 0
 BayF 6f6c66 .85 0
-TallF 545352 .85 0
+TallF 6b645b .85 0
 CrownF 71716a .85 0
 GroundF 827e6d .85 0
 ShopF 827969 .85 0
@@ -135,7 +135,7 @@ Canvas 5e2f2b .85 0
 Sign 3a2623 .7 0
 BandF b6a68a .85 0
 BayF 827b6e .85 0
-TallF 6e675b .85 0
+TallF 8b7e6a .85 0
 CrownF 70706c .85 0
 GroundF 878372 .85 0
 ShopF 867c6c .85 0
@@ -158,7 +158,7 @@ Canvas 2a3442 .85 0
 Sign 262c34 .7 0
 BandF 5b4f3f .85 0
 BayF 575551 .85 0
-TallF 505251 .85 0
+TallF 4e4b48 .85 0
 CrownF 5e5d57 .85 0
 GroundF 3f4341 .85 0
 ShopF 57504a .85 0

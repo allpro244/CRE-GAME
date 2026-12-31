@@ -1,10 +1,9 @@
 # concourse: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall ae926a 0.9 0 brick
-Far b6976c 0.9 0 brick
-Pier 8f745a 0.9 0 brick
-Band 54392c 0.9 0 brick
-Panel 8b7a63 0.8 0
+Far b4966a 0.9 0 brick
+Pier 8d7355 0.9 0 brick
+Band 644937 0.9 0 brick
 Base 5e4436 0.9 0 brick
 Stone b3a78f 0.8 0
 Frame 3a322b 0.6 0
@@ -23,10 +22,9 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Wall 94593c 0.9 0 brick
-Far 9b5c3d 0.9 0 brick
-Pier a07b5b 0.9 0 brick
-Band b8a98a 0.9 0 brick
-Panel a89878 0.8 0
+Far 995a3a 0.9 0 brick
+Pier a07b5d 0.9 0 brick
+Band b29b7c 0.9 0 brick
 Base 5a3d31 0.9 0 brick
 Stone bcaf93 0.8 0
 Frame 2f3f36 0.6 0
@@ -45,10 +43,9 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Wall 8f8a80 0.9 0 brick
-Far 979288 0.9 0 brick
-Pier 78736a 0.9 0 brick
+Far 938d83 0.9 0 brick
+Pier 767168 0.9 0 brick
 Band 5b554d 0.9 0 brick
-Panel 6f6a62 0.8 0
 Base 3b3c3f 0.82 0 block
 Stone a39d90 0.8 0
 Frame 2b2d2f 0.6 0
@@ -67,10 +64,9 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Wall 62463a 0.9 0 brick
-Far 674a3c 0.9 0 brick
-Pier 896d53 0.9 0 brick
-Band b89c74 0.9 0 brick
-Panel 7d5e4a 0.8 0
+Far 644638 0.9 0 brick
+Pier 876c51 0.9 0 brick
+Band a98d6a 0.9 0 brick
 Base 3f3431 0.9 0 brick
 Stone b0a48c 0.8 0
 Board 4a2a26 0.6 0
@@ -78,10 +74,9 @@ Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 finish
 Wall c5beae 0.9 0 brick
-Far d2cab9 0.9 0 brick
-Pier a39e92 0.9 0 brick
-Band 3a3c3f 0.9 0 brick
-Panel 8f8b82 0.8 0
+Far ccc5b4 0.9 0 brick
+Pier 9b968c 0.9 0 brick
+Band 525355 0.9 0 brick
 Base 3b3d40 0.9 0 brick
 Stone b5b0a4 0.8 0
 Frame 2b2d2f 0.6 0
@@ -91,10 +86,9 @@ Metal 2b2d2f 0.5 0.4
 Canopy 23262a 0.85 0
 finish
 Wall 545d66 0.9 0 brick
-Far 5a626a 0.9 0 brick
-Pier 878071 0.9 0 brick
-Band bdb295 0.9 0 brick
-Panel 8b8c88 0.8 0
+Far 555f68 0.9 0 brick
+Pier 838176 0.9 0 brick
+Band aaa38d 0.9 0 brick
 Base 3f464d 0.9 0 brick
 Stone b5ad99 0.8 0
 Frame 2b3238 0.6 0

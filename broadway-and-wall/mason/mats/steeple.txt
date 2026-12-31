@@ -1,0 +1,115 @@
+# steeple: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b8ab91 0.9 0 brick
+WallF b9ac93 0.9 0 brick
+Panel 9f927a 0.9 0 brick
+Base b7af9d 0.8 0 block
+Trim bab19e 0.8 0 block
+Stone c1b8a5 0.8 0
+Carve a89f8d 0.8 0
+Frame 4a463e 0.6 0
+Slate 5e8a78 0.6 0.1
+Rib 4c7564 0.6 0.1
+Grey 5a5e5f 0.6 0.1
+GreyRib 4c5052 0.6 0.1
+Iron 2c2e2e 0.5 0.4
+Foot 5b5750 0.6 0
+Board 2c2e2e 0.6 0
+Awning 5a584f 0.85 0
+Glass glass low_iron home 4a463e
+Shop glass low_iron shop 2c2e2e
+Lobby glass low_iron lobby 2c2e2e
+Louver 3a3c3a 0.7 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+finish
+Wall aeaaa0 0.85 0 block
+WallF afaba1 0.85 0 block
+Panel 96928a 0.85 0 block
+Base a5a197 0.8 0 block
+Trim afaba1 0.8 0 block
+Stone b9b5aa 0.8 0
+Carve 98948a 0.8 0
+Frame 3b3e3f 0.6 0
+Slate 5a5e5f 0.6 0.1
+Rib 4c5052 0.6 0.1
+Iron 2b2d2f 0.5 0.4
+Foot 55544f 0.6 0
+Board 2b2d2f 0.6 0
+Awning 4b4f51 0.85 0
+Glass glass low_iron home 3b3e3f
+Shop glass low_iron shop 2b2d2f
+Lobby glass low_iron lobby 2b2d2f
+finish
+Wall cac3b4 0.9 0 brick
+WallF cac3b4 0.9 0 brick
+Panel b0a999 0.9 0 brick
+Base bdb7a9 0.8 0 block
+Trim c3bcae 0.8 0 block
+Stone c9c2b3 0.8 0
+Carve aaa495 0.8 0
+Frame 3a3c3b 0.6 0
+Slate 5a8675 0.6 0.1
+Rib 487160 0.6 0.1
+Iron 2a2c2c 0.5 0.4
+Foot 5a5852 0.6 0
+Board 2a2c2c 0.6 0
+Awning 50564f 0.85 0
+Glass glass low_iron home 3a3c3b
+Shop glass low_iron shop 2a2c2c
+Lobby glass low_iron lobby 2a2c2c
+finish
+Wall 7e7c78 0.9 0 brick
+WallF 82807b 0.9 0 brick
+Panel 6b6965 0.9 0 brick
+Base 9b978e 0.8 0 block
+Trim a29e95 0.8 0 block
+Stone aba79e 0.8 0
+Carve 8a867d 0.8 0
+Frame 2f3234 0.6 0
+Slate 565b5c 0.6 0.1
+Rib 484d4f 0.6 0.1
+Iron 292b2d 0.5 0.4
+Foot 4a4946 0.6 0
+Board 292b2d 0.6 0
+Awning 43474a 0.85 0
+Glass glass low_iron home 2f3234
+Shop glass low_iron shop 292b2d
+Lobby glass low_iron lobby 292b2d
+finish
+Wall a09479 0.9 0 brick
+WallF a2977c 0.9 0 brick
+Panel 897d64 0.9 0 brick
+Base b3a992 0.8 0 block
+Trim b6ac96 0.8 0 block
+Stone bdb39e 0.8 0
+Carve a2987f 0.8 0
+Frame 453c31 0.6 0
+Slate 595d59 0.6 0.1
+Rib 4b4f4b 0.6 0.1
+Iron 2e2b28 0.5 0.4
+Foot 57524a 0.6 0
+Board 2e2b28 0.6 0
+Awning 5b5346 0.85 0
+Glass glass low_iron home 453c31
+Shop glass low_iron shop 2e2b28
+Lobby glass low_iron lobby 2e2b28
+finish
+Wall 7c5143 0.9 0 brick
+WallF 825d4e 0.9 0 brick
+Panel 694338 0.9 0 brick
+Base b1a791 0.8 0 block
+Trim b4aa95 0.8 0 block
+Stone bbb19d 0.8 0
+Carve 9f957f 0.8 0
+Frame 3a342e 0.6 0
+Slate 565b5b 0.6 0.1
+Rib 484d4d 0.6 0.1
+Iron 2b2b2a 0.5 0.4
+Foot 514c45 0.6 0
+Board 2b2b2a 0.6 0
+Awning 544a40 0.85 0
+Glass glass low_iron home 3a342e
+Shop glass low_iron shop 2b2b2a
+Lobby glass low_iron lobby 2b2b2a

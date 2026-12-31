@@ -1,0 +1,130 @@
+# banker: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall a7a399 0.8 0 block
+WallF 95948e 0.8 0 block
+Ashlar a7a399 0.8 0 block
+Spandrel 949086 0.85 0
+Stone b3afa4 0.8 0
+Shaft b3afa4 0.8 0
+Shaft~ a6a39a 0.8 0
+Step a9a59b 0.85 0
+Tread b1ada2 0.85 0
+Base 7b7872 0.8 0 block
+Panel 4a4b49 0.5 0.2
+Frame 3f4140 0.5 0.2
+Bronze 45403a 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 33322f 0.6 0
+Awning 4f4d47 0.85 0
+Roof 7b7872 0.95 0 gravel
+Brass 8a7650 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 3f4140
+Shop glass low_iron shop 45403a
+Lobby glass low_iron lobby 45403a
+finish
+Wall b1a68f 0.8 0 block
+WallF a09784 0.8 0 block
+Ashlar b1a68f 0.8 0 block
+Spandrel a0957f 0.85 0
+Stone c0b398 0.8 0
+Shaft c0b398 0.8 0
+Shaft~ b1a78f 0.8 0
+Step b6a98e 0.85 0
+Tread bfb297 0.85 0
+Base 8a7e67 0.8 0 block
+Panel 4c4a42 0.5 0.2
+Frame 45423a 0.5 0.2
+Bronze 4b4236 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 37322a 0.6 0
+Awning 58513f 0.85 0
+Glass glass low_iron office 45423a
+Shop glass low_iron shop 4b4236
+Lobby glass low_iron lobby 4b4236
+finish
+Wall 7d7d7b 0.8 0 block
+WallF 6f7171 0.8 0 block
+Ashlar 7d7d7b 0.8 0 block
+Spandrel 6c6c6b 0.85 0
+Stone 8b8b88 0.8 0
+Shaft 8b8b88 0.8 0
+Shaft~ 818281 0.8 0
+Step 7f7f7d 0.85 0
+Tread 888885 0.85 0
+Base 585856 0.8 0 block
+Panel 393b3d 0.5 0.2
+Frame 323538 0.5 0.2
+Bronze 3a3b3c 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 2c2e30 0.6 0
+Awning 44464a 0.85 0
+Glass glass low_iron office 323538
+Shop glass low_iron shop 3a3b3c
+Lobby glass low_iron lobby 3a3b3c
+finish
+Wall c3bdaf 0.8 0 block
+WallF b0ada3 0.8 0 block
+Ashlar c3bdaf 0.8 0 block
+Spandrel b8b2a5 0.85 0
+Stone cac4b6 0.8 0
+Shaft cac4b6 0.8 0
+Shaft~ bbb6ab 0.8 0
+Step c3bdaf 0.85 0
+Tread cac4b6 0.85 0
+Base 979186 0.8 0 block
+Panel 55575a 0.5 0.2
+Frame 50534f 0.5 0.2
+Bronze 4b4b47 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 3a3c3b 0.6 0
+Awning 5a5b57 0.85 0
+Glass glass low_iron office 50534f
+Shop glass low_iron shop 4b4b47
+Lobby glass low_iron lobby 4b4b47
+finish
+Wall 978568 0.85 0 brick
+WallF 8c7e63 0.85 0 brick
+Ashlar b3a585 0.8 0 block
+Spandrel 877659 0.85 0 brick
+Stone b9ab8c 0.8 0
+Shaft b9ab8c 0.8 0
+Shaft~ ab9f84 0.8 0
+Step ada080 0.85 0
+Tread b6a888 0.85 0
+Base 857860 0.8 0 block
+Panel 47423a 0.5 0.2
+Frame 403b33 0.5 0.2
+Bronze 453d31 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 332d25 0.6 0
+Awning 514838 0.85 0
+Glass glass low_iron office 403b33
+Shop glass low_iron shop 453d31
+Lobby glass low_iron lobby 453d31
+finish
+Wall 665247 0.8 0 block
+WallF 645347 0.8 0 block
+Ashlar 9d907d 0.8 0 block
+Spandrel 57463c 0.85 0
+Stone a89a86 0.8 0
+Shaft a89a86 0.8 0
+Shaft~ 9b907e 0.8 0
+Step 9d907d 0.85 0
+Tread a69884 0.85 0
+Base 73675b 0.8 0 block
+Panel 35302c 0.5 0.2
+Frame 302c29 0.5 0.2
+Bronze 3a322b 0.45 0.4
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 2a2521 0.6 0
+Awning 4a4038 0.85 0
+Glass glass low_iron office 302c29
+Shop glass low_iron shop 3a322b
+Lobby glass low_iron lobby 3a322b

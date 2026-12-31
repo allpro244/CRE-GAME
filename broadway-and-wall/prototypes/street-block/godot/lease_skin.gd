@@ -56,6 +56,7 @@ const FLOORS := {
 	"corinth": [5.0, 3.15],
 	"ford": [5.4, 3.8],
 	"basket": [5.7, 3.85], "squares": [5, 3.85], "arched": [5, 3.45], "franklin": [5, 3.35], "canal": [5.2, 3.5], "speckle": [5.3, 3.3], "rounded": [5.2, 3.2], "deepgrid": [4.8, 3.25],
+	"banker": [5.8, 3.7], "lantern": [5.6, 3.6], "wallst": [5.6, 3.6], "steeple": [5.6, 3.3], "tankhouse": [4.9, 3.3],
 }
 const CODE := """
 shader_type spatial;

@@ -1,6 +1,6 @@
 //! TENEMENT, after the walk-ups of the Lower East Side, 1890s: five or six floors of brick with stone lintels, iron fire escapes
 //! down the front, shops below and a pressed metal cornice. Shapes: one house after another behind one front; pediments in
-//! the cornice; bay windows.
+//! the cornice; bay windows of pressed metal, painted like the brick.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -43,8 +43,8 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             let flat: Vec<V2> = if bays { cols.iter().copied().filter(|q| q[0] > bow[1]).collect() } else { cols.clone() };
             k.grid(&part, &Grid { u: part.span(0.0), z: [z, roof], cols: &flat, rows: &rows, win: &win, ..GRID });
             if bays { bay(&mut k, &part, bow, [z + 0.35, roof - 0.75], &rows, &win) }
-            // a course of stone at every floor's sills, and the lines between the houses
-            if h > 0 { k.pier(&part, "Stone", [-0.12, 0.12], [0.0, 0.10], [z, roof], false) }
+            // a flat pier of the same brick between two houses
+            if h > 0 { k.pier(&part, "Wall", [-0.16, 0.16], [0.0, 0.10], [z, roof], false) }
             if h % 2 == 0 || part.l > 6.5 {
                 let i = if bays { flat.len().saturating_sub(2) } else { c / 2 - (c > 1) as usize };
                 let q = if bays { &flat } else { &cols };
@@ -67,17 +67,19 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     k.info
 }
 const PITCH: f64 = 2.3;
+/// A bay window up the front: the paint of the wall, the cornice's only on its cap.
 fn bay(k: &mut Kit, s: &Side, u: V2, z: V2, rows: &[V2], win: &Win) {
     let (out, slant) = (0.85, 0.55);
     for (i, b) in jut(s, u, out, slant).iter().enumerate() {
         let cols: Vec<V2> = if i == 1 { split(&[[0.16, b.l - 0.16]], 2, 0.22) } else { vec![[0.14, b.l - 0.14]] };
-        k.grid(b, &Grid { mat: "Metal", u: b.span(0.0), z, cols: &cols, rows, win: &Win { over: Over::None, trim: "", sill: "", deep: 0.10, ..*win }, apron: "Panel", ..GRID });
+        k.grid(b, &Grid { mat: "Bay", u: b.span(0.0), z, cols: &cols, rows, win: &Win { over: Over::None, trim: "", sill: "", deep: 0.10, ..*win }, apron: "Panel", ..GRID });
     }
     let p = [s.p(u[0], 0.0), s.p(u[0] + slant, out), s.p(u[1] - slant, out), s.p(u[1], 0.0)];
     let lid: Vec<V3> = p.iter().map(|q| at(*q, z[1])).collect();
     k.m.poly("Metal", &lid);
+    if k.m.mid() { for b in jut(s, u, out, slant) { k.quad(&b, "Metal", b.span(0.06), [z[1] - 0.22, z[1]], 0.06); k.strip(&b, "Metal", None, 0.0, 0.06, z[1], true); k.strip(&b, "Metal", None, 0.0, 0.06, z[1] - 0.22, false) } }
     let foot: Vec<V3> = p.iter().rev().map(|q| at(*q, z[0])).collect();
-    k.m.poly("Metal", &foot);
+    k.m.poly("Bay", &foot);
 }
 fn pediment(k: &mut Kit, s: &Side, u: f64, half: f64, z: f64) {
     let h = half * 0.45;

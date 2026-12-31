@@ -137,6 +137,9 @@ jobs:
       - name: a rooftop or design picked at the desk is what Godot is told, and moves nothing priced (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-mason.mjs
+      - name: a town's buildings take up their lots, and nothing priced moves (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-fill.mjs
       - name: every landmark tower stands, and retired ones stand as the tower that took their place (~5 s)
         working-directory: broadway-and-wall
         run: node test/godot-landmarks.mjs

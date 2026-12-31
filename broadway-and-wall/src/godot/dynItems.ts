@@ -146,7 +146,7 @@ export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: 
   const cls = p.cls ?? p.use;
   if (p.stands) return { bbl: p.bbl, stands: true, cls, h: p.floors * FLOOR_M, floors: p.floors, year: p.year ?? START_YEAR };
   return designed({ ...siteDetails(p), ...(site && { site }), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
-    year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, shops: p.shops },
+    year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, ...drawn(p.cov, p.use === "mixed" ? "mixed" : cls, undefined, p.product), shops: p.shops },
     p.design, lots, p.cov, cls, seed);
 }
 

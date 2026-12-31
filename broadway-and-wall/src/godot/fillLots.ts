@@ -6,7 +6,7 @@
 // Looks only. The records, the floor area, the money and the town itself (`buildings3d`) stay as they are, and saved games get
 // it too, for the town is packed again on every load. The Build desk still prices the coverage the player chose.
 import { distToRing, inRing, offsetEdges } from "@/citygen/geom.mjs";
-import { MAX_COVERAGE, MIN_COVERAGE, devMix } from "@/shared/proforma";
+import { MAX_COVERAGE, MIN_COVERAGE } from "@/shared/proforma";
 import type { BuiltClass } from "@/shared/engineTypes";
 import type { CityPayload } from "./cityPayload";
 
@@ -93,8 +93,9 @@ export function fillTown(town: Pick<CityPayload, "parcels" | "buildings">): void
  *  its own plan (`product`) keeps to the coverage of that. */
 export function drawnShare(cov: number | undefined, cls: string, mix?: Partial<Record<BuiltClass, number>>, product?: unknown): number | undefined {
   if (cov === undefined || product) return undefined;
-  const uses = (Object.entries(mix ?? (cls === "mixed" ? devMix("mixed") : {})) as [BuiltClass, number][]).filter(([, s]) => s > 0.001).map(([u]) => u);
-  const widest = Math.min(...(uses.length ? uses : [cls as BuiltClass]).map((u) => MAX_COVERAGE[u] ?? 0.8));
+  // (one plate runs the full height, so uses stacked together have the narrowest of them all, as at the desk: maxCoverageFor)
+  const stacked = cls === "mixed" || Object.values(mix ?? {}).filter((s) => (s ?? 0) > 0.001).length > 1;
+  const widest = stacked ? Math.min(...Object.values(MAX_COVERAGE)) : MAX_COVERAGE[cls as BuiltClass] ?? 0.8;
   const share = Math.max(MIN_COVERAGE, cov) / widest;
   return share > 0.995 ? undefined : Math.round(share * 1000) / 1000;
 }

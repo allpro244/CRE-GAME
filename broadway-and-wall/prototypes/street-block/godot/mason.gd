@@ -482,7 +482,7 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 
 
 func _takes(key: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
-	return designs.has(key) and _bar(key, _plot(key, bbl, ring, site), floors).is_empty()
+	return designs.has(key) and _bar(key, _plot(key, bbl, ring, site, floors), floors).is_empty()
 
 
 # Design `key` stands on all of the building's lot, or on `ring`, the part its floor area was reckoned on.
@@ -714,13 +714,26 @@ const PAVED := 0.155          # metres: the block's own paving lies at 0.14
 
 const COVERED := 0.58         # the least share of its footprint a design covers: what is left of a wedge is planted
 const MAIN := 0.45            # the least of it that its main block covers, where it has legs too
-const PLAZA := 0.42           # the same of a signature tower, whose plaza is the rest
+const SHAFT := 0.28           # the same of a signature tower, which has low wings on the rest
 
 
 # Where design `key` stands on lot `bbl`, whose building may cover `ring`: lib.seat, the same for all but the signature towers.
-func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVector2Array) -> Dictionary:
+# A tower of `floors` floors is no wider than its height carries (TOWERS): on a larger lot more of it is wings.
+func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVector2Array, floors := 0) -> Dictionary:
 	if not TOWERS.has(key): return lib.seat(bbl, ring, 0.15, site)
-	return lib.tower(bbl, ring, 0.15, site, TOWERS[key][1], TOWERS[key][2])
+	return _as_high(key, lib.tower(bbl, ring, 0.15, site, TOWERS[key][1], TOWERS[key][2]), bbl, ring, site, floors)
+
+
+func _as_high(key: String, s: Dictionary, bbl: String, ring: PackedVector2Array, site: PackedVector2Array, floors: int) -> Dictionary:
+	if s.is_empty() or not TOWERS.has(key) or floors < int(TOWERS[key][3]) or _least(key, s) <= floors: return s
+	var side: float = floors / float(TOWERS[key][5])
+	return lib.tower(bbl, ring, 0.15, site, maxf(side, side * side / minf(s.w, s.d)), TOWERS[key][2])
+
+
+# The fewest floors of tower `key` on the plot `s`. (It may be a little wider than that where the strip beside it was too
+# thin for a wing: mason/src/fit.rs STRIP.)
+func _least(key: String, s: Dictionary) -> int:
+	return maxi(int(TOWERS[key][3]), ceili((sqrt(s.w * s.d) - 1.4) * float(TOWERS[key][5])))
 
 
 # THE PLAYER'S OWN STEPS (`it.tiers`, src/godot/dynItems.ts) on the plot `s`, as lib.draw takes them: from the ground up the
@@ -763,10 +776,10 @@ func _bar(key: String, s: Dictionary, floors: int, steps: Variant = []) -> Array
 	var fit: Array = [tower[0], tower[3], tower[4]] if not tower.is_empty() else FITS.get(key, ANY)
 	# (a tower the lot has no room for says so before it asks for floors)
 	if not tower.is_empty() and not s.is_empty():
-		var low := maxi(int(fit[1]), ceili(sqrt(s.w * s.d) * tower[5]))
+		var low := _least(key, s)
 		var high := mini(int(fit[2]), floori(minf(s.w, s.d) * tower[6]))
 		if minf(s.w, s.d) < tower[0]: return ["width", tower[0]]
-		if s.fill < PLAZA: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
+		if s.fill < SHAFT or s.fill + s.legs < COVERED: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
 		if high < low: return ["to", 0]
 		return ["from", low] if floors < low else (["to", high] if floors > high else [])
 	if floors < int(fit[1]): return ["from", int(fit[1])]
@@ -794,7 +807,8 @@ func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedV
 		for k in TOWERS: _plots[k] = _plot(k, bbl, ring, site)
 	for k in _plots:
 		if not designs.has(k): continue
-		var bar := _bar(k, _plots[k], floors, _steps(tiers, _plots[k], floors))
+		var s := _as_high(k, _plots[k], bbl, ring, site, floors)
+		var bar := _bar(k, s, floors, _steps(tiers, s, floors))
 		if bar.is_empty(): out.fits.append(k)
 		else: out.bars[k] = bar
 	return out
@@ -806,7 +820,7 @@ var _plots := {}       # and where each of them stands on it
 # Design `key` on lot `bbl`, whose building may cover `ring`: its dictionary, or {} when it does not fit there.
 # `site` is the outline of a site put together from several lots, `tiers` the player's own steps (_steps).
 func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks := {}, site := PackedVector2Array(), tiers: Variant = null) -> Dictionary:
-	return _set_down(key, bbl, _plot(key, bbl, ring, site), floors, picks, tiers) if on() and designs.has(key) else {}
+	return _set_down(key, bbl, _plot(key, bbl, ring, site, floors), floors, picks, tiers) if on() and designs.has(key) else {}
 
 
 func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dictionary, tiers: Variant = null) -> Dictionary:

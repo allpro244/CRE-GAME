@@ -1512,3 +1512,14 @@ The owner: "most of the landmarks proportions on most sizes of blocks and storie
 - `mason.gd TOWERS`: Granite Steps belongs to 1928 to 1965 now. Tapering Shards goes to four floors for each metre of its narrow side, not six: thinner than that it read as a needle.
 - A reviewer who had not drawn them scored each and named its faults; all were then changed once more.
 - Looks only: no price, floor area, zoning or month changes.
+
+## Buildings that take up their plot, 1 January 2027
+
+The owner, with a lot from straight above: "fix buildings not taking up their entire (or as much as they can) plot of land particularly when the game starts." A town's plan drew each building on part of its lot (68 to 74% of the land), and a new building was drawn at the percent of the lot it is priced at, 70 or 80%, with a strip of plants all round.
+
+- A building now stands on its whole lot (`src/godot/fillLots.ts`, on the way to Godot): 95 to 97% of the land in the two towns the check builds. The plan's own outline goes along as `was` and only chooses how the building looks, so no building changed its design, finish, roof or storeys: 732 of 732 on the test town.
+- A new building fills its lot at the most its use may cover (70% for apartments, 80% for offices) and less in proportion where the player chose less. The percent is a rule of money and zoning and has not changed; the Build desk calls it the floorplate.
+- What stays open: the garden behind a row house, a truck yard at a warehouse, the light court of a large apartment house, the car park of the planned shops, and corners too pointed for a wing.
+- A landmark has low wings on what its shaft leaves free (`fit::tower` STRIP), and is no wider than its height carries (`mason.gd _as_high`). It takes its form by the ground the plan gave it and stands on all of its lot.
+- `test/godot-fill.mjs` holds the share of the land covered, that every outline stays inside its lot, and that nothing priced moves.
+- Looks only: no price, floor area, zoning or month changes.

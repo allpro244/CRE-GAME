@@ -3621,3 +3621,71 @@ counts in what the space is worth to it, at what that service costs to give
 (`service_worth_psf`); condition was already in the space's rent and score. The
 desk's renewal read (`renewalIntent`) is that comparison in expectation
 (`stay_odds`) and draws nothing.
+
+# WHAT MOVES A BLOCK'S DEMAND: the people on its streets, and nothing drawn (2026-12-31)
+
+An owner put towers on every block round one of theirs. The block read about 60
+with two of its neighbours over 90. Rents go as demand to the 1.22, so 60 beside
+90 is 39% less rent across a street, about the sharpest step Manhattan has (Park
+to Lexington Avenue, 38%, Colliers, first quarter of 2019); the other steps in
+that list are 7 to 11%.
+
+**What was wrong**, read on generated towns (`src/bin/demand-read.rs`):
+
+- *Building stopped counting.* A block's gain was cut off at 1.86 times its
+  opening people. By year 40, 157 of 834 blocks of the Great City town sat on
+  that ceiling.
+- *Much of the gap between neighbours was luck.* Each block held a random mix of
+  trades, and its "hiring" added or took up to 16 points.
+- *Owners were counted differently.* Your towers counted on leases signed over
+  gross feet, 15 to 28% short of a competitor's, which counted as full from the
+  day it opened.
+- *A building pulled down still counted as standing.*
+- *Demand fell when a tower opened.* Building sites carried a flat bonus that
+  went the day they finished, 14 to 15 points on a busy corner.
+
+**What moves it now** (`month/demand.rs`): the people on the streets within 270 m,
+nearer ones counting for more: at work, at home and at the shops, off the leases
+as they stand and by one rule for every owner (`people`). They are added up as
+trips a day, at New York City's own planning rates, 18 for 1,000 ft of offices,
+8.18 for an apartment and 78.2 for 1,000 ft of shops (CEQR Technical Manual,
+December 2025, table 16-2). The gain is the log against the same count on
+opening day, less what the buildings the town opened with gained on average,
+which is in the town's rents already.
+
+How much a log unit is worth comes from one published figure: a shop's rent
+rises 0.25% for each 1% more people going by (Koster, Pasidis and van Ommeren
+2019, "at least 0.25"). That is 9.4 points. Offices were not fitted, and come out
+near what is published for them: where they are half of the footfall, twice the
+jobs is 7% more office rent, against 6 to 8% over a US zipcode and about 20% in
+London. The ceiling, the random mix, the site bonus and the one-off bump at
+delivery are gone.
+
+| Measured | Before | After |
+|---|---|---|
+| Blocks with two neighbours 20 points or more above them, small town, year 20 (7% at the opening) | 18% | 6% |
+| The same at 30 points or more (none at the opening) | 5.9% | 0% |
+| Usual difference between neighbours' change since 2000, year 30, small town | 9.4 | 0.8 |
+| Points a block gains when towers of 20 times their lots go up on every block within 160 m, ten years on, small town | 7.9 | 9.3 |
+| The least any of the 12 blocks gained | -0.7 | 6.3 |
+
+Size counts all the way up. In the saved town of the tests, a block at 51 goes to
+55, 60 and 64 with office towers of 10, 20 and 40 times their lots round it, and
+falls to 40 where the towers of 20 stand empty.
+
+The town as a whole stays where it was: every rent, vacancy, what is built, the
+people and what property is worth all move by less than luck does, except retail
+rent, 1.5% lower, at the edge of it (four towns, two runs each side, 25 years).
+
+**Tried and dropped.** Jobs, homes and shops each with their own log: office
+towers in place of the houses and shops round a block then cost it two of the
+three, and towers of ten times their lots were worth under a point to it. The town's average by
+land: houses on the empty edge took 5 to 10% off rents across the small town.
+By the feet that stand today: a new district of towers was measured mostly
+against itself, and lost up to half its gain. A tower going up counted before it opened:
+its people left again the day it did, until its leases signed.
+
+**What to know.** A block round which nothing is built slips a point or two
+over decades. Old saves keep their scores and walk to the new ones at 7% of the way a
+month, which has no source and is a judgement. A building on land you have leased
+out has no rent roll in the game, so it counts at its market's occupancy.

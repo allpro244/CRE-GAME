@@ -772,11 +772,10 @@ Neighbourhood (SH:270-316; hidden on your own standing building; from `blockRepo
 - [ ] **F** "Jobs" · `r.jobs` · SH:274
 - [ ] **F** "Residents" · `r.residents` · SH:275
 - [ ] **F** "Storefront" · `r.amenitySf` · SH:276
-- [ ] **F** "Since 2000": "±{n} demand" or "unchanged" · `r.drift` · SH:277-282
-- [ ] **F** "Hiring": "±{n} demand" or "in line with city" · `r.hiring` · SH:283-288
+- [ ] **F** "Demand since 2000": "{n} to {n}, heading to {n}" or "Unchanged at {n}" · `r.open`, `r.now`, `r.to` · `demandMove`
+- [ ] **F** "Demand drivers": "Workers +{n}, shoppers +{n}, citywide growth −{n}" · `r.why` · `demandDrivers`
 - [ ] **F** "Employment mix": "{n}% {trade}, …" · `r.trades` · SH:289
 - [ ] **F** "Transit": line name, kind, stage, opening, "+{n} at full value · {n}% priced in" · `r.line`, `game.lines`, `workStage` · SH:290-308
-- [ ] **F** Footer "Balanced block" or "Best use for block: {use}" · `r.balanced`, `r.wants` · SH:310-314
 
 Lessee improvement (PD:1011-1036; ground-leased and the lessee has built or is building)
 - [ ] **F** "Tenant" · `gl.tenant` · PD:1020

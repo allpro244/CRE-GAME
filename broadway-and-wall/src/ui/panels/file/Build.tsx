@@ -77,6 +77,7 @@ import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
 import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
+import { demandNow } from "@/iface/gen/demand";
 import { devUseLabel } from "@/ui/panels/shared";
 import { Facts } from "@/ui/Facts";
 import { usd, sf } from "@/ui/format";
@@ -1140,7 +1141,7 @@ function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: Parc
           <td className="mono">{c.demand}</td>
         </tr>
       ))}</tbody></table>
-      <div className="pf-fx-note">Subject demand {Math.round(parcels[bbl]?.demandScore ?? 0)}/100</div></div>
+      <div className="pf-fx-note">Subject demand {Math.round(parcels[bbl] ? demandNow(game, parcels[bbl]) : 0)}/100</div></div>
   );
 }
 

@@ -50,7 +50,7 @@ Randomness enters through `mulberry32Step` (market.ts:27), `rng()`/`rrange()` (m
 | market.ts:2719, 2824, 2930, 3135, 3865-3867 | roll | noise on national unemployment, inflation (±0.4pt), u* belief, term premium (±0.30, sourced), TFP | EXOGENOUS | Term premium sourced; unemployment/inflation noise unsourced shapes. | low-med | STILL |
 | market.ts:4062-4070 | roll | secular era menus (drift, 12-25y) | EXOGENOUS | Structural demand eras. | low | STILL |
 | market.ts:5275-5276 | roll | ±0.12%/mo construction input-cost noise | EXOGENOUS | Unsized. | low | STILL |
-| demand.ts:737 | roll (hash) | block trade-mix noise 0.35-1.65 | EXOGENOUS | Which firms are where. Unsized. | low | STILL |
+| demand.ts:737 | roll (hash) | block trade-mix noise 0.35-1.65 | EXOGENOUS | Which firms are where. Unsized. | low | CHANGED (2026-12-31): it sets only the city's own share of each trade at the opening; no block's demand reads it (engine-rs month/demand.rs) |
 | demand.ts:1119-1135 | roll (hash) | civic works: year offset, where, kind, size | EXOGENOUS | CHANGED: the year comes off a schedule (LINE_RATE + one hashed phase) and the 25% shelving die is gone; funding is `cityFundsWork` / the city's own books. Corridor, kind and size are still hashed; the capitalised points should cite hedonic studies. | low | CHANGED |
 | growth.ts:356 | roll (hash) | land developer capital (uniform in log, ±0.9) | EXOGENOUS | Cited ULI/NAHB loosely. | low | STILL |
 | growth.ts:166, 499-500 (READ_SIGMA 0.10 lognormal on each developer's read of lots and costs) | roll (hash) | which developer buys a tract | EXOGENOUS (agent belief) | Sourced to appraisal dispersion (Lusht 1996; IRWA). Chooses "who reads it best", the outcome still clears on the pro forma. | low | NEW |

@@ -204,7 +204,7 @@ pub fn typical_suite_sf(rec: &ParcelRecord, use_: &str) -> f64 {
 /// liveDemand: a lot's demand score moved by its block's drift since the opening.
 pub fn live_demand(s: &GameState, base: f64, block: &str) -> f64 { live_demand_at(s, base, block, or(s.blockD.get(block), 0.0)) }
 /// live_demand with the block's drift in hand.
-fn live_demand_at(s: &GameState, base: f64, block: &str, drift: f64) -> f64 {
+pub(super) fn live_demand_at(s: &GameState, base: f64, block: &str, drift: f64) -> f64 {
     let anchor = or(s.blockA.as_ref().and_then(|a| a.get(block)), 0.0);
     let start = max(2.0, min(100.0, base + anchor));
     let moved = drift - anchor;
@@ -259,7 +259,9 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         },
     };
     let renewed = s.renewedOf.as_ref().and_then(|m| m.get(bbl)).copied();
-    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() && renewed.is_none() { return rec.clone(); }
+    // (a drift that has exactly undone the opening's anchor is a move all the same)
+    let moved = truthy(dd) || s.blockA.as_ref().is_some_and(|a| truthy(or(a.get(&rec.block), 0.0)));
+    if b.is_none() && !truthy(adj) && !moved && !marked && spec.is_none() && renewed.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
     if let Some(g) = grades { out.grades = Some(g.clone()); }
@@ -269,7 +271,7 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     }
     if renewed.is_some() { out.effYear = renewed; }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
-    if truthy(dd) {
+    if moved {
         let d1 = live_demand_at(s, rec.demandScore.0, &rec.block, dd);
         out.demandScore = JsNum(d1);
         out.landPsf = JsNum(out.landPsf.0 * ((0.6 + 0.9 * d1 / 100.0) / (0.6 + 0.9 * rec.demandScore.0 / 100.0)));

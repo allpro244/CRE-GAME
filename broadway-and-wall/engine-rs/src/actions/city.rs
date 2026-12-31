@@ -118,7 +118,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "firmLinks" => crate::month::economy::firm_links(s, arg_num(a, 0)),
         "isCivicLand" => json!(crate::month::listings::is_civic_land(s, arg_str(a, 0))),
         // blockReport(s, parcels, block)
-        "blockReport" => lots::with_parcels(|p| crate::month::demand::block_report(s, p, arg_str(a, 0))).unwrap_or(Value::Null),
+        "blockReport" => lots::with_parcels(|p| crate::month::demand::block_report(s, p, arg_str(a, 0), arg_str(a, 1))).unwrap_or(Value::Null),
         "payInDollars" => crate::month::households::pay_in_dollars(s).unwrap_or(Value::Null),
         "mainlandStats" => crate::month::households::mainland_stats(s).unwrap_or(Value::Null),
         _ => return None,

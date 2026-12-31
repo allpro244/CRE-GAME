@@ -290,20 +290,22 @@ export function Big({ label, value, bad, warn, title, why }: { label: string; va
   );
 }
 
-// Why a corner is getting better, in the terms a principal actually thinks in:
-// how many people work here, how many live here, how much of it is open to the
-// street — and which of the three is missing. The demand number on the card is
-// downstream of exactly these; nothing here is decoration.
-// The engine probes the block with a test floorplate of each use and reports
-// which one moves it most, so the copy says exactly that — a marginal claim,
-// not an assertion about what the block does or doesn't have.
-export const WANTS_LABEL: Record<string, string> = {
-  office: "Office",
-  industrial: "Industrial",
-  multifamily: "Apartments",
-  retail: "Retail",
-  mixed: "Mixed use",
-};
+type BlockRead = NonNullable<ReturnType<typeof blockReport>>;
+/** A lot's demand since the game opened: `46 to 50, heading to 67`. */
+export function demandMove(r: BlockRead): string {
+  const [open, now, to] = [r.open, r.now, r.to].map(Math.round);
+  // (28.5 and 28.4 round apart, and are no move)
+  return `${open === now || Math.abs(r.now - r.open) < 0.5 ? `Unchanged at ${now}` : `${open} to ${now}`}${Math.abs(r.to - r.now) >= 1 ? `, heading to ${to}` : ""}`;
+}
+/** What takes it from where it opened to where it is heading, largest first: `Workers +14, shoppers +3, citywide growth −6`. */
+export function demandDrivers(r: BlockRead): string {
+  const w = r.why;
+  const parts: [string, number][] = [["workers", w.offices], ["residents", w.homes], ["shoppers", w.shops], ["public works", w.works],
+    ["major employer", w.employer], ["spillover", w.spill], [w.town < 0 ? "citywide growth" : "citywide decline", w.town]];
+  const said = parts.filter(([, v]) => Math.abs(v) >= 0.5).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.round(Math.abs(v))}`).join(", ");
+  return said ? said[0].toUpperCase() + said.slice(1) : "None";
+}
+// Who is within a walk of the lot, and what that has done to its demand.
 export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   useNativeReads();
   const game = useHeldGame(bbl);
@@ -311,10 +313,9 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   // block drift moves without touching the holding — keep this readout live
   useStore((s) => s.game?.blockD?.[block] ?? 0);
   if (!parcels) return null;
-  const r = blockReport(game, parcels, block);
+  const r = blockReport(game, parcels, block, bbl);
   if (!r) return null;
   const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));
-  const moved = Math.abs(r.drift) >= 0.5;
   return (
     <div className="deal" key={bbl}>
       <div className="deal-head">Neighborhood, 5 min walk</div>
@@ -322,18 +323,8 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
         <Row k="Jobs" v={n(r.jobs)} />
         <Row k="Residents" v={n(r.residents)} />
         <Row k="Retail" v={sf(r.amenitySf)} />
-        <Row
-          k="Demand since 2000"
-          v={moved ? `${r.drift > 0 ? "+" : ""}${r.drift.toFixed(0)}` : "Unchanged"}
-          strong={r.drift > 0.5}
-          warn={r.drift < -0.5}
-        />
-        <Row
-          k="Demand from hiring vs city"
-          v={Math.abs(r.hiring) < 0.5 ? "In line" : `${r.hiring > 0 ? "+" : ""}${r.hiring.toFixed(0)}`}
-          strong={r.hiring > 0.5}
-          warn={r.hiring < -0.5}
-        />
+        <Row k="Demand since 2000" v={demandMove(r)} strong={r.now - r.open > 0.5} warn={r.now - r.open < -0.5} />
+        <Row k="Demand drivers" v={demandDrivers(r)} />
         <Row k="Jobs by industry" v={r.trades.map((t) => `${Math.round(t.share * 100)}% ${t.label.toLowerCase()}`).join(", ")} />
         {r.line ? (() => {
           // The report names the strongest work near this block and what it is
@@ -354,7 +345,6 @@ export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
                 + `, +${line.pts} demand once open, ${Math.round(st.priced * 100)}% priced in`;
           return <Row k="Transit" v={v} strong />;
         })() : null}
-        <Row k="Use adding most demand" v={r.balanced ? "None stands out" : WANTS_LABEL[r.wants]} />
       </div>
     </div>
   );

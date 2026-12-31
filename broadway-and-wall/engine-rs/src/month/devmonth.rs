@@ -300,8 +300,6 @@ pub(super) const MINI_PERM_TERM_M: f64 = 60.0;
 /// What a construction lender's own loan is tested on, yours or a firm's: the coverage and the loan to value it keeps, and
 /// the month its tests begin, once the building has had time to let.
 pub(super) fn mini_perm_tests(month: f64) -> (f64, f64, f64) { (1.05, 0.9, month + 36.0) }
-const DRIFT_CAP: f64 = 34.0;
-const TOTAL_CAP: f64 = 36.0;
 
 /// proforma.ts dominantOf: the first use holding the largest share.
 pub fn dominant_of(mix: &JsMap<JsNum>) -> &'static str {
@@ -309,15 +307,6 @@ pub fn dominant_of(mix: &JsMap<JsNum>) -> &'static str {
     let mut bv = f64::NEG_INFINITY;
     for (k, v) in mix.0.iter() { if best.is_none() || v.0 > bv { best = Some(k.as_str()); bv = v.0; } }
     match best { Some(k) => super::appr::BUILT_CLASSES.iter().copied().find(|c| *c == k).unwrap_or("office"), None => "office" }
-}
-/// demand.ts nudgeBlockDemand.
-pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
-    let ee = s.blockE.get_or_insert_with(JsMap::new);
-    let e = crate::jsnum::fixed(max(-DRIFT_CAP, min(DRIFT_CAP, ee.get(block).map_or(0.0, |v| v.0) + pts)), 2);
-    if e == 0.0 { ee.remove(block); } else { ee.set(block, JsNum(e)); }
-    let anchor = s.blockA.as_ref().and_then(|a| a.get(block)).map_or(0.0, |v| v.0);
-    let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
-    if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
 }
 pub(crate) fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
     Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
@@ -362,8 +351,6 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if let Some(dr) = d.draw { b.draw = Some(JsNum(crate::jsnum::fixed(dr.0, 2))); }
         if let Some(a) = d.anchors.as_ref().filter(|a| !a.is_empty()) { b.anchors = Some(a.iter().map(|x| x.name.clone()).collect()); }
     }
-    let block = super::lots::with_parcels(|p| super::demand::demand_model(p).of_bbl_ix.get(&bbl).map(|&i| super::demand::demand_model(p).of_bbl[i].1.clone()));
-    if let Some(b) = block { nudge_block_demand(s, &b, min(4.0, 1.0 + d.sf.0 / 150_000.0)); }
     let firm = s.firm.as_ref().map(|f| f.short.clone()).unwrap_or_else(|| "You".into());
     let mut ev = event(month, "delivered");
     ev.r#use = Some(dom.to_string()); ev.sf = Some(d.sf); ev.floors = Some(d.floors); ev.party = Some(firm);

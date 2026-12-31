@@ -1,10 +1,10 @@
 import { OffMarket } from "@/ui/panels/file/OffMarket";
-import { jobBuilt } from "@/shared/cityJobs";
 import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
 import { clearBill } from "@/ui/rebuild";
 import { OwnerName } from "@/ui/kit/Owner";
-import { jobTrouble } from "@/iface/gen/jobTrouble";
+import { jobSite, othersAtWork } from "@/shared/cityJobs";
+import { OthersJob } from "./file/OthersJob";
 import { stanceOf, costPaid } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
@@ -236,7 +236,7 @@ function ParcelPanelInner({
       )}
 
       {on("summary") && <div className="chip-row">
-        {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
+        {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{(!isBuilt && jobSite(game, selectedBBL)) || useLabel(rec)}</span>}
         {holding && !dupe && <OwnerName game={game} bbl={holding.bbl} />}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
           <span className="chip">Tenant's building</span>
@@ -615,37 +615,7 @@ function ParcelPanelInner({
       {/* SOMEBODY ELSE'S CRANE. A job on this site that is not yours — named or
           anonymous — is the most important thing on the parcel, because it is
           the space that will be competing with yours the year it opens. */}
-      {on("summary") && !dev && (() => {
-        const j = (game.cityJobs ?? []).find((x) => x.bbl === selectedBBL);
-        if (!j) return null;
-        const firm = game.rivals?.find((r) => r.id === j.firmId);
-        const bld = !firm && j.builderId ? (game.builders ?? []).find((b) => b.id === j.builderId) : undefined;
-        const pct = jobBuilt(j, game.month) * 100;
-        const trouble = jobTrouble(game, j);
-        return (
-          <div className="deal">
-            <div className="deal-head">
-              {trouble ? `Construction: ${trouble.label.toLowerCase()}` : j.orphaned ? "Construction stopped" : `Under construction${firm ?? bld ? `, ${(firm ?? bld)!.name}` : ""}`}
-            </div>
-            {trouble && <div className="hint bad" role="status">{trouble.why}</div>}
-            <div className="grid">
-              <Row k="Project" v={`${sf(j.sf)} ${j.use}, ${j.floors} floors`} strong />
-              <Row k="Progress" v={`${pct.toFixed(0)}%`} />
-              <Row k={j.orphaned ? "Status" : "Delivers"}
-                v={j.orphaned ? "Developer failed" : monthLabel(j.deliverM)}
-                bad={j.orphaned} />
-              {j.firmId && !j.orphaned && j.cost !== undefined && <Row k="Budget" v={usd(j.cost)} />}
-              {bld && <Row k="Developer" v={`${bld.founder}, since ${monthLabel(bld.bornM)}, ${bld.delivered} delivered`
-                + (bld.handedBack ? `, ${bld.handedBack} handed to lender` : bld.underwater ? `, ${bld.underwater} below cost` : "")}
-                bad={bld.handedBack > 0} />}
-              {j.merchant?.lender && !j.firmId && <Row k="Construction loan" v={`${j.merchant.lender}, ${Math.round(100 * j.merchant.loan / Math.max(1, j.merchant.basis))}% LTC`} />}
-            </div>
-            {j.orphaned && (
-              <div className="hint">Buyer funds completion.</div>
-            )}
-          </div>
-        );
-      })()}
+      {on("summary") && !dev && <OthersJob game={game} bbl={selectedBBL} />}
 
       {on("summary") && !memoed && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
 
@@ -1029,7 +999,11 @@ function ParcelPanelInner({
 
       {on("deal") && !listing && !holding && (() => {
         const offContract = game.talks?.[selectedBBL]?.agreed ? game.talks[selectedBBL] : null;
-        return (
+        // somebody is building here: what it is and when it opens, and no owner to call until then
+        const job = <OthersJob game={game} bbl={selectedBBL} />;
+        if (!offContract && othersAtWork(game, selectedBBL)) return job;
+        return (<>
+        {tab === undefined && job}
         <div className="deal">
           <div className="deal-head">Off market</div>
           {offContract ? (
@@ -1113,7 +1087,7 @@ function ParcelPanelInner({
             </>
           )}
         </div>
-        );
+        </>);
       })()}
 
       {on("build") && holding && dev && (

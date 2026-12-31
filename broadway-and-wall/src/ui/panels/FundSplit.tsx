@@ -121,6 +121,13 @@ export function closeWords(game: GameState, split: number, equity: number, poste
   return split >= 1 ? `${fundName(game)} pays ${usd(fund)}` : split > 0 ? `${fundName(game)} ${usd(fund)} + you ${usd(own)}` : `${usd(Math.max(0, equity - posted))} due`;
 }
 
+/** Said on the Build desk in the open, while the fund is buying and the lot is all yours: your fund cannot pay for this job
+ * (FUND_SYSTEM_PLAN.md part 11, decision 1). */
+export function FundCannotBuild({ game, bbl }: { game: GameState; bbl: string }) {
+  if (!splitOffered(game) || ownerOf(game, game.holdings[bbl])?.kind !== "you") return null;
+  return <div className="pf-asm-hint"><span>You own this lot, so you pay. {fundName(game)} can only build on a lot it buys.</span></div>;
+}
+
 /** Who pays on a building somebody already owns: its owner, in the shares they own it. Nothing before you have a fund. */
 export function OwnerPays({ game, parcels, bbl, due, what }: { game: GameState; parcels: ParcelTable; bbl: string; due: number; what: string }) {
   useNativeReads();

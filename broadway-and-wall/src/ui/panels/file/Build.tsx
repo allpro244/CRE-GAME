@@ -72,6 +72,7 @@ import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } fro
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { FundCannotBuild } from "@/ui/panels/FundSplit";
+import { fundName, ownerOf } from "@/ui/kit/Owner";
 import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
 import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
@@ -1406,9 +1407,15 @@ function useReceipt(now: Figures | null, trying: boolean): Receipt {
   return trying ? live.current : last;
 }
 const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string, subBad = bad) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={subBad ? "pf-bad" : ""}>{sub}</em>}</div>;
+/** Who pays, said beside the money, where a fund owns the lot or part of it. */
+function payer(game: GameState | null, bbl: string): string {
+  if (!game) return "";
+  const kind = ownerOf(game, game.holdings[bbl])?.kind;
+  return kind === "fund" ? `${fundName(game)} pays, ` : kind === "both" ? "Both pay, " : "";
+}
 /** Where the equity comes from: your cash first, then the line. A fund's lot is paid from more than your cash: what is left of it all. */
 function paidFrom(d: DeskScheme, game: GameState | null, bbl: string): string {
-  if (!game || d.purse.fund || (game.holdings[bbl]?.fundShare ?? 0) > 0) return `${compact(d.have - d.need.whole)} left`;
+  if (!game || d.purse.fund || (game.holdings[bbl]?.fundShare ?? 0) > 0) return `${payer(game, bbl)}${compact(d.have - d.need.whole)} left`;
   const cash = Math.max(0, game.cash), line = d.need.whole - cash;
   return line >= 500 ? `${usd(cash)} cash, ${usd(line)} from your line` : `${usd(Math.max(0, -line))} cash left`;
 }
@@ -2128,7 +2135,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Total cost", usd(now.cost), `${plan.months} mo build`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "", now.yoc != null ? "your study" : ask)}
             {profitFig(now, opening)}
-            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
+            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${payer(game, bbl)}${compact(have - need)} left`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <Commits p={plan} when={ok ? "Today" : "At the start"} can={ok && short <= 0 && !purse.closed} game={game} dayOne={today} margin={cash.margin} extra={["Of today, to clear the building", free.payoff + clear]} fund={purse.fund} staff={purse.fund ? 0 : jobStaffYr(game)} />
           <OffMarket bbls={[bbl]} />

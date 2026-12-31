@@ -12,6 +12,7 @@ import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
 import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
+import { letterSigned } from "@/state/leaseNews";
 import { marketTurn, monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
@@ -254,6 +255,8 @@ interface AppState {
   yearReviewY: number | null;
   /** The year card is drawn only when asked for — a December no longer stops the clock. */
   yearReviewOpen: boolean;
+  /** What the lease you just signed cost you, for its card in the corner (LeaseToasts.tsx). */
+  leaseNote: { m: number; bbl: string; name: string; text: string } | null;
   openYearReview: (y?: number) => void;
   dismissYearReview: () => void;
   /** Milestones reached in the last advance, for the banner (UI only). */
@@ -810,8 +813,8 @@ async function tellMonth(prev: GameState, next: GameState, line: (g: GameState, 
   const live = () => { const st = useStore.getState(); return st.game?.month === next.month && st.game.seed === next.seed && st.prevForDigest === prev; };
   const told = await settleReads(() => {
     const g = useStore.getState().game!, now = attentionItems(g, parcels), keys = said.keys;
-    // (a contract has its card; a worn part is said only where the month brought nothing else)
-    const fresh = keys ? now.filter((a) => !keys.has(a.key) && !a.key.startsWith("contract:")) : [];
+    // (a contract has its card, and so has a tenant gone bankrupt; a worn part is said only where the month brought nothing else)
+    const fresh = keys ? now.filter((a) => !keys.has(a.key) && !a.key.startsWith("contract:") && !a.key.startsWith("tenant-dark:")) : [];
     const attn = fresh.find((a) => !a.key.startsWith("parts-due:")) ?? fresh[0];
     const first = line(g, attn);
     return [() => { said.keys = new Set(now.map((a) => a.key)); unsaid = null; }, ...deliveryTold(from, g, parcels), ...yearTold(from, g, set), ...(first ? [first] : [])];
@@ -1564,6 +1567,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   ticking: false,
   prevForDigest: null,
   moneyCards: [],
+  leaseNote: null,
   monthNotes: [],
   dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
@@ -2054,9 +2058,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // An error can still carry a new state — a counter the tenant took but you
     // could not fund kills the deal, and that has to stick.
     if (r.err) { toast(r.err, "err"); if (r.s !== game) { set({ game: r.s }); void persist(r.s); } return { ok: false, msg: r.err }; }
-    set({ game: r.s });
     const loi = game.lois.find((l) => l.id === id);
-    if (action === "decline" && loi) toast(`Declined ${loi.name} at ${addressOf(loi.bbl)}.`);
+    // A LEASE IS TOLD IN ONE PLACE: its card in the corner, with what it cost you, and not the line in the middle too
+    const signed = !!loi && letterSigned(game, r.s, loi), drew = (r.s.loc?.balance ?? 0) - (game.loc?.balance ?? 0);
+    set({ game: r.s, leaseNote: signed ? { m: r.s.month, bbl: loi.bbl, name: loi.name, text: `${moneyMoved(game, r.s, loi.bbl)}${drew >= 1 ? ` Drew ${usdShort(drew)} on the credit line.` : ""}`.trim() } : null });
+    if (signed) { /* (LeaseToasts.tsx) */ }
+    else if (action === "decline" && loi) toast(`Declined ${loi.name} at ${addressOf(loi.bbl)}.`);
     else if (r.msg) toast(r.msg + moneyMoved(game, r.s, loi?.bbl));
     void persist(r.s);
     return { ok: true, msg: r.msg };

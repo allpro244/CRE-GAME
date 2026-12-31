@@ -1933,7 +1933,7 @@ color: var(--text-3);
   background: var(--surface-1); color: var(--text);
 }
 
-/* THE TOAST LANE — up to three, newest at the bottom (see App.tsx Toast). */
+/* The answer to your own press, one line (App.tsx Toast). */
 .toast-stack {
   position: absolute; top: calc(var(--topbar-h, 91px) + 12px); left: 50%; transform: translateX(-50%);
   z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -2005,41 +2005,6 @@ color: var(--text-3);
 .hover-tip .ht-row span { opacity: 0.72; }
 .hover-tip .ht-row.bad b { color: var(--neg); }
 .hover-tip .ht-row.sale b { color: var(--accent); }
-
-/* AT RISK (ui/AtRiskBanner.tsx, and toast-critical). The one red thing on the
-   screen: something the firm owns is being taken. Nothing else uses this
-   colour block, so a foreclosure never reads like a broker's call. */
-.at-risk {
-  pointer-events: auto; width: min(640px, calc(100vw - 32px));
-  background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
-  border-radius: var(--radius); box-shadow: var(--shadow-3);
-  font-family: var(--font-ui); font-size: var(--fs-body); overflow: hidden;
-  animation: at-risk-arrive 0.3s var(--ease);
-}
-.at-risk-head {
-  display: flex; align-items: center; gap: 8px; padding: 4px 8px;
-  font-weight: var(--fw-strong);font-size: var(--fs-small); background: #6e1a0e;
-}
-.at-risk-fold {
-  margin-left: auto; background: none; border: 0; color: inherit; cursor: pointer; font-size: var(--fs-body); padding: 0 4px;
-}
-.at-risk-row {
-  display: block; width: 100%; text-align: left; background: none; border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.14); color: inherit; font: inherit;
-  padding: 8px 12px; cursor: pointer; line-height: 1.35;
-}
-.at-risk-row:hover { background: rgba(255, 255, 255, 0.1); }
-.at-risk-go { opacity: 0.75; white-space: nowrap; font-size: var(--fs-small); }
-.at-risk-more { padding: 4px 12px 8px; opacity: 0.8; font-size: var(--fs-small); }
-.toast-stack .toast.toast-critical {
-  background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
-  font-family: var(--font-ui); font-size: var(--fs-head); font-weight: var(--fw-strong);
-}
-.toast-stack .toast.toast-critical .toast-go { color: inherit; text-decoration: underline; }
-@keyframes at-risk-arrive { 0% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .at-risk { animation: none; }
-}
 
 /* THE CITY DESK (ui/panels/PlayersPage, NewsPage). One view switch
    per page, directly under the desk tabs, in place of the button rows, pill

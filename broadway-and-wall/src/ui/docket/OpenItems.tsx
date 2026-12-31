@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNativeReads } from "@/state/nativeReads";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
-import { buildDocket } from "@/ui/docket/build";
+import { docketGroups } from "@/ui/docket/build";
+import { useOpenItems } from "@/ui/docket/useOpenItems";
 import Docket from "@/ui/docket/Docket";
 
 /**
@@ -9,17 +9,16 @@ import Docket from "@/ui/docket/Docket";
  * Leasing never saw it, and a tenant's request lapsed unread. The top bar's button counts it and drops the same list.
  */
 export default function OpenItems() {
-  const reads = useNativeReads();
   const game = useStore((s) => s.game);
-  const parcels = useStore((s) => s.parcels);
-  const snooze = useStore((s) => s.docketSnooze);
-  const notes = useStore((s) => s.monthNotes);
   const page = useStore((s) => s.page);
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(12);
   const ref = useRef<HTMLDivElement>(null);
-  const items = useMemo(() => (game && !game.gameOver && !game.spectator ? buildDocket(game, parcels, snooze, true, notes) : []), [reads, game, parcels, snooze, notes]);
-  // red only for what cannot wait: something urgent, or an answer due this month
+  const items = useOpenItems();
+  // THE ONE ALARM A PAGE KEEPS: the red head of the list is on the map, so over a page, or with the map's panel hidden,
+  // the button itself turns red for as long as something is being lost (docket.css). The figure alone is red for an
+  // answer that cannot wait.
+  const risk = docketGroups(items).risk.length;
   const now = !!game && items.some((it) => it.urgent || (it.due !== undefined && it.due <= game.month));
   useEffect(() => { setOpen(false); }, [page]);
   useEffect(() => {
@@ -38,9 +37,9 @@ export default function OpenItems() {
   };
   return (
     <div className="open-items" ref={ref}>
-      <button type="button" className="tstat tstat-keep tstat-btn" style={{ "--tw": "72px" } as React.CSSProperties} onClick={toggle} aria-expanded={open} aria-haspopup="dialog">
+      <button type="button" className={"tstat tstat-keep tstat-btn" + (risk ? " open-items-risk" : "")} style={{ "--tw": "72px" } as React.CSSProperties} onClick={toggle} aria-expanded={open} aria-haspopup="dialog">
         <span className="tstat-label">Open items</span>
-        <span className={"tstat-value mono" + (now ? " neg" : "")}>{items.length}</span>
+        <span className={"tstat-value mono" + (now && !risk ? " neg" : "")}>{items.length}</span>
       </button>
       {open && !game.gameOver && <div className="nw-pop open-items-pop" role="dialog" aria-label="Open items" style={{ left }}><Docket drop onGo={() => setOpen(false)} /></div>}
     </div>

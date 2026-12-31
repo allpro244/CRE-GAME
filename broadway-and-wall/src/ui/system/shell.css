@@ -408,29 +408,9 @@ text-transform: none;
 }
 .app .map-rail .cycle-digest { padding: 0; }
 .app .map-rail .map-hud { max-height: none; overflow: visible; }
-.app .map-rail .docket-list { max-height: min(40vh, 420px); }
 
-/* docket rows */
-.app .docket-head { gap: 8px; }
-.app .docket-row {
-  gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-}
+/* the list (docket.css) */
 .app .docket-list { gap: 0; margin-top: 8px; }
-.app .docket-list > :first-child { border-top: 0; padding-top: 2px; }
-.app .docket-title, .app .docket-title-link { font-size: var(--fs-note); color: var(--text); }
-.app .docket-sub { font-family: var(--font-ui); font-size: var(--fs-small); color: var(--text-3); }
-.app .docket-row .btn,
-.app .docket-row .year-rail-go { min-height: 24px; padding: 2px 8px; font-size: var(--fs-note); box-shadow: none; }
-.app .docket-row .docket-later { border-color: transparent; background: transparent; color: var(--text-3); }
-.app .docket-row .docket-later:hover { color: var(--text); background: var(--surface-3); }
-/* A row is a line or three, not a paragraph; the whole sentence is on hover
-   and one click away. */
-.app .docket-title {
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.app .docket-more { font-style: normal; color: var(--text-3); }
 
 /* city HUD */
 .app .map-hud-label { font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui);color: var(--text-3); }

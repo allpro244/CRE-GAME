@@ -7,13 +7,13 @@ import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { AutoCaps } from "@/shared/types/engine/leasing";
 import type { Alert, Tenant } from "@/shared/types/engine/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
-import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
+import { portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
 import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
 import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
 import { letterSigned } from "@/state/leaseNews";
-import { marketTurn, monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
+import { marketTurn, monthLines, newDeliveries, newExits, newsLine, saidLines, type NewsRow } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
@@ -72,7 +72,6 @@ import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nati
 import { withReadStatus } from "@/iface/runtime";
 import { landRun, POOL } from "@/state/moneyAhead";
 import type { MoneyCard, MonthNote } from "@/state/moneyCards";
-import type { AttentionItem } from "@/shared/types/engine/sim";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
@@ -194,7 +193,13 @@ interface AppState {
   /** Step back to the previous room and deed. No-op with nowhere to go. */
   goBack: () => void;
   /** `attnKey`: an attentionItems key — clicking the toast opens it via openAttention. */
-  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** Why the clock stopped: first in the lane, and no other line pushes it off. */ stop?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
+  toast: {
+    text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string;
+    /** Why the clock stopped. `bare`: the same without the reason, for when a card on the screen already gives it. */
+    stop?: boolean; bare?: string;
+    /** The line still up is of a game just left. */
+    alone?: boolean;
+  } | null;
   /** Command palette (Cmd/Ctrl-K). View flag only — never part of the save. */
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
@@ -239,6 +244,10 @@ interface AppState {
   /** What happened to the player's money, waiting to be read (state/moneyCards.ts), and the month's own lines for Open items. */
   moneyCards: MoneyCard[];
   monthNotes: MonthNote[];
+  /** The month's news, on the card in the corner (LeaseToasts.tsx): it leaves by itself and wants nothing. */
+  monthNews: { m: number; rows: NewsRow[] } | null;
+  /** What the months you just played did to your cash, over the figure for a moment (TopBar.tsx). */
+  cashStep: { text: string; up: boolean; at: number } | null;
   dismissMoneyCard: (key: string) => void;
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
@@ -679,26 +688,24 @@ export const pendingGoal: { id: GoalId | null } = { id: null };
  * What was already said, and what the month being left had on it. The engine holds one state, and the month after may
  * land before its answers do, so this is kept here rather than asked of the month before.
  */
-const said: { seed?: number; year: number; tier: number; keys: Set<string> | null } = { year: -1, tier: -1, keys: null };
+const said: { seed?: number; year: number; tier: number } = { year: -1, tier: -1 };
 /** The cards and lines a month brought, each run once its answers are in (tellMonth). */
 type Told = (() => void)[];
 function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void): Told {
   const out: Told = [];
   const y = lastYear(next), before = said.year, table = useStore.getState().parcels;
   // THE YEAR IS TOLD IN JANUARY, once its appraisals are in: told in December it said the year had gained what the next
-  // line said it had lost. Without a goal it is a line in the toast lane that a click opens, since a card holds Play
+  // line said it had lost. Without a goal it is a line of the month's news that a click opens, since a card holds Play
   // until it is dismissed. A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one the card opens by itself, behind any
   // card that wants an answer first (App.tsx, hud.css), and stays until it is closed.
   if (table && y > before) {
     const today = standingOf(next, table), r = firmYear(next, y, today), open = isLive(prev.goal) && cardsOpen();
     out.push(() => { said.year = y; if (r) { set({ yearReviewY: y, yearReviewOpen: false }); if (open) set({ yearReviewOpen: true }); } });
-    // after this tick, so the advance's own month-close toast does not land
-    // on the same render and swallow it
     if (r && !open) {
       const same = yearsAtRank(next, y, today), aim = isLive(next.goal) ? goalProgress(next, table) : null;
       const values = nwMoveOf(next, table, r.from, r.to)?.by[CAUSES.findIndex((c) => c.k === "values")];
-      const text = `${START_YEAR + y} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${values && Math.abs(values) >= 1000 ? ` Property values ${usdSigned(values)}.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
-      out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
+      const sub = `Net worth ${usdShort(r.nw1)}, ${pctSigned(grew(r.nw0, r.nw1))}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${values && Math.abs(values) >= 1000 ? ` Property values ${usdSigned(values)}.` : ""}${aim ? ` Goal: ${aim.text}.` : ""}`;
+      out.push(() => { if (!useStore.getState().yearReviewOpen) tellNews([{ key: `year:${y}`, title: `${START_YEAR + y} annual review`, sub, year: true }]); });
     }
   }
   // A milestone is a moment, not a line on the tape.
@@ -724,7 +731,7 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
   const g = next.goal;
   if (isLive(prev.goal) && g && (g.doneM !== undefined || g.failedM !== undefined) && g.setM === prev.goal.setM) {
     const verdict = g.doneM !== undefined ? "done" as const : "failed" as const, name = g.label ?? goalDef(g.id).label;
-    out.push(() => { if (cardsOpen()) set({ goalCard: verdict }); else sayAfter(`Goal ${verdict === "done" ? "met" : "missed"}: ${name}.`); });
+    out.push(() => { if (cardsOpen()) set({ goalCard: verdict }); else tellNews([{ key: `goal:${g.setM}`, title: `Goal ${verdict === "done" ? "met" : "missed"}: ${name}`, attnKey: "goal" }]); });
   }
   return out;
 }
@@ -747,7 +754,7 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
   // THE CARD IS FOR THE SKYLINE: yours or the street's, only one of the five
   // largest buildings on the map takes the screen (deliveryNotice.ts, a
   // deliberate call in f4214ba). Your own smaller job still gets its moment
-  // in the toast lane — with the one fact the card would have led with, what
+  // on the corner card, with the one fact the card would have led with, what
   // it is worth against what it cost, rather than a bare address.
   const candidates = [...player, ...rival].filter((b) => parcels && deliveryWorthCeremony(next, parcels, b));
   const mine = candidates.filter((b) => player.includes(b));
@@ -756,15 +763,16 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
   const small = player.filter((b) => !mine.includes(b)).flatMap((own) => {
     const oh = next.holdings[own];
     if (!oh || !parcels) return [];
-    return [`${resolveRec(parcels, next, own)?.address ?? own} complete. Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}.`];
+    return [{ key: `built:${own}`, built: true, bbl: own, title: resolveRec(parcels, next, own)?.address ?? own, sub: `Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}` }];
   });
   const out: Told = [];
   if (cards.length && cardsOpen()) out.push(() => useStore.setState((st) => {
     const all = [...(st.deliveryCeremony ? [st.deliveryCeremony, ...st.deliveriesWaiting] : []), ...cards];
     return { deliveryCeremony: all[0], deliveriesWaiting: all.slice(1) };
   }));
-  const words = [...small, ...mine.map((b) => `${next.holdings[b] && parcels ? resolveRec(parcels, next, b)?.address ?? "Your building" : "Your building"} complete.`)];
-  if (words.length) out.push(() => sayAfter(words.join(" ")));
+  // (one with a card in the middle of the screen is told there and nowhere else)
+  const rows: NewsRow[] = [...small, ...(cardsOpen() ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
+  if (rows.length) out.push(() => tellNews(rows));
   return out;
 }
 /** What the card for a finished building says. */
@@ -807,7 +815,7 @@ function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, m
 let unsaid: GameState | null = null;
 /** Whether a month on screen has landed and not been spoken of yet. */
 const stillUnsaid = (g: GameState): boolean => !!unsaid && unsaid.seed === g.seed && unsaid.month < g.month;
-async function tellMonth(prev: GameState, next: GameState, line: (g: GameState, attn?: AttentionItem) => (() => void) | null): Promise<void> {
+async function tellMonth(prev: GameState, next: GameState, line: (g: GameState) => (() => void) | null): Promise<void> {
   const parcels = useStore.getState().parcels;
   if (next.spectator || !parcels) return;
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
@@ -815,12 +823,8 @@ async function tellMonth(prev: GameState, next: GameState, line: (g: GameState, 
   unsaid = from;
   const live = () => { const st = useStore.getState(); return st.game?.month === next.month && st.game.seed === next.seed && st.prevForDigest === prev; };
   const told = await settleReads(() => {
-    const g = useStore.getState().game!, now = attentionItems(g, parcels), keys = said.keys;
-    // (a contract has its card, and so has a tenant gone bankrupt; a worn part is said only where the month brought nothing else)
-    const fresh = keys ? now.filter((a) => !keys.has(a.key) && !a.key.startsWith("contract:") && !a.key.startsWith("tenant-dark:")) : [];
-    const attn = fresh.find((a) => !a.key.startsWith("parts-due:")) ?? fresh[0];
-    const first = line(g, attn);
-    return [() => { said.keys = new Set(now.map((a) => a.key)); unsaid = null; }, ...deliveryTold(from, g, parcels), ...yearTold(from, g, set), ...(first ? [first] : [])];
+    const g = useStore.getState().game!, first = line(g);
+    return [() => { unsaid = null; }, ...deliveryTold(from, g, parcels), ...yearTold(from, g, set), ...(first ? [first] : [])];
   }, live);
   told?.forEach((f) => f());
 }
@@ -857,15 +861,14 @@ function pushNav(
  * the next is being played, so nothing waits on it). The engine holds one state: asked later, these reads are
  * refused and come back as zero, which the net worth card and the credit line then printed as this month's change.
  */
-function keepLastMonth(game: GameState, parcels: ParcelTable, attention: boolean): void {
+function keepLastMonth(game: GameState, parcels: ParcelTable): void {
   if (game.spectator) return;
   nwOf(game, parcels); locLimit(game, parcels); depositsHeld(game); firmTier(game);
   for (const h of Object.values(game.holdings)) ownedHoldingValue(game, parcels, h);
-  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: lastYear(game), tier: -1, keys: null });
-  const tier = withReadStatus(() => firmTier(game).tier), items = withReadStatus(() => (attention ? attentionItems(game, parcels) : []));
+  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: lastYear(game), tier: -1 });
+  const tier = withReadStatus(() => firmTier(game).tier);
   if (stillUnsaid(game)) return;   // what this month brought is still to be said: it is not yet old news
   if (!tier.pending) said.tier = tier.value;
-  if (attention && !items.pending) said.keys = new Set(items.value.map((a) => a.key));
 }
 
 let monthInFlight: Promise<void> | null = null;
@@ -887,7 +890,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
     tickStart();
     try {
       const playing = monthOffThread(game, parcels, bbls, adjacency, holdReadsForMonth);
-      keepLastMonth(game, parcels, !opts?.quiet);
+      keepLastMonth(game, parcels);
       ticked = await playing;
     } finally {
       tickEnd();
@@ -910,27 +913,39 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   set({ game: next, prevForDigest: game });
   landed(game, next);
   void persist(next);
-  // Month-close feedback: the date, the cash that moved, and the first thing that is NEW this month: a standing item
-  // used to ride every month's line while the docket already holds it. A quiet month answers in the date tile (TopBar)
-  // instead. Continuous play has no line.
-  const dCash = next.cash - cash0;
-  void tellMonth(game, next, (g, attn) => {
-    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()], turn = marketTurn(game, g);
-    if (opts?.quiet || !(cashBit || attn || own.length || turn.length)) return own.length ? () => saidLines(own) : null;
-    // (what cannot wait is said beside the month's own lines, and first: a line on a letter hid a building being lost)
-    const now = attn && (!own.length || attn.critical) ? attn : undefined;
-    const text = [`${monthLabel(g.month)}${cashBit}`, ...(now?.critical ? [now.label] : []), ...own, ...turn, ...(now && !now.critical ? [now.label] : [])].join(". ");
-    return () => { toast(text, "ok", now?.key); saidLines(own); };
+  // WHAT THE MONTH BROUGHT GOES WHERE IT IS LOOKED FOR (owner, 2026-12-31): the cash over the figure on the bar, what wants an answer at
+  // the head of Open items, and the rest on a card in the corner. All of it used to be one line in the middle of the map.
+  void tellMonth(game, next, (g) => {
+    const cash = opts?.quiet ? null : cashStepOf(next.cash - cash0);
+    return () => { if (cash) useStore.setState({ cashStep: cash }); tellOwn(game, g); };
   });
 }
 
-function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string, stop?: boolean) {
+function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string, stop?: boolean, bare?: string) {
   // the engine's own sentences still join two halves with a long dash; the house writes a comma
-  useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey, stop } });
+  useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey, stop, bare } });
 }
 
-/** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
-const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
+/** News of the month on screen, joined to what its card has already. */
+export function tellNews(rows: readonly NewsRow[]): void {
+  const m = useStore.getState().game?.month;
+  if (m === undefined || !rows.length) return;
+  useStore.setState((st) => {
+    const has = st.monthNews?.m === m ? st.monthNews.rows : [];
+    return { monthNews: { m, rows: [...has, ...rows.filter((r) => !has.some((x) => x.key === r.key))] } };
+  });
+}
+/** The lines kept for this month, and the town's market turning since `from`. */
+function tellOwn(from: GameState, g: GameState): void {
+  const own = [...monthLines()];
+  tellNews([...own, ...marketTurn(from, g).map(newsLine)]);
+  saidLines(own);
+}
+/** The words beside Cash, or null for a move too small to say (sim.rs month_cash_bit). */
+function cashStepOf(d: number): AppState["cashStep"] {
+  const text = monthCashBit(d).replace(" · ", "");
+  return text ? { text, up: d > 0, at: Date.now() } : null;
+}
 
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => placeName(useStore.getState().parcels?.[bbl]?.address, bbl);
@@ -1539,7 +1554,7 @@ async function gameAfter(fn: (...a: any[]) => GameState, args: unknown[]): Promi
 /** What a game has told and shown and the save does not hold: none of it is true of another game opened over it. */
 const NOTHING_SAID = {
   navBack: [], pageJump: null, propertyTab: null, fileFrom: null, loiFocusId: null, autoplay: 0,
-  exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [], moneyCards: [], monthNotes: [],
+  exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [], moneyCards: [], monthNotes: [], monthNews: null, cashStep: null, leaseNote: null,
   milestoneFlash: null, goalCard: null, yearReviewY: null, yearReviewOpen: false,
 } satisfies Partial<AppState>;
 let mapOnlyBeforePhoto = false;
@@ -1571,7 +1586,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   prevForDigest: null,
   moneyCards: [],
   leaseNote: null,
-  monthNotes: [],
+  monthNotes: [], monthNews: null, cashStep: null,
   dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
   deliveriesWaiting: [],
@@ -1880,7 +1895,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         try {
           await pendingNativeReads();
           const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 12, clockSeen(get()));
-          keepLastMonth(game, parcels, false);
+          keepLastMonth(game, parcels);
           r = await playing;
         } catch (error) {
           console.error("Advance failed", error);
@@ -1903,8 +1918,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
+          const did = recapBit(game, g), cash = cashStepOf(g.cash - game.cash);
+          const text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 1 yr."}${did}`;
+          return () => {
+            toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true, r.reason ? `Stopped after ${r.months} mo.${did}` : undefined);
+            if (cash) useStore.setState({ cashStep: cash });
+            tellOwn(game, g);
+          };
         });
       } finally {
         set({ advancing: false });
@@ -1930,7 +1950,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and its review opens (yearTold). Without one
           // a January has nothing to decide, and the run goes on (test/quiet-clock.mjs).
           const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 36, clockSeen(get()));
-          keepLastMonth(game, parcels, false);
+          keepLastMonth(game, parcels);
           r = await playing;
         } catch (error) {
           console.error("Advance failed", error);
@@ -1949,8 +1969,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
+          const did = recapBit(game, g), cash = cashStepOf(g.cash - game.cash);
+          const text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 3 yr, nothing new needs an answer."}${did}`;
+          return () => {
+            toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true, r.reason ? `Stopped after ${r.months} mo.${did}` : undefined);
+            if (cash) useStore.setState({ cashStep: cash });
+            tellOwn(game, g);
+          };
         });
       } finally {
         set({ advancing: false });

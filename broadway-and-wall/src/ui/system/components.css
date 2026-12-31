@@ -440,7 +440,7 @@
   box-shadow: var(--shadow-2);
   padding: 8px 16px;
 }
-.app .toast.toast-err { color: var(--neg); border-color: var(--neg); }
+.app .toast:is(.toast-err, .toast-critical) { color: var(--neg); border-color: var(--neg); }
 .app .toast.toast-link { cursor: pointer; }
 .app .toast.toast-link:hover { border-color: var(--accent-bright); }
 .app .toast .toast-go { color: var(--accent-bright); font-weight: var(--fw-strong); white-space: nowrap; }

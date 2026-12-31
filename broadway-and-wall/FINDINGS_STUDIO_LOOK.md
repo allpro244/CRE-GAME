@@ -116,6 +116,8 @@ Files: `LeaseToasts.tsx` (must also read tenants who leave, and count let flats 
 
 Three designers drew the same screens over real pictures from our engine, with real figures from one game in January 2020. One harsh judge sent every round back. You turned down the newspaper's first, dotted version while it was being drawn and liked a clean redraw better, so all three were drawn again to that standard: flat color, few lines, one large figure, buildings in full color, no imitated materials. Colors, type, motion, sound and every source with its license: [DIRECTIONS.md](docs/studio-look/DIRECTIONS.md).
 
+**Decided (owner, 2026-12-31): Late Edition, and go ahead with the list of pull requests below.**
+
 **The pick: Late Edition. It was close, and the judge would have picked The Corner by a hair (4.12 to 4.00).** The judge's reason: The Corner's sign works on every ordinary screen, while the newspaper is loud on two great pictures and quieter in between. Why Late Edition all the same:
 - It has the two pictures that change a first impression most: the name behind the towers, and "513 Court St opens". The judge put the second one beside Frostpunk 2.
 - It is the cleanest of the three, and clean is what you asked for. The Corner still leans on poles and bolts for its title and its finished tower.

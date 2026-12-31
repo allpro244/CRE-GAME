@@ -36,33 +36,35 @@ export function BuyScore({ rec, game, condIdx, h }: { rec: ParcelRecord; game: G
         <Line k="Newness" v={b.newness} w={w * BUILDING_WEIGHTS.newness} of="of score"
           note={`Built ${b.built}${b.stockYear !== null ? `, city ${use} average ${b.stockYear}` : ""}. Falls as newer buildings open.`} />
       </div>
-      {h ? <Parts rec={rec} game={game} h={h} /> : <div className="pf-buy-small">Each part's condition shows once the owner opens the books.</div>}
+      {h ? <Parts rec={rec} game={game} h={h} w={w} /> : <div className="pf-buy-small">Each part's condition shows once the owner opens the books.</div>}
     </div>
   );
 }
 
-function Parts({ rec, game, h }: { rec: ParcelRecord; game: GameState; h: Holding }) {
+function Parts({ rec, game, h, w }: { rec: ParcelRecord; game: GameState; h: Holding; /** the building's share of the score */ w: number }) {
   const { value: rows, placeholder } = withReadStatus(() => PROGRAMS.map((p) => ({ p, e: programEffect(game, rec, h, p), cost: programCost(rec, game, p) })));
   if (placeholder) return <div className="pf-dim" role="status">Pricing parts</div>;
   const now = game.month, soon = rows.filter((r) => r.e.dueM <= now + SOON_M), sum = soon.reduce((a, r) => a + r.cost, 0);
   // one part alone can lose its whole cost and pay beside another (Bench.tsx WorksLever says the same)
   const counted = rows[0]?.e.counted, best = rows.filter(({ p }) => counted?.ids.includes(p.id));
-  const todo = (r: (typeof rows)[number]): [ReactNode, string] => r.e.dueM <= now ? ["Replace now", "pf-bad"]
+  // (already as good as a new one: nothing to pay for)
+  const isNew = (r: (typeof rows)[number]) => r.e.partTo - r.e.partFrom < 0.005;
+  const todo = (r: (typeof rows)[number]): [ReactNode, string] => isNew(r) ? [`Like new, due ${monthLabel(r.e.dueM)}`, ""] : r.e.dueM <= now ? ["Replace now", "pf-bad"]
     : r.e.dueM <= now + SOON_M ? [`Replace by ${monthLabel(r.e.dueM)}`, "pf-warn"]
     : best.includes(r) || r.e.left > 0 ? ["Worth improving", "pf-good"] : [`Fine until ${monthLabel(r.e.dueM)}`, ""];
   return (
     <table className="tb">
-      <thead><tr><th>Part</th><th className="n">Condition</th><th>What to do</th><th className="n">Cost</th><th className="n">Building score</th><th className="n">Market rent</th></tr></thead>
+      <thead><tr><th>Part</th><th className="n">Condition</th><th>What to do</th><th className="n">Cost</th><th className="n">Score</th><th className="n">Market rent</th></tr></thead>
       <tbody>{rows.map((r) => {
-        const { p, e, cost } = r, [say, tone] = todo(r), up = Math.round(e.buildingAfter - e.buildingBefore);
+        const { p, e, cost } = r, [say, tone] = todo(r), up = Math.round(w * (e.buildingAfter - e.buildingBefore));
         return (
           <tr key={p.id}>
             <td>{p.label}</td>
-            <td className={"n " + tone}>{Math.round(e.partBefore)}/100</td>
+            <td className={"n" + (tone === "pf-good" ? "" : ` ${tone}`)}>{Math.round(e.partBefore)}/100</td>
             <td className={tone}>{say}</td>
-            <td className="n">{usd(cost)}</td>
-            <td className="n">{up > 0 ? `+${up}` : "No change"}</td>
-            <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "No change"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx −{Math.round(-e.opexPct * 100)}%</div> : null}</td>
+            {isNew(r) ? <td colSpan={3} /> : <><td className="n">{usd(cost)}</td>
+            <td className="n">{up > 0 ? `+${up}` : "+0"}</td>
+            <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "No change"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx −{Math.round(-e.opexPct * 100)}%</div> : null}</td></>}
           </tr>
         );
       })}</tbody>

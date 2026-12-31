@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = "Stop"
 # numbers written with a dot, whatever the PC's language (the samples are a CSV)
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
-if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) "GodotPanelsTest.exe" }
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) "Broadway and Wall.exe" }
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 $home0 = Split-Path $Exe
 

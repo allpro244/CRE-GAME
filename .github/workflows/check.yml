@@ -95,6 +95,9 @@ jobs:
       - name: a lease signed and a tenant who left are told once, with their terms (~1 s)
         working-directory: broadway-and-wall
         run: node test/lease-news.mjs
+      - name: the program keeps its name and the saves keep their folder (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-name.mjs
       - name: a competitor's page says what it has done to you, and its news is said once (~1 s)
         working-directory: broadway-and-wall
         run: node test/firm-story.mjs

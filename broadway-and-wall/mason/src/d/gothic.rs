@@ -324,7 +324,7 @@ impl G {
                 let below = lv == 0 && z < or(self.lite, 15.0, 30.0); // (seen from below? higher up nobody can tell)
                 let under = or(below, "u", "");
                 if q < b { self.close(|g| g.face(wl, "Bronze", u0, u1, GU + 0.06, z + SILL + 1.2, z + SILL + 1.28)) }
-                if tall && inner { if lv < 2 { self.slab(wl, "Spandrel", u0, u1, GU, -0.24, z - 0.36, z + 0.62, 0.0, under) } continue }
+                if tall && inner { if lv < 2 { self.slab(wl, or(fine, "Panel", "PanelM"), u0, u1, GU, -0.24, z - 0.36, z + 0.62, 0.0, under) } continue }
                 let (lo, hi) = (or(q > a, z - HEAD, z), or(q < b, z + SILL, z));
                 self.face(wl, or(lv == 2 && inner, "BandF", "Reveal"), u0, u1, BW, lo, hi);
                 if q < b && lv < 2 { self.slab(wl, "Trim", u0, u1, GU, 0.0, hi, hi + 0.11, 0.03, under) }

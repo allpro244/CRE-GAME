@@ -4,7 +4,6 @@ Wall 8b5442 0.9 0 brick
 Base b9ae98 0.82 0 block
 Stone bdb29c 0.78 0
 Frame cbc3b0 0.6 0
-Panel a79c86 0.8 0
 Cap bdb29c 0.78 0
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
@@ -24,7 +23,6 @@ Wall ad9268 0.9 0 brick
 Base c0b59f 0.82 0 block
 Stone c3b8a2 0.78 0
 Frame 4b3a30 0.6 0
-Panel a89c84 0.8 0
 Cap 52443a 0.7 0
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
@@ -44,7 +42,6 @@ Wall 8a867e 0.9 0 brick
 Base aca697 0.82 0 block
 Stone b1ab9d 0.78 0
 Frame 2f3436 0.6 0
-Panel 8f897b 0.8 0
 Cap 4a443e 0.7 0
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
@@ -64,14 +61,12 @@ Wall 5c453e 0.9 0 brick
 Base a0957e 0.82 0 block
 Stone a69a83 0.78 0
 Frame 33302c 0.6 0
-Panel 8f8470 0.8 0
-Cap 56655c 0.7 0
+Cap 57776a 0.7 0
 finish
 Wall c6bfae 0.9 0 brick
 Base a5a197 0.82 0 block
 Stone aaa597 0.78 0
 Frame 3a4148 0.6 0
-Panel 9a968c 0.8 0
 Cap 565d66 0.7 0
 Board 22303f 0.6 0
 Awning 2a3a4e 0.85 0
@@ -81,7 +76,6 @@ Wall 8d5139 0.9 0 brick
 Base 6f4e3d 0.82 0 block
 Stone 80604c 0.78 0
 Frame c6bda9 0.6 0
-Panel 6b4c3c 0.8 0
 Cap 4a3a30 0.7 0
 Board 4a2a26 0.6 0
 Awning 5c2a27 0.85 0

@@ -1,7 +1,7 @@
 # rosehill: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall 625852 0.85 0 brick
-WallF 615650 0.85 0 brick
+WallF 60554f 0.85 0 brick
 Bronze 94704a 0.45 0.5
 Pale a98a5c 0.45 0.5
 Frame 5a4430 0.45 0.5
@@ -18,7 +18,7 @@ Shop glass low_iron shop 7a5a3a
 Lobby glass low_iron lobby 7a5a3a
 finish
 Wall 5c4034 0.85 0 brick
-WallF 5a3829 0.85 0 brick
+WallF 5a3828 0.85 0 brick
 Bronze 4a3526 0.45 0.5
 Pale 6b4d36 0.45 0.5
 Frame 3f2f24 0.45 0.5
@@ -28,7 +28,7 @@ Shop glass low_iron shop 4a3526
 Lobby glass low_iron lobby 4a3526
 finish
 Wall 858078 0.85 0 brick
-WallF 88827a 0.85 0 brick
+WallF 87827a 0.85 0 brick
 Bronze 4e4c49 0.45 0.5
 Pale 716e69 0.45 0.5
 Frame 403e3b 0.45 0.5
@@ -50,7 +50,7 @@ Shop glass low_iron shop 6a4f36
 Lobby glass low_iron lobby 6a4f36
 finish
 Wall 8c4e3a 0.85 0 brick
-WallF 8e4b35 0.85 0 brick
+WallF 8f4932 0.85 0 brick
 Bronze 5c4a3c 0.45 0.5
 Pale 54575a 0.45 0.5
 Frame 2c2e31 0.45 0.5
@@ -62,7 +62,7 @@ Shop glass low_iron shop 33353a
 Lobby glass low_iron lobby 33353a
 finish
 Wall a18c6b 0.85 0 brick
-WallF a7906b 0.85 0 brick
+WallF a6906b 0.85 0 brick
 Bronze 453a2f 0.45 0.5
 Pale 66563f 0.45 0.5
 Frame 3a3129 0.45 0.5

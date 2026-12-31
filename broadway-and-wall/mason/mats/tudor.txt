@@ -1,7 +1,7 @@
 # tudor: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall 6f4a39 0.95 0 brick
-WallF 775744 0.95 0 brick
+WallF 765644 0.95 0 brick
 Base b0a48b 0.82 0 block
 Stone b8ac93 0.8 0
 Panel a2967d 0.8 0
@@ -22,7 +22,7 @@ Shop glass low_iron shop 3b2c22
 Lobby glass low_iron lobby 3b2c22
 finish
 Wall 8b4934 0.95 0 brick
-WallF 915843 0.95 0 brick
+WallF 905743 0.95 0 brick
 Base bbb098 0.82 0 block
 Stone c1b69e 0.8 0
 Panel aca087 0.8 0
@@ -32,7 +32,7 @@ Canopy 4b3e31 0.85 0
 Glass glass low_iron home 3c3d3b
 finish
 Wall a0876a 0.95 0 brick
-WallF a08769 0.95 0 brick
+WallF 9f8669 0.95 0 brick
 Base 806a51 0.82 0 block
 Stone 8c755a 0.8 0
 Panel 755f48 0.8 0
@@ -43,7 +43,7 @@ Canopy 5f4433 0.85 0
 Glass glass low_iron home 3d3128
 finish
 Wall 4d3936 0.95 0 brick
-WallF 55433e 0.95 0 brick
+WallF 54423d 0.95 0 brick
 Base 8d8676 0.82 0 block
 Stone 968e7d 0.8 0
 Panel 7f786a 0.8 0
@@ -55,7 +55,7 @@ Canopy 3f302d 0.85 0
 Glass glass low_iron home 2c2d2e
 finish
 Wall 8a8780 0.95 0 brick
-WallF 908d85 0.95 0 brick
+WallF 8f8c84 0.95 0 brick
 Base b9b3a4 0.82 0 block
 Stone c0baab 0.8 0
 Panel a7a192 0.8 0
@@ -68,7 +68,7 @@ Canopy 3d474e 0.85 0
 Glass glass low_iron home 33383b
 finish
 Wall b7ab92 0.95 0 brick
-WallF b5a890 0.95 0 brick
+WallF b4a78f 0.95 0 brick
 Base 7b6350 0.82 0 block
 Stone 846b57 0.8 0
 Panel 6d5746 0.8 0

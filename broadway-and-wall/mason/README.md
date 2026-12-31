@@ -29,6 +29,7 @@ about money, floor area rules or the save.
     cargo run --release -- look out.png infill 23.4 33.4 9 1 1 steps=3x2.1    # in steps of the player's own; also steps=4@0,9@3.5
     cargo run --release -- far gothic 28 24 20 1 1 finish=4,5,6        # is it the same building in the middle and far off?
     cargo run --release -- tones gothic 28 24 20 1 1 finish=4          # what colour its far-only parts should have
+    cargo run --release -- strips battery flats                       # does a front have an upright strip of another colour?
     cargo run --release -- lot out.png infill "0,0 38,2 9,33" 9 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
@@ -36,6 +37,11 @@ about money, floor area rules or the save.
 **What the owner likes** (2026-12-22): the ordinary buildings a city like New York is full of. One solid block, an even
 rhythm of windows, a clear base and a clear top, in brick, stone, terracotta, steel or bronze. No design reads as two
 buildings, on any lot; the bold ones are the exception (`mason.gd USUAL`).
+
+**One wall a front** (2026-12-31): a bay window, a corner, a stair tower or a stack of balconies wears the brick or stone of
+its wall, in every finish, and is told apart by its relief and its windows. A second colour may run ACROSS a building (a
+base, a course, a top floor), or stand in every bay alike (piers, the panels between them), never up it in one place.
+`mason strips [KEY ...]` lists the fronts that break this, worst first, and `cargo test` fails on them.
 
 Most of those are put together from `src/kit.rs`: walls with windows of every pattern, piers, courses and cornices that turn
 corners, whole street levels, balconies, fire escapes, bay windows, parapets and roofs. Each part draws its own three levels
@@ -83,6 +89,14 @@ A skyline is known by its tall buildings, so from 12 floors up no two look the s
   What the player picks stands as picked.
 * Every other design comes in three shapes and up to six finishes. A tower takes the look whose nearest twin is the
   farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
+  The same shape in other colours counts as a twin too, from nearer by (`ALIKE`). A design with a famous top of its own in
+  each shape (`TOPPED`) counts as a twin in any colour, from as far as the top is seen.
+* Showy designs (`FEW`: the great arch, the copper pyramid, the folded crown) stand twice in a town at most, and the old towers
+  with a famous top (stone pyramid, temple, copper spire, steeple) four times, only in their own years and never on a long slab
+  (`LONG`): on its tallest buildings of the right use, never under 12 floors. The town's tall ones are given their looks from the top down.
+* A skyline has some of every colour (`TINT`, `MIX`): from 12 floors up red, brown and grey come up less, and buff, blue and
+  green glass more; low streets keep their red brick. Neither a brown skyline nor a grey one: about a fifth of the tall towers
+  are red or brown, a fifth buff. `TINT` says what colour each finish is, and `test/godot-mason.mjs` holds it to the desk's paints.
 * What a building nobody designed becomes is chosen by `USUAL` (`_kinds`): for each use, the designs that suit its year and
   height, the ordinary ones often and the bold ones rarely; of the tall ones those the town has the fewest of first, the
   near ones counting most. **A new design belongs on that table**, or no building of the city ever wears it.

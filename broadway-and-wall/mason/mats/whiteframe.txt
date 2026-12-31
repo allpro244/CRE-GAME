@@ -36,7 +36,7 @@ Shop glass low_iron shop 4c3e33
 Canopy 352b24 0.5 0.4
 Frame 4c3e33 0.45 0.4
 Rail 3b3029 0.42 0.45
-Clear 929b98 0.12 0.05
+Clear 7f786d 0.12 0.05
 finish
 Glass glass smoke home 35383b
 Span 3b3e42 0.42 0.35
@@ -51,7 +51,7 @@ Shop glass low_iron shop 35383b
 Canopy 252729 0.5 0.4
 Frame 35383b 0.45 0.4
 Rail 2b2d2f 0.42 0.45
-Clear 929b98 0.12 0.05
+Clear 5a6063 0.12 0.05
 finish
 Glass glass champagne home bca98a
 Span bca98a 0.5 0
@@ -96,4 +96,4 @@ Shop glass low_iron shop 6a4335
 Canopy 4a2f25 0.5 0.4
 Frame 6a4335 0.45 0.4
 Rail 3a2e29 0.42 0.45
-Clear 929b98 0.12 0.05
+Clear 847a72 0.12 0.05

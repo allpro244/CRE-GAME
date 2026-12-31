@@ -7,6 +7,7 @@
 //!   mason tones KEY W D FLOORS SHAPE GROUND [finish=1]     what colour should the parts have that only the middle and far levels draw?
 //!   mason lot OUT.png KEY "x,y x,y x,y ..." FLOORS SHAPE GROUND [most=60] and the options of `look`     a lot of any outline (metres), as the city fits a design to it
 //!   mason row OUT.png KEY W D FLOORS SHAPE GROUND [n=14] [seed=1] and the options of `look`     two rows of houses back to back, as a block of narrow lots; a SHAPE, a GROUND or a finish of 0 is mixed
+//!   mason strips [KEY ...] [least=0.1]     which fronts have a strip of another colour, in every shape and finish, on three lots?
 //!   mason fuzz KEY W0 W1 F0 F1 [n=300] [show=25] [deep=0] [long=6] [steps=7]     lots of every size from W0 to W1 metres and F0 to F1 floors: nothing may break, leave its lot or show a hole; steps: with steps drawn at random, down to so many metres
 mod look;
 use mason::*;
@@ -57,6 +58,13 @@ fn main() {
         }
         // what it tells the game: floor area, free roofs, paving, doors and sign boards
         "info" => { let (_, i) = made(0); println!("area {:.1} m2, paving at {:.2} m\nfree roofs {:.2?}\ndoors {:.2?}", i.area, i.pave, i.trays, i.doors); for b in &i.boards { println!("{b:.2?}") } }
+        "strips" => {
+            let least: f64 = opt("least", "0.1").parse().unwrap_or(0.1);
+            for d in DESIGNS.iter().filter(|d| plain.len() < 2 || plain[1..].iter().any(|k| *k == d.key)) { for (w, dp, floors) in [(26.0, 28.0, 16), (17.0, 19.0, 12), (46.0, 20.0, 14)] { for shape in 1..=3u8 {
+                let (m, _) = building(d.key, Lot { w, d: dp, floors, shape, ground: 1, ..Lot::default() }, "", level).unwrap();
+                for s in look::strips(&m, d.key, floors as f64 * 3.4).iter().filter(|s| s.share >= least) { println!("{} {w}x{dp} shape {shape} finish {} side {}: {:.1} to {:.1} m, {:.0} off, {:.0}% of the front", d.key, s.finish, s.side, s.from, s.to, s.off, s.share * 100.0) }
+            } } }
+        }
         "fuzz" => {
             let (w0, w1, f0, f1) = (num(1), num(2), num(3), num(4));
             let n: usize = opt("n", "300").parse().unwrap_or(300);

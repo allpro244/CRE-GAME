@@ -139,7 +139,7 @@ fn front(k: &mut Kit, r: &Run, z: V2, f: std::ops::Range<i32>) {
         }
         Kind::Steel => {
             let cols: Vec<V2> = r.bays.iter().map(|u| [u[0] + 0.04, u[1] - 0.04]).collect();
-            k.grid(s, &Grid { u: s.span(0.0), z, cols: &cols, rows: &rows(0.45, 3.05), win: &Win { jamb: "Panel", ..steel(&cols) }, apron: "Panel", ..GRID });
+            k.grid(s, &Grid { u: s.span(0.0), z, cols: &cols, rows: &rows(0.45, 3.05), win: &steel(&cols), ..GRID });
             for p in r.piers(OUT) { k.pier(s, "Pier", p, [0.0, OUT], z, false) }
         }
         Kind::Bays => {

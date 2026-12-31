@@ -84,6 +84,8 @@ pub struct FQuote { pub lender: &'static str, pub label: &'static str, pub produ
 impl FQuote {
     /// The part of the loan its closing costs.
     pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + if self.floating { T::CAP_PREMIUM_PCT } else { 0.0 } }
+    /// The smallest loan this lender writes.
+    pub fn least(&self, s: &GameState) -> f64 { qt::product_by_id(self.product_id).map_or(0.0, |pr| balloon::least_loan(s, &pr)) }
     /// What closing a loan of `draw` costs: the 1% of a refinance, the lender's points, and a floating loan's rate cap.
     pub fn closing_fees(&self, draw: f64) -> f64 {
         round(draw * T::REFI_FEE) + round(draw * self.points) + if self.floating { rivaldebt::cap_premium_on(draw) } else { 0.0 }

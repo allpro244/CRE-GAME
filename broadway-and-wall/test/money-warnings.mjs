@@ -112,25 +112,29 @@ asked.length = 0;
 assert.equal(asked.length, 0);
 assert.equal((await M.moneyHeld({ ...g, spectator: true }, 4, {}, ask)).contracts.size, 0);
 
-// THE PORTFOLIO FACILITY: tested every month once its first year is over, so one that fails in that year is said ahead
+// THE PORTFOLIO LOAN: its value is tested every month once its first year is over and its coverage each quarter, as on one
+// building, so one that fails in that year is said ahead
 const pool = (x = {}) => ({ balance: 5e6, minDSCR: 1.25, maxLTV: 0.7, originM: 0, lender: "Harbor Trust", recourse: false, bbls: ["b"], ...x });
-const weak = { dscr: 1.0, ltv: 0.6, need: 900_000, have: 1e6 };
+const weak = { dscr: 1.0, ltv: 0.6, testsLtv: true, need: 900_000, have: 1e6, cash: 1e6 };
 const p1 = M.poolTestAhead(4, pool(), weak);
-assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 12, need: 900_000, have: 1e6, at: 1.0, limit: 1.25, rough: true });
-assert.equal(M.poolTestAhead(20, pool(), weak).testM, 21, "after its first year, next month");
+assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 14, need: 900_000, have: 1e6, cash: 1e6, at: 1.0, limit: 1.25, rough: true });
+assert.equal(M.poolTestAhead(20, pool(), weak).testM, 23, "after its first year, the next quarter");
+assert.equal(M.poolTestAhead(20, pool(), { ...weak, dscr: 1.4, ltv: 0.8 }).testM, 21, "its value, next month");
+assert.equal(M.poolTestAhead(20, pool(), { ...weak, dscr: 1.4, ltv: 0.8, testsLtv: false }), null, "a lender that does not test value says nothing of it");
+assert.equal(M.poolTestAhead(20, pool(), { ...weak, have: 3e6, cash: 5e5 }).cash, 5e5, "what of it is cash");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4 }), null, "a pool that passes says nothing");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4, ltv: 0.8 }).kind, "LTV");
 assert.equal(M.worthSaying(M.poolTestAhead(4, pool(), { ...weak, need: 20_000 })), false, "a small paydown is not worth a card");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: -0.1 }), null, "no paydown passes a pool that loses money");
 assert.equal(M.poolTestAhead(20, pool({ sweep: true, breachedSince: 19 }), weak), null, "one in breach has its own row");
 const gp = { month: 4, seed: 1, cash: 1e6, holdings: {}, talks: {}, facility: pool() };
-Object.assign(w, { facilityMetrics: () => ({ dscr: 1.0, ltv: 0.6 }), facilityCureNeed: () => 900_000, fundableNow: () => 1e6 });
+Object.assign(w, { facilityMetrics: () => ({ dscr: 1.0, ltv: 0.6, testsLtv: true }), facilityCureNeed: () => 900_000, fundableNow: () => 1e6 });
 assert.deepEqual(M.loanTests(gp, {}), [p1]);
-assert.deepEqual(M.newMoney({ told: {} }, 11, now([p1]), addr), { key: "loan-last:facility", label: "Portfolio facility: Jan 2001 DSCR test takes about $900K of cash, rough estimate" });
-assert.equal(stop(13, now([{ ...p1, testM: 14 }]), M.tell(11, [p1], {})), undefined, "tested every month, it is not new every month");
-assert.equal(stop(12, now([]), M.tell(11, [p1], {})), "loan-paid:facility", "the month it is tested");
-const askPool = async (n) => ({ facilityMetrics: { dscr: 1.0, ltv: 0.6 }, facilityCureNeed: 900_000, fundableNow: 1e6 })[n];
-assert.deepEqual((await M.moneyHeld(gp, 11, {}, askPool)).tests.map((t) => t.bbl), ["facility"]);
+assert.deepEqual(M.newMoney({ told: {} }, 13, now([p1]), addr), { key: "loan-last:facility", label: "Portfolio facility: Mar 2001 DSCR test takes about $900K of cash, rough estimate" });
+assert.equal(stop(15, now([{ ...p1, testM: 16 }]), M.tell(13, [p1], {})), undefined, "its value tested every month, it is not new every month");
+assert.equal(stop(14, now([]), M.tell(13, [p1], {})), "loan-paid:facility", "the month it is tested");
+const askPool = async (n) => ({ facilityMetrics: { dscr: 1.0, ltv: 0.6, testsLtv: true }, facilityCureNeed: 900_000, fundableNow: 1e6 })[n];
+assert.deepEqual((await M.moneyHeld(gp, 13, {}, askPool)).tests.map((t) => t.bbl), ["facility"]);
 assert.equal(M.cardHolds(M.testCards(gp, [p1], {})[0], gp), true);
 assert.equal(M.cardHolds(M.testCards(gp, [p1], {})[0], { ...gp, facility: undefined }), false, "repaid, its card goes");
 

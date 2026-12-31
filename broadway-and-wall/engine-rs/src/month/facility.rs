@@ -48,8 +48,9 @@ fn fac(s: &mut GameState) -> &mut Facility { s.facility.as_mut().unwrap() }
 pub fn facility_pmt(principal: f64, rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
     if io_m_left > 0.0 { (principal * rate_pct / 100.0 / 12.0).ceil() } else { round(qt::monthly_payment(principal, rate_pct, amort_years)) }
 }
-/// debt.ts prepayPenalty
-pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
+/// debt.ts prepayPenalty, of `paid` paid on the loan. Missed payments are what is paid first, and paying them is not early.
+pub fn prepay_penalty(loan: &Loan, paid: f64, month: f64, e: &Econ) -> f64 {
+    let balance = max(0.0, paid - or(loan.pastDue, 0.0));
     let p = loan.prepay.map_or("open", |p| p.as_str());
     let left = max(0.0, or(loan.prepayUntilM, 0.0) - month);
     if p == "open" || left <= 0.0 { return 0.0; }
@@ -94,8 +95,8 @@ pub(crate) fn note_of(f: &Facility) -> Loan {
 }
 /// (what is owed, what paying it off early costs on top)
 pub fn pool_due(f: &Facility, month: f64, e: &Econ) -> (f64, f64) { (f.balance.0, pool_penalty(f, f.balance.0, month, e)) }
-/// What paying `amt` of it early costs on top: nothing on the missed payments, which are what is paid first.
-pub fn pool_penalty(f: &Facility, amt: f64, month: f64, e: &Econ) -> f64 { prepay_penalty(&note_of(f), max(0.0, amt - or(f.pastDue, 0.0)), month, e) }
+/// What paying `amt` of it early costs on top.
+pub fn pool_penalty(f: &Facility, amt: f64, month: f64, e: &Econ) -> f64 { prepay_penalty(&note_of(f), amt, month, e) }
 /// Whether its lender tests the loan against value after closing. One signed before lenders kept to their own rules here
 /// was tested by every one of them, and keeps the test it signed.
 pub fn ltv_tested(f: &Facility) -> bool { f.prepay.is_none() || pl::product_row(&f.productId).1 }
@@ -126,7 +127,8 @@ pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     (best.or(most).map(|b| {
         // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
         let gross_up = (bal / (1.0 - b.fee_share())).ceil();
-        let rolled = if b.base >= bal { max(bal, min(gross_up, b.base.floor())) } else { b.base.floor() };
+        // (and never under the least that lender writes: what is over the balance is yours)
+        let rolled = if b.base >= bal { max(b.least(s), max(bal, min(gross_up, b.base.floor()))) } else { b.base.floor() };
         (b.clone(), rolled, max(0.0, b.closing_fees(rolled) + bal - rolled))
     }), most.cloned())
 }
@@ -240,8 +242,13 @@ fn sweep(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, taken:
     let late = min(skim, or(f.pastDue, 0.0));
     pay_behind(f, late);
     f.balance = JsNum(max(0.0, f.balance.0 - (skim - late)));
+    let (made_up, lender) = (late > 0.0 && !(behind(f) > 0.0), f.lender.clone());
     if late > 0.0 { super::fund::log_books(s, "debtSvc", late); }
     log_principal_firm(s, -(skim - late));
+    if made_up {
+        current_again(s);
+        news(s, NewsItemKind::Info, format!("The cash sweep made up the last of the missed payments on the portfolio loan. Nothing is overdue to {lender}."));
+    }
 }
 /// Money paid on the missed payments comes off both (playerloans.rs pay_past_due).
 pub fn pay_behind(f: &mut Facility, paid: f64) {
@@ -249,12 +256,15 @@ pub fn pay_behind(f: &mut Facility, paid: f64) {
     pl::pay_past_due(&mut n, paid);
     (f.balance, f.pastDue) = (n.balance, n.pastDue);
 }
-/// The missed payments are made up: nothing is owed at once any more, and the default is over.
+/// The missed payments are made up: nothing is owed at once any more, and the default is over. One filed on because it is
+/// past its date is still past it.
 pub fn current_again(s: &mut GameState) {
-    cured(s);
+    let past_date = s.facility.as_ref().unwrap().accelWhy == Some(FacilityAccelWhy::Maturity);
+    if !past_date { cured(s); }
     let f = fac(s);
-    f.arrearsMs = Some(JsNum(0.0));
-    (f.defaultM, f.accelM, f.accelWhy) = (None, None, None);
+    (f.arrearsMs, f.defaultM) = (Some(JsNum(0.0)), None);
+    if past_date { return; }
+    (f.accelM, f.accelWhy) = (None, None);
     if f.breachedSince.is_none() && f.noticedM.is_none() { f.sweep = None; }
 }
 /// The missed payments paid as soon as the money for them is there, as on a building's loan: by itself until its lender has
@@ -282,11 +292,11 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let f = fac(s);
         let add = round((f.balance.0 * (f.ratePct.0 + pl::DEFAULT_RATE_OVER)) / 100.0 / 12.0);
         f.balance = JsNum(f.balance.0 + add);
-        if arrears { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
+        f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add));
         let pmt = f.monthlyPmt.0;
         let lender = f.lender.clone();
         sweep(s, p, snap, 0.0);
-        if paid_off(s) { return 0.0; }
+        if paid_off(s) || s.facility.as_ref().unwrap().accelM.is_none() { return 0.0; }
         if !arrears { return settle(s, dv, p, snap).unwrap_or(0.0); }
         let paid = catch_up(s, dv, p, snap);
         // it can pay again, though not yet all that it missed: off the calendar, and still in default (playerworkout.rs)
@@ -421,6 +431,11 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let q = s.month.0;
     let held: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
     fac(s).bbls = held;
+    {
+        // (a game saved before a missed payment stayed owed has the months and not the money, which is in the balance)
+        let f = fac(s);
+        if f.pastDue.is_none() && or(f.arrearsMs, 0.0) > 0.0 { f.pastDue = Some(JsNum(min(f.balance.0, round(f.monthlyPmt.0 * f.arrearsMs.unwrap().0)))); }
+    }
     {
         let f = s.facility.as_ref().unwrap();
         if f.accelM.is_some() && f.accelWhy.is_none() && or(f.arrearsMs, 0.0) < T::DEFAULT_DPD_M && f.noticedM.is_none() && q < f.maturityM.0 {
@@ -623,7 +638,9 @@ fn settle(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: 
     }
     if cr::fundable_now(s, dv, p, snap, true) >= bal {
         let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
-        log_principal_firm(s, -paid);
+        let late = min(paid, behind(s.facility.as_ref().unwrap()));
+        if late > 0.0 { super::fund::log_books(s, "debtSvc", late); }
+        log_principal_firm(s, late - paid);
         cured(s);
         s.facility = None;
         news(s, NewsItemKind::Deal, format!("Facility matured with no refinancing. {} repaid from cash and the line of credit. The buildings are free and clear.", dollars(bal)));

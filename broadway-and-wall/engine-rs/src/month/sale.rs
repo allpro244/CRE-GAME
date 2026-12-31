@@ -429,17 +429,7 @@ pub fn note_register_buy(s: &mut GameState, bbl: &str, price: f64, from: &str) {
     s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: from.to_string() });
 }
 
-/// credit.ts monthlyDebtService.
-pub fn monthly_debt_service(s: &GameState) -> f64 {
-    let mut deeds = 0.0;
-    for (_, h) in s.holdings.0.iter() {
-        deeds += h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
-        if let Some(m) = h.mezz.as_ref().and_then(|m| m.val()) { if m.balance.0 > 0.0 { deeds += m.monthlyPmt.0; } }
-    }
-    let facility = s.facility.as_ref().map_or(0.0, |f| (f.balance.0 * f.ratePct.0) / 100.0 / 12.0);
-    let line = (s.loc.balance.0 * (s.econ.indexRate.0 + super::credit::LOC_SPREAD)) / 100.0 / 12.0;
-    round(deeds + facility + line)
-}
+pub use super::loc::monthly_debt_service;
 
 /// credit.ts sweepLocIdleCash: cash over a month's debt service pays the line down.
 pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {

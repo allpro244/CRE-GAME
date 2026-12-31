@@ -219,7 +219,7 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
         return format!("Foreclosure filed. All pledged buildings are sold {} unless you {}", month_label(sale),
             if f.accelWhy == Some(crate::state::types::FacilityAccelWhy::Arrears) { format!("pay the {} in arrears", money(fy::behind(&f))) } else { "repay or refinance".into() });
     }
-    if let Some(d) = f.defaultM { return format!("In default: pay the {} in arrears by {} or the lender forecloses. Cash sweep on", money(fy::behind(&f)), month_label(d.0 + fy::NOTICE_M)); }
+    if let Some(d) = f.defaultM { return format!("In default: pay the {} in arrears by {} or the lender forecloses. Cash sweep on", money(fy::behind(&f)), month_label(max(month + 1.0, d.0 + fy::NOTICE_M))); }
     if let Some(nm) = f.noticedM { return format!("Past maturity: refinance or repay by {}. Cash sweep on", month_label(nm.0 + fy::HOLDOVER_M)); }
     if f.breachedSince.is_some() { return "Covenant breach: cash sweep on every building until the covenants are met".into(); }
     if f.maturityM.0 - month <= 24.0 { return format!("Matures {}", crate::month::econ::month_label(f.maturityM.0)); }

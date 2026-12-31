@@ -74,7 +74,7 @@ const M=(x)=>`$${(x/1e6).toFixed(2)}M`;
 {
   const breach=(cash,ask)=>{const s=structuredClone(g); s.facility.originM=s.month-24; s.facility.maturityM=s.month+36; s.facility.maxLTV=0.2; s.facility.minDSCR=0.1; s.loc={balance:0,drawnTotal:0,interestPaid:0}; s.cash=cash; if(ask)s.noAutoCure=true; const b0=s.facility.balance; const r=month(s); return {...r,down:b0-(r.n.facility?.balance??0)};};
   const paid=breach(g.facility.balance*2), poor=breach(g.facility.balance*0.1), asked=breach(g.facility.balance*2,true);
-  ok(/Cured the facility covenant/.test(paid.said)&&!paid.n.facility.sweep, `a covenant the cash can cure is cured (${M(paid.down)})`);
+  ok(/Cured the portfolio loan.s covenant/.test(paid.said)&&!paid.n.facility.sweep, `a covenant the cash can cure is cured (${M(paid.down)})`);
   ok(/nothing was paid/.test(poor.said)&&poor.n.facility.sweep===true&&poor.down<paid.down*0.1, `one it cannot is not paid at (${M(poor.down)}, the sweep's own month)`);
   ok(asked.n.facility.sweep===true&&asked.down<paid.down*0.1, `and nothing is paid for a player who asked to be asked (${M(asked.down)})`);
 }

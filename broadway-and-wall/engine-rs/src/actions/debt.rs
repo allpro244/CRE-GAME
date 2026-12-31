@@ -631,6 +631,7 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
         if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
         if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
+        if draw < q.least(s) { return Outcome::err(format!("{} writes no loan under {}.", q.lender, money(q.least(s)))); }
         let fees = q.closing_fees(draw);
         let cost = q.payoff + q.penalties + fees;
         if cost > draw && credit::spendable(s, dv, p, snap, true).2 < cost - draw {
@@ -686,8 +687,10 @@ pub fn release_from_facility(s: &mut GameState, bbl: &str) -> Outcome {
         }
         let paid = credit::fund_cash_need(s, dv, p, snap, price, true);
         let charged = min(paid, out.penalty);
-        if charged > 0.0 { crate::month::fund::log_books(s, "debtSvc", charged); }
-        log_principal_firm(s, -(paid - charged));
+        // (missed payments are what is paid first, and an expense)
+        let late = min(paid - charged, s.facility.as_ref().map_or(0.0, crate::month::facility::behind));
+        if charged + late > 0.0 { crate::month::fund::log_books(s, "debtSvc", charged + late); }
+        log_principal_firm(s, -(paid - charged - late));
         crate::month::refi::let_go(s, bbl, paid - charged);
         let bal = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
         let addr = lots::resolve_rec(p, s, snap, bbl).map_or_else(|| bbl.to_string(), |r| r.address.clone());
@@ -711,6 +714,7 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
         if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
         if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
+        if draw < q.least(s) { return Outcome::err(format!("{} writes no loan under {}.", q.lender, money(q.least(s)))); }
         let fees = q.closing_fees(draw) + q.penalties;
         let need = max(0.0, bal0 + fees - draw);
         let total = credit::spendable(s, dv, p, snap, true).2;

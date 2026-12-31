@@ -37,7 +37,7 @@ import { bidsPutOff, bidsSeenKey } from "@/ui/bidsSeen";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
-import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
+import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords, taxWords } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -571,11 +571,11 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
         off(`${h.jv?.partner ?? "Partner"}, ${Math.round((h.jv?.share ?? 0) * 100)}%`, p.partner),
         off("Investors, paid at month end", p.investors),
         off(`${fundName(game)}, ${Math.round((h.fundOwned ? 1 : h.fundShare ?? 0) * 100)}%`, toFund),
-        !deferred && off(h.fundOwned && fund ? "Your share of capital gains tax" : "Capital gains tax", p.tax),
+        [`${h.fundOwned && fund ? "Your estimated tax" : "Estimated tax"}${p.gain > 0 ? `, ${usd(p.gain)} gain` : ", sold at a loss"}`, p.tax < 1 ? "None" : deferred ? `${usd(p.tax)}, deferred` : usd(-p.tax)],
         off("Tenant deposits and unpaid commissions", owed),
       ]} foot={[net < 0 ? (h.fundOwned && fund ? "Your tax" : "You pay at closing") : "Net proceeds", usd(Math.abs(net)), net < 0 ? "neg" : ""]} />
       {back && <Facts rows={[["Equity invested", usd(back.put)], [<><Gloss term="equity multiple">Equity multiple</Gloss>, rent included</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "neg" : ""]]} />}
-      <div className="modal-note">{p.gain < 0 ? "Taxable loss" : "Taxable gain"} {usd(Math.abs(p.gain))}.{exchange ? ` ${exchange}` : ""}</div>
+      {exchange && <div className="modal-note">{exchange}</div>}
     </>
   );
 }
@@ -679,7 +679,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                     <td><button type="button" className="tb-link" onClick={() => { later(); useStore.getState().openProperty(b, "deal"); }}>{address}</button></td>
                     <td className="n">{usdExact(top.b.price)}{(all.length > 1 || top.b.final || top.b.closeM !== undefined) && <div className="dim">{[all.length > 1 && `Best of ${all.length}`, top.b.final && "Final", closesIn(top.b)].filter(Boolean).join(", ")}</div>}</td>
                     <td className={"n" + (top.b.price < h.sale!.ask ? " neg" : "")}>{overUnder(top.b.price, h.sale!.ask)}</td>
-                    <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
+                    <td className={"n" + (net.you < 0 ? " neg" : "")}>{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}<div className="dim">{taxWords(net)}</div></td>
                     <td className="n"><button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(top.b.price)} for ${address}`} onClick={() => setSaleAcceptConfirm(bidsKey(b))}>Accept</button></td>
                   </tr>
                 );
@@ -939,7 +939,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           <Facts rows={[["Appraised value", usd(value)], !unasked && ["Asking price", usd(h.sale!.ask)]]} />
           <div className="modal-actions">
             <button className="btn btn-buy" data-esc={unasked || undefined} onClick={() => useStore.getState().dropFailedBuyer(offerBbl!)}>{unasked ? "OK" : "Relist"}</button>
-            {!unasked && <button className="btn" onClick={() => { useStore.getState().delistSale(offerBbl!); }}>Take off the market</button>}
+            {!unasked && <button className="btn" onClick={() => { useStore.getState().delistSale(offerBbl!); }}>Delist</button>}
             {!unasked && <button className="btn" data-esc onClick={() => markCardSeen(offKey)}>Decide later</button>}
           </div>
         </div>
@@ -1015,7 +1015,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 Send counter, {counterAt(scNow, offer.price)}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
-              <span className="deal-net">{closingWords(closing(game, parcels, h, scNow), (v) => `${v < 0 ? "You pay at closing" : "Net proceeds"} ${usd(Math.abs(v))}`)}</span>
+              <span className="deal-net">{closingWords(closing(game, parcels, h, scNow), (v) => `${v < 0 ? "You pay at closing" : "Net proceeds"} ${usd(Math.abs(v))}`)}, {taxWords(closing(game, parcels, h, scNow))}</span>
             </div>
           </>
         )}

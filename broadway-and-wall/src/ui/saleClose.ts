@@ -3,7 +3,7 @@
 // $2.63M sale.
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
+import { saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { fundName, fundPart } from "@/ui/kit/Owner";
 import { usd } from "@/ui/format";
 
@@ -23,14 +23,17 @@ export function closingFailedWhy(offer: { heldWhy?: string }): string {
   return w[0].toUpperCase() + w.slice(1);
 }
 
-export interface Closing { you: number; fund: number; share: number; name: string }
+/** `tax` is your tax on the gain at this price, counted in `you` unless a 1031 exchange defers it. */
+export interface Closing { you: number; fund: number; share: number; name: string; tax?: number; deferred?: boolean }
 
 export function closing(game: GameState, parcels: ParcelTable, h: Holding, price: number): Closing {
   const share = fundPart(game, h), you = sellerCashAtClose(game, parcels, h, price);
-  if (!(share > 0)) return { you, fund: 0, share: 0, name: "" };
-  const all = saleProceedsToSeller(game, parcels, h, price).toSeller;
-  return { you, fund: share >= 1 ? all : Math.round(all * share), share, name: fundName(game) };
+  const p = saleProceedsToSeller(game, parcels, h, price), tax = p.tax, deferred = saleClosesIntoExchange(game, h, tax);
+  if (!(share > 0)) return { you, fund: 0, share: 0, name: "", tax, deferred };
+  return { you, fund: share >= 1 ? p.toSeller : Math.round(p.toSeller * share), share, name: fundName(game), tax, deferred };
 }
+/** The tax in an offer, beside what it nets: "estimated tax $310K", or that a 1031 exchange defers it; none at a loss. */
+export const taxWords = (c: Closing): string => (!((c.tax ?? 0) >= 1) ? "no tax due" : `estimated tax ${usd(c.tax!)}${c.deferred ? ", deferred by a 1031 exchange" : ""}`);
 const side = (who: string, v: number) => `${who} ${v < 0 ? (who === "you" ? "pay" : "pays") : who === "you" ? "get" : "gets"} ${usd(Math.abs(v))}`;
 /** "Fund I gets $1.24M, you pay $1,441"; with no fund in it, `alone` says your side. */
 export const closingWords = (c: Closing, alone: (net: number) => string): string =>

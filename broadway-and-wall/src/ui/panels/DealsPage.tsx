@@ -33,7 +33,7 @@ import { AskRow } from "@/ui/panels/file/Sale";
 import { LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords, type Closing } from "@/ui/saleClose";
+import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords, taxWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RESTS_ON, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
@@ -370,6 +370,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
               {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
               )}
+              {!h?.sale?.unsolicited && !offer.contract && <TakeOff bbl={bbl} name={parcels?.[bbl]?.address ?? bbl} loses="The offer is lost" />}
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
@@ -419,6 +420,11 @@ function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number)
   return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
 }
 
+/** The listing ended, where the sale is answered. `loses`: what goes with it. */
+const TakeOff = ({ bbl, name, loses, small }: { bbl: string; name: string; loses?: string; small?: boolean }) => (
+  <button type="button" className={"btn" + (small ? " btn-sm" : "")} title={loses} aria-label={`Delist ${name}`} onClick={() => useStore.getState().delistSale(bbl)}>Delist</button>
+);
+
 /** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
  *  the counter, are on the building's Sale panel. The bid nearest its asking price first, then no bids, longest for sale first. */
 function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
@@ -452,8 +458,9 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
         <tbody>
           {rows.map(({ bbl, h, sale, bids }) => {
             const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
-            const change = !sale.unsolicited && <button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
-              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>;
+            const change = !sale.unsolicited && <><button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
+              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>
+              <TakeOff small bbl={bbl} name={name(bbl)} loses={bids.length ? "The bids stand again only if you relist before they expire" : undefined} /></>;
             return (
               <Fragment key={bbl}>
               <tr data-deal={`sale:${bbl}`}>
@@ -462,7 +469,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
                 {best && net ? <>
                   <td className="n">{usdExact(best.b.price)}<div><b>{vsAsk(best.b.price, sale.ask)}</b></div></td>
                   <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
-                  <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
+                  <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}<div className="dim">{taxWords(net)}</div></td>
                   <td>{best.b.closeM !== undefined && `${best.b.closeM} mo`}</td>
                   <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
                   <td className="n deals-acts">
@@ -484,7 +491,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
 
 /** What a sale at this price leaves you with on the closing day, beside the button that takes it. */
 function NetLine({ net, lead = "" }: { net: Closing; lead?: string }) {
-  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}</span>;
+  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}, {taxWords(net)}</span>;
 }
 
 /** Which tab of the page an attention key is answered on, and the card it means. */

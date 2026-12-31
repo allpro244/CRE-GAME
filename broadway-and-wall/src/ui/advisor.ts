@@ -36,6 +36,11 @@ export function vsAsk(price: number, ask: number): string {
   return w === "the same" ? "at asking" : `${w} asking`;
 }
 
+/** The marks on an offer's slider, wherever you set one: under the asking price, and in talks halfway to the seller and at its number. */
+export const offerMarks = (ask: number, talks?: { yourPrice: number; theirPrice: number } | null): { at: number; label: string }[] =>
+  talks ? [{ at: Math.round(talks.theirPrice), label: "seller" }, { at: Math.round((talks.yourPrice + talks.theirPrice) / 2), label: "halfway" }]
+    : [{ at: Math.round(ask * 0.85), label: "−15%" }, { at: Math.round(ask * 0.95), label: "−5%" }, { at: Math.round(ask), label: "asking" }];
+
 /** The loan a default file is about: the second loan's when its holder opened the file. */
 export function defaultedLoan(w: Workout, h: Holding) {
   return (w.junior ? h.mezz : h.loan) ?? null;

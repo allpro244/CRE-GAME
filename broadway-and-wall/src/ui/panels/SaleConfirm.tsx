@@ -83,6 +83,7 @@ export function SaleAcceptConfirm({
         <Facts rows={[
           against && ["Against appraisal", against],
           close.share > 0 && [close.fund < 0 ? `${close.name} pays` : `${close.name} gets`, <b key="f">{usd(Math.abs(close.fund))}</b>, close.fund < 0 ? "neg" : ""],
+          close.tax !== undefined && ["Estimated tax", close.tax < 1 ? "None" : `${usd(close.tax)}${close.deferred ? ", deferred" : ""}`],
           [net < 0 ? (close.share >= 1 ? "Your tax" : "You pay at closing") : "Net proceeds", <b key="n">{usd(Math.abs(net))}</b>, net < 0 ? "neg" : ""]]} />
         {exchangeNote && <div className="modal-note">{exchangeNote}</div>}
         <div className="modal-actions">

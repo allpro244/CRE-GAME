@@ -13,7 +13,7 @@
  */
 import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
-import { buyerFailed, cashWords, closesIn, closing, closingFailed, closingFailedWhy, closingWords } from "@/ui/saleClose";
+import { buyerFailed, cashWords, closesIn, closing, closingFailed, closingFailedWhy, closingWords, taxWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
 import { openForTyping } from "@/ui/selectAll";
 import { SalePayout } from "@/ui/panels/FundPayout";
@@ -623,6 +623,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           <div className="pf-ans-h"><b>{sel === top ? "Best bid" : "Bid"}</b><span>{live.length} bid{live.length === 1 ? "" : "s"}{bid.expiresM !== undefined ? `, good to ${monthLabel(bid.expiresM)}` : ""}</span></div>
           <div className="pf-ans-v" title={usdExact(bid.price)}>{usd(bid.price)}</div>
           <div className="pf-ans-note"><FirmLink name={bid.name} id={bid.firmId} />{mid > 0 && `, ${vs(bid.price)}`}{atCap(bid.price)}{bid.closeM !== undefined && <>, <b>{closesIn(bid)}</b></>}.{bid.note && ` ${endStop(capFirst(bid.note))}`}</div>
+          <div className="pf-ans-note">{endStop(capFirst(taxWords(closeNet(bid.price))))}</div>
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: sel! })}>Accept, {closingWords(closeNet(bid.price), cashWords)}</button>
             {counterBtn(bid.price)}
@@ -640,6 +641,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
           <div className="pf-ans-v" title={usdExact(offer.price)}>{usd(offer.price)}</div>
           <div className="pf-ans-note">{offer.from ? <><FirmLink name={offer.from} id={offer.firmId} />{mid > 0 && `, ${vs(offer.price)}`}{atCap(offer.price)}{!contract && offer.closeM !== undefined && <>, <b>{closesIn(offer)}</b></>}. </> : mid > 0 ? `${capFirst(vs(offer.price))}. ` : ""}
             {offer.retrade ? `${endStop(capFirst(offer.retrade))} ${buyerRecord(game, offer.firmId)} ` : ""}{failed && !gone ? `${closingFailedWhy(offer)} ` : ""}{offer.cover ? `Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}{contract && offer.limit !== undefined ? ` Your broker accepted it, at or over your ${usd(offer.limit)} limit.` : ""}</div>
+          {!gone && <div className="pf-ans-note">{endStop(capFirst(taxWords(closeNet(offer.price))))}</div>}
           {gone ? <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts> : (
             <Acts>
               {contract && !failed ? <div className="pf-ans-note">At closing, {closingWords(closeNet(offer.price), cashWords)}</div>

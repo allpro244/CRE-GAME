@@ -4,7 +4,8 @@ import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
-import { cashWords, closesIn, closing, closingWords } from "@/ui/saleClose";
+import { cashWords, closesIn, closing, closingWords, taxWords } from "@/ui/saleClose";
+import { offerMarks } from "@/ui/advisor";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 import { FirmLink } from "@/ui/FirmLink";
@@ -511,6 +512,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                 </button>
               )}
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
+              <span className="deal-net">{taxWords(closeNet(sale.offer.price))}</span>
             </div>
             {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !sale.offer.contract && counterBounds && (
               <>
@@ -1011,7 +1013,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         editable="price"
         onChange={setOfferPrice}
         format={(v) => usd(v)}
-        marks={[{ at: Math.round(price * 0.85), label: "−15%" }, { at: Math.round(price * 0.95), label: "−5%" }, { at: price, label: "asking" }]}
+        marks={offerMarks(price, talks)}
         hint={talks
           ? (offerPriceRounded >= talks.theirPrice
             ? `At or above their ${usd(talks.theirPrice)}. Accepted unless outbid.`

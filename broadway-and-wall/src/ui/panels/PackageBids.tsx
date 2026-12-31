@@ -65,7 +65,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
         const s = settle(taken.price);
         return (
           <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} closeM={taken.closeM} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
-            close={s.toFund ? { you: -s.tax, fund: s.netToYou, share: 1, name: fundName(game) } : { you: s.netToYou, fund: 0, share: 0, name: "" }}
+            close={s.toFund ? { you: -s.tax, fund: s.netToYou, share: 1, name: fundName(game), tax: s.tax } : { you: s.netToYou, fund: 0, share: 0, name: "", tax: s.tax, deferred: true }}
             against={overUnder(taken.price, q.sumOfParts)}
             onCancel={() => setTaking(null)} onConfirm={() => { setTaking(null); acceptPortfolio(taken.name); onDone?.(); }} />
         );

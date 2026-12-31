@@ -526,7 +526,7 @@ export function PortfolioPage() {
             const noSale = whyNoSale(game, h.bbl, h);
             if (h.sale) {
               if (!h.sale.unsolicited && !h.sale.offer?.contract) menu.push({ label: "Change price", on: listRow === h.bbl, act: () => setListRow(listRow === h.bbl ? null : h.bbl) });
-              menu.push({ label: "Take off market", act: () => delistSale(h.bbl) });
+              if (!h.sale.offer?.contract) menu.push({ label: "Delist", act: () => delistSale(h.bbl) });
             } else {
               menu.push({ label: "List for sale", on: listRow === h.bbl, why: noSale ?? undefined,
                 act: () => setListRow(listRow === h.bbl ? null : h.bbl) });
@@ -963,7 +963,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
         <PackageBids live={live} q={q} onDone={clear}
           trailing={
             <button className="btn btn-sm" onClick={() => { pullPortfolio(); clear(); }}>
-              {inbound ? "Decline" : "Take off market"}
+              {inbound ? "Decline" : "Delist"}
             </button>
           }>
           {({ price, name, book }) => (
@@ -1009,7 +1009,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
                 <button className="btn btn-buy" onClick={() => { repricePortfolioSale(newAsk); setNewAsk(null); }}>Change price to {usd(newAsk)}</button>
               )}
               <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
-                {inbound ? "Close" : "Take off market"}
+                {inbound ? "Close" : "Delist"}
               </button>
             </div>
           </>

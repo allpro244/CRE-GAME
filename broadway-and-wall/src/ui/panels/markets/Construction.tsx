@@ -31,18 +31,23 @@ const sfText = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M sf` : v >= 1
 const signedPct = (r: number, dp = 1) => { const v = Number((r * 100).toFixed(dp)); return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(dp)}%`; };
 const jobsText = (n: number) => `${n} job${n === 1 ? "" : "s"}`;
 
-/** The jobs in the ground today, by contractor and by use. A stopped job is nobody's work, and a pad's area is counted with its building's use. */
+/** The jobs in the ground today, by contractor and by use. A job's area is what it will let, by use, as the market counts it (supply.rs);
+ *  the walls' own area read more than its uses add up to. A stopped job is nobody's work. */
 function onSite(game: GameState) {
   const by = new Map<number | undefined, { n: number; sf: number }>(), use: Partial<Record<BuiltClass, number>> = {};
+  const lets = new Map((game.econ.deliveryQueue ?? []).filter((p) => p.status !== "stalled").map((p) => [p.bbl, p.sfByUse]));
   let n = 0, sf = 0;
-  const add = (gc: number | undefined, area: number) => {
+  const add = (bbl: string, gc: number | undefined) => {
+    const uses = lets.get(bbl);
+    if (!uses) return;
+    let area = 0;
+    for (const k of CLASSES) { const v = uses[k] ?? 0; use[k] = (use[k] ?? 0) + v; area += v; }
     const at = by.get(gc) ?? { n: 0, sf: 0 };
     by.set(gc, { n: at.n + 1, sf: at.sf + area });
     n++; sf += area;
   };
-  for (const j of game.cityJobs ?? []) if (j.startM <= game.month && !j.orphaned) add(j.gc, j.sf);
-  for (const d of Object.values(game.developments ?? {})) if (d.startM <= game.month) add(d.gc, d.sf);
-  for (const p of game.econ.deliveryQueue ?? []) if (p.status !== "stalled") for (const k of CLASSES) use[k] = (use[k] ?? 0) + (p.sfByUse[k] ?? 0);
+  for (const j of game.cityJobs ?? []) if (j.startM <= game.month && !j.orphaned) add(j.bbl, j.gc);
+  for (const d of Object.values(game.developments ?? {})) if (d.startM <= game.month) add(d.bbl, d.gc);
   return { by, use, n, sf };
 }
 

@@ -402,6 +402,25 @@ fn hand_price(h: &Holding, id: &str) -> f64 {
     price
 }
 
+/// What of a firm's other business on your buildings comes before the deal it is being asked about: every bid, offer and contract
+/// where it has not signed for this one; only its contracts where it has, since a bid can be withdrawn and a contract costs its
+/// deposit; and in the month this one is due, nothing that is due after it. So a buyer short of money closes what it can, first due
+/// first, and loses the rest (closing_day.rs: each contract was refused for the sake of the others, and none closed).
+#[derive(Clone, Copy, PartialEq)]
+enum Before { All, Signed, Due }
+fn before_of(s: &GameState, r: &Rival, except: Option<&str>) -> Before {
+    let Some(b) = except.filter(|b| signed_on(s, r, b)) else { return Before::All };
+    let due = s.holdings.get(b).and_then(|h| h.sale.as_ref()?.offer.as_ref()).is_some_and(|o| o.contract == Some(true) && (o.held == Some(true) || s.month.0 >= o.expiresM.0));
+    if due { Before::Due } else { Before::Signed }
+}
+fn ahead_price(s: &GameState, h: &Holding, r: &Rival, before: Before) -> f64 {
+    match before {
+        Before::All => hand_price(h, &r.id),
+        Before::Signed if signed_on(s, r, &h.bbl) => hand_price(h, &r.id),
+        _ => 0.0,
+    }
+}
+
 /// rivals.ts packageFinance(...).equity: one cheque for a whole book of yours, on its in-place income.
 fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f64) -> f64 { price - package_debt(s, recs, r, bbls, price, false) }
 /// What the lenders put toward a book bought at one price: a loan on each building, at its share of the price by value.
@@ -423,13 +442,14 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
 /// before it buys anything.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let mut held = super::clients::due(r);
+    let before = before_of(s, r, except);
     for (_, h) in s.holdings.0.iter() {
         if Some(h.bbl.as_str()) == except { continue; }
-        let price = hand_price(h, &r.id);
+        let price = ahead_price(s, h, r, before);
         if price > 0.0 { held += contract_cheque(s, recs, r, &h.bbl, price); }
     }
     if let Some(ps) = s.portfolioSale.as_ref() {
-        if let Some(pb) = ps.bids.iter().find(|b| b.firmId.as_deref() == Some(r.id.as_str()) && s.month.0 <= b.expiresM.0) {
+        if let Some(pb) = ps.bids.iter().find(|b| b.firmId.as_deref() == Some(r.id.as_str()) && s.month.0 <= b.expiresM.0 && (before == Before::All || b.signedM.is_some_and(|m| before == Before::Signed || m.0 <= s.month.0))) {
             let live: Vec<&str> = ps.bbls.iter().map(|b| b.as_str()).filter(|b| s.holdings.get(b).is_some() && Some(*b) != except).collect();
             if !live.is_empty() { held += package_equity(s, recs, r, &live, pb.price.0); }
         }
@@ -661,7 +681,8 @@ pub fn closes_at(s: &GameState, bbl: &str, firm: Option<&str>) -> f64 {
 
 /// rivals.ts dealsInHand(...).length: the firm's live numbers on your buildings other than on `except`.
 fn deals_in_hand(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
-    s.holdings.0.iter().filter(|(_, h)| Some(h.bbl.as_str()) != except && hand_price(h, &r.id) > 0.0).count() as f64
+    let before = before_of(s, r, except);
+    s.holdings.0.iter().filter(|(_, h)| Some(h.bbl.as_str()) != except && ahead_price(s, h, r, before) > 0.0).count() as f64
 }
 
 /// rivals.ts inHandCounts: every firm's deals in hand other than on `except`, off one walk of your desks.

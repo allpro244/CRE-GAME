@@ -54,7 +54,7 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
                 Some(e) => { assert_eq!((e.soldM.0, e.price.0), (*due, *px), "{b} did not close as signed"); closed += 1; }
                 None if s.month.0 >= *due => {
                     assert!(s.holdings.get(b).is_some(), "{b} is gone with no sale");
-                    println!("{b} off: {:?}", s.holdings.get(b).and_then(|h| h.sale.as_ref()).map(|x| x.offer.as_ref().map(|o| (o.contract, o.held, o.expiresM.0, o.price.0, *px))));
+                    println!("{b} off: {:?}", s.holdings.get(b).and_then(|h| h.sale.as_ref()?.offer.as_ref()).map(|o| (&o.heldWhy, s.rivals.iter().find(|r| Some(&r.id) == o.firmId.as_ref()).map(|r| (s.month.0, r.cash.0, r.team.as_ref().map(|t| t.N.0), r.builderProf.is_some(), r.deals.iter().flatten().filter(|d| s.month.0 - d.m.0 < 12.0).count())))));
                     off += 1;
                 }
                 None => {}

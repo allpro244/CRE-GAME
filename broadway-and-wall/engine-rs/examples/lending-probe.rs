@@ -1,6 +1,7 @@
 // A GAME PLAYED FOR DECADES BY A BORROWER, AND ANY PAGE'S READ ASKED OF IT: what the lending audit measures with.
 //   lending-probe parcels.json adjacency.json size seed <new|state.json>        then one command a line on stdin:
 //     month N [bot]   N months, the bot (a borrower that buys on credit and keeps its loans paid) playing them
+//     year            one line of the year: lenders, new loans, late loans, firms, prices (measure/table.mjs reads it)
 //     save PATH       the state as JSON
 //     ask NAME ARGS   a read, args a JSON list, its answer as JSON
 //     act NAME ARGS   an action: ok, or the refusal
@@ -59,6 +60,35 @@ fn bot() {
     } }
     if let Some((_, b, px, id)) = best { let _ = act("executePurchase", &json!([b, px, id, false, 0.8]).to_string()); fresh(); }
 }
+/// One line a year: the lenders, the year's new loans [who, lender, product, class, balance, rate, loan to value, months to maturity], every loan's state, the firms, the economy.
+fn year() -> Value {
+    look(|s| {
+        let m = s.month.0;
+        let mut new = Vec::new(); let (mut n, mut late, mut foreclosing) = (0, 0, 0); let (mut bal, mut worth) = (0.0, 0.0);
+        let all = serde_json::to_value(&*s).unwrap();
+        for (who, k) in [("firm", "cityLoans"), ("owner", "streetLoans")] {
+            for l in all[k].as_object().into_iter().flatten().map(|x| x.1) {
+                let b = f(l, "balance"); if !(b > 0.0) { continue; }
+                let val = if who == "firm" { f(l, "origValue") } else { f(l, "value") };
+                n += 1; bal += b; worth += val;
+                match l["status"].as_str() { Some("default") | Some("workout") | Some("delinquent") => late += 1, Some("foreclosure") => foreclosing += 1, _ => {} }
+                if f(l, "originM") > m - 12.0 { new.push(json!([who, l["lender"], l["product"], l["klass"], b.round(), f(l, "ratePct"), if val > 1.0 { (b / val * 1000.0).round() / 1000.0 } else { 0.0 }, f(l, "maturityM") - f(l, "originM")])); }
+            }
+        }
+        let player: Vec<Value> = s.holdings.0.iter().filter_map(|(_, h)| h.loan.val()).filter(|l| l.balance.0 > 0.0).map(|l| json!([l.lender, l.product, l.balance.0.round(), l.ratePct.0, l.maturityM.0])).collect();
+        let lenders: Vec<Value> = all["lenders"].as_array().into_iter().flatten().map(|l| json!({ "name": l["name"], "kind": l["kind"], "book": f(l, "book").round(), "capital": f(l, "capital").round(), "px": l["px"], "failedM": l["failedM"], "py": l["incPrevYr"], "chargeOffsTotal": f(l, "chargeOffsTotal").round() })).collect();
+        let firms = all["rivals"].as_array().unwrap();
+        let alive: Vec<&Value> = firms.iter().filter(|r| r["failedM"].is_null()).collect();
+        let sum = |k: &str| alive.iter().map(|r| f(r, k)).sum::<f64>().round();
+        let failed: Vec<Value> = firms.iter().filter(|r| f(r, "failedM") > m - 12.0).map(|r| r["endReason"].clone()).collect();
+        let jobs: Vec<Value> = all["cityJobs"].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).or_else(|| all["cityJobs"].as_array().cloned()).unwrap_or_default().iter().map(|j| json!([j["lender"], j["use"], f(j, "commitment").round(), f(j, "ratePct"), f(j, "startM")])).collect();
+        let e = &all["econ"];
+        json!({ "m": m, "cpi": e["cpi"], "u": e["unemployment"], "phase": e["phase"], "short": e["shortIndex"], "long": e["indexRate"], "creditNat": e["creditNat"], "cap": e["capRate"], "rent": e["rentIdx"], "land": e["landIdx"],
+            "n": n, "bal": f64::round(bal), "worth": f64::round(worth), "late": late, "foreclosing": foreclosing, "new": new, "lenders": lenders, "jobs": jobs,
+            "firms": alive.len(), "failed": failed, "firmDebt": sum("debt"), "firmAum": sum("aum"), "firmCash": sum("cash"),
+            "player": player, "facility": all["facility"], "cash": s.cash.0.round(), "nw": all["nwYears"].as_array().and_then(|a| a.last()).map(|x| x["nw1"].clone()), "over": all["gameOver"] })
+    })
+}
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let text = std::fs::read_to_string(&a[1]).unwrap();
@@ -80,6 +110,7 @@ fn main() {
             "save" => { let t = look(|s| serde_json::to_string(s).unwrap()); std::fs::write(x, t).unwrap(); println!("saved {x}"); }
             "ask" => println!("{}", match ask(x, if y.is_empty() { "[]" } else { y }) { Ok(v) => v.to_string(), Err(e) => format!("ERR {e}") }),
             "act" => { println!("{}", match act(x, if y.is_empty() { "[]" } else { y }) { Ok(()) => "ok".into(), Err(e) => format!("ERR {e}") }); fresh(); }
+            "year" => println!("{}", year()),
             "cash" => { let c: f64 = x.parse().unwrap(); look(|s| s.cash = JsNum(c)); fresh(); println!("cash {c}"); }
             "" => {}
             _ => println!("ERR unknown {cmd}"),

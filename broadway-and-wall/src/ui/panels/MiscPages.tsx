@@ -16,6 +16,7 @@ import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Toggle } from "@/ui/Toggle";
 import { VideoSettings } from "@/ui/VideoSettings";
+import { setLookPref, useNewLook, type LookPref } from "@/ui/look";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
 import { isIronman } from "@/shared/setup";
 import { CLOCK_OPTIONS } from "@/shared/setup";
@@ -126,6 +127,22 @@ function ThemePicker() {
   );
 }
 
+/** The new look or the one before it (ui/look.ts): at once, and never in a save. */
+function LookSwitch() {
+  const late = useNewLook();
+  return (
+    <div className="setting-row">
+      <div className="setting-text">Look</div>
+      <div className="seg" role="radiogroup" aria-label="Look">
+        {([["new", "New"], ["before", "Before"]] as [LookPref, string][]).map(([v, label]) => (
+          <button key={v} type="button" role="radio" aria-checked={late === (v === "new")}
+            className={"seg-btn" + (late === (v === "new") ? " on" : "")} onClick={() => setLookPref(v)}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */
 const DEV = new URLSearchParams(location.search).get("dev") === "1";
 
@@ -175,6 +192,7 @@ export function SettingsPage() {
   return (
     <div>
       <div className="page-section">General</div>
+      <LookSwitch />
       <ThemePicker />
       <Toggle
         on={sound}

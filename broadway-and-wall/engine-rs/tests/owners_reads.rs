@@ -54,3 +54,37 @@ fn an_owner_counts_the_work_it_does_and_its_site_as_appraised() {
         Ok(())
     }).unwrap();
 }
+
+/// A lot the private owner s64 had for sale went to s67 with no sale (invariants, seed 4000, month 93): its building had been torn down,
+/// and the register picked an owner afresh by the lot's class and size. Its loan was paid off and its owner paid the appraisal.
+#[test]
+fn a_building_torn_down_stays_its_owners() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
+    with_held(|s| {
+        lots::with_parcels(|p| {
+            // every private owner's building with a loan on it, torn down at once
+            let mut snap = lots::TownSnap::new(s, p);
+            let held: Vec<(String, String)> = s.streetDeedHolder.iter().flat_map(|h| &h.0).filter(|(b, _)| {
+                !owners::firm_owned(s, b) && s.registerBuys.as_ref().is_none_or(|r| r.get(b).is_none()) && s.streetLoans.as_ref().is_some_and(|l| l.get(b).is_some())
+                    && lots::resolve_rec(p, s, &mut snap, b).is_some_and(|r| r.bldgArea.0 > 0.0)
+            }).cloned().collect();
+            assert!(held.len() >= 50, "{} owners with a loan", held.len());
+            for (b, _) in &held { s.built.set(b, serde_json::from_value(serde_json::json!({ "class": "land", "bldgArea": 0, "floors": 0, "yearBuilt": 0 })).unwrap()); }
+            let owes = |s: &engine_rs::state::types::GameState, b: &str| s.streetLoans.as_ref().unwrap().get(b).map(|x| (x.holderId.clone(), x.balance.0));
+            let owed: Vec<_> = held.iter().map(|(b, _)| owes(s, b)).collect();
+            engine_rs::month::streetloans::read_holders(s, p);
+            for ((b, id), was) in held.iter().zip(&owed) {
+                assert_eq!(s.streetDeedHolder.as_ref().unwrap().get(b), Some(id), "{b} changed hands with no sale");
+                assert_eq!(&owes(s, b), was, "{b}: its loan was paid off with no sale");
+            }
+            // (it is a test of something: sold to the market as they stand, most go to somebody else)
+            for (b, _) in &held { s.registerBuys.as_mut().unwrap().set(b, serde_json::from_value(serde_json::json!({ "px": 100_000, "from": "player" })).unwrap()); }
+            let mut snap = lots::TownSnap::new(s, p);
+            let sold = held.iter().filter(|(b, id)| owners::holder_of(s, p, &mut snap, b).is_some_and(|h| h.id != *id)).count();
+            assert!(sold * 2 > held.len(), "{sold} of {} went to a buyer", held.len());
+        });
+        Ok(())
+    }).unwrap();
+}

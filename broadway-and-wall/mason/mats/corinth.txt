@@ -1,0 +1,84 @@
+# corinth: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b09b7b 0.9 0 brick
+WallF b7a281 0.9 0 brick
+WallM b19c7b 0.9 0 brick
+Base aea28a 0.82 0 block
+Stone b9ad94 0.8 0
+Frame 4a4038 0.5 0.3
+Door 45392d 0.5 0.3
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 3b332a 0.6 0
+Awning 6a4a38 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 4a4038
+Shop glass low_iron shop 45392d
+Lobby glass low_iron lobby 45392d
+finish
+Wall 7b4434 0.9 0 brick
+WallF 895d4a 0.9 0 brick
+WallM 7d4736 0.9 0 brick
+Base a79b84 0.82 0 block
+Stone b3a78e 0.8 0
+Frame 383634 0.5 0.3
+Door 302f2d 0.5 0.3
+Board 302f2d 0.6 0
+Awning 4b4034 0.85 0
+Glass glass low_iron home 383634
+Shop glass low_iron shop 302f2d
+Lobby glass low_iron lobby 302f2d
+finish
+Wall c5bba4 0.85 0 brick
+WallF c7bda6 0.85 0 brick
+WallM c6bba4 0.85 0 brick
+Base 8d8677 0.82 0 block
+Stone a39b8a 0.8 0
+Frame 54504a 0.5 0.3
+Door 3f3c37 0.5 0.3
+Board 3f3c37 0.6 0
+Awning 5b5549 0.85 0
+Glass glass low_iron home 54504a
+Shop glass low_iron shop 3f3c37
+Lobby glass low_iron lobby 3f3c37
+finish
+Wall 86827d 0.9 0 brick
+WallF 918d86 0.9 0 brick
+WallM 87837e 0.9 0 brick
+Base a8a497 0.82 0 block
+Stone b0ac9f 0.8 0
+Frame 33373a 0.5 0.3
+Door 2b2f32 0.5 0.3
+Board 2b2f32 0.6 0
+Awning 3e464b 0.85 0
+Glass glass low_iron home 33373a
+Shop glass low_iron shop 2b2f32
+Lobby glass low_iron lobby 2b2f32
+finish
+Wall 8d5c48 0.9 0 brick
+WallF 905f4a 0.9 0 brick
+WallM 8d5c47 0.9 0 brick
+Base 7c6250 0.82 0 block
+Stone 8a6d58 0.8 0
+Frame 3f342c 0.5 0.3
+Door 352c25 0.5 0.3
+Board 352c25 0.6 0
+Awning 9c8a6c 0.85 0
+Glass glass low_iron home 3f342c
+Shop glass low_iron shop 352c25
+Lobby glass low_iron lobby 352c25
+finish
+Wall 564841 0.9 0 brick
+WallF 64574c 0.9 0 brick
+WallM 584a42 0.9 0 brick
+Base 8f8472 0.82 0 block
+Stone 9b907d 0.8 0
+Frame 2c2c2d 0.5 0.3
+Door 272727 0.5 0.3
+Board 272727 0.6 0
+Awning 7d6e58 0.85 0
+Glass glass low_iron home 2c2c2d
+Shop glass low_iron shop 272727
+Lobby glass low_iron lobby 272727

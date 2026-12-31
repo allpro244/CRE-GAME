@@ -63,6 +63,8 @@ fn main() {
             let show: usize = opt("show", "25").parse().unwrap_or(25);
             let deep: f64 = opt("deep", "0").parse().unwrap_or(0.0);
             let long: f64 = opt("long", "6").parse().unwrap_or(6.0);
+            // (a true gap keeps its share on a larger screen; a row of pixels along an edge loses it)
+            let screen: f64 = opt("screen", "2560").parse().unwrap_or(2560.0);
             let mut r = pyrand::Rand::new(opt("seed", "1").parse().unwrap_or(1));
             let (mut bad, mut most, mut slow, mut sum) = (0, [0usize; 3], [0f64; 3], [0usize; 3]);
             let least: f64 = word.parse().unwrap_or(0.0);
@@ -114,7 +116,7 @@ fn main() {
                     let k = l as usize;
                     most[k] = most[k].max(o.triangles()); slow[k] = slow[k].max(ms); sum[k] += o.triangles();
                     if i % 4 == 0 { for (yaw, pitch) in [(40.0, 45.0), (220.0, 30.0), (130.0, 60.0), (310.0, 8.0), (75.0, 4.0)] {
-                        let cam = look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen: 2560.0, eye: None };
+                        let cam = look::Cam { dist: [150.0, 330.0, 900.0][k], yaw, pitch, zoom: 1.0, size: 0, screen, eye: None };
                         let (h, lim) = look::holes(&o, &cam);
                         let mut most = if pitch < 10.0 { [0.012, 0.02, 0.03] } else { [0.004, 0.01, 0.01] }[k];
                         // (what its plain block leaves open from afar, its steps may too)

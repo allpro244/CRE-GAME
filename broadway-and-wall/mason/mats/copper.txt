@@ -36,9 +36,9 @@ finish
 Wall b3a68d 0.8 0
 WallB a99c84 0.8 0
 WallC bcaf97 0.8 0
-Top 5c7a6e 0.6 0.05
-TopB 526e63 0.6 0.05
-TopC 688779 0.6 0.05
+Top 5d6d65 0.6 0.05
+TopB 55635c 0.6 0.05
+TopC 67776f 0.6 0.05
 Reveal 877b68 0.8 0
 Win~ 504845 0.7 0
 Skin~ 968978 0.6 0
@@ -57,19 +57,19 @@ Win~ 514947 0.7 0
 Skin~ 73736f 0.6 0
 Joint 6d6c68 0.6 0
 finish
-Wall 4b6258 0.6 0
-WallB 445950 0.6 0
-WallC 536b60 0.6 0
-Top 4b6258 0.6 0
-TopB 445950 0.6 0
-TopC 536b60 0.6 0
-Reveal 34453d 0.6 0.1
+Wall 4f5b54 0.6 0
+WallB 48534d 0.6 0
+WallC 57645c 0.6 0
+Top 4f5b54 0.6 0
+TopB 48534d 0.6 0
+TopC 57645c 0.6 0
+Reveal 383f3a 0.6 0.1
 Accent 5e2529 0.6 0
 Awn 5e2529 0.8 0
 Awn2 2f4a3a 0.8 0
 Win~ 454443 0.7 0
 Skin~ 656055 0.6 0
-Joint 3b4e45 0.6 0
+Joint 3f4742 0.6 0
 finish
 Wall 3a3c3f 0.5 0.15
 WallB 343639 0.5 0.15

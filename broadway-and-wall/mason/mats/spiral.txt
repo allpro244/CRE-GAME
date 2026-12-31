@@ -10,8 +10,8 @@ Louvre 43484b 0.6 0.15
 Box a9a69d 0.8 0
 Accent 7d4a38 0.7 0
 Sign 2d3a35 0.7 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass silver office a9aeb0
+Shop glass low_iron shop 8f9493
 Pave a8a297 0.9 0 block
 Roof 99968d 0.9 0 gravel
 Soffit b5afa2 0.8 0
@@ -44,7 +44,7 @@ Louvre 3f382f 0.6 0.15
 Box 8d7453 0.8 0
 Accent 3f5a4e 0.7 0
 Sign 3c2c26 0.7 0
-Glass wall harbor 3a4148
+Glass glass bronze office 6a5138
 Shop wall exchange 3a4148
 Pave a8a297 0.9 0 block
 Roof 99968d 0.9 0 gravel
@@ -69,16 +69,16 @@ Base~ 6a6254 0.8 0
 Tech~ 4c4640 0.8 0
 finish
 Edge c8c8bf 0.55 0.1
-Fin 6a8276 0.55 0.1
-Stone 74867b 0.85 0 block
+Fin 4b4e50 0.55 0.1
+Stone 8a8985 0.85 0 block
 Band 747877 0.6 0.1
 Sill 3f4a4b 0.6 0.1
-Metal 4f645b 0.6 0.15
-Louvre 3b4744 0.6 0.15
+Metal 474a4c 0.6 0.15
+Louvre 3c3f41 0.6 0.15
 Box 3d4543 0.8 0
 Accent a5673c 0.7 0
 Sign 2b3138 0.7 0
-Glass wall harbor 3a4148
+Glass glass smoke office 3c3f41
 Shop wall exchange 3a4148
 Pave a8a297 0.9 0 block
 Roof 99968d 0.9 0 gravel
@@ -95,12 +95,12 @@ Canopy 7f8a8c 0.4 0.1
 Pane 9fb4b8 0.2 0.2
 Hedge~ 577139 0.95 0 leaf
 Front~ 3e494a 0.8 0
-Side~ 414d4d 0.8 0
+Side~ 424a4c 0.8 0
 FrontL~ 3b474c 0.8 0
 SideL~ 3d494e 0.8 0
 Hall~ 86796a 0.8 0
-Base~ 4f5a58 0.8 0
-Tech~ 43524f 0.8 0
+Base~ 575a59 0.8 0
+Tech~ 464b4c 0.8 0
 finish
 Edge 3b3d40 0.55 0.1
 Fin 8a6a48 0.55 0.1
@@ -117,6 +117,7 @@ FrontL~ 373f47 0.8 0
 SideL~ 384148 0.8 0
 Base~ 535757 0.8 0
 Tech~ 2e3135 0.8 0
+Glass glass black office 3b3d40
 finish
 Edge c3b79c 0.55 0.1
 Fin 6a5138 0.55 0.1
@@ -134,6 +135,7 @@ FrontL~ 3d4246 0.8 0
 SideL~ 404347 0.8 0
 Base~ 67635c 0.8 0
 Tech~ 4a4038 0.8 0
+Glass glass low_iron office 6a5138
 finish
 Edge 8a5138 0.55 0.1
 Fin 774632 0.55 0.1
@@ -151,3 +153,4 @@ FrontL~ 3c4046 0.8 0
 SideL~ 3f4146 0.8 0
 Base~ 5e5c59 0.8 0
 Tech~ 463733 0.8 0
+Glass glass graphite office 6a3f2c

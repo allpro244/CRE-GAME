@@ -1,7 +1,9 @@
 //! What each design is made of: mats/<design>.txt, one block a finish, one line a material:
 //!   Frame ece8dd .62 0            colour, roughness, metalness (0 to 1)
 //!   Wall 9a4a38 .9 0 brick        the same with a grain the shader draws close up (`GRAINS`)
-//!   Glass wall harbor 3a4148      the city's own glass: a wall family of facades.gd and a tint
+//!   Glass glass bronze office 5a4635   glass by name: its coating (`COATS`), what stands behind it (`BEHIND`) and the colour of
+//!                                 the thin metal the wall shader draws on it from afar
+//!   Glass wall harbor 3a4148      the city's own glass: a wall family of facades.gd (its coating goes by the building's height)
 //! A colour is written as it looks on a screen (sRGB). Rooftops use mats/roof.txt; their names arrive as
 //! "r<palette>:Name".
 use std::collections::HashMap;
@@ -26,12 +28,22 @@ pub fn kinds() -> Vec<[f32; 3]> {
     KINDS.lock().unwrap().clone()
 }
 
+/// The coatings glass can have, by number: facades.gd GLAZING in its order (tests/designs.rs holds the two together).
+pub const COATS: [&str; 12] = ["low_iron", "silver", "blue", "bronze", "smoke", "green", "champagne", "graphite", "emerald", "pewter", "black", "seafoam"];
+/// What stands behind a sheet of glass, by number: rooms to live in, offices, nothing (the opaque glass over a floor), a shop,
+/// a lobby. The last two are laid out in metres (`halls`).
+pub const BEHIND: [&str; 5] = ["home", "office", "panel", "shop", "lobby"];
+/// The wall shader's flags on a corner of glass: it looks onto a street, and with 1 it is glass by name.
+pub const STREET: u8 = 32;
+pub const NAMED: u8 = 33;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mat {
     /// screen colour, and its row of `kinds`
     Paint([u8; 3], u8),
-    /// a wall family of facades.gd, and its tint as a screen colour
-    Wall(String, [u8; 3]),
+    /// a wall family of facades.gd, and what its corners carry: a tint as a screen colour and `STREET`; or for glass by name
+    /// its coating with what stands behind it (times 16), its metal's colour in two bytes (5, 6 and 5 bits) and `NAMED`
+    Wall(String, [u8; 4]),
 }
 pub type Table = HashMap<String, Mat>;
 
@@ -50,7 +62,13 @@ pub fn parse(text: &str) -> Result<Vec<Table>, String> {
         let w: Vec<&str> = line.split_whitespace().collect();
         let bad = || format!("line {}: {line}", no + 1);
         let m = if w.get(1) == Some(&"wall") {
-            Mat::Wall(w.get(2).ok_or_else(bad)?.to_string(), hex(w.get(3).unwrap_or(&"3a4148")).ok_or_else(bad)?)
+            let c = hex(w.get(3).unwrap_or(&"3a4148")).ok_or_else(bad)?;
+            Mat::Wall(w.get(2).ok_or_else(bad)?.to_string(), [c[0], c[1], c[2], STREET])
+        } else if w.get(1) == Some(&"glass") {
+            let at = |list: &[&str], i: usize| w.get(i).and_then(|x| list.iter().position(|c| c == x)).ok_or_else(bad);
+            let c = hex(w.get(4).unwrap_or(&"6a6e70")).ok_or_else(bad)?;
+            let metal = ((c[0] as u16) >> 3) << 11 | ((c[1] as u16) >> 2) << 5 | (c[2] as u16) >> 3;
+            Mat::Wall("harbor".into(), [(at(&COATS, 2)? + 16 * at(&BEHIND, 3)?) as u8, (metal >> 8) as u8, metal as u8, NAMED])
         } else {
             let f = |i: usize| w.get(i).and_then(|x| x.parse::<f64>().ok()).ok_or_else(bad);
             let grain = match w.get(4) { None => 0, Some(g) => GRAINS.iter().position(|x| x == g).ok_or_else(bad)? };
@@ -75,6 +93,11 @@ pub fn roof() -> &'static Vec<Table> {
 pub fn of(key: &str) -> Option<&'static Vec<Table>> {
     static T: OnceLock<HashMap<&'static str, Vec<Table>>> = OnceLock::new();
     T.get_or_init(|| crate::DESIGNS.iter().map(|d| (d.key, parse(d.mats).unwrap_or_else(|e| panic!("mats/{}.txt {e}", d.key)))).collect()).get(key)
+}
+/// The glass of a design with a shop (false) or a lobby (true) behind it: its sheets are measured in metres (mesh.rs room).
+pub fn halls(key: &str) -> Vec<(String, bool)> {
+    let behind = |m: &Mat| match m { Mat::Wall(_, c) if c[3] == NAMED => c[0] >> 4, _ => 0 };
+    of(key).map_or(vec![], |f| f[0].iter().filter(|m| behind(m.1) >= 3).map(|m| (m.0.clone(), behind(m.1) == 4)).collect())
 }
 /// The material a face named `name` wears in this finish, counted from 1: one that a later finish leaves out is the first's.
 pub fn find(key: &str, finish: usize, name: &str) -> Option<&'static Mat> {

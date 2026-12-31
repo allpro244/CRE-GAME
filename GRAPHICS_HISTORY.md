@@ -1421,3 +1421,15 @@ What #1779 offered and the whole designs did not already bring, carried over by 
 - The concrete under the trim takes three quarters of the light from any color it is given, so chosen stone is drawn in `ceramic` and metal in `pier_metal`.
 - Left out of #1779: its rooftops (the ones from #1871 stand), the new gambrel shape, crown footings, arcade arches and paver tones, which would have changed buildings already standing.
 - Repeat with `tools/check-street-sky.gd` and `tools/desk-validation.mjs`.
+
+## Glass by name, a Glass tab, and colors that stuck out, 31 December 2026
+
+The owner asked for buildings that look better and a Glass tab with new glass designs, and sent a picture of a red brick tower with a mint green strip of bays: odd colors like that spoil a building.
+
+- **Glass by name** (`mason/src/mats.rs`, `walls.gdshader hall_pane`). A material can now say its coating, what stands behind it and its metal: `Glass glass bronze office 5a4635`. Before, whole designs borrowed the glass of an older wall, so every design had the same two or three glasses, and the colored glass between two floors was plain paint. The pane now mirrors the sky in its coating's color, differs a little from the next one, and has a home, an office, a shop or a lobby behind it, laid out in metres. A test holds the names to `facades.gd GLAZING` and the shader.
+- **The Glass tab** at the Build desk, between Modern and Historic. Glass bank, Green glass office, Rod screens, Garden spiral and Glass crown moved there, with the six older glass walls. Bronze frame, Copper blades, Rippled bays and Pinstripe tower stay in Modern: metal and stone carry them, not glass. "Best here" shows up to three of the tab.
+- **Four new designs** from `mason/src/curtain.rs`, a shared curtain wall: Park Avenue glass (Lever House, 1952), Clear glass tower (7 World Trade Center, 2006), White frame apartments (165 Charles Street, 2006) and Bottle glass lofts (40 Bond Street, 2007). The town uses them from the years their models were built: `mason.gd USUAL`.
+- **Colors that stuck out.** All 324 finishes of the 54 Modern and Historic designs were compared part by part with their own walls. In 33 designs, green, mint and blue bays, panels, frames and cornices that belonged to no part of the building are now bronze, iron, charcoal or its own stone. Copper green stays where a real roof or dome has it.
+- Lobbies behind glass had one bright picture of a sunset on every wall. They now have timber or stone walls, and two of three a quiet canvas, no two alike.
+- Triangles near, middle and far of a middling building: Park Avenue glass 7,170, 2,641 and 700; Clear glass tower 11,922, 4,138 and 1,026; White frame apartments 9,230, 3,271 and 878; Bottle glass lofts 10,519, 2,327 and 690.
+- Judged in the city at Max on software Vulkan. Not judged: Ultra's reflections in motion, and frame time, on a graphics card.

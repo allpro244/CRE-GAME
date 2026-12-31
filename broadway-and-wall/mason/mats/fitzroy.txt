@@ -33,7 +33,7 @@ finish
 Glaze c4b99e 0.6 0
 Flute b9ad90 0.6 0
 Rear b0a68e 0.9 0 brick
-Copper 37503f 0.5 0.4
+Copper 36403b 0.5 0.4
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
 Board 24332c 0.6 0

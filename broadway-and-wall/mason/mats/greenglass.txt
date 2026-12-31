@@ -18,8 +18,8 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame a2a7a5 0.5 0.4
-Glass wall harbor 35463f
-Shop wall harbor 3a4148
+Glass glass green office 9aa39f
+Shop glass low_iron shop 8f9493
 finish
 Green 4b4f50 0.15 0
 GreenA 464a4b 0.15 0
@@ -39,7 +39,7 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 2c2e30 0.5 0.4
-Glass wall harbor 3a3a3a
+Glass glass smoke office 3a3d40
 Shop wall harbor 3a4148
 finish
 Green 4f616e 0.15 0
@@ -60,7 +60,7 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 8f9698 0.5 0.4
-Glass wall harbor 364450
+Glass glass blue office 9aa1a6
 Shop wall harbor 3a4148
 finish
 Green 4f4034 0.15 0
@@ -77,7 +77,7 @@ Board 3a2f26 0.6 0
 Awning 4a3528 0.85 0
 Canopy 4a3528 0.85 0
 Frame 5a4635 0.5 0.4
-Glass wall harbor 423a30
+Glass glass bronze office 5a4635
 finish
 Green abaca7 0.15 0
 GreenA a4a5a0 0.15 0
@@ -93,6 +93,7 @@ Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 Frame a6aaaa 0.5 0.4
+Glass glass silver office b4b7b6
 finish
 Green 6b352e 0.15 0
 GreenA 63302a 0.15 0
@@ -108,3 +109,4 @@ Board 4a2a26 0.6 0
 Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 Frame 2c2e30 0.5 0.4
+Glass glass graphite office 3a3d40

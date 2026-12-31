@@ -6,17 +6,17 @@ BrickB b56f52 0.9 0 brick
 BrickC 86483c 0.9 0 brick
 Trim ddd0b4 0.85 0
 Cornice d3c4a2 0.8 0
-Frame 35493f 0.6 0.1
-Canvas 4a7a60 0.9 0
+Frame 313a35 0.6 0.1
+Canvas 33493d 0.9 0
 Roof 858077 0.9 0 gravel
 Paving b3a998 0.95 0 gravel
 Timber a87642 0.85 0 board
-Copper 70937f 0.6 0.2
+Copper 62726a 0.6 0.2
 Green 5f7d3b 0.95 0 leaf
 Light f6dfa4 0.6 0 lamp
-Accent 44607a 0.9 0
+Accent 3f4e5c 0.9 0
 Warm e6b974 0.9 0
-Paint 7d9486 0.9 0
+Paint 868a80 0.9 0
 Seam 6d6860 0.9 0
 DarkA 86402f 0.9 0
 DarkB 965a41 0.9 0
@@ -43,18 +43,18 @@ BrickA c9ab7c 0.9 0 brick
 BrickB 8c6349 0.9 0 brick
 BrickC b18d62 0.9 0 brick
 Trim dbd2bc 0.85 0
-Cornice 3f6149 0.7 0
-Frame 2f4a39 0.6 0.1
-Canvas b0603a 0.9 0
+Cornice 4d4136 0.7 0
+Frame 33302c 0.6 0.1
+Canvas 7d4030 0.9 0
 Roof 88857c 0.9 0 gravel
 Paving aba493 0.95 0 gravel
 Timber 96683c 0.85 0 board
-Copper 5d7468 0.6 0.2
+Copper 5c6a62 0.6 0.2
 Green 66803c 0.95 0 leaf
 Light f6dfa4 0.6 0 lamp
-Accent 4f7355 0.9 0
+Accent 5a5147 0.9 0
 Warm e6b974 0.9 0
-Paint 6f8a76 0.9 0
+Paint 8a8577 0.9 0
 Seam 706b62 0.9 0
 DarkA a78a5e 0.9 0
 DarkB 714e39 0.9 0
@@ -151,9 +151,9 @@ Trim c9be9f 0.85 0
 Cornice 33483d 0.8 0
 Frame 26302b 0.6 0.1
 Canvas 6b2f2a 0.9 0
-Copper 5d7468 0.6 0.2
+Copper 5c6a62 0.6 0.2
 Accent 4a5a44 0.9 0
-Paint 6f8a76 0.9 0
+Paint 7f8578 0.9 0
 DarkA 394a40 0.9 0
 DarkB 9d9070 0.9 0
 DarkC 553b30 0.9 0
@@ -177,8 +177,8 @@ BrickC ab9067 0.9 0 brick
 Trim c9bd9d 0.85 0
 Cornice 5b3a2c 0.8 0
 Frame 3a302a 0.6 0.1
-Canvas 2f4560 0.9 0
-Copper 5d7468 0.6 0.2
+Canvas 33434f 0.9 0
+Copper 5c6a62 0.6 0.2
 Accent 5c2a27 0.9 0
 Paint 5d6a70 0.9 0
 DarkA 834f37 0.9 0

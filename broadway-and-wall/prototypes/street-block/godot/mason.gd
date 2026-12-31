@@ -105,6 +105,10 @@ const FITS := {
 	"ludlow": [9.0, 4, 40, 7.0],
 	"hudson": [8.0, 2, 35, 6.0],
 	"hilton": [8.0, 5, 60, 10.0],
+	"parkglass": [8.5, 2, 24, 8.0],
+	"whiteframe": [8.5, 3, 24, 6.0],
+	"clearglass": [10.0, 8, 80, 17.0],
+	"bottle": [8.5, 3, 16, 6.0],
 }
 const ANY := [8.5, 1, 90]
 # How narrow a step of a player's own may be, in metres (../../mason fuzz: every design is whole down to it).
@@ -126,7 +130,7 @@ const LIVED_IN := ["t_petals", "t_houses"]      # (all balconies: the town gives
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
 const SHOPS := {"palazzo": [2], "georgian": [2], "battery": [2, 3], "laureate": [2, 3], "fitzroy": [2, 3], "eastend": [2], "concourse": [2, 3], "townhouse": [2], "bowed": [2], "ludlow": [2, 3], "glassbank": [2], "greenglass": [2], "steelskin": [2], "banded": [2], "pinstripe": [2], "granite": [2], "kips": [2], "white": [2], "daylight": [2], "store": [1, 2], "whiteloft": [2], "hilton": [2], "hudson": [2, 3], "flex": [2], "bank": [2], "saw": [2], "prewar": [2], "tenement": [1, 2], "infill": [2, 3], "steps": [1, 2], "liner": [2], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
 	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "brown": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2, 3],
-	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2]}
+	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2], "parkglass": [2], "whiteframe": [2], "clearglass": [2], "bottle": [2]}
 
 # How often the town has each finish of a design, one share a finish: brick and stone fill a street, the bold ones stay a surprise.
 const COMMON := {
@@ -138,6 +142,7 @@ const COMMON := {
 	"flats": [5, 3, 3, 3, 2, 1], "mansard": [4, 3, 2, 2, 2, 2], "bowed": [5, 3, 3, 3, 2, 2], "concourse": [5, 3, 2, 3, 1, 1], "mainst": [5, 3, 2, 2, 2, 3], "bank": [5, 3, 2, 3, 2, 1], "store": [4, 3, 3, 3, 2, 2], "deco": [6, 3, 1, 1, 3, 1],
 	"gothic": [3, 3, 3, 2, 3, 1], "lofts": [5, 3, 3, 3, 2, 2], "ladies": [4, 2, 3, 3, 2, 1], "daylight": [3, 3, 3, 3, 2, 1], "saw": [3, 3, 3, 2, 2, 2], "liner": [5, 2, 3, 3, 1, 1],
 	"t_gilt": [3, 2], "t_spire": [3, 1], "t_lattice": [3, 1], "t_split": [1], "t_granite": [1], "t_bronze": [1], "t_shards": [1], "t_woven": [3, 2], "t_houses": [1], "t_feather": [1], "t_petals": [1],
+	"parkglass": [4, 3, 2, 2, 2, 2], "whiteframe": [5, 3, 2, 2, 2, 1], "clearglass": [4, 3, 2, 1, 1, 3], "bottle": [3, 3, 3, 2, 2, 2],
 }
 
 
@@ -178,7 +183,7 @@ const USUAL := {
 		"eastend": [2000, NOW, 6, 45, 3.0], "fitzroy": [2000, NOW, 5, 20, 1.5], "stone": [1990, NOW, 10, 60, 1.2], "steps": [1995, NOW, 4, 9, 0.7],
 		"frames": [1998, NOW, 6, 40, 0.6], "arches": [2002, NOW, 8, 70, 0.5], "bronze": [1958, NOW, 12, 60, 0.3], "copper": [2002, NOW, 14, 60, 0.35],
 		"ripple": [2002, NOW, 14, 60, 0.35], "rods": [1998, NOW, 10, 60, 0.3], "spiral": [2002, NOW, 20, 70, 0.2], "blades": [1990, NOW, 20, 70, 0.15],
-		"stairs": [1978, NOW, 12, 60, 0.2],
+		"stairs": [1978, NOW, 12, 60, 0.2], "whiteframe": [2002, NOW, 4, 18, 1.1], "bottle": [2004, NOW, 4, 12, 0.7],
 	},
 	"office": {
 		"lofts": [0, 1915, 3, 6, 1.5], "brown": [0, 1915, 2, 5, 0.1], "bank": [0, 1940, 1, 4, 1.0], "palazzo": [1890, 1940, 7, 26, 3.0],
@@ -188,7 +193,8 @@ const USUAL := {
 		"pinstripe": [1964, NOW, 12, 60, 2.2], "hudson": [1975, NOW, 3, 18, 2.4], "banded": [1978, 2012, 9, 45, 2.4], "stairs": [1978, NOW, 10, 70, 0.6],
 		"blades": [1990, NOW, 20, 80, 0.4], "infill": [1995, NOW, 4, 10, 0.5], "frames": [1995, NOW, 6, 40, 0.5], "ludlow": [1998, NOW, 5, 18, 0.9],
 		"rods": [1998, NOW, 8, 60, 0.6], "fitzroy": [2000, NOW, 5, 16, 0.4], "stone": [1990, NOW, 10, 60, 0.3], "arches": [2002, NOW, 8, 70, 0.3],
-		"spiral": [2002, NOW, 20, 80, 0.4], "copper": [2002, NOW, 14, 60, 0.25],
+		"spiral": [2002, NOW, 20, 80, 0.4], "copper": [2002, NOW, 14, 60, 0.25], "parkglass": [1951, 1992, 3, 18, 0.45], "clearglass": [2004, NOW, 14, 60, 1.1],
+		"bottle": [2005, NOW, 4, 10, 0.3],
 	},
 	"hotel": {
 		"mainst": [0, 1930, 1, 3, 0.4], "mansard": [0, 1932, 4, 18, 1.4], "palazzo": [1895, 1940, 7, 22, 1.2], "prewar": [1905, 1948, 6, 20, 1.2],
@@ -198,7 +204,8 @@ const USUAL := {
 		"battery": [1978, NOW, 7, 32, 0.8], "infill": [1990, NOW, 4, 12, 1.0], "ludlow": [1995, NOW, 5, 28, 3.0], "laureate": [1995, NOW, 6, 30, 1.0],
 		"eastend": [2000, NOW, 6, 40, 1.2], "fitzroy": [2000, NOW, 5, 24, 1.2], "stone": [1990, NOW, 10, 60, 0.5], "frames": [1995, NOW, 6, 40, 0.5],
 		"arches": [2002, NOW, 8, 70, 0.5], "ripple": [2002, NOW, 14, 60, 0.5], "copper": [2002, NOW, 14, 60, 0.4], "rods": [1998, NOW, 10, 60, 0.3],
-		"spiral": [2002, NOW, 20, 70, 0.2], "blades": [1990, NOW, 20, 70, 0.2], "stairs": [1978, NOW, 12, 60, 0.2],
+		"spiral": [2002, NOW, 20, 70, 0.2], "blades": [1990, NOW, 20, 70, 0.2], "stairs": [1978, NOW, 12, 60, 0.2], "parkglass": [1955, 1990, 6, 18, 0.2],
+		"whiteframe": [2004, NOW, 5, 16, 0.4], "clearglass": [2006, NOW, 14, 45, 0.3], "bottle": [2005, NOW, 4, 12, 0.3],
 	},
 	"industrial": {
 		"lofts": [0, 1925, 3, 7, 4.0], "saw": [0, NOW, 1, 3, 2.4], "daylight": [1903, 1990, 2, 9, 2.2], "whiteloft": [1895, 1930, 4, 10, 0.6],

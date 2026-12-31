@@ -1,6 +1,7 @@
 //! WHOLE BUILDINGS FROM RULES. One call builds a building: its body for a lot of any size and any number of floors, in
 //! one of three shapes, with one of three street levels, one of three sets of materials, and a rooftop. See README.md.
 pub mod crest;
+pub mod curtain;
 pub mod fit;
 pub mod kit;
 pub mod mats;
@@ -74,7 +75,7 @@ impl Spec {
 pub fn building(key: &str, lot: Lot, roof: &str, level: u8) -> Option<(Mesh, Info)> {
     if key == "roof" { return Some((roofs::layout(lot.w, lot.d, roof, level), Info::default())) } // a rooftop alone
     let d = design(key)?;
-    let mut m = Mesh::new(level);
+    let mut m = Mesh::of(key, level, lot.w, lot.d);
     let info = (d.build)(&mut m, lot);
     dress(&mut m, &info, roof);
     Some((m, info))

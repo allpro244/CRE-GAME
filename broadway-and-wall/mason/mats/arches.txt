@@ -99,13 +99,13 @@ Stone c9c4b5 0.85 0 block
 Stone2 c0baab 0.88 0 block
 Stone3 cdc8ba 0.82 0 block
 Reveal c2bdae 0.8 0
-Trim 455e52 0.75 0
-Bronze 2f4138 0.38 0.4
+Trim 50453a 0.75 0
+Bronze 3a3129 0.38 0.4
 Sill b0ab9d 0.8 0
 Pave aaa79c 0.9 0
 Plinth 6f6e69 0.7 0
 Trough b5b0a2 0.8 0
-Dome 6f9484 0.6 0.2
+Dome 5f6f66 0.6 0.2
 Void 404a4d 0.8 0
 VoidE 6e7a79 0.8 0
 VoidG 3f4648 0.8 0

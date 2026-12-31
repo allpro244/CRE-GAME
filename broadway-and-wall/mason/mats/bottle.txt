@@ -1,0 +1,101 @@
+# bottle: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass low_iron home 2b2926
+Span 808080 0.42 0.35
+Metal 2b2926 0.42 0.45
+Edge 808080 0.35 0.1
+Stone b0a992 0.8 0 block
+Column aca68f 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 6d695b 0.8 0
+Louvre 252321 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby 2b2926
+Shop glass low_iron shop 2b2926
+Board 26292b 0.6 0
+Canopy 1e1d1b 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 2b2926 0.45 0.4
+Bottle 3c594a 0.14 0.05
+BottleLit 52735f 0.10 0.05
+Panel 453b32 0.45 0.4
+Cap 4d4238 0.42 0.45
+finish
+Glass glass low_iron home 2a2c2e
+Metal 2a2c2e 0.42 0.45
+Stone 8c8b86 0.8 0 block
+Column 898883 0.75 0
+Foot 575653 0.8 0
+Louvre 242628 0.5 0.4
+Lobby glass low_iron lobby 2a2c2e
+Shop glass low_iron shop 2a2c2e
+Canopy 1d1f20 0.5 0.4
+Frame 2a2c2e 0.45 0.4
+Bottle 5b6164 0.14 0.05
+BottleLit 737a7d 0.10 0.05
+Panel 343739 0.45 0.4
+Cap 3a3d3f 0.42 0.45
+finish
+Glass glass low_iron home 55595a
+Metal 55595a 0.42 0.45
+Stone bdb7a8 0.8 0 block
+Column b9b3a5 0.75 0
+Foot 757168 0.8 0
+Louvre 494d4d 0.5 0.4
+Lobby glass low_iron lobby 55595a
+Shop glass low_iron shop 55595a
+Canopy 3b3e3f 0.5 0.4
+Frame 55595a 0.45 0.4
+Bottle a9afa7 0.14 0.05
+BottleLit bcc1b8 0.10 0.05
+Panel 7d817f 0.45 0.4
+Cap 8b8f8d 0.42 0.45
+finish
+Glass glass pewter home 2e2620
+Metal 2e2620 0.42 0.45
+Stone b39c78 0.8 0 block
+Column af9976 0.75 0
+Foot 6f614a 0.8 0
+Louvre 28211c 0.5 0.4
+Lobby glass low_iron lobby 2e2620
+Shop glass low_iron shop 2e2620
+Canopy 201b16 0.5 0.4
+Frame 2e2620 0.45 0.4
+Bottle 6e4e33 0.14 0.05
+BottleLit 876243 0.10 0.05
+Panel 3e3025 0.45 0.4
+Cap 453529 0.42 0.45
+finish
+Glass glass low_iron home 2c2f32
+Metal 2c2f32 0.42 0.45
+Stone a09f9a 0.8 0 block
+Column 9d9c97 0.75 0
+Foot 63635f 0.8 0
+Louvre 26282b 0.5 0.4
+Lobby glass low_iron lobby 2c2f32
+Shop glass low_iron shop 2c2f32
+Canopy 1f2123 0.5 0.4
+Frame 2c2f32 0.45 0.4
+Bottle 334a60 0.14 0.05
+BottleLit 466079 0.10 0.05
+Panel 43474c 0.45 0.4
+Cap 4a4f54 0.42 0.45
+finish
+Glass glass low_iron home 222426
+Metal 222426 0.42 0.45
+Stone 5b5c5d 0.8 0 block
+Column 595a5b 0.75 0
+Foot 38393a 0.8 0
+Louvre 1d1f21 0.5 0.4
+Lobby glass low_iron lobby 222426
+Shop glass low_iron shop 222426
+Canopy 18191b 0.5 0.4
+Frame 222426 0.45 0.4
+Bottle 2a2d2f 0.14 0.05
+BottleLit 404447 0.10 0.05
+Panel 2a2c2e 0.45 0.4
+Cap 2f3133 0.42 0.45

@@ -65,11 +65,17 @@ pub struct Mesh {
     pub fine: bool,
     /// materials whose faces are welded and shaded round (planting)
     pub soft: Vec<String>,
+    /// glass with a shop (false) or a lobby (true) behind it (mats::halls), and how wide and deep the lot is
+    halls: Vec<(String, bool)>,
+    size: V2,
+    hall: u32,
     last: (usize, u8),
 }
 
 impl Mesh {
     pub fn new(l: u8) -> Mesh { Mesh { l, last: (0, 255), ..Default::default() } }
+    /// The mesh design `key` is built into on a lot this wide and deep.
+    pub fn of(key: &str, l: u8, w: f64, d: f64) -> Mesh { Mesh { halls: crate::mats::halls(key), size: [w, d], ..Mesh::new(l) } }
     /// near level only / near and middle levels
     pub fn near(&self) -> bool { self.l == 0 }
     pub fn mid(&self) -> bool { self.l <= 1 }
@@ -91,8 +97,26 @@ impl Mesh {
         self.last = (name.as_ptr() as usize, i);
         i
     }
+    /// The measures of a sheet of glass with a shop or a lobby behind it, whoever draws it: metres along the room and up from
+    /// its floor, and how long it is with 64 times its number and how high it is (walls.gdshader hall_pane). A shop is as wide as
+    /// its window; the windows of one front of a lobby look into one hall. None for glass that lies flat.
+    fn room(&mut self, pts: &[V3], lobby: bool) -> Option<(Vec<V2>, V2)> {
+        let n = crate::out::normal(pts);
+        if n[2].abs() > 0.5 { return None }
+        let l = n[0].hypot(n[1]);
+        let along = |p: &V3| (p[1] * n[0] - p[0] * n[1]) / l;
+        let (mut u, mut z) = ([f64::MAX, f64::MIN], [f64::MAX, f64::MIN]);
+        for p in pts { let a = along(p); u = [u[0].min(a), u[1].max(a)]; z = [z[0].min(p[2]), z[1].max(p[2])] }
+        let floor = if z[0] < 3.0 { 0.0 } else { z[0] - 0.4 };
+        let (from, long) = if lobby { (0.0, if n[0].abs() > n[1].abs() { self.size[1] } else { self.size[0] }) } else { (u[0], u[1] - u[0]) };
+        if !lobby { self.hall += 1 }
+        let room = if lobby { 1 } else { 2 + self.hall % 900 };
+        Some((pts.iter().map(|p| [along(p) - from, p[2] - floor]).collect(), [long.max(0.6), 64.0 * room as f64 + (z[1] - floor + 0.1).clamp(3.0, 40.0)]))
+    }
     fn face(&mut self, mat: &str, pts: &[V3], uv: Option<&[V2]>, uv2: V2, fine: bool) {
         if pts.len() < 3 { return; }
+        let own;
+        let (uv, uv2) = match self.halls.iter().find(|h| h.0 == mat).map(|h| h.1).and_then(|lobby| self.room(pts, lobby)) { Some((u, s)) => { own = u; (Some(&own[..]), s) } None => (uv, uv2) };
         let mat = self.mat(mat);
         self.polys.push(Poly { mat, fine: fine || self.fine, first: self.pts.len() as u32, n: pts.len() as u32, uv2: [uv2[0] as f32, uv2[1] as f32] });
         self.pts.extend_from_slice(pts);

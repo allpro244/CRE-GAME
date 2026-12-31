@@ -23,8 +23,8 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame a6abab 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron office a9aeb0
+Shop glass low_iron lobby a9aeb0
 finish
 Metal 6b5238 0.45 0.5
 Slab c4b99f 0.8 0
@@ -49,8 +49,8 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26211c 0.5 0.4
 Frame 6b5238 0.5 0.4
-Glass wall harbor 403c34
-Shop wall harbor 3a4148
+Glass glass bronze office 6a5138
+Shop glass low_iron lobby 6a5138
 finish
 Metal 34383b 0.5 0.4
 Slab bebdb7 0.8 0
@@ -75,8 +75,8 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 34383b 0.5 0.4
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass silver office 4a4e52
+Shop glass low_iron lobby 4a4e52
 finish
 Metal 26282a 0.5 0.4
 Slab 3c3e41 0.8 0
@@ -92,6 +92,8 @@ Tub 26282a 0.6 0
 Foot 5b5955 0.8 0
 Board 1f2123 0.6 0
 Frame 26282a 0.5 0.4
+Glass glass black office 2c2e30
+Shop glass low_iron lobby 2c2e30
 finish
 Metal 84583f 0.5 0.4
 Slab 8f8b84 0.8 0
@@ -109,3 +111,5 @@ Board 3a2c24 0.6 0
 Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 Frame 84583f 0.5 0.4
+Glass glass smoke office 76503b
+Shop glass low_iron lobby 76503b

@@ -278,7 +278,7 @@ export const STREET_PLANS = [
 // cut on it rebuilds the same town (a save without `streets` is Classic).
 export const DEFAULT_STREETS = "natural";
 
-export const CITY_PLAN = 24;   // 24: the town's own maths (maths.mjs): every browser cuts the same town
+export const CITY_PLAN = 25;   // 25: a town larger than the standard island is made of more neighbourhoods and centres, and builds taller (quarters.mjs)
 /** The first plan cut with the town's own maths. An older one is cut with the browser's, and its save keeps what that said. */
 export const FIXED_MATHS_PLAN = 24;
 // 23: mixed-use plates and freight yards after use assignment
@@ -371,7 +371,7 @@ function cutCity(cityId, seed, opts) {
   // district (natural.mjs). The survey SEAMS go — they are the hard lines the
   // natural network exists to remove; the boulevards stay.
   const island = (k) => {
-    const cfg = scaleCity(islandConfig(seed, { planV, parks: opts?.parks }), k);
+    const cfg = scaleCity(islandConfig(seed, { planV, parks: opts?.parks, streets: opts?.streets, k: SIZES[sizeId]?.k }), k);
     return opts?.streets === "natural" ? naturalConfig(cfg, k) : cfg;
   };
   let sizeK = manhattan || drawn ? 0 : SIZES[sizeId].lots ? stretchFor(SIZES[sizeId], island, cut) : SIZES[sizeId].k;

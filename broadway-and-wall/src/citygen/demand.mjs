@@ -250,7 +250,7 @@ export function balanceUses(lots, { seed, density, districts, planV = 18, finish
     if (fixed) continue;
     const it = {
       pp, legs, area, access: b.access, h: b.h ?? 0,
-      front: TM.exp(-(pp.corridorm ?? 9999) / 45) + (pp.corner ? 0.35 : 0),
+      front: TM.exp(-(pp.corridorm ?? 9999) / 45) + (pp.corner ? 0.35 : 0) + (b.high ? 0.35 : 0),
       flavor: districts?.[pp.district]?.flavor ?? "core",
       moved: false,
     };

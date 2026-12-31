@@ -480,7 +480,8 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// (`on_books`); and what each party has seen of the comps, by class (firmplans.rs comps_cap_read), which are written
 /// where the books are, by a sale or a round that closed or failed.
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)> }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)>,
+    prints: [OnceLock<(usize, Vec<super::firmplans::SalePrint>)>; 4] }
 /// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
 pub(super) type Lent = Vec<(String, f64)>;
 #[derive(Default)]
@@ -543,6 +544,17 @@ pub(super) fn scope_on(s: &GameState) -> RoomMemoScope {
 fn memo_of(s: &GameState, r: &Rival, what: Kept, f: impl FnOnce() -> f64) -> f64 { memo_in(s, &r.id, |x| &mut x.by[what as usize], f) }
 /// What a party (its id) has seen of a class's comps, remembered as memo_of remembers a firm's number.
 pub(super) fn comps_seen(s: &GameState, id: &str, k: BuiltClass, f: impl FnOnce() -> CompsRead) -> CompsRead { memo_in(s, id, |x| &mut x.comps[k as usize], f) }
+/// `f` on the last year's sales of a class as the tape prints them (firmplans.rs sale_prints), which every party's read of
+/// the comps goes through: listed once a scope, for the scope's state.
+pub(super) fn prints_seen<T>(s: &GameState, k: BuiltClass, list: impl Fn() -> Vec<super::firmplans::SalePrint>, f: impl FnOnce(&[super::firmplans::SalePrint]) -> T) -> T {
+    let Some(memo) = lend() else { return f(&list()) };
+    let at = s as *const GameState as usize;
+    if { let mut x = memo.nums.lock().unwrap(); if x.at == 0 { x.at = at; } x.at != at } { return f(&list()); }
+    let (of, out) = memo.prints[k as usize].get_or_init(|| (at, list()));
+    if *of != at { return f(&list()); }
+    debug_assert!(*out == list(), "room memo: a sale was written on the tape inside the pass");
+    f(out)
+}
 /// A class's cap record (beliefs.rs cap_cycle), which every firm's exit cap reads, remembered so too.
 pub(super) fn cycle_seen(s: &GameState, k: &str, f: impl FnOnce() -> Option<(f64, f64)>) -> Option<(f64, f64)> { memo_in(s, k, |x| &mut x.cycles, f) }
 /// What each desk has left for a borrower past the opening (rivaldebt.rs desk_rooms): a firm asks it for every building it

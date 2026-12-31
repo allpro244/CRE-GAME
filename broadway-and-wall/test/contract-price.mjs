@@ -129,7 +129,8 @@ if (start) {
   const others = (d1?.setbackLog ?? []).reduce((a, x) => a + (x.overrun ?? 0), 0);
   check(!!d1 && d1.costTotal === budget0 + others && d1.contingency === cont0 && d1.contingencyUsed - used0 === (d1.setbackLog ?? []).reduce((a, x) => a + ((x.cost ?? 0) - (x.overrun ?? 0)), 0),
     `the budget is the plan's (${M(d1?.costTotal ?? NaN)}; anything else on it is a dated setback of its own)`);
-  check(w.econ.gcs.signed === undefined && (w.econ.gcs.last?.bids ?? []).some((b) => b.who === "player" && b.markup === plan.bid.markup), "the index counted the signed bid with the month's awards");
+  // (a firm that breaks ground later in the month, at once since #2202, waits there for the next one: yours must not be counted twice)
+  check(!(w.econ.gcs.signed ?? []).some((b) => b.who === "player") && (w.econ.gcs.last?.bids ?? []).some((b) => b.who === "player" && b.markup === plan.bid.markup), "the index counted the signed bid with the month's awards");
 }
 
 // ---- the firms: every job a firm starts is signed the day it starts

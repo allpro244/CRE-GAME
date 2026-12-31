@@ -82,11 +82,15 @@ if (found) {
   if (no) check(!E.inBuyBox({ ...no.g, buyBox: box }, parcels, no.li.bbl, no.li.ask), "a lot that does not pencil is outside it");
   if (yes) {
     // Hand-check the residual test: at exactly the residual less closing it
-    // pencils; a dollar a foot over and it does not.
+    // pencils; a dollar a foot over and it does not. The residual is what a
+    // building started this month leaves for the lot (screens.rs built_now):
+    // you don't wait behind the lots built before it, which is all the
+    // land's own price takes off, so that one is never the higher.
     const rec = E.resolveRec(parcels, yes.g, yes.li.bbl);
-    const lr = E.landRead(rec, yes.g.econ);
-    const at = Math.floor((lr.builder / 1.02) * rec.lotArea);
-    check(E.landPencils(rec, yes.g.econ, at).pencils && !E.landPencils(rec, yes.g.econ, (lr.builder / 1.02 + 1) * rec.lotArea).pencils,
+    const lr = E.landRead(rec, yes.g.econ), now = E.landPencils(rec, yes.g.econ, yes.li.ask).builderPsf;
+    check(now > 0 && now >= lr.builder * (1 - 1e-9), `building now leaves the lot no less than the land's price counts on ($${now.toFixed(2)} and $${lr.builder.toFixed(2)} a foot)`);
+    const at = Math.floor((now / 1.02) * rec.lotArea);
+    check(E.landPencils(rec, yes.g.econ, at).pencils && !E.landPencils(rec, yes.g.econ, (now / 1.02 + 1) * rec.lotArea).pencils,
       "the line is the builder's residual less 2% closing");
     check(!E.inBuyBox({ ...yes.g, buyBox: { uses: ["office"] } }, parcels, yes.li.bbl, yes.li.ask), "a product box without land leaves the dirt out");
     const built = yes.g.listings.find((l) => E.resolveRec(parcels, yes.g, l.bbl)?.class !== "land");

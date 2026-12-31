@@ -36,7 +36,8 @@ g = { ...g, portfolioSale: { bbls: mine, ask: 9e6, listedM: m0, sumOfParts: 9e6,
 const r1 = E.listForSale(g, parcels, mine[0], 5e6, "marketed");
 const held = structuredClone(g.holdings);
 check(!r1.err && r1.s.holdings[mine[0]]?.sale?.ask === 5e6 && !r1.s.portfolioSale, `listing one of them turns the whole approach down (${r1.err ?? "listed"})`);
-check(r1.s.news.some((n) => n.text.includes("left the package for sale. The package is withdrawn.")), "and the news says the package is withdrawn");
+// (since #2222 the news says it as what you did, you turned the bid down, with the price, the bidder and the buildings)
+check(r1.s.news.some((n) => n.text === `You turned down $9.00M from ${firm.name} for 3 buildings.`), "and the news says whose bid was turned down, at what price, for how many buildings");
 check(mine.slice(1).every((b) => r1.s.holdings[b] && JSON.stringify(r1.s.holdings[b]) === JSON.stringify(held[b])), "the other two are yours as they were, and not for sale");
 
 let s = structuredClone(g);

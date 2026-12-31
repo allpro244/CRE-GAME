@@ -14,7 +14,7 @@ const HEAD: f64 = 2.62;
 const FOLD: f64 = 0.75;
 const TURN: f64 = 1.9;
 const OUT: f64 = 1.30;
-const WIDE: Win = Win { panes: Panes::Chicago, deep: 0.18, bar: 0.06, sill: "Sill", ..WIN };
+const WIDE: Win = Win { panes: Panes::Chicago, deep: 0.30, bar: 0.07, sill: "Sill", ..WIN };
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -60,7 +60,7 @@ fn tier(k: &mut Kit, ring: &[V2], z: f64, f: std::ops::Range<i32>, last: bool, b
         }
         k.quad(s, "Wall", s.span(0.0), [lid, roof], 0.0);
     }
-    let t = if last { k.steps(&ss, "Edge", roof - 0.16, 0.0, &[[0.26, 0.55]]) + 0.60 } else { roof + 0.55 };
+    let t = if last { k.steps(&ss, "Edge", roof - 0.34, 0.0, &[[0.24, 0.30], [0.36, 0.72]]) + 0.50 } else { roof + 0.55 };
     k.steps(&ss, "Cap", t, 0.0, &[[0.26, 0.26]]);
     k.roof(ring, roof, t + 0.24 - roof, "Wall", "Cap", "Roof", !last);
     if !last { let p: Vec<V3> = (0..=ss.len()).map(|i| { let s = &ss[i % ss.len()]; s.at(0.17, -0.17, t + 0.30) }).collect(); pipes(k, &p, 0.55) }
@@ -191,7 +191,7 @@ fn street(k: &mut Kit, ss: &[Side], ground: u8) -> (f64, i32) {
         let (c, half) = if ground == 1 { (s.l / 2.0, HALF.min(s.l * 0.36) + 0.7) } else { (base.end + l / bays * ((bays / 2.0).floor() + 0.5) - base.pier / 2.0, 2.5) };
         if bays > 1.0 || ground == 1 { k.marquee(s, [c - half, c + half], w, 3.42, 1.5, 0.24, "Steel") }
     }
-    if !two { return (k.course(ss, "Steel", GH, 0.30, 0.30), 1) }
+    if !two { return (belt(k, ss, GH), 1) }
     k.course(ss, "Steel", GH, 0.22, 0.18);
     for s in ss {
         let c = if s.street() { spread(s.l, 0.35, BAY, 4.0) } else { spread(s.l, 1.2, 6.3, 2.8) };
@@ -199,8 +199,10 @@ fn street(k: &mut Kit, ss: &[Side], ground: u8) -> (f64, i32) {
         k.grid(s, &Grid { mat: "Granite", u: s.span(w), z: [GH, k.z(2)], w, cols: &c, rows: &rows, win: &Win { panes: Panes::Leaves(3), ..low }, ..GRID });
     }
     let top = k.z(2);
-    (k.course(ss, "Steel", top, 0.30, 0.30), 2)
+    (belt(k, ss, top), 2)
 }
+/// The pale stone belt that closes the granite and carries the brick.
+fn belt(k: &mut Kit, ss: &[Side], z: f64) -> f64 { k.steps(ss, "Edge", z, 0.0, &[[0.52, 0.24], [0.14, 0.40]]) }
 /// from one shop to the next; half the lobby's glass
 const BAY: f64 = 5.4;
 const HALF: f64 = 4.6;

@@ -54,8 +54,8 @@ Sign 33413a .85 0
 Blind bdb39d .85 0
 Cloth c9bd9f .85 0
 Goods a8703f .85 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2f3234
+Shop glass low_iron shop 2f3234
 finish
 WallA 6b332c .85 0 board
 ShinA 52251f .85 0 board
@@ -111,8 +111,8 @@ Sign 4a2b28 .85 0
 Blind b5a98f .85 0
 Cloth c3b592 .85 0
 Goods a8703f .85 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2b2d2f
+Shop glass low_iron shop 2b2d2f
 finish
 WallA aeada6 .85 0 board
 ShinA 8f8e88 .85 0 board
@@ -168,8 +168,8 @@ Sign 2d3644 .85 0
 Blind bcbab2 .85 0
 Cloth c9c6bc .85 0
 Goods a8703f .85 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2c2f31
+Shop glass low_iron shop 2c2f31
 finish
 WallA c9c3b4 .85 0 board
 ShinA b3ad9d .85 0 board

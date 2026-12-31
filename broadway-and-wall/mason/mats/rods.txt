@@ -17,12 +17,12 @@ Birch d9d3c4 0.8 0
 Glass glass low_iron office a9aeb0
 Post 59646a 0.5 0.2
 Plant 8b9294 0.55 0.1
-PlantFar 747c7f 0.6 0.1
+PlantFar 7f8688 0.6 0.1
 LidFar 6b7377 0.6 0.1
 Pane a9bcbd 0.2 0
-AwnA b98872 0.8 0
+AwnA b78c7b 0.8 0
 AwnB 898d8a 0.8 0
-AwnC 848f77 0.8 0
+AwnC 8b917e 0.8 0
 finish
 Rod 9a6048 0.45 0
 Steel c6beb0 0.45 0.05
@@ -41,12 +41,12 @@ Birch d9d3c4 0.8 0
 Glass glass champagne office a9aeb0
 Post 59646a 0.5 0.2
 Plant 8b9294 0.55 0.1
-PlantFar 747c7f 0.6 0.1
+PlantFar 7f8688 0.6 0.1
 LidFar 6b7377 0.6 0.1
 Pane a9bcbd 0.2 0
-AwnA 808d83 0.8 0
+AwnA 8d9084 0.8 0
 AwnB 8d8d84 0.8 0
-AwnC 888f71 0.8 0
+AwnC 909177 0.8 0
 finish
 Rod 8b877d 0.45 0
 Steel c2c5ba 0.45 0.05
@@ -65,12 +65,12 @@ Birch d9d3c4 0.8 0
 Glass glass silver office a9aeb0
 Post 59646a 0.5 0.2
 Plant 8b9294 0.55 0.1
-PlantFar 747c7f 0.6 0.1
+PlantFar 7f8688 0.6 0.1
 LidFar 6b7377 0.6 0.1
 Pane a9bcbd 0.2 0
 AwnA b29671 0.8 0
 AwnB 8a8e89 0.8 0
-AwnC 859076 0.8 0
+AwnC 8c937c 0.8 0
 finish
 Rod 3f4144 0.45 0
 Steel 8a8d8e 0.45 0.05
@@ -78,10 +78,11 @@ Stone 8e8a85 0.8 0 block
 Pave 9a9790 0.9 0
 Warm b08d45 0.6 0
 Deep 77603a 0.6 0
-AwnA b29671 0.8 0
+AwnA a18c69 0.8 0
 AwnB 727678 0.8 0
 AwnC 6c7862 0.8 0
 Glass glass smoke office a9aeb0
+PlantFar 7f8588 0.6 0.1
 finish
 Rod 50606c 0.45 0
 Steel c2c5c6 0.45 0.05
@@ -92,6 +93,8 @@ Deep 5f3f2c 0.6 0
 AwnB 868c8a 0.8 0
 AwnC 818e78 0.8 0
 Glass glass blue office a9aeb0
+PlantFar 808789 0.6 0.1
+AwnA a18b7c 0.8 0
 finish
 Rod b08a55 0.45 0
 Steel 4a4640 0.45 0.05
@@ -99,7 +102,8 @@ Stone b5a78c 0.8 0 block
 Pave a99d88 0.9 0
 Warm 3f5a4c 0.6 0
 Deep 2c4035 0.6 0
-AwnA 808d83 0.8 0
+AwnA 858570 0.8 0
 AwnB 86857a 0.8 0
 AwnC 818766 0.8 0
 Glass glass bronze office 4a4640
+PlantFar 7d8487 0.6 0.1

@@ -8,13 +8,13 @@ Frame ccccc2 0.5 0.1
 Door 3b4a53 0.55 0.05
 Wood a07a50 0.85 0 board
 Cloth cabd9f 0.85 0
-Glass wall harbor 3a4148
+Glass glass low_iron office ccccc2
 Dark 454a4d 0.7 0.2
 Pave a39c90 .95 0 block
 Leaf 5a7440 0.95 0 leaf
 Pier a8634d .88 0 brick
 Canopy 3b4a53 0.55 0.05
-RoofGlass wall harbor 3a4148
+RoofGlass glass low_iron office ccccc2
 Glow f0d6a0 0.85 0 lamp
 Goods c98545 0.85 0
 Leafy 6a8349 0.85 0 leaf
@@ -31,7 +31,7 @@ Frame d4cfbd 0.5 0.1
 Door a4543c 0.55 0.05
 Wood 9a7048 0.85 0 board
 Cloth cdc2a6 0.85 0
-Glass wall harbor 3a4148
+Glass glass low_iron office d4cfbd
 Dark 454a4d 0.7 0.2
 Pave a39c90 .95 0 block
 Leaf 5a7440 0.95 0 leaf
@@ -54,13 +54,13 @@ Frame c4c8c6 0.5 0.1
 Door c2803a 0.55 0.05
 Wood b08a5c 0.85 0 board
 Cloth c9c5b7 0.85 0
-Glass wall harbor 3a4148
+Glass glass low_iron office c4c8c6
 Dark 454a4d 0.7 0.2
 Pave a39c90 .95 0 block
 Leaf 5a7440 0.95 0 leaf
 Pier 878f93 .85 0 brick
 Canopy 474f54 0.55 0.2
-RoofGlass wall harbor 3a4148
+RoofGlass glass low_iron office c4c8c6
 Glow f0d6a0 0.85 0 lamp
 Goods c98545 0.85 0
 Leafy 6a8349 0.85 0 leaf

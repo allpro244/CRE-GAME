@@ -26,13 +26,13 @@ Lamp ffe0a6 0.5 0 lamp
 Canopy 7f8a8c 0.4 0.1
 Pane 9fb4b8 0.2 0.2
 Hedge~ 577139 0.95 0 leaf
-Front~ 4c5256 0.8 0
-Side~ 52575b 0.8 0
+Front~ 6e7172 0.8 0
+Side~ 727576 0.8 0
 FrontL~ 424a52 0.8 0
 SideL~ 454d55 0.8 0
-Hall~ 86796a 0.8 0
-Base~ 6b6c6b 0.8 0
-Tech~ 53595c 0.8 0
+Hall~ 827e77 0.8 0
+Base~ 787a7a 0.8 0
+Tech~ 757a7c 0.8 0
 finish
 Edge 9b7a55 0.55 0.1
 Fin 8f6d49 0.55 0.1
@@ -60,13 +60,13 @@ Lamp ffe0a6 0.5 0 lamp
 Canopy 7f8a8c 0.4 0.1
 Pane 9fb4b8 0.2 0.2
 Hedge~ 577139 0.95 0 leaf
-Front~ 48443f 0.8 0
-Side~ 4c4640 0.8 0
+Front~ 68594b 0.8 0
+Side~ 6b5a4b 0.8 0
 FrontL~ 3e4246 0.8 0
 SideL~ 414446 0.8 0
-Hall~ 86796a 0.8 0
+Hall~ 7d7062 0.8 0
 Base~ 6a6254 0.8 0
-Tech~ 4c4640 0.8 0
+Tech~ 685745 0.8 0
 finish
 Edge c8c8bf 0.55 0.1
 Fin 4b4e50 0.55 0.1
@@ -94,13 +94,13 @@ Lamp ffe0a6 0.5 0 lamp
 Canopy 7f8a8c 0.4 0.1
 Pane 9fb4b8 0.2 0.2
 Hedge~ 577139 0.95 0 leaf
-Front~ 3e494a 0.8 0
-Side~ 424a4c 0.8 0
+Front~ 5a5e60 0.8 0
+Side~ 595e60 0.8 0
 FrontL~ 3b474c 0.8 0
 SideL~ 3d494e 0.8 0
-Hall~ 86796a 0.8 0
-Base~ 575a59 0.8 0
-Tech~ 464b4c 0.8 0
+Hall~ 716c65 0.8 0
+Base~ 6b6e6e 0.8 0
+Tech~ 585b5b 0.8 0
 finish
 Edge 3b3d40 0.55 0.1
 Fin 8a6a48 0.55 0.1
@@ -111,13 +111,14 @@ Metal 34373a 0.6 0.15
 Louvre 26282a 0.6 0.15
 Box 8a6a48 0.8 0
 Sign 26282a 0.7 0
-Front~ 424241 0.8 0
-Side~ 464341 0.8 0
+Front~ 4c4845 0.8 0
+Side~ 504a46 0.8 0
 FrontL~ 373f47 0.8 0
 SideL~ 384148 0.8 0
-Base~ 535757 0.8 0
-Tech~ 2e3135 0.8 0
+Base~ 494a4c 0.8 0
+Tech~ 44403c 0.8 0
 Glass glass black office 3b3d40
+Hall~ 766c62 0.8 0
 finish
 Edge c3b79c 0.55 0.1
 Fin 6a5138 0.55 0.1
@@ -129,13 +130,14 @@ Louvre 3a2e24 0.6 0.15
 Box b0a48c 0.8 0
 Accent 2f4a3c 0.7 0
 Sign 3a2f26 0.7 0
-Front~ 404140 0.8 0
-Side~ 444240 0.8 0
+Front~ 64615d 0.8 0
+Side~ 65615c 0.8 0
 FrontL~ 3d4246 0.8 0
 SideL~ 404347 0.8 0
-Base~ 67635c 0.8 0
-Tech~ 4a4038 0.8 0
+Base~ 77736c 0.8 0
+Tech~ 665748 0.8 0
 Glass glass low_iron office 6a5138
+Hall~ 7b7266 0.8 0
 finish
 Edge 8a5138 0.55 0.1
 Fin 774632 0.55 0.1
@@ -147,10 +149,11 @@ Louvre 33291f 0.6 0.15
 Box 774632 0.8 0
 Accent 3f5a4e 0.7 0
 Sign 2b2826 0.7 0
-Front~ 413d3f 0.8 0
-Side~ 443e3f 0.8 0
+Front~ 615a58 0.8 0
+Side~ 635956 0.8 0
 FrontL~ 3c4046 0.8 0
 SideL~ 3f4146 0.8 0
-Base~ 5e5c59 0.8 0
-Tech~ 463733 0.8 0
+Base~ 6b635f 0.8 0
+Tech~ 5f463c 0.8 0
 Glass glass graphite office 6a3f2c
+Hall~ 766960 0.8 0

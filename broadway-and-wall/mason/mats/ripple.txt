@@ -23,18 +23,18 @@ Cloth cfc8b8 0.8 0
 Pave a39c90 0.9 0 block
 Glow f0cb86 0.6 0 lamp
 Sign 39403f 0.7 0
-Far0 353e46 0.8 0
-Far1 4b4e50 0.8 0
-Far2 5b5a59 0.8 0
-Far3 686560 0.8 0
-Far4 736f67 0.8 0
+Far0 5f666a 0.8 0
+Far1 6b6e6e 0.8 0
+Far2 767673 0.8 0
+Far3 87847c 0.8 0
+Far4 8d8a81 0.8 0
 Far5 7d776e 0.8 0
 Floor 797770 0.8 0
-Lip bab5ab 0.8 0
+Lip a8a59d 0.8 0
 Lip2 aeaaa1 0.8 0
 Brow c1bcb1 0.8 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass silver home 8d9293
+Shop glass low_iron shop 8d9293
 finish
 Edge c4b698 0.7 0
 Rim c4b698 0.75 0
@@ -59,18 +59,18 @@ Cloth b9ae9a 0.8 0
 Pave a69880 0.9 0 block
 Glow f0cb86 0.6 0 lamp
 Sign 3b3a34 0.7 0
-Far0 353e46 0.8 0
-Far1 464345 0.8 0
-Far2 534843 0.8 0
-Far3 5e4c41 0.8 0
-Far4 68513f 0.8 0
+Far0 596163 0.8 0
+Far1 616060 0.8 0
+Far2 6a645f 0.8 0
+Far3 7b7066 0.8 0
+Far4 817567 0.8 0
 Far5 71553c 0.8 0
-Floor 694f39 0.8 0
-Lip b4a183 0.8 0
+Floor 776d5e 0.8 0
+Lip 998f79 0.8 0
 Lip2 a8967b 0.8 0
-Brow bba788 0.8 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Brow b0a389 0.8 0
+Glass glass pewter home 8d9293
+Shop glass low_iron shop 8d9293
 finish
 Edge a9a8a3 0.7 0
 Rim a9a8a3 0.75 0
@@ -95,18 +95,18 @@ Cloth c5c1b5 0.8 0
 Pave 94918b 0.9 0 block
 Glow f0cb86 0.6 0 lamp
 Sign 3f4649 0.7 0
-Far0 353e46 0.8 0
-Far1 444a4f 0.8 0
-Far2 4e5255 0.8 0
-Far3 57595a 0.8 0
-Far4 5e5f5e 0.8 0
+Far0 596166 0.8 0
+Far1 606669 0.8 0
+Far2 676a6b 0.8 0
+Far3 737473 0.8 0
+Far4 797977 0.8 0
 Far5 656462 0.8 0
-Floor 62625e 0.8 0
-Lip 969590 0.8 0
+Floor 6d6b66 0.8 0
+Lip 888987 0.8 0
 Lip2 8d8c88 0.8 0
 Brow 9c9b96 0.8 0
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass smoke home 8d9293
+Shop glass low_iron shop 8d9293
 finish
 Edge 5c5d60 0.7 0
 Rim 5c5d60 0.75 0
@@ -122,14 +122,15 @@ Wood 7a5a3c 0.8 0 board
 Cloth b9ae9a 0.8 0
 Pave 84827c 0.9 0 block
 Sign 2b2c2e 0.7 0
-Far1 363a3f 0.8 0
-Far2 3d3c3e 0.8 0
-Far3 43403d 0.8 0
-Far4 49443d 0.8 0
-Floor 4f4840 0.8 0
-Lip 5c5c5d 0.8 0
+Far1 585c5e 0.8 0
+Far2 585858 0.8 0
+Far3 5c5955 0.8 0
+Far4 5f5b55 0.8 0
+Floor 56514b 0.8 0
+Lip 4e5052 0.8 0
 Lip2 555557 0.8 0
-Brow 5a5a5b 0.8 0
+Brow 525357 0.8 0
+Far0 5f6467 0.8 0
 finish
 Edge 90563f 0.7 0
 Rim 90563f 0.75 0
@@ -144,14 +145,15 @@ Blind 5a5048 0.85 0
 Wood 7a6248 0.8 0 board
 Pave a69880 0.9 0 block
 Sign 3b2a26 0.7 0
-Far1 3f3c3f 0.8 0
-Far2 4d4442 0.8 0
-Far3 5a4b44 0.8 0
-Far4 625046 0.8 0
-Floor 69574a 0.8 0
-Lip 85594a 0.8 0
+Far1 595d5f 0.8 0
+Far2 63605d 0.8 0
+Far3 746a61 0.8 0
+Far4 7a6e64 0.8 0
+Floor 74655a 0.8 0
+Lip 734d40 0.8 0
 Lip2 7c5446 0.8 0
-Brow 8a5540 0.8 0
+Brow 804d3a 0.8 0
+Far0 566367 0.8 0
 finish
 Edge 6f573d 0.7 0
 Rim 6f573d 0.75 0
@@ -166,11 +168,12 @@ Blind 4a4f48 0.85 0
 Wood 7a5a3c 0.8 0 board
 Pave a09684 0.9 0 block
 Sign 33291f 0.7 0
-Far1 3a3b3d 0.8 0
-Far2 46403d 0.8 0
-Far3 51473d 0.8 0
-Far4 584b3e 0.8 0
-Floor 5f5143 0.8 0
-Lip 6b5845 0.8 0
+Far1 585b5d 0.8 0
+Far2 5f5b58 0.8 0
+Far3 6c6358 0.8 0
+Far4 71665a 0.8 0
+Floor 6a5e51 0.8 0
+Lip 5c4c3b 0.8 0
 Lip2 645242 0.8 0
-Brow 6c553e 0.8 0
+Brow 634e37 0.8 0
+Far0 596266 0.8 0

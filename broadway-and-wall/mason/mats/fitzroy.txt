@@ -1,9 +1,9 @@
 # fitzroy: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Glaze 364c41 0.6 0
-Flute 3f564a 0.6 0
-Rear 414b45 0.9 0 brick
-Copper 76503b 0.45 0.5
+Glaze 425e52 0.6 0
+Flute 4e6c5f 0.6 0
+Rear 4c584f 0.9 0 brick
+Copper 8a6047 0.45 0.5
 Iron 26282a 0.5 0.4
 Foot 3a3d3c 0.7 0
 Board 24332c 0.6 0
@@ -12,11 +12,12 @@ Canopy 28332d 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 26282a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
-Glaze 57312b 0.6 0
-Flute 61382f 0.6 0
+Glaze 6b3e35 0.6 0
+Flute 774840 0.6 0
 Rear 543a32 0.9 0 brick
 Copper 6a5138 0.45 0.5
 Iron 26282a 0.5 0.4
@@ -27,8 +28,9 @@ Canopy 28332d 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 26282a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Glaze c4b99e 0.6 0
 Flute b9ad90 0.6 0
@@ -42,8 +44,9 @@ Canopy 28332d 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 26282a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Glaze 37393b 0.6 0
 Flute 424446 0.6 0
@@ -54,8 +57,8 @@ Board 1f2123 0.6 0
 Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 finish
-Glaze 4a535b 0.6 0
-Flute 555f68 0.6 0
+Glaze 58626b 0.6 0
+Flute 65707a 0.6 0
 Rear 4e555b 0.9 0 brick
 Copper 8a9296 0.5 0.4
 Board 22303f 0.6 0

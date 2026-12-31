@@ -14,11 +14,11 @@ Leaf 668446 0.95 0 leaf
 Accent 3f6453 0.7 0
 Canvas ac9f80 0.85 0
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-FarWin 5f5951 0.8 0
+Glass glass low_iron home 54443a
+Lobby glass low_iron lobby 54443a
+FarWin 7c7468 0.8 0
 FarBow 827867 0.8 0
-FarSill 696259 0.8 0
+FarSill 7f776b 0.8 0
 FarPane 68655f 0.8 0
 FarLight 878071 0.8 0
 FarBase 928874 0.8 0
@@ -38,12 +38,12 @@ Leaf 668446 0.95 0 leaf
 Accent 3a5168 0.7 0
 Canvas a99b7e 0.85 0
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-FarWin 544f4d 0.8 0
+Glass glass pewter home 4b4a48
+Lobby glass low_iron lobby 4b4a48
+FarWin 6f6962 0.8 0
 FarBow 8d7f6d 0.8 0
-FarSill 7f786a 0.8 0
-FarPane 605654 0.8 0
+FarSill 948d7b 0.8 0
+FarPane 6f6862 0.8 0
 FarLight 817063 0.8 0
 FarBase 978b75 0.8 0
 FarCol 9e937d 0.8 0
@@ -62,11 +62,11 @@ Leaf 668446 0.95 0 leaf
 Accent 84493e 0.7 0
 Canvas aeaa9c 0.85 0
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-FarWin 505354 0.8 0
+Glass glass low_iron home 46494b
+Lobby glass low_iron lobby 46494b
+FarWin 6b6c6a 0.8 0
 FarBow 6a6b68 0.8 0
-FarSill 565856 0.8 0
+FarSill 6c6d6b 0.8 0
 FarPane 5c605f 0.8 0
 FarLight 777772 0.8 0
 FarBase 828279 0.8 0
@@ -80,9 +80,9 @@ Bronze 43382c 0.45 0.3
 Panel 4e4033 0.6 0
 Roof 5f7067 0.6 0.1
 Accent 5c2a27 0.7 0
-FarWin 54493d 0.8 0
+FarWin 70685d 0.8 0
 FarBow 80755f 0.8 0
-FarSill 56493d 0.8 0
+FarSill 736a5f 0.8 0
 FarPane 62605b 0.8 0
 FarLight 81796b 0.8 0
 FarBase 8b8373 0.8 0
@@ -98,10 +98,10 @@ Roof 565d66 0.6 0.1
 Pave a0947f 0.9 0
 Plinth 6f665b 0.75 0
 Canvas a99b7e 0.85 0
-FarWin 423e3c 0.8 0
+FarWin 625f5a 0.8 0
 FarBow 4c4743 0.8 0
-FarSill 696358 0.8 0
-FarPane 615e59 0.8 0
+FarSill 827c6f 0.8 0
+FarPane 696660 0.8 0
 FarLight 5a564f 0.8 0
 FarBase 726e60 0.8 0
 FarCol aa9e87 0.8 0
@@ -117,9 +117,9 @@ Pave 98948a 0.9 0
 Plinth 777672 0.75 0
 Accent 3a5168 0.7 0
 Canvas aeaa9c 0.85 0
-FarWin 535555 0.8 0
+FarWin 747675 0.8 0
 FarBow 888a82 0.8 0
-FarSill 4e5358 0.8 0
+FarSill 6e7375 0.8 0
 FarPane 676667 0.8 0
 FarLight 88857e 0.8 0
 FarBase 88867e 0.8 0

@@ -20,6 +20,7 @@ Iron 26282a 0.5 0.4
 Frame a2a7a5 0.5 0.4
 Glass glass green office 9aa39f
 Shop glass low_iron shop 8f9493
+Lobby glass low_iron lobby 9aa39f
 finish
 Green 4b4f50 0.15 0
 GreenA 464a4b 0.15 0
@@ -41,6 +42,7 @@ Iron 26282a 0.5 0.4
 Frame 2c2e30 0.5 0.4
 Glass glass smoke office 3a3d40
 Shop glass low_iron shop 3a3d40
+Lobby glass low_iron lobby 3a3d40
 finish
 Green 4f616e 0.15 0
 GreenA 4a5c68 0.15 0
@@ -62,6 +64,7 @@ Iron 26282a 0.5 0.4
 Frame 8f9698 0.5 0.4
 Glass glass blue office 9aa1a6
 Shop glass low_iron shop 9aa1a6
+Lobby glass low_iron lobby 9aa1a6
 finish
 Green 4f4034 0.15 0
 GreenA 49392e 0.15 0

@@ -1,7 +1,7 @@
 # bowed: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall b29363 0.9 0 brick
-Far baa17c 0.9 0 brick
+Far b79a71 0.9 0 brick
 Band 8a5234 0.9 0 brick
 Rear a68b5f 0.9 0 brick
 Stone b9ad96 0.8 0
@@ -18,11 +18,12 @@ Foot 3a3d3c 0.7 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home c6bda9
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall a4947a 0.9 0 brick
-Far ab9c89 0.9 0 brick
+Far a6937b 0.9 0 brick
 Band 85423a 0.9 0 brick
 Rear 998a72 0.9 0 brick
 Stone b1a68f 0.8 0
@@ -39,11 +40,12 @@ Foot 3a3d3c 0.7 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 33383a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 874a3a 0.9 0 brick
-Far a17967 0.9 0 brick
+Far 9c725d 0.9 0 brick
 Band b09468 0.9 0 brick
 Rear 7f4738 0.9 0 brick
 Stone b7a78e 0.8 0
@@ -60,11 +62,12 @@ Foot 3a3d3c 0.7 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home c6bda9
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 5a4037 0.9 0 brick
-Far 8a7869 0.9 0 brick
+Far 816d5c 0.9 0 brick
 Band ab9067 0.9 0 brick
 Rear 553d34 0.9 0 brick
 Stone b0a48d 0.8 0
@@ -74,7 +77,7 @@ Slate 4f5a5e 0.7 0.1
 Door 2f3f36 0.6 0
 finish
 Wall c4bdac 0.9 0 brick
-Far c1beb1 0.9 0 brick
+Far beb8a8 0.9 0 brick
 Band 84817a 0.9 0 brick
 Rear a59e8e 0.9 0 brick
 Stone aaa597 0.8 0
@@ -88,7 +91,7 @@ Awning 2a3a4e 0.85 0
 Canopy 26364a 0.85 0
 finish
 Wall 74726d 0.9 0 brick
-Far 928c87 0.9 0 brick
+Far 8b837c 0.9 0 brick
 Band 86493a 0.9 0 brick
 Rear 6e6c67 0.9 0 brick
 Stone b5b0a4 0.8 0

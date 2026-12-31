@@ -790,7 +790,7 @@ impl B<'_> {
         if self.m.l == 2 { return }
         for (a, b) in [(u - 1.2, u - 0.9), (u + 0.9, u + 1.2)] { self.slab(r, "Cast", a, b, w0, w1, z, z + h, "") }
         self.slab(r, "Cast", u - 1.2, u + 1.2, w0, w1, z + h, z + h + 0.3, "u");
-        self.pane(r, "Shop", u - 0.9, u + 0.9, w1 - 0.32, z, z + h);
+        self.pane(r, if z > 3.0 { "Glass" } else { "Shop" }, u - 0.9, u + 0.9, w1 - 0.32, z, z + h);
         self.on(r, "Pave", [u - 0.9, u + 0.9, u + 0.9, u - 0.9], w1, z + 0.06, w1 - 0.32, z + 0.06);
         for a in [u - 0.84, u, u + 0.84] { self.slab(r, "Frame", a - 0.06, a + 0.06, w1 - 0.32, w1 - 0.2, z, z + h, "") }
         for a in [u - 0.17, u + 0.17] { self.slab(r, "Glow", a - 0.03, a + 0.03, w1 - 0.2, w1 - 0.13, z + 0.9, z + 1.6, "u") }
@@ -865,7 +865,7 @@ impl B<'_> {
                 let mut k = rnd(w.l / 1.8).max(1);
                 if k % 2 == 0 && i == 0 { k += 1 }
                 let zt = z1 - self.bel;
-                self.pane(&w, "Shop", 0.0, w.l, 0.0, z0, zt);
+                self.pane(&w, "Glass", 0.0, w.l, 0.0, z0, zt);
                 for e in 0..=k { let u = (e as f64 * w.l / k as f64).max(0.06).min(w.l - 0.06); self.slab(&w, "Frame", u - 0.06, u + 0.06, -0.02, 0.12, z0, zt, "") }
                 self.slab(&w, "Frame", 0.0, w.l, -0.02, 0.10, z0, z0 + 0.25, "n");
                 if i == 0 && w.l > 3.0 { self.portal(&w, w.l / 2.0, z0 + 0.02, -0.1, 0.45, 2.5) }

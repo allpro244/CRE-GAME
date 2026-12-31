@@ -84,7 +84,7 @@ fn front(k: &mut Kit, s: &Side, n: usize, z0: f64, floors: Range<i32>, on: Range
         k.grid(s, &Grid { mat: "Rear", u: s.span(0.0), z: [z0, roof], cols: &cols, rows: &rows, win: &win, ..GRID });
         return;
     }
-    let win = Win { panes: Panes::Tee(3), frame: "Copper", sill: "Copper", deep: 0.26, bar: 0.10, ..WIN };
+    let win = Win { panes: Panes::Tee(3), frame: "Copper", sill: "Copper", deep: 0.36, bar: 0.10, ..WIN };
     k.grid(s, &Grid { mat: "Glaze", u: s.span(0.0), z: [z0, roof], cols: &cols, rows: &rows, win: &win, apron: "Flute", ..GRID });
     let up = roof + PARAPET;
     // (a long front has its end bays and those over the entrance in copper)

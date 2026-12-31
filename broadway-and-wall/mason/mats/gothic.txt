@@ -21,17 +21,17 @@ Green 5a7143 .9 0 leaf
 Glow e3bd78 .4 0 lamp
 Canvas 2f4a3c .85 0
 Sign 2b3a33 .7 0
-BandF a99e86 .85 0
-BayF 6e6e68 .85 0
-TallF 555755 .85 0
-CrownF 505555 .85 0
+BandF b3a78f .85 0
+BayF 89857b .85 0
+TallF 75736c .85 0
+CrownF 74746e .85 0
 TraceM 8f8776 .85 0
 GroundF 868271 .85 0
-ShopF 7a7465 .85 0
+ShopF 867e6d .85 0
 WalkF a79f90 .85 0
 DoorF 837d70 .85 0
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Glass glass low_iron office 4e4033
+Lobby glass low_iron lobby 4e4033
 finish
 Pier 8a4f3e .85 0 brick
 Reveal 7c4637 .85 0 brick
@@ -54,17 +54,17 @@ Green 5a7143 .9 0 leaf
 Glow e3bd78 .4 0 lamp
 Canvas 5e2f2b .85 0
 Sign 3a2623 .7 0
-BandF ac967d .85 0
-BayF 645a55 .85 0
-TallF 4b4545 .85 0
-CrownF 505454 .85 0
+BandF b5a287 .85 0
+BayF 7a7068 .85 0
+TallF 615753 .85 0
+CrownF 70736d .85 0
 TraceM 8f8776 .85 0
 GroundF 888472 .85 0
-ShopF 7e7162 .85 0
+ShopF 887d6c .85 0
 WalkF a8a08f .85 0
 DoorF 847d6f .85 0
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Glass glass low_iron office 4e4033
+Lobby glass low_iron lobby 4e4033
 finish
 Pier 8f8b84 .85 0 block
 Reveal 817d76 .85 0 block
@@ -87,17 +87,17 @@ Green 5a7143 .9 0 leaf
 Glow e3bd78 .4 0 lamp
 Canvas 2a3442 .85 0
 Sign 262c34 .7 0
-BandF 7f7b73 .85 0
-BayF 5d5f61 .85 0
-TallF 4c4f51 .85 0
-CrownF 4a4f52 .85 0
-TraceM 8f8776 .85 0
+BandF 88837b .85 0
+BayF 747472 .85 0
+TallF 656664 .85 0
+CrownF 6a6b6a .85 0
+TraceM 777571 .85 0
 GroundF 696b64 .85 0
-ShopF 67625d .85 0
+ShopF 706a63 .85 0
 WalkF 8a8783 .85 0
 DoorF 726e67 .85 0
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Glass glass low_iron office 4e4033
+Lobby glass low_iron lobby 4e4033
 finish
 Pier 54403a .85 0 brick
 Reveal 4a3832 .85 0 brick
@@ -111,14 +111,15 @@ Base ab9f88 .85 0 block
 Copper 57766a .55 .15
 Seam 658578 .5 .15
 Pave a09c92 .85 0
-BandF 968975 .85 0
-BayF 585653 .85 0
-TallF 383a3d .85 0
-CrownF 4e5251 .85 0
+BandF a49781 .85 0
+BayF 6f6c66 .85 0
+TallF 545352 .85 0
+CrownF 71716a .85 0
 GroundF 827e6d .85 0
-ShopF 787061 .85 0
+ShopF 827969 .85 0
 WalkF a09b8e .85 0
 DoorF 7f7a6e .85 0
+TraceM 858073 .85 0
 finish
 Pier ab9067 .85 0 brick
 Reveal 9a815b .85 0 brick
@@ -132,12 +133,12 @@ Copper 565d66 .55 .15
 Seam 676e77 .5 .15
 Canvas 5e2f2b .85 0
 Sign 3a2623 .7 0
-BandF ab9b7f .85 0
-BayF 6c675c .85 0
-TallF 545349 .85 0
-CrownF 4f5354 .85 0
+BandF b6a68a .85 0
+BayF 827b6e .85 0
+TallF 6e675b .85 0
+CrownF 70706c .85 0
 GroundF 878372 .85 0
-ShopF 7c7364 .85 0
+ShopF 867c6c .85 0
 WalkF a59e8f .85 0
 DoorF 827c6f .85 0
 finish
@@ -156,10 +157,11 @@ Pave 8f8c86 .85 0
 Canvas 2a3442 .85 0
 Sign 262c34 .7 0
 BandF 5b4f3f .85 0
-BayF 3c3c3c .85 0
-TallF 31373b .85 0
-CrownF 3c3e3c .85 0
+BayF 575551 .85 0
+TallF 505251 .85 0
+CrownF 5e5d57 .85 0
 GroundF 3f4341 .85 0
-ShopF 4f4a46 .85 0
+ShopF 57504a .85 0
 WalkF 76726e .85 0
 DoorF 665f55 .85 0
+TraceM 615c53 .85 0

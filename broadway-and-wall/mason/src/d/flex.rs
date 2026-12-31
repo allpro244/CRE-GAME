@@ -28,7 +28,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let ss = sides(&ring);
     let roof = k.z(n);
     for s in &ss { if s.street() { front(&mut k, s, lot, roof) } else { back(&mut k, s, roof) } }
-    let top = k.steps(&ss, "Wall", roof + TOP - 0.24, 0.0, &[[0.10, 0.07], [0.14, 0.14]]);
+    let top = k.steps(&ss, "Stone", roof + TOP - 0.24, 0.0, &[[0.10, 0.14], [0.22, 0.30]]);
     k.roof(&ring, roof, top - roof + 0.02, "Wall", "Stone", "Roof", lot.shape == 2);
     k.area(&ring, n);
     for s in ss.iter().filter(|s| s.street()) { parapet(&mut k, s, lot.shape, top) }
@@ -60,7 +60,7 @@ fn rib(k: &mut Kit, s: &Side, mat: &str, u: V2, w: V2, z: V2) {
     if !l { k.m.quad(mat, q(u[0], w[0], z[0]), q(u[0], w[1], z[0]), q(u[0], w[1], z[1]), q(u[0], w[0], z[1])) }
 }
 /// Steel windows as wide as a bay, in panes about half a metre wide.
-fn steel(w: f64, up: u8) -> Win<'static> { Win { frame: "Steel", panes: Panes::Steel((w / 0.62).round().max(2.0) as u8, up), deep: 0.20, bar: 0.07, sill: "Stone", ..WIN } }
+fn steel(w: f64, up: u8) -> Win<'static> { Win { frame: "Steel", panes: Panes::Steel((w / 0.62).round().max(2.0) as u8, up), deep: 0.32, bar: 0.07, sill: "Stone", ..WIN } }
 fn front(k: &mut Kit, s: &Side, lot: Lot, roof: f64) {
     // the bays with their numbers from the street corner
     let all = bays(s, lot.shape);

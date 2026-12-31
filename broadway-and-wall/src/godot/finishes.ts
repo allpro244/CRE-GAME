@@ -1,5 +1,6 @@
 import type { BuildGrades, ParcelTable } from "@/data/types";
 import type { GameState } from "@/shared/types/engine/types";
+import { jobsOn } from "@/shared/dev";
 import { buildingScore } from "@/iface/gen/value";
 
 // A finish is physical. The score is the building-only letter on the
@@ -26,7 +27,7 @@ export function finishItems(game: GameState, parcels: ParcelTable) {
     const spec = game.specOf?.[bbl] ?? built?.buildSpec ?? rec.buildSpec;
     const q = h?.condIdx ?? game.deedCond?.[bbl]?.q;
     const scaffold = converting.has(bbl) || (h?.renovatingUntilM ?? 0) > game.month ||
-      (h?.program?.id === "facade" && h.program.untilM > game.month);
+      jobsOn(h).some((p) => p.id === "facade" && p.untilM > game.month);
     const score = h ? buildingScore(rec, h, game) : undefined;
     // The generated native read returns a zeroed Trophy until the
     // batch arrives. Never treat that placeholder as a real upgrade.

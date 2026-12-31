@@ -1122,7 +1122,10 @@ if (want(30)) {
     ["construction at 20x", (g) => { g.econ.costIdx = 20; }],
     ["the town half emptied", (g) => { g.econ.population = Math.max(1000, Math.round(g.econ.population * 0.5)); g.econ.jobs = Math.round(g.econ.jobs * 0.5); }],
     ["no credit at all", (g) => { g.econ.creditIdx = 0; }],
-    ["rents at a tenth", (g) => { for (const u of USES) g.econ.rentIdx[u] *= 0.1; }],
+    // (a tenth of the rents the town had, held there. It took a tenth of what was left every month: once the index carried from
+    // month to month that was 1e-38 of a rent, prices fell to nothing, a wage bought without limit, 100,000 households a month
+    // came to a town of 53,000 and the register ran out of memory)
+    ["rents at a tenth", (g, was) => { for (const u of USES) g.econ.rentIdx[u] = 0.1 * was.rentIdx[u]; }],
     ["the player owns nothing and owes nothing", (g) => { g.cash = 0; }],
   ];
   let broke = 0;
@@ -1130,12 +1133,13 @@ if (want(30)) {
     const parcels = JSON.parse(JSON.stringify(base.parcels));
     let g = E.firstListings(newGame(MARKET_SEEDS[0], parcels), parcels, base.bbls);
     for (let m = 0; m < 12; m++) g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
+    const was = structuredClone(g.econ);
     let err = null, bad = 0;
     try {
       for (let m = 0; m < 60; m++) {
         // (a player with nothing goes broke, as he should, and a lost game stops the clock: it is the town that is asked about)
         if (g.gameOver) g.gameOver = null;
-        inject(g); E.touched(g);
+        inject(g, was); E.touched(g);
         const before=g.month;
         g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
         if(g.month!==before+1) throw Error("stopped clock M"+before);

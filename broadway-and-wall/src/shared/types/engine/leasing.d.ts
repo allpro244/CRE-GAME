@@ -1288,7 +1288,7 @@ export declare function buyoutQuote(s: GameState, bbl: string): {
         cost: number;
     }[];
 } | null;
-export declare function buyOutTenants(s: GameState, parcels: ParcelTable, bbl: string): {
+export declare function buyOutTenants(s: GameState, parcels: ParcelTable, bbl: string, keepLeasing?: boolean): {
     s: GameState;
     err?: string;
     msg?: string;

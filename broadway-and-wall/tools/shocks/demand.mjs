@@ -79,9 +79,10 @@ const employer = {
     const P = "demand-employer-leaves.";
     const h0 = c[1].probe[P + "heads"], h1 = t[1].probe[P + "heads"];
     const dOcc = t[1].probe[P + "occPerFloor"] - c[1].probe[P + "occPerFloor"];
-    const dJob = Math.min(...[1, 2].map((r) => t[r].probe[P + "jobsPerDirect"] - c[r].probe[P + "jobsPerDirect"]));
+    const dJob = Math.min(...[1, 2].map((r) => t[r].probe[P + "headsPerDirect"] - c[r].probe[P + "headsPerDirect"]));
     // Gated on what was injected: the firm off the rolls, and its earners let go
-    // (town jobs are the register's earners, read a month late, so +1 or +2).
+    // (the town's filled heads, read as +1 or +2, for the reason given at the probe: with 4,500 more posts than earners, seed 11's
+    // register lost 0.28 jobs per direct job at +2 while its employers lost 1.00 at +1 and 1.29 at +2).
     // The occupied floor is reported, not gated: how fast its suites re-let is a response.
     const ok = h0 > 0 && h1 === 0 && dJob <= -0.5;
     return { ok, msg: `the firm's heads ${Math.round(h0)} (control) vs ${Math.round(h1)} (shocked) at +1 month; town jobs ${dJob.toFixed(2)} per direct job by +2 months; its class's occupied floor ${dOcc.toFixed(2)}× its floor at +1 month${ok ? "" : " — the closure did not take"}` };

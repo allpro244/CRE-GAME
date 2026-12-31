@@ -1,3 +1,4 @@
+import { jobsOn } from "@/shared/dev";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 
@@ -78,7 +79,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     h?.flatsPricing ?? "",
     // ...and its posted terms (free weeks, the renewal)
     h?.flatsFreeW ?? "", h?.flatsRenew ?? "",
-    h?.program ? `${h.program.id}:${h.program.untilM}` : "",
+    jobsOn(h).map((p) => `${p.id}:${p.untilM}`).join(","),
     // programsDone is id → completed month, not an array.
     Object.entries(h?.programsDone ?? {}).map(([k, v]) => `${k}:${v}`).join(","),
     sale?.ask,

@@ -15,6 +15,27 @@ pub type Parts = [f64; 4];
 pub fn of(p: &BuildingParts) -> Parts { [p.roof.0, p.facade.0, p.mech.0, p.lobby.0] }
 pub fn to(p: Parts) -> BuildingParts { BuildingParts { roof: JsNum(p[0]), facade: JsNum(p[1]), mech: JsNum(p[2]), lobby: JsNum(p[3]) } }
 
+/// THE JOBS UNDER WAY on a building's parts: one on each at most, side by side (a roofer, a facade crew, the plant's fitters and
+/// the lobby's work in different places). `Holding.program` holds the first, `programsAlso` the rest.
+pub fn jobs_on(h: &Holding) -> impl Iterator<Item = &HoldingProgram> { h.program.iter().chain(h.programsAlso.iter().flatten()) }
+/// The place in PART_IDS of the part a job (tables.rs PROGRAMS) replaces.
+pub fn part_of(id: &str) -> Option<usize> { match id { "roof" => Some(0), "facade" => Some(1), "systems" => Some(2), "lobby" => Some(3), _ => None } }
+/// Those parts, a bit each in PART_IDS' order.
+pub fn job_bits(h: &Holding) -> u8 { jobs_on(h).filter_map(|p| part_of(&p.id)).fold(0, |a, i| a | 1 << i) }
+pub fn start_job(h: &mut Holding, job: HoldingProgram) {
+    if h.program.is_none() { h.program = Some(job) } else { h.programsAlso.get_or_insert_with(Vec::new).push(job) }
+}
+/// The jobs whose month has come, taken off the building.
+pub fn take_done(h: &mut Holding, month: f64) -> Vec<HoldingProgram> {
+    if !jobs_on(h).any(|p| month >= p.untilM.0) { return Vec::new(); }
+    let all: Vec<HoldingProgram> = h.program.take().into_iter().chain(h.programsAlso.take().into_iter().flatten()).collect();
+    let (done, left): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| month >= p.untilM.0);
+    for p in left { start_job(h, p); }
+    done
+}
+/// Every job dropped: the building is sold, let as land or renovated whole.
+pub fn end_jobs(h: &mut Holding) { (h.program, h.programsAlso) = (None, None); }
+
 fn build_spec(rec: &ParcelRecord) -> f64 { rec.buildSpec.map_or(0.5, |v| v.0) }
 /// value.ts partSpec
 pub fn part_spec(rec: &ParcelRecord, i: usize) -> f64 { super::dealview::part_spec(rec, PART_IDS[i]) }

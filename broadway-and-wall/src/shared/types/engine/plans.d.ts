@@ -293,8 +293,8 @@ export declare function devScheme(s: GameState, r: Rival, rec: ParcelRecord, map
  * work a firm then commissions, rivals.ts repositionDeed, step 6.19): every
  * part replaced (dev.ts PROGRAMS, BUILDING_QUALITY_PLAN.md PR 8), landing the
  * building where it opens under its ceiling (value.ts partNew), at the jobs'
- * own prices. The jobs run one after another, as a player's do (dev.ts
- * startProgram: one at a time), so the work takes the sum of their months [D].
+ * own prices. The jobs run side by side, as a player's do (dev.ts
+ * startPrograms), so the work takes the longest of them [D].
  */
 export declare function repositionWork(s: GameState, rec: ParcelRecord, condIdx: number, _catchUp: number): {
     q: number;

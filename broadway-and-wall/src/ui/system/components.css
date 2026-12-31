@@ -395,6 +395,7 @@
   line-height: var(--lh-tight);
   margin: 4px 0 4px;
 }
+.app .modal-place { margin-bottom: 4px; font-size: var(--fs-text); color: var(--text); }
 .app .modal-sub { color: var(--text-2); font-size: var(--fs-note); }
 .app .modal-actions {
   margin: var(--sp-5) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));

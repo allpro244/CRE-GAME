@@ -211,6 +211,8 @@ Engine needs, found from the screens:
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
 ## The economy (2026-12-24, FINDINGS_REAL_FIGURES.md, FINDINGS_STRATEGIES.md, FINDINGS_TOWN_MARKET.md)
+- [x] A building that came down took its floors off the town's stock and left its tenants in the occupied feet until the next month, so a tight industrial market could show more space occupied than there was. Your own demolished buildings never left the stock. Both leave together now (`retire_building`, citygrowth.rs; `engine-rs/tests/space_and_tenants.rs`).
+- [ ] A ground lease that ends with its building removed still leaves that building's floors in the town's stock (groundlease.rs, the two `s.built.remove` after an unpaid buyout).
 - [x] The clients of pension and core accounts take money back when buildings run ahead of the rest of what they hold, and the firm sells for it (#2012). In years 31 to 60 pension accounts hold 31% of the firms' buildings instead of 39%, and a third more buildings sell.
 - [ ] The largest firm in an old small town still ends up with about a third of the buildings firms own (34% before #2012, 32% after, could be luck). Whoever is largest changes, the size does not.
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.

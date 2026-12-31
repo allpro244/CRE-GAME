@@ -142,7 +142,7 @@ fields! { Econ;
     sitePencil, siteHurdle, siteUsual, tenureRef, cohorts, deliveryQueue, settledBbls, startOwed, cityBuildCash, rentWhy,
     entitling, brokeMonth, decidedMonth, filed, filedAt, filedStamp, planRho, planOutcomes, decided, completions12,
     rateRegime, rateAimTo, rateAimM, m, creditIdxMean, riskAsk, bondsUsual, ownersBy, baseStock, offMapSf, playerOcc, playerNow, streetVac, bands,
-    bandStamp, tierCtx, darkSf, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,
+    bandStamp, tierCtx, darkSf, clearedLet, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,
     ;
     nullable:
     ;

@@ -20,12 +20,14 @@ import "./rollups.css";
  * last month's, as every page prints it (`dscrNow`). The lender's own test is
  * in the loan table.
  *
- * Colors are a verdict and never travel alone: every segment prints its
- * coverage figure, and paper with nothing to test yet — interest-only, or a
- * product with no DSCR covenant — stays neutral with the figure still shown.
+ * TO SCALE: every year on one scale, the years past the tenth too, and every
+ * bar on a track of the same length. Pieces were stretched to hold their
+ * figure, which drew $21.70M nearly as long as $37.09M; a piece too short for
+ * its figure now stands without it.
+ *
+ * One color, and red for the one thing to act on: a loan whose month did not
+ * cover its payment, or a facility under its lender's minimum.
  */
-
-type Tone = "ok" | "thin" | "under" | "mute";
 
 interface Seg {
   bbl: string | null;    // null = the facility, which is the whole pool
@@ -34,19 +36,8 @@ interface Seg {
   bal: number;
   matM: number;
   d: number | null;      // last month's DSCR; the facility's own, on NOI today
-  tone: Tone;
+  red: boolean;
   opensM?: number;       // a job on site: the month its building opens
-}
-
-/**
- * 1.35x is comfortable, and below that a lender reads the file. IO paper
- * and untested products are muted: the payment steps up later, so today's
- * coverage is not the number after it. Red on any loan the month did not cover.
- */
-function toneOf(l: { minDSCR: number; ioUntilM: number }, d: number | null, month: number): Tone {
-  if (uncovered(d)) return "under";
-  if (d === null || l.minDSCR <= 0 || month < l.ioUntilM) return "mute";
-  return d >= 1.35 ? "ok" : "thin";
 }
 
 /** `onPick` opens the loan the player clicked: a building, or null for the portfolio facility. */
@@ -60,15 +51,14 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
     const years: { yr: number; total: number; segs: Seg[] }[] =
       Array.from({ length: 10 }, (_, i) => ({ yr: y0 + i, total: 0, segs: [] }));
     let total = 0;   // every dollar of term debt, horizon or not
-    let beyond = 0;  // matures past the ten years drawn
+    const beyond: { yr: number; total: number; segs: Seg[] } = { yr: y0 + 10, total: 0, segs: [] };   // past the ten years
 
     const put = (seg: Seg) => {
       total += seg.bal;
       // A balloon already past due (a workout in progress) still belongs on
       // the wall — it lands in the current year, not off the left edge.
       const yi = Math.max(0, Math.floor(seg.matM / 12)) - y0;
-      if (yi >= 10) { beyond += seg.bal; return; }
-      const row = years[Math.max(0, yi)];
+      const row = yi >= 10 ? beyond : years[Math.max(0, yi)];
       row.total += seg.bal;
       row.segs.push(seg);
     };
@@ -81,10 +71,10 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
       // the same building, so it wears the same building's coverage.
       const d = rec ? dscrNow(rec, game, h) : null;
       if (h.loan && h.loan.balance > 0) {
-        put({ bbl: h.bbl, name, kind: "mortgage", bal: h.loan.balance, matM: h.loan.maturityM, d, tone: toneOf(h.loan, d, game.month) });
+        put({ bbl: h.bbl, name, kind: "mortgage", bal: h.loan.balance, matM: h.loan.maturityM, d, red: uncovered(d) });
       }
       if (h.mezz && h.mezz.balance > 0) {
-        put({ bbl: h.bbl, name, kind: "mezzanine", bal: h.mezz.balance, matM: h.mezz.maturityM, d, tone: toneOf(h.mezz, d, game.month) });
+        put({ bbl: h.bbl, name, kind: "mezzanine", bal: h.mezz.balance, matM: h.mezz.maturityM, d, red: uncovered(d) });
       }
     }
     const f = game.facility;
@@ -94,7 +84,7 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
         bbl: null, name: `Portfolio facility, ${f.bbls.length} buildings`, kind: "facility",
         bal: f.balance, matM: f.maturityM, d: fm.dscr,
         // (its figure is the one its lender tests, so its minimum decides the red)
-        tone: fm.dscr !== null && fm.dscr < f.minDSCR ? "under" : toneOf(f, fm.dscr, game.month),
+        red: uncovered(fm.dscr) || (fm.dscr !== null && fm.dscr < f.minDSCR),
       });
     }
     // CONSTRUCTION PAPER IS DEBT TOO. On opening day the job's loan becomes a
@@ -103,11 +93,15 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
     for (const d of Object.values(game.developments ?? {})) {
       if (!(d.loanBalance > 0)) continue;
       const name = resolveRec(parcels, game, d.bbl)?.address ?? d.bbl;
-      put({ bbl: d.bbl, name, kind: "construction", bal: d.loanBalance, matM: d.deliverM + 60, d: null, tone: "mute", opensM: d.deliverM });
+      put({ bbl: d.bbl, name, kind: "construction", bal: d.loanBalance, matM: d.deliverM + 60, d: null, red: false, opensM: d.deliverM });
     }
-    for (const y of years) y.segs.sort((a, b) => a.matM - b.matM);
-    const max = Math.max(1, ...years.map((y) => y.total));
-    return { years, total, beyond, max, month: game.month };
+    const rows = beyond.total > 0 ? [...years, beyond] : years;
+    for (const y of rows) y.segs.sort((a, b) => a.matM - b.matM);
+    const max = Math.max(1, ...rows.map((y) => y.total)), reds = rows.flatMap((y) => y.segs.filter((s) => s.red));
+    return {
+      rows, total, beyond, max,
+      key: [reds.some((s) => uncovered(s.d)) && "DSCR under 1.00x", reds.some((s) => !uncovered(s.d)) && "facility under its minimum DSCR"].filter(Boolean).join(", or "),
+    };
   }, [nativeReadsVersion(), game, parcels]);
 
   if (!wall || wall.total <= 0) return null;
@@ -117,15 +111,16 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
     <div className="page-section">
       <div className="page-section-head">Loans due by year</div>
       <div className="tb-h">DSCR, last month, by loan</div>
+      {wall.key && <div className="wall-key"><i />{wall.key}</div>}
       <div className="wall-rows">
-        {wall.years.map((y) => {
+        {wall.rows.map((y) => {
           const share = wall.total > 0 ? y.total / wall.total : 0;
           return (
             <div className="wall-row" key={y.yr}>
-              <span className="wall-year">{START_YEAR + y.yr}</span>
+              <span className="wall-year">{START_YEAR + y.yr}{y === wall.beyond ? "+" : ""}</span>
               <div className="wall-track">
                 {y.total > 0 && (
-                  <div className="wall-bar" style={{ width: `${Math.max(3, (y.total / wall.max) * 100)}%` }}>
+                  <div className="wall-bar" style={{ width: `${(y.total / wall.max) * 100}%` }}>
                     {y.segs.map((s) => {
                       const what = s.kind === "facility" ? s.name : `${s.name}, ${NAME[s.kind]}`;
                       const label = s.opensM !== undefined
@@ -135,13 +130,13 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
                         <button
                           key={`${s.bbl ?? "facility"}:${s.kind}`}
                           type="button"
-                          className={`wall-seg wall-${s.tone}`}
+                          className={"wall-seg" + (s.red ? " wall-red" : "")}
                           style={{ flexGrow: s.bal }}
                           title={label}
                           aria-label={label}
                           onClick={() => { if (s.opensM !== undefined && s.bbl) useStore.getState().focus(s.bbl, true); else onPick(s.bbl); }}
                         >
-                          {s.d === null ? "" : cover(s.d, "x")}
+                          {s.d !== null && <span>{cover(s.d, "x")}</span>}
                         </button>
                       );
                     })}
@@ -150,19 +145,12 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
               </div>
               <span className="wall-amt">
                 {y.total > 0 ? usd(y.total) : ""}
-                {share > 0.3 && wall.years.some((o) => o !== y && o.total > 0) && <span className="wall-flag">, {(share * 100).toFixed(0)}% of debt</span>}
+                {share > 0.3 && y !== wall.beyond && wall.rows.some((o) => o !== y && o.total > 0) && <span className="wall-flag">, {(share * 100).toFixed(0)}% of debt</span>}
               </span>
             </div>
           );
         })}
       </div>
-      {wall.beyond > 0 && (
-        <div className="wall-row">
-          <span className="wall-year">{START_YEAR + Math.floor(wall.month / 12) + 10}+</span>
-          <div className="wall-track" />
-          <span className="wall-amt">{usd(wall.beyond)}</span>
-        </div>
-      )}
     </div>
   );
 }

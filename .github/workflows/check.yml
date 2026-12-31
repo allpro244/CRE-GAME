@@ -92,6 +92,9 @@ jobs:
       - name: a loan test that takes cash and a contract running out are said in time (~1 s)
         working-directory: broadway-and-wall
         run: node test/money-warnings.mjs
+      - name: a lease signed and a tenant who left are told once, with their terms (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/lease-news.mjs
       - name: a competitor's page says what it has done to you, and its news is said once (~1 s)
         working-directory: broadway-and-wall
         run: node test/firm-story.mjs

@@ -18,6 +18,7 @@ import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
 import { cannotSign, letterRead, SAME_SPACE, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { declinedBy } from "@/state/leaseNews";
 import { ownedHoldingValue, rentableSf, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { withReadStatus } from "@/iface/runtime";
 import { dominantUse } from "@/iface/gen/mix";
@@ -214,8 +215,7 @@ export function buildDocket(
   // BANK-OWNED LISTINGS FOLD: six came up in one month and pushed the player's own buildings under "Show more"
   const reo: { bbl: string; label: string; key: string }[] = [];
   // YOUR LEASING TEAM'S ANSWER IS NOT YOURS: it turned down the renewal of a building's only tenant, and the row said "you declined"
-  const declined = (bbl: string | undefined, words: string) => (bbl && (game.autoLeaseLog ?? []).some((x) => x.bbl === bbl && x.v === "passed")
-    ? words.replace("you declined the renewal", "your leasing team declined its renewal offer") : words);
+  const declined = (bbl: string | undefined, words: string) => declinedBy(game, bbl, words);
   const attn = attentionItems(game, parcels);
   const have = () => fundableNow(game, parcels!);
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same

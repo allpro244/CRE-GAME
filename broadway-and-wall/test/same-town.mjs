@@ -10,7 +10,7 @@
 // What it holds:
 //   1. src/citygen calls none of the browser's own Math that browsers disagree on, and no `**`
 //   2. the fixed routines give the answers kept, on 20,000 arguments each
-//   3. twenty new towns, four of each size, and whole Manhattan are the same in Node, in Chrome and as kept
+//   3. new towns of every size, whole Manhattan, and six larger towns of plan 24 are the same in Node, in Chrome and as kept
 //   4. a town of an older plan, cut with one browser's own Math, comes out the same in the other from its list of
 //      differences, and the list kept from Chromium 159 (test/same-town-old.json) still gives its town.
 //      RED HERE: a change added, dropped or moved a maths call in the path of an old town. Put it behind the plan.
@@ -70,7 +70,9 @@ const code = buildSync({ stdin: { contents: SHARE, resolveDir: APP, loader: "ts"
 // 3 and 4: the towns (the older plans' first, then cut again in the other from the list each gives)
 const SIZES = ["hamlet", "town", "city", "metro", "giant", "world"], DEVS = ["village", "metropolis"];
 const NEW = [...SIZES.flatMap((size, i) => (size === "world" ? [1, 2] : [1, 2, 3, 4]).map((n) => ["somewhere", 1000 * i + 7 * n, size, DEVS[n % 2], "natural"])),
-  ["manhattan-island", 3, "island", "metropolis"]];
+  ["manhattan-island", 3, "island", "metropolis"],
+  // the towns plan 25 changed, as plan 24 cut them: the saves made in between
+  ...[["metro", 3007], ["metro", 3014], ["giant", 4007], ["giant", 4014], ["world", 5007], ["world", 5014]].map(([size, seed], i) => ["somewhere", seed, size, DEVS[1 - i % 2], "natural", 24])];
 const OLDER = [["somewhere", 7, "hamlet", "village", "natural", 23], ["somewhere", 9, "town", "metropolis", "natural", 23], ["somewhere", 1703, "hamlet", "village", undefined, 21],
   ["somewhere", 5, "hamlet", "village", undefined, 1], ["somewhere", 8, "city", "village", "natural", 23], ["somewhere", 33, "hamlet", "metropolis", undefined, 11]];
 // the longest first, each worker taking the next

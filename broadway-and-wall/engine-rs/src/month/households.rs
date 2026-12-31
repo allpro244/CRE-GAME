@@ -889,7 +889,7 @@ fn norm_inv(p: f64) -> f64 {
 /// A household that left one of the player's blocks this month, for its cause (`noteOut`).
 struct OutNote { reason: usize, n: Vec<(String, f64)>, t: String, cause: Option<f64> }
 /// A block's door this month: the guest cards (`x`, log over its market rent), its flats to let (`u`), the budgets still to settle (`h`) and its ask over market (`a`).
-struct Door { x: Vec<f64>, u: f64, h: Vec<f64>, a: f64 }
+struct Door { x: Vec<f64>, u: f64, h: Vec<f64>, a: f64, n: f64 }
 /// What households.ts keeps beside the register for the month (`CTX`, `HELD`, `MINE`, `OUTS`, `DOORS`, `SETTLING`).
 struct Mo {
     R: Rand,
@@ -1452,7 +1452,7 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
     let start = (mk.homes0.0 + mk.homesB0.unwrap().0) * pow(pencil / max(1e-6, mk.pencil0.unwrap().0), HOUSING_SUPPLY_ELAST) - mk.homes.0 - or(mk.homesB, 0.0) - piped;
     if start > 0.0 { mk.pipe.push(HouseholdRegisterMkPipeItem { m: JsNum(m + MAIN_BUILD_M), n: JsNum(start / MAIN_BUILD_M) }); }
 }
-fn flat_roll0() -> FlatRoll { FlatRoll { occ: JsNum(0.0), vac: None, l: None, mkt: None, w: None, lim: None, ask: None, px: None, ld: None, cq: None, fm: None, fw: None, fr: None, frM: None } }
+fn flat_roll0() -> FlatRoll { FlatRoll { occ: JsNum(0.0), vac: None, l: None, mkt: None, w: None, lim: None, ask: None, px: None, ld: None, cq: None, fm: None, fw: None, fr: None, frM: None, lx: None, ln: None } }
 
 // ---------------------------------------------------------------- the island's blocks, as the month reads them
 #[derive(Clone)]
@@ -2646,7 +2646,7 @@ fn keep_cards(cq: &mut Option<Vec<FlatRollCqItem>>, card: Option<FlatRollCqItem>
     *cq = if hist.is_empty() { None } else { Some(hist) };
 }
 fn wait_m(free: f64, k: f64) -> f64 { (free + 1.0) / (2.0 * k) }
-fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64, clock: Option<f64>, ready_m: f64, fresh: f64) -> Pricing {
+fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f64>, idx_now: f64, clock: Option<f64>, ready_m: f64, fresh: f64, own: Option<f64>) -> Pricing {
     let mut now: Vec<f64> = cards.map_or(Vec::new(), |c| c.clone());
     now.sort_by(|p, q| js_cmp(q - p));
     let hist = &roll.cq[roll.cq.len().saturating_sub(CARDS_KEPT)..];
@@ -2663,10 +2663,12 @@ fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f
     });
     let px0 = match roll.px { Some(v) if v.0.is_finite() => v.0, _ => comp.unwrap_or(0.0) };
     let mut px = roll.px;
-    let priced = free > 0.0 && clock.is_some();
+    // (a full building with its own lettings to go by prices on them too: it marked itself to the street's, whatever came to its door)
+    let priced = (free > 0.0 || own.is_some()) && clock.is_some();
+    let slow = own.unwrap_or(1.0);
     if priced {
         // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask against the rents the clock was read at (`comp`), toward the best months on the market plus the make-ready, by the share of the clock that is new this month (`fresh`, 1 / seen)
-        let post = match clock { Some(c) => ready_m + max(0.0, c - ready_m) * exp(MF_EPS * (px0 - comp.unwrap_or(0.0))), None => 0.0 };
+        let post = match clock { Some(c) => slow * (ready_m + clock_wait_at(c, ready_m, px0, comp)), None => 0.0 };
         px = Some(JsNum(fixed(if post > 0.0 { px0 + fresh * log((MF_BEST_M + ready_m) / post) / MF_EPS } else { px0 }, 5)));
     } else if free > 0.0 && !pts.is_empty() { px = Some(JsNum(fixed(px0, 5))); }
     if !pts.is_empty() && free > 0.0 {
@@ -2675,15 +2677,43 @@ fn price_flats(roll: Priced, cards: Option<&Vec<f64>>, free: f64, comp: Option<f
         let mut Wb = 0.0;
         for p in &pts { if p.0 >= bx - 1e-4 { Wb += p.1; } }
         // streetRolls.ts: the wait it prices on, the town's clock at its own ask (its cards before the town has let a flat)
-        let fm = match clock { Some(c) => clock_wait_at(c, ready_m, px.map_or(px0, |v| v.0), comp), None => min(LEASE_M, wait_m(free, max(1e-9, Wb / months))) };
+        let fm = match clock { Some(c) => own_wait_at(c, ready_m, px.map_or(px0, |v| v.0), comp, slow), None => min(LEASE_M, wait_m(free, max(1e-9, Wb / months))) };
         return Pricing { card, px, fm: fixed(fm, 2), ld: now.len() as f64 };
     }
-    let fm = match clock { Some(c) if free > 0.0 => fixed(clock_wait_at(c, ready_m, px.map_or(px0, |v| v.0), comp), 2), _ => 0.0 };
+    let fm = match clock { Some(c) if free > 0.0 => fixed(own_wait_at(c, ready_m, px.map_or(px0, |v| v.0), comp, slow), 2), _ => 0.0 };
     if let Some(c) = comp.filter(|_| !priced) { px = Some(JsNum(fixed(c, 5))); }
     Pricing { card, px, fm, ld: 0.0 }
 }
 /// streetRolls.ts `clockWaitAt`: the months past its make-ready a flat stands empty at ask `x`, off the town's clock.
 fn clock_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>) -> f64 { max(0.0, clock - ready_m) * exp(MF_EPS * (x - comp.unwrap_or(0.0))) }
+/// The same in a building that takes `slow` times as long to let as the town's clock says at its ask.
+fn own_wait_at(clock: f64, ready_m: f64, x: f64, comp: Option<f64>, slow: f64) -> f64 { max(0.0, slow * (ready_m + clock_wait_at(clock, ready_m, x, comp)) - ready_m) }
+/// WHAT A BUILDING'S OWN LETTINGS SAY OF ITS RENT (FLATS_SEARCH_PLAN.md, step 7). Every landlord read the town's average
+/// time to let and nothing of its own, so all of them moved their rents by the same step: over fifty years the cheapest
+/// quarter of the flats, with five renters looking for each one that came free, stayed as far under the dearest as the
+/// day they were first priced, and a new tower beside them filled in a month.
+/// `lx`: the lettings the town's clock looks for from the flats that stood empty in it, at the rent it asked that month.
+/// `ln`: those it signed. Both over the clock's own six months, the latest counting most.
+/// How far one building's count is news and how far luck is read off the town every month: where the counts lie no wider
+/// than chance would throw them (a Poisson's spread is its mean) none of it is news, and the wider they lie past that the
+/// more is. That is the gamma-Poisson estimate by moments (Robbins 1956; Efron and Morris 1975): `k` lettings of the town's word
+/// to each building's own.
+struct Lettings { tie: f64, k: f64 }
+const CLOCK_M: f64 = 6.0;
+impl Lettings {
+    fn count(was: (Option<JsNum>, Option<JsNum>), empty: f64, town: f64, signed: f64) -> (f64, f64) {
+        let keep = 1.0 - 1.0 / CLOCK_M;
+        (fixed(keep * or(was.0, 0.0) + empty / town, 4), fixed(keep * or(was.1, 0.0) + signed, 4))
+    }
+    fn of(rows: &[(f64, f64)]) -> Lettings {
+        let (x, n) = rows.iter().fold((0.0, 0.0), |t, r| (t.0 + r.0, t.1 + r.1));
+        let tie = if x > 0.0 && n > 0.0 { n / x } else { 1.0 };
+        let (over, sq) = rows.iter().fold((0.0, 0.0), |t, r| { let e = r.0 * tie; (t.0 + (r.1 - e) * (r.1 - e) - e, t.1 + e * e) });
+        Lettings { tie, k: if over > 0.0 && sq > 0.0 { sq / over } else { f64::INFINITY } }
+    }
+    /// How many times the town's time to let this building takes.
+    fn slow(&self, x: f64, n: f64) -> f64 { if self.k.is_finite() { (x * self.tie + self.k) / (n + self.k) } else { 1.0 } }
+}
 fn flat_wait_at(hist: &[FlatRollCqItem], free: f64, x: f64, idx_now: f64) -> f64 {
     if hist.is_empty() || !(free > 0.0) { return 0.0; }
     let mut W = 0.0;
@@ -2750,16 +2780,30 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
     // the town's clock (households.ts `writeRolls`): a flat's whole time empty, over the months of lettings it has
     let (mut new_sf, mut first) = (0.0, m);
     if let Some(list) = s.econ.deals.as_ref().and_then(|d| d.get("multifamily")) {
-        for d in list { if !truthy(or(d.r, 0.0)) && d.m.0 > m - 6.0 { new_sf += d.sf.0; first = min(first, d.m.0); } }
+        for d in list { if !truthy(or(d.r, 0.0)) && d.m.0 > m - CLOCK_M { new_sf += d.sf.0; first = min(first, d.m.0); } }
     }
     let seen = m - first + 1.0;
     let clock = match s.econ.flatSpace.as_ref() { Some(fs) if fs.cap.0 > 0.0 && new_sf > 0.0 => Some((fs.cap.0 - fs.r#let.0) / (new_sf / seen)), _ => None };
+    // each building's own lettings beside what the town's clock looks for (from the day the game opens: opening rents are on hold)
+    let empty = |b: &Block| max(0.0, b.cap_u.unwrap_or(0.0) - homes[from[b.idx]..from[b.idx + 1]].iter().fold(0.0, |t, &i| t + a.wt.get(i)));
+    let count = |b: &Block, was: (Option<JsNum>, Option<JsNum>), ask: f64, c: f64| Lettings::count(was, empty(b), MAKE_READY_M + clock_wait_at(c, MAKE_READY_M, ask, comp), door(b.idx).map_or(0.0, |d| d.n));
+    let mut seen_by: Vec<(f64, f64)> = Vec::new();
+    if let (Some(c), true) = (clock, m >= 0.0) {
+        for b in &street {
+            let Some(roll) = s.econ.flatRolls.as_mut().and_then(|f| f.get_mut(&r.blocks[b.idx])) else { continue };
+            let row = count(b, (roll.lx, roll.ln), or(roll.px, 0.0), c);
+            (roll.lx, roll.ln) = (Some(JsNum(row.0)), Some(JsNum(row.1)));
+            seen_by.push(row);
+        }
+    }
+    let town = (!seen_by.is_empty()).then(|| Lettings::of(&seen_by));
     // each street block's roll and its new price: off its own cards, so worked out over the lanes
     let rolls = s.econ.flatRolls.as_ref();
     let priced = lanes::each(street.len(), 64, |k| {
         let (at, d) = (rolls?.position(&r.blocks[street[k].idx])?, door(street[k].idx));
         let roll = &rolls?.0[at].1;
-        Some((at, price_flats(Priced { cq: cards_of(&roll.cq), px: roll.px }, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen)))
+        let own = town.as_ref().map(|t| t.slow(or(roll.lx, 0.0), or(roll.ln, 0.0)));
+        Some((at, price_flats(Priced { cq: cards_of(&roll.cq), px: roll.px }, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen, own)))
     });
     for (b, priced) in street.iter().zip(priced) {
         let Some((at, p)) = priced else { continue };
@@ -2788,15 +2832,25 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let mut f = HoldingFlats {
             occ: JsNum(occ_sf), vac: prev.and_then(|p| p.vac), l: Some(l), mkt: None, w: None, lim: None, ask: None, px: None, ld: None,
             cq: prev.and_then(|p| p.cq.clone()), fm: None, m: JsNum(m), at: JsNum(0.0), r#in: JsNum(b.ins.unwrap_or(0.0)), out: JsNum(outs), yes: JsNum(0.0),
-            fw: None, fr: None, frM: None,
+            fw: None, fr: None, frM: None, lx: None, ln: None,
         };
-        let p = price_flats(Priced { cq: cards_of(&f.cq), px: f.px }, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen);
+        let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
+        // (its leasing office goes on from the rent it asks, as a street landlord does)
+        if h.flatsPricing == Some(HoldingFlatsPricing::Office) { f.px = prev.and_then(|p| p.px); }
+        let own = match (&town, clock) {
+            (Some(t), Some(c)) => {
+                let (x, n) = count(b, prev.map_or((None, None), |p| (p.lx, p.ln)), rel, c);
+                (f.lx, f.ln) = (Some(JsNum(x)), Some(JsNum(n)));
+                Some(t.slow(x, n))
+            }
+            _ => None,
+        };
+        let p = price_flats(Priced { cq: cards_of(&f.cq), px: f.px }, d.map(|d| &d.x), d.map_or(0.0, |d| d.u), comp, idx_now, clock, MAKE_READY_M, 1.0 / seen, own);
         keep_cards(&mut f.cq, p.card);
         f.px = p.px;
-        let rel = log(max(1e-6, b.rel.unwrap_or(1.0)));
         f.ld = Some(JsNum(d.map_or(0.0, |d| d.x.len() as f64)));
         if let Some(d) = d { for x in &d.x { if *x >= rel - 1e-9 { f.yes = JsNum(f.yes.0 + 1.0); } } }
-        let fm = match clock { Some(c) if d.map_or(0.0, |d| d.u) > 0.0 => clock_wait_at(c, MAKE_READY_M, rel, comp), _ => flat_wait_at(cards_of(&f.cq), d.map_or(0.0, |d| d.u), rel, idx_now) };
+        let fm = match clock { Some(c) if d.map_or(0.0, |d| d.u) > 0.0 => own_wait_at(c, MAKE_READY_M, rel, comp, own.unwrap_or(1.0)), _ => flat_wait_at(cards_of(&f.cq), d.map_or(0.0, |d| d.u), rel, idx_now) };
         f.fm = Some(JsNum(fixed(fm, 2)));
         let ask = fixed((12.0 * b.let_) / max(1.0, b.unit_sf), 2);
         f.ask = Some(JsNum(ask));
@@ -3689,7 +3743,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let mut door_ix: HashMap<usize, usize> = HashMap::default();
         for x in &rooms {
             let b = &B.list[x.bk];
-            let d = Door { x: Vec::new(), u: x.free, h: Vec::new(), a: log(max(1e-6, b.rel.unwrap_or(1.0))) };
+            let d = Door { x: Vec::new(), u: x.free, h: Vec::new(), a: log(max(1e-6, b.rel.unwrap_or(1.0))), n: 0.0 };
             let k = *door_ix.entry(b.idx).or_insert(doors.len());
             if k < doors.len() { doors[k] = d; } else { order.push(b.idx); doors.push(d); }
             door_of.push(k);
@@ -3860,6 +3914,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     if h > 0.0 && !opened { opened = true; with_room(&rooms, &lets, &mut open); }
                     if !taken.iter().any(|x| x.0 == pk) { taken.push((pk, rooms[pk].room)); }
                     debug_assert!(w_sign >= 0.0);
+                    doors[door_of[pk]].n += w_sign;
                     rooms[pk].room -= w_sign;
                     has[pk] = rooms[pk].room;
                     if !(rooms[pk].room > 0.0) { lets.retain(|k| *k != pk); }

@@ -164,6 +164,11 @@ fn read_flats(s: &mut GameState, fs: &mut [F], esc: f64) {
         f.mkt *= g;
         r.mkt = Some(JsNum(fixed(f.mkt, 2)));
     }
+    // (the player's buildings let by a leasing office carry their price the same way)
+    for (_, h) in s.holdings.0.iter_mut() {
+        if h.flatsPricing != Some(crate::state::types::HoldingFlatsPricing::Office) { continue; }
+        if let Some(px) = h.flats.as_mut().and_then(|f| f.px.as_mut()) { *px = JsNum(fixed(px.0 - mu, 5)); }
+    }
     let month = s.month.0;
     let e = &mut s.econ;
     let mut tmp = Vec::new();

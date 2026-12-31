@@ -704,7 +704,8 @@ The fix is the renters' side, in the order already planned:
 - **Step 4:** renewals weighed against the street. A dear block loses its
   sitting tenants to cheaper blocks on the island at every lease end, not
   only to the mainland.
-- **Then** each block's own months dark comes back as evidence.
+- **Then** each block's own months dark comes back as evidence (built
+  2026-12-31: "Each building's own lettings", at the end of this page).
 
 Step 7's whole-town check reads the cycle's amplitude after each of these
 steps.
@@ -1387,3 +1388,71 @@ every moved number explained.
 6. Concessions (old 5), then the flats card (old 6).
 7. The whole-town check (old 7), repeated after each engine PR, not only at
    the end.
+
+## Each building's own lettings (built 2026-12-31)
+
+The owner, on a game in its 56th year: apartment demand "just felt
+relentlessly strong", and whatever is built "always gets eaten up right away".
+
+**It was true late in a game, not early.** The same town (owner's seed, nobody
+playing), with 10% more flats forced in over 12 months, against the same town
+without them, two years on:
+
+| Year of the wave | Most vacancy | Rent against no wave |
+|---|---|---|
+| 20 | 12.6% | -10% |
+| 35 | 9.4% | -3% |
+| 56 | 8.3% | +0.5% |
+
+Cities that added 6 to 10% in a year saw rents fall 4 to 8% (Austin 2023-25:
+https://www.realpage.com/analytics/austin-supply-softens-occupancy/).
+
+**Why.** Every landlord priced on the town's average time to let, and a full
+building was put back to the street's rent each month, so every building's ask
+stayed within 1% of what the rent formula gives its place and condition.
+Nothing could tell a cheap building that it had five renters for each flat, or
+a dear one that nobody came. By year 56 the cheapest quarter let under what a
+home across the water costs, with 4,000 renters a month looking at it, and
+55,000 households across the water wanted in (68% of the number who rent on the
+island). A new tower priced near that end took 248 leases in its first month.
+
+**What was built** (`Lettings` in `households.rs`). A building keeps two counts
+over the clock's six months: the lettings the town's clock looks for from its
+own empty flats at its own ask, and those it signed. It prices, full or not, on
+the town's time to let times the ratio of the two. How far its own count is
+news and how far luck comes from how widely the counts lie across the town that
+month, so there is no constant to choose. A player's building let by its
+leasing office does the same. Opening rents are untouched: a new game opens
+byte for byte as before.
+
+**Measured** (nobody playing):
+
+| | Years | Queue across the water, over island renters | Doubled up | Vacancy | Real rent a year |
+|---|---|---|---|---|---|
+| Owner's town, before | 56 | 0.68 | 22% | 5.6% | +0.85% |
+| Owner's town, after | 56 | 0.21 | 12% | 5.9% | +1.24% |
+| Four small towns, before | 40 | 0.13 to 0.44 | 4 to 11% | 5.5 to 5.8% | +0.2 to +0.6% |
+| Four small towns, after | 40 | 0.10 to 0.18 | 3 to 8% | 5.2 to 5.4% | +0.3 to +0.95% |
+
+The wave of 10% in year 56 now takes vacancy to 12.5% and rent 8% under the
+town without it after two years, and other builders stop until it is let.
+Worse than before: a year's rent moves a little more in the small towns
+(yearly SD 2.6% to 3.4%), and rents end higher.
+
+**Tried and left out:**
+- Drawing each building once on a renter's list, not once a flat: a 255-flat
+  tower was still under a fifth let after a year.
+- The mainland's supply curve over owned homes as well as let ones: owning fell
+  further (31% to 23%) and its homes stood 12% empty.
+
+**Still open, measured the same week:**
+- Owning falls from 62% to about 33% of the region's households in 56 years
+  (the US stays near 65%). A newcomer who owned where it came from is judged by
+  a lender before it has a job, so almost none buys. Judging it on its pay, and
+  solving `ownMu` for tastes that last (`solve_own_mu` takes them as drawn
+  afresh each year), keep 2 to 3 points of it over 20 years, so neither is the
+  main cause. A house nobody buys turns into a rental for good rather than
+  falling in price: look there next.
+- Late in a game a big tower still fills in about four months. The average
+  lease-up signs 10 to 11 flats a month
+  (https://www.realpage.com/analytics/us-webcast-recap-2q-2024/).

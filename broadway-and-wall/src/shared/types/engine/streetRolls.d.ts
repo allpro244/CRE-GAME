@@ -219,7 +219,7 @@ export interface FlatRoll {
     w?: number;
     lim?: number;
     ask?: number;
-    /** its landlord's ask over the flats' market rent for the block (log), set on its own guest cards (`priceFlats`) */
+    /** its landlord's ask over the flats' market rent for the block (log), set on the town's clock and its own lettings (`price_flats`) */
     px?: number;
     /** the leads that toured its listed flats last month (0 when it marked to the street's comps instead) */
     ld?: number;
@@ -229,8 +229,11 @@ export interface FlatRoll {
         n: number;
         q: number[];
     }[];
-    /** the months a flat it lets out waits for a signer at its ask, on its own cards (0 when it has nothing listed) */
+    /** the months a flat it lets out waits for a signer at its ask, the town's clock and its own lettings together (0 when it has nothing listed) */
     fm?: number;
+    /** its last six months' lettings, the latest counting most: how many the town's clock looks for from the flats it had empty, and how many it signed (households.rs `Lettings`) */
+    lx?: number;
+    ln?: number;
 }
 /**
  * HOW LONG A FLAT IS ON THE MARKET BEFORE IT LETS, months: about a month

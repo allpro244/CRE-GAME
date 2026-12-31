@@ -369,8 +369,8 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
                   [<Gloss term="amortization">Amortization</Gloss>, p.ioM >= p.termM ? "Interest-only" : `${p.ioM ? `${termWord(p.ioM)} IO, then ` : ""}${p.amortYears} yr`],
                   ["Loan size", min && max ? `${usd(min)} to ${usd(max)}` : min ? `Min ${usd(min)}` : max ? `Max ${usd(max)}` : "Any"],
                   onIncome(p) && [<Gloss term="debt yield">Debt yield</Gloss>, `Min ${pc(p.debtYield, 1)}`],
-                  onIncome(p) && ["At closing", `DSCR min ${p.minDSCR.toFixed(2)}x, LTV max ${pc(p.maxLTV, 0)}`],
-                  onIncome(p) && [<Gloss term="covenant">Covenants after closing</Gloss>, [
+                  onIncome(p) && ["DSCR at closing", `Min ${p.minDSCR.toFixed(2)}x`],
+                  [<Gloss term="covenant">Covenants after closing</Gloss>, p.mezz ? "None" : [
                     l.kind === "conduit" ? "Cash sweep 0.25x under closing DSCR, between 1.10x and 1.20x, tested quarterly"
                       : t.keepsDSCR > 0 ? `DSCR min ${t.keepsDSCR.toFixed(2)}x, tested ${t.testM ? "each December" : "quarterly"}` : "",
                     p.ltvMaintenance ? `LTV max ${pc(p.maxLTV, 0)}, tested monthly` : "",
@@ -390,7 +390,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
           ["Borrowing since", file ? `${monthLabel(file.since)}${file.older ? " or earlier" : ""}` : "Never borrowed"],
           !!file && ["Loans closed", `${file.loans.toLocaleString()}, ${usd(file.lent)}`],
           !!file && file.paidM + file.lateM > 0 && ["Payments", `${months(file.paidM)} on time${file.lateM > 0 ? `, ${file.lateM.toLocaleString()} late` : ""}`, file.lateM > 0 ? "neg" : "pos"],
-          !!file && ["Share of your borrowing, 5 yr", pc(file.share, 0)],
+          !!file && file.share >= 0.005 && ["Share of your borrowing, 5 yr", pc(file.share, 0)],
           ["Your credit record", Math.abs(record) >= 0.005 ? `${signedBps(record)} on rate` : "No effect on rate", record <= -0.005 ? "pos" : record >= 0.005 ? "neg" : ""],
           ["Repeat borrower", l.kind !== "bank" ? (sells ? "No discount, it sells its loans" : "No discount") : file && file.off >= 0.005 ? `${signedBps(-file.off)} on next loan` : "No discount yet", file && file.off >= 0.005 ? "pos" : "cap-wrap"],
           [<Gloss term="extension">Extension if you cannot repay</Gloss>, `${mood.willExtend ? "Yes" : "No"}. ${mood.why}`, "cap-wrap" + (mood.willExtend ? "" : " neg")],

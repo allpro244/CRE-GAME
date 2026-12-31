@@ -37,11 +37,12 @@ pub(super) fn roll_firm(r: &mut Rival, owed: &[(&str, f64)]) {
     if avg.0.iter().any(|(_, v)| v.0 < NOTHING) { *avg = JsMap::of(std::mem::replace(avg, JsMap::new()).0.into_iter().filter(|(_, v)| v.0 >= NOTHING).collect()); }
 }
 
-/// Your file with each lender: kept since the game began, or in an older save read off the loans you have now.
+/// Your file with each lender, a firm that lent to you or bought a loan of yours too: kept since the game began, or in an
+/// older save read off the loans you have now.
 pub fn yours(s: &GameState) -> JsMap<LenderFile> {
     if let Some(f) = &s.lenderFiles { return f.clone(); }
     let mut out: JsMap<LenderFile> = JsMap::new();
-    for x in lenders::your_loans(s).into_iter().filter(|x| in_town(s, &x.holder)) {
+    for x in lenders::your_loans(s) {
         let from = x.origin_m.unwrap_or(s.month.0);
         let f = file_of(&mut out, &x.holder, from);
         f.older = Some(true);
@@ -53,7 +54,6 @@ pub fn yours(s: &GameState) -> JsMap<LenderFile> {
     }
     out
 }
-fn in_town(s: &GameState, lender: &str) -> bool { s.lenders.iter().flatten().any(|l| l.name == lender) }
 fn file_of<'a>(files: &'a mut JsMap<LenderFile>, lender: &str, m: f64) -> &'a mut LenderFile {
     if files.get(lender).is_none() {
         files.set(lender, LenderFile { since: JsNum(m), loans: JsNum(0.0), lent: JsNum(0.0), paidM: JsNum(0.0), lateM: JsNum(0.0), owed5: JsNum(0.0), older: None });
@@ -61,10 +61,18 @@ fn file_of<'a>(files: &'a mut JsMap<LenderFile>, lender: &str, m: f64) -> &'a mu
     files.get_mut(lender).unwrap()
 }
 
-/// A loan closed with a lender in town. Called before the loan is on your books: an older save's files are read off the loans
-/// there (`yours`), and this one would be counted twice.
+/// A save from before the files were kept: they are written from its loans as it opens, so nothing done next is counted twice.
+pub fn open_older(s: &mut GameState) {
+    if s.lenderFiles.is_none() { s.lenderFiles = Some(yours(s)); }
+    if s.payLog.is_none() {
+        let since = lenders::your_loans(s).iter().filter_map(|x| x.origin_m).fold(s.month.0, min);
+        if s.month.0 > since { s.payLog = Some("p".repeat(min(T::SPONSOR_MEMORY_M, s.month.0 - since) as usize)); }
+    }
+}
+/// A loan closed, for the amount it was written at. Called before the loan is on your books: files read off the loans there
+/// (`yours`) would count this one twice.
 pub fn note_borrowed(s: &mut GameState, lender: &str, amount: f64) {
-    if !(amount > 0.0) || !in_town(s, lender) { return; }
+    if !(amount > 0.0) || lender.is_empty() { return; }
     let mut files = yours(s);
     let f = file_of(&mut files, lender, s.month.0);
     f.loans.0 += 1.0;
@@ -72,22 +80,46 @@ pub fn note_borrowed(s: &mut GameState, lender: &str, amount: f64) {
     s.lenderFiles = Some(files);
 }
 
-/// A month of yours: what you owe each lender, and whether every loan of its was paid.
-pub(super) fn roll_yours(s: &mut GameState) {
+/// A construction loan closed, on a new building, a conversion or a job taken over: in its lender's file and on your credit
+/// record.
+pub fn note_construction(s: &mut GameState, lender: &str, commitment: f64, months: f64) {
+    if !(commitment > 0.0) { return; }
+    note_borrowed(s, lender, commitment);
+    let r = s.creditRec.take();
+    s.creditRec = Some(super::rivaldebt::note_loan_closed(s, r, months));
+}
+
+/// A month of yours, once its payments are taken (`tickWorkouts`): what you owe each lender, and whether every loan of its was
+/// paid.
+pub fn roll_yours(s: &mut GameState) {
     let mut files = yours(s);
     let loans = lenders::your_loans(s);
     let owed = by_lender(loans.iter().map(|x| (x.holder.as_str(), x.balance)));
+    note_month(s, if owed.is_empty() { '-' } else if loans.iter().any(|x| x.late) { 'l' } else { 'p' });
     if owed.is_empty() && files.is_empty() { return; }
     for (l, f) in files.0.iter_mut() { f.owed5 = JsNum(rolled(f.owed5.0, owed.iter().find(|x| x.0 == l).map_or(0.0, |x| x.1))); }
     for (l, v) in &owed {
         // (a loan that came with a building, or was sold from one lender to another, opens a file too)
-        if !in_town(s, l) { continue; }
         let new = files.get(l).is_none();
         let f = file_of(&mut files, l, s.month.0);
         if new { f.owed5 = JsNum(rolled(0.0, *v)); }
-        if loans.iter().any(|x| x.holder == *l && x.late()) { f.lateM.0 += 1.0; } else { f.paidM.0 += 1.0; }
+        if loans.iter().any(|x| x.holder == *l && x.late) { f.lateM.0 += 1.0; } else { f.paidM.0 += 1.0; }
     }
     s.lenderFiles = Some(files);
+}
+/// The last ten years, a letter a month: p, every loan paid; l, one late; -, nothing owed. One month is one month however many
+/// lenders you owe, and what is older than lenders look back is off it.
+fn note_month(s: &mut GameState, c: char) {
+    if c == '-' && s.payLog.is_none() { return; }
+    let log = s.payLog.get_or_insert_with(String::new);
+    log.push(c);
+    let over = log.len().saturating_sub(T::SPONSOR_MEMORY_M as usize);
+    log.drain(..over);
+}
+/// Of the last ten years' months with a loan: those with every loan paid, and those with one late.
+pub fn your_months(s: &GameState) -> (f64, f64) {
+    let n = |c: char| s.payLog.as_ref().map_or(0.0, |l| l.chars().filter(|x| *x == c).count() as f64);
+    (n('p'), n('l'))
 }
 
 /// WHAT A BORROWER'S HISTORY IS WORTH AT EACH LENDER: the part of its five years' borrowing that is there, and whether a loan
@@ -102,7 +134,7 @@ impl<'a> Regular<'a> {
     /// A competing firm's.
     pub fn firm(s: &'a GameState, id: &str) -> Self {
         let of = room::rivals_named(s, id).into_iter().find_map(|r| r.owed5.as_ref()).map_or(Vec::new(), |m| m.0.iter().map(|(l, v)| (l.as_str(), v.0)).collect());
-        let trouble = if of.is_empty() { Vec::new() } else { room::loans_of(s, id).into_iter().map(|(_, x)| x).filter(|x| x.heldBy.is_none() && x.balance.0 > 0.0 && (x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))).map(|x| x.lender.as_str()).collect() };
+        let trouble = if of.is_empty() { Vec::new() } else { room::loans_of(s, id).into_iter().map(|(_, x)| x).filter(|x| x.heldBy.is_none() && x.balance.0 > 0.0 && (x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))).map(|x| x.lender.as_str()).chain(lost_on(s, id)).collect() };
         Self::new(s, of, trouble)
     }
     /// A private owner's.
@@ -115,6 +147,10 @@ impl<'a> Regular<'a> {
     pub fn share(&self, lender: &str) -> f64 { if self.all > 0.0 { self.of.iter().filter(|x| x.0 == lender).fold(0.0, |a, x| a + x.1) / self.all } else { 0.0 } }
     /// What `lender` takes off its rate for it, in points.
     pub fn off(&self, lender: &str) -> f64 { off_at(lender, self.share(lender), self.standards, self.trouble.contains(&lender)) }
+}
+/// The lenders that lost money on this firm in the ten years a lender looks back (`playerexit.rs lost_on_you` is yours).
+fn lost_on<'a>(s: &'a GameState, id: &str) -> Vec<&'a str> {
+    s.lenders.iter().flatten().filter(move |l| l.lossLog.iter().flatten().any(|e| e.id.as_deref() == Some(id) && s.month.0 - e.m.0 < T::SPONSOR_MEMORY_M)).map(|l| l.name.as_str()).collect()
 }
 /// Points off at a bank for a borrower with `share` of its five years' borrowing there. More when credit is tight, less when it
 /// is easy: a bank that knows its borrower charges a little more in good times and does not raise its price as others do in bad.
@@ -136,7 +172,7 @@ pub fn your_off(s: &GameState, lender: &str) -> f64 {
 /// Whether a loan of yours at `lender` is behind, in default or being worked out.
 fn in_trouble(s: &GameState, lender: &str) -> bool {
     let behind = |a: Option<JsNum>| a.is_some_and(|v| v.0 > 0.0);
-    s.facility.iter().any(|f| f.lender == lender && f.balance.0 > 0.0 && (f.accelM.is_some() || behind(f.arrearsMs)))
+    s.facility.iter().any(|f| f.lender == lender && f.balance.0 > 0.0 && (lenders::pool_past_date(f) || behind(f.arrearsMs)))
         || s.holdings.0.iter().any(|(b, h)| h.loan.val().is_some_and(|l| l.balance.0 > 0.0 && super::playerloans::loan_lender(l) == lender
             && (l.dflt == Some(true) || behind(l.arrearsMs) || s.workouts.as_ref().is_some_and(|w| w.get(b).is_some()))))
 }

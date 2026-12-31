@@ -673,6 +673,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     d.shell = Some(crate::month::devmonth::standing_shell(s, bbl));
     d.design = crate::month::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
+    crate::month::lenderfile::note_construction(s, plan.lender, plan.commitment, plan.months);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     let party = crate::month::privatecredit::firm_short(s);
     crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(target.into()),
@@ -988,11 +989,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         news(s, format!("Land loan repaid · {} · {}{} at construction closing. The construction lender now holds the first lien on the site.", rec.address, money(site_balance),
             if site_penalty > 0.0 { format!(" + {} {}", money(site_penalty), crate::month::facility::charge_words(site_penalty, site_file)) } else { String::new() }));
     }
-    if plan.commitment > 0.0 {
-        crate::month::lenderfile::note_borrowed(s, plan.lender, plan.commitment);
-        let r = s.creditRec.take();
-        s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, r, plan.months));
-    }
+    crate::month::lenderfile::note_construction(s, plan.lender, plan.commitment, plan.months);
     let who = crate::month::privatecredit::firm_short(s);
     crate::month::groundbreak::note_record_plan(s, p, bbl, crate::month::devmonth::dominant_of(&plan.mix), plan.sf, plan.floors, &who);
     let m = s.month.0;

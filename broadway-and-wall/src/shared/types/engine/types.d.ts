@@ -586,7 +586,7 @@ export interface LenderFile {
     /** Loans closed, and the dollars lent on them. */
     loans: number;
     lent: number;
-    /** Months with a loan there and every payment made, and months with one missed or in default. */
+    /** Months with a loan there and every payment made, and months with one missed, past its date or called. */
     paidM: number;
     lateM: number;
     /** What you owed it, averaged over five years. */
@@ -5980,8 +5980,10 @@ export interface GameState {
     firm?: FirmIdentity;
     /** Buildings you have put up. Drives the "builder" epithet. */
     delivered?: number;
-    /** What you have borrowed from each lender in town and how you paid it, by name (month/lenderfile.rs). */
+    /** What you have borrowed from each lender and how you paid it, by name (month/lenderfile.rs). */
     lenderFiles?: Record<string, LenderFile>;
+    /** The last ten years, a letter a month: p, every loan paid; l, one late; -, nothing owed (month/lenderfile.rs). */
+    payLog?: string;
     /** Your credit record: loans closed, loans that defaulted (debt.ts recordSpread; step 9.08b). Absent until your first loan. */
     creditRec?: CreditRecord;
     /**

@@ -572,6 +572,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
         return Outcome::err("This lender declined the loan.");
     };
+    crate::month::lenderfile::note_borrowed(s, product.lender, new_loan.balance.0);
     let net_draw = principal - old_bal;
     s.cash = JsNum(s.cash.0 + (net_draw - fee));
     let ps = crate::month::sale::partner_share(s, &h);

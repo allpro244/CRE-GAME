@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
+import { usd } from "@/ui/format";
 
 const LS = "bw-primer-offered";
 /** Months a new player has it for, if they neither buy nor close it. */
@@ -9,7 +10,7 @@ function rememberOffered() {
   try { localStorage.setItem(LS, "1"); } catch { /* */ }
 }
 
-/** The first hour, on the start card and at the top of the Primer. Each is a rule of the engine (MiscPages.tsx RULES). */
+/** The first hour, at the top of the Primer. Each is a rule of the engine (MiscPages.tsx RULES). */
 export const START_LINES: readonly [string, string][] = [
   ["Goal", "Grow net worth and rank, or pick one on City, Record. No end date. Running out of cash ends the game."],
   ["Buy first", "Market, For sale. A leased building with 3 yr or more left on its leases."],
@@ -19,9 +20,9 @@ export const START_LINES: readonly [string, string][] = [
 ];
 
 /**
- * THE START CARD: what the goal is and what to do first (first time player 4). It offered a "primer" on NOI and
- * valuation that opened on how to lose, and nothing said buildings are bought under Market. A corner card, not a
- * modal: it never blocks play. Closed for good by its button, the first purchase, or three months.
+ * THE START CARD: the first thing to do, and one button that does it. It held the five rows above, two clicks from
+ * anything for sale and over the middle of the town; they stay in the Primer. A card at the foot of the map, not a
+ * modal: it never blocks play. Closed for good by its buttons, the first purchase, or three months.
  */
 export default function PrimerOffer() {
   const phase = useStore((s) => s.phase);
@@ -30,6 +31,9 @@ export default function PrimerOffer() {
   const watching = useStore((s) => !!s.game?.spectator);
   const map = useStore((s) => s.page === "none");
   const setPage = useStore((s) => s.setPage);
+  const setLens = useStore((s) => s.setLens);
+  const forSale = useStore((s) => s.game?.listings.length ?? 0);
+  const cash = useStore((s) => s.game?.cash ?? 0);
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -61,13 +65,13 @@ export default function PrimerOffer() {
   if (!show || watching) return null;
   return (
     <div className="primer-offer start-card" role="dialog" aria-modal="false" aria-label="Start here">
-      <div className="primer-offer-title">Start here</div>
-      <table className="tb tb-text"><tbody>
-        {START_LINES.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
-      </tbody></table>
-      <div className="btn-row" style={{ margin: "12px 0 0" }}>
-        <button type="button" className="btn btn-primary" onClick={() => setPage("market")}>Open Market</button>
-        <button type="button" className="btn" onClick={() => setPage("primer")}>Rules and terms</button>
+      <div>
+        <div className="primer-offer-title">{owns ? "Buy a building" : "Buy your first building"}</div>
+        <div className="start-card-line">{forSale} for sale. Cash {usd(cash)}</div>
+      </div>
+      <div className="btn-row">
+        <button type="button" className="btn btn-primary" onClick={() => { setLens("listings"); close(); }}>Show for sale</button>
+        <button type="button" className="btn" onClick={() => { close(); setPage("market"); }}>Market</button>
         <button type="button" className="btn" onClick={close}>Close</button>
       </div>
     </div>

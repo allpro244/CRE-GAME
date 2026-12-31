@@ -617,7 +617,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const live = game.portfolioSale!;
     const q = packageQuote(game, parcels, live.bbls);
     // (not answered yet)
-    if (!q) return <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey) ?? true}><div className="modal" role="dialog" aria-modal="true"><div className="modal-title">Package bid</div></div></div>;
+    if (!q) return <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey) ?? "late"}><div className="modal" role="dialog" aria-modal="true"><div className="modal-title">Package bid</div></div></div>;
     const inbound = !!live.unsolicited;
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey)}>

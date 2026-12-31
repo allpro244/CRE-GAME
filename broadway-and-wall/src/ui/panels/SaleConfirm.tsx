@@ -68,7 +68,7 @@ export function SaleAcceptConfirm({
   /** The price against the appraised value, in words. */
   against?: string;
   /** The engine still owes these figures (state/nativeReads.ts useCardWait). */
-  waiting?: true;
+  waiting?: "soon" | "late";
   onConfirm: () => void;
   onCancel: () => void;
 }) {

@@ -1,6 +1,6 @@
 // THE GODOT SELECTION MESSAGE (src/godot/selMessage.ts): the page tells Godot the selected lot,
 // the whole assembled site and the lots touching it ({t:"sel", bbl, site, nbrs}; lot_marks.gd
-// draws them gold and teal). Two adjacent lots are owned and assembled with the engine's own
+// draws the site in white). Two adjacent lots are owned and assembled with the engine's own
 // assembleLots; selecting either deed must send both as the site, and the neighbours must be the
 // lots touching any deed, never a deed of the site, with no repeats. No selection sends nothing.
 import { dirname, join } from "node:path";

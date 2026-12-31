@@ -264,7 +264,10 @@ text-transform: none;
 .app .advance-btn.advance-main:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .app .advance-unit { font: var(--fw) var(--fs-note)/1 var(--font-ui); opacity: 0.7; }
 .app .advance-btn.advance-play { min-width: 76px; justify-content: center; }
-.app .advance-btn.advance-play-on { color: #fff; background: var(--pos); border-color: var(--pos); }
+.app .advance-btn.advance-play-on { color: var(--surface-1); background: var(--pos); border-color: var(--pos); }
+/* (the plain button's hover is a light face: under it the word Pause was white on white) */
+.app .advance-btn.advance-play-on:hover:not(:disabled) { background: color-mix(in srgb, var(--pos) 88%, var(--text)); border-color: var(--pos); }
+.app .advance-btn.advance-play-on:active:not(:disabled) { background: color-mix(in srgb, var(--pos) 80%, var(--text)); }
 .app .advance-pulse { animation: advance-glow 0.9s var(--ease) infinite; }
 @keyframes advance-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-bright) 30%, transparent); } }
 

@@ -505,7 +505,7 @@ fn skyline_stories(g: &GameState, p: &Parcels, hist: &Hist) -> (Vec<Story>, Vec<
             out.push(Story::new(format!("oldest-down:{}", oldest.bbl), "skyline", "Demolition",
                 format!("{}, built {}, demolished {}", address_of(p, oldest.bbl), ns(built), ns(y)),
                 format!("{} years old, the oldest of {} buildings demolished since {}. {}", ns(y - built), count(downs.len() as f64), ns(START_YEAR),
-                    if landmarked { "It was landmarked." } else { "It was not landmarked." }),
+                    if landmarked { "It was a historic landmark." } else { "It was not a historic landmark." }),
                 oldest.e.m.0, 2.0 + (y - built) * 0.01).bbl(oldest.bbl));
         }
     }

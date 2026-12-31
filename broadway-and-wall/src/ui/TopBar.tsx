@@ -1,3 +1,4 @@
+import SaleTax from "@/ui/vitals/SaleTax";
 import { Icon } from "@/ui/kit/Icon";
 import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -587,6 +588,7 @@ export default function TopBar() {
                 }}
               />
             )}
+            <SaleTax />
             <OpenItems />
             {/* Occupancy once there is a building to occupy; "—" was the first
                 thing a new player read. */}

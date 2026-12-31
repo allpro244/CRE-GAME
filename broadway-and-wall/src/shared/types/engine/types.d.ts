@@ -5561,6 +5561,8 @@ export interface GameState {
         }; /** a hardship application on a building already designated: granted, the designation is lifted */
         designated?: boolean;
     }>;
+    /** what the commission has ruled on a building's hardship: the strongest case it refused (0 to 1), and the month it let the building go */
+    landmarkCases?: Record<string, { refused?: number; wonM?: number }>;
     landAdj: Record<string, number>;
     blockD: Record<string, number>;
     /** the day-one reconciliation between what is standing and what gravity said. PERMANENT. */

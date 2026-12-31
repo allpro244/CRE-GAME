@@ -4,5 +4,5 @@ export type * from "@/shared/types/engine/zoning";
 import type * as T from "@/shared/types/engine/zoning";
 import { via } from "../runtime";
 
-export const contestLandmark: typeof T.contestLandmark = via("contestLandmark", {"ret":"act","args":["state","parcels","bbl"]});
+export const contestLandmark: typeof T.contestLandmark = via("contestLandmark", {"ret":"act","args":["state","parcels","bbl","json"]});
 export const landmarkHardship: typeof T.landmarkHardship = via("landmarkHardship", {"ret":"read","args":["state","parcels","bbl"],"none":null});

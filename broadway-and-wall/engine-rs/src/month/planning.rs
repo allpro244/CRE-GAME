@@ -24,27 +24,90 @@ fn news(s: &mut GameState, kind: &str, text: String) {
 }
 fn money(x: f64) -> String { super::demand::money(x) }
 
-/// zoning.ts hearingCounsel.
+/// What the city's own lawyers and the objectors spend on a hearing: it scales with what is at stake, because so do they.
 pub fn hearing_counsel(s: &GameState, land: f64) -> f64 { max(120_000.0, land * 0.035) * s.econ.costIdx.0 }
 
-/// zoning.ts landmarkHardship: (noi, needed, hardship, counsel).
-fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, bool, f64) {
-    let (noi, _, needed, hard, counsel) = hardship_read(s, lp, rec, bbl);
-    (noi, needed, hard, counsel)
+/// WHAT THE TWO SIDES' EXPERTS MADE OF ONE BUILDING. In Matter of Stahl York Ave. Co. v City of New York (162 AD3d 103, 2018) the
+/// owner's studies put the yearly return at -2.87% to 1.19% of the assessed value and the commission's own twenty at 8.68% to
+/// 16.93% (https://www.citylandnyc.org/challenge-to-denial-of-hardship-application-fails-on-appeal/). Halfway between the two
+/// middles, each side's study pulls 6.8 points its own way.
+const STUDY_PULL: f64 = ((0.0868 + 0.1693) / 2.0 - (-0.0287 + 0.0119) / 2.0) / 2.0;
+/// How far one reading by the commission sits from the next, one standard deviation: its twenty ran over 8.25 points, and twenty
+/// draws from a normal run over 3.735 deviations on average (the d2 constant of ASTM E2587's control charts).
+const READING_SD: f64 = (0.1693 - 0.0868) / 3.735;
+/// The law's allowance for depreciation, a year, on the assessed value of the building without its land (25-302 v(3)(a)).
+const DEPRECIATION: f64 = 0.02;
+
+/// A HARDSHIP CASE, as the commission reads it: a building whose yearly return, after the allowance for depreciation, is under
+/// 6% of its assessed value (New York City Administrative Code 25-302 c and v, https://nycadmincode.readthedocs.io/t25/c03/).
+#[derive(Clone, Copy, Debug)]
+pub struct Case {
+    /// what the building can earn a year: its leases as they are, and its empty space let at the market. The law presumes the
+    /// year's own income unless there are grounds not to, and space the owner kept off the market is one (the case above).
+    pub earns: f64,
+    /// `needed`: what it has to earn for the law to call the return reasonable, the allowance for depreciation in it
+    pub assessed: f64, pub needed: f64,
+    /// what the other side spends
+    pub against: f64,
+    /// the best case the commission has already turned down here, 0 where none
+    pub refused: f64,
 }
-/// landmarkHardship whole: (noi, assessed, needed, hardship, counsel).
-fn hardship_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, f64, bool, f64) {
+impl Case {
+    /// THE ODDS OF WINNING with `spend` on lawyers, engineers and appraisers, before anything is known of the commission. It
+    /// weighs the two sides' studies by what was spent on each (the chance of winning turns on the merits and on both sides'
+    /// spending: Hirshleifer and Osborne, "Truth, Effort, and the Legal Battle", Public Choice 108, 2001), so equal spending
+    /// leaves the truth, and even a study nobody answers moves it no further than such studies do.
+    fn strength(&self, spend: f64) -> f64 {
+        let (yours, all) = (max(0.0, spend), max(0.0, spend) + self.against);
+        if !(self.assessed > 0.0) || !(all > 0.0) || yours == 0.0 { return 0.0; }
+        let seen = (self.earns - self.needed) / self.assessed + STUDY_PULL * (self.against - yours) / all;
+        super::draws::phi(-seen / READING_SD)
+    }
+    /// The same, knowing what was refused before: a case no stronger than one already refused is refused again.
+    pub fn odds(&self, spend: f64) -> f64 {
+        if self.refused >= 1.0 { return 0.0; }
+        max(0.0, (self.strength(spend) - self.refused) / (1.0 - self.refused))
+    }
+}
+/// How strong a case this commission wants before it lets this building go: fixed for the building from the start, and nobody's
+/// to see. It is why the player is shown odds and not an answer, and why filing the same case twice gets the same answer.
+fn wants(s: &GameState, bbl: &str) -> f64 { super::demand::hash01(&format!("{}:hardship:{bbl}", ns(s.seed.0))) }
+
+fn case_of(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> Case {
+    use super::value as V;
     let h = s.holdings.get(bbl);
-    let noi = match h {
-        Some(h) => super::holding::holding_noi_yr(rec, &s.econ, &super::holding::HoldView::of(h), s.month.0),
-        None => super::value::noi_yr(rec, &s.econ, super::holding::initial_condition(rec), false, None),
+    let cond = super::holding::initial_condition(rec);
+    let roll = match h { Some(h) => h.assessed.map_or(h.costBasis.0, |v| v.0), None => super::mark::assessed_value(s, lp, rec, cond) };
+    // let at the market, less its taxes
+    let market = |cond: &str, idx: Option<f64>| V::noi_yr(rec, &s.econ, cond, true, idx) - roll * V::tax_rate(&s.econ) * V::tax_borne_share(rec);
+    let earns = match h.map(super::holding::HoldView::of) {
+        None => market(cond, None),
+        Some(v) => {
+            let at = market(v.condition, v.cond_idx);
+            let st = super::holding::operating_statement(rec, &s.econ, &v, s.month.0);
+            let all = st.leasedSf + st.vacantSf;
+            // (works under way are the owner's own doing: the building is read as it lets)
+            if v.renovating_until.is_some_and(|r| s.month.0 < r) || !(all > 0.0) { at }
+            // the empty share brings what the market would pay on it: a let building's income is its NOI and its costs (the law
+            // leaves an owner's reserves out of them)
+            else { st.noi + st.reserve + st.vacantSf / all * (at + st.opex + st.tax) }
+        }
     };
-    let assessed = match h {
-        Some(h) => h.assessed.map_or(h.costBasis.0, |v| v.0),
-        None => super::mark::assessed_value(s, lp, rec, super::holding::initial_condition(rec)),
-    } * T::ASSESS_RATIO;
-    let needed = assessed * HARDSHIP_RETURN;
-    (noi, assessed, needed, noi < needed, round(hearing_counsel(s, lp.value(rec))))
+    let assessed = roll * T::ASSESS_RATIO;
+    let land = lp.value(rec);
+    let needed = assessed * HARDSHIP_RETURN + max(0.0, roll - land) * T::ASSESS_RATIO * DEPRECIATION;
+    let refused = s.landmarkCases.as_ref().and_then(|c| c.get(bbl)).and_then(|c| c.refused).map_or(0.0, |v| v.0);
+    Case { earns, assessed, needed, against: round(hearing_counsel(s, land)), refused }
+}
+/// The commission rules on a case that `spend` was put behind: granted or not, and kept, so the next one starts from it.
+fn rule_on(s: &mut GameState, bbl: &str, c: &Case, spend: f64) -> bool {
+    let (made, want, month) = (c.strength(spend), wants(s, bbl), s.month);
+    let won = made > want;
+    let kept = s.landmarkCases.get_or_insert_with(JsMap::new);
+    let mut row = kept.get(bbl).cloned().unwrap_or(LandmarkCase { refused: None, wonM: None });
+    if won { row.wonM = Some(month); } else { row.refused = Some(JsNum(max(made, c.refused))); }
+    kept.set(bbl, row);
+    won
 }
 fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 fn demand_linear(d: f64) -> f64 { 100.0 * super::rent::demand_idx(d) }
@@ -74,46 +137,44 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for (bbl, cal) in entries {
         if month < cal.voteM.0 { continue; }
         s.landmarkCalendar.as_mut().unwrap().remove(&bbl);
-        let (rec, hq) = {
+        let (rec, case) = {
             let st: &GameState = s;
             let mut snap = TownSnap::new(st, p);
             let lp = LandPx::new(&st.econ, m.as_ref());
             let rec = lots::resolve_rec(p, st, &mut snap, &bbl);
             match rec {
-                Some(r) if is_built(&r) && !st.merged.as_ref().is_some_and(|x| x.get(&bbl).is_some()) => { let hq = hardship(st, &lp, &r, &bbl); (r, hq) }
+                Some(r) if is_built(&r) && !st.merged.as_ref().is_some_and(|x| x.get(&bbl).is_some()) => { let c = case_of(st, &lp, &r, &bbl); (r, c) }
                 _ => continue,
             }
         };
-        let (noi, needed, hard, counsel) = hq;
         let mine = s.holdings.get(&bbl).is_some();
+        let figures = format!("It could earn {} a year, and hardship means under {}.", money(case.earns), money(case.needed));
+        let mut spend = cal.contest.as_ref().map(|c| c.cost.0);
         if cal.designated == Some(true) {
-            if hard {
+            let won = rule_on(s, &bbl, &case, spend.unwrap_or(0.0));
+            if won {
                 if let Some(lm) = s.landmarks.as_mut() { lm.remove(&bbl); }
                 if let Some(h) = s.holdings.get_mut(&bbl) { h.landmarked = None; }
             }
-            let text = if hard {
-                format!("Hardship relief granted at {}: NOI is {} a year, under the {} needed for a reasonable return on its assessment. The designation is lifted. It may be altered or demolished.", rec.address, money(noi), money(needed))
-            } else {
-                format!("Hardship relief refused at {}: NOI is {} a year, over the {} needed for a reasonable return. It stays a landmark.", rec.address, money(noi), money(needed))
-            };
-            news(s, if hard { "event" } else { "warn" }, text);
+            let text = if won { format!("Your attorney won: {} is no longer a historic landmark. You can demolish, enlarge or convert it now. {figures}", rec.address) }
+                else { format!("Your attorney lost: {} stays a historic landmark. {figures} The same case will lose again. A stronger one may win.", rec.address) };
+            news(s, if won { "event" } else { "warn" }, text);
             continue;
         }
-        let mut contest = cal.contest.is_some();
-        if !contest && !mine && hard {
+        // a firm hires lawyers where its case is likelier to hold than not, and spends what the other side does
+        if spend.is_none() && !mine && case.odds(case.against) > 0.5 {
             if let Some(i) = crate::state::firm_of(&s.rivals, &bbl) {
-                if s.rivals[i].cash.0 >= counsel { s.rivals[i].cash.0 -= counsel; contest = true; }
+                if s.rivals[i].cash.0 >= case.against { s.rivals[i].cash.0 -= case.against; spend = Some(case.against); }
             }
         }
-        if contest && hard {
-            news(s, if mine { "event" } else { "info" }, format!("The commission has declined to landmark {}{}: the owner showed hardship, with NOI of {} a year, under the {} needed for a reasonable return on its assessment. It may be altered or demolished.",
-                rec.address, if mine { " (yours)" } else { "" }, money(noi), money(needed)));
+        if spend.is_some_and(|x| rule_on(s, &bbl, &case, x)) {
+            news(s, if mine { "event" } else { "info" }, format!("{}{} will not be a historic landmark: its owner showed hardship. {figures} It may be altered or demolished.", rec.address, if mine { " (yours)" } else { "" }));
             continue;
         }
         s.landmarks.get_or_insert_with(JsMap::new).set(&bbl, JsNum(month));
         if mine { s.holdings.get_mut(&bbl).unwrap().landmarked = Some(true); }
-        news(s, if mine { "warn" } else { "info" }, format!("{} has been landmarked{}. {}No demolition or enlargement allowed. Leases slightly above market from now on.", rec.address, if mine { " (one of yours)" } else { "" },
-            if contest { format!("The owner's hardship case failed: NOI is {} a year, over the {} needed for a reasonable return. ", money(noi), money(needed)) } else { String::new() }));
+        news(s, if mine { "warn" } else { "info" }, format!("{} is now a historic landmark{}. {}It cannot be demolished, enlarged or converted. Leases slightly above market from now on.", rec.address, if mine { " (one of yours)" } else { "" },
+            if spend.is_some() { format!("The owner's hardship case failed. {figures} ") } else { String::new() }));
     }
     let x = month * LANDMARK_RATE + super::demand::hash01(&format!("{}:landmark", ns(s.seed.0)));
     if (x + LANDMARK_RATE).floor() == x.floor() { return; }
@@ -121,7 +182,9 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut snap = TownSnap::new(st, p);
     let mut cands: Vec<(String, f64, f64)> = Vec::new();
     for (b, _) in p.0.iter() {
-        if st.landmarks.as_ref().is_some_and(|l| l.get(b).is_some()) || st.landmarkCalendar.as_ref().is_some_and(|c| c.get(b).is_some()) || st.developments.get(b).is_some() { continue; }
+        if st.landmarks.as_ref().is_some_and(|l| l.get(b).is_some()) || st.landmarkCalendar.as_ref().is_some_and(|c| c.get(b).is_some()) || st.developments.get(b).is_some()
+            // (the commission does not name a building twice that it has let go)
+            || st.landmarkCases.as_ref().and_then(|c| c.get(b)).is_some_and(|c| c.wonM.is_some()) { continue; }
         let Some(rec) = lots::resolve_rec(p, st, &mut snap, b) else { continue };
         if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 && rec.yearBuilt.0 > 0.0 && rec.yearBuilt.0 < 1940.0 && demand_linear(rec.demandScore.0) > 45.0 {
             cands.push((b.clone(), rec.yearBuilt.0, demand_linear(rec.demandScore.0)));
@@ -138,10 +201,10 @@ fn tick_landmarks(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let rec = lots::resolve_rec(p, st, &mut snap, &bbl).unwrap();
     let lp = LandPx::new(&st.econ, m.as_ref());
     let mine = st.holdings.get(&bbl).is_some();
-    let hq = hardship(st, &lp, &rec, &bbl);
+    let case = case_of(st, &lp, &rec, &bbl);
     s.landmarkCalendar.get_or_insert_with(JsMap::new).set(&bbl, GameStateLandmarkCalendarEntry { calM: JsNum(month), voteM: JsNum(month + HEARING_M), contest: None, designated: None });
-    let tail = if mine { format!("You may contest it on hardship (legal cost {}). You win if NOI is under {} a year at the vote. Today it is {}.", money(hq.3), money(hq.1), money(hq.0)) } else { String::new() };
-    news(s, if mine { "warn" } else { "info" }, format!("The landmarks commission will vote on designating {}{} in {}. No demolition until then. {tail}", rec.address, if mine { " (one of yours)" } else { "" },
+    let tail = if mine { format!("You can hire an attorney to stop it. It is easier to win if the building could earn under {} a year. Today it could earn {}.", money(case.needed), money(case.earns)) } else { String::new() };
+    news(s, if mine { "warn" } else { "info" }, format!("The city will vote on making {}{} a historic landmark in {}. No demolition until then. {tail}", rec.address, if mine { " (one of yours)" } else { "" },
         super::econ::month_label(month + HEARING_M)));
 }
 
@@ -174,24 +237,14 @@ pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, 
     raw * super::mark::market_adj(st, rec)
 }
 
-/// zoning.ts landmarkHardship for the player's contest: (noi, needed, hardship, counsel), or None where there is no
-/// building to designate.
-pub(crate) fn landmark_hardship(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<(f64, f64, bool, f64)> {
+/// The hardship case on one building today, or None where there is no building.
+pub fn landmark_case(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<Case> {
     let mut snap = TownSnap::new(s, p);
     let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
-    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return None; }
+    if !is_built(&rec) { return None; }
     let m = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, m.as_ref());
-    Some(hardship(s, &lp, &rec, bbl))
-}
-/// zoning.ts landmarkHardship whole: (noi, assessed, needed, hardship, counsel).
-pub(crate) fn landmark_hardship_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<(f64, f64, f64, bool, f64)> {
-    let mut snap = TownSnap::new(s, p);
-    let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
-    if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return None; }
-    let m = super::land::market_of(&s.econ);
-    let lp = LandPx::new(&s.econ, m.as_ref());
-    Some(hardship_read(s, &lp, &rec, bbl))
+    Some(case_of(s, &lp, &rec, bbl))
 }
 /// zoning.ts HEARING_M, for the contest of a designated building (its hearing calendared on the day).
 pub(crate) const LANDMARK_HEARING_M: f64 = HEARING_M;

@@ -1,3 +1,4 @@
+import { HistoricChip, HistoricHere } from "@/ui/kit/Historic";
 import { OffMarket } from "@/ui/panels/file/OffMarket";
 import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
@@ -247,7 +248,7 @@ function ParcelPanelInner({
         {holding?.sale && <span className="chip chip-listed">For sale {usd(holding.sale.ask)}</span>}
         {renovating && <span className="chip chip-reno">Renovating</span>}
         {holding?.loan?.sweep && <span className="chip chip-sweep">Cash sweep</span>}
-        {game.landmarks?.[selectedBBL] !== undefined && <span className="chip chip-reno">Landmark</span>}
+        {!glance && <HistoricChip game={game} bbl={selectedBBL} />}
       </div>}
 
       {glance && (
@@ -1068,6 +1069,7 @@ function ParcelPanelInner({
               <div className="hint">
                 {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `Owner ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
               </div>
+              <HistoricHere bbl={selectedBBL} />
               <div className="btn-row">
                 <button
                   className="btn"
@@ -1081,6 +1083,7 @@ function ParcelPanelInner({
           ) : (
             <>
               {adjacency && assemblagePressure(game, adjacency, selectedBBL) > 0.3 && <div className="hint">You own adjoining lots. Expect a premium.</div>}
+              <HistoricHere bbl={selectedBBL} />
               <div className="btn-row">
                 <button className="btn" onClick={() => approach(selectedBBL)}>Approach owner</button>
               </div>

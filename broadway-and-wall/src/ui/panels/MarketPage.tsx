@@ -1,3 +1,4 @@
+import { HISTORIC, HISTORIC_STOPS } from "@/ui/kit/Historic";
 import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
@@ -1257,8 +1258,8 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
         // (after the first look, which runs out)
         if (li.distress && !(li.reason && FORCED_REASONS.has(li.reason))) tag("Motivated", "chip-pressed", reason || "Motivated seller");
         // a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12)
-        if (cityLandmark) tag("Landmark", "", "No demolition or additions");
-        else if (game.landmarkCalendar?.[li.bbl]) tag("Landmark vote", "", "Landmark vote pending. If approved, no demolition or additions");
+        if (cityLandmark) tag(HISTORIC, "chip-landmark", HISTORIC_STOPS);
+        else if (game.landmarkCalendar?.[li.bbl]) tag("Historic landmark vote", "chip-landmark", "If it passes, no demolition, enlargement or conversion.");
         if (half) tag(`Half-built, ${Math.round(half.progress * 100)}% complete`, "", `${usd(half.costToComplete)} to finish`);
         if (r.boxed) tag("Match", "chip-pencils", "Meets your buying criteria");
         const nodes: Record<string, () => React.ReactNode> = {

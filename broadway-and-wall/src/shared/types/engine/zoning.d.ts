@@ -1,17 +1,23 @@
 import type { ParcelTable } from "@/data/types";
 import type { GameState } from "./types";
-/** What a landmark hearing costs: lawyers, an architect, an expediter. It scales with what is at stake, because so do the objectors. */
+/** What a landmark hearing costs the city and the objectors. It scales with what is at stake, because so do they. */
 export declare function hearingCounsel(s: GameState, land: number): number;
-/** The hardship test on one building today: its net operating income against six per cent of its assessed value. */
+/** The hardship case on one building today: what it could earn a year with its empty space let, against six per cent of its
+ *  assessed value, and the odds of winning at each fee. `against` is what the other side spends; `refused`, whether a case was
+ *  already turned down here (the odds count it); `months`, how long a ruling takes. */
 export declare function landmarkHardship(s: GameState, parcels: ParcelTable, bbl: string): {
-    noi: number;
+    earns: number;
     assessed: number;
     needed: number;
-    hardship: boolean;
-    counsel: number;
+    against: number;
+    refused: boolean;
+    /** the odds today of the case already filed, null where none is */
+    filed: number | null;
+    stops: { spend: number; odds: number }[];
+    months: number;
 } | null;
-/** The player contests a calendared building of theirs: counsel is paid now, and the vote reads the hardship test when it sits. */
-export declare function contestLandmark(s: GameState, parcels: ParcelTable, bbl: string): {
+/** The owner hires an attorney for `spend` against a designation, or one about to be voted on: paid now, ruled on when the city sits. */
+export declare function contestLandmark(s: GameState, parcels: ParcelTable, bbl: string, spend: number): {
     s: GameState;
     err?: string;
     msg?: string;

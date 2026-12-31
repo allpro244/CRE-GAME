@@ -527,8 +527,8 @@ interface AppState {
   /** `name`: the bidder the screen showed — taken even if the list re-ranked under the click. */
   /** True when the sale is under contract; a buyer can still withdraw or cut its price as you accept. */
   takeBid: (bbl: string, index: number, name?: string) => Promise<boolean>;
-  /** Contest the landmarking of a calendared building of yours on hardship (zoning.ts contestLandmark). */
-  contestLandmark: (bbl: string) => void;
+  /** Hire an attorney for `spend` against a historic landmark of yours, or one about to be voted on. */
+  contestLandmark: (bbl: string, spend: number) => void;
   appealTax: (bbl: string) => void;
   prebuild: (bbl: string, use: string, sf: number) => void;
   /** `who`: the lease the screen showed there (leaseKey), noted at the click. */
@@ -2972,13 +2972,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
 
-  contestLandmark: async (bbl) => {
+  contestLandmark: async (bbl, spend) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(contestLandmark, [game, parcels, bbl]);
+    const r = await runNow(contestLandmark, [game, parcels, bbl, spend]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Landmark objection filed.${moneyMoved(game, r.s, bbl)}`);
+    toast(`Attorney hired.${moneyMoved(game, r.s, bbl)}`);
     void persist(r.s);
   },
 

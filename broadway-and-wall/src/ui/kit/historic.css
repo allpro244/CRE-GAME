@@ -1,0 +1,11 @@
+.historic { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--warn); border-left-width: 2px; border-radius: var(--radius); background: var(--warn-soft); color: var(--text); font-size: var(--fs-body); line-height: 1.4; }
+.historic > b { flex: 1 0 100%; color: var(--warn); font-size: var(--fs-head); font-weight: var(--fw-strong); }
+.historic > span { flex: 0 1 auto; }
+.historic > .btn { margin-left: auto; }
+.app .chip.chip-landmark { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); font-weight: var(--fw-strong); }
+.attorney { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 8px; }
+.attorney > .btn { align-self: flex-start; }
+.attorney-top { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-body); }
+.attorney-say { font-size: var(--fs-body); line-height: 1.4; }
+.historic-desk { flex: 1 0 100%; padding-top: 8px; border-top: 1px solid var(--border); }
+.historic-desk > .attorney, .historic-desk > .tb { max-width: 560px; }

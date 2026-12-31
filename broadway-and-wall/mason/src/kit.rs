@@ -6,6 +6,8 @@
 //! (`win`, `shop`, `door`), and what stands in front (`pier`, `steps`, `row`, `balcony`).
 use crate::mesh::*;
 use crate::{Board, Info, Lot, Tray};
+mod more;
+pub use more::*;
 
 // ------------------------------------------------------------------------------------------------------------ sides
 /// A straight wall: from `a` along `d`, `l` long, looking `o`. `e`: how far a layer in front of it reaches past each end for

@@ -1,0 +1,79 @@
+# garment: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall a69274 0.9 0 brick
+WallF b8a381 0.9 0 brick
+Inlay 8c7a5f 0.9 0 brick
+Base b8ab90 0.82 0 block
+Stone c0b397 0.8 0
+Panel a0937a 0.8 0
+Frame 3d4240 0.55 0.2
+Door 343632 0.5 0.2
+Shutter 6b6a62 0.6 0.3
+Iron 26282a 0.5 0.4
+Foot 5f594f 0.8 0
+Board 343632 0.6 0
+Awning 5f3a2c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 3d4240
+Shop glass low_iron shop 343632
+Lobby glass low_iron lobby 343632
+finish
+Wall 7e4633 0.9 0 brick
+WallF 936148 0.9 0 brick
+Inlay 673a2b 0.9 0 brick
+Base b0a68f 0.82 0 block
+Stone b7ad96 0.8 0
+Panel 9a907b 0.8 0
+Frame 353836 0.55 0.2
+Awning 4c4034 0.85 0
+Glass glass low_iron office 353836
+finish
+Wall 8c8880 0.9 0 brick
+WallF 9e9a90 0.9 0 brick
+Inlay 74706a 0.9 0 brick
+Base aca799 0.82 0 block
+Stone b4afa1 0.8 0
+Panel 969185 0.8 0
+Frame 2f3436 0.55 0.2
+Door 2a2e30 0.5 0.2
+Board 2a2e30 0.6 0
+Awning 3d464c 0.85 0
+Glass glass low_iron office 2f3436
+finish
+Wall c0b69f 0.85 0 brick
+WallF cbc1aa 0.85 0 brick
+Inlay a29a86 0.85 0 brick
+Base 8f887a 0.82 0 block
+Stone a0998a 0.8 0
+Panel 807a6d 0.8 0
+Frame 46423a 0.55 0.2
+Door 3a3731 0.5 0.2
+Board 3a3731 0.6 0
+Awning 6b5a45 0.85 0
+Glass glass low_iron office 46423a
+finish
+Wall 664b3d 0.9 0 brick
+WallF 7b604b 0.9 0 brick
+Inlay 523c31 0.9 0 brick
+Base 9f9179 0.82 0 block
+Stone a99b82 0.8 0
+Panel 877b66 0.8 0
+Frame 2e2f2d 0.55 0.2
+Door 2d2a26 0.5 0.2
+Board 2d2a26 0.6 0
+Awning 8a7a5e 0.85 0
+Glass glass low_iron office 2e2f2d
+finish
+Wall 8b5b45 0.9 0 brick
+WallF 925d43 0.9 0 brick
+Inlay 5d4334 0.9 0 brick
+Base 6c5545 0.82 0 block
+Stone 7c6350 0.8 0
+Panel 5a4638 0.8 0
+Frame 3a332c 0.55 0.2
+Door 2f2923 0.5 0.2
+Board 2f2923 0.6 0
+Awning a08d6e 0.85 0
+Glass glass low_iron office 3a332c

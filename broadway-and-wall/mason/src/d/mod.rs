@@ -12,9 +12,12 @@ mod bowed;
 mod bronze;
 mod bronzeglass;
 mod brown;
+mod castiron;
+mod chelsea;
 mod clearglass;
 mod concourse;
 mod copper;
+mod corinth;
 mod daylight;
 mod deco;
 mod eastend;
@@ -22,7 +25,9 @@ mod fintower;
 mod fitzroy;
 mod flats;
 mod flex;
+mod ford;
 mod frames;
+mod garment;
 mod georgian;
 mod glassbank;
 mod gothic;
@@ -49,8 +54,12 @@ mod parkglass;
 mod pinstripe;
 mod precast;
 mod prewar;
+mod puck;
+mod pyramid;
+mod ribbon;
 mod ripple;
 mod rods;
+mod rosehill;
 mod saw;
 mod shades;
 mod spiral;
@@ -73,11 +82,22 @@ mod t_split;
 mod t_woven;
 mod tenement;
 mod townhouse;
+mod tudor;
 mod white;
 mod whiteframe;
 mod whiteloft;
 
 pub static DESIGNS: &[Design] = &[
+    Design { key: "castiron", mats: include_str!("../../mats/castiron.txt"), build: castiron::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Front", "Front") } },
+    Design { key: "puck", mats: include_str!("../../mats/puck.txt"), build: puck::build, step: Plain { shape: 1, street: 2, least: 2, edge: (0, "Wall", "Stone") } },
+    Design { key: "chelsea", mats: include_str!("../../mats/chelsea.txt"), build: chelsea::build, step: Plain { shape: 3, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "tudor", mats: include_str!("../../mats/tudor.txt"), build: tudor::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "garment", mats: include_str!("../../mats/garment.txt"), build: garment::build, step: Plain { shape: 2, street: 2, least: 1, edge: (2, "Wall", "Stone") } },
+    Design { key: "ribbon", mats: include_str!("../../mats/ribbon.txt"), build: ribbon::build, step: Plain { shape: 3, street: 2, least: 1, edge: (1, "Wall", "Edge") } },
+    Design { key: "pyramid", mats: include_str!("../../mats/pyramid.txt"), build: pyramid::build, step: Plain { shape: 1, street: 2, least: 6, edge: (3, "Wall", "Stone") } },
+    Design { key: "rosehill", mats: include_str!("../../mats/rosehill.txt"), build: rosehill::build, step: Plain { shape: 2, street: 2, least: 1, edge: (1, "Wall", "Bronze") } },
+    Design { key: "corinth", mats: include_str!("../../mats/corinth.txt"), build: corinth::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "ford", mats: include_str!("../../mats/ford.txt"), build: ford::build, step: Plain { shape: 1, street: 2, least: 1, edge: (2, "Wall", "Cap") } },
     Design { key: "parkglass", mats: include_str!("../../mats/parkglass.txt"), build: parkglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "clearglass", mats: include_str!("../../mats/clearglass.txt"), build: clearglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "whiteframe", mats: include_str!("../../mats/whiteframe.txt"), build: whiteframe::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },

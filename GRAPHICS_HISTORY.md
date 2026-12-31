@@ -1453,3 +1453,14 @@ All 54 Modern and Historic designs were photographed in the city at three distan
 - Six that read as nearly black from the play camera have lighter walls: Steel panels (paint now, no dark mirror), Granite stairs, Glazed terracotta, Banded granite, Folded window hotel and Daylight factory. Copper block lost its green sign band.
 - Colors worn only far away were matched again to the new glass in every finish (`mason tones`).
 
+## Ten more New York designs, 31 December 2026
+
+The owner asked for more styles and variety, still New York. Five are in the Historic tab and five in Modern, each after a real building.
+
+- Historic: **Cast-iron front** (72 to 76 Greene Street, 1873), **Printing house** (the Puck Building, 1886), **Victorian hotel** (Hotel Chelsea, 1884), **Setback loft building** (Garment Center Capitol, 1921) and **Tudor apartments** (Prospect Tower, Tudor City, 1927).
+- Modern: **Limestone ribbons** (445 Park Avenue, 1947), **Granite and steel office** (the Ford Foundation, 1967), **Round bay tower** (The Corinthian, 1988), **Copper pyramid tower** (One Worldwide Plaza, 1989) and **New Art Deco tower** (Rose Hill, 2021).
+- Every one is a solid block with a base, an even beat of windows and a top. Every panel, frame and awning is in a color of its own building. The town builds them too, from their real years, at small weights (`mason.gd USUAL`).
+- The parts they share are new and in a file of their own, `mason/src/kit/more.rs`: folded and round bays, tall arches, columns, gables, battlements, chimneys, a hipped roof with dormers, iron balconies. No older design changed.
+- From afar, brick between windows takes a color of its own (`WallF`, set with `mason tones`), so a tower keeps its color as the camera pulls back.
+- Triangles near, middle and far: from 12,226, 4,818 and 770 (Printing house, 28 by 26 m, 9 floors) to 42,244, 5,898 and 2,724 (Round bay tower, 34 by 30 m, 30 floors). Copper pyramid tower at 40 floors has the heaviest middle, 12,672.
+- Judged in the city at Max on software Vulkan. Not judged: Ultra's reflections in motion, and frame time, on a graphics card.

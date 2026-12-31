@@ -1,0 +1,76 @@
+# chelsea: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 87432f 0.9 0 brick
+WallF 8a4d39 0.9 0 brick
+Base b3a78e 0.82 0 block
+Stone bbae94 0.8 0
+Frame cbc2ad 0.6 0
+Door 2f332f 0.5 0.2
+Iron 23282a 0.5 0.4
+Slate 50565b 0.8 0 board
+Metal 4a5052 0.6 0.2
+Foot 6a645a 0.8 0
+Board 2f332f 0.6 0
+Awning 6b3029 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home cbc2ad
+Shop glass low_iron shop 2f332f
+Lobby glass low_iron lobby 2f332f
+finish
+Wall 6d4a3b 0.9 0 brick
+WallF 715140 0.9 0 brick
+Base a08f74 0.82 0 block
+Stone a99878 0.8 0
+Frame 3a2f27 0.6 0
+Door 3a2f27 0.5 0.2
+Awning 4f3f31 0.85 0
+Canopy 4a3b2e 0.85 0
+Board 3a2f27 0.6 0
+Glass glass low_iron home 3a2f27
+finish
+Wall 93553f 0.9 0 brick
+WallF 91553f 0.9 0 brick
+Base 74503e 0.82 0 block
+Stone 7f5a46 0.8 0
+Frame 4a3529 0.6 0
+Door 33291f 0.5 0.2
+Awning a08f72 0.85 0
+Canopy 5e3f30 0.85 0
+Board 33291f 0.6 0
+Glass glass low_iron home 4a3529
+finish
+Wall a8957a 0.9 0 brick
+WallF aa977c 0.9 0 brick
+Base 6f5a45 0.82 0 block
+Stone c2b496 0.8 0
+Frame 3a3632 0.6 0
+Door 2c2d2c 0.5 0.2
+Slate 55504a 0.8 0 board
+Awning 6a4a36 0.85 0
+Canopy 5a3f30 0.85 0
+Glass glass low_iron home 3a3632
+finish
+Wall 7b7871 0.9 0 brick
+WallF 7f7c75 0.9 0 brick
+Base b0aca0 0.82 0 block
+Stone b7b3a6 0.8 0
+Frame 2f3436 0.6 0
+Door 24282b 0.5 0.2
+Awning 39424a 0.85 0
+Canopy 333c44 0.85 0
+Board 24282b 0.6 0
+Glass glass low_iron home 2f3436
+finish
+Wall 533a37 0.9 0 brick
+WallF 59423d 0.9 0 brick
+Base 8e8371 0.82 0 block
+Stone 9c907c 0.8 0
+Frame c6bca6 0.6 0
+Door 2a2624 0.5 0.2
+Awning 8f8064 0.85 0
+Canopy 40302c 0.85 0
+Board 2a2624 0.6 0
+Glass glass low_iron home c6bca6

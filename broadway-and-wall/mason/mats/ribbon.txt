@@ -1,0 +1,73 @@
+# ribbon: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall bbae95 0.75 0 block
+WallF c7baa1 0.75 0 block
+Groove 9f937c 0.85 0
+Edge c0b69f 0.7 0
+Metal 8d8f8c 0.4 0.6
+Steel 7f8280 0.4 0.6
+Granite 34302f 0.35 0
+Iron 26282a 0.5 0.4
+Board 2a2c2d 0.6 0
+Awning 4a4d4c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 8d8f8c
+Shop glass low_iron shop 7f8280
+Lobby glass low_iron lobby 7f8280
+finish
+Wall c1baa8 0.6 0 brick
+WallF cbc4b2 0.6 0 brick
+Groove aba698 0.85 0
+Edge bfb9a9 0.6 0
+Metal 3b3e40 0.5 0.4
+Steel 3b3e40 0.5 0.4
+Granite 262729 0.35 0
+Glass glass low_iron office 3b3e40
+Shop glass low_iron shop 3b3e40
+Lobby glass low_iron lobby 3b3e40
+finish
+Wall a39078 0.9 0 brick
+WallF b2a085 0.9 0 brick
+Groove 8a7962 0.85 0
+Edge b3a488 0.75 0
+Metal 5c4632 0.45 0.5
+Steel 5c4632 0.45 0.5
+Granite 47342b 0.35 0
+Glass glass low_iron office 5c4632
+Shop glass low_iron shop 5c4632
+Lobby glass low_iron lobby 5c4632
+finish
+Wall 87452f 0.9 0 brick
+WallF a17c66 0.9 0 brick
+Groove 6d3625 0.85 0
+Edge b7ab93 0.75 0
+Metal b2ab99 0.5 0.2
+Steel 55585a 0.45 0.5
+Granite 3a3635 0.35 0
+Glass glass low_iron office b2ab99
+Shop glass low_iron shop 55585a
+Lobby glass low_iron lobby 55585a
+finish
+Wall 87857f 0.85 0 brick
+WallF 9a9890 0.85 0 brick
+Groove 706e69 0.85 0
+Edge a5a298 0.75 0
+Metal 44494d 0.45 0.5
+Steel 44494d 0.45 0.5
+Granite 2f2e2d 0.35 0
+Glass glass low_iron office 44494d
+Shop glass low_iron shop 44494d
+Lobby glass low_iron lobby 44494d
+finish
+Wall 4a4543 0.85 0 brick
+WallF 5b5653 0.85 0 brick
+Groove 393636 0.85 0
+Edge 6f6a66 0.75 0
+Metal 9a9c9a 0.4 0.6
+Steel 8b8d8b 0.4 0.6
+Granite 232426 0.35 0
+Glass glass low_iron office 9a9c9a
+Shop glass low_iron shop 8b8d8b
+Lobby glass low_iron lobby 8b8d8b

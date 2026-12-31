@@ -1,0 +1,73 @@
+# castiron: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Front bfb7a2 0.65 0
+Lit aca898 0.65 0
+Shade a59c86 0.7 0
+Rear 7d4a3a 0.9 0 brick
+Stone 9a8f7c 0.8 0
+Frame 3a3632 0.55 0
+Door 34332f 0.5 0.2
+Metal 5c5f5e 0.6 0.2
+Slate 4c5054 0.8 0 board
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 2b2f2d 0.6 0
+Awning 5a4a3a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 3a3632
+Shop glass low_iron shop 34332f
+Lobby glass low_iron lobby 34332f
+finish
+Front 8f908b 0.65 0
+Lit 7f8281 0.65 0
+Shade 797a76 0.7 0
+Rear 8a6552 0.9 0 brick
+Frame 2c2f31 0.55 0
+Door 2a2c2e 0.5 0.2
+Awning 3c4042 0.85 0
+Glass glass low_iron office 2c2f31
+finish
+Front 6b4a3a 0.65 0
+Lit 58392b 0.65 0
+Shade 573b2e 0.7 0
+Rear 7a4a3a 0.9 0 brick
+Stone 7d5a46 0.8 0
+Frame b9ac94 0.55 0
+Door 3a2a22 0.5 0.2
+Board 3a2a22 0.6 0
+Awning b3a386 0.85 0
+Glass glass low_iron office b9ac94
+finish
+Front 3c3936 0.6 0.1
+Lit 2c2a29 0.6 0.1
+Shade 302d2b 0.6 0.1
+Rear 6d4437 0.9 0 brick
+Frame 8d8573 0.55 0
+Door 232425 0.5 0.2
+Metal 45484a 0.6 0.2
+Awning 6a5c48 0.85 0
+Glass glass low_iron office 8d8573
+finish
+Front 74392f 0.65 0
+Lit 602820 0.65 0
+Shade 5f2e27 0.7 0
+Rear 6a4034 0.9 0 brick
+Stone 8d6a58 0.8 0
+Frame c0b49b 0.55 0
+Door 3a231e 0.5 0.2
+Board 3a231e 0.6 0
+Awning b8aa8c 0.85 0
+Glass glass low_iron office c0b49b
+finish
+Front 94836a 0.65 0
+Lit 837560 0.65 0
+Shade 7e6f59 0.7 0
+Rear 84543f 0.9 0 brick
+Stone 8d8069 0.8 0
+Frame 3b3229 0.55 0
+Door 352c24 0.5 0.2
+Board 352c24 0.6 0
+Awning 5c3a2c 0.85 0
+Glass glass low_iron office 3b3229

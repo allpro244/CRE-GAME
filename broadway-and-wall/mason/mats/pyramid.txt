@@ -1,0 +1,81 @@
+# pyramid: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8f7860 0.9 0 brick
+WallF 967f66 0.9 0 brick
+Trim b7a88b 0.8 0
+Stone c0b296 0.8 0
+Granite 8d7f6f 0.6 0 block
+Panel 4b463f 0.55 0.2
+Frame 4b463f 0.5 0.3
+Bronze 4d3f30 0.45 0.5
+Copper 4d5b53 0.7 0.1
+Lamp f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Foot 4a4541 0.5 0
+Board 3a332b 0.6 0
+Awning 5a4636 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 4b463f
+Shop glass low_iron shop 4d3f30
+Lobby glass low_iron lobby 4d3f30
+finish
+Wall 85472f 0.9 0 brick
+WallF 8d573f 0.9 0 brick
+Trim bbb097 0.8 0
+Stone c2b79f 0.8 0
+Granite 6b3d30 0.6 0 block
+Copper 4a4d4e 0.6 0.2
+Awning 6b5a45 0.85 0
+finish
+Wall bdb196 0.85 0 block
+WallF c2b69a 0.85 0 block
+Trim c3b89f 0.8 0
+Stone c7bda5 0.8 0
+Granite a89c84 0.6 0 block
+Panel 4a4d4b 0.55 0.2
+Frame 4a4d4b 0.5 0.3
+Copper 4f5659 0.6 0.2
+Awning 45494a 0.85 0
+Glass glass low_iron office 4a4d4b
+finish
+Wall 777470 0.9 0 brick
+WallF 7e7b77 0.9 0 brick
+Trim a5a49d 0.8 0
+Stone b0aea6 0.8 0
+Granite 585652 0.5 0 block
+Panel 33373a 0.55 0.2
+Frame 33373a 0.5 0.3
+Bronze 33373a 0.5 0.3
+Copper 525f58 0.7 0.1
+Foot 363532 0.5 0
+Board 2b2f32 0.6 0
+Awning 3d454b 0.85 0
+Glass glass low_iron office 33373a
+Shop glass low_iron shop 33373a
+Lobby glass low_iron lobby 33373a
+finish
+Wall 553c33 0.9 0 brick
+WallF 5f483c 0.9 0 brick
+Trim 9d8f77 0.8 0
+Stone a69982 0.8 0
+Granite 3f3431 0.5 0 block
+Panel 2c2d2e 0.55 0.2
+Frame 2c2d2e 0.5 0.3
+Copper 7a4e38 0.6 0.3
+Foot 2b2827 0.5 0
+Awning 8a795c 0.85 0
+Glass glass low_iron office 2c2d2e
+finish
+Wall a58d66 0.9 0 brick
+WallF a68c64 0.9 0 brick
+Trim 7d5d47 0.8 0
+Stone 8a6a52 0.8 0
+Granite 5c4a3d 0.5 0 block
+Panel 3b332b 0.55 0.2
+Frame 3b332b 0.5 0.3
+Copper 4a5052 0.6 0.2
+Foot 38302a 0.5 0
+Awning 4d4238 0.85 0
+Glass glass low_iron office 3b332b

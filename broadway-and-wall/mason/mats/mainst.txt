@@ -1,6 +1,6 @@
 # mainst: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Glass wall harbor 3a4148
+Glass glass low_iron home 313a35
 BrickA a4533f 0.9 0 brick
 BrickB b56f52 0.9 0 brick
 BrickC 86483c 0.9 0 brick
@@ -32,13 +32,13 @@ Green~ 867f4c 0.9 0
 Timber~ 9c7249 0.9 0
 Pane~ 6f7273 0.9 0
 PaneB~ 52575c 0.9 0
-Cornice~ b7b7a0 0.9 0
+Cornice~ c3bd9f 0.9 0
 Plate~ ddd0b4 0.9 0
 Paint~ 96a398 0.9 0
 Slate 5f6c74 0.8 0 brick
 Lawn 68823f 0.95 0 leaf
 finish
-Glass wall harbor 3a4148
+Glass glass low_iron home 33302c
 BrickA c9ab7c 0.9 0 brick
 BrickB 8c6349 0.9 0 brick
 BrickC b18d62 0.9 0 brick
@@ -76,7 +76,7 @@ Paint~ 8f9d92 0.9 0
 Slate 6d665f 0.8 0 brick
 Lawn 748c4a 0.95 0 leaf
 finish
-Glass wall harbor 3a4148
+Glass glass low_iron home 2b3134
 BrickA 6f4c3b 0.9 0 brick
 BrickB 8b8780 0.9 0 brick
 BrickC b0a287 0.9 0 brick
@@ -101,7 +101,7 @@ RoofB 807a71 0.9 0 gravel
 Canvas~ 93706d 0.9 0
 Accent~ 808485 0.9 0
 Shop~ 9a9e82 0.9 0
-ShopF 8d846b 0.9 0
+ShopF 958770 0.9 0
 Roof~ 8f8c84 0.9 0
 RoofB~ 858078 0.9 0
 Green~ 918d58 0.9 0

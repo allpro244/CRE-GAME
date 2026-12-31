@@ -14,8 +14,9 @@ Canopy 24332c 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass smoke office 2c2520
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall a08a7e 0.82 0 block
 Cap a99387 0.8 0
@@ -31,8 +32,9 @@ Canopy 5c2a27 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass bronze office 2a211d
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall aeaca6 0.82 0 block
 Cap b6b4ae 0.8 0
@@ -48,8 +50,9 @@ Canopy 23262a 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass graphite office 1f2123
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 3b3c40 0.6 0
 Cap 46474b 0.8 0

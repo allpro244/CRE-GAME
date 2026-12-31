@@ -22,7 +22,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let street = Street { wall: "Base", bay: if lot.ground == 1 { 0.0 } else { 5.4 }, pier: 0.7, end: 0.7, head: 0.5, shop: &shop, entry: door, win: &low, win_wide: 2.5, back: PITCH, sill: 0.7, ..STREET };
     k.street(&ss, &street, GH, 0.0);
     if lot.ground == 2 { for s in &ss { if s.street() { k.marquee(s, [0.4, s.l - 0.4], 0.0, GH - 0.30, 1.1, 0.22, "Metal") } } }
-    let z = k.course(&ss, "Sill", GH, 0.22, 0.10);
+    let z = k.steps(&ss, "Sill", GH, 0.0, &[[0.30, 0.14], [0.12, 0.26]]);
 
     for s in &ss {
         let glazed = lot.shape == 3 && s.street() && s.l > 9.0;
@@ -36,7 +36,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             let g = if main - f == 3 { 3 } else { 2.min(main - f) };
             let (z0, z1) = (if f == 1 { z } else { k.z(f) }, k.z(f + g));
             let cols = spread(part.l, 0.75, PITCH, 2.55);
-            let win = Win { panes: Panes::Part(if f % 4 == 1 { 0.34 } else { 0.66 }), frame: "Metal", deep: 0.30, ..WIN };
+            let win = Win { panes: Panes::Part(if f % 4 == 1 { 0.34 } else { 0.66 }), frame: "Metal", deep: 0.42, ..WIN };
             let rows: Vec<V2> = (f..f + g).map(|i| [k.z(i) + if i == f { 0.42 } else { 0.10 }, k.z(i) + 2.86]).collect();
             k.grid(&part, &Grid { u: part.span(0.0), z: [z0, z1], cols: &cols, rows: &rows, win: &win, apron: "Metal", ..GRID });
             if s.street() {
@@ -49,7 +49,8 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         if glazed { corner(&mut k, s, if s.main() { [s.l - CORNER, s.l] } else { [0.0, CORNER] }, z, main) }
     }
     let roof = k.z(main);
-    let top = k.steps(&ss, "Sill", roof + 0.55, 0.0, &[[0.22, 0.10]]);
+    k.steps(&ss, "Wall", roof - 0.02, 0.0, &[[0.16, 0.08], [0.16, 0.16], [0.40, 0.24]]);
+    let top = k.steps(&ss, "Sill", roof + 0.68, 0.0, &[[0.14, 0.30], [0.20, 0.42]]);
     k.roof(&ring, roof, top - roof + 0.02, "Wall", "Metal", "Roof", up > 0);
     k.area(&ring, main);
     if up > 0 {

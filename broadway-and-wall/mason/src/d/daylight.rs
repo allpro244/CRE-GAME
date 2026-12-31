@@ -22,7 +22,7 @@ const OUT: f64 = 0.30;
 const EDGE: f64 = 1.10;
 const STEP: f64 = 0.62;
 
-const STEEL: Win = Win { panes: Panes::Steel(12, 5), deep: 0.26, sill: "Beam", bar: 0.09, frame: "Frame", ..WIN };
+const STEEL: Win = Win { panes: Panes::Steel(12, 5), deep: 0.34, sill: "Beam", bar: 0.09, frame: "Frame", ..WIN };
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);

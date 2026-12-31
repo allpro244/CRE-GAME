@@ -13,8 +13,9 @@ Awning 2f4a3c 0.85 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home c6bda9
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall b0966b 0.9 0 brick
 Rear 9c8763 0.9 0 brick
@@ -29,8 +30,9 @@ Awning 6b2f2a 0.85 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 4b3a30
+Shop glass low_iron shop 2a2826
+Lobby glass low_iron lobby 2a2826
 finish
 Wall 6a4035 0.9 0 brick
 Rear 663f35 0.9 0 brick
@@ -45,8 +47,9 @@ Awning 2a3a4e 0.85 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 33383a
+Shop glass low_iron shop 2c2b2a
+Lobby glass low_iron lobby 2c2b2a
 finish
 Wall c3bcab 0.9 0 brick
 Rear 9c9585 0.9 0 brick

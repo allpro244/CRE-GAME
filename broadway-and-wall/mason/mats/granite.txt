@@ -1,8 +1,8 @@
 # granite: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Wall 5e5c5e 0.6 0
-Cap 757376 0.8 0
-Panel 282b2f 0.6 0
+Wall 5a595b 0.6 0
+Cap 817f80 0.8 0
+Panel 2f3236 0.6 0
 Frame 26282b 0.5 0.4
 Metal 524231 0.45 0.5
 Iron 26282a 0.5 0.4
@@ -14,11 +14,12 @@ Stone a89c86 0.78 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass graphite office 26282b
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 5a463c 0.6 0
-Cap 6b564a 0.8 0
+Cap 7c6555 0.8 0
 Panel 33291f 0.6 0
 Frame 4a3d30 0.5 0.4
 Metal 6a5138 0.45 0.5
@@ -31,8 +32,9 @@ Stone a89c86 0.78 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass bronze office 4a3d30
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 8a857c 0.6 0
 Cap 98938a 0.8 0
@@ -48,8 +50,9 @@ Stone a89c86 0.78 0
 Roof 5f5d58 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass smoke office 2b2b2a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall cac6bb 0.6 0
 Cap c8c4b8 0.8 0

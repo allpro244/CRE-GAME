@@ -64,7 +64,7 @@ fn front(s: Side, framed: bool) -> Front {
     let (gap, broad, parts) = if framed {
         let q = if free < 52.0 { 1 } else { 2 * (free / 52.0).round() as usize + 1 };
         (0.0, 1.9, vec![count((free - (q - 1) as f64 * 1.9) / q as f64, 3.2); q])
-    } else { (0.5, 1.15, parts(count(free + 0.5, 3.7))) };
+    } else { (0.72, 1.30, parts(count(free + 0.72, 3.9))) };
     let n = parts.iter().sum::<usize>();
     let one = (free - (n - 1) as f64 * gap - (parts.len() - 1) as f64 * (broad - gap)) / n as f64;
     let (mut u, mut bays) = (end, vec![]);

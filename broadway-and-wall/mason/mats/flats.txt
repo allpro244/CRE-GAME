@@ -1,18 +1,18 @@
 # flats: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home d0c9b6
+Shop glass low_iron shop 2f3433
 Wall 8a4b3a .88 0 brick
 Trim b8ab92 .8 0
 Head 9b614b .88 0 brick
 Bay b6a98b .8 0 block
 BayD 998e75 .8 0
 Base a29780 .85 0 block
-BayF baae92 .8 0
-BayS 8e8979 .8 0
-Quoin ab9079 .85 0
+BayF b0a58c .8 0
+BayS a9a28a .8 0
+Quoin b19f87 .85 0
 Corb 9c715d .85 0
-Balus a99d86 .85 0
+Balus b3a891 .85 0
 Roof 4a6656 .6 .05
 Roof2 53705f .6 .05
 Door 3c5a4a .5 0
@@ -37,26 +37,26 @@ Sign 2f3d35 .7 0
 Pot a5674a .8 0
 BalF 908e74 .8 0
 TrimF a37f6a .8 0
-WinF a08c7a .8 0
+WinF 9b8372 .8 0
 Terr 90836f .9 0 block
-ClothF 7d917c .85 0
-RoomF 645a48 .7 0
+ClothF 8e9587 .85 0
+RoomF 7b6f5a .7 0
 IronF 7a6256 .8 0
 Shade 958b76 .9 0
 finish
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home d2c8b0
+Shop glass low_iron shop 2f3433
 Wall b09468 .88 0 brick
 Trim 805a44 .8 0
 Head 9a774e .88 0 brick
 Bay 7b523f .8 0 block
 BayD 674535 .8 0
 Base 8d6d55 .85 0 block
-BayF 8a6652 .8 0
+BayF 7f5f4e .8 0
 BayS 736156 .8 0
 Quoin 8e6b4e .85 0
 Corb 9d7d5a .85 0
-Balus 76533f .85 0
+Balus 7c5843 .85 0
 Roof 54463b .6 .05
 Roof2 605044 .6 .05
 Door 5c3a2a .5 0
@@ -80,27 +80,27 @@ Goods b5713f .8 0
 Sign 3b2b27 .7 0
 Pot a5674a .8 0
 BalF 6e5e47 .8 0
-TrimF 967454 .8 0
-WinF 9a8770 .8 0
+TrimF 9b7d5c .8 0
+WinF 968066 .8 0
 Terr 90836f .9 0 block
-ClothF 9c8070 .85 0
-RoomF 645a48 .7 0
+ClothF 998878 .85 0
+RoomF 7b6653 .7 0
 IronF 7e6a52 .8 0
 Shade 82644e .9 0
 finish
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home cfc6b2
+Shop glass low_iron shop 2f3433
 Wall 5f4039 .88 0 brick
 Trim bcb096 .8 0
 Head 755046 .88 0 brick
 Bay bcb093 .8 0 block
 BayD 9e947b .8 0
 Base a3988a .85 0 block
-BayF bfb498 .8 0
-BayS 918c7d .8 0
-Quoin a1907b .85 0
+BayF b5ab92 .8 0
+BayS afa78f .8 0
+Quoin b0a38b .85 0
 Corb 846d5e .85 0
-Balus ada28a .85 0
+Balus b7ad95 .85 0
 Roof 525c66 .6 .05
 Roof2 5c6771 .6 .05
 Door 6e3530 .5 0
@@ -124,11 +124,11 @@ Goods b5713f .8 0
 Sign 2c3440 .7 0
 Pot a5674a .8 0
 BalF 969478 .8 0
-TrimF 927d6c .8 0
-WinF 97897b .8 0
+TrimF 958472 .8 0
+WinF 908273 .8 0
 Terr 90836f .9 0 block
-ClothF 996f62 .85 0
-RoomF 645a48 .7 0
+ClothF 9e887a .85 0
+RoomF 836c54 .7 0
 IronF 6e6256 .8 0
 Shade 968c7f .9 0
 finish
@@ -138,10 +138,10 @@ Head 86837c .88 0 brick
 Bay b5afa0 .8 0 block
 BayD 979284 .8 0
 Base 7d7a75 .85 0 block
-BayF b8b09f .8 0
-BayS 8f8e86 .8 0
-Quoin a49382 .85 0
-Balus a49e90 .85 0
+BayF ada89b .8 0
+BayS a9a497 .8 0
+Quoin a8a192 .85 0
+Balus aca79a .85 0
 Roof 565d66 .6 .05
 Roof2 606872 .6 .05
 Door 26364a .5 0
@@ -150,11 +150,12 @@ Cloth 2a3a4e .85 0
 Cloth2 c9c4b6 .85 0
 Sign 2c3440 .7 0
 BalF 908f7f .8 0
-TrimF 978474 .8 0
-WinF 96938a .8 0
-ClothF 817c78 .85 0
+TrimF 968e82 .8 0
+WinF 8f8c83 .8 0
+ClothF 878888 .85 0
 IronF 5e5951 .8 0
 Shade 91816e .9 0
+RoomF 76685a .7 0
 finish
 Wall 5f4537 .88 0 brick
 Trim 7b6150 .8 0
@@ -162,7 +163,7 @@ Head 846a57 .88 0 brick
 Bay 523b30 .8 0 block
 BayD 443027 .8 0
 Base 4f3a30 .85 0 block
-BayF 796657 .8 0
+BayF 69584b .8 0
 BayS 61564e .8 0
 Quoin 836856 .85 0
 Balus 796251 .85 0
@@ -171,10 +172,11 @@ Roof2 4d6156 .6 .05
 Frame cbc2ac .6 0
 BalF 625d47 .8 0
 TrimF 806454 .8 0
-WinF 827064 .8 0
-ClothF 888778 .85 0
+WinF 79685b .8 0
+ClothF 8f9587 .85 0
 IronF 605e57 .8 0
 Shade 897967 .9 0
+RoomF 796d58 .7 0
 finish
 Wall c5beae .88 0 brick
 Trim b0a898 .8 0
@@ -184,8 +186,8 @@ BayD 483b31 .8 0
 Base 97928a .85 0 block
 BayF 7d766a .8 0
 BayS 746d63 .8 0
-Quoin c7baa6 .85 0
-Balus b4ae9e .85 0
+Quoin b6ae9d .85 0
+Balus aea799 .85 0
 Roof 55645c .6 .05
 Roof2 5d6b63 .6 .05
 Door 5c2a27 .5 0
@@ -193,9 +195,9 @@ Frame c9c5b8 .6 0
 Cloth 5c2a27 .85 0
 Sign 3b2b27 .7 0
 BalF 716d64 .8 0
-TrimF cabca9 .8 0
+TrimF bdb5a5 .8 0
 WinF a8a296 .8 0
 ClothF 96887c .85 0
 IronF 60564e .8 0
 Shade a69e92 .9 0
-RoomF 886d5c .7 0
+RoomF 836856 .7 0

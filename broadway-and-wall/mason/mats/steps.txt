@@ -6,7 +6,7 @@ Stone ab9f89 0.85 0 block
 Base 5f564c 0.7 0
 Trim c0b295 0.85 0
 Panel 4c4038 0.5 0.3
-PanelF 4c4038 0.5 0.3
+PanelF 51463e 0.5 0.3
 Frame 34373a 0.5 0.4
 Roof 9a9284 0.9 0 block
 Deck a5998a 0.85 0 block
@@ -15,14 +15,14 @@ Path 8d8578 0.85 0 block
 Door 4a3a2e 0.6 0.2
 Sign 2b2c2e 0.7 0
 Can 5e2a2a 0.9 0
-CanF 856059 0.9 0
+CanF 927b68 0.9 0
 Brass a5895a 0.4 0.5
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 34373a
+Shop glass low_iron shop 34373a
 Metal 34373a 0.5 0.4
 Green 48613a 0.95 0 leaf
 Hedge 465a35 0.95 0 leaf
-GreenF 4d5f3a 0.95 0 leaf
+GreenF 536142 0.95 0 leaf
 Lit f0d6a0 0.6 0 lamp
 Glow f0cb86 0.6 0 lamp
 Cloth c9c2b2 0.9 0
@@ -36,7 +36,7 @@ Stone 868075 0.85 0 block
 Base 605b54 0.7 0
 Trim bcb4a4 0.85 0
 Panel 5d4636 0.8 0 board
-PanelF 5d4636 0.8 0
+PanelF 604c3e 0.8 0
 Frame 3a3d40 0.5 0.4
 Roof 99938a 0.9 0 block
 Deck a39a8b 0.85 0 block
@@ -45,10 +45,10 @@ Path 8b8579 0.85 0 block
 Door 5a3b2a 0.6 0.2
 Sign 33302d 0.7 0
 Can 2f4a3c 0.9 0
-CanF 5e6e5f 0.9 0
+CanF 838576 0.9 0
 Brass a5895a 0.4 0.5
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 3a3d40
+Shop glass low_iron shop 3a3d40
 Metal 34373a 0.5 0.4
 Green 48613a 0.95 0 leaf
 Hedge 465a35 0.95 0 leaf
@@ -66,7 +66,7 @@ Stone a4977f 0.85 0 block
 Base 595146 0.7 0
 Trim bdb091 0.85 0
 Panel 3b342c 0.5 0.3
-PanelF 3b342c 0.5 0.3
+PanelF 443d35 0.5 0.3
 Frame 2c2a27 0.5 0.4
 Roof 9a9080 0.9 0 block
 Deck a69a84 0.85 0 block
@@ -75,10 +75,10 @@ Path 8d8472 0.85 0 block
 Door 43352a 0.6 0.2
 Sign 2f2b27 0.7 0
 Can 2c3a4c 0.9 0
-CanF 5c6670 0.9 0
+CanF 827e70 0.9 0
 Brass a5895a 0.4 0.5
-Glass wall harbor 3a4148
-Shop wall exchange 3a4148
+Glass glass low_iron home 2c2a27
+Shop glass low_iron shop 2c2a27
 Metal 34312e 0.5 0.4
 Green 48613a 0.95 0 leaf
 Hedge 465a35 0.95 0 leaf
@@ -96,14 +96,15 @@ Stone 8f8b82 0.85 0 block
 Base 4b4a48 0.7 0
 Trim c9c3b3 0.85 0
 Panel 2f3234 0.5 0.3
-PanelF 2f3234 0.5 0.3
+PanelF 3b3e3f 0.5 0.3
 Frame 2b2d2f 0.5 0.4
 Door 26282a 0.6 0.2
 Can 23262a 0.9 0
-CanF 5f6061 0.9 0
+CanF 89867d 0.9 0
+GreenF 536142 0.95 0 leaf
 finish
 Wall 4f3c36 0.8 0 brick
-WallF 543f38 0.8 0
+WallF 58463e 0.8 0
 Stone 9d927f 0.85 0 block
 Base 473d36 0.7 0
 Trim b5a88e 0.85 0
@@ -112,9 +113,10 @@ PanelF 5b4c3b 0.6 0.1
 Frame 2c2a27 0.5 0.4
 Door 43352a 0.6 0.2
 Sign 2f2b27 0.7 0
+CanF 8c7564 0.9 0
 finish
 Wall 4e5459 0.8 0 brick
-WallF 4e5459 0.8 0
+WallF 575c5f 0.8 0
 Stone a39d90 0.85 0 block
 Base 4a5055 0.7 0
 Trim c3bba6 0.85 0
@@ -124,4 +126,5 @@ Frame 2b3238 0.5 0.4
 Door 6d4a30 0.6 0.2
 Sign 2c3440 0.7 0
 Can 2c3a4c 0.9 0
-CanF 5c6670 0.9 0
+CanF 85847d 0.9 0
+GreenF 536142 0.95 0 leaf

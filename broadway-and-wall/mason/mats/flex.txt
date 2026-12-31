@@ -18,8 +18,9 @@ Board 22303f 0.6 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron office 33383a
+Shop glass low_iron shop 2b2e30
+Lobby glass low_iron lobby 2b2e30
 finish
 Wall ae9872 0.9 0 brick
 Rear a28d6a 0.9 0 brick
@@ -39,8 +40,9 @@ Board 352c25 0.6 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron office 3e342b
+Shop glass low_iron shop 2a2826
+Lobby glass low_iron lobby 2a2826
 finish
 Wall 8f8c86 0.85 0 block
 Rear 85827c 0.85 0 block
@@ -60,8 +62,9 @@ Board 1f2123 0.6 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron office 26282a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall c7c1b2 0.9 0 brick
 Rear b5afa0 0.9 0 brick

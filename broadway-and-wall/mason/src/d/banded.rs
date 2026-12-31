@@ -12,8 +12,8 @@ const FL: f64 = 3.7;
 const SILL: f64 = 0.85;
 const HEAD: f64 = 2.95;
 /// how far the pale bands, the base and the walls of the great windows stand in front of the granite
-const BAND: f64 = 0.14;
-const BASE: f64 = 0.22;
+const BAND: f64 = 0.20;
+const BASE: f64 = 0.28;
 const SLAB: f64 = 0.55;
 /// solid wall at the corners, between two pairs of windows, and the post between the two
 const END: f64 = 1.0;
@@ -97,7 +97,7 @@ fn bands(k: &mut Kit, a: &Front, pairs: &[V2], z: V2, floors: std::ops::Range<i3
     let s = &a.s;
     let rows = k.rows(floors.start, floors.end, SILL, HEAD);
     let one: Vec<V2> = pairs.iter().flat_map(|u| if u[1] - u[0] > 2.7 { split(&[*u], 2, POST) } else { vec![*u] }).collect();
-    let win = Win { panes: Panes::One, deep: 0.26, bar: 0.08, ..WIN };
+    let win = Win { panes: Panes::One, deep: 0.36, bar: 0.08, ..WIN };
     let was = k.m.l;
     // (the backs of a very large building are drawn as from further off)
     if k.lean == 2 && !s.street() { k.m.l = was.max(1) }
@@ -115,7 +115,7 @@ fn crown(k: &mut Kit, a: &Front, want: f64, z: [f64; 3], low: std::ops::Range<i3
     if !low.is_empty() { bands(k, a, &a.pairs, [z[0], z[1]], low); y = k.course(&[*s], "Wall", y, 0.40, 0.34) }
     let (cols, half) = beside(a, want);
     let rows: Vec<V2> = floors.clone().map(|f| [k.z(f) + if f == floors.start { 1.0 } else { 0.55 }, k.z(f) + 3.0]).collect();
-    let win = Win { panes: Panes::One, deep: 0.26, bar: 0.08, ..WIN };
+    let win = Win { panes: Panes::One, deep: 0.36, bar: 0.08, ..WIN };
     k.grid(s, &Grid { u: s.span(0.0), z: [y, z[2]], cols: &cols, rows: &rows, win: &win, apron: "Granite", ..GRID });
     for c in cols.iter().filter(|c| c[1] - c[0] > 2.7) { let m = (c[0] + c[1]) / 2.0; k.pier(s, "Metal", [m - 0.13, m + 0.13], [-0.26, 0.05], [rows[0][0], rows[rows.len() - 1][1]], true) }
     let c = s.l / 2.0;

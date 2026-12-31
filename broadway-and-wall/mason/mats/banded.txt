@@ -1,9 +1,9 @@
 # banded: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Wall b9ad96 0.82 0 block
-Cap c0b49e 0.8 0
-Granite 7c4e42 0.6 0
-Base 543932 0.6 0
+Wall c4b8a0 0.82 0 block
+Cap cabea7 0.8 0
+Granite 8d5a4c 0.6 0
+Base 633f36 0.6 0
 Frame 3a2f27 0.5 0.4
 Metal 5d4a37 0.45 0.5
 Iron 26282a 0.5 0.4
@@ -14,8 +14,9 @@ Canopy 5c2a27 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass smoke office 3a2f27
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall ae9a7a 0.82 0 block
 Cap b6a383 0.8 0
@@ -31,12 +32,13 @@ Canopy 2f4a3c 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass pewter office 2b2d2a
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
-Wall a7a59f 0.82 0 block
+Wall b1afa8 0.82 0 block
 Cap b0aea8 0.8 0
-Granite 515256 0.6 0
+Granite 5d5f63 0.6 0
 Base 3e3f43 0.6 0
 Frame 1f2123 0.5 0.4
 Metal 2f3234 0.5 0.4
@@ -48,8 +50,9 @@ Canopy 23262a 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass graphite office 1f2123
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 967b6d 0.82 0 block
 Cap a08679 0.8 0
@@ -70,7 +73,7 @@ Metal 6a5138 0.45 0.5
 Foot 3a2e27 0.8 0
 Board 4a2a26 0.6 0
 finish
-Wall 5b636b 0.82 0 block
+Wall 6c757d 0.82 0 block
 Cap 666f77 0.8 0
 Granite a9a69c 0.6 0
 Base 3e474f 0.6 0

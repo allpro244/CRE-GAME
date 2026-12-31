@@ -16,14 +16,14 @@ Glow f0cb86 0.5 0 lamp
 Awning 2f4a3b 0.85 0
 Sign 2b3a34 0.6 0
 Green 4f6a37 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-Dark 2b333c 0.8 0
-Void 494a4b .8 0
-VoidE 777672 .8 0
-VoidG 4b4947 .8 0
-VoidGE 6e6965 .8 0
-VoidA 87847c .8 0
+Glass glass low_iron home 5d4a3a
+Lobby glass low_iron lobby 5d4a3a
+Dark 747976 0.8 0
+Void 5a5a59 .8 0
+VoidE 918b80 .8 0
+VoidG 595753 .8 0
+VoidGE 7d766b .8 0
+VoidA 948e81 .8 0
 finish
 Stone 8a4b3a 0.9 0 brick
 Stone2 824636 0.9 0 brick
@@ -41,14 +41,14 @@ Glow f0cb86 0.5 0 lamp
 Awning 28344a 0.85 0
 Sign 252f41 0.6 0
 Green 4f6a37 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-Dark 2b333c 0.8 0
+Glass glass low_iron home 35373a
+Lobby glass low_iron lobby 35373a
+Dark 5d5a54 0.8 0
 Void 464e4e .8 0
-VoidE 6d6e6c .8 0
+VoidE 7b6860 .8 0
 VoidG 474d4c .8 0
-VoidGE 636867 .8 0
-VoidA 715d53 .8 0
+VoidGE 675f5a .8 0
+VoidA 78584e .8 0
 finish
 Stone 6d6a65 0.85 0 block
 Stone2 65625e 0.88 0 block
@@ -66,14 +66,14 @@ Glow f3d08c 0.5 0 lamp
 Awning 5a2b2e 0.85 0
 Sign 2f3234 0.6 0
 Green 4f6a37 0.95 0 leaf
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-Dark 2b333c 0.8 0
-Void 464747 .8 0
-VoidE 70716f .8 0
-VoidG 4b4944 .8 0
-VoidGE 6e6b65 .8 0
-VoidA 605d57 .8 0
+Glass glass low_iron home 7a5f3a
+Lobby glass low_iron lobby 7a5f3a
+Dark 5b5f60 0.8 0
+Void 565451 .8 0
+VoidE 7d776e .8 0
+VoidG 5e584e .8 0
+VoidGE 796e61 .8 0
+VoidA 656562 .8 0
 finish
 Stone ab9067 0.9 0 brick
 Stone2 a2875f 0.9 0 brick
@@ -88,12 +88,12 @@ Plinth 5e4a3e 0.7 0
 Trough 9a8a70 0.8 0
 Awning 5a2b2e 0.85 0
 Sign 3a2623 0.6 0
-Void 2e2b2e 0.8 0
-VoidE 534640 0.8 0
-VoidG 33332c 0.8 0
-VoidGE 4d443a 0.8 0
-VoidA 715d48 0.8 0
-Dark 4a433c 0.8 0
+Void 403d41 0.8 0
+VoidE 665752 0.8 0
+VoidG 464543 0.8 0
+VoidGE 5d534d 0.8 0
+VoidA 7a6854 0.8 0
+Dark 5f5149 0.8 0
 finish
 Stone c9c4b5 0.85 0 block
 Stone2 c0baab 0.88 0 block
@@ -106,12 +106,12 @@ Pave aaa79c 0.9 0
 Plinth 6f6e69 0.7 0
 Trough b5b0a2 0.8 0
 Dome 5f6f66 0.6 0.2
-Void 404a4d 0.8 0
-VoidE 6e7a79 0.8 0
-VoidG 3f4648 0.8 0
-VoidGE 626d6b 0.8 0
-VoidA 7f817c 0.8 0
-Dark 313943 0.8 0
+Void 525859 0.8 0
+VoidE 888981 0.8 0
+VoidG 4f5351 0.8 0
+VoidGE 72726b 0.8 0
+VoidA 989790 0.8 0
+Dark 777c7d 0.8 0
 finish
 Stone 59443c 0.9 0 brick
 Stone2 533e37 0.9 0 brick
@@ -128,8 +128,8 @@ Dome 5d4a3a 0.45 0.4
 Awning 28344a 0.85 0
 Sign 252f41 0.6 0
 Void 4c5350 0.8 0
-VoidE 787e77 0.8 0
+VoidE 7e7a6c 0.8 0
 VoidG 494f4d 0.8 0
-VoidGE 69706a 0.8 0
-VoidA 777164 0.8 0
-Dark 313943 0.8 0
+VoidGE 6a6960 0.8 0
+VoidA 696258 0.8 0
+Dark 64655d 0.8 0

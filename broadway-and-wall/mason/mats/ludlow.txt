@@ -14,8 +14,9 @@ Canopy 2f4a3c 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 6d7273
+Shop glass low_iron shop 2b2e30
+Lobby glass low_iron lobby 2b2e30
 finish
 Wall 444345 0.9 0 brick
 Pier 515052 0.9 0 brick
@@ -31,8 +32,9 @@ Canopy 5c2a27 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 8a7b63
+Shop glass low_iron shop 242526
+Lobby glass low_iron lobby 242526
 finish
 Wall 9b8c7d 0.9 0 brick
 Pier aea08f 0.9 0 brick
@@ -48,8 +50,9 @@ Canopy 2c363f 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 656a67
+Shop glass low_iron shop 26302b
+Lobby glass low_iron lobby 26302b
 finish
 Wall a68c62 0.9 0 brick
 Pier b89d72 0.9 0 brick

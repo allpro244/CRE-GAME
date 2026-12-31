@@ -13,6 +13,7 @@ const RUN: f64 = 0.76;
 /// the flat nose of the broad piers: at the corners and between the parts of a long front
 const NOSE: f64 = 0.9;
 const PAR: f64 = 0.95;
+const ATTIC: f64 = 1.70;
 
 /// A wall and its openings.
 struct Front { s: Side, cols: Vec<V2> }
@@ -37,7 +38,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         let z0 = if i == 0 { ground(&mut k, &f, lot.ground, hall, cl(slim * 0.14, 1.5, 2.6)); k.z(hall) } else { k.z(from) };
         let mut rows = k.rows(from.max(hall), to, 0.50, 3.20);
         if last { let e = rows.len() - 1; rows[e] = [k.z(n - 1) + 0.35, z1 - 0.25] }
-        let win = Win { panes: Panes::One, deep: 0.12, bar: 0.08, ..WIN };
+        let win = Win { panes: Panes::One, deep: 0.20, bar: 0.08, ..WIN };
         for a in &f {
             // (the backs of a very large building are drawn as from further off)
             let was = k.m.l;
@@ -46,8 +47,10 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             k.m.l = was;
         }
         let up = short(&f, lot.ground);
-        piers(&mut k, &f, |a, j| if i > 0 { z0 } else if up[a].contains(&j) { SHOP_TOP + 0.7 } else { 0.0 }, z1 + PAR);
-        k.roof(&ring, z1, PAR - 0.13, "Wall", "Cap", "Roof", !last);
+        let par = if last { ATTIC } else { PAR };
+        piers(&mut k, &f, |a, j| if i > 0 { z0 } else if up[a].contains(&j) { SHOP_TOP + 0.7 } else { 0.0 }, z1 + par);
+        k.roof(&ring, z1, par + if last { 0.66 } else { -0.13 }, if last { "Panel" } else { "Wall" }, "Cap", "Roof", !last);
+        if last { k.steps(&sides(&ring), "Cap", z1 + par, 0.0, &[[0.16, OUT - 0.10], [0.62, OUT + 0.12]]); }
         k.area(&ring, to - from);
         from = to;
         let step = |l: f64| cl(l * 0.12, 1.2, 3.05);

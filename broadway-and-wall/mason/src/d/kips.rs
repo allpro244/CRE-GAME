@@ -12,9 +12,9 @@ const FL: f64 = 3.3;
 const LOW: f64 = 0.45;
 const HIGH: f64 = 2.86;
 const PIER: f64 = 0.46;
-const FIN: f64 = 0.28;
+const FIN: f64 = 0.36;
 const PAVE: f64 = 0.04;
-const CELL: Win = Win { panes: Panes::Tee(1), deep: 0.35, bar: 0.06, ..WIN };
+const CELL: Win = Win { panes: Panes::Tee(1), deep: 0.50, bar: 0.07, ..WIN };
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -40,7 +40,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     k.info
 }
 /// how much of a wall is solid at each end, and how far that stands out
-fn end(l: f64, solid: bool) -> (f64, f64) { if solid { ((l * 0.13).clamp(1.5, 4.2), 0.34) } else { ((l * 0.045).clamp(0.62, 1.5), FIN) } }
+fn end(l: f64, solid: bool) -> (f64, f64) { if solid { ((l * 0.13).clamp(1.5, 4.2), FIN + 0.02) } else { ((l * 0.045).clamp(0.62, 1.5), FIN) } }
 /// The cells of a wall `l` long between its ends.
 fn cells(l: f64, solid: bool) -> Vec<V2> {
     let c = end(l, solid).0;
@@ -175,7 +175,7 @@ fn inside(k: &mut Kit, a: &Side, x: &[f64], ground: u8, floors: i32, beam: f64, 
         for (u, kind) in [([b[0], c - e - 0.15], 0), ([c - e, c + e], 2), ([c + e + 0.15, b[1]], 0)] { if u[1] - u[0] > 0.7 { holes.push((hole(u, 0.0, head), kind)) } }
     }
     let only: Vec<Hole> = holes.iter().map(|h| h.0).collect();
-    k.panel(&s, "Lobby", [0.0, s.l], [0.0, if floors > 1 { GH } else { beam }], 0.0, &only);
+    k.panel(&s, "Hall", [0.0, s.l], [0.0, if floors > 1 { GH } else { beam }], 0.0, &only);
     // (the door of the house comes first in the list of doors)
     let mut order: Vec<usize> = (0..holes.len()).collect();
     order.sort_by_key(|i| holes[*i].1 != 2);
@@ -184,14 +184,14 @@ fn inside(k: &mut Kit, a: &Side, x: &[f64], ground: u8, floors: i32, beam: f64, 
         // (one looks along this wall from the corner: past the edge of the glass it is dark, not the sky)
         if *kind != 2 && k.m.near() { k.quad(&s, "Iron", [(h.u[0] - 0.3).max(0.02), (h.u[1] + 0.3).min(s.l - 0.02)], [0.0, head + 0.3], -0.42) }
         match kind {
-            2 => k.entrance(&s, h, 0.0, "Lobby", &door),
-            1 if ground > 1 => k.shop(&s, h, 0.0, "Lobby", &shop, Some(if i % 2 == 0 { 0.8 } else { 0.2 })),
-            _ => k.shop(&s, h, 0.0, "Lobby", &Shop { board: "", ..shop }, None),
+            2 => k.entrance(&s, h, 0.0, "Hall", &door),
+            1 if ground > 1 => k.shop(&s, h, 0.0, "Hall", &shop, Some(if i % 2 == 0 { 0.8 } else { 0.2 })),
+            _ => k.shop(&s, h, 0.0, "Hall", &Shop { board: "", ..shop }, None),
         }
     }
     if floors > 1 {
         let up: Vec<V2> = bays.into_iter().filter(|b| b[1] - b[0] > 1.3).collect();
-        k.grid(&s, &Grid { mat: "Lobby", u: [0.0, s.l], z: [GH, beam], cols: &up, rows: &[[GH + 0.35, beam - 0.25]], win: &Win { panes: Panes::Leaves(4), deep: 0.2, ..WIN }, ..GRID });
+        k.grid(&s, &Grid { mat: "Hall", u: [0.0, s.l], z: [GH, beam], cols: &up, rows: &[[GH + 0.35, beam - 0.25]], win: &Win { panes: Panes::Leaves(4), deep: 0.2, ..WIN }, ..GRID });
     }
     // lamps in the ceiling, and low hedges between the columns of a house without shops
     for (i, x) in x.windows(2).enumerate() {

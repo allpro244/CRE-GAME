@@ -1,7 +1,7 @@
 # concourse: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall ae926a 0.9 0 brick
-Far b89c74 0.9 0 brick
+Far b6976c 0.9 0 brick
 Pier 8f745a 0.9 0 brick
 Band 54392c 0.9 0 brick
 Panel 8b7a63 0.8 0
@@ -18,11 +18,12 @@ Canopy 2d4638 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 3a322b
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 94593c 0.9 0 brick
-Far 9e6346 0.9 0 brick
+Far 9b5c3d 0.9 0 brick
 Pier a07b5b 0.9 0 brick
 Band b8a98a 0.9 0 brick
 Panel a89878 0.8 0
@@ -39,8 +40,9 @@ Canopy 6b2f2a 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 2f3f36
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 8f8a80 0.9 0 brick
 Far 979288 0.9 0 brick
@@ -60,11 +62,12 @@ Canopy 22303f 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
-Glass wall harbor 3a4148
-Shop wall harbor 3a4148
+Glass glass low_iron home 2b2d2f
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
 finish
 Wall 62463a 0.9 0 brick
-Far 755a4b 0.9 0 brick
+Far 674a3c 0.9 0 brick
 Pier 896d53 0.9 0 brick
 Band b89c74 0.9 0 brick
 Panel 7d5e4a 0.8 0
@@ -76,7 +79,7 @@ Canopy 5c2a27 0.85 0
 finish
 Wall c5beae 0.9 0 brick
 Far d2cab9 0.9 0 brick
-Pier afa89a 0.9 0 brick
+Pier a39e92 0.9 0 brick
 Band 3a3c3f 0.9 0 brick
 Panel 8f8b82 0.8 0
 Base 3b3d40 0.9 0 brick
@@ -88,7 +91,7 @@ Metal 2b2d2f 0.5 0.4
 Canopy 23262a 0.85 0
 finish
 Wall 545d66 0.9 0 brick
-Far 697074 0.9 0 brick
+Far 5a626a 0.9 0 brick
 Pier 878071 0.9 0 brick
 Band bdb295 0.9 0 brick
 Panel 8b8c88 0.8 0

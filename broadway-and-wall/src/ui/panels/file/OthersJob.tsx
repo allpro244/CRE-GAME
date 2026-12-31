@@ -30,7 +30,7 @@ export function OthersJob({ game, bbl }: { game: GameState; bbl: string }) {
           bad={bld.handedBack > 0} />}
         {j.merchant?.lender && !j.firmId && <Row k="Construction loan" v={`${j.merchant.lender}, ${Math.round(100 * j.merchant.loan / Math.max(1, j.merchant.basis))}% LTC`} />}
       </div>
-      {j.orphaned && <div className="hint">Buyer funds completion.</div>}
+      <div className="hint">{j.orphaned ? "Buyer funds completion." : "Not for sale until the work is done."}</div>
     </div>
   );
 }

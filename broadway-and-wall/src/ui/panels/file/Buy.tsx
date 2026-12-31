@@ -42,7 +42,7 @@ import { maxBuildable, planDevelopment, programCost, programEffect, replacementC
 import { PROGRAMS } from "@/shared/dev";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
-import { jobSite } from "@/shared/cityJobs";
+import { jobSite, othersAtWork } from "@/shared/cityJobs";
 import { OthersJob } from "./OthersJob";
 import { gradeOf, ownerOf } from "@/iface/gen/rivals";
 import { sellerOf, lastMonthOf, approachLive, approachLastM, settleRead } from "@/iface/gen/acquire";
@@ -209,7 +209,7 @@ export function BuyFile({ bbl }: { bbl: string }) {
   const listing = game.listings.find((l) => l.bbl === bbl);
   const phase = phaseOf(game, parcels, bbl, !!listing);
   // somebody is building here: there is nothing to buy until it opens (offmarket.rs approach_owner)
-  const building = !listing && phase.k !== "contract" && !!game.cityJobs?.some((j) => j.bbl === bbl && !j.orphaned);
+  const building = !listing && phase.k !== "contract" && othersAtWork(game, bbl);
   return (
     <SiteCtx.Provider value={siteSel}>
       <div className="pf pf-buy">
@@ -217,7 +217,6 @@ export function BuyFile({ bbl }: { bbl: string }) {
         {built && <LandmarkBanner bbl={bbl} game={game} parcels={parcels} />}
         {building ? <div className="pf-main"><div className="pf-card pf-buy-col">
           <OthersJob game={game} bbl={bbl} />
-          <div className="pf-buy-small">Not for sale until the work is done.</div>
         </div></div> : <BuyBody key={bbl} rec={rec} bbl={bbl} game={game} parcels={parcels} built={built} phase={phase}
           adjacency={adjacency} />}
         {drawer && <BuyDrawer bbl={bbl} built={built} game={game} tab={drawer} onTab={setDrawer} onClose={() => setDrawer(null)} />}

@@ -2,6 +2,8 @@
 import type { GameState } from "@/shared/engineTypes";
 
 type Job = NonNullable<GameState["cityJobs"]>[number];
+/** Somebody else is building here and still at work: nothing to buy until it is done (engine-rs actions/offmarket.rs approach_owner). A stopped job can be bought. */
+export const othersAtWork = (game: GameState, bbl: string): boolean => !!game.cityJobs?.some((j) => j.bbl === bbl && !j.orphaned);
 /**
  * What a lot with a job on it is, in place of "vacant land", which is all its record says until the job opens. A conversion's
  * building stands on the map the whole time (BuiltOverride.shell), so it is never called a lot (the owner, 2026-12-31).

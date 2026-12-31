@@ -3,6 +3,7 @@ import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
 import { clearBill } from "@/ui/rebuild";
 import { OwnerName } from "@/ui/kit/Owner";
+import { jobSite, othersAtWork } from "@/shared/cityJobs";
 import { OthersJob } from "./file/OthersJob";
 import { stanceOf, costPaid } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -235,7 +236,7 @@ function ParcelPanelInner({
       )}
 
       {on("summary") && <div className="chip-row">
-        {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
+        {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{(!isBuilt && jobSite(game, selectedBBL)) || useLabel(rec)}</span>}
         {holding && !dupe && <OwnerName game={game} bbl={holding.bbl} />}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
           <span className="chip">Tenant's building</span>
@@ -998,7 +999,11 @@ function ParcelPanelInner({
 
       {on("deal") && !listing && !holding && (() => {
         const offContract = game.talks?.[selectedBBL]?.agreed ? game.talks[selectedBBL] : null;
-        return (
+        // somebody is building here: what it is and when it opens, and no owner to call until then
+        const job = <OthersJob game={game} bbl={selectedBBL} />;
+        if (!offContract && othersAtWork(game, selectedBBL)) return job;
+        return (<>
+        {tab === undefined && job}
         <div className="deal">
           <div className="deal-head">Off market</div>
           {offContract ? (
@@ -1082,7 +1087,7 @@ function ParcelPanelInner({
             </>
           )}
         </div>
-        );
+        </>);
       })()}
 
       {on("build") && holding && dev && (

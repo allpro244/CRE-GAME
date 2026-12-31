@@ -16,6 +16,7 @@ import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
+import { jobSite } from "@/shared/cityJobs";
 import { cityAppraisal, inPlace } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { dscrNow, dscrNowLabel, lastNoi, lenderTest, uncovered } from "@/ui/dscrNow";
@@ -87,15 +88,15 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const d = h ? dscrNow(rec, game, h) : null, test = h ? lenderTest(rec, game, h) : null;
   // what decides, then the rest under "More": the area, the rent and the value a foot are in the card's head (ParcelDesk)
   const facts: Fact[] = [], more: Fact[] = [];
-  const job = game.developments[bbl];
-  facts.push(["Type", dirt || job ? useLabel(rec) : `${useLabel(rec)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
+  const job = game.developments[bbl], site = jobSite(game, bbl);
+  facts.push(["Type", dirt || job ? site ?? useLabel(rec) : `${useLabel(rec)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   // an asking price is on the card above: the appraisal it is read against goes here
   if (listing && !h && !dirt) facts.push([appraisedLabel(game, bbl), band(bbl, value)]);
   if (listing && !h) facts.push(["Listed until", monthLabel(listing.expiresM - 1), listing.expiresM - 1 <= game.month ? "warn" : ""]);
   if (listing && !h && !dirt) more.push(["Asking/GSF", `$${Math.round(listing.ask / rec.bldgArea).toLocaleString("en-US")}`]);
   if (!dirt) more.push(["Lot", sf(rec.lotArea)]);
   if (job) facts.push(["Building", `${sf(job.sf)}, ${job.floors} floor${job.floors === 1 ? "" : "s"}`]);
-  else if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
+  else if (dirt && !site) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
   if (avgRent !== null) more.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
   if (h && h.tenants.length) more.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
   if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);

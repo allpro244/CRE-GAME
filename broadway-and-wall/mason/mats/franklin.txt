@@ -1,0 +1,117 @@
+# franklin: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 977b66 0.85 0 brick
+WallF 9a7e69 0.85 0 brick
+Base 8e735f 0.85 0 brick
+BaseF 907561 0.85 0 brick
+Trim a58b76 0.85 0
+Stone ae9b88 0.8 0
+Clay 775c4b 0.8 0
+Panel 4c433b 0.5 0.4
+Door 2b2927 0.5 0.4
+Foot 4c443e 0.6 0
+Board 242220 0.6 0
+Awning 4a3a32 0.85 0
+Timber 5a3c29 0.8 0 board
+Iron 242322 0.5 0.4
+Roof 7f766d 0.95 0 gravel
+Glass glass low_iron home 4c433b
+Shop glass black shop 2b2927
+Lobby glass black lobby 2b2927
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+finish
+Wall 7f4433 0.85 0 brick
+WallF 824936 0.85 0 brick
+Base 783f2f 0.85 0 brick
+BaseF 7a4332 0.85 0 brick
+Trim 8b4e3b 0.85 0
+Stone a08873 0.8 0
+Clay 693a2c 0.8 0
+Panel 473d38 0.5 0.4
+Door 2a2726 0.5 0.4
+Foot 453c37 0.6 0
+Board 232120 0.6 0
+Awning 3b2d28 0.85 0
+Timber 55392a 0.8 0 board
+Iron 232221 0.5 0.4
+Roof 78706a 0.95 0 gravel
+Glass glass low_iron home 473d38
+Shop glass black shop 2a2726
+Lobby glass black lobby 2a2726
+finish
+Wall b0a38c 0.85 0 brick
+WallF b3a790 0.85 0 brick
+Base a99b84 0.85 0 brick
+BaseF ab9d86 0.85 0 brick
+Trim baae98 0.85 0
+Stone c4b9a4 0.8 0
+Clay 93805f 0.8 0
+Panel 5b5247 0.5 0.4
+Door 393430 0.5 0.4
+Foot 595249 0.6 0
+Board 2b2723 0.6 0
+Awning 5b4f40 0.85 0
+Timber 62482f 0.8 0 board
+Iron 2d2a27 0.5 0.4
+Roof 837c70 0.95 0 gravel
+Glass glass low_iron home 5b5247
+Shop glass black shop 393430
+Lobby glass black lobby 393430
+finish
+Wall 605851 0.85 0 brick
+WallF 625a53 0.85 0 brick
+Base 59514b 0.85 0 brick
+BaseF 5b534c 0.85 0 brick
+Trim 6a625b 0.85 0
+Stone 877f77 0.8 0
+Clay 534740 0.8 0
+Panel 413d39 0.5 0.4
+Door 242424 0.5 0.4
+Foot 393633 0.6 0
+Board 1f1f1f 0.6 0
+Awning 4a3b33 0.85 0
+Timber 523828 0.8 0 board
+Iron 202020 0.5 0.4
+Roof 6d6965 0.95 0 gravel
+Glass glass low_iron home 413d39
+Shop glass black shop 242424
+Lobby glass black lobby 242424
+finish
+Wall 8a704e 0.85 0 brick
+WallF 8d7350 0.85 0 brick
+Base 826948 0.85 0 brick
+BaseF 846c4a 0.85 0 brick
+Trim 977e5b 0.85 0
+Stone aa9878 0.8 0
+Clay 6d573c 0.8 0
+Panel 4d4337 0.5 0.4
+Door 2e2823 0.5 0.4
+Foot 4a4137 0.6 0
+Board 25201b 0.6 0
+Awning 4a3826 0.85 0
+Timber 54391f 0.8 0 board
+Iron 262220 0.5 0.4
+Roof 7b7264 0.95 0 gravel
+Glass glass low_iron home 4d4337
+Shop glass black shop 2e2823
+Lobby glass black lobby 2e2823
+finish
+Wall 8b8a82 0.85 0 brick
+WallF 8e8d85 0.85 0 brick
+Base 84837b 0.85 0 brick
+BaseF 86857d 0.85 0 brick
+Trim 969589 0.85 0
+Stone a8a69a 0.8 0
+Clay 6f6a5f 0.8 0
+Panel 494a48 0.5 0.4
+Door 2e3234 0.5 0.4
+Foot 4b4c4a 0.6 0
+Board 23272a 0.6 0
+Awning 41474a 0.85 0
+Timber 54473a 0.8 0 board
+Iron 25292b 0.5 0.4
+Roof 7b7b76 0.95 0 gravel
+Glass glass low_iron home 494a48
+Shop glass black shop 2e3234
+Lobby glass black lobby 2e3234

@@ -1,0 +1,117 @@
+# arched: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b9a78b 0.8 0
+WallF beac90 0.8 0
+Rib c2b197 0.8 0
+Base b19f84 0.85 0 block
+Cap c9baa0 0.8 0
+Bronze 4e3c2a 0.45 0.5
+Joint 7f7361 0.7 0
+Frame 46372a 0.45 0.5
+Foot 665a4a 0.6 0
+Deck 978b78 0.9 0
+Paving 978d80 0.9 0
+Iron 382e25 0.5 0.4
+Board 30261d 0.6 0
+Awning 695038 0.85 0
+Roof 827a6e 0.95 0 gravel
+Glass glass low_iron home 46372a
+Shop glass low_iron shop 4e3c2a
+Lobby glass low_iron lobby 4e3c2a
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+finish
+Wall b4b1a6 0.8 0
+WallF b8b6ac 0.8 0
+Rib bdbab0 0.8 0
+Base aaa79c 0.85 0 block
+Cap c6c3b8 0.8 0
+Bronze 3b3d3e 0.45 0.5
+Joint 7c7d7b 0.7 0
+Frame 323537 0.45 0.5
+Foot 6a6965 0.6 0
+Deck 94928b 0.9 0
+Paving 96948e 0.9 0
+Iron 2a2d2f 0.5 0.4
+Board 25282a 0.6 0
+Awning 4a4e50 0.85 0
+Roof 82807a 0.95 0 gravel
+Glass glass low_iron home 323537
+Shop glass low_iron shop 3b3d3e
+Lobby glass low_iron lobby 3b3d3e
+finish
+Wall 8c6755 0.8 0
+WallF 8e6753 0.8 0
+Rib 96725f 0.8 0
+Base 82604f 0.85 0 block
+Cap a78b76 0.8 0
+Bronze 38291f 0.45 0.5
+Joint 644a3d 0.7 0
+Frame 33251d 0.45 0.5
+Foot 54423a 0.6 0
+Deck 8d7c70 0.9 0
+Paving 938880 0.9 0
+Iron 2b221d 0.5 0.4
+Board 271d17 0.6 0
+Awning 543f32 0.85 0
+Roof 7d746c 0.95 0 gravel
+Glass glass low_iron home 33251d
+Shop glass low_iron shop 38291f
+Lobby glass low_iron lobby 38291f
+finish
+Wall 8f7652 0.8 0
+WallF 927851 0.8 0
+Rib 9b825e 0.8 0
+Base 846d4c 0.85 0 block
+Cap a99271 0.8 0
+Bronze 372a1d 0.45 0.5
+Joint 655339 0.7 0
+Frame 33281c 0.45 0.5
+Foot 544734 0.6 0
+Deck 8b7f6c 0.9 0
+Paving 918778 0.9 0
+Iron 2b231a 0.5 0.4
+Board 261d14 0.6 0
+Awning 4d3b26 0.85 0
+Roof 7d7567 0.95 0 gravel
+Glass glass low_iron home 33281c
+Shop glass low_iron shop 372a1d
+Lobby glass low_iron lobby 372a1d
+finish
+Wall 757a74 0.8 0
+WallF 767c76 0.8 0
+Rib 7f847e 0.8 0
+Base 6c716b 0.85 0 block
+Cap 94998f 0.8 0
+Bronze 2f3536 0.45 0.5
+Joint 505758 0.7 0
+Frame 2a3031 0.45 0.5
+Foot 484e4e 0.6 0
+Deck 838987 0.9 0
+Paving 8b8f8d 0.9 0
+Iron 25292b 0.5 0.4
+Board 212728 0.6 0
+Awning 474c47 0.85 0
+Roof 787a78 0.95 0 gravel
+Glass glass low_iron home 2a3031
+Shop glass low_iron shop 2f3536
+Lobby glass low_iron lobby 2f3536
+finish
+Wall 5b4a3f 0.8 0
+WallF 5b483d 0.8 0
+Rib 66544a 0.8 0
+Base 534339 0.85 0 block
+Cap 86705d 0.8 0
+Bronze 2d241d 0.45 0.5
+Joint 423630 0.7 0
+Frame 2b221c 0.45 0.5
+Foot 3c342e 0.6 0
+Deck 7c7268 0.9 0
+Paving 857d75 0.9 0
+Iron 231d19 0.5 0.4
+Board 1f1813 0.6 0
+Awning 4a382b 0.85 0
+Roof 736b63 0.95 0 gravel
+Glass glass low_iron home 2b221c
+Shop glass low_iron shop 2d241d
+Lobby glass low_iron lobby 2d241d

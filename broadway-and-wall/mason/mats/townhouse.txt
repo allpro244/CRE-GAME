@@ -1,11 +1,9 @@
 # townhouse: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Brick 854434 0.9 0 brick
-Brown 5e4038 0.9 0 brick
-Plum 64433f 0.9 0 brick
 Rear 6e4538 0.9 0 brick
 Sill ada28e 0.8 0
-Base a59a86 0.82 0 block
+Base 5e4038 0.82 0 block
 Stone 76787a 0.8 0
 Metal 2b2d2f 0.5 0.4
 Zinc 4f5458 0.5 0.4
@@ -24,8 +22,6 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Brick a68c68 0.9 0 brick
-Brown 84705a 0.9 0 brick
-Plum 8a8781 0.9 0 brick
 Rear 917e62 0.9 0 brick
 Sill bbb09b 0.8 0
 Base 6a665f 0.82 0 block
@@ -47,11 +43,9 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Brick b3a78e 0.82 0 block
-Brown 4c4442 0.9 0 brick
-Plum 523f3a 0.9 0 brick
-Rear 7d7364 0.9 0 brick
+Rear a3977f 0.9 0 brick
 Sill a79c86 0.8 0
-Base 88837a 0.82 0 block
+Base 4c4442 0.82 0 block
 Stone 7d7a74 0.8 0
 Metal 4a3d32 0.45 0.5
 Zinc 6a5138 0.45 0.5
@@ -70,11 +64,9 @@ Shop glass low_iron shop 26282a
 Lobby glass low_iron lobby 26282a
 finish
 Brick 75513f 0.82 0 block
-Brown bdb092 0.9 0 brick
-Plum 8e7461 0.9 0 brick
-Rear 8a7260 0.9 0 brick
+Rear 7a5645 0.9 0 brick
 Sill b5a88f 0.8 0
-Base 6a4c3d 0.82 0 block
+Base bdb092 0.82 0 block
 Metal 3a3230 0.5 0.4
 Zinc 4a3d34 0.5 0.4
 Wood 4a2a26 0.6 0
@@ -83,22 +75,18 @@ Awning 5c2a27 0.85 0
 Frame 3a3230 0.6 0
 finish
 Brick c7c0b0 0.9 0 brick
-Brown 3f4144 0.9 0 brick
-Plum 9a968d 0.9 0 brick
 Rear 8f8a80 0.9 0 brick
 Sill aaa496 0.8 0
-Base 5b5a58 0.82 0 block
+Base 3f4144 0.82 0 block
 Metal 26282a 0.5 0.4
 Zinc 33363a 0.5 0.4
 Wood 2b2f33 0.6 0
 Frame 26282a 0.6 0
 finish
 Brick 8d5139 0.9 0 brick
-Brown 4e565e 0.9 0 brick
-Plum b09a74 0.9 0 brick
-Rear 8f7058 0.9 0 brick
+Rear 8a563f 0.9 0 brick
 Sill b3a893 0.8 0
-Base 8d877c 0.82 0 block
+Base 4e565e 0.82 0 block
 Metal 2b2f33 0.5 0.4
 Zinc 565d66 0.5 0.4
 Wood 2a3a4e 0.6 0

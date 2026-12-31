@@ -9,7 +9,6 @@ Metal 57442f 0.45 0.5
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
 Board 2a2623 0.6 0
-Awning c0b59f 0.85 0
 Canopy 28332d 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
@@ -29,7 +28,6 @@ Metal 26282a 0.5 0.4
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
 Board 1f2123 0.6 0
-Awning 26282a 0.85 0
 Canopy 26282a 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
@@ -49,7 +47,6 @@ Metal 6a5138 0.45 0.5
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
 Board 3a2f26 0.6 0
-Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 Roof 6b6862 0.95 0 gravel
 Brass 9a7d45 0.4 0.6
@@ -67,7 +64,6 @@ Stone c0b59e 0.78 0
 Frame 33302c 0.6 0
 Metal 33302c 0.5 0.4
 Board 2b3a33 0.6 0
-Awning 2f4a3c 0.85 0
 Canopy 2d4638 0.85 0
 Door 3a2f28 0.6 0
 finish
@@ -78,7 +74,6 @@ Stone 5d4a3a 0.78 0
 Frame 5a4635 0.6 0
 Metal 5a4635 0.45 0.5
 Board 4a2a26 0.6 0
-Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 Door 4a2a26 0.6 0
 finish
@@ -89,6 +84,5 @@ Stone 404345 0.78 0
 Frame 2f3234 0.6 0
 Metal 2f3234 0.5 0.4
 Board 26282a 0.6 0
-Awning 2c2e30 0.85 0
 Canopy 2c2e30 0.85 0
 Door 2f3234 0.6 0

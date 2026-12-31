@@ -1,7 +1,8 @@
 //! STREAMLINE BLOCK: a working block of the thirties, after the great round-cornered loft building on West 26th Street
 //! (New York, 1931). Ribbons of black steel sash run unbroken round the corners, between bands of brick and the pale
 //! edges of the concrete floors; a cast stone base below, a deep crown above.
-//! SHAPE 1 straight block, a tank house on its roof; 2 set-back top; 3 brick stair tower over the entrance.
+//! SHAPE 1 straight block, a tank house on its roof; 2 set-back top; 3 a stair tower over the entrance. It and the bays of a long
+//! front stand out of the wall, and the wall's own bands of brick, pale edge and glass run on across them.
 //! GROUND 1 lobby, 2 shops, 3 loading bays (a garage, where the house is low).
 //! Paint: Wall = brick; Band = the pale floor edges, base and crown; Steel = sash, canopies; Plinth = polished foot.
 //! WallR and BandR are the same colours, shaded round on the corners. Names in F are the flat averages of the far level.
@@ -613,31 +614,61 @@ impl G<'_> {
         self.door(w, c, dp, wd, 2.35, HG, if wd > 1.6 { 2 } else { 1 }, false);
         self.canopy(w, u0 - 0.1, u1 + 0.1, 1.2, HG - 0.12);
     }
-    // ------------------------------------------------ brick bays and the stair tower
-    /// A brick front with k upright slots of glass between its piers from za to zb, and its two sides.
+    // ------------------------------------------------ bays and the stair tower
+    /// A front that stands `out` of the wall, with the wall's bands: `rows` of windows between brick piers, and over a row
+    /// the pale `lines` (from, high, paint) round its three sides. From z0 to z1, and its two sides `deep`.
     #[allow(clippy::too_many_arguments)]
-    fn slots(&mut self, t: &Wall, u0: f64, u1: f64, deep: f64, z0: f64, z1: f64, za: f64, zb: f64, k: i64) {
+    fn banded(&mut self, t: &Wall, u0: f64, u1: f64, deep: f64, out: f64, z0: f64, z1: f64, rows: &[V2], lines: &[(f64, f64, M4)]) {
         for (u, r) in [(u0, false), (u1, true)] { self.side(t, "Wall", u, -deep, 0.0, z0, z1, r) }
-        if zb - za < 1.0 || k < 1 { return self.face(t, "Wall", u0, u1, 0.0, z0, z1) }
-        self.face(t, "Wall", u0, u1, 0.0, z0, za);
-        self.face(t, "Wall", u0, u1, 0.0, zb, z1);
-        let s = ((u1 - u0) * 0.42 / k as f64).min(1.1);
-        let p = (u1 - u0 - s * k as f64) / (k + 1) as f64;
+        let (l, near) = (self.m.l, self.m.near());
+        // where it stands far enough out the ribbons go round it, or its sides would be a column of brick from top to bottom
+        let e = self.m.pick(0.02, 0.03, 0.05);
+        for r in rows.iter().filter(|r| out > 0.7 && r[1] <= self.top) { for (u, a, b) in [(u0 - e, -out, -0.30), (u1 + e, -0.30, -out)] {
+            let v = out - 0.30;
+            self.m.quad_uv("Glass", t.p(u, a, r[0]), t.p(u, b, r[0]), t.p(u, b, r[1]), t.p(u, a, r[1]), [[0.0, r[0]], [v, r[0]], [v, r[1]], [0.0, r[1]]], [v, self.top]);
+        } }
+        for (z, h, m) in lines {
+            if l == 2 { self.face(t, m, u0, u1, E, *z, z + h) } else { self.slab(t, m, u0 - E, u1 + E, -out, E, *z, z + h, "teu") }
+        }
+        // the brick over a line, where one lies at the foot of it
+        let foot = |a: f64| lines.iter().find(|q| (q.0 - a).abs() < 0.01).map_or(a, |q| q.0 + q.1);
+        if rows.is_empty() { return self.face(t, "Wall", u0, u1, 0.0, foot(z0), z1) }
+        let (za, zb) = (rows[0][0], rows[rows.len() - 1][1]);
+        self.face(t, "Wall", u0, u1, 0.0, foot(z0), za);
+        if z1 - foot(zb) > 0.01 { self.face(t, "Wall", u0, u1, 0.0, foot(zb), z1) }
+        // (slim piers: a broad one would be a column of brick across the ribbons)
+        let k = cnt((u1 - u0) / 2.6).max(2);
+        let p = ((u1 - u0) * 0.07).min(0.30);
+        let s = (u1 - u0 - p * (k + 1) as f64) / k as f64;
+        let deep = -REC - 0.04;
+        self.glass(t, u0 + 0.02, u1 - 0.02, deep, za, zb);
         for i in 0..=k { let a = u0 + (p + s) * i as f64; self.face(t, "Wall", a, a + p, 0.0, za, zb) }
+        if l == 2 { for r in rows.windows(2) { self.face(t, "Wall", u0, u1, 0.02, foot(r[0][1]), r[1][0]) } return }
         for i in 0..k {
             let a = u0 + p + (p + s) * i as f64;
             let b = a + s;
-            if self.m.mid() { self.side(t, "Wall", a, -0.28, 0.0, za, zb, true); self.side(t, "Wall", b, -0.28, 0.0, za, zb, false); self.m.quad("Band", t.p(a, 0.0, za), t.p(b, 0.0, za), t.p(b, -0.28, za + 0.04), t.p(a, -0.28, za + 0.04)) }
-            self.glass(t, a, b, if self.m.mid() { -0.28 } else { 0.0 }, za, zb);
-            if self.m.l == 2 { continue }
-            // steel between the storeys, bars across
-            let n = cnt((zb - za) / FL).max(1);
-            for j in 0..n {
-                let z = za + (zb - za) * j as f64 / n as f64;
-                if j > 0 { self.face(t, "Steel", a, b, -0.2, z - 0.42, z + 0.42) }
-                if self.m.near() { self.m.fine = true; for q in 1..4 { let z = z + 0.42 + (FL - 0.84) * q as f64 / 4.0; self.face(t, "Steel", a, b, -0.24, z - 0.03, z + 0.03) } self.face(t, "Steel", (a + b) / 2.0 - 0.03, (a + b) / 2.0 + 0.03, -0.235, z, z + FL); self.m.fine = false }
+            self.side(t, "Wall", a, deep, 0.0, za, zb, true);
+            self.side(t, "Wall", b, deep, 0.0, za, zb, false);
+            for r in rows.windows(2) { self.face(t, "Wall", a, b, 0.0, foot(r[0][1]), r[1][0]) }
+            for r in rows {
+                if near { self.m.quad("Edge", t.p(a, 0.0, r[0]), t.p(b, 0.0, r[0]), t.p(b, deep, r[0] + 0.03), t.p(a, deep, r[0] + 0.03)) }
+                // the sash of the ribbons
+                let n = cnt(s / self.unit).max(1);
+                for j in 1..n { self.bar(t, a + s * j as f64 / n as f64, deep, r[0], r[1]) }
+                if !near { continue }
+                let z = r[0] + (r[1] - r[0]) * 0.68;
+                self.face(t, "Steel", a, b, deep + 0.05, z - 0.045, z + 0.045);
+                self.m.fine = true;
+                let z = r[0] + (r[1] - r[0]) * 0.34;
+                self.face(t, "Steel", a, b, deep + 0.03, z - 0.025, z + 0.025);
+                if n == 1 || !self.lean { for j in 0..n { let u = a + s * (j as f64 + 0.5) / n as f64; self.face(t, "Steel", u - 0.025, u + 0.025, deep + 0.03, r[0], r[1]) } }
+                self.m.fine = false;
             }
         }
+    }
+    /// The windows of the floors under the line of floor g, and the pale edges between them, as the wall beside has them.
+    fn courses(&self, g: i64) -> (Vec<V2>, Vec<(f64, f64, M4)>) {
+        ((1..g).map(|f| [zf(f) + SILL, zf(f + 1) - HEAD]).collect(), (2..g).map(|f| (zf(f) - HEAD, EDGE, "Edge")).collect())
     }
     /// One mark of a side; `g`: the floors of the lowest tier, `one`: it is the only tier and ends in the crown.
     fn mark(&mut self, w: &Wall, (u0, u1, kind): Mark, g: i64, one: bool) {
@@ -649,10 +680,13 @@ impl G<'_> {
                 let t = w.out(BAY);
                 let top = if one { z0 } else { zr + 1.45 };
                 let foot = if entry { (BG + 0.55).min(top) } else { HG };
-                self.slots(&t, u0, u1, BAY, foot, top, G1 + SILL, z0 - 0.35, 3);
+                let (rows, mut lines) = self.courses(g);
+                if !entry { lines.push((HG, BG - HG, "Band")) }
+                if !one { lines.push((z0, EDGE, "Band")) }
+                self.banded(&t, u0, u1, BAY, BAY, foot, top, &rows, &lines);
                 if one && (w.o[0] > 0.5 || w.o[1] < -0.5) { // the crown runs across it; over that a taller piece of parapet
                     let c = zr + 1.62;
-                    self.slab(w, "Wall", u0, u1, -0.34, 0.12, c - 0.24, c + 0.55, "eb");
+                    self.slab(w, "Wall", u0, u1, -0.34, 0.06, c, c + 0.55, "eb");
                     self.slab(w, "Band", u0 - 0.05, u1 + 0.05, -0.4, 0.18, c + 0.55, c + 0.8, "teb");
                 } else if !one { self.slab(w, "Band", u0 - 0.05, u1 + 0.05, -0.4, BAY + 0.06, top, top + 0.25, "teb"); self.slab(w, "Wall", u0, u1, -0.34, 0.0, zr, top, "eb") }
                 if entry { self.jambs(&t, u0, u1, BAY, foot); return self.entry(&t, u0 + 0.5, u1 - 0.5, foot) }
@@ -661,10 +695,11 @@ impl G<'_> {
             Kind::Tower => self.tower(w, u0, u1, zr),
         }
     }
-    /// the brick either side of an entrance that stands out of the front, down to the street
+    /// the wall either side of an entrance that stands out of the front, down to the street: the base of the house in stone, its pale
+    /// band, brick
     fn jambs(&mut self, t: &Wall, u0: f64, u1: f64, deep: f64, foot: f64) {
-        for (u, r) in [(u0, false), (u1, true)] { self.side(t, "Wall", u, -deep - 0.1, 0.0, 0.0, foot, r) }
-        for (a, b) in [(u0, u0 + 0.5), (u1 - 0.5, u1)] { self.face(t, "Wall", a, b, 0.0, 0.0, foot); if self.m.near() { self.slab(t, "Plinth", a - 0.03, b + 0.03, -deep, 0.05, 0.0, 0.62, "te") } }
+        for (u, r) in [(u0, false), (u1, true)] { for (m, z, y) in [("Stone", 0.0, HG), ("Band", HG, BG), ("Wall", BG, foot)] { self.side(t, m, u, -deep - 0.1, 0.0, z, y, r) } }
+        for (a, b) in [(u0, u0 + 0.5), (u1 - 0.5, u1)] { for (m, z, y) in [("Stone", 0.0, HG), ("Band", HG, BG), ("Wall", BG, foot)] { self.face(t, m, a, b, 0.0, z, y) } if self.m.near() { self.slab(t, "Plinth", a - 0.03, b + 0.03, -deep, 0.05, 0.0, 0.62, "te") } }
     }
     /// the foot of a brick bay without an entrance: a steel door between two solid piers
     fn foot(&mut self, t: &Wall, u0: f64, u1: f64, deep: f64) {
@@ -675,14 +710,19 @@ impl G<'_> {
         self.door(t, c, -0.25, 1.4, 2.35, HG, 1, true);
         self.lamp(t, c + 1.1, 2.4, 0.0);
     }
-    /// The stair tower: plain brick with upright slots, over the entrance, a floor higher than the roof behind it.
+    /// The stair tower over the entrance, a floor higher than the roof behind it: the bands of the wall go on round it, its pale frieze
+    /// under the roof line too, so only its shadow tells it from the front.
     fn tower(&mut self, w: &Wall, u0: f64, u1: f64, zr: f64) {
         let t = w.out(OUT);
         let deep = self.deep() + OUT;
         let rise = if self.n < 3 { 3.4 } else { 5.6 };
-        let (foot, top, l) = (BG + 0.55, zr + rise, u1 - u0);
-        let k = if l > 6.4 { 4 } else { 3 };
-        self.slots(&t, u0, u1, deep, foot, top - 0.3, if self.n > 1 { G1 + SILL } else { foot + 0.35 }, top - 1.75, k);
+        let (foot, top) = (BG + 0.55, zr + rise);
+        let (mut rows, mut lines) = self.courses(self.n);
+        let brim = if self.n > 1 { (zr - HEAD, 1.2) } else { (foot, 0.65) };
+        lines.push((brim.0, brim.1, "Band"));
+        let sill = brim.0 + brim.1 + 0.5;
+        if top - 1.75 - sill > 0.8 { rows.push([sill, top - 1.75]) }
+        self.banded(&t, u0, u1, deep, OUT, foot, top - 0.3, &rows, &lines);
         self.slab(&t, "Wall", u0, u1, -deep, -deep + 0.01, zr, top - 0.3, "b");
         // its head: a pale line, a pale coping, piers that run up past it
         let ring = |o: f64| -> Vec<V2> { [[u0 - o, o], [u1 + o, o], [u1 + o, -deep - o], [u0 - o, -deep - o]].iter().map(|q| t.q(q[0], q[1])).rev().collect() };

@@ -1,6 +1,6 @@
 //! GREEN GLASS OFFICE, after the glass tower of Fifth Avenue, 1959: one flat wall of large panes with a panel of sea-green glass at
 //! every floor and thin aluminium lines in front, on a street level of pale marble, under a band of louvres. Shapes: the sheer
-//! box; a set-back top; a marble end bay that rises the whole height on both streets.
+//! box; a set-back top; an end bay on both streets that stands out of the same glass wall and rises over the roof.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -11,13 +11,14 @@ const PANE: f64 = 1.95;
 /// the clear glass of a floor: from, to
 const LOW: f64 = 0.82;
 const HIGH: f64 = 3.36;
-/// how far the thin lines and the strong ones stand out
+/// how far the thin lines stand out, and the metal edge on top
 const LINE: f64 = 0.09;
 const FIN: f64 = 0.26;
 /// the dark joint between the marble and the glass
 const JOINT: f64 = 0.34;
-/// how far a marble bay reaches round its corner
-const TURN: f64 = 3.0;
+/// how far an end bay stands out, and how far it rises over the roof
+const OUT: f64 = 0.16;
+const OVER: f64 = 0.95;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -27,19 +28,21 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let main = n - up;
     let ring = rect(-hw, -hd, hw, hd);
     let ss = sides(&ring);
-    // the walls without their marble bays, which turn the corner into the backs
-    let bay = if lot.shape == 3 { (slim * 0.22).clamp(2.2, 5.2) } else { 0.0 };
-    let less = |s: &Side| if bay == 0.0 { *s } else if s.main() { s.part(bay, s.l) } else if s.street() { s.part(0.0, s.l - bay) } else if s.o[0] < -0.5 { s.part(0.0, s.l - TURN) } else { s.part(TURN, s.l) };
-    let glass: Vec<Front> = ss.iter().map(|s| front(&less(s))).collect();
+    let whole: Vec<Front> = ss.iter().map(front).collect();
+    // the third shape: the last two panes of each street (one of a narrow one) are a bay of their own
+    let bay = |f: &Front| if lot.shape != 3 || !f.s.street() { 0 } else if f.n < 6 { 1 } else { 2 };
+    // (from afar it stands in the wall and only its head shows)
+    let less = |f: &Front| if k.m.l == 2 { 0 } else { bay(f) };
+    let glass: Vec<Front> = whole.iter().map(|f| if f.s.main() { f.cut(less(f), f.n) } else { f.cut(0, f.n - less(f)) }).collect();
     let base = if n >= 9 { 2 } else { 1 };
     k.foot(base);
-    street(&mut k, &glass, lot.ground, base, slim);
+    street(&mut k, &whole, lot.ground, base, slim);
     let high = 1.7 + 1.6 * ((n - 6) as f64 / 20.0).clamp(0.0, 1.0);
     let roof = k.z(main);
     let top = tier(&mut k, &glass, [base, main], if up > 0 { 1.5 } else { high });
     k.roof(&ring, roof, top - roof, "Louvre", "Metal", "Roof", up > 0);
     k.area(&ring, main);
-    if bay > 0.0 { for s in &ss { if s.street() { marble(&mut k, s, if s.main() { [-0.12, bay] } else { [s.l - bay, s.l + 0.12] }, top + 0.12, main) } } }
+    for f in whole.iter().filter(|f| bay(f) > 0) { end(&mut k, &if f.s.main() { f.cut(0, bay(f)) } else { f.cut(f.n - bay(f), f.n) }, [base, main], top + OVER) }
     if up > 0 {
         // the top stands one or two panes further in, so that its lines go on over those below
         let inset: Vec<(usize, f64)> = glass.iter().map(|f| if f.n < 6 { (0, 1.25) } else { let i = if slim < 20.0 { 1 } else { 2 }; (i, f.s.l * i as f64 / f.n as f64) }).collect();
@@ -53,57 +56,60 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     k.info
 }
-/// A front: its wall, how many panes it has (an even number: a bay of the street level is two), after which of them a strong line stands, and
-/// which of these are the great ones that part a long front in three or five.
-struct Front { s: Side, n: usize, at: Vec<usize>, great: Vec<usize> }
+/// A front: its wall, how many panes it has (an even number: a bay of the street level is two), after which of them a line stands
+/// a little further out.
+struct Front { s: Side, n: usize, at: Vec<usize> }
 fn front(s: &Side) -> Front {
-    // (a strong line after every other bay, alike from both ends)
+    // (such a line after every other bay, alike from both ends)
     let n = (s.l / (2.0 * PANE)).round().max(1.0) as usize;
     let mid = if n % 4 == 1 { 1 } else { 3 };
     let (mut at, mut i) = (vec![0], 0);
     while i < n { i += if n % 2 == 1 && i == (n - mid) / 2 { mid } else { 2 }; at.push(2 * i) }
-    let parts = if s.l < 56.0 || !s.street() { 1 } else if s.l < 120.0 { 3 } else { 5 };
-    let near = |t: f64| *at.iter().min_by(|a, b| (**a as f64 - t).abs().total_cmp(&(**b as f64 - t).abs())).unwrap();
-    let great = (1..parts).map(|i| near((2 * n * i) as f64 / parts as f64)).collect();
-    Front { s: *s, n: 2 * n, at, great }
+    Front { s: *s, n: 2 * n, at }
 }
 /// The front `s` over `f` that begins `i` panes further in at both ends: with the same lines.
 fn over(f: &Front, s: &Side, i: usize) -> Front {
     let n = f.n - 2 * i;
     let on = |v: &Vec<usize>| v.iter().filter(|a| **a > i && **a < i + n).map(|a| a - i).collect::<Vec<_>>();
-    Front { s: *s, n, at: [vec![0], on(&f.at), vec![n]].concat(), great: on(&f.great) }
+    Front { s: *s, n, at: [vec![0], on(&f.at), vec![n]].concat() }
 }
 impl Front {
     fn u(&self, i: usize) -> f64 { self.s.l * i as f64 / self.n as f64 }
+    /// its panes `a` to `b` as a front of their own, with the same lines
+    fn cut(&self, a: usize, b: usize) -> Front {
+        let on = |v: &Vec<usize>| v.iter().filter(|i| **i > a && **i < b).map(|i| i - a).collect::<Vec<_>>();
+        Front { s: self.s.part(self.u(a), self.u(b)), n: b - a, at: [vec![0], on(&self.at), vec![b - a]].concat() }
+    }
     /// the bays of the street level, `gap` between two and `end` at the corners
     fn bays(&self, gap: f64, end: f64) -> Vec<V2> { let n = self.n / 2; (0..n).map(|i| [self.u(2 * i) + if i == 0 { end } else { gap / 2.0 }, self.u(2 * i + 2) - if i + 1 == n { end } else { gap / 2.0 }]).collect() }
 }
-/// The metal in front of the glass: thin lines, strong ones, and for a great one two with a shaft of metal between them.
+/// The metal in front of the glass: thin lines, all of one width; on the streets some stand out a little further.
 fn lines(k: &mut Kit, f: &Front, all: bool, w: f64, z: V2) {
     let s = &f.s;
     for i in 0..=f.n {
         let (u, strong) = (f.u(i), f.at.contains(&i));
         if !strong && !all { continue }
         let mut bar = |u: f64, h: f64, out: f64| k.pier(s, "Metal", [(u - h).max(0.0), (u + h).min(s.l)], [w, out], z, false);
-        if !strong { bar(u, 0.04, LINE) } else if !s.street() { bar(u, 0.05, LINE) } else if !f.great.contains(&i) { bar(u, 0.08, FIN) } else {
-            for u in [u - 0.44, u + 0.44] { bar(u, 0.08, 0.42) }
-            k.quad(s, "Louvre", [u - 0.40, u + 0.40], z, 0.15)
-        }
+        bar(u, 0.05, if strong && s.street() { LINE + 0.05 } else { LINE })
     }
 }
 /// Some floors of glass and the louvres over them. Returns the top of the metal edge.
 fn tier(k: &mut Kit, fs: &[Front], f: [i32; 2], high: f64) -> f64 {
     let (z0, z1) = (k.z(f[0]) + if f[0] < 3 { JOINT } else { 0.0 }, k.z(f[1]));
-    // (a tall one has floors of machines behind louvres: half way up, or at a third and two thirds)
-    let (n, belts) = (f[1] - f[0], if f[1] - f[0] > 40 { 2 } else { (f[1] - f[0] > 18) as i32 });
     for s in fs {
         wall(k, s, f, z0, z1);
-        for i in 1..=belts { let z = k.z(f[0] + n * i / (belts + 1)); louvres(k, &s.s, z + LOW - 0.07, z + HIGH + 0.07) }
+        belts(k, &s.s, f);
         louvres(k, &s.s, z1, z1 + high);
         lines(k, s, false, 0.0, [z1, z1 + high]);
     }
     let ss: Vec<Side> = fs.iter().map(|f| f.s).collect();
     k.steps(&ss, "Metal", z1 + high, 0.0, &[[0.26, FIN + 0.05]])
+}
+/// A tall wall has floors of machines behind louvres: half way up, or at a third and two thirds.
+fn belts(k: &mut Kit, s: &Side, f: [i32; 2]) {
+    let n = f[1] - f[0];
+    let many = if n > 40 { 2 } else { (n > 18) as i32 };
+    for i in 1..=many { let z = k.z(f[0] + n * i / (many + 1)); louvres(k, s, z + LOW - 0.07, z + HIGH + 0.07) }
 }
 /// A flat wall of glass: clear panes and opaque ones in turn, thin metal in front.
 fn wall(k: &mut Kit, f: &Front, [f0, f1]: [i32; 2], z0: f64, z1: f64) {
@@ -140,22 +146,20 @@ fn louvres(k: &mut Kit, s: &Side, z0: f64, z1: f64) {
         for i in 0..n { let z = z0 + (z1 - z0) * (i as f64 + 0.18) / n as f64; k.bx(s, "Louvre", [0.0, s.l], [0.0, 0.13], [z, z + 0.24], "klrb") }
     }
 }
-/// A bay of marble from the pavement to over the roof, a slot of glass up its middle past `floors` floors.
-fn marble(k: &mut Kit, s: &Side, u: V2, top: f64, floors: i32) {
-    let (out, deep) = (0.42, 0.40);
-    k.bx(s, "Marble", u, [-TURN, out], [0.0, top], "fb");
-    let l = u[1] - u[0];
-    let face = Side { a: s.p(u[0], out), l, e: [0.0; 2], ..*s };
-    let half = (l * 0.13).clamp(0.36, 0.60);
-    let ([a, b], z) = ([l / 2.0 - half, l / 2.0 + half], [0.45, k.z(floors) - 0.1]);
-    k.panel(&face, "Marble", [0.0, l], [0.0, top], 0.0, &[hole([a, b], z[0], z[1])]);
-    let q = |u: f64, w: f64, z: f64| face.at(u, w, z);
-    k.m.quad("Marble", q(a, 0.0, z[0]), q(a, -deep, z[0]), q(a, -deep, z[1]), q(a, 0.0, z[1]));
-    k.m.quad("Marble", q(b, -deep, z[0]), q(b, 0.0, z[0]), q(b, 0.0, z[1]), q(b, -deep, z[1]));
-    k.m.quad("Marble", q(a, 0.0, z[0]), q(b, 0.0, z[0]), q(b, -deep, z[0]), q(a, -deep, z[0]));
-    k.m.quad("Marble", q(a, -deep, z[1]), q(b, -deep, z[1]), q(b, 0.0, z[1]), q(a, 0.0, z[1]));
-    wall(k, &front(&Side { a: face.p(a, -deep), l: b - a, ..face }), [0, floors], z[0], z[1]);
-    k.course(&[face], "Metal", top - 0.16, 0.16, 0.06);
+/// An end bay: the panes of `f` once more, further out, between two slim edges of the same metal, under louvres of its own.
+fn end(k: &mut Kit, f: &Front, floors: [i32; 2], top: f64) {
+    let (l, z0, z1) = (f.s.l, k.z(floors[0]) + JOINT, k.z(floors[1]));
+    if k.m.l == 2 { return k.bx(&f.s, "Louvre", [0.0, l], [-0.40, 0.12], [top - OVER, top + 0.26], "b") }
+    let s = Side { a: f.s.p(0.0, OUT), e: [0.0; 2], ..f.s };
+    let own = Front { s, n: f.n, at: vec![] };
+    wall(k, &own, floors, z0, z1);
+    belts(k, &s, floors);
+    louvres(k, &s, z1, top);
+    for u in [[-0.04, 0.08], [l - 0.08, l + 0.04]] { k.bx(&s, "Metal", u, [-OUT - 0.02, LINE + 0.03], [z0, top], "bt") }
+    k.strip(&f.s, "Metal", Some([0.0, l]), 0.0, OUT, z0, false);
+    // its back over the roof, and the edge on top
+    k.bx(&s, "Metal", [-0.04, l + 0.04], [-OUT - 0.40, -0.03], [z1, top], "fbt");
+    k.bx(&s, "Metal", [-0.08, l + 0.08], [-OUT - 0.45, LINE + 0.10], [top, top + 0.26], "");
 }
 /// The street level in marble: a lobby behind tall glass, shops, or a hall set back behind columns. On a tall building it takes
 /// two floors.
@@ -214,9 +218,8 @@ fn colonnade(k: &mut Kit, fs: &[Front], top: f64, r: f64, w: f64, win: &Win, doo
     for f in fs {
         let s = &f.s;
         if !s.street() {
-            // a back ends where the recess begins, in a thick wall that closes it (a marble bay does that by itself)
+            // a back ends where the recess begins, in a thick wall that closes it
             let west = s.o[0] < -0.5;
-            if s.e[west as usize] == 0.0 { lobby(k, f, base, w, win, door); continue }
             let u = if west { [s.l - r, s.l + w] } else { [-w, r] };
             lobby(k, &front(&if west { s.part(0.0, u[0]) } else { s.part(u[1], s.l) }), base, w, win, door);
             k.bx(s, "Marble", u, [-0.5, w], [0.0, under], if west { "lbt" } else { "rbt" });

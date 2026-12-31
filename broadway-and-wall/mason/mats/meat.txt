@@ -1,7 +1,6 @@
 # meat: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
 Wall 743d30 0.9 0 brick
-New 90604c 0.9 0 brick
 Paint a2998a 0.9 0 brick
 Ring 63352a 0.9 0 brick
 Rear 784436 0.9 0 brick
@@ -24,7 +23,6 @@ Shop glass low_iron shop 2b2e30
 Lobby glass low_iron lobby 2b2e30
 finish
 Wall aba292 0.9 0 brick
-New b4ac9d 0.9 0 brick
 Paint 7d8178 0.9 0 brick
 Ring 9a917f 0.9 0 brick
 Rear 8a5a48 0.9 0 brick
@@ -47,7 +45,6 @@ Shop glass low_iron shop 2b2e30
 Lobby glass low_iron lobby 2b2e30
 finish
 Wall 523c36 0.9 0 brick
-New 6d5347 0.9 0 brick
 Paint 6f6455 0.9 0 brick
 Ring 47352f 0.9 0 brick
 Rear 584339 0.9 0 brick
@@ -70,7 +67,6 @@ Shop glass low_iron shop 2c2a28
 Lobby glass low_iron lobby 2c2a28
 finish
 Wall ab9166 0.9 0 brick
-New b8a07a 0.9 0 brick
 Paint 654638 0.9 0 brick
 Ring 97805a 0.9 0 brick
 Rear 9a8563 0.9 0 brick
@@ -81,7 +77,6 @@ Door 4a3528 0.7 0.1
 Slat 3c2c22 0.7 0.1
 finish
 Wall 3e4043 0.9 0 brick
-New 54565a 0.9 0 brick
 Paint c3bdae 0.9 0 brick
 Ring 2f3133 0.9 0 brick
 Rear 5a5350 0.9 0 brick
@@ -91,7 +86,6 @@ Door 8a8d8e 0.7 0.1
 Slat 6d7072 0.7 0.1
 finish
 Wall 8a4f37 0.9 0 brick
-New 97634a 0.9 0 brick
 Paint 535c65 0.9 0 brick
 Ring 844a35 0.9 0 brick
 Rear 8f563e 0.9 0 brick

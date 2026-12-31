@@ -73,7 +73,7 @@ Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 finish
 Wall 505a54 0.6 0
-Cap 5d6761 0.8 0
+Cap 5a7a6d 0.8 0
 Panel 232b28 0.6 0
 Frame 2a322f 0.5 0.4
 Metal 8a8d8e 0.45 0.5

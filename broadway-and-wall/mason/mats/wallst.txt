@@ -1,0 +1,81 @@
+# wallst: name, screen colour, roughness, metalness, grain (src/mats.rs). WallF, PanelM, PanelF and CopperF are averages for the far levels
+finish
+Wall a69c86 0.85 0 brick
+WallF a69c86 0.85 0 brick
+Panel 7a7161 0.85 0 brick
+PanelM 696254 0.85 0 brick
+PanelF 89806f 0.85 0 brick
+Stone c5bdab 0.8 0 block
+StoneB a79e8b 0.8 0
+Copper 5e8a78 0.6 0.1
+CopperB 676658 0.6 0.1
+CopperC 689582 0.6 0.1
+CopperF 568371 0.6 0.1
+Seam 526158 0.6 0.1
+Louvre 33403a 0.8 0
+Frame 3f443f 0.45 0.4
+Bronze 4d443a 0.45 0.5
+Granite 4a4744 0.4 0
+Iron 26282a 0.5 0.4
+Foot 4a4744 0.4 0
+Board 2b312e 0.6 0
+Awning 434d47 0.85 0
+Roof 8a857b 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 3f443f
+Shop glass low_iron shop 4d443a
+Lobby glass low_iron lobby 4d443a
+finish
+Wall 8d8a84 0.85 0 brick
+WallF 8d8a84 0.85 0 brick
+Panel 65635f 0.85 0 brick
+PanelM 5b5956 0.85 0 brick
+PanelF 73716c 0.85 0 brick
+Stone bcb6a8 0.8 0 block
+StoneB 9b968a 0.8 0
+Awning 3f4a4c 0.85 0
+Board 2b2e30 0.6 0
+finish
+Wall c0b7a2 0.8 0 block
+WallF bfb7a2 0.8 0 block
+Panel 948b77 0.8 0 block
+PanelM 766e5e 0.8 0 block
+PanelF a19985 0.8 0 block
+Stone cbc3af 0.8 0 block
+StoneB aca38d 0.8 0
+finish
+Wall c9c3b4 0.85 0 brick
+WallF c8c2b4 0.85 0 brick
+Panel 7e7b74 0.85 0 brick
+PanelM 6a685f 0.85 0 brick
+PanelF 96938a 0.85 0 brick
+Stone cec8ba 0.8 0 block
+StoneB aea899 0.8 0
+Copper 666d70 0.6 0.1
+CopperB 5b6062 0.6 0.1
+CopperC 737a7c 0.6 0.1
+CopperF 5f6568 0.6 0.1
+Seam 4d5355 0.6 0.1
+Louvre 33373a 0.8 0
+Awning 45494c 0.85 0
+Board 2b2e30 0.6 0
+finish
+Wall 6c6b6c 0.8 0 block
+WallF 6b6a6b 0.8 0 block
+Panel 4c4c4e 0.8 0 block
+PanelM 4a4a4c 0.8 0 block
+PanelF 555557 0.8 0 block
+Stone 918e88 0.8 0 block
+StoneB 7a7771 0.8 0
+Awning 3a4144 0.85 0
+Board 26282a 0.6 0
+finish
+Wall 774f41 0.85 0 brick
+WallF 775041 0.85 0 brick
+Panel 55392f 0.85 0 brick
+PanelM 5c463d 0.85 0 brick
+PanelF 63483b 0.85 0 brick
+Stone bfb49c 0.8 0 block
+StoneB a0957e 0.8 0
+Awning 47392f 0.85 0

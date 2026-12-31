@@ -1,7 +1,7 @@
 //! DEEP FRAME APARTMENTS, after 147-27 Archer Avenue, Jamaica, New York, 2024: a chunky block whose brick is a grid a metre
 //! deep. Every opening of it is two floors tall and three windows wide, with one great round upper corner in the face of the
 //! brick and one slanted side that leads in to the glass, on a dark base of shopfronts and brown slats. Shapes: a wide front
-//! with a darker middle; one step near the top; a cut street corner.
+//! whose middle lies a little back; one step near the top; a cut street corner.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -18,10 +18,12 @@ const FIN: f64 = 0.30;
 const BEAM: f64 = 1.04;
 const ROUND: f64 = 1.90;
 const OUT: f64 = 0.34;
+/// how far the middle of a wide front lies behind the rest
+const SET: f64 = 0.24;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
-    for s in ["Curve", "BaseCurve", "Round", "RoundD"] { k.m.soft.push(s.into()) }
+    for s in ["Curve", "BaseCurve", "Round"] { k.m.soft.push(s.into()) }
     let (hw, hd, n) = (lot.w / 2.0 - 0.32 - OUT, lot.d / 2.0 - 0.32 - OUT, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     let q = [-hw, -hd, hw, hd];
@@ -76,7 +78,7 @@ fn frames(s: &Side, less: f64) -> Vec<V2> {
     let b = s.l / n as f64;
     (0..n).map(|i| [b * i as f64, b * (i + 1) as f64]).collect()
 }
-/// Which frames of a front are its darker middle, about a third of them: none on a short one.
+/// Which frames of a front are its middle, about a third of them, in the same brick a little back: none on a short one.
 fn middle(n: usize) -> std::ops::Range<usize> { if n < 3 { return 0..0 } let odd = n % 2; let m = ((n as f64 / 3.0 - odd as f64) / 2.0).round() as usize * 2 + odd; let m = m.max(2 - odd); (n - m) / 2..(n + m) / 2 }
 /// The windows of an opening `wide` metres wide, all alike.
 fn cells(wide: f64) -> Vec<V2> {
@@ -88,7 +90,7 @@ fn cells(wide: f64) -> Vec<V2> {
 fn corner(wide: f64, high: f64) -> V2 { let r = ROUND.min(wide * 0.42).min(high * 0.45); [r, (wide * 0.12).clamp(0.25, 0.85).min(r * 0.8)] }
 
 /// The brick over the base, from floor `f0` to `f1`, in rows of two floors (the lowest one alone where they are odd).
-fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, dark: bool, less: f64) {
+fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, deeper: bool, less: f64) {
     let top = k.z(f1);
     let mut rows: Vec<(i32, i32)> = vec![];
     let mut f = f0;
@@ -99,7 +101,7 @@ fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, dark: bool, less: f64)
         if !has { k.quad(s, "Curve", s.span(0.0), [z0, top], 0.0); continue }
         let all = frames(s, less);
         let last = all.len() - 1;
-        let mid = if dark { middle(all.len()) } else { 0..0 };
+        let mid = if deeper { middle(all.len()) } else { 0..0 };
         // (at the round corners of the block half a pier is less: the corner is the other half)
         let ends = |i: usize| { let u = all[i]; let b = u[1] - u[0]; let h = (PIER / 2.0).min(b * 0.12); let e = if s.cut() { (s.l * 0.13).min(0.6) } else { h * 0.62 }; [u[0] + if i == 0 { e } else { h }, u[1] - if i == last { e } else { h }] };
         // (from afar the glass is one sheet: nobody looks past its ends)
@@ -114,16 +116,15 @@ fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, dark: bool, less: f64)
         }
         for (i, u) in all.iter().enumerate() {
             let d = mid.contains(&i);
-            let w = if d && !far { -0.14 } else { 0.0 };
-            let paint = if d { ["Dark", "ScoopD", "RoundD"] } else { ["Wall", "Scoop", "Round"] };
-            let mat = paint[0];
+            let w = if d && !far { -SET } else { 0.0 };
+            let mat = "Wall";
             let run = ends(i);
             for q in [[u[0], run[0]], [run[1], u[1]]] { k.quad(s, mat, q, [z0, top], w) }
-            // where the dark middle begins the light brick has an edge
-            if d && !far { if i == mid.start { k.cheeks(s, "Wall", [u[0], u[0]], [w, 0.0], [z0, top]) } if i + 1 == mid.end { k.cheeks(s, "Wall", [u[1], u[1]], [w, 0.0], [z0, top]) } }
+            // (where the middle begins the brick beside it has an edge, and the parapet over it an underside)
+            if d && !far { k.strip(s, mat, Some(*u), w - 0.02, 0.0, top, false); if i == mid.start { k.cheeks(s, "Wall", [u[0], u[0]], [w, 0.0], [z0, top]) } if i + 1 == mid.end { k.cheeks(s, "Wall", [u[1], u[1]], [w, 0.0], [z0, top]) } }
             // (from afar the slanted sides over each other are one stripe behind the beams, and so are the fins)
             if far {
-                let (wide, mat) = (run[1] - run[0], if d { "ScoopE" } else { "ScoopF" });
+                let (wide, mat) = (run[1] - run[0], "ScoopF");
                 k.quad(s, mat, [run[0], run[0] + corner(wide, 5.0)[1]], [z0, top], -0.10);
                 for x in cells(wide).windows(2) { k.quad(s, mat, [run[0] + x[0][1] - 0.12, run[0] + x[1][0] + 0.12], [z0, top], -0.20) }
             }
@@ -140,7 +141,7 @@ fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, dark: bool, less: f64)
                 q.extend((0..=n).map(|j| { let a = std::f64::consts::FRAC_PI_2 * j as f64 / n as f64; s.at(run[0] + round * (1.0 - a.cos()), w, r[1] - round * (1.0 - a.sin())) }));
                 k.m.poly(mat, &q);
                 if far { continue }
-                cell(k, s, run, *r, w, paint, n, if f.1 - f.0 == 2 { Some(k.z(f.0 + 1)) } else { None });
+                cell(k, s, run, *r, w, n, if f.1 - f.0 == 2 { Some(k.z(f.0 + 1)) } else { None });
             }
         }
     }
@@ -150,7 +151,8 @@ fn grid(k: &mut Kit, p: &Plan, z0: f64, f0: i32, f1: i32, dark: bool, less: f64)
 /// One opening behind its hole in the brick: a slanted side that turns into its head in a quarter round, fins between the
 /// windows, and the glass at its back. `n`: the pieces of the round corner.
 #[allow(clippy::too_many_arguments)]
-fn cell(k: &mut Kit, s: &Side, u: V2, z: V2, w: f64, [mat, scoop, round]: [&str; 3], n: usize, floor: Option<f64>) {
+fn cell(k: &mut Kit, s: &Side, u: V2, z: V2, w: f64, n: usize, floor: Option<f64>) {
+    let [mat, scoop, round] = ["Wall", "Scoop", "Round"];
     let near = k.m.near();
     let wide = u[1] - u[0];
     let [r, slant] = corner(wide, z[1] - z[0]);

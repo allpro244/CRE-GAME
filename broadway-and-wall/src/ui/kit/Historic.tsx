@@ -61,6 +61,12 @@ export function HistoricBanner({ game, parcels, bbl, brief }: {
   );
 }
 
+/** The two lines at a button on the map card's desks, which hold only the lot. */
+export function HistoricHere({ bbl }: { bbl: string }) {
+  const game = useStore((s) => s.game), parcels = useStore((s) => s.parcels);
+  return game && parcels ? <HistoricBanner brief bbl={bbl} game={game} parcels={parcels} /> : null;
+}
+
 /** THE ATTORNEY'S DESK: what to pay on a slider, and the odds it buys. */
 export function AttorneyCase({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
   useNativeReads();

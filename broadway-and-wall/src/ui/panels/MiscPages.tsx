@@ -36,7 +36,7 @@ const RULES: readonly [string, readonly [string, string][]][] = [
     ["Failed covenant", "Paid down from cash, then the credit line, if they cover it (switch on Debt). Otherwise cash sweep until 2 clean quarters. 24 months in breach is a default, except on CMBS. No foreclosure for it while payments are current."],
     ["Loan due", "Renews automatically at that day's terms if a lender covers the balance or you can fund the gap. Otherwise extend, refinance, repay, sell or hand back the building. Foreclosure can be filed after 6 months, or 12 if payments stay current."],
     ["Rate cap", "When it expires, a floating rate has no limit."],
-    ["Portfolio facility", "3 missed payments in a row is a default with a cash sweep on every pledged building. At 12 the whole loan is due."],
+    ["Portfolio facility", "Tested, defaulted and foreclosed like a single loan, on all its buildings together."],
   ]],
   ["Taxes", [
     ["Income tax", "25% of the year's taxable income. Losses on sales offset the year's gains, then its income. Past losses offset up to 80% of it and do not expire. Settled each January."],

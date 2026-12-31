@@ -561,8 +561,25 @@ export interface Facility {
     sweep?: boolean;
     /** Consecutive months the contractual coupon was not fully funded. */
     arrearsMs?: number;
-    /** The month they accelerated. A receiver sells the whole pool three months later. */
+    /** Missed payments and default interest, owed before anything else. */
+    pastDue?: number;
+    /** The month a third payment in a row was missed: the lender files six months later. */
+    defaultM?: number;
+    /** The default has been counted on the credit record. */
+    dflt?: boolean;
+    /** The month the lender filed to foreclose. The buildings are sold at the first July sale 14 months on. */
     accelM?: number;
+    /** What repaying early costs until `prepayUntilM`; absent on an older save's loan: nothing. */
+    prepay?: "open" | "stepdown" | "yieldmaint";
+    prepayUntilM?: number;
+    /** Coverage tested once every this many months, not each quarter. */
+    testM?: number;
+    /** A failed test holds the cash and is never a default. */
+    trap?: boolean;
+    dscrFail?: boolean;
+    cleanQs?: number;
+    /** The rate cap a floating loan was closed with. */
+    cap?: { strike: number; expiresM: number };
     /**
      * WHY they accelerated: unpaid debt service, or a called maturity left
      * unpaid. A covenant miss on a current pool is not on the list — it traps

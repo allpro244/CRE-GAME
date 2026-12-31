@@ -29,7 +29,6 @@ import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
-import { RELEASE_PREMIUM } from "@/shared/facility";
 import { lentOn, minDscrToday, opensUnder, REFI_SEASON_M, testsAtClosing } from "@/ui/panels/loanBasis";
 import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
@@ -496,14 +495,14 @@ function FacilityLever({ f, game, parcels }: P) {
   if (!fac) return null;
   const cost = releaseCost(game, parcels, f.bbl), room = fundableNow(game, parcels, { bbl: f.bbl });
   const m = facilityMetrics(game, parcels);
-  // the engine keeps two buildings behind the loan until it is repaid (debt.rs release_from_facility); it is repaid with no penalty
-  const last = fac.bbls.length <= 2, whole = Math.ceil(fac.balance), purse = spendable(game, parcels).total;
+  // the engine keeps two buildings behind the loan until it is repaid (debt.rs release_from_facility)
+  const last = fac.bbls.length <= 2, owed = Math.ceil(fac.balance), whole = owed + Math.round(m.penalty), purse = spendable(game, parcels).total;
   const both = fac.bbls.length === 2 ? "free both" : "free this one";
   return (
     <>
       <Kv rows={[
-        ...(m.dscr !== null ? [["Facility DSCR", `${x2(m.dscr)}, min ${xt(fac.minDSCR)}`] as KvRow] : []),
-        ...(last ? [] : [["Release price", `${usd(cost)}, share plus ${Math.round((RELEASE_PREMIUM - 1) * 100)}%`] as KvRow]),
+        ...(m.dscr !== null ? [["Facility DSCR", `${x2(m.dscr)}${fac.minDSCR > 0 ? `, min ${xt(fac.minDSCR)}` : ""}`] as KvRow] : []),
+        ...(last ? [] : [["Release price", usd(cost)] as KvRow]),
       ]} />
       <Short need={last ? whole : cost} have={last ? purse : room} />
       {!last ? <Acts><button type="button" className="btn btn-sm btn-buy" disabled={cost > room} onClick={() => useStore.getState().releaseFacility(f.bbl)}>Release, {usd(cost)}</button></Acts>
@@ -511,7 +510,7 @@ function FacilityLever({ f, game, parcels }: P) {
         : <div className="pf-confirm">
             <div className="pf-lever-text">{usd(whole)} from cash, then the line. Cash {usd(Math.max(0, game.cash))}.</div>
             <Acts>
-              <button type="button" className="btn btn-sm btn-buy" disabled={whole > purse} onClick={() => useStore.getState().repayFacility(whole, true)}>Repay {usd(whole)}</button>
+              <button type="button" className="btn btn-sm btn-buy" disabled={whole > purse} onClick={() => useStore.getState().repayFacility(owed, true)}>Repay {usd(whole)}</button>
               <button type="button" className="btn btn-sm" onClick={() => setSure(false)}>Cancel</button>
             </Acts>
           </div>}

@@ -506,13 +506,40 @@ pub fn lent_on(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord
 }
 /// What a broker tells the owner of a building it chooses to sell to ask: the second best of what the town's firms would
 /// pay and can, as for a lot (lot_opinion). In an open sale the keenest buyer has only to beat the next one (Vickrey, 1961).
-/// `own` is the owner's own number, which the loans are read at.
+/// `own` is the owner's own number, which the loans are read at, and which it asks where the broker's is no more: a second
+/// best that falls short of it is told as 0. A firm is asked only as far as it could still be one of the two best: its
+/// money first, then its best plan, then its lenders, the firm content with least first. A debug build asks them all.
 pub fn building_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
     let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
     let _books = room::room_memo_scope();
-    let mut pays: Vec<f64> = bid_round(s, lp, recs, rec, &li, lot, None).0.iter().map(|b| min(b.max, b.afford)).collect();
-    pays.sort_by(|a, b| b.total_cmp(a));
-    pays.get(1).copied().unwrap_or(0.0)
+    // (a price is asked to the nearest thousand)
+    let least = max(0.0, own - 1_000.0);
+    let mut two = [least; 2];
+    if let Some(view) = round_view(s, lp, rec, &li) {
+        let rd = open_round(s, lp, recs, rec, &li, view, None, None);
+        let view = rd.view.as_ref().unwrap();
+        // (its bid's money is never more than this: every lender willing, nothing kept for a scheme, but for the sum's own rounding)
+        let mut able: Vec<(f64, f64, usize)> = rd.asks.iter().filter_map(|&i| {
+            let (r, avail) = (&s.rivals[i], room::most_money(s, &s.rivals[i]));
+            let funds = if avail > 0.0 { room::borrows(s, r).reach(avail, view.debt_a, view.debt_cap, f64::INFINITY) * (1.0 + 1e-9) } else { 0.0 };
+            (funds > least).then(|| (firmplans::asset_rate(s, r, &mind::mind_of(s, r)), funds, i))
+        }).collect();
+        able.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+        for (_, funds, i) in able {
+            if !(funds > two[1]) { continue; }
+            let Some(lim) = firmplans::limit_of(s, lp, recs, &s.rivals[i], rec, Some(view), &PlanOpts::default(), lot).filter(|l| l.max > two[1]) else { continue };
+            let Some(pays) = firm_bid_at(s, lp, recs, i, rec, &li, view, rd.n, rd.floor, lim).map(|b| min(b.max, b.afford)) else { continue };
+            if pays > two[0] { two = [pays, two[0]]; } else if pays > two[1] { two[1] = pays; }
+        }
+    }
+    let says = if two[1] > least { two[1] } else { 0.0 };
+    #[cfg(debug_assertions)]
+    {
+        let mut pays: Vec<f64> = bid_round(s, lp, recs, rec, &li, lot, None).0.iter().map(|b| min(b.max, b.afford)).collect();
+        pays.sort_by(|a, b| b.total_cmp(a));
+        assert_eq!(says.to_bits(), pays.get(1).copied().filter(|x| *x > least).unwrap_or(0.0).to_bits());
+    }
+    says
 }
 /// What a broker tells the owner of a building it need not sell: the most any firm in town would pay for it and can fund
 /// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who

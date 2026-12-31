@@ -82,7 +82,7 @@ export function PortfolioPage() {
   // separate assets. Show the site once, under the parent.
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);
   const snooze = useStore((s) => s.docketSnooze);
-  const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [nativeReadsVersion(), game, parcels, snooze]);
+  const docket = useMemo(() => buildDocket(game, parcels, snooze), [nativeReadsVersion(), game, parcels, snooze]);
   const { delistSale } = useStore.getState();
   // (with a filter or a notice's list on, Next and Previous on the building go through the rows shown)
   const open = (bbl: string, tab: PropertyTab = "summary") => { keepOrder(game, among || only.alarm || type ? listed.map((r) => r.h.bbl) : []); useStore.getState().openProperty(bbl, tab); };
@@ -1154,7 +1154,7 @@ type Need = { key: string; label: string; red: boolean; /** It waits for an answ
 function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
   const out = new Map<string, Need[]>();
   for (const it of items) {
-    if (it.more !== undefined || it.key.startsWith("news:")) continue;
+    if (it.key.startsWith("news:")) continue;
     const head = it.key.split(":")[0];
     // (worn parts are one row for all their buildings: each still says so here)
     const of = (head === "parts-fold" || head === "repairs-fold" || head === "vacant-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));

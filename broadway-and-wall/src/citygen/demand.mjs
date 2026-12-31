@@ -294,18 +294,31 @@ export function balanceUses(lots, { seed, density, districts, planV = 18, finish
   const MF = CLASSES.indexOf("multifamily");
   const miss = (k, v) => (k === MF ? Math.max(0, T[k] - v) : Math.abs(v - T[k]));
   const moved = new Uint8Array(items.length);
+  // A change closes at most the floor it moves, so its score has a ceiling whatever the town holds by then. Read from the
+  // highest ceiling down, the search stops at the first that can't beat the best found (the margin is the sums' rounding),
+  // and takes the change the whole list would: the best score, and the earliest among equals.
+  const TOP = new Float64Array(M);
+  for (let j = 0; j < M; j++) {
+    const b = j * 4;
+    const most = (Math.abs(D[b]) + Math.abs(D[b + 1]) + Math.abs(D[b + 2]) + Math.abs(D[b + 3])) * INV[j];
+    TOP[j] = most + FIT[j] + 1e-6 * (1 + most);
+  }
+  let order = Array.from({ length: M }, (_, j) => j).sort((a, b) => TOP[b] - TOP[a] || a - b);
   let moves = 0;
   for (let guard = 0; guard < items.length; guard++) {
     const m0 = [miss(0, S[0]), miss(1, S[1]), miss(2, S[2]), miss(3, S[3])];
     let bj = -1, bs = 0;
-    for (let j = 0; j < M; j++) {
+    // (changes of lots already moved are let go now and then, not walked past every time)
+    if (moves && moves % 64 === 0) order = order.filter((j) => !moved[OWN[j]]);
+    for (const j of order) {
+      if (bj >= 0 && TOP[j] < bs) break;
       if (moved[OWN[j]]) continue;
       const b = j * 4;
       const gain = m0[0] - miss(0, S[0] + D[b]) + m0[1] - miss(1, S[1] + D[b + 1])
         + m0[2] - miss(2, S[2] + D[b + 2]) + m0[3] - miss(3, S[3] + D[b + 3]);
       if (!(gain > 0)) continue;
       const score = gain * INV[j] + FIT[j];
-      if (bj < 0 || score > bs) { bj = j; bs = score; }
+      if (bj < 0 || score > bs || (score === bs && j < bj)) { bj = j; bs = score; }
     }
     if (bj < 0) break;
     const it = items[OWN[bj]], o = opts[bj].o;

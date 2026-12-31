@@ -176,7 +176,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let Some(rec) = rec_of(s, p, &bbl) else { continue };
         if rec.class != AssetClass::Land || rec.lotArea.0 < 1500.0 { continue; }
         if s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| *x == bbl))) { continue; }
-        if crate::month::listings::is_civic_land(s, &bbl) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == bbl)) { continue; }
+        if crate::month::listings::is_civic_land(s, &bbl) || crate::state::firm_of(&s.rivals, &bbl).is_some() { continue; }
         let key = format!("{}|{}|{bbl}", s.rivals[fi].id, s.rivals[fi].capital.as_ref().map_or("undefined", |c| c.as_str()));
         let ds0 = match schemes.get(&key) {
             Some(x) => *x,

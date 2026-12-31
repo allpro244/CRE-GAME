@@ -166,8 +166,8 @@ export function buildField(spec) {
     const gx0 = Math.floor(p[0] / BK), gy0 = Math.floor(p[1] / BK);
     for (let r = 0; r < 40; r++) {
       for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
-        for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
-          if (Math.max(Math.abs(gx - gx0), Math.abs(gy - gy0)) !== r) continue;
+        // the square's edge alone, in the same order: what is inside it was read at a smaller r
+        for (let gy = gy0 - r; gy <= gy0 + r; gy += Math.abs(gx - gx0) === r ? 1 : 2 * r) {
           for (const s of bucket.get(bk(gx, gy)) ?? []) {
             const a = ring[s], b = ring[(s + 1) % ring.length];
             const ex = b[0] - a[0], ey = b[1] - a[1];

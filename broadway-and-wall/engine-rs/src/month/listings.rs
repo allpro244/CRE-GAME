@@ -181,6 +181,7 @@ fn asks_again(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap,
     let asks: Vec<Option<(f64, f64)>> = {
         let st: &GameState = s;
         let (lp, sn) = (value::LandPx::new(&st.econ, mk), RefCell::new(snap.clone()));
+        let _books = room::scope_on(st);
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), relet.len(), 1, |lp, recs, k| {
             let (li, rec) = (&st.listings[relet[k]], &deeds[relet[k]].as_ref()?.0);
             if li.read.is_none() || !super::tapetalk::sells_on_plan(li, rec.bldgArea.0 > 0.0) || st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some()) || offered_to_you(li, month) { return None; }
@@ -1379,6 +1380,8 @@ fn price_new(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing
         let st: &GameState = s;
         let mk = land::market_of(&st.econ);
         let (lp, sn, m) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(lots::TownSnap::new(st, p)), mk.as_ref());
+        // (one scope for every building: a firm's room and reserve are the same whichever of them it is asked about)
+        let _books = room::scope_on(st);
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), new.len(), 1, |lp, recs, k| {
             let li = &st.listings[new[k]];
             let rec = recs(&li.bbl)?;

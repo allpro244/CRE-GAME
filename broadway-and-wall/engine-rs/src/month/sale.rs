@@ -303,7 +303,9 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let kicker = h.loan.val().and_then(|l| l.kicker).map_or(0.0, |v| v.0);
     let kick = if kicker != 0.0 && !kicker.is_nan() && prop_gain > 0.0 { round(prop_gain * kicker) } else { 0.0 };
     let (stack_bal, mut break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
-    let release = super::refi::release_cost(s, dv, p, snap, &h.bbl);
+    let out = super::refi::release_cost(s, dv, p, snap, &h.bbl);
+    let release = out.principal;
+    break_fee += out.penalty;
     let mut loan_payoff = stack_bal;
     let mut to_owners = net - loan_payoff - kick - break_fee - release;
     let mut forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };

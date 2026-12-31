@@ -86,23 +86,25 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         if live_only && l.failedM.is_some() { continue; }
         if !acc.iter().any(|a| same(a.0, &l.name)) { acc.push((&l.name, 0.0, 0.0)); }
     }
+    // (what is on each desk is the same whoever asks: in a scope it is added up once)
+    let whole = opening && room::lent_out(s, || lent_out(s), |out| for a in acc.iter_mut() { a.1 = out.iter().find(|x| same(&x.0, a.0)).map_or(0.0, |x| x.1); }).is_none();
     let mut loan = |x: &CityLoan| {
         if x.heldBy.is_some() { return; }
         let Some(a) = acc.iter_mut().find(|a| same(a.0, &x.lender)) else { return };
         let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
-        a.1 += v;
+        if whole || !opening { a.1 += v; }
         if x.obligorId == obligor { a.2 += v; }
     };
-    if opening { for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { loan(x); } } else { for (_, x) in room::loans_of(s, obligor) { loan(x); } }
+    if whole { for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { loan(x); } } else { for (_, x) in room::loans_of(s, obligor) { loan(x); } }
     let mut line = |r: &Rival| {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if !(lb > 0.0) { return; }
         let Some(bank) = r.lineBank.as_deref() else { return };
         let Some(a) = acc.iter_mut().find(|a| same(a.0, bank)) else { return };
-        a.1 += lb;
+        if whole || !opening { a.1 += lb; }
         if r.id == obligor { a.2 += lb; }
     };
-    if opening { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
+    if whole { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
     for j in room::jobs_of(s, obligor) {
         let d = j.debt.map_or(0.0, |v| v.0);
         if !(d != 0.0 && !d.is_nan()) { continue; }
@@ -110,6 +112,14 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         if let Some(a) = acc.iter_mut().find(|a| same(a.0, lender)) { a.2 += d; }
     }
     acc
+}
+/// What each lender has out: its loans, sold ones aside, in the book's order, then the firms' lines.
+fn lent_out(s: &GameState) -> room::Lent {
+    let mut out = room::Lent::new();
+    let mut add = |who: &str, v: f64| match out.iter_mut().find(|x| crate::state::same(&x.0, who)) { Some(x) => x.1 += v, None => out.push((who.into(), 0.0 + v)) };
+    for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { if x.heldBy.is_none() { add(&x.lender, x.balance.0 * x.share.map_or(1.0, |v| v.0)); } }
+    for r in &s.rivals { if let (Some(bank), Some(b)) = (r.lineBank.as_deref(), r.lineBal.filter(|b| b.0 > 0.0)) { add(bank, b.0); } }
+    out
 }
 /// deskWithRoom: some live desk would take `amount` more against this name.
 pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) -> bool {
@@ -131,6 +141,8 @@ pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64
 pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, opening: bool, rows: Option<&[&CityLoan]>) -> f64 {
     if l.failedM.is_some() { return 0.0; }
     let opening = at_opening(s, opening);
+    let out = if opening { room::lent_out(s, || lent_out(s), |out| out.iter().find(|x| x.0 == l.name).map_or(0.0, |x| x.1)) } else { None };
+    let whole = opening && out.is_none();
     let (mut on_desk, mut exposure) = (0.0, 0.0);
     let mut add = |x: &CityLoan| {
         if x.lender != l.name || x.heldBy.is_some() { return; }
@@ -140,7 +152,7 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
     };
     // (past the opening `on_desk` is not read, room_of, so only this name's own paper is asked for)
     match rows {
-        _ if opening => for (_, x) in s.cityLoans.iter().flat_map(|b| &b.0) { add(x); },
+        _ if whole => for (_, x) in s.cityLoans.iter().flat_map(|b| &b.0) { add(x); },
         Some(rows) => for x in rows { add(x); },
         None => for (_, x) in room::loans_of(s, obligor) { add(x); },
     }
@@ -148,11 +160,11 @@ pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, open
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if r.lineBank.as_deref() == Some(l.name.as_str()) && lb > 0.0 { on_desk += lb; if r.id == obligor { exposure += lb; } }
     };
-    if opening { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
+    if whole { s.rivals.iter().for_each(&mut line); } else { room::rivals_named(s, obligor).into_iter().for_each(&mut line); }
     for j in room::jobs_of(s, obligor) {
         if j.lender.as_deref() == Some(l.name.as_str()) { exposure += j.debt.map_or(0.0, |v| v.0); }
     }
-    room_of(s, l, on_desk, exposure, opening)
+    room_of(s, l, out.unwrap_or(on_desk), exposure, opening)
 }
 /// deskRooms: every desk's room for this borrower, off one walk.
 pub(super) fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
@@ -178,7 +190,10 @@ fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
 pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
     let _still = super::lendtape::still(s);
     let ls = s.lenders.as_deref().unwrap_or(&[]);
-    let rooms = if at_opening(s, o.opening) { desk_rooms(s, obligor, true).into() } else { room::desks_seen(s, obligor, || desk_rooms(s, obligor, false)) };
+    let opening = at_opening(s, o.opening);
+    // (the opening's own reading is kept beside a later month's, under the name with a mark no firm's id has)
+    let name: std::borrow::Cow<str> = if opening && s.month.0 != 0.0 { format!("{obligor}|opening").into() } else { obligor.into() };
+    let rooms = room::desks_seen(s, &name, || desk_rooms(s, obligor, opening));
     let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
     let (most, why, _) = most_lent_in(s, &rooms, value, noi_yr, max_ltv, o);
     (most, why)

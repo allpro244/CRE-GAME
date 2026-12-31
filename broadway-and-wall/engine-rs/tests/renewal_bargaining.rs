@@ -191,39 +191,47 @@ fn letters(bbls: &[String]) {
 #[cfg_attr(test, test)]
 fn a_counter_out_of_reach_gains_nothing() {
     let bbls = town();
-    letters(&bbls);
-    look(|s, p| {
-        // for each letter: what the tenant's last word is worth, or None where it left; a deal at once is what was asked
-        let mut ask = |s: &mut GameState, l: &LOI, over: f64| -> (&'static str, f64) {
-            let was = s.clone();
-            let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * over), ti_psf: Some(l.tiPsf.0), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: Some(l.termM.0), best_final: false, due: true };
-            let mut sn = lots::TownSnap::new(s, p);
-            let _ = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c));
-            let out = match s.lois.iter().find(|x| x.id == l.id) {
-                Some(x) => ("final", x.rentPsf.0 / l.rentPsf.0),
-                None if s.holdings.get(&l.bbl).unwrap().tenants[l.tenantIdx.unwrap().0 as usize].nonRenewM.is_some() => ("left", 0.0),
-                None => ("signed", over),
+    // three months' letters, counted together: one letter that leaves moves a single month's average by a point, which is
+    // about all there is between asking 1.3 and 1.6 times the offer
+    let overs = [1.0, 1.04, 1.08, 1.15, 1.3, 1.6, 2.5];
+    let (mut wrote_n, mut sum, mut left) = (0, [0.0; 7], [0; 7]);
+    for _ in 0..3 {
+        letters(&bbls);
+        look(|s, p| {
+            // for each letter: what the tenant's last word is worth, or None where it left; a deal at once is what was asked
+            let mut ask = |s: &mut GameState, l: &LOI, over: f64| -> (&'static str, f64) {
+                let was = s.clone();
+                let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * over), ti_psf: Some(l.tiPsf.0), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: Some(l.termM.0), best_final: false, due: true };
+                let mut sn = lots::TownSnap::new(s, p);
+                let _ = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c));
+                let out = match s.lois.iter().find(|x| x.id == l.id) {
+                    Some(x) => ("final", x.rentPsf.0 / l.rentPsf.0),
+                    None if s.holdings.get(&l.bbl).unwrap().tenants[l.tenantIdx.unwrap().0 as usize].nonRenewM.is_some() => ("left", 0.0),
+                    None => ("signed", over),
+                };
+                *s = was;
+                out
             };
-            *s = was;
-            out
-        };
-        let wrote: Vec<LOI> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal).cloned().collect();
-        let (mut mean, mut left, mut best) = (Vec::new(), Vec::new(), 0.0);
-        for over in [1.0, 1.04, 1.08, 1.15, 1.3, 1.6, 2.5] {
-            let got: Vec<(&str, f64)> = wrote.iter().map(|l| ask(s, l, over)).collect();
-            let n = |k: &str| got.iter().filter(|x| x.0 == k).count();
-            let rent = got.iter().map(|x| x.1).sum::<f64>() / got.len() as f64;
-            println!("{over} times the offer: {} signed, {} last words, {} left, rent {rent:.3} of the first offers", n("signed"), n("final"), n("left"));
-            assert!(got.iter().all(|x| x.0 != "final" || x.1 <= (1.0 + over) / 2.0 + 0.05), "a tenant came more than halfway to {over} times its offer");
-            left.push(n("left"));
-            mean.push(rent);
-            if rent > best { best = rent; }
-        }
-        assert!(wrote.len() > 30);
-        // 1.3 times the offer against 1.6 and 2.5: the higher the ask past what most could meet halfway, the worse it does
-        assert!(mean[5] < mean[4] && mean[6] < mean[5] && best < 1.08, "the highest ask is the best counter: {mean:?}");
-        assert!(left.last() > left.iter().nth(3), "nobody left over an ask far out of reach: {left:?}");
-    });
+            let wrote: Vec<LOI> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal).cloned().collect();
+            assert!(wrote.len() > 30);
+            wrote_n += wrote.len();
+            for (k, over) in overs.into_iter().enumerate() {
+                let got: Vec<(&str, f64)> = wrote.iter().map(|l| ask(s, l, over)).collect();
+                assert!(got.iter().all(|x| x.0 != "final" || x.1 <= (1.0 + over) / 2.0 + 0.05), "a tenant came more than halfway to {over} times its offer");
+                let n = |k: &str| got.iter().filter(|x| x.0 == k).count();
+                println!("{over} times the offer: {} signed, {} last words, {} left", n("signed"), n("final"), n("left"));
+                left[k] += n("left");
+                sum[k] += got.iter().map(|x| x.1).sum::<f64>();
+            }
+        });
+    }
+    let mean = sum.map(|x| x / wrote_n as f64);
+    println!("rent, of the first offers: {mean:.3?}");
+    // 1.3 times the offer against 1.6 and 2.5: past what most could meet halfway a higher ask gains nothing, then costs. (1.3
+    // and 1.6 come out even: 1.060 and 1.058 before shop rents followed the leases signed, 1.062 and 1.064 after. One month's
+    // letters had been read as 1.6 doing worse.)
+    assert!(mean[5] < mean[4] + 0.01 && mean[6] < mean[4] - 0.05 && mean.iter().all(|x| *x < 1.08), "the highest ask is the best counter: {mean:?}");
+    assert!(left[6] > left[3], "nobody left over an ask far out of reach: {left:?}");
 }
 
 /// WHAT CAPS A SITTING TENANT'S RENT IS THE MOVE: like space at the going rent, and what moving to it would cost. With nothing empty in town a shop

@@ -162,9 +162,6 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     }
     let (sum_parts, indicative, depth) = portfolio_quote_depth(s, p, &clean);
     if ask <= 0.0 { return Outcome::err("Enter a price."); }
-    if depth == 0 {
-        return Outcome::err(format!("No firm in the city can pay for a {} package. Sell the buildings individually or wait for a larger buyer.", money(sum_parts)));
-    }
     // (a bid you never asked for gives way to a package of your own)
     turn_down(s);
     let m = s.month;
@@ -175,10 +172,11 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
     let book = portfolio_settlement(s, p, &clean, round(ask));
     let pledged = book.release + book.facility_due;
     let n = clean.len();
-    let text = format!("Package listed · {n} buildings · asking {}, individual appraisals {}: {}. {depth} firm{} in the city can pay for it. {}{}",
+    let text = format!("Package listed · {n} buildings · asking {}, individual appraisals {}: {}. {} {}{}",
         money(ask), money(sum_parts),
         if ask >= sum_parts { "at or above appraisal".to_string() } else { format!("{}% under", to_fixed((1.0 - ask / sum_parts) * 100.0, 0)) },
-        if depth == 1 { "" } else { "s" },
+        // (nobody today is not nobody for good: it stands for sale until somebody can, as one building does)
+        match depth { 0 => "No firm in the city can buy it whole today.".to_string(), 1 => "1 firm in the city can buy it.".to_string(), n => format!("{n} firms in the city can buy it.") },
         if rich_ask { format!("Ask is over the likely price ({}), so expect few bids. ", money(indicative)) }
         else if eager >= 0.95 { "Ask is at the likely price. ".to_string() } else { String::new() },
         if pledged > 0.0 {

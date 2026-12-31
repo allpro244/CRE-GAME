@@ -3,7 +3,7 @@
 //
 // AutoCaps.maxSf: the team signs only letters for less than that many square
 // feet; a letter for that much or more is referred to the owner (it stays on
-// the desk, `referred`), as a major lease always is. Checked on real letters
+// the desk, `referred`). Checked on real letters
 // in several towns:
 //
 //   1. each letter tried with the limit at its own size (referred, nothing
@@ -83,7 +83,7 @@ for (const run of [0, 1, 2]) {
 }
 ok(letters > 0, `letters tried: ${letters}`);
 ok(atRef === letters && atSigned === 0, `with the limit at the letter's size, every one is referred to you (${atRef} of ${letters}) and none signed (${atSigned})`);
-ok(aboveRef === 0, `with the limit just above it, none is referred for size (${aboveRef}; ${aboveMajor} major leases referred as always)`);
+ok(aboveRef === 0, `with the limit just above it, none is referred for size (${aboveRef}; ${aboveMajor} major leases)`);
 ok(yearSmall > 0 && yearBig === 0, `a year on auto under ${LIMIT.toLocaleString()} sf: ${yearSmall} smaller leases signed, ${yearBig} at or over the limit; ${yearRef} referred to you`);
 console.log(bad ? `autolease-size-limit: ${bad} FAILED` : "autolease-size-limit: OK");
 process.exit(bad ? 1 : 0);

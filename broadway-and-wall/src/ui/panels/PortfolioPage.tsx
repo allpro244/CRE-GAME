@@ -981,7 +981,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
             <div className="hint" style={{ marginTop: 12 }}>
               {inbound
                 ? "Bid expired."
-                : q.depth <= 0 ? "No bids. No buyer can pay for this package."
+                : q.depth <= 0 ? "No bids. No firm can buy the whole package today."
                   : live.ask > q.indicative * 1.05 ? "No bids. Asking price is above the likely price."
                     : age > 3 ? "No bids." : "No bids. First bids take 1 to 3 mo."}
             </div>
@@ -1045,7 +1045,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
           <div className="hint">
             {preview.facilityDue > 0
               ? `Leaves fewer than ${FACILITY_MIN_ASSETS} buildings in the portfolio facility, so it is repaid in full at closing. ` : ""}
-            {q.depth <= 0 ? "No buyer can pay for this package." : ""}
+            {q.depth <= 0 ? "No firm can buy the whole package today. It can stay for sale until one can. Fewer buildings bring more buyers." : ""}
           </div>
           {/* up to double the indication (owner, 2026-12-07: "list for 100% more if you want"); the market, not the slider, says no */}
           <Slider min={80} max={200} step={1} value={askPct} onChange={setAskPct}
@@ -1056,8 +1056,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
           <div className="btn-row">
             <button
               className="btn btn-buy"
-              disabled={q.depth <= 0 || barred.length > 0}
-              title={q.depth <= 0 ? "No buyer can pay for this package" : undefined}
+              disabled={barred.length > 0}
               onClick={async () => {
                 setNewAsk(null);
                 await sellPortfolio(bundle, ask);

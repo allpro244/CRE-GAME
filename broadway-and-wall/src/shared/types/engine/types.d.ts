@@ -461,8 +461,8 @@ export interface LOI {
      */
     tourId?: number;
     /**
-     * AUTO-LEASE SENT THIS UP: a major lease (leasing.ts isMajorLease) on a
-     * building on auto-lease, left for the owner to answer.
+     * AUTO-LEASE SENT THIS UP: one over the size limit, or a big tenant's
+     * renewal it would have turned down, left for the owner to answer.
      */
     referred?: boolean;
     /** The player's listing broker brought it, on a building still going up. */
@@ -979,7 +979,8 @@ export interface Holding {
      * AUTO-LEASE: every letter at this building — new tenants, renewals,
      * expansions, and tenants' relief or give-back requests — is answered for
      * you by one rule (leasing.ts autoAccept) inside the concession caps, and
-     * only a major lease reaches your desk. Same terms, same commission and the
+     * only one over your size limit, or a big tenant's renewal it would
+     * turn down, reaches your desk. Same terms, same commission and the
      * same tenant reactions as clicking the buttons yourself (see autoLeaseDesk).
      */
     autoLease?: boolean;

@@ -191,3 +191,19 @@ at the shore than classic. Generation takes ~1.5x as long (0.8-1.6 s per City is
   gore rule already take the worst, sliver % is 0-0.1.
 - **Performance**: ~1.5x generation time; Great City ~2.1 s. Acceptable for the setup preview
   (off-thread) but watched.
+
+## 6. Plan 25: a bigger town is made of more city
+
+Until plan 25 a town drew three to five districts, its parks and about ten stations first, and its size then stretched the
+drawing: Great City was City seen through a magnifying glass. From plan 25 a Natural town larger than City gets more of
+everything at the size it really is. Hamlet, Town and City are cut as before, and an older save keeps its own town.
+
+- **Counts** come from the land, at Manhattan's density: neighbourhoods, parks, small squares, stations
+  (`src/citygen/quarters.mjs`, with each source). A neighbourhood has a kind (lofts, tenements, rows, flats, an estate) that
+  sets its blocks, lots, storeys and years, and its edges run down streets.
+- **Centres**: the main downtown, a second one, sometimes a third, and a shopping street in each neighbourhood.
+- **Height**: the ground at the centre was priced the same in every size, and every tower stopped at 4.5 times its plate's
+  narrow side. Both now follow the size: dearer ground builds taller and slimmer, to the 7 to 1 the Empire State stands at.
+  Above that the lot's own zoning stops it (63 floors at most).
+- **Slips, promenade and ponds** keep their real size instead of being stretched with the shore.
+- **World City** is sized by its lots: `stretchFor` in `src/citygen/index.mjs`.

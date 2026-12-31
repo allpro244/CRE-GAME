@@ -28,6 +28,8 @@ five parts, about 25 minutes in all, each with its own limit:
 - Godot times every render pass on the card (`--gpu-profile`). The report lists them at Ultra, and what the 10 slowest
   frames of each stretch spent more on than the rest.
 - Months and clicks run at the player's own frame rate and High; graphics runs with v-sync off.
+- Since 31 December 2026 (city plan 25) that seed cuts another town: 4,452 lots for 4,404, with more tall buildings, parks and
+  stations. Runs from before it do not compare.
 - Since 25 December 2026 Godot builds the town on three threads (`CPU_USE_REPORT.md` section 37). The log's `WORLD built` line then
   gives the time of each stretch, not of each kind of work, and does not compare with an earlier run's; `WORLD went up` does.
 - A month is timed from asking for it to the page's frame with it in. The engine's share is from the page's call to its

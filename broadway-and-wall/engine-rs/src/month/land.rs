@@ -9,7 +9,7 @@
 //! TypeScript prices it in its own engine, and the reader reports it.
 
 use crate::jsnum::min;
-use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, SaleFit, TenderExp, TierCtx, LOT_X, REC_STRIDE, SALE_FIT};
+use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, RentClimb, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, SaleFit, TenderExp, TierCtx, LOT_X, REC_STRIDE, SALE_FIT};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
 use crate::state::{JsMap, JsNum};
@@ -62,6 +62,7 @@ fn econ_fields(e: &Econ) -> R<Market> {
         landQueue: may(e.landQueue.as_ref(), |m| by_class(m, |q| Ok(LandQueue { psf: nums(&q.psf)?, ahead: nums(&q.ahead)?, total: num(&q.total)?, absYr: num(&q.absYr)?, r: num(&q.r)? })))?,
         bands: may(e.bands.as_ref(), |m| by_class(m, |b| Ok(Bands { stock: nums(&b.stock)?, occ: nums(&b.occ)?, rent: nums(&b.rent)?, read: may(b.read.as_deref(), nums)? })))?,
         locBands: may(e.locBands.as_ref(), |m| by_class(m, |b| Ok(LocBands { w: nums(&b.w)?, rent: nums(&b.rent)?, read: may(b.read.as_deref(), nums)? })))?,
+        rentClimb: may(e.rentClimb.as_ref(), |m| by_class(m, |c| Ok(RentClimb { by: num(&c.by)?, at: num(&c.at)? })))?,
         tierCtx: may(e.tierCtx.as_ref(), |t| Ok(TierCtx { month: num(&t.month)?, vintage: Some(by_class(&t.vintage, num)?) }))?,
         opexIdx: may(e.opexIdx.as_ref(), |o| Ok(OpexIdx { labour: num(&o.labour)?, energy: num(&o.energy)?, ins: num(&o.ins)? }))?,
         desk: may(desk, |p| Ok(DeskPx { fund: num(&p.fund)?, opex: num(&p.opex)?, el: loss(&p.el)?, cap: loss(&p.cap)? }))?,
@@ -146,6 +147,7 @@ fn market_key(e: &Econ, out: &mut Vec<u64>) {
     opt(o, e.landQueue.as_ref(), |o, m| by(o, m, |o, q| { ns(o, &q.psf); ns(o, &q.ahead); n(o, &q.total); n(o, &q.absYr); n(o, &q.r); }));
     opt(o, e.bands.as_ref(), |o, m| by(o, m, |o, b| { ns(o, &b.stock); ns(o, &b.occ); ns(o, &b.rent); opt(o, b.read.as_deref(), ns); }));
     opt(o, e.locBands.as_ref(), |o, m| by(o, m, |o, b| { ns(o, &b.w); ns(o, &b.rent); opt(o, b.read.as_deref(), ns); }));
+    opt(o, e.rentClimb.as_ref(), |o, m| by(o, m, |o, c| { n(o, &c.by); n(o, &c.at); }));
     opt(o, e.tierCtx.as_ref(), |o, t| { n(o, &t.month); by(o, &t.vintage, n); });
     opt(o, e.opexIdx.as_ref(), |o, x| { n(o, &x.labour); n(o, &x.energy); n(o, &x.ins); });
     opt(o, e.deskPx.as_ref().and_then(|d| d.get(CONSTRUCTION_LENDER)), |o, p| {

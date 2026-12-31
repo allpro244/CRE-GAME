@@ -8,8 +8,8 @@
 //! array, its holes null (NaN here). A null in the state's JSON reads as NaN
 //! here and as null there: at a `??` both take the default.
 use crate::fmath::{exp, log, pow};
-use crate::jsnum::{max, min};
-use crate::state::types::{Comp, Econ, EconBandsEntry, EconLocBandsEntry, EconRentFiltEntry};
+use crate::jsnum::{fixed, max, min};
+use crate::state::types::{Comp, Econ, EconBandsEntry, EconLocBandsEntry, EconRentClimbEntry, EconRentFiltEntry};
 use crate::state::{JsMap, JsNum};
 use super::market::truthy;
 use super::tables::{self as tb, get};
@@ -120,6 +120,38 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
     }
     *slot = Some(js(&bp));
     out
+}
+
+/// HOW FAR RENTS CLIMB WITH THE PLACE, READ OFF THE NEW LEASES. The formula charges a shop the full step for its address and its frontage: a
+/// place worth twice another is quoted at twice the rent. Leases do not sign so. A firm's worth for a place rises with the log of it, and few
+/// firms have the budget for the best, so over three towns and six years (573 leases) a place worth twice as much signed for 1.3 to 1.5 times
+/// the rent, and the best corners stood empty for years at a "market rent" nobody paid. An appraiser reads that climb off the
+/// leases signed, and so does this: the line through each new lease's rent over its quoted rent against its place's worth, moved as far as the
+/// month's leases are evidence (the same filter as the bands). It turns about the average place let when it is first read, so the going rent
+/// stays where it was. `first` reads the whole window: a street that has none yet, or a save from before.
+pub fn read_climb(e: &mut Econ, k: &str, m: f64) {
+    if !super::tenantmkt::own_budgets(k) { return; }
+    let idx = e.effRentIdx.as_ref().and_then(|x| x.get(k)).map_or(0.0, |v| v.0);
+    let Some(list) = e.comps.as_ref().and_then(|c| c.get(k)) else { return };
+    if !(idx > 0.0) || list.len() < 2 { return; }
+    let was = e.rentClimb.as_ref().and_then(|c| c.get(k)).cloned();
+    let new: Vec<(f64, f64, f64)> = list.iter().filter(|c| c.m.0 > m - tb::RENT_COMP_WINDOW_M && !c.r.is_some_and(|r| truthy(r.0)) && c.e.0 > 0.0)
+        .filter_map(|c| Some((c.m.0, c.g?.0, log(c.e.0 / idx)))).collect();
+    if new.len() < 2 { return; }
+    let ys: Vec<f64> = list.iter().map(|c| log(max(1e-9, c.e.0))).collect();
+    let my = sum(&ys) / ys.len() as f64;
+    let rv = max(1e-4, ys.iter().fold(0.0, |a, &y| a + (y - my) * (y - my)) / (ys.len() - 1) as f64);
+    let n = new.len() as f64;
+    let (mg, mr) = (new.iter().fold(0.0, |a, x| a + x.1) / n, new.iter().fold(0.0, |a, x| a + x.2) / n);
+    // (before any was read the climb may be as far off as one lease stands from another)
+    let first = was.is_none();
+    let was = was.unwrap_or(EconRentClimbEntry { by: JsNum(1.0), at: JsNum(fixed(mg, 4)), P: JsNum(rv) });
+    let p = was.P.0 + tb::RENT_Q;
+    let (mut span, mut with) = (0.0, 0.0);
+    for x in new.iter().filter(|x| first || x.0 == m) { span += (x.1 - mg) * (x.1 - mg); with += (x.1 - mg) * (x.2 - mr); }
+    let kk = if span > 0.0 { p / (p + rv / span) } else { 0.0 };
+    let by = if span > 0.0 { was.by.0 + kk * with / span } else { was.by.0 };
+    e.rentClimb.get_or_insert_with(JsMap::new).set(k, EconRentClimbEntry { by: JsNum(by), at: was.at, P: JsNum((1.0 - kk) * p) });
 }
 
 /// locBandsFor (bands.ts): the class's location swings, opened at one.
@@ -275,7 +307,11 @@ pub fn tick_bands(e: &mut Econ, k: &str, month: Option<f64>) {
     // 4. RENT
     let mut fresh = vec![false; NB];
     if k != "multifamily" && e.streetRolls.is_some() {
+        if let Some(m) = month { read_climb(e, k, m); }
         let mut l_rent = nums(&loc_bands_for(&mut e.locBands, k).rent);
+        // (a lease's part of the climb is not its band's)
+        let climb = e.rentClimb.as_ref().and_then(|c| c.get(k)).map(|c| (c.by.0 - 1.0, c.at.0));
+        let up = |c: &Comp| match (climb, c.g) { (Some((by, at)), Some(g)) => by * (g.0 - at), _ => 0.0 };
         let empty: Vec<Comp> = Vec::new();
         let list: &[Comp] = e.comps.as_ref().and_then(|c| c.get(k)).map_or(&empty[..], |v| &v[..]);
         let idx = e.effRentIdx.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0);
@@ -283,7 +319,7 @@ pub fn tick_bands(e: &mut Econ, k: &str, month: Option<f64>) {
         let idx = if idx.is_nan() { 0.0 } else { idx };
         let ro = band_read_out(list, idx);
         let fr = month.map(|m| {
-            let l_off = |c: &Comp| match c.lb { Some(lb) => log(max(1e-9, index_of(lb.0).map_or(1.0, |i| at_or(&l_rent, i, 1.0)))), None => 0.0 };
+            let l_off = |c: &Comp| match c.lb { Some(lb) => log(max(1e-9, index_of(lb.0).map_or(1.0, |i| at_or(&l_rent, i, 1.0)))), None => 0.0 } + up(c);
             filtered_band_read_out(list, idx, &mut e.rentFilt, k, m, &rent, &|c| Some(c.b.0), &l_off, false)
         });
         for b in 0..NB {
@@ -294,7 +330,7 @@ pub fn tick_bands(e: &mut Econ, k: &str, month: Option<f64>) {
             fresh[b] = true;
         }
         if let Some(m) = month {
-            let off = |c: &Comp| log(max(1e-9, index_of(c.b.0).map_or(1.0, |i| at_or(&rent, i, 1.0))));
+            let off = |c: &Comp| log(max(1e-9, index_of(c.b.0).map_or(1.0, |i| at_or(&rent, i, 1.0)))) + up(c);
             let fl = filtered_band_read_out(list, idx, &mut e.rentFilt, k, m, &l_rent, &|c| c.lb.map(|v| v.0), &off, true);
             for b in 0..NB { if let Some(v) = fl[b] { if v > 0.0 { put(&mut l_rent, b, max(0.2, v)); } } }
             // the evidence behind each address band: the feet signed there in the window

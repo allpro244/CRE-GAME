@@ -58,7 +58,7 @@ import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage, OccHistory, occRange } from "./Income";
 import { OwnerPays } from "@/ui/panels/FundSplit";
-import { ScoreBreakdown, lowestPart } from "./ScoreCard";
+import { PartLine, ScoreBreakdown, lowestPart } from "./ScoreCard";
 import { useSettled } from "@/ui/useSettled";
 import { leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
@@ -625,6 +625,7 @@ function ServiceLever({ f, game, parcels }: P) {
             right={saved === o.key ? null : <i className={now - noiAt(o.key) > 0 ? "pf-bad" : "pf-good"}>{perYr(now - noiAt(o.key))}</i>} />
         ))}
       </div>
+      {usesOf(rec).includes("multifamily") && <div className="pf-lever-text">Apartments: no effect on renewals or rents, only on cost. Parts wear by the Upkeep plan and their grade.</div>}
       {d !== saved && <Effect rows={engineRows(game, parcels, f, { ...h, service: d })} note="Tenant rating moves over about 3 yr." />}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={d === saved} onClick={() => useStore.getState().ops(bbl, { service: d })}>{d === saved ? "Select a level" : `Switch to ${pick.label}`}</button>
@@ -734,8 +735,8 @@ export function WorksLever({ f, game, parcels }: P) {
           <div className="pf-work" key={p.id}>
             {open && <input type="checkbox" aria-label={`Replace ${p.label.toLowerCase()}`} checked={on} onChange={(ev) => setTicked({ ...ticked, [p.id]: ev.target.checked })} />}
             <div>
-              <b>{p.label}</b>
-              <span>{what}, {due}, {p.months} mo</span>
+              {h.parts ? <PartLine part={p.part} rec={rec} h={h} game={game} /> : <b>{p.label}</b>}
+              <span>{what}{h.parts ? "" : `, ${due}`}, {p.months} mo to replace</span>
               {open && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)} against leaving it</span>}
               {open && h.yrApprY !== undefined && <span>Appraisal {usdSigned(e.adds)} once done</span>}
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}

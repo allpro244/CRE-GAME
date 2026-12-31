@@ -117,7 +117,7 @@ export interface VacRead {
  */
 export function outlookLine(o: LeaseOutlook, use: string): string {
   const would = o.would >= 0.95 ? `~${Math.round(o.would)}` : o.would >= 0.05 ? "under 1" : "none";
-  return `${o.looking} tenant${o.looking === 1 ? "" : "s"} seeking ${use}, ${o.fit} fit, ${would} would sign`;
+  return `${o.looking} tenant${o.looking === 1 ? "" : "s"} seeking ${use}, ${o.fit} fit, ${would} would pay your rent`;
 }
 export function outlookWhy(o: LeaseOutlook): string | null {
   if (!(o.fit > 0)) return o.looking > 0 ? "All need more space than this." : null;

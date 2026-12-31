@@ -612,6 +612,10 @@ pub(super) fn loc_swing_of(m: &Market, u: usize, loc: f64) -> f64 {
     if w > 0.0 { a / w } else { 1.0 }
 }
 
+/// HOW FAR RENTS CLIMB WITH THE PLACE, over the full step the formula charges for it: `by` is the share of the step that leases sign for, `at`
+/// the log place the climb turns about, `place` the plate's and the address's multiples together (month/bands.rs `read_climb`).
+pub fn climb_mult(by: f64, at: f64, place: f64) -> f64 { if by == 1.0 { 1.0 } else { exp((by - 1.0) * (log(max(1e-6, place)) - at)) } }
+
 pub(super) fn cond_mult_at(idx: f64) -> f64 {
     let pts = COND_PTS;
     if idx <= pts[0].0 { return pts[0].1; }

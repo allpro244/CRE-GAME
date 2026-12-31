@@ -210,7 +210,18 @@ pub(super) fn loc_swing_of(econ: &Econ, use_: &str, loc: f64) -> f64 {
 }
 /// swingOf.
 pub fn swing_of(econ: &Econ, rec: &ParcelRecord, use_: &str, score: f64) -> f64 {
-    loc_swing_of(econ, use_, loc_score_of(rec, use_)) * score_rent_mult(econ, use_, score)
+    loc_swing_of(econ, use_, loc_score_of(rec, use_)) * score_rent_mult(econ, use_, score) * climb_of(econ, rec, use_)
+}
+/// What new leases say of how far rents climb with the place (bands.rs `read_climb`), over the full step `placed_rent` charges for it.
+pub(super) fn climb_of(econ: &Econ, rec: &ParcelRecord, use_: &str) -> f64 {
+    let Some(c) = econ.rentClimb.as_ref().and_then(|c| c.get(use_)) else { return 1.0 };
+    crate::land::value::climb_mult(c.by.0, c.at.0, plate_rent_mult(rec, use_) * location_rent_mult(rec, econ, Some(use_)))
+}
+/// A place's worth over the use's average place, in logs: its floor's shape and its address, as `placed_rent` has them. Only a use whose
+/// climb is read has one.
+pub(super) fn place_ln(econ: &Econ, rec: &ParcelRecord, use_: &str) -> Option<f64> {
+    if !super::tenantmkt::own_budgets(use_) { return None; }
+    Some(fmath::log(max(1e-6, plate_rent_mult(rec, use_) * location_rent_mult(rec, econ, Some(use_)))))
 }
 
 // ── the location and the plate ──────────────────────────────────────────

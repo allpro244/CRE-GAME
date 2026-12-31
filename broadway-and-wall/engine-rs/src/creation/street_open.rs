@@ -56,6 +56,7 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     s.econ.streetFailed = Some(Vec::new());
     s.econ.deals = None;
     for k in COMM {
+        crate::month::bands::read_climb(&mut s.econ, k, m0.0);
         let Some((face, eff_r, _, _, _)) = crate::month::econ::read_out(&mut s.econ, k, m0.0) else { continue };
         if s.econ.effRentIdx.is_none() || s.econ.concIdx.is_none() { continue; }
         s.econ.rentIdx.set(k, JsNum(fixed(face, 4)));

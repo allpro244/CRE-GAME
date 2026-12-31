@@ -35,8 +35,8 @@ pub fn why_exports(s: &mut GameState, i: usize) -> Option<f64> {
         let tr = at(&e.natTr, i, 0.0) - (NAT_TREND[i] - NAT_TREND_MEAN) * (1.0 - kept);
         let label = INDUSTRY_LABELS[i];
         let mut ev = Ev::new("industry.exports", format!(
-            "{label} · sales outside the city {} against its past year · the city's share {} · the nation's jobs in it {}%/yr ({}% of its 1990-2019 lead over the nation left, half-life {} yrs)",
-            sgn(dx), sgn(d_share), to_fixed(100.0 * tr, 1), to_fixed(100.0 * kept, 0), to_fixed(NAT_TREND_HALF_Y, 0)));
+            "{label} · sales outside the city {} on the year · city's share {} · the nation's jobs in it {}%/yr",
+            sgn(dx), sgn(d_share), to_fixed(100.0 * tr, 1)));
         ev.a = Some(WhyEventA::Trade); ev.aid = Some(id.into()); ev.name = Some(label.into());
         ev.n = Some(mk(&[("exports", dx), ("share", d_share), ("natTrend", tr), ("leadKept", kept)]));
         ev

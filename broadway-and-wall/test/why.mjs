@@ -92,6 +92,9 @@ console.log("\n3b. the market numbers carry chains");
   const before = strip(c);
   E.noteReads(c);
   check(strip(c) === before, "writing this month's reads changes nothing but the ledger");
+  // an industry's sales out of town, which the chain above comes to in some towns and not in others: up to 213 letters before
+  const sales = c.why.ev.filter((e) => e.k === "industry.exports"), long = sales.filter((e) => e.t.length >= 140);
+  check(sales.length > 0 && long.length === 0, `an industry's sales outside the city are one short line (${sales.length} read; ${long[0]?.t ?? "none too long"})`);
   for (const mark of ["vac:office", "rent:office", "rent:multifamily", "cost", "land", "wage", "rate"]) {
     const id = E.whyAt(g, mark);
     const ch = id ? E.whyChain(g, id, 4) : [];

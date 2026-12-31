@@ -125,37 +125,35 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             s.news.insert(0, n);
             Outcome { msg: Some("Assessment appealed.".into()), ..Outcome::ok() }
         }),
-        // zoning.ts contestLandmark(s, parcels, bbl): counsel retained against a calendared (or designated) building
+        // contestLandmark(s, parcels, bbl, spend): an attorney hired against a designation, or one about to be voted on, for
+        // the fee the owner names
         "contestLandmark" => lots::with_parcels(|p| {
             let month = s.month.0;
             let designated = s.landmarks.as_ref().is_some_and(|l| l.get(&bbl).is_some());
             let cal = s.landmarkCalendar.as_ref().and_then(|c| c.get(&bbl)).cloned().or_else(|| designated.then(|| GameStateLandmarkCalendarEntry {
                 calM: JsNum(month), voteM: JsNum(month + planning::LANDMARK_HEARING_M), contest: None, designated: Some(true) }));
-            let Some(cal) = cal else { return Outcome::err("No landmark hearing is planned for this building.") };
-            if s.holdings.get(&bbl).is_none() { return Outcome::err("Only the owner can contest a designation."); }
-            if cal.contest.is_some() { return Outcome::err("You are already contesting it."); }
-            let Some((noi, needed, hardship, counsel)) = planning::landmark_hardship(s, p, &bbl) else { return Outcome::err("There is no building here to designate.") };
+            let Some(cal) = cal else { return Outcome::err("This building is not a historic landmark, and no vote is planned.") };
+            if s.holdings.get(&bbl).is_none() { return Outcome::err("Only the owner can fight a landmark ruling."); }
+            if cal.contest.is_some() { return Outcome::err("Your attorney is already on this case."); }
+            let Some(case) = planning::landmark_case(s, p, &bbl) else { return Outcome::err("There is no building here.") };
+            let spend = super::arg(a, 1).as_f64().map_or(f64::NAN, crate::jsnum::round);
+            if !(spend > 0.0) { return Outcome::err("Choose what to pay your attorney."); }
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl);
-            if total < counsel { return Outcome::err(format!("Legal cost for the hearing is {}. You can spend {}.", money(counsel), money(total))); }
+            if total < spend { return Outcome::err(format!("The attorney costs {}. You can spend {}.", money(spend), money(total))); }
             s.monthReserve = None;
             credit::loc_memo_clear();
-            credit::fund_and_book(s, &mut dv, p, &mut snap, counsel, "dev", true, Some(&bbl));
-            let was_designated = cal.designated == Some(true);
+            credit::fund_and_book(s, &mut dv, p, &mut snap, spend, "dev", true, Some(&bbl));
             let vote = cal.voteM.0;
             let mut entry = cal;
-            entry.contest = Some(GameStateLandmarkCalendarEntryContest { by: "player".into(), m: JsNum(month), cost: JsNum(counsel) });
+            entry.contest = Some(GameStateLandmarkCalendarEntryContest { by: "player".into(), m: JsNum(month), cost: JsNum(spend) });
             s.landmarkCalendar.get_or_insert_with(crate::state::JsMap::new).set(&bbl, entry);
             let addr = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address) };
-            let text = format!("Lawyers hired to {} of {addr} ({}). The commission {} {}. {}",
-                if was_designated { "apply for hardship relief from the landmarking" } else { "contest the landmarking" }, money(counsel),
-                if was_designated { "hears it in" } else { "votes in" }, month_label(vote),
-                if hardship { format!("NOI is {} a year, under the {} needed for a reasonable return. The hardship case holds today.", money(noi), money(needed)) }
-                else { format!("NOI is {} a year, over the {} needed for a reasonable return. The hardship case does not hold today.", money(noi), money(needed)) });
-            let n = info(s, text, None);
+            let n = info(s, format!("Attorney hired to {} at {addr} for {}. The city rules in {}. Odds today: {}%.",
+                if designated { "lift the historic landmark" } else { "stop the historic landmark" }, money(spend), month_label(vote), crate::fmt::number_to_string(round(case.odds(spend) * 100.0))), None);
             s.news.insert(0, n);
-            Outcome { msg: Some("Contested.".into()), ..Outcome::ok() }
+            Outcome { msg: Some("Attorney hired.".into()), ..Outcome::ok() }
         }),
         _ => return None,
     })

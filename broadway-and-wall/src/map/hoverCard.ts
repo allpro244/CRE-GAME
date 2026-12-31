@@ -6,6 +6,7 @@
 // card alone. Occupancy is labelled the way the panel labels it: "in place"
 // only when the owner has shown a rent roll (or it is yours), otherwise the
 // market's estimate — a glance must not leak what a buyer cannot know.
+import { historicWord } from "@/ui/kit/Historic";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { GameState } from "@/shared/types/engine/types";
 import { jobSite } from "@/shared/cityJobs";
@@ -82,6 +83,7 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
   const b = hoverBasics(g, parcels, rec0);
   return [
     `<div class="ht-addr">${esc(b.address)}</div>`,
+    ...(historicWord(g, rec0.bbl) ? [`<div class="ht-historic">${esc(historicWord(g, rec0.bbl)!)}</div>`] : []),
     row("Asset class", b.assetClass),
     row(appraisedLabel(g, rec0.bbl, "Appraised"), usd(b.appraised)),
     row("Demand", `${b.demand} / 100`),

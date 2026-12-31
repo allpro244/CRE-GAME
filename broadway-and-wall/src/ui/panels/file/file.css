@@ -1125,9 +1125,6 @@
 .pf-try { display: grid; gap: 8px; }
 .pf-try .tb-h { display: flex; justify-content: space-between; }
 .pf-fin-lev b { font-weight: var(--fw-strong); }
-.pf-landmark-warn { padding: 8px 12px; border: 1px solid var(--neg); border-radius: var(--radius); font-size: var(--fs-body); line-height: 1.4; }
-.pf-landmark-warn b, .pf-landmark-line { color: var(--neg); font-weight: var(--fw-strong); }
-.pf-landmark-line { font-size: var(--fs-body); }
 .pf-buy .pf-owner-link { text-decoration: underline solid var(--border-strong); text-underline-offset: 2px; border: 0; }
 .pf-buy .pf-main { align-items: start; }
 .pf-buy .pf-main > *, .pf-buy .pf-side-col > .pf-card { height: auto; flex: 0 0 auto; }

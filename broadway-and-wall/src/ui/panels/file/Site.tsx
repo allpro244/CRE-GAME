@@ -1,6 +1,6 @@
 /**
  * THE SITE. What opens from "Site" and from the Land value tile: the old Land
- * desk drawer (land value, assembly, landmark, ground lease, the
+ * desk drawer (land value, assembly, ground lease, the
  * neighbourhood) on the page.
  *
  * The stage is the block as the city drew it: this deed and every lot within
@@ -17,10 +17,10 @@
  * one of yours says so on its buying file.
  *
  * The card beside it: the land value, the lots sold nearby, then the levers:
- * Assemble, Landmark (where the commission has named the building), Ground lease,
+ * Assemble, Ground lease,
  * Neighbourhood. Facts and the position stay in the full land desk, one click away.
  *
- * Every figure is the engine's own: landRead, landmarkHardship, groundLeaseQuote, leasedFeeValue, mergeCost,
+ * Every figure is the engine's own: landRead, groundLeaseQuote, leasedFeeValue, mergeCost,
  * assemblyPayoff, blockReport, ownerOf / holderOf.
  */
 import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
@@ -33,7 +33,6 @@ import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
 import { cityAppraisal, resolveRec, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
-import { landmarkHardship } from "@/iface/gen/zoning";
 import { ownerOf } from "@/iface/gen/rivals";
 import { holderOf } from "@/iface/gen/owners";
 import { LandComps } from "./LandComps";
@@ -420,7 +419,6 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
         : (
           <>
             <AssembleLever f={f} game={game} parcels={parcels} open={lever === "assemble"} onToggle={() => tog("assemble")} />
-            <LandmarkLever f={f} game={game} parcels={parcels} open={lever === "landmark"} onToggle={() => tog("landmark")} />
             {vacant && <GroundLever f={f} game={game} parcels={parcels} open={lever === "ground"} onToggle={() => tog("ground")} />}
           </>
         )}
@@ -570,49 +568,6 @@ function PayBtn({ cost, main, off, onClick, children }: { cost: number; main?: b
     <button type="button" className={"btn btn-sm" + (main ? " btn-buy" : "")} disabled={short > 0 || off} onClick={onClick}>
       {children} {usd(cost)}{short > 0 ? `, ${usd(short)} short` : ""}
     </button>
-  );
-}
-
-function LandmarkLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
-  useNativeReads();
-  const { bbl } = f;
-  const landmarked = game.landmarks?.[bbl] !== undefined;
-  const cal = game.landmarkCalendar?.[bbl];
-  const hq = (cal || landmarked) && open ? landmarkHardship(game, parcels, bbl) : null;
-  if (!landmarked && !cal) return null;
-  const test: Fx[] = hq ? [
-    { k: "NOI", a: "", b: usd(hq.noi) },
-    { k: "Hardship threshold", a: "", b: `${usd(hq.needed)}, 6% of ${usd(hq.assessed)} assessed value` },
-    { k: cal?.contest ? "Legal fees paid" : "Legal fees, non-refundable", a: "", b: usd(cal?.contest?.cost ?? hq.counsel) },
-    { k: "Hardship claim today", a: "", b: hq.hardship ? "Would win" : "Would lose", tone: hq.hardship ? "good" : "bad" },
-  ] : [];
-  return (
-    <Lever label="Landmark" value={landmarked ? "Designated" : `Vote ${monthLabel(cal!.voteM)}`} open={open} onToggle={onToggle} tone={cal ? "warn" : undefined}>
-      {/* CALENDARED, NOT YET DESIGNATED (zoning.ts tickLandmarks): nothing
-          comes down until the vote, and the owner may contest on hardship:
-          the law's own test, read on the day the commission sits. */}
-      {cal && !cal.designated && (
-        <>
-          <div className="pf-lever-text">No demolition before the vote. If designated: no demolition or enlargement, permanently. Rents about 7% above market.</div>
-          {hq && <Effect rows={test} note="Granted only if NOI is below the threshold at the vote." />}
-          {game.holdings[bbl] && !cal.contest && hq && (
-            <Acts>
-              <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>Contest</PayBtn>
-            </Acts>
-          )}
-          {cal.contest && <div className="pf-fx-note">Contested.</div>}
-        </>
-      )}
-      {landmarked && <div className="pf-lever-text">No demolition or enlargement, permanently. Rents about 7% above market.{cal?.designated ? ` Hardship ruling ${monthLabel(cal.voteM)}.` : ""}</div>}
-      {landmarked && !cal && hq && game.holdings[bbl] && (
-        <>
-          <Effect rows={test} note="Lifted only if NOI is below the threshold at the ruling." />
-          <Acts>
-            <PayBtn main={hq.hardship} cost={hq.counsel} onClick={() => useStore.getState().contestLandmark(bbl)}>File hardship</PayBtn>
-          </Acts>
-        </>
-      )}
-    </Lever>
   );
 }
 

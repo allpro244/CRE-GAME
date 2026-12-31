@@ -357,8 +357,8 @@ button.nx-fig.nx-drillable:hover, button.nx-fig.nx-open { color: var(--accent); 
 .who-seg { display: flex; }
 .who-seg .seg-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .who-seg .seg-btn:disabled { opacity: .45; }
-.app .who-seg .seg-btn.on, .app .who-seg .seg-btn.on:disabled { opacity: 1; background: var(--text); color: #fff; }
-.app .who-seg .seg-btn.on .own-i { filter: brightness(0) invert(1); }
+.app .who-seg .seg-btn.on, .app .who-seg .seg-btn.on:disabled { opacity: 1; background: var(--text); color: var(--surface-1); }
+.app .who-seg .seg-btn.on .own-i { background: currentColor; }
 
 /* the Funds page (panels/FundDesk.tsx) */
 .fund-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; margin: 16px 0; }

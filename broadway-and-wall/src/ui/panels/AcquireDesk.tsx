@@ -1,4 +1,5 @@
 import { OffMarket, signedSale } from "@/ui/panels/file/OffMarket";
+import { HistoricHere } from "@/ui/kit/Historic";
 import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
@@ -729,6 +730,7 @@ export function OffMarketCounter({ bbl, ask }: { bbl: string; ask: number }) {
         marks={[{ at: 0.88, label: "−12%" }, { at: 0.95, label: "−5%" }]}
         hint="One counter only. Too low can end talks for 6 months or more."
       />
+      <HistoricHere bbl={bbl} />
       <div className="btn-row">
         <button className="btn" onClick={() => useStore.getState().counterOff(bbl, px)}>
           Counter {usd(px)}
@@ -797,6 +799,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
             : "No bid made."}
           {" "}Bidding closed.
         </div>
+        <HistoricHere bbl={bbl} />
         <div className="btn-row">
           <button className="btn" onClick={() => useStore.getState().approach(bbl)}>Approach owner</button>
         </div>
@@ -845,6 +848,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
       {/* A NUMBER ONLY. Financing used to sit in front of this button — Thesis →
           Structure → Commit before the seller ever saw a figure. Agree a price
           first; if they take it you go under contract and structure the stack then. */}
+      <HistoricHere bbl={bbl} />
       <div className="btn-row">
         <button
           className="btn btn-buy"
@@ -1166,6 +1170,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           Best and final (if they refuse, the talks end)
         </label>
       )}
+      <HistoricHere bbl={bbl} />
       <div className="btn-row">
         {!done && <button
           className="btn btn-buy"
@@ -1337,6 +1342,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
               <Row k="Price" v={usd(offerPrice)} strong />
             )}
           </div>
+          <HistoricHere bbl={bbl} />
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button type="button" className="btn btn-buy" onClick={() => setStage("structure")}>
               Select loan
@@ -1445,6 +1451,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
           </div>}
           <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
           {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} after={lineAfter} />}
+          <HistoricHere bbl={bbl} />
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setStage("structure")}>Back</button>
             <button

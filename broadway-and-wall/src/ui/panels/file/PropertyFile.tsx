@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { HistoricBanner, HistoricChip } from "@/ui/kit/Historic";
 import { byStep } from "@/ui/listOrder";
 import { Beside } from "./Beside";
 import { inPlaceCover } from "@/ui/loanCharges";
@@ -387,6 +388,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         <div className="pf-room-money"><BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => openDesk("summary")} onBench={openBench} /></div>
       </> : <>
       <IdentityM f={f} game={game} bench={bench} onBench={openBench} />
+      <HistoricBanner game={game} parcels={parcels} bbl={bbl} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
@@ -545,7 +547,7 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
     <>
       <button type="button" className={"btn btn-sm" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")}>
         Back to lot{urgent > 0 && <span className="pf-count">{urgent} to do now</span>}</button>
-      <span className="pf-room-facts">{factsOf(f, game).join(", ")}</span>
+      <span className="pf-room-facts"><HistoricChip game={game} bbl={f.bbl} /> {factsOf(f, game).join(", ")}</span>
       <span className="pf-room-acts">
         {st && <>{step("undo")}{step("redo")}</>}
         <Menu label="More" items={[
@@ -569,8 +571,6 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
         {h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM && <span className="pf-chip pf-chip-work">Renovating to {monthLabel(h.renovatingUntilM)}</span>}
         {game.developments[bbl] && <span className="pf-chip pf-chip-work">Under construction</span>}
         {h.loan?.sweep && <span className="pf-chip pf-chip-bad">Cash sweep</span>}
-        {game.landmarks?.[bbl] !== undefined && <span className="pf-chip">Landmark, no demolition or enlargement</span>}
-        {game.landmarkCalendar?.[bbl] && <span className="pf-chip pf-chip-work">Landmark vote {monthLabel(game.landmarkCalendar[bbl].voteM)}. If designated, permanently no demolition or enlargement. Contest in Site &amp; assembly, Zoning.</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
       <div className="pf-id-btns">

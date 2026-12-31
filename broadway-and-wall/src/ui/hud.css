@@ -166,8 +166,8 @@ text-transform: none;
 .app .panel-cta {
   position: sticky; bottom: -16px; z-index: 3;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 12px -16px -16px;
-  padding: 8px 16px 12px;
+  margin: 12px -12px -16px;
+  padding: 8px 12px 12px;
   background: var(--surface-1);
   border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius);
@@ -178,7 +178,6 @@ text-transform: none;
 .app .panel-cta-txt { display: flex; flex-direction: column; min-width: 0; }
 .app .panel-cta-price { font: var(--fw-strong) var(--fs-head)/1.2 var(--font-ui); color: var(--text); }
 .app .panel-cta-sub { font-size: var(--fs-note); color: var(--text-3); }
-@media (max-width: 1100px) { .app .panel-cta { margin-inline: -16px; } }
 
 /* ---------- a map that could not draw ----------------------------------- */
 .app .map-fault {

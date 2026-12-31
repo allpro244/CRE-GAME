@@ -111,7 +111,7 @@ fn assemble_blocker(s: &GameState, p: &P, bbl: &str, payoff: bool) -> Option<Str
             return Some(format!("{} still has a building on it. Clear the site before joining the lots.", rec.address));
         }
         if s.landmarks.as_ref().is_some_and(|m| m.get(&d).is_some()) {
-            return Some(format!("{} is landmarked and cannot join a larger site.", rec.address));
+            return Some(format!("{} is a historic landmark and cannot join a larger site.", rec.address));
         }
         if s.developments.get(&d).is_some() { return Some(format!("Construction is already underway at {}.", rec.address)); }
         let h = s.holdings.get(&d).unwrap();

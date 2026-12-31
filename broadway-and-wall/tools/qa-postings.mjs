@@ -88,7 +88,7 @@ export const POSTINGS=[
      ${post(['&format!("rival:{id}")',"debt","stalledPaid","x:lender","-super::orphans::frame_lien(s,&id,b).min(max(0.0,share_of(b)))","b"])} }`],
  ["assembly","r.cash = JsNum(r.cash.0 - cost);",[[r,"cash","assembly",FEES,"-cost","&parent"]]],
  ["ownsites","r.cash = JsNum(r.cash.0 - cost);",[[r,"cash","capex","x:property","-cost","&x.bbl"]]],
- ["planning","if s.rivals[i].cash.0 >= counsel { s.rivals[i].cash.0 -= counsel; contest = true; }",[[R("i"),"cash","counsel",FEES,"if s.rivals[i].cash.0>=counsel {-counsel} else {0.0}","&bbl"]]],
+ ["planning","if s.rivals[i].cash.0 >= case.against { s.rivals[i].cash.0 -= case.against; spend = Some(case.against); }",[[R("i"),"cash","counsel",FEES,"if s.rivals[i].cash.0>=case.against {-case.against} else {0.0}","&bbl"]]],
  ["streetmonth","if fee > 0.0 { s.rivals[lord].cash.0 -= fee;",[[R("lord"),"cash","leasing","x:brokers","-fee"]],"all"],
  // a deposit moves between the two at once, one way or the other
  ["firmreview","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - amt);",[[R("ri"),"cash","deposit",holder("holder"),"-amt"],[holder("holder"),"cash","deposit",R("ri"),"amt"]]],

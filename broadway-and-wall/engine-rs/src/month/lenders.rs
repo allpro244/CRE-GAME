@@ -38,6 +38,15 @@ fn capital_floor(name: &str, kind: &str, price_level: f64) -> f64 {
     if parent_of(name).is_some() || kind != "bank" { return 0.0; }
     T::DE_NOVO_CAPITAL * T::BANK_CRE_SHARE * price_level
 }
+/// What a bank pays its owners this month, out of what it holds past `buffer`: up to BANK_PAYOUT of what it has earned so
+/// far this year, less what it has paid. A year's dividends may not pass that year's profit and what it kept of the two
+/// before (12 USC 60), which binds after a loss. The rest stays in the bank and is what it grows on.
+/// https://www.law.cornell.edu/uscode/text/12/60
+fn bank_dividend(l: &Lender, buffer: f64) -> f64 {
+    let earned = l.netIncomeYr.0;
+    let kept = l.incPrevYr.as_ref().map_or(0.0, |p| p.netIncome.0 - p.dividends.0) + oo(l.keptPrev2, 0.0);
+    round(max(0.0, min(l.capital.0 - buffer, min(T::BANK_PAYOUT * earned, earned + kept) - oo(l.divYr, 0.0))))
+}
 /// lenderAppetite: a desk this town does not have reads 1; one in receivership 0.
 pub fn lender_appetite(s: &GameState, name: &str) -> f64 {
     match s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name) {
@@ -273,6 +282,8 @@ fn tick_deposits(s: &mut GameState, panic: f64) {
     }
 }
 
+/// What Treasury bills pay a bank.
+fn bills_rate(e: &Econ) -> f64 { max(0.0, e.nat.as_ref().map_or(short_index_of(e), |n| n.policy.0) - T::BILL_FUNDS_GAP_PCT) }
 /// bankFunding: a bank's all-in cost of funds, % of its book a year, and the share of the book borrowed.
 fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
     let d = l.dep.as_ref()?;
@@ -280,7 +291,7 @@ fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
     if l.kind.as_str() != "bank" || !(l.book.0 > 0.0) { return None; }
     let e = &s.econ;
     let short = short_index_of(e);
-    let bills = max(0.0, e.nat.as_ref().map_or(short, |n| n.policy.0) - T::BILL_FUNDS_GAP_PCT);
+    let bills = bills_rate(e);
     let ws = T::WHOLESALE_SPREAD + 1.5 * max(0.0, 1.0 - e.nat.as_ref().and_then(|n| n.creditNat).map_or(1.0, |v| v.0));
     let (w, liq) = (oo(d.wholesale, 0.0), oo(d.liquid, 0.0));
     let annual = d.total.0 * rate + w * (short + ws) - liq * bills;
@@ -441,7 +452,7 @@ pub fn tick_lenders(s: &mut GameState) {
         panic = max(panic, s.econ.panic.as_ref().map_or(0.0, |p| p.force.0));
     }
     tick_deposits(s, panic);
-    let price_level = oo(s.econ.priceLevel, 1.0);
+    let price_level = super::room::price_level(&s.econ);
     let n = s.lenders.as_ref().unwrap().len();
     for i in 0..n {
         let mut l = s.lenders.as_ref().unwrap()[i].clone();
@@ -464,6 +475,8 @@ pub fn tick_lenders(s: &mut GameState) {
 }
 
 fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Totals>, panic: f64, price_level: f64, month: f64) {
+    // (a save from before the agency had a kind of its own keeps it with the insurers)
+    if T::get(T::LENDER_KIND, &l.name) == Some("agency") { l.kind = LenderKind::Agency; }
     let kind = l.kind.as_str();
     l.namedBook = Some(JsNum(round(desk.map_or(0.0, |t| t.named))));
     l.namedDefault = Some(JsNum(round(desk.map_or(0.0, |t| t.defaulted))));
@@ -513,18 +526,21 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let interest_yr = named.coupon_yr + unrated * (idx + spread) / 100.0;
     l.bookYield = Some(JsNum(fixed(if performing > 0.0 { (interest_yr / performing) * 100.0 } else { oo(l.bookYield, idx + spread) }, 4)));
     let interest = interest_yr / 12.0;
-    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + super::pricing::fund_line_spread(e) };
+    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3,
+        "agency" => idx + super::pricing::agency_bond_spread(super::pricing::corp_spread_new(e)), _ => short_index_of(e) + super::pricing::fund_line_spread(e) };
     let hl = e.history.len();
     let then = if hl >= 13 { e.history[hl - 13].indexRate.0 } else { idx };
     let hot = max(0.0, idx - then - 0.6);
     let nw = nat_win(s);
     let conduit_open = kind == "conduit" && nw >= 0.6;
-    let fund_target = if conduit_open { oo(l.bookYield, idx + spread) - T::get(T::NORMAL_NIM, "conduit").unwrap_or(1.6) } else { base_fund + hot * kw };
+    // (sold on as they are made, its loans pay the bond buyers all of their rate but the lender's own part)
+    let passed_on = conduit_open || kind == "agency";
+    let fund_target = if passed_on { oo(l.bookYield, idx + spread) - T::get(T::NORMAL_NIM, kind).unwrap_or(1.6) } else { base_fund + hot * kw };
     if l.fundCost.is_none() { l.fundCost = Some(JsNum(base_fund)); }
     let bf = bank_funding(s, l);
     let fc = l.fundCost.unwrap().0;
     l.fundCost = Some(JsNum(if let Some((cost, _)) = bf { fixed(cost, 4) }
-        else if conduit_open { fixed(fund_target, 4) }
+        else if passed_on { fixed(fund_target, 4) }
         else if kind == "life" { fixed(fc + 0.008 * (fund_target - fc), 4) }
         // (a fund's lines float with the short rate, as its loans do: pricing.rs charges for them that way)
         else if kind == "fund" { fixed(base_fund, 4) }
@@ -532,7 +548,9 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let weak = max(0.0, min(1.5, 1.0 - capital_ratio(l) / max(0.01, target)));
     l.panicBps = Some(JsNum(if panic > 0.0 { fixed(1.5 * panic * bf.map_or(kw, |b| b.1) * (0.35 + weak), 3) } else { 0.0 }));
     let all_in = max(0.0, l.fundCost.unwrap().0 + oo(l.panicBps, 0.0));
-    let funding = (l.book.0 * all_in) / 100.0 / 12.0;
+    // a bank's capital past its loans is in Treasury bills, and earns what they pay
+    let idle = if kind == "bank" { max(0.0, l.capital.0 - l.book.0) } else { 0.0 };
+    let funding = (l.book.0 * all_in - idle * bills_rate(e)) / 100.0 / 12.0;
     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
     // The month's losses less its recoveries, at the share of them that moved this capital when they were booked
@@ -575,10 +593,13 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let (eq_charge, points) = if kind == "fund" { super::pricing::fund_partners(super::pricing::fund_line_spread(&s.econ) + oo(l.panicBps, 0.0), "cordage") }
         else { (100.0 * coe * target / max(0.5, 1.0 - tax), 0.0) };
     let margin = nim + points;
-    let earns = margin >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
+    // (the agency is refilled whatever it earns, and lends on: the Treasury has stood behind the two that exist since
+    // September 2008, and they made 86% of apartment loans in 2009 https://www.gao.gov/assets/650/649237.txt)
+    let agency = kind == "agency";
+    let earns = agency || margin >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);
-    let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" { true } else { nw >= 0.6 });
+    let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" || agency { true } else { nw >= 0.6 });
     let under = par.is_some() && kind != "conduit" && l.capital.0 < target * max(0.0, l.book.0) && earns;
     if parent_open && (oo(l.parentCall, 0.0) > 0.0 || under) {
         let want = (target * (max(0.0, l.book.0) + oo(l.parentCall, 0.0)) - l.capital.0).ceil();
@@ -591,14 +612,15 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     l.parentCall = Some(JsNum(0.0));
     let buffer = max(l.book.0 * target, capital_floor(&l.name, kind, price_level)) * 1.15;
     if l.capital.0 > buffer && !funded {
-        let div = round((l.capital.0 - buffer) * 0.08);
+        // a lender with a parent holds a share of its parent's capital, and what it does not lend goes back
+        let div = if par.is_some() { round((l.capital.0 - buffer) * 0.08) } else { bank_dividend(l, buffer) };
         l.capital = JsNum(l.capital.0 - div);
         l.divYr = Some(JsNum(oo(l.divYr, 0.0) + div));
     }
     let cr = capital_ratio(l);
     let raw = cr / max(0.01, target);
     let break_even = opex_of(kind) + expected_loss(l, "income") + eq_charge;
-    let nim_fac = max(0.25, min(1.0, margin / max(0.1, break_even)));
+    let nim_fac = if agency { 1.0 } else { max(0.25, min(1.0, margin / max(0.1, break_even))) };
     let stressed = if l.book.0 > 0.0 { (named.defaulted + 0.5 * named.watch) / l.book.0 } else { 0.0 };
     let watch_fac = max(0.4, min(1.0, 1.0 - 4.0 * max(0.0, stressed - 0.03)));
     let flow = if kind == "bank" { l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0) } else { 0.0 };
@@ -616,6 +638,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
 
     if month % 12.0 == 0.0 && month > 0.0 {
         if let Some(y) = &l.incYr {
+            l.keptPrev2 = l.incPrevYr.as_ref().map(|p| JsNum(p.netIncome.0 - p.dividends.0));
             l.incPrevYr = Some(LenderIncPrevYr { interest: y.interest, funding: y.funding, losses: y.losses, others: y.others, opex: y.opex, tax: y.tax, writeOffs: y.writeOffs, netIncome: l.netIncomeYr, dividends: JsNum(oo(l.divYr, 0.0)), chargeOffs: l.chargeOffsYr });
         }
         l.incYr = Some(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), others: None, opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
@@ -627,7 +650,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         if cr <= 0.02 { if l.criticalM.is_none() { l.criticalM = Some(JsNum(month)); } } else { l.criticalM = None; }
         closes = l.capital.0 <= 0.0 || l.criticalM.is_some_and(|c| month - c.0 >= 3.0);
     } else if kind == "life" { closes = cr < target * 0.175; }
-    else if kind != "conduit" { closes = l.capital.0 <= 0.0; }
+    else if kind != "conduit" && !agency { closes = l.capital.0 <= 0.0; }
     if closes && par.is_some() && l.book.0 <= 0.0 && l.capital.0 >= 0.0 { closes = false; }
     if closes {
         l.criticalM = None;

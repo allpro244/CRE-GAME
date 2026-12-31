@@ -7238,6 +7238,8 @@ pub struct Lender {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub parentYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incYr: Option<LenderIncome>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incPrevYr: Option<LenderIncPrevYr>,
+    /// what it earned past its dividends in the year before incPrevYr (lenders.rs bank_dividend)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keptPrev2: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capHist: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub classBook: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dep: Option<Deposits>,
@@ -7318,6 +7320,8 @@ pub enum LenderKind {
     #[serde(rename = "conduit")] Conduit,
     #[serde(rename = "fund")] Fund,
     #[serde(rename = "life")] Life,
+    /// An apartment lender that sells its loans on in bonds with a government guarantee.
+    #[serde(rename = "agency")] Agency,
 }
 impl LenderKind {
     pub fn as_str(&self) -> &'static str {
@@ -7326,6 +7330,7 @@ impl LenderKind {
             LenderKind::Conduit => "conduit",
             LenderKind::Fund => "fund",
             LenderKind::Life => "life",
+            LenderKind::Agency => "agency",
         }
     }
     /// The member a JavaScript string names.
@@ -7335,6 +7340,7 @@ impl LenderKind {
             "conduit" => Some(LenderKind::Conduit),
             "fund" => Some(LenderKind::Fund),
             "life" => Some(LenderKind::Life),
+            "agency" => Some(LenderKind::Agency),
             _ => None,
         }
     }

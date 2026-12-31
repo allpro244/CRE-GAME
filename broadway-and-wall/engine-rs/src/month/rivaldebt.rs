@@ -43,7 +43,7 @@ pub fn note_loan_closed(s: &mut GameState, rec: Option<CreditRecord>, term_m: f6
 }
 
 fn single_name_cap(kind: LenderKind) -> f64 {
-    match kind { LenderKind::Bank => 0.12, LenderKind::Life => 0.30, LenderKind::Conduit => 0.30, _ => 0.35 }
+    match kind { LenderKind::Bank => 0.12, LenderKind::Life | LenderKind::Agency => 0.30, LenderKind::Conduit => 0.30, _ => 0.35 }
 }
 /// The most one lender holds against one borrower, whoever the borrower is.
 pub fn name_limit(s: &GameState, l: &Lender) -> f64 { name_limit_at(s, &l.name, l.kind, l.capital.0, l.book.0) }
@@ -239,9 +239,10 @@ pub(super) fn package_loans(s: &GameState, id: &str, max_ltv: f64, items: &[(f64
     }).collect()
 }
 
-/// debt.ts relDiscountAt: the borrower's own record on one sheet (none on window paper, the private sheet or mezz).
+/// debt.ts relDiscountAt: the borrower's own record on one sheet (none on mezz). Every lender reads the same list of past
+/// defaults; with the bond lender and the debt fund out, a bad record cost nothing where either came second.
 pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -> f64 {
-    if p.window || p.id == "cordage" || p.id == "mezz" { return 0.0; }
+    if p.id == "mezz" { return 0.0; }
     let v = super::bidder::record_spread(s, rec);
     if v == 0.0 { 0.0 } else { -v }
 }

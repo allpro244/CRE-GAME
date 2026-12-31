@@ -2,6 +2,15 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
+- [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
+- [ ] The agency makes 72% of new apartment loans, against 41% in 2024; in life a regulator caps the two that exist each year.
+- [ ] The bond lender makes 1% of new loans, down from 27%. Its price is right now; what is missing is what borrowers pay it for in life, five interest-only years and no guarantee (`rivaldebt.rs pick_desk` takes the cheapest).
+- [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
+- [ ] The bond lender's most, 82% of value, has no source: bond loans stop at 75 to 80% (`tables.rs PRODUCT_ROWS`). Coverage sizes nearly all of its loans, so it seldom matters.
+- [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
+
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
 - [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).

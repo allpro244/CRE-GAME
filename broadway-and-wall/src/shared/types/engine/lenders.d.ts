@@ -1,6 +1,6 @@
 import type { GameState } from "./types";
 import type { DeskPx, LossClass } from "./pricing";
-export type LenderKind = "bank" | "life" | "conduit" | "fund";
+export type LenderKind = "bank" | "life" | "agency" | "conduit" | "fund";
 /**
  * WHOSE DEPOSITS THESE ARE — the liability side, which this model did not have.
  *
@@ -168,6 +168,8 @@ export interface Lender {
         dividends: number;
         chargeOffs: number;
     };
+    /** What it earned past its dividends in the year before incPrevYr: a bank's dividends are held to three years' profit. */
+    keptPrev2?: number;
     /** Capital ratio, sampled quarterly. The statement's history. */
     capHist?: number[];
     /** What this desk holds against this town, by asset class. Rebuilt monthly by ledger.ts. */

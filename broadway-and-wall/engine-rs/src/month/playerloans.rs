@@ -60,14 +60,14 @@ const TRAP_UNDER: f64 = 0.25;
 const TRAP_AT: (f64, f64) = (1.10, 1.20);
 pub const TRAP_OPENS_OVER: f64 = 0.05;
 /// The coverage a new loan must keep, and the months between tests (None: every quarter). A bank holds it to its usual
-/// minimum, or to the level it was made at where that is lower. An insurer or the agency tests nothing once it has closed:
+/// minimum (First Harbor a little under it, KEPT_DSCR), or to the level it was made at where that is lower. An insurer or the agency tests nothing once it has closed:
 /// a judgement with no source of its own (their loans here have no recourse and no reserves to call on).
 pub fn coverage_test(s: &GameState, product: &super::quote::Product, agreed: f64, at_close: f64) -> (f64, Option<JsNum>) {
     let kind = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == product.lender).map(|l| l.kind);
     match kind {
-        Some(LenderKind::Life) => (0.0, None), // the agency is kept with the insurers (tables.rs LENDER_KIND)
+        Some(LenderKind::Life | LenderKind::Agency) => (0.0, None),
         Some(LenderKind::Conduit) => (fixed(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER)), 2), None),
-        Some(LenderKind::Bank) => (fixed(agreed, 2), Some(JsNum(BANK_TEST_M))),
+        Some(LenderKind::Bank) => (fixed(min(agreed, T::get(T::KEPT_DSCR, product.id).unwrap_or(agreed)), 2), Some(JsNum(BANK_TEST_M))),
         _ => (fixed(agreed, 2), None),
     }
 }

@@ -74,7 +74,7 @@ const LOSS_WORD: Record<string, string> = {
   "short sale": "Short sale", "keys handed back": "Deed in lieu", "discounted payoff": "Discounted payoff",
   "note sold at a discount": "Loan sold at a discount", "firm failed": "Borrower failed", panic: "Losses outside the city",
 };
-const KIND_WORD: Record<string, string> = { bank: "Commercial bank", life: "Life insurer", conduit: "CMBS lender", fund: "Debt fund" };
+const KIND_WORD: Record<string, string> = { bank: "Commercial bank", life: "Life insurer", agency: "Agency lender", conduit: "CMBS lender", fund: "Debt fund" };
 
 /** One line of a facts table: label, figure, and the figure's color or wrap class. */
 export type Fact = [React.ReactNode, React.ReactNode, string?];
@@ -414,7 +414,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
           <Facts head="Capital and funding" rows={[
             ["Capital", usd(l.capital), l.capital <= 0 ? "neg" : ""],
             ["Capital ratio, month end", `${pc(cr, 2)}, target ${pc(c.target, 1)}`, cr < c.target * 0.7 ? "neg" : ""],
-            l.kind !== "conduit" && ["Closed by regulators near", pc(c.target * 0.22, 1)],
+            l.kind !== "conduit" && l.kind !== "agency" && ["Closed by regulators near", pc(c.target * 0.22, 1)],
             ...(dep ? [
               ["Deposits", `${usd(dep.total)}${dep.flowYr !== undefined ? `, ${dep.flowYr >= 0 ? "+" : "−"}${pc(Math.abs(dep.flowYr), 0)} in 12 mo` : ""}`, (dep.flowYr ?? 0) < -0.1 ? "warn" : ""],
               ["Uninsured deposits", pc(dep.uninsuredShare, 0)],
@@ -460,7 +460,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
         {hist.length > 1 ? (
           <LineChart height={150}
             series={[{ label: "Capital ratio", color: "#3d6f9e", pts: hist.map((v) => v * 100) }]}
-            bands={[{ at: c.target * 100, label: "Target", color: "#8b8370" }, ...(l.kind === "conduit" ? [] : [{ at: c.target * 22, label: "Closed by regulators" }])]}
+            bands={[{ at: c.target * 100, label: "Target", color: "#8b8370" }, ...(l.kind === "conduit" || l.kind === "agency" ? [] : [{ at: c.target * 22, label: "Closed by regulators" }])]}
             yFmt={(v) => `${v.toFixed(1)}%`}
             xLabels={[`${Math.round(hist.length / 4)} yr ago`, "Now"]}
             xAt={(i) => { const q = hist.length - 1 - i; return q === 0 ? "Now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }} />

@@ -226,15 +226,14 @@ fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f
 /// every table of lenders shows as yours. The tables had a formula of their own, which left out the charge for your record
 /// and took off the lender's appetite a second time: a rate 1.4 points too low, a loan 20 points of value too large.
 #[derive(Clone, Copy)]
-struct Yours { bench: f64, record_add: f64, record_cut: f64, off: f64, condition_add: f64 }
+struct Yours { bench: f64, record_add: f64, record_cut: f64, off: f64 }
 fn yours_at(s: &GameState, p: &Product, of: &Backing) -> Yours {
     let st = sponsor_standing(s);
-    Yours { bench: if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, record_add: st.spread_add, record_cut: st.advance_cut, off: rate_off(s, p),
-        condition_add: of.mix(|k| if p.min_condition == "standard" && k.condition == Some("standard") { 0.25 } else { 0.0 }) }
+    Yours { bench: if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, record_add: st.spread_add, record_cut: st.advance_cut, off: rate_off(s, p) }
 }
 impl Yours {
     fn rate(&self, s: &GameState, p: &Product, of: &Backing, ltv: f64, strong: f64) -> f64 {
-        bank_rate_pct(self.bench, of.mix(|k| qt::shared_product_spread(s, p, ltv, k.klass, of.spread)), self.record_add, self.off, self.condition_add - strong)
+        bank_rate_pct(self.bench, of.mix(|k| qt::shared_product_spread(s, p, ltv, k.klass, of.spread)), self.record_add, self.off, -strong)
     }
     /// The share of the value it asks to lend, of a sheet's: less for your record, for what it already holds of this kind of
     /// building (`class_kept`) and for a town losing jobs.

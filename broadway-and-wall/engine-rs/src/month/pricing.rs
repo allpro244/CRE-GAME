@@ -161,8 +161,8 @@ fn expected_loss(s: &GameState, l: &Desk, c: &str) -> f64 {
     was + bad_year_share(term_of(l.name, c), r) * (losses_ahead(s, c) - was)
 }
 fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
-    if l.name == "Keystone Agency Finance" { return 0.04; }
-    match l.kind { "life" | "conduit" => 0.05, _ => capital_ratio }
+    // (a bond pool's first loss is what stands under its investment grade classes: 8.5% of one 2025 deal, POOL_OVER_TOP)
+    match l.kind { "life" => 0.05, "conduit" => 0.085, _ => capital_ratio }
 }
 /// A new corporate bond's spread in a usual month, in points [D: what corp_spread_new gives at SPREAD_U_MEAN with no shock].
 pub const CORP_SPREAD_USUAL: f64 = 1.5;
@@ -176,12 +176,29 @@ pub fn corp_spread_new(e: &Econ) -> f64 {
 /// What bond buyers ask over the ten-year for the safest slice of a pool of building loans, off what they ask of a
 /// company (`corp`): 0.35 + 0.38 of it (33 month-ends of both on one page, 2016 to 2019, R2 0.77), and 1.5 more for each
 /// point past 2.0, where buyers of property bonds run for the door first (the bend is in the record; the extra slope is
-/// a judgement between 1.25 while bonds were selling and 1.7 with the shut months of 2008 and 2009 in). The losses and
-/// the first-loss money are charged apart, so this is the safest slice's price and not the whole pool's.
+/// a judgement between 1.25 while bonds were selling and 1.7 with the shut months of 2008 and 2009 in).
 /// https://assets.nsre.com/coramerica/newsletters/CRE-Monthly-Recap-January-2019.pdf
 /// https://www.federalreserve.gov/publications/images/FSR0520_F1-6.svg
 pub fn bond_buyers_spread(corp: f64) -> f64 { max(0.65, 0.35 + 0.38 * corp + BOND_RUN * max(0.0, corp - 2.0)) }
 const BOND_RUN: f64 = 1.5;
+/// What all the investment grade classes of a pool cost over the safest one, by size: 70, 8.75, 5, 4 and 3.75% of a 2025
+/// deal, sold in November 2025 at 0.80, 1.15, 1.60, 2.10 and 4.75, so 1.10 on average and 1.37 times the safest; 1.36
+/// times in May 2026 (0.70, 1.00, 1.30, 1.75, 4.15). It goes with the safest one's: BBB- paid 5.9 times as much then and
+/// 5.8 times after Lehman (40.00 on 6.95). The 8.5% under them is charged as first-loss money, and the losses apart.
+/// (The two sets of class prices were read in search text: the trade body's page would not open.)
+/// https://www.sec.gov/Archives/edgar/data/0002063021/000153949725001780/n5151_x5-termsheet.htm
+/// https://www.crefc.org/cre/cre/content/News/Items/Research_and_Data/2026/CRE_Securitized_Debt_Update_5_19_26.aspx
+/// https://commercialobserver.com/2015/12/the-curious-case-of-creeping-cmbs-spreads/
+const POOL_OVER_TOP: f64 = 1.36;
+/// What buyers of the agency's bonds ask over the ten-year. The bonds carry a government guarantee, so it is little in a
+/// normal month (0.38 in December 2026) and it moves with a company's (`corp`): 0.34 at a usual 1.5 and 0.48 a point, a
+/// line through nine readings of both from 2006 to 2026 (R2 0.84). At the top they paid 3.07 in November 2008, when a
+/// bond pool's safest class paid 15 over swaps. Never under 0.10, the least on record (the end of 2006). Freddie Mac's
+/// 2026 prices and Fannie Mae's of November 2008 were read on their pages; 2006 and 2009 to 2011 in search text only.
+/// https://mf.freddiemac.com/docs/k_series_historical_a2_a_bond_spreads.pdf
+/// https://multifamily.fanniemae.com/sites/mf/files/migrated-files/content/fact_sheet/wprskret.pdf
+/// https://fred.stlouisfed.org/series/BAA10YM
+pub fn agency_bond_spread(corp: f64) -> f64 { max(0.10, 0.34 + 0.48 * (corp - CORP_SPREAD_USUAL)) }
 /// What a debt fund's own lenders ask over the short rate, wider as banks tighten nationally.
 pub fn fund_line_spread(e: &Econ) -> f64 {
     let window = e.nat.as_ref().and_then(|n| n.creditNat).map_or(1.0, |c| if c.0.is_nan() { 1.0 } else { c.0 });
@@ -230,18 +247,21 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
             // what each borrows at today, and in a normal month
             let (rf, usual) = match l.kind {
                 "life" => (corp, CORP_SPREAD_USUAL), "fund" => (fund_line_spread(e), T::FUND_LINE_SPREAD),
-                "conduit" => (bond_buyers_spread(corp), bond_buyers_spread(CORP_SPREAD_USUAL)), _ => (T::WHOLESALE_SPREAD, T::WHOLESALE_SPREAD) };
+                "agency" => (agency_bond_spread(corp), agency_bond_spread(CORP_SPREAD_USUAL)),
+                "conduit" => (POOL_OVER_TOP * bond_buyers_spread(corp), POOL_OVER_TOP * bond_buyers_spread(CORP_SPREAD_USUAL)), _ => (T::WHOLESALE_SPREAD, T::WHOLESALE_SPREAD) };
             let credit = match e.nat.as_ref().and_then(|n| n.creditNat) { Some(c) if !c.0.is_nan() => c.0, _ => or(Some(e.creditIdx), 1.0) };
             let shut = l.kind == "conduit" && credit < 0.6;
             // (a fund's loans and its lines both float: a jump in the ten-year costs it nothing)
             // (bond buyers' fright is in the bond's price already: the larger of the two, not both)
-            let scare = if l.kind == "conduit" { max(0.0, l.panic - BOND_RUN * max(0.0, corp - 2.0)) } else { l.panic };
+            let scare = if l.kind == "conduit" { max(0.0, l.panic - POOL_OVER_TOP * BOND_RUN * max(0.0, corp - 2.0)) } else { l.panic };
             fund = rf + if l.kind == "fund" || (l.kind == "conduit" && !shut) { 0.0 } else { hot } + scare;
             d_fund = fund - usual;
         }
     }
     let (mut el, mut d_el, mut cap) = (JsMap::new(), JsMap::new(), JsMap::new());
-    let tax = T::get(T::LENDER_TAX_RATE, l.kind).unwrap_or(0.0);
+    // (the buyer of a pool's first loss names its yield before its own tax: "in the mid-teens", close to 20 in 2023
+    // https://www.wealthmanagement.com/cmbs/potential-yields-rise-investors-show-more-interest-cmbs-b-piece-notes)
+    let tax = if l.kind == "conduit" { 0.0 } else { T::get(T::LENDER_TAX_RATE, l.kind).unwrap_or(0.0) };
     let money = if l.kind == "bank" || l.kind == "fund" { short } else { e.indexRate.0 } + fund;
     for c in CLASSES {
         let x = fixed(expected_loss(s, l, c), 3);

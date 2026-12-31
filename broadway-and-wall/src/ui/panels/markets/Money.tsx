@@ -47,7 +47,7 @@ const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` :
 const bps = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(0)} bps`;
 const WALL_Y = 10;
 const KIND_WORD: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "CMBS", fund: "Debt fund", agency: "Agency" };
-/** The engine files the agency lender with the insurers (its LENDER_KIND, which its rules read); on the page it goes by its trade. */
+/** A save made before the agency lender had a kind of its own has it as an insurer until a month has run. */
 const kindOf = (l: { name: string; kind: string }) => (l.name === "Keystone Agency Finance" ? "agency" : l.kind);
 type Who = "you" | "firms" | "private";
 const WHO_LABEL: Record<Who, string> = { you: "Yours", firms: "Competitors", private: "Private owners" };

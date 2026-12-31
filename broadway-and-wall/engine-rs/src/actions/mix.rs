@@ -22,17 +22,10 @@ fn share(m: &[(String, f64)], u: &str) -> f64 { m.iter().find(|(k, _)| k == u).m
 /// mix.ts USE_WORD.
 fn use_word(u: &str) -> &str { if u == "multifamily" { "apartments" } else { u } }
 
-/// mix.ts overShops: the use upstairs when the building is that use over ground-storey retail, else None.
+/// mix.ts overShops: the use upstairs when the building is that use over shops (lots.rs `over_shops`), else None.
 fn over_shops(rec: &ParcelRecord) -> Option<String> {
     if rec.class == AssetClass::Land { return None; }
-    let m = lots::mix_of(rec);
-    let r = share(&m, "retail");
-    if !(r > 0.001) { return None; }
-    let others: Vec<&String> = m.iter().filter(|(u, v)| u != "retail" && *v > 0.001).map(|(u, _)| u).collect();
-    if others.len() != 1 || (others[0] != "office" && others[0] != "multifamily") { return None; }
-    let f = rec.floors.0;
-    let floors = max(1.0, if f != 0.0 && !f.is_nan() { f } else { 1.0 });
-    if floors >= 2.0 && r <= 1.25 / floors { Some(others[0].clone()) } else { None }
+    lots::over_shops(lots::mix_of(rec).iter().map(|(u, v)| (u.as_str(), *v)), rec.floors.0).map(str::to_string)
 }
 /// mix.ts mixLabel: "58% office · 27% apartments · 15% retail".
 fn mix_label(rec: &ParcelRecord) -> String {
@@ -62,7 +55,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         })),
         "overShops" => or_null(with_rec(s, &b, |rec| over_shops(rec).map_or(Value::Null, Value::String))),
         "mixName" => or_null(with_rec(s, &b, |rec| Value::String(match over_shops(rec) {
-            Some(up) => format!("{} over ground-floor retail", use_word(&up)),
+            // (a second floor of shops is not the ground floor: the shares say it)
+            Some(up) if share(&lots::mix_of(rec), "retail") <= 1.25 / max(1.0, rec.floors.0) => format!("{} over ground-floor retail", use_word(&up)),
+            Some(_) => mix_label(rec),
             None => mix_label(rec),
         }))),
         "readsMixed" => or_null(with_rec(s, &b, |rec| Value::Bool(is_mixed_use(rec) && over_shops(rec).is_none()))),

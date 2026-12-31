@@ -31,8 +31,7 @@ export declare function dominantUse(rec: ParcelRecord): BuiltClass;
  * OFFICES OR FLATS OVER SHOPS (owner, 2026-12-07: "if an apartment or office
  * has a groundfloor retail, make sure it doesn't classify that as mixed use").
  * The use upstairs when the building is that use and retail, and the retail is
- * about the ground storey (no more than 1.25 floors' worth: a deeper or taller
- * shop floor); null otherwise. A name only: rents, values and the per-use
+ * its ground floor or less than half of it; null otherwise. A name only: rents, values and the per-use
  * splits still read the whole mix.
  */
 export declare function overShops(rec: ParcelRecord): "office" | "multifamily" | null;

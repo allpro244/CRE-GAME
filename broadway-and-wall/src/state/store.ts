@@ -2867,7 +2867,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(deedInLieu, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Deed to ${addressOf(bbl)} returned to the lender. The debt is cleared.`);
+    toast(`Deed to ${addressOf(bbl)} returned to the lender.`);
     void persist(r.s);
   },
 

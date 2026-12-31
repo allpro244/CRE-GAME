@@ -7445,6 +7445,8 @@ pub struct CityLoan {
     pub status: CityLoanStatus,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub product: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub arrearsMs: Option<JsNum>,
+    /// what the firm has missed and not made up, with the default interest on it. It is on the balance too, as the player's is
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pastDue: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heldBy: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spread: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<CityLoanCap>,

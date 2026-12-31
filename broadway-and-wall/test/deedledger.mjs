@@ -186,10 +186,10 @@ function took(probe, who, before, after, again) {
     const stray = g.deedCf?.[bbl] ? g.deedCf[bbl].cf.filter((_, i) => i % 2).reduce((a, v) => a + v, 0) : 0;
     return { exited, atExit, stray, after: g.books.at(-1).leasing - lease0, owedAfter: (g.leasingPayables ?? []).length, probe };
   };
-  // (a) a building worth well over its loan: the desk's credit bid pays nothing out at the foreclosure (the
-  // surplus comes when its REO sells, auction.ts settleReoSurplus), so the commission accrues as in (b)
+  // (a) a building worth well over its loan: where a firm outbids the lender the surplus is paid that day and settles the
+  // broker with it; on the lender's own bid it waits for the REO's sale (settle_reo_surplus), so the commission accrues as in (b)
   const a = forced(0.3);
-  const okA = a.exited && a.atExit.booked === 0 && a.atExit.tagged === 50_000 && a.atExit.owed.some((p) => p.accrued) && a.stray === 0 && a.after === 50_000;
+  const okA = a.exited && a.atExit.tagged === 50_000 && (a.atExit.booked === 50_000 || a.atExit.booked === 0 && a.atExit.owed.some((p) => p.accrued)) && a.stray === 0 && a.after === 50_000;
   console.log(`${okA ? "OK  " : "FAIL"}  a foreclosure on a building worth more than its loan accrues its broker at the exit (the surplus waits for the REO sale): booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
   if (!okA) failed = true;
   const b = forced(0.8);

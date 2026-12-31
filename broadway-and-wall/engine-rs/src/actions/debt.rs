@@ -43,7 +43,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "serviceWorkout" => { let (b, on) = (text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
         "cureWorkout" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
         "requestForbearance" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
-        "deedInLieu" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::deed_in_lieu(s, dv, p, snap, &b))) }
+        "deedInLieu" => { let b = text(args, 0); done(with_town(s, |s, _, p, snap| crate::month::playerworkout::deed_in_lieu(s, p, snap, &b))) }
         "buyNote" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::buy_note(s, dv, p, snap, &b))) }
         "modifyNote" => done(crate::month::paper::modify_note(s, &text(args, 0))),
         "fileOnNote" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::file_on_note(s, dv, p, snap, &b))) }
@@ -110,7 +110,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let (b, amt) = (text(args, 0), round(num(args, 1)));
             let (balance, penalty, file) = match s.holdings.get(&b).and_then(|h| h.loan.val().map(|l| (h, l))) {
                 Some((h, l)) if amt >= round(l.balance.0) => { let (bal, pen) = crate::month::facility::stack_payoff(h, s.month.0, &s.econ); (bal, pen, crate::month::facility::file_due_on(h)) }
-                Some((_, l)) if amt > 0.0 => { let (pen, file) = paydown_charge(s, &b, l, amt); (amt, pen, file) }
+                Some((_, l)) if amt > 0.0 => (amt, crate::month::facility::prepay_penalty(l, amt, s.month.0, &s.econ), 0.0),
                 _ => (0.0, 0.0, 0.0),
             };
             ret(serde_json::json!({ "balance": balance, "penalty": penalty, "file": file, "due": balance + penalty }))
@@ -149,13 +149,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
             let hand_back = bbl.map_or_else(Default::default, |b| with_town(s, |s, dv, p, snap| crate::month::playerworkout::hand_back_costs(s, dv, p, snap, &b)));
             ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct,
-                "handBackTax": hand_back.0.tax(), "handBackLoss": hand_back.1 }))
+                "handBackTax": hand_back.0.tax(), "handBackLoss": hand_back.1, "handBackOwed": hand_back.2 }))
         }
         // read only: the month a default file comes to a head (playerworkout.rs comes_to_a_head), null where the lender waits
         "workoutHead" => {
             let b = text(args, 0);
             let h = with_town(s, |s, dv, p, snap| crate::month::playerworkout::comes_to_a_head(s, dv, p, snap, &b));
-            ret(h.map_or(Value::Null, |h| serde_json::json!({ "m": h.m, "pays": h.pays })))
+            ret(h.map_or(Value::Null, |h| serde_json::json!({ "m": h.m, "pays": h.pays, "monthly": h.monthly })))
         }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)
@@ -328,12 +328,6 @@ pub fn paydown_loan(s: &mut GameState, bbl: &str, amount: f64) -> Outcome {
     }
     o
 }
-/// What is charged on top of `amt` paid off part of a loan: (all of it, the default file's part). Part of a loan past its
-/// date closes its part of the file: the point is due on it (playerloans.rs balloon_cure).
-fn paydown_charge(s: &GameState, bbl: &str, loan: &Loan, amt: f64) -> (f64, f64) {
-    let file = if s.workouts.as_ref().and_then(|w| w.get(bbl)).is_some_and(|w| w.junior != Some(true) && w.cause == WorkoutCause::Balloon) { crate::month::playerloans::balloon_cure(amt, None) - amt } else { 0.0 };
-    (crate::month::facility::prepay_penalty(loan, amt, s.month.0, &s.econ) + file, file)
-}
 fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, amount: f64) -> Outcome {
     let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own this building.") };
     let Some(loan0) = h0.loan.val().cloned() else { return Outcome::err("No loan on this building to pay down.") };
@@ -344,8 +338,8 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     if !amt.is_finite() || amt <= 0.0 { return Outcome::err("Enter an amount above $0."); }
     let bal = round(loan0.balance.0);
     if amt >= bal { return Outcome::err("That is the full balance. Use Pay off."); }
-    let (penalty, file) = paydown_charge(s, bbl, &loan0, amt);
-    let charges = crate::month::facility::charge_words(penalty, file);
+    let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ);
+    let charges = crate::month::facility::charge_words(penalty, 0.0);
     let due = amt + penalty;
     let room = credit::fundable_on(s, dv, p, snap, true, bbl);
     if room < due {

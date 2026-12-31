@@ -126,7 +126,7 @@ function DefaultNoticeBody() {
   const charges = fileDueOn(h);
   const equity = value - owed - charges;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
-  const monthly = Math.round(loan.monthlyPmt * 1.15);
+  const monthly = due.monthly;
   const have = fundableNow(game, parcels, { bbl: open.bbl });
   const canPay = have >= open.cure, passes = passesNow(open);
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
@@ -175,7 +175,7 @@ function DefaultNoticeBody() {
           charges >= 1 && ["Default charges", usd(charges)],
           ["Appraised value", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
-          ["Payment in default, 15% penalty included", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
+          ["Payment with default interest", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
           ["Other buildings, after debt service", `${usd(others)}/mo`, others < monthly ? "neg" : ""],
         ]} />
         <div className="modal-note">

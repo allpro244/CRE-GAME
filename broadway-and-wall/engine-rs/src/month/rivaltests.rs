@@ -42,13 +42,16 @@ fn payment_at(x: &CityLoan, balance: f64, month: f64) -> f64 {
     y.balance = JsNum(balance);
     balance * x.ratePct.0 / 100.0 / 12.0 + firmbills::row_principal(&y, month, x.ratePct.0)
 }
-fn recourse(x: &CityLoan) -> bool { T::PRODUCT_TERMS.iter().find(|r| Some(r.0) == x.product.as_deref()).is_none_or(|r| r.1) }
+/// Whether a firm guaranteed the loan, by the product it is, as the player's are (tables.rs `PRODUCT_TERMS`); a construction
+/// lender's own loan always. Read by its lender's tests here, by a building handed back or sold at foreclosure
+/// (maturities.rs, auction.rs) and by the claims on a firm that fails (stress.rs).
+pub(super) fn recourse(x: &CityLoan) -> bool { T::PRODUCT_TERMS.iter().find(|r| Some(r.0) == x.product.as_deref()).is_none_or(|r| r.1) }
 
 /// What the firm pays down on one loan: its cash, and the loan smaller by it.
 fn pay_loan(s: &mut GameState, i: usize, bbl: &str, amt: f64) {
     let Some(x) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)) else { return };
     let paid = min(amt, x.balance.0);
-    x.balance = JsNum(x.balance.0 - paid);
+    rivaldebt::pay_on(x, paid);
     if x.balance.0 <= 0.0 { s.cityLoans.as_mut().unwrap().remove(bbl); }
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);
     firmops::tag_rival_deed(s.month.0, &mut s.rivals[i], "borrowed", -paid, Some(bbl));

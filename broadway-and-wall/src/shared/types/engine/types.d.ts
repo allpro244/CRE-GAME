@@ -6979,6 +6979,8 @@ export interface CityLoan {
     product?: string;
     /** Consecutive months this loan's payment was not made (rivalDebt.markPayments). */
     arrearsMs?: number;
+    /** What it missed and has not made up, default interest included, $. It is on the balance too (rivaldebt.rs mark_payments). */
+    pastDue?: number;
     /**
      * WHO HOLDS THE PAPER WHEN IT IS NO LONGER A DESK'S: "player" when you bought
      * the note, or the id of the firm that did. The borrower still owes it, so the
@@ -7096,8 +7098,8 @@ export interface Workout {
      * the lender has a performing loan they would rather not own, the borrower
      * has income elsewhere, and the two of them let it run month to month while
      * a refinancing or a sale is arranged. That is what this flag is. It costs
-     * the ordinary payment plus default-rate interest (1.15 of the payment in all,
-     * playerworkout.rs default_payment), it holds the clock only
+     * the ordinary payment plus the default interest (playerworkout.rs
+     * default_payment), it holds the clock only
      * while the cheque actually clears, and it stops working the moment they
      * file — once it is with the court a payment is not a cure, the arrears are.
      */

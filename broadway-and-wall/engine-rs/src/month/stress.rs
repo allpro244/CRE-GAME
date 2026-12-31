@@ -96,7 +96,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
     }
     for (_, x) in s.cityLoans.as_ref().map_or(&[][..], |l| &l.0[..]).iter() {
         if x.obligorId != r.id || !(x.balance.0 > 0.0) || x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) { continue; }
-        claims.push(Claim { lender: x.lender.clone(), amt: x.balance.0, recourse: x.klass == "land", bbl: Some(x.bbl.clone()), share: x.share.map_or(1.0, |v| v.0), paid: 0.0, on: On::Row(x.bbl.clone()) });
+        claims.push(Claim { lender: x.lender.clone(), amt: x.balance.0, recourse: super::rivaltests::recourse(x), bbl: Some(x.bbl.clone()), share: x.share.map_or(1.0, |v| v.0), paid: 0.0, on: On::Row(x.bbl.clone()) });
     }
     let live: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), l.book.0)).collect();
     let residual = r.debt.0 - claims.iter().fold(0.0, |a, c| a + c.amt);
@@ -179,12 +179,16 @@ fn vehicle_over(s: &GameState, r: &Rival) -> bool {
     }
 }
 
+/// What the firm is short of: its overdraft, and the payments it missed and still owes (`rivaldebt::mark_payments`), less
+/// its cash. Over nothing, it is behind.
+fn short_of(s: &GameState, i: usize) -> f64 { rivaldebt::past_due(s, &s.rivals[i].id) - s.rivals[i].cash.0 }
 /// rivals.ts rivalStressMonth.
 pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, land_v: f64, memo: &mut StreetMemo) {
     let (aum, noi_yr) = (mo.aum, mo.noi);
-    if s.rivals[i].cash.0 < 0.0 && !s.rivals[i].bbls.is_empty() {
+    let short = short_of(s, i);
+    if short > 0.0 && !s.rivals[i].bbls.is_empty() {
         let room = workout::line_room(s, &s.rivals[i], aum, noi_yr, land_v);
-        let draw = min(max(0.0, room), round(-s.rivals[i].cash.0 + aum * 0.004));
+        let draw = min(max(0.0, room), round(short + aum * 0.004));
         if draw > 0.0 { rivaldebt::draw_line(s, i, draw); }
     }
     {
@@ -198,10 +202,11 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
     // It asks its partners before it misses a payment: a call goes out when the money runs short, and a loan is late only
     // if what comes back does not cover it. Fund agreements give partners about ten business days to pay a call
     // (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf), inside a loan's 30 days.
-    let need = -s.rivals[i].cash.0 + round(aum * 0.004);
-    if s.rivals[i].cash.0 < 0.0 && workout::recallable(s, &s.rivals[i]) >= -s.rivals[i].cash.0 {
+    let short = short_of(s, i);
+    let need = short + round(aum * 0.004);
+    if short > 0.0 && workout::recallable(s, &s.rivals[i]) >= short {
         let got = workout::call_capital(s, i, need);
-        if got > 0.0 && s.rivals[i].cash.0 >= 0.0 && econ::news_chance(s, &format!("call:{id}"), 0.2) {
+        if got > 0.0 && short_of(s, i) <= 0.0 && econ::news_chance(s, &format!("call:{id}"), 0.2) {
             let text = format!("Capital call · {} · {} from partners. No forced sale.", s.rivals[i].name, money(got));
             news(s, NewsItemKind::Event, text);
         }
@@ -209,7 +214,8 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
     let short0 = max(0.0, -s.rivals[i].cash.0);
     rivaldebt::mark_payments(s, i, short0, &mo.by_row, &noi_of, &extended);
     let called_short = s.rivals[i].bbls.is_empty() && s.rivals[i].debt.0 > 0.0 && s.rivals[i].cash.0 <= 0.0 && !building(s, &id);
-    if s.rivals[i].cash.0 < 0.0 || called_short {
+    let behind = short_of(s, i) > 0.0;
+    if behind || called_short {
         let stress = s.rivals[i].stressMs.map_or(0.0, |v| v.0) + 1.0;
         s.rivals[i].stressMs = Some(JsNum(stress));
         if stress == 1.0 {
@@ -218,11 +224,12 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             firmend::milestone(s, &mut r, format!("Fell behind on its loans with {n} building{}", plural(n)));
             s.rivals[i] = r;
         }
-        if s.rivals[i].cash.0 < 0.0 && stress % 2.0 == 0.0 && !s.rivals[i].bbls.is_empty() && !market_asset_to_raise(s, town, i, need) {
+        if behind && stress % 2.0 == 0.0 && !s.rivals[i].bbls.is_empty() && !market_asset_to_raise(s, town, i, need) {
             maturities::list_short_sale(s, town, i, None);
         }
         if stress >= T::NOTICE_M && (stress - T::NOTICE_M) % 3.0 == 0.0 && !s.rivals[i].bbls.is_empty() {
-            maturities::deed_in_lieu(s, town, i, &format!("The borrower was {} months in arrears.", crate::fmt::number_to_string(stress)), None);
+            let missed = rivaldebt::past_due(s, &id) > 0.0;
+            maturities::deed_in_lieu(s, town, i, &format!("The borrower was {} months {}.", crate::fmt::number_to_string(stress), if missed { "in arrears" } else { "short of cash" }), None);
         }
         if stress > T::NOTICE_M + T::FORECLOSE_M {
             let mut r = s.rivals[i].clone();
@@ -241,7 +248,7 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             let n = r.bbls.len();
             let st = crate::fmt::number_to_string(r.stressMs.map_or(0.0, |v| v.0));
             let text = if n > 0 {
-                format!("{} has failed. {n} building{} to the lenders after {st} months without a payment. No partner capital, no extension. Receiver sales to follow.", r.name, plural(n))
+                format!("{} has failed. {n} building{} to the lenders after {st} months short of cash. No partner capital, no extension. Receiver sales to follow.", r.name, plural(n))
             } else {
                 format!("{} has failed. Its last building was already back with the lender. {st} months in arrears, no assets left for the receiver.", r.name)
             };

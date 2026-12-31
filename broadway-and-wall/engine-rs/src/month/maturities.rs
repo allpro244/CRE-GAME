@@ -83,6 +83,31 @@ pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Re
     (round(credit), false, None)
 }
 
+/// A building sold at foreclosure for one loan, a firm's or yours: the price, whether a bidder paid it, and who. The lender
+/// bids what it is owed, or what the building is worth where that is less, and a bidder pays at least what a court would
+/// confirm (insolvency.rs `CONFIRMED_AT`).
+pub(super) fn sold_for_debt(s: &GameState, town: &Town, rec: &ParcelRecord, mark: f64, owed: f64) -> (f64, bool, Option<usize>) {
+    let own = lenders_bid(mark, owed);
+    let (px, bid, r) = town.read(s, |lp, recs, lot_for| {
+        let lot = lot_for(rec);
+        foreclosure_sale(s, lp, recs, rec, &rec.bbl, mark, max(owed, super::insolvency::CONFIRMED_AT * mark), lot.as_ref())
+    });
+    if bid && px > own { (px, true, r) } else { (own, false, None) }
+}
+/// What a lender bids for the building behind its loan.
+pub(super) fn lenders_bid(mark: f64, owed: f64) -> f64 { round(min(max(0.0, mark), max(0.0, owed))) }
+/// What is still short on a loan of `owed` once its building has gone at `px`, and what the sale cost (sale.rs `auction_net`,
+/// which the borrower owes too). The borrower is credited with the price or with the building's worth, whichever is more: a
+/// court takes off the debt "the market value as determined by the court or the sale price of the property whichever shall be
+/// the higher". https://www.nysenate.gov/legislation/laws/RPA/1371
+/// Whoever guaranteed the loan owes it, and where nobody did its lender writes it off. A building handed back is credited the
+/// same way: the lender need not release the guarantee to take the deed.
+/// https://fbtgibbons.com/deed-in-lieu-of-foreclosure-an-overview-in-process-and-logic-for-borrowers-to-consider/
+pub(super) fn shortfall(s: &GameState, owed: f64, px: f64, worth: f64) -> (f64, f64) {
+    let cost = px - super::sale::auction_net(px, s);
+    (max(0.0, round(owed + cost - max(px, worth))), cost)
+}
+
 fn listing(bbl: &str, ask: f64, month: f64, expires: f64) -> Listing {
     let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0 })).expect("a listing");
     // set as numbers: a NaN is JSON's null, which the listing keeps as TypeScript does
@@ -246,6 +271,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let loan_why = row0.as_ref().and_then(|x| x.whyId).map(|v| v.0);
     let held = row0.as_ref().and_then(|x| x.share).map_or(1.0, |v| v.0);
     let mut dflt = row0.as_ref().and_then(|x| x.dflt);
+    let guaranteed = row0.as_ref().is_some_and(super::rivaltests::recourse);
     let owed = rivaldebt::drop_deed(s, i, &bbl);
     let id = s.rivals[i].id.clone();
     let name = s.rivals[i].name.clone();
@@ -271,7 +297,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let ask = super::streetloans::reo_ask(deed_v);
     let loan_basis = min(deed_v, max(0.0, owed));
     if surplus != 0.0 {
-        let (px, bid, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); foreclosure_sale(s, lp, recs, &rec, &bbl, deed_v, max(0.0, owed), lot.as_ref()) });
+        let (px, bid, _) = sold_for_debt(s, town, &rec, deed_v, owed);
         surplus = if bid { max(0.0, round(px - max(0.0, owed))) } else { 0.0 };
         paid_out = surplus;
         let to_lien = min(surplus, lien);
@@ -280,6 +306,10 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
         s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + surplus);
     }
     super::orphans::release_frame(s, &bbl, 0.0);
+    // what the building does not cover is still the firm's to pay on a loan it guaranteed
+    let (still, cost) = if guaranteed && !(paid_out > 0.0) { shortfall(s, max(0.0, owed), lenders_bid(deed_v, owed), deed_v) } else { (0.0, 0.0) };
+    if still > 0.0 { rivaldebt::pay_shortfall(s, i, &desk, &bbl, still); }
+    let loss = max(0.0, owed + cost - still - ask);
     let reserve = town.read(s, |lp, _, _| holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, owed, deed_v, ask));
     let mut li = listing(&bbl, ask, month, month + firmops::reo_term(s, &desk));
     li.distress = Some(true);
@@ -288,22 +318,23 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     li.loanBasis = Some(JsNum(loan_basis));
     li.mark = Some(JsNum(round(deed_v)));
     li.reoBook = Some(JsNum(min(ask, max(0.0, owed) + paid_out)));
-    li.reoLoss = Some(JsNum(max(0.0, owed - ask)));
+    li.reoLoss = Some(JsNum(loss));
     li.reoShare = Some(JsNum(held));
-    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed) + paid_out), juniors: None, owner: format!("firm:{id}"), kept: None });
+    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed + cost - still) + paid_out), juniors: None, owner: format!("firm:{id}"), kept: None });
     li.reserve = Some(JsNum(reserve));
     s.listings.push(li);
     let cls = if rec.class == AssetClass::Land { LossClass::Land } else { LossClass::Income };
-    rivaldebt::charge_lender_loss(s, &desk, max(0.0, owed - ask) * held,
+    rivaldebt::charge_lender_loss(s, &desk, loss * held,
         Some(rivaldebt::Who { borrower: name.clone(), id: Some(id.clone()), bbl: Some(bbl.clone()), cls, how: Some("foreclosure".into()), why: loan_why }));
     let rec0 = s.rivals[i].creditRec.take();
-    s.rivals[i].creditRec = rivaldebt::note_resolved(s, rec0, &mut dflt, max(0.0, owed) * held, max(0.0, owed - ask) * held, false);
+    s.rivals[i].creditRec = rivaldebt::note_resolved(s, rec0, &mut dflt, max(0.0, owed) * held, loss * held, false);
     let off = max(0.0, 1.0 - ask / max(1.0, deed_v));
     let n = s.rivals[i].bbls.len();
     let mut text = if surplus > 0.0 {
         format!("{desk} foreclosed on {whose} {}. {why} The sale repaid the loan, with a {} surplus to the borrower. ", rec.address, money(surplus), whose = super::takeprivate::poss(&name))
     } else {
-        format!("{name} gave {} back to {desk} by deed in lieu. {why} Non-recourse, {} loss to the lender. ", rec.address, money(max(0.0, owed - ask)))
+        format!("{name} gave {} back to {desk} by deed in lieu. {why} {} ", rec.address, if still > 0.0 { format!("It guaranteed the loan and owes the {} left.", money(still)) }
+            else if guaranteed { "The building covers the loan.".into() } else { format!("Non-recourse, {} loss to the lender.", money(loss)) })
     };
     if off > 0.06 { text += &format!("{desk} listed it at {}, {}% under appraisal. ", money(ask), crate::fmt::to_fixed(off * 100.0, 0)); }
     else { text += &format!("{desk} listed it at {}, near appraisal. ", money(ask)); }
@@ -378,9 +409,9 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 let take = min(head, book_room);
                 let now = row(s);
                 let term_y = now.as_ref().map_or(0.0, |n| max(0.0, n.maturityM.0 - month) / 12.0);
-                let spread = noi / v + workout::held_growth(s, &s.rivals[i], &rec, noi / v) - now.as_ref().map_or(f64::INFINITY, |n| n.ratePct.0) / 100.0;
+                let growth = workout::held_growth(s, &s.rivals[i], &rec, noi / v);
                 if let Some(now) = &now {
-                    if take > 0.0 && spread > 0.0 && spread * take * term_y > rivaldebt::product_cost(now.product.as_deref(), take, take)
+                    if take > 0.0 && workout::debt_pays(noi / v, growth, now.ratePct.0, take, term_y, rivaldebt::product_cost(now.product.as_deref(), take, take))
                         && rivaldebt::most_lent(s, &id, v, noi, 1.0, rivaldebt::Ask { klass: Some(rec.class.as_str()), condition: Some(grade), ..Default::default() }, Some(now)).0 >= now.balance.0 + take {
                         let ask = rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(grade), record: true, ..Default::default() };
                         let take = rivaldebt::originate_row(s, i, &bbl, take, v, noi, ask, false);
@@ -430,6 +461,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
             let bal = round(x.balance.0 - down + if paid > down { 0.0 } else { fee });
             let until = month + T::EXTENSION_M;
             if let Some(row) = s.cityLoans.as_mut().and_then(|l| l.get_mut(&bbl)) {
+                rivaldebt::pay_on(row, down);
                 row.balance = JsNum(bal); row.maturityM = JsNum(until);
                 workout::dearer(&mut row.ratePct, &mut row.spread, bump);
                 row.extensions = Some(JsNum(row.extensions.map_or(0.0, |v| v.0) + 1.0));

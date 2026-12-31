@@ -22,8 +22,21 @@ const COVENANT_TEST_EVERY_M: f64 = 3.0;
 const APPRAISAL_ALPHA: f64 = 0.4;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
-/// What a lender that has filed charges over the loan's rate, points.
-pub(super) const DEFAULT_RATE_OVER: f64 = 2.0;
+/// DEFAULT INTEREST: what a loan in default costs over its own rate, points. Loan agreements filed with the SEC set the
+/// default rate at "four percent (4%) above the Interest Rate" [S, as quoted by a search of sec.gov: a New York REIT
+/// (2017), Bank of America (2018), MetLife (2016), JPMorgan on a retail portfolio (2021)]; a court upheld three
+/// points in a contested case. It was 2 here, 15% on the payment there and 1% of the balance somewhere else, each made up.
+/// https://www.sec.gov/Archives/edgar/data/1595527/000159552717000007/arcnycr0331201710-qex101.htm
+/// https://www.sec.gov/Archives/edgar/data/1232582/000110465918040855/a18-15496_1ex10d11.htm
+/// https://www.sec.gov/Archives/edgar/data/1473078/000147307816000063/chsp-20160630xex101.htm
+/// https://www.sec.gov/Archives/edgar/data/1498547/000149854721000035/jpm_cimretailportfolio-loa.htm
+/// https://corporate.findlaw.com/litigation-disputes/supreme-court-approves-late-charge-default-interest-rate.html
+pub(super) const DEFAULT_RATE_OVER: f64 = 4.0;
+/// A month of it on what is owed, for whoever owes it: you, a firm, a private owner. It runs from the third missed payment
+/// (tables.rs `DEFAULT_DPD_M`), or from the date the loan fell due and was not repaid, until the default is over.
+pub fn default_interest(balance: f64) -> f64 { round(balance * DEFAULT_RATE_OVER / 100.0 / 12.0) }
+/// A month's interest once the lender has filed, when no payment is taken: the loan's own rate and the default interest.
+pub(super) fn filed_interest(balance: f64, rate_pct: f64) -> f64 { round(balance * rate_pct / 100.0 / 12.0) + default_interest(balance) }
 const CORDAGE: &str = "Cordage Debt Partners";
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -96,7 +109,7 @@ fn has_file(s: &GameState, bbl: &str) -> bool { s.workouts.as_ref().is_some_and(
 /// THE FIRST LENDER DOES NOT WAIT FOR THE SECOND ONE'S DEFAULT. A building has one file, and the mezzanine lender's kept the
 /// mortgage's own out: four payments were missed on it with no notice. A mezzanine lender stands still while the
 /// mortgage is in default, as the agreement between the two has it, so the mortgage's file takes the place of its notice.
-/// Once it has filed to foreclose, its auction settles both loans (auction.rs yours_to_lender), and the mortgage waits for that.
+/// Once it has filed to foreclose, its auction settles both loans (auction.rs sell_yours), and the mortgage waits for that.
 fn first_may_open(s: &GameState, bbl: &str) -> bool {
     s.workouts.as_ref().and_then(|w| w.get(bbl)).is_none_or(|w| w.junior == Some(true) && w.stage != WorkoutStage::Foreclosure)
 }
@@ -178,8 +191,8 @@ pub fn sync_file_due(s: &mut GameState, bbl: &str) {
     put(h.loan.val_mut(), false);
     put(h.mezz.as_mut().and_then(|m| m.val_mut()), true);
 }
-/// workout.ts balloonCure
-pub fn balloon_cure(balance: f64, accrued: Option<JsNum>) -> f64 { round(balance * 1.01 + or(accrued, 0.0)) }
+/// workout.ts balloonCure: a loan past its date is cleared by what is owed on it, and the default interest it ran up.
+pub fn balloon_cure(balance: f64, accrued: Option<JsNum>) -> f64 { round(balance + or(accrued, 0.0)) }
 
 fn holding(s: &GameState, bbl: &str) -> Holding { s.holdings.get(bbl).unwrap().clone() }
 fn loan_mut<'a>(s: &'a mut GameState, bbl: &str) -> &'a mut Loan { s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap() }
@@ -316,7 +329,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         if w.stage == WorkoutStage::Foreclosure && w.junior != Some(true) {
             let l = loan_of(s, bbl);
             let w = s.workouts.as_mut().unwrap().get_mut(bbl).unwrap();
-            w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (l.balance.0 * (l.ratePct.0 + DEFAULT_RATE_OVER)) / 100.0 / 12.0)));
+            w.accrued = Some(JsNum(or(w.accrued, 0.0) + filed_interest(l.balance.0, l.ratePct.0)));
             sync_file_due(s, bbl);
             return 0.0;
         }
@@ -613,7 +626,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     }
     if let Some(w) = s.workouts.as_mut().and_then(|w| w.get_mut(bbl)) {
         if w.junior == Some(true) && w.stage == WorkoutStage::Foreclosure {
-            w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (m.balance.0 * (m.ratePct.0 + 2.0)) / 100.0 / 12.0)));
+            w.accrued = Some(JsNum(or(w.accrued, 0.0) + filed_interest(m.balance.0, m.ratePct.0)));
             sync_file_due(s, bbl);
             return 0.0;
         }

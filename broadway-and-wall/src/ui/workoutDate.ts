@@ -4,10 +4,10 @@ import type { GameState, Workout } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { workoutHead } from "@/iface/gen/workout";
 
-export interface WhenDue { m: number | null; pays: boolean }
+export interface WhenDue { m: number | null; pays: boolean; monthly: number }
 /** The auction, the end of an extension, or the first month the lender can file (null: it waits while you make the payments). */
 export function whenDue(game: GameState, w: Workout): WhenDue {
-  return workoutHead(game, w.bbl) ?? { m: w.stage === "foreclosure" ? w.saleM ?? w.decideM : w.decideM, pays: false };
+  return workoutHead(game, w.bbl) ?? { m: w.stage === "foreclosure" ? w.saleM ?? w.decideM : w.decideM, pays: false, monthly: 0 };
 }
 /** A covenant file whose loan passes its tests: nothing to pay, and the lender closes it after two straight quarters. */
 export const passesNow = (w: Workout): boolean => w.cause === "covenant" && w.cure <= 0;

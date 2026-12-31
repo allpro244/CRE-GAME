@@ -101,7 +101,7 @@ pub fn pool_penalty(f: &Facility, amt: f64, month: f64, e: &Econ) -> f64 { prepa
 pub fn ltv_tested(f: &Facility) -> bool { f.prepay.is_none() || pl::product_row(&f.productId).1 }
 /// The month a foreclosure sells the buildings.
 pub fn sale_month(f: &Facility) -> Option<f64> { f.accelM.map(|m| super::sale::next_july_after(m.0, FORECLOSE_M)) }
-/// What brings a loan in default for missed payments back: they, and once it has filed the default interest since.
+/// What brings a loan in default for missed payments back: they, and the default interest since.
 pub fn behind(f: &Facility) -> f64 { or(f.pastDue, 0.0) }
 
 /// The player's standing limit on a renewal, where the facility's new rate is over it (balloon.rs over_limit).
@@ -280,7 +280,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
     let arrears = s.facility.as_ref().unwrap().accelWhy == Some(FacilityAccelWhy::Arrears);
     if sale_month(s.facility.as_ref().unwrap()).is_some_and(|m| q < m) {
         let f = fac(s);
-        let add = round((f.balance.0 * (f.ratePct.0 + pl::DEFAULT_RATE_OVER)) / 100.0 / 12.0);
+        let add = pl::filed_interest(f.balance.0, f.ratePct.0);
         f.balance = JsNum(f.balance.0 + add);
         if arrears { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
         let pmt = f.monthlyPmt.0;
@@ -449,6 +449,13 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         f.balance = JsNum(max(0.0, f.balance.0 - principal));
         n.monthlyPmt.0
     };
+    // three months behind, or past its date and not renewed: default interest, added to what is owed (playerloans.rs)
+    if s.facility.as_ref().unwrap().defaultM.is_some() || s.facility.as_ref().unwrap().noticedM.is_some() {
+        let f = fac(s);
+        let add = pl::default_interest(f.balance.0);
+        f.balance = JsNum(f.balance.0 + add);
+        if f.defaultM.is_some() { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
+    }
     let missed = cr::fundable_now(s, dv, p, snap, true) < pmt;
     let mut out = 0.0;
     if missed {

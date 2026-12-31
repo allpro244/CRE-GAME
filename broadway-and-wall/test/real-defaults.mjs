@@ -79,7 +79,7 @@ check(next > 0, `a default already on offer does not stop the next bank selling 
 
 // the bank's foreclosure goes with the loan it sold
 const x0 = pair[0], notice = (g) => {
-  Object.assign(g.cityLoans[x0.bbl], { arrearsMs: 4, status: "workout" });
+  Object.assign(g.cityLoans[x0.bbl], { arrearsMs: 4, pastDue: Math.round(x0.balance * 0.02), status: "workout" });
   const r = g.rivals.find((q) => q.id === x0.obligorId); r.cash = 0; r.stressMs = 4;
   g.bankFcls = [{ bbl: x0.bbl, lender: x0.lender, firmId: r.id, firm: r.name, debt: x0.balance, noticedM: g.month, saleM: g.month + 5 }];
 };

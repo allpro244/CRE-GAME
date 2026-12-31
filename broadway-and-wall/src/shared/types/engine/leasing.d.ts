@@ -580,7 +580,7 @@ export declare function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Hold
  * fit-out. A letter under it is countered once at market, and passed if the
  * tenant will not come up. `maxSf` is a size limit (owner, 2026-12-11): the
  * team signs only letters for less than this many square feet; a letter for
- * more is referred to you, as a major lease always is.
+ * more is referred to you.
  */
 export interface AutoCaps {
     free?: number;
@@ -696,8 +696,7 @@ export declare function askRead(s: GameState, id: number): {
  * Does this letter still need the owner — popup, Deals queue, Skip stop?
  *
  * Two hands answer a letter: the building's auto-lease, or the owner. On
- * auto-lease only the letters it refers (a major lease, `isMajorLease`) come
- * up; otherwise every letter does. A listing exclusive markets the space and
+ * auto-lease only the letters it refers come up; otherwise every letter does. A listing exclusive markets the space and
  * does not sign. The fee owner of a ground-leased lot is not the landlord.
  */
 export declare function loiNeedsPrincipal(s: GameState, l: LOI): boolean;

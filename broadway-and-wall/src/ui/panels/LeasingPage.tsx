@@ -20,11 +20,9 @@ import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf } 
 import { recoveryOf } from "@/shared/value";
 import { avgUnitSf, isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
-import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL } from "@/shared/market";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
-import { MAJOR_LEASES } from "@/ui/advisor";
 import { letterRead, signingWords } from "@/ui/panels/LoiNegotiate";
 import { usd, usdExact, usdShort, sf } from "@/ui/format";
 import Fold from "@/ui/Fold";
@@ -403,12 +401,11 @@ function Opt({ label, title, children }: { label: string; title?: string; childr
   );
 }
 
-/** The letters auto-lease answers the moment it is switched on: all but the large ones it always leaves to you (autolease.rs is_major_lease). */
+/** The LOIs auto-lease answers the moment it is switched on: all under its size limit. */
 function lettersAnswered(game: GameState, rows: BookRow[]): number {
   return rows.filter((r) => r.commercial && !r.h.autoLease).reduce((n, r) => {
-    const space = (["office", "retail", "industrial"] as const).reduce((a, u) => a + useSf(r.rec, u), 0);
     const max = r.h.autoCaps?.maxSf ?? game.autoCaps?.maxSf ?? Infinity;
-    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space || l.kind === "renewal" && l.sf > space / 2)).length;
+    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max).length;
   }, 0);
 }
 const answeredNow = (n: number) => `${n} pending LOI${n === 1 ? "" : "s"} answered at once`;
@@ -455,9 +452,9 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
             <button type="button" className={"btn btn-sm" + (caps.mkt ? " btn-on" : "")} aria-pressed={!!caps.mkt}
               onClick={() => setCaps({ ...caps, mkt: !caps.mkt })}>{caps.mkt ? "Market rent" : "Off"}</button>
           </Opt>
-          <Opt label="Size limit">
+          <Opt label="Size limit" title="LOIs of this size or more come to you.">
             <SfLimitStepper value={caps.maxSf} set={(maxSf) => setCaps({ ...caps, maxSf })} />
-            <span className="ops-choice-read">{MAJOR_LEASES} come to you</span>
+            <span className="ops-choice-read">Large renewals it would decline come to you</span>
           </Opt>
           <Opt label="New buildings">
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}

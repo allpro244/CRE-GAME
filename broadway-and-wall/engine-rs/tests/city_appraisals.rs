@@ -139,7 +139,7 @@ fn a_lots_tax_is_the_same_all_year() {
     town();
     month();
     let bare = look(|s| lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, s, &mut snap, b))
-        .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none()).map(|r| (r.bbl.clone(), r.lotArea.0)).take(60).collect::<Vec<_>>() }));
+        .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none()).map(|r| (r.bbl.clone(), r.lotArea.0)).take(240).collect::<Vec<_>>() }));
     let rate = |b: &str, feet: f64| {
         let carry = ask("lotStatementYr", json!([b])).get("carry").unwrap().as_f64().unwrap();
         // less the insurance, a thousandth of the day's price

@@ -1,7 +1,7 @@
 //! The building's own leasing team (leasing.ts autoLeaseDesk): on a deed set to auto-lease, each letter is
 //! signed when it nets more than waiting for the next one at the owner's ask (autoAccept), countered once at the
-//! ask when it does not, and signed or passed on the answer; a major lease or one over the size limit goes to the
-//! owner; a tour goes to the letter that nets most. Then the tenants' relief and give-back asks are answered
+//! ask when it does not, and signed or passed on the answer; one over the size limit, or a big tenant's
+//! renewal it would turn down, goes to the owner; a tour goes to the letter that nets most. Then the tenants' relief and give-back asks are answered
 //! (answerAsk). Pre-lease letters (development) are not ported.
 use crate::fmath::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
@@ -281,6 +281,14 @@ fn auto_pass(s: &mut GameState, l: &LOI, rec: &ParcelRecord, why: &str) {
     remove_loi(s, l.id.0);
     signing::no_renewal(s, l, "you declined the renewal");
     news(s, NewsItemKind::Info, format!("{AUTO_WHO} passed on {} at {}: {}.", l.name, rec.address, why));
+}
+/// The letter goes to the player, on the terms it stands at.
+fn auto_refer(s: &mut GameState, mut l: LOI, rec: &ParcelRecord, why: &str) {
+    l.referred = Some(true);
+    let e = entry(s, &l.bbl, AutoLeaseEntryV::Referred, l.sf.0);
+    log_auto(s, e);
+    news(s, NewsItemKind::Warn, format!("{AUTO_WHO} referred {} at {} to you: {}.", l.name, rec.address, why));
+    if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == l.id.0) { *o = l; }
 }
 /// autoWhy
 fn auto_why(ne: f64, r: &AutoAccept) -> String {
@@ -575,28 +583,24 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
             if mine.referred == Some(true) { break 'one; }
             let caps = auto_caps_of(s, s.holdings.get(&bbl).unwrap());
             let over_size = caps.max_sf.is_some_and(|c| mine.sf.0 >= c);
-            let major = is_major_lease(&rec, &mine);
-            if major || over_size {
-                mine.referred = Some(true);
-                let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
-                let e = entry(s, &hb, AutoLeaseEntryV::Referred, mine.sf.0);
-                log_auto(s, e);
-                let text = format!("{AUTO_WHO} referred {} at {} to you: ", mine.name, rec.address)
-                    + &if major { format!("{} sf is {} and needs your approval.", to_locale_string(round(mine.sf.0)), if mine.sf.0 >= 10_000.0 { "a major lease" } else { "most of the building" }) }
-                       else { format!("{} sf is over your {} sf auto-lease limit.", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap())) };
-                news(s, NewsItemKind::Warn, text);
-                if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == mine.id.0) { *o = mine; }
+            if over_size {
+                let why = format!("{} sf is over your {} sf auto-lease limit", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap()));
+                auto_refer(s, mine, &rec, &why);
                 break 'one;
             }
+            // A BIG ONE IS WORKED LIKE ANY OTHER, BUT LETTING A BIG TENANT GO IS YOURS TO SAY. (Every big one came to the player, so a
+            // book of single tenant buildings on auto-lease with no size limit sent each of its renewals back to the desk.)
+            let to_lose = mine.kind == LOIKind::Renewal && is_major_lease(&rec, &mine);
+            macro_rules! pass { ($why:expr) => {{ let why: &str = $why; if to_lose { auto_refer(s, mine.clone(), &rec, why); } else { auto_pass(s, &mine, &rec, why); } }} }
             let rule = auto_accept(s, &rec, &bbl, &mine);
             let mkt_face = if caps.mkt { let u = use_of(&rec, &mine); Some(holding_market(s, &rec, &bbl, &u)) } else { None };
             let ne_of = |s: &mut GameState, l: &LOI| { let m = loi_market(s, &rec, &bbl, l); loi_mandate_score(l, m) * max(1.0, m) };
             macro_rules! clears { ($l:expr) => {{ let l: &LOI = $l; auto_over_cap(&caps, l, mkt_face).is_none() && ne_of(s, l) + 0.005 >= rule.accept_ne }} }
             macro_rules! settle { ($prefix:expr) => {{
                 let prefix: &str = $prefix;
-                if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
-                else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-                else if let Err(why) = auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, why.trim_end_matches('.')); }
+                if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { pass!(&format!("{prefix}{over}")); }
+                else if !clears!(&mine) { let ne = ne_of(s, &mine); pass!(&format!("{prefix}{}", auto_why(ne, &rule))); }
+                else if let Err(why) = auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { pass!(why.trim_end_matches('.')); }
             }} }
             let countered_stage = mine.stage == Some(LOIStage::Countered);
             if clears!(&mine) || countered_stage { settle!(if countered_stage { "final offer " } else { "" }); break 'one; }
@@ -608,7 +612,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
             let ne_rent = auto_counter_rent(&mine, market, ti, free, rule.ask_ne / max(1.0, market));
             if !ne_rent.is_finite() {
                 let why = match auto_over_cap(&caps, &mine, mkt_face) { Some(w) => w, None => { let ne = ne_of(s, &mine); auto_why(ne, &rule) } };
-                auto_pass(s, &mine, &rec, &why);
+                pass!(&why);
                 break 'one;
             }
             let rent_psf = match mkt_face { Some(f) => max(ne_rent, (f * 100.0).ceil() / 100.0), None => ne_rent };
@@ -637,19 +641,19 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         if !auto(s, &a.bbl) { continue; }
         if s.holdings.get(&a.bbl).is_none() { continue; }
         let Some(rec) = lots::resolve_rec(p, s, snap, &a.bbl) else { continue };
-        // a request as big as a letter that would come to you comes to you, and waits in Open items
-        let limit = auto_caps_of(s, s.holdings.get(&a.bbl).unwrap()).max_sf;
-        if is_major_ask(&rec, &a) || limit.is_some_and(|c| a.sf.0 >= c) {
-            // (counted once: the desk is worked again on any change to its limits)
-            let told = s.autoLeaseLog.iter().flatten().any(|e| e.v == AutoLeaseEntryV::Referred && e.m == a.arrivedM && e.bbl == a.bbl && e.sf == Some(a.sf));
-            if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
-            continue;
-        }
         // (a lower rent is taken where it beats the full rent until the money is gone and then a new tenant: the rule it asked by)
         let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || {
             let t = s.holdings.get(&a.bbl).unwrap().tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0).cloned();
             t.is_some_and(|t| { let r = relief_read(s, &rec, &a.bbl, &t, a.askPsf.0, t.endM.0 - s.month.0 + a.addM.0); r.yes + 0.005 >= r.no })
         };
+        // one over your size limit comes to you, and so does a big one the team would refuse, as a letter does; it waits in Open items
+        let limit = auto_caps_of(s, s.holdings.get(&a.bbl).unwrap()).max_sf;
+        if limit.is_some_and(|c| a.sf.0 >= c) || !grant && is_major_ask(&rec, &a) {
+            // (counted once: the desk is worked again on any change to its limits)
+            let told = s.autoLeaseLog.iter().flatten().any(|e| e.v == AutoLeaseEntryV::Referred && e.m == a.arrivedM && e.bbl == a.bbl && e.sf == Some(a.sf));
+            if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
+            continue;
+        }
         // answerAsk works on a copy, and a refusal is dropped with it
         credit::loc_memo_clear();
         let mut next = s.clone();

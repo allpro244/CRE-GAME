@@ -33,7 +33,14 @@ export function standsAs(game: GameState, parcels: Record<string, ParcelRecord>,
 export function dominantOf(rec: never): "office" | "retail" | "multifamily" | "industrial" {
   return usesOf(rec)[0] ?? "office";
 }
-export const devUseLabel = (u: string) => (u === "mixed" ? "Mixed-Use" : CLASS_LABEL[u as "office"]);
+/** What to call a use, or a project of it. With the project's shares, offices or flats over shops read as offices or flats: the
+ *  engine's own rule (lots.rs `over_shops`), written again here because a design on the desk is not yet a building it can be asked about. */
+export const devUseLabel = (u: string, mix?: Partial<Record<string, number>>, floors = 1): string => {
+  if (u !== "mixed") return CLASS_LABEL[u as "office"];
+  const all = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) > 0.001), up = all.filter(([k]) => k !== "retail"), shops = mix?.retail ?? 0;
+  const over = up.length === 1 && all.length === 2 && floors >= 2 && (shops < 0.5 || shops <= 1.25 / floors) && (up[0][0] === "office" || up[0][0] === "multifamily");
+  return over ? CLASS_LABEL[up[0][0] as "office"] : "Mixed-Use";
+};
 
 /**
  * Physical occupancy of the WHOLE building. It used to be implemented here;

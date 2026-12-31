@@ -38,6 +38,7 @@ import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
 import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
+import { mixFor } from "@/ui/kit/scheme";
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
@@ -175,7 +176,7 @@ export function PortfolioPage() {
     return {
       h, rec, v, noi, cf, occ, or,
       addr: rec?.address ?? h.bbl,
-      cls: fee ? "Leased land" : dv ? devUseLabel(dv.use) : (rec ? useLabel(rec) : ""),
+      cls: fee ? "Leased land" : dv ? devUseLabel(dv.use, dv.mix, dv.floors) : (rec ? useLabel(rec) : ""),
       area: fee ? 0 : (rec?.bldgArea ?? 0),
       spaces: u ? u.leased : -1,
       rentPsf,
@@ -664,7 +665,7 @@ export function PortfolioPage() {
                 </span></span>
                 </div>
               </td>
-              {shown.map((c) => c.id === "cls" ? <td key={c.id} className="book-type">{devUseLabel(dv.use)}</td>
+              {shown.map((c) => c.id === "cls" ? <td key={c.id} className="book-type">{devUseLabel(dv.use, dv.mix, dv.floors)}</td>
                 : <td key={c.id} className="num">{c.id === "area" ? Math.round(dv.sf).toLocaleString() : c.id === "debt" ? usd(dv.loanBalance) : ""}</td>)}
               <td></td>
             </tr>
@@ -716,7 +717,7 @@ export function PortfolioPage() {
             {schemes.map((h) => (
               <tr key={h.bbl}>
                 <td><button type="button" className="tb-link" onClick={() => open(h.bbl, "build")}>{resolveRec(parcels, game, h.bbl)?.address ?? h.bbl}</button></td>
-                <td>{devUseLabel(h.devDraft!.use)}</td>
+                <td>{devUseLabel(h.devDraft!.use, mixFor(h.devDraft!.use, h.devDraft!.floors, h.devDraft!.split), h.devDraft!.floors)}</td>
                 <td className="n">{h.devDraft!.floors}</td>
               </tr>
             ))}

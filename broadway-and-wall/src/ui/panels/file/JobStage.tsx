@@ -73,7 +73,7 @@ export function JobStage({ dev, rec, done, model, room, head, under }: {
   const pct = Math.round(done * 100);
   const drawing = (
         <svg viewBox={`${VX} 0 ${VW} ${H}`} className="pf-studio-svg" role="img"
-          aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction, ${pct}% of schedule elapsed`}>
+          aria-label={`${floors} floors of ${devUseLabel(dev.use, dev.mix, dev.floors).toLowerCase()} under construction, ${pct}% of schedule elapsed`}>
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
           <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
           <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />

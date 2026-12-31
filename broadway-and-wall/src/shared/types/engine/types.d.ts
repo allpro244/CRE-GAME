@@ -1954,9 +1954,13 @@ export interface PortfolioSale {
          * them. See `counterPortfolio`.
          */
         limit?: number;
+        /** Your price, once it has turned it down: its bid is final and does not outlast its date. */
+        refused?: number;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
+    /** Firms that turned your price down, and that price: each is back only when it would pay it, or your ask where that is now less. */
+    passed?: Record<string, number>;
 }
 /** A change in a building's appraisal by where it came from: the market, its leases, its condition, and the price paid against its first appraisal (under 0: paid over it). */
 export interface ApprMove {

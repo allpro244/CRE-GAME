@@ -1,9 +1,9 @@
 //! Your sale book (actions.ts): a deed put on the market (listForSale), the broker's standing instructions on a
 //! listing (setSaleInstructions), the ask moved (repriceListing), the leasing exclusive on one building or the whole
 //! book (setBroker, setBrokerAll), and the negotiation: your counter to the offer on your desk (counterSale) or to
-//! one bidder (counterBid), the list called for its best and final (bestAndFinal), a bid taken (acceptBid). Each as
-//! the TypeScript action does it; and an offer taken (acceptSaleOffer, sales.rs accept_sale_offer). test/rs-action.mjs
-//! replays them.
+//! one bidder (counterBid) or to every one at once (counterAll), the list called for its best and final
+//! (bestAndFinal), a bid taken (acceptBid). Each as the TypeScript action did it; and an offer taken (acceptSaleOffer,
+//! sales.rs accept_sale_offer). test/rs-action.mjs replays them.
 use serde_json::Value;
 use crate::jsnum::round;
 use crate::state::types::*;
@@ -247,49 +247,122 @@ fn counter_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &s
     if !price.is_finite() || price <= 0.0 { return Answer::err("Enter a valid price."); }
     let px = round(price);
     if px <= b0.price.0 { return Answer::err("A counter must be above the offer. Accept it instead."); }
-    let m = s.month;
-    let (open, at, others) = {
-        let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
-        let at0 = ns.listedM;
-        let bids = ns.bids.as_mut().unwrap();
-        let fid = bids[i].firmId.clone();
-        let others = bids.iter().enumerate().filter(|(k, x)| *k != i && x.dropped != Some(true) && x.firmId != fid).count() as f64;
-        let bid = &mut bids[i];
-        bid.countered = Some(true);
-        bid.counterM = Some(m);
-        if bid.open.is_none() { bid.open = Some(b0.price); }
-        if bid.atM.is_none() { bid.atM = Some(at0); }
-        (bid.open.unwrap().0, bid.atM.unwrap().0, others)
-    };
-    let mv = match b0.firmId.as_deref().filter(|x| !x.is_empty()) {
-        Some(id) => crate::month::sales::firm_answer(s, p, bbl, id, open, at, px, b0.price.0, Some(others)),
-        None => None,
-    };
-    let name = b0.name.clone();
-    let stands = match &mv { None => true, Some(v) => v.kind == "counter" && v.price <= b0.price.0 };
-    if stands {
-        let best = mv.as_ref().is_some_and(|v| v.kind == "counter" && v.fin);
-        bids_of(s, bbl)[i].note = (if best { "Best and final." } else { "Holding at its price." }).into();
-        news(s, NewsItemKind::Info, if best { format!("{name}: {} is best and final · {}.", money(b0.price.0), rec.address) }
-            else { format!("{name} holds at {} this month · {}.", money(b0.price.0), rec.address) });
-        return Answer::msg(if best { format!("{name}: {} is best and final.", money(b0.price.0)) } else { format!("{name} holds at {} this month. Counter again next month.", money(b0.price.0)) });
+    let others = rivals_of(sale0.bids.as_deref().unwrap_or_default(), i);
+    let (mv, read) = ask_bidder(s, p, bbl, i, px, others);
+    let said = settle_answer(s, bbl, i, px, mv, read);
+    let (name, was) = (b0.name, money(b0.price.0));
+    if !matches!(said, Said::Holds | Said::Final) { crate::month::sales::rank_bids(bids_of(s, bbl)); }
+    match said {
+        Said::Final => {
+            news(s, NewsItemKind::Info, format!("{name}: {was} is best and final · {}.", rec.address));
+            Answer::msg(format!("{name}: {was} is best and final."))
+        }
+        Said::Holds => {
+            news(s, NewsItemKind::Info, format!("{name} holds at {was} this month · {}.", rec.address));
+            Answer::msg(format!("{name} holds at {was} this month. Counter again next month."))
+        }
+        Said::Agreed => {
+            news(s, NewsItemKind::Deal, format!("Bid raised · {} · {name} · {} from {was}.", rec.address, money(px)));
+            Answer::msg(format!("Bid raised to {}.", money(px)))
+        }
+        Said::Raised(to) => {
+            news(s, NewsItemKind::Info, format!("Counter · {} · {name} countered at {} from {was}.", rec.address, money(to)));
+            Answer::msg(format!("{name} countered at {}.", money(to)))
+        }
+        Said::Walked => {
+            news(s, NewsItemKind::Warn, format!("{name} walked · {} · after your {} counter.", rec.address, money(px)));
+            Answer::msg(format!("{name} walked."))
+        }
     }
-    let mv = mv.unwrap();
-    let read = crate::month::sales::bid_read(s, p, bbl, b0.firmId.as_deref(), b0.price.0);
-    if mv.kind == "accept" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].read = read; b[i].note = "Agreed to your counter.".into(); crate::month::sales::rank_bids(b); }
-        news(s, NewsItemKind::Deal, format!("Bid raised · {} · {name} · {} from {}.", rec.address, money(px), money(b0.price.0)));
-        return Answer::msg(format!("Bid raised to {}.", money(px)));
+}
+
+/// What a bidder says to your counter: it takes your number, comes up to its own, stays where it is, stays there for good,
+/// or walks.
+enum Said { Agreed, Raised(f64), Holds, Final, Walked }
+
+/// The other firms still bidding, which is what a bidder is told of the room.
+fn rivals_of(bids: &[Bid], i: usize) -> f64 {
+    bids.iter().enumerate().filter(|(k, x)| *k != i && x.dropped != Some(true) && x.firmId != bids[i].firmId).count() as f64
+}
+
+/// Your number put to one bidder: its answer on its own book, and, where its bid moves, what it read then. Notes only that
+/// it was asked.
+fn ask_bidder(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, i: usize, px: f64, others: f64) -> (Option<crate::month::sales::FirmMove>, Option<BidRead>) {
+    let (m, at0) = (s.month, s.holdings.get(bbl).unwrap().sale.as_ref().unwrap().listedM);
+    let bid = &mut bids_of(s, bbl)[i];
+    bid.countered = Some(true);
+    bid.counterM = Some(m);
+    let (open, at) = (bid.open.get_or_insert(bid.price).0, bid.atM.get_or_insert(at0).0);
+    let (firm, cur) = (bid.firmId.clone(), bid.price.0);
+    let mv = firm.as_deref().filter(|x| !x.is_empty()).and_then(|id| crate::month::sales::firm_answer(s, p, bbl, id, open, at, px, cur, Some(others)));
+    let moves = mv.as_ref().is_some_and(|v| !stands(v, cur));
+    let read = if moves { crate::month::sales::bid_read(s, p, bbl, firm.as_deref(), cur) } else { None };
+    (mv, read)
+}
+/// An answer that leaves the bid where it is.
+fn stands(v: &crate::month::sales::FirmMove, cur: f64) -> bool { v.kind == "counter" && v.price <= cur }
+
+/// That answer written on its bid. The list is not ranked again here, so a place in it still names the same bidder.
+fn settle_answer(s: &mut GameState, bbl: &str, i: usize, px: f64, mv: Option<crate::month::sales::FirmMove>, read: Option<BidRead>) -> Said {
+    let good = crate::month::sales::good_until(s.month.0);
+    let b = &mut bids_of(s, bbl)[i];
+    let Some(mv) = mv.filter(|v| !stands(v, b.price.0) || v.fin) else { b.note = "Holding at its price.".into(); return Said::Holds };
+    if stands(&mv, b.price.0) { b.note = "Best and final.".into(); return Said::Final; }
+    if mv.kind == "accept" || mv.kind == "counter" {
+        let agreed = mv.kind == "accept";
+        let to = if agreed { px } else { mv.price };
+        (b.price, b.expiresM, b.read) = (JsNum(to), Some(good), read);
+        b.note = if agreed { "Agreed to your counter.".into() } else { format!("Countered at {}.", money(to)) };
+        return if agreed { Said::Agreed } else { Said::Raised(to) };
     }
-    if mv.kind == "counter" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].read = read; b[i].note = format!("Countered at {}.", money(mv.price)); crate::month::sales::rank_bids(b); }
-        news(s, NewsItemKind::Info, format!("Counter · {} · {name} countered at {} from {}.", rec.address, money(mv.price), money(b0.price.0)));
-        return Answer::msg(format!("{name} countered at {}.", money(mv.price)));
+    b.dropped = Some(true);
+    b.note = "Walked: your price is above its value.".into();
+    let (firm, was) = (b.firmId.clone(), b.price);
+    crate::month::sales::let_go(s, bbl, firm.as_deref(), was);
+    Said::Walked
+}
+
+/// ONE NUMBER TO EVERY BIDDER (counterAll): each hears it in the same moment, so each answers on the bids as they stood
+/// before anyone did, and no answer depends on whose came first. A bidder is asked as counter_bid asks it, once a month and
+/// never after its last word; a bid already at the price or over it is left alone.
+fn counter_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: Option<f64>) -> Answer {
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("There are no bids to counter.") };
+    let (bids, called) = (sale.bids.clone().unwrap_or_default(), sale.round.map_or(0.0, |v| v.0) > 0.0);
+    let live = |b: &Bid| b.dropped != Some(true);
+    let last = |b: &Bid| called || b.r#final == Some(true);
+    let asked = |b: &Bid| b.counterM.is_some_and(|c| c.0 == s.month.0);
+    if !bids.iter().any(live) { return Answer::err("There are no bids to counter."); }
+    let can: Vec<usize> = (0..bids.len()).filter(|&i| live(&bids[i]) && !last(&bids[i]) && !asked(&bids[i])).collect();
+    if can.is_empty() {
+        return Answer::err(if bids.iter().any(|b| live(b) && !last(b)) { "Every bidder already answered this month. Counter again next month." } else { "Every bid is best and final." });
     }
-    { let b = bids_of(s, bbl); b[i].dropped = Some(true); b[i].note = "Walked: your price is above its value.".into(); crate::month::sales::rank_bids(b); }
-    crate::month::sales::let_go(s, bbl, b0.firmId.as_deref(), b0.price);
-    news(s, NewsItemKind::Warn, format!("{name} walked · {} · after your {} counter.", rec.address, money(px)));
-    Answer::msg(format!("{name} walked."))
+    let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
+    let price = price.unwrap_or(f64::NAN);
+    if !price.is_finite() || price <= 0.0 { return Answer::err("Enter a valid price."); }
+    let px = round(price);
+    let to: Vec<usize> = can.into_iter().filter(|&i| bids[i].price.0 < px).collect();
+    if to.is_empty() { return Answer::err("Every bid is at or over that price. Accept one instead."); }
+    let answers: Vec<_> = to.iter().map(|&i| (i, ask_bidder(s, p, bbl, i, px, rivals_of(&bids, i)))).collect();
+    let (mut agreed, mut raised, mut held, mut walked) = (0, 0, 0, 0);
+    for (i, (mv, read)) in answers {
+        match settle_answer(s, bbl, i, px, mv, read) {
+            Said::Agreed => agreed += 1,
+            Said::Raised(_) => raised += 1,
+            Said::Holds | Said::Final => held += 1,
+            Said::Walked => walked += 1,
+        }
+    }
+    let now = bids_of(s, bbl);
+    crate::month::sales::rank_bids(now);
+    let full = |x: f64| format!("${}", crate::fmt::to_locale_string(round(x)));
+    let best = now.iter().find(|b| live(b)).map(|b| format!("High bid {} from {}.", full(b.price.0), b.name.trim_end_matches('.')));
+    let n = to.len();
+    let came = [(agreed, "agreed"), (raised, "raised"), (held, "held"), (walked, "walked")].iter().filter(|x| x.0 > 0).map(|x| format!("{} {}", x.0, x.1)).collect::<Vec<_>>().join(", ");
+    let head = format!("Countered {n} bidder{} at {}", plural(n as f64), full(px));
+    let kind = if agreed > 0 { NewsItemKind::Deal } else if best.is_none() { NewsItemKind::Warn } else { NewsItemKind::Info };
+    let tail = format!("{came}. {}", best.unwrap_or_else(|| "No bids left.".into()));
+    news(s, kind, format!("{head} · {}: {tail}", rec.address));
+    Answer::msg(format!("{head}: {tail}"))
 }
 
 /// actions.ts bestAndFinal(s, parcels, bbl): the list called for its best and final (the top three, on today's books).
@@ -404,7 +477,7 @@ pub(crate) fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
 
 /// The sale actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
-    const NAMES: [&str; 9] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "bestAndFinal", "acceptBid"];
+    const NAMES: [&str; 10] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "counterAll", "bestAndFinal", "acceptBid"];
     // actions.ts acceptSaleOffer: its checks read the state as handed, and sales.rs accept_sale_offer settles the
     // clone's reserves where TypeScript clones (a refusal is the state as it was)
     if name == "acceptSaleOffer" {
@@ -430,6 +503,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
         "setBrokerAll" => { let on = arg_bool(a, 0); lots::with_parcels(|p| set_broker_all(s, p, on)) }
         "counterSale" => { let (b, px) = (arg_str(a, 0).to_string(), arg_num(a, 1)); lots::with_parcels(|p| counter_sale(s, p, &b, px)) }
         "counterBid" => { let (b, i, px) = (arg_str(a, 0).to_string(), idx_of(a, 1), arg_num(a, 2)); lots::with_parcels(|p| counter_bid(s, p, &b, i, px)) }
+        "counterAll" => { let (b, px) = (arg_str(a, 0).to_string(), arg_num(a, 1)); lots::with_parcels(|p| counter_all(s, p, &b, px)) }
         "bestAndFinal" => { let b = arg_str(a, 0).to_string(); lots::with_parcels(|p| best_and_final(s, p, &b)) }
         "acceptBid" => {
             let (b, i, nm) = (arg_str(a, 0).to_string(), idx_of(a, 1), a.get(2).and_then(Value::as_str).map(String::from));

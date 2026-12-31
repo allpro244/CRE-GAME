@@ -6,6 +6,8 @@
 // Looks only. The records, the floor area, the money and the town itself (`buildings3d`) stay as they are, and saved games get
 // it too, for the town is packed again on every load. The Build desk still prices the coverage the player chose.
 import { distToRing, inRing, offsetEdges } from "@/citygen/geom.mjs";
+import { MAX_COVERAGE, MIN_COVERAGE, devMix } from "@/shared/proforma";
+import type { BuiltClass } from "@/shared/engineTypes";
 import type { CityPayload } from "./cityPayload";
 
 type P = [number, number];
@@ -84,4 +86,26 @@ export function fillTown(town: Pick<CityPayload, "parcels" | "buildings">): void
     if (all.length === 1) { all[0].was = all[0].ring; all[0].ring = ring; }
     else for (const b of all) b.fill = ring;
   }
+}
+
+/** How much of its lot a building of the game is drawn on: all of it at the widest its uses may be built, less in proportion
+ *  where the player chose less, and all of it for a competitor's, which says nothing (undefined here and there: all). One with
+ *  its own plan (`product`) keeps to the coverage of that. */
+export function drawnShare(cov: number | undefined, cls: string, mix?: Partial<Record<BuiltClass, number>>, product?: unknown): number | undefined {
+  if (cov === undefined || product) return undefined;
+  const uses = (Object.entries(mix ?? (cls === "mixed" ? devMix("mixed") : {})) as [BuiltClass, number][]).filter(([, s]) => s > 0.001).map(([u]) => u);
+  const widest = Math.min(...(uses.length ? uses : [cls as BuiltClass]).map((u) => MAX_COVERAGE[u] ?? 0.8));
+  const share = Math.max(MIN_COVERAGE, cov) / widest;
+  return share > 0.995 ? undefined : Math.round(share * 1000) / 1000;
+}
+
+/** A lot drawn in evenly all round until it covers this share of itself. */
+export function standOn(lot: P[], share = 1): P[] {
+  const all = Math.abs(area(lot));
+  let ring = offsetEdges(lot, IN) ?? lot, lo = IN, hi = Math.sqrt(all) / 2;
+  if (share <= 0.995) for (let i = 0; i < 24; i++) {
+    const d = (lo + hi) / 2, r = offsetEdges(lot, d);
+    if (r && Math.abs(area(r)) >= share * all) { ring = r; lo = d; } else hi = d;
+  }
+  return ring.map(([x, y]) => [r2(x), r2(y)] as P);
 }

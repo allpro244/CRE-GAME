@@ -5026,12 +5026,15 @@ func _plan_buildings() -> void:
 	await _plan_lots()
 
 
+var town_ground := {}         # lot -> [floors, year, the ground of the town's own building there]
+
 func _plan_lots() -> void:
 	lobby_walls.clear()
 	lobby_points.clear()
 	approach_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
+	town_ground.clear()
 	var t := _clock()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
@@ -5053,6 +5056,7 @@ func _plan_lots() -> void:
 		if not by_lot.has(lot): by_lot[lot] = [b]
 		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
 		else: by_lot[lot].append(b)
+	for lot in by_lot: town_ground[lot] = [int(by_lot[lot][0].floors), int(by_lot[lot][0].year), mason._ground(by_lot[lot], lot)]
 	await mason.plan(by_lot)
 	await mason.decks(by_lot)
 	for b in P["buildings"]:
@@ -6530,11 +6534,29 @@ static func _open_site(it: Dictionary) -> bool:
 	return bool(it.get("cons",false)) and float(it.get("prog",0.0))<0.95
 
 
-# The ground a building of the game covers: the desk's footprint, or its lot less the part it leaves open.
+# The ground a building of the game covers: the footprint sent with it, that of the town's own building where it stands as it
+# did, or its lot, less in proportion where the player chose less (`fill`: src/godot/fillLots.ts drawnShare). A planned shop
+# or shed keeps the open ground of its plan.
 func _footing(it: Dictionary, lot: PackedVector2Array) -> PackedVector2Array:
 	if it.get("fp") is Array and (it["fp"] as Array).size() >= 3: return _ccw(_pts(it["fp"]))
-	var cov: float = clamp(float(it.get("cov", 0.78)), 0.3, 1.0)
-	var off := Geometry2D.offset_polygon(_ccw(lot), -sqrt(_area(lot)) * (1.0 - sqrt(cov)) * 0.5)
+	var own: Array = town_ground.get(str(it.get("bbl", "")), [])
+	if not own.is_empty() and own[0] == int(it.get("floors", 1)) and own[1] == int(it.get("year", 0)): return own[2]
+	if it.get("product") != null: return _priced_ground(it, lot)
+	return _drawn_in(lot, maxf(0.15, sqrt(_area(lot)) * (1.0 - sqrt(clampf(float(it.get("fill", 1.0)), 0.3, 1.0))) * 0.5))
+
+
+# The ground its floor area was reckoned on, which chooses how it looks (mason.gd): the same building as before every
+# building was drawn out to its lot (2026-12-31). A design of the player's had its lot drawn in about the middle.
+func _priced_ground(it: Dictionary, lot: PackedVector2Array) -> PackedVector2Array:
+	var cov := sqrt(clampf(float(it.get("cov", 0.78)), 0.3, 1.0))
+	if not it.has("fp"): return _drawn_in(lot, sqrt(_area(lot)) * (1.0 - cov) * 0.5)
+	var middle := _centroid(lot)
+	return _ccw(PackedVector2Array(Array(lot).map(func(p): return middle + (p - middle) * minf(0.97, cov))))
+
+
+func _drawn_in(lot: PackedVector2Array, by: float) -> PackedVector2Array:
+	var off := Geometry2D.offset_polygon(_ccw(lot), -by, Geometry2D.JOIN_MITER)
+	off.sort_custom(func(a, b): return _area(a) > _area(b))
 	return off[0] if off.size() > 0 else lot
 
 
@@ -7376,7 +7398,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	if own.is_empty(): fam = mason.wall(fam)
 	else: ring = _ccw(mason._ring(own))
 	# hoarding just inside the lot line, and the dug-over ground inside it
-	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.25)
+	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.1)      # (a building that fills its lot stands 0.15 m in)
 	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
 	_prism(mb, _site_mat("hoard%d" % (int(hs * 6.0) % 6)), lr, 0.0, 2.45, false, Vector2(hs, 0))
 	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)

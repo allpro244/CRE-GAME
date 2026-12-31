@@ -370,7 +370,7 @@ func _town_own(it: Dictionary) -> Dictionary:
 func _heir(it: Dictionary, fam: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> String:
 	if not it.get("design") is Dictionary or str(it.design.get("facade", "")) == "": return ""
 	var key: String = HEIRS.get(fam.get_slice("#", 0), "")
-	return key if _takes(key, bbl, ring, floors, site) else ""
+	return key if _has_room(key, it, ring, floors, site) else ""
 
 
 # ---------------------------------------------------------------------------------------------------- no two alike
@@ -414,7 +414,7 @@ func hand_out(book := "") -> void:
 		var bbl: String = f[3]
 		var it: Dictionary = world.dyn[bbl]
 		var site: PackedVector2Array = world._ccw(world._ring2(it.site)) if it.has("site") else PackedVector2Array()
-		var ring: PackedVector2Array = world._footing(it, site if it.has("site") else world.lot_ring.get(bbl, PackedVector2Array()))
+		var ring := _plain_ground(it, site)
 		if ring.size() < 3: continue
 		var look := _look(it, ring, world._design_fam(it, world._family(str(it.cls), int(it.get("year", 2000)), int(it.floors), 0, bbl, "", float(it.h))), site)
 		look.erase("clear")
@@ -451,12 +451,19 @@ func _given(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedV
 	return had if had.get("floors", 0) == int(it.floors) and had.asked == _wish(it) else book._look(it, ring, fam, site)
 
 
+# The ground that chooses how a building of the game looks: what its floor area was reckoned on. It stands on all of its lot
+# (world.gd _footing), and is still the building it was before every one did.
+func _plain_ground(it: Dictionary, site: PackedVector2Array) -> PackedVector2Array:
+	var lot: PackedVector2Array = site if it.has("site") else world.lot_ring.get(str(it.bbl), PackedVector2Array())
+	return world._priced_ground(it, lot) if lot.size() > 2 else lot
+
+
 func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVector2Array) -> Dictionary:
 	var bbl := str(it.bbl)
 	var floors := int(it.floors)
 	var year := int(it.get("year", 2000))
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
-	if _takes(str(own.get("key", "")), bbl, ring, floors, site):
+	if _has_room(str(own.get("key", "")), it, ring, floors, site):
 		return {"key": own.key, "shape": int(own.get("shape", 1)), "finish": int(own.get("finish", 1))}
 	if _old_walls(it): return {"key": ""}
 	var key := _heir(it, fam, bbl, ring, floors, site)
@@ -465,7 +472,7 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 	var had := _had(bbl, floors)
 	if not had.is_empty() and key in ["", had[1]]:
 		if had[1] == "": return {"key": ""}
-		if _takes(had[1], bbl, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
+		if _has_room(had[1], it, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
 			return {"key": had[1], "shape": int(had[2]), "finish": int(had[3])}
 	var at: Vector2 = world._centroid(ring)
 	if key == "": key = _signature(bbl, ring, floors, str(it.cls), year, site)
@@ -476,6 +483,12 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 
 func _takes(key: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
 	return designs.has(key) and _bar(key, _plot(key, bbl, ring, site), floors).is_empty()
+
+
+# Design `key` stands on all of the building's lot, or on `ring`, the part its floor area was reckoned on.
+func _has_room(key: String, it: Dictionary, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
+	var bbl := str(it.bbl)
+	return designs.has(key) and (_takes(key, bbl, world._footing(it, world.lot_ring.get(bbl, site)), floors, site) or _takes(key, bbl, ring, floors, site))
 
 
 func _note(bbl: String, key: String, shape: int, finish: int, at: Vector2, floors: int) -> void:
@@ -954,22 +967,24 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var key := str(own.get("key", ""))
 	var picks := own.duplicate()
 	var site: PackedVector2Array = world.lot_ring[bbl] if it.has("site") else PackedVector2Array()
+	var plain := _plain_ground(it, site)
 	if key == "":
 		if _old_walls(it): return {}
 		var look := {}
-		if floors >= TALL: look = _given(it, ring, fam, site)
+		if floors >= TALL: look = _given(it, plain, fam, site)
 		else:
-			look = {"key": _heir(it, fam, bbl, ring, floors, site)}
+			look = {"key": _heir(it, fam, bbl, plain, floors, site)}
 			if look.key == "": look = _town_own(it)
-			if look.is_empty(): look = {"key": pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl, world._centroid(ring), _plot("", bbl, ring, site))}
+			if look.is_empty(): look = {"key": pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl, world._centroid(plain), _plot("", bbl, plain, site))}
 		key = look.key
 		# (a save doesn't say what it looks like, so it keeps the colours it had when there were three)
 		if key != "": picks["finish"] = _finish(key, bbl, false)
 		for part in ["shape", "ground", "finish"]:
 			if look.has(part): picks[part] = look[part]
 	picks["roof"] = _picked(str(own.get("roof", "")), bbl)
-	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(ring), bbl, world._centroid(ring))
+	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(plain), bbl, world._centroid(plain))
 	var b := _seat_mine(key, it, ring, picks, site)
+	if b.is_empty(): b = _seat_mine(key, it, plain, picks, site)
 	if not b.is_empty(): mine[bbl] = b
 	elif str(own.get("key", "")) != "":
 		# (the player's design has no room here: the street's choice stands, as the Build desk says)

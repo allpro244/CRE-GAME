@@ -281,6 +281,10 @@ impl Moments {
         for i in 0..DIM { for j in 0..DIM { self.xx[i][j] += w * x[i] * x[j]; } self.xy[i] += w * x[i] * y; }
         self.yy += w * y * y; self.w += w;
     }
+    fn join(&mut self, o: &Moments) {
+        for i in 0..DIM { for j in 0..DIM { self.xx[i][j] += o.xx[i][j]; } self.xy[i] += o.xy[i]; }
+        self.yy += o.yy; self.w += o.w;
+    }
     /// The same, to a total weight of `w`.
     fn to(&self, w: f64) -> Moments {
         let k = if self.w > 0.0 { w / self.w } else { 0.0 };
@@ -389,15 +393,18 @@ pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let x = crate::land::market::SaleFit::lot_x(r.demandScore.0, max(r.farMaxComm.0, r.farMaxRes.0), r.lotArea.0)?;
         (income > 0.0).then(|| [x[0], x[1], x[2], x[3], fmath::log(income)])
     };
-    // the town's lots at what they are carried at: the empty ones, or every lot where none is
-    let read = |bare: bool| super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
+    // the town's lots at what they are carried at, and whether each stands empty
+    let read = super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
         let r = rec(&p.0[i].0)?;
-        if bare && r.bldgArea.0 > 0.0 { return None; }
         let (px, income) = (r.landKept.filter(|k| k.1 == r.lotArea && k.0.0 > 0.0)?.0.0, lp.income(&r)?);
-        Some((line(&r, income / cpi)?, fmath::log(px)))
+        Some((line(&r, income / cpi)?, fmath::log(px), !(r.bldgArea.0 > 0.0)))
     });
-    let mut town = Moments::new();
-    for bare in [true, false] { if !(town.w > 0.0) { for (x, y) in read(bare).iter().flatten() { town.add(x, *y, 1.0); } } }
+    // The line starts from the empty lots, beside every lot in the town counted as three (LAND_CREDIBILITY). A town built out to
+    // four or five empty lots has fewer of them than the line has terms: it went through each of them exactly, and read lots
+    // unlike them at thousands of times what any had sold for, which the next quarter's line then started from.
+    let (mut town, mut every) = (Moments::new(), Moments::new());
+    for (x, y, bare) in read.iter().flatten() { every.add(x, *y, 1.0); if *bare { town.add(x, *y, 1.0); } }
+    town.join(&every.to(LAND_CREDIBILITY));
     let held = st.landTape.iter().flatten().filter(|b| b.d.is_some() && b.r.is_some()).fold(0.0, |a, b| a + b.w.0 * fmath::pow(0.5, (st.month.0 - b.m.0) / LAND_HALF_LIFE_M));
     let h = &st.econ.history;
     // the price level in the month of a sale (the history's last line is this month's)

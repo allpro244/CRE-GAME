@@ -116,8 +116,7 @@ pub fn duress_reserve(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, p
     if !(disposal_net(s, lp, r, bbl, rec, hi * 1000.0) > 0.0) { return hi * 1000.0; }
     let mut lo = 0.0;
     while hi - lo > 1.0 {
-        // (lo + hi) >> 1 on int32s
-        let mid = (((lo + hi) as i64 as i32) >> 1) as f64;
+        let mid = ((lo + hi) / 2.0).floor();
         if disposal_net(s, lp, r, bbl, rec, mid * 1000.0) > 0.0 { hi = mid; } else { lo = mid; }
     }
     hi * 1000.0

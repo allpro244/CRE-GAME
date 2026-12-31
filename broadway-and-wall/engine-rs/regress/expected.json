@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a1f748e18733923d",
+  "fnv": "f14498c0b82db1b4",
   "month": 1,
   "cash": 2505701,
-  "why": "#2231: competitors' and owners' works on several parts run side by side and take the longest job's months, not the sum"
+  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "698f270af72a3ed9",
+  "fnv": "519a6b9211c26067",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
+  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "99c247289919d319",
+  "fnv": "f4185a4087c729ed",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
+  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2614709e927dc965",
+  "fnv": "585be7261e9457a7",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2235: an industry's sales outside the city are told in one short line (words only)"
+  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "de95904fc5a0c12b",
+  "fnv": "a29a86d632bfd5f5",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2236: a stopped or slipped job's idle months are no work done, and one taken up again goes on from what the money in it built"
+  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
  }
 }

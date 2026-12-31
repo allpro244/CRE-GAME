@@ -704,7 +704,8 @@ The fix is the renters' side, in the order already planned:
 - **Step 4:** renewals weighed against the street. A dear block loses its
   sitting tenants to cheaper blocks on the island at every lease end, not
   only to the mainland.
-- **Then** each block's own months dark comes back as evidence.
+- **Then** each block's own months dark comes back as evidence (built
+  2026-12-31: "Each building's own lettings", at the end of this page).
 
 Step 7's whole-town check reads the cycle's amplitude after each of these
 steps.
@@ -1387,3 +1388,82 @@ every moved number explained.
 6. Concessions (old 5), then the flats card (old 6).
 7. The whole-town check (old 7), repeated after each engine PR, not only at
    the end.
+
+## Each building's own lettings (built 2026-12-31)
+
+The owner, on a game in its 56th year: apartment demand "just felt
+relentlessly strong", and whatever is built "always gets eaten up right away".
+
+**It was true late in a game, not early.** The owner's town, nobody playing,
+with 10% more flats forced in over 12 months, against the same town without
+them: two years on, rent was about 10% lower in year 20, 3% lower in year 35,
+and no lower in year 56. In Austin, where homes to let grew 6 to 10% a year,
+rents fell 6 to 8% a year
+(https://www.realpage.com/analytics/austin-market-profile-october-2025/).
+
+**Why.** Every landlord priced on the town's average time to let, and a full
+building was put back to the street's rent each month, so every building's ask
+stayed within 1% of what the rent formula gives its place and condition.
+Nothing could tell a cheap building that it had a long queue, or a dear one
+that nobody came. By year 56 the cheapest flats let for less than a home across
+the water, and 55,000 households there wanted in (0.68 for each that rents on
+the island). A new tower near that end took 248 leases in its first month.
+
+**What was built** (`Lettings` in `households.rs`). A building keeps two counts
+over the clock's six months: the lettings the town's clock looks for from its
+own empty flats at its own ask, and those it signed. One with flats to let
+prices on the town's time to let times the ratio of the two. A full one asks
+the street's rent, and over or under it what the ratio says. How far a count is
+news and how far luck is read off how widely the counts lie across the town
+that month, so there is no constant to choose. A player's building let by its
+leasing office does the same.
+
+**Measured** (nobody playing):
+
+| | Years | Queue across the water, for each island renter | Doubled up | Vacancy | Real rent a year | A year's rent change, SD |
+|---|---|---|---|---|---|---|
+| Owner's town, before | 56 | 0.68 | 22% | 5.6% | +0.85% | 2.2% |
+| Owner's town, after | 56 | 0.15 | 12% | 5.2% | +1.30% | 2.3% |
+| Four small towns, before | 40 | 0.13 to 0.44 | 4 to 11% | 5.5 to 5.8% | +0.2 to +0.6% | 2.6% |
+| Four small towns, after | 40 | 0.08 to 0.14 | 4 to 9% | 5.2 to 5.4% | +0.5 to +1.0% | 2.9% |
+
+10% more flats in 12 months, in year 56 of the owner's town:
+
+| | Before | After |
+|---|---|---|
+| Most vacancy | 8.3% | 12.6% |
+| Rent two years on, against no wave | 0% | -16% (11% under where it began) |
+| Months a new tower of about 290 flats takes to be 85% let | 1 | 10 |
+| Most flats such a tower lets in a month | 257 | 69 |
+
+Worse than before: rents end higher over decades, and with them the owner's
+town's land index (87 against 54 in year 56).
+
+**Tried and left out:**
+- A full building moving its last rent by the town's clock: the queue fell as
+  much, but small towns' rents swung every three years (SD 3.4%).
+- A full building going by its own count alone: calm, but vacancy in the owner's
+  town averaged 7.4%.
+- Drawing each building once on a renter's list, not once a flat: big towers did
+  not fill in year 20.
+- The mainland's supply curve over owned homes as well as let ones: owning fell
+  further (33% to 22%) and its homes stood 12% empty.
+
+**Found on the way: land prices could run away in a town nearly built out.** The
+line that prices land has five terms and started from the town's empty lots
+alone. With four or five left it went through each exactly and priced the rest
+of the town at thousands of times what had sold (land index 5 to 2,920 in a
+year, seed 101), until a firm's sale worth quadrillions hung the month in
+`duress_reserve`. Seen in two of the runs above, not in the same four towns on
+main, but nothing in main prevented it. Every lot in the town now counts in that
+starting line as three (`tick_land_comps`).
+
+**Still open:**
+- Owning falls from 62% to about 32% of the region's households in 56 years (the
+  US stays near 65%). Judging a newcomer by its pay, and solving `ownMu` for
+  tastes that last, kept 2 to 3 points of it over 20 years, so neither is the
+  main cause. A house nobody buys turns into a rental for good rather than
+  falling in price: look there next.
+- A big tower's first months are still faster than life: 30% of it let in the
+  first. The average lease-up signs 10 to 11 flats a month
+  (https://www.realpage.com/analytics/us-webcast-recap-2q-2024/).

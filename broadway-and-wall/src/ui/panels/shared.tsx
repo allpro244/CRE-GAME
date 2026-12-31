@@ -13,6 +13,7 @@ import type { OccRead } from "@/shared/engineTypes";
 import { blockReport } from "@/iface/gen/demand";
 import { dominantUse, overShops, readsMixed, uses as usesOf } from "@/iface/gen/mix";
 import { usd, sf } from "@/ui/format";
+import { jobSite } from "@/shared/cityJobs";
 import { locDrawFor } from "@/iface/gen/credit";
 import type { LoanProduct } from "@/shared/engineTypes";
 import { useNativeReads } from "@/state/nativeReads";
@@ -28,7 +29,7 @@ export function useLabel(rec: { class: string; bbl: string; floors: number; unit
 /** What stands on a lot today, in one name on every table: the town's own drawing of it is from before anything was built or razed. */
 export function standsAs(game: GameState, parcels: Record<string, ParcelRecord>, bbl: string): string {
   const rec = resolveRec(parcels, game, bbl);
-  return !rec || rec.class === "land" || !(rec.bldgArea > 0) ? "Land" : useLabel(rec);
+  return !rec || rec.class === "land" || !(rec.bldgArea > 0) ? jobSite(game, bbl) ?? "Land" : useLabel(rec);
 }
 export function dominantOf(rec: never): "office" | "retail" | "multifamily" | "industrial" {
   return usesOf(rec)[0] ?? "office";

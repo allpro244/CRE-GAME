@@ -13,6 +13,8 @@ import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";
 import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
+import { stoppedShare, workShare } from "@/shared/cityJobs";
+export { jobSite } from "@/shared/cityJobs";
 import type { BuildingDesign, BuiltClass, BuiltOverride, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { CUSTOM_FORM, formTiers, schemeFootprint, stackBands } from "@/citygen/forms.mjs";
@@ -141,6 +143,12 @@ export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: 
     p.design, lots, p.cov, cls, seed);
 }
 
+/**
+ * A job is drawn as a site until it opens. Godot draws the finished building from 0.95 (world.gd `_open_site`), and a job in
+ * its last months, or one whose opening kept slipping, stood there complete on a lot the pages still called land.
+ */
+const STILL_A_SITE = 0.94;
+
 export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   const out: DynItem[] = [];
   const nowYear = START_YEAR + Math.floor(game.month / 12);
@@ -178,17 +186,14 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   for (const d of Object.values(game.developments ?? {})) {
     if (sites.has(d.bbl)) continue;
     if (d.shell !== undefined) { stand(d.bbl, d.shell); sites.add(d.bbl); continue; }
-    const total = Math.max(1, d.deliverM - d.startM);
-    const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
+    const prog = Math.min(STILL_A_SITE, workShare(d, game.month, 1));
     add({ ...siteDetails(d), bbl: d.bbl, ...opensAs(d), h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage }, d.design);
     sites.add(d.bbl);
   }
   for (const j of game.cityJobs ?? []) {
     if (sites.has(j.bbl) || (game.built?.[j.bbl]?.bldgArea ?? 0) > 0 || game.developments?.[j.bbl]) continue;
     if (j.shell !== undefined) { stand(j.bbl, j.shell); sites.add(j.bbl); continue; }
-    const total = Math.max(1, j.deliverM - j.startM);
-    const raw = (game.month - j.startM + 1) / total;
-    const prog = Math.min(1, Math.max(0, j.orphaned ? Math.min(raw, 0.5) : raw));
+    const prog = Math.min(STILL_A_SITE, j.orphaned ? stoppedShare(j) : workShare(j, game.month, 1));
     const tr = jobTrouble(game, j);
     const stopped = !!tr && (tr.label.startsWith("Stalled") || tr.label === "Loan cut off");
     add({ bbl: j.bbl, ...opensAs(j), h: j.floors * FLOOR_M, floors: j.floors, year: START_YEAR + Math.floor(j.deliverM / 12), cons: true, prog, stopped, cov: (j as { coverage?: number }).coverage });

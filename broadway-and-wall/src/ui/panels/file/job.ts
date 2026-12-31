@@ -11,6 +11,7 @@ import type { Development, DevSetback, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/iface/gen/value";
 import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/shared/dev";
+import { workShare } from "@/shared/cityJobs";
 import { contractorName } from "@/iface/gen/contractors";
 
 export interface JobRead {
@@ -76,7 +77,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     startM: d.startM, deliverM: d.deliverM, promisedM, slipM: Math.max(0, d.deliverM - promisedM),
     setbacks: d.events,
     setbackList: d.setbackLog ? [...d.setbackLog].reverse() : null,
-    done: Math.max(0, Math.min(1, (game.month - d.startM) / Math.max(1, d.deliverM - d.startM))),
+    done: workShare(d, game.month),
     gc: contractorName(game.econ, d.gc),
     gcBid: d.gcBid ?? null,
     preletSf: signed.reduce((a, x) => a + x.sf, 0), prelets: signed,

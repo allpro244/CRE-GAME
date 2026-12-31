@@ -578,6 +578,10 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
   - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back.
   - `pnpm --dir broadway-and-wall run audit --only=7`: new homes lower the rents of the shops beside them. Green on the 27th. One town, whose shops there come to nothing without the homes too, so it may be luck.
   - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer), the century sign-off items 1, 7 and 8, and the audit's other parts.
+- [ ] New red in the full suite of 30 December, not traced (#2234 and #2235 cured the rest).
+  - `node test/delivery-networth.mjs`: the opening-day appraisal is 2.4% off the desk's in one town where 2% is allowed (three others 0.7% to 1.1%). Its other red line, the as-complete mark, is above.
+  - The century sign-off items 2 and 3, beside 1, 6, 7 and 8, red before.
+  - `econ:stress` D: green at `d8b9698`, red on both nights since.
 
 ## Tenants and leases, open since 2026-12-25 (#2018, #2029, #2032)
 - [ ] 13 to 34% of the office space at a lease end goes with a tenant that leaves the city. In a full building the landlord asks 30 to 40% over the going rent (each renewal at its ask raises it 6%, `note_letting`, `tenantmkt.rs`), and the least it takes from the tenant already there is reckoned from that ask, not from what the next tenant would pay. Reckoned from the next tenant's rent, few leave, and sheds and shops renew close to real figures, but offices keep 82% of their space (real 63 to 70%) and stand 7% empty (real 13%). That change was closed, not merged (#2037, commit `541ecd3` on `claude/fix-tenants-leases`). What is missing beside it is the reason offices give space back: staff working from home, mergers, and space let on by the tenant.

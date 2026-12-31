@@ -7,6 +7,7 @@
 // in a town of up to six thousand lots — is built on the frame the palette
 // opens and thrown away when it closes, never kept warm behind a surface
 // that is almost always shut.
+import { jobSite } from "@/shared/cityJobs";
 import { SearchBox } from "@/ui/kit/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -185,7 +186,7 @@ function buildIndex(game: GameState, parcels: ParcelTable): Entry[] {
       id: `d:${bbl}`, kind: "deed", label: address, tag: "yours",
       // The loan rides the sub line, so "loan", "debt" or "balloon" finds the
       // deeds that carry it — the search used to know only districts.
-      sub: rec ? `${districtLabel(rec)}, ${CLASS_LABEL[rec.class]}, `
+      sub: rec ? `${districtLabel(rec)}, ${jobSite(game, bbl) ?? CLASS_LABEL[rec.class]}, `
         + (h.loan ? `loan ${usd(h.loan.balance)} due ${monthLabel(h.loan.maturityM)}` : "no loan") : undefined,
       find: h.loan ? "debt balloon" : "no debt",
       run: () => st().focus(bbl, true),

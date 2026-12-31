@@ -110,7 +110,10 @@ fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listing
     // the work left, and a contingency on it: what is not called on comes back at delivery
     let contingency = running.and_then(|j| j.contingency).map_or_else(|| round(cost * tb::CONTINGENCY), |v| max(0.0, round(v.0)));
     let remaining = cost + contingency + plan.lease_up;
-    let months = match running { Some(j) => max(1.0, j.deliverM.0 - m), None => max(3.0, round(plan.months * (1.0 - done)) + 2.0) };
+    let (built_m, months) = match running {
+        Some(j) => (max(0.0, m - j.startM.0 - j.idleM.map_or(0.0, |v| v.0)), max(1.0, j.deliverM.0 - m)),
+        None => super::cityjobs::resume_months(plan.months, done),
+    };
     let commitment = round(remaining * max(0.35, plan.ltc - 0.12));
     let land_basis = s.holdings.get(bbl).map_or(plan.land_basis, super::credit::cost_paid);
     let mut j = serde_json::json!({
@@ -120,7 +123,7 @@ fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listing
         "interestReserve": round(commitment * 0.05), "reserveUsed": 0, "leaseUpReserve": plan.lease_up,
         "equityBudget": max(0.0, remaining - commitment), "equitySpent": 0, "equityPrefunded": 0,
         "ratePct": to_fixed(s.econ.indexRate.0 + 3.2, 2).parse::<f64>().unwrap(),
-        "startM": m, "deliverM": m + months, "baseMonths": months, "piped": true, "signed": [], "events": 0, "setbackLog": [],
+        "startM": m, "deliverM": m + months, "baseMonths": months, "builtM": built_m, "piped": true, "signed": [], "events": 0, "setbackLog": [],
         "said": { "startM": m, "cost": round(remaining), "months": months },
     });
     if let Some((pct, years)) = abatement_at_start(&s.econ) { j["taxAbate"] = serde_json::json!({ "pct": pct, "years": years }); }

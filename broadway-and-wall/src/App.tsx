@@ -37,6 +37,7 @@ export default function App() {
   // drop the player into it; it now checks for a named save and stops, and the
   // start screen decides what gets built; the Godot window draws the city.
   const playing = useStore((s) => s.phase === "playing");
+  const perfOn = useStore((s) => s.perfOn);
   const photoFrame = useStore((s) => s.photoFrame);
   const [orbit, setOrbit] = useState(72);
   useEffect(() => {
@@ -106,7 +107,7 @@ export default function App() {
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
-      {playing && !photoFrame && <PerfPanel />}
+      {playing && !photoFrame && perfOn && <PerfPanel />}
       {playing && <Sounds />}
       {playing && <RunRecorder />}
       {playing && !photoFrame && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}

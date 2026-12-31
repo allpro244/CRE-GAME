@@ -379,6 +379,9 @@ interface AppState {
   /** The Saves page offers testing money (Settings, off unless switched on). */
   testMoney: boolean;
   setTestMoney: (v: boolean) => void;
+  /** The performance box (ui/PerfPanel.tsx) has its button on the screen (Settings, off unless switched on). */
+  perfOn: boolean;
+  setPerfOn: (v: boolean) => void;
   /**
    * PREFER SMOOTHER FRAMES ON WEAK GPUS.
    * Off by default: a capable machine keeps native pixel density and 4× MSAA,
@@ -1579,6 +1582,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
   testMoney: typeof localStorage !== "undefined" && localStorage.getItem("bw:test-money") === "on",
+  perfOn: typeof localStorage !== "undefined" && (localStorage.getItem("bw:perf") ?? localStorage.getItem("bw:perf-panel")) === "on",
   fpsOn: typeof localStorage !== "undefined" && localStorage.getItem("bw:fps") === "on",
   // THE GRAPHICS DIAL. An old "prefer smoother frames" on reads as Medium.
   graphics: (() => {
@@ -2098,6 +2102,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setTestMoney: (v) => {
     try { localStorage.setItem("bw:test-money", v ? "on" : "off"); } catch { /* private mode */ }
     set({ testMoney: v });
+  },
+
+  setPerfOn: (v) => {
+    try { localStorage.setItem("bw:perf", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ perfOn: v });
   },
 
   setFpsOn: (v) => {
@@ -3532,7 +3541,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       persist(g);
     } catch (e) {
       set({ phase: "menu", building: null });
-      get().setLoadError(`The city could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
+      console.error("the city could not be drawn", e);
+      get().setLoadError(`The city could not be drawn. Try again, or start another city. If it happens again, report this: ${(e as Error).message}`);
     }
   },
 
@@ -3617,7 +3627,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       if (!keep && !odd && town) void keepTownBeside(saved, town).catch(() => {});
     } catch (e) {
       set({ phase: "menu", building: null });
-      get().setLoadError(`The city could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
+      console.error("the city could not be drawn", e);
+      get().setLoadError(`The city could not be drawn. Try again, or start another city. If it happens again, report this: ${(e as Error).message}`);
     }
   },
 })));

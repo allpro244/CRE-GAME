@@ -619,17 +619,21 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     <Lever key={k} label={label} value={v} sub={o?.sub} tone={o?.tone} open={lever === k} onToggle={() => toggle(k)}>{body}</Lever>
   );
   // the lowest rate on offer, as Refinance lists them
-  const offer = useMemo(() => { const q = refiQuotes(game, parcels, f.bbl).quotes.filter((x) => x.available && x.maxProceeds > 0).sort((a, b) => a.ratePct - b.ratePct)[0]; return q ? `From ${q.ratePct.toFixed(2)}%` : "No loan on offer"; }, [nativeReadsVersion(), game, parcels, f.bbl]);
+  const offer = useMemo(() => { const q = refiQuotes(game, parcels, f.bbl).quotes.filter((x) => x.available && x.maxProceeds > 0).sort((a, b) => a.ratePct - b.ratePct)[0]; return q ? `from ${q.ratePct.toFixed(2)}%` : "no loan on offer"; }, [nativeReadsVersion(), game, parcels, f.bbl]);
   const row = useRows(f.bbl), test = l ? lenderTest(rec, game, h) : null;
   const rows: ReactNode[] = [];
+  // WHAT IS DONE TO THE LOAN STANDS AS BUTTONS, over the rows that only tell of it (owner, 2026-12-31: "Why is it so hard to
+  // find where to refinance debt"): it was the third of seven rows that all looked alike.
+  const doors: { k: LeverKey; label: string; first?: boolean; body: ReactNode }[] = [];
   const shown = lever === "paydown" || lever === "refi" ? then : null;
   if (l) {
     const read = covenantRead(f, game, parcels);
     const breach = f.debt.dscr !== null && f.debt.dscr < l.minDSCR && covenantLive(l, game.month);
     rows.push(L("loan", "Loan terms", `${l.ratePct.toFixed(2)}% ${floating(l) ? "floating" : "fixed"}`, <LoanLever {...p} />, { sub: f.debt.sweep ? "Cash sweep" : f.debt.dscr !== null && f.debt.dscr < l.minDSCR ? "DSCR below minimum" : read?.close ? "DSCR near minimum" : undefined, tone: breach || f.debt.sweep || read?.close ? "bad" : undefined }));
     const cure = Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels)));
-    rows.push(L("paydown", "Pay down", cure > 0 && !pastDate(game, f.bbl) ? `${usd(cure)} to cure today` : `${usd(paydownDue(game, f.bbl, Math.round(l.balance)).due)} payoff`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
-    rows.push(L("refi", "Refinance", offer, <RefiLever {...p} setThen={setThen} />));
+    const owing = cure > 0 && !pastDate(game, f.bbl);
+    doors.push({ k: "refi", label: `Refinance, ${offer}`, first: !owing, body: <RefiLever {...p} setThen={setThen} /> });
+    doors.push({ k: "paydown", label: owing ? `Pay down, ${usd(cure)} to cure` : "Pay down", first: owing, body: <PaydownLever {...p} setThen={setThen} /> });
     if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `${l.cap.strike.toFixed(2)}%` : "None", l.cap ? <div className="pf-lever-text">SOFR capped at {l.cap.strike.toFixed(2)}% to {monthLabel(l.cap.expiresM)}.</div> : <CapLever {...p} />));
     rows.push(L("second", "Mezzanine", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "None", <SecondLever {...p} />));
   } else if (f.debt.facility > 0) {
@@ -638,15 +642,21 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     // no mortgage until it opens: the job's own loan is the debt (the bench offered a first loan on the lot, at 0% LTV)
     rows.push(L("loan", "Construction loan", job.commitment > 0 ? `${usd(job.loanBalance)} of ${usd(job.commitment)}` : "None", <div className="pf-lever-text">Opens {monthLabel(job.deliverM)}.</div>));
   } else {
-    rows.push(L("refi", "Borrow", offer, <RefiLever {...p} setThen={setThen} />));
+    doors.push({ k: "refi", label: `Borrow, ${offer}`, first: true, body: <RefiLever {...p} setThen={setThen} /> });
     // (the first loan repaid, and the mezzanine loan still there)
     if (h.mezz && h.mezz.balance > 0) rows.push(L("second", "Mezzanine", usd(h.mezz.balance), <SecondLever {...p} />));
     else if (privs) rows.push(L("second", "Private offers", `${privs}`, <SecondLever {...p} />));
   }
+  const open = doors.find((d) => d.k === lever);
   return (
     <div className="pf-bench">
       <DebtStage f={f} game={game} parcels={parcels} value={value} then={then} lever={lever} go={(k) => { if (lever !== k) toggle(k); }} />
       {value > 0 && !job && <CapitalStack now={now} then={shown} />}
+      {doors.length > 0 && <Acts>{doors.map((d) => (
+        <button key={d.k} type="button" aria-expanded={lever === d.k} onClick={() => toggle(d.k)}
+          className={"btn" + ((open ? open.k === d.k : d.first) ? " btn-primary" : "")}>{d.label}</button>
+      ))}</Acts>}
+      {open && <div className="pf-lever-body">{open.body}</div>}
       {rows}
       {l && dsYr(l, game.month) > 0 && (h.hist ?? []).filter((r) => r[0] <= game.month).length > 1 && row("dscr", "DSCR", `${test ? x2(test.at) : x2(f.debt.now)}${l.minDSCR > 0 ? `, min ${xt(l.minDSCR)}` : ""}`, () => <DscrChart h={h} month={game.month} />)}
     </div>

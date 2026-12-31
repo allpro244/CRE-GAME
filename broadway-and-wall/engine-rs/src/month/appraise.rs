@@ -346,14 +346,14 @@ fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
     let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
     // a replacement paid for and under way counts as done in all of them
-    let paid = if on.working { None } else { h0.program.and_then(|id| h0.parts.map(|p| dealview::with_program(rec, p, id, at))) };
+    let paid = if on.working { None } else { h0.parts.filter(|_| h0.jobs != 0).map(|p| dealview::with_jobs(rec, p, h0.jobs, at)) };
     let q = paid.as_ref().map_or(q, super::parts::parts_mean);
     if paid.is_some() { (h.condition, h.cond_idx) = (cond_grade(q), Some(q)); }
     let income = value::Income::of(rec, e, true);
     let left = parts_as(lp, rec, e, &h, month, &on, 0.0, income.at(rec, e, h.condition, h.cond_idx).0);
     if on.working || !works { return left; }
-    let repairs = dealview::remaining_capex(rec, h0.cond_idx.unwrap_or(q), e.costIdx.0, at, h0.parts, h0.program);
-    let (sets, n) = dealview::works_worth(rec, e, &income, q, at, paid.or(h0.parts), h0.program, left.stab);
+    let repairs = dealview::remaining_capex(rec, h0.cond_idx.unwrap_or(q), e.costIdx.0, at, h0.parts, h0.jobs);
+    let (sets, n) = dealview::works_worth(rec, e, &income, q, at, paid.or(h0.parts), h0.jobs, left.stab);
     let stab = left.stab;
     let mut best = dealview::best_of_works(left, &sets[..n], stab, |v| v.value, |_, w| {
         (h.condition, h.cond_idx) = (cond_grade(w.cond_idx), Some(w.cond_idx));
@@ -458,7 +458,7 @@ pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool,
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
         landmarked: false, assessed: None, cost_basis: 0.0, tax_abate: None, systems_done: false,
-        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: land_lease_of(s, &rec.bbl), parts: None, res_free: None, vac: holding::street_vac(e, &rec.bbl),
+        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, jobs: 0, gro: land_lease_of(s, &rec.bbl), parts: None, res_free: None, vac: holding::street_vac(e, &rec.bbl),
     };
     v.ground_rent_out = v.gro.map(|g| g.rentYr.0);
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {

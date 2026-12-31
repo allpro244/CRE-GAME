@@ -571,10 +571,8 @@ pub fn tick_programs(s: &mut GameState) {
     let month = s.month.0;
     let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
     for key in keys {
-        let h = s.holdings.get(&key).unwrap();
-        let Some(prog) = h.program.clone() else { continue };
-        if month < prog.untilM.0 { continue; }
-        let bbl = h.bbl.clone();
+        for prog in super::parts::take_done(s.holdings.get_mut(&key).unwrap(), month) {
+        let bbl = s.holdings.get(&key).unwrap().bbl.clone();
         s.holdings.get_mut(&key).unwrap().programsDone.get_or_insert_with(JsMap::new).set(&prog.id, JsNum(month));
         let p = PROGRAMS.iter().find(|x| x.0 == prog.id);
         let g = prog.grade.map(|v| v.0);
@@ -599,8 +597,8 @@ pub fn tick_programs(s: &mut GameState) {
             h.lastCapM = Some(JsNum(month));
         }
         let grade = h.condition.as_str();
-        h.program = None;
         if let (Some(rec), Some(p)) = (&rec, p) { news(s, "info", format!("{} complete · {} · condition now {grade}.", p.1, rec.address)); }
+        }
     }
 }
 
@@ -612,20 +610,23 @@ fn part_cost(rec: &ParcelRecord, id: &str, cost_psf: f64, part: usize, cost_idx:
 /// where a standing order replaces them, or the building is being rebuilt or is on ground you let.
 pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64, usize)> {
     let month = s.month.0;
-    let firm = super::standingorders::replaces(s, 0.0) && !by_hand(s, h);
-    if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
+    let ordered = |cost: f64| (h.autoReplace == Some(true) || super::standingorders::replaces(s, cost)) && order_covers(s, h, cost);
+    let under_way = super::parts::job_bits(h);
+    if h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
     let parts = super::parts::parts_now(rec, h, month);
-    PROGRAMS.iter().filter(|(id, _, part)| {
+    PROGRAMS.iter().filter(|(_, _, part)| {
         let q = parts[*part];
-        !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
-    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0), part)).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
+        under_way >> *part & 1 == 0 && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
+    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0), part)).filter(|x| !ordered(x.1)).collect()
 }
-/// A deed no order works on: a fund's, one shared with it or with partners, or one on ground you let. Its parts are replaced
-/// by hand.
-fn by_hand(s: &GameState, h: &Holding) -> bool {
-    h.groundLeased == Some(true) || h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())
-        || matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_)))
+/// Whether a standing order may put this much into a deed: yours, or your fund's where the fund's cash and uncalled capital pay
+/// for all of it (an order never spends your money on the fund's building). One shared with the fund or with partners, or on
+/// ground you let, is replaced by hand.
+fn order_covers(s: &GameState, h: &Holding, cost: f64) -> bool {
+    if h.groundLeased == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return false; }
+    if h.fundOwned == Some(true) { return super::credit::fund_side(s, &h.bbl).is_some_and(|(share, purse)| share >= 1.0 && purse >= cost); }
+    !matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_)))
 }
 
 /// A part paid for. A new roof, facade, plant or lobby is an improvement: its price goes on the deed's cost, to be
@@ -642,9 +643,9 @@ pub fn capitalize_part(s: &mut GameState, bbl: &str, label: &str, cost: f64) {
     super::firmops::record_property_event(s, bbl, ev);
 }
 
-/// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace), the part furthest
-/// past due is replaced like for like, through the same refusals a click meets (programRefusal) and paid as a
-/// click pays (beginProgram). Fund deeds are replaced by hand.
+/// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace, or the firm's), every part past
+/// due is replaced like for like, the longest past due first, through the same refusals a click meets (programRefusal)
+/// and paid as a click pays (beginProgram): a fund's from the fund (`order_covers`).
 pub fn tick_auto_replace(s: &mut GameState) {
     super::lots::with_parcels(|p| {
         let mut dv = super::streetmonth::DeskViews::new(p);
@@ -652,37 +653,37 @@ pub fn tick_auto_replace(s: &mut GameState) {
         for bbl in keys {
             let Some(h) = s.holdings.get(&bbl) else { continue };
             let own = h.autoReplace == Some(true);
-            if !(own || super::standingorders::replaces(s, 0.0)) || h.program.is_some() || h.groundLeased == Some(true) { continue; }
-            if h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
+            if !(own || super::standingorders::replaces(s, 0.0)) || h.renovatingUntilM.is_some() || !order_covers(s, h, 0.0) { continue; }
             let mut snap = super::lots::TownSnap::new(s, p);
             let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
             if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
             let month = s.month.0;
             let parts = super::parts::parts_now(&rec, h, month);
             // programEffect's state and due month, for each job in PROGRAMS' order
-            // the part longest past due of those the order may buy: one over its limit waits for the player, not the rest behind it
-            let mut best: Option<(usize, f64)> = None;
-            let mut best_due = f64::INFINITY;
+            // the parts past due that the order may buy: one over its limit waits for the player, not the rest behind it
+            let under_way = super::parts::job_bits(h);
+            let mut jobs: Vec<(f64, usize, f64)> = Vec::new();
             for (pi, (id, _, part)) in PROGRAMS.iter().enumerate() {
                 let due = super::parts::part_due_m(&rec, *part, parts[*part], month);
-                if !(due <= month && due < best_due) || parts[*part] >= super::parts::part_new(&rec, month, *part) - 0.005 { continue; }
+                if under_way >> *part & 1 == 1 || !(due <= month) || parts[*part] >= super::parts::part_new(&rec, month, *part) - 0.005 { continue; }
                 let cost = part_cost(&rec, id, T::PROGRAMS.iter().find(|x| x.0 == *id).unwrap().1, *part, s.econ.costIdx.0);
-                if own || super::standingorders::replaces(s, cost) { best = Some((pi, cost)); best_due = due; }
+                if own || super::standingorders::replaces(s, cost) { jobs.push((due, pi, cost)); }
             }
-            let Some((pi, cost)) = best else { continue };
-            let (id, label, _) = PROGRAMS[pi];
             // programRefusal (like for like)
-            let h = s.holdings.get(&bbl).unwrap();
             if s.groundLeases.as_ref().is_some_and(|g| g.get(&bbl).is_some()) { continue; }
-            if matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_))) { continue; }
+            jobs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, pi, cost) in jobs {
+            let (id, label, _) = PROGRAMS[pi];
+            if !order_covers(s, s.holdings.get(&bbl).unwrap(), cost) { continue; }
             let months = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| x.2).unwrap();
             if super::credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { continue; }
             // beginProgram
             super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));
             capitalize_part(s, &bbl, label, cost);
-            s.holdings.get_mut(&bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });
+            super::parts::start_job(s.holdings.get_mut(&bbl).unwrap(), HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });
             super::standingorders::did(s, "parts", Some(&bbl), Some(label), cost);
             news(s, "info", format!("{label} started (due, replaced on your standing order) · {} · {}.", rec.address, money(cost)));
+            }
         }
     });
 }
@@ -700,6 +701,7 @@ pub fn finish_renovation(s: &mut GameState, key: &str, bbl: &str, rec: &ParcelRe
     h.condition = Condition::from_js(cond_grade(idx)).unwrap();
     h.lastCapM = Some(JsNum(month));
     h.renovatingUntilM = None;
+    h.leasingHold = None;
     // A save made before this field existed has no verifiable historical bill.
     // Never substitute today's replacement cost for a missing original invoice.
     if let Some(paid) = h.renovationInProgress.take() {

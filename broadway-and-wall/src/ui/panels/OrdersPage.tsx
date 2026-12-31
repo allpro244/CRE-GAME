@@ -53,7 +53,7 @@ export function OrdersPage() {
   // the parts due that cost more than the order's limit (the order leaves them; Open items counts the same ones)
   const over = o.parts && parcels ? attentionItems(game, parcels).flatMap((a) => {
     const [head, b, ids] = a.key.split(":"), h = game.holdings[b];
-    return head === "parts-due" && h && !h.fundOwned && !h.fundShare && !h.jv && !game.syndications?.[b] ? [{ n: ids.split("+").length, cost: a.cost ?? 0 }] : [];
+    return head === "parts-due" && h && !h.fundShare && !h.jv && !game.syndications?.[b] ? [{ n: ids.split("+").length, cost: a.cost ?? 0 }] : [];
   }) : [];
   const overN = over.reduce((n, x) => n + x.n, 0);
   const renew = o.renewAt !== undefined, parts = !!o.parts, keep = o.keep !== undefined;
@@ -75,7 +75,7 @@ export function OrdersPage() {
               <td>{said("renew", "renewal", "renewals", "/yr rent")}{year("walked").length > 0 && <div className="why-sub">{year("walked").length} walked</div>}</td>
             </tr>
             <tr>
-              <td><b>Replace parts when due</b><div className="why-sub">From cash and credit, one a building at a time. Not fund or partner buildings</div></td>
+              <td><b>Replace parts when due</b><div className="why-sub">From cash and credit, or from the fund on its buildings. Not partner buildings</div></td>
               <td>{flip(parts, "Replace parts when due", () => set({ parts: !parts, partsMax: parts ? undefined : 100e3 }))}</td>
               <td>{parts && <span className="order-lims"><label>Cost <Steps name="Most a part may cost" value={o.partsMax} menu={PARTS_MAX} show={(v) => `Up to ${usd(v)}`} none="Any cost" set={(v) => set({ partsMax: v })} /></label></span>}</td>
               <td>{said("parts", "part", "parts", "")}{overN > 0 && <div className="why-sub">{overN} due over the limit, {usd(over.reduce((n, x) => n + x.cost, 0))}</div>}</td>

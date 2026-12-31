@@ -173,11 +173,13 @@ fn a_scheme_on_file_keeps_its_money() {
 
 /// A founder signs for the site it set up to build on, the month it opens, unless another builder has it by then, or has
 /// broken ground elsewhere since and left it a site it would no longer sign for. (A firm starts what it signed for between the
-/// founding and the founder's own review: a shed site worth $1 a foot to build on in the morning was worth nothing after.)
+/// founding and the founder's own review: a shed site worth $1 a foot to build on in the morning was worth nothing after.) Or its first review found it a better one, which it signed
+/// that month with the money: firmreview.rs takes the site that earns most on the firm's equity first. (One put $235K into a site
+/// earning 1.78 on it, where its founding site earned 0.42, and had $49K left for a cheque of $218K.)
 #[cfg_attr(test, test)]
 fn a_founder_signs_for_its_site() {
     town();
-    let (mut founded, mut signed, mut passed, mut left) = (0, 0, 0, Vec::new());
+    let (mut founded, mut signed, mut passed, mut better, mut left) = (0, 0, 0, 0, Vec::new());
     // four years, and on until three firms have been founded: some years bring none
     for month in 0..144 {
         if month >= 48 && founded >= 3 { break; }
@@ -187,6 +189,7 @@ fn a_founder_signs_for_its_site() {
             founded += 1;
             let on = s.cityPlans.iter().flatten().find(|pl| pl.bbl == site || pl.assemble.iter().flatten().any(|b| b == site));
             if on.is_some_and(|pl| pl.firmId.as_deref() == Some(r.id.as_str())) { signed += 1; continue; }
+            if on.is_none() && s.cityPlans.iter().flatten().any(|pl| pl.firmId.as_deref() == Some(r.id.as_str()) && pl.decidedM.0 == r.bornM.0) { better += 1; continue; }
             let gone = on.is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == site) || s.holdings.get(site).is_some() || s.rivals.iter().any(|x| x.id != r.id && x.bbls.iter().any(|b| b == site));
             // (whether this firm would still sign there, on the test it set up on: it can only have changed its mind where ground broke
             // elsewhere this month, after it set up)
@@ -197,8 +200,9 @@ fn a_founder_signs_for_its_site() {
             if !gone && pays { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }
         });
     }
-    println!("{signed} of {founded} signed, {passed} turned the site down once ground broke elsewhere");
+    println!("{signed} of {founded} signed, {passed} turned the site down once ground broke elsewhere, {better} signed for a better one");
     assert!(founded >= 3 && signed > 0, "{signed} of {founded} signed");
+    assert!(better * 4 <= founded, "{better} of {founded} left the site they set up on for another");
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
 }
 

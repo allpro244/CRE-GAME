@@ -74,7 +74,7 @@ import type { MoneyCard, MonthNote } from "@/state/moneyCards";
 import type { AttentionItem } from "@/shared/types/engine/sim";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
-export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
+export type Lens = "none" | "value" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";

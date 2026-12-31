@@ -110,7 +110,7 @@ function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: numbe
 // ---------------------------------------------------------------- the price line
 
 /** A price named on the ruler: what it is and how much stand over its dot. `set`: it is dragged. */
-interface Mark { id: string; v: number; name: string; kind: "ask" | "bid" | "offer" | "counter"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
+interface Mark { id: string; v: number; name: string; /** more lines under the name */ says?: string[]; kind: "ask" | "bid" | "offer" | "counter"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
 /** The broker's two limits, ticks on the ruler. */
 interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
 
@@ -228,9 +228,9 @@ function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], li
   const under = onAsk ? { v: est!, name: "Broker expects" } : { v: band.mid, name: word as string }, mid = share(under.v, min, max);
   return (
     <div className="pf-ruler">
-      <div className="pf-ruler-over">
+      <div className="pf-ruler-over" style={{ height: 36 + 16 * Math.max(0, ...line.map((m) => m.says?.length ?? 0)) }}>
         {line.map((m, i) => {
-          const say = <><b>{usd(m.v)}</b><span>{m.name}</span></>, cls = "pf-ruler-name" + (lean(i) ? ` ${lean(i)}` : "") + (m.on ? " on" : "");
+          const say = <><b>{usd(m.v)}</b><span>{m.name}</span>{m.says?.map((x) => <span key={x} className="say">{x}</span>)}</>, cls = "pf-ruler-name" + (lean(i) ? ` ${lean(i)}` : "") + (m.on ? " on" : "");
           return m.onPick ? <button key={m.id} type="button" className={cls} style={{ left: `${names[i]}%` }} aria-pressed={!!m.on} title="Show what it leaves you" onClick={m.onPick}>{say}</button>
             : <div key={m.id} className={cls} style={{ left: `${names[i]}%` }}>{say}</div>;
         })}
@@ -264,6 +264,12 @@ function splitOf(game: GameState, parcels: ParcelTable, h: Holding, price: numbe
   const costs = price - p.net, loan = p.loanPayoff + p.kick + p.breakFee + p.release, owed = p.deposits + p.bills;
   const you = c.you + tax, fund = c.share > 0 ? c.fund : 0;
   return { p, c, exchange, tax, costs, loan, owed, you, fund, partners: Math.max(0, price - costs - loan - owed - Math.max(0, you) - Math.max(0, fund)) };
+}
+
+/** What a price puts in your hands at closing, after the loan, costs and tax; the fund's part where the building is all its own. */
+function netWords(game: GameState, parcels: ParcelTable, h: Holding, price: number): string {
+  const c = closing(game, parcels, h, price);
+  return c.share >= 1 ? `Net to ${c.name} ${signed(c.fund)}` : `Net to you ${signed(c.you)}`;
 }
 
 /** WHAT THE PRICE IN HAND LEAVES: one bar, you first, then who else takes from it, and one line on tax. */
@@ -420,13 +426,13 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
 }
 
 /** THE CAP RATE AN ASKING PRICE GIVES A BUYER, under the price (owner, 2026-12-31): it was two folds down, in What buyers pay. */
-function AskCap({ f, game, parcels, ask }: P & { ask: number }) {
+function AskCap({ f, game, parcels, ask, net }: P & { ask: number; /** and what that price nets you, where the ruler does not say it */ net?: boolean }) {
   useNativeReads();
-  const c = capAt(game, parcels, f, ask);
-  if (!c) return null;
+  const c = capAt(game, parcels, f, ask), nets = net && <div className="pf-ans-note">{netWords(game, parcels, f.h, ask)}, after loan, costs and tax</div>;
+  if (!c) return nets || null;
   return (
-    <div className="pf-ans-h pf-ask-cap"><b>{c.noi > 0 ? <>{c.cap.toFixed(2)}% <Gloss term="cap rate">cap rate</Gloss></> : "No income"}</b>
-      <span>At the asking price{c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}</span></div>
+    <><div className="pf-ans-h pf-ask-cap"><b>{c.noi > 0 ? <>{c.cap.toFixed(2)}% <Gloss term="cap rate">cap rate</Gloss></> : "No income"}</b>
+      <span>At the asking price{c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}</span></div>{nets}</>
   );
 }
 
@@ -455,17 +461,19 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
-  // (what it should bring, not what you hope for: the asking price's own sum is inside the rows)
-  const expect = best || ask;
+  // (what it should bring, until you name a price: then every figure is at yours)
+  const expect = named ?? (best || ask);
+  const atAsk = capAt(game, parcels, f, ask);
   return (
     <>
       <OnStage title="Price">
-        <Ruler min={lo} max={hi} step={step} band={ap} word={word} est={best} cheque={cheque} limits={I.limits} marks={[{ id: "ask", v: ask, name: "Asking", kind: "ask", set: setAsk }]}
+        <Ruler min={lo} max={hi} step={step} band={ap} word={word} est={best} cheque={cheque} limits={I.limits} marks={[{ id: "ask", v: ask, name: "Asking", kind: "ask", set: setAsk,
+          says: [...(atAsk ? [atAsk.noi > 0 ? `${atAsk.cap.toFixed(2)}% cap rate` : "No income"] : []), netWords(game, parcels, hm, ask)] }]}
           picks={[
             { at: mid * 0.92, k: "−8%" }, { at: mid, k: word }, { at: mid * 1.15, k: "+15%" },
             ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
           ]} />
-        <Keep game={game} parcels={parcels} h={hm} price={expect} from={best ? "Broker's estimate" : "Asking price"} />
+        <Keep game={game} parcels={parcels} h={hm} price={expect} from={named === null && best ? "Broker's estimate" : "Asking price"} />
       </OnStage>
       <div className="pf-ans">
         <div className="pf-ans-h"><b>Asking price</b><span>{mid > 0 ? Math.abs(ask / mid - 1) < 0.005 ? `At ${word.toLowerCase()}` : vsAp(ask, mid, word) : "Appraised at $0"}</span></div>
@@ -593,7 +601,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
             ...(draftPx !== null ? [{ id: "counter", v: draftPx, name: "Counter", kind: "counter" as const, on: true }] : []),
           ]}
           others={others.map(({ b, i }) => ({ id: `b${i}`, v: b.price, name: b.name, onPick: () => choose(i) }))} />
-        {!contract && !sale.unsolicited && <AskCap f={f} game={game} parcels={parcels} ask={askOpen ? ask : sale.ask} />}
+        {!contract && !sale.unsolicited && <AskCap f={f} game={game} parcels={parcels} ask={askOpen ? ask : sale.ask} net />}
         {!contract && !sale.unsolicited && (askOpen ? (
           <AskBox bbl={bbl} was={sale.ask} mid={mid} word={word} value={ask} onChange={setAsk} onDone={(sent) => { if (!sent) setAsk(sale.ask); setAskOpen(false); }} />
         ) : (

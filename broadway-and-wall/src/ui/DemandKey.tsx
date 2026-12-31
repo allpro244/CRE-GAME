@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
 import { demandScale, demandValues } from "@/map/demandTiers";
+import { VALUE_RAMP, valueStops } from "@/map/valueScale";
+import { lensValues } from "@/ui/kit/lensData";
+import { useNativeReads } from "@/state/nativeReads";
+import { usd } from "@/ui/format";
 
 export function SiteKey({ combined = false }: { combined?: boolean }) {
   return (
@@ -8,6 +12,25 @@ export function SiteKey({ combined = false }: { combined?: boolean }) {
       {combined && <b>Lot edges</b>}
       <span><i className="site-empty" />Vacant</span>
       <span><i />Built or under construction</span>
+    </div>
+  );
+}
+
+/** What a property is worth, by colour, in dollars. */
+export function ValueKey() {
+  useNativeReads();
+  const game = useStore((s) => s.game);
+  const parcels = useStore((s) => s.parcels);
+  const stops = game && parcels ? valueStops(lensValues(game, parcels, "value").values()) : [];
+  if (!stops.length) return null;
+  const ramp = VALUE_RAMP.map((color, i) => `${color} ${100 * (i + 0.5) / VALUE_RAMP.length}%`);
+  return (
+    <div className="map-key" role="note" aria-label="Value key">
+      <div className="map-key-head"><span><b>Appraised value</b></span></div>
+      <div className="map-key-ramp" style={{ background: `linear-gradient(to right, ${ramp.join(", ")})` }} />
+      <div className="map-key-row">
+        {stops.map((v, i) => <div key={i} className="map-key-cell"><span className="map-key-l">{usd(v)}</span></div>)}
+      </div>
     </div>
   );
 }

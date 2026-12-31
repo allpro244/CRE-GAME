@@ -779,11 +779,14 @@ static func _seconds(unix: int) -> String:
 static func _others(text: String) -> String:
 	text = RegEx.create_from_string("(?i)(?:\\\\\\\\\\?\\\\)?[a-z]:\\\\[^;|]*\\\\").sub(text, "", true)
 	text = RegEx.create_from_string("(?i)(name\\s*=\\s*)[^;|,)]+").sub(text, "$1(a program)", true)
-	var ours := [OS.get_executable_path().get_file().to_lower(), "msedgewebview2.exe"]
+	# (the game's own name has spaces in it, which end a name below: it is put by and set back)
+	var game := OS.get_executable_path().get_file()
+	if game != "": text = text.replacen(game, "\u0001")
+	var ours := ["msedgewebview2.exe"]
 	for m in RegEx.create_from_string("(?i)[\\w.+-]+\\.exe\\b").search_all(text):
 		if not m.get_string().to_lower() in ours:
 			text = text.replace(m.get_string(), "(a program)")
-	return text
+	return text.replace("\u0001", game)
 
 
 # ------------------------------------------------------------------ nothing of the player's in it

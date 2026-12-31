@@ -69,12 +69,12 @@ Board 4a2a26 0.6 0
 Awning 5c2a27 0.85 0
 Canopy 5c2a27 0.85 0
 finish
-Wall 4d5f56 0.6 0
-Cap 5a6c62 0.8 0
+Wall 505a54 0.6 0
+Cap 5d6761 0.8 0
 Panel 232b28 0.6 0
 Frame 2a322f 0.5 0.4
 Metal 8a8d8e 0.45 0.5
-Foot 36433d 0.8 0
+Foot 393f3b 0.8 0
 Board 2b3a33 0.6 0
 Awning 2f4a3c 0.85 0
 Canopy 2d4638 0.85 0

@@ -26,13 +26,13 @@ finish
 Stone ab7550 0.85 0 brick
 Trim cfc3a4 0.7 0
 Base c2b494 0.8 0 block
-Crest 6d917d 0.45 0
-Spandrel 557363 0.45 0
+Crest 8a7657 0.45 0
+Spandrel 4f4138 0.45 0
 Metal b8ad8e 0.6 0
 Black 4a3f39 0.3 0
 Bronze 7f633f 0.45 0.3
 Canopy 6e675b 0.5 0.2
-Awning 587767 0.7 0
+Awning 3f4a43 0.7 0
 Pave aa9d88 0.9 0 block
 Sign 3b2b27 0.6 0
 Lamp f0dcae 0.5 0 lamp
@@ -104,14 +104,14 @@ GateF af986e 0.5 0
 finish
 Stone c7c2b3 0.85 0 brick
 Trim cac6b9 0.7 0
-Base 4b5f54 0.5 0 block
-Crest 5f7f72 0.45 0
-Spandrel 3f5a4c 0.45 0
-Black 2b3330 0.3 0
-Canopy 5f6f66 0.5 0.2
-Awning 2f4a3c 0.7 0
+Base 4b4d4d 0.5 0 block
+Crest 6c7070 0.45 0
+Spandrel 404344 0.45 0
+Black 2b2d2e 0.3 0
+Canopy 5f6061 0.5 0.2
+Awning 2c2e30 0.7 0
 Pave a09c92 0.9 0 block
-Sign 263d31 0.6 0
+Sign 26282a 0.6 0
 StripF 737d7e 0.5 0.2
 HeadF 73807a 0.7 0
 CrestF 6b7c73 0.5 0.1

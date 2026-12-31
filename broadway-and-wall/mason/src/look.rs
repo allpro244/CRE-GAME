@@ -125,6 +125,8 @@ fn ahead(v: [F3; 3], eye: Option<(F3, F3)>) -> Vec<[F3; 3]> {
     }
     (1..out.len().max(1) - (out.len() > 0) as usize).map(|k| [out[0], out[k], out[k + 1]]).collect()
 }
+/// what each coating lets through (mats.rs COATS; facades.gd GLAZING)
+const TINT: [F3; 12] = [[0.98, 1.0, 0.97], [0.96, 0.99, 1.0], [0.57, 0.81, 1.0], [1.0, 0.69, 0.47], [0.77, 0.85, 0.89], [0.62, 0.97, 0.84], [1.0, 0.86, 0.65], [0.92, 0.90, 0.87], [0.38, 0.86, 0.70], [1.0, 0.95, 0.87], [0.35, 0.36, 0.38], [0.76, 1.0, 0.95]];
 /// The picture itself: width, height, screen colours 0 to 1, how much of each pixel the building covers, and its frame.
 fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f32>, Frame) {
     let mut all: Vec<(&Surface, bool)> = vec![(&o.solid, false), (&o.fine, false)];
@@ -204,6 +206,14 @@ fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f
                 let (fu, fv) = ((gu / pane).rem_euclid(1.0) * pane, (gv / 3.55).rem_euclid(1.0));
                 let bar = fu.min(pane - fu) < 0.05 || fv < 0.22;
                 base = if bar { [0.10, 0.11, 0.12] } else { [0.035, 0.05, 0.065] };
+                // (glass by name: its coating, what is behind it and its metal, as mats.rs packs them; no two panes quite alike)
+                if col[3] == mason::mats::NAMED {
+                    let (tint, behind, hi, lo) = (TINT[(col[0] & 15) as usize % 12], col[0] >> 4, col[1] as u32, col[2] as u32);
+                    let metal = [(hi & 0xf8) as u8, ((hi & 7) << 5 | (lo & 0xe0) >> 3) as u8, ((lo & 31) << 3) as u8].map(lin);
+                    let own = 0.75 + 0.5 * (((gu / 1.6).floor() * 7.31 + (gv / 3.55).floor() * 3.17).sin() * 43.7).rem_euclid(1.0);
+                    let bar = behind < 3 && fu.min(pane - fu) < 0.035;
+                    base = [0, 1, 2].map(|j| if bar { metal[j] } else if behind == 2 { metal[j] * 0.75 + 0.05 * tint[j] } else { tint[j] * 0.13 * own + 0.02 });
+                }
             }
             let sky = 0.42 + 0.28 * n[1];
             for (j, t) in [(0usize, 1.0f32), (1, 0.96), (2, 0.90)] { im[y * w + x][j] = base[j] * (l * 1.9 * t + sky * [0.80, 0.93, 1.15][j]) }

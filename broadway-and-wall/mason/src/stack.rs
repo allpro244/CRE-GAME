@@ -90,7 +90,7 @@ fn grown(d: &Design, lot: Lot, level: u8) -> Grown {
     if own && !lot.raised && !wall.is_empty() { over = 2u32.saturating_sub(lot.floors) }
     let edge = (lot.under && over > 0).then_some((wall, cap));
     if edge.is_none() { over = 0 }
-    let made = |low: u32, over: u32, level: u8| { let mut m = Mesh::new(level); let i = (d.build)(&mut m, Lot { floors: lot.floors + low + over, ..lot }); (m, i) };
+    let made = |low: u32, over: u32, level: u8| { let mut m = Mesh::of(d.key, level, lot.w, lot.d); let i = (d.build)(&mut m, Lot { floors: lot.floors + low + over, ..lot }); (m, i) };
     let mut low = 0;
     if lot.raised {
         // (how many floors a street level has goes by those over it)

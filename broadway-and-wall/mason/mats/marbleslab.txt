@@ -1,0 +1,87 @@
+# marbleslab: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass green office 9da39f
+Span glass green panel 42584f
+Metal 9da39f 0.42 0.45
+Edge 3f544b 0.35 0.1
+Stone c6c0b2 0.8 0 block
+Column c2bcae 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 7b776e 0.8 0
+Louvre 878c89 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby 9da39f
+Shop glass low_iron shop 9da39f
+Board 26292b 0.6 0
+Canopy 6e726f 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 9da39f 0.45 0.4
+finish
+Glass glass blue office 959da0
+Span glass blue panel 31485c
+Metal 959da0 0.42 0.45
+Edge 2f4457 0.35 0.1
+Stone bbb7ac 0.8 0 block
+Column b7b3a9 0.75 0
+Foot 74716b 0.8 0
+Louvre 80878a 0.5 0.4
+Lobby glass low_iron lobby 959da0
+Shop glass low_iron shop 959da0
+Canopy 686e70 0.5 0.4
+Frame 959da0 0.45 0.4
+finish
+Glass glass graphite office 3b3d3f
+Span glass black panel 2b2d2f
+Metal 3b3d3f 0.42 0.45
+Edge 292b2d 0.35 0.1
+Stone a19f98 0.8 0 block
+Column 9e9c95 0.75 0
+Foot 64635e 0.8 0
+Louvre 333436 0.5 0.4
+Lobby glass low_iron lobby 3b3d3f
+Shop glass low_iron shop 3b3d3f
+Canopy 292b2c 0.5 0.4
+Frame 3b3d3f 0.45 0.4
+finish
+Glass glass bronze office 5b4737
+Span glass bronze panel 46352a
+Metal 5b4737 0.42 0.45
+Edge 423228 0.35 0.1
+Stone b7a27d 0.8 0 block
+Column b39f7a 0.75 0
+Foot 71644e 0.8 0
+Louvre 4e3d2f 0.5 0.4
+Lobby glass low_iron lobby 5b4737
+Shop glass low_iron shop 5b4737
+Canopy 403226 0.5 0.4
+Frame 5b4737 0.45 0.4
+finish
+Glass glass smoke office 4b4e50
+Span glass graphite panel 3d3f41
+Metal 4b4e50 0.42 0.45
+Edge 3a3c3e 0.35 0.1
+Stone 3e4042 0.8 0 block
+Column 3d3f41 0.75 0
+Foot 262829 0.8 0
+Louvre 404345 0.5 0.4
+Lobby glass low_iron lobby 4b4e50
+Shop glass low_iron shop 4b4e50
+Canopy 343738 0.5 0.4
+Frame 4b4e50 0.45 0.4
+finish
+Glass glass low_iron office a3a39d
+Span glass pewter panel 85857e
+Metal a3a39d 0.42 0.45
+Edge 7e7e78 0.35 0.1
+Stone 94684f 0.8 0 block
+Column 91664d 0.75 0
+Foot 5c4031 0.8 0
+Louvre 8c8c87 0.5 0.4
+Lobby glass low_iron lobby a3a39d
+Shop glass low_iron shop a3a39d
+Canopy 72726e 0.5 0.4
+Frame a3a39d 0.45 0.4

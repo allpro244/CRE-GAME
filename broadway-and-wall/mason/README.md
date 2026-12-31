@@ -10,6 +10,7 @@ about money, floor area rules or the save.
 | `src/mesh.rs` | the drawing board: boxes, prisms, glass, sweeps; the levels of detail |
 | `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its finishes |
 | `src/kit.rs` | the parts ordinary buildings are put together from |
+| `src/curtain.rs` | a wall of glass hung in front of the floors: panes, lines, fins, cut and rounded corners, the street level under it |
 | `src/stack.rs` | a player's own steps: one stepped building in any design |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
@@ -62,7 +63,8 @@ degrees (`fit::seat`). Two things make the rest of the lot good:
   building beside the first. `cargo test` draws every fourth lot long, up to 190 m.
 * **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
   design has its own least side, and one with steps toward the street its least depth (`FITS`). Before you lower
-  either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault.
+  either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault. With `screen=5120` a true gap
+  keeps its share, a row of pixels along an edge loses it.
 
 ## A player's own steps
 
@@ -118,7 +120,13 @@ about 0.2 and 0.6 m. So:
 ## Finishes
 
 `mats/KEY.txt` holds a block for each finish, starting `finish`; a line is `Name colour roughness metalness [grain]` or
-`Name wall FAMILY tint` for glass (a family of `facades.gd`: `harbor` clear, `exchange` dark). A grain (`brick`,
+`Name wall FAMILY tint` for glass (a family of `facades.gd`: `harbor` clear, `exchange` dark), or glass by name:
+
+    Glass glass bronze office 5a4635        # its coating, what stands behind it, its metal
+
+The coatings are `facades.gd GLAZING`; behind the glass is a `home`, an `office`, a `shop`, a `lobby`, or a `panel` of its
+metal's colour (what is between two floors). Use it for all new glass: the pane mirrors the sky, no two panes are quite
+alike, and there are rooms behind it. A grain (`brick`,
 `block`, `board`, `leaf`, `gravel`) is what the shader draws close up; `lamp` shines after dark.
 
 The first block names every material. A later one says only what it changes, and the rest is the first's. A design has six,

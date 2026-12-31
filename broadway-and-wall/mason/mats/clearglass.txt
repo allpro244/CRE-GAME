@@ -1,0 +1,99 @@
+# clearglass: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass silver office a9adac
+Span glass silver panel 8d9593
+Metal a9adac 0.42 0.45
+Edge 868e8c 0.35 0.1
+Stone aaa79e 0.8 0 block
+Column a7a49b 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 696862 0.8 0
+Louvre 919594 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby a9adac
+Shop glass low_iron shop a9adac
+Board 26292b 0.6 0
+Canopy 767978 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame a9adac 0.45 0.4
+Screen 6f7576 0.45 0.35
+Blade b3b6b4 0.35 0.55
+finish
+Glass glass blue office 99a1a4
+Span glass blue panel 3a5166
+Metal 99a1a4 0.42 0.45
+Edge 374d61 0.35 0.1
+Stone 9b9a95 0.8 0 block
+Column 989792 0.75 0
+Foot 605f5c 0.8 0
+Louvre 848a8d 0.5 0.4
+Lobby glass low_iron lobby 99a1a4
+Shop glass low_iron shop 99a1a4
+Canopy 6b7173 0.5 0.4
+Frame 99a1a4 0.45 0.4
+Screen 56626b 0.45 0.35
+Blade a1a9ac 0.35 0.55
+finish
+Glass glass graphite office 404346
+Span glass graphite panel 3a3c3e
+Metal 404346 0.42 0.45
+Edge 37393b 0.35 0.1
+Stone 58595b 0.8 0 block
+Column 565759 0.75 0
+Foot 373738 0.8 0
+Louvre 373a3c 0.5 0.4
+Lobby glass low_iron lobby 404346
+Shop glass low_iron shop 404346
+Canopy 2d2f31 0.5 0.4
+Frame 404346 0.45 0.4
+Screen 26282a 0.45 0.35
+Blade 4d5053 0.35 0.55
+finish
+Glass glass champagne office 8d7a5d
+Span glass champagne panel 75644b
+Metal 8d7a5d 0.42 0.45
+Edge 6f5f47 0.35 0.1
+Stone b5a283 0.8 0 block
+Column b19f80 0.75 0
+Foot 706451 0.8 0
+Louvre 796950 0.5 0.4
+Lobby glass low_iron lobby 8d7a5d
+Shop glass low_iron shop 8d7a5d
+Canopy 635541 0.5 0.4
+Frame 8d7a5d 0.45 0.4
+Screen 5a4a36 0.45 0.35
+Blade 9b8765 0.35 0.55
+finish
+Glass glass green office 959c97
+Span glass green panel 4f6459
+Metal 959c97 0.42 0.45
+Edge 4b5f55 0.35 0.1
+Stone a9a596 0.8 0 block
+Column a6a293 0.75 0
+Foot 69665d 0.8 0
+Louvre 808682 0.5 0.4
+Lobby glass low_iron lobby 959c97
+Shop glass low_iron shop 959c97
+Canopy 686d6a 0.5 0.4
+Frame 959c97 0.45 0.4
+Screen 58625c 0.45 0.35
+Blade a0a7a1 0.35 0.55
+finish
+Glass glass low_iron office c0bfb8
+Span glass low_iron panel b1b3ae
+Metal c0bfb8 0.42 0.45
+Edge a8aaa5 0.35 0.1
+Stone c2bcae 0.8 0 block
+Column beb8ab 0.75 0
+Foot 78756c 0.8 0
+Louvre a5a49e 0.5 0.4
+Lobby glass low_iron lobby c0bfb8
+Shop glass low_iron shop c0bfb8
+Canopy 868681 0.5 0.4
+Frame c0bfb8 0.45 0.4
+Screen 8b8f8f 0.45 0.35
+Blade c6c5be 0.35 0.55

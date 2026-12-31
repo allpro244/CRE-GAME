@@ -16,7 +16,7 @@ Inner 7d8a8f 0.25 0.2
 Dark 353c42 0.6 0.1
 Stone b8ab92 0.8 0 block
 Pave a9a294 0.9 0
-Glass wall harbor 3a4148
+Glass glass silver office a0a5a7
 Green 4a6138 0.95 0 leaf
 Lamp f0cb86 0.6 0 lamp
 Bay~ 59646b 0.4 0.1
@@ -25,21 +25,22 @@ Fold~ 74848a 0.4 0.1
 finish
 Fin 6e5644 0.5 0.2
 Edge 6a5646 0.5 0.2
-Span 56695e 0.4 0.1
-Floor 47524c 0.4 0.1
-Slope 5b7164 0.2 0.2
+Span 5a4c3f 0.4 0.1
+Floor 4a4037 0.4 0.1
+Slope 625445 0.2 0.2
 Metal 4d3d30 0.5 0.2
 AwnA 5c2a29 0.8 0
 AwnB 2f4a3d 0.8 0
 Board 382e26 0.7 0
-Blade 6d8477 0.2 0.2
-Inner 627869 0.25 0.2
-Dark 343a38 0.6 0.1
+Blade 74624f 0.2 0.2
+Inner 6a5a4a 0.25 0.2
+Dark 36322e 0.6 0.1
 Stone a8957a 0.8 0 block
 Pave a99b8c 0.9 0
-Bay~ 4e5757 0.4 0.1
-Open~ 464946 0.5 0
-Fold~ 6b817a 0.4 0.1
+Bay~ 565049 0.4 0.1
+Open~ 47433e 0.5 0
+Fold~ 70604f 0.4 0.1
+Glass glass bronze office 5a4a3e
 finish
 Fin 3d4143 0.45 0.1
 Edge 474b4d 0.4 0.1
@@ -59,6 +60,7 @@ Pave 9b9a96 0.9 0
 Bay~ 4a5154 0.4 0.1
 Open~ 454a4a 0.5 0
 Fold~ 5c666b 0.4 0.1
+Glass glass graphite office 5a5d60
 finish
 Fin c8c5bb 0.45 0.1
 Edge bab7ad 0.4 0.1
@@ -76,6 +78,7 @@ Pave 8f8d88 0.9 0
 Bay~ 646c6d 0.4 0.1
 Open~ 31383d 0.5 0
 Fold~ 5b666b 0.4 0.1
+Glass glass black office b0afa8
 finish
 Fin 78633f 0.45 0.1
 Edge 705b39 0.4 0.1
@@ -93,6 +96,7 @@ Pave 8f8a80 0.9 0
 Bay~ 4d4f4c 0.4 0.1
 Open~ 2f3538 0.5 0
 Fold~ 615b4d 0.4 0.1
+Glass glass champagne office 6a5530
 finish
 Fin 55626c 0.45 0.1
 Edge 4b5760 0.4 0.1
@@ -110,3 +114,4 @@ Pave 9b9a96 0.9 0
 Bay~ 44515a 0.4 0.1
 Open~ 485256 0.5 0
 Fold~ 4b5b67 0.4 0.1
+Glass glass blue office 4a5660

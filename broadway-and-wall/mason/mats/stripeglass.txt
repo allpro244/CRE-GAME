@@ -1,0 +1,117 @@
+# stripeglass: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass silver home 848d91
+Span glass silver panel 525a5f
+Metal 848d91 0.42 0.45
+Edge 727c83 0.35 0.1
+Stone b2afa6 0.8 0 block
+Column aeaca3 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 6e6c67 0.8 0
+Louvre 72797d 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby 848d91
+Shop glass low_iron shop 848d91
+Board 26292b 0.6 0
+Canopy 5c6366 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 848d91 0.45 0.4
+GlassB glass blue home 848d91
+SpanB glass blue panel 3c546b
+GlassC glass smoke home 848d91
+SpanC glass smoke panel 4a545b
+SpanFar glass silver panel 4d5b66
+finish
+Glass glass smoke home 3a3d40
+Span glass smoke panel 41474c
+Metal 3a3d40 0.42 0.45
+Edge 3e4348 0.35 0.1
+Stone 58595b 0.8 0 block
+Column 565759 0.75 0
+Foot 373738 0.8 0
+Louvre 323437 0.5 0.4
+Lobby glass low_iron lobby 3a3d40
+Shop glass low_iron shop 3a3d40
+Canopy 292b2d 0.5 0.4
+Frame 3a3d40 0.45 0.4
+GlassB glass black home 3a3d40
+SpanB glass black panel 202326
+GlassC glass graphite home 3a3d40
+SpanC glass graphite panel 56595b
+SpanFar glass smoke panel 3f4346
+finish
+Glass glass champagne home 75634b
+Span glass champagne panel 635642
+Metal 75634b 0.42 0.45
+Edge 837256 0.35 0.1
+Stone bba887 0.8 0 block
+Column b7a584 0.75 0
+Foot 746854 0.8 0
+Louvre 655540 0.5 0.4
+Lobby glass low_iron lobby 75634b
+Shop glass low_iron shop 75634b
+Canopy 524534 0.5 0.4
+Frame 75634b 0.45 0.4
+GlassB glass bronze home 75634b
+SpanB glass bronze panel 533f30
+GlassC glass pewter home 75634b
+SpanC glass pewter panel 5d584c
+SpanFar glass champagne panel 635644
+finish
+Glass glass low_iron home 9a9b96
+Span glass low_iron panel 585854
+Metal 9a9b96 0.42 0.45
+Edge 95958e 0.35 0.1
+Stone c0baac 0.8 0 block
+Column bcb6a9 0.75 0
+Foot 77736b 0.8 0
+Louvre 848581 0.5 0.4
+Lobby glass low_iron lobby 9a9b96
+Shop glass low_iron shop 9a9b96
+Canopy 6c6c69 0.5 0.4
+Frame 9a9b96 0.45 0.4
+GlassB glass silver home 9a9b96
+SpanB glass silver panel 54595b
+GlassC glass pewter home 9a9b96
+SpanC glass pewter panel 575957
+SpanFar glass low_iron panel 565957
+finish
+Glass glass blue home 65727b
+Span glass blue panel 2b4257
+Metal 65727b 0.42 0.45
+Edge 293f53 0.35 0.1
+Stone 918f8a 0.8 0 block
+Column 8e8c87 0.75 0
+Foot 5a5956 0.8 0
+Louvre 57626a 0.5 0.4
+Lobby glass low_iron lobby 65727b
+Shop glass low_iron shop 65727b
+Canopy 475056 0.5 0.4
+Frame 65727b 0.45 0.4
+GlassB glass blue home 65727b
+SpanB glass blue panel 425e76
+GlassC glass silver home 65727b
+SpanC glass silver panel 4f5b63
+SpanFar glass blue panel 475c70
+finish
+Glass glass low_iron home 4a4c4e
+Span glass low_iron panel 595853
+Metal 4a4c4e 0.42 0.45
+Edge 89887f 0.35 0.1
+Stone 7b5445 0.8 0 block
+Column 795244 0.75 0
+Foot 4c342b 0.8 0
+Louvre 404143 0.5 0.4
+Lobby glass low_iron lobby 4a4c4e
+Shop glass low_iron shop 4a4c4e
+Canopy 343537 0.5 0.4
+Frame 4a4c4e 0.45 0.4
+GlassB glass graphite home 4a4c4e
+SpanB glass graphite panel 37393b
+GlassC glass pewter home 4a4c4e
+SpanC glass pewter panel 595854
+SpanFar glass low_iron panel 585855

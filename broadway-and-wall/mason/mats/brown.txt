@@ -108,10 +108,10 @@ TrimD a99e86 .8 0
 WinFD 746f63 .7 0
 SideA 8c5644 .9 0 brick
 FlueA 865342 .9 0 brick
-CorA 65836f .7 0
+CorA 5c6a61 .7 0
 SideB 99664f .9 0 brick
 FlueB 92624c .9 0 brick
-CorB 557263 .7 0
+CorB 5e4c40 .7 0
 SideC 7e5346 .9 0 brick
 FlueC 795044 .9 0 brick
 CorC aea28a .7 0
@@ -287,7 +287,7 @@ TrimD b0a48c .8 0
 WinFD 726b62 .7 0
 SideB 8c5644 .9 0 brick
 FlueB 865342 .9 0 brick
-CorB 65836f .7 0
+CorB 5c6a61 .7 0
 SideC b09a7a .9 0 brick
 FlueC a79274 .9 0 brick
 CorC 484d50 .7 0
@@ -308,8 +308,8 @@ BaseB 4f5b66 .85 0 block
 WallB 5a646c .85 0 brick
 TrimB c0bbae .8 0
 WinFB 7a746b .7 0
-BaseC 5b6858 .85 0 block
-WallC 74806f .85 0 brick
+BaseC 62675d .85 0 block
+WallC 7c7f74 .85 0 brick
 TrimC c3bba6 .8 0
 WinFC 797269 .7 0
 BaseD a3987e .85 0 block
@@ -324,7 +324,7 @@ FlueB 66605a .9 0 brick
 CorB c0bbae .7 0
 SideC 8c5644 .9 0 brick
 FlueC 865342 .9 0 brick
-CorC 3f5a4c .7 0
+CorC 3f4a44 .7 0
 Slate 5a6068 .7 0 board
 Lintel bdb7a8 .85 0
 WinM 6f5c50 .8 0

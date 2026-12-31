@@ -9,7 +9,7 @@ use std::collections::HashMap;
 pub struct Surface {
     pub v: Vec<[f32; 3]>,
     pub n: Vec<[f32; 3]>,
-    /// painted: screen colour and its row of mats::kinds(); glass: its tint and 32 (the wall shader's flags: looks onto a street)
+    /// painted: screen colour and its row of mats::kinds(); glass: what mats::Mat::Wall says
     pub c: Vec<[u8; 4]>,
     pub uv: Vec<[f32; 2]>,
     pub uv2: Vec<[f32; 2]>,
@@ -152,7 +152,7 @@ impl Out {
                     let first = g.v.len() as i32;
                     for (j, q) in town.iter().enumerate() {
                         let u = uvs[j];
-                        g.v.push(pos(*q)); g.n.push(pos(n)); g.c.push([tint[0], tint[1], tint[2], 32]);
+                        g.v.push(pos(*q)); g.n.push(pos(n)); g.c.push(*tint);
                         g.uv.push([u[0] as f32, u[1] as f32]); g.uv2.push(p.uv2);
                     }
                     // Godot's front faces wind clockwise

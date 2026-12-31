@@ -3,8 +3,8 @@ finish
 Wall 8c4b3b 0.9 0 brick
 Rear 85493a 0.9 0 brick
 Stone b7a78e 0.8 0
-Metal 4d5b50 0.7 0.1
-Panel 435046 0.7 0.1
+Metal 474a44 0.7 0.1
+Panel 3d403b 0.7 0.1
 Frame c6bda9 0.6 0
 Iron 26282a 0.55 0.3
 Foot 3a3d3c 0.7 0
@@ -38,7 +38,7 @@ Stone a69c8a 0.8 0
 Metal 8f8570 0.7 0.1
 Panel 7d745f 0.7 0.1
 Frame 33383a 0.6 0
-Iron 7a5a3a 0.55 0.3
+Iron 2c2b2a 0.55 0.3
 Foot 3a3a3a 0.7 0
 Board 22303f 0.6 0
 Awning 2a3a4e 0.85 0
@@ -64,7 +64,7 @@ Rear 7f4c37 0.9 0 brick
 Stone c2b698 0.8 0
 Metal c0b18c 0.7 0.1
 Panel ab9c79 0.7 0.1
-Iron 33483d 0.55 0.3
+Iron 2a2826 0.55 0.3
 finish
 Wall 545d65 0.9 0 brick
 Rear 6d655f 0.9 0 brick

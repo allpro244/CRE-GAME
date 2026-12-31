@@ -24,7 +24,7 @@ Base c0b59f 0.82 0 block
 Stone c3b8a2 0.78 0
 Frame 4b3a30 0.6 0
 Panel a89c84 0.8 0
-Cap 6a9080 0.7 0
+Cap 52443a 0.7 0
 Iron 26282a 0.5 0.4
 Foot 5b5750 0.8 0
 Board 4a2a26 0.6 0
@@ -60,9 +60,9 @@ finish
 Wall 5c453e 0.9 0 brick
 Base a0957e 0.82 0 block
 Stone a69a83 0.78 0
-Frame 34463d 0.6 0
+Frame 33302c 0.6 0
 Panel 8f8470 0.8 0
-Cap 537265 0.7 0
+Cap 56655c 0.7 0
 finish
 Wall c6bfae 0.9 0 brick
 Base a5a197 0.82 0 block

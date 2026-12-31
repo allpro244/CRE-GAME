@@ -6,14 +6,19 @@ mod banded;
 mod bank;
 mod battery;
 mod blades;
+mod blueglass;
+mod bottle;
 mod bowed;
 mod bronze;
+mod bronzeglass;
 mod brown;
+mod clearglass;
 mod concourse;
 mod copper;
 mod daylight;
 mod deco;
 mod eastend;
+mod fintower;
 mod fitzroy;
 mod flats;
 mod flex;
@@ -23,6 +28,7 @@ mod glassbank;
 mod gothic;
 mod granite;
 mod greenglass;
+mod greyglass;
 mod hilton;
 mod hudson;
 mod infill;
@@ -35,9 +41,11 @@ mod ludlow;
 mod mainst;
 mod manor;
 mod mansard;
+mod marbleslab;
 mod market;
 mod meat;
 mod palazzo;
+mod parkglass;
 mod pinstripe;
 mod precast;
 mod prewar;
@@ -51,6 +59,7 @@ mod steelskin;
 mod steps;
 mod stone;
 mod store;
+mod stripeglass;
 mod t_bronze;
 mod t_feather;
 mod t_gilt;
@@ -65,9 +74,20 @@ mod t_woven;
 mod tenement;
 mod townhouse;
 mod white;
+mod whiteframe;
 mod whiteloft;
 
 pub static DESIGNS: &[Design] = &[
+    Design { key: "parkglass", mats: include_str!("../../mats/parkglass.txt"), build: parkglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "clearglass", mats: include_str!("../../mats/clearglass.txt"), build: clearglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "whiteframe", mats: include_str!("../../mats/whiteframe.txt"), build: whiteframe::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "bottle", mats: include_str!("../../mats/bottle.txt"), build: bottle::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Panel", "Cap") } },
+    Design { key: "greyglass", mats: include_str!("../../mats/greyglass.txt"), build: greyglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "marbleslab", mats: include_str!("../../mats/marbleslab.txt"), build: marbleslab::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Stone", "Metal") } },
+    Design { key: "fintower", mats: include_str!("../../mats/fintower.txt"), build: fintower::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "bronzeglass", mats: include_str!("../../mats/bronzeglass.txt"), build: bronzeglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "blueglass", mats: include_str!("../../mats/blueglass.txt"), build: blueglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "stripeglass", mats: include_str!("../../mats/stripeglass.txt"), build: stripeglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "arches", mats: include_str!("../../mats/arches.txt"), build: arches::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Stone", "Trim") } },
     Design { key: "banded", mats: include_str!("../../mats/banded.txt"), build: banded::build, step: Plain { shape: 1, street: 1, least: 1, edge: (6, "Wall", "Cap") } },
     Design { key: "bank", mats: include_str!("../../mats/bank.txt"), build: bank::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "", "") } },

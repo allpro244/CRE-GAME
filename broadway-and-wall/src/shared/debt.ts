@@ -5,7 +5,7 @@ import type { LoanProduct } from "@/shared/engineTypes";
 export const PRODUCTS: LoanProduct[] = [
   {
     id: "harbor", label: "First Harbor Bank · 5 years, paid down over 25", lender: "First Harbor Bank",
-    blurb: "The hometown bank. Small loans, fair rates, recourse. They answer the phone in a crunch, for their friends.",
+    blurb: "The hometown bank. Small loans, fair rates, recourse.",
     floating: false, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "stepdown", prepayM: 36,
     // The loose ongoing covenant is the community bank's real product: they do

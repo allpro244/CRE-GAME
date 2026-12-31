@@ -72,7 +72,8 @@ pub fn underwriting_standards(s: &GameState) -> f64 {
 
 #[derive(PartialEq, Clone, Copy)]
 enum St { Current, Watch, Default }
-struct BookLoan { holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64> }
+pub(super) struct BookLoan { pub(super) holder: String, player: bool, senior: bool, pub(super) balance: f64, status: St, cls: &'static str, rate: Option<f64>, pub(super) origin_m: Option<f64> }
+impl BookLoan { /** not paid as agreed this month */ pub(super) fn late(&self) -> bool { self.status == St::Default } }
 #[derive(Default)]
 pub struct Cls { bal: f64, def: f64, watch: f64, n: f64 }
 #[derive(Default)]
@@ -84,7 +85,7 @@ fn cls_of(klass: &str, product: Option<&str>) -> &'static str {
 
 /// What you owe a lender today, every kind of loan together.
 pub fn owed_by_you(s: &GameState, lender: &str) -> f64 { your_loans(s).iter().filter(|x| x.holder == lender).fold(0.0, |a, x| a + x.balance) }
-fn your_loans(s: &GameState) -> Vec<BookLoan> {
+pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {
     let mut out = Vec::new();
     let cl = T::CONSTRUCTION_LENDER;
     let mut push = |holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64>| {
@@ -105,12 +106,12 @@ fn your_loans(s: &GameState) -> Vec<BookLoan> {
         }
         if let Some(mz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
             let status = if oo(mz.arrearsMs, 0.0) >= 1.0 || (w.is_some() && loan.is_none()) { St::Default } else if w.is_some() { St::Watch } else { St::Current };
-            push(mz.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()), true, false, mz.balance.0, status, "junior", Some(mz.ratePct.0), None);
+            push(mz.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()), true, false, mz.balance.0, status, "junior", Some(mz.ratePct.0), Some(mz.originM.0));
         }
     }
     if let Some(f) = s.facility.as_ref().filter(|f| f.balance.0 > 0.0) {
         let status = if oo(f.arrearsMs, 0.0) >= 1.0 { St::Default } else if f.sweep == Some(true) { St::Watch } else { St::Current };
-        push(f.lender.clone(), true, false, f.balance.0, status, "income", Some(f.ratePct.0), None);
+        push(f.lender.clone(), true, false, f.balance.0, status, "income", Some(f.ratePct.0), Some(f.originM.0));
     }
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }

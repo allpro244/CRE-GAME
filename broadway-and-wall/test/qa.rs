@@ -271,7 +271,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 lenders::tick_lenders(&mut copy);
                 json!(copy.lenders.as_ref().unwrap().iter().map(|l|(&l.name,l.yours)).collect::<Vec<_>>())
             }
-            "extend"=>json!(workout::desk_will_extend(s,key,n(),None)),
+            "extend"=>json!(workout::desk_will_extend(s,key,None)),
             "paper"=>{
                 let mut loan=s.holdings.0.iter().find_map(|(_,h)|match &h.loan {engine_rs::state::Nullable::Val(l)=>Some(l.clone()),_=>None}).ok_or("fixture needs a full loan")?;
                 loan.product=key.to_string();

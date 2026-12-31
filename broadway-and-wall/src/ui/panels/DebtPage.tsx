@@ -276,7 +276,7 @@ export function DebtPage() {
         if (l.floating ?? l.product === "float") flo += l.balance;
         if (l.maturityM - game.month <= 36) wall36 += l.balance;
         if (game.month < l.ioUntilM) ioBal += l.balance;
-        if (productById(l.product).recourse) recourseBal += l.balance;
+        if (l.recourse ?? productById(l.product).recourse) recourseBal += l.balance;
         ds += l.monthlyPmt * 12;
       }
       if (m) {
@@ -323,9 +323,10 @@ export function DebtPage() {
       // over everything in the total: the line and the construction loans carry a rate too
       rate: total > 0 ? wRate / total + (consDs + locDs) / total * 100 : 0,
       wam: bal > 0 ? wam / bal : 0,
-      floShare: bal > 0 ? flo / bal : 0,
+      // the credit line floats and is owed by the firm itself
+      floShare: bal + loc > 0 ? (flo + loc) / (bal + loc) : 0, flo: flo + loc,
       ioShare: bal > 0 ? ioBal / bal : 0,
-      recourseShare: bal > 0 ? recourseBal / bal : 0,
+      recourseShare: bal + loc > 0 ? (recourseBal + loc) / (bal + loc) : 0, recourse: recourseBal + loc,
       wall36, val, noi,
       ds: ds + consPaid + locDs, consSelf: consDs - consPaid,
       ltv: val > 0 ? total / val : 0,
@@ -655,10 +656,12 @@ export function DebtPage() {
           agg.consSelf >= 1 && ["Construction interest/yr, from its loan", usd(Math.round(agg.consSelf))],
           ["Cash flow after debt/yr", usd(Math.round(agg.noi - agg.ds)), agg.noi - agg.ds < 0 ? "neg" : ""],
         ]} />
-        {agg.bal > 0 && <Facts head="Exposure, share of mortgage debt" rows={[
-          ["Floating rate", pc(agg.floShare), agg.floShare > 0.4 ? "warn" : ""],
+        {agg.bal + agg.loc > 0 && <Facts head="Exposure, mortgages and credit line" rows={[
+          ["Floating rate", `${usd(agg.flo)}, ${pc(agg.floShare)}`, agg.floShare > 0.4 ? "warn" : ""],
+          [<Gloss term="recourse">Recourse</Gloss>, `${usd(agg.recourse)}, ${pc(agg.recourseShare)}`, agg.recourseShare > 0.5 ? "warn" : ""],
+        ]} />}
+        {agg.bal > 0 && <Facts head="Mortgages" rows={[
           ["Interest-only", pc(agg.ioShare), agg.ioShare > 0.6 ? "warn" : ""],
-          [<Gloss term="recourse">Recourse</Gloss>, pc(agg.recourseShare), agg.recourseShare > 0.5 ? "warn" : ""],
           ["Due within 3 yr", `${usd(agg.wall36)}, ${pc(agg.wall36 / agg.bal)}`, agg.wall36 / agg.bal > 0.35 ? "warn" : ""],
           ["Average term left", `${agg.wam.toFixed(1)} yr`, agg.wam > 0 && agg.wam < 3 ? "warn" : ""],
         ]} />}

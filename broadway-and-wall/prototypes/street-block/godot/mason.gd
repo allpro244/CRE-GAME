@@ -149,9 +149,9 @@ const LONGEST := 190.0        # metres: no lot of the towns is longer
 const NOW := 9999
 const TOWERS := {
 	"t_gilt": [18.0, 50.0, 2.0, 18, 100, 0.9, 4.0, 1915, 1945], "t_spire": [19.0, 60.0, 2.5, 20, 100, 0.8, 3.5, 1924, 1955],
-	"t_split": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1972, NOW], "t_granite": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1980, NOW],
+	"t_split": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1972, NOW], "t_granite": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1928, 1965],
 	"t_lattice": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1990, NOW], "t_bronze": [18.0, 90.0, 3.0, 30, 100, 0.85, 5.0, 2000, NOW],
-	"t_shards": [14.0, 60.0, 2.5, 28, 100, 1.0, 6.0, 2000, NOW], "t_woven": [18.0, 50.0, 2.5, 30, 100, 0.85, 4.0, 2000, NOW],
+	"t_shards": [14.0, 60.0, 2.5, 28, 100, 1.0, 4.0, 2000, NOW], "t_woven": [18.0, 50.0, 2.5, 30, 100, 0.85, 4.0, 2000, NOW],
 	"t_houses": [14.0, 50.0, 2.6, 28, 90, 1.0, 4.0, 2000, NOW], "t_feather": [15.0, 40.0, 1.7, 45, 110, 1.3, 7.0, 2000, NOW],
 	"t_petals": [18.0, 42.0, 2.0, 22, 90, 0.9, 4.0, 1958, 1982],
 }
@@ -173,7 +173,7 @@ const COMMON := {
 	"spiral": [3, 3, 3, 2, 2, 1], "blades": [3, 3, 3, 3, 1, 1], "prewar": [5, 3, 2, 3, 2, 2], "tenement": [5, 2, 3, 2, 3, 1], "brown": [4, 4, 2, 4, 2, 1], "palazzo": [5, 3, 2, 3, 2, 1], "whiteloft": [5, 3, 2, 3, 2, 2], "georgian": [5, 3, 2, 2, 3, 2],
 	"flats": [5, 3, 3, 3, 2, 1], "mansard": [4, 3, 2, 2, 2, 2], "bowed": [5, 3, 3, 3, 2, 2], "concourse": [5, 3, 2, 3, 1, 1], "mainst": [5, 3, 2, 2, 2, 3], "bank": [5, 3, 2, 3, 2, 1], "store": [4, 3, 3, 3, 2, 2], "deco": [6, 3, 1, 1, 3, 1],
 	"gothic": [3, 3, 3, 2, 3, 1], "lofts": [5, 3, 3, 3, 2, 2], "ladies": [4, 2, 3, 3, 2, 1], "daylight": [3, 3, 3, 3, 2, 1], "saw": [3, 3, 3, 2, 2, 2], "liner": [5, 2, 3, 3, 1, 1],
-	"t_gilt": [3, 2], "t_spire": [3, 1], "t_lattice": [3, 1], "t_split": [1], "t_granite": [1], "t_bronze": [1], "t_shards": [1], "t_woven": [3, 2], "t_houses": [1], "t_feather": [1], "t_petals": [1],
+	"t_gilt": [4, 2, 2, 2], "t_spire": [5, 2, 1, 2], "t_lattice": [4, 2, 1, 2], "t_split": [3, 3, 2, 2], "t_granite": [5, 2, 1, 2], "t_bronze": [3, 3, 1, 2], "t_shards": [4, 2, 2, 1], "t_woven": [4, 2, 2, 1], "t_houses": [3, 2, 2, 1], "t_feather": [3, 2, 2, 2], "t_petals": [4, 2, 2, 2],
 	"parkglass": [4, 3, 2, 2, 2, 2], "whiteframe": [5, 3, 2, 2, 2, 1], "clearglass": [4, 3, 2, 1, 1, 3], "bottle": [3, 3, 3, 2, 2, 2],
 	"greyglass": [4, 2, 2, 3, 2, 2], "marbleslab": [4, 3, 2, 2, 2, 1], "fintower": [4, 3, 2, 2, 2, 1], "bronzeglass": [4, 3, 2, 2, 2, 2], "blueglass": [4, 3, 2, 1, 3, 1], "stripeglass": [4, 2, 2, 3, 2, 1],
 	"castiron": [5, 3, 3, 2, 1, 2], "puck": [5, 3, 3, 3, 1, 1], "chelsea": [5, 3, 3, 2, 2, 1], "tudor": [5, 3, 3, 2, 2, 1], "garment": [5, 3, 3, 2, 2, 1],
@@ -688,6 +688,7 @@ const PAVED := 0.155          # metres: the block's own paving lies at 0.14
 
 
 const COVERED := 0.58         # the least share of its footprint a design covers: what is left of a wedge is planted
+const MAIN := 0.45            # the least of it that its main block covers, where it has legs too
 const PLAZA := 0.42           # the same of a signature tower, whose plaza is the rest
 
 
@@ -747,7 +748,7 @@ func _bar(key: String, s: Dictionary, floors: int, steps: Variant = []) -> Array
 	if floors > int(fit[2]): return ["to", int(fit[2])]
 	if s.is_empty(): return ["shape", 0]
 	var least := minf(s.w, s.d)
-	if s.fill < COVERED: return ["shape", 0]
+	if s.fill < MAIN or s.fill + s.legs < COVERED: return ["shape", 0]
 	if maxf(s.w, s.d) > LONGEST: return ["large", LONGEST]
 	if least < fit[0]: return ["width", fit[0]]
 	if fit.size() > 4 and s.d < fit[4]: return ["deep", fit[4]]
@@ -786,7 +787,7 @@ func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks
 func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dictionary, tiers: Variant = null) -> Dictionary:
 	var steps: Variant = _steps(tiers, s, floors)
 	if not _bar(key, s, floors, steps).is_empty(): return {}
-	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl), "yards": s.rest}
+	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl), "wings": s.wings, "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
 		if TOWERS.has(key) and part != "finish": out[part] = 1      # (a signature tower has one shape and one street level)
 		else: out[part] = int(picks[part]) if picks.has(part) else _finish(key, bbl) if part == "finish" else 1 + int(world._h(bbl + ":" + part) * 3.0)
@@ -795,6 +796,7 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
 	out["h"] = float(size.get("top", float(out.floors) * 3.6))   # its highest point
+	out["wings"] = _legs(out, size.get("wings", PackedFloat32Array()))      # the legs of an odd lot it stands on too, each with its height
 	out["trays"] = size.get("roofs", [])                         # its free roofs, in its own metres,
 	out["eaves"] = float(size.get("eaves", 0.0))                 # or the height of the one it finishes itself
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
@@ -835,6 +837,24 @@ func tops_now() -> int:
 	for bbl in roofs_now:
 		for r in roofs_now[bbl]: n += hash([bbl, r.z])
 	return n
+
+
+# The legs of building `b` that are built on (mason/src/wing.rs), with how high each is: `tops`, its own metres. One its main
+# block stands too far from is a garden as before.
+static func _legs(b: Dictionary, tops: PackedFloat32Array) -> Array:
+	var legs := []
+	var free: Array = b.yards.duplicate()
+	for i in b.wings.size():
+		var w: Dictionary = b.wings[i]
+		if tops[i] > 0.0: legs.append({"quad": w.quad, "front": w.front, "h": tops[i]})
+		else: free.append(w.quad)
+	b["yards"] = free
+	return legs
+
+
+# A building's plan from above: its main block and its legs, [[four corners, height], ...], the main block first.
+static func parts(b: Dictionary) -> Array:
+	return [[_ring(b), float(b.get("h", 0.0))]] + b.get("wings", []).map(func(w): return [w.quad, float(w.h)])
 
 
 # a point of a design (its own metres from its middle) in the town, bent as mason/src/out.rs Place::stand bends it
@@ -901,7 +921,7 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 	if of.has(bbl):
 		if float(b.base) < 0.5 and not whole.has(of[bbl]):
 			whole.append(of[bbl])
-			if plates is Array: plates.append([_ring(of[bbl]), float(of[bbl].h)])
+			if plates is Array: plates.append_array(parts(of[bbl]))
 		return true
 	for r in roofs.get(bbl, []):
 		var off := absf(float(r.z) - float(b.height))
@@ -1019,10 +1039,11 @@ func tiers(b: Dictionary, h: float) -> Array:
 	var out := []
 	var storey: float = h / float(b.floors)
 	var all: Array = lib.plates(b, height(b) / float(b.floors))
+	var last: int = all.size() - 1 - all.filter(func(p): return p.leg).size()
 	for i in all.size():
 		var p: Dictionary = all[i]
-		# (the first reaches the ground, the last the top)
-		out.append([world._ccw(p.ring), 0.0 if i == 0 else float(p.from) * storey, h if i == all.size() - 1 else float(p.to) * storey])
+		# (the first reaches the ground, the last the top; the legs of an odd lot come after them)
+		out.append([world._ccw(p.ring), 0.0 if i == 0 else float(p.from) * storey, h if i == last else float(p.to) * storey])
 	return out
 
 
@@ -1160,6 +1181,8 @@ func place(key: String, list: Array) -> void:
 		var s: Dictionary = list[i]
 		var r: float = Vector2(s.w, s.d).length() * 0.5 + 1.5
 		var one := AABB(Vector3(s.x - r, 0.0, -s.y - r), Vector3(2.0 * r, float(s.get("top", float(s.get("h", 0.0)) + 14.0)), 2.0 * r))
+		for w in s.get("wings", []):
+			for p in w.quad: one = one.merge(AABB(Vector3(p.x - 2.0, 0.0, -p.y - 2.0), Vector3(4.0, float(w.h) + 9.0, 4.0)))
 		for y in s.get("yards", []):
 			for p in y: one = one.merge(AABB(Vector3(p.x - 2.0, 0.0, -p.y - 2.0), Vector3(4.0, 9.0, 4.0)))      # (its trees too)
 		box = one if i == 0 else box.merge(one)

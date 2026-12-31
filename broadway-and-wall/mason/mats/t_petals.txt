@@ -1,26 +1,50 @@
 # t_petals: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Concrete d6cbb6 0.8 0
-Rim d8cfbd 0.8 0
-Column c4b8a2 0.85 0
-Shade 9c9180 0.9 0
-Soffit b3a792 0.9 0
-Deck 94897a 0.9 0 board
-Paving c9bfac 0.9 0 gravel
-Dark 35332f 0.6 0.2
-Glass wall exchange 3a4148
-Lobby wall exchange 3a4148
-Bronze 8a6a42 0.4 0.7
-Plant 64793f 0.95 0 leaf
-Leaf 7a8c4b 0.95 0 leaf
-CarPale cfccc4 0.35 0.2
-CarRed 96483a 0.35 0.2
-CarBlue 5a7389 0.35 0.2
-CarGold b79a5e 0.35 0.2
-CarGlass 2a2f33 0.2 0.2
-# Concrete that is shaded round
-Shell0 d6cbb6 0.8 0
-Shell1 d6cbb6 0.8 0
-# from afar: a stack of petals with its glass and shade, the ramp with its cars
-Stack 9d9485 0.8 0
-Ramp b3aa9c 0.8 0
+Stone b5ab98 0.85 0 block
+Wall 73473b 0.85 0 brick
+WallF 75493c 0.85 0 brick
+Band 7e5143 0.85 0 brick
+BandF 906957 0.85 0 brick
+Cap b0a591 0.8 0
+Floor 958f84 0.9 0
+Soffit a59d90 0.8 0
+Paving 9b978d 0.9 0
+Dome 4b6156 0.6 0.1
+Seam 586e62 0.6 0.1
+Slot 3a3634 0.7 0
+Bronze 4f3d2a 0.5 0.4
+Metal 3f3c38 0.5 0.4
+Brass 8a7a52 0.4 0.6
+Iron 3a3f42 0.5 0.4
+Glow f0cb86 0.5 0 lamp
+Glass glass smoke home 3f3c38
+Lobby glass low_iron lobby 3f3c38
+finish
+Wall a08f6e 0.85 0 brick
+WallF a2906f 0.85 0 brick
+Band a99979 0.85 0 brick
+BandF b7a788 0.85 0 brick
+Stone bdb4a2 0.85 0 block
+Cap bdb4a2 0.8 0
+Glass glass low_iron home 3f3c38
+finish
+Stone bab19f 0.85 0 block
+Wall b9b09f 0.85 0 block
+WallF bbb2a1 0.85 0 block
+Band 55776c 0.6 0
+BandF 768f83 0.6 0
+Cap a9b0a2 0.8 0
+Dome 47604f 0.6 0.1
+Seam 547060 0.6 0.1
+Glass glass green home 3d4644
+Metal 3d4644 0.5 0.4
+finish
+Stone aaa294 0.85 0 block
+Wall c4beb0 0.85 0 brick
+WallF c6c0b2 0.85 0 brick
+Band c4beb0 0.85 0 brick
+BandF d0c9ba 0.85 0 brick
+Cap b9b2a4 0.8 0
+Dome 6e5f40 0.45 0.4
+Seam 7c6c4b 0.45 0.4
+Glass glass smoke home 4c4a45

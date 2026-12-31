@@ -1,11 +1,39 @@
 # t_shards: name, screen colour, roughness, metalness, grain (src/mats.rs)
+# only further off: CeramM (middle), CeramF (far) = the bands with their own shade and the uprights in them
 finish
-Ceramic d8d1c1 0.45 0
-Metal b9bfc2 0.4 0.55
-Glass wall harbor 3a4148
-SlotGlass wall exchange 3a4148
-Lobby wall exchange 3a4148
-RoofGlass 88a9b8 0.12 0.35 gravel
-Dark 2c2f32 0.5 0.4
-# further off: the blades of the crowns and the glass between them come to one tone
-Screen aba69b 0.5 0.1
+Ceramic c3beb3 0.5 0
+CeramM c5c0b5 0.5 0
+CeramF dfd9cc 0.5 0
+Joint 8f8b82 0.6 0
+Metal 7f939f 0.45 0.4
+Pier 62757f 0.45 0.4
+Roof 8a8882 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glass glass blue office 7f939f
+Lobby glass low_iron lobby 62757f
+finish
+Ceramic 5f7384 0.5 0
+CeramM 5f7384 0.5 0
+CeramF 657b8e 0.5 0
+Joint 46555f 0.6 0
+Metal 4b5f70 0.45 0.4
+Pier 425360 0.45 0.4
+Glass glass blue office 4b5f70
+Lobby glass low_iron lobby 425360
+finish
+Ceramic 57655d 0.5 0
+CeramM 57645c 0.5 0
+CeramF 5e6961 0.5 0
+Joint 414b46 0.6 0
+Metal 45524c 0.45 0.4
+Pier 3b4641 0.45 0.4
+Glass glass emerald office 45524c
+Lobby glass low_iron lobby 3b4641
+finish
+Ceramic 8d7c68 0.5 0
+CeramM 8d7c68 0.5 0
+CeramF 99856f 0.5 0
+Joint 675a4b 0.6 0
+Metal 5e5244 0.45 0.4
+Pier 4c4338 0.45 0.4
+Glass glass champagne office 5e5244

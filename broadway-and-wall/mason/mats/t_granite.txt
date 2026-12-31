@@ -1,14 +1,62 @@
 # t_granite: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Stone b08a5f 0.75 0 block
-Pale ccb48f 0.6 0
-Tip dacfb8 0.45 0.1
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-Pave cdc4b2 0.9 0
-Green 6f7d57 1 0 leaf
-# far paints: Pave with the backs of its parapets; copings with the tips; glass with its bars, on the roof and in walls
-RoofF b3a68e 0.9 0
-CrestF cfc0a4 0.5 0.1
-BarsF 6a7074 0.5 0
-WallF 848a8c 0.6 0
+Stone b8ae99 0.8 0 block
+Cap beb4a0 0.8 0
+Panel 5d5a54 0.5 0.2
+Sill 6f6b63 0.5 0.2
+StripF 676662 0.5 0.2
+Relief 7a6a50 0.45 0.4
+Frame 45443f 0.5 0.2
+Bronze 463f35 0.45 0.4
+Foot 5a5751 0.5 0
+Board 36332d 0.6 0
+Roof 7b7872 0.95 0 gravel
+Iron 2c2c2b 0.5 0.4
+Brass 8a7650 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 45443f
+Shop glass low_iron shop 463f35
+Lobby glass low_iron lobby 463f35
+finish
+Stone 9c896b 0.8 0 block
+Cap a49173 0.8 0
+Panel 4e4a41 0.5 0.2
+Sill 625c4f 0.5 0.2
+StripF 5d5952 0.5 0.2
+Relief 7a6749 0.45 0.4
+Frame 393429 0.5 0.2
+Bronze 40372a 0.45 0.4
+Foot 544c3e 0.5 0
+Board 322c22 0.6 0
+Glass glass low_iron office 393429
+Shop glass low_iron shop 40372a
+Lobby glass low_iron lobby 40372a
+finish
+Stone 45484b 0.6 0
+Cap 4c4f52 0.6 0
+Panel 2c2f32 0.5 0.2
+Sill 3a3e41 0.5 0.2
+StripF 484b4c 0.5 0.2
+Relief 746852 0.45 0.4
+Frame 24282b 0.5 0.2
+Bronze 2e3134 0.45 0.4
+Foot 303335 0.5 0
+Board 25282a 0.6 0
+Roof 5d5f60 0.95 0 gravel
+Glass glass low_iron office 24282b
+Shop glass low_iron shop 2e3134
+Lobby glass low_iron lobby 2e3134
+finish
+Stone 785c51 0.8 0 block
+Cap 7f6357 0.8 0
+Panel 3d3734 0.5 0.2
+Sill 4d4541 0.5 0.2
+StripF 514f4d 0.5 0.2
+Relief 7a6749 0.45 0.4
+Frame 2f2b29 0.5 0.2
+Bronze 3a322b 0.45 0.4
+Foot 4a3f3a 0.5 0
+Board 2c2622 0.6 0
+Glass glass low_iron office 2f2b29
+Shop glass low_iron shop 3a322b
+Lobby glass low_iron lobby 3a322b

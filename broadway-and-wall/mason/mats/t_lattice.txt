@@ -1,49 +1,54 @@
 # t_lattice: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Frame d9d5c9 0.45 0
-Soffit cbc7bc 0.7 0
-Stone c6bfb0 0.85 0 block
-Pave a59d8f 0.85 0
-Edge c9cbc6 0.5 0
-Mull 8f9798 0.5 0.1
-Walk beb19b 0.8 0
-Leaf 5f7a45 0.95 0 leaf
-Leaf2 7d9155 0.95 0 leaf
-Hedge 6c844c 0.95 0 leaf
-Lawn 869a62 0.95 0 leaf
-Trunk 7d6a54 0.9 0
-Warm b08a5e 0.5 0.1
-Door 59686c 0.15 0.2
-Glow ecd3a2 0.6 0 lamp
-Water 7fa3a6 0.12 0.1
-Sky 9fb4bb 0.2 0.2
-Glass wall harbor 3a4148
-Slot 46545d 0.25 0.2
-SlotFar 737e84 0.3 0.15
-Hall 8c7a62 0.5 0.1
-Field bfb7a8 0.85 0
-Lobby wall exchange 3a4148
+Frame b0b8bb 0.45 0.4
+Glass glass blue office 7d8588
+Span 737d82 0.5 0.2
+SpanF 7d868b 0.5 0.2
+Mull 8f979a 0.5 0.4
+Stone c2b79f 0.85 0 block
+Foot 6f6a60 0.8 0
+Panel 4a4e4f 0.5 0.2
+Bronze 4c4a45 0.5 0.4
+Board 2b2d2e 0.6 0
+Roof 77756f 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Shop glass low_iron shop 4c4a45
+Lobby glass low_iron lobby 4c4a45
 finish
-Frame a57c55 0.42 0.25
-Soffit c2b49d 0.7 0
-Stone c9bca5 0.85 0 block
-Pave a3957f 0.85 0
-Edge bfc3b2 0.5 0
-Mull 7d877d 0.5 0.1
-Walk b9a789 0.8 0
-Leaf 5d7547 0.95 0 leaf
-Leaf2 7a8c55 0.95 0 leaf
-Hedge 697f4d 0.95 0 leaf
-Lawn 869a62 0.95 0 leaf
-Trunk 7d6a54 0.9 0
-Warm d2c3a4 0.55 0
-Door 59686c 0.15 0.2
-Glow ecd3a2 0.6 0 lamp
-Water 7fa3a6 0.12 0.1
-Sky a3b5a8 0.2 0.2
-Glass wall harbor 3a443d
-Slot 465249 0.2 0.2
-SlotFar 6f7a6e 0.25 0.15
-Hall 9c9a88 0.5 0
-Field c1b49d 0.85 0
-Lobby wall exchange 3a443d
+Frame c4beae 0.6 0.1
+Glass glass seafoam office a5aba4
+Span a3aba2 0.5 0.2
+SpanF aab1a8 0.5 0.2
+Mull b4b8b0 0.5 0.4
+Stone 9b9a94 0.85 0 block
+Foot 4f4f4c 0.8 0
+Panel 5a5f5d 0.5 0.2
+Bronze 5a5f5d 0.5 0.4
+Shop glass low_iron shop 5a5f5d
+Lobby glass low_iron lobby 5a5f5d
+finish
+Frame 3f4442 0.5 0.4
+Glass glass green office 3a4a43
+Span 4d6459 0.5 0.2
+SpanF 485d53 0.5 0.2
+Mull 3a4a43 0.5 0.4
+Stone a2957c 0.85 0 block
+Foot 4a443b 0.8 0
+Panel 39443f 0.5 0.2
+Bronze 39443f 0.5 0.4
+Shop glass low_iron shop 39443f
+Lobby glass low_iron lobby 39443f
+finish
+Frame 9c8769 0.45 0.4
+Glass glass smoke office 5d5448
+Span 5a5650 0.5 0.2
+SpanF 635b4f 0.5 0.2
+Mull 7d6d56 0.5 0.4
+Stone b5aa96 0.85 0 block
+Foot 4b433a 0.8 0
+Panel 463a30 0.5 0.2
+Bronze 463a30 0.5 0.4
+Shop glass low_iron shop 463a30
+Lobby glass low_iron lobby 463a30

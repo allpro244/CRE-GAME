@@ -1,24 +1,54 @@
 # t_houses: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Slab d8d3c7 0.7 0
-Shell dad6cc 0.45 0
-Soffit c9c4b8 0.8 0
-Paving c6c0b3 0.9 0 gravel
-Deck a89680 0.75 0 board
-Leaf 6a7753 0.95 0 leaf
-Leaf2 7f8762 0.95 0 leaf
-Bark 7d6b58 0.9 0
-Rail b9c3c3 0.2 0.1
-Metal 8f9698 0.4 0.5
-Louvre 6f7678 0.6 0.3
-Blind b9b3a6 0.9 0
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
-# averages for further off: deck with its joints; deck with the pale edge round it; planting with its shade; a balcony's slab
-# and rail from the side; the same from above, its floor with the rails' rims and shadows; the slats over the crown's terrace with what shows between them
-SlatF aaa294 0.8 0
-DeckF a79580 0.75 0
-DeckP a99884 0.8 0
-LeafF 6e7857 0.95 0 leaf
-BalF a3adae 0.4 0
-BalT c0c0ba 0.6 0
+Stone b3aa99 0.85 0 block
+Cap 4d6458 0.6 0.1
+Slab cbc6ba 0.7 0
+Soffit aaa69c 0.8 0
+Paving a5a196 0.9 0
+Rail 8c9da4 0.4 0
+Metal 7d878c 0.5 0.2
+Foot 6d6c68 0.8 0
+Brass 8a7f68 0.4 0.6
+Iron 3a3f42 0.5 0.4
+Glow f0cb86 0.5 0 lamp
+Glass glass blue home 7d878c
+Lobby glass low_iron lobby 7d878c
+# a balcony's slab and rail from the side, for further off; the same from above
+BalF abb2b1 0.6 0
+BalT 5f676c 0.6 0
+finish
+Stone 9c8a6c 0.85 0 block
+Cap 5c4631 0.45 0.4
+Slab b39a72 0.7 0
+Soffit 97835f 0.8 0
+Paving a79c86 0.9 0
+Rail 7f9a86 0.4 0
+Metal 56645a 0.5 0.2
+Glass glass emerald home 56645a
+Lobby glass low_iron lobby 56645a
+BalF 989c81 0.6 0
+BalT 4e5a50 0.6 0
+finish
+Stone aea18b 0.85 0 block
+Cap 5c4631 0.45 0.4
+Slab 6f5640 0.5 0.4
+Soffit 65503b 0.8 0
+Paving 9d9484 0.9 0
+Rail 8a9698 0.4 0
+Metal 4a3a2b 0.5 0.4
+Glass glass blue home 4a3a2b
+Lobby glass low_iron lobby 4a3a2b
+BalF 81817d 0.6 0
+BalT 4d5051 0.6 0
+finish
+Stone 77756f 0.85 0 block
+Cap 7a6b48 0.45 0.4
+Slab 35373a 0.5 0.4
+Soffit 404244 0.8 0
+Paving 83827d 0.9 0
+Rail 5f7a72 0.4 0
+Metal 2c2f31 0.5 0.4
+Glass glass green home 2c2f31
+Lobby glass low_iron lobby 2c2f31
+BalF 516561 0.6 0
+BalT 3a4744 0.6 0

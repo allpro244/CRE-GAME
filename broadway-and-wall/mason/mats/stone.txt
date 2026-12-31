@@ -51,10 +51,10 @@ finish
 Wall 9b978c 0.85 0 brick
 Trim aeaa9c 0.75 0
 Base a19c8f 0.82 0 block
-Bay 5d7b6d 0.7 0
-Bronze 44574f 0.45 0.3
-Panel 4f6b5f 0.6 0
-Roof 6b8e7f 0.6 0.1
+Bay 5c6061 0.7 0
+Bronze 46494b 0.45 0.3
+Panel 515556 0.6 0
+Roof 69786f 0.6 0.1
 Pave 98948a 0.9 0
 Plinth 777672 0.75 0
 Green 567540 0.95 0 leaf
@@ -64,9 +64,9 @@ Canvas aeaa9c 0.85 0
 Glow f0cb86 0.5 0 lamp
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-FarWin 4d5755 0.8 0
-FarBow 69716a 0.8 0
-FarSill 51605c 0.8 0
+FarWin 505354 0.8 0
+FarBow 6a6b68 0.8 0
+FarSill 565856 0.8 0
 FarPane 5c605f 0.8 0
 FarLight 777772 0.8 0
 FarBase 828279 0.8 0
@@ -75,14 +75,14 @@ finish
 Wall ab9067 0.85 0 brick
 Trim c3b79f 0.75 0
 Base b8ab92 0.82 0 block
-Bay 4e695e 0.7 0
-Bronze 3a4a43 0.45 0.3
-Panel 445c51 0.6 0
-Roof 5f7f72 0.6 0.1
+Bay 594839 0.7 0
+Bronze 43382c 0.45 0.3
+Panel 4e4033 0.6 0
+Roof 5f7067 0.6 0.1
 Accent 5c2a27 0.7 0
-FarWin 4f5347 0.8 0
-FarBow 7e7762 0.8 0
-FarSill 4d5a50 0.8 0
+FarWin 54493d 0.8 0
+FarBow 80755f 0.8 0
+FarSill 56493d 0.8 0
 FarPane 62605b 0.8 0
 FarLight 81796b 0.8 0
 FarBase 8b8373 0.8 0

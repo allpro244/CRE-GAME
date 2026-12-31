@@ -46,7 +46,7 @@ Shop wall harbor 3a4148
 finish
 Wall 523c36 0.9 0 brick
 New 6d5347 0.9 0 brick
-Paint 5e6258 0.9 0 brick
+Paint 6f6455 0.9 0 brick
 Ring 47352f 0.9 0 brick
 Rear 584339 0.9 0 brick
 Stone 8a7d6c 0.78 0

@@ -784,7 +784,7 @@ await flow("studio", async () => {
     const p0 = await priced();
     const best = await cards();
     check(best.length >= 3 && best[0] === "Picked for you", "Best here opens with the one picked for you and what suits the lot", best.join(" · "));
-    for (const g of ["Modern", "Historic"]) { await click(".pf-design .bd-tab", g); check((await cards()).length >= 2, `${g} has designs for this lot`, (await cards()).join(" · ")); }
+    for (const g of ["Modern", "Glass", "Historic"]) { await click(".pf-design .bd-tab", g); check((await cards()).length >= 2, `${g} has designs for this lot`, (await cards()).join(" · ")); }
     await click(".pf-design .bd-tab", "Best here");
     check(await click(".pf-design .dp-card", best[1], "b") && !!(await kept()).facade, "a design is picked by its card", JSON.stringify(await kept()));
     await screen("studio-design", ".pf");

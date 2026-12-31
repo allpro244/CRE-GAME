@@ -235,3 +235,16 @@ fn the_lease_view_knows_the_floors() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// Glass by name (`mats::COATS`, `mats::BEHIND`) goes to the wall shader as numbers: the ones facades.gd and the shader know.
+#[test]
+fn glass_by_name_is_the_shaders_glass() {
+    let gd = include_str!("../../prototypes/street-block/godot/facades.gd");
+    let table = gd.split("const GLAZING := {").nth(1).unwrap().split("\n}").next().unwrap();
+    let names: Vec<&str> = table.lines().filter_map(|l| l.split_once(": [")?.0.trim().strip_prefix('"')?.strip_suffix('"')).collect();
+    assert_eq!(names, mason::mats::COATS);
+    let shader = include_str!("../../prototypes/street-block/godot/walls.gdshader");
+    for (i, back) in mason::mats::BEHIND.iter().enumerate() {
+        assert!(shader.contains(&format!("BACK_{} = {i};", back.to_uppercase())), "walls.gdshader has no BACK_{} = {i}", back.to_uppercase());
+    }
+}

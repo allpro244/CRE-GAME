@@ -32,8 +32,8 @@ import "./desks.css";
 
 type Step = "design" | "shape" | "street" | "wall" | "top";
 const STEPS: [Step, string][] = [["design", "Design"], ["shape", "Shape"], ["street", "Street level"], ["wall", "Materials"], ["top", "Rooftop"]];
-type Group = "best" | "modern" | "historic" | "landmarks";
-const GROUPS: [Group, string][] = [["best", "Best here"], ["modern", "Modern"], ["historic", "Historic"], ["landmarks", "Landmarks"]];
+type Group = "best" | "modern" | "glass" | "historic" | "landmarks";
+const GROUPS: [Group, string][] = [["best", "Best here"], ["modern", "Modern"], ["glass", "Glass"], ["historic", "Historic"], ["landmarks", "Landmarks"]];
 /** Where the player left it, so the desk opens there again. */
 let stepKept: Step = "design", groupKept: Group = "best";
 let lotKept: string | undefined;
@@ -54,7 +54,8 @@ interface Card {
 type Part = CardPicture["view"]["part"];
 /** said of a step that has nothing to choose: the design brings it */
 const FIXED = "Comes with it";
-const HISTORIC = new Set(["street", "ornament", "works"]);
+/** the tab an older wall is under */
+const tabOf = (f: FacadeStyle): Group => f.group === "glass" ? "glass" : f.group === "postwar" || f.group === "new" ? "modern" : "historic";
 const picked = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 /** a form or steps of the player's own */
 const shaped = (d: BuildingDesign) => !!d.form || (d.stack?.length ?? 0) > 1;
@@ -220,8 +221,9 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
     } else if (group === "best") {
       const best = walls.filter((f) => preferredFacade(f.key, floors, projectUse, year) && !shapeAdvice(f.key, runs));
       // (a dozen designs, those of today first; WHOLES names the everyday ones before the bold ones)
-      const [modern, historic] = ["modern", "historic"].map((k) => here.filter((x) => x.kind === k && inRange(x.floors)));
-      const first = [...modern.slice(0, Math.max(8, 12 - historic.length)), ...historic].slice(0, 12);
+      const [modern, glass, historic] = ["modern", "glass", "historic"].map((k) => here.filter((x) => x.kind === k && inRange(x.floors)));
+      const some = glass.slice(0, 3);
+      const first = [...modern.slice(0, Math.max(6, 12 - some.length - historic.length)), ...some, ...historic].slice(0, 12);
       cards.push(streetCard, ...first.map(wholeCard), ...best.map(wallCard).slice(0, Math.max(3, 9 - first.length)));
       if (lit && !cards.some((c) => c.on)) cards.splice(1, 0, "shapes" in lit ? wholeCard(lit) : wallCard(lit));
     } else if (group === "landmarks") {
@@ -237,7 +239,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       }
       high.sort((a, b) => a.aim! - b.aim!);
     } else {
-      const of = walls.filter((f) => HISTORIC.has(f.group) === (group === "historic"));
+      const of = walls.filter((f) => tabOf(f) === group);
       const order = (f: FacadeStyle) => (preferredFacade(f.key, floors, projectUse, year) ? 0 : 1);
       cards.push(...here.filter(kind).sort((a, b) => +!inRange(a.floors) - +!inRange(b.floors)).map(wholeCard), ...of.filter(usual).sort((a, b) => order(a) - order(b)).map(wallCard));
       others.push(...of.filter((f) => !usual(f)).map(wallCard),

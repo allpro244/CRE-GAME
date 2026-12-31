@@ -38,8 +38,8 @@ Wall 9b8c7d 0.9 0 brick
 Pier aea08f 0.9 0 brick
 Base 806f61 0.9 0 brick
 Stone c9c1b0 0.78 0
-Frame 5f7067 0.5 0.4
-Panel 46554c 0.5 0.4
+Frame 656a67 0.5 0.4
+Panel 4a4e4b 0.5 0.4
 Iron 26302b 0.5 0.4
 Foot 2c3632 0.5 0.4
 Board 22303f 0.6 0
@@ -67,8 +67,8 @@ Wall 874d35 0.9 0 brick
 Pier 935840 0.9 0 brick
 Base 73412f 0.9 0 brick
 Stone c4b698 0.78 0
-Frame 4f6b5c 0.5 0.4
-Panel 34493e 0.5 0.4
+Frame 3b403d 0.5 0.4
+Panel 303532 0.5 0.4
 Iron 26302b 0.5 0.4
 Foot 2c3632 0.5 0.4
 Board 2b3a33 0.6 0

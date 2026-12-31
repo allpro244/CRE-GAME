@@ -44,9 +44,9 @@ Wall 8a4b3a 0.85 0 brick
 Base b6aa8e 0.8 0 block
 Trim c1b69c 0.8 0 block
 Roof 566a60 0.6 0.1
-Dome 5c7267 0.55 0.1
-Metal 587067 0.6 0.1
-Metal2 4b6158 0.6 0.1
+Dome 5a6c63 0.55 0.1
+Metal 4b4a46 0.6 0.1
+Metal2 403f3c 0.6 0.1
 Lead 84887f 0.7 0.1
 Deck b0a48e 0.9 0 block
 Iron 33383a 0.55 0.3
@@ -58,8 +58,8 @@ Shop wall exchange 3a4148
 WinFar 7a6e64 0.8 0
 WinSide 887c72 0.8 0
 WinFar2 85837a 0.8 0
-BayFar 586b63 0.7 0.05
-BaySide 63756d 0.7 0.05
+BayFar 5d5c57 0.7 0.05
+BaySide 686660 0.7 0.05
 Pave a39c90 0.9 0 block
 Tub 3d5247 0.7 0
 Pot 9c5e42 0.9 0
@@ -76,7 +76,7 @@ ShopFar 70706d 0.6 0
 WinterFar 88857a 0.6 0
 WinterTop 4c5254 0.6 0
 WinterRoof 636a6d 0.6 0
-Gutter 587067 0.6 0.1
+Gutter 566a60 0.6 0.1
 WinBack 886b62 0.8 0
 ClothFar 8c6d60 0.85 0
 finish
@@ -123,23 +123,23 @@ finish
 Wall 6f4c3b 0.85 0 block
 Base 634436 0.8 0 block
 Trim 8a6853 0.8 0 block
-Roof 4c665b 0.6 0.1
-Dome 547064 0.55 0.1
-Metal 415850 0.6 0.1
-Metal2 394c44 0.6 0.1
+Roof 4d5f56 0.6 0.1
+Dome 53665c 0.55 0.1
+Metal 46413b 0.6 0.1
+Metal2 3b3732 0.6 0.1
 Lead 84887f 0.7 0.1
 Veil 695245 0.7 0.1
 WinFar 6b564b 0.8 0
 WinSide 6f5a4f 0.8 0
 WinFar2 736960 0.8 0
-BayFar 515e59 0.7 0.05
-BaySide 5b6864 0.7 0.05
+BayFar 58534c 0.7 0.05
+BaySide 635d56 0.7 0.05
 Tub 3d5247 0.7 0
 Cloth 5e2a2c 0.85 0
 Door 4a2a25 0.6 0
 Sign 3b2a26 0.7 0
 ShopFar 69625d 0.6 0
-Gutter 4a6157 0.6 0.1
+Gutter 4c5e55 0.6 0.1
 WinBack 735b4d 0.8 0
 ClothFar 857266 0.85 0
 finish

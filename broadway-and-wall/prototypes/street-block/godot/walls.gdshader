@@ -91,6 +91,12 @@ const int G_NONE = 0; const int G_SHOP = 1; const int G_LOBBY = 2; const int G_D
 #define STOOP_KIND(k) (k == K_BRICK || k == K_STONE || k == K_ROMAN || k == K_CLAP || k == K_STUCCO || k == K_TUDOR)
 const float STOOP_H = 0.68;
 
+// GLASS BY NAME: a design of the building library (mason/src/mats.rs COATS, BEHIND) says which coating of glass_optics its
+// glass has and what stands behind it. Its corners carry both, with the colour of its thin metal.
+const int BACK_HOME = 0; const int BACK_OFFICE = 1;
+const int BACK_PANEL = 2;   // the opaque glass over a floor: its metal's colour is the colour behind it
+const int BACK_SHOP = 3; const int BACK_LOBBY = 4;   // measured in metres: along the room, and up from its floor
+
 varying vec3 w_n;
 varying flat vec4 v_c0;
 varying flat vec4 v_c1;
@@ -435,6 +441,7 @@ struct Ctx {
 	bool smoked_lite;
 	bool fitted;
 	bool office_use;
+	int back;        // what stands behind glass by name (BACK_*); 0 on every wall of the game's own
 	float lamp_share;
 	float sky_access;
 	float room_detail;
@@ -684,7 +691,7 @@ float furnishing(vec3 origin, vec3 inverse_ray, vec3 centre, vec3 radius) {
 
 vec3 reception(vec3 o, vec3 d, float width, float height, float seed, float limit, vec3 background) {
 	vec3 inv = 1.0/mix(d,vec3(0.00001),lessThan(abs(d),vec3(0.00001)));
-	vec3 walnut = mix(vec3(0.28,0.118,0.049),vec3(0.44,0.24,0.105),seed);
+	vec3 walnut = mix(vec3(0.200,0.102,0.052),vec3(0.350,0.222,0.125),seed);
 	vec3 textile = mix(vec3(0.08,0.18,0.20),vec3(0.34,0.155,0.07),step(0.55,seed));
 	vec3 col = background;
 	float hit = limit;
@@ -712,12 +719,18 @@ vec3 reception(vec3 o, vec3 d, float width, float height, float seed, float limi
 		t = furnishing(o,inv,vec3(x,height*0.5,5.3),vec3(1.95,height*0.5,0.12));
 		if (t<hit) {
 			vec3 p = o+d*t;
-			col=walnut*(0.52+0.48*smoothstep(0.02,0.23,fract(p.x*5.0)));
+			// Timber slats or slabs of stone, and on two of three a canvas of two quiet colour fields: no two lobbies alike.
+			float pick = fract(seed*5.31);
+			col = pick<0.42 ? vec3(0.42,0.395,0.35)*(0.91+0.09*sin(p.x*2.3+p.y*3.1+2.0*sin(p.y*1.7)))*(fract(p.y/1.35)<0.012 || abs(p.x-x)<0.008 ? 0.6 : 1.0)
+				: walnut*(0.52+0.48*smoothstep(0.02,0.23,fract(p.x*5.0)));
 			vec2 art = (p.xy-vec2(x,2.14))/vec2(1.19,0.79);
-			if (max(abs(art.x),abs(art.y))<1.0) {
-				col=vec3(0.88,0.8,0.64);
-				if (length(art-vec2(-0.24,0.2))<0.43) col=vec3(0.76,0.31,0.11);
-				if (art.y<0.21*sin(art.x*3.2)-0.27) col=vec3(0.064,0.19,0.19);
+			if (pick>0.25 && max(abs(art.x),abs(art.y))<1.0) {
+				float hue = fract(pick*7.7);
+				col = mix(vec3(0.60,0.55,0.46),vec3(0.33,0.33,0.31),step(0.6,hue));
+				if (abs(art.x)<0.88) {
+					if (art.y>0.04 && art.y<0.86) col = mix(vec3(0.27,0.115,0.075),vec3(0.105,0.145,0.18),fract(hue*3.3));
+					if (art.y<-0.06 && art.y>-0.86) col = mix(vec3(0.40,0.27,0.13),vec3(0.19,0.18,0.155),fract(hue*5.9));
+				}
 			}
 			hit=t;
 		}
@@ -1942,6 +1955,30 @@ Surf curtain_wall(Ctx c, Surf S) {
 	return s;
 }
 
+// The sheets by name that have no storey of rooms behind them: a coloured backing, a shop or a lobby. UV2 is how long the
+// room is, and 64 times its number plus how high it is.
+Surf hall_pane(Ctx c, float blur) {
+	Surf s = coated_pane(c,1.0-blur,1.8);
+	if (c.back == BACK_PANEL) {
+		s.alb = c.frame;
+		return s;
+	}
+	float high = max(3.2,mod(c.top,64.0));
+	float id = hash(vec2(floor(c.top/64.0)*0.731,floor(c.len*4.0)*0.173+c.frame.r));   // (its length and metal: another building's first shop is not this one's)
+	vec2 g = c.m + c.d.xy/c.d.z*0.06;
+	vec3 inside;
+	if (c.back == BACK_LOBBY) inside = lobby_inside(g,c.d,c.len,max(high,4.0),id,true)*0.52;
+	else {
+		g.y *= 3.3/high;
+		int kind = id<0.26 ? 2 : (id<0.52 ? 1 : (id<0.72 ? 3 : (id<0.90 ? 0 : 4)));
+		inside = shop_inside(vec2(g.x-0.5*c.len,g.y),c.d,max(c.len,4.6),kind,fract(id*7.3),true)*0.80;
+	}
+	// The head of the opening shades the top of the pane.
+	inside *= mix(0.62,1.0,smoothstep(0.02,0.45,high-c.m.y));
+	s.emi = mix(inside,vec3(0.235,0.200,0.158),blur)*(1.0-0.8*c.fres);
+	return s;
+}
+
 // The solid wall between the windows, by kind: piers, spandrels, bands, joints, siding.
 Surf wall_between(Ctx c, Surf S, vec2 q) {
 	float b = c.b;
@@ -2876,6 +2913,11 @@ void fragment() {
 	float wall_seed = v_c0.w - (c.office_use ? 4.0 : 0.0);
 	c.fitted = fam_fixed < 0 && wall_seed > 1.5;
 	c.seed = wall_seed - (c.fitted ? 2.0 : 0.0);
+	bool named = fam_fixed >= 0 && (flags & 1) != 0;
+	ivec3 by_name = named ? ivec3(round(COLOR.rgb*255.0)) : ivec3(0);
+	int coating = by_name.r & 15;
+	c.back = by_name.r >> 4;
+	if (named) c.office_use = c.back == BACK_OFFICE;
 	float grade_band = floor(v_c1.a*0.5);
 	c.wear = v_c1.a-2.0*grade_band;
 	// the player's window frames (facades.gd FRAMES, in linear light)
@@ -2893,11 +2935,16 @@ void fragment() {
 	// One coating per building. Keep the family palette, with a small
 	// neutral-to-cool manufacturing variation shared by every elevation.
 	FD.rgb *= mix(vec3(1.06,1.01,0.94),vec3(0.91,1.00,1.08),c.seed);
+	if (named) {
+		int metal = by_name.g*256+by_name.b;
+		FE.rgb = pow(vec3(float(metal>>11)/31.0,float((metal>>5)&63)/63.0,float(metal&31)/31.0),vec3(2.2));
+		FD.rgb = glass_filters[coating]*0.30;
+	}
 	c.fh = FB.x; c.FB = FB; c.FD = FD;
 	c.frame = FE.rgb; c.rustic = FE.a; c.accent = FG.rgb; c.pier = FG.a;
 	c.shutters = c.seed < FC.w;
 	c.street = (flags & 32) != 0;
-	c.vac = float(flags & 15) / 15.0;   // share of this building's shop units standing empty (the game's leases)
+	c.vac = fam_fixed >= 0 ? 0.0 : float(flags & 15) / 15.0;   // share of this building's shop units standing empty (the game's leases)
 
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;
@@ -3193,8 +3240,9 @@ void fragment() {
 		if (c.fl == attic && attic >= 2.0) { c.y0 = 0.47; c.y1 = c.fh - 1.37; }
 	}
 	float gfh = (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && top > 4.0 * c.fh) ? 2.0 * c.fh : c.fh;   // a modern lobby is double height
+	if (named) gfh = 0.0;
 	// Keep double-height lobbies and ground-floor glazing at authored strength.
-	c.lamp_share = c.body && m.y >= gfh ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
+	c.lamp_share = c.body && m.y >= gfh && c.back < BACK_SHOP ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
 	// Fold the last spandrel over the head. The frieze and returns
 	// would otherwise pick up the industrial wall texture at the eave.
@@ -3202,7 +3250,8 @@ void fragment() {
 		float seam = strip_coverage(c.px,0.046,pixel_x)+strip_coverage(c.b*0.5-abs(c.px),0.055,pixel_x);
 		R = flat_surf(mix(c.accent*0.82,c.frame*0.6,min(1.0,seam)),0.34);
 		R.metal=0.35;
-	} else if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
+	} else if (c.back >= BACK_PANEL) R = hall_pane(c,smoothstep(0.07,0.34,fw));
+	else if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	// Match detail() on parapets and party walls at the LOD boundary.
 	// A glazed cap keeps its frame finish. Painted signs stay on masonry.
@@ -3212,7 +3261,7 @@ void fragment() {
 			R.metal = 0.6;
 		} else if (masonry_skin(c.kind)) R = masonry_cap(c,S);
 	}
-	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
+	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0) && c.back < BACK_PANEL) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
 		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
@@ -3605,7 +3654,7 @@ void fragment() {
 		float privacy = 0.0;
 		if (sheet) {
 			vec4 choices = fam_glazing[fid];
-			int finish = int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
+			int finish = named ? coating : int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
 			optics = glass_optics[finish];
 			filter_rgb = glass_filters[finish];
 			privacy = choices.w;
@@ -3643,6 +3692,7 @@ void fragment() {
 			float band_y = (fract(c.fv+0.5-half_band/c.fh)-0.5)*c.fh;
 			float slab = mix(strip_coverage(band_y,half_band,pixel_y),
 				2.0*half_band/c.fh,smoothstep(0.32,0.68,pixel_y/c.fh));
+			if (c.back >= BACK_PANEL) slab = c.back == BACK_PANEL ? 1.0 : 0.0;
 			// Direct light on the outer skin already comes from Godot.
 			// At map scale retain the recessed floor and ceiling behind
 			// the pane, even after individual rooms are no longer visible.
@@ -3653,7 +3703,7 @@ void fragment() {
 			float floor_edge = 1.0-smoothstep(-0.16-pixel_y,0.19+pixel_y,inside_y);
 			float head = smoothstep(c.fh-0.90-pixel_y,c.fh+pixel_y,c.py+recess_offset);
 			float ledge = (1.0-slab)*(1.0-slab_filter(c,pixel_y));
-			float soffit = (0.54*head+0.78*floor_edge)*ledge;
+			float soffit = c.back >= BACK_PANEL ? 0.0 : (0.54*head+0.78*floor_edge)*ledge;
 			float body_gain = mix(0.34,0.68,max(slab,frost));
 			// The outer sheet is clear. The backing in a vision panel is
 			// deeper and receives less diffuse light than the slab cover.
@@ -3662,7 +3712,8 @@ void fragment() {
 			float mirror = smoothstep(0.63,1.0,optics.x);
 			body_gain *= 1.0-depth*(0.45*slab+0.52*soffit);
 			body_gain *= 1.0-daylight*clear_panel*mix(0.32,0.66,mirror);
-			R.alb = mix(R.alb,backing*transmission*optics.w*(1.0-c.fres)*body_gain,glass);
+			if (c.back == BACK_PANEL) R.alb *= 1.0-c.fres;
+			else R.alb = mix(R.alb,backing*transmission*optics.w*(1.0-c.fres)*body_gain,glass);
 			// The pale side of a lowered roller reflects sunlight back
 			// through both panes. Put it in the diffuse pass so a tower
 			// casting a shadow onto this office also shades its blinds.
@@ -3750,6 +3801,8 @@ void fragment() {
 			if (sheet && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
 				float up = smoothstep(0.0,0.64,reflected.y);
 				vec3 dome = mix(district_horizon,district_zenith,sqrt(up));
+				// A mason design's panes give back a paler sky than the deep zenith, as thin coatings do.
+				if (named) dome = mix(dome,vec3(lum(dome)),0.42);
 				// Three octaves from the sky's drifting cloud field, no
 				// second volume march. Frosted glass keeps the native blur.
 				if (district_cover>0.01 && district_steps>=10) {

@@ -30,7 +30,7 @@ Wall b8a783 0.9 0 brick
 Rear a5936f 0.9 0 brick
 Panel 9c8560 0.9 0 brick
 Stone c6bca6 0.78 0
-Cap 3a5546 0.7 0
+Cap 38463e 0.7 0
 Trim 2f4a3c 0.6 0
 Board 263d31 0.6 0
 Board2 4a2a26 0.6 0
@@ -56,13 +56,13 @@ Wall 5a4037 0.9 0 brick
 Rear 584037 0.9 0 brick
 Panel 6b4d40 0.9 0 brick
 Stone 98866f 0.78 0
-Cap 566454 0.7 0
+Cap 5d5143 0.7 0
 Trim 33302d 0.6 0
 Board 22262b 0.6 0
 Board2 4a2a26 0.6 0
 Board3 22303f 0.6 0
 Frame 33302d 0.6 0
-Steel 566454 0.7 0
+Steel 5d5143 0.7 0
 Iron 26282a 0.5 0.4
 Foot 33302d 0.7 0
 Awning 2a3a4e 0.85 0
@@ -93,9 +93,9 @@ Awning 2b2d2f 0.85 0
 AwningMix 7d7a70 0.85 0
 Cloth 6b2f2a 0.85 0
 finish
-Wall 4b6354 0.9 0 brick
-Rear 56655a 0.9 0 brick
-Panel 5c7565 0.9 0 brick
+Wall 4e5c53 0.9 0 brick
+Rear 545e57 0.9 0 brick
+Panel 5a6860 0.9 0 brick
 Stone c2b799 0.78 0
 Cap c2b799 0.78 0
 Trim 2c3f35 0.6 0

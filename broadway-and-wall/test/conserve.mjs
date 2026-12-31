@@ -53,7 +53,9 @@ const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const { parcels: P0, adjacency, bbls:B0 } = loadCity(0, E.normalizeParcels);
 const FULL = !!process.env.CONSERVE_FULL;
-const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,22")).split(",").map(Number);
+// (the short run's three have to use every line of the ledger between them, or it fails below: 4242 signs commercial leases, which
+// 22 stopped doing when flats came to be priced on each building's own lettings. 22 still plays in the full run)
+const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,4242")).split(",").map(Number);
 const HZ = Number(process.env.HZ ?? (FULL ? 600 : 240));
 if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x) && x>0) || new Set(SEEDS).size!==SEEDS.length || SEEDS.some(x=>x>0xffffffff)) throw Error("invalid test sample");
 // a child runs one seed and hands its result back to the parent as JSON

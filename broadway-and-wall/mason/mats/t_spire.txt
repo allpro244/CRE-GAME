@@ -3,42 +3,66 @@
 # Bar = the metal fins of the attic windows with the dark between them; Crest = the metal crest with the stone behind it;
 # Fan = the metal fan over the portals with the shaded stone between its flutes; Bays = the bronze of the shop fronts
 finish
-Stone c4bbaa 0.85 0 block
-Trim d2cabb 0.8 0
-Metal cdd2d4 0.35 0.35
-Dome cdd2d4 0.3 0.35
-Copper c6ccce 0.35 0.35
+Stone c3bdb0 0.85 0 block
+Trim cfcabe 0.8 0
+Metal c6cbcd 0.35 0.35
+Dome c6cbcd 0.3 0.35
+Copper c0c6c8 0.35 0.35
 Spandrel 5b6266 0.5 0.3
-Bronze 7d6240 0.45 0.5
+Bronze 6f5d45 0.45 0.5
 Lamp f0dcae 0.5 0 lamp
-Pave b9b1a2 0.9 0
-Green 5f7444 0.95 0 leaf
-Leaf 4f6a3c 0.95 0 leaf
-Granite 857e74 0.6 0 block
+Pave b3ada1 0.9 0
+Granite 7d7971 0.6 0 block
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-Back 85847f 0.6 0.2
-Bar a3a5a4 0.45 0.3
-Crest c8c6bf 0.7 0.1
-Fan babcbb 0.5 0.2
-Bays 7d6240 0.45 0.5
+Back 848480 0.6 0.2
+Bar 9b9fa1 0.45 0.3
+Crest bcbebb 0.7 0.1
+Fan b7bdc0 0.5 0.2
+Bays 6e5f4a 0.45 0.5
 finish
-Stone a9794f 0.88 0 block
-Trim cdbf9f 0.8 0
-Metal cfc6ae 0.55 0.1
-Dome 7fa695 0.6 0.1
-Copper 7fa695 0.6 0.1
+Stone 84574a 0.85 0 brick
+Trim b0a18c 0.8 0
+Metal 9a8f7e 0.6 0.1
+Dome 63786c 0.6 0.1
+Copper 63786c 0.6 0.1
+Spandrel 453b36 0.5 0.2
+Bronze 5f4d36 0.45 0.5
+Pave a3998a 0.9 0
+Granite 6b5f57 0.6 0 block
+Back 5e4840 0.6 0.15
+Bar 796e63 0.45 0.3
+Crest 8f7d6f 0.7 0.1
+Fan 918778 0.6 0.1
+Bays 60533f 0.45 0.5
+finish
+Stone 4b4c4f 0.8 0 block
+Trim 5b5c5f 0.8 0
+Metal 7d776a 0.45 0.4
+Dome 8a7a55 0.45 0.4
+Copper 847551 0.45 0.4
+Spandrel 333537 0.5 0.3
+Bronze 6a583a 0.45 0.5
+Pave 77766f 0.9 0
+Granite 37383a 0.5 0
+Back 3f4042 0.6 0.2
+Bar 585753 0.45 0.3
+Crest 6a675f 0.7 0.1
+Fan 736f63 0.5 0.2
+Bays 67583e 0.45 0.5
+finish
+Stone 95836d 0.85 0 brick
+Trim b8ad98 0.8 0
+Metal bdb6a3 0.6 0.1
+Dome 687a70 0.6 0.1
+Copper 687a70 0.6 0.1
 Spandrel 4f4a43 0.5 0.2
-Bronze 6f5535 0.45 0.5
-Lamp f0dcae 0.5 0 lamp
-Pave bdb29c 0.9 0
-Green 5d6f40 0.95 0 leaf
-Leaf 4f6a3c 0.95 0 leaf
+Bronze 5f4d36 0.45 0.5
+Pave aca28e 0.9 0
 Granite 7c7266 0.6 0 block
 Glass wall exchange 3a4148
-Lobby wall exchange 3a4148
-Back 735a47 0.6 0.15
-Bar 9c8d79 0.45 0.3
-Crest bca285 0.7 0.1
-Fan b7a991 0.6 0.1
-Bays 6f5535 0.45 0.5
+Back 6e5e4f 0.6 0.15
+Bar 8e887b 0.45 0.3
+Crest a99f8d 0.7 0.1
+Fan aea998 0.6 0.1
+Bays 60513d 0.45 0.5

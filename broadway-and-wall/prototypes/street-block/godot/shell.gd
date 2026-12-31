@@ -1530,7 +1530,7 @@ func _rebuild_pick() -> void:
 				by_bbl[bbl].append(i)
 		if world:
 			for bbl in world.mason.of:
-				if by_bbl.has(bbl): _put_volumes(bbl, [_designed(bbl, world.mason.of[bbl])])
+				if by_bbl.has(bbl): _put_volumes(bbl, _designed(bbl, world.mason.of[bbl]))
 	var parents := {}
 	var boundaries := {}
 	var changed := {}
@@ -1569,20 +1569,23 @@ func _rebuild_pick() -> void:
 		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
 		var m: Dictionary = world.mason.stands(bbl) if world and not it.get("cons", false) else {}
-		if not m.is_empty(): _put_volumes(bbl, [_designed(bbl, m)])      # (until the blocks stand again it is the one there was)
+		if not m.is_empty(): _put_volumes(bbl, _designed(bbl, m))      # (until the blocks stand again it is the one there was)
 	marks.set_assemblies(parents, boundaries)
 
 
-# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point.
-func _designed(bbl: String, m: Dictionary) -> Dictionary:
+# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point, and that
+# of each leg of an odd lot it stands on.
+func _designed(bbl: String, m: Dictionary) -> Array:
 	var was: Dictionary = B[by_bbl[bbl][0]]["b"]
-	var r := PackedVector2Array()
-	for q in m.quad: r.append(Vector2(q.x, -q.y))
-	var box := Rect2(r[0], Vector2.ZERO)
-	for q in r: box = box.expand(q)
-	return {"ring": r, "y0": 0.0, "y1": float(m.h), "m": m, "p": parcel_of.get(bbl, {}),
-		"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, float(m.h), box.size.y)),
-		"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": float(m.h)}}
+	return world.mason.parts(m).map(func(part):
+		var r := PackedVector2Array()
+		for q in part[0]: r.append(Vector2(q.x, -q.y))
+		var h: float = part[1]
+		var box := Rect2(r[0], Vector2.ZERO)
+		for q in r: box = box.expand(q)
+		return {"ring": r, "y0": 0.0, "y1": h, "m": m, "p": parcel_of.get(bbl, {}),
+			"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, h, box.size.y)),
+			"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": h}})
 
 
 # The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
@@ -1598,7 +1601,7 @@ func _blocks_stand() -> void:
 		var bare: bool = by_bbl.get(bbl, []).is_empty()
 		if (_stood.get(bbl) if bare else B[by_bbl[bbl][0]].get("m")) == m: continue
 		if bare: _stood[bbl] = m
-		else: _put_volumes(bbl, [_designed(bbl, m)])
+		else: _put_volumes(bbl, _designed(bbl, m))
 		if life: life.signs.again(bbl)
 		fresh = true
 	if fresh:

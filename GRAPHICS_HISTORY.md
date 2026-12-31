@@ -1488,3 +1488,27 @@ The owner asked what makes the Manhattan map not feel like Manhattan. Three answ
 - Measured on the Manhattan map, towers of 20 floors and more: red or brown 35% before, 23% now; buff 15%, now 20%; blue or green 3%, now 7%. Towers with a neighbor of the same shape within 250 m: 146 before, 54 now; in a generated Great City 28 before, 8 now.
 - Looks only: no price, floor area, zoning or month changes. What a player picked stands as picked, and a campaign keeps the looks it was saved with (`user://looks`).
 - Not judged: Ultra's reflections in motion, and frame time, on a graphics card.
+
+## A building fills its whole lot, 31 December 2026
+
+The owner put two lots together into an L and the building stood on half of it, with plants on the rest: "most build shapes do this". It was every design: each stood on the largest four-cornered plot of its lot and the leg became a garden.
+
+- Each leg of an L, a T or a U is now built on (`mason/src/wing.rs`), as part of the same building: the same street level, walls and storeys, and one roof where both are flat and equally high. The leg ends where the main block steps back, so a tower keeps its top. Beside a landmark it stays low. An arm past the end of the main block, as on a U, is built against the leg that stands there.
+- No design had to be drawn again: a leg comes from the design's own rules. What either part has inside the other is left out, and a plain wall closes the joint.
+- It counts everywhere a building does: the frame while it goes up, the click on it, the gold line of a player's own, the garden and pavement round it, and competitors' buildings.
+- A pointed corner, or two lots that only touch at a corner, is planted as before: a leg there would be a sliver.
+- A design is now used where it covers 58% of a lot with its legs, its main block 45% (`mason.gd COVERED`, `MAIN`), so odd lots have more designs to choose from.
+- `cargo test` stands every design on an L, a T, a U and a leaning L at two heights and looks for holes from four sides.
+- Looks only: the floor area of a building on an odd lot was always counted for the whole lot.
+
+## Landmarks with the right proportions, 31 December 2026
+
+The owner: "most of the landmarks proportions on most sizes of blocks and stories high looks very off. They all need to be improved, or most of them." All eleven were drawn again, each with rules for its base, its shaft and its top on every lot and height it is offered at, and looked at on a sheet of lots from the smallest to the largest at four heights each.
+
+- Each is one solid tower: a base over the whole plot, one shaft, one clear top that is sized by the shaft. Nothing is split, stacked or twinned any more. Names and keys are the same, so saved games keep theirs.
+- What each is after now: **Limestone Spire** the Empire State Building, **Gilded Crown** the American Radiator Building, **Granite Steps** 30 Rockefeller Plaza, **Night Split** Citigroup Center, **Concrete Petals** the brick balcony towers of the 1960s, **Folding Lattice** the Hearst Tower, **Tapering Shards** One Vanderbilt, **Bronze Steps** 270 Park Avenue, **Gathered Columns** One Madison, **Stacked Houses** 56 Leonard Street, **Feathered Terracotta** 111 West 57th Street.
+- Four finishes each, where most had one or two, and each a different color of wall. The first is what a tower saved without a finish wears.
+- On an odd lot a landmark gets low wings of its own on the legs, three to sixteen floors.
+- `mason.gd TOWERS`: Granite Steps belongs to 1928 to 1965 now. Tapering Shards goes to four floors for each metre of its narrow side, not six: thinner than that it read as a needle.
+- A reviewer who had not drawn them scored each and named its faults; all were then changed once more.
+- Looks only: no price, floor area, zoning or month changes.

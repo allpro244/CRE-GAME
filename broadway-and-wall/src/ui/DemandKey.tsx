@@ -4,7 +4,6 @@ import { demandScale, demandValues } from "@/map/demandTiers";
 import { VALUE_RAMP, valueStops } from "@/map/valueScale";
 import { lensValues } from "@/ui/kit/lensData";
 import { useNativeReads } from "@/state/nativeReads";
-import { usd } from "@/ui/format";
 
 export function SiteKey({ combined = false }: { combined?: boolean }) {
   return (
@@ -17,6 +16,8 @@ export function SiteKey({ combined = false }: { combined?: boolean }) {
 }
 
 /** What a property is worth, by colour, in dollars. */
+/** A key's label: two figures are enough to place a color. */
+const short = (v: number) => (v >= 1e9 ? `$${+(v / 1e9).toPrecision(2)}B` : v >= 1e6 ? `$${+(v / 1e6).toPrecision(2)}M` : `$${+(v / 1e3).toPrecision(2)}K`);
 export function ValueKey() {
   useNativeReads();
   const game = useStore((s) => s.game);
@@ -29,7 +30,7 @@ export function ValueKey() {
       <div className="map-key-head"><span><b>Appraised value</b></span></div>
       <div className="map-key-ramp" style={{ background: `linear-gradient(to right, ${ramp.join(", ")})` }} />
       <div className="map-key-row">
-        {stops.map((v, i) => <div key={i} className="map-key-cell"><span className="map-key-l">{usd(v)}</span></div>)}
+        {stops.map((v, i) => <div key={i} className="map-key-cell"><span className="map-key-l">{short(v)}</span></div>)}
       </div>
     </div>
   );

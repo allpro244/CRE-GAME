@@ -174,6 +174,12 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let ci = arg(args, 0).get("costIdx").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
             ret(jn(class_build_cost_psf(ci, &k)))
         }
+        // (econ, k): the same foot, by what it pays for, and its cost at each height
+        "buildCostRead" => {
+            let (e, k) = (arg(args, 0), super::text(args, 1));
+            let of = |x: &str| e.get(x).and_then(|v| v.as_f64());
+            ret(build_cost_read(of("costIdx").unwrap_or(f64::NAN), of("costInputIdx"), &k))
+        }
         // (mix, costTotal): the mix in its written order
         "constructionQuotes" => {
             let mix = super::ordered_mix(0, &[]).unwrap_or_default();
@@ -1218,6 +1224,22 @@ fn opening_value(s: &mut GameState, bbl: &str, plan: &Value, reuse: bool) -> Opt
 }
 
 /// dev.ts classBuildCostPsf: a gross foot of the class built today, ex land, on the three-floor reference shell.
+/// class_build_cost_psf by what it pays for, dollars a gross foot: materials and site labour at the contractor's own cost, the
+/// contractor's markup (the index over its inputs, contractors.rs), and the soft costs with the contingency. `heights` is the
+/// whole foot at each number of floors, on the use's typical floor (value.rs use_cost_sized): offices and flats, which are what is built tall.
+pub fn build_cost_read(ci: f64, inputs: Option<f64>, k: &str) -> Value {
+    use crate::land::value as v;
+    let (i, all) = (crate::month::devplan::class_ix(k), class_build_cost_psf(ci, k));
+    let hard = all / ((1.0 + v::SOFT_COST) * (1.0 + v::CONTINGENCY));
+    let own = inputs.filter(|x| *x > 0.0).map(|x| hard * x / ci);
+    let heights: Vec<Value> = if i == crate::land::market::OFFICE || i == crate::land::market::MULTIFAMILY {
+        [3.0, 5.0, 10.0, 20.0, 30.0, 40.0, 60.0].iter().map(|&f| {
+            let at = v::use_cost_sized(i, f, 1.0, 0.0) * ci * (1.0 + v::SOFT_COST) * (1.0 + v::CONTINGENCY);
+            serde_json::json!({ "floors": f, "psf": jn(at) })
+        }).collect()
+    } else { Vec::new() };
+    serde_json::json!({ "total": jn(all), "inputs": own.map_or(Value::Null, jn), "markup": own.map_or(Value::Null, |x| jn(hard - x)), "soft": jn(all - hard), "heights": heights })
+}
 fn class_build_cost_psf(ci: f64, k: &str) -> f64 {
     let i = crate::month::devplan::class_ix(k);
     crate::land::value::HARD_COST_PSF[i] * crate::land::value::construction_type_mult(i, 3.0) * ci * (1.0 + crate::land::value::SOFT_COST) * (1.0 + crate::land::value::CONTINGENCY)

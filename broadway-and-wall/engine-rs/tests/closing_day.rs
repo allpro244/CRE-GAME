@@ -46,7 +46,7 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
     let mut takes = [0; 4];
     let mut signed = 0;
     // each contract is followed to its end: it closes on the month it names, or it is off and the building is still yours
-    let (mut closed, mut off, mut open) = (0, 0, Vec::new());
+    let (mut closed, mut off, mut open) = (0, 0, Vec::<(String, f64, f64)>::new());
     for i in 0..8 {
         month();
         look(|s| for (b, due, px) in &open {

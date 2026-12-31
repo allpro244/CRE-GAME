@@ -399,6 +399,20 @@ export declare function replacementCost(rec: {
  * market cards show it.
  */
 export declare function classBuildCostPsf(e: GameState["econ"], k: BuiltClass): number;
+/** classBuildCostPsf by what it pays for ($/gross sf), and the same foot at each height (offices and apartments). `inputs` and `markup` are null on a save with no contractors' book yet. */
+export declare function buildCostRead(e: GameState["econ"], k: BuiltClass): {
+    total: number;
+    /** Materials and site labour. */
+    inputs: number | null;
+    /** The contractor's overhead and profit. */
+    markup: number | null;
+    /** Design, permits, fees and contingency. */
+    soft: number;
+    heights: {
+        floors: number;
+        psf: number;
+    }[];
+};
 /** The same cost per RENTABLE foot (the reference shell's BOMA core loss), the foot rents are quoted on. */
 export declare function classBuildCostPsfRentable(e: GameState["econ"], k: BuiltClass): number;
 /**

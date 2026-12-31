@@ -19,6 +19,7 @@ import { whyGet } from "@/iface/gen/why";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
 import { MarketsMoney } from "@/ui/panels/markets/Money";
+import { MarketsConstruction } from "@/ui/panels/markets/Construction";
 import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
@@ -300,8 +301,8 @@ export function CentralBankBox() {
 const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
 
 /** The Markets sub-tabs (ui-revamp/MARKETS_PLAN.md, M5). */
-type Stance = BuiltClass | "today" | "land" | "money" | "town";
-const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town"];
+type Stance = BuiltClass | "today" | "land" | "money" | "town" | "building";
+const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town", "building"];
 
 export function EconomyPage() {
   useNativeReads();
@@ -414,6 +415,7 @@ export function EconomyPage() {
           { id: "land", label: "Land" },
           { id: "money", label: "Capital markets" },
           { id: "town", label: "Economy" },
+          { id: "building", label: "Construction" },
         ]}
       />
       {/* (each of its views opens with its figures in, as the page does) */}
@@ -429,6 +431,10 @@ export function EconomyPage() {
       {sel === "money" && <>
         {spanSwitch()}
         <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
+      </>}
+      {sel === "building" && <>
+        {spanSwitch()}
+        <MarketsConstruction all={span === "all"} />
       </>}
       {sel === "town" && <>
         {spanSwitch()}

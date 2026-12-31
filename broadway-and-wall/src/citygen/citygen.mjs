@@ -36,6 +36,7 @@ import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
 import { balanceUses, recordUses } from "./demand.mjs";
 import * as TM from "./maths.mjs";
+import { quarterAt, centrePrice, HEIGHT_BY_LAND, HIGH_STREET_M } from "./quarters.mjs";
 
 // --- small helpers ----------------------------------------------------------
 
@@ -481,7 +482,7 @@ function classFor(flavor, heat, rand, site) {
   // adding a second draw here would reroll the whole downstream town.
   const r = rand();
   const front = site
-    ? TM.exp(-(site.corrM ?? 9999) / 45) + (site.corner ? 0.35 : 0)
+    ? TM.exp(-(site.corrM ?? 9999) / 45) + (site.corner ? 0.35 : 0) + (site.high ? 0.35 : 0)   // (a shopping street is worth a corner)
     : 0.33; // the sweep's mean frontage score, so a siteless call is neutral
   // THE FRONTAGE BOOST IS FOR SHOPFRONTS, NOT CITY BLOCKS (plan 10). On the
   // real Manhattan plat nearly every lot is within a few metres of Broadway
@@ -925,7 +926,7 @@ export function generateCity(cfg) {
   // it still goes in as pavement. Dropping remnants is how the old generator
   // tore holes along district seams and the waterline.
   const KEEP = 40;
-  function claimCell(quad, hp, minArea) {
+  function claimCell(quad, hp, minArea, landlocked = false) {
     let r = quad;
     for (const [nx, ny, d] of hp) r = r && clipRingHalfPlane(r, nx, ny, d);
     r = r && cleanRing(r);
@@ -937,7 +938,9 @@ export function generateCity(cfg) {
     // and throwing it out on that evidence cost the waterfront a block-deep
     // margin all the way round. The shore clip below plus the centroid test at
     // the end already decide it correctly, so let them.
-    r = clipToShore(r, minArea);
+    // A natural face is bounded by the shore already (`landlocked`). Cut again by the shore's edges, each run on as a
+    // straight line, a block that touches the corner of a bay loses all its ground behind the far side of the bay.
+    if (!landlocked) r = clipToShore(r, minArea);
     if (!r) { rej("shore"); return []; }
 
     let pieces = [r];
@@ -1393,7 +1396,9 @@ export function generateCity(cfg) {
   function naturalTown() {
     const S = cfg.seed >>> 0;
     const names = Object.keys(cfg.districts);
-    const leafOf = (p) => leaves.find((l) => l.hp.every(([nx, ny, d]) => nx * p[0] + ny * p[1] <= d + 1e-6));
+    const quarter = cfg.quarters ? quarterAt(cfg.quarters) : null;
+    const leafOf = quarter ? (p) => ({ district: quarter(p) })
+      : (p) => leaves.find((l) => l.hp.every(([nx, ny, d]) => nx * p[0] + ny * p[1] <= d + 1e-6));
     const pitchOf = (d) => {
       if (d.stPitch && d.avePitch) return [d.stPitch, d.avePitch];
       if (d.ringPitch) return [d.ringPitch, d.ringPitch * 1.5];
@@ -1457,6 +1462,8 @@ export function generateCity(cfg) {
     graph.push({ pts: [...innerRing, innerRing[0]], cls: "shore", closed: true });
     for (const r of PARK_RES) graph.push({ pts: [...r, r[0]], cls: "park", closed: true });
     for (const r of STILL) graph.push({ pts: [...r, r[0]], cls: "park", closed: true });
+    // (after the squares' own frontage, which a street along it must not rename; `closed`: it ends where it meets a street)
+    if (cfg.quarters) for (const r of PARK_RES) graph.push(...squareStreets(r, lines));
     const { faces, segs } = polygonize(graph, {
       snap: 0.6, extend: (p) => 0.75 * field.sep(p, 1),
       // a face under 40% of the local block, or narrower than 30 m on average
@@ -1528,6 +1535,7 @@ export function generateCity(cfg) {
         arterialEdges.push({ line: [a, b], w: width.get(leafOf(mid)?.district) ?? 18 });
       }
     }
+    for (const at of cfg.highStreets ?? []) layHighStreet(at);
     const halfOf = (name) => {
       const { sw, aw } = widths(name);
       return (cell, e) => {
@@ -1598,7 +1606,7 @@ export function generateCity(cfg) {
         for (const part of parts) {
           const leaf = leafOf(centroid(part));
           const name = leaf?.district ?? names[0];
-          for (const cell of claimCell(part, [], KEEP).flatMap(squareTips)) {
+          for (const cell of claimCell(part, [], KEEP, !!cfg.quarters).flatMap(squareTips)) {
             if (cell.gore) {
               // the tip a short connector cut off: a paved traffic island
               pushBlock(cell.ring, name, false, cfg.districts[name].streetW, cfg.districts[name].streetW, { gore: 1 }, 0, null, halfOf(name));
@@ -1638,6 +1646,7 @@ export function generateCity(cfg) {
     if (globalThis.__natDebug) globalThis.__natDebug({ lines, founding, innerRing, parks: PARK_RES, field, blocks });
   }
   const arterialEdges = [];
+  const highStreets = [];      // each neighbourhood's shopping street, as the pieces of avenue it runs along
   let naturalStats = null;
   let natNaming = null;
 
@@ -1646,6 +1655,74 @@ export function generateCity(cfg) {
   // take the island's avenue names, longest first; every other street takes a
   // name from the pool of the district its middle runs through, longest
   // first, and a name is never used twice in the town. Its own salt.
+  /**
+   * A NEIGHBOURHOOD'S SHOPPING STREET (quarters.mjs): the avenue nearest its middle, a short walk either way. From the
+   * nearest piece of avenue it follows the street on from end to end, taking the piece that runs straightest ahead.
+   */
+  function layHighStreet(at) {
+    const mid = ({ line: [a, b] }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let e0 = null, bd = 260;
+    for (const e of arterialEdges) { const d = dist(mid(e), at); if (d < bd) { bd = d; e0 = e; } }
+    if (!e0) return;
+    const got = new Set([e0]), from = mid(e0);
+    for (const end of [0, 1]) {
+      let p = e0.line[end], q = e0.line[1 - end];
+      while (dist(p, from) < HIGH_STREET_M) {
+        const L = dist(p, q) || 1, ux = (p[0] - q[0]) / L, uy = (p[1] - q[1]) / L;
+        let next = null, best = 0.7;                 // (45 degrees and more is a turning, not the street)
+        for (const e of arterialEdges) {
+          if (got.has(e)) continue;
+          for (const s of [0, 1]) {
+            if (dist(e.line[s], p) > 0.7) continue;
+            const far = e.line[1 - s], l = dist(far, p) || 1, c = ((far[0] - p[0]) * ux + (far[1] - p[1]) * uy) / l;
+            if (c > best) { best = c; next = [e, far]; }
+          }
+        }
+        if (!next) break;
+        got.add(next[0]);
+        q = p; p = next[1];
+      }
+    }
+    highStreets.push([...got]);
+  }
+  /**
+   * A SQUARE STANDS ON STREETS. The traced streets stop at a square's frontage, and one that fell between two of them met
+   * none: a hole in the middle of a block, and the block, which then had no middle to stand on, was left as bare paving (up
+   * to 2.8 ha of it on a town of many squares). The street along each side of such a square runs on past its corner to the
+   * next street it meets, as they do at Gramercy Park or Stuyvesant Square, and the ground round it is blocks again.
+   */
+  function squareStreets(ring, lines) {
+    const ends = lines.filter((l) => [l.pts[0], l.pts[l.pts.length - 1]].some((e) => distToRing(e, ring) < 14)).length;
+    if (ends >= 2) return [];
+    const n = ring.length, side = (i) => dist(ring[i], ring[(i + 1) % n]), long = 0.5 * Math.max(...ring.map((_, i) => side(i)));
+    const out = [];
+    for (let i = 0; i < n && n <= 10; i++) {
+      if (side(i) < long) continue;
+      const a = ring[i], b = ring[(i + 1) % n], L = side(i), far = [b[0] + ((b[0] - a[0]) / L) * 260, b[1] + ((b[1] - a[1]) / L) * 260];
+      let at = 2;
+      const meet = (p, q) => {
+        const rx = far[0] - b[0], ry = far[1] - b[1], sx = q[0] - p[0], sy = q[1] - p[1], den = rx * sy - ry * sx;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((p[0] - b[0]) * sy - (p[1] - b[1]) * sx) / den, u = ((p[0] - b[0]) * ry - (p[1] - b[1]) * rx) / den;
+        if (t > 1e-3 && t < at && u >= 0 && u <= 1) at = t;
+      };
+      for (const l of lines) for (let k = 1; k < l.pts.length; k++) meet(l.pts[k - 1], l.pts[k]);
+      for (const r of [innerRing, ...APRONS]) if (r !== ring) for (let k = 0; k < r.length; k++) meet(r[k], r[(k + 1) % r.length]);
+      if (at <= 1) { const k = at + 0.5 / 260; out.push({ pts: [b, [b[0] + (far[0] - b[0]) * k, b[1] + (far[1] - b[1]) * k]], cls: "street", closed: true }); }
+    }
+    return out;
+  }
+  /** Whether a lot fronts one: its own frontage lies on that piece of avenue. */
+  function onHighStreet(p) {
+    for (const st of highStreets) for (const { line: [a, b], w } of st) {
+      const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1;
+      let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      if (TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) - w / 2 < 24) return true;
+    }
+    return false;
+  }
+
   function nameStreets(lines, graph, founding, leafOf) {
     const rnd = natStream(cfg.seed >>> 0, 0x57ee7);
     const EXT = ["North", "South", "East", "West", "Upper", "Lower", "New", "Old"];
@@ -2475,7 +2552,21 @@ export function generateCity(cfg) {
     return { front, depth: front > 0 ? areaM2 / front : 0 };
   };
 
-  const flavorOf = (name) => FLAVOR[cfg.districts[name].flavor] ?? FLAVOR.core;
+  // (a neighbourhood of a bigger town changes what its kind of building asks, quarters.mjs)
+  const PRESET = new Map(Object.entries(cfg.districts).map(([name, d]) => [name, d.fl ? { ...FLAVOR[d.flavor], ...d.fl } : FLAVOR[d.flavor] ?? FLAVOR.core]));
+  const flavorOf = (name) => PRESET.get(name);
+  // WHAT THE GROUND IS WORTH, a foot, and how much taller that builds (quarters.mjs, plan 25). A town no larger than the
+  // standard island is priced as it always was.
+  const PRICE = centrePrice(cfg.size ?? 1);
+  const groundPsf = (h) => 60 + 380 * h * PRICE;
+  const taller = (h, by) => (PRICE === 1 ? 1 : TM.pow(groundPsf(h) / (60 + 380 * h), by));
+  const tallerFor = (name, h) => taller(h, cfg.districts[name].flavor === "resi" ? HEIGHT_BY_LAND.homes : HEIGHT_BY_LAND.work);
+  // AND HOW SLIM A TOWER IS WORTH BUILDING. On the standard island a tower stops at 4.5 times its plate's narrow side
+  // (MAX_SLENDER, the ordinary tall building), and that, not the price, is where most tall ones stopped in a big town too:
+  // their sites are no wider. A slimmer tower gives more of each floor to its core and its frame, which dear ground pays
+  // for: so the limit rises with the height the ground pays for, to the 7 the Empire State and the Trade Center stand at.
+  const slimAt = (h) => (PRICE === 1 ? MAX_SLENDER : Math.min(RECORD_SLENDER, MAX_SLENDER * taller(h, HEIGHT_BY_LAND.work)));
+  const PEAK_CAP = PRICE === 1 ? DZ.peakCap : Math.round(DZ.peakCap * taller(1, HEIGHT_BY_LAND.work));
   /**
    * NO LOT IN THIS CITY WAS EVER BOUGHT BY ANYBODY.
    *
@@ -2595,8 +2686,8 @@ export function generateCity(cfg) {
     // The typical building this district puts up at this heat. Mirrors the
     // block datum below: a base storey count the preset scales, plus what dear
     // ground adds, at the mean of the `ambition` draw.
-    const typFloors = ((fl.maxFloors <= 5 ? 2.0 : 3.3) * (DZ.base ?? 1)
-      + heat * heat * 7.5 * (fl.matGain ?? 1) * DZ.mat) * 1.1;
+    const typFloors = ((fl.maxFloors <= 5 ? 2.0 : 3.3) * (fl.rise ?? 1) * (DZ.base ?? 1)
+      + heat * heat * 7.5 * (fl.matGain ?? 1) * DZ.mat) * 1.1 * tallerFor(name, heat);
     // Coverage of an ordinary building; towers cover less and are the reason
     // the core needs headroom rather than a bigger typical.
     const typFar = Math.max(0.7, typFloors * 0.68);
@@ -2945,8 +3036,8 @@ export function generateCity(cfg) {
     // then bends that storey count toward the core — see its note.
     const bz = DZ.base ?? 1;
     const blockDatum = Math.max(1, Math.round(
-      ((blkFl.maxFloors <= 5 ? rr(1, 3) : rr(2, 4.6)) * bz * baseLift(heat)
-       + heat * heat * 7.5 * (blkFl.matGain ?? 1) * DZ.mat * rr(0.45, 1.05)) * ambition,
+      ((blkFl.maxFloors <= 5 ? rr(1, 3) : rr(2, 4.6)) * (blkFl.rise ?? 1) * bz * baseLift(heat)
+       + heat * heat * 7.5 * (blkFl.matGain ?? 1) * DZ.mat * rr(0.45, 1.05)) * ambition * tallerFor(d, heat),
     ));
 
     const lots = [];
@@ -3008,6 +3099,7 @@ export function generateCity(cfg) {
       // Frontage facts, computed once: the class ladder reads the same corner
       // flag and corridor distance the tax record files further down.
       const corrM = Math.round(corridorDist(c));
+      const high = highStreets.length > 0 && onHighStreet(c);
       // Plan 4: a corner is a lot at a vertex where the street actually turns.
       // The older test counted ANY shared block vertex, so every lot on a
       // shore-clipped block — whose kerb is a polyline of near-straight
@@ -3024,7 +3116,7 @@ export function generateCity(cfg) {
         : PLAN_V >= 3 ? rand() < settleP(settleOf.get(block) ?? 0.5) : rand() < vacancyP(d, h);
       // A site assembled to Financial District scale is not a shopfront (plan 10): see classFor.
       const bigSite = PLAN_V >= 10 && !!cfg.districts[d].assembled && areaM2 / 620 >= 2;
-      const drawn = vacant ? "V1" : classFor(cfg.districts[d].flavor, h, rand, { corrM, corner, bigSite });
+      const drawn = vacant ? "V1" : classFor(cfg.districts[d].flavor, h, rand, { corrM, corner, bigSite, high });
       // MapPLUTO land uses 06/07 are factories and transport sites, 10
       // parking. A pier's large tax lot is not evidence of tower assembly.
       const survey = PLAN_V >= 22 && !vacant ? real?.landuse : undefined;
@@ -3116,7 +3208,8 @@ export function generateCity(cfg) {
         // It is squared in heat because land value is, and it is scaled per
         // district because a dear block in a row-house neighbourhood gets
         // brownstones, not a mid-rise.
-        const mat = h * h * 7.5 * (fl.matGain ?? 1) * DZ.mat;
+        const up = tallerFor(d, h);
+        const mat = h * h * 7.5 * (fl.matGain ?? 1) * DZ.mat * up;
         const hSpread = fl.heightSpread ?? 1;
         let coverage;
         // Public/institutional campuses (08) follow the block fabric. Their
@@ -3126,16 +3219,16 @@ export function generateCity(cfg) {
           // (plan 10): the 23-floor top of the spread left the Financial
           // District with five buildings past fifty against MapPLUTO's
           // fifteen. Calibrated, as TOWER_P_CORE_* are.
-          floors = Math.round((rr(7, 12) + h * h * rr(10, assembled ? TOWER_H_CORE : 23)) * DZ.tower * (0.86 + 0.20 * Math.min(2.4, plate)));
+          floors = Math.round((rr(7, 12) + h * h * rr(10, assembled ? TOWER_H_CORE : 23)) * DZ.tower * (0.86 + 0.20 * Math.min(2.4, plate)) * up);
           coverage = PLAN_V >= 14 ? rr(MIN_COVER, 0.72) : rr(0.42, 0.58);
           isTower = true;
         } else if (fl.maxFloors > 5 && rand() < 0.18 + h * 0.34) {
-          floors = Math.round(rr(3, 6) * (DZ.base ?? 1) * baseLift(h) + mat * rr(0.55, 1.25));
+          floors = Math.round(rr(3, 6) * (fl.rise ?? 1) * (DZ.base ?? 1) * baseLift(h) + mat * rr(0.55, 1.25));
           floors = Math.max(1, Math.round(floors * 0.22 + blockDatum * 1.20 * 0.78 + rr(-0.7, 0.7) * hSpread));
           coverage = rr(0.55, 0.72);
           if (PLAN_V >= 12) coverage = streetCover(cls, coverage, 0.55, 0.72);
         } else {
-          floors = Math.round((fl.maxFloors <= 5 ? rr(1, 3) : rr(2, 4)) * (DZ.base ?? 1) * baseLift(h) + mat * rr(0.22, 0.78));
+          floors = Math.round((fl.maxFloors <= 5 ? rr(1, 3) : rr(2, 4)) * (fl.rise ?? 1) * (DZ.base ?? 1) * baseLift(h) + mat * rr(0.22, 0.78));
           floors = Math.max(1, Math.round(floors * 0.20 + blockDatum * 0.80 + rr(-0.6, 0.6) * hSpread));
           coverage = rr(0.6, 0.78);
           if (PLAN_V >= 12) coverage = streetCover(cls, coverage, 0.6, 0.78);
@@ -3158,7 +3251,7 @@ export function generateCity(cfg) {
         // — and it is what makes the bottom of the ladder mean anything, since
         // "nothing above four floors" is the whole read of a place that has
         // barely been built.
-        if (DZ.peakCap) floors = Math.min(floors, DZ.peakCap);
+        if (DZ.peakCap) floors = Math.min(floors, PEAK_CAP);
         if (cls === "G1") floors = Math.min(floors, 4);
         // SHOPS DO NOT STACK. Pure retail is one or two storeys — the second
         // floor already trades at a discount to the first and there is no
@@ -3262,13 +3355,13 @@ export function generateCity(cfg) {
         footprint = solveFoot(coverage);
         if (PLAN_V >= 12) {
           const want = floors;
-          floors = plateFloors(footprint, floors, cls, PLAN_V);
+          floors = plateFloors(footprint, floors, cls, PLAN_V, slimAt(h));
           if (isTower && floors < want && floors <= 12) {
             // no draw: the tower's own coverage places it in its use's band
             isTower = false;
             coverage = PLAN_V >= 14 ? streetCover(cls, coverage, MIN_COVER, 0.72) : streetCover(cls, coverage, 0.42 * 0.72, 0.58);
             footprint = solveFoot(coverage);
-            floors = plateFloors(footprint, Math.min(floors, Math.max(1, Math.floor(Math.max(zone.commfar, zone.resfar) / coverage))), cls, PLAN_V);
+            floors = plateFloors(footprint, Math.min(floors, Math.max(1, Math.floor(Math.max(zone.commfar, zone.resfar) / coverage))), cls, PLAN_V, slimAt(h));
           }
         }
         if (isTower && PLAN_V >= 7) towerSolves.set(bbl, { solveFoot, areaM2, lotArea, floors, zone, side, assembled: PLAN_V >= 10 && !!cfg.districts[d].assembled });
@@ -3277,7 +3370,7 @@ export function generateCity(cfg) {
         heightM = floors * 3.55 + rr(1, 4);
       }
 
-      const landPsfBase = 60 + 380 * h;
+      const landPsfBase = groundPsf(h);
       const assessland = Math.round(lotArea * landPsfBase * rr(0.85, 1.15) * 0.45);
       const bldgPsf = cls[0] === "O" ? rr(140, 280) : cls[0] === "D" ? rr(120, 230) : rr(70, 180);
       const assesstot = assessland + Math.round(bldgArea * bldgPsf * 0.45);
@@ -3337,7 +3430,7 @@ export function generateCity(cfg) {
 
       if (yearRec) yearRec.pf = parcels.features[parcels.features.length - 1];
       if (!vacant && footprint) {
-        builtLots.push({ h, areaM2, floors, cls, lotArea,
+        builtLots.push({ h, areaM2, floors, cls, lotArea, ...(high ? { high } : {}),
                          pf: parcels.features[parcels.features.length - 1],
                          street, bi: buildings.features.length, c, bbl });
         buildings.features.push({
@@ -3411,7 +3504,7 @@ export function generateCity(cfg) {
       const keepHeight = t.assembled;
       let fl = keepHeight ? t.floors
         : Math.max(1, Math.min(t.floors, Math.floor(Math.max(t.zone.commfar, t.zone.resfar) / realCov)));
-      if (PLAN_V >= 12) fl = plateFloors(fp, fl, pp.bldgclass ?? "", PLAN_V);
+      if (PLAN_V >= 12) fl = plateFloors(fp, fl, pp.bldgclass ?? "", PLAN_V, slimAt(b.h));
       const bldg = keepHeight && fl === t.floors ? (pp.bldgarea || 1) : Math.round(t.lotArea * realCov * fl);
       const bldgOld = pp.bldgarea || 1;
       pp.assesstot = pp.assessland + Math.round((pp.assesstot - pp.assessland) * (bldg / bldgOld));
@@ -4246,7 +4339,7 @@ export function generateCity(cfg) {
     const [bx0, by0, bx1, by1] = bboxOfRing(green);
     const pw = bx1 - bx0, ph = by1 - by0;
     // No pond is dug in a surveyed park: its water, if it has any, is real.
-    if (!cfg.parks[pi]?.real && Math.min(pw, ph) > 130 && !inWater([c[0] + pw * 0.14, c[1] - ph * 0.1])) {
+    if (!cfg.parks[pi]?.real && Math.min(pw, ph) > (cfg.quarters ? 230 : 130) && !inWater([c[0] + pw * 0.14, c[1] - ph * 0.1])) {
       const rA = Math.min(pw, ph) * rr(0.16, 0.2), rB = rA * rr(0.6, 0.78), tilt = rr(0, Math.PI);
       const rel = [];
       for (let k = 0; k < 18; k++) {
@@ -5050,6 +5143,15 @@ export function generateCity(cfg) {
     .filter((b) => b.circus)
     .map((b) => erode(b.ring, PARK_CLEAR + PARK_KERB))
     .filter((g) => g && polygonArea([g]) > 30);
+  // SO IS THE GROUND TWO STREETS LEAVE TOO NARROW TO BUILD ON (plan 25). A town of many neighbourhoods has more places where
+  // two of their streets run together, and the wedge or strip between them was bare paving. New York plants its own: the
+  // Greenstreets, its traffic triangles and medians turned to lawn and trees since 1996. A tip keeps its footway round it;
+  // a strip with no kerb of its own leaves a lane and a parking lane (6.5 m) on each side.
+  if (cfg.quarters) for (const b of blocks) {
+    if (b.circus || !(b.gore || !b.inset)) continue;
+    const g = b.inset ? erode(b.inset, 2.4) : erode(b.ring, 6.5);
+    if (g && polygonArea([g]) > 120) CIRCUS_GREEN_M.push(g);
+  }
 
   const context = {
     type: "FeatureCollection",

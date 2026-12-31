@@ -1,0 +1,100 @@
+# blueglass: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Glass glass blue home 98a0a3
+Span glass blue panel 465f74
+Metal 98a0a3 0.42 0.45
+Edge 425a6e 0.35 0.1
+Stone bfb8a8 0.8 0 block
+Column bbb4a5 0.75 0
+Ceiling b0aca0 0.85 0
+Foot 767268 0.8 0
+Louvre 838a8c 0.5 0.4
+Slot 1f2223 0.6 0
+Lobby glass low_iron lobby 98a0a3
+Shop glass low_iron shop 98a0a3
+Board 26292b 0.6 0
+Canopy 6a7072 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 98a0a3 0.45 0.4
+Rail 7b8387 0.42 0.45
+Clear 929b98 0.12 0.05
+Slab b3b1a8 0.7 0
+finish
+Glass glass low_iron home b9b7ae
+Span glass pewter panel a2a199
+Metal b9b7ae 0.42 0.45
+Edge 9a9991 0.35 0.1
+Stone bcb5a5 0.8 0 block
+Column b8b1a2 0.75 0
+Foot 757066 0.8 0
+Louvre 9f9d96 0.5 0.4
+Lobby glass low_iron lobby b9b7ae
+Shop glass low_iron shop b9b7ae
+Canopy 82807a 0.5 0.4
+Frame b9b7ae 0.45 0.4
+Rail 8b8e8c 0.42 0.45
+Slab c2bdb0 0.7 0
+finish
+Glass glass smoke home 404549
+Span glass smoke panel 33393e
+Metal 404549 0.42 0.45
+Edge 30363b 0.35 0.1
+Stone 76767a 0.8 0 block
+Column 747478 0.75 0
+Foot 49494c 0.8 0
+Louvre 373b3f 0.5 0.4
+Lobby glass low_iron lobby 404549
+Shop glass low_iron shop 404549
+Canopy 2d3033 0.5 0.4
+Frame 404549 0.45 0.4
+Rail 2f3235 0.42 0.45
+Slab 6d6f71 0.7 0
+finish
+Glass glass bronze home 66503d
+Span glass bronze panel 5a4535
+Metal 66503d 0.42 0.45
+Edge 564232 0.35 0.1
+Stone b19b79 0.8 0 block
+Column ad9877 0.75 0
+Foot 6e604b 0.8 0
+Louvre 584534 0.5 0.4
+Lobby glass low_iron lobby 66503d
+Shop glass low_iron shop 66503d
+Canopy 47382b 0.5 0.4
+Frame 66503d 0.45 0.4
+Rail 44362b 0.42 0.45
+Slab 9f8c70 0.7 0
+finish
+Glass glass silver home c1beb4
+Span glass blue panel 5f7484
+Metal c1beb4 0.42 0.45
+Edge 5a6e7d 0.35 0.1
+Stone c0b9aa 0.8 0 block
+Column bcb5a7 0.75 0
+Foot 777369 0.8 0
+Louvre a6a39b 0.5 0.4
+Lobby glass low_iron lobby c1beb4
+Shop glass low_iron shop c1beb4
+Canopy 87857e 0.5 0.4
+Frame c1beb4 0.45 0.4
+Rail 8d9292 0.42 0.45
+Slab c6c1b4 0.7 0
+finish
+Glass glass green home 8e9692
+Span glass green panel 4a5f56
+Metal 8e9692 0.42 0.45
+Edge 465a52 0.35 0.1
+Stone a8a393 0.8 0 block
+Column a5a090 0.75 0
+Foot 68655b 0.8 0
+Louvre 7a817e 0.5 0.4
+Lobby glass low_iron lobby 8e9692
+Shop glass low_iron shop 8e9692
+Canopy 636966 0.5 0.4
+Frame 8e9692 0.45 0.4
+Rail 6d7672 0.42 0.45
+Slab aaa89d 0.7 0

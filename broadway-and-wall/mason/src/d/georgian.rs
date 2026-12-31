@@ -133,8 +133,8 @@ fn brick(k: &mut Kit, s: &Side, z: V2, floors: Range<i32>, win: &Win) {
         if w < 0.0 {
             // the edges of what stands forward of it, and the ledges over and under it
             let q = |u: f64, w: f64, z: f64| s.at(u, w, z);
-            k.m.quad("Stone", q(u[0], 0.0, z[0]), q(u[0], w, z[0]), q(u[0], w, z[1]), q(u[0], 0.0, z[1]));
-            k.m.quad("Stone", q(u[1], w, z[0]), q(u[1], 0.0, z[0]), q(u[1], 0.0, z[1]), q(u[1], w, z[1]));
+            k.m.quad("Wall", q(u[0], 0.0, z[0]), q(u[0], w, z[0]), q(u[0], w, z[1]), q(u[0], 0.0, z[1]));
+            k.m.quad("Wall", q(u[1], w, z[0]), q(u[1], 0.0, z[0]), q(u[1], 0.0, z[1]), q(u[1], w, z[1]));
             k.strip(s, "Stone", Some(u), w, 0.0, z[0], true);
             k.strip(s, "Stone", Some(u), w, 0.0, z[1], false);
         }
@@ -173,18 +173,19 @@ fn gables(k: &mut Kit, s: &Side, z: f64) {
         k.strip(s, "Stone", Some([m - half, m + half]), 0.0, w, z, false);
     }
 }
-/// Stones up both edges of a stretch of wall, long and short in turn, five to a floor.
+/// Stones up the corners of the house, long and short in turn, five to a floor. (Never inside a front: a white strip there.)
 fn quoins(k: &mut Kit, s: &Side, u: V2, z: V2) {
     // (their thickness where the next side has none: one looks behind them there)
     let o = k.m.pick(0.04, 0.04, 0.02);
     for (a, w, open) in [(u[0], [0.0, o], u[0] == 0.0 && s.main()), (u[1], [o, 0.0], u[1] == s.l && !s.main())] { if open { k.m.quad("Stone", s.at(a, w[0], z[0]), s.at(a, w[1], z[0]), s.at(a, w[1], z[1]), s.at(a, w[0], z[1])) } }
-    if k.m.l == 2 { for a in [u[0], u[1] - 0.5] { k.quad(s, "Stone", [a, a + 0.5], z, o) } return }
+    let ends = [(u[0], 0.0, u[0] == 0.0), (u[1], -1.0, u[1] == s.l)];
+    if k.m.l == 2 { for (a, d, _) in ends.iter().filter(|e| e.2) { let a = a + d * 0.5; k.quad(s, "Stone", [a, a + 0.5], z, o) } return }
     let n = ((z[1] - z[0]) / FL * 5.0).round();
     let h = (z[1] - z[0]) / n;
     for i in 0..n as i32 {
         let (l, y) = (if i % 2 == 0 { 0.74 } else { 0.44 }, z[0] + h * i as f64);
         let gap = k.m.pick(0.015, 0.0, 0.0);
-        for a in [u[0], u[1] - l] { k.quad(s, "Stone", [a, a + l], [y + gap, y + h - gap], o) }
+        for (a, d, _) in ends.iter().filter(|e| e.2) { let a = a + d * l; k.quad(s, "Stone", [a, a + l], [y + gap, y + h - gap], o) }
     }
 }
 

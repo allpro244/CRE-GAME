@@ -21,7 +21,7 @@ const FOOT: f64 = 0.20;
 /// the parapet: how thick what stands up on it is
 const THICK: f64 = 0.34;
 
-/// What a piece of a front is: a strong bay, the banded wall between two of them, the bay over the entrance, a piece of the
+/// What a piece of a front is: a strong bay, the banded wall between two of them, the brick bay over the entrance, a piece of the
 /// round corner, or the short wall where one steps out in front of the other.
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Strong, Field, Door, Round, Turn }
@@ -114,10 +114,10 @@ fn plan(k: &Kit, h: V2, ends: bool, r: f64, door: f64) -> Tier {
     let (mut fr, mut up): (Vec<Front>, Vec<(Side, Kind)>) = (vec![], vec![]);
     for (s, p) in sides(&ring).into_iter().zip(&p) {
         if !matches!(p.1, Kind::Field | Kind::Turn) { up.push((s, p.1)) }
-        let bays = match p.1 { Kind::Field => pairs(s.l), Kind::Strong => spread(s.l, 0.0, 3.8, WIDE.min(s.l - 1.2)).into_iter().map(|u| (u, 1)).collect(), _ => vec![] };
+        let bays = match p.1 { Kind::Field | Kind::Door => pairs(s.l), Kind::Strong => spread(s.l, 0.0, 3.8, WIDE.min(s.l - 1.2)).into_iter().map(|u| (u, 1)).collect(), _ => vec![] };
         // (from afar a strong bay and the wall beside it are one)
         match fr.last_mut() {
-            Some(q) if !k.m.mid() && !bays.is_empty() && !q.bays.is_empty() && (q.s.d[0] * s.d[0] + q.s.d[1] * s.d[1]) > 0.99 => {
+            Some(q) if !k.m.mid() && p.1 != Kind::Door && q.kind != Kind::Door && !bays.is_empty() && !q.bays.is_empty() && (q.s.d[0] * s.d[0] + q.s.d[1] * s.d[1]) > 0.99 => {
                 q.bays.extend(bays.iter().map(|(u, n)| ([u[0] + q.s.l, u[1] + q.s.l], *n)));
                 (q.s.l, q.s.e[1], q.kind) = (q.s.l + s.l, s.e[1], Kind::Field);
             }
@@ -151,6 +151,13 @@ fn cols(k: &Kit, f: &Front, more: usize, gap: f64) -> Vec<V2> {
     let i = k.m.pick(0.0, 0.0, 0.14);
     f.bays.iter().flat_map(|(u, n)| split(&[*u], if *n > 1 { n + more } else { 1 }, gap)).map(|u| [u[0] + i, u[1] - i]).collect()
 }
+/// The sides of the first and the last window of a front, `deep` metres in: from afar they close the glass at its ends.
+fn ends(k: &mut Kit, s: &Side, at: &[V2], z: V2, deep: f64, mat: &str) {
+    let (Some(a), Some(b), false) = (at.first(), at.last(), k.m.near()) else { return };
+    let mut side = |u: f64, w: V2| k.m.quad(mat, s.at(u, w[0], z[0]), s.at(u, w[1], z[0]), s.at(u, w[1], z[1]), s.at(u, w[0], z[1]));
+    side(a[0], [0.0, -deep]);
+    side(b[1], [-deep, 0.0]);
+}
 /// Where a front's bays meet.
 fn seams(f: &Front) -> Vec<f64> { f.bays.windows(2).map(|b| (b[0].0[1] + b[1].0[0]) / 2.0).collect() }
 /// The glass of a piece of the round corner: from end to end, but for the wall where the curve begins and ends.
@@ -160,7 +167,7 @@ fn curve(fr: &[Front], i: usize) -> V2 {
     [if round(i + fr.len() - 1) { 0.0 } else { e }, if round(i + 1) { l } else { l - e }]
 }
 
-/// The brick floors: pairs of square windows between flat piers, and one framed window in a strong bay.
+/// The brick floors: pairs of square windows between flat piers, the same over the entrance, and one framed window in a strong bay.
 fn shaft(k: &mut Kit, t: &Tier, z0: f64, floors: Range<i32>) {
     if floors.is_empty() { return }
     let z = [z0, k.z(floors.end)];
@@ -174,30 +181,33 @@ fn shaft(k: &mut Kit, t: &Tier, z0: f64, floors: Range<i32>) {
         let wall = Grid { z, rows: &rows, win: &win, ..GRID };
         match f.kind {
             Kind::Turn => k.quad(s, "Wall", u, z, 0.0),
-            Kind::Field => {
+            Kind::Field | Kind::Door => {
                 // (on a very large building a pair is one opening, and the brick between the two stands in front of it)
                 let one = k.lean > 1 && k.m.near();
                 let at: Vec<V2> = if one { f.bays.iter().map(|b| b.0).collect() } else { cols(k, f, 0, GAP) };
                 k.grid(s, &Grid { u, cols: &at, apron: "Inlay", ..wall });
+                ends(k, s, &at, z, win.deep, "Wall");
                 if one { for p in cols(k, f, 0, GAP).windows(2).filter(|p| p[1][0] - p[0][1] < GAP + 0.01) { k.pier(s, "Wall", [p[0][1], p[1][0]], [-0.29, 0.01], z, false) } }
                 if k.m.mid() { for c in seams(f) { k.pier(s, "Wall", [c - 0.34, c + 0.34], [0.0, 0.20], z, false) } }
             }
-            Kind::Strong => k.grid(s, &Grid { u, cols: &cols(k, f, 0, GAP), win: &Win { trim: "Stone", trim_w: 0.24, ..win }, ..wall }),
-            Kind::Door => slot(k, s, "Wall", z, floors.clone()),
+            Kind::Strong => {
+                let at = cols(k, f, 0, GAP);
+                k.grid(s, &Grid { u, cols: &at, win: &Win { trim: "Stone", trim_w: 0.24, ..win }, ..wall });
+                ends(k, s, &at, z, win.deep, "Wall");
+            }
             Kind::Round => k.grid(s, &Grid { u, cols: &[curve(&t.fr, i)], ..wall }),
         }
     }
     bands(k, t, floors, [SILL - 0.46, 0.46], [0.28, 0.07]);
 }
 /// A band of stone at every floor but the first, `z` over it and so high: a ledge on the banded walls (`out[0]`), nearly flat on
-/// the strong bays (`out[1]`), and none in front of the glass over the entrance.
+/// the strong bays and over the entrance (`out[1]`).
 fn bands(k: &mut Kit, t: &Tier, floors: Range<i32>, z: V2, out: V2) {
     let mut on: Vec<(Side, f64)> = vec![];
     for f in &t.fr {
         match f.kind {
             // (it dies into the strong bay beside it)
             Kind::Field => on.push((Side { e: f.s.e.map(|e| e.max(0.0)), ..f.s }, out[0])),
-            Kind::Door => { let e = cheek(&f.s) - 0.22; on.extend([(f.s.part(0.0, e), out[1]), (f.s.part(f.s.l - e, f.s.l), out[1])]) }
             Kind::Turn if !k.m.near() => {}
             _ => on.push((f.s, out[1])),
         }
@@ -214,27 +224,6 @@ fn bands(k: &mut Kit, t: &Tier, floors: Range<i32>, z: V2, out: V2) {
         }
     } }
 }
-/// how wide the brick is on either side of the glass over the entrance
-fn cheek(s: &Side) -> f64 { cl(s.l * 0.16, 0.60, 0.85) }
-/// The bay over the entrance: metal and glass from floor to floor, set into the wall in a frame of stone.
-fn slot(k: &mut Kit, s: &Side, mat: &str, z: V2, floors: Range<i32>) {
-    let (e, back) = (cheek(s), k.m.pick(-0.24, -0.24, 0.0));
-    let u = [e, s.l - e];
-    for q in [[0.0, u[0]], [u[1], s.l]] { k.quad(s, mat, q, z, 0.0) }
-    let c = s.part(u[0], u[1]);
-    let n = ((u[1] - u[0]) / 1.35).round().max(2.0) as usize;
-    let cols = split(&[[0.10, c.l - 0.10]], n, 0.14);
-    let win = Win { panes: Panes::One, frame: "Frame", deep: 0.10, bar: k.m.pick(0.07, 0.07, 0.0), ..WIN };
-    k.grid(&c, &Grid { mat: "Panel", u: [0.0, c.l], z, w: back, cols: &cols, rows: &k.rows(floors.start, floors.end, 0.40, 3.05), win: &win, ..GRID });
-    if !k.m.mid() { return }
-    if k.m.near() { for q in cols.windows(2) { k.pier(&c, "Frame", [q[0][1] + 0.02, q[1][0] - 0.02], [back, back + 0.16], z, false) } }
-    let q = |u: f64, w: f64, z: f64| s.at(u, w, z);
-    k.m.quad("Stone", q(u[0], 0.0, z[0]), q(u[0], back, z[0]), q(u[0], back, z[1]), q(u[0], 0.0, z[1]));
-    k.m.quad("Stone", q(u[1], back, z[0]), q(u[1], 0.0, z[0]), q(u[1], 0.0, z[1]), q(u[1], back, z[1]));
-    k.strip(s, "Stone", Some(u), back, 0.0, z[0], true);
-    k.strip(s, "Stone", Some(u), back, 0.0, z[1], false);
-    for a in [[u[0] - 0.22, u[0]], [u[1], u[1] + 0.22]] { k.pier(s, "Stone", a, [0.0, 0.10], z, false) }
-}
 /// The stone floors under the roof: three smaller windows to a bay between pilasters. `glass`: a band of glass and metal instead.
 fn crown(k: &mut Kit, t: &Tier, z0: f64, floors: Range<i32>, glass: bool) {
     let z = [z0, k.z(floors.end)];
@@ -250,11 +239,12 @@ fn crown(k: &mut Kit, t: &Tier, z0: f64, floors: Range<i32>, glass: bool) {
                 let n = (s.l / 1.55).round().max(1.0) as usize;
                 k.grid(s, &Grid { mat: "Panel", u, cols: &split(&[[0.12, s.l - 0.12]], n, 0.16), rows: &tall, win: &Win { deep: 0.12, ..win }, ..stone });
             }
-            Kind::Field | Kind::Strong => {
-                k.grid(s, &Grid { u, cols: &cols(k, f, 1, 0.30), ..stone });
+            Kind::Field | Kind::Strong | Kind::Door => {
+                let at = cols(k, f, 1, 0.30);
+                k.grid(s, &Grid { u, cols: &at, ..stone });
+                ends(k, s, &at, z, win.deep, "Base");
                 if k.m.mid() { for c in seams(f) { k.pier(s, "Stone", [c - 0.34, c + 0.34], [0.0, 0.22], z, false) } }
             }
-            Kind::Door => slot(k, s, "Base", z, floors.clone()),
             Kind::Round => k.grid(s, &Grid { u, cols: &[curve(&t.fr, i)], rows: &tall, ..stone }),
         }
     }

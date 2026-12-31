@@ -1,6 +1,6 @@
-//! MARKET ROW, after the rebuilt market houses of Gansevoort Street, New York, 2010s: old and new brick, some of it painted,
-//! windows under flat arches, tall dark steel shopfronts, and a steel canopy that hangs on rods along both streets.
-//! Shapes: the brick block; a top floor of steel and glass set back; the street corner in steel and glass.
+//! MARKET ROW, after the rebuilt market houses of Gansevoort Street, New York, 2010s: a long wall of one brick over a
+//! painted street level, windows under flat arches, tall dark steel shopfronts, and a steel canopy that hangs on rods along both
+//! streets. Shapes: the brick block; a top floor of steel and glass set back; a street corner with great steel windows.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Board, Info, Lot};
@@ -17,11 +17,10 @@ const DECK: V2 = [3.86, 4.24];
 const OUT: f64 = 1.95;
 /// a house of the row
 const HOUSE: f64 = 8.2;
-/// the steel corner of shape 3: how far it stands out, and how far it rises over the brick parapet
-const PROUD: f64 = 0.47;
+/// how far the corner of shape 3 rises over the parapet beside it
 const OVER: f64 = 0.95;
-/// their bricks, counted from the street corner
-const BRICKS: [&str; 7] = ["Wall", "Paint", "New", "Wall", "New", "Paint", "New"];
+/// the street level is painted brick up to here, behind the canopy
+const PAINT: f64 = 4.30;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -36,10 +35,10 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     // over a single floor the wall goes on for a while before its cornice begins
     let crest = roof + if main == 1 { 0.38 } else { -0.34 };
     for s in &ss { if s.street() { front(&mut k, s, lot, main, crest) } else { back(&mut k, s, main) } }
-    let top = crown(&mut k, &if lot.shape == 3 { ss.iter().map(|s| if !s.street() { *s } else if s.main() { s.part(0.0, s.l - corner(s)) } else { s.part(corner(s), s.l) }).collect() } else { ss.clone() }, crest);
+    let top = crown(&mut k, &ss, crest);
     k.roof(&ring, roof, top - roof + if up == 1 && main == 1 { 0.15 } else { 0.55 }, "Wall", "Cap", "Roof", lot.shape == 2);
     k.area(&ring, main);
-    if lot.shape == 3 { for s in ss.iter().filter(|s| s.street()) { glass_corner(&mut k, s, main, top + 0.55 + OVER) } }
+    if lot.shape == 3 { for s in ss.iter().filter(|s| s.street()) { raised(&mut k, s, top + 0.55) } }
     if lot.shape == 2 {
         // steel posts, large panes, a thin roof that reaches out over them
         let i = (slim * 0.13).clamp(1.3, 3.2);
@@ -61,7 +60,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     k.info
 }
-/// How much of a street the steel corner takes.
+/// How much of a street the corner with the great windows takes.
 fn corner(s: &Side) -> f64 { if s.l < 9.0 { s.l * 0.5 } else { (s.l * 0.3).clamp(4.6, 7.0) } }
 /// The houses of a front: from where to where, and their numbers from the street corner.
 fn houses(s: &Side, shape: u8) -> Vec<(V2, usize)> {
@@ -83,24 +82,38 @@ fn front(k: &mut Kit, s: &Side, lot: Lot, main: i32, crest: f64) {
     let door = if s.main() && lot.floors > 1 { hs.len() / 2 } else { usize::MAX };
     for (i, (u, j)) in hs.iter().enumerate() {
         let part = s.part(u[0], u[1]);
-        // (a tall building keeps to one brick beside the painted houses, or its fronts turn into stripes)
-        let mat = match BRICKS[j % 7] { "New" if main > 5 => "Wall", m => m };
-        street(k, &part, lot, mat, *j, i == door, hs.len() == 1);
-        let win = Win { panes: Panes::Tee(2), deep: 0.24, bar: 0.08, sill: "Stone", over: Over::Ring(if mat == "Paint" { "Stone" } else { "Ring" }, 0.26), ..WIN };
-        arched(k, &part, &Grid { mat, u: part.span(0.0), z: [GH, roof], cols: &spread(part.l, 0.55, 2.55, 1.66), rows: &k.rows(1, main, SILL, TOP), win: &win, ..GRID });
-        if mat != "Wall" && crest > roof { k.quad(&part, mat, part.span(0.0), [roof, crest + 0.04], 0.03) }
+        street(k, &part, lot, *j, i == door, hs.len() == 1);
+        let win = Win { panes: Panes::Tee(2), deep: 0.24, bar: 0.08, sill: "Stone", over: Over::Ring("Ring", 0.26), ..WIN };
+        arched(k, &part, &Grid { u: part.span(0.0), z: [GH, roof], cols: &spread(part.l, 0.55, 2.55, 1.66), rows: &k.rows(1, main, SILL, TOP), win: &win, ..GRID });
         // a flat pier where one house ends and the next begins, and stone feet
-        if i > 0 {
-            k.pier(s, "Wall", [u[0] - 0.24, u[0] + 0.24], [0.0, 0.14], [0.0, crest], true);
-            k.bx(s, "Stone", [u[0] - 0.28, u[0] + 0.28], [0.0, 0.19], [0.0, 0.55], "kb");
-        }
+        if i > 0 { line(k, s, u[0], crest) }
         for e in [[u[0] - 0.05, u[0] + 0.62], [u[1] - 0.62, u[1] + 0.05]] { k.bx(s, "Stone", e, [0.0, 0.05], [0.0, 0.55], "kb") }
+    }
+    if lot.shape == 3 {
+        // the corner: the same wall, with one or two great steel windows to a floor
+        let (c, m) = (corner(s), s.main());
+        let part = if m { s.part(s.l - c, s.l) } else { s.part(0.0, c) };
+        street(k, &part, Lot { ground: 1, ..lot }, 0, false, false);
+        let n = ((c - 1.2) / 3.4).round().max(1.0);
+        let one = (c - 1.2) / n;
+        let cols: Vec<V2> = (0..n as usize).map(|i| [0.6 + one * i as f64 + 0.22, 0.6 + one * (i + 1) as f64 - 0.22]).collect();
+        let win = Win { panes: Panes::Steel((one * 1.5).round().max(3.0) as u8, 4), deep: 0.24, bar: 0.08, sill: "Stone", over: Over::Lintel("Ring", 0.26), ..WIN };
+        k.grid(&part, &Grid { u: part.span(0.0), z: [GH, roof], cols: &cols, rows: &k.rows(1, main, SILL, TOP), win: &win, ..GRID });
+        line(k, s, if m { s.l - c } else { c }, crest);
+        for e in [[-0.05, 0.62], [c - 0.62, c + 0.05]] { k.bx(&part, "Stone", if m { [e[0], e[1].min(c)] } else { [e[0].max(0.0), e[1]] }, [0.0, 0.05], [0.0, 0.55], "kb") }
     }
     canopy(k, s, lot.shape, &hs);
 }
+/// A flat pier up the wall, between two houses.
+fn line(k: &mut Kit, s: &Side, u: f64, top: f64) {
+    k.pier(s, "Paint", [u - 0.24, u + 0.24], [0.0, 0.14], [0.0, PAINT], false);
+    k.pier(s, "Wall", [u - 0.24, u + 0.24], [0.0, 0.14], [PAINT, top], true);
+    k.bx(s, "Stone", [u - 0.28, u + 0.28], [0.0, 0.19], [0.0, 0.55], "kb");
+}
 /// The street floor of one house: a tall steel shopfront, two loading doors, or a café that opens to the pavement.
 /// `only`: the front has no other house, so its loading door stands beside the shop.
-fn street(k: &mut Kit, s: &Side, lot: Lot, mat: &str, j: usize, stairs: bool, only: bool) {
+fn street(k: &mut Kit, s: &Side, lot: Lot, j: usize, stairs: bool, only: bool) {
+    let mat = "Paint";
     let (mut a, b) = (0.62, s.l - 0.62);
     let mut holes: Vec<(Hole, u8)> = vec![];
     if stairs { let e = 1.7f64.min((b - a) * 0.4); holes.push((hole([a, a + e], 0.0, 3.30), 0)); a += e + 0.40 }
@@ -116,8 +129,8 @@ fn street(k: &mut Kit, s: &Side, lot: Lot, mat: &str, j: usize, stairs: bool, on
     // lights over the canopy, in step with the house
     let lights = Win { panes: Panes::Leaves(4), deep: 0.18, frame: "Iron", bar: 0.06, ..WIN };
     let over = hole([0.62, s.l - 0.62], 4.40, 5.02);
-    k.panel(s, mat, s.span(0.0), [0.0, 4.30], 0.0, &all);
-    k.grid(s, &Grid { mat, u: s.span(0.0), z: [4.30, GH], cols: &[over.u], rows: &[over.z], win: &lights, ..GRID });
+    k.panel(s, mat, s.span(0.0), [0.0, PAINT], 0.0, &all);
+    k.grid(s, &Grid { u: s.span(0.0), z: [PAINT, GH], cols: &[over.u], rows: &[over.z], win: &lights, ..GRID });
     let shop = Shop { board: "", frame: "Iron", foot: "Iron", deep: 0.30, pane: 1.25, ..SHOP };
     for (h, kind) in holes.iter() {
         match kind {
@@ -200,8 +213,8 @@ fn canopy(k: &mut Kit, s: &Side, shape: u8, hs: &[(V2, usize)]) {
     let n = (s.l / [1.1, 2.2, 4.4][k.lean as usize]).round() as usize;
     for i in 1..n { let x = s.l * i as f64 / n as f64; k.bx(s, "Deck", [x - 0.03, x + 0.03], [0.0, OUT - 0.12], [DECK[1], DECK[1] + 0.05], "kbf") }
     let mut rods: Vec<V2> = hs.iter().flat_map(|(h, _)| [[h[0], 0.14], [(h[0] + h[1]) / 2.0, 0.0]]).collect();
-    if s.main() && shape != 3 { rods.push([s.l, 0.0]) } else if !s.main() { rods.push([s.l, 0.0]) }
-    if shape == 3 { let c = corner(s); let from = if s.main() { s.l - c } else { 0.0 }; rods.extend([[from + 0.12, PROUD], [from + c / 2.0, PROUD], [from + c - 0.12, PROUD]]) }
+    rods.push([s.l, 0.0]);
+    if shape == 3 { let c = corner(s); rods.extend(if s.main() { [[s.l - c, 0.14], [s.l - c / 2.0, 0.0]] } else { [[0.0, 0.0], [c / 2.0, 0.0]] }) }
     for r in rods {
         let x = cl(r[0], 0.30, s.l - 0.12);
         k.beam(s.at(x, OUT - 0.18, DECK[1]), s.at(x, r[1], 5.54), 0.055, "Iron");
@@ -209,29 +222,12 @@ fn canopy(k: &mut Kit, s: &Side, shape: u8, hs: &[(V2, usize)]) {
     }
     k.strip(s, "Glow", Some([u[0] + 0.5, u[1] - 0.5 - if s.main() { OUT } else { 0.0 }]), 0.95, 1.10, DECK[0] - 0.006, false);
 }
-/// The corner in steel and glass, from the pavement to over the roof.
-fn glass_corner(k: &mut Kit, s: &Side, main: i32, top: f64) {
-    let (c, w, m) = (corner(s), PROUD, s.main());
-    let part = if m { s.part(s.l - c, s.l) } else { s.part(0.0, c) };
-    let (end, roof) = (part.span(w), k.z(main));
-    let n = (c / 2.0).round().max(1.0);
-    let e = [end[0] + 0.16, end[1] - 0.16];
-    let one = (e[1] - e[0]) / n;
-    let cols: Vec<V2> = (0..n as usize).map(|i| [e[0] + one * i as f64 + 0.06, e[0] + one * (i + 1) as f64 - 0.06]).collect();
-    let win = Win { panes: Panes::Tee(1), frame: "Iron", deep: 0.12, bar: 0.06, ..WIN };
-    let mut rows = vec![[DECK[1] + 0.14, GH - 0.10]];
-    rows.extend(k.rows(1, main, 0.28, 3.72));
-    rows.push([roof + 0.28, top - 0.22]);
-    k.grid(&part, &Grid { mat: "Iron", u: end, z: [DECK[1], top], w, cols: &cols, rows: &rows, win: &win, ..GRID });
-    let h = hole(e, 0.0, HEAD);
-    k.panel(&part, "Iron", end, [0.0, DECK[1]], w, &[h]);
-    k.shop(&part, &h, w, "Iron", &Shop { board: "", frame: "Iron", foot: "Iron", deep: 0.2, pane: 1.25, ..SHOP }, Some(if m { 0.8 } else { 0.2 }));
-    // its free edge, and its back and cap over the roof
-    let q = |o: f64, z: f64| part.at(if m { 0.0 } else { c }, o, z);
-    if m { k.m.quad("Iron", q(-0.4, 0.0), q(w, 0.0), q(w, top), q(-0.4, top)) } else { k.m.quad("Iron", q(w, 0.0), q(-0.4, 0.0), q(-0.4, top), q(w, top)) }
-    let u = if m { [0.0, c - 0.4] } else { [0.4, c] };
-    k.m.quad("Iron", part.at(u[1], -0.4, roof), part.at(u[0], -0.4, roof), part.at(u[0], -0.4, top), part.at(u[1], -0.4, top));
-    k.bx(&part, "Cap", if m { [-0.05, end[1] + 0.05] } else { [end[0] - 0.05, c + 0.05] }, [-0.45, w + 0.06], [top, top + 0.12], "");
+/// The parapet of the corner, a step higher than the rest.
+fn raised(k: &mut Kit, s: &Side, z: f64) {
+    // (the two streets share the corner: the main one has it)
+    let (c, m) = (corner(s), s.main());
+    k.bx(s, "Wall", if m { [s.l - c, s.l] } else { [0.34, c] }, [-0.34, 0.0], [z, z + OVER], "b");
+    k.bx(s, "Cap", if m { [s.l - c - 0.06, s.l + 0.06] } else { [0.40, c + 0.06] }, [-0.40, 0.06], [z + OVER, z + OVER + 0.13], "");
 }
 fn back(k: &mut Kit, s: &Side, main: i32) {
     let mut rows = vec![[1.6, 3.6]];

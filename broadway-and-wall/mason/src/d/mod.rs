@@ -5,6 +5,7 @@ mod arched;
 mod arches;
 mod banded;
 mod bank;
+mod banker;
 mod basket;
 mod battery;
 mod blades;
@@ -44,6 +45,7 @@ mod hudson;
 mod infill;
 mod kips;
 mod ladies;
+mod lantern;
 mod laureate;
 mod liner;
 mod lofts;
@@ -73,6 +75,7 @@ mod spiral;
 mod squares;
 mod stairs;
 mod steelskin;
+mod steeple;
 mod steps;
 mod stone;
 mod store;
@@ -88,9 +91,11 @@ mod t_shards;
 mod t_spire;
 mod t_split;
 mod t_woven;
+mod tankhouse;
 mod tenement;
 mod townhouse;
 mod tudor;
+mod wallst;
 mod white;
 mod whiteframe;
 mod whiteloft;
@@ -114,6 +119,11 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "speckle", mats: include_str!("../../mats/speckle.txt"), build: speckle::build, step: Plain { shape: 2, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
     Design { key: "rounded", mats: include_str!("../../mats/rounded.txt"), build: rounded::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Wall", "Stone") } },
     Design { key: "deepgrid", mats: include_str!("../../mats/deepgrid.txt"), build: deepgrid::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Wall", "Stone") } },
+    Design { key: "banker", mats: include_str!("../../mats/banker.txt"), build: banker::build, step: Plain { shape: 1, street: 2, least: 6, edge: (3, "Wall", "Stone") } },
+    Design { key: "lantern", mats: include_str!("../../mats/lantern.txt"), build: lantern::build, step: Plain { shape: 1, street: 2, least: 4, edge: (1, "Wall", "Stone") } },
+    Design { key: "wallst", mats: include_str!("../../mats/wallst.txt"), build: wallst::build, step: Plain { shape: 1, street: 2, least: 6, edge: (1, "Wall", "Stone") } },
+    Design { key: "steeple", mats: include_str!("../../mats/steeple.txt"), build: steeple::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "tankhouse", mats: include_str!("../../mats/tankhouse.txt"), build: tankhouse::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
     Design { key: "parkglass", mats: include_str!("../../mats/parkglass.txt"), build: parkglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "clearglass", mats: include_str!("../../mats/clearglass.txt"), build: clearglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "whiteframe", mats: include_str!("../../mats/whiteframe.txt"), build: whiteframe::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },

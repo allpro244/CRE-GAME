@@ -112,6 +112,65 @@ pub fn holes(o: &Out, c: &Cam) -> (f32, [[f32; 3]; 2]) {
     for (_, v) in kind.iter().zip(&seen).filter(|k| *k.0 == 2) { for k in 0..3 { lim[0][k] = lim[0][k].min(v[k]); lim[1][k] = lim[1][k].max(v[k]) } }
     (kind.iter().filter(|k| **k == 2).count() as f32 / n as f32, lim)
 }
+/// A front with a strip of another colour up it: its finish, its side (0 to 3 round from the street), how much of the front
+/// breaks the rhythm (0 to 1), where the strip is in metres along the side, and how far its paint is from that of the rest
+/// (steps of CIE Lab: 10 is plain to see).
+#[derive(Debug)]
+pub struct Strip { pub finish: usize, pub side: usize, pub share: f64, pub from: f64, pub to: f64, pub off: f64 }
+/// The fronts of a building with a strip of another colour: a stack of bays, a corner or a stair tower that does not wear the
+/// wall. Looks straight at each side, without light or shadow, at the storeys between base and top, and takes the mean paint
+/// of every stretch of `WIDE` metres. An even row of piers and panels comes back after a bay, whatever its colours; what does
+/// not, for any width of a bay from 2.4 to 9 m, is a strip. The last metres at either end may be a plain corner pier.
+pub fn strips(m: &mason::mesh::Mesh, key: &str, tall: f64) -> Vec<Strip> {
+    const PX: f64 = 0.2;
+    const WIDE: f64 = 1.8;
+    const END: usize = 10;
+    const PLAIN: f64 = 12.0;
+    let lab = |c: [u8; 3]| {
+        let [r, g, b] = c.map(|v| lin(v) as f64);
+        let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        let (x, y, z) = (f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), f(0.2126 * r + 0.7152 * g + 0.0722 * b), f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089));
+        [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
+    };
+    let apart = |a: &[f64; 3], b: &[f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+    let (z0, z1) = (tall * 0.34, tall * 0.68);
+    let mut out = vec![];
+    for side in 0..4 {
+        // (the side turned to the street: u along it, deep away from it)
+        let turn = |p: [f64; 3]| match side { 0 => [p[0], p[1]], 1 => [p[1], -p[0]], 2 => [-p[0], -p[1]], _ => [-p[1], p[0]] };
+        let (lo, hi) = m.pts.iter().filter(|p| p[2] > z0 && p[2] < z1).fold((f64::MAX, f64::MIN), |a, p| { let u = turn(*p)[0]; (a.0.min(u), a.1.max(u)) });
+        if hi - lo < 14.0 { continue }
+        let (w, h) = (((hi - lo) / PX).ceil() as usize, ((z1 - z0) / PX).ceil() as usize);
+        let (mut deep, mut mat) = (vec![f32::MAX; w * h], vec![255u8; w * h]);
+        for p in &m.polys {
+            let pts: Vec<F3> = m.pts[p.first as usize..(p.first + p.n) as usize].iter().map(|q| { let t = turn(*q); [((t[0] - lo) / PX) as f32, ((q[2] - z0) / PX) as f32, t[1] as f32] }).collect();
+            for k in 1..pts.len() - 1 { raster(w, h, [pts[0], pts[k], pts[k + 1]], |x, y, z, _| { let i = y * w + x; if z < deep[i] { deep[i] = z; mat[i] = p.mat } }) }
+        }
+        for finish in 1..=mason::mats::of(key).unwrap().len() {
+            let paint: Vec<Option<[f64; 3]>> = m.mats.iter().map(|n| match mason::mats::find(key, finish, n) { Some(mason::mats::Mat::Paint(c, _)) => Some(lab(*c)), _ => None }).collect();
+            let mut col = vec![[0f64; 4]; w];
+            for y in 0..h { for x in 0..w { if let Some(c) = paint.get(mat[y * w + x] as usize).copied().flatten() { for k in 0..3 { col[x][k] += c[k] } col[x][3] += 1.0 } } }
+            let r = (WIDE / PX / 2.0) as usize;
+            let mean: Vec<[f64; 3]> = (0..w).filter_map(|x| {
+                let s = col[x.saturating_sub(r)..(x + r + 1).min(w)].iter().fold([0f64; 4], |a, c| [0, 1, 2, 3].map(|k| a[k] + c[k]));
+                (s[3] > 0.0).then(|| [s[0] / s[3], s[1] / s[3], s[2] / s[3]])
+            }).collect();
+            if mean.len() < w * 3 / 4 { continue }
+            let mean = &mean[END..mean.len() - END];
+            let mut mid = [0, 1, 2].map(|k| { let mut v: Vec<f64> = mean.iter().map(|c| c[k]).collect(); v.sort_by(f64::total_cmp); v[v.len() / 2] });
+            // (the paint most of the front wears, not a mix of two)
+            mid = *mean.iter().min_by(|a, b| apart(a, &mid).total_cmp(&apart(b, &mid))).unwrap();
+            let Some((share, _)) = (12..=45.min(mean.len() / 2)).map(|p| { let n = mean.len() - p; ((0..n).filter(|x| apart(&mean[*x], &mean[*x + p]) > PLAIN).count() as f64 / n as f64, p) }).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
+            let far = (0..mean.len()).max_by(|a, b| apart(&mean[*a], &mid).total_cmp(&apart(&mean[*b], &mid))).unwrap();
+            let off = apart(&mean[far], &mid);
+            let like = |x: &usize| apart(&mean[*x], &mid) > off / 2.0;
+            let from = (0..=far).rev().take_while(like).last().unwrap_or(far);
+            let to = (far..mean.len()).take_while(like).last().unwrap_or(far);
+            if share > 0.0 { out.push(Strip { finish, side, share, from: (from + END) as f64 * PX, to: (to + END + 1) as f64 * PX, off }) }
+        }
+    }
+    out
+}
 /// The part of a triangle in front of somebody's eyes, as triangles of its corners' weights: all of it for the player's camera.
 fn ahead(v: [F3; 3], eye: Option<(F3, F3)>) -> Vec<[F3; 3]> {
     let whole = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];

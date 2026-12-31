@@ -20,10 +20,8 @@ Brass 9a7d45 0.4 0.6
 Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 848d91 0.45 0.4
-GlassB glass blue home 848d91
-SpanB glass blue panel 3c546b
-GlassC glass smoke home 848d91
-SpanC glass smoke panel 4a545b
+SpanB glass silver panel 4d555a
+SpanC glass silver panel 575f64
 SpanFar glass silver panel 4d5b66
 finish
 Glass glass smoke home 3a3d40
@@ -38,10 +36,8 @@ Lobby glass low_iron lobby 3a3d40
 Shop glass low_iron shop 3a3d40
 Canopy 292b2d 0.5 0.4
 Frame 3a3d40 0.45 0.4
-GlassB glass black home 3a3d40
-SpanB glass black panel 202326
-GlassC glass graphite home 3a3d40
-SpanC glass graphite panel 56595b
+SpanB glass smoke panel 3d4348
+SpanC glass smoke panel 454b50
 SpanFar glass smoke panel 3f4346
 finish
 Glass glass champagne home 75634b
@@ -56,10 +52,8 @@ Lobby glass low_iron lobby 75634b
 Shop glass low_iron shop 75634b
 Canopy 524534 0.5 0.4
 Frame 75634b 0.45 0.4
-GlassB glass bronze home 75634b
-SpanB glass bronze panel 533f30
-GlassC glass pewter home 75634b
-SpanC glass pewter panel 5d584c
+SpanB glass champagne panel 5f523f
+SpanC glass champagne panel 675a45
 SpanFar glass champagne panel 635644
 finish
 Glass glass low_iron home 9a9b96
@@ -74,10 +68,8 @@ Lobby glass low_iron lobby 9a9b96
 Shop glass low_iron shop 9a9b96
 Canopy 6c6c69 0.5 0.4
 Frame 9a9b96 0.45 0.4
-GlassB glass silver home 9a9b96
-SpanB glass silver panel 54595b
-GlassC glass pewter home 9a9b96
-SpanC glass pewter panel 575957
+SpanB glass low_iron panel 545450
+SpanC glass low_iron panel 5c5c58
 SpanFar glass low_iron panel 565957
 finish
 Glass glass blue home 65727b
@@ -92,10 +84,8 @@ Lobby glass low_iron lobby 65727b
 Shop glass low_iron shop 65727b
 Canopy 475056 0.5 0.4
 Frame 65727b 0.45 0.4
-GlassB glass blue home 65727b
-SpanB glass blue panel 425e76
-GlassC glass silver home 65727b
-SpanC glass silver panel 4f5b63
+SpanB glass blue panel 293f53
+SpanC glass blue panel 2e465c
 SpanFar glass blue panel 475c70
 finish
 Glass glass low_iron home 4a4c4e
@@ -110,8 +100,6 @@ Lobby glass low_iron lobby 4a4c4e
 Shop glass low_iron shop 4a4c4e
 Canopy 343537 0.5 0.4
 Frame 4a4c4e 0.45 0.4
-GlassB glass graphite home 4a4c4e
-SpanB glass graphite panel 37393b
-GlassC glass pewter home 4a4c4e
-SpanC glass pewter panel 595854
+SpanB glass low_iron panel 55544f
+SpanC glass low_iron panel 5d5c57
 SpanFar glass low_iron panel 585855

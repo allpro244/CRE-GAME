@@ -1,6 +1,6 @@
 //! RIBBON WINDOW OFFICE, after the Universal Pictures Building, 445 Park Avenue, New York, 1947: smooth bands of limestone
 //! with fine grooves, ribbons of steel windows that turn every corner, a street floor of dark granite, in the steps of the
-//! zoning law. Shapes: the stepped block; round street corners; a sheer block with a tall shaft of stone over its door.
+//! zoning law. Shapes: the stepped block; round street corners; a sheer block whose bands stand out over its door, with a taller window on every floor.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -14,6 +14,8 @@ const DEEP: f64 = 0.28;
 const LIGHT: f64 = 1.45;
 const BAY: f64 = 6.2;
 const PIER: f64 = 0.85;
+/// how much taller the windows over the door are, below and above
+const TALL: f64 = 0.14;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -79,7 +81,9 @@ fn ribbons(k: &mut Kit, ss: &[Side], f0: i32, f1: i32, first: bool, shaft: Optio
         let mut x = if s.e[0] > 0.5 { s.u0(-deep) + 0.08 } else { 0.03 };
         let stop = if s.e[1] > 0.5 { s.u1(-deep) - 0.08 } else { s.l - 0.03 };
         for i in 1..=bays { let c = one * i as f64; let e = if i == bays { stop } else { c - PIER / 2.0 }; runs.push([x, e]); x = c + PIER / 2.0 }
-        let cols: Vec<V2> = runs.iter().flat_map(|r| split(&[*r], ((r[1] - r[0]) / LIGHT).round().max(1.0) as usize, 0.09)).filter(|c| shaft.is_none_or(|u| !s.main() || c[1] < u[0] || c[0] > u[1])).collect();
+        let cols: Vec<V2> = runs.iter().flat_map(|r| split(&[*r], ((r[1] - r[0]) / LIGHT).round().max(1.0) as usize, 0.09))
+            // (the windows run on to the bay over the door, whatever of them it hides)
+            .flat_map(|c| match shaft { Some(u) if s.main() => vec![[c[0], c[1].min(u[0])], [c[0].max(u[1]), c[1]]].into_iter().filter(|c| c[1] - c[0] > 0.3).collect(), _ => vec![c] }).collect();
         let win = Win { panes: Panes::One, frame: "Metal", deep: k.m.pick(0.07, 0.05, 0.02), bar: 0.05, ..WIN };
         if !near { k.grid(s, &Grid { mat: "Metal", u: s.span(-deep), z: [low, top], w: -deep, cols: &cols, rows: &rows, win: &win, ..GRID }); if k.m.l == 1 { for r in &rows { k.strip(s, "Edge", None, -deep, 0.0, r[0], true); k.strip(s, "Wall", None, -deep, 0.0, r[1], false) } } continue }
         for (f, r) in rows.iter().enumerate() {
@@ -104,18 +108,24 @@ fn ribbons(k: &mut Kit, ss: &[Side], f0: i32, f1: i32, first: bool, shaft: Optio
         }
     }
 }
-/// The shaft of stone over the door: a window or two to a floor, up past the parapet.
+/// The bay over the door, up past the parapet: the bands of the wall run across it, told apart by how far it stands out, and a
+/// window or two to a floor, a little taller than the ribbons.
 fn stem(k: &mut Kit, s: &Side, u: V2, f0: i32, f1: i32, top: f64) {
     let (w, z) = (0.42, [k.z(f0) + 0.14, top + 1.5]);
     let c = (u[0] + u[1]) / 2.0;
     let g = Side { e: [0.0; 2], ..*s };
-    let half = (u[1] - u[0]) * 0.5 - 0.62;
+    let half = (u[1] - u[0]) * 0.5 - 0.40;
+    let wall = if k.m.l == 2 { "WallF" } else { "Wall" };
+    let rows = k.rows(f0, f1, SILL - TALL, HEAD + TALL);
     let cols = split(&[[c - half, c + half]], if half > 1.1 { 2 } else { 1 }, 0.22);
-    k.windows(&g, &Grid { mat: "Wall", u, z, w, cols: &cols, rows: &k.rows(f0, f1, SILL, HEAD), win: &Win { panes: Panes::One, frame: "Metal", deep: 0.24, bar: 0.06, ..WIN }, apron: "Metal", ..GRID });
+    k.windows(&g, &Grid { mat: wall, u, z, w, cols: &cols, rows: &rows, win: &Win { panes: Panes::One, frame: "Metal", deep: 0.24, bar: 0.06, ..WIN }, ..GRID });
     // its sides, and its back over the roof
-    k.bx(&g, "Wall", u, [-0.5, w], z, "ftb");
+    k.bx(&g, wall, u, [-0.5, w], z, "ftb");
     k.bx(&g, "Edge", [u[0] - 0.08, u[1] + 0.08], [-0.58, w + 0.08], [z[1], z[1] + 0.2], "");
-    if k.m.near() { for x in [u[0] + 0.16, u[0] + 0.30, u[1] - 0.35, u[1] - 0.21] { k.quad(&g, "Groove", [x, x + 0.05], z, w + 0.004) } }
+    if !k.m.near() { return }
+    // the three grooves of every band and its thin edges run on across it
+    for p in rows.windows(2) { let c = (p[0][1] + p[1][0]) / 2.0 - 0.02; for i in 0..3 { let y = c + (i as f64 - 1.0) * 0.30; k.quad(&g, "Groove", u, [y, y + 0.05], w + 0.004) } }
+    for r in &rows { for (y, h) in [(r[0] - 0.08, 0.08), (r[1], 0.07)] { k.bx(&g, "Edge", [u[0] - 0.04, u[1] + 0.04], [w - 0.05, w + 0.06], [y, y + h], if y < 14.0 { "k" } else { "kb" }) } }
 }
 /// The street floor, and in a tall building the floor over it: dark granite and steel with a lobby, shops, or a covered walk.
 fn foot(k: &mut Kit, ss: &[Side], q: [f64; 4], round: f64, ground: u8, base: i32) {

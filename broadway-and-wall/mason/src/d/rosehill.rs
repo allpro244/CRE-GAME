@@ -1,6 +1,6 @@
 //! DARK BRICK TOWER, after Rose Hill, East 29th Street, New York, 2020: charcoal brick piers in close rows, bronze panels with
 //! chevrons between the windows, tall bronze shopfronts, and a parapet cut in points. Shapes: three small steps at the top; a
-//! sheer tower; bronze bay windows at the street corner.
+//! sheer tower; close rows of windows that turn the street corner, in the same brick and bronze as the rest.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -55,7 +55,7 @@ fn piers(s: &Side) -> Vec<V2> {
     (0..=n).map(|i| { let u = e + b * i as f64; if i == 0 { [s.u0(OUT), e + h] } else if i == n { [s.l - e - h, s.u1(OUT)] } else { [u - h, u + h] } }).collect()
 }
 fn openings(s: &Side) -> Vec<V2> { let (n, b, e) = bays(s); (0..n).map(|i| { let u = e + b * i as f64; [u + PIER / 2.0 + 0.04, u + b - PIER / 2.0 - 0.04] }).collect() }
-/// so many bays at the street corner are bronze bay windows
+/// so many bays at the street corner have closer windows
 fn corner(s: &Side) -> V2 { let (n, b, e) = bays(s); let t = if n >= 7 { 2.0 } else { 1.0 }; if s.main() { [e + b * (n as f64 - t), s.l] } else { [0.0, e + b * t] } }
 
 /// Some floors: windows between brick piers with bronze between the floors.
@@ -89,19 +89,21 @@ fn chevrons(k: &mut Kit, s: &Side, u: V2, z: f64, h: f64) {
         for (a, b) in [(u[0] + 0.06, c), (u[1] - 0.06, c)] { let f = [q(a, y), q(b, y + up), q(b, y + up + t), q(a, y + t)]; if a < b { k.m.poly("Pale", &f) } else { k.m.poly("Pale", &[f[1], f[0], f[3], f[2]]) } }
     }
 }
-/// The corner of bronze and glass: windows from floor to floor that turn it.
+/// The corner: windows that turn it, half as far apart as the others, between slim piers of the same brick. As much brick and as
+/// much bronze as anywhere on the wall, so that it is the wall's own colour from afar.
 fn bow(k: &mut Kit, s: &Side, t: V2, z: V2, f: Range<i32>) {
     let w = OUT + 0.02;
     let c = if s.main() { Side { e: [0.0, 1.0], ..s.part(t[0] + PIER / 2.0, s.l) } } else { Side { e: [1.0, 0.0], ..s.part(0.0, t[1] - PIER / 2.0) } };
     let u = c.span(w);
-    let n = ((c.l / 1.25).round().max(2.0)) as usize;
-    let cols = split(&[if s.main() { [0.12, c.l + w - 0.10] } else { [-w + 0.10, c.l - 0.12] }], n, 0.12);
-    let rows = k.rows(f.start, f.end, 0.42, 3.02);
-    k.windows(&c, &Grid { mat: "Bronze", u, z, w, cols: &cols, rows: &rows, win: &Win { panes: Panes::One, frame: "Bronze", deep: 0.12, bar: 0.06, ..WIN }, ..GRID });
+    let n = ((c.l / 1.5).round().max(2.0)) as usize;
+    let cols = split(&[if s.main() { [0.04, c.l + w - 0.30] } else { [-w + 0.30, c.l - 0.04] }], n, 0.34);
+    let rows = k.rows(f.start, f.end, 0.62, 2.88);
+    k.windows(&c, &Grid { u, z, w, cols: &cols, rows: &rows, win: &Win { panes: Panes::One, frame: "Frame", deep: 0.20, bar: 0.07, ..WIN }, apron: "Bronze", ..GRID });
+    if k.m.near() { let q = Side { a: c.p(0.0, w), ..c }; for r in rows.iter().skip(1) { for u in &cols { chevrons(k, &q, *u, r[0] - 0.92, 0.80) } } }
     // its free end, back to the wall
     let x = if s.main() { 0.0 } else { c.l };
     let q = [c.at(x, w, z[0]), c.at(x, 0.0, z[0]), c.at(x, 0.0, z[1]), c.at(x, w, z[1])];
-    if s.main() { k.m.poly("Bronze", &[q[1], q[0], q[3], q[2]]) } else { k.m.poly("Bronze", &q) }
+    if s.main() { k.m.poly("Wall", &[q[1], q[0], q[3], q[2]]) } else { k.m.poly("Wall", &q) }
 }
 /// The top of a tier: brick that ends in points over a bronze screen, the last one tall.
 fn crown(k: &mut Kit, ring: &[V2], ss: &[Side], f: i32, last: bool) {

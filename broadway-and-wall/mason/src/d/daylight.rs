@@ -1,6 +1,6 @@
 //! DAYLIGHT FACTORY, after the factories on the Brooklyn waterfront, 1911: a frame of bare concrete with brick panels, and steel
 //! windows of many small panes as wide as its bays. Shapes: the block with higher corners; a long lantern of glass on its roof;
-//! a brick stair tower at the street corner that carries the wooden tank.
+//! a stair tower of the same concrete at the street corner that carries the wooden tank.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot, Tray};
@@ -79,8 +79,9 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
 }
 
 // ------------------------------------------------------------------------------------------------------------ the frame
-/// The frame on one front: from where to where it goes, its bays, which of them are of brick, and its piers.
-struct Front { bays: Vec<V2>, brick: Vec<bool>, piers: Vec<V2> }
+/// The frame on one front: from where to where it goes, its bays, which of them are solid (two smaller windows in concrete, the
+/// brick only under them, as everywhere), and its piers.
+struct Front { bays: Vec<V2>, solid: Vec<bool>, piers: Vec<V2> }
 fn front(s: &Side, stair: f64) -> Front {
     let (left, right) = (stair > 0.0 && s.o[0] > 0.9, stair > 0.0 && s.main());
     let (a, b) = (if left { stair } else { 0.0 }, if right { s.l - stair } else { s.l });
@@ -91,11 +92,11 @@ fn front(s: &Side, stair: f64) -> Front {
     let n = if s.main() && t > 5.6 { 2.0 * ((t - 1.0) / 2.0).round() + 1.0 } else { round_even(t).max(1.0) };
     let bays: Vec<V2> = (0..n as usize).map(|i| { let u = a + e0 + long / n * i as f64; [u, u + long / n - PIER] }).collect();
     let n = bays.len();
-    let brick = (0..n).map(|i| s.street() && (n >= 6 && (i == 0 && !left || i == n - 1 && !right) || n >= 9 && s.main() && i == n / 2)).collect();
+    let solid = (0..n).map(|i| s.street() && (n >= 6 && (i == 0 && !left || i == n - 1 && !right) || n >= 9 && s.main() && i == n / 2)).collect();
     let mut piers = vec![[a, a + e0]];
     piers.extend(bays.windows(2).map(|c| [c[0][1], c[1][0]]));
     piers.push([b - e1, b]);
-    Front { bays, brick, piers }
+    Front { bays, solid, piers }
 }
 /// From end to end of a layer `w` out: round the corner where it reaches one.
 fn reach(s: &Side, u: V2, w: f64) -> V2 { [if u[0] < 0.01 { s.u0(w) } else { u[0] }, if u[1] > s.l - 0.01 { s.u1(w) } else { u[1] }] }
@@ -132,7 +133,7 @@ fn tile(k: &mut Kit, s: &Side, c: V2, r: f64, w: f64) {
 }
 
 // ------------------------------------------------------------------------------------------------------------ the floors
-/// Steel windows from pier to pier over brick; in the bays of brick two smaller ones, and two in every bay of the crown.
+/// Steel windows from pier to pier over brick; in the solid bays two smaller ones in concrete, and two in every bay of the crown.
 fn floors(k: &mut Kit, s: &Side, f: &Front, z: V2, r: std::ops::Range<i32>, crown: bool) {
     let rows = k.rows(r.start, r.end, SILL, HEAD);
     let back = Win { panes: Panes::Steel(8, 4), sill: "", ..STEEL };
@@ -141,15 +142,20 @@ fn floors(k: &mut Kit, s: &Side, f: &Front, z: V2, r: std::ops::Range<i32>, crow
     // (from afar the ledges are what is left of the windows' depth: they catch the light)
     if !k.m.mid() { for r in &rows { k.strip(s, "Beam", Some([f.bays[0][0], f.bays[n - 1][1]]), -STEEL.deep, 0.05, r[0], true) } }
     while i < n {
-        if f.brick[i] {
-            let two = Win { panes: Panes::Steel(4, 5), over: Over::Lintel("Beam", 0.28), ..steel };
+        if f.solid[i] {
+            let two = Win { panes: Panes::Steel(4, 5), ..steel };
             let u = f.bays[i];
             let rows = k.rows(r.start, r.end, SILL, HEAD - 0.25);
-            k.grid(s, &Grid { u, z, w: 0.17, cols: &split(&[[u[0] + 0.62, u[1] - 0.62]], 2, 0.62), rows: &rows, win: &two, ..GRID });
+            k.grid(s, &Grid { mat: "Concrete", u, z, w: 0.17, cols: &split(&[[u[0] + 0.62, u[1] - 0.62]], 2, 0.62), rows: &rows, win: &two, ..GRID });
+            // (the brick under each window is as high as under the wide ones)
+            for r in &rows {
+                let z = [r[0] - SILL + BEAM[1], r[0] - 0.13];
+                if k.m.l == 2 { k.quad(s, "Wall", [u[0] + 0.62, u[1] - 0.62], z, 0.21) } else { for c in split(&[[u[0] + 0.62, u[1] - 0.62]], 2, 0.62) { k.quad(s, "Wall", c, z, 0.17 + k.m.pick(0.012, 0.03, 0.03)) } }
+            }
             i += 1;
             continue;
         }
-        let j = (i..n).find(|j| f.brick[*j]).unwrap_or(n);
+        let j = (i..n).find(|j| f.solid[*j]).unwrap_or(n);
         if crown && s.street() {
             let two = Win { panes: Panes::Steel(6, 5), ..steel };
             k.grid(s, &Grid { u: [f.piers[i][0], f.piers[j][1]], z, cols: &split(&f.bays[i..j], 2, 0.44), rows: &rows, win: &two, ..GRID });
@@ -298,7 +304,8 @@ fn lantern(k: &mut Kit, hw: f64, hd: f64, z: f64) {
         else { k.m.quad("Light", q(-a * 0.96, b * 0.86, up(b * 0.86)), q(-a * 0.96, b * 0.30, up(b * 0.30)), q(a * 0.96, b * 0.30, up(b * 0.30)), q(a * 0.96, b * 0.86, up(b * 0.86))) }
     }
 }
-/// The stair tower: brick, its windows half a floor off the others, and the tank on its roof.
+/// The stair tower: the concrete of the frame with brick under its windows, which are half a floor off the others, and the tank on
+/// its roof.
 fn tower(k: &mut Kit, h: V2, t: f64, roof: f64) {
     let r = block([h[0] - t, -h[1] - STEP, h[0] + STEP, -h[1] + t], 0.0);
     let ss = sides(&r);
@@ -306,8 +313,8 @@ fn tower(k: &mut Kit, h: V2, t: f64, roof: f64) {
     for s in &ss {
         if !s.street() {
             // over the roof, and the strip that stands in front of the walls
-            k.quad(s, "Wall", s.span(0.0), [roof - 0.2, top], 0.0);
-            k.quad(s, "Wall", if s.o[1] > 0.5 { [0.0, STEP + 0.05] } else { [s.l - STEP - 0.05, s.l] }, [0.0, roof], 0.0);
+            k.quad(s, "Concrete", s.span(0.0), [roof - 0.2, top], 0.0);
+            k.quad(s, "Concrete", if s.o[1] > 0.5 { [0.0, STEP + 0.05] } else { [s.l - STEP - 0.05, s.l] }, [0.0, roof], 0.0);
             continue;
         }
         let (c, x) = (s.l / 2.0, (s.l * 0.24).clamp(0.6, 1.25));
@@ -315,24 +322,25 @@ fn tower(k: &mut Kit, h: V2, t: f64, roof: f64) {
         let mut holes: Vec<Hole> = (1..k.n).map(|f| hole(u, k.z(f) - 0.85, k.z(f) + 2.05)).collect();
         let door = hole(u, 0.0, 3.35);
         holes.push(if s.main() { door } else { hole(u, 1.20, 3.35) });
-        // one tall strip of windows, with concrete between them and round them
-        k.panel_with(s, "Wall", "Concrete", s.span(0.0), [0.0, top], 0.0, &holes);
+        // one tall strip of windows with a flat frame round them, and under each a panel of brick as under the others
+        k.panel(s, "Concrete", s.span(0.0), [0.0, top], 0.0, &holes);
+        for f in 2..k.n { k.quad(s, "Wall", u, [k.z(f) - 1.85, k.z(f) - 0.98], k.m.pick(0.012, 0.03, 0.04)) }
         let (low, high) = (if s.main() { 3.35 } else { 1.20 }, if k.n > 1 { roof - FL + 2.05 } else { 3.35 });
         if high > low {
             for x in [[u[0] - 0.30, u[0]], [u[1], u[1] + 0.30]] { k.quad(s, "Concrete", x, [low, high], 0.02) }
             k.bx(s, "Concrete", [u[0] - 0.42, u[1] + 0.42], [0.0, 0.16], [high, high + 0.42], "k");
-            if k.m.near() { for f in 1..k.n - 1 { tile(k, s, [c, k.z(f) + 2.70], 0.30, 0.012) } }
+            if k.m.near() { for f in 1..k.n - 1 { tile(k, s, [c, k.z(f) + 2.785], 0.30, 0.024) } }
         }
         let win = Win { panes: Panes::Steel(6, 6), ..STEEL };
-        for w in holes.iter().take(k.n as usize - s.main() as usize) { k.win(s, w, 0.0, "Wall", &win) }
-        if s.main() { k.entrance(s, &door, 0.0, "Wall", &Entry { frame: "Steel", stone: if s.l > 3.8 { "Concrete" } else { "" }, lamps: false, ..ENTRY }) }
-        // flat piers of brick at its corners
+        for w in holes.iter().take(k.n as usize - s.main() as usize) { k.win(s, w, 0.0, "Concrete", &win) }
+        if s.main() { k.entrance(s, &door, 0.0, "Concrete", &Entry { frame: "Steel", stone: if s.l > 3.8 { "Concrete" } else { "" }, lamps: false, ..ENTRY }) }
+        // flat piers at its corners
         let e = (s.l * 0.15).clamp(0.4, 0.8);
-        for u in [[0.0, e], [s.l - e, s.l]] { post(k, s, "Wall", u, [0.0, 0.14], [0.0, top - 0.25]); plinth(k, s, u, 0.14) }
+        for u in [[0.0, e], [s.l - e, s.l]] { post(k, s, "Concrete", u, [0.0, 0.14], [0.0, top - 0.25]); plinth(k, s, u, 0.14) }
     }
     let z = band(k, &ss, "Concrete", top - 0.35, &[[0.18, 0.20], [0.22, 0.34], [0.12, 0.42]]);
     if k.m.mid() { for s in &ss { let n = (s.l / 0.8).round().max(1.0); let at: Vec<f64> = (0..n as usize).map(|i| (i as f64 + 0.5) * s.l / n).collect(); k.row(s, "Concrete", &at, 0.0, top - 0.66, [0.30, 0.31, 0.19]) } }
-    k.roof(&r, z - 0.05, 0.10, "Wall", "Cap", "Roof", true);
+    k.roof(&r, z - 0.05, 0.10, "Concrete", "Cap", "Roof", true);
     barrel(k, [h[0] + (STEP - t) / 2.0, -h[1] + (t - STEP) / 2.0], z, (t * 0.33).clamp(0.95, 1.75));
 }
 /// A wooden tank with iron hoops, on two beams.

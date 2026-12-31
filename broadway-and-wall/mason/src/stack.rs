@@ -114,12 +114,13 @@ fn part(m: &Mesh, low: f64, roof: f64, up: f64, trees: bool) -> Mesh {
     let mut o = Mesh::new(m.l);
     (o.mats, o.soft) = (m.mats.clone(), m.soft.clone());
     let (mut p, mut u, mut q, mut v): (Vec<V3>, Vec<V2>, Vec<V3>, Vec<V2>) = (vec![], vec![], vec![], vec![]);
-    let (mut tree, mut span, mut whole) = (0, [0.0; 6], false);
+    let (mut tree, mut whole) = (0, false);
     for (i, f) in m.polys.iter().enumerate() {
         let r = f.first as usize..(f.first + f.n) as usize;
         // (the leaves of one tree follow each other and touch)
         if trees && i >= tree && roof < f64::MAX && leaf(m, f) {
-            (tree, span) = (i, [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN]);
+            tree = i;
+            let mut span = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
             while let Some(g) = m.polys.get(tree) {
                 let q = &m.pts[g.first as usize..(g.first + g.n) as usize];
                 if g.mat != f.mat || tree > i && !q.iter().any(|q| (0..3).all(|k| q[k] > span[k] - 0.05 && q[k] < span[k + 3] + 0.05)) { break }

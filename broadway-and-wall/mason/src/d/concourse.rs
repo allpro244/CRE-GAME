@@ -1,6 +1,6 @@
 //! CONCOURSE FLATS, after the apartment houses of the Grand Concourse, the Bronx, 1937: buff brick with bands of dark brick from
-//! window to window, steel casements that turn the building's corners, and over a fluted stone doorway a stack of dark piers that
-//! breaks through the parapet. Shapes: the banded block; its top floors set back behind rails; a rounded street corner.
+//! window to window, steel casements that turn the building's corners, and over a fluted stone doorway a stack of piers in the
+//! brick of the wall that breaks through the parapet, with the dark bands running on across them. Shapes: the banded block; its top floors set back behind rails; a rounded street corner.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -120,25 +120,34 @@ fn banded(k: &mut Kit, s: &Side, u: V2, z: V2, cols: &[V2], rows: &[V2], win: &W
         x = c[1];
     }
 }
-/// A stack: narrow windows between dark piers. Over the roof its wall stands up as a stepped gable with the piers in front.
+/// A stack: narrow windows between piers of the wall's own brick with the wall's own bands, told apart by how far they stand out. Over the roof its wall stands up as a stepped gable with the piers in front.
 fn stack(k: &mut Kit, s: &Side, c: f64, half: f64, z: V2, rows: &[V2]) {
+    let plain = if k.m.l == 2 { "Far" } else { "Wall" };
     let n = ((2.0 * half - PIER[1]) / 1.45).round().max(1.0) as usize;
     let one = (2.0 * half - PIER[1]) / n as f64;
     let x = |i: usize| c - half + one * i as f64;
     let cols: Vec<V2> = (0..n).map(|i| [x(i) + PIER[1], x(i + 1)]).collect();
-    k.grid(s, &Grid { mat: "Band", u: [c - half, c + half], z, cols: &cols, rows, win: &Win { panes: Panes::Steel(2, 4), bar: 0.07, deep: 0.16, ..WIN }, apron: "Panel", ..GRID });
+    k.grid(s, &Grid { mat: plain, u: [c - half, c + half], z, cols: &cols, rows, win: &Win { panes: Panes::Steel(2, 4), bar: 0.07, deep: 0.16, ..WIN }, ..GRID });
     // over the roof: how high the wall stands between two piers, and each pier a little higher than the wall beside it
     let wall = |i: usize| z[1] + 2.05 + 0.85 * i.min(n - 1 - i).min(1) as f64;
     for i in 0..n {
         let (t, u) = (wall(i), [x(i) + 0.05, x(i + 1) + PIER[1] - 0.05]);
-        k.bx(s, "Band", u, [-0.38, 0.20], [z[1], t], "b");
+        k.bx(s, plain, u, [-0.38, 0.20], [z[1], t], "b");
         k.bx(s, "Stone", u, [-0.43, 0.30], [t, t + 0.18], "b");
         if k.m.near() { for j in 0..3 { let v = cols[i][0] + (one - PIER[1]) * (j as f64 + 0.5) / 3.0; k.bx(s, "Wall", [v - 0.06, v + 0.06], [0.20, 0.27], [z[1] + 1.18, t], "kbt") } }
     }
     for i in 0..=n {
         let (a, t) = (x(i), wall(i.min(n - 1)).max(wall(i.max(1) - 1)) + 0.34);
-        k.pier(s, "Band", [a, a + PIER[1]], [0.0, PIER[0]], [z[0], t], true);
-        if k.m.near() { for v in [0.10, 0.28] { k.bx(s, "Wall", [a + v, a + v + 0.08], [PIER[0], PIER[0] + 0.05], [z[0], t], "kbt") } }
+        k.pier(s, plain, [a, a + PIER[1]], [0.0, PIER[0]], [z[0], t], true);
+        // the bands of the wall beside go on round it
+        for r in rows {
+            let (h, u, w) = ((r[1] - r[0]) / 7.0, [a - 0.02, a + PIER[1] + 0.02], [0.0, PIER[0] + 0.02]);
+            match k.m.l {
+                0 => for j in [1.0, 3.0, 5.0] { k.bx(s, "Band", u, w, [r[0] + h * j, r[0] + h * (j + 1.0)], "kbt") },
+                1 => k.bx(s, "Pier", u, w, *r, "kbt"),
+                _ => k.quad(s, "Pier", u, *r, w[1] + 0.02),
+            }
+        }
         k.bx(s, "Stone", [a - 0.04, a + PIER[1] + 0.04], [-0.04, PIER[0] + 0.07], [t, t + 0.16], "b");
     }
 }

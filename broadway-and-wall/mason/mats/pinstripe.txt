@@ -75,7 +75,7 @@ Awning 23262a 0.85 0
 Canopy 23262a 0.85 0
 finish
 Wall 4b544e 0.82 0 block
-Cap 555f59 0.8 0
+Cap 527265 0.8 0
 Panel 2b3330 0.5 0.4
 Louvre 222826 0.5 0.4
 Frame 2a2f2d 0.5 0.4

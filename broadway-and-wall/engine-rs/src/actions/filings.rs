@@ -8,9 +8,6 @@ use crate::state::types::*;
 use crate::state::JsNum;
 use super::Outcome;
 
-/// tax.ts COOLDOWN_M: months after an appeal is decided before the same deed can be appealed again.
-const COOLDOWN_M: f64 = 36.0;
-
 fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
 fn info(s: &GameState, text: String, bbl: Option<&str>) -> NewsItem {
     NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: bbl.map(str::to_string), why: None, lease: None }
@@ -24,7 +21,6 @@ fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crat
     let h = s.holdings.get(bbl)?.clone();
     if h.groundLeased == Some(true) || h.taxAppeal.is_some() { return None; }
     let month = s.month.0;
-    if h.lastTaxAppealM.map_or(f64::NEG_INFINITY, |v| v.0) + COOLDOWN_M > month { return None; }
     let assessed = round(h.assessed.map_or(h.costBasis.0, |v| v.0));
     let target = round(credit::owned_holding_value(s, dv, p, snap, &h));
     if !(target > 0.0) || assessed <= target * 1.05 { return None; }
@@ -109,7 +105,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             let Some(Appeal { assessed, target, fee, months, odds, .. }) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
-                return Outcome::err("An appeal needs an assessment more than 5% above market value and no appeal decided in the last 3 years.");
+                return Outcome::err("An appeal needs an assessment more than 5% above market value.");
             };
             let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
             if total < fee {

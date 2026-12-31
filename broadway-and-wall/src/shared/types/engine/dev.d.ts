@@ -1007,13 +1007,14 @@ export declare function setStanding(s: GameState, orders: StandingOrders): GameS
  * This is the one control that keeps the whole system out of chore territory.
  * Set it once and every deed you close after it arrives configured; set it
  * again and the existing book follows, because a firm that decides to start
- * running its buildings properly does not do it one address at a time.
+ * running its buildings properly does not do it one address at a time. What a
+ * building was given of its own stays, unless `exceptions`.
  */
 export declare function setOpsPolicy(s: GameState, ops: {
     service: -1 | 0 | 1;
     plan: 0 | 1;
     stance?: number;
-}, applyToBook?: boolean): GameState;
+}, applyToBook?: boolean, exceptions?: boolean): GameState;
 /**
  * THE BLOCK'S CORNICE DATUM, ENGINE SIDE.
  *

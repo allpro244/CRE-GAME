@@ -47,14 +47,11 @@ g.month = g.holdings[h.bbl].taxAppeal.decideM;
 E.tickTaxAppeals(g, parcels);
 check(!g.holdings[h.bbl].taxAppeal, "board resolves the hearing");
 check(g.holdings[h.bbl].assessed <= market, "successful appeal reduces assessment to market evidence");
-// over-assessed again the next day, so only the cooldown stands in the way
+// over-assessed again the next day: a new appeal is open at once, at its full fee
 g.holdings[h.bbl].assessed = market * 4;
-check(!E.taxAppealQuote(g, parcels, h.bbl), "three-year cooldown prevents serial refiling");
-const decided = g.month;
-g.month = decided + 35;
-check(!E.taxAppealQuote(g, parcels, h.bbl), "...to the last month of it");
-g.month = decided + 36;
-check(!!E.taxAppealQuote(g, parcels, h.bbl), "...and after three years the assessment can be appealed again");
+check(E.taxAppealQuote(g, parcels, h.bbl)?.fee > 0, "a building over-assessed again can be appealed again");
+g.holdings[h.bbl].assessed = market;
+check(!E.taxAppealQuote(g, parcels, h.bbl), "one assessed at value cannot");
 
 console.log("");
 process.exit(bad ? 1 : 0);

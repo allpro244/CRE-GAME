@@ -53,7 +53,7 @@ export function LeasingExpiring() {
   const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > haveOn(r.bbl);
   const noExt = (r: RollRow) => {
     const h = game.holdings[r.bbl], t = h.tenants[r.idx];
-    if (r.endM - game.month > 9 || t.nonRenewM !== undefined || t.next || t.leavingFor) return noExtension(game, resolveRec(parcels, game, r.bbl)!, h, r.idx);
+    if (r.endM - game.month > 6 || t.nonRenewM !== undefined || t.next || t.leavingFor) return noExtension(game, resolveRec(parcels, game, r.bbl)!, h, r.idx);
     if (t.renewal) return `${r.name} has renewed.`;
     return game.lois.some((l) => l.kind === "renewal" && l.bbl === r.bbl && l.tenantIdx === r.idx) ? "Renewal LOI is open."
       : "Too close to the end of the lease to extend early. The tenant will write to you about renewing.";

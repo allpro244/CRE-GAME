@@ -30,7 +30,7 @@ import { usd, usdExact, usdShort, sf } from "@/ui/format";
 import Fold from "@/ui/Fold";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { renewalAhead } from "@/ui/renewalAhead";
-import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
+import { HousePolicy, setApart } from "@/ui/panels/HousePolicyDesk";
 import { LoiGrid } from "@/ui/panels/DealsPage";
 import { useLabel, occRead, occLabel, occTitle, ViewSwitch, useDeskView } from "@/ui/panels/shared";
 import { Rollover } from "@/ui/rollups/Rollover";
@@ -497,9 +497,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   const [extra, setExtra] = useState<string[]>([]);
   const house = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };
   const newOn = autoLeaseOnClose(game);
-  const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0)
-    || (r.h.service ?? 0) !== house.service
-    || (r.h.plan ?? 1) !== house.plan
+  const differs = (r: BookRow) => setApart(r.h, house)
     || (r.commercial && !!r.h.autoLease !== newOn);
   const shown = rows.filter((r) => differs(r) || extra.includes(r.h.bbl));
   const rest = rows.filter((r) => !shown.includes(r));

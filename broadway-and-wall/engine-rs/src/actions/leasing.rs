@@ -186,9 +186,9 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     Answer::msg("Pre-built suites started.")
 }
 
-/// leasing.ts blendExtendQuote: the lease a tenant 9 months to 6 years from expiry would sign today for more years.
+/// leasing.ts blendExtendQuote: the lease a tenant with up to 6 years left, whose renewal has not started, would sign today for more years.
 pub struct BlendQuote { pub idx: usize, pub name: String, pub sf: f64, pub current: f64, pub market: f64, pub renew_at: f64, pub new_rent: f64, pub add_m: f64, pub new_end_m: f64, pub give_up: f64, pub cost: f64 }
-const NO_EXTENSION: &str = "Early extension needs 9 months to 6 years left on the lease.";
+const NO_EXTENSION: &str = "Early extension needs over 6 months and up to 6 years left on the lease.";
 /// BLEND AND EXTEND. The tenant compares two ways to pay for the same years: its lease to the end and then a renewal, or one rent from today.
 /// A renewal would cost it what the landlord posts, after free rent and fit-out, or what the town's space costs and the move to it, if that is less.
 /// It takes no blended rent that costs it more than that at what money costs it. Its landlord's money costs something else, and where
@@ -202,7 +202,7 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     // (first, whatever is left of the lease: a tenant on its way out will not write about renewing)
     if t.nonRenewM.is_some() || t.next.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return Err(format!("{} is leaving when its lease ends.", t.name)); }
     let left_m = t.endM.0 - s.month.0;
-    if left_m <= 9.0 || left_m > 72.0 { return Err(NO_EXTENSION.into()); }
+    if left_m <= crate::month::leasingmonth::RENEWAL_M || left_m > 72.0 { return Err(NO_EXTENSION.into()); }
     // (one with a request open waits for its answer)
     if let Some(a) = crate::month::leasingmonth::ask_of(s, t, &h.bbl) {
         return Err(format!("{} has asked {}. Answer that first.", t.name, if a.kind.map(|k| k.as_str()) == Some("giveback") { "to hand space back" } else { "for a rent cut" }));

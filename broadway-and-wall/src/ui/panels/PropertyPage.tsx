@@ -12,6 +12,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { gradeOf } from "@/iface/gen/rivals";
 import { walt, unitStatus } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
+import { fundableNow } from "@/iface/gen/credit";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { cover, usd, sf, pctSigned } from "@/ui/format";
 import { syndicateView } from "@/iface/gen/syndicate";
@@ -98,7 +99,7 @@ export function PropertyPage() {
   const vcn = costNew > 0 ? atMarket / costNew : null;
   const vcnText = vcn === null ? "" : `${vcn.toFixed(2)}x, new construction feasible above ${(1 + DEV_MARGIN).toFixed(2)}x`;
   const dev = game.developments[bbl];
-  const taxAppeal = h ? taxAppealQuote(game, parcels, bbl) : null;
+  const taxAppeal = h ? taxAppealQuote(game, parcels, bbl) : null, purse = taxAppeal ? fundableNow(game, parcels) : 0;
   const appealTab: PropTab = built ? "leasing" : "summary";
   const timeline = propertyTimeline(game, bbl);
   // WHICH DESKS THIS BUILDING HAS. A tab that would open on an empty page is
@@ -146,14 +147,13 @@ export function PropertyPage() {
             <Row k="You save if approved" v={`${usd(taxAppeal.yours)}/yr to ${monthLabel(taxAppeal.untilM)}`} />
             <Row k="Decision" v={`${taxAppeal.months} mo, won if still over value by more than 5%`} />
           </div>
-          <button className="btn" style={{ marginTop: 8 }} disabled={game.cash < taxAppeal.fee}
-            title={game.cash < taxAppeal.fee ? `Fee ${usd(taxAppeal.fee)}. Cash ${usd(game.cash)}` : undefined}
+          <button className="btn" style={{ marginTop: 8 }} disabled={purse < taxAppeal.fee}
             onClick={() => useStore.getState().appealTax(bbl)}>
             File appeal, {usd(taxAppeal.fee)}
           </button>
-          <ShortBy need={taxAppeal.fee} have={game.cash} cash />
+          <ShortBy need={taxAppeal.fee} have={purse} />
           <div className="hint">
-            Fee is nonrefundable. If denied, no refiling for 3 yr.
+            Fee is nonrefundable.
           </div>
         </div>
       ) : null);

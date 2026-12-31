@@ -263,7 +263,10 @@ fn bid_gone(s: &mut GameState, bid: &PortfolioSaleBidsItem, why: String) -> Outc
 /// You take a bid for the package: the contract is signed today and closes when the buyer is ready, as one building's does
 /// (month/sales.rs sign_offer). The other bidders are let go.
 fn sign_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
-    if let Some((_, m)) = crate::month::portfolio::signed(s) { return Outcome::err(format!("The package closes in {}. The buyer cannot close sooner.", crate::month::econ::month_label(m))); }
+    if let Some((_, m)) = crate::month::portfolio::signed(s) {
+        if s.month.0 >= m { return accept_portfolio_bid(s, p, who); }
+        return Outcome::err(format!("The package closes in {}. The buyer cannot close sooner.", crate::month::econ::month_label(m)));
+    }
     crate::month::portfolio::stamp_closings(s, p);
     let before = s.clone();
     // (what would stop the closing stops the signing)

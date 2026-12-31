@@ -44,7 +44,7 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
     }
     // how long each buyer needs, by how many came: one figure for all of them would be no choice
     let mut takes = [0; 4];
-    let mut signed: Vec<(String, f64, f64)> = Vec::new();
+    let mut signed = 0;
     for _ in 0..4 {
         month();
         for b in &mine {
@@ -66,18 +66,32 @@ fn a_sale_closes_on_its_buyers_month_and_not_before() {
             let why = act("acceptSaleOffer", json!([b])).unwrap_err();
             assert!(why.contains("cannot close sooner"), "{why}");
             assert!(look(|s| s.holdings.get(b).is_some() && s.cash.0 == cash), "money moved at the signing");
-            signed.push((b.clone(), o.expiresM.0, o.price.0));
+            signed += 1;
         }
     }
-    println!("closes in 1, 2, 3 months: {:?}; {} signed", &takes[1..], signed.len());
+    println!("closes in 1, 2, 3 months: {:?}; {} signed", &takes[1..], signed);
     assert!(takes[1] > 0 && takes[2] > 0, "every buyer needs as long as the next");
-    assert!(signed.len() >= 5);
-    for _ in 0..4 { month(); }
-    let on_time = look(|s| signed.iter().filter(|(b, m, px)| s.exits.iter().any(|e| &e.bbl == b && e.soldM.0 == *m && e.price.0 == *px)).count());
-    let early = look(|s| signed.iter().filter(|(b, m, _)| s.exits.iter().any(|e| &e.bbl == b && e.soldM.0 < *m)).count());
-    println!("{on_time} of {} closed on their month", signed.len());
-    assert_eq!(early, 0);
-    assert!(on_time * 10 >= signed.len() * 7, "{on_time} of {} closed on their month", signed.len());
+    assert!(signed >= 20);
+    // each contract is followed to its end: it closes on the month it names, or it is off and the building is still yours
+    let (mut closed, mut off) = (0, 0);
+    let mut open = look(|s| contracts(s, &mine));
+    for _ in 0..5 {
+        month();
+        look(|s| for (b, due, px) in &open {
+            match s.exits.iter().rev().find(|e| &e.bbl == b && e.soldM.0 == s.month.0) {
+                Some(e) => { assert_eq!((e.soldM.0, e.price.0), (*due, *px), "{b} did not close as signed"); closed += 1; }
+                None if s.month.0 >= *due => { assert!(s.holdings.get(b).is_some(), "{b} is gone with no sale"); off += 1; }
+                None => {}
+            }
+        });
+        open = look(|s| contracts(s, &mine));
+    }
+    println!("{closed} closed on their month, {off} did not");
+    assert!(closed >= 20 && closed > 3 * off, "{closed} closed on their month, {off} did not");
+}
+/// The signed sales, the month each closes and its price.
+fn contracts(s: &GameState, mine: &[String]) -> Vec<(String, f64, f64)> {
+    mine.iter().filter_map(|b| { let o = s.holdings.get(b)?.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true) && o.held != Some(true))?; Some((b.clone(), o.expiresM.0, o.price.0)) }).collect()
 }
 
 #[cfg_attr(test, test)]

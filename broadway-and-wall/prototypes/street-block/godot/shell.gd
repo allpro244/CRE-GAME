@@ -51,7 +51,7 @@ var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var crash = null                 # the report when the game ends badly (crash_report.gd)
-var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
+var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the chosen site, white, and the lot under the pointer
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
 var game_mark := ""              # the page's last word on its game
@@ -184,6 +184,7 @@ func _page_died(keep: bool) -> void:
 	# what the new page starts without, and so never says: a map lens, a lot picked
 	lens_mode = "none"; transit.enabled = false
 	sel_i = -1
+	sel_site = []
 	if marks: marks.set_selection([])
 	status.visible = true
 	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
@@ -370,6 +371,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			photo = bool(m.get("on", false))
 			captions_off = photo
 			status.visible = not photo
+			marks.visible = not photo   # and the lines round lots and the gold on roofs: a picture is of the town
 			if not photo:
 				_photo_lens(false)
 		"orbitLens":
@@ -409,7 +411,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			sel_i = parts[0] if not parts.is_empty() else -1
 			# Vacant lots have no building index. Use the deeds for the ground rim.
 			var site: Array = m.get("site", [b]) if b != null else []
-			marks.set_selection(site)
+			_mark_site(site)
 		"siteWatch":
 			var bbl := str(m.get("bbl", ""))
 			_watch_end()
@@ -502,7 +504,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 func _select(i: int) -> void:
 	# The desktop page owns the card. Never draw the prototype's building prism.
 	sel_i = i
-	marks.set_selection([B[i]["b"]["bbl"]] if i >= 0 else [])
+	_mark_site([B[i]["b"]["bbl"]] if i >= 0 else [])
 
 
 # A click on the city goes to the game, which decides what is selected and sends it back.
@@ -1117,6 +1119,34 @@ func _build_owned(bbls: Array) -> void:
 		var st: Dictionary = owned_status.get(str(b), {})
 		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
+	if not sel_site.is_empty(): _mark_site(sel_site)   # what stands on it may have changed
+
+
+# the chosen site: its lots on the ground and its roof edges
+var sel_site: Array = []
+func _mark_site(site: Array) -> void:
+	sel_site = site
+	var runs := []
+	for b in site: runs.append_array(_roof_edge(str(b)))
+	marks.set_selection(site, runs)
+
+
+# The edges of the roofs on a lot, just over their parapets, as runs of points; none on a lot being built on.
+func _roof_edge(bbl: String) -> Array:
+	for it in dyn_items:
+		if str(it["bbl"]) == bbl and (bool(it.get("cons", false)) or float(it.get("h", 0.0)) <= 0.0): return []
+	var m: Dictionary = world.mason.stands(bbl) if world else {}
+	if not m.is_empty():
+		return world.mason.edge(m, bbl).map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, 0.8, 0.0)))
+	var runs := []
+	for j in by_bbl.get(bbl, []):
+		var top := float(B[j]["b"]["height"]) + 1.25
+		var run := []
+		for p in B[j]["ring"]: run.append(Vector3(p.x, top, p.y))
+		if run.size() > 2:
+			run.append(run[0])
+			runs.append(run)
+	return runs
 # --- end buildings
 
 

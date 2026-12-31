@@ -362,7 +362,7 @@ export function startGodotBridge() {
   watchDeskFits();
 
   let finishKey = "", finishVer = -1;
-  let lensVer = -1;
+  let lensVer = -1, selVer = -1;
   const sendCity = (c: GeneratedCity) => {
     citySent = c;
     const t0 = performance.now();
@@ -395,8 +395,10 @@ export function startGodotBridge() {
   });
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
-    // outlines them (gold and teal); resent when the site or the adjacency changes under it
-    if (!p || s.selectedBBL !== p.selectedBBL || s.adjacency !== p.adjacency || s.game?.merged !== p.game?.merged) {
+    // outlines them; resent when the site or the adjacency changes under it, or the engine's answer about it comes in
+    // (the first click on a building marked nothing)
+    if (!p || s.selectedBBL !== p.selectedBBL || s.adjacency !== p.adjacency || s.game?.merged !== p.game?.merged || selVer !== nativeReadsVersion()) {
+      selVer = nativeReadsVersion();
       const msg = benchTime("sel", () => selMessage(s.game, s.adjacency, s.selectedBBL));
       const k = benchTime("sel", () => JSON.stringify(msg));
       if (k !== selKey) { selKey = k; send(msg); }

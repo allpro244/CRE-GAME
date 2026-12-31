@@ -41,14 +41,14 @@ console.log("\nPORTFOLIO SALE — buyer depth and empty-room silence\n");
     check(q.depth <= E.livingRivals(g).length, "quote depth counts firms on the street, never more");
     check(E.portfolioBuyerDepth(g, parcels, bundle, 1e13) === 0, "a cheque bigger than the street has no buyer");
     check(Number.isFinite(q.depth) && q.depth >= 0, "depth is never invented above the real pool");
-    // With nobody able to fund it, listing must refuse rather than burn nine months: every firm in distress buys nothing.
+    // With nobody able to fund it, it can still be listed, and stands until somebody can: every firm in distress buys nothing.
     {
       const broke = structuredClone(g);
       for (const r of broke.rivals) r.stressMs = 1;
       const none = E.portfolioQuote(broke, parcels, bundle);
       check(none.depth === 0, `a street in distress has no buyer (${none.depth})`);
       const listed = E.listPortfolio(broke, parcels, bundle, none.indicative);
-      check(!!listed.err && !listed.s.portfolioSale, "a book nobody in town can fund cannot go to market as a portfolio");
+      check(!listed.err && !!listed.s.portfolioSale, "a book nobody in town can fund today still goes to market");
     }
     check(q.depth > 0, `a firm in town can fund the book (${q.depth})`);
     if (q.depth > 0) {

@@ -521,6 +521,8 @@ export interface Comp {
     sf: number;
     r?: 1; /** its address's band (`locScoreOf` / 10), for the location swing (bands.ts) */
     lb?: number;
+    /** The log of its place's worth over the use's average place, where the use's climb is read (bands.rs `read_climb`). */
+    g?: number;
 }
 /** How far back a signed lease counts as a comp, months. [K: judgement, no source found — no published standard look-back for commercial lease comps was found.] */
 export declare const COMP_WINDOW_M = 6;

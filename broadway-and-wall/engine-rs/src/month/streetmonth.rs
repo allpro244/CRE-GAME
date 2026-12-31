@@ -1042,7 +1042,8 @@ fn renew_in_place(s: &mut GameState, v: &View, b: &Bld, ri: usize, me: usize, t:
     t.deposit = Some(JsNum(lr::deposit_for(t.rentPsf.0, t.sf.0, t.credit.0)));
     let sc = b.sc(k);
     let swing = rent::swing_of(&s.econ, &b.rec, ks, sc);
-    tm::record_lease(&mut s.econ, ks, m, face, face * tm::paid_share(term_m, free_m), mkt * deal.map_or(1.0, |d| d.2), t.sf.0, band_of(sc), swing, true, Some(lr::loc_band_of(&b.rec, ks)));
+    let place = rent::place_ln(&s.econ, &b.rec, ks);
+    tm::record_lease(&mut s.econ, ks, m, face, face * tm::paid_share(term_m, free_m), mkt * deal.map_or(1.0, |d| d.2), t.sf.0, band_of(sc), swing, true, Some(lr::loc_band_of(&b.rec, ks)), place);
     max(0.0, was - t.sf.0)
 }
 
@@ -1146,7 +1147,8 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     roll_mut(s, ri).t.push(lease);
     let eff_signed = face * tm::paid_share(term_m, free_m);
     let swing = rent::swing_of(&s.econ, &b.rec, ks, sc);
-    tm::record_lease(&mut s.econ, ks, m, face, eff_signed, pick.mkt * pick.ff, pick.take, band_of(sc), swing, false, Some(lr::loc_band_of(&b.rec, ks)));
+    let place = rent::place_ln(&s.econ, &b.rec, ks);
+    tm::record_lease(&mut s.econ, ks, m, face, eff_signed, pick.mkt * pick.ff, pick.take, band_of(sc), swing, false, Some(lr::loc_band_of(&b.rec, ks)), place);
     let since = roll(s, ri).vac.as_ref().and_then(|x| x.get(ks)).map(|x| x.0);
     let left = v.avail(s, ri, b, k);
     let full = left < b.min[k];

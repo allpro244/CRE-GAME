@@ -986,6 +986,7 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rentFilt: Option<JsMap<EconRentFiltEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub subjRent: Option<JsMap<JsMap<SubjectRead>>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub locBands: Option<JsMap<EconLocBandsEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rentClimb: Option<JsMap<EconRentClimbEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub postedPkg: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capRead: Option<JsMap<CapRead>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub islandHeld0: Option<Vec<JsNum>>,
@@ -1203,6 +1204,7 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bandStamp: Option<JsMap<EconBandStampEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tierCtx: Option<EconTierCtx>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub darkSf: Option<JsMap<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub clearedLet: Option<JsMap<JsNum>>,
     pub cityVac: JsMap<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub preVacMult: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub vacTellM: Option<JsNum>,
@@ -2076,6 +2078,17 @@ pub struct Comp {
     pub sf: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub r: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lb: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub g: Option<JsNum>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct EconRentClimbEntry {
+    pub by: JsNum,
+    pub at: JsNum,
+    /// the leases `at` is the mean of
+    pub n: JsNum,
+    pub P: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2094,6 +2107,9 @@ pub struct EconRentFiltEntry {
 #[allow(non_snake_case)]
 pub struct SubjectRead {
     pub y: JsNum,
+    /// the log climb in the quote the read was last taken against (none: the full step)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")]
+    pub c: Option<JsNum>,
     pub P: JsNum,
     pub m: JsNum,
     pub yb: JsNum,

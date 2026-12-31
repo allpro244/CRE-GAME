@@ -1,6 +1,6 @@
-//! NEW TOWNHOUSES, after the row on State Street, Brooklyn, 2006: attached brick houses in three related tones, each with one
-//! wide steel window and one narrow one to a floor, a stoop, a thin steel canopy, and a roof line that steps a little from
-//! house to house. Shapes: flat brick fronts; a zinc top floor set back; steel bay windows two floors high.
+//! NEW TOWNHOUSES, after the row on State Street, Brooklyn, 2006: attached houses of one brick, each with one wide
+//! steel window and one narrow one to a floor, a stoop, a thin steel canopy, and a roof line that steps a little from
+//! house to house. Shapes: flat brick fronts; a zinc top floor set back; brick bay windows two floors high.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot, Tray};
@@ -13,9 +13,9 @@ const HEAD: f64 = 2.80;
 /// how high the first floor lies behind a stoop
 const UP: f64 = 0.96;
 
-/// One house: its piece of the wall, its brick, how far its front stands out of the row, how much its parapet is higher than the
-/// lowest, its wide window and its narrow one (over the door). `low`: the paint of its street level.
-struct House { s: Side, brick: &'static str, low: &'static str, w: f64, up: f64, wide: V2, slim: V2, panes: Panes }
+/// One house: its piece of the wall, how far its front stands out of the row, how much its parapet is higher than the
+/// lowest, its wide window and its narrow one (over the door). `low`: what its street level is made of.
+struct House { s: Side, low: &'static str, w: f64, up: f64, wide: V2, slim: V2, panes: Panes }
 impl House {
     /// where its front begins and ends: at a street corner it goes on to the front round it, at a back it stops
     fn u(&self) -> V2 { let (s, w) = (&self.s, self.w); if s.main() { [0.0, s.u1(w)] } else { [s.u0(w), s.l] } }
@@ -30,10 +30,9 @@ fn row(s: &Side, floors: i32) -> Vec<House> {
         let (e, door) = (cl(one * 0.09, 0.40, 0.62), 1.15);
         let (wide, slim) = ([e, one - 2.0 * e - door], [one - e - door, one - e]);
         let first = j % 2 == 0;
-        let brick = ["Brick", "Brown", "Brick", "Plum"][j % 4];
         House {
             s: s.part(one * h as f64, one * (h + 1) as f64),
-            brick, low: if floors < 2 { brick } else { "Base" }, w: if first { 0.20 } else { 0.0 },
+            low: if floors < 2 { "Brick" } else { "Base" }, w: if first { 0.20 } else { 0.0 },
             up: [0.30, 0.0, 0.30, 0.12][j % 4] + if lead[h] { 0.45 } else { 0.0 },
             wide, slim, panes: if first { Panes::Tee(3) } else { Panes::Part(0.34) },
         }
@@ -61,7 +60,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         }
         for h in row(&s, main) {
             house(&mut k, &h, &lot, main, &win);
-            parapet(&mut k, &h.s, h.brick, h.u(), h.w, roof, 0.62 + h.up);
+            parapet(&mut k, &h.s, "Brick", h.u(), h.w, roof, 0.62 + h.up);
         }
     }
     let p: Vec<V3> = ring.iter().map(|q| at(*q, roof)).collect();
@@ -90,7 +89,7 @@ fn house(k: &mut Kit, h: &House, lot: &Lot, main: i32, win: &Win) {
     // a front that stands out of the row has its two sides
     if w > 0.0 {
         let q = |u: f64, w: f64, z: f64| s.at(u, w, z);
-        for (mat, z) in [(h.low, [0.0, GH]), (h.brick, [GH, roof])] {
+        for (mat, z) in [(h.low, [0.0, GH]), ("Brick", [GH, roof])] {
             if u[0] == 0.0 { k.m.quad(mat, q(0.0, 0.0, z[0]), q(0.0, w, z[0]), q(0.0, w, z[1]), q(0.0, 0.0, z[1])) }
             if u[1] == s.l { k.m.quad(mat, q(s.l, w, z[0]), q(s.l, 0.0, z[0]), q(s.l, 0.0, z[1]), q(s.l, w, z[1])) }
         }
@@ -100,32 +99,29 @@ fn house(k: &mut Kit, h: &House, lot: &Lot, main: i32, win: &Win) {
     let bay = if lot.shape == 3 && main >= 2 { 1..main.min(3) } else { 0..0 };
     let rows = k.rows(1, main, SILL, HEAD);
     let open: Vec<V2> = (1..main).filter(|f| !bay.contains(f)).map(|f| rows[f as usize - 1]).collect();
-    // (the houses that stand back have their windows in a frame of stone, the others under a lintel)
-    let framed = Win { sill: "", over: Over::None, trim: "Sill", trim_w: 0.18, ..*win };
-    let win = if w > 0.0 { win } else { &framed };
     let wide = Win { panes: h.panes, ..*win };
-    k.grid(s, &Grid { mat: h.brick, u: [u[0], mid], z: [GH, roof], w, cols: &[h.wide], rows: &open, win: &wide, ..GRID });
-    k.grid(s, &Grid { mat: h.brick, u: [mid, u[1]], z: [GH, roof], w, cols: &[h.slim], rows: &rows, win: &Win { panes: Panes::One, ..*win }, ..GRID });
-    if w == 0.0 && k.m.mid() { for r in &rows { if bay.is_empty() || open.contains(r) { k.quad(s, "Sill", [h.wide[1] + 0.1, h.slim[0] - 0.1], [r[0] - 0.18, r[1] + 0.18], 0.028) } } }
+    k.grid(s, &Grid { mat: "Brick", u: [u[0], mid], z: [GH, roof], w, cols: &[h.wide], rows: &open, win: &wide, ..GRID });
+    k.grid(s, &Grid { mat: "Brick", u: [mid, u[1]], z: [GH, roof], w, cols: &[h.slim], rows: &rows, win: &Win { panes: Panes::One, ..*win }, ..GRID });
     for r in &open { k.guard(s, [h.wide[0] + 0.05, h.wide[1] - 0.05], w - 0.16, r[0], "Metal") }
-    if !bay.is_empty() { let z = [k.z(bay.start) + 0.05, k.z(bay.end) + 0.05]; steel_bay(k, h, z, &rows[..bay.len()]) }
+    if !bay.is_empty() { let z = [k.z(bay.start) + 0.05, k.z(bay.end) + 0.05]; brick_bay(k, h, z, &rows[..bay.len()]) }
 }
-/// A window of steel that stands out of the wall, one or two floors high.
-fn steel_bay(k: &mut Kit, h: &House, z: V2, rows: &[V2]) {
+/// A bay of the house's own brick, one or two floors high, with the windows of the rest, under a thin edge of steel.
+fn brick_bay(k: &mut Kit, h: &House, z: V2, rows: &[V2]) {
     let s = h.s.out(h.w);
     let shift = -h.s.u0(h.w);
     let u = [h.wide[0] - 0.06 + shift, h.wide[1] + 0.06 + shift];
     let out = 0.72;
     for (i, b) in jut(&s, u, out, 0.0).iter().enumerate() {
-        let win = Win { panes: if i == 1 { Panes::Leaves(3) } else { Panes::One }, frame: "Metal", bar: 0.07, deep: k.m.pick(0.10, 0.10, 0.04), ..WIN };
-        let e = if i == 1 { 0.14 } else { 0.08 };
-        k.grid(b, &Grid { mat: "Zinc", u: b.span(0.0), z, cols: &[[e, b.l - e]], rows, win: &win, ..GRID });
+        let win = Win { panes: if i == 1 { h.panes } else { Panes::One }, frame: "Metal", bar: 0.07, deep: k.m.pick(0.14, 0.07, 0.04), sill: "Sill", over: Over::Lintel("Sill", 0.24), ..WIN };
+        let e = if i == 1 { 0.32 } else { 0.17 };
+        k.grid(b, &Grid { mat: "Brick", u: b.span(0.0), z, cols: &[[e, b.l - e]], rows, win: &if i == 1 { win } else { Win { deep: k.m.pick(0.14, 0.06, 0.04), sill: "", over: Over::None, ..win } }, ..GRID });
     }
     let p = [s.p(u[0], 0.0), s.p(u[0], out), s.p(u[1], out), s.p(u[1], 0.0)];
     let lid: Vec<V3> = p.iter().map(|q| at(*q, z[1])).collect();
     let foot: Vec<V3> = p.iter().rev().map(|q| at(*q, z[0])).collect();
-    k.m.poly("Zinc", &lid);
-    k.m.poly("Zinc", &foot);
+    k.m.poly("Metal", &lid);
+    k.m.poly("Brick", &foot);
+    if k.m.mid() { for b in jut(&s, u, out, 0.0) { k.quad(&b, "Metal", b.span(0.08), [z[1] - 0.16, z[1]], 0.08); k.strip(&b, "Metal", None, 0.0, 0.08, z[1], true); k.strip(&b, "Metal", None, 0.0, 0.08, z[1] - 0.16, false) } }
 }
 /// The ground floor of a house: a stoop beside a planted front; a shop; a garage.
 fn street(k: &mut Kit, h: &House, ground: u8) {

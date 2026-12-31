@@ -1,0 +1,148 @@
+# lantern: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b4ab97 0.85 0 block
+WallF aba391 0.85 0 block
+Spandrel 99907f 0.85 0
+Stone beb5a1 0.8 0
+Shaft beb5a1 0.8 0
+Shaft~ ada695 0.8 0
+Round beb5a1 0.8 0
+Rail~ c4bca8 0.8 0
+Base a89f8b 0.85 0 block
+Plinth 787264 0.8 0
+Core 5a564d 0.85 0
+Panel 4b4a44 0.5 0.2
+Frame 47453e 0.5 0.2
+Bronze 49433a 0.45 0.4
+Dome 5b8775 0.6 0.1
+Lamp bcb090 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 37342d 0.6 0
+Awning 56524a 0.85 0
+Roof 7b7872 0.95 0 gravel
+Brass 8a7650 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 47453e
+Shop glass low_iron shop 49433a
+Lobby glass low_iron lobby 49433a
+finish
+Wall beb8aa 0.85 0 block
+WallF b5b0a4 0.85 0 block
+Spandrel a7a193 0.85 0
+Stone c9c3b5 0.8 0
+Shaft c9c3b5 0.8 0
+Shaft~ b6b2a7 0.8 0
+Round c9c3b5 0.8 0
+Rail~ cfcabd 0.8 0
+Base b4ae9f 0.85 0 block
+Plinth 837e73 0.8 0
+Core 62605a 0.85 0
+Panel 54575a 0.5 0.2
+Frame 4e5254 0.5 0.2
+Bronze 4a4a47 0.45 0.4
+Dome 666b6b 0.6 0.1
+Lamp c0b89e 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 3a3c3b 0.6 0
+Awning 5c5d5a 0.85 0
+Glass glass low_iron office 4e5254
+Shop glass low_iron shop 4a4a47
+Lobby glass low_iron lobby 4a4a47
+finish
+Wall 83827e 0.85 0 block
+WallF 7c7c79 0.85 0 block
+Spandrel 676663 0.85 0
+Stone 92918c 0.8 0
+Shaft 92918c 0.8 0
+Shaft~ 868683 0.8 0
+Round 92918c 0.8 0
+Rail~ 989793 0.8 0
+Base 74736f 0.85 0 block
+Plinth 4f4e4b 0.8 0
+Core 454543 0.85 0
+Panel 3a3c3e 0.5 0.2
+Frame 35383a 0.5 0.2
+Bronze 3a3b3b 0.45 0.4
+Dome 555c59 0.6 0.1
+Lamp a8a08a 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 2c2e30 0.6 0
+Awning 464a4c 0.85 0
+Glass glass low_iron office 35383a
+Shop glass low_iron shop 3a3b3b
+Lobby glass low_iron lobby 3a3b3b
+finish
+Wall 9c8b6e 0.85 0 brick
+WallF 95866a 0.85 0 brick
+Spandrel 807056 0.85 0 brick
+Stone b9ab8c 0.8 0
+Shaft b9ab8c 0.8 0
+Shaft~ a89d82 0.8 0
+Round b9ab8c 0.8 0
+Rail~ bfb293 0.8 0
+Base ac9e80 0.85 0 block
+Plinth 7a6d55 0.8 0
+Core 554d3f 0.85 0
+Panel 48433a 0.5 0.2
+Frame 403b33 0.5 0.2
+Bronze 463e32 0.45 0.4
+Dome 4f7b69 0.6 0.1
+Lamp b9a980 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 342e26 0.6 0
+Awning 51493b 0.85 0
+Glass glass low_iron office 403b33
+Shop glass low_iron shop 463e32
+Lobby glass low_iron lobby 463e32
+finish
+Wall 9d9a93 0.85 0 brick
+WallF 96938d 0.85 0 brick
+Spandrel 817e78 0.85 0 brick
+Stone b3aea1 0.8 0
+Shaft b3aea1 0.8 0
+Shaft~ a39f95 0.8 0
+Round b3aea1 0.8 0
+Rail~ b9b5a8 0.8 0
+Base a5a094 0.85 0 block
+Plinth 6b6861 0.8 0
+Core 504e49 0.85 0
+Panel 44474a 0.5 0.2
+Frame 3d4144 0.5 0.2
+Bronze 424240 0.45 0.4
+Dome 5c6469 0.6 0.1
+Lamp b5ac94 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 303234 0.6 0
+Awning 505154 0.85 0
+Glass glass low_iron office 3d4144
+Shop glass low_iron shop 424240
+Lobby glass low_iron lobby 424240
+finish
+Wall 7c4d3c 0.85 0 brick
+WallF 784f3f 0.85 0 brick
+Spandrel 633b2f 0.85 0 brick
+Stone b3a68c 0.8 0
+Shaft b3a68c 0.8 0
+Shaft~ a39882 0.8 0
+Round b3a68c 0.8 0
+Rail~ b9ad93 0.8 0
+Base a3967d 0.85 0 block
+Plinth 6b6151 0.8 0
+Core 4d4338 0.85 0
+Panel 3c352e 0.5 0.2
+Frame 383029 0.5 0.2
+Bronze 423729 0.45 0.4
+Dome 4a7664 0.6 0.1
+Lamp b5a57f 0.5 0 lamp
+Iron 2c2c2b 0.5 0.4
+Foot 5b5954 0.8 0
+Board 2e2821 0.6 0
+Awning 4f4539 0.85 0
+Glass glass low_iron office 383029
+Shop glass low_iron shop 423729
+Lobby glass low_iron lobby 423729

@@ -1,5 +1,6 @@
 //! TUDOR TOWER, after Prospect Tower, Tudor City, New York, 1927: rough brown brick over a stone base with flat pointed
-//! arches, leaded casements, stone bays that climb to steep gables, a battlement round the roof. Shapes: gables and
+//! arches, leaded casements with stone sills and heads, shallow bays of the same brick that climb to steep stone gables, a
+//! battlement round the roof. Shapes: gables and
 //! battlements; two setbacks under a tank house with stone pinnacles; a steep slate roof with dormers and chimneys.
 use crate::kit::*;
 use crate::mesh::*;
@@ -10,7 +11,7 @@ const GH: f64 = 4.8;
 const FL: f64 = 3.2;
 const SILL: f64 = 0.82;
 const HEAD: f64 = 2.60;
-/// a stone bay with its three lights, and how far it stands out
+/// a bay with its three lights, and how far it stands out
 const BAY: f64 = 3.7;
 const OUT: f64 = 0.32;
 
@@ -40,7 +41,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
         if i + 1 < parts { z = k.ledge(&ss, "Stone", k.z(f.end) - 0.10, 0.0, &[[0.16, 0.08], [0.14, 0.18]]) }
     }
     let roof = k.z(main);
-    // the stone bays end in gables, the brick between them in teeth
+    // the bays end in gables of stone, the brick between them in teeth
     let y = k.ledge(&ss, "Stone", roof - 0.16, 0.0, &[[0.14, 0.10], [0.20, 0.24]]);
     let teeth = y + 0.85;
     k.roof(&ring, roof, teeth - roof - 0.12, "Wall", "Stone", "Roof", true);
@@ -90,7 +91,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     }
     k.info
 }
-/// Where the stone bays of a front are: none at a corner, about twelve metres apart, one in the middle of a short front.
+/// Where the bays of a front are: none at a corner, about twelve metres apart, one in the middle of a short front.
 fn marks(s: &Side) -> Vec<V2> {
     if !s.street() || s.l < 9.0 { return vec![] }
     let n = ((s.l - 2.0) / 11.5).round().max(1.0) as usize;
@@ -115,24 +116,26 @@ fn plain(k: &mut Kit, s: &Side, z0: f64, f: Range<i32>, rich: bool) {
 fn wall(k: &mut Kit, s: &Side, b: Bit, z0: f64, f: Range<i32>) {
     let (u, z) = (s.span(0.0), [z0, k.z(f.end)]);
     match b {
-        Bit::Turn => k.quad(s, "Stone", u, z, 0.0),
+        Bit::Turn => k.quad(s, "Wall", u, z, 0.0),
         Bit::Plain => plain(k, s, z0, f, false),
         Bit::Bay => {
-            // stone from floor to floor round three lights with a bar across
+            // the wall's brick round three lights with a bar across, on one sill and under one head of stone
             let cols = split(&[[0.42, s.l - 0.42]], 3, 0.20);
             let win = Win { panes: Panes::Steel(2, 5), sill: "", deep: 0.24, ..LEAD };
-            k.windows(s, &Grid { mat: "Stone", u, z, cols: &cols, rows: &k.rows(f.start, f.end, SILL - 0.12, HEAD + 0.10), win: &win, apron: "Panel", ..GRID });
-            if k.m.near() && k.lean < 2 { for g in f.clone() { let y = k.z(g) + 0.16; for c in &cols { shield(k, s, [(c[0] + c[1]) / 2.0, y + 0.10], if g > f.start || z0 < y { 0.20 } else { 0.0 }) } } }
+            let rows = k.rows(f.start, f.end, SILL, HEAD);
+            k.windows(s, &Grid { u, z, cols: &cols, rows: &rows, win: &win, ..GRID });
+            let all = [[cols[0][0], cols[cols.len() - 1][1]]];
+            k.heads(s, "Stone", &all, &rows, 0.14, 0.20);
+            k.sills(s, "Stone", &all, &rows);
+            // ribs of brick up its edges, and between the floors a raised panel under each light
+            if k.m.near() {
+                for u in [[0.0, 0.20], [s.l - 0.20, s.l]] { k.bx(s, "Wall", u, [0.0, 0.09], z, "kbt") }
+                if k.lean < 2 { for r in rows.iter().skip(1) { for c in &cols { k.bx(s, "Wall", [c[0] + 0.08, c[1] - 0.08], [0.0, 0.07], [r[0] - 1.02, r[0] - 0.36], "kb") } } }
+            }
         }
     }
 }
-/// a small carved shield on a panel
-fn shield(k: &mut Kit, s: &Side, c: V2, r: f64) {
-    if r < 0.01 { return }
-    let p = [[-r, r], [-r, -r * 0.2], [0.0, -r], [r, -r * 0.2], [r, r]].map(|q| s.at(c[0] + q[0], 0.03, c[1] + q[1]));
-    k.m.poly("Stone", &p)
-}
-/// The steep gable over a stone bay, with a window in it and a finial.
+/// The steep gable of stone over a bay, with a window in it and a finial.
 fn gable(k: &mut Kit, s: &Side, z: f64, high: f64) {
     let l = s.l;
     let e = 0.5;

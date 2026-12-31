@@ -1,0 +1,142 @@
+# tankhouse: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b4a78c 0.9 0 brick
+WallF b5a98e 0.9 0 brick
+Rib bfb399 0.9 0 brick
+Panel a0937a 0.9 0 brick
+Base b6ae9b 0.8 0 block
+Stone c1b8a5 0.8 0
+Carve a89f8d 0.8 0
+Frame 4a463e 0.6 0
+Copper 5a8675 0.6 0.1
+Seam 566159 0.6 0.1
+Tile 70685d 0.8 0
+TileRib 60594f 0.8 0
+Louver 45433d 0.7 0
+Slat 6a675d 0.7 0
+Iron 2c2e2e 0.5 0.4
+Foot 5b5750 0.6 0
+Board 2c2e2e 0.6 0
+Awning 55544b 0.85 0
+Canopy 55544b 0.85 0
+Glass glass low_iron home 4a463e
+Shop glass low_iron shop 2c2e2e
+Lobby glass low_iron lobby 2c2e2e
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+finish
+Wall 85827b 0.9 0 brick
+WallF 87847d 0.9 0 brick
+Rib 918e87 0.9 0 brick
+Panel 726f69 0.9 0 brick
+Base a39f95 0.8 0 block
+Stone aeaaa0 0.8 0
+Carve 8e8a81 0.8 0
+Frame 2f3234 0.6 0
+Copper 4d7967 0.6 0.1
+Seam 4b5450 0.6 0.1
+Tile 5e6060 0.8 0
+TileRib 505252 0.8 0
+Louver 35373a 0.7 0
+Slat 56595b 0.7 0
+Iron 292b2d 0.5 0.4
+Foot 4c4b48 0.6 0
+Board 292b2d 0.6 0
+Awning 43474a 0.85 0
+Canopy 43474a 0.85 0
+Glass glass low_iron home 2f3234
+Shop glass low_iron shop 292b2d
+Lobby glass low_iron lobby 292b2d
+finish
+Wall cac4b6 0.9 0 brick
+WallF cac4b7 0.9 0 brick
+Rib d0cabd 0.9 0 brick
+Panel b2ab9d 0.9 0 brick
+Base bcb6a8 0.8 0 block
+Stone c9c2b4 0.8 0
+Carve a8a294 0.8 0
+Frame 37393a 0.6 0
+Copper 54806e 0.6 0.1
+Seam 505c56 0.6 0.1
+Tile 666461 0.8 0
+TileRib 575552 0.8 0
+Louver 40423f 0.7 0
+Slat 66665f 0.7 0
+Iron 2a2c2c 0.5 0.4
+Foot 5a5852 0.6 0
+Board 2a2c2c 0.6 0
+Awning 4e544f 0.85 0
+Canopy 4e544f 0.85 0
+Glass glass low_iron home 37393a
+Shop glass low_iron shop 2a2c2c
+Lobby glass low_iron lobby 2a2c2c
+finish
+Wall 98907c 0.9 0 brick
+WallF 9a937f 0.9 0 brick
+Rib a49c89 0.9 0 brick
+Panel 837c6a 0.9 0 brick
+Base b1aa9b 0.8 0 block
+Stone bcb5a5 0.8 0
+Carve a0998a 0.8 0
+Frame 403b34 0.6 0
+Copper 517d6b 0.6 0.1
+Seam 515955 0.6 0.1
+Tile 605b53 0.8 0
+TileRib 514d46 0.8 0
+Louver 3b3833 0.7 0
+Slat 5c5850 0.7 0
+Iron 2d2b29 0.5 0.4
+Foot 55524b 0.6 0
+Board 2d2b29 0.6 0
+Awning 575349 0.85 0
+Canopy 575349 0.85 0
+Glass glass low_iron home 403b34
+Shop glass low_iron shop 2d2b29
+Lobby glass low_iron lobby 2d2b29
+finish
+Wall 63625f 0.9 0 brick
+WallF 676663 0.9 0 brick
+Rib 706f6b 0.9 0 brick
+Panel 535250 0.9 0 brick
+Base 96938b 0.8 0 block
+Stone a19e96 0.8 0
+Carve 827f77 0.8 0
+Frame 2a2c2e 0.6 0
+Copper 45715f 0.6 0.1
+Seam 444d4a 0.6 0.1
+Tile 505355 0.8 0
+TileRib 434648 0.8 0
+Louver 2b2d2f 0.7 0
+Slat 484b4d 0.7 0
+Iron 26282a 0.5 0.4
+Foot 434240 0.6 0
+Board 26282a 0.6 0
+Awning 3c4043 0.85 0
+Canopy 3c4043 0.85 0
+Glass glass low_iron home 2a2c2e
+Shop glass low_iron shop 26282a
+Lobby glass low_iron lobby 26282a
+finish
+Wall 7a6757 0.9 0 brick
+WallF 7f6e5e 0.9 0 brick
+Rib 867464 0.9 0 brick
+Panel 66574a 0.9 0 brick
+Base b4ae9e 0.8 0 block
+Stone c0b9a8 0.8 0
+Carve a39d8d 0.8 0
+Frame 37322e 0.6 0
+Copper 4c7866 0.6 0.1
+Seam 4c5450 0.6 0.1
+Tile 57504b 0.8 0
+TileRib 48433f 0.8 0
+Louver 322f2b 0.7 0
+Slat 534d48 0.7 0
+Iron 2b2b2a 0.5 0.4
+Foot 504c47 0.6 0
+Board 2b2b2a 0.6 0
+Awning 4f4943 0.85 0
+Canopy 4f4943 0.85 0
+Glass glass low_iron home 37322e
+Shop glass low_iron shop 2b2b2a
+Lobby glass low_iron lobby 2b2b2a

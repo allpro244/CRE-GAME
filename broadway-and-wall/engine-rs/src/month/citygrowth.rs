@@ -128,11 +128,44 @@ fn on_schedule(s: &GameState, key: &str, rate: f64) -> f64 {
     let x = (s.month.0 - 1.0) * rate + super::demand::hash01(&format!("{}:sched:{}", crate::fmt::number_to_string(s.seed.0), key));
     (x + rate).floor() - x.floor()
 }
-/// market.ts retireStock.
-pub(super) fn retire_stock(e: &mut Econ, rec: &ParcelRecord) {
+/// The feet of one use in a building that the month's count took as let: off the street's roll, or off the record of what
+/// you held when the month opened (street.rs `sync_street_rolls`), which a buyout or a sale since has not touched.
+fn counted_let(s: &GameState, rec: &ParcelRecord, k: &str) -> f64 {
+    let (e, bbl, cap) = (&s.econ, &rec.bbl, super::lots::use_rentable_sf(rec, k));
+    let feet = if k == "multifamily" {
+        match e.heldFlats.as_ref().and_then(|m| m.get(bbl)) {
+            Some(o) => cap * o.0,
+            None => e.flatRolls.as_ref().and_then(|m| m.get(bbl)).map_or(0.0, |r| r.occ.0),
+        }
+    } else {
+        let roll = e.heldTenants.as_ref().and_then(|m| m.get(bbl)).or_else(|| e.streetRolls.as_ref().and_then(|m| m.get(bbl)).map(|r| &r.t));
+        roll.into_iter().flatten().filter(|t| t.r#use.map_or(rec.class.as_str(), |u| u.as_str()) == k).map(|t| max(0.0, t.sf.0)).sum()
+    };
+    if feet > 0.0 { min(feet, cap) } else { 0.0 }
+}
+/// A BUILDING COMES DOWN, or is emptied to be converted: its floors leave the town's stock, and the tenants on them leave
+/// the town's occupied feet the same day. Only the floors used to go, and the tenants stayed until the next month's count: a
+/// full shed cleared in a tight market left more space occupied than there was (seed 550991, month 181: 48,419 of 48,420 sf
+/// let, then 2,035,139 occupied of 2,007,779).
+pub(crate) fn retire_building(s: &mut GameState, rec: &ParcelRecord) {
+    let on_street = s.econ.flatRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some());
     for k in BUILT_CLASSES {
         let sf = super::lots::use_rentable_sf(rec, k);
-        if sf > 0.0 { super::devmonth::add_stock(e, k, -sf); }
+        if !(sf > 0.0) { continue; }
+        let gone = counted_let(s, rec, k);
+        let e = &mut s.econ;
+        super::devmonth::add_stock(e, k, -sf);
+        // (the flats are counted after the town's space is, so next month's count reads this one's)
+        if on_street && k == "multifamily" { if let Some(f) = e.flatSpace.as_mut() {
+            f.cap = JsNum(max(0.0, f.cap.0 - sf));
+            f.r#let = JsNum(max(0.0, f.r#let.0 - gone));
+        } }
+        if !(gone > 0.0) { continue; }
+        let was = gm(&e.occupied, k).unwrap_or(0.0);
+        let left = max(0.0, was - gone);
+        e.occupied.set(k, JsNum(left));
+        let c = e.clearedLet.get_or_insert_with(super::econ::zero4);
+        c.set(k, JsNum(gm(c, k).unwrap_or(0.0) + was - left));
     }
 }
 fn owned_by_firm(s: &GameState, bbl: &str) -> bool { crate::state::firm_of(&s.rivals, bbl).is_some() }
@@ -153,15 +186,13 @@ fn clearable(s: &GameState, bbl: &str) -> bool {
     true
 }
 
-/// Clear `bbl` to land: the stock retired, occupied kept within housable, the record and the paper.
-fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, outcome: String, text: String) {
+/// Clear `bbl` to land: its floors and its tenants off the town's count, the record and the paper.
+pub fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, outcome: String, text: String) {
     let bbl = rec.bbl.clone();
     let old_sf = rec.bldgArea.0;
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
-    retire_stock(&mut s.econ, rec);
-    let house = super::econ::housable_stock(&s.econ, use_);
-    if gm(&s.econ.occupied, use_).unwrap_or(0.0) > house { s.econ.occupied.set(use_, JsNum(house)); }
+    retire_building(s, rec);
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
     let mut ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("demolished").unwrap(), r#use: None, sf: Some(JsNum(old_sf)), floors: None, party: None, otherParty: None, amount: None, outcome: Some(outcome) };
     ev.r#use = Some(use_.to_string());

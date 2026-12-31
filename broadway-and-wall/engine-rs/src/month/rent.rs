@@ -210,7 +210,18 @@ pub(super) fn loc_swing_of(econ: &Econ, use_: &str, loc: f64) -> f64 {
 }
 /// swingOf.
 pub fn swing_of(econ: &Econ, rec: &ParcelRecord, use_: &str, score: f64) -> f64 {
-    loc_swing_of(econ, use_, loc_score_of(rec, use_)) * score_rent_mult(econ, use_, score)
+    loc_swing_of(econ, use_, loc_score_of(rec, use_)) * score_rent_mult(econ, use_, score) * climb_of(econ, rec, use_)
+}
+/// What new leases say of how far rents climb with the place (bands.rs `read_climb`), over the full step `placed_rent` charges for it.
+pub(super) fn climb_of(econ: &Econ, rec: &ParcelRecord, use_: &str) -> f64 {
+    let Some(c) = econ.rentClimb.as_ref().and_then(|c| c.get(use_)) else { return 1.0 };
+    crate::land::value::climb_mult(c.by.0, c.at.0, plate_rent_mult(rec, use_) * location_rent_mult(rec, econ, Some(use_)))
+}
+/// A place's worth over the use's average place, in logs: its floor's shape and its address, as `placed_rent` has them. Only a use whose
+/// climb is read has one.
+pub(super) fn place_ln(econ: &Econ, rec: &ParcelRecord, use_: &str) -> Option<f64> {
+    if !super::tenantmkt::own_budgets(use_) { return None; }
+    Some(fmath::log(max(1e-6, plate_rent_mult(rec, use_) * location_rent_mult(rec, econ, Some(use_)))))
 }
 
 // ── the location and the plate ──────────────────────────────────────────
@@ -333,15 +344,27 @@ pub fn use_occupancy(rec: &ParcelRecord, econ: &Econ, use_: &str, stabilised: bo
     if stabilised { base } else { base * lease_up_factor(rec, econ, apt) }
 }
 
+/// The log of `climb_of`.
+pub(super) fn climb_ln(econ: &Econ, rec: &ParcelRecord, use_: &str) -> f64 {
+    if econ.rentClimb.as_ref().and_then(|c| c.get(use_)).is_none() { return 0.0; }
+    fmath::log(climb_of(econ, rec, use_))
+}
+/// A building's own premium against today's quote. The read was taken against the quote of its day, so where the climb in that quote has moved
+/// since, the premium moves the other way, by as much of it as the read's own leases carry (the rest is the model's word, `pb` its spread):
+/// without it a good corner's shortfall was taken off once by the climb and again by its own old leases.
+pub(super) fn subject_y(was: &crate::state::types::SubjectRead, pb: f64, now: f64) -> f64 {
+    was.y.0 + (1.0 - was.P.0 / pb) * (was.c.map_or(0.0, |c| c.0) - now)
+}
+
 /// subjectRentMult (subjectRent.ts): the building's own rent against the model's for this use,
 /// exp of its read premium carried to month `m` (None: as last moved); 1 with no read on this building.
 pub fn subject_rent_mult(e: &Econ, rec: &ParcelRecord, k: &str, m: Option<f64>) -> f64 {
     let Some(was) = e.subjRent.as_ref().and_then(|b| b.get(&rec.bbl)).and_then(|b| b.get(k)) else { return 1.0 };
     if !(was.yb.0 == rec.yearBuilt.0 && was.a.0 == round(rec.bldgArea.0)) { return 1.0; }
-    let Some(&(_, _pb, _r, rho)) = T::SUBJECT_TERMS.iter().find(|t| t.0 == k) else { return 1.0 };
+    let Some(&(_, pb, _r, rho)) = T::SUBJECT_TERMS.iter().find(|t| t.0 == k) else { return 1.0 };
     let dm = m.unwrap_or(was.m.0) - was.m.0;
     let a = super::pows::pow(rho, max(0.0, dm) / 12.0);
-    fmath::exp(was.y.0 * a)
+    fmath::exp(subject_y(was, pb, climb_ln(e, rec, k)) * a)
 }
 
 /// apprRentPsfYr: a standing building's market rent at its own read

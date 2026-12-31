@@ -56,6 +56,9 @@ pub struct Bands { pub stock: Vec<f64>, pub occ: Vec<f64>, pub rent: Vec<f64>, p
 pub struct LocBands { pub w: Vec<f64>, pub rent: Vec<f64>, pub read: Option<Vec<f64>> }
 
 #[derive(Deserialize, Debug, Clone)]
+pub struct RentClimb { pub by: f64, pub at: f64 }
+
+#[derive(Deserialize, Debug, Clone)]
 pub struct LocRisk { pub prem: Vec<f64> }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -116,6 +119,7 @@ pub struct Market {
     pub landQueue: Option<PerClass<LandQueue>>,
     pub bands: Option<PerClass<Bands>>,
     pub locBands: Option<PerClass<LocBands>>,
+    pub rentClimb: Option<PerClass<RentClimb>>,
     pub tierCtx: Option<TierCtx>,
     pub opexIdx: Option<OpexIdx>,
     /// `econ.deskPx?.[CONSTRUCTION_LENDER]`

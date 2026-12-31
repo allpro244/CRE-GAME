@@ -717,7 +717,7 @@ impl S {
             let (hw, pr, ks) = bowsize(r.b, bays);
             self.far_wall(r, "Wall", a, c - hw, z0, z1);
             let p = self.bowp(r, c, hw, pr, ks);
-                        self.far_bay(&p, &(0..=ks).collect::<Vec<_>>(), 0.26, "Trim", (z0, z1), f0, f1);
+            self.far_bay(&p, &(0..=ks).collect::<Vec<_>>(), 0.26, "Bay", (z0, z1), f0, f1);
             for f in self.lines.clone() { if f > f0 && f < f1 { self.strip("Trim", &p, 0.0, 0.2, f as f64 * FL - 0.5, f as f64 * FL + 0.1, "b") } }
             if self.hh(r.cells[q as usize]) == f1 { let t: Vec<V3> = p.iter().map(|p| off(*p, 0.1, z1)).collect(); self.m.poly("Roof", &t) }
             if f0 == self.bf { let t: Vec<V3> = p.iter().rev().map(|p| off(*p, 0.0, z0)).collect(); self.m.poly("Trim", &t) }
@@ -738,7 +738,7 @@ impl S {
     }
     /// something curved from far off: its average colour between its posts, and on a low house the floors
     fn far_bay(&mut self, p: &[P4], posts: &[usize], w: f64, m: &str, z: (f64, f64), f0: i32, f1: i32) {
-        let bow = m == "Trim";
+        let bow = m == "Bay";
         if self.n > LOW {
             // side by side in one plane: the posts, folded round the corners of the curve, and between them glass and sills in one colour
             for i in 0..p.len() - 1 {
@@ -841,7 +841,7 @@ impl S {
         let posts: Vec<usize> = if plain > 0 { (0..=kk).collect() } else if two { (0..=kk).step_by(2).collect() } else { vec![1, 2, 3] };
         let p = self.bowp(r, c, hw, pr, kk);
         self.f(r, "Wall", a, c - hw, 0.0, z0, z1); self.f(r, "Wall", c + hw, b, 0.0, z0, z1);
-        self.stack(&p, &posts, f0, fb, (z0, zc - or(fb < f1, 0.30, 0.0)), &Stack { sill: "Bay", post: "Trim", pw: or(plain > 0, 0.26, 0.2), gi: 0.16, pair: "", plain: plain > 0 });
+        self.stack(&p, &posts, f0, fb, (z0, zc - or(fb < f1, 0.30, 0.0)), &Stack { sill: "Bay", post: "Bay", pw: or(plain > 0, 0.26, 0.2), gi: 0.16, pair: "", plain: plain > 0 });
         for u in [c - hw, c + hw] { self.bar(r, "Bay", u - 0.13, u + 0.13, 0.0, 0.14, z0, z1, or(plain > 0, "tebk", "bk")) }
         let fan = |p: &[P4], w: f64, z: f64| -> Vec<V3> { p.iter().map(|p| off(*p, w, z)).collect() };
         if fb < f1 {

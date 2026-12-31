@@ -91,7 +91,7 @@ fn cols(s: &Side) -> Vec<V2> {
     let b = t * BAY / n;
     (0..n as usize).map(|i| { let u = END + b * i as f64; [u, u + b - PIER] }).collect()
 }
-/// A piece of a front: from where to where, and its bays. A strong one stands forward in cut stone.
+/// A piece of a front: from where to where, and its bays. A strong one stands forward.
 struct Part { u: V2, cols: Vec<V2>, strong: bool }
 /// A long street front has strong bays at its ends and in its middle.
 fn parts(s: &Side) -> Vec<Part> {
@@ -296,7 +296,7 @@ fn gable(k: &mut Kit, s: &Side, u: V2, w1: f64, z: V2, rise: f64) {
 fn pairs(c: &[V2]) -> Vec<V2> { let c: Vec<V2> = c.iter().map(|c| [c[0] + 0.03, c[1] - 0.03]).collect(); split(&c, 2, 0.36) }
 fn halves(k: &mut Kit, s: &Side, c: &[V2], z: V2) { for c in c { let m = (c[0] + c[1]) / 2.0; k.quad(s, "Wall", [m - 0.18, m + 0.18], z, 0.01) } }
 const TWIN: Win = Win { panes: Panes::Tee(2), deep: 0.24, sill: "Stone", over: Over::Lintel("Stone", 0.24), bar: 0.09, ..WIN };
-/// The floors between base and cornice: two windows a bay between pilasters; in the strong bays one, in cut stone.
+/// The floors between base and cornice: two windows a bay between pilasters; in the strong bays one.
 fn floors(k: &mut Kit, s: &Side, z: V2, f: std::ops::Range<i32>) {
     let rows = k.rows(f.start, f.end, SILL, HEAD);
     let twin = if k.lean > 1 { Win { sill: "", over: Over::None, ..TWIN } } else { TWIN };
@@ -315,12 +315,12 @@ fn floors(k: &mut Kit, s: &Side, z: V2, f: std::ops::Range<i32>) {
         if s.street() { for u in axes(&p.cols) { post(k, s, "Stone", [u - 0.45, u + 0.45], [0.0, FLAT], z) } }
     }
 }
-/// Strong bays: a wall of cut stone in front of the others, with one tall framed window a bay.
+/// Strong bays: the wall comes a little forward, with one tall framed window a bay.
 fn stone_bays(k: &mut Kit, s: &Side, p: &Part, z: V2, rows: &[V2]) {
     let one: Vec<V2> = p.cols.iter().map(|c| { let (m, h) = ((c[0] + c[1]) / 2.0, ((c[1] - c[0]) / 2.0 - 0.35).min(1.60)); [m - h, m + h] }).collect();
     let win = Win { panes: Panes::Tee(3), deep: 0.34, over: Over::Hood("Stone"), trim: "Stone", trim_w: 0.24, ..TWIN };
-    k.grid(s, &Grid { mat: "Base", u: reach(s, p.u, FLAT), z, w: FLAT, cols: &one, rows, win: &win, ..GRID });
-    cheeks(k, s, "Base", p.u, [0.0, FLAT], z);
+    k.grid(s, &Grid { u: reach(s, p.u, FLAT), z, w: FLAT, cols: &one, rows, win: &win, apron: "Panel", ..GRID });
+    cheeks(k, s, "Wall", p.u, [0.0, FLAT], z);
     joints(k, s, [p.u[0], one[0][0] - 0.5], FLAT, z);
     joints(k, s, [one[one.len() - 1][1] + 0.5, p.u[1]], FLAT, z);
     for u in axes(&p.cols) { post(k, s, "Stone", [u - 0.42, u + 0.42], [FLAT, FLAT + 0.20], z) }

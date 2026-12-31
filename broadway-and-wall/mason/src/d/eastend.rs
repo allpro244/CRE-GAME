@@ -1,6 +1,7 @@
 //! GREY BRICK APARTMENTS, after 40 East End Avenue, New York, 2019: charcoal brick, tall bronze casements in ones and twos,
-//! limestone round the base, the top and pairs of floors. Shapes: ladders of stone up to a framed top; loggias on a terrace
-//! over single frames, one above the other; a corner of stone and glass.
+//! limestone round the base and the top, and in thin belts right across. The wall is one brick everywhere: what frames its
+//! windows is relief. Shapes: brick uprights and a belt every few floors up to a framed top; loggias on a terrace over single
+//! frames of brick, one above the other; a corner that stands out of the wall with windows that turn it.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -11,7 +12,7 @@ const FL: f64 = 3.4;
 /// a casement: its sill and its head over the floor
 const SILL: f64 = 0.42;
 const HEAD: f64 = 2.88;
-/// how wide the stone round a group of windows is
+/// how wide the brick frame round a group of windows is
 const FRAME: f64 = 0.36;
 
 /// A front: the part of it that is brick, its bays (where the opening is, and whether it holds a pair of casements or a
@@ -47,9 +48,13 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             }
         }
     }
-    // a tall one with a plain wall has a belt of stone every ten floors or so
-    let belts = if lot.shape == 3 { (main - base) / 9 } else { 1 };
-    for i in 1..belts { k.steps(&ss, "Stone", k.z(base + 2 * ((main - base) * i / belts / 2)) - 0.10, 0.0, &[[0.34, 0.24], [0.14, 0.34]]); }
+    // belts of stone from corner to corner: under the sills of every second to fourth floor, or a few broader ones up a plain wall
+    let belts: Vec<f64> = if lot.shape == 1 { groups(base..shaft).iter().skip(1).map(|g| k.z(g.start) + SILL - 0.28).collect() } else {
+        let n = (shaft - base) / if lot.shape == 3 { 5 } else { 8 };
+        (1..n).map(|i| k.z(base + 2 * ((shaft - base) * i / n / 2)) - 0.10).collect()
+    };
+    let belt: &[V2] = if lot.shape == 1 { &[[0.28, 0.27]] } else { &[[0.34, 0.27], [0.14, 0.34]] };
+    for z in &belts { k.steps(&ss, "Stone", *z, 0.0, belt); }
     k.steps(&ss, "Stone", z0, 0.0, &[[0.30, 0.42], [0.14, 0.50]]);
     let top = if crown > 0 { head(&mut k, &fronts, shaft, main) } else { k.steps(&ss, "Stone", roof - 0.34, 0.0, &[[0.30, 0.14], [0.16, 0.44], [0.18, 0.72], [0.14, 0.82]]) };
     k.roof(&ring, roof, top - roof + 0.55, "Stone", "Stone", "Roof", up > 0);
@@ -62,7 +67,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
             for run in runs(&mark) { if run.len() > 1 && (cor == 0.0 || !run.contains(&(if f.s.main() { p.len() - 1 } else { 0 }))) { rise(&mut k, &f.s, [p[run.start][0] - 0.7, p[run.end - 1][1] + 0.7], top) } }
         }
     }
-    if cor > 0.0 { corner(&mut k, &fronts, base, main, top) }
+    if cor > 0.0 { corner(&mut k, &fronts, base, main, top, &belts) }
     if up > 0 { loggia(&mut k, [hw, hd], main, n) }
     k.info
 }
@@ -106,30 +111,27 @@ fn wall(k: &mut Kit, f: &Front, z0: f64, floors: Range<i32>) {
         x = to;
     }
 }
-/// A stone that stands out of the wall
-fn stone(k: &mut Kit, s: &Side, u: V2, z: V2, out: f64) { if k.m.near() { k.bx(s, "Stone", u, [0.0, out], z, "k") } else { k.quad(s, "Stone", u, z, out) } }
-/// Two floors of a bay in a frame of stone, with a bronze panel between their windows and a balcony at the upper one.
+/// Two floors of a bay in a frame of brick that stands out of the wall, with a balcony at the upper one.
 fn group(k: &mut Kit, s: &Side, c: V2, f: i32) {
     let (z0, z1) = (k.z(f) + SILL, k.z(f + 1) + HEAD);
-    for u in [[c[0] - FRAME, c[0]], [c[1], c[1] + FRAME]] { k.pier(s, "Stone", u, [0.0, 0.22], [z0, z1], false) }
-    filled(k, s, c, f..f + 2);
-}
-fn filled(k: &mut Kit, s: &Side, c: V2, f: Range<i32>) {
+    for u in [[c[0] - FRAME, c[0]], [c[1], c[1] + FRAME]] { k.pier(s, "Wall", u, [0.0, 0.22], [z0, z1], false) }
     let u = [c[0] - FRAME, c[1] + FRAME];
-    let (z0, z1) = (k.z(f.start) + SILL, k.z(f.end - 1) + HEAD);
-    stone(k, s, u, [z0 - 0.26, z0], 0.32);
-    stone(k, s, u, [z1, z1 + 0.34], 0.28);
-    for i in f.start + 1..f.end {
-        k.quad(s, "Metal", c, [k.z(i - 1) + HEAD, k.z(i) + SILL], 0.03);
-        k.balcony(s, [c[0] - 0.1, c[1] + 0.1], 0.0, k.z(i) + 0.30, 0.62, "Metal", "rail", "Metal");
-    }
+    for z in [[z0 - 0.26, z0], [z1, z1 + 0.34]] { if k.m.near() { k.bx(s, "Wall", u, [0.0, 0.30], z, "k") } else { k.quad(s, "Wall", u, z, 0.24) } }
+    balconies(k, s, c, f..f + 2);
 }
-/// Such frames from the base to the top, on two uprights the whole height.
+/// The balconies of a bay: at every floor of a group but its lowest.
+fn balconies(k: &mut Kit, s: &Side, c: V2, f: Range<i32>) { for i in f.start + 1..f.end { k.balcony(s, [c[0] - 0.1, c[1] + 0.1], 0.0, k.z(i) + 0.30, 0.62, "Wall", "solid", "Wall") } }
+/// The floors a shaft is divided in between two belts: in twos, in threes and fours on a tall one.
+fn groups(f: Range<i32>) -> Vec<Range<i32>> {
+    let l = f.end - f.start;
+    let n = (l / if l > 30 { 4 } else if l > 16 { 3 } else { 2 }).max(1);
+    (0..n).map(|i| f.start + l * i / n..f.start + l * (i + 1) / n).collect()
+}
+/// Two uprights of brick beside a bay from the base to the top; the belts run over them.
 fn ladder(k: &mut Kit, s: &Side, c: V2, floors: Range<i32>) {
     let z = [k.z(floors.start), k.z(floors.end)];
-    for u in [[c[0] - FRAME, c[0]], [c[1], c[1] + FRAME]] { k.pier(s, "Stone", u, [0.0, 0.22], z, false) }
-    let mut f = floors.start;
-    while f < floors.end { let to = if floors.end - f == 3 { f + 3 } else { (f + 2).min(floors.end) }; filled(k, s, c, f..to); f = to }
+    for u in [[c[0] - FRAME, c[0]], [c[1], c[1] + FRAME]] { k.pier(s, "Wall", u, [0.0, 0.22], z, false) }
+    for g in groups(floors) { balconies(k, s, c, g) }
 }
 /// The base: piers of limestone, and in each bay a shopfront or a window, a bronze panel and the window over it.
 fn foot(k: &mut Kit, f: &Front, ground: u8, floors: i32) {
@@ -226,8 +228,9 @@ fn head(k: &mut Kit, fronts: &[Front], f0: i32, f1: i32) -> f64 {
     }
     k.steps(&ss, "Stone", roof - 0.42, 0.0, &[[0.46, 0.30], [0.16, 0.60], [0.18, 0.90], [0.14, 1.0]])
 }
-/// The corner bay on both streets: two floors to a frame of stone, with a window that goes round the corner.
-fn corner(k: &mut Kit, fronts: &[Front], base: i32, n: i32, top: f64) {
+/// The corner bay on both streets: it stands out of the wall in the same brick, with windows that go round the corner. The belts
+/// and the cornice go round it too.
+fn corner(k: &mut Kit, fronts: &[Front], base: i32, n: i32, top: f64, belts: &[f64]) {
     let out = 0.34;
     for f in fronts {
         let (s, Some(c)) = (&f.s, f.corner) else { continue };
@@ -235,20 +238,25 @@ fn corner(k: &mut Kit, fronts: &[Front], base: i32, n: i32, top: f64) {
         let end = if main { [c[0], s.u1(out)] } else { [s.u0(out), c[1]] };
         let q = Side { a: s.p(end[0], out), l: end[1] - end[0], e: if main { [0.0, s.e[1]] } else { [s.e[0], 0.0] }, ..*s };
         let hole = if main { [0.42, q.l] } else { [0.0, q.l - 0.42] };
-        let win = Win { panes: Panes::Leaves(3), frame: "Metal", deep: 0.40, bar: 0.11, ..WIN };
-        // (the upper floor of a frame: its window reaches down to the bronze panel)
-        let low = |f: i32| (f - base) % 2 == 0;
-        let rows: Vec<V2> = (base..n).map(|f| if low(f) { [k.z(f) + 0.46, k.z(f) + 2.95] } else { [k.z(f) + 0.30, k.z(f) + 2.90] }).collect();
-        let z = [k.z(base), top + 1.1];
-        k.grid(&q, &Grid { mat: "Stone", u: q.span(0.0), z, cols: &[hole], rows: &rows, win: &win, ..GRID });
-        for (i, r) in rows.windows(2).enumerate() { if low(base + i as i32) { k.quad(&q, "Metal", hole, [r[0][1], r[1][0]], 0.02) } }
-        // its side, where it stands out of the brick, and the back of its parapet
+        let win = Win { panes: Panes::Leaves(3), frame: "Metal", deep: 0.40, bar: 0.08, sill: if k.m.l == 2 { "" } else { "Sill" }, ..WIN };
+        let rows: Vec<V2> = (base..n).map(|f| [k.z(f) + SILL, k.z(f) + 2.92]).collect();
+        let (z, high) = ([k.z(base), k.z(n) - 0.34], top + 1.1);
+        k.grid(&q, &Grid { u: q.span(0.0), z, cols: &[hole], rows: &rows, win: &win, ..GRID });
+        if !k.m.near() {
+            // (from afar: the side of the opening, and sills as thin as those of the wall)
+            let (a, b) = if main { (hole[0], [0.0, -win.deep]) } else { (hole[1], [-win.deep, 0.0]) };
+            k.m.quad("Wall", q.at(a, b[0], rows[0][0]), q.at(a, b[1], rows[0][0]), q.at(a, b[1], z[1]), q.at(a, b[0], z[1]));
+            if k.m.l == 2 { for r in &rows { k.quad(&q, "Sill", hole, [r[0] - 0.12, r[0]], 0.02) } }
+        }
+        // its side, where it stands out of the brick, and the stone parapet, which is higher here
         let x = if main { 0.0 } else { q.l };
-        let (a, b) = (q.at(x, 0.0, 0.0), q.at(x, -out, 0.0));
-        let lift = |p: V3, z: f64| [p[0], p[1], z];
-        if main { k.m.quad("Stone", lift(b, z[0]), lift(a, z[0]), lift(a, z[1]), lift(b, z[1])) } else { k.m.quad("Stone", lift(a, z[0]), lift(b, z[0]), lift(b, z[1]), lift(a, z[1])) }
-        k.bx(&q, "Stone", if main { [0.0, q.l] } else { [0.0, q.l] }, [-0.7, 0.0], [top, z[1]], "bf");
-        k.steps(&[q], "Stone", z[1] - 0.10, 0.0, &[[0.14, 0.12], [0.16, 0.30]]);
+        let side = |k: &mut Kit, mat: &str, w: V2, z: V2| { let p = [q.at(x, w[0], z[0]), q.at(x, w[1], z[0]), q.at(x, w[1], z[1]), q.at(x, w[0], z[1])]; if main { k.m.quad(mat, p[0], p[1], p[2], p[3]) } else { k.m.quad(mat, p[1], p[0], p[3], p[2]) } };
+        side(k, "Wall", [-out, 0.0], z);
+        side(k, "Stone", [-out, 0.0], [z[1], high]);
+        k.quad(&q, "Stone", q.span(0.0), [z[1], high], 0.0);
+        for y in belts { k.steps(&[q], "Stone", *y, 0.0, &[[0.34, 0.14], [0.14, 0.22]]); side(k, "Stone", [-0.1, 0.14], [*y, y + 0.34]); side(k, "Stone", [-0.1, 0.22], [y + 0.34, y + 0.48]) }
+        k.bx(&q, "Stone", [0.0, q.l], [-0.7, 0.0], [top, high], "bf");
+        k.steps(&[q], "Stone", high - 0.10, 0.0, &[[0.14, 0.12], [0.16, 0.30]]);
     }
 }
 /// Set back on the terrace: tall piers of stone in front of a wall of glass.

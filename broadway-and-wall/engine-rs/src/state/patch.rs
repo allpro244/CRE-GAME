@@ -123,7 +123,7 @@ fields! { Econ;
     effRentIdx, locIdxMean, locIdxMeanBy, locIdxDevP90, nat, inflExp, priceRelPrev, shelter12, participation,
     natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, landLeases, preleased, streetFailShare,
     streetFailed, heldTenants, heldBooks, seekers, playerTours, shedOffAcc, nextFid, deals, comps, rentFilt,
-    subjRent, locBands, postedPkg, capRead, islandHeld0, storeSf, floorShare, namesGiven, landReadOut, landSurveyTally, unletCut,
+    subjRent, locBands, rentClimb, postedPkg, capRead, islandHeld0, storeSf, floorShare, namesGiven, landReadOut, landSurveyTally, unletCut,
     capFit, capIdx, landIx, locSeen, classSeen, locRisk, flatRolls, flatBands, heldFlats, spaceLvl, spaceLvl0, spwRent0, shopSales, offRef,
     offWant, demandNote, firmJobs, firmJobs0, firmEmp0, eco, islandFill, eco0, tradeEmpPrev, indSlow, dzBar, shedRefPrev,
     jobsLogRef, online, manufIdx, onlineCat, migRate, jobsPrevYr, turnMeas, revAnchor, streetSpace, flatSpace,
@@ -142,7 +142,7 @@ fields! { Econ;
     sitePencil, siteHurdle, siteUsual, tenureRef, cohorts, deliveryQueue, settledBbls, startOwed, cityBuildCash, rentWhy,
     entitling, brokeMonth, decidedMonth, filed, filedAt, filedStamp, planRho, planOutcomes, decided, completions12,
     rateRegime, rateAimTo, rateAimM, m, creditIdxMean, riskAsk, bondsUsual, ownersBy, baseStock, offMapSf, playerOcc, playerNow, streetVac, bands,
-    bandStamp, tierCtx, darkSf, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,
+    bandStamp, tierCtx, darkSf, clearedLet, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,
     ;
     nullable:
     ;

@@ -21,8 +21,8 @@ Glow f0cb86 0.5 0 lamp
 Iron 26282a 0.5 0.4
 Frame 98a0a3 0.45 0.4
 Rail 7b8387 0.42 0.45
-Clear 929b98 0.12 0.05
-Slab b3b1a8 0.7 0
+Clear 7e8f99 0.12 0.05
+Slab a0a5a4 0.7 0
 finish
 Glass glass low_iron home b9b7ae
 Span glass pewter panel a2a199
@@ -37,7 +37,7 @@ Shop glass low_iron shop b9b7ae
 Canopy 82807a 0.5 0.4
 Frame b9b7ae 0.45 0.4
 Rail 8b8e8c 0.42 0.45
-Slab c2bdb0 0.7 0
+Slab bcb9af 0.7 0
 finish
 Glass glass smoke home 404549
 Span glass smoke panel 33393e
@@ -52,7 +52,8 @@ Shop glass low_iron shop 404549
 Canopy 2d3033 0.5 0.4
 Frame 404549 0.45 0.4
 Rail 2f3235 0.42 0.45
-Slab 6d6f71 0.7 0
+Slab 4e5255 0.7 0
+Clear 5a6165 0.12 0.05
 finish
 Glass glass bronze home 66503d
 Span glass bronze panel 5a4535
@@ -67,7 +68,8 @@ Shop glass low_iron shop 66503d
 Canopy 47382b 0.5 0.4
 Frame 66503d 0.45 0.4
 Rail 44362b 0.42 0.45
-Slab 9f8c70 0.7 0
+Slab 77624c 0.7 0
+Clear 857a6c 0.12 0.05
 finish
 Glass glass silver home c1beb4
 Span glass blue panel 5f7484
@@ -82,7 +84,7 @@ Shop glass low_iron shop c1beb4
 Canopy 87857e 0.5 0.4
 Frame c1beb4 0.45 0.4
 Rail 8d9292 0.42 0.45
-Slab c6c1b4 0.7 0
+Slab c2bfb4 0.7 0
 finish
 Glass glass green home 8e9692
 Span glass green panel 4a5f56
@@ -97,4 +99,4 @@ Shop glass low_iron shop 8e9692
 Canopy 636966 0.5 0.4
 Frame 8e9692 0.45 0.4
 Rail 6d7672 0.42 0.45
-Slab aaa89d 0.7 0
+Slab 969b95 0.7 0

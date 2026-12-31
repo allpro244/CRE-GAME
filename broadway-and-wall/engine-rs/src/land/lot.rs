@@ -10,12 +10,12 @@ use crate::jsnum::{max, min};
 
 /// What one use of one building on the lot rents by, against any rents: the reads `leg_rent` multiplies the index by.
 #[derive(Clone, Copy, Default)]
-pub struct Leg { plate: f64, loc_rent: f64, swing: f64 }
+pub struct Leg { plate: f64, loc_rent: f64, swing: f64, climb: f64 }
 impl Leg {
     #[inline(always)]
     pub fn rent(&self, rents: &Rents, u: usize) -> f64 {
         let idx = rents.eff.as_ref().and_then(|e| e[u]).or(rents.rent[u]).unwrap_or(0.0);
-        idx * self.plate * self.loc_rent * self.swing
+        idx * self.plate * self.loc_rent * (self.swing * self.climb)
     }
 }
 /// A number kept with what it was worked out from, by its bits.
@@ -50,7 +50,7 @@ pub struct LotReads<'a> {
     loc_rent: [Kept; 4], loc_opex: [Kept; 4], opex: [Kept; 4], turning: [Kept; 4], ground: [Kept; 4],
     supply: [Cell<Option<Supply>>; 4], letting: [Cell<Option<Letting>>; 4], plate: [Kept<(u64, u64, Option<usize>)>; 4],
     // by use, then by the building's class
-    swing: [[Kept; 4]; 4], vac: [[Kept; 4]; 4],
+    swing: [[Kept; 4]; 4], climb: [Kept<u64>; 4], vac: [[Kept; 4]; 4],
     // by the building's class
     building: [Kept; 4], cap_adj: [Kept; 4], cap_risk: [Kept; 4],
     /// by the place in the tender board's sizes: the log of that size over the one before
@@ -64,7 +64,7 @@ impl<'a> LotReads<'a> {
         LotReads {
             m, loc, filed_own, spec, open_idx, cond_mult: cond_mult_at(open_idx), size: Default::default(), sizes_apart: Default::default(),
             loc_rent: Default::default(), loc_opex: Default::default(), opex: Default::default(), turning: Default::default(), ground: Default::default(),
-            supply: Default::default(), letting: Default::default(), plate: Default::default(), swing: Default::default(), vac: Default::default(),
+            supply: Default::default(), letting: Default::default(), plate: Default::default(), swing: Default::default(), climb: Default::default(), vac: Default::default(),
             building: Default::default(), cap_adj: Default::default(), cap_risk: Default::default(), build_rate: Default::default(), land_rate: Default::default(), quote: Default::default(),
         }
     }
@@ -113,7 +113,9 @@ impl<'a> LotReads<'a> {
         let swing = || loc_swing_of(self.m, u, loc_score_of(self.loc, u)) * score_rent_mult(self.m, u, self.score(b, u));
         let swing = if b.bldg_area > 0.0 { kept(&self.swing[u][b.class], (), swing) } else { swing() };
         let plate = kept(&self.plate[u], (b.bldg_area.to_bits(), b.floors.to_bits(), b.product), || plate_rent_mult(b, u));
-        Leg { plate, loc_rent: self.loc_rent(u), swing }
+        let loc_rent = self.loc_rent(u);
+        let climb = match self.m.rentClimb.as_ref().and_then(|c| c.get(u)) { Some(c) => kept(&self.climb[u], plate.to_bits(), || climb_mult(c.by, c.at, plate * loc_rent)), None => 1.0 };
+        Leg { plate, loc_rent, swing, climb }
     }
     /// The legs of every use of `b`, by use.
     #[inline]

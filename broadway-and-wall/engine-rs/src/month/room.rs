@@ -841,6 +841,11 @@ fn signed_on(s: &GameState, r: &Rival, bbl: &str) -> bool {
 
 /// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
 /// the acquisitions team's year and its open slots).
+/// A book is one deal: Cortland bought 19 apartment communities from Elme for $1.6bn in one sale
+/// (https://www.law360.com/real-estate-authority/articles/2410700). So it asks for one deal left in the year and a slot to start in.
+/// Each building's own work is paid in the team's time (notePackage): every deed counts in the year once bought, and
+/// the team starts nothing else until all are worked. (Each deed had to fit in the year beforehand, so a firm with six deals a
+/// year and $1.9bn in cash could not buy 13 buildings at any price: owner, 2026-12-31.)
 pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
     if buys_no_more(s, r) { return false; }
     if r.builderProf.is_some() {
@@ -849,7 +854,7 @@ pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
         return max(0.0, dev_room(s, r, s.month.0, None) - deals_in_hand(s, r, None)) >= k;
     }
     let (n, slots, yr, recent) = team_load(s, r, None, s.month.0, None);
-    n - yr >= k && slots - recent >= 1.0
+    n - yr >= 1.0 && slots - recent >= 1.0
 }
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.

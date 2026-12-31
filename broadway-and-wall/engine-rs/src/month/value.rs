@@ -139,7 +139,7 @@ pub(super) struct Income { uses: Vec<UseIncome>, opex: f64, recovered: f64, lot:
 /// One use of it: its feet, the share let, its rent before the condition (`placed`: the index, floor and place; `swing`: the
 /// place's own bands), the quality's and the building's own read of the rent.
 #[derive(Clone, Debug)]
-struct UseIncome { u: std::borrow::Cow<'static, str>, sf: f64, occ: f64, placed: f64, swing: f64, spec: f64, own: f64 }
+struct UseIncome { u: std::borrow::Cow<'static, str>, sf: f64, occ: f64, placed: f64, swing: f64, climb: f64, spec: f64, own: f64 }
 impl Income {
     pub(super) fn of(rec: &ParcelRecord, e: &Econ, stabilised: bool) -> Income {
         if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return Income { uses: Vec::new(), opex: 0.0, recovered: 0.0, lot: Some(lot_statement_noi(rec, e)) }; }
@@ -152,7 +152,7 @@ impl Income {
             out.opex += op;
             out.recovered += op * occ * tab(T::RECOVERY_RATE, u);
             out.uses.push(UseIncome {
-                sf, occ, placed: rent::placed_rent(rec, e, u), swing: rent::loc_swing_of(e, u, rent::loc_score_of(rec, u)),
+                sf, occ, placed: rent::placed_rent(rec, e, u), swing: rent::loc_swing_of(e, u, rent::loc_score_of(rec, u)), climb: rent::climb_of(e, rec, u),
                 spec: rent::spec_rent_mult(rec.buildSpec, u), own: rent::subject_rent_mult(e, rec, u, e.m.map(|v| v.0)),
                 u: super::appr::BUILT_CLASSES.iter().find(|c| **c == u).map_or_else(|| u.to_string().into(), |c| (*c).into()),
             });
@@ -165,7 +165,7 @@ impl Income {
         let (points, cm) = (rent::building_points(rec, e, cond_idx), rent::condition_mult(condition, cond_idx));
         let mut rent_ = 0.0;
         for x in &self.uses {
-            let swing = x.swing * rent::score_rent_mult(e, &x.u, rent::score_of(rec, &x.u, points));
+            let swing = x.swing * rent::score_rent_mult(e, &x.u, rent::score_of(rec, &x.u, points)) * x.climb;
             let psf = x.placed * swing * cm * x.spec * x.own;
             debug_assert_eq!(psf.to_bits(), rent::appr_rent_psf_yr(rec, e, condition, &x.u, cond_idx).to_bits());
             rent_ += x.sf * psf * x.occ;

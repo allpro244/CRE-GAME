@@ -1,7 +1,7 @@
 //! STONE AND BRICK APARTMENTS, after the blocks round Rector Place, Battery Park City, 1987: floors of pale cast stone with arches,
-//! a shaft of orange-red brick with windows in pairs and stone courses every few floors, bay windows of metal in the marked
+//! a shaft of orange-red brick with windows in pairs and stone courses every few floors, brick bay windows in the marked
 //! bays, tall arches at the top. Shapes: gables over the marked bays; a set-back top under a copper roof; bay windows round
-//! the street corner.
+//! the street corner under a copper cap. The brick is one from corner to corner: stone only runs across, or is a sill or a lintel.
 use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
@@ -55,25 +55,25 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     if ap > 0.0 {
         // (the sides beside the ones on the streets run into the walls: they only carry the courses on)
         let c = sides(&eight([hw - a, -hd + a], ap - 0.35));
-        for (s, turns) in [(c[5], vec![c[4], c[5]]), (c[6], vec![c[6]]), (c[7], vec![c[7], c[0]])] { all.push(Part { s, turns, bays: vec![Bay { c: s.l / 2.0, wide: s.l, metal: false }], mark: false, door: None, corner: true }) }
+        for (s, turns) in [(c[5], vec![c[4], c[5]]), (c[6], vec![c[6]]), (c[7], vec![c[7], c[0]])] { all.push(Part { s, turns, bays: vec![Bay { c: s.l / 2.0, wide: s.l, bow: false }], mark: false, door: None, corner: true }) }
         if lot.ground > 1 { k.steps(&[c[4], c[5], c[6], c[7], c[0]], "Metal", 3.35, LOW, &[[0.22, 0.95]]); }
     }
 
     let (roof, belt, last) = (k.z(main), k.z(base), k.z(shaft));
     let mut z = 0.0;
     for p in &all { stone(&mut k, p, lot.ground, base); z = k.steps(&turns(&k, p), "Stone", belt - 0.30, 0.0, &[[0.22, 0.20], [0.24, 0.42], [0.14, 0.52]]) }
-    if ap > 0.0 { corner(&mut k, [hw - a, -hd + a], ap, base, main) }
     // stone courses every few floors: at the heads of one floor and the sills of the next
     let q = ((shaft - base) as f64 / if n > 30 { 5.0 } else if n > 16 { 4.0 } else { 3.0 }).round().max(1.0) as i32;
     let lines: Vec<f64> = (1..q).map(|i| k.z(base + ((shaft - base) * i + q / 2) / q)).collect();
     let deep = (slim * 0.2).clamp(1.8, 3.2);
+    if ap > 0.0 { corner(&mut k, [hw - a, -hd + a], ap, [base, shaft, main], &lines) }
     for p in all.iter().filter(|p| !p.corner) {
-        brick(&mut k, p, z, base, shaft, true);
+        brick(&mut k, p, z, base, shaft, Some(&lines));
         let round = turns(&k, p);
-        for y in &lines { k.course(&round, "Stone", y - FL + HEAD, 0.28, 0.20); k.course(&round, "Stone", y + SILL - 0.32, 0.32, 0.22); }
+        belts(&mut k, &round, &lines);
         let z0 = k.steps(&round, "Stone", last - 0.25, 0.0, &[[0.18, 0.18], [0.22, 0.30], [0.12, 0.38]]);
         if lot.shape == 1 && p.mark { gable(&mut k, p, z0, shaft, main, deep); continue }
-        if up == 0 && p.s.street() { arcade(&mut k, p, z0, shaft, main) } else { brick(&mut k, p, z0, shaft, main, false) }
+        if up == 0 && p.s.street() { arcade(&mut k, p, z0, shaft, main) } else { brick(&mut k, p, z0, shaft, main, None) }
         cornice(&mut k, p, roof - 0.50);
         // over a marked bay the parapet stands higher
         if p.mark { let l = p.s.l; k.bx(&p.s, "Wall", [0.0, l], [-OUT - 0.34, 0.0], [roof, roof + 1.75], "b"); k.bx(&p.s, "Stone", [-0.08, l + 0.08], [-OUT - 0.42, 0.08], [roof + 1.75, roof + 1.93], "") }
@@ -95,9 +95,12 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     k.info
 }
 
+/// The stone courses round a wall: at the heads of one floor and the sills of the next.
+fn belts(k: &mut Kit, ss: &[Side], lines: &[f64]) { for y in lines { k.course(ss, "Stone", y - FL + HEAD, 0.28, 0.20); k.course(ss, "Stone", y + SILL - 0.32, 0.32, 0.22); } }
+
 // ------------------------------------------------------------------------------------------------------------ the front
 #[derive(Clone, Copy)]
-struct Bay { c: f64, wide: f64, metal: bool }
+struct Bay { c: f64, wide: f64, /** it has a bay window */ bow: bool }
 /// A stretch of a front on one plane: plain bays, or a marked one that stands out (`mark`): one bay, or three with a plain one in
 /// the middle. `turns`: its front and what is beside it. `door`: the bay of the entrance. `corner`: a side of the round corner.
 struct Part { s: Side, turns: Vec<Side>, bays: Vec<Bay>, mark: bool, door: Option<usize>, corner: bool }
@@ -128,7 +131,7 @@ fn parts(s: &Side) -> Vec<Part> {
     run.iter().enumerate().map(|(i, &(n, mark))| {
         let from = u;
         let mut c = if i == 0 { END } else { u };
-        let bays: Vec<Bay> = (0..n).map(|j| { let metal = mark && j % 2 == 0; let wide = if metal { p * WIDE } else { p }; c += wide; Bay { c: c - wide / 2.0 - from, wide, metal } }).collect();
+        let bays: Vec<Bay> = (0..n).map(|j| { let bow = mark && j % 2 == 0; let wide = if bow { p * WIDE } else { p }; c += wide; Bay { c: c - wide / 2.0 - from, wide, bow } }).collect();
         u = if i + 1 == many { s.l } else { c };
         let door = (s.main() && i == many / 2).then_some(n / 2);
         let turns = if mark { jut(s, [from, u], OUT, 0.0) } else { vec![s.part(from, u)] };
@@ -141,7 +144,7 @@ fn turns(k: &Kit, p: &Part) -> Vec<Side> { if p.mark && k.m.l == 2 { vec![p.s] }
 fn cheeks(k: &mut Kit, p: &Part, mat: &str, z: V2, w: f64) { for t in p.turns.iter().filter(|t| t.o != p.s.o) { k.quad(t, mat, t.span(w), z, w) } }
 /// A back: plain bays from end to end.
 fn back(s: &Side) -> Part {
-    let bays = spread(s.l, 0.8, BAY, 2.0).iter().map(|c| Bay { c: (c[0] + c[1]) / 2.0, wide: BAY, metal: false }).collect();
+    let bays = spread(s.l, 0.8, BAY, 2.0).iter().map(|c| Bay { c: (c[0] + c[1]) / 2.0, wide: BAY, bow: false }).collect();
     Part { s: *s, turns: vec![*s], bays, mark: false, door: None, corner: false }
 }
 /// The windows of a bay: a pair, one in a narrow bay and at the back.
@@ -266,31 +269,41 @@ fn stone(k: &mut Kit, p: &Part, g: u8, b: i32) {
     }
 }
 
-/// The brick of some floors of a part: pairs of windows between flat piers, and with `bows` the bay windows of the marked bays.
-fn brick(k: &mut Kit, p: &Part, z0: f64, f0: i32, f1: i32, bows: bool) {
-    let (s, end) = (&p.s, k.z(f1));
+/// The brick of some floors of a part: pairs of windows between flat piers, and with `lines`, its stone courses, the bay windows of
+/// the marked bays.
+fn brick(k: &mut Kit, p: &Part, z0: f64, f0: i32, f1: i32, lines: Option<&[f64]>) {
+    let (s, end, bows) = (&p.s, k.z(f1), lines.is_some());
     cheeks(k, p, "Wall", [z0, end], 0.0);
-    // between two bay windows: French windows, each with its balcony
+    // between two bay windows: windows like the others, and halfway between two stone courses a French one with a balcony
     let inner = p.bays.len() == 3 && p.mark && bows;
-    let bays: Vec<Bay> = p.bays.iter().filter(|b| !(b.metal && bows)).copied().collect();
-    let win = if inner { Win { sill: "", ..SASH } } else if s.street() { SASH } else { Win { panes: Panes::Leaves(2), over: Over::None, ..SASH } };
-    pairs(k, p, &bays, s.street(), &Grid { u: s.span(0.0), z: [z0, end], rows: &k.rows(f0, f1, if inner { 0.16 } else { SILL }, HEAD), win: &win, ..GRID });
+    let mut ends: Vec<i32> = lines.unwrap_or(&[]).iter().map(|y| 1 + ((y - GH) / FL).round() as i32).collect();
+    ends.insert(0, f0);
+    ends.push(f1);
+    let out: Vec<i32> = if inner { ends.windows(2).filter(|e| e[1] - e[0] > 1).map(|e| (e[0] + e[1]) / 2).collect() } else { vec![] };
+    let mut rows = k.rows(f0, f1, SILL, HEAD);
+    for f in &out { rows[(f - f0) as usize][0] = k.z(*f) + 0.16 }
+    let bays: Vec<Bay> = p.bays.iter().filter(|b| !(b.bow && bows)).copied().collect();
+    let win = if s.street() { SASH } else { Win { panes: Panes::Leaves(2), over: Over::None, ..SASH } };
+    pairs(k, p, &bays, s.street(), &Grid { u: s.span(0.0), z: [z0, end], rows: &rows, win: &win, ..GRID });
     if k.m.near() && !p.mark && s.street() { for u in lined(p, 0.0) { k.bx(s, "Wall", u, [0.0, PIER], [z0, end], "kbt") } }
-    if !bows { return }
-    if inner && k.m.mid() { let b = p.bays[1]; for f in f0..f1 { let z = k.z(f) + 0.12; k.balcony(s, [b.c - b.wide * 0.42, b.c + b.wide * 0.42], 0.0, z, 0.72, "Stone", "rail", "Iron") } }
-    let rows = k.rows(f0, f1, 0.62, 2.56);
-    for b in p.bays.iter().filter(|b| b.metal) { oriel(k, s, b.c, (b.wide * 0.37).min(1.85), [z0 + 0.12, end - 0.62], &rows) }
+    let Some(lines) = lines else { return };
+    if k.m.mid() { let b = p.bays[p.bays.len() / 2]; for f in out { let z = k.z(f) + 0.12; k.balcony(s, [b.c - b.wide * 0.42, b.c + b.wide * 0.42], 0.0, z, 0.72, "Stone", "rail", "Iron") } }
+    let rows = k.rows(f0, f1, SILL, HEAD);
+    for b in p.bays.iter().filter(|b| b.bow) { oriel(k, s, b.c, (b.wide * 0.37).min(1.85), [z0 + 0.12, end - 0.50], &rows, lines) }
 }
-/// A bay window of metal from `z[0]` to `z[1]`, on a stone foot and under a small roof of its own.
-fn oriel(k: &mut Kit, s: &Side, c: f64, half: f64, z: V2, rows: &[V2]) {
+/// A brick bay window from `z[0]` to `z[1]`, on a stone foot and under a small roof of its own.
+fn oriel(k: &mut Kit, s: &Side, c: f64, half: f64, z: V2, rows: &[V2], lines: &[f64]) {
     let (out, slant, u) = (0.80, 0.48, [c - half, c + half]);
-    let win = Win { deep: 0.08, bar: 0.06, ..WIN };
-    for (i, b) in jut(s, u, out, slant).iter().enumerate() {
-        // (from afar its narrow sides are glass between two edges of metal)
-        if i != 1 && k.m.l == 2 { k.quad(b, "Panel", b.span(0.0), z, 0.0); continue }
-        let cols = if i == 1 { split(&[[0.12, b.l - 0.12]], if b.l > 1.7 { 2 } else { 1 }, 0.16) } else { vec![[0.14, b.l - 0.12]] };
-        k.grid(b, &Grid { mat: "Metal", u: b.span(0.0), z, cols: &cols, rows, win: &win, apron: "Panel", ..GRID });
+    let win = Win { deep: 0.12, bar: 0.06, sill: "Stone", ..WIN };
+    let walls = jut(s, u, out, slant);
+    for (i, b) in walls.iter().enumerate() {
+        // (from afar its narrow sides are brick alone)
+        if i != 1 && k.m.l == 2 { k.quad(b, "Wall", b.span(0.0), z, 0.0); continue }
+        let e = (b.l * 0.17).clamp(0.12, 0.30);
+        let cols = split(&[[e, b.l - e]], if i == 1 && b.l > 1.9 { 2 } else { 1 }, 0.34);
+        k.grid(b, &Grid { u: b.span(0.0), z, cols: &cols, rows, win: &win, ..GRID });
     }
+    belts(k, if k.m.l == 2 { &walls[1..2] } else { &walls }, lines);
     let line = |o: f64, sl: f64, h: f64| [s.at(u[0], 0.0, h), s.at(u[0] + sl, o, h), s.at(u[1] - sl, o, h), s.at(u[1], 0.0, h)];
     // its foot narrows down to the wall, its roof slopes up to it
     let (rim, foot, lid) = (line(out, slant, z[0]), line(0.12, slant + 0.3, z[0] - 0.75), line(out + 0.10, slant - 0.05, z[1]));
@@ -339,10 +352,10 @@ fn gable(k: &mut Kit, p: &Part, z0: f64, f0: i32, f1: i32, deep: f64) {
     let crest = line(mid);
     let lean = (1.0 + rise * rise).sqrt();
     let holes: Vec<Hole> = p.bays.iter().map(|b| {
-        let r = if three && b.metal { ((b.wide - 2.3) / 2.0).clamp(0.5, 1.25) } else { ((b.wide - if three { 0.9 } else { 1.7 }) / 2.0).clamp(0.5, 1.8) };
+        let r = if three && b.bow { ((b.wide - 2.3) / 2.0).clamp(0.5, 1.25) } else { ((b.wide - if three { 0.9 } else { 1.7 }) / 2.0).clamp(0.5, 1.8) };
         // (as high as its ring of stones stays clear of the slope)
         let spring = eave + (mid - (b.c - mid).abs()) * rise - (r + 0.62) * lean;
-        Hole { u: [b.c - r, b.c + r], z: [k.z(f0) + SILL, if three && b.metal { (spring + r).min(roof + 0.55) } else { spring + r }], arch: r }
+        Hole { u: [b.c - r, b.c + r], z: [k.z(f0) + SILL, if three && b.bow { (spring + r).min(roof + 0.55) } else { spring + r }], arch: r }
     }).collect();
     // the wall in upright slices: under the slope, round the arches
     let steps = k.m.pick(12, 6, 2);
@@ -454,21 +467,25 @@ fn dormer(k: &mut Kit, s: &Side, c: f64, z: f64, slope: f64, h: f64) {
     if k.m.near() { for u in [[a + 0.20, a + 0.28], [c - 0.03, c + 0.03], [b - 0.28, b - 0.20]] { k.quad(s, "Frame", u, [z0 + 0.16, z1 + 0.14], 0.06 - from) } for y in [z0 + 0.16, z1 + 0.08] { k.quad(s, "Frame", [a + 0.20, b - 0.20], [y, y + 0.06], 0.065 - from) } }
 }
 fn eight(c: V2, ap: f64) -> Vec<V2> { ngon(c[0], c[1], ap / (std::f64::consts::PI / 8.0).cos(), 8, 0.5) }
-/// The street corner: bay windows on three sides of eight, from the stone base to a floor over the roof, under a copper cap.
-fn corner(k: &mut Kit, c: V2, ap: f64, f0: i32, f1: i32) {
+/// The street corner: brick with windows on three sides of eight, from the stone base to a floor over the roof, under a copper
+/// cap. `f`: the floors where the brick, the crown and the roof begin.
+fn corner(k: &mut Kit, c: V2, ap: f64, f: [i32; 3], lines: &[f64]) {
     let ss = sides(&eight(c, ap));
-    let (z0, roof) = (k.z(f0) + 0.20, k.z(f1));
+    let (z0, roof) = (k.z(f[0]) + 0.20, k.z(f[2]));
     let end = roof + FL + 0.4;
-    let win = Win { deep: 0.10, bar: 0.06, ..WIN };
-    let rows = k.rows(f0, f1, 0.62, 2.62);
+    let win = Win { deep: 0.14, bar: 0.06, sill: "Stone", ..WIN };
+    let rows = k.rows(f[0], f[2], SILL, HEAD);
     for (i, s) in ss.iter().enumerate() {
-        let cols = split(&[[0.16, s.l - 0.16]], if k.m.l == 2 { 1 } else { 2 }, 0.18);
+        let cols = split(&[[0.24, s.l - 0.24]], if s.l > 2.2 { 2 } else { 1 }, 0.34);
         // (the first of the eight looks north east; the two beside the street ones run into the walls, the rest is behind them)
-        if i >= 5 { k.grid(s, &Grid { mat: "Metal", u: s.span(0.0), z: [z0, roof], cols: &cols, rows: &rows, win: &win, apron: "Panel", ..GRID }) }
-        else if i == 4 || i == 0 { k.quad(s, "Metal", s.span(0.0), [z0, roof], 0.0) }
-        k.grid(s, &Grid { mat: "Metal", u: s.span(0.0), z: [roof, end], cols: &cols, rows: &[[roof + 0.95, end - 0.55]], win: &win, ..GRID });
+        if i >= 5 { k.grid(s, &Grid { u: s.span(0.0), z: [z0, roof], cols: &cols, rows: &rows, win: &win, ..GRID }) }
+        else if i == 4 || i == 0 { k.quad(s, "Wall", s.span(0.0), [z0, roof], 0.0) }
+        k.grid(s, &Grid { u: s.span(0.0), z: [roof, end], cols: &cols, rows: &[[roof + 0.95, end - 0.55]], win: &win, ..GRID });
     }
-    if k.m.near() { for f in f0 + 1..f1 { let y = k.z(f); k.course(&[ss[5], ss[6], ss[7]], "Metal", y - 0.06, 0.14, 0.09); } }
+    // the stone courses of the walls go round it, and the line under their crown
+    let front = [ss[5], ss[6], ss[7]];
+    belts(k, &front, lines);
+    k.steps(&front, "Stone", k.z(f[1]) - 0.25, 0.0, &[[0.18, 0.18], [0.22, 0.30], [0.12, 0.38]]);
     k.steps(&ss, "Stone", roof - 0.25, 0.0, &[[0.22, 0.10], [0.20, 0.30]]);
     let e = k.steps(&ss, "Copper", end - 0.20, 0.0, &[[0.20, 0.14], [0.18, 0.40]]);
     let (rim, tip) = (eight(c, ap + 0.40), [c[0], c[1], e + ap * 1.15]);

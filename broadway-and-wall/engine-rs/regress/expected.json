@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f14498c0b82db1b4",
+  "fnv": "9a3c1dc16a1c427f",
   "month": 1,
   "cash": 2505701,
-  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
+  "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "519a6b9211c26067",
+  "fnv": "aa7f35bc577cd243",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
+  "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f4185a4087c729ed",
+  "fnv": "b1f7cd6a71465ac2",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
+  "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "585be7261e9457a7",
+  "fnv": "cb1971754ddbd858",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
+  "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a29a86d632bfd5f5",
+  "fnv": "436abbd68dfec8b8",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2243: an apartment landlord prices on its own lettings beside the town's clock, and the town's other lots steady the line land is priced by"
+  "why": "#2247: a shop's quoted rent climbs with its place as far as new leases do"
  }
 }

@@ -205,7 +205,7 @@ fn secular(s: &mut GameState) {
 
 fn gm(m: &JsMap<JsNum>, k: &str) -> Option<f64> { m.get(k).map(|v| v.0) }
 fn om(m: &Option<JsMap<JsNum>>, k: &str) -> Option<f64> { m.as_ref().and_then(|m| m.get(k)).map(|v| v.0) }
-fn zero4() -> JsMap<JsNum> { let mut m = JsMap::new(); for k in BUILT_CLASSES { m.set(k, JsNum(0.0)); } m }
+pub(super) fn zero4() -> JsMap<JsNum> { let mut m = JsMap::new(); for k in BUILT_CLASSES { m.set(k, JsNum(0.0)); } m }
 fn add(m: &mut JsMap<JsNum>, k: &str, x: f64) { let v = gm(m, k).unwrap_or(f64::NAN); m.set(k, JsNum(v + x)); }
 fn put(m: &mut JsMap<JsNum>, k: &str, x: f64) { m.set(k, JsNum(x)); }
 
@@ -416,6 +416,9 @@ pub fn read_opening_space(e: &mut Econ, month: f64) { for k in BUILT_CLASSES { r
 /// market.ts 4530: each class's month — expectations, starts, deliveries, demand, occupancy, sublet, vacancy.
 fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &mut JsMap<JsNum>, month_comp: &mut JsMap<JsNum>) {
     let month = s.month.0;
+    // what the tenants of the buildings that came down since the last count gave up: absorption is the change in occupied
+    // feet from count to count, theirs with the rest
+    let cleared = s.econ.clearedLet.take();
     for k in BUILT_CLASSES {
         let mf = k == "multifamily";
         let owns = owns_class(s, k);
@@ -552,7 +555,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
 
         let mut absorb = 0.0;
         if let Some((f_let, f_cap, f_seek, _)) = firms {
-            let before = gm(&e.occupied, k).unwrap();
+            let before = gm(&e.occupied, k).unwrap() + om(&cleared, k).unwrap_or(0.0);
             let on_map = f_cap + p_sf.unwrap_or(0.0);
             let let_map = f_let + p_now.unwrap_or(0.0);
             let off_sf = max(0.0, gm(&e.stock, k).unwrap() - on_map);

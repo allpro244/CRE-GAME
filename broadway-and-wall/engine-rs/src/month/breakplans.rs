@@ -29,7 +29,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
     s.built.set(bbl, BuiltOverride { class: BuiltClassOrLand::from_js("land").unwrap(), design: None, mix: None, bldgArea: JsNum(0.0), floors: JsNum(0.0), buildSpec: None,
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
     let cls = rec.class.as_str();
-    if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_stock(&mut s.econ, rec); }
+    if T::get(T::CITY_STOCK, cls).is_some() { super::citygrowth::retire_building(s, rec); }
     s.demolished = Some(JsNum(s.demolished.map_or(0.0, |v| v.0) + 1.0));
     let use_ = if use_ == "mixed" { "mixed use" } else { T::get(T::USE_WORD, use_).unwrap_or(use_) };
     let built = if rec.yearBuilt.0 != 0.0 && !rec.yearBuilt.0.is_nan() { crate::fmt::number_to_string(rec.yearBuilt.0) } else { String::new() };

@@ -186,7 +186,7 @@ fn casualty(s:&mut GameState,r:&ParcelRecord,k:&str)->f64 {
     let build=((b[0]+b[1])/2.0).round();
     let start=s.month.0+(REPLACE_M-build).max(0.0);
     s.built.set(&r.bbl,serde_json::from_value(json!({"class":"land","bldgArea":0,"floors":0,"yearBuilt":0})).unwrap());
-    citygrowth::retire_stock(&mut s.econ,r);
+    citygrowth::retire_building(s,r);
     s.demolished=Some(JsNum(s.demolished.map_or(0.0,|v|v.0)+1.0));
     let mut job=json!({"bbl":r.bbl,"use":k,"sf":r.bldgArea,"floors":floors,"startM":start,"deliverM":start+build,
         "cost":paid,"spent":paid,"equityLeft":0,"debt":0,"commitment":0});

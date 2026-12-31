@@ -10,6 +10,7 @@ use crate::state::types::{GameState, Holder, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::tables as T;
 use super::{lots, mind};
+use super::playerquote::firm_most;
 
 /// composition.ts tierRead on the apartment and nonresidential lessors' columns (cbpRate).
 fn cbp_rate(pop: f64) -> f64 {
@@ -24,8 +25,8 @@ fn cbp_rate(pop: f64) -> f64 {
     }
     col(t.len() - 1)
 }
-/// composition.ts cbpFirms: the investor firms Census CBP counts for the town's people.
-fn cbp_firms(pop: f64, builders0: f64) -> f64 { min(round(cbp_rate(pop) * pop / 1e5), T::FIRM_CEILING_MAX - builders0) }
+/// composition.ts cbpFirms: the investor firms Census CBP counts for the town's people, under the street's most (`firm_most`).
+fn cbp_firms(pop: f64, builders0: f64, most: f64) -> f64 { min(round(cbp_rate(pop) * pop / 1e5), most - builders0) }
 
 /// rivals.ts firmCeiling: the street's room for firms, grown with the built stock (notes the opening's stock once).
 pub fn firm_ceiling(s: &mut GameState) -> f64 {
@@ -36,8 +37,9 @@ pub fn firm_ceiling(s: &mut GameState) -> f64 {
     if !(s0 > 0.0) && now > 0.0 { s.firmStock0 = Some(JsNum(now)); }
     let s0 = s.firmStock0.map_or(f64::NAN, |v| v.0);
     let grow = if s0 > 0.0 { now / s0 } else { 1.0 };
-    let base = max(T::FIRM_CEILING_MIN, min(T::FIRM_CEILING_MAX, s.firmLive0.map_or(T::FIRM_CEILING_MIN, |v| v.0)));
-    max(T::FIRM_CEILING_MIN, min(T::FIRM_CEILING_MAX, round(base * grow)))
+    let most = firm_most(s);
+    let base = max(T::FIRM_CEILING_MIN, min(most, s.firmLive0.map_or(T::FIRM_CEILING_MIN, |v| v.0)));
+    max(T::FIRM_CEILING_MIN, min(most, round(base * grow)))
 }
 fn living(s: &GameState) -> f64 { s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()).count() as f64 }
 /// rivals.ts firmSeats: seats open on the street for a new firm (firmCeiling less the firms living).
@@ -51,7 +53,7 @@ pub fn investor_seats(s: &mut GameState) -> f64 {
         else if r.wave != Some(true) && mind::source_of(r) != "land_fund" { investors += 1.0; }
     }
     let pop = s.econ.population.map_or(0.0, |v| v.0);
-    let cap = min(cbp_firms(pop, builders), firm_ceiling(s) - builders);
+    let cap = min(cbp_firms(pop, builders, firm_most(s)), firm_ceiling(s) - builders);
     min(cap - investors, firm_seats(s))
 }
 

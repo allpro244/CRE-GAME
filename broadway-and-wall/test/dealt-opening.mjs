@@ -35,7 +35,7 @@ let fail = 0;
 const check = (ok, msg) => { console.log(`${ok ? "  ok  " : "  FAIL"}  ${msg}`); if (!ok) fail++; };
 const pct = (x) => (100 * x).toFixed(1);
 const $M = (x) => (x / 1e6).toFixed(1);
-const SIZES = (process.env.SIZES ?? "hamlet,town,city,metro,giant").split(",");
+const SIZES = (process.env.SIZES ?? "hamlet,town,city,metro,giant,world").split(",");
 const SEED = Number(process.env.SEED ?? 7919);
 const streams = (s) => JSON.stringify([s.rng, s.streams]);
 
@@ -61,8 +61,8 @@ for (const { size, app } of runs) {
   // ---- the count and the seats
   // the opening's builders as the deal counts them (composition.rs opening_builders)
   const b0 = g.builderFirms ? E.openingBuilders(g) : 0;
-  check(P.builders0 === b0 && N === E.cbpFirms(g.econ.population, b0) && firms.length === N,
-    `${firms.length} firms: CBP ${E.cbpRate(g.econ.population).toFixed(2)} per 100k on ${g.econ.population.toLocaleString()} people, under the ceiling less ${b0} builders → ${E.cbpFirms(g.econ.population, b0)}`);
+  check(P.builders0 === b0 && N === E.cbpFirms(g.econ.population, b0, E.firmMost(g)) && firms.length === N,
+    `${firms.length} firms: CBP ${E.cbpRate(g.econ.population).toFixed(2)} per 100k on ${g.econ.population.toLocaleString()} people, under the ceiling less ${b0} builders → ${E.cbpFirms(g.econ.population, b0, E.firmMost(g))}`);
   const want = E.apportion(N, Object.fromEntries(KINDS.map((k) => [k, T.deeds[k]])));
   const have = Object.fromEntries(KINDS.map((k) => [k, firms.filter((r) => r.capital === k).length]));
   check(KINDS.every((k) => have[k] === want[k] && P.seats[k] === want[k]),

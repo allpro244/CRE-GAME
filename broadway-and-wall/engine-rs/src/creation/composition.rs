@@ -35,8 +35,8 @@ pub fn emp_share(pop: f64) -> f64 {
     let cbp = tier_read(pop, |t| t[2] + t[3] + t[4] + t[5]);
     cbp / (cbp + tier_read(pop, |t| t[6]))
 }
-/// composition.ts cbpFirms.
-pub fn cbp_firms(pop: f64, builders0: f64) -> f64 { min(round(cbp_rate(pop) * pop / 1e5), T::FIRM_CEILING_MAX - builders0) }
+/// composition.ts cbpFirms, under the street's most (playerquote.rs firm_most).
+pub fn cbp_firms(pop: f64, builders0: f64, most: f64) -> f64 { min(round(cbp_rate(pop) * pop / 1e5), most - builders0) }
 /// composition.ts cbecsBand (-1: none).
 pub fn cbecs_band(sf: f64) -> i64 { T::CBECS_4B_ROWS.iter().position(|b| sf <= b[0]).map_or(-1, |i| i as i64) }
 fn ksv_band(v12: f64) -> Option<usize> { T::KSV9_ROWS.iter().position(|b| v12 < b[0]) }

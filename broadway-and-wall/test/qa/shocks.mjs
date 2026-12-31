@@ -36,10 +36,10 @@ export default (E,{read,step})=>{
     },
     /** the town's built deeds, {id, k, sf, v}: as the opening's deal values them, or (`live`) as the town reads them now */
     builtDeeds:(g,live=false)=>on(g,"mix.deeds","",live),
-    /** {dollar, builders, holders, money: {firm id: its kind of money}} */
+    /** {dollar, builders, most: the most firms the street carries, holders, money: {firm id: its kind of money}} */
     ownerTown:g=>on(g,"mix.town"),
     /** the engine's own target by value, firm count, seats and value dealt, for `deeds` and `builders` at work, without the kinds in `drop` */
-    ownerTarget:(deeds,pop,dollar,builders,drop=[])=>read("mix.target","",deeds,pop,dollar,builders,drop),
+    ownerTarget:(deeds,pop,dollar,builders,drop=[],most=undefined)=>read("mix.target","",deeds,pop,dollar,builders,drop,most),
     /** every lending sheet's advance and every construction desk's at `share` of itself (1: as written); a test-only switch (test/journal.rs) */
     lendingShare(share){
       if(!E.rs.lending_share) throw Error("this QA build has no lending switch: rebuild it (tools/qa-observer.mjs edits the lending tables)");

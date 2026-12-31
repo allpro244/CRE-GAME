@@ -271,6 +271,7 @@
     "node test/appraisal-economics.mjs",
     "node test/bids-expire.mjs",
     "node test/build-years.mjs",
+    "node test/lot-counts.mjs",
     "node test/buy-refi-loan.mjs",
     "node test/city-job-slips.mjs",
     "node test/citygen-variety.mjs",

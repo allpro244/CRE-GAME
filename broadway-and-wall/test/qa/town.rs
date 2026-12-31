@@ -29,7 +29,8 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             "CLASS_OCC":T::CLASS_OCC.iter().map(|(k,v)|(*k,*v)).collect::<BTreeMap<_,_>>(),"NP":T::COMP_NP,"SYNDICATOR_SHARE":T::SYNDICATOR_SHARE
         }),
         "cbpRate"=>json!(owners_mix::cbp_rate(num(&a[0]))),
-        "cbpFirms"=>json!(owners_mix::cbp_firms(num(&a[0]),num(&a[1]))),
+        "cbpFirms"=>json!(owners_mix::cbp_firms(num(&a[0]),num(&a[1]),a[2].as_f64().unwrap_or(T::FIRM_CEILING_MAX))),
+        "firmMost"=>json!(playerquote::firm_most(s)),
         "empShare"=>json!(owners_mix::emp_share(num(&a[0]))),
         "cbecsBand"=>json!(owners_mix::cbecs_band(num(&a[0]))),
         "shareOf"=>shares(&owners_mix::share_of(key,num(&a[0]),num(&a[1]),num(&a[2]),true)),

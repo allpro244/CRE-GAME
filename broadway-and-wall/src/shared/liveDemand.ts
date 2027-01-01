@@ -14,5 +14,5 @@ export function liveDemand(s: { blockD?: Record<string, number>; blockA?: Record
   if (!moved) return start;
   const p = Math.max(0.005, Math.min(0.995, start / 100));
   const x = Math.log(p / (1 - p)) + moved * DRIFT_LOGIT_PER_PT;
-  return Math.max(2, Math.min(100, 100 / (1 + Math.exp(-x))));
+  return Math.max(2, Math.min(100, start + 100 * (1 / (1 + Math.exp(-x)) - p)));
 }

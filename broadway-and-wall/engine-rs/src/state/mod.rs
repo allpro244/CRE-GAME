@@ -952,9 +952,9 @@ impl DeedTable {
     }
 }
 /// The street's deeds by the firm that holds each: the lists' numbers `all` was built on, their numbers when last looked at,
-/// and the deeds of the lists that had changed by then (`moved`).
-struct Owners { of: Vec<u64>, now: Vec<u64>, all: DeedTable, moved: DeedTable }
-thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), now: Vec::new(), all: DeedTable::new(), moved: DeedTable::new() }) }; }
+/// and the deeds of the lists that had changed by then (`moved`). `under`: the hold it was looked at under (0: under none).
+struct Owners { of: Vec<u64>, now: Vec<u64>, all: DeedTable, moved: DeedTable, under: u64 }
+thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), now: Vec::new(), all: DeedTable::new(), moved: DeedTable::new(), under: 0 }) }; }
 /// The most lists that may have changed since `all` was built before it is built again: a sale changes two.
 const MOVED_LISTS: usize = 32;
 /// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
@@ -963,8 +963,11 @@ const MOVED_LISTS: usize = 32;
 pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
     let firm = OWNERS.with(|c| {
         let mut c = c.borrow_mut();
-        let Owners { of, now, all, moved } = &mut *c;
-        if now.len() != rivals.len() || all.slots.is_empty() || now.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 {
+        let Owners { of, now, all, moved, under } = &mut *c;
+        // (the lists' numbers are compared once while nothing can write the game, and not at every ask)
+        let hold = crate::month::lendtape::hold_on(rivals);
+        if hold != 0 && *under == hold { debug_assert!(now.iter().copied().eq(rivals.iter().map(|r| r.bbls.1))); }
+        else if now.len() != rivals.len() || all.slots.is_empty() || now.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 {
             now.clear();
             now.extend(rivals.iter().map(|r| r.bbls.1));
             let changed = if of.len() == now.len() && !all.slots.is_empty() { of.iter().zip(&*now).filter(|(a, b)| a != b).count() } else { usize::MAX };
@@ -975,6 +978,7 @@ pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
             }
             moved.fill(rivals, (0..rivals.len()).filter(|&i| of[i] != now[i]));
         }
+        *under = hold;
         let h = KeyTable::hash(bbl);
         // the first of the lists that changed to hold it, and the firm the table names if its list stands (no deed was on two
         // lists, so where it does not, none of the others that stand holds the deed)

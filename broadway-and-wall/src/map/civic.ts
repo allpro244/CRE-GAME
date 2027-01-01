@@ -52,6 +52,16 @@ function parcelRing(
   bbl: string | undefined,
 ): [number, number][] | null {
   if (!bbl || !features) return null;
+  let known = lotRings.get(features);
+  if (!known) lotRings.set(features, known = new Map());
+  let found = known.get(bbl);
+  if (found === undefined) known.set(bbl, found = findRing(features, bbl));
+  return found;
+}
+/** The lots already looked for in a town's outlines: the civic names ask for the same few every month, and each look
+ *  goes through every lot in town. A lot split or added makes a new set of outlines, and a new list here. */
+const lotRings = new WeakMap<GeoJSON.FeatureCollection, Map<string, [number, number][] | null>>();
+function findRing(features: GeoJSON.FeatureCollection, bbl: string): [number, number][] | null {
   for (const f of features.features) {
     if (f.properties?.bbl !== bbl || f.geometry?.type !== "Polygon") continue;
     const ring = (f.geometry as GeoJSON.Polygon).coordinates[0] as [number, number][];

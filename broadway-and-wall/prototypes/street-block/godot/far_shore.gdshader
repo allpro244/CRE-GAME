@@ -8,7 +8,11 @@ render_mode cull_back, specular_disabled;
 global uniform float city_season;     // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 global uniform float pixel_share;     // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
-uniform float land = 0.0;             // 1: the sheet of land
+#ifdef LAND                           // (far_shore.gd: the sheet of land. Nothing in it is see-through, so it goes into the depth first)
+const float land = 1.0;
+#else
+const float land = 0.0;
+#endif
 uniform vec2 centre;                  // the town's middle, metres (x, z)
 uniform float built = 5200.0;         // metres inland to which houses stand as boxes
 
@@ -36,7 +40,7 @@ vec3 leaves(float t) {
 	// plane, oak and locust in leaf, the turn of the year, and the bare crowns' grey-brown
 	vec3 green = mix(vec3(0.052, 0.068, 0.023), vec3(0.029, 0.040, 0.016), smoothstep(0.0, 0.22, city_season)) * (0.72 + 0.56 * t);
 	vec3 turned = mix(vec3(0.10, 0.050, 0.018), vec3(0.13, 0.092, 0.028), t);
-	green = mix(green, turned, smoothstep(0.36, 0.60, city_season + 0.12 * (t - 0.5)));
+	green = mix(green, turned, smoothstep(0.48, 0.80, city_season + 0.20 * (t - 0.5)));
 	return mix(green, vec3(0.082, 0.071, 0.060) * (0.8 + 0.4 * t), smoothstep(0.66, 0.92, city_season + 0.1 * (t - 0.5)));
 }
 
@@ -100,18 +104,24 @@ vec3 far_off(vec2 p, float inland, out float up) {
 	float r = length(q);
 	vec2 cell = vec2(atan(q.x, q.y) / 0.0021, 420.0 / r / 0.0011);
 	vec2 wide = vec2(length(vec2(dFdx(q.x), dFdy(q.x)) * q.y - vec2(dFdx(q.y), dFdy(q.y)) * q.x) / (r * r) / 0.0021, fwidth(420.0 / r) / 0.0011) * pixel_share;
-	float sharp = 1.0 - smoothstep(0.55, 1.6, max(wide.x, wide.y));
+	cell.y += 1.5 * csn_noise(vec2(cell.x * 0.045, cell.y * 0.05));      // (or their rows would lie across the land as ruled lines)
+	// where a cell is smaller than a pixel two, four, eight of them are one, each way by itself: seen from beside, a pixel is long
+	vec2 level = clamp(log2(max(wide, vec2(0.01)) / 0.8), 0.0, 6.0);
+	vec2 two = exp2(floor(level) + 1.0);
+	float pick = one(floor(cell / two) + 41.0);
+	cell /= exp2(floor(level) + step(vec2(pick), fract(level)));
+	float fine = exp2(-0.4 * max(level.x, level.y));
 	float shift = one(vec2(floor(cell.y), 3.0));
 	vec2 id = vec2(floor(cell.x + shift), floor(cell.y));
 	float t = one(id);
 	float town = csn_noise(p / 950.0 + 31.0) * 0.6 + csn_noise(p / 2700.0 + 11.0) * 0.55;
-	float trees = clamp(0.10 + 0.95 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.05, 0.97);
+	float trees = clamp(0.26 + 0.80 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.12, 0.97);
 	vec3 wood = leaves(one(id + 7.0)) * 0.9 + 0.006;
 	float k = one(id + 19.0);
 	// (a cell is several houses, so few are all white: toward the middle of them)
-	vec3 house = mix(vec3(0.196, 0.172, 0.150), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
-	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, sharp);
-	return mix(mix(vec3(0.196, 0.172, 0.150), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, sharp);
+	vec3 house = mix(vec3(0.186, 0.170, 0.152), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
+	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, fine);
+	return mix(mix(vec3(0.186, 0.170, 0.152), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, fine);
 }
 
 // Crowns in a strip of trees, met by the look itself: `from` where it enters the box, `ray` its way, both in the box's metres.
@@ -170,7 +180,8 @@ void fragment() {
 		vec3 above = from_above(place.xz, px);
 		float up;
 		vec3 distant = far_off(place.xz, inland, up);
-		float beyond = smoothstep(built - 900.0, built + 100.0, inland + 500.0 * (csn_noise(place.xz / 260.0) - 0.5));
+		// (well before the last boxes, which stand thinner and thinner there)
+		float beyond = smoothstep(0.52, 0.88, inland / max(built, 1.0) + 0.2 * (csn_noise(place.xz / 260.0) - 0.5));
 		above = mix(above, distant, beyond);
 		vec3 street = vec3(0.142, 0.136, 0.125) * (0.85 + 0.3 * csn_noise(place.xz / 9.0));
 		col = mix(above, street, streets * (1.0 - smoothstep(9.0, 30.0, px) * 0.6));
@@ -185,6 +196,7 @@ void fragment() {
 	} else {
 		float kind = floor(what.x + 0.5);
 		float tone = what.y;
+#ifndef LAND
 		if (kind > 3.5 && kind < 4.5) {                          // trees
 			vec3 right = normalize(MODEL_MATRIX[0].xyz);
 			vec3 back = normalize(MODEL_MATRIX[2].xyz);
@@ -202,7 +214,9 @@ void fragment() {
 			col = leaves(t) * (0.62 + 0.76 * clumps);
 			open = mix(0.30, 0.95, up) * (0.7 + 0.3 * clumps);
 			sunlit = smoothstep(0.05, 0.75, up + 0.5 * (clumps - 0.5)) * 0.92;
-		} else if (side.y > 0.5) {                                // roofs, yards, decks
+		} else
+#endif
+		if (side.y > 0.5) {                                       // roofs, yards, decks
 			if (kind < 0.5) {
 				float lot = (at.x + size.x * 0.5) / 6.1;
 				float t = piece(at.x + size.x * 0.5, px, tone);
@@ -279,6 +293,9 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+#ifdef LAND
+	FOG = haze_to(look, off, vec4(0.0));      // (Low and Medium have the land alone, and no pass of haze)
+#endif
 }
 
 void light() {

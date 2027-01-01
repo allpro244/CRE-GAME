@@ -2266,7 +2266,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 	for kind in LIFE_CARS:
 		for dx in [-1, 0, 1]:
 			for dz in [-1, 0, 1]:
-				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
+				for it in parked(kind).get(cell + Vector2i(dx, dz), []):
 					var x: Transform3D = it[0]
 					var c := Vector2(x.origin.x, -x.origin.z)
 					var fwd := Vector2(-x.basis.z.x, x.basis.z.z).normalized()
@@ -3365,8 +3365,10 @@ func _stand(kind: String, cells: Dictionary, under: Node) -> void:
 	_far_copies = {}
 	for cell in cells:
 		_cell_now = cell
-		for mmi in _batch(kind, cells[cell]):
+		var drawn := _batch(kind, cells[cell])
+		for mmi in drawn:
 			under.add_child(mmi)
+		if kind in LIFE_CARS: car_lists[[_cars_in, kind, cell]] = drawn.map(func(m): return [m.multimesh, 0, m.position])
 	_cell_now = null
 	_group_far(kind, cells, under)
 
@@ -3374,26 +3376,45 @@ func _stand(kind: String, cells: Dictionary, under: Node) -> void:
 # THE PARKED CARS stand in two ways: as ever, and for the photographic look bumper to bumper, in the paints New York drives, and
 # off the crosswalks that it alone draws. Either lot is put up the first time it shows.
 var _spare := {}                 # a car's kind -> cell -> [[where, paint]]: the places the plain look leaves empty
-var _car_lots := {}              # the look on or off -> the node its cars hang under
+var _cars_in := false            # which of the two stands: with the look on, or as ever
+var _car_lots := {}              # either -> the node its cars hang under
+var _car_rows := {}              # either -> a car's kind -> cell -> [[where, paint]]
 # As far as the cars being put up are whole, and from where they are simpler still. The look has 70 in a hundred more of them: nearer
 # by, in lighter copies and with the shadow of a simpler shape, they come to no more triangles than the plain look's (measured from
 # 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6).
 var _car_reach := [CAR_SHADE, CAR_MID]
 
 func _show_cars() -> void:
-	if not _car_lots.has(_photo_shown):
+	var away := taken_cars.values().filter(func(c): return c[2] >= 0)
+	for c in away: take_car(c, true)
+	_cars_in = _photo_shown
+	if not _car_lots.has(_cars_in):
 		var under := Node3D.new()
 		add_child(under)
-		_car_lots[_photo_shown] = under
+		_car_lots[_cars_in] = under
+		_car_rows[_cars_in] = {}
 		var others: int = W.props.size()
-		_car_reach = [175.0, 375.0] if _photo_shown else [CAR_SHADE, CAR_MID]
-		for kind in LIFE_CARS: _stand(kind, _photo_cars(kind) if _photo_shown else xf.get(kind, {}), under)
+		_car_reach = [175.0, 375.0] if _cars_in else [CAR_SHADE, CAR_MID]
+		for kind in LIFE_CARS:
+			_car_rows[_cars_in][kind] = _photo_cars(kind) if _cars_in else xf.get(kind, {})
+			_stand(kind, _car_rows[_cars_in][kind], under)
 		if others > 0 and W.props[0].visibility_range_end > 0.0:
 			# (built during the game: as far as the graphics setting has the others drawn, city.gd apply_tier)
 			var wide := func(mi) -> float: return maxf(CELL * 0.7, float(mi.get_meta("wide", 0.0)))
 			var reach: float = W.props[0].visibility_range_end - wide.call(W.props[0])
 			for i in range(others, W.props.size()): W.props[i].visibility_range_end = reach + wide.call(W.props[i])
-	for k in _car_lots: _car_lots[k].visible = k == _photo_shown
+	for k in _car_lots: _car_lots[k].visible = k == _cars_in
+	# (a car that someone drove off in, drive.gd, is missing from these rows too; where they have none of its kind, its place is gone)
+	for c in away:
+		var at: Vector3 = c[4].origin
+		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[0] == c[0] and e[2] >= 0)
+		c.assign(same[0] if same else [])
+		if same: take_car(c)
+
+
+# the parked cars of a kind as they stand now: cell -> [[where, paint]]
+func parked(kind: String) -> Dictionary:
+	return _car_rows[_cars_in][kind] if _car_rows.has(_cars_in) else xf.get(kind, {})
 
 
 func _photo_cars(kind: String) -> Dictionary:
@@ -3443,7 +3464,10 @@ func _group_far(kind: String, lot: Dictionary, under: Node) -> void:
 		var cells: Array = groups[g]
 		if cells.size() < 2: continue
 		var xs := []
-		for cell in cells: xs.append_array(lot[cell])
+		var first := []                  # where each cell's own begin in the square's list
+		for cell in cells:
+			first.append(xs.size())
+			xs.append_array(lot[cell])
 		var c := Vector3.ZERO
 		for x in xs: c += x[0].origin
 		c /= xs.size()
@@ -3452,12 +3476,14 @@ func _group_far(kind: String, lot: Dictionary, under: Node) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = one.use_colors
 		mm.use_custom_data = one.use_custom_data
-		W._lean(mm, xs.size())
-		mm.mesh = one.mesh
 		if kind in LIFE_CARS:
 			if not _coarse.has(kind): _coarse[kind] = preload("res://flow.gd").far_mesh(W._near_prop(_merged(kind)), CAR_CELL)
-			mm.mesh = _coarse[kind]
-		mm.buffer = _placed(xs, c, _colored(kind), kind in LIFE_CARS)
+			W._filled(mm, _coarse[kind], _placed(xs, c, false, true))      # (one list: a car can be taken out of it, take_car)
+			for k in cells.size(): car_lists[[_cars_in, kind, cells[k]]].append([mm, first[k], c])
+		else:
+			W._lean(mm, xs.size())
+			mm.mesh = one.mesh
+			mm.buffer = _placed(xs, c, _colored(kind), false)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -3476,6 +3502,63 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 	W.props.append(mmi)
 	for own in owns: own.visibility_parent = own.get_path_to(mmi)
 	_far_groups.append([mmi, owns, late])
+
+
+# A PARKED CAR SOMEONE DRIVES OFF IN (drive.gd) is emptied out of every list it is drawn from, in the frame the driven one is first
+# drawn: written straight into the lists on the card, for no single instance of a list with one half can be moved (world.gd _filled).
+# `car`: [kind, its cell, its place in the cell's list or -1 on a lot, its entry there]. `back`: it is parked there again.
+var car_lists := {}                  # [_cars_in, kind, cell] -> [[a list it is drawn from, where the cell's begin in it, what it is counted from]]
+var taken_cars := {}                 # [kind, cell, place], or for a lot's [kind, where it stood] -> what cars_near said of it: gone
+var yards_laid := {}                 # cell -> how often its lots' things have been put up
+
+static func _car_key(it: Array) -> Array:
+	return [it[0], Vector3i((it[1].origin * 10.0).round())]
+
+
+func take_car(car: Array, back := false) -> void:
+	var key: Array = [car[0], car[1], car[2]] if car[2] >= 0 else _car_key(car[3])
+	if back: taken_cars.erase(key)
+	else: taken_cars[key] = car
+	var at: int = car[2]
+	var x: Transform3D = car[3][0] if at >= 0 else car[3][1]
+	var lists: Array = car_lists.get([_cars_in, car[0], car[1]], [])
+	if at < 0:
+		var lot: Array = car_lists.get(["lots", car[0], car[1]], [[], []])
+		lists = lot[1]
+		for i in lot[0].size():
+			if lot[0][i][0].is_equal_approx(x): at = i
+		if back: yard_dirty[car[1]] = true        # (laid again since, it may have no place any more)
+		if at < 0: return
+	for l in lists:
+		var to := Transform3D(x.basis, x.origin - l[2]) if back else Transform3D(Basis.from_scale(Vector3.ZERO), x.origin - l[2])
+		var i: int = l[1] + at
+		if i >= l[0].instance_count: continue
+		var card := RenderingServer.get_rendering_device()
+		if card == null:
+			l[0].set_instance_transform(i, to)
+			continue
+		var b := to.basis
+		var row := PackedFloat32Array([b.x.x, b.y.x, b.z.x, to.origin.x, b.x.y, b.y.y, b.z.y, to.origin.y, b.x.z, b.y.z, b.z.z, to.origin.z])
+		card.buffer_update(RenderingServer.multimesh_get_buffer_rd_rid(l[0].get_rid()), i * 80, 48, row.to_byte_array())
+
+
+# the parked cars within r of p (Godot's ground): [kind, cell, place or -1, entry, transform, paint]
+func cars_near(p: Vector2, r: float) -> Array:
+	var out := []
+	for x in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
+		for z in range(floori((p.y - r) / CELL), floori((p.y + r) / CELL) + 1):
+			var cell := Vector2i(x, z)
+			for kind in LIFE_CARS:
+				var list: Array = parked(kind).get(cell, [])
+				for i in list.size():
+					var o: Vector3 = list[i][0].origin
+					if absf(o.x - p.x) < r and absf(o.z - p.y) < r and not taken_cars.has([kind, cell, i]):
+						out.append([kind, cell, i, list[i], list[i][0], list[i][1]])
+			for id in cell_yards.get(cell, {}):
+				for it in yards.get(id, {}).get("items", []):
+					if it[0] in LIFE_CARS and absf(it[1].origin.x - p.x) < r and absf(it[1].origin.z - p.y) < r and not taken_cars.has(_car_key(it)):
+						out.append([it[0], cell, -1, it, it[1], it[2]])
+	return out
 
 
 # The benchmark's switch: false draws the streets as before, a call a cell to the horizon and whole cars into every shadow layer.
@@ -5062,6 +5145,7 @@ func _flush_yards(limit_us := 0) -> void:
 		var by_kind := {}
 		for bbl in here:
 			for it in yards[bbl]["items"]:
+				if it[0] in LIFE_CARS and taken_cars.has(_car_key(it)): continue
 				if not by_kind.has(it[0]):
 					by_kind[it[0]] = []
 				by_kind[it[0]].append([it[1], it[2]])
@@ -5108,10 +5192,13 @@ func _flush_yards(limit_us := 0) -> void:
 			add_child(lmi)
 			nodes.append(lmi)
 		for kind in by_kind:
-			for mmi in _batch(kind, by_kind[kind]):
+			var drawn := _batch(kind, by_kind[kind])
+			for mmi in drawn:
 				add_child(mmi)
 				nodes.append(mmi)
+			if kind in LIFE_CARS: car_lists[["lots", kind, cell]] = [by_kind[kind], drawn.map(func(m): return [m.multimesh, 0, m.position])]
 		yard_nodes[cell] = nodes
+		yards_laid[cell] = yards_laid.get(cell, 0) + 1
 		await W.breathe("yards")
 
 

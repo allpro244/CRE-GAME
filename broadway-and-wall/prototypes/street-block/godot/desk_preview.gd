@@ -38,6 +38,8 @@ func setup(city: Node3D, environment: Environment) -> void:
 	camera.cull_mask = preload("res://layers.gd").CAMERA | preload("res://layers.gd").DESK
 	city_light = environment
 	camera.environment = environment.duplicate()
+	camera.environment.ssao_enabled = environment.get_meta("corners",environment.ssao_enabled)
+	_curved = PhotoLook.has("camera")      # (the town's curve has come with it: _take_look takes it out where colours are read)
 	camera.environment.background_mode = Environment.BG_COLOR
 	camera.environment.background_color = BACKDROP
 	camera.environment.background_energy_multiplier = 1.3

@@ -3177,7 +3177,7 @@ func _kit_part(path: String) -> Array:
 
 var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
-var _paint: StandardMaterial3D
+var _paint: ShaderMaterial
 var _car_mat: ShaderMaterial
 const FAR := ["park_fir", "park_border", "boulder_a", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
@@ -3191,10 +3191,7 @@ static func _pane(tint: Color) -> StandardMaterial3D:
 
 
 func _commit_materials() -> void:
-	_paint = StandardMaterial3D.new()
-	_paint.vertex_color_use_as_albedo = true
-	_paint.roughness = 0.3
-	_paint.metallic = 0.35
+	_paint = W._flat(Color.WHITE, 0.3, 0.35, true)
 	# each species: its bark texture, its leaf size and green
 	_mats = {
 		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),

@@ -33,7 +33,7 @@ const STILL_M := 500.0               # metres: what stands still is drawn in squ
 
 var W                                # the world (world.gd)
 var parts := {}                      # name -> [mesh, its own transform]
-var paint: StandardMaterial3D
+var paint: ShaderMaterial
 var jobs := {}                       # bbl -> the job as it stands (raise)
 var still := {}                      # square -> {part -> MultiMeshInstance3D}
 var live := {}                       # bbl -> {part -> MultiMeshInstance3D}
@@ -55,10 +55,7 @@ func begin(from = null) -> void:
 		return
 	for k in PARTS: _part(k, "res://kit/%s.glb" % k)
 	for k in VEHICLES: _part(k, "res://life/%s.glb" % k)
-	paint = StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.roughness = 0.55
-	paint.metallic = 0.25
+	paint = W._flat(Color.WHITE, 0.55, 0.25, true)
 
 
 func _part(k: String, path: String) -> void:

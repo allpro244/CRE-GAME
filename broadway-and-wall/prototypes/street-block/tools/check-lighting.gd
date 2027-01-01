@@ -154,9 +154,9 @@ func check_presets(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, d
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
 		for wall in [walls, scene.world.wall_mats["test"]]:
 			var occlusion: float = wall.get_shader_parameter("canyon_strength")
-			# (in the new look every spot has its own shade, and nothing stands in for it: city_light.gd)
+			# (from Max up every spot of the new look has its own shade, and nothing stands in for it: city_light.gd)
 			var own: bool = scene.atmo.street_light_on
-			expect(own == (photo and scene.atmo.CityLight.possible()), q+" light of the streets")
+			expect(own == (photo and tier==2 and scene.atmo.CityLight.possible()), q+" light of the streets")
 			expect((occlusion>0.0)==(q not in ["low","medium"] and not own), q+" skyline occlusion")
 			expect((wall.get_shader_parameter("indirect_fill")<1.0)==((forward and tier==2) or own),q+" indirect energy")
 			var strength: float = wall.get_shader_parameter("district_mix")

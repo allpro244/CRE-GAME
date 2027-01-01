@@ -1114,7 +1114,6 @@ func _take_water() -> void:
 	_shore_field()
 	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
 	_take_leaves()
-	_snow_on_roofs()
 	_make_cloud_shadows()
 	_ensure_city_probe()
 	_refresh_probe()
@@ -1262,12 +1261,15 @@ func _cloud_shadow_look(dull: float) -> void:
 	var cov := clampf(_cover, 0.0, 1.0)
 	var g := nt.color_ramp
 	var edge := lerpf(0.68, 0.3, cov)
-	g.set_offset(0, edge - 0.14)
+	# (the photographic look has the edge of a real one, some 60 m wide, and the sky's measured share of the light)
+	var photo := PhotoLook.has("sun")
+	var soft := 0.05 if photo else 0.14
+	g.set_offset(0, edge - soft)
 	g.set_color(0, Color(1, 1, 1, 0))
-	g.set_offset(1, edge + 0.14)
+	g.set_offset(1, edge + soft)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.52 * smoothstep(0.12, 0.30, cov) * (1.0 - dull)
+	clouds.albedo_mix = (0.68 if photo else 0.52) * smoothstep(0.12, 0.30, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 
@@ -1346,16 +1348,6 @@ func _season_look() -> void:
 		var want: Mesh = e[2] if bare >= 0.5 else e[1]
 		if e[0].mesh != want:
 			e[0].mesh = want
-
-
-# Snow on the roofs: a snow pass over world.gd's roof material (snow_overlay.gdshader,
-# from snow.gdshaderinc, which wall and ground shaders may include for their own tops).
-func _snow_on_roofs() -> void:
-	var rm = world.get("roof_mat")
-	if rm is StandardMaterial3D and rm.next_pass == null:
-		var m := ShaderMaterial.new()
-		m.shader = load("res://snow_overlay.gdshader")
-		rm.next_pass = m
 
 
 const VEIL_SHADER := """

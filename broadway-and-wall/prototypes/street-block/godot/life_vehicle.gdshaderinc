@@ -208,6 +208,48 @@ float see_through(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out flo
 	return open * (1.0 - hid);
 }
 
+// A truck's cab. `fit` (blender/truck_body.py cab_glass): r how far its front is from the truck's middle (/ 8), b how high its panes begin (/ 4).
+// Its panes have round corners in black rubber, a hand's breadth of the cab's own paint round them; the model has one sheet there. How far outside
+// of its pane a place is:
+float cab_rim(vec3 fit, vec3 at, vec3 n) {
+	bool aside = abs(n.x) > 0.6;
+	vec2 q = abs(vec2(aside ? at.z + fit.r * 8.0 - 0.60 : at.x, at.y - fit.b * 4.0 - 0.52)) - vec2(aside ? 0.27 : 0.96, 0.37);
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.09;
+}
+// It is a room as wide as the truck, two meters long, with a wall behind its seats: one looks in over its doors and out at the other side, or
+// through its windscreen at whoever drives.
+float through_cab(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out float who) {
+	float seats = 1.22 - fit.r * 8.0; float sill = fit.b * 4.0 + 0.05; float head = sill + 0.52;
+	vec3 into = vec3(way.x < 0.0 ? min(way.x, -1e-4) : max(way.x, 1e-4), way.y, way.z < 0.0 ? min(way.z, -1e-4) : max(way.z, 1e-4));
+	float side = (sign(into.x) * 1.10 - at.x) / into.x;
+	float end = ((into.z > 0.0 ? seats + 0.45 : seats - 1.05) - at.z) / into.z;
+	float out_ = max(min(side, end), 0.0);
+	vec3 q = at + into * out_;
+	float soft = pixel * (1.0 + 0.4 * out_) + 0.05;
+	float open = edge_in(sill - q.y, soft) * edge_in(q.y - sill - 0.90, soft)
+		* (side < end ? edge_in(seats - 0.92 - q.z, soft) * edge_in(q.z - seats - 0.05, soft) : (into.z > 0.0 ? 0.0 : edge_in(abs(q.x) - 0.95, soft)));
+	float hid = 0.0; who = 0.0;
+	float t = (seats - at.z) / into.z;
+	vec3 a = at + into * t;
+	if (t > 0.0 && t < out_ + 0.3) hid = edge_in(seat_in(vec2(abs(a.x) - 0.60, a.y - head), vec2(0.085, 0.045), vec2(0.20, 0.34)), soft);
+	if (hid > 0.3) who = 1.0;
+	if (driven) {
+		bool aside = abs(into.x) > abs(into.z);
+		t = aside ? (-0.60 - at.x) / into.x : (seats - 0.17 - at.z) / into.z;
+		a = at + into * t;
+		float across = aside ? a.z - seats + 0.20 : a.x + 0.60;
+		float up = a.y - head - 0.005;
+		float face = length(vec2(across, up * 0.74)) - 0.085;
+		float chest = length(vec2(across * (aside ? 1.20 : 0.86), max(up + 0.33, 0.0) * 1.15)) - 0.225;
+		face = min(face, max(abs(across) - 0.050, abs(up + 0.13) - 0.06));
+		if (t > 0.0 && t < out_ + 0.6 && min(face, chest) < 0.0) {
+			who = face < 0.0 ? 2.0 + 0.9 * smoothstep(0.0, -0.05, face) * smoothstep(0.055, 0.030, up + (aside ? 0.9 * across : 0.0)) : 3.0 + 0.9 * smoothstep(0.0, -0.14, chest);
+			hid = 1.0;
+		}
+	}
+	return open * (1.0 - hid);
+}
+
 // The gap between two panels is 5 mm wide and dark; where a pixel is wider it is as much fainter.
 float panel_gap(float far, float pixel) { return clamp((0.0025 + 0.5 * pixel - far) / pixel, 0.0, 1.0) * min(1.0, 0.005 / pixel) * (1.0 - smoothstep(0.02, 0.05, pixel)); }
 
@@ -271,6 +313,9 @@ vec3 facet(vec3 mp, float size) {
 vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, vec3 mp, vec3 mn, vec2 uv, vec3 way, float pixel, out float rough, out float metal, out vec3 em, out float open, out vec3 bent) {
 	float u = uv.x; float far = gap_far(u);
 	if (pixel < 0.12 && abs(abs(u) - 3.0) > 0.001) vc = its_own(vc, mp, own, far);      // (3: a rider's shoes, as black as the sills)
+	bool cab = is_pane(vc.a) && u < 0.5 && vc.b > 0.1;      // (a truck's: a bus's panes have no such color)
+	float rim = cab ? cab_rim(vc.rgb, mp, mn) : -9.0;
+	if (rim > 0.0) vc = vec4(0.0, 1.0, 1.0, 1.0);
 	float k = vc.a;
 	vec3 base = vc.rgb;
 	metal = 0.0; em = vec3(0.0); open = 0.0;
@@ -280,6 +325,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 	// (no panel is as flat as it is drawn: what it mirrors swims, a hand's breadth up and down at the houses over the way)
 	bent = (sin(mp.zxy * vec3(9.0, 13.0, 11.0) + own * 40.0) * 0.0035 + sin(mp.yzx * vec3(31.0, 23.0, 37.0) + own * 90.0) * 0.0012) * (1.0 - far_off);
 	if (k > 0.875) {
+		if (vc.r < 0.5 && its(own, 83.9) < 0.72) paint = vec3(0.86, 0.86, 0.85);      // (a truck's cab: most are white, whatever the company's color is)
 		base = clamp(pow(max(paint, vec3(0.125)), vec3(2.2)), 0.0, 0.58);      // (no lacquer is blacker than 1 part in 100, or purer, or whiter than 3 in 5)
 		rough = gloss;
 		if (u > 55.0) {                                                       // (a rider's jacket: cloth, with folds across back and sleeves)
@@ -323,15 +369,15 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 		rough = gloss * 0.8; bent *= 0.25;
 		float stuff = its(own, 7.13);
 		vec3 inside = stuff < 0.6 ? vec3(0.016, 0.017, 0.017) : (stuff < 0.88 ? vec3(0.034, 0.036, 0.035) : vec3(0.052, 0.047, 0.037));
-		bool dark = mp.z > (vc.r - 0.5) * 4.0 + 0.22 && its(own, 3.7) < 0.6;      // (behind the front seats more than half have dark glass)
+		bool dark = !cab && mp.z > (vc.r - 0.5) * 4.0 + 0.22 && its(own, 3.7) < 0.6;      // (behind the front seats more than half have dark glass)
 		base = mix(vec3(0.006, 0.007, 0.007), vec3(0.016, 0.018, 0.018), smoothstep(1.45, 0.90, mp.y));
-		if (u > 0.5 && vc.b > 0.1 && photo_look.x > 0.75 && pixel < 0.06) {
+		if (vc.b > 0.1 && photo_look.x > 0.75 && pixel < 0.06) {
 			float who;
-			open = see_through(vc.rgb, mp, way, pixel, driven, who) * (dark ? 0.032 : 0.145) * (1.0 - smoothstep(0.03, 0.06, pixel));
+			open = (cab ? through_cab(vc.rgb, mp, way, pixel, driven, who) : see_through(vc.rgb, mp, way, pixel, driven, who)) * (dark ? 0.032 : 0.145) * (1.0 - smoothstep(0.03, 0.06, pixel));
 			// (whoever drives sits in the car's own shade: a face is two or three times as bright as the dark round it, and no more)
-			if (who > 0.5) base = who > 2.95 ? mix(vec3(0.007), mix(vec3(0.010), vec3(0.045), mix(vec3(its(own, 31.1)), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9)), 0.35)), fract(who) * 1.1)
+			if (who > 0.5) base = who > 2.95 ? mix(vec3(0.007), mix(vec3(0.008), vec3(0.026), mix(vec3(its(own, 31.1)), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9)), 0.15)), fract(who) * 1.1)
 				: (who > 1.5 ? mix(vec3(0.014, 0.011, 0.009), mix(vec3(0.016, 0.010, 0.007), vec3(0.055, 0.034, 0.024), its(own, 29.3)), fract(who) * 1.1) : inside * 0.35);
-			if (mn.z < -0.2 && abs(mn.x) < 0.7) {
+			if (!cab && mn.z < -0.2 && abs(mn.x) < 0.7) {
 				// What sticks to a windscreen: the stickers of the state and the city low down before the driver, on some a paper on the dashboard;
 				// at the top the mirror, and in half of them beside it the white tag that pays the tolls. (`far`: how far in from its edge. Within half a
 				// metre of the middle that is its foot, to 2 cm; in the corners, where it is its side too, what hung on it broke into shards)
@@ -347,8 +393,9 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 			}
 		}
 		// (the black edge a pane is glued in by; along the sill of the side windows it is a strip of chrome on two in five)
+		if (cab) far = -0.5 * rim;
 		float seal = clamp((0.016 + 0.5 * pixel - far) / pixel, 0.0, 1.0) * min(1.0, 0.016 / pixel);
-		bool chrome = abs(mn.x) > 0.6 && mp.y < vc.b * 2.5 - 0.06 && its(own, 61.7) < 0.4;
+		bool chrome = !cab && abs(mn.x) > 0.6 && mp.y < vc.b * 2.5 - 0.06 && its(own, 61.7) < 0.4;
 		base = mix(base, chrome ? vec3(0.62, 0.625, 0.64) : vec3(0.008), seal); open *= 1.0 - seal;
 		metal = chrome ? 0.9 * seal : 0.0;
 	} else if (k > 0.375) {

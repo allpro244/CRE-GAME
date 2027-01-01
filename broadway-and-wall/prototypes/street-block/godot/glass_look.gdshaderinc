@@ -48,49 +48,54 @@ float engine_gives_back(float f0, float rough, float c) {
 	return max(f0*ab.x + min(50.0*f0, 1.0)*ab.y, 0.01);
 }
 
-// How far down a shade hangs at home. Photographs taken with the sun on the wall, from a roof or from the air, show two windows
-// in 24 pale from head to sill, six or seven with something under the head, and the rest black.
+// How far down a shade hangs in a window of its own. On a sunny front photographed from above (Midtown East from the Empire State
+// Building) hardly two windows side by side are alike: two or three in five open, as many with a shade to some height, most
+// often to the rail across the middle, and one in fourteen shut.
 float own_way(float u) {
-	return u < 0.58 ? 0.0 : (u < 0.86 ? mix(0.18, 0.63, (u - 0.58)/0.28) : 1.0);
+	return u < 0.36 ? 0.0 : (u < 0.93 ? 0.12 + 0.62*smoothstep(0.36, 0.93, u) : 1.0);
 }
 
 // x: a shade's drop, 0 to 1 of the pane. y: how well a pixel still tells it from the next. z: how much hangs at this height in
 // the mean, for the pixel that does not: rooms go over to the mean of their floor, and floors to that of the house.
 vec3 shade_hangs(Pane p, float seed, bool office, vec2 pixel) {
 	float floors_seen = 1.0 - smoothstep(0.3, 0.8, pixel.y/p.size.y);
-	float alike = p.hole ? (office && fam_fixed < 0 ? p.wide : p.size.x) : (office ? 4.0*p.size.x : p.wide);      // (metres that hang alike)
+	float alike = p.hole || office ? p.size.x : p.wide;      // (metres that hang alike)
 	float seen = 1.0 - smoothstep(0.35, 0.85, max(pixel.x/alike, 0.6*pixel.y/p.size.y));
-	if (!office) {
+	if (p.hole || !office) {
 		// a window each, and behind a sheet of glass all the panes of a room
 		float which = hash((p.hole ? p.id : p.room) + seed*71.0 + 3.7);
-		float high = mix(0.405, clamp((p.at.y - 0.37)/0.45, 0.0, 1.0), floors_seen);
-		return vec3(own_way(which)*step(fract(which*57.0), p.keen), seen, mix(0.14, 0.42, high)*p.keen);
+		float high = mix(0.43, clamp((p.at.y - 0.26)/0.62, 0.0, 1.0), floors_seen);
+		return vec3(own_way(which)*step(fract(which*57.0), p.keen), seen, (0.07 + 0.57*high)*p.keen);
 	}
-	// Offices go by the floor, and on it by the tenant, three, five or eight panes in a row, other ones on every floor. One floor in
-	// twelve is shut nearly all along (behind windows in a wall only every second one), half of them are open, and on the others a
-	// quarter of the tenants have theirs down, all to one height: that is how bands of pale and dark run along a tower, and why no
-	// single pane stands out.
+	// Behind a sheet of glass offices go by the floor and by the tenant, but each pane has a shade of its own, and no two people pull
+	// theirs to one height. (Three, five and eight panes in a row shut alike read as labels stuck on a tower.) One floor in
+	// fourteen is shut for the most part, a third of them are open.
 	float way = hash(vec2(p.room.y*1.3, seed*37.0 + 9.1));
-	float few = way < 0.08 ? (p.hole ? 0.45 : 0.8) : (way < 0.55 ? 0.02 : 0.24);
-	float i = p.hole ? 8.0*p.room.x : min(p.id.x, p.last) + 3.0*step(0.5, fract(way*977.0));      // (no run is cut off at a corner)
-	float tenant = hash(vec2(2.0*floor(i/8.0) + step(3.0, mod(i, 8.0))*step(0.4, fract(way*91.0)), p.room.y*1.7) + seed*53.0);
-	float drop = fract(tenant*57.0) < 0.22 ? 1.0 : mix(0.14, 0.50, fract(way*29.0));
-	float high = mix(0.32, clamp((p.at.y - 0.5)/0.36, 0.0, 1.0), floors_seen);
-	return vec3(drop*step(tenant, few*p.keen), seen, mix(0.18, few, floors_seen)*p.keen*(0.22 + 0.78*high));
+	float few = way < 0.07 ? 0.62 : (way < 0.38 ? 0.05 : 0.27);
+	float i = min(p.id.x, p.last);
+	float own = hash(vec2(i, p.room.y*1.7) + seed*53.0);
+	float let = few*(0.45 + 1.1*step(0.5, hash(vec2(floor(i/6.0 + way), p.room.y*2.3) + seed*19.0)));
+	float much = fract(own*57.0);
+	float drop = way < 0.07 ? 0.72 + 0.28*much : (much > 0.86 ? 1.0 : 0.10 + 0.55*much);
+	float high = mix(0.34, clamp((p.at.y - 0.42)/0.48, 0.0, 1.0), floors_seen);
+	return vec3(drop*step(own, let*p.keen), seen, mix(0.22, few, floors_seen)*p.keen*(0.14 + 0.86*high));
 }
 
-// What the shades are made of. A house manager buys one cloth for all: grey mesh more often than not, oyster, white, blinds, whose
-// slats show from near by, or black mesh. At home everybody buys his own. `fine`: how much of a slat 5 cm high a pixel still holds.
+// What the shades are made of: cream, grey and sand cloth, a few white, some dark, blinds whose slats show from near by. A house
+// manager buys one for all, at home everybody buys his own. They hang behind the glass, back from the light and yellowed by it: in
+// the sun the palest window of a front has the code 140 to 160 of 255 where its white wall has 216. `fine`: how much of a slat 5 cm high
+// a pixel still holds.
 vec3 shade_cloth(Pane p, float seed, bool office, float panes_seen, float fine) {
 	float which = office ? fract(seed*43.0) : fract(p.who*17.0);
-	vec3 white = vec3(0.72, 0.71, 0.685), oyster = vec3(0.58, 0.56, 0.515), grey = vec3(0.42, 0.42, 0.415);
-	vec3 cloth = office ? (which < 0.40 ? grey : (which < 0.64 ? oyster : (which < 0.76 ? white : vec3(0.50, 0.495, 0.48))))
-		: (which < 0.48 ? white : (which < 0.74 ? oyster : (which < 0.82 ? grey : vec3(0.58, 0.57, 0.545))));
+	vec3 white = vec3(0.50, 0.49, 0.46), cream = vec3(0.40, 0.38, 0.335), grey = vec3(0.29, 0.29, 0.284);
+	vec3 cloth = office ? (which < 0.45 ? grey : (which < 0.72 ? cream : (which < 0.80 ? white : vec3(0.35, 0.344, 0.326))))
+		: (which < 0.20 ? white : (which < 0.54 ? cream : (which < 0.80 ? grey : vec3(0.33, 0.32, 0.293))));
 	float slats = 1.0 + 0.30*fine*cos(p.over*125.7);
-	if (office) return which > 0.90 ? vec3(0.17, 0.172, 0.175) : (which > 0.76 ? cloth*slats : cloth);
-	if (which > 0.82) cloth *= slats;
-	if (which > 0.94) cloth *= vec3(0.42, 0.35, 0.28);      // wooden blinds
-	return mix(vec3(0.62, 0.605, 0.575), cloth*(0.9 + 0.2*fract(which*131.0)), panes_seen);
+	cloth *= mix(1.0, 0.72 + 0.56*fract(p.who*131.0), panes_seen);
+	if (office) return which > 0.92 ? vec3(0.14, 0.142, 0.145) : (which > 0.80 ? cloth*slats : cloth);
+	if (which > 0.80) cloth *= slats;
+	if (which > 0.91) cloth *= vec3(0.44, 0.37, 0.30);      // wooden blinds
+	return mix(vec3(0.36, 0.347, 0.32), cloth, panes_seen);
 }
 
 // Daylight on a level surface `z` metres into a room, under a window `h` metres high over it, as a part of what falls on the
@@ -432,8 +437,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 		float crisp = 1.0 - smoothstep(0.5, 1.4, smear/bay);
 		float sheet = smoothstep(0.40, 0.55, glazed);
 		float keen = mix(0.62, 0.73, sheet), which = hash(floor(grid) + floor(summit)*1.7);
-		float drop = mix(0.25*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
-		float hung = mix(0.25*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
+		float drop = mix(0.31*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
+		float hung = mix(0.31*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
 		// (a wall that is nearly all glass has its tint by its metal: the shades of a black tower are dark as well)
 		float cloth = mix(0.40, mix(0.09, 0.36, clamp(lum(wall)*2.5, 0.0, 1.0)), sheet);
 		vec3 pane = mix(0.045*light + 0.06*day_sky_level.rgb, cloth*light, hung);
@@ -623,9 +628,8 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 	}
 	p.who = hash(p.id*vec2(3.7, 1.9) + c.seed*23.0 + c.top);
 	p.drapes = p.hole && !c.office_use && !p.bare && p.who < 0.10 ? mix(0.10, 0.20, fract(p.who*83.0)) : 0.0;
-	// Houses differ, in photographs from the air (Midtown, the Battery) from hardly a shade to one in every second window. Here one
-	// pane in eight of a sheet of glass has one, one in ten in old office houses, and at home two windows in seven.
+	// Houses differ, in photographs from the air (Midtown, the Battery) from few shades to one in every second window.
 	float house = fract(c.seed*61.0 + 0.27);
-	p.keen = min(1.0, !p.hole ? 0.3 + 0.9*house : (c.office_use ? 0.1 + house : 0.25 + 0.9*house));
+	p.keen = min(1.0, !p.hole ? 0.3 + 0.9*house : 0.55 + 0.6*house);
 	return p;
 }

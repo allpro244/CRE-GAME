@@ -172,6 +172,7 @@ function WalkSettings() {
 
 export function SettingsPage() {
   useNativeReads();
+  const late = useNewLook();
   const game = useStore((s) => s.game)!;
   const popupsOff = useStore((s) => s.popupsOff);
   const hoverCard = useStore((s) => s.hoverCard);
@@ -235,9 +236,15 @@ export function SettingsPage() {
         label="Alert cards"
         detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new central bank chair always stop the game."
       />
-      {mutedAlerts.length > 0 && (
+      {late && !alertsOff && <Toggle
+        on={!mutedAlerts.includes("delivered")}
+        set={(v) => muteAlertKind("delivered", !v)}
+        label="Cards for finished buildings"
+        detail="Off: each passes as a green line in the corner."
+      />}
+      {mutedAlerts.some((k) => !late || k !== "delivered") && (
         <div className="dim" style={{ margin: "4px 0 12px" }}>
-          Alerts turned off: {mutedAlerts.map((k, i) => (
+          Alerts turned off: {mutedAlerts.filter((k) => !late || k !== "delivered").map((k, i) => (
             <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "central bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
               <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
           ))}

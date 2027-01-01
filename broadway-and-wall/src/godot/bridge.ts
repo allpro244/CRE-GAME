@@ -182,18 +182,45 @@ export function requestDeskCards(cards: DeskCard[]) {
 // ({t:"siteWatch",bbl}). `lapse`: a finished building goes up again before them, from the hole to the opening.
 let siteOn: string | null = null;
 const siteSubs = new Set<() => void>();
+let filming = false;
 export const siteWatch = {
   get: () => siteOn,
+  /** The building is going up again before them, from when they asked for it. */
+  filming: () => filming,
   subscribe: (f: () => void) => { siteSubs.add(f); return () => { siteSubs.delete(f); }; },
   // (a moment later: the panel or card it was pressed on goes first, and the flight to the building)
-  start: (bbl: string, lapse = false) => { window.setTimeout(() => send({ t: "siteWatch", bbl, lapse, off: panelOffset() }), 80); },
+  start: (bbl: string, lapse = false) => { filming = lapse; window.setTimeout(() => send({ t: "siteWatch", bbl, lapse, off: panelOffset() }), 80); },
   stop: () => send({ t: "siteWatch", bbl: null }),
 };
 
 /** A building beside its page (shell.gd _stand): it stands in the town left free right of `left` and under `top`, fractions
  *  of the window; null gives the map its own view back. */
-export const standBeside = (bbl: string | null, left = 0, top = 0) =>
-  send({ t: "stand", bbl, left: Math.round(left * 1000) / 1000, top: Math.round(top * 1000) / 1000, cut: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+let beside: [string, number, number] | null = null;
+const stand = (bbl: string | null, left = 0, top = 0, band = 0) => {
+  const [l, t, b] = [left, top, band].map((x) => Math.round(x * 1000) / 1000);
+  send({ t: "stand", bbl, left: l, top: t, band: b, cut: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+};
+export const standBeside = (bbl: string | null, left = 0, top = 0) => {
+  beside = bbl ? [bbl, left, top] : null;
+  if (!fronted) stand(bbl, left, top);
+};
+
+/** A building that opened (ui/FrontPage.tsx), shown before whatever page is open, which has its own back afterwards. Under a
+ *  page across the top, `band` of the window's height, its outline comes back: a picture of the window, white where it is. */
+let fronted = false, outline: { bbl: string; mask: string; l: number; r: number; top: number } | null = null;
+const outlineSubs = new Set<() => void>();
+export const frontView = {
+  get: () => outline,
+  subscribe: (f: () => void) => { outlineSubs.add(f); return () => { outlineSubs.delete(f); }; },
+  show: (bbl: string | null, at: { left?: number; top?: number; band?: number } = {}) => {
+    fronted = !!bbl;
+    outline = null;
+    outlineSubs.forEach((f) => f());
+    if (bbl) stand(bbl, at.left, at.top, at.band);
+    else if (beside) stand(...beside);
+    else stand(null);
+  },
+};
 
 /** Walk mode (walk.ts; godot/hero.gd): Godot owns the state and reports it, whoever changed it; a button asks. */
 export const godotWalk = {
@@ -342,7 +369,9 @@ export function startGodotBridge() {
       done?.(jpeg || null, as);
       return;
     }
-    if (m.t === "siteWatch") { siteOn = m.bbl ?? null; siteSubs.forEach((f) => f()); return; }
+    if (m.t === "siteWatch") { siteOn = m.bbl ?? null; if (!siteOn) filming = false; siteSubs.forEach((f) => f()); return; }
+    if (m.t === "lapse-over") { filming = false; siteSubs.forEach((f) => f()); return; }
+    if (m.t === "outline") { if (fronted) { outline = m as typeof outline; outlineSubs.forEach((f) => f()); } return; }
     if (m.t === "walk") { setWalking(!!m.on); return; }
     if (m.t === "walkAt") { stoodAt(m as { x?: number; y?: number; yaw?: number; label?: string }); return; }
     if (m.t === "went") { showBigMap(false); return; }

@@ -8,6 +8,12 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
 
+## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
+- [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
+- [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.
+- [ ] `tools/check-sites.gd` fails on the metropolis payload ("luffer in a building going up: 6"). It was there before.
+- [ ] Frame rate on the owner's PC was not measured: script time and draw calls a frame were, in the cloud, and are no higher.
+
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
 - [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).

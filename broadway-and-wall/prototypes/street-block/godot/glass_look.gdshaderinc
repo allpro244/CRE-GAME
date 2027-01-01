@@ -73,7 +73,7 @@ vec3 shade_hangs(Pane p, float seed, bool office, vec2 pixel) {
 	float way = hash(vec2(p.room.y*1.3, seed*37.0 + 9.1));
 	float few = way < 0.07 ? 0.62 : (way < 0.38 ? 0.05 : 0.27);
 	float i = min(p.id.x, p.last);
-	float own = hash(vec2(i, p.room.y*1.7) + seed*53.0);
+	float own = hash(vec2(p.id.x, p.room.y*1.7) + seed*53.0);      // (not by `i`: the last three panes of every floor hung alike)
 	float let = few*(0.45 + 1.1*step(0.5, hash(vec2(floor(i/6.0 + way), p.room.y*2.3) + seed*19.0)));
 	float much = fract(own*57.0);
 	// (hardly any of them hangs to the floor: one in twenty. One in seven, each a storey high, lay on a black tower like tiles)

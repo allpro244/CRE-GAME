@@ -148,6 +148,7 @@ READ = {
     'streets.on_footway streets.near_door streets._file_door streets._make_noise streets._noise_tex streets._shader world._flat': 'typed',
     'world.g3 world._area world._ccw world._centroid world._ring2 world._open_site world._loading_faces world._miter': 'typed',
     'world.MB._s world.MB._sp world.MB.quad world.MB.commit world._clock world._since world.at_home': 'typed',
+    'streets.g3 streets._built_at': 'typed throughout; the shore of the photographic look asks them on the main one, the lots on theirs',
     'streets.hsh': 'typed since 1 January 2027 (floorf); the parked cars of the photographic look ask it on the main one',
     'world.breathe': 'comes back at once on any thread but the main one',
     'world._bidx_build': 'done before the threads part (streets.index_ground)',

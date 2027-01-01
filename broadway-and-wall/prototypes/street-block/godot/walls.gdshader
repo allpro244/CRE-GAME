@@ -3915,7 +3915,7 @@ void fragment() {
 		vec3 behind = vec3(0.0);
 		if (R.glass>0.004) {
 			float grain = pixel_y/p.size.y;
-			vec3 hangs = p.bare ? vec3(0.0,1.0,0.0) : shade_hangs(p,c.seed,c.office_use,vec2(pixel_x,pixel_y));
+			vec3 hangs = p.bare ? vec3(0.0,1.0,0.0) : shade_hangs(p,c.seed,c.office_use,vec2(pixel_x,pixel_y),smoothstep(0.03,0.30,sun.z)*clamp(10.0*beam,0.0,1.0));
 			// a hand behind the glass: the eye sees a little under its hem from above, and over it from below
 			float at = p.at.y+clamp(0.09*c.d.y/c.d.z,-0.3,0.3)/p.size.y;
 			float hung = hangs.x>0.985 ? 1.0 : clamp((at-1.0+hangs.x)/max(grain,0.004)+0.5,0.0,1.0)*step(0.01,hangs.x);

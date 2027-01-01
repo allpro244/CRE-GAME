@@ -1166,6 +1166,7 @@ button.pf-ruler-name.on span { color: var(--text); text-decoration-color: curren
 .pf-ruler-dot.drag { cursor: grabbing; }
 .pf-ruler-dot.bid, .pf-ruler-dot.offer { background: var(--accent-bright); }
 .pf-ruler-dot.counter { background: var(--warn); }
+.pf-ruler-dot.est { width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--text-3); background: var(--pf-card); pointer-events: none; }
 .pf-ruler-dot.small { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 1px; background: var(--accent-bright); cursor: pointer; }
 .pf-ruler-tick { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; background: var(--pos); cursor: grab; }
 .pf-ruler-tick.pass { background: var(--neg); }

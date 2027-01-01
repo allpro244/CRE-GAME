@@ -22,6 +22,14 @@ export function brokerHas(g: GameState, sale: Sale, price: number): boolean {
   const w = g.standing?.counterWithin;
   return w !== undefined && !sale.unsolicited && price < Math.round(sale.ask * (1 - w));
 }
+type Package = NonNullable<GameState["portfolioSale"]>;
+/** A bid on your package that your broker still has, by the same order (engine: standingorders.rs broker_has_package, the same rule). */
+export function brokerHasPackage(g: GameState, ps: Package, b: Package["bids"][number]): boolean {
+  const w = g.standing?.counterWithin;
+  return w !== undefined && !ps.unsolicited && b.signedM === undefined && !b.held && b.price < Math.round(ps.ask * (1 - w));
+}
+/** The bids on your package that are yours to answer. */
+export const packageBidsForYou = (g: GameState) => (g.portfolioSale?.bids ?? []).filter((b) => b.signedM === undefined && !brokerHasPackage(g, g.portfolioSale!, b));
 /** The bids on a building that are yours to answer. */
 export const bidsForYou = (g: GameState, sale: Sale | undefined) => (sale?.bids ?? []).filter((b) => !b.dropped && !brokerHas(g, sale!, b.price));
 /** The one offer on a building, where it is still with your broker: a quiet listing's or the next in line's, not a contract or a price reopened. */

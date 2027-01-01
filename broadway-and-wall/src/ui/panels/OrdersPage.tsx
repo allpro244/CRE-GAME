@@ -71,7 +71,7 @@ export function OrdersPage() {
               <td>{said("parts", "part", "parts", "")}{overN > 0 && <div className="why-sub">{overN} due over the limit, {usd(over.reduce((n, x) => n + x.cost, 0))}</div>}</td>
             </tr>
             <tr>
-              <td><b>Counter offers at asking</b><div className="why-sub">On every listing. Buyers may raise, hold or walk. Not packages</div></td>
+              <td><b>Counter offers at asking</b><div className="why-sub">On every listing and package. Buyers may raise, hold or walk</div></td>
               <td>{flip(counter, "Counter offers at asking", () => setCounterOrder(!counter))}</td>
               <td>{counter && <span className="order-lims"><label>Show me offers within <WithinSteps /></label></span>}</td>
               <td>{year("bid").length ? `${year("bid").length} raised into range` : "None"}</td>

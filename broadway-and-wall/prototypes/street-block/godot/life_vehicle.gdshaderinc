@@ -247,7 +247,8 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 		rough = shiny ? (lum > 0.6 ? 0.15 : 0.3) : (lum < 0.018 && lum > 0.014 ? 0.10 : (lum < 0.1 ? 0.75 : 0.5));
 		metal = shiny ? (lum > 0.6 ? 0.9 : 0.75) : 0.0;
 		if (u > 15.0 && u < 45.0) base = mix(base, u < 25.0 ? vec3(0.015, 0.025, 0.085) : vec3(0.012), letters(uv, own, pixel));
-		if (is_ground(vc)) base = vec3(0.090, 0.090, 0.092);      // (street.gdshader's asphalt; how dark it lies there: day_on)
+		// (street.gdshader's asphalt; how dark it lies there: day_on. Low has no shadow under a car to stop the sun, and a darker road)
+		if (is_ground(vc)) base = photo_look.x > 0.75 ? vec3(0.090, 0.090, 0.092) : vec3(0.058, 0.062, 0.070) * max(day_on(vc, mp, uv) - 0.08, 0.01);
 		else if (lum < 0.1) base = max(base, vec3(0.022));      // (tires: rubber with the street's dust on it)
 	}
 	return base;

@@ -84,7 +84,7 @@ fn a_package_bid_that_cannot_close_goes() {
         let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).take(2).collect();
         let bids = live.iter().map(|&i| {
             s.rivals[i].cash = JsNum(0.0);
-            PortfolioSaleBidsItem { name: s.rivals[i].name.clone(), price: JsNum(18_860_000.0), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(s.rivals[i].id.clone()), limit: None, refused: None }
+            PortfolioSaleBidsItem { name: s.rivals[i].name.clone(), price: JsNum(18_860_000.0), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(s.rivals[i].id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None }
         }).collect::<Vec<_>>();
         let names: Vec<String> = bids.iter().map(|b| b.name.clone()).collect();
         let bbls: Vec<String> = s.holdings.0.iter().map(|(b, _)| b.to_string()).take(2).collect();
@@ -106,7 +106,7 @@ fn a_package_bid_that_cannot_close_goes() {
     look(|s| {
         let bbls: Vec<String> = s.holdings.0.iter().map(|(b, _)| b.to_string()).take(2).collect();
         let r = s.rivals.iter().find(|r| r.name == names[0]).unwrap();
-        let bid = PortfolioSaleBidsItem { name: r.name.clone(), price: JsNum(1e7), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(r.id.clone()), limit: None, refused: None };
+        let bid = PortfolioSaleBidsItem { name: r.name.clone(), price: JsNum(1e7), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(r.id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None };
         s.portfolioSale = Some(PortfolioSale { bbls, ask: JsNum(1.2e7), listedM: s.month, sumOfParts: JsNum(1.2e7), unsolicited: None, passed: None, bids: vec![bid] });
     });
     assert!(!accept(&names[0]).is_empty());

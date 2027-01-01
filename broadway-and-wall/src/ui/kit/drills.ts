@@ -23,6 +23,7 @@ import { standingOf } from "@/ui/derive";
 import { buildModel } from "@/ui/vitals/Waterfall";
 import { useStore } from "@/state/store";
 import { usd, pct, sf } from "@/ui/format";
+import { openViewOn } from "@/ui/deskView";
 import { debtBook } from "./derive";
 
 export type DrillKey = "cash" | "debt" | "nw" | "cf" | "rank" | "occ" | "rate" | "noi" | "cap" | "value" | "land" | "rent" | "dscr";
@@ -163,7 +164,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       total: `${(o.occ * 100).toFixed(1)}%`,
       rows,
       formula: "leased space ÷ space that can be leased",
-      link: { label: "Leasing", go: () => st().setPage("leasing") },
+      link: { label: "Leasing", go: () => { openViewOn("leasing", "vacant"); st().setPage("leasing"); } },
     };
   },
 

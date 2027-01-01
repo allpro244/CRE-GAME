@@ -86,12 +86,6 @@ pub(super) fn read_in(failed: bool, every: Option<JsNum>, m: f64) -> bool {
     covenant_test_month(m) && (failed || every.is_none_or(|e| m % e.0 == e.0 - 1.0))
 }
 
-/// debt.ts bumpLenderRel
-pub fn bump_lender_rel(s: &mut GameState, lender: &str, amt: f64) {
-    if lender.is_empty() { return; }
-    let v = max(0.0, min(100.0, s.lenderRel.get(lender).map_or(20.0, |v| v.0) + amt));
-    s.lenderRel.set(lender, JsNum(v));
-}
 /// types.ts logPrincipal
 pub fn log_principal(s: &mut GameState, delta: f64, bbl: &str) {
     if delta != 0.0 && delta.is_finite() { fund::log_books_deed(s, "borrowed", delta, bbl, false); }
@@ -127,7 +121,6 @@ pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64
     if ran_up > 0.0 { if let Some(Nullable::Val(m)) = s.holdings.get_mut(bbl).and_then(|h| h.mezz.as_mut()) { miss_payment(m, ran_up); } }
     s.workouts.get_or_insert_with(JsMap::new).set(bbl, w);
     sync_file_due(s, bbl);
-    bump_lender_rel(s, &lender, -6.0);
 }
 /// A payment that was not made. What was due stays owed: it goes on the balance, as a private owner's and the
 /// facility's unpaid interest does, and on what the borrower is behind, which is what the default file asks for.
@@ -339,7 +332,6 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let principal_pay = scheduled_principal(loan_mut(s, bbl), q);
     let l = loan_of(s, bbl);
     let lender = loan_lender(&l);
-    if !l.sweep && s.month.0 % 12.0 == 0.0 { bump_lender_rel(s, &lender, 0.6); }
     loan_mut(s, bbl).balance = JsNum(max(0.0, l.balance.0 - principal_pay));
     let mut cash_out = l.monthlyPmt.0;
 
@@ -409,7 +401,6 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} of cash and credit, so nothing was paid. ", money(need), money(have))) };
             news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
             super::talklog::note_loan(s, bbl, "swept", None);
-            bump_lender_rel(s, &lender, -3.0);
         }
         let breach_ms = {
             let lm = loan_mut(s, bbl);
@@ -431,7 +422,6 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             lm.cleanQs = JsNum(if under { 0.0 } else { lm.cleanQs.0 + 1.0 });
             lm.cleanQs.0
         };
-        bump_lender_rel(s, &lender, 0.1);
         if clean >= 2.0 {
             let lm = loan_mut(s, bbl);
             lm.sweep = false;
@@ -577,6 +567,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             // a fee the player cannot pay goes on the new loan, which has room for it
             fresh.balance = JsNum(write + (costs - costs_paid));
             fresh.principal = fresh.balance;
+            super::lenderfile::note_borrowed(s, lad.product.lender, fresh.balance.0);
             // (its coverage test is read on the loan written, which can be less than the most this lender would write)
             let (keeps, test_m) = balloon::coverage_kept(s, &lad.product, Some(cond), fresh.balance.0, fresh.ratePct.0, c.noi);
             fresh.minDSCR = JsNum(keeps);

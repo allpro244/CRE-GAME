@@ -579,6 +579,21 @@ export interface Facility {
      */
     noticedM?: number;
 }
+/** Your history with one lender (month/lenderfile.rs). */
+export interface LenderFile {
+    /** The month you first borrowed there. */
+    since: number;
+    /** Loans closed, and the dollars lent on them. */
+    loans: number;
+    lent: number;
+    /** Months with a loan there and every payment made, and months with one missed, past its date or called. */
+    paidM: number;
+    lateM: number;
+    /** What you owed it, averaged over five years. */
+    owed5: number;
+    /** The records began with loans already running (a save from before they were kept): `since` may be earlier. */
+    older?: boolean;
+}
 /** A borrower's credit record (debt.ts recordSpread; competitor rebuild step 9.08b). */
 export interface CreditRecord {
     /** loans closed */
@@ -1114,6 +1129,8 @@ export interface Holding {
             /** Why it is held: what stopped the closing. */
             heldWhy?: string;
             contract?: boolean;
+            /** the months it needs to close once you accept (engine-rs month/closing.rs closing_months) */
+            closeM?: number;
             pkg?: boolean;
             max?: number;
             cover?: {
@@ -1959,6 +1976,12 @@ export interface PortfolioSale {
         limit?: number;
         /** Your price, once it has turned it down: its bid is final and does not outlast its date. */
         refused?: number;
+        /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+        closeM?: number;
+        /** You accepted it: the month it closes. */
+        signedM?: number;
+        /** Its closing fell through once: it has one month more. */
+        held?: boolean;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
@@ -2003,6 +2026,8 @@ export interface Bid {
     expiresM?: number;
     /** Its best and final: no more counters to it. */
     final?: boolean;
+    /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+    closeM?: number;
     /** It meets your limit, but closing it would leave you short, so your broker did not sign (sales.rs broker_answers). */
     held?: boolean;
     /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
@@ -2077,6 +2102,8 @@ export interface Approach {
     est?: { v: number; noi: number };
     /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
     endM?: number;
+    /** You left the talks yourself (`endM`): its price stands to its own date, and a call before then picks up where you left off. */
+    left?: boolean;
     /** The month it showed its books, where that was an earlier call than this one (`q`). */
     seenM?: number;
     ask?: number;
@@ -4563,13 +4590,10 @@ export interface Rival {
     /** The bank that writes this firm's line. */
     lineBank?: string;
     /**
-     * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
-     * player's `lenderRel`, moved by the same events and read the same way
-     * (rivalDebt.ts rivalRelOf; the price is `creditRec`'s, step 9.08b). Competitor
-     * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
-     * borrowed: every desk reads 20.
+     * WHAT IT OWED EACH LENDER, averaged over five years, dollars by lender name: a bank takes a little off its rate for
+     * the part of a borrower's borrowing it has had (month/lenderfile.rs), as with yours (`lenderFiles`).
      */
-    lenderRel?: Record<string, number>;
+    owed5?: Record<string, number>;
     /**
      * ITS CREDIT RECORD: loans closed and loans that defaulted, the player's
      * `creditRec`, priced the same way (debt.ts recordSpread). Competitor
@@ -4647,7 +4671,7 @@ export interface FounderBid {
             extrapolation: number;
         };
         fc?: import("./forecastRecord").ForecastRecord;
-        lenderRel?: Record<string, number>;
+        owed5?: Record<string, number>;
         creditRec?: CreditRecord;
     };
 }
@@ -5980,7 +6004,10 @@ export interface GameState {
     firm?: FirmIdentity;
     /** Buildings you have put up. Drives the "builder" epithet. */
     delivered?: number;
-    lenderRel: Record<string, number>;
+    /** What you have borrowed from each lender and how you paid it, by name (month/lenderfile.rs). */
+    lenderFiles?: Record<string, LenderFile>;
+    /** The last ten years, a letter a month: p, every loan paid; l, one late; -, nothing owed (month/lenderfile.rs). */
+    payLog?: string;
     /** Your credit record: loans closed, loans that defaulted (debt.ts recordSpread; step 9.08b). Absent until your first loan. */
     creditRec?: CreditRecord;
     /**

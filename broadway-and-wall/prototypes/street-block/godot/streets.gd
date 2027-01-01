@@ -3558,7 +3558,7 @@ func _stand(kind: String, cells: Dictionary, under: Node) -> void:
 # off the crosswalks that it alone draws. Either lot is put up the first time it shows.
 var _spare := {}                 # a car's kind -> cell -> [[where, paint]]: the places the plain look leaves empty
 var _more_rows := {}             # the same: whole rows that only the look from High up has (photo_streets.gd)
-var _cars_in := 0                # which of them stand: as ever, 1 with the look on, 2 with those rows too
+var _cars_in := 0                # which of them stand: as ever, 1 with the look on, from High up 2 with those rows too, 3 where there are none
 var _car_lots := {}              # each -> the node its cars hang under
 var _car_rows := {}              # each -> a car's kind -> cell -> [[where, paint]]
 # As far as the cars being put up are whole, and from where they are simpler still. The look has 70 in a hundred more of them: nearer
@@ -3600,7 +3600,7 @@ func fine_cars(on: bool) -> void:
 		c[1][1].visibility_range_begin = to
 
 func _stand_cars() -> void:
-	_cars_in = 0 if not _photo_shown else 2 if _opens() and not _more_rows.is_empty() else 1
+	_cars_in = 0 if not _photo_shown else 1 if not _opens() else 3 if _more_rows.is_empty() else 2
 	if not _car_lots.has(_cars_in):
 		var under := Node3D.new()
 		add_child(under)
@@ -4578,7 +4578,7 @@ func _opens() -> bool: return PhotoLook.has("lots") and PhotoLook.has("tones") a
 func _reopen() -> void:
 	_open_shown = _opens()
 	_reopened = true
-	if _photo_shown and not _more_rows.is_empty() and not _car_lots.is_empty(): _show_cars()
+	if _photo_shown and not _car_lots.is_empty(): _show_cars()      # (other bodies, and those rows)
 	var lots: Array = _lot_cls.keys()      # (also those that have nothing: a loft's yard is this look's alone)
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:

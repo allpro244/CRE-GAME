@@ -84,8 +84,8 @@ fn cls_of(klass: &str, product: Option<&str>) -> &'static str {
     if klass == "land" { "land" } else if product == Some("cordage") { "junior" } else { "income" }
 }
 
-/// A loan across several buildings that is past its date, or whose whole balance its lender has asked for.
-pub(super) fn pool_past_date(f: &Facility) -> bool { f.accelM.is_some() || f.noticedM.is_some() }
+/// A loan across several buildings that is past its date, in default, or whose whole balance its lender has asked for.
+pub(super) fn pool_past_date(f: &Facility) -> bool { f.accelM.is_some() || f.noticedM.is_some() || f.defaultM.is_some() }
 /// What you owe a lender today, every kind of loan together.
 pub fn owed_by_you(s: &GameState, lender: &str) -> f64 { your_loans(s).iter().filter(|x| x.holder == lender).fold(0.0, |a, x| a + x.balance) }
 pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {

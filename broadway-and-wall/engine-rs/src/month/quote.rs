@@ -65,7 +65,11 @@ pub fn window_open(s: &GameState, p: &Product) -> bool {
 
 #[derive(Clone, Copy)]
 pub struct RiskV { pub sigma: f64, pub mu: f64 }
-fn asset_vol(index_vol: f64) -> f64 { (index_vol * index_vol + T::IDIO_VOL * T::IDIO_VOL).sqrt() }
+fn asset_vol(index_vol: f64) -> f64 { shared_vol(index_vol, 1.0) }
+/// ...and for a loan on several buildings at once, `spread` the sum of the squares of their shares of the value: 1 for one
+/// building, a half for two alike. The market moves them all; what happens to one building alone does not happen to the rest,
+/// so that part of the risk falls with the number of them.
+fn shared_vol(index_vol: f64, spread: f64) -> f64 { (index_vol * index_vol + T::IDIO_VOL * T::IDIO_VOL * spread).sqrt() }
 fn infl_of(s: &GameState) -> f64 { log(1.0 + s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)) }
 /// The land index's yearly growth over these months: how many readings, their mean and their spread. Every quote asks, and
 /// the index moves once a month: the last answer is kept with the index it was read from.
@@ -97,18 +101,18 @@ fn land_risk_read(s: &GameState, infl: f64) -> RiskV {
     RiskV { sigma: asset_vol((w * sd * sd + (1.0 - w) * T::NATIONAL_LAND_VOL * T::NATIONAL_LAND_VOL).sqrt()), mu: min(m, infl) }
 }
 /// deskRiskView: a class's value process, the local tape weighted against the national record.
-pub fn desk_risk_view(s: &GameState, klass: Option<&str>) -> RiskV { risk_view(s, klass, infl_of(s)) }
-fn risk_view(s: &GameState, klass: Option<&str>, infl: f64) -> RiskV {
+pub fn desk_risk_view(s: &GameState, klass: Option<&str>) -> RiskV { risk_view(s, klass, infl_of(s), 1.0) }
+fn risk_view(s: &GameState, klass: Option<&str>, infl: f64, spread: f64) -> RiskV {
     if klass == Some("land") { return land_risk_read(s, infl); }
     let e = &s.econ;
     let pick = |m: &Option<crate::state::JsMap<crate::state::JsNum>>| klass.filter(|k| !k.is_empty()).and_then(|k| m.as_ref().and_then(|m| m.get(k)).map(|v| v.0));
     let sig = pick(&e.landSigma);
     let drift = pick(&e.landDrift);
-    let (Some(sig), Some(drift)) = (sig.filter(|v| *v > 0.005), drift) else { return RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl } };
+    let (Some(sig), Some(drift)) = (sig.filter(|v| *v > 0.005), drift) else { return RiskV { sigma: shared_vol(T::NATIONAL_PROPERTY_VOL, spread), mu: infl } };
     let yrs = min(10.0, e.history.len() as f64 / 12.0);
     let w = yrs / (yrs + T::RISK_PRIOR_YEARS);
     let mu_local = w * drift + (1.0 - w) * infl;
-    RiskV { sigma: asset_vol((w * sig * sig + (1.0 - w) * T::NATIONAL_PROPERTY_VOL * T::NATIONAL_PROPERTY_VOL).sqrt()), mu: min(mu_local, infl) }
+    RiskV { sigma: shared_vol((w * sig * sig + (1.0 - w) * T::NATIONAL_PROPERTY_VOL * T::NATIONAL_PROPERTY_VOL).sqrt(), spread), mu: min(mu_local, infl) }
 }
 
 /// Abramowitz & Stegun 7.1.26, as debt.ts writes it.
@@ -389,7 +393,9 @@ impl Sheet {
 
     /// The sheet as the books stand. All it takes of the state is in `key`, by its bits, and the rest is worked out of
     /// those numbers, so the sheet kept for the same ones is this sheet whatever was written since it was made.
-    pub(super) fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
+    pub(super) fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> { Self::over(s, p, klass, attach, 1.0) }
+    /// `of`, for a loan on several buildings (`shared_vol`).
+    pub(super) fn over(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, spread: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
         type Key = [u64; 18];
@@ -402,7 +408,7 @@ impl Sheet {
         let p = &match p.id { "land" if s.month.0 < 1.0 => Product { max_ltv: 0.70, ..*p }, "tideLand" if s.month.0 < 1.0 => Product { max_ltv: 0.75, ..*p }, _ => *p };
         let px = desk_px_of(s, p.lender);
         let (appetite, infl, index) = (lender_appetite(s, p.lender), infl_of(s), s.econ.indexRate.0);
-        let v = risk_view(s, if cls == "land" { Some("land") } else { klass }, infl);
+        let v = risk_view(s, if cls == "land" { Some("land") } else { klass }, infl, spread);
         let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
         let benchmark = if p.floating { short_index_of(&s.econ) } else { index };
         let (standards, minimum, open) = (underwriting_standards(s), loan_min(s, p), window_open(s, p));
@@ -468,7 +474,11 @@ pub(super) fn class_cut(s: &GameState, lender: &str, klass: &str) -> (f64, Optio
 
 /// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
 pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
-    advance_until(&Sheet::of(s, p, klass, attach), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
+    shared_advance(s, p, klass, 1.0, attach, at, enough)
+}
+/// `desk_advance` on several buildings (`shared_vol`).
+pub fn shared_advance(s: &GameState, p: &Product, klass: Option<&str>, spread: f64, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
+    advance_until(&Sheet::over(s, p, klass, attach, spread), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
 }
 
 impl Sheet {
@@ -548,8 +558,12 @@ fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: 
 /// productSpread: the desk's live spread with this loan's own expected loss; `ltv` defaults to the sheet's.
 pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Option<&str>) -> f64 {
     let ltv = ltv.unwrap_or_else(|| stated_ltv(s, p, klass, None, 0.0, LossAt::default(), 1.0, false));
+    shared_product_spread(s, p, ltv, klass, 1.0)
+}
+/// `product_spread` on several buildings (`shared_vol`).
+pub fn shared_product_spread(s: &GameState, p: &Product, ltv: f64, klass: Option<&str>, spread: f64) -> f64 {
     if !scaled(p) { return live_spread(&desk_px_of(s, p.lender), loss_class_of(p), None); }
-    let d = Sheet::of(s, p, klass, 0.0);
+    let d = Sheet::over(s, p, klass, 0.0, spread);
     d.spread.live(d.scale.map(|x| x * d.el(ltv)))
 }
 /// requiredDscr: the sheet's coverage, tightened in a shut market, loosened in a loose one, more for a tired building.
@@ -896,16 +910,25 @@ fn runner_up(s: &GameState, won_lender: &str, quotes: &[Contest], amount: f64) -
 fn won_el(s: &GameState, p: &Product, amount: f64, value: f64, klass: Option<&str>) -> Option<f64> {
     if value > 0.0 { loan_el(s, p, max(0.05, min(1.0, amount / value)), klass, 0.0) } else { None }
 }
+/// ...on several buildings: `of` the kinds they are and the share of the value each is.
+pub fn shared_el(s: &GameState, p: &Product, ltv: f64, of: &[(Option<&str>, f64)], spread: f64) -> Option<f64> {
+    if !scaled(p) { return None; }
+    of.iter().try_fold(0.0, |a, (k, w)| { let d = Sheet::over(s, p, *k, 0.0, spread); d.scale.map(|x| a + w * x * tranche_el(p, d.base, ltv, 0.0)) })
+}
 /// matchedRate: the winner prices to a basis point under what the runner-up costs the borrower all in, never under its own
 /// economic cost.
 pub fn matched_rate(s: &GameState, won: &Contest, quotes: &[Contest], amount: f64, value: f64, klass: Option<&str>) -> f64 {
+    matched_at(s, won, quotes, amount, |p| won_el(s, p, amount, value, klass))
+}
+/// `matched_rate`, `el` the yearly loss the winner expects of this loan.
+pub fn matched_at(s: &GameState, won: &Contest, quotes: &[Contest], amount: f64, el: impl Fn(&Product) -> Option<f64>) -> f64 {
     let Some(p) = product_by_id(won.product) else { return won.rate_pct };
     if !(amount > 0.0) { return won.rate_pct; }
     // (its own fees and exit cost are what they are: only its coupon can move)
     let runner = runner_up(s, won.lender, quotes, amount) - won.over;
     let mine = spread_of(s, won.product, won.rate_pct);
     if !runner.is_finite() || runner - 0.01 >= mine { return won.rate_pct; }
-    let cost = super::pricing::economic_cost(&desk_px_of(s, won.lender), loss_class_of(&p), won_el(s, &p, amount, value, klass));
+    let cost = super::pricing::economic_cost(&desk_px_of(s, won.lender), loss_class_of(&p), el(&p));
     let spr = min(mine, max(cost, runner - 0.01));
     fixed(max(0.05, won.rate_pct - mine + spr), 2)
 }

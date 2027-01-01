@@ -99,6 +99,7 @@ pub mod standingorders;
 pub mod balloon;
 pub mod playerworkout;
 pub mod facility;
+pub mod poolquote;
 pub mod privatecredit;
 pub mod playernotes;
 pub mod refi;
@@ -2691,7 +2692,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut v: Vec<f64> = Vec::new();
             for b in &bbls {
                 for amt in [1.25e6, -3.3e5] { let r = playerexit::route_proceeds(s, s.holdings.get(b), amt); v.extend([r.0, r.1, r.2]); }
-                let rc = refi::release_cost(s, &mut dv, p, &mut snap, b);
+                let rc = refi::release_cost(s, &mut dv, p, &mut snap, b).total();
                 let h = s.holdings.get(b).unwrap().clone();
                 let (bal, pen) = facility::stack_payoff(&h, s.month.0, &s.econ);
                 let pmt = h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);

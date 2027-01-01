@@ -321,11 +321,10 @@ impl Sheet {
     /// the price: nothing where it has no recourse, else the loss the lender itself expects on that loan (a land
     /// lender's on its land loans: it prices those by the kind, not one by one).
     ///
-    /// WHY ALL OF IT: a signer pays its lender whatever the building does not bring (auction.rs yours_to_lender, facility.rs),
-    /// and no such loan is larger than the signer's net worth (playerquote.rs guarantor_cap). So what the lender stands to lose is
-    /// what the signer stands to pay. It is the lender's own sum, with no number of its own, and banks' rates bear it
-    /// out: they ask 0.20 to 0.52 less a year where they have recourse, on loans of 57% of value, and this comes to 0.3
-    /// to 0.4 there. It rises with the loan, past what they give up over about 65% of value.
+    /// A JUDGEMENT, CHECKED AT ONE POINT: a signer pays its lender whatever the building does not bring (auction.rs yours_to_lender,
+    /// facility.rs). How much that is a year no source says, so it is taken to be as much as the lender expects to lose itself,
+    /// with no number of its own. Banks ask 0.20 to 0.52 less a year where they have recourse, on loans of 57% of value, and
+    /// this comes to 0.3 to 0.4 there. Over about 65% of value it comes to more than that, which nothing measured bears out.
     /// https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf
     /// ONE SUM, TWO SIDES: the bank's rate is not cut for it here. It stands on what banks lose after their signers have paid
     /// (PRIOR_EL is net charge-offs) and comes out near the 2.28 over its benchmark that they ask on offices and shops in the

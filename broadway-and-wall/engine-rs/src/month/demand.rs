@@ -482,10 +482,11 @@ pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     news_at(s, "warn", format!("{why}{tail}."), None);
 }
 
-fn deed_taken(s: &GameState, bbl: &str) -> bool {
+/// Somebody has a claim on the lot, so the city builds on another: you, a firm, a ground lease, a job, or a lender selling it.
+pub fn deed_taken(s: &GameState, bbl: &str) -> bool {
     if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some()
         || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return true; }
-    if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) { return true; }
+    if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) || super::portfolios::sells_for(s, bbl).is_some() { return true; }
     s.rivals.iter().any(|r| !r.failedM.is_some_and(|f| f.0 != 0.0 && !f.0.is_nan()) && r.bbls.iter().any(|b| b == bbl))
 }
 

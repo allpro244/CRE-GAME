@@ -98,6 +98,8 @@ pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, acti
         _ => {
             if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of this building, so it cannot back your facility.".into()); }
             match action {
+                // (the loan is yours and its cash goes to you)
+                Consent::Pledge => Some("The fund owns this building, so it cannot back your portfolio loan.".into()),
                 Consent::GroundLease => Some("The fund's documents do not allow a ground lease on land it owns.".into()),
                 Consent::Exchange => Some("The gain on a fund building belongs to the fund. It cannot go into your own 1031 exchange.".into()),
                 _ => None,

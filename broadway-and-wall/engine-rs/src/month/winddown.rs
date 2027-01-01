@@ -12,6 +12,12 @@ use super::streetmonth::DeskViews;
 use super::tables as T;
 use super::{credit, deedexit, fund, signing};
 
+/// Who has the buildings of a fund of yours that has ended, until they sell.
+pub(crate) const TRUST: &str = "Your fund's liquidating trust";
+/// Who sells a job whose loans were paid in full. It settled with you and the lender the day it took the job: what the site sells
+/// for since is its own, and it is nobody in town.
+const RECEIVER: &str = "the receiver";
+
 fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
 fn loan_bal(h: &Holding) -> f64 { match &h.loan { Nullable::Val(l) => l.balance.0, _ => 0.0 } }
 fn mezz_bal(h: &Holding) -> f64 { match &h.mezz { Some(Nullable::Val(l)) => l.balance.0, _ => 0.0 } }
@@ -39,8 +45,8 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     let shortfall = max(0.0, lien - net);
     s.cash = JsNum(s.cash.0 + surplus);
     if surplus > 0.0 { fund::log_books_deed(s, "sold", surplus, bbl, false); }
+    let lender = d.lender.clone().unwrap_or_else(|| "the construction lender".into());
     if shortfall > 0.0 {
-        let lender = d.lender.clone().unwrap_or_else(|| "the construction lender".into());
         super::rivaldebt::charge_lender_loss(s, &lender, super::rivaldebt::kept(shortfall, d.share), Some(super::rivaldebt::Who {
             borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()), cls: LossClass::Construction, how: Some("forced sale".into()), why: None }));
     }
@@ -65,7 +71,26 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     deedexit::leave_deed_cond(s, bbl);
     s.holdings.remove(bbl);
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
+    // WHO TOOK IT IS WHO SELLS IT, and is paid when it sells: the lender that is short, or else the receiver. You are paid or charged
+    // above, for good. The lender has it on its books at what it was paid for here, so the sale makes its loss good or adds to it.
+    let short = shortfall > 0.0;
+    let mut li = super::orphans::stalled_for_sale(s, p, bbl, &rec, if short { &lender } else { RECEIVER });
+    li.reoSurplus = Some(ReoSurplus { claim: JsNum(if short { lien } else { 0.0 }), juniors: None, owner: if short { format!("bank:{lender}") } else { "x:receiver".into() }, kept: None });
+    if short { (li.reoBook, li.reoLoss, li.reoShare) = (Some(JsNum(max(1.0, net))), Some(JsNum(shortfall)), Some(JsNum(1.0))); }
+    s.listings.retain(|l| l.bbl != bbl);
+    s.listings.push(li);
     Receivered { address: rec.address.clone(), sunk, gross, surplus, shortfall }
+}
+
+/// WHO TOOK A JOB FROM YOU DOES NOT SELL IT BACK TO YOU FOR LESS: why not, where `price` is under what it was taken at. You were paid
+/// for about half of the work in it and a builder pays far less for a stalled site, so stopping it and buying it back paid you.
+pub(crate) fn not_back_to_you(s: &GameState, bbl: &str, price: f64) -> Option<String> {
+    let li = s.listings.iter().find(|l| l.bbl == bbl && l.halfBuilt.is_some())?;
+    // (only a job of yours is listed so: a firm's stalled job has the firm to pay)
+    if !li.reoSurplus.as_ref().is_some_and(|x| x.owner == "x:receiver" || x.owner.starts_with("bank:")) { return None; }
+    let took = s.exits.iter().rev().find(|e| e.bbl == bbl && e.forced == Some(true))?.price.0;
+    (price < took).then(|| format!("{} took this job from you at ${} and will not sell it back to you for less.",
+        super::talks::cap(li.receiverFor.as_deref().unwrap_or(RECEIVER)), crate::fmt::to_locale_string(round(took))))
 }
 
 /// sim.ts windDownFund.
@@ -106,7 +131,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         h.costBasis = JsNum(round(h.costBasis.0 * (1.0 - share)));
         h.swapGain = h.swapGain.map(|g| JsNum(round(g.0 * (1.0 - share))));
         if let Some(d) = h.deprTaken { if d.0 != 0.0 && !d.0.is_nan() { h.deprTaken = Some(JsNum(round(d.0 * (1.0 - share)))); } }
-        h.jv = Some(HoldingJv { partner: "Your fund's liquidating trust".into(), share: JsNum(share), sinceM: m, price: JsNum(price) });
+        h.jv = Some(HoldingJv { partner: TRUST.into(), share: JsNum(share), sinceM: m, price: JsNum(price) });
     }
     for b in &deeds {
         let h = s.holdings.get(b).unwrap().clone();
@@ -116,7 +141,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let price = max(0.0, round(eq));
         trust_nav += price;
         in_kind += 1.0;
-        let address = rec.map(|r| r.address).unwrap_or_else(|| b.to_string());
+        let address = rec.as_ref().map(|r| r.address.clone()).unwrap_or_else(|| b.to_string());
         s.exits.push(Exit { bbl: b.to_string(), address, boughtM: h.boughtM, soldM: s.month, price: JsNum(round(value)), basis: h.costBasis,
             gain: JsNum(round(value - h.costBasis.0)), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None });
         deedexit::pool_deed_ledger(s, b);
@@ -133,6 +158,27 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         s.holdings.remove(b);
         if let Some(w) = s.workouts.as_mut() { w.remove(b); }
         s.lois.retain(|l| &l.bbl != b);
+        // THE TRUST HAS IT FOR SALE, its mortgages still on it: each stays on its lender's books until the sale pays it
+        // (portfolios.rs owed_till_sold), and the building's rent carries it until then. What is over them is the investors', out of town:
+        // your own part of the trust is the note below.
+        if let Some(rec) = rec {
+            let owe = |to: String, amt: f64| ReoSurplusJuniorsItem { to, amt: JsNum(amt) };
+            let mut loans: Vec<ReoSurplusJuniorsItem> = Vec::new();
+            if let Some(l) = h.loan.val().filter(|l| l.balance.0 > 0.0) {
+                // (a firm that bought the loan is paid its balance out of the sale too, and nothing before: fund.rs tick_firm_held_loans)
+                let firm = l.holderFirmId.as_ref().filter(|id| s.firmHeldLoans.iter().flatten().any(|x| x.bbl == *b && x.firmId == **id)).cloned();
+                if let Some(x) = firm.as_ref().and_then(|id| s.firmHeldLoans.as_mut()?.iter_mut().find(|x| x.bbl == *b && x.firmId == *id)) { x.payoff = Some(JsNum(0.0)); }
+                loans.push(owe(firm.map_or_else(|| format!("loan:{}", super::playerloans::loan_lender(l)), |id| format!("firm:{id}")), l.balance.0));
+            }
+            if let Some(m) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
+                loans.push(owe(format!("mezz:{}", m.holder.as_deref().unwrap_or("Cordage Debt Partners")), m.balance.0));
+            }
+            let owed = loan_bal(&h) + mezz_bal(&h);
+            let rest = ReoSurplus { claim: JsNum(0.0), juniors: Some(loans).filter(|x| !x.is_empty()), owner: "x:investors".into(), kept: None };
+            let li = super::portfolios::held_for_sale(s, p, &rec, TRUST, value, owed, rest);
+            s.listings.retain(|l| l.bbl != *b);
+            s.listings.push(li);
+        }
     }
     // the trust takes the fund's unpaid bills with its buildings
     let bills = min(trust_nav, fund::unpaid(fund::fm(s)));

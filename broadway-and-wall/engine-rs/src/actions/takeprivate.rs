@@ -220,7 +220,6 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
         r.failedM = Some(m);
         r.endReason = Some(RivalEndReason::TakenPrivate);
         r.takenPrivateM = Some(m);
-        r.epilogueM = Some(JsNum(-1.0));
     }
     let rec = TakePrivateRecord {
         m, firmId: firm_id.to_string(), name: q.name.clone(), capital: serde_json::from_value(Value::String(q.capital.clone())).ok(),

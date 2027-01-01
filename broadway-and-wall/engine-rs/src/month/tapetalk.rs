@@ -195,7 +195,7 @@ pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
     let r = ((h as u32) % 1000) as f64 / 1000.0;
     if let Some(li) = li {
         if li.distress == Some(true) && (li.reason.map(|x| x.as_str()) == Some("receiver") || li.receiverFor.as_deref().is_some_and(|x| !x.is_empty()) || li.loanBasis.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) {
-            return (SellerKind::Lender, seller_label(SellerKind::Lender).into(), None);
+            return (SellerKind::Lender, super::portfolios::wound_up(li).unwrap_or(seller_label(SellerKind::Lender)).into(), None);
         }
     }
     if let Some(held) = super::owners::holder_of(s, p, snap, bbl) { return (held.kind, held.name, Some(held.id)); }

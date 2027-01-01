@@ -15,7 +15,7 @@ import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/ifa
 import { ownerById } from "@/iface/gen/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
 import { firmName } from "@/iface/gen/firm";
-import { usd, sf } from "@/ui/format";
+import { capFirst, usd, sf } from "@/ui/format";
 import { SECTOR_LABEL } from "@/shared/market";
 import { bankSale, CONDITION_WORD } from "@/ui/panels/shared";
 import { takePrivateQuote } from "@/iface/gen/takeprivate";
@@ -246,7 +246,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                     {receiverSales.slice(0, 8).map((l) => (
                       <tr key={l.bbl}>
                         <td><button type="button" className="tb-link" onClick={() => focus(l.bbl, true)}>{resolveRec(parcels, game, l.bbl)?.address ?? l.bbl}</button></td>
-                        <td>{{ taken: `Repossessed by ${l.receiverFor ?? "its lender"}`, failed: `${l.receiverFor ?? "Owner"} failed`, behind: `Owner in default${l.receiverFor ? ` to ${l.receiverFor}` : ""}` }[bankSale(l)]}</td>
+                        <td>{{ taken: `Repossessed by ${l.receiverFor ?? "its lender"}`, failed: `${l.receiverFor ?? "Owner"} failed`, behind: `Owner in default${l.receiverFor ? ` to ${l.receiverFor}` : ""}`, "wound up": capFirst(l.receiverFor ?? "Liquidation") }[bankSale(l)]}</td>
                         <td className="n">{usd(l.ask)}</td><td className="n">{monthLabel(l.expiresM)}</td>
                       </tr>
                     ))}

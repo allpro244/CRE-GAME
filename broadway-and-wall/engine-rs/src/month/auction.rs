@@ -309,7 +309,13 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     sale::pay_surrender_tax(s, tax);
     // (what the building resells for over the debt is more of the same price, taxed the same)
     let (_, depr, rate) = sale::taxed_at(s, h, x.price);
-    let kept = ReoSurplusKept { share: JsNum(1.0 - sale::partner_share(s, h)), gain: JsNum(tax.gain), depr: JsNum(depr), rate: JsNum(rate) };
+    let kept = ReoSurplusKept { share: JsNum(sale::tax_share(s, h)), gain: JsNum(tax.gain), depr: JsNum(depr), rate: JsNum(rate) };
+    // (yours, or yours and your fund's as the building was)
+    let fund_share = if !fund::live(s) { 0.0 } else if h.fundOwned == Some(true) { 1.0 } else { fund::co_share_on(s, h) };
+    let whose = match s.fund.as_ref().and_then(|f| f.val()).filter(|_| fund_share > 0.0) {
+        Some(f) => format!("fund:{}:{}", crate::fmt::number_to_string(f.raisedM.0), crate::fmt::number_to_string(fund_share)),
+        None => "player".to_string(),
+    };
     let tax = tax.tax();
     let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(h), if sale.is_some() { max(0.0, px - x.cost - x.bal) } else { 0.0 });
     let surplus = to_sponsor + to_vehicle;
@@ -364,25 +370,30 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     }
     let seller = super::privatecredit::firm_short(s);
     let mut buyer = None;
-    // the lender that takes it is out what it was owed and the sale's cost, less what it lost and what you paid it, and
-    // paid the other lender what the building covers of its loan. Only what a resale brings over that is anyone else's
-    let own_loss = if junior { loss.1 } else { loss.0 };
+    let own = rivaldebt::kept(loss.0, shared);
+    // THE LENDER THAT TAKES IT is out its loan and the sale's cost, less what it lost and what you paid it. The first lender takes it
+    // for its own loan: what the building covers of a mezzanine loan waits for the resale, which pays the first lender before it, and
+    // is on that lender's books till then. The mezzanine lender taking it has paid the first what the building covers of its loan
+    let waits = if junior { 0.0 } else { max(0.0, x.mezz - x.holes.1) };
     let book = x.bal + x.cost - x.holes.0 - x.holes.1;
-    let reo = insolvency::Reo { lender: holder.clone(), loan_basis: Some(min(value, book)), reserve: 0.0, reo_loss: own_loss, share: shared.filter(|_| !junior).map(|v| v.0), kept: Some(kept) };
+    let reo = insolvency::Reo { lender: holder.clone(), loan_basis: Some(min(value, book)), reserve: 0.0, reo_loss: if junior { 0.0 } else { loss.0 }, share: shared.filter(|_| !junior).map(|v| v.0), kept: Some(kept) };
     if let Some((px, winner)) = sale {
         buyer = insolvency::convey_foreclosed(s, p, rec, px, true, winner, &seller, value, &reo, loan_for);
         if buyer.is_none() { return false; }
     } else if holder_firm.is_none() {
-        insolvency::convey_foreclosed(s, p, rec, book, false, None, &seller, value, &reo, None);
+        insolvency::convey_foreclosed(s, p, rec, book - waits, false, None, &seller, value, &reo, None);
         let left = s.listings.iter_mut().rev().find(|l| l.bbl == bbl).and_then(|l| l.reoSurplus.as_mut()).unwrap();
-        if junior { left.claim = JsNum(left.claim.0 + loss.0); }
-        else if x.holes.1 > 0.0 { left.juniors = Some(vec![ReoSurplusJuniorsItem { to: if x.yours.1 > 0.0 { "player".into() } else { format!("bank:{mezz_holder}") }, amt: JsNum(x.holes.1) }]); }
+        left.owner = whose;
+        // (then what was lost, the first loan's before the other's, to whoever paid it. The rest is the owner's)
+        let first = if junior { vec![("player".to_string(), x.yours.0), (format!("bank:{senior_holder}"), own), ("x:other banks".into(), loss.0 - own)] } else { vec![(format!("mezz:{mezz_holder}"), waits)] };
+        let second = [("player".to_string(), x.yours.1), (format!("bank:{mezz_holder}"), loss.1)];
+        let juniors: Vec<ReoSurplusJuniorsItem> = first.into_iter().chain(second).filter(|x| x.1 > 0.0).map(|(to, amt)| ReoSurplusJuniorsItem { to, amt: JsNum(amt) }).collect();
+        if !juniors.is_empty() { left.juniors = Some(juniors); }
     }
     playerexit::note_taken(s, bbl, &holder, cash0);
     let lost = loss.0 + loss.1;
     let (kind, amount) = if handed_back { (SponsorEventKind::Forced, 0.0) } else if you_pay > 0.0 { (SponsorEventKind::Deficiency, you_pay) } else { (SponsorEventKind::Seized, lost) };
     playerexit::mark_sponsor(s, kind, address, amount);
-    let own = rivaldebt::kept(loss.0, shared);
     playerexit::lenders_lost(s, &[(&senior_holder, own), (&mezz_holder, loss.1)]);
     let parts: Vec<String> = [(senior_holder.as_str(), own), ("other banks", loss.0 - own), (mezz_holder.as_str(), loss.1)].iter().filter(|x| x.1 > 0.0).map(|x| format!("{} {}", x.0, money(x.1))).collect();
     let mut tail = if you_pay > 0.0 { format!("You guaranteed the loan, so you owe the {} shortfall.{}", money(you_pay), if lost > 0.0 { format!(" Written off: {}.", parts.join(", ")) } else { String::new() }) }

@@ -172,6 +172,13 @@ pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str, kind: &str) -> 
     f.deedSettled = Some(JsNum(or(f.deedSettled, 0.0) - amt));
     adv
 }
+/// What the sale of a building the fund has lost leaves over its debt: the fund's, settled as its other buildings' money is.
+pub(super) fn deed_surplus(s: &mut GameState, amt: f64) {
+    s.cash = JsNum(s.cash.0 + amt);
+    add_opt(&mut fm(s).deedTagged, amt);
+    vehicle_collect(s, amt, deed_flow("sold"));
+    log_books_fund(s, "sold", amt);
+}
 /// What a line settled through a fund deed was for, on the fund's own ledger (PlayerFund.flows): building work, a price
 /// paid or received and loan money are not the building's rent. "purchase", "sale" and "build" are closings the caller
 /// moved itself (move_fund_cash), so these have names of their own.
@@ -718,6 +725,8 @@ pub fn tick_firm_held_loans(s: &mut GameState) {
             s.firmHeldLoans.as_mut().unwrap()[i].bal = JsNum(round(l.balance.0));
             continue;
         }
+        // (on a building your old fund's trust is selling: still the firm's, and paid out of the sale)
+        if s.listings.iter().any(|l| l.bbl == x.bbl && l.reoSurplus.as_ref().is_some_and(|r| r.juniors.iter().flatten().any(|j| j.to.strip_prefix("firm:") == Some(x.firmId.as_str())))) { continue; }
         s.firmHeldLoans.as_mut().unwrap().remove(i);
         let Some(fi) = fi else { continue };
         if x.payoff.is_none() && s.rivals[fi].bbls.iter().any(|b| *b == x.bbl) { continue; }

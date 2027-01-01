@@ -51,10 +51,10 @@ import { FundChoice, closeWords } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { capFirst, usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
+import { appraisedLabel, bankSale, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
@@ -980,8 +980,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // register's name, its tax status, the deed's last sale, an estate's due
   // date, the listing's term. Its floor, keep and cash are its own.
   const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
-  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
-  // a lender sells it: the register still names the borrower who lost it, and that name is not the seller's
+  const card = holder && rec ? situationCard(game, rec, bbl, holder) : null;
   const lost = !!early?.receiverFor && !early.sellerId;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
@@ -997,7 +996,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       )}
       {card && (
         <div className="hint dim" style={{ marginTop: 8 }}>
-          {lost ? "Bank owned" : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
+          {lost ? (bankSale(early!) === "wound up" ? capFirst(early!.receiverFor!) : "Bank owned") : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
           {!lost && card.yearsHeld > 0 ? `, held ${card.yearsHeld} yr` : ""}
           {card.lastSale ? `, last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
           {card.estate ? `, estate tax due ${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}` : ""}
@@ -1092,7 +1091,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} 
         {(() => {
           const o = lost ? null : ownerAt(game, parcels, bbl);
-          if (!o || o.publicOwner) return null;
+          if (!o || o.publicOwner || o.kind === "lender") return null;
           return (
             <div className="dim mono" style={{ marginTop: 4 }}>
               {o.book.length} propert{o.book.length === 1 ? "y" : "ies"}, {usd(o.sheet.assets)} assets,{" "}

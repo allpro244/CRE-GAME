@@ -2,7 +2,7 @@
 //! dollar, the building's rent goes with the building, and what an owner does not need for its buildings goes home.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmplans, land, lots, streetloans as sl, transfer, value, with_held};
+use engine_rs::month::{dealview, firmplans, land, listings, lots, streetloans as sl, transfer, value, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -133,6 +133,40 @@ fn the_last_building_sold_is_paid_for_whole() {
             assert!(got > 0.5 * px && got <= px - firmplans::street_sale_cost(px, s), "{id} got {got} of {px}");
             assert!(s.holderCfads.as_ref().unwrap().get(&id).is_none(), "{id} holds a reserve for a building it has sold");
         }
+    });
+}
+
+/// Money borrowed on its other buildings for a loan that falls due within the year stays in the owner's account until then: it
+/// went home the month after as money nobody needed, and the loan was not repaid.
+#[cfg_attr(test, test)]
+fn money_borrowed_for_a_loan_due_is_kept_for_it() {
+    town();
+    let raised: Vec<(String, f64, f64, f64)> = read(|s, p| {
+        let m = s.month.0;
+        let mut out = Vec::new();
+        for (id, b) in owners(s) {
+            // (a loan for more than any lender will now write on the building, with no more time to be had, and eleven months left)
+            let Some(due) = b.iter().find(|b| s.streetLoans.as_ref().unwrap().get(b).is_some_and(|x| x.status == StreetLoanStatus::Current && x.balloonM.is_none())).cloned() else { continue };
+            for (k, x) in s.streetLoans.as_mut().unwrap().0.iter_mut().filter(|(_, x)| x.holderId == id) { if *k != due { x.leadM = Some(JsNum(m)); } }
+            let x = s.streetLoans.as_mut().unwrap().get_mut(&due).unwrap();
+            x.balance = JsNum((x.value.0 * 0.9).round()); x.maturityM = JsNum(m + 11.0); x.leadM = None; x.extensions = Some(JsNum(99.0));
+            let (had, keeps) = (sl::purse(s, &id), s.holderCfads.as_ref().unwrap().get(&id).unwrap().cap.0);
+            listings::maturity_reviews(s, p, &mut lots::TownSnap::new(s, p));
+            let up = sl::purse(s, &id) - had;
+            // what a month's rent and loan payments leave of it
+            let owes: f64 = s.streetLoans.as_ref().unwrap().0.iter().filter(|(_, x)| x.holderId == id).map(|(_, x)| { let (i, a) = sl::street_debt_service(s, x); i + a }).sum();
+            let left = had + up + s.holderCfads.as_ref().unwrap().get(&id).unwrap().cfads.0 / 12.0 - owes;
+            if up > 50_000.0 && left > 1.1 * keeps.max(0.5 * up) { out.push((id, up, left, keeps)); }
+            if out.len() == 5 { break; }
+        }
+        out
+    });
+    assert!(raised.len() >= 3, "only {} owners borrowed for a loan due", raised.len());
+    play();
+    read(|s, _| for (id, up, left, keeps) in &raised {
+        let now = sl::purse(s, id);
+        println!("{id}: borrowed {up:.0}, {left:.0} after the month's bills over a reserve of {keeps:.0}, and has {now:.0}");
+        assert!(now >= 0.9 * left, "{id} borrowed {up} for a loan due in eleven months, had {left} after the month's bills, and has {now}");
     });
 }
 

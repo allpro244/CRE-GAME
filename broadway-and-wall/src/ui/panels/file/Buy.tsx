@@ -108,7 +108,7 @@ import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { worthToday } from "@/ui/panels/broker";
-import { LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
+import { bankSale, LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -820,15 +820,15 @@ function OwnedTable({ game, parcels, rec, px, noi }: { game: GameState; parcels:
 /** Who sells it: the owner's books, how long it has held, and what it last paid. */
 function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string; game: GameState; parcels: ParcelTable; rec: ParcelRecord; seller: Seller; listing: GameState["listings"][number] | undefined }) {
   useNativeReads();
-  const lost = takenBack(listing);
-  const o = lost ? null : ownerAt(game, parcels, bbl);
   const holder = !listing?.sellerId ? holderOf(game, parcels, bbl) : null;
-  const card = holder && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
+  const lost = takenBack(listing) || holder?.kind === "lender";
+  const o = lost ? null : ownerAt(game, parcels, bbl);
+  const card = holder ? situationCard(game, rec, bbl, holder) : null;
   // (the state's own firm, not the copy ownerOf answers with: labelOf refuses a copy)
   const firmId = lost ? undefined : ownerOf(game, bbl)?.id, firm = firmId ? game.rivals?.find((r) => r.id === firmId) : undefined;
-  const kind = o?.publicOwner ? "Public" : lost ? "Lender (REO)" : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
+  const kind = o?.publicOwner ? "Public" : lost ? (listing && bankSale(listing) === "wound up" ? "Liquidation" : "Lender (REO)") : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
   const rows: [string, ReactNode, string?][] = [["Type", kind]];
-  if (listing?.receiverFor) rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
+  if (listing?.receiverFor && bankSale(listing) !== "wound up") rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
   if (o && !o.publicOwner) {
     rows.push(["Portfolio", `${o.book.length} propert${o.book.length === 1 ? "y" : "ies"}, ${usd(o.sheet.assets)}`]);
     rows.push(["LTV", o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : "No debt"]);
@@ -867,7 +867,7 @@ const KIND_WORD: Record<string, string> = { estate: "Estate", institution: "Inst
 /** The month an owner who no longer talks to you showed its books; null while it does. */
 const shownM = (a?: Approach): number | null => (a?.refused ? a.seenM ?? a.q : null);
 
-/** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
+/** A lender sells it: no owner's books or manner are the seller's. */
 const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
 
 function RollBlock({ bbl, rec, ip, px }: { bbl: string; rec: ParcelRecord; ip: ReturnType<typeof inPlace>; px: number }) {

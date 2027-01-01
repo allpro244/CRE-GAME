@@ -57,6 +57,7 @@ fn loans_on<'a>(s: &'a GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) 
             out.push((&x.lender, Some(&x.klass), x.balance.0 * or(x.share, 1.0)));
         }
     }
+    for (bbl, _, lender, _, balance) in super::portfolios::owed_till_sold(s) { out.push((lender, klass_of(bbl), balance)); }
     for r in &s.rivals {
         if r.failedM.is_some() || !(or(r.lineBal, 0.0) > 0.0) || !truthy(&r.lineBank) { continue; }
         out.push((r.lineBank.as_deref().unwrap(), None, r.lineBal.unwrap().0));

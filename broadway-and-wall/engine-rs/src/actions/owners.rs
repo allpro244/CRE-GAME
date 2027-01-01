@@ -8,7 +8,7 @@ use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{max, round};
 use crate::month::{brokercalls, holderfloor, lots, mark, mind, owners, tables as T};
 use crate::month::maturities::Town;
-use crate::state::types::{GameState, Holder, ParcelRecord, Rival};
+use crate::state::types::{GameState, Holder, ParcelRecord, Rival, SellerKind};
 use crate::state::JsMap;
 use super::Outcome;
 
@@ -134,8 +134,10 @@ fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec
     let mut books: Vec<(String, Vec<String>)> = Vec::new();
     for r in &s.rivals { if !r.bbls.is_empty() { books.push((r.id.clone(), r.bbls.to_vec())); } }
     let mut snap = lots::TownSnap::new(s, p);
+    // (what a lender is selling is in nobody's book)
+    let lenders: std::collections::HashSet<&str> = crate::month::portfolios::lenders_sales(s).map(|x| x.0).collect();
     for (bbl, _) in &p.0 {
-        if s.holdings.get(bbl).is_some() { continue; }
+        if s.holdings.get(bbl).is_some() || lenders.contains(bbl.as_str()) { continue; }
         let Some(h) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
         match books.iter_mut().find(|(id, _)| *id == h.id) { Some(b) => b.1.push(bbl.clone()), None => books.push((h.id.clone(), vec![bbl.clone()])) }
     }
@@ -144,6 +146,16 @@ fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec
 
 /// The month's city name for the public owner (ownership.ts).
 const PUBLIC_NOTE: &str = "City-owned land. Not for sale.";
+
+/// Whoever has a deed and is no owner in the register: the city, a lender selling it. No accounts are given for one.
+fn not_an_owner(id: &str, name: &str, kind: &str, note: &str, since: f64, book: Value, city: bool) -> Value {
+    json!({
+        "id": id, "name": name, "kind": kind, "operator": false, "publicOwner": city, "note": note, "since": since, "book": book,
+        "sheet": { "assets": 0, "debt": 0, "cash": 0, "equity": 0, "ltv": 0 },
+        "income": { "noi": 0, "leasing": 0, "capex": 0, "ga": 0, "interest": 0, "amort": 0, "net": 0 },
+        "standing": if city { "Not for sale." } else { "" }, "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
+    })
+}
 
 fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
     if s.holdings.get(bbl).is_some() { return Value::Null; }
@@ -154,18 +166,17 @@ fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
         let r = &s.rivals[ri];
         return view_of_rival(s, &town, r, &book_of(&r.id).unwrap_or_else(|| r.bbls.to_vec()));
     }
-    let h = { let mut snap = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut snap, bbl) };
+    let h = { let mut snap = lots::TownSnap::new(s, p); owners::named_on(s, p, &mut snap, bbl) };
+    // (a lender, a trust or a receiver: its accounts are not the building's)
+    if let Some(h) = h.as_ref().filter(|h| h.kind == SellerKind::Lender) {
+        let book: Vec<&str> = crate::month::portfolios::lenders_sales(s).filter(|x| Some(x.1) == crate::month::portfolios::sells_for(s, bbl) && crate::month::deskcalls::owner_of(s, x.0).is_none()).map(|x| x.0).collect();
+        return not_an_owner(&h.id, &h.name, "lender", &h.note, h.since.0, json!(book), false);
+    }
     if let Some(h) = h { return view_of_holder(s, p, &town, &h, &book_of(&h.id).unwrap_or_else(|| vec![bbl.to_string()])); }
     if let Some(c) = s.civicLand.as_ref().and_then(|c| c.get(bbl)) {
         let note = if c.kind.as_str() == "park" { format!("{PUBLIC_NOTE} Planned park.") } else { PUBLIC_NOTE.to_string() };
         let book: Vec<String> = s.civicLand.as_ref().map_or_else(Vec::new, |c| c.keys().map(|k| k.to_string()).collect());
-        return json!({
-            "id": "city", "name": "the City of Ashport", "kind": "institution", "operator": false, "publicOwner": true, "note": note,
-            "since": T::START_YEAR, "book": book,
-            "sheet": { "assets": 0, "debt": 0, "cash": 0, "equity": 0, "ltv": 0 },
-            "income": { "noi": 0, "leasing": 0, "capex": 0, "ga": 0, "interest": 0, "amort": 0, "net": 0 },
-            "standing": "Not for sale.", "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
-        });
+        return not_an_owner("city", "the City of Ashport", "institution", &note, T::START_YEAR, json!(book), true);
     }
     Value::Null
 }

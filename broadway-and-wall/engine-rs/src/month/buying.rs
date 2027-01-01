@@ -261,8 +261,10 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     comps::note_concession(s, &concede_key, ask0, price);
     { let town = Town::new(s, p); transfer::transfer_deed(s, &town, &bbl, bi, 0.0, true, None, memo); }
     take_conveyed_cond(s, bi, rec, q0);
-    let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
-    let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
+    let li = s.listings.iter().find(|l| l.bbl == bbl);
+    let was_distress = li.is_some_and(|l| l.distress == Some(true));
+    // (a lender's, or a trust's, by its name: "a private owner" stood on the record of every building a bank took back and sold)
+    let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.or(li.and_then(|l| l.receiverFor.as_deref())).unwrap_or("a private owner").to_string() };
     let grade = seller.map(|si| mark::asset_grade(s, &s.rivals[si], rec));
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);

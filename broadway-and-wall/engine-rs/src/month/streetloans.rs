@@ -354,8 +354,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // the opening book's notes: the deed, its leverage, and how far into its term
     let mut opening: Vec<(Deed, f64, f64)> = Vec::new();
     // a deed a desk took back and is selling is the desk's until it sells
-    let mut receiver: HashSet<String> = s.listings.iter().filter(|l| l.receiverFor.as_deref().is_some_and(|r| !r.is_empty())).map(|l| l.bbl.clone()).collect();
-    for pf in s.portfolios.iter().flatten() { if pf.reo == Some(true) && pf.sellerLender.is_some() { for b in &pf.bbls { receiver.insert(b.clone()); } } }
+    let mut receiver: HashSet<String> = super::portfolios::lenders_sales(s).map(|x| x.0.to_string()).collect();
     s.registerBuys.get_or_insert_with(JsMap::new);
     let keys: Vec<String> = p.keys().map(|k| k.to_string()).collect();
     let mut here: HashSet<&str> = HashSet::new();

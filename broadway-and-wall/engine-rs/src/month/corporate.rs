@@ -288,7 +288,6 @@ fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) 
     r.failedM = Some(m);
     r.endReason = Some(RivalEndReason::Absorbed);
     r.takenOverBy = Some(iid);
-    r.epilogueM = Some(JsNum(-1.0));
 }
 /// corporate.ts completeMerger: the survivor takes the book, its paper and partners, and keeps its own mind.
 fn complete_merger(s: &mut GameState, p: &JsMap<ParcelRecord>, into: usize, from: usize, lead: String) {
@@ -597,7 +596,6 @@ fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     x.failedM = Some(m);
     x.endReason = Some(RivalEndReason::Retired);
     x.retiredM = Some(m);
-    x.epilogueM = Some(JsNum(-1.0));
     let t = format!("{} has wound itself up. Debt repaid; the family keeps all {n} building{} as {hname}, a long-term holder that no longer bids.", x.name, if n == 1 { "" } else { "s" });
     news(s, "event", t);
     true

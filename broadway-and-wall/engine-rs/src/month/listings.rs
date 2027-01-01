@@ -395,7 +395,8 @@ fn same_tenants(a: &[Tenant], b: &[Tenant]) -> bool {
 }
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
-    let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
+    // (a ground tenant's job is the tenant's: the land under it stays for sale)
+    let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| j.orphaned != Some(true) && j.groundLease != Some(true)).map(|j| j.bbl.clone()).collect();
     if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
@@ -886,6 +887,8 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
                 let hm = holderlife::holder_mind(s, &h);
                 let (raised, _) = holder_borrow(s, p, snap, &h.id, &others, gap - fund, s.econ.indexRate.0 + hm.premium_pp, hm.ltv_target);
                 fund += raised;
+                // (kept for this loan from today: until the quarter's read counted the gap, it went home as money nobody needed)
+                if let Some(cf) = s.holderCfads.as_mut().and_then(|c| c.get_mut(&h.id)) { cf.cap = JsNum(cf.cap.0 + round(crate::jsnum::min(raised, gap))); }
             }
         }
         if fund >= gap { review.insert(bbl); } else { duress.push(bbl); }

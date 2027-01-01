@@ -190,7 +190,7 @@ function whoOwns(game: GameState, parcels: ParcelTable, b: string): Who {
   if (r) return { kind: "firm", name: r.name };
   if (isCivicLand(game, root)) return { kind: "city", name: "The city" };
   const h = holderOf(game, parcels, root);
-  return h ? { kind: "holder", name: h.name } : { kind: "none", name: "Owner unknown" };
+  return h ? { kind: h.kind === "lender" ? "none" : "holder", name: h.name } : { kind: "none", name: "Owner unknown" };
 }
 
 const OWNER_COLOR: Record<Who["kind"], string> = { you: "#c99a3a", firm: "#2b6c99", holder: "#c8c3b6", city: "#5f9a6a", none: "#c8c3b6" };

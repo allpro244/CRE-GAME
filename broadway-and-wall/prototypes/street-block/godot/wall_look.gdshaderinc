@@ -40,18 +40,27 @@ float wall_holds(vec2 f, vec2 size) {
 // what is painted white 235 and more; trim stands in the tone of its wall, 130 to 190. Ours had 0.37 (walls) and 0.44 (trim) of
 // all light given back, codes 230 to 240: every sill, course and cornice was the whitest thing in its street. So what is over
 // 0.16 is brought together: limestone comes to 0.24, trim to 0.25, white paint of 0.80 to 0.45. Cream is still paler than buff.
-// A paint is changed by what it is alone: a building's simpler shape from afar mixes its paints, and has to come out the same.
+// A paint is changed by what it is alone, and all of them in their lightness by one rule, whatever their hue: a building's simpler
+// shape from afar mixes its paints, writes its smooth trim as dull, and has to come out the same; and each building warms or cools
+// its own paint a little, so a family must not fall on two sides of a limit.
 // Red brick in the sun holds a chroma of 25 to 33 in the middle of 20 photographs of New York and hardly ever 40. Half of ours
 // stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness.
 // Awnings, doors and all that is painted keep their reds (the library's grain `paint`, mats.rs; on the older walls they have as
-// much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings.
+// much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings. Brick and cut stone in slate
+// blue (31 of the library's 1,800, half again as much blue as red) are navy under a blue sky: New York's is grey with a breath of
+// it. They keep a third of their hue, green ones two thirds.
 vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	bool clay = kind.z > 0.5 && kind.z < 1.5;
 	bool stone = (kind.z > 1.5 && kind.z < 2.5) || (kind.z < 0.5 && kind.x > 0.72 && kind.x < (upright ? 0.93 : 0.88) && kind.y < 0.05);
+	bool smooth_paint = kind.z < 0.5 && kind.x > 0.55 && kind.x <= 0.72 && kind.y < 0.05;      // (a shade only: its hue is its own)
+	if (!(clay || stone || smooth_paint)) return c;
 	float red = c.r / max(c.g, 0.0001);
 	float blue = c.b / max(c.g, 0.0001);
-	if (!(clay || stone) || (red < 0.98 && blue < 1.0) || blue > 1.12 * max(red, 1.0)) return c;
 	float light = dot(c, WALL_LIGHT);
+	float less = (min(light, 0.16) + 0.34 * max(light - 0.16, 0.0) + 0.21 * max(light - 0.45, 0.0)) / max(light, 0.001);
+	float slate = smoothstep(1.04, 1.16, blue / max(red, 1.0));
+	float own = smooth_paint ? 1.0 : max(slate, (1.0 - smoothstep(0.94, 1.0, red)) * (1.0 - smoothstep(0.96, 1.02, blue)));
+	vec3 mine = mix(c, vec3(light), kind.z < 0.5 ? 0.0 : mix(0.34, 0.66, slate));
 	float pale = smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, red));
 	blue = min(blue, mix(blue, 0.86, 0.5 * pale)) + (clay ? 0.02 : 0.03) * pale;
 	blue = max(blue, mix(blue, clay ? 0.62 : 0.5, 0.6));
@@ -60,7 +69,7 @@ vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	o *= light / dot(o, WALL_LIGHT);
 	red = (o.r - o.b) / max(light, 0.001);
 	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (red - 0.85)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
-	return o * (min(light, 0.16) + 0.34 * max(light - 0.16, 0.0) + 0.21 * max(light - 0.45, 0.0)) / max(light, 0.001);
+	return mix(o, mine, own) * less;
 }
 
 // Joints w wide every p metres, for a pixel of f metres. x: how much of the pixel they fill. y: which way they lean: up on
@@ -100,6 +109,27 @@ vec3 wall_bricks(vec2 u, vec2 f, float h, float l, bool heads, float burnt) {
 		sum += share * d;
 	}
 	return sum;
+}
+
+// Leaves, or sprays k times as wide, for a pixel of f metres: three layers, one leaf to a cell, the deeper the darker, and a
+// third of it open between them. x: how much light they hold, 1 in the mean; yz: which way the face is turned.
+vec3 wall_leaves(vec2 u, float f, float k) {
+	float lit = 0.26;
+	vec2 turn = vec2(0.0);
+	u *= 23.0 / k;
+	float soft = 0.015 + 11.5 * f / k;      // (half of it inside the leaf: one that only grew outward got brighter)
+	for (int i = 2; i >= 0; i--) {
+		float a = float(i) * 1.1 + 0.4;
+		vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u + float(i) * vec2(5.3, 9.7);
+		vec3 d = wall_dice(floor(q));
+		q = fract(q) - 0.5;
+		a = d.x * TAU;
+		q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
+		float in_it = 1.0 - smoothstep(-soft, soft, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
+		lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
+		turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
+	}
+	return vec3(lit, turn);
 }
 
 // A face: u the metres along it and up it, f the metres a pixel covers each way, kind = (roughness, metalness, grain),
@@ -219,25 +249,19 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 			alb *= 1.0 + clumps * 1.2 * (c.x - 0.5);
 			lean = -0.2 * clumps * c.yz;
 		}
-		float leaves = wall_holds(f, vec2(0.033));
-		if (fine && leaves > 0.0) {
-			// three layers, one leaf to a cell, the deeper the darker, and a third of it open between them
-			float lit = 0.26;
-			vec2 turn = vec2(0.0);
-			for (int i = 2; i >= 0; i--) {
-				float a = float(i) * 1.1 + 0.4;
-				vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u * 23.0 + float(i) * vec2(5.3, 9.7);
-				vec3 d = wall_dice(floor(q));
-				q = fract(q) - 0.5;
-				a = d.x * TAU;
-				q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
-				float soft = 0.015 + 11.5 * max(f.x, f.y);      // (half of it inside the leaf: one that only grew outward got brighter)
-				float in_it = 1.0 - smoothstep(-soft, soft, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
-				lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
-				turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
+		if (fine) {
+			// Leaves of 4 cm, and in a pixel too large for them sprays twice as wide, then four times, each in its turn: without
+			// them a tree in a planter was a smooth lump from 20 m on. What they keep of the contrast falls with their size.
+			float size = max(f.x, f.y) * 23.0 * 1.7;
+			if (size < 24.0) {
+				float k = exp2(ceil(log2(max(size, 1.0))));
+				vec3 leaf = wall_leaves(u, max(f.x, f.y), k);
+				float next = smoothstep(0.6, 1.0, size / k);
+				if (next > 0.0) leaf = mix(leaf, wall_leaves(u, max(f.x, f.y), 2.0 * k), next);
+				float left = pow(max(size, 1.0), -0.3) * (1.0 - smoothstep(12.0, 24.0, size));
+				alb = min(alb * mix(1.0, leaf.x, left), vec3(0.95));
+				lean += left * leaf.yz;
 			}
-			alb = min(alb * mix(1.0, lit, leaves), vec3(0.95));
-			lean += leaves * turn;
 		}
 	}
 	float wide = max(f.x, f.y);

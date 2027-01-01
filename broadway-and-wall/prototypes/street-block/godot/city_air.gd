@@ -86,12 +86,13 @@ func _build() -> void:
 # picture (as if that much of it were taken off and the rest brought back to its light). Along a street that is a few metres.
 const CLEARED := 0.9
 
-# how far off that is: `ahead` the way the camera looks, `up` half the picture's height at one metre
+# how far off that is: `ahead` the way the camera looks, `up` half the picture's height at one metre. Level or up from a roof there is
+# hardly any ground to be seen: it stays at 3.3 times the eye's height, or the haze would draw back to the horizon and then snap on.
 static func nearest_ground(height: float, ahead: Vector3, up: Vector3) -> float:
 	if height <= 0.5: return 0.0
 	var low := ahead - up
 	var down := 1.0 if -ahead.y > cos(atan(up.length())) else -low.y / low.length()      # (1: it sees what lies straight below)
-	return height / down if down > 0.05 else 0.0
+	return height / maxf(down, 0.3)
 
 
 # `lost` the share of light the air takes a metre, at the ground (photo_look.gd)

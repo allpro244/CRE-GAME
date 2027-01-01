@@ -492,6 +492,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				graphics = str(m["q"])
 				graphics_overrides = m.get("overrides", {})
 				tier = int(GRAPHICS[graphics][0])
+				# (but the look at once: the first town is built for the one the player has)
+				if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
 			else:
 				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":

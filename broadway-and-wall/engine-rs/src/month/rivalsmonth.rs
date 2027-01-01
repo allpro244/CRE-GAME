@@ -203,7 +203,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let mut reads = Vec::new().into_iter();
         for (k, bbl) in to_sell.iter().enumerate() {
             if reads.len() == 0 {
-                let n = if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) { 1 } else { to_sell.len() - k };
+                let n = if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) || seller::wanted(s, &s.rivals[i]).is_some() { 1 } else { to_sell.len() - k };
                 reads = sale_reads(s, land.town(s), &mut rooms, i, &to_sell[k..k + n]).into_iter();
             }
             let read = reads.next().unwrap();
@@ -362,7 +362,8 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<
 struct SaleRead { rec: ParcelRecord, v: f64, reserve: f64, ask: f64, taken: bool }
 /// The terms each of these deeds would sell on as things stand (None: it is not the firm's to sell), shared out over the
 /// cores. No deed's read the listing of another: they turn on the firm's books, the market and what the town's other firms
-/// can pay.
+/// can pay. (A firm short of money for a building it would put up is short of less with each one it lists: its deeds are read
+/// one at a time.)
 fn sale_reads(s: &GameState, town: &Town, rooms: &mut super::room::Carried, i: usize, bbls: &[String]) -> Vec<Option<SaleRead>> {
     let (r, mk) = (&s.rivals[i], town.m.as_deref());
     let short = seller::still_short(s, r);

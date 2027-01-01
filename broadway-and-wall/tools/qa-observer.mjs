@@ -188,6 +188,17 @@ export function prepareQA(app,root,write=true){
    let qa_payee=if payee_key=="x:owner" {
      transfer::owner_sells(s,p,&bbl,price)
    } else {payee_key.clone()};`,true);
+ // ...and yours from here: the price of a deed of yours goes into your cash or your fund's at the sale (sales.rs accept_sale_offer)
+ edit("buying","let sold = Town::new(s, p);",'if payee_key=="player" {crate::journal::post("player","cash","sale","x:unverifiedBuyer",price,&bbl);}');
+ // A sale of yours tried on a copy before it is signed, or closed and found short, moved nothing: its legs go with it.
+ const undo="crate::journal::journal_undo(qa_at[0],qa_at[1]);";
+ edit("sales","let mut dv = super::streetmonth::DeskViews::new(p);\n    let px = super::sale::sale_proceeds_to_seller(","let qa_at=crate::journal::journal_mark();");
+ edit("sales","if let Err(e) = super::credit::settle_short(s, p, before.cash.0) { *s = before; return Err(e); }",
+   `if let Err(e) = super::credit::settle_short(s, p, before.cash.0) { *s = before; ${undo} return Err(e); }`,true);
+ for(const at of ["    ","        "]) edit("sales",`${at}let signed = s.clone();\n${at}let r = accept_sale_offer(s, p, bbl);\n`,
+   `${at}let signed = s.clone(); let qa_at=crate::journal::journal_mark();\n${at}let r = accept_sale_offer(s, p, bbl); ${undo}\n`,true);
+ edit("sales","let r = accept_sale_offer(s, p, bbl);\n            let fund_short","let qa_at=crate::journal::journal_mark();");
+ edit("sales","if r.is_err() || fund_short || cash_short {",`if r.is_err() || fund_short || cash_short { ${undo}`,true);
  edit("buying","r.cash = JsNum(r.cash.0 - (fin.equity + closing));",`
    crate::journal::post(&rk(r),"cash","purchase",&qa_payee,-price,&bbl);
    crate::journal::post(&rk(r),"cash","draw","x:acquisitionLoan",fin.debt,&bbl);

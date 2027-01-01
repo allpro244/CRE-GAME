@@ -16,6 +16,8 @@ uniform vec3 photo_gold = vec3(0.24, 0.17, 0.045);      // ... and once it has t
 uniform vec3 crown_mid = vec3(0.0, 6.0, 0.0);   // the kit's crown: its middle and half its size, metres
 uniform vec3 crown_half = vec3(4.0, 3.2, 4.0);
 uniform float cells = 7.0;
+uniform float leaf_apart = 0.07;      // (the photographic look: metres from one leaf to the next, two thirds of a leaf's length)
+uniform int leaf_kind = 0;            // ... and its shape: 0 a plane's, five pointed lobes; 1 a locust's, a feather of leaflets; 2 a pear's, an oval with a tip
 uniform bool every_leaf = false;   // work out the leaves and twigs that cannot show too, as before (the benchmark's switch)
 
 global uniform float city_snow;     // 0 none .. 1 deep
@@ -69,18 +71,31 @@ void vertex() {
 		crown_normal = vec3(0.0);
 		if (FINE) {
 			float size_of = bough_size(crown_half.x*big);
-			vec3 off = clump_at(at, size_of, hue.w).xyz/SQUAT;
+			vec4 near = clump_at(at, size_of, hue.w);
+			vec3 off = near.xyz/SQUAT;
+			vec3 heart = at-off;      // (the middle of its bough)
 			crown_normal = (off+from_stem)*SQUAT/size_of;
 			canopy_light = size_of;
-			off *= 0.34;
+			// One or two sprays in ten are not there: most of those between two boughs, where one sees the limbs and the sky, and those
+			// that hung alone outside the crown. Low in the crown some boughs are half bare, on one tree more than on the next, or every
+			// crown ended in the same flat bottom; and each bough stands out a little more or less than the kit's, which was one round
+			// ball. Far off all of them are back before distant_tree.gdshader takes over, whose crowns are whole.
+			float of_bough = fract(dot(floor(heart*8.0+0.5),vec3(0.137,0.291,0.713)));
+			float of_spray = fract(dot(CUSTOM0.xyz,vec3(5.31,7.77,9.13)));
+			float few = 0.45*smoothstep(0.45,0.70,near.w)+0.06*of_bough*of_bough;
+			if (heart.y-mid.y < -0.22*reach.y && fract(of_bough*7.3+hue.z) < 0.15+0.30*hue.x) few = max(few,0.58);
+			few *= 1.0-smoothstep(300.0,650.0,distance(MODEL_MATRIX[3].xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
+			if (of_spray < few || length((at-mid)/reach) > 0.94) from_stem = vec3(0.0);
+			off *= 0.40;
 			at -= off*clamp(0.5+dot(off,at-mid)/(length(off)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
+			at += (heart-mid)*0.26*(of_bough-0.50);
 		}
 		at += from_stem;
 		float pixel = pixel_share*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)
 			*(IN_SHADOW_PASS ? 0.00107 : 2.0/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
 		in_crown = vec4(at,pixel);
 		tint = tree_tint(COLOR.rgb)*tree_green(hue);
-		grain = max(cells,10.0)*clamp(big,0.4,2.1)*max(1.0,UV2.x)*full;      // (as below; no leaf longer than 12 cm: a plane's went to 20, and from the sidewalk its crown was all large ovals)
+		grain = size*full/leaf_apart;      // (leaves keep their size on a small tree and a large one; further off as below)
 		grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(pixel*grain/(size*full*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
 		// where it is in its crown, in halves of it from its middle
 		skin = vec4((at-mid)/reach,hue.w);
@@ -112,6 +127,34 @@ void vertex() {
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+// a cell's own four numbers, 0 to 1
+vec4 cell_dice(vec2 cell) {
+	vec4 q = fract(cell.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+	q += dot(q, q.wzxy + 33.33);
+	return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+
+// How far inside the outline of a leaf a point lies, in lengths of it, below 0 outside. `t` along its rib, 0 at the stalk and 1 at
+// the tip, `w` off it; `fine`: a pixel can hold a locust's leaflets.
+float leaf_edge(float t, float w, float fine) {
+	if (leaf_kind == 0) {
+		// a plane's five lobes, at 0, 55 and 110 degrees: folded over twice, they are all one
+		vec2 p = vec2(t - 0.30, w);
+		float reach = 0.70;
+		if (p.y > 0.521 * p.x) { p = vec2(0.574 * p.x + 0.819 * p.y, abs(0.574 * p.y - 0.819 * p.x)); reach = 0.56; }
+		if (p.y > 0.521 * p.x) { p = vec2(0.574 * p.x + 0.819 * p.y, abs(0.574 * p.y - 0.819 * p.x)); reach = 0.40; }
+		float u = p.x / reach;
+		return 0.25 * (1.0 - u) * (1.0 + 0.9 * clamp(u, 0.0, 1.0)) * min(1.0 + 6.0 * p.x, 1.0) - p.y;
+	}
+	float s = clamp(t, 0.0, 1.0);
+	float within = min(t, 1.0 - t);
+	if (leaf_kind == 1) {
+		float leaflet = abs(fract(t * 6.0 - w * 3.0) - 0.5);
+		return min(min(0.38 * sqrt(s * (1.0 - s)) - w, within), mix(1.0, max((0.36 - leaflet) * 0.16, 0.012 - w), fine));
+	}
+	return min(0.98 * sqrt(s) * (1.0 - s) * (1.0 - 0.25 * s) - w, within);
+}
+
 void fragment() {
 	vec2 uv = UV;
 	float rim = length(uv - 0.5) * 2.0;
@@ -128,12 +171,46 @@ void fragment() {
 	float shade = 0.0;
 	float rib = 0.0;
 	float fringe = h1(id*1.3+own);
-	float gaps = photo ? 0.24 : 0.1;
 	// side shoots: the outline goes in and out along the stem, each side in its own turn
 	float shoots = 0.13*sin(uv.x*(15.0+5.0*spray)+step(0.5,uv.y)*2.6+spray*9.0);
 	float keep = step(rim+shoots,0.93-0.26*fringe);
+	vec2 on_leaf = vec2(0.5, 0.0);      // where on its leaf, as leaf_edge has it, the side of the rib as its sign
+	float high = 0.0;      // how high that leaf lies in its spray, 0 to 1, and the highest that ends close by it
+	float over = 0.0;
+	if (photo) {
+		// Leaves stand in tufts round the ends of shoots, three cells wide, and point away from the middle of theirs; toward the card's
+		// rim whole tufts are missing, so that no spray is a disk of even dots. A leaf lies within a quarter of its cell's middle and
+		// reaches three quarters from its own: only the four cells round a pixel can have one there. Two layers of them, from High up.
+		if (cluster < 1.0) {
+			vec2 corner = floor(g-0.5);
+			vec2 a_cell = 2.0/(vec2(1.35,1.0)*grain);
+			float last = min(0.93,1.0-1.0/grain);
+			float fine = 1.0-smoothstep(0.08,0.20,span);
+			for (int k = 0; k < (FINE ? 8 : 4); k++) {
+				vec2 c = corner+vec2(float(k & 1),float((k >> 1) & 1));
+				vec2 layer = own+float(k >> 2)*31.0;
+				vec4 r = cell_dice(c+layer);
+				vec4 tuft = cell_dice(floor(c/3.0)+layer+7.0);
+				vec2 stalk = c+0.5+(r.xy-0.5)*0.5;
+				vec2 heart = 3.0*(floor(c/3.0)+0.25+0.5*tuft.xy);
+				vec2 away = stalk-heart;
+				float off = length(away);
+				vec4 its_own = fract(r*vec4(17.3,43.7,91.1,57.3));
+				if (off > 1.2+0.9*r.w || length(heart*a_cell-1.0) > 0.95-0.5*tuft.z || length(stalk*a_cell-1.0) > last-0.05*its_own.w || its_own.w < fall*1.05) continue;
+				vec2 way = away/max(off,0.3)+vec2(r.z-0.15,r.w-0.5);
+				way /= max(length(way),0.001);
+				vec2 d = g-stalk;
+				float size = 1.30+0.20*its_own.y;
+				// (they hang every way: some are seen from the flat, some more from the edge)
+				vec2 at = vec2(dot(d,way)/size+0.5,(d.y*way.x-d.x*way.y)/(size*(0.68+0.32*its_own.x)));
+				float in_it = leaf_edge(at.x,abs(at.y),fine);
+				if (in_it <= 0.0) over = max(over,r.z*smoothstep(-0.14,0.0,in_it));
+				else if (r.z > high) { high = r.z; on_leaf = at; shade = its_own.z; best = 1.0; }
+			}
+		}
+	}
 	// Outside the rim no leaf is kept, so none is looked for (but its shade still colours a clump, or a twig as leaves fall).
-	if (cluster < 1.0 && (keep > 0.0 || cluster > 0.0 || fall > 0.0 || every_leaf)) {
+	else if (cluster < 1.0 && (keep > 0.0 || cluster > 0.0 || fall > 0.0 || every_leaf)) {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dy = -1; dy <= 1; dy++) {
 				vec2 c = id + vec2(float(dx), float(dy));
@@ -141,7 +218,7 @@ void fragment() {
 				vec2 away = abs(g - c - 0.5);
 				if (max(away.x, away.y) > 1.095 && !every_leaf) { continue; }
 				float r = h1(c+own);
-				if (r < gaps) { continue; }   // (a gap here and there)
+				if (r < 0.1) { continue; }   // (a gap here and there)
 				vec2 o = c + 0.5 + (vec2(h1(c + 3.7), h1(c + 9.1)) - 0.5) * 0.8;
 				float a = (o.y > 0.5*grain ? 0.85 : -0.85) + (h1(c+own+5.3)-0.5)*1.9;
 				vec2 d = g - o;
@@ -155,7 +232,8 @@ void fragment() {
 		}
 	}
 	float core = 1.0 - smoothstep(0.46,0.92,rim);
-	float leaves = best*keep*step(fall*1.05,shade);
+	if (photo) keep = step(rim,1.0);
+	float leaves = best*keep*(photo ? 1.0 : step(fall*1.05,shade));
 	// The edge varies per clump. Keep the gaps between branches open,
 	// and drop clusters progressively instead of scattering black dots.
 	// Gradually smooth the scalloped fringes as the entire card recedes.
@@ -172,12 +250,15 @@ void fragment() {
 	// (on photographs one sees through a crown here and there, and its outline is twigs: the clumps too stand apart, the more the farther out)
 	if (FINE) clump *= step(mix(0.16,0.62,rim*rim)*(1.0-smoothstep(1.6,3.2,span)),fract(fringe*7.31+spray));
 	float leafa = mix(leaves,clump*step(fall*1.05,spray),cluster);
-	if (photo) leafa *= step(0.05+0.55*fringe*fringe,abs(dot(normalize(NORMAL),IN_SHADOW_PASS ? vec3(0.0,0.0,1.0) : VIEW)));      // (a spray seen from its edge is a line, and no leaf is)
+	if (photo) {      // (a spray seen from its edge is a line, and no leaf is: the flatter one looks along it, the fewer of its leaves are there)
+		float whose = mix(shade,fringe,step(0.5,cluster));
+		leafa *= step(0.06+0.62*whose*whose,abs(dot(normalize(NORMAL),IN_SHADOW_PASS ? vec3(0.0,0.0,1.0) : VIEW)));
+	}
 	// and the card shows its twig: the stem, and side shoots off it, forward and alternate, thinner toward the rim
 	float v = abs(uv.y-0.5);
 	float thin = pixel_share*fwidth(uv.y);
-	float stem = step(v,max(0.007+0.008*(1.0-uv.x),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
-	stem *= step(uv.x,0.9)*step(thin,photo ? mix(0.05,0.30,fall) : 0.05);
+	float stem = step(v,max((0.007+0.008*(1.0-uv.x))*(photo ? 0.4 : 1.0),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
+	stem *= step(uv.x,photo ? 0.50+0.40*fall : 0.9)*step(thin,photo ? mix(0.015,0.30,fall) : 0.05);
 	float twig = stem;
 	if (fall > 0.0 || every_leaf) {   // (in leaf the shoots are not drawn at all)
 		float along = (uv.x-v*0.85)*7.0+step(0.5,uv.y)*0.5;
@@ -216,34 +297,47 @@ void fragment() {
 			}
 			vec2 light = crown_light(bough, tuft, tufts, skin.xyz, sun_way.xyz, sun, 1.0-fall, FINE, n);
 			if (!FINE) light *= mix(1.0,clamp(1.0+2.8*(branch_light-0.90),0.3,1.7),1.0-fall);      // (boughs by the other look's two waves, worked out above for it anyway)
+			// Each leaf lies over some and under others: those below are darker, most of all where one ends right above them.
+			float leafy = 1.0-smoothstep(0.012,0.075,pixel);
+			float under = leafy*(1.0-cluster);
+			light *= mix(1.0,mix(0.45,1.25,high)*(1.0-0.60*clamp(2.2*(over-high),0.0,1.0)),under);
 			float sunny = light.x;
 			// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
 			// So it is with the clumps that stand for them farther off, the less the more leaves a pixel holds.
-			float leafy = 1.0-smoothstep(0.012,0.075,pixel);
 			float luck = fract(one*57.31+0.13);
 			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 			float apart = (FINE ? max(0.8*leafy,0.45*(1.0-smoothstep(0.10,0.80,pixel))) : 0.8*leafy)*(1.0-is_twig);
 			sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),apart);
-			n = normalize(n+loose*0.9*(1.0-cluster));
+			// Its two halves are folded at the rib, each with its own share of the light, and the rib shines.
+			float near_by = (1.0-smoothstep(0.12,0.50,span))*(1.0-is_twig);
+			n = normalize(n+(loose*1.1+near_by*sign(on_leaf.y)*(2.2*fract(one*vec3(31.7,71.3,11.9))-1.1))*(1.0-cluster));
+			float vein = near_by*(0.40*(on_leaf.x-0.5)+0.35*(1.0-smoothstep(0.012,0.045,abs(on_leaf.y)))+0.09*sin(38.0*(on_leaf.x-0.9*abs(on_leaf.y))));
 			// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 			float behind = 0.5-0.5*dot(to_eye,sun);
 			// Close up it is the pure green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street
 			// trees); a crown from the air, with its sheen, twigs and dust, has 1.2 times as much.
-			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.78,1.03,0.72),leafy);
+			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.84,1.01,0.77),leafy);
 			// (it turns leaf by leaf, from the top and the sunny side down; from afar one clump in ten shines)
 			float when = sun_way.w+0.07*(one-0.5)+0.05*(skin.y+dot(skin.xz,sun.xz));
-			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.30,0.50),behind);
+			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.27,0.58),behind)*(1.0+vein);
 			// (ALBEDO carries the sun's share, so the sky's light is divided by it)
 			sunny = max(sunny,0.03);
 			ALBEDO = mix(its,mix(TWIG,TWIG_SNOW,city_snow)*(0.7+0.6*spray),is_twig)*sunny;
 			NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
-			ROUGHNESS = mix(0.8,0.55,leafy);
-			SPECULAR = 0.36*sqrt(min(sunny,1.0))*mix(0.7,1.0,leafy)*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
-			vec3 sky = light.y/sunny*mix(SKY_THROUGH,vec3(1.0),is_twig);
-			IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+			ROUGHNESS = mix(0.8,0.46,leafy);
+			SPECULAR = mix(0.25,0.48,leafy)*sqrt(min(sunny,1.0))*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
+			vec3 sky = light.y/sunny*mix(mix(vec3(0.97,1.12,0.74),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
+			// (What it mirrors is half other leaves, and no more sky than its street sees: with the open sky in them some leaves were gray blue.)
+			mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
+			IRRADIANCE = lit[0];
+			vec3 mirrored = lit[1].rgb;
 			IRRADIANCE.rgb *= sky;
-			if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
+			if (IRRADIANCE.a == 0.0) {
+				EMISSION = ALBEDO*sky_short(sky);
+				mirrored = 0.14*day_dome.rgb+0.18*day_beam.rgb*max(day_sun.y,0.2);      // (half of Godot's even light from the sky, as there)
+			}
+			RADIANCE = vec4(mirrored*mix(0.35,1.0,min(light.y,1.0))*vec3(1.15,1.00,0.70),1.0);
 		}
 	} else {
 		float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);

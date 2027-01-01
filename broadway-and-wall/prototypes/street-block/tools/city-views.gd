@@ -30,6 +30,8 @@ func _stand_in(m: Material) -> Material:
 	if m == null: return null
 	var keep: PackedStringArray = arg.only.split(",")
 	var file: String = m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else "standard"
+	if file == "" and m.shader.code.contains("#define PLAIN"): file = "kit.gdshader"      # (two that are another's, with a word set in front)
+	if file == "" and m.shader.code.contains("#define LAND"): file = "far_shore.gdshader"
 	if file in keep or m in _plain.values(): return m
 	if not _plain.has("solid"):
 		var solid := Shader.new()
@@ -96,7 +98,8 @@ func shoot(views: String) -> void:
 	for v in views.split(";", false):
 		var name := v.get_slice(":", 0) + after
 		var n := v.get_slice(":", 1).split(",")
-		s.fly_t = 1.0      # (the flight a town opens with is over)
+		s.fly_t = 1.0      # (the flight a town opens with is over, and so is the flatter look it ends with)
+		s.tilt = 0.0
 		s.focus = Vector3(float(n[0]), 0, -float(n[1]))
 		s.dist = float(n[2])
 		s.yaw = deg_to_rad(float(n[3]))
@@ -129,9 +132,11 @@ func shoot(views: String) -> void:
 		if arg.get("raw", "") == "1": await raw(name)
 		await RenderingServer.frame_post_draw
 		s.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [arg.out, name])
-		print("VIEW %s: %d calls, %.2fM triangles, video %d MB (textures %d); eye %s; %d s" % [name,
+		var cast := func(what: int) -> int: return RenderingServer.viewport_get_render_info(s.get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, what)
+		print("VIEW %s: %d calls, %.2fM triangles (shadows %d, %.2fM), video %d MB (textures %d); eye %s; %d s" % [name,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
+			cast.call(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), cast.call(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, s.cam.global_position, (Time.get_ticks_msec() - t) / 1000])
 		if arg.get("bare", "") == "1": await bare(false)

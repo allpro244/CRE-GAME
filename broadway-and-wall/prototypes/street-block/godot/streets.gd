@@ -398,8 +398,11 @@ func lay_ground() -> void:
 	var M := _M
 	_lap("")
 	var sea = W.mesh_builder()
-	var R := 20000.0      # out past the haze: a 4 km sea ended in a pale strip short of the horizon
-	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
+	# 20 km out: a 4 km sea ended in a pale strip short of the horizon. (In pieces: the new look bends it with the earth, sea_out)
+	var cuts := [-20000.0, -14000.0, -9000.0, -4000.0, -1500.0, 1500.0, 4000.0, 9000.0, 14000.0, 20000.0]
+	for i in cuts.size() - 1:
+		for j in cuts.size() - 1:
+			sea.quad(water_mat, g3(cuts[i], cuts[j], -0.7), g3(cuts[i + 1], cuts[j], -0.7), g3(cuts[i + 1], cuts[j + 1], -0.7), g3(cuts[i], cuts[j + 1], -0.7), Vector3.UP)
 	var mb = W.mesh_builder()
 	mb.tile = GROUND_TILE
 	# the generator's "shallows" are not drawn as a raised sheet (its hard edge read as a step

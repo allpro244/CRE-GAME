@@ -133,8 +133,10 @@ const forbidden = [];               // {seed, m, a, cat, cp, d}
 // road with no closing, from nobody (a firm's groundbreak took 52 such sites in
 // seed 11's first four years before claimJob paid the owner at the closing);
 // "retiredUnpaid": an owner's note deleted with no closing to pay it.
+// "exit": an owner's account closed with money still in it. What a sale leaves it is its own (holderSaved) and is there to
+// buy the next building with; a part of it used to go at the quarter after an owner's last sale. (A dollar of rounding may.)
 const FORBID = new Set(["x:none", "x:owner"]);
-const forbidden_ = (l) => FORBID.has(l.cp) || l.cp.startsWith("x:unrecorded") || (classOf(l.a) === "holder" && l.cat === "retiredUnpaid");
+const forbidden_ = (l) => FORBID.has(l.cp) || l.cp.startsWith("x:unrecorded") || (classOf(l.a) === "holder" && (l.cat === "retiredUnpaid" || (l.cat === "exit" && Math.abs(l.d) > 1)));
 
 const addFlow = (cls, yr, key, d) => {
   let y = flowsByClass.get(cls); if (!y) flowsByClass.set(cls, (y = new Map()));

@@ -116,6 +116,8 @@ pub fn seat_heir_firm(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, ke
     let m = mind::found_mind(s, &s.rivals[fi]);
     s.rivals[fi].mind = Some(m);
     assume_street_notes(s, &h.id, fi, kept);
+    // (the rent of what the firm keeps is the firm's from today)
+    super::streetloans::read_again(s, p, &h.id);
     let debt = s.rivals[fi].debt.0;
     let ltv = if basis > 0.0 { debt / basis } else if debt > 0.0 { f64::INFINITY } else { 0.0 };
     let keeps = {

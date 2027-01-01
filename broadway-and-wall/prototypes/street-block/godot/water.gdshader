@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode cull_back;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
+global uniform vec4 photo_look;
 
 uniform vec3 deep_col : source_color = vec3(0.105, 0.205, 0.245);
 uniform vec3 shallow_col : source_color = vec3(0.175, 0.285, 0.295);
@@ -79,6 +80,7 @@ vec2 swell(vec2 x, vec2 footprint) {
 }
 
 void vertex() {
+	if (photo_look.x > 0.5) VERTEX = sea_out(VERTEX);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

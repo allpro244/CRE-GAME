@@ -343,8 +343,8 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
 /// (privatebuyers.rs): read as an outsider reads it, at your asking price. None where there is nothing to price.
 fn owner_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, who: &str, price: f64) -> Option<(f64, bool, bool)> {
     let ask = s.holdings.get(bbl)?.sale.as_ref().map_or(price, |x| x.ask.0);
-    let Some((limit, afford)) = super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| super::privatebuyers::number(s, p, who, rec, v)))? else { return Some((0.0, false, false)) };
-    Some((walk_of((limit, afford)), afford >= price - 1000.0, afford < limit))
+    let Some((limit, afford, pays)) = super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| super::privatebuyers::number(s, p, who, rec, v, price)))? else { return Some((0.0, false, false)) };
+    Some((walk_of((limit, afford)), pays, afford < limit))
 }
 /// Your building as a private owner reads it at `ask`, the same view a firm has of it (with_buyer_view).
 fn owners_view<T>(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, f: impl FnOnce(&GameState, &ParcelRecord, &super::dealview::DealView) -> T) -> Option<T> {
@@ -358,7 +358,8 @@ fn owners_view<T>(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, f
 fn owners_bids(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, firms: usize) -> Vec<super::privatebuyers::Offer> {
     let buyers = super::privatebuyers::Buyers::of(s, p, Some(bbl));
     if buyers.none() { return Vec::new(); }
-    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, firms))).unwrap_or_default()
+    let sold = sold_to_you(s, bbl);
+    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, sold.as_ref(), firms))).unwrap_or_default()
 }
 fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0 }
 

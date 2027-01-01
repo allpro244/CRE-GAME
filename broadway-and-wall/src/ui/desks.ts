@@ -2,7 +2,7 @@ import { debtBook } from "@/ui/kit/derive";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
-import { bidsForYou, offerWithBroker } from "@/ui/bidsSeen";
+import { bidsForYou, offerWithBroker, packageBidsForYou } from "@/ui/bidsSeen";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
@@ -153,7 +153,7 @@ export function tabCounts(g: GameState, parcels: ParcelTable | null): TabCounts 
   const deals = loisOnDesk
     + asksOnDesk
     + Object.keys(g.talks ?? {}).length
-    + (g.portfolioSale?.bids?.filter((b) => b.signedM === undefined).length ?? 0)
+    + packageBidsForYou(g).length
     + Object.values(g.holdings).filter((h) => buyerWaits(g, h)).length;
   // What happened THIS MONTH that was not routine.
   // Off-market files lapse when their number does (approachLastM) whether or not

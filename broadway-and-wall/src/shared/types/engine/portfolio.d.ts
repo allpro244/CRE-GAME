@@ -1,5 +1,5 @@
 import type { ParcelTable } from "@/data/types";
-import type { GameState, Rival } from "./types";
+import type { GameState, Rival, SaleInstructions } from "./types";
 /** A fund behind its pace rings an owner unprompted once this far through the cycle to its LPs' next review, which it would lose at today's pace (deployRamp, rivals.ts) — past half the time to its deadline ([K]). */
 export declare const RING_RAMP = 0.5;
 /**
@@ -68,12 +68,37 @@ export declare function portfolioQuote(s: GameState, parcels: ParcelTable, bbls:
 export declare function onFundBook(s: GameState, bbl: string): boolean;
 /** A bundle with deeds on both the fund's book and the sponsor's. */
 export declare function mixesVehicles(s: GameState, bbls: string[]): boolean;
-export declare function listPortfolio(s: GameState, parcels: ParcelTable, bbls: string[], ask: number): {
+/** `mode` absent: marketed. `instructions`: your broker's limits from the day it is listed. */
+export declare function listPortfolio(s: GameState, parcels: ParcelTable, bbls: string[], ask: number, mode?: "marketed" | "quiet", instructions?: SaleInstructions): {
     s: GameState;
     err?: string;
     msg?: string;
 };
 export declare function delistPortfolio(s: GameState): GameState;
+/** Your broker's limits on the package for sale; `{}` or null withdraws them. */
+export declare function setPortfolioInstructions(s: GameState, ins: SaleInstructions | null): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** One price to every bidder that can still be countered, each answering as it does to counterPortfolio. */
+export declare function counterAllPortfolio(s: GameState, price: number): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** The bidders asked once for their best and final, by the rule one building's are (bestAndFinal). Not on a quiet package. */
+export declare function portfolioBestAndFinal(s: GameState, parcels: ParcelTable): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** Turn down the one buyer of a quiet package, by name, and the next has its turn. Not a bid you never asked for, nor one you signed. */
+export declare function declinePortfolioBid(s: GameState, who: string): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
 /** Move the ask. A portfolio that has sat for six months is telling you something. */
 export declare function repricePortfolio(s: GameState, ask: number): {
     s: GameState;
@@ -134,6 +159,12 @@ export interface PortfolioLeg {
     release: number;
     loanPayoff: number;
     toSeller: number;
+    /** An outside partner's part of the proceeds, already out of `toSeller`. */
+    partner: number;
+    /** What the building's lender writes off, already out of `loanPayoff`. */
+    forgiven: number;
+    /** Paid out of `toSeller` to your own fund, for the part of the building it owns: net of its part of `bills` and of an advance it repays you, which stays with you. Under 0 where it pays in. 0 on a building that is all yours or all the fund's. */
+    coFund: number;
     /** Paid out of `toSeller`: the building's investors, its tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
     deposits: number;
@@ -180,16 +211,21 @@ export interface PortfolioSettlement {
      * hiding, and it is charged rather than hidden — see `listPortfolio`.
      */
     facilityDue: number;
+    /** The charge for repaying it early, counted in `facilityDue`. */
+    facilityPen: number;
+    /** Paid out of `toSeller` to your own fund, for its part of buildings you own together: the legs' own, added up. 0 when there are none, and on a package that is all the fund's. */
+    coFund: number;
     /** Paid out of `toSeller`: investors in the buildings, tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
     deposits: number;
     bills: number;
-    /** Cash that reaches you once all of that, and any facility payoff, is paid. The tax is not in it: yours goes into a 1031, and on a fund's sale your share is paid from your own account. */
+    /** What your cash changes by at closing, once all of that and any facility payoff is paid. The tax is in it only where the package sells at no gain: otherwise yours goes into a 1031, and on a fund's sale your share is paid from your own account. */
     netToYou: number;
     /** The bundle is the fund's book: `netToYou` is what reaches the vehicle, not the sponsor. */
     toFund: boolean;
 }
-export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, bbls: string[], price: number): PortfolioSettlement;
+/** `mode`: how the package is or would be sold, for its broker's fee. Absent: the package for sale's own, or marketed where none is. */
+export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, bbls: string[], price: number, mode?: "marketed" | "quiet"): PortfolioSettlement;
 /**
  * CLOSE IT. Every building settles individually, because that is what actually
  * happens at the table: one price for the portfolio, allocated across the

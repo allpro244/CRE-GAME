@@ -25,7 +25,7 @@ import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { Stands } from "./masonDesign";
-import { openLooked, setWalking, showBigMap, startWalk, walk } from "./walk";
+import { openLooked, setRide, setWalking, showBigMap, startWalk, walk } from "./walk";
 import { keepTown, stoodAt } from "./walkMap";
 import { drop, dropSaid, pickUp } from "./walkDrop";
 import { newLook } from "@/ui/look";
@@ -190,6 +190,11 @@ export const siteWatch = {
   stop: () => send({ t: "siteWatch", bbl: null }),
 };
 
+/** A building beside its page (shell.gd _stand): it stands in the town left free right of `left` and under `top`, fractions
+ *  of the window; null gives the map its own view back. */
+export const standBeside = (bbl: string | null, left = 0, top = 0) =>
+  send({ t: "stand", bbl, left: Math.round(left * 1000) / 1000, top: Math.round(top * 1000) / 1000, cut: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+
 /** Walk mode (walk.ts; godot/hero.gd): Godot owns the state and reports it, whoever changed it; a button asks. */
 export const godotWalk = {
   get: () => walk.get().on,
@@ -279,6 +284,7 @@ export function startGodotBridge() {
   window.addEventListener("pointermove", (e) => {
     if (held || !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("move", e);
   }, { capture: true, passive: true });
+  window.addEventListener("selectstart", (e) => { if (held) e.preventDefault(); }, { capture: true });   // (a drag over the city marks no words)
   window.addEventListener("blur", () => { held = 0; send({ t: "ptr", k: "cancel" }); });
   window.addEventListener("wheel", (e) => {
     if (overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
@@ -338,6 +344,7 @@ export function startGodotBridge() {
     }
     if (m.t === "siteWatch") { siteOn = m.bbl ?? null; siteSubs.forEach((f) => f()); return; }
     if (m.t === "walk") { setWalking(!!m.on); return; }
+    if (m.t === "ride") { setRide(m as Parameters<typeof setRide>[0]); return; }
     if (m.t === "walkAt") { stoodAt(m as { x?: number; y?: number; yaw?: number; label?: string }); return; }
     if (m.t === "went") { showBigMap(false); return; }
     if (m.t === "drop") { dropSaid(m as { ok?: boolean; label?: string }); return; }

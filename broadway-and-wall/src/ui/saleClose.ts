@@ -7,6 +7,9 @@ import { saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from 
 import { fundName, fundPart } from "@/ui/kit/Owner";
 import { usd } from "@/ui/format";
 
+/** Months to buy a replacement after a closing (tables.rs EXCHANGE_WINDOW_M). */
+export const EXCHANGE_WINDOW_M = 6;
+
 /** The firm behind an offer has gone out of business, so the sale cannot close (engine-rs month/sales.rs street_buyer_of).
  *  A private owner does not (its offer goes by "holder:", month/privatebuyers.rs). A package's bid is checked where the package
  *  is sold. */

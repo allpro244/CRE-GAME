@@ -13,7 +13,7 @@ export function VideoSettings() {
   const options = useStore((s) => s.graphicsOverrides);
   const customize = useStore((s) => s.setGraphicsOverrides);
   const newCity = !options.disabled.includes("photo");
-  const custom = options.scale !== 0 || options.aa !== "auto" || options.sharpness !== "auto" || options.disabled.some((id) => id !== "photo");
+  const custom = options.scale !== 0 || options.aa !== "auto" || options.sharpness !== "auto" || options.disabled.some((id) => id !== "photo" && !(newCity && (id === "fog" || id === "grade")));   // (the new look has neither: no toggle to put back)
   const renderPercent = options.scale || { low: 75, medium: 85, high: 100, max: 100, extreme: 150, ultra: 200 }[graphics];
   const autoAA = graphics === "low" ? "2x MSAA" : renderPercent < 100 ? "FSR 2" : "TAA";
   const nativeFsr = graphics !== "low" && options.aa === "fsr2" && renderPercent === 100;

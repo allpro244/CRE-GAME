@@ -16,7 +16,7 @@ tables, with file:line, status, reason and proposed mechanism, are in
 | Table | Files | Open FAKE rows | Fixed on main since the first pass |
 |---|---|---|---|
 | `market.md` | market, regime, demand, absorption, growth, towngrowth, bands | 17 | 22 rows |
-| `dev.md` | dev, value, landdev, zoning, plates, homes, roads, tax, platdesign, mix, comps | 30 | 13 rows |
+| `dev.md` | dev, value, landdev, zoning, plates, homes, roads, tax, platdesign, mix, comps | 28 | 15 rows |
 | `leasing.md` | actions, leasing, streetRolls, notes, auction, offmarket, owners, tenantMarket | 61 | 40 rows |
 | `rivals.md` | rivals, sim, blackswans, swans, privateCredit, lenders, debt, credit, portfolio(sale), investors, competitorTraits, workout, sponsor | 31 | 18 rows |
 | `propmarket-economy.md` | propmarket, economy, households, plus draws and main bounds in 15 other files | 33 | (first pass) |

@@ -47,16 +47,16 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
         s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));
         let holder = s.cityJobs.as_ref().unwrap()[i].lender.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| super::tables::CONSTRUCTION_LENDER.to_string());
         let rec0 = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
-        let (v0, noi0, cond, klass) = match &rec0 {
+        let (v0, noi0, read, klass) = match &rec0 {
             Some(r) => {
                 let cond = super::holding::initial_condition(r);
                 let mk = super::land::market_of(&s.econ); let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
                 let v0 = super::value::asset_value(&lp, r, &s.econ, cond, None);
-                (v0, super::dealview::noi_after_tax_yr(r, &s.econ, cond, v0), Some(cond), Some(r.class.as_str().to_string()))
+                (v0, super::dealview::noi_after_tax_yr(r, &s.econ, cond, v0), super::balloon::read_of(s, r, Some(cond)), Some(r.class.as_str().to_string()))
             }
-            None => (cost, 0.0, None, None),
+            None => (cost, 0.0, Default::default(), None),
         };
-        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), condition: cond, ..Default::default() };
+        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), read, uses: Some(super::liquid::payoff(cdebt)), ..Default::default() };
         super::rivaldebt::takeout_row(s, ri, bbl, cdebt, &holder, max(v0, cost), noi0, ask);
     }
     let month = s.month;

@@ -88,7 +88,7 @@ fn free_after(s: &GameState, h: &Holder, except: Option<&str>, gaps: f64) -> f64
         let ltv = *ltv.get_or_insert_with(|| sl::buyer_advance(s, h, false));
         let loan = room::purchase_loan(ltv * px);
         let rate = super::quote::product_by_id("harbor").map_or(0.0, |p| super::dealview::street_rate_at(s, &p, ltv, None));
-        a + closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(None, loan, 0.0) + aside(loan, rate)
+        a + closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(&s.econ, None, loan, 0.0) + aside(loan, rate)
     });
     let reserve = max(gaps, s.holderCfads.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |f| f.cap.0));
     let has = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |v| v.0));
@@ -192,7 +192,7 @@ pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRec
 /// payments the lender wants to see put aside (holderbooks.rs LIQUID_M).
 fn equity(s: &GameState, v: &DealView, ltv: f64, px: f64) -> f64 {
     let loan = room::purchase_loan(max(0.0, min(min(ltv, v.debt_a) * px, v.debt_cap)));
-    closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(None, loan, 0.0) + aside(loan, v.rd)
+    closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(&s.econ, None, loan, 0.0) + aside(loan, v.rd)
 }
 /// The payments on `loan` at `rate_pct` that its lender counts an owner to have aside (holderbooks.rs LIQUID_M), interest and
 /// principal over the usual term.
@@ -212,11 +212,11 @@ pub fn terms(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, who
     let sheet = if room::purchase_loan(want) > 0.0 {
         // (a lender goes by the lesser of the price and its appraisal, and the leases that are there: closing.rs AcqLoan)
         let on = super::closing::AcqLoan::new(s, p, rec, price);
-        let d = sl::Deed { bbl: rec.bbl.clone(), v: on.uw, noi: on.noi, dirt: false, klass: rec.class.as_str().into(), condition: Some(super::flats::grade_of(s, rec)), up: None, h: h.clone() };
+        let d = sl::Deed { bbl: rec.bbl.clone(), v: on.uw, noi: on.noi, dirt: false, klass: rec.class.as_str().into(), read: super::balloon::read_of(s, rec, Some(super::flats::grade_of(s, rec))), up: None, h: h.clone() };
         sl::buyer_sheet(s, &d, min(want, on.uw * sl::buyer_advance(s, &h, false)), &Default::default()).filter(|l| l.loan.balance.0 > 0.0)
     } else { None };
     let lent = sheet.as_ref().map_or(0.0, |l| l.loan.balance.0);
-    let costs = closingcost::paid(s, price) + sheet.as_ref().map_or(0.0, |l| super::rivaldebt::product_cost(Some(&l.loan.product), lent, 0.0));
+    let costs = closingcost::paid(s, price) + sheet.as_ref().map_or(0.0, |l| super::rivaldebt::product_cost(&s.econ, Some(&l.loan.product), lent, 0.0));
     let service = sheet.as_ref().map_or(0.0, |l| { let (i, a) = sl::street_debt_service(s, &l.loan); i + a });
     let aside = round(hb::LIQUID_M * service);
     (free(s, &h, Some(&rec.bbl)) >= price + costs + aside - lent).then_some(Terms { h, sheet, lent, costs, aside })
@@ -250,6 +250,7 @@ pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: 
     if let Some(m) = s.registerBuys.as_mut() { m.remove(&bbl); }
     if let Some(l) = sheet.map(|l| l.sign(s)) {
         let term = l.maturityM.0 - l.originM.0;
+        super::aptcap::lent(s, &l.lender, l.balance.0);
         s.streetLoans.get_or_insert_with(JsMap::new).set(&bbl, l);
         super::rivaldebt::note_loan_closed(s, None, term);
     }

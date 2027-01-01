@@ -13,7 +13,7 @@ export default (E,{read,sync,step})=>{
     conditionOk:(p,condition,spec)=>read("conditionOk",p.id,condition,spec),
     guarantorCap:(who,p)=>inf(read("guarantorCap",p.id,who?.nw)[0]),
     concentrationRoom(g,p,klass){const r=on(g,"concentrationRoom",p.id,klass);return {...r,capRoom:inf(r.capRoom)};},
-    allInCostPct:(p,rate)=>read("allInCostPct",p.id,rate),
+    allInCostPct:(p,rate,ltv=0)=>read("allInCostPct",p.id,rate,ltv),
     requiredDscr:(g,p,condition)=>on(g,"requiredDscr",p.id,condition),
     monthlyPayment:(principal,rate,years)=>read("monthlyPayment","",principal,rate,years),
     lenderAppetite:(g,name)=>on(g,"appetite",name),

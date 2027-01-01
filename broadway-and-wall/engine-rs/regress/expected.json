@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0340b7ada1dd2e96",
+  "fnv": "84aff78868b3d4f0",
   "month": 1,
   "cash": 2505701,
-  "why": "#2294: private owners keep their sales' money, and pay what they owe before they buy"
+  "why": "Banks that keep earning, an agency with a yearly limit, and one list of what a lender checks: lending changes every month"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f128d7ef2f1ef23e",
+  "fnv": "aa33873563aab67e",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "#2294: private owners keep their sales' money, and pay what they owe before they buy"
+  "why": "Banks that keep earning, an agency with a yearly limit, and one list of what a lender checks: lending changes every month"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a423b91e6dfb17ed",
+  "fnv": "e606416d7a8d4343",
   "month": 61,
   "cash": 1978057.415256112,
-  "why": "#2294: private owners keep their sales' money, and pay what they owe before they buy"
+  "why": "Banks that keep earning, an agency with a yearly limit, and one list of what a lender checks: lending changes every month"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "61aa2825014c7007",
+  "fnv": "64363146549bda2e",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "#2294: private owners keep their sales' money, and pay what they owe before they buy"
+  "why": "Banks that keep earning, an agency with a yearly limit, and one list of what a lender checks: lending changes every month"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c687e3bd80443df1",
+  "fnv": "e9be689fa3bf894b",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "#2294: private owners keep their sales' money, and pay what they owe before they buy"
+  "why": "Banks that keep earning, an agency with a yearly limit, and one list of what a lender checks: lending changes every month"
  }
 }

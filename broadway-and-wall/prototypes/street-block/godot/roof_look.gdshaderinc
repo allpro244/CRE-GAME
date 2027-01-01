@@ -13,7 +13,8 @@ const float ROOF_COAT = 1.0;      // sheets with a pale or silver coat
 const float ROOF_TAR = 2.0;       // black sheets: tar, cap sheet, rubber
 const float ROOF_GRIT = 3.0;      // gravel
 const float ROOF_PLAIN = 4.0;     // a patch, a pad, the lid of a machine
-const float ROOF_PAVE = 5.0;      // a stone face that lies flat: paving, if it is large enough
+const float ROOF_PAVE = 5.0;      // a stone face that lies flat: paving, if it is large enough, else the top of a parapet or a cornice
+const float ROOF_EDGE = 6.0;      // any other matt face that lies flat: the same, if it is narrow
 const float ROOF_OWN = 10.0;      // a whole flat roof in one face: 10 and more, what it is laid with by ROOF_MIX; the fraction is
                                   // this roof's own number
 
@@ -174,7 +175,21 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// a design's stone where it lies flat, for its terraces and the paving round its foot (the gardens of the library have the
 	// row 0.85 and stay as they are)
 	bool stone = plain ? kind.x > 0.69 && abs(kind.x - 0.85) > 0.01 : abs(kind.z - 2.0) < 0.5 && kind.x > 0.84;
-	return stone && light > 0.2 && light < 0.62 && rg > 0.98 && rg < 1.2 && bg > 0.7 ? ROOF_PAVE : ROOF_NONE;
+	// (its building's number goes along, which all its ledges of one paint share; none for the steps and stoops at its foot)
+	float own = y < 3.0 ? 0.0 : 0.02 + 0.96 * csn_hash(vec2(dot(floor(s * 255.0 + 0.5), vec3(1.0, 7.0, 3.0)), 3.0));
+	if (stone && light > 0.2 && light < 0.62 && rg > 0.98 && rg < 1.2 && bg > 0.7) return ROOF_PAVE + own;
+	return (stone || plain && kind.x > 0.64 || abs(kind.z - 1.5) < 0.6) && light > 0.12 && own > 0.0 ? ROOF_EDGE + own : ROOF_NONE;
+}
+
+// The top of a parapet, of a cornice, of a course: nearly every building showed a bright stone rim from above, as if it were drawn
+// round its roof. On photographs hardly one does: they are capped or flashed, in lead, zinc and dark membrane, or coped in
+// bluestone, and where they are of the wall's own stone they are as light as the wall. c: its paint; own: its building's number.
+vec3 roof_edge(vec3 c, float own) {
+	float light = dot(c, ROOF_LIGHT);
+	if (own < 0.3) return roof_gray(c, light * 0.62, 0.9);                     // the wall's own stone
+	if (own < 0.55) return mix(0.12, 0.17, fract(own * 31.0)) * vec3(0.97, 1.0, 1.03);      // lead, zinc
+	if (own < 0.8) return mix(0.085, 0.12, fract(own * 31.0)) * vec3(0.94, 1.0, 1.07);      // bluestone
+	return mix(0.045, 0.07, fract(own * 31.0)) * vec3(1.0);                    // membrane, painted iron
 }
 
 // Which corner of its face a vertex is. The library writes the corners of a face one after another, going round, and begins every
@@ -322,7 +337,8 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 // both of them know: which corner is the first, and the line between them.
 void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float share, bool fine, inout vec3 c, inout float rough, inout vec2 lean) {
 	float kind = floor(what);
-	if (!fine && kind != ROOF_PAVE) return;
+	bool flat_stone = kind == ROOF_PAVE || kind == ROOF_EDGE;
+	if (!fine && !flat_stone) return;
 	vec2 near = p - first.xy;                                                 // (small numbers hold the small stones)
 	if (kind == ROOF_GRIT) { vec3 g = roof_grit(near, p, f); c *= g.x; lean = g.yz; return; }
 	if (kind == ROOF_PLAIN) return;
@@ -347,7 +363,15 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	// the triangles of a rectangle are its corners 0 1 2 and 0 2 3: any other is a slice of a rounder face, where nothing lines up
 	// (either will do anywhere: at the line between them a pixel's middle may lie in the other one)
 	float turned = at.z - first.z;
-	if (min(abs(turned - (on.x + on.y)), abs(turned - (3.0 * on.y - on.x))) > 0.01) lined = 0.0;
+	bool whole = min(abs(turned - (on.x + on.y)), abs(turned - (3.0 * on.y - on.x))) < 0.01;
+	if (!whole) lined = 0.0;
+	// (how wide it is across, also where its ends are cut to a mitre)
+	float across = length(cross(e1, e2)) / max(max(size.x, size.y), 0.001);
+	if (flat_stone && whole && across < 2.4) {
+		if (across > 0.28 && fract(what) > 0.0) c = roof_edge(c, fract(what));      // (a window's sill stays what it is)
+		return;
+	}
+	if (kind == ROOF_EDGE) return;
 	vec2 q = on * size;
 	vec2 w = max(share * (abs(ax) + abs(ay)) * size, vec2(0.0001));
 	float narrow = min(size.x, size.y);
@@ -373,7 +397,6 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	if (lined < 0.5) return;
 	float own = csn_hash(floor(first.xy * 4.0) + 0.5);
 	if (!fine || kind == ROOF_PAVE) {
-		if (narrow < 2.4) return;                                             // (a ledge, a coping)
 		c = roof_gray(c, 0.16 * sqrt(dot(c, ROOF_LIGHT) / 0.33), 0.5);
 		if (!fine) return;
 		vec2 slab = size / max(vec2(1.0), round(size / 0.6));

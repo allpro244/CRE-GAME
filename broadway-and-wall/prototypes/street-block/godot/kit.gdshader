@@ -7,6 +7,9 @@ shader_type spatial;
 #include "res://snow.gdshaderinc"
 global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
 #include "res://wall_look.gdshaderinc"
+#ifdef TREE      // (the trees' bark: streets.gd _bark)
+#include "res://tree_form.gdshaderinc"
+#endif
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool textured = false;
@@ -26,6 +29,15 @@ varying vec3 wp;
 varying vec3 wn;
 
 void vertex() {
+#ifdef TREE
+	// the wood bends with its leaves
+	if (photo_look.x > 0.5) {
+		vec4 form;
+		vec4 hue;
+		tree_dice(MODEL_MATRIX[3].xz, form, hue);
+		VERTEX = tree_bend(VERTEX, form, hue);
+	}
+#endif
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// (cornices, courses and copings of the older buildings: the same stone as their walls)

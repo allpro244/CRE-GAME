@@ -8,6 +8,7 @@ use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::balloon::{self, Collateral};
 use super::facility::prepay_penalty;
+use super::liquid::Purse;
 use super::lots::{self, TownSnap};
 use super::networth;
 use super::playerquote as pq;
@@ -15,7 +16,7 @@ use super::pricing::short_index_of;
 use super::quote::{self as qt, Contest, Product};
 use super::streetmonth::DeskViews;
 use super::tables as T;
-use super::{credit as cr, rivaldebt};
+use super::credit as cr;
 
 const BALLOON_NOTICE_M: f64 = 12.0;
 const REFI_FEE: f64 = 0.01;
@@ -86,8 +87,14 @@ pub fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f
     let month = s.month.0;
     let penalty = h.loan.val().map_or(0.0, |l| prepay_penalty(l, l.balance.0, month, &s.econ)) + mezz.map_or(0.0, |m| prepay_penalty(m, m.balance.0, month, &s.econ)) + super::facility::file_due_on(h);
     let points = round(principal * T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0));
-    let cap = if pr.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 };
+    let cap = super::ratecap::on_new(&s.econ, pr, principal);
     (round(principal * REFI_FEE) + points + penalty + cap, penalty)
+}
+/// You at a refinancing's closing table (liquid.rs): it takes the loans it pays off and what they charge for it, a pledged
+/// building's release, and the 1%. `loan`: the one you are after.
+pub fn purse(s: &GameState, h: &Holding, release: f64, held: f64, pr: &Product, principal: f64, loan: f64) -> Purse {
+    let owed = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
+    Purse { held, uses: owed + release + refi_cost(s, h, pr, principal).1 + round(principal * REFI_FEE), loan }
 }
 /// debt.ts noOpRefi: is this the same loan again
 fn no_op_refi(s: &GameState, h: &Holding, pledged: bool, pr: &Product, principal: f64, rate_pct: f64) -> bool {
@@ -130,7 +137,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let guarantor = networth::net_worth(s, dv, p, snap);
     let cond = Some(h.condition.as_str());
     let klass = Some(coll.quote_class.as_str());
-    let spec = rec.buildSpec.map(|v| v.0);
+    let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: coll.hair };
+    let held = super::credit::fundable_on(s, dv, p, snap, true, bbl);
     let owed = super::playerloans::owed_on(&h);
     let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
     let mut out = Vec::new();
@@ -138,17 +146,19 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
         let basis = collateral_for(&pr, &coll);
         let rq = pq::quote_over(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value), old);
         let raw = (rq.principal, rq.rate_pct);
-        let principal = round(raw.0 * coll.hair);
         let sheet = raw.1;
+        let sized = round(raw.0 * coll.hair);
+        let purse = Some(purse(s, &h, rel.map_or(0.0, |r| r.total()), held, &pr, sized, f64::INFINITY));
+        let principal = super::liquid::writes(&s.econ, &pr, sized, sheet, purse).0;
         let mut rate = sheet;
         if principal > 0.0 {
-            let offers: Vec<Contest> = balloon::player_offers(s, &pr, basis, coll.noi, cond, klass, coll.stab, Some(guarantor), spec, Some(coll.value), old);
-            let won = Contest { lender: pr.lender, product: pr.id, rate_pct: sheet, principal, room: None, over: super::quote::over_of(s, &pr, sheet, super::tables::HOLD_YR) };
+            let offers: Vec<Contest> = balloon::player_offers(s, &pr, basis, coll.noi, read, klass, coll.stab, Some(guarantor), purse, Some(coll.value), old, principal);
+            let won = Contest { lender: pr.lender, product: pr.id, rate_pct: sheet, principal, room: None, over: qt::over_usual(s, &pr, sheet, principal, basis, klass).all() };
             rate = qt::matched_rate(s, &won, &offers, principal, basis, klass);
         }
         let noop = principal > 0.0 && no_op_refi(s, &h, rel.is_some(), &pr, principal, rate);
         let available = if !pq::product_open(s, &pr) || !qt::window_open(s, &pr) { false }
-            else if !pq::condition_ok(&pr, cond, spec) { false }
+            else if !read.taken(&pr) { false }
             else if pr.mezz || noop { false }
             else if !qt::on_income(&pr) { coll.vacant_dirt }
             else { !coll.vacant_dirt && principal > 0.0 };

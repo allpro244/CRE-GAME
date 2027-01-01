@@ -62,10 +62,10 @@ vec2 shade_hangs(Pane p, float seed, bool office, float panes_seen, float rooms_
 	float habit = hash(p.room*vec2(1.7, 3.1) + seed*53.0);
 	if (hash(vec2(p.room.y*1.3, seed*37.0 + 9.1)) < 0.12) habit = hash(vec2(seed*19.0, p.room.y*2.3 + 4.3));
 	if (habit > 0.60) return vec2(own, panes_seen);
-	// (a few in every office do otherwise)
-	if (panes_seen > 0.5 && hash(p.id*vec2(2.9, 1.1) + seed*29.0) < 0.14) return vec2(own, panes_seen);
+	// (a few in every office do otherwise, as far as a pane can be told from the next)
+	float odd = step(hash(p.id*vec2(2.9, 1.1) + seed*29.0), 0.14)*panes_seen;
 	float alike = habit < 0.16 ? 0.0 : (habit < 0.46 ? 1.0 : mix(0.2, 0.8, fract(habit*29.0)));
-	return vec2(alike*step(fract(habit*43.0), p.keen), rooms_seen);
+	return vec2(mix(alike*step(fract(habit*43.0), p.keen), own, odd), mix(rooms_seen, panes_seen, odd));
 }
 
 // What the shades are made of. A house manager buys one cloth for all: white more often than not, oyster, grey, blinds, whose
@@ -205,6 +205,16 @@ vec3 light_there(vec3 at, vec3 n, float sunlit) {
 	return held + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
 }
 
+// Where a look passes the near sides of a house's rectangle `box` (middle, half its lengths), turned by `turn` half turns: x, y, the
+// later of both is the way in. And z where it is out again.
+vec3 goes_through(vec2 eye, vec2 axis, vec4 box, float turn) {
+	vec2 major = vec2(cos(turn*PI), sin(turn*PI)), minor = vec2(-major.y, major.x), rel = eye - box.xy;
+	vec2 dir = vec2(dot(axis, major), dot(axis, minor));
+	vec2 inv = mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), dir))/max(abs(dir), vec2(0.00001));
+	vec2 mid = -vec2(dot(rel, major), dot(rel, minor))*inv, span = box.zw*abs(inv);
+	return vec3(mid - span, min(mid.x + span.x, mid.y + span.y));
+}
+
 // What the far side of a street looks like in a pane: the walls of the town's height map, in their own colours and the light
 // that is on them, with their windows. Colour, and how much of the ray they stop. `cone` how fast the look widens, a metre
 // of width a metre of way; `pixel` how wide it starts.
@@ -224,7 +234,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	bool near = cone < 0.009;
 	int steps = near ? district_steps : district_steps - district_steps/4;
 	float stretch = float(district_steps)/float(steps);
-	// (a look that comes down shares its steps over the way to the street, so that no house on it is stepped over)
+	// (a look that comes down shares its steps over the way to the street, the first ones short: across the street stands the
+	// house that is seen best, and a look nearly level would step over it)
 	float fall = ray.y < 0.0 ? 1.02*pos.y/(-ray.y*float(steps)) : 100.0;
 	for (int j = 0; j < steps; j++) {
 		vec2 st = (origin + way*axis - field_bounds.xy)/extent;
@@ -245,7 +256,9 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		if (weight > 0.98) break;
 		previous = way;
 		previous_roof = there.r;
-		way += fall < 36.0 ? max(fall, 4.5) : stretch*min(36.0, 5.5 + 2.0*float(j) + max(0.0, float(j) - 2.0)*4.0);
+		float stride = stretch*min(36.0, 5.5 + 2.0*float(j) + max(0.0, float(j) - 2.0)*4.0);
+		if (fall < 36.0) stride = max(fall > 12.0 ? min(fall, stride) : fall, 4.5);
+		way += stride;
 	}
 	if (weight <= 0.0) return vec4(0.0);
 	// the strides are long: halve the last one until it ends at the wall, or on the roof
@@ -270,7 +283,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	bool fitted = false;
 	float torn = 0.05;                 // how small a window may be and still be told, metres
 	{
-		// The map's walls are ramps a cell wide: of the four cells around the spot, the tallest is the house the look ran into.
+		// The map's walls are ramps a cell wide: of the four cells around the spot, the tallest is the house the look ran into. If it
+		// only brushed that one's ramp, past a corner or over the roof, it is the next tallest: two houses stand wall to wall.
 		ivec2 size = textureSize(city_heights, 0);
 		ivec2 low = ivec2(floor((spot - field_bounds.xy)/extent*vec2(size) - 0.5));
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -279,31 +293,43 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 #else
 		vec4 four = textureGather(city_heights, (vec2(low) + 1.0)/vec2(size), 0);
 #endif
-		vec2 tall = max(four.xw, four.yz);
-		bool upper = tall.x > tall.y;
-		ivec2 house = clamp(low + ivec2(upper ? int(four.y > four.x) : int(four.z > four.w), int(upper)), ivec2(0), size - 1);
-		bays = texelFetch(city_bays, house, 0);
-		bool thin = bays.a < 0.12;      // (a design's: mason.gd field. The other look leaves it out)
-		if (thin) { bays.a *= 10.0; glazed = bays.a*bays.b; }
+		vec4 box = vec4(0.0), plate = vec4(0.0);
+		vec3 past = vec3(0.0);
+		for (int chance = 0; chance < 2; chance++) {
+			vec2 tall = max(four.xw, four.yz);
+			bool upper = tall.x > tall.y;
+			ivec2 house = clamp(low + ivec2(upper ? int(four.y > four.x) : int(four.z > four.w), int(upper)), ivec2(0), size - 1);
+			bays = texelFetch(city_bays, house, 0);
+			bool thin = bays.a < 0.12;      // (a design's: mason.gd field. The other look leaves it out)
+			if (thin) bays.a *= 10.0;
+			glazed = thin ? bays.a*bays.b : 0.0;
+			bool outlined = false;
+			if (bays.a > 0.0 && has_city_boxes) {
+				box = texelFetch(city_boxes, house, 0);
+				plate = texelFetch(city_heights, house, 0);
+				outlined = min(box.z, box.w) > 0.0;
+			}
+			if (!outlined) {
+				if (chance > 0) return vec4(0.0);
+				break;
+			}
+			past = goes_through(eye, axis, box, bays.r);
+			float enters = max(past.x, past.y);
+			if (enters < past.z && past.z >= 0.4 && pos.y + ray.y*(ray.y > 0.0 ? enters : past.z) <= plate.r + 0.8) break;
+			four *= step(four, vec4(plate.r - 0.01));
+			if (chance > 0 || max(max(four.x, four.y), max(four.z, four.w)) < 2.0) return vec4(0.0);
+		}
 		if (bays.a > 0.0 && has_city_boxes) {
 			// Its true outline, where the map has it: a rectangle or its nearest edge, to hit in the pane's own straight line.
-			vec4 box = texelFetch(city_boxes, house, 0);
-			vec4 plate = texelFetch(city_heights, house, 0);
 			vec2 major = vec2(cos(bays.r*PI), sin(bays.r*PI)), minor = vec2(-major.y, major.x);
 			vec2 rel = eye - box.xy;
 			float entry = -1.0, leaves = 1000.0, wide = 0.0;
 			vec2 faces = out_of;
 			if (min(box.z, box.w) > 0.0) {
-				vec2 start = vec2(dot(rel, major), dot(rel, minor)), dir = vec2(dot(axis, major), dot(axis, minor));
-				vec2 inv = mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), dir))/max(abs(dir), vec2(0.00001));
-				vec2 mid = -start*inv, span = box.zw*abs(inv);
-				vec2 front = mid - span;
-				entry = max(front.x, front.y);
-				leaves = min(mid.x + span.x, mid.y + span.y);
-				// (past its corner, or over its roof: the look only brushed the ramp, and sees what lies behind that house)
-				if (entry >= leaves || leaves < 0.4 || pos.y + ray.y*(ray.y > 0.0 ? entry : leaves) > plate.r + 0.8) return vec4(0.0);
-				bool first = front.x > front.y;
-				faces = first ? -major*sign(dir.x) : -minor*sign(dir.y);
+				bool first = past.x > past.y;
+				entry = max(past.x, past.y);
+				leaves = past.z;
+				faces = first ? -major*sign(dot(axis, major)) : -minor*sign(dot(axis, minor));
 				wide = 2.0*(first ? box.w : box.z);
 			} else if (box.z < -0.25) {
 				vec2 tangent = vec2(cos(box.w), sin(box.w)), square = vec2(-tangent.y, tangent.x);
@@ -434,8 +460,7 @@ vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk, bool 
 	float one_over = inversesqrt(max(dot(r.xz, r.xz), 0.0001));
 	float slope = r.y*one_over;
 	if (card) return mix(0.3*(CARD_DOME + 2.6*CARD_BEAM), CARD_SKY, smoothstep(-0.06, 0.06, slope));
-	vec3 sky = sky_in_glass(r);
-	if (desk) return mix(0.3*(day_dome.rgb + 2.6*day_beam.rgb), sky, smoothstep(-0.06, 0.06, slope));
+	if (desk) return mix(0.3*(day_dome.rgb + 2.6*day_beam.rgb), sky_in_glass(r), smoothstep(-0.06, 0.06, slope));
 	vec2 level = r.xz*one_over;
 	float reach = 24.0/max(dot(level, normal.xz), 0.2);
 	float along = dot(pos.xz + level*reach, vec2(normal.z, -normal.x));
@@ -447,7 +472,8 @@ vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk, bool 
 	vec3 walls = pale*(shade + 2.0*day_beam.rgb*toward);
 	vec3 street = 0.13*(shade + 1.2*day_beam.rgb*max(day_sun.y, 0.0));
 	vec3 below = mix(walls, street, smoothstep(0.1, 0.5, -slope));
-	return mix(below, sky, smoothstep(line - 0.06, line + 0.06, slope));
+	float open = smoothstep(line - 0.06, line + 0.06, slope);      // (from above nearly every look ends below the roofs)
+	return open > 0.0 ? mix(below, sky_in_glass(r), open) : below;
 }
 
 // Which way a pane leans, as the slope of its face along the wall and up: set 0.1 to 0.3 degrees off true, and bowed by the

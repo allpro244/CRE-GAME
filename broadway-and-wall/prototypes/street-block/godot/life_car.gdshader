@@ -50,7 +50,7 @@ void fragment() {
 		base = photo_vehicle(vc, ic.rgb, own, brake, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
 		coat = 0.0; nudge = vec3(0.0);
 		SPECULAR = coat_of(vc.a, rough);
-		NORMAL = normalize(NORMAL + bent + mat3(VIEW_MATRIX) * pressed(vc.a, mp, mn, marks.x, own, pixel, ahead));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * (bent + pressed(vc.a, mp, mn, marks.x, own, pixel, ahead)));
 		if (mp.y < UNDER) { SPECULAR = road ? 0.5 : 0.0; rough = road ? 0.86 : 1.0; }
 		if (road) base = ic.a * mix(vec3(1.0, 1.0, 1.02), vec3(1.07, 1.0, 0.89), smoothstep(0.08, 0.17, ic.a));      // (street.gdshader's, blue when new, cream when pale)
 		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
@@ -78,8 +78,9 @@ void fragment() {
 			RADIANCE = vec4(sky.rgb * day, sky.a);
 		} else if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			// (the engine dims what is mirrored in deep shade, by a guess: taken back)
-			float dim = clamp(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 0.15, 1.0);
+			// (the engine dims what is mirrored in deep shade, by a guess, and metal far less: taken back, as city_lit_for has it)
+			float dim = min(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 1.0);
+			dim = max(max(min(10.0 * (1.0 - rough) * metal * dim, 1.0), dim), 0.15);
 			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead, is_pane(vc.a)) * (1.0 - sn) * step(UNDER, mp.y) / dim, 1.0);
 			EMISSION += IRRADIANCE.rgb * open;      // (the street beyond it, in one tone: so little of it comes through)
 		}

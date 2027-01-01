@@ -14,7 +14,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { monthLabel } from "@/shared/types";
 import type { BuiltClass } from "@/shared/engineTypes";
 import { maxBuildable } from "@/iface/gen/dev";
-import { sf } from "@/ui/format";
+import { floorsOf, sf } from "@/ui/format";
 import type { FileRead, Lens, Pick, Seg, TenantRead } from "./read";
 import { tenantFill, inkOn, FLAT_LET } from "./colors";
 import { useNativeReads } from "@/state/nativeReads";
@@ -210,7 +210,7 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
 
   return (
     <svg className="pf-svg" viewBox={`0 0 ${VW} ${VH}`} role="img"
-      aria-label={`${f.rec.address}: ${n} floors, ${f.tenants.length} leases`}>
+      aria-label={`${f.rec.address}: ${floorsOf(n)}, ${f.tenants.length} leases`}>
       <Defs />
       <Ground g={g} lotRatio={f.rec.lotArea / Math.max(1, f.plateSf)} />
       {faces}

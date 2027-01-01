@@ -14,10 +14,9 @@ import { useStore } from "@/state/store";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
+import { EXCHANGE_WINDOW_M } from "@/ui/saleClose";
 import "./saletax.css";
 
-/** Months to buy a replacement (tables.rs EXCHANGE_WINDOW_M). */
-const WINDOW_M = 6;
 
 interface Bill {
   what: string;
@@ -34,7 +33,7 @@ function billsOf(g: GameState, parcels: ParcelTable): Bill[] {
   const out: Bill[] = [];
   for (const ex of g.exchanges ?? []) {
     const bought = ex.replaced ?? 0;
-    out.push({ what: ex.what || "Sale", tax: exchangeTaxAtRisk(ex), taxM: ex.deadlineM + 1, signed: false, soldM: ex.deadlineM - WINDOW_M,
+    out.push({ what: ex.what || "Sale", tax: exchangeTaxAtRisk(ex), taxM: ex.deadlineM + 1, signed: false, soldM: ex.deadlineM - EXCHANGE_WINDOW_M,
       swap: { byM: ex.deadlineM, left: Math.max(0, ex.minPrice - bought), bought, dead: Math.max(0, ex.minPrice - Math.max(0, ex.rolledGain) - bought) } });
   }
   for (const h of Object.values(g.holdings)) {
@@ -42,7 +41,7 @@ function billsOf(g: GameState, parcels: ParcelTable): Bill[] {
     if (!o?.contract || o.pkg) continue;
     const tax = saleProceedsToSeller(g, parcels, h, o.price).tax;
     if (!(tax >= 1)) continue;
-    const L = saleClosesIntoExchange(g, h, tax) ? saleExchangeLadder(g, parcels, h, o.price) : null, byM = o.expiresM + WINDOW_M;
+    const L = saleClosesIntoExchange(g, h, tax) ? saleExchangeLadder(g, parcels, h, o.price) : null, byM = o.expiresM + EXCHANGE_WINDOW_M;
     out.push({ what: parcels[h.bbl]?.address ?? h.bbl, tax, taxM: L ? byM + 1 : o.expiresM, signed: true, soldM: o.expiresM,
       swap: L ? { byM, left: L.minPrice, bought: 0, dead: Math.max(0, L.minPrice - L.gain) } : undefined });
   }

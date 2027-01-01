@@ -29,7 +29,7 @@ import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/i
 import { fileTaxAppeal } from "@/iface/gen/tax";
 import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/iface/gen/notes";
 import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } from "@/iface/gen/privateCredit";
-import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
+import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio, setPortfolioInstructions, counterAllPortfolio, portfolioBestAndFinal, declinePortfolioBid } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
@@ -550,11 +550,18 @@ interface AppState {
   extendLease: (bbl: string, idx: number, who?: string) => void;
   cureDefault: (bbl: string) => void;
   serviceWorkout: (bbl: string, on: boolean) => void;
-  sellPortfolio: (bbls: string[], ask: number) => void;
+  sellPortfolio: (bbls: string[], ask: number, mode?: "marketed" | "quiet", instructions?: import("@/shared/types/engine/types").SaleInstructions) => void;
+  /** Your broker's limits on the package for sale; null withdraws them. */
+  setPackageInstructions: (instructions: import("@/shared/types/engine/types").SaleInstructions | null) => void;
+  /** One price to every bidder for the package that can still be countered. */
+  counterPackageAll: (price: number) => void;
+  packageBestAndFinal: () => void;
   repricePortfolioSale: (ask: number) => void;
   /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
   counterPortfolioBid: (price: number, who: string) => void;
   acceptPortfolio: (who: string) => void;
+  /** Turns down the one buyer of a package offered off market; the next has its turn. */
+  declinePortfolioBid: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -2702,13 +2709,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // The workout desk. Three ways off the table that you choose; the fourth
   // happens to you if you choose none of them.
   // THE BUNDLE. One process, many deeds — see engine/portfolio.ts.
-  sellPortfolio: async (bbls, ask) => {
+  sellPortfolio: async (bbls, ask, mode, instructions) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(listPortfolio, [game, parcels, bbls, ask]);
+    const r = await runNow(listPortfolio, [game, parcels, bbls, ask, mode, instructions]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`${bbls.length} buildings listed as a package at ${usdShort(ask)}.`);
+    toast(`${bbls.length} buildings ${mode === "quiet" ? "offered off market" : "listed"} as a package at ${usdShort(ask)}.`);
     void persist(r.s);
   },
 
@@ -2719,6 +2726,36 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`The package is now listed at ${usdShort(ask)}.`);
+    void persist(r.s);
+  },
+
+  setPackageInstructions: async (instructions) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(setPortfolioInstructions, [game, instructions]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.portfolioSale?.instructions ? "Broker limits set on the package." : "Broker limits removed from the package.");
+    void persist(r.s);
+  },
+
+  counterPackageAll: async (price) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(counterAllPortfolio, [game, price]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
+    void persist(r.s);
+  },
+
+  packageBestAndFinal: async () => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(portfolioBestAndFinal, [game, parcels]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
     void persist(r.s);
   },
 
@@ -2744,6 +2781,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(r.msg ?? "Package under contract.");
+    void persist(r.s);
+  },
+
+  declinePortfolioBid: async (who) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(declinePortfolioBid, [game, who]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`${who} declined. Still for sale.`);
     void persist(r.s);
   },
 

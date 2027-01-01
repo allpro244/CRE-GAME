@@ -1550,7 +1550,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr", "sound"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
@@ -1729,6 +1729,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	_drop_ground()
 	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
 	# the kerbs (sites.gd kerb). streets.gd keeps a copy of its own with the same lists in it.
+	if sound: sound.lay(world)
 	for plan in [C, world.streets.P if world.streets else {}]:
 		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
 	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}

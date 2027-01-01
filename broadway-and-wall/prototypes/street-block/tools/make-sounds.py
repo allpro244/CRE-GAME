@@ -37,7 +37,7 @@ SOURCES = {
     "vibes_low": ("Vibraphone Scale", "ghostwiremedia", CC0, "https://freesound.org/people/ghostwiremedia/sounds/537875/", FS + "537/537875_11458175-hq.mp3"),
 }
 for key, title in {"cool_vibes": "Cool Vibes", "samba_isobel": "Samba Isobel", "poppers_and_prosecco": "Poppers and Prosecco", "smooth_lovin": "Smooth Lovin",
-                   "backed_vibes": "Backed Vibes Clean", "past_sadness": "Past Sadness", "i_knew_a_guy": "I Knew a Guy", "night_on_the_docks": "Night on the Docks"}.items():
+                   "backed_vibes": "Backed Vibes (clean)", "past_sadness": "Past Sadness", "i_knew_a_guy": "I Knew a Guy", "night_on_the_docks": "Night on the Docks - Piano"}.items():
     SOURCES[key] = (title, "Kevin MacLeod (incompetech.com)", BY, "https://incompetech.com/music/royalty-free/", MUS + title.replace(" ", "%20") + ".mp3")
 
 # The city: (source, from, seconds, LUFS). Each stretch is the calmest one without a word spoken in it (silero-vad over the

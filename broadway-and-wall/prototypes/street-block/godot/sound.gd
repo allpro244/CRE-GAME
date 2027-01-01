@@ -48,7 +48,6 @@ var asked := {}                    # a file on its way from the disk
 var step_s := 0.0
 var shore: Array = []              # [PackedVector2Array] points along the water
 var parks: Array[Rect2] = []
-var laid: Node                     # the town those two were read from
 
 
 func _ready() -> void:
@@ -65,7 +64,6 @@ func tell(m: Dictionary) -> void:
 	if m.has("scene") and m.scene != scene:
 		scene = str(m.scene)
 		next_s = 2.0 if scene == "title" else FIRST
-		played.clear()
 	if m.has("on") and bool(m.on) != on:
 		on = bool(m.on)
 		if on: _begin()
@@ -171,7 +169,6 @@ func _listen() -> void:
 	if scene != "play" or w == null or host.raising:
 		for n in BEDS: want[n] = 0.0
 		return
-	if laid != w: _lay(w)
 	var at: Vector3 = host.cam.global_position
 	var far := maxf(at.y, 1.0)
 	if at.y > 30.0:
@@ -200,8 +197,8 @@ static func town(s: Dictionary) -> Dictionary:
 	}
 
 
-func _lay(w: Node) -> void:
-	laid = w
+## Where the water and the parks are. shell.gd asks for it as a town goes up: it lets go of the ground's outlines afterwards.
+func lay(w: Node) -> void:
 	shore.clear(); parks.clear()
 	for kind in ["beach", "seawall", "rock", "marsh", "esplanade"]:
 		for poly in w.P.ground.get(kind, []):
@@ -298,7 +295,7 @@ func _music_over() -> void:
 
 # ------------------------------------------------------------------------------------------------------------- the short ones
 func cue(n: String, at := Time.get_ticks_msec()) -> void:
-	if not on or front <= 0.0 or Time.get_ticks_msec() - at > 1500: return     # (late is worse than not at all)
+	if not on or front <= 0.0 or level.notices <= 0.0 or Time.get_ticks_msec() - at > 1500: return     # (late is worse than not at all)
 	var s := _file(n)
 	if s == null:
 		if asked[n]: get_tree().create_timer(0.05).timeout.connect(cue.bind(n, at))

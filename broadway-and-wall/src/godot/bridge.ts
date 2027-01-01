@@ -201,10 +201,14 @@ const stand = (bbl: string | null, left = 0, top = 0, band = 0) => {
   send({ t: "stand", bbl, left: l, top: t, band: b, cut: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
 };
 export const standBeside = (bbl: string | null, left = 0, top = 0) => {
+  const was = !!beside;
   beside = bbl ? [bbl, left, top] : null;
+  if (was !== !!beside) besideSubs.forEach((f) => f());
   if (!fronted) stand(bbl, left, top);
 };
 export const besideNow = () => !!beside;
+const besideSubs = new Set<() => void>();
+export const onBeside = (f: () => void) => { besideSubs.add(f); return () => { besideSubs.delete(f); }; };
 
 /** The town's sound, the music and the short ones (ui/Sounds.tsx, sound.gd). */
 export const sendSound = (m: { t: "sound" | "cue" } & Record<string, unknown>) => send(m);

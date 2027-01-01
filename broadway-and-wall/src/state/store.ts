@@ -1456,6 +1456,8 @@ async function settled(): Promise<void> {
 }
 /** A save is being opened (loadFrom): the campaign on screen is about to go, so nothing is decided or played on it. */
 let opening = false;
+/** A saved game is being put in place: nothing in it has just happened. */
+export const openingSave = () => opening;
 const OPENING_MSG = "A save is opening. Try again once it loads.";
 
 // Stopped before the engine is asked: a month it is playing would be lost with

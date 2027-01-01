@@ -496,10 +496,10 @@ Music
 "Samba Isobel" Kevin MacLeod (incompetech.com)
 "Poppers and Prosecco" Kevin MacLeod (incompetech.com)
 "Smooth Lovin" Kevin MacLeod (incompetech.com)
-"Backed Vibes Clean" Kevin MacLeod (incompetech.com)
+"Backed Vibes (clean)" Kevin MacLeod (incompetech.com)
 "Past Sadness" Kevin MacLeod (incompetech.com)
 "I Knew a Guy" Kevin MacLeod (incompetech.com)
-"Night on the Docks" Kevin MacLeod (incompetech.com)
+"Night on the Docks - Piano" Kevin MacLeod (incompetech.com)
 Licensed under Creative Commons: By Attribution 4.0 License
 https://creativecommons.org/licenses/by/4.0/
 Changed: the level, and the file's format.

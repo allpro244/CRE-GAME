@@ -13,6 +13,12 @@ var bad := 0
 func ok(name: String, on: bool) -> void:
 	print("ok   " if on else "FAIL ", name)
 	if not on: bad += 1
+class Town extends Node:
+	var P := {"ground": {"beach": [{"r": [[0.0, 0.0, 500.0, 0.0, 500.0, 60.0]]}], "park": [{"r": [[900.0, 0.0, 1000.0, 0.0, 1000.0, 80.0]]}]}}
+	func _ring2(r: Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for i in range(0, r.size(), 2): out.append(Vector2(r[i], r[i + 1]))
+		return out
 func at(d := {}) -> Dictionary:
 	var s := {"far": 300.0, "shore": 9999.0, "park": 9999.0, "site": 9999.0, "month": 6, "wet": 0.0, "snowing": false, "snow": 0.0}
 	s.merge(d, true)
@@ -30,6 +36,10 @@ func run() -> void:
 	h.cam = Camera3D.new(); h.add_child(h.cam)
 	var s: Node = Sound.new(); s.host = h; h.add_child(s)
 	await process_frame
+	var t := Town.new(); h.add_child(t)
+	s.lay(t)
+	t.P.erase("ground")     # (as shell.gd does once the town stands)
+	ok("the shore and the parks are known once the town stands", s._shore(Vector2(490, 5)) < 45.0 and s._shore(Vector2(900, 900)) > 500.0 and s._park(Vector2(950, 40)) == 0.0 and s._park(Vector2(0, 0)) == 900.0)
 	ok("nothing is set up before the page asks", AudioServer.bus_count == 1 and not s.is_processing())
 	s.tell({"on": false, "all": 80, "music": 60, "city": 70, "notices": 70, "scene": "title"})
 	ok("nor when it is off", AudioServer.bus_count == 1)

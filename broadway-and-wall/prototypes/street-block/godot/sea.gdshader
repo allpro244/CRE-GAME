@@ -223,12 +223,14 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 			float root = sqrt(max(1.0 - 8.0 * in_it * in_it, 0.0));
 			float fade = 0.15 * pow(40.0 / (bow + 40.0), 0.3333) * b.w * (1.0 - smoothstep(500.0, 1200.0, bow)) * exp(-3025.0 * max(slant - 0.35355, 0.0) * max(slant - 0.35355, 0.0));
 			vec2 back = vec2(beside.y, -beside.x) * way;
+			float bent = 3.0 * patches(at * 0.019);      // (the harbour's own waves bend their lines and break them)
 			for (float two = -1.0; two < 2.0; two += 2.0) {
 				float lean = (1.0 + two * root) / (4.0 * in_it);
 				float wave = whole / (1.0 + lean * lean);
 				float off_most = log(wave / most) / 0.75;
-				float own = fade * (two < 0.0 ? 0.4 : 1.0) * exp(-off_most * off_most) * (1.0 - smoothstep(0.20, 0.50, deep / wave));
-				if (own > 0.002) slope += own * cos(TAU / whole * sqrt(1.0 + lean * lean) * (bow + side * lean)) * inversesqrt(1.0 + lean * lean) * (back + lean * sign(off) * beside);
+				float own = fade * (two < 0.0 ? 0.4 : 1.0) * exp(-off_most * off_most) * (1.0 - smoothstep(0.10, 0.27, deep / wave));
+				if (own > 0.002) own *= 0.3 + 1.5 * smoothstep(0.25, 0.75, patches(at * 0.033 + 3.7 * two));
+				if (own > 0.002) slope += own * cos(TAU / whole * sqrt(1.0 + lean * lean) * (bow + side * lean) + bent) * inversesqrt(1.0 + lean * lean) * (back + lean * sign(off) * beside);
 			}
 		}
 		slant = 0.35355 * sqrt(most / (0.6667 * whole));
@@ -236,7 +238,7 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		float hull = b.y * (1.0 - pow(max(1.0 - bow / (0.45 * b.z), 0.0), 2.2));
 		float curl = side - hull + 0.25 - 0.45 * slant * bow;
 		float thin = 0.35 + 0.018 * bow + 0.5 * deep;
-		much += b.w * 1.15 * exp(-bow / b.z) * (1.0 - smoothstep(0.4 * thin, 1.4 * thin, abs(curl))) * (0.35 + 0.018 * bow) / thin;
+		much += b.w * 1.3 * exp(-1.5 * bow / b.z) * (0.3 + 1.4 * patches(vec2(along * 0.13, 2.0 * sign(off)))) * (1.0 - smoothstep(0.4 * thin, 1.4 * thin, abs(curl))) * (0.35 + 0.018 * bow) / thin;
 		// the track, wandering a little the older it is
 		float aft = x - b.z;
 		if (aft < -2.0) continue;
@@ -260,8 +262,9 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		if (fresh * streaks > 0.02) streaks *= patches(vec2(lie.x * 0.05, off * 1.4)) - 0.5;
 		else streaks = 0.0;
 		// (it breaks up as it ages: white at the stern, then pieces of 10 to 30 m, gone to the last threads of its edges after a minute)
-		float torn = worked_out ? 0.6 * patches(vec2(along * 0.031 + off * 0.06, off * 0.17 + 7.0 * float(i))) + 0.4 * patches(vec2(along * 0.11 - off * 0.10, off * 0.29)) : drift;
-		torn = mix(1.0, mix(0.85, 1.7 * smoothstep(0.25, 0.75, torn), 1.0 - smoothstep(2.0, 9.0, deep)), smoothstep(1.0, 14.0, age));
+		float piece = worked_out ? mix(patches(vec2(along * 0.19 - off * 0.12, off * 0.31)), 0.5, smoothstep(1.5, 4.0, deep)) : 0.5;
+		float torn = worked_out ? 0.55 * patches(vec2(along * 0.031 + off * 0.06, off * 0.17 + 7.0 * float(i))) + 0.45 * piece : drift;
+		torn = mix(0.6 + 0.8 * piece, mix(0.85, 1.7 * smoothstep(0.25, 0.75, torn), 1.0 - smoothstep(2.0, 9.0, deep)), smoothstep(1.0, 14.0, age));
 		much += b.w * torn * (body * (fresh * (0.85 + 1.3 * streaks) + 0.20 * exp(-age / 16.0)) + line * (0.45 * exp(-age / 15.0) + 0.10 * exp(-age / 45.0)));
 		green = max(green, b.w * body * (0.4 + 0.35 * torn) * exp(-age / 18.0));
 		calm = max(calm, body * exp(-age / 90.0));
@@ -294,10 +297,10 @@ void fragment() {
 	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.
 	float drift = patches(at * 0.0021 + 3.0);
 	float swirl = worked_out ? patches(at.yx * 0.0017 + 9.0) : drift;
-	float gust = worked_out ? patches(at * 0.0016 + 2.2 * vec2(drift, swirl) - TIME * vec2(0.0046, -0.0018)) : 1.0 - drift;
+	float gust = worked_out ? patches(at * 0.0016 + 1.3 * vec2(drift, swirl) - TIME * vec2(0.0046, -0.0018)) : 1.0 - drift;
 	gust = mix(gust, 0.5, smoothstep(150.0, 450.0, deep));
 	float lee = smoothstep(0.0, 0.5, sh.g * (0.5 + 0.9 * swirl));
-	float blow = chop / 0.55 * (0.55 + 0.90 * gust) * (1.0 - 0.65 * lee);
+	float blow = chop / 0.55 * (0.68 + 0.64 * gust) * (1.0 - 0.65 * lee);
 	blow = mix(blow, park_pond ? 0.105 : 0.24, still);
 
 	vec2 swell = vec2(0.0);
@@ -317,7 +320,7 @@ void fragment() {
 	if (sh.g > 0.002 && still < 0.5 && deep < 20.0) {
 		float broken = patches(at * 0.10 + vec2(TIME * 0.05, 0.0));
 		float rollers = 0.5 + 0.5 * sin(TIME * 0.9 - band * 30.0 + broken * 5.0);
-		float surf = soft * max(0.34 * smoothstep(0.10, 0.40, band) * smoothstep(0.60, 1.1, 0.55 * broken + 0.6 * rollers), 0.24 * smoothstep(0.45, 0.58, sh.r));
+		float surf = soft * max(0.34 * smoothstep(0.28, 0.46, band) * smoothstep(0.60, 1.1, 0.55 * broken + 0.6 * rollers), 0.24 * smoothstep(0.45, 0.58, sh.r));
 		surf = max(surf, (1.0 - soft) * 0.11 * smoothstep(0.34, 0.50, sh.a) * (0.5 + broken) * (0.7 + 0.3 * sin(TIME * 0.8 - sh.r * 14.0)));
 		foam = max(foam, surf * (1.0 - smoothstep(8.0, 20.0, deep)));
 	}

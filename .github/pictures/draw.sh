@@ -23,6 +23,7 @@ if [ -n "$ref" ]; then (cd "$ROOT" && git fetch -q --depth=1 origin "$ref" && gi
 find /tmp/dev -maxdepth 1 -type l \( -name '*.gd' -o -name '*.gdshader' -o -name '*.gdshaderinc' \) -delete
 for f in "$P"/godot/*.gd "$P"/godot/*.gdshader "$P"/godot/*.gdshaderinc; do ln -sfn "$f" /tmp/dev/$(basename "$f"); done
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' "$P/godot/project.godot" > /tmp/dev/project.godot
+if [ -d $HERE/art ]; then (cd $HERE/art && find . -name '*.xz' | while read -r f; do t=/tmp/dev/${f%.xz}; rm -f "$t"; xz -dc "$f" > "$t"; ls -la "$t"; done); fi
 godot --headless --path /tmp/dev --import > /tmp/import.log 2>&1 || true; say "imported"
 run=$(get run "")
 if [ -n "$run" ]; then

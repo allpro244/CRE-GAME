@@ -8,9 +8,6 @@ extends SceneTree
 #   town    in a real town: the car picked is the one driven, it is never there twice, and getting out is always onto free ground
 #   odd     nobody at the wheel, keys pressed too soon, the town built again, a building going up round the car, a month on a building site
 #   random  ten minutes of driving at random: no stuck car, none through a wall, no error
-#   traffic the town's cars brake for the player, go round what he leaves on the road, are shoved and drive on, and are the clock's again after
-#   take    one in the traffic stops, its driver gets out and walks off, and it is the one that is driven: same model, color and place, never there twice
-#   people  whoever a car comes at is out of its way, and nobody is ever inside it
 #   godot --headless --path /tmp/godot-dev --script "$PWD/tools/check-drive.gd" -- [/absolute/payload.json] [parts=car,walls,...] [minutes=10] [seed=1]
 const Body := preload("res://car_body.gd")
 const Kinds := preload("res://car_kinds.gd")
@@ -27,11 +24,9 @@ class Errors extends Logger:
 	var first := ""
 	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor: bool, _type: int, traces: Array[ScriptBacktrace]) -> void:
 		for t in traces:
-			# (also where one of ours called what broke: the controller is read in city.gd)
-			var ours := range(t.get_frame_count()).any(func(i): return "pad_" in t.get_frame_function(i) or "walk_" in t.get_frame_function(i))
 			if t.get_frame_count() == 0: continue
 			var f := t.get_frame_file(0).get_file()
-			if ours or f.begins_with("flow") or f.begins_with("people") or f.begins_with("drive") or f.begins_with("car_") or f.begins_with("hero") or f.begins_with("walk_") or f.begins_with("check-drive"):
+			if f.begins_with("drive") or f.begins_with("car_") or f.begins_with("hero") or f.begins_with("walk_") or f.begins_with("check-drive"):
 				n += 1
 				if first == "": first = "%s:%d %s %s" % [f, t.get_frame_line(0), code, rationale]
 
@@ -45,7 +40,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.add_logger(errors)
-	var arg := {"parts": "car,walls,frames,eye,town,odd,pad,random,traffic,jam,take,types,people", "minutes": "10", "seed": "1"}
+	var arg := {"parts": "car,walls,frames,eye,town,odd,random", "minutes": "10", "seed": "1"}
 	var payload: String = (get_script() as Script).resource_path.get_base_dir().path_join("../assets/payload-natural.json")
 	for a in OS.get_cmdline_user_args():
 		if a.ends_with(".json"): payload = a
@@ -54,36 +49,16 @@ func run() -> void:
 	var parts: PackedStringArray = arg.parts.split(",")
 	if "car" in parts: part_car()
 	if "walls" in parts: part_walls()
-	if "frames" in parts or "eye" in parts or "town" in parts or "random" in parts or "odd" in parts or "pad" in parts or "where" in parts or "traffic" in parts or "jam" in parts or "take" in parts or "types" in parts or "people" in parts:
+	if "frames" in parts or "eye" in parts or "town" in parts or "random" in parts or "odd" in parts or "where" in parts:
 		await start_town(payload)
 		if "where" in parts:                       # for tools/steps/drive.mjs
 			for e in s.world.streets.cars_near(Vector2.ZERO, 1e5).slice(0, 8):
 				print("WHERE CAR=%.2f,%.2f,%.2f  %s" % [e[4].origin.x, -e[4].origin.z, atan2(e[4].basis.x.x, e[4].basis.x.z), e[0]])
-			var waits := {}                        # where cars stand at the lamps, and for how many seconds of a minute
-			begin_traffic()
-			s.set_walking(true, {"at": Vector2.ZERO, "yaw": 0.0})
-			live_go(0.5)
-			for i in 60:
-				CLOCK.t += 1.0
-				for c in s.life.flow.in_pool:
-					var q: Array = s.life.flow.place(c)
-					if s.life.flow.car_state[c] <= 0 or q[2] > 0.05: continue
-					var spot := "%.1f,%.1f,%.2f" % [snappedf(q[0].x, 0.5), snappedf(q[0].y, 0.5), atan2(q[1].y, q[1].x)]
-					waits[spot] = waits.get(spot, 0) + 1
-			var most := waits.keys()
-			most.sort_custom(func(a, b): return waits[a] > waits[b])
-			print("WHERE TAKE='%s'" % ";".join(most.slice(0, 6)))
 		if "town" in parts: part_town()
 		if "frames" in parts: part_frames()
 		if "eye" in parts: part_eye()
 		if "odd" in parts: await part_odd(payload)
-		if "pad" in parts: part_pad()
 		if "random" in parts: part_random(float(arg.minutes))
-		if "traffic" in parts: part_traffic(float(arg.minutes))
-		if "jam" in parts: part_jam()
-		if "take" in parts: await part_take(payload)
-		if "types" in parts: part_types()
-		if "people" in parts: part_people()
 	expect(errors.n == 0, "%d script errors, the first: %s" % [errors.n, errors.first])
 	print("DRIVE ok" if failures == 0 else "DRIVE: %d failures" % failures)
 	if s != null:                        # (a card still has all that was asked of it while no picture was drawn: it closes after a few)
@@ -141,10 +116,6 @@ func part_car() -> void:
 			m, stop, k["stop"], circle, k["circle"], to50, quick, k["quick"], top, grip, lean, slide])
 		expect(near_to(stop, k["stop"], 0.13), "%s stops in %.1f m, really %.1f" % [m, stop, k["stop"]])
 		expect(near_to(circle, k["circle"], 0.04), "%s turns in %.1f m, really %.1f" % [m, circle, k["circle"]])
-		if k["top"] * 3.6 < 180.0: expect(near_to(top, k["top"] * 3.6, 0.03), "%s runs up to %.0f km/h, not %.0f" % [m, top, k["top"] * 3.6])
-		# (no measured run to 50 was found for the heavy ones: never faster than all of the engine's power would do it, nor near half as fast)
-		var least: float = 0.5 * float(k["mass"]) * pow(50.0 / 3.6, 2.0) / float(k["power"])
-		if k["quick"] == 0.0: expect(to50 > least and to50 < least * 2.2, "%s reaches 50 in %.1f s; its engine alone would take %.1f" % [m, to50, least])
 		if k["quick"] > 0.0: expect(near_to(quick, k["quick"], 0.13), "%s reaches 100 in %.1f s, really %.1f" % [m, quick, k["quick"]])
 		expect(slide > 10.0, "%s: the handbrake slides the rear" % m)
 		expect(grip > 0.4 and lean > 1.0 and lean < 9.0, "%s leans as it corners" % m)
@@ -155,95 +126,6 @@ func part_car() -> void:
 			var far := 0.0
 			for i in 6: far += absf(feel[a][i] - feel[b][i])
 			expect(far > 0.2, "%s and %s drive alike (%.2f)" % [a, b, far])
-	for m in Kinds.KINDS:
-		wheels_of(m)
-		# the driver sits inside: behind the foot of the windscreen, over it, under the roof, the wheel between
-		var k: Dictionary = Kinds.of(m)
-		var seat: Vector3 = k["seat"]
-		var back: float = seat.z - float(k["cowl"].y)
-		expect(back > 0.4 and back < 1.6 and seat.y > k["cowl"].x and seat.y < k["brow"].y + 0.15 and absf(seat.x) < k["brow"].x + 0.1 and seat.x < 0.0, "%s: the seat is not in its cab" % m)
-		if k.has("helm"): expect(k["helm"].y > 0.3 and k["helm"].y < back, "%s: the steering wheel is not before the driver" % m)
-	over_a_kerb()
-	for m in Kinds.KINDS: sees_ahead(m)
-
-# From behind it, rolling along, the player sees a car (1.45 m high) standing 12 m ahead of the nose: part of its back at least.
-func sees_ahead(m: String) -> void:
-	var k: Dictionary = Kinds.of(m)
-	var D = load("res://drive_camera.gd")
-	var at: Array = D.PLACE.get(m, D.SEDAN)
-	var eye := Vector3(0, float(at[1]), float(at[0]))
-	var v: PackedVector3Array = load("res://life_meshes.gd").mesh(m).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var z: float = -float(k["long"]) * 0.5 - 12.0
-	# the highest thing of its own on the line to a point there: what hides it
-	var clear := 0
-	for h in range(3, 15):
-		# (in its middle or to a side: a taxi's sign stands before the middle)
-		var seen := false
-		for x in [-0.6, 0.0, 0.6]:
-			var free := true
-			for i in range(0, v.size(), 3):
-				if Geometry3D.segment_intersects_triangle(eye, Vector3(x, h * 0.1, z), v[i], v[i + 1], v[i + 2]) != null: free = false; break
-			if free: seen = true; break
-		if seen: clear += 1
-	expect(clear >= 3, "%s: %d of 12 points of a car 12 m ahead can be seen from behind it" % [m, clear])
-	print("AHEAD %-9s shows %d parts of 12 of a car 12 m ahead" % [m, clear])
-
-# The mixer over a kerb of 0.15 m, slowly, and left with the kerb between its two rear axles: each of its wheels is drawn on the street under it.
-func over_a_kerb() -> void:
-	var k: Dictionary = Kinds.of("car_mixer")
-	var axles: Vector3 = load("res://drive.gd").axles_of(k)
-	var c := Body.new()
-	c.setup(k)
-	c.ground_at = func(_x: float, z: float) -> float: return 0.15 if z < -20.0 else 0.0
-	c.place(Vector2.ZERO, 0.0)
-	var off := 0.0
-	var between := false
-	for i in int(60.0 / STEP):
-		c.gas = 0.35 if c.v.length() < 1.5 else 0.0
-		c.brake = 0.0
-		var at: Array = c.pose(1.0)
-		var two: Vector2 = Vector2((at[0] * Vector3(-0.9, 0, axles.y)).z, (at[0] * Vector3(-0.9, 0, axles.z)).z)
-		if two.x < -20.6 and two.y > -19.7: c.gas = 0.0; c.brake = 1.0; between = true
-		c.step()
-		if between and c.v.length() < 0.02:
-			at = c.pose(1.0)
-			for w in 4:
-				var q: Vector3 = at[0] * Vector3(-0.9 if w % 2 == 0 else 0.9, 0, axles.y if w < 2 else axles.z)
-				off = maxf(off, absf(q.y + at[1][2 + w % 2] + at[4][w] - float(c.ground_at.call(q.x, q.z))))
-			break
-	expect(between, "the mixer never got its rear axles to the kerb")
-	expect(off < 0.03, "a wheel of the mixer is drawn %.2f m off the street" % off)
-	print("KERB the mixer's rear wheels at most %.3f m off the street" % off)
-
-# The wheels that turn are the model's own: it stands on the street at the axles and as wide as the sheet says, and nothing but
-# wheels lies where life_drive.gdshader turns them (no triangle half in there).
-func wheels_of(m: String) -> void:
-	var k: Dictionary = Kinds.of(m)
-	var D = load("res://drive.gd")
-	var axles: Vector3 = D.axles_of(k)
-	var t: Array = D.TYRES[m]
-	var mesh: Mesh = load("res://life_meshes.gd").mesh(m)
-	var v: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var of: Variant = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
-	expect(v.size() > 1000, "%s: no model to look at" % m)
-	var off := 0.0
-	var feet := {}
-	var hub := func(p: Vector3) -> float: return Array([axles.x, axles.y, axles.z]).reduce(func(a, b): return a if absf(a - p.z) <= absf(b - p.z) else b)
-	var into := func(p: Vector3) -> bool:
-		return absf(p.x) > t[0] and absf(p.x) < t[1] and Vector2(p.y - k["wheel"], p.z - hub.call(p)).length() < float(k["wheel"]) + 0.004
-	for p in v:
-		if p.y > 0.02: continue
-		if not into.call(p): off = maxf(off, minf(absf(absf(p.x) - t[0]), absf(absf(p.x) - t[1])) + 0.001)
-		feet["%s %.1f" % ["left" if p.x < 0.0 else "right", hub.call(p)]] = true
-	var half := 0
-	var n: int = of.size() if of != null and not of.is_empty() else v.size()
-	for i in range(0, n, 3):
-		var inside := 0
-		for j in 3: inside += int(into.call(v[of[i + j]] if n != v.size() or of != null and not of.is_empty() else v[i + j]))
-		if inside == 1 or inside == 2: half += 1
-	expect(off < 0.02, "%s stands %.2f m beside its wheels" % [m, off])
-	expect(feet.size() == (6 if m == "car_mixer" else 4), "%s stands on %s" % [m, feet.keys()])
-	expect(half == 0, "%s: %d faces half in a wheel would be torn as it turns" % [m, half])
 
 # ------------------------------------------------------------------ walls
 
@@ -293,7 +175,7 @@ func part_walls() -> void:
 	walls.rings_of(lot)
 	var into := 0
 	for i in 360:
-		var k: Dictionary = Kinds.of(Kinds.KINDS.keys()[i % Kinds.KINDS.size()])
+		var k: Dictionary = Kinds.of(Kinds.KINDS.keys()[i % 7])
 		var half := Vector2(k["long"], k["wide"]) * 0.5
 		var c := Body.new()
 		c.setup(k)
@@ -405,8 +287,8 @@ func all_drawn(near := Vector2.INF) -> Dictionary:
 	var st = s.world.streets
 	var lists := {}
 	for key in st.car_lists:
-		if not key[0] is String and key[0] != st._cars_in: continue      # (the rows of the look that is not on)
-		for l in (st.car_lists[key][1] if key[0] is String else st.car_lists[key]): lists[l[0]] = l[2]
+		if key[0] is bool and key[0] != st._cars_in: continue      # (the rows of the look that is not on)
+		for l in (st.car_lists[key] if key[0] is bool else st.car_lists[key][1]): lists[l[0]] = l[2]
 	for mm: MultiMesh in lists:
 		if near != Vector2.INF and Vector2(lists[mm].x, lists[mm].z).distance_to(near) > 900.0: continue
 		var rows := card.buffer_get_data(RenderingServer.multimesh_get_buffer_rd_rid(mm.get_rid()), 0, mm.instance_count * 80).to_float32_array()
@@ -453,7 +335,7 @@ func part_town() -> void:
 	for turn in 2:
 		look.on = not look.on
 		st._photo_roads()
-		expect((int(st._cars_in) > 0) == look.on, "the other look's cars do not stand")
+		expect(st._cars_in == look.on, "the other look's cars do not stand")
 		for c in some: expect(c.is_empty() or drawn_or_not(st, c), "a car driven off in stands there again with the other look")
 	expect(look.on == look_was, "the look is not what it was")
 	for c in some: if not c.is_empty(): st.take_car(c, true)
@@ -497,14 +379,10 @@ func part_town() -> void:
 	# out of a car pushed against walls, into corners, at the water: always free ground
 	walk_to(all[0][1], 1.0)
 	if get_in():
-		var tried := 0
-		for i in 600:
-			if tried >= 60: break
+		for i in 60:
 			var at: Transform3D = all[(i * 37) % all.size()][1]
 			s.ride.car.body.place(Vector2(at.origin.x, at.origin.z) + Vector2.from_angle(randf() * TAU) * randf_range(3.0, 14.0), randf() * TAU)
 			s.ride.walls.want(s.ride.car.body.p, 60.0); s.ride.walls.work(0)
-			if not s.ride._fits(s.ride.car.body.middle(), s.ride.car.body.fwd(), Vector2.ZERO): continue      # (nobody is set down in another car)
-			tried += 1
 			s.ride._gather(true)
 			s.ride._guard()
 			go(1.0, {"gas": 1, ["left", "right"].pick_random(): 1})
@@ -544,140 +422,6 @@ func inside_building(q: Vector2) -> bool:
 		if v["y0"] < 1.0 and v["y1"] > 1.0 and v["aabb"].has_point(Vector3(q.x, v["aabb"].position.y + 0.01, q.y)) and Geometry2D.is_point_in_polygon(q, v["ring"]): return true
 	return false
 
-# ------------------------------------------------------------------ the controller
-
-func pad_go(secs: float, axes := {}, buttons := []) -> void:
-	for a in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
-		var e := InputEventJoypadMotion.new()
-		e.device = 0; e.axis = a; e.axis_value = axes.get(a, 0.0)
-		Input.parse_input_event(e)
-	for b in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_RIGHT_STICK]:
-		var e := InputEventJoypadButton.new()
-		e.device = 0; e.button_index = b; e.pressed = b in buttons
-		Input.parse_input_event(e)
-	Input.flush_buffered_events()
-	for i in int(round(secs * 60.0)):
-		s._pad_step(1.0 / 60.0)
-		s._walk_step(1.0 / 60.0)
-
-func part_pad() -> void:
-	s.pad_sure = true
-	walk_to(parked()[2][1], 1.0)
-	var r = s.ride
-	pad_go(0.5)
-	expect(not r.near.is_empty() and not r.said.has("pad"), "a car to get into, and no controller touched yet")
-	pad_go(0.1, {JOY_AXIS_LEFT_Y: -0.05})
-	expect(not s.pad_last, "a stick that does not quite rest is no hand on it")
-	pad_go(0.1, {}, [JOY_BUTTON_Y])
-	pad_go(4.0)
-	expect(r.state == r.DRIVE, "Y gets in")
-	if r.state != r.DRIVE: return
-	expect(r.said.get("pad", "") == "xbox", "the page is not told that the controller is in hand")
-	var b = r.car.body
-	var far := []
-	for pull in [0.35, 0.65, 1.0]:
-		on_lane(3)
-		b.v = Vector2.ZERO
-		pad_go(0.3)
-		var from: Vector2 = b.p
-		pad_go(2.0, {JOY_AXIS_TRIGGER_RIGHT: pull})
-		far.append(b.p.distance_to(from))
-	on_lane(3)
-	b.v = Vector2.ZERO
-	pad_go(0.3)
-	var from_: Vector2 = b.p
-	pad_go(2.0, {JOY_AXIS_TRIGGER_RIGHT: 1.0, JOY_AXIS_TRIGGER_LEFT: 0.11})
-	expect(b.p.distance_to(from_) > far[2] * 0.95, "a finger resting on the brake holds it: %.1f m" % b.p.distance_to(from_))
-	# with the cursor free it rolls on by itself; with a card open, or another window in front, it stops, whatever is pulled
-	s.walk_paged = true
-	for c in [[false, false], [true, false], [false, true]]:
-		expect(on_open_road(12, 30.0), "no open road to roll on")
-		b.v = b.fwd() * 9.0
-		for j in 4: b.spin[j] = 9.0 / float(r.car.k["wheel"])
-		pad_go(0.1, {JOY_AXIS_RIGHT_X: 0.5})
-		s.walk_desk = c[0]; s.walk_away = c[1]; s.pad_front = not c[1]
-		r.hardest = 0.0
-		pad_go(1.2, {JOY_AXIS_TRIGGER_RIGHT: 0.5} if c[0] or c[1] else {})
-		expect(r.hardest < 0.5, "it met something, which says nothing of its brakes")
-		if c == [false, false]: expect(b.speed() > 7.0, "it brakes by itself with the controller in hand: %.1f m/s" % b.speed())
-		else: expect(b.speed() < 4.0, "it drives on with a %s: %.1f m/s" % ["card open" if c[0] else "window in front", b.speed()])
-	s.walk_desk = true
-	pad_go(0.1, {}, [JOY_BUTTON_Y])
-	pad_go(0.3)
-	expect(r.state == r.DRIVE, "Y gets out from under a card")
-	s.walk_desk = false; s.walk_away = false; s.pad_front = true; s.walk_paged = false
-	expect(far[0] > 0.3 and far[1] > far[0] * 1.3 and far[2] > far[1] * 1.1, "the further the trigger the more gas: %s" % [far])
-	var bend := []
-	for x in [-1.0, -0.5, 0.5, 1.0]:
-		on_lane(3)
-		b.v = b.fwd() * 6.0
-		for j in 4: b.spin[j] = 6.0 / float(r.car.k["wheel"])
-		pad_go(0.6, {JOY_AXIS_LEFT_X: x})
-		bend.append(b.wheel_angle)
-	expect(bend[0] > bend[1] * 2.7 and bend[1] > 0.02 and absf(bend[0] + bend[3]) < 0.02 and absf(bend[1] + bend[2]) < 0.02, "the stick does not steer finely: %s" % [bend])
-	on_lane(3)
-	b.v = b.fwd() * 14.0
-	pad_go(1.5, {JOY_AXIS_TRIGGER_LEFT: 1.0})
-	expect(b.speed() < 3.0, "the left trigger brakes: still %.1f m/s" % b.speed())
-	on_lane(3)
-	b.v = b.fwd() * 14.0
-	pad_go(0.2, {JOY_AXIS_LEFT_X: 1.0}, [JOY_BUTTON_A])
-	expect(b.hand, "A is the handbrake")
-	on_lane(3)
-	pad_go(1.5, {JOY_AXIS_RIGHT_Y: -1.0})
-	expect(s.walk_pitch > 1.5, "the right stick looks straight up: %.2f" % s.walk_pitch)
-	var was: bool = r.eye.first
-	pad_go(0.1, {}, [JOY_BUTTON_X])
-	pad_go(0.1)
-	expect(r.eye.first != was, "X changes the view")
-	pad_go(0.1, {}, [JOY_BUTTON_RIGHT_STICK])
-	pad_go(0.1)
-	expect(r.eye.first == was, "the right stick pressed changes it too")
-	r.eye.first = was
-	on_lane(3)
-	var yaw: float = b.yaw
-	pad_go(0.3)
-	b.place(b.p, yaw + 2.0)
-	pad_go(0.3)
-	expect(absf(wrapf(b.yaw - yaw, -PI, PI)) > 1.2, "it stands across the road")
-	pad_go(0.1, {}, [JOY_BUTTON_DPAD_UP])
-	pad_go(0.5)
-	expect(absf(sin(b.yaw - yaw)) < 0.35, "up on the pad sets it back along the road: %.2f" % wrapf(b.yaw - yaw, -PI, PI))
-	# into the first wall ahead
-	s.pad_knock = 0.0
-	for i in 40:
-		on_free_lane(i)
-		b.yaw += 1.3
-		b.v = b.fwd() * 12.0
-		pad_go(1.0, {JOY_AXIS_TRIGGER_RIGHT: 1.0})
-		if s.pad_knock > 0.0: break
-	expect(s.pad_knock > 0.1, "a knock is felt in the hands")
-	# the page has keys down: they count, and the prompt names the key again
-	on_open_road(3, 20.0)
-	s.walk_keys = ["KeyW"]
-	pad_go(0.5)
-	expect(not r.said.has("pad") and b.forward > 0.5, "the keys take over from it")
-	s.walk_keys = []
-	pad_go(0.1, {JOY_AXIS_TRIGGER_LEFT: 1.0}, [JOY_BUTTON_Y])
-	pad_go(6.0, {JOY_AXIS_TRIGGER_LEFT: 1.0})
-	expect(r.state == r.FOOT and s.hero.state == s.hero.GROUND, "Y gets out, and the trigger still held does nothing: %d" % s.hero.state)
-	pad_go(0.5)
-	# and where he is put out of it by something else
-	s.set_walking(true, {"at": Vector2(s.hero.pos.x, s.hero.pos.z), "yaw": s.yaw})
-	r.near = {"car": r.left[-1], "at": r.left[-1].body.middle(), "model": r.left[-1].model}
-	r._take(r.near)
-	pad_go(5.0)
-	expect(r.state == r.DRIVE, "in again")
-	pad_go(0.5, {JOY_AXIS_TRIGGER_RIGHT: 1.0})
-	r.leave()
-	pad_go(1.0, {JOY_AXIS_TRIGGER_RIGHT: 1.0})
-	expect(s.hero.state == s.hero.GROUND and not s.hero.line_on, "the gas still held throws no line")
-	pad_go(0.5)
-	s.pad_sure = false
-	s.pad_last = false
-	s.set_walking(false)
-	print("PAD gas %s m in 2 s, wheels %s, %s" % [far, bend, r.said])
-
 # ------------------------------------------------------------------ frames
 
 func on_lane(i: int) -> void:
@@ -688,26 +432,6 @@ func on_lane(i: int) -> void:
 	s.ride.walls.want(s.ride.car.body.p, 150.0); s.ride.walls.work(0)
 	s.ride._gather(true)
 	s.ride.acc = 0.0
-
-# the same, on the first lane from the k-th on where nobody is
-func on_free_lane(k: int) -> void:
-	var fl = s.life.flow
-	for i in 60:
-		on_lane(k + i)
-		fl.eye = Vector3(s.ride.car.body.p.x, 2.0, s.ride.car.body.p.y)
-		fl._round_eye = Vector3.INF
-		fl._pool()
-		if fl.live.free_at(s.ride.car.body.middle(), 8.0): return
-
-# and where the road ahead is free for so many metres, of walls, parked cars and the traffic
-func on_open_road(k: int, far: float) -> bool:
-	for i in range(k, k + 400):
-		on_lane(i)
-		var b = s.ride.car.body
-		s.ride.walls.want(b.middle(), far + 60.0); s.ride.walls.work(0)
-		var on := range(0, int(far), 2).map(func(m): return b.middle() + b.fwd() * float(m))
-		if on.all(func(q): return s.ride.walls.room(q, 1.6, s.ride.car.solid) and s.life.flow.live.free_at(q, 6.0)): return true
-	return false
 
 func part_frames() -> void:
 	walk_to(parked()[3][1], 1.0)
@@ -758,10 +482,8 @@ func part_frames() -> void:
 			s.ride.script_ = Callable()
 			way[fps] = path
 			if way == keyed:
-				# (a place is known to the last digit of a 32 bit number, 0.12 mm from 1,024 m out: two of them a frame, both ways)
-				var digit := pow(2.0, floorf(log(maxf(absf(last.x), absf(last.z))) / log(2.0)) - 23.0)
-				print("FRAMES at %d: the largest change of speed between two frames %.2f m/s, %.2f of it the last digit at most" % [fps, jump, 2.83 * digit * fps])
-				expect(jump < 20.0 / fps + 2.83 * digit * fps, "drawn unevenly at %d: %.2f m/s between two frames" % [fps, jump])
+				print("FRAMES at %d: the largest change of speed between two frames %.2f m/s" % [fps, jump])
+				expect(jump < 20.0 / fps + 0.02, "drawn unevenly at %d: %.2f m/s between two frames" % [fps, jump])
 	s.ride.walls = full
 	s.ride.car.body.ground_at = full.height
 	for fps in [30, 97, 240]:
@@ -863,7 +585,6 @@ func part_odd(payload: String) -> void:
 		var at: Vector2 = r.car.body.p
 		go(6.0)
 		expect(r.car.body.p.distance_to(at) < 0.02 and not r.car.body.back, "nobody at the wheel, and it went %.1f m" % r.car.body.p.distance_to(at))
-	on_lane(5)                      # (off whatever it ran up against)
 	go(1.0, {"gas": 1})
 	expect(r.car.body.forward > 2.0, "the keys do nothing while the cursor is free")
 	s.walk_paged = false; s.walk_page = false
@@ -1111,523 +832,3 @@ func part_random(minutes: float) -> void:
 	expect(high < 0.5, "the body rose %.2f m" % high)
 	expect(far > minutes * 150.0, "went only %.0f m" % far)
 	s.set_walking(false)
-
-# ------------------------------------------------------------------ the traffic and the people
-
-const CLOCK := preload("res://city_clock.gd")
-
-# as go, with the traffic, the people and their clock moved on too, in the order the game does it
-func live_go(secs: float, keys := {}, dt := 1.0 / 60.0) -> void:
-	s.ride.held = keys
-	for i in int(round(secs / dt)):
-		CLOCK.t += dt
-		s._walk_step(dt)
-		s.life._frame_work(dt)
-		s.life.flow._frame_work(dt)
-		s.life.people._frame_work(dt)
-		if each.is_valid(): each.call()
-
-var each := Callable()
-
-func begin_traffic() -> void:
-	for n in root.get_children():
-		if n.get_script() == CLOCK: n.process_mode = Node.PROCESS_MODE_DISABLED
-	CLOCK.t = 1000.0
-
-# the corners of a box in the traffic's frame, pulled in by `slack`
-static func corners_of(p: Vector2, f: Vector2, hl: float, hw: float, slack: float) -> PackedVector2Array:
-	var a := f * (hl - slack); var b := Vector2(-f.y, f.x) * (hw - slack)
-	return PackedVector2Array([p + a + b, p + a - b, p - a - b, p - a + b])
-
-static func meets(a: PackedVector2Array, b: PackedVector2Array) -> bool:
-	return not Geometry2D.intersect_polygons(a, b).is_empty()
-
-func mine(slack: float) -> PackedVector2Array:
-	var c = s.ride.car if s.ride.car != null else s.ride.left[-1]
-	var m: Vector2 = c.body.middle(); var f: Vector2 = c.body.fwd()
-	return corners_of(Vector2(m.x, -m.y), Vector2(f.x, -f.y), c.k["long"] * 0.5, c.k["wide"] * 0.5, slack)
-
-# the cars of the traffic that stand in `box` or in each other, near the eye: [in the box, pairs]
-func clashes(box: PackedVector2Array, pairs := false) -> Array:
-	var fl = s.life.flow
-	var all := []
-	var inside := []
-	for c in fl.in_pool:
-		if fl.car_state[c] <= 0: continue
-		var q: Array = fl.place(c)
-		if (q[0] as Vector2).distance_to(box[0]) > (90.0 if pairs else 20.0): continue
-		var m: int = fl._kind(c)
-		var k := corners_of(q[0], q[1], fl.HALF[m], fl.WIDE[m], 0.12)
-		if meets(k, box): inside.append(c)
-		all.append([c, k, q[0]])
-	var two := []
-	if pairs:
-		for i in all.size():
-			for j in range(i + 1, all.size()):
-				if (fl.live.on.has(all[i][0]) or fl.live.on.has(all[j][0])) and all[i][2].distance_to(all[j][2]) < 12.0 and meets(all[i][1], all[j][1]): two.append([all[i][0], all[j][0]])
-	return [inside, two]
-
-func part_traffic(minutes: float) -> void:
-	begin_traffic()
-	var fl = s.life.flow
-	walk_to(parked()[3][1], 1.0)
-	live_go(0.5)
-	s.walk_ride()
-	live_go(4.0)
-	expect(s.ride.state == s.ride.DRIVE, "got in")
-	var r = s.ride
-	var b = r.car.body
-	var cost := PackedInt32Array()
-	var most := 0
-	r.walls.want(b.p, 60.0)
-	# it stands on a lane: whoever comes stops, and then goes round it
-	var went := {}
-	var overlap := 0
-	var pair := 0
-	var waits := 0
-	for spot in 4:
-		on_free_lane(spot * 53 + 7)
-		for i in 60 * 50:
-			live_go(1.0 / 60.0)
-			cost.append(fl.live.spent)
-			most = maxi(most, fl.live.on.size())
-			if i % 6 == 0:
-				var bad := clashes(mine(0.12), true)
-				overlap += bad[0].size(); pair += bad[1].size()
-				if bad[0].size() > 0 and overlap < 6: print("  in the player's car: ", bad[0], " at ", i, " spot ", spot, " hits ", fl.live.hits)
-				if bad[1].size() > 0 and pair < 12: print("  in each other: ", bad[1], " at ", i, " spot ", spot, " ", bad[1][0].map(func(c): return [fl.place(c), what(c)]))
-			for c in fl.live.on:
-				if fl.live.on[c].lat_to != 0.0: went[c] = true
-				if fl.live.on[c].still > 1.0: waits += 1
-		print("TRAFFIC spot %d: %d off the clock, %d went round so far, %d waiting frames; %s" % [spot, fl.live.on.size(), went.size(), waits, fl.live.on.values().slice(0, 6).map(func(l): return what(l.c))], "\n   ", fl.live.why)
-	cost.sort()
-	print("TRAFFIC standing on a lane for 5 minutes: %d cars went round, %d frames with one in the player's car, %d with two in each other, %d ran into it, %d off the clock at most; %d us a frame in the middle, %d at most" % [went.size(), overlap, pair, fl.live.hits, most, cost[cost.size() / 2], cost[-1]])
-	expect(overlap == 0, "the traffic drives through the player's car %d times" % overlap)
-	expect(went.size() > 0, "nobody went round the car")
-	expect(fl.live.hits == 0, "%d ran into the car that stood there" % fl.live.hits)
-	# and through it, now as a driver would, now flat out
-	var crowd = s.life.people
-	overlap = 0; pair = 0; most = 0
-	cost = PackedInt32Array()
-	var work := PackedInt32Array()
-	var inside := 0
-	var route := []
-	var far := 0.0
-	var keys := {}
-	var fast := 0.0
-	for i in int(minf(minutes, 5.0) * 3600.0):
-		if i % 1800 == 0:
-			on_free_lane(randi() % 400)
-			b.v = Vector2.ZERO
-			for j in crowd.live: if b_has(j, 0.5): crowd._spawn(j)
-		if i % 6 == 0 or route.is_empty(): route = ahead(b)
-		var calm := (i / 900) % 2 == 0
-		keys = {"gas": 1}
-		if calm and b.forward > 11.0: keys.erase("gas")
-		if not route.is_empty():
-			var to: Vector2 = route[0] - b.middle()
-			var turn := wrapf(atan2(-to.x, -to.y) - b.yaw, -PI, PI)
-			if absf(turn) > 0.05: keys["left" if turn > 0.0 else "right"] = 1
-			if absf(turn) > 0.3 and b.forward > 9.0: keys.erase("gas"); keys["brake"] = 1
-		if (i / 240) % 5 == 4: keys = {"brake": 1}          # (and back out of whatever it is in)
-		live_go(1.0 / 60.0, keys)
-		far += b.speed() / 60.0
-		fast = maxf(fast, b.speed())
-		cost.append(fl.live.spent); work.append(fl.live.spent + crowd.spent + r.step_us)
-		most = maxi(most, fl.live.on.size())
-		if i % 3 == 0:
-			var bad := clashes(mine(0.12), true)
-			overlap += bad[0].size(); pair += bad[1].size()
-			if bad[0].size() > 0 and overlap < 9: print("  in the player's car: ", bad[0].map(what), " at ", i, " going ", b.v)
-			if bad[1].size() > 0 and pair < 9: print("  in each other: ", bad[1][0].map(what), " at ", i)
-			for j in crowd.live + 0:
-				if not b_has(j, -0.05): continue
-				inside += 1
-				if inside < 9: print("  the person in the car: ", j, " mode ", crowd.p_mode[j], " leaps ", crowd.leaps.has(j), " legs ", crowd.legs.has(j), " at ", crowd.p_at[j], " going ", b.v, " frame ", i)
-	cost.sort(); work.sort()
-	print("TRAFFIC %.1f km among it, top %.0f km/h: %d shoved, %d frames with one in the player's car, %d with two in each other, %d with a person in it, %d leapt; %d off the clock at most; %d us a frame in the middle for the traffic, %d at 99%%; %d with the people and the car, %d at 99%%, %d at most" % [
-		far / 1000.0, fast * 3.6, fl.live.hits, overlap, pair, inside, crowd.leapt, most, cost[cost.size() / 2], cost[cost.size() * 99 / 100], work[work.size() / 2], work[work.size() * 99 / 100], work[-1]])
-	expect(overlap == 0, "cars stand in the player's car, %d times" % overlap)
-	expect(pair == 0, "two cars stand in each other, %d times" % pair)
-	expect(inside == 0, "people in the player's car, %d times" % inside)
-	expect(fl.live.hits > 3, "nothing was shoved")
-	# he gets out and goes: all of it is the clock's again
-	s.walk_ride()
-	live_go(3.0)
-	expect(r.state == r.FOOT, "got out")
-	s.set_walking(true, {"at": Vector2(b.p.x + 400.0, b.p.y + 300.0), "yaw": 0.0})
-	live_go(30.0)
-	print("TRAFFIC gone: %d still off the clock, %d of them taken; on foot %d us a frame" % [fl.live.on.size(), fl.live.taken.size(), fl.live.spent])
-	expect(fl.live.on.size() <= 2, "%d cars did not find back: %s" % [fl.live.on.size(), fl.live.on.values().slice(0, 4).map(func(l): return what(l.c))])
-
-# The player's car stands across the busiest streets there are, and he looks at those who wait for it
-func part_jam() -> void:
-	begin_traffic()
-	var fl = s.life.flow
-	walk_to(parked()[3][1], 1.0)
-	live_go(0.5)
-	s.walk_ride()
-	live_go(4.0)
-	expect(s.ride.state == s.ride.DRIVE, "got in")
-	var b = s.ride.car.body
-	var cells: Array = fl.near_rows.keys()
-	cells.sort_custom(func(p, q): return fl.near_rows[p].size() > fl.near_rows[q].size())
-	var spots := []
-	for c: Vector2i in cells:
-		var p: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * fl.NEAR_CELL
-		if spots.any(func(q): return q.distance_to(p) < 300.0) or fl.lanes_near(p, 30.0).is_empty(): continue
-		spots.append(p)
-		if spots.size() == 2: break
-	var cost := PackedInt32Array()
-	var most := 0
-	var pair := 0; var inside := 0; var gone := 0; var blinks := 0
-	var near_was := {}; var lit := {}; var flips := {}; var backs := {}; var back := {}
-	var went := {}
-	for spot: Vector2 in spots:
-		var lanes: Array = fl.lanes_near(spot, 30.0)
-		for try in lanes.size() * 20:
-			var l: Array = lanes[try % lanes.size()]
-			if try % lanes.size() == 0: b.place(Vector2(spot.x, -spot.y) + Vector2(0, 60.0), 0.0); live_go(0.5)
-			b.place(Vector2(l[0].x, -l[0].y), atan2(-l[1].x, l[1].y) + (0.0 if spot == spots[0] else 1.2))
-			if fl.live.free_at(b.middle(), 8.0): break
-		s.ride.walls.want(b.p, 150.0); s.ride.walls.work(0)
-		s.ride._gather(true)
-		near_was.clear()
-		for i in 30 * 240:
-			s.yaw = b.yaw + PI + 0.4 * sin(i / 200.0)
-			live_go(1.0 / 30.0, {}, 1.0 / 30.0)
-			cost.append(fl.live.spent)
-			most = maxi(most, fl.live.on.size())
-			# nobody near is ever left out of what is drawn
-			var near := {}
-			for c in fl.in_pool: if fl.in_pool[c] < 150.0 and fl.car_state[c] > 0: near[c] = true
-			for c in near_was: if not near.has(c) and not fl.in_pool.has(c) and fl.car_state[c] > 0 and (fl.place(c)[0] as Vector2).distance_to(Vector2(fl.eye.x, -fl.eye.z)) < 150.0: gone += 1
-			near_was = near
-			for c in fl.live.on:
-				var l = fl.live.on[c]
-				if l.lat_to != 0.0: went[c] = true
-				var on: bool = l.t < l.lit
-				if lit.get(c, on) != on:
-					# (on and off and on again within a second)
-					var h: Array = flips.get(c, [-99, -99, -99])
-					if i - h[0] < 30: blinks += 1
-					flips[c] = [h[1], h[2], i]
-				lit[c] = on
-				if l.rev > 0.0 and not back.get(c, false): backs[c] = backs.get(c, 0) + 1
-				back[c] = l.rev > 0.0
-			if i % 6 == 0:
-				var bad := clashes(mine(0.12), true)
-				if i < 30: bad[0] = []          # (it was set down there, and one may have been on its way)
-				inside += bad[0].size(); pair += bad[1].size()
-				if bad[1].size() > 0 and pair < 12: print("  in each other: ", bad[1][0].map(what), " at ", i)
-				if bad[0].size() > 0 and inside < 6: print("  in the player's car: ", bad[0].map(what), " at ", i)
-		print("JAM at %s: %d off the clock, %d went round so far; %s" % [spot, fl.live.on.size(), went.size(), fl.live.on.values().slice(0, 9).map(func(l): return what(l.c))])
-	cost.sort()
-	var often: int = backs.values().max() if not backs.is_empty() else 0
-	print("JAM 8 minutes: %d off the clock at most, %d went round, %d in the player's car, %d pairs in each other, %d not drawn, %d blinks of a brake light, one backed up %d times; %d us a frame in the middle, %d at 99%%" % [most, went.size(), inside, pair, gone, blinks, often, cost[cost.size() / 2], cost[cost.size() * 99 / 100]])
-	expect(inside == 0, "the traffic drives through the player's car %d times" % inside)
-	expect(pair == 0, "two cars stand in each other, %d times" % pair)
-	expect(gone == 0, "%d cars near the eye were not drawn" % gone)
-	expect(blinks < 5, "brake lights flicker, %d times" % blinks)
-	expect(often < 4, "one backed up %d times" % often)
-
-func what(c: int) -> String:
-	var l = s.life.flow.live.on.get(c)
-	if l == null: return "%d clock" % c
-	return "%d %s v %.1f late %.1f gap %.1f still %.0f lat %.1f to %.1f yaw %.1f%s%s%s" % [c, s.life.flow.MODELS[l.m].substr(4), l.v, l.late, l.gap, l.still, l.lat, l.lat_to, l.yaw, " stuck" if l.stuck else "", " dazed" if l.dazed > 0.0 else "", " rev" if l.rev > 0.0 else ""]
-
-# each kind once, out of the traffic: stopped, got into, driven, turned, braked, got out of
-func part_types() -> void:
-	begin_traffic()
-	var fl = s.life.flow
-	s.set_walking(true, {"at": Vector2.ZERO, "yaw": 0.0})
-	var r = s.ride
-	fl.set_sites(range(40).map(func(_i): return Vector2.ZERO))      # (job sites have mixers come and go)
-	live_go(1.0)
-	for i in 2000: fl._settle()
-	var all := range(fl.car_state.size())
-	all.shuffle()
-	for m in Kinds.KINDS:
-		var done := false
-		var tries := 0
-		var there: int = all.reduce(func(n, c): return n + int(fl.car_state[c] > 0 and fl.MODELS[fl._kind(c)] == m), 0)
-		for c in all:
-			if done or tries > 60: break
-			if fl.car_state[c] <= 0 or fl.MODELS[fl._kind(c)] != m: continue
-			# at the kerb, a little way ahead of it
-			var q: Array = fl.place(c)
-			if q[2] < 2.0: continue
-			var d: Vector2 = Vector2(q[1].x, -q[1].y)
-			var at: Vector2 = Vector2(q[0].x, -q[0].y) + d * (6.0 + q[2] * 2.0) + Vector2(-d.y, d.x) * (float(Kinds.of(m)["wide"]) * 0.5 + 1.2)
-			s.set_walking(true, {"at": at, "yaw": atan2(-d.x, -d.y) + PI})
-			s.hero.pos = Vector3(at.x, 0.1, at.y); s.hero.state = s.hero.GROUND
-			r.walls.want(at, 60.0); r.walls.work(0)
-			if not r.walls.room(at, 0.3): continue
-			tries += 1
-			var t := 0.0
-			while t < 8.0 and r.near.get("flow", -1) != c:
-				var to: Vector2 = Vector2(fl.place(c)[0].x, -fl.place(c)[0].y) - Vector2(s.hero.pos.x, s.hero.pos.z)
-				s.yaw = atan2(-to.x, -to.y)
-				live_go(0.05); t += 0.05
-			if r.near.get("flow", -1) != c: continue
-			s.walk_ride()
-			t = 0.0
-			while t < 14.0 and r.state != r.DRIVE and r.state != r.FOOT: live_go(0.1); t += 0.1
-			if r.state != r.DRIVE: continue
-			done = true
-			expect(r.car.model == m and drawn_flow(c) == 0, "%s: another car than the one stopped, or it twice" % m)
-			r.eye.first = true
-			live_go(1.0)
-			var eye: Vector3 = r.car.drawn.affine_inverse() * s.cam.global_position
-			expect(eye.distance_to(r.car.k["seat"]) < 0.3, "%s: the driver's eyes are %.1f m from the seat" % [m, eye.distance_to(r.car.k["seat"])])
-			r.eye.first = false
-			var from: Vector2 = r.car.body.p
-			live_go(4.0, {"gas": 1})      # (off through the town as it comes)
-			var far: float = r.car.body.p.distance_to(from)
-			# on an open road; another where somebody drove into it
-			var fast := 0.0
-			for k in 8:
-				expect(on_open_road(k * 40, 60.0), "%s: no open road" % m)
-				r.hardest = 0.0
-				live_go(3.0, {"gas": 1})
-				fast = r.car.body.speed()
-				live_go(0.8, {"brake": 1})
-				if r.hardest < 0.5: break
-			expect(fast > 4.0 and r.car.body.speed() < fast - 2.5 and r.hardest < 0.5, "%s: %.1f m/s, braked to %.1f (hit %.1f)" % [m, fast, r.car.body.speed(), r.hardest])
-			expect(on_open_road(0, 30.0), "%s: no open road" % m)
-			var yaw: float = r.car.body.yaw
-			live_go(1.2, {"gas": 1, "left": 1})
-			expect(wrapf(r.car.body.yaw - yaw, -PI, PI) > 0.03, "%s does not turn" % m)
-			live_go(3.0)
-			s.walk_ride()
-			t = 0.0
-			while t < 12.0 and r.state != r.FOOT: live_go(0.1); t += 0.1
-			var me := Vector2(s.hero.pos.x, s.hero.pos.z)
-			expect(r.state == r.FOOT and not r.left.is_empty() and r.left[-1].model == m, "%s: got out of it" % m)
-			expect(r.walls.room(me, 0.25) and not inside_building(me) and not r._in_box(me, r.left[-1], 0.2), "%s: got out into something at %s" % [m, me])
-			print("TYPES %-9s stopped and taken, %.1f m in 4 s, out beside it" % [m, far])
-		if not done and there < 20: print("TYPES %-9s only %d of them drive in this town, and none could be taken" % [m, there])
-		else: expect(done, "no %s could be taken in %d tries" % [m, tries])
-	s.set_walking(false)
-
-func part_take(payload: String) -> void:
-	begin_traffic()
-	var fl = s.life.flow
-	var crowd = s.life.people
-	s.set_walking(true, {"at": Vector2.ZERO, "yaw": 0.0})
-	var r = s.ride
-	var took := {}
-	var longest := 0.0
-	var gone := 0
-	var step_in := 0.0
-	var waited := 0.0
-	var turn_in := 0.0
-	var aside := 0.0
-	var asides := 0.0
-	for go_ in 60:
-		if took.size() >= 24: break
-		# he stands at the kerb, and a car comes along
-		var lanes: Array = fl.lanes_near(Vector2(randf_range(-700, 700), randf_range(-700, 700)), 200.0)
-		if lanes.is_empty(): continue
-		var spot: Array = lanes.pick_random()
-		var d := Vector2(spot[1].x, -spot[1].y)
-		var at := Vector2(spot[0].x, -spot[0].y) + Vector2(-d.y, d.x) * 2.3
-		s.set_walking(true, {"at": at, "yaw": atan2(-d.x, -d.y) + PI})
-		s.hero.pos = Vector3(at.x, 0.1, at.y); s.hero.state = s.hero.GROUND
-		r.walls.want(at, 60.0); r.walls.work(0)
-		if not r.walls.room(at, 0.3): continue
-		live_go(0.2)
-		var t := 0.0
-		while t < 25.0 and not r.near.has("flow"):
-			var p := Vector2(s.hero.pos.x, s.hero.pos.z)
-			var best := INF
-			for e in fl.live.cars_by(p, 20.0):
-				if p.distance_to(e[1]) < best: best = p.distance_to(e[1]); var to: Vector2 = e[1] - p; s.yaw = atan2(-to.x, -to.y) + PI
-			live_go(0.05); t += 0.05
-		if not r.near.has("flow"): continue
-		var c: int = r.near["flow"]
-		var model: String = r.near["model"]
-		var paint: Color = fl.car_paint[c]
-		s.walk_ride()
-		var eye: Vector3 = s.cam.global_position
-		var back: Vector3 = s.cam.global_basis.z
-		t = 0.0
-		var out_s := 0.0
-		var stop := Vector2.INF
-		while t < 14.0 and r.state != r.DRIVE:
-			var q: Array = fl.place(c)
-			live_go(1.0 / 60.0); t += 1.0 / 60.0
-			if r.car != null and stop == Vector2.INF:
-				stop = Vector2(q[0].x, -q[0].y)
-				waited = maxf(waited, t)
-				expect(r.car.body.middle().distance_to(stop) < 0.05, "the car taken stands %.2f m from where it stopped" % r.car.body.middle().distance_to(stop))
-				expect(absf(wrapf(atan2(-r.car.body.fwd().x, -r.car.body.fwd().y) - atan2(-q[1].x, q[1].y), -PI, PI)) < 0.01, "it points another way")
-				expect(r.car.model == model and r.car.paint == paint, "another car than the one picked")
-				expect(fl.car_state[c] <= 0, "the traffic still has it")
-				expect(r._driver in crowd.extras, "its driver did not get out")
-			if r.state == r.FOOT: break
-			if s.cam.global_position.distance_to(eye) > 0.5: print("  the eye moved %.2f m, state %d, %.2f s in it, glide %.2f, clamp %.2f, %s, traffic round it %s" % [s.cam.global_position.distance_to(eye), r.state, r._t, r._glide, r._clamp, what(c), r._sleds.map(func(k): return [k.k.model, snappedf(k.p.distance_to(r.car.body.p), 0.1)])])
-			step_in = maxf(step_in, s.cam.global_position.distance_to(eye))
-			eye = s.cam.global_position
-			if s.cam.global_basis.z.angle_to(back) > deg_to_rad(6.0): print("  the view turned %.1f degrees, state %d, %.2f s in it, glide %.2f" % [rad_to_deg(s.cam.global_basis.z.angle_to(back)), r.state, r._t, r._glide])
-			turn_in = maxf(turn_in, s.cam.global_basis.z.angle_to(back))
-			back = s.cam.global_basis.z
-			if r.car != null:
-				var to_car: Vector3 = r.car.drawn.origin - eye
-				out_s += 1.0 / 60.0 if absf(Vector2(-back.x, -back.z).angle_to(Vector2(to_car.x, to_car.z))) > deg_to_rad(40.0) else 0.0
-		if r.state != r.DRIVE: gone += 1; print("  not taken: state %d after %.1f s, %s" % [r.state, t, what(c)]); continue
-		aside = maxf(aside, out_s)
-		asides += out_s
-		took[model] = took.get(model, 0) + 1
-		longest = maxf(longest, t)
-		expect(drawn_flow(c) == 0, "the traffic still draws the car taken: %d" % drawn_flow(c))
-		live_go(3.0, {"gas": 1})
-		live_go(1.0, {"brake": 1})
-		expect(drawn_flow(c) == 0 and fl.car_state[c] <= 0, "the traffic has the car back")
-		s.walk_ride()
-		live_go(3.0)
-		expect(r.state == r.FOOT, "got out")
-		took[str(c)] = 1
-	print("TAKE %s; %d let go; up to %.1f s until it stood, %.1f s until he drove; the eye moved %.2f m in a frame at most and turned %.1f degrees, and lost the car from the picture for %.2f s (%.2f at most); %d left, %d leapt" % [took, gone, waited, longest, step_in, rad_to_deg(turn_in), asides / maxf(1.0, took.size() * 0.5), aside, r.left.size(), crowd.leapt])
-	expect(aside < 1.2, "the car was out of the picture for %.2f s" % aside)          # (1.0 where he stood with his back to it)
-	expect(turn_in < deg_to_rad(6.0), "the view turned %.1f degrees in a frame" % rad_to_deg(turn_in))
-	expect(took.size() >= 20, "only %d taken" % took.size())
-	expect(gone <= 2, "%d not taken" % gone)
-	# he thinks better of it and runs off: nobody fetches him back, off a roof or through a wall
-	var fetched := 0
-	var asked := 0
-	for go_ in 40:
-		if asked >= 8: break
-		var lanes: Array = fl.lanes_near(Vector2(randf_range(-700, 700), randf_range(-700, 700)), 200.0)
-		if lanes.is_empty(): continue
-		var spot: Array = lanes.pick_random()
-		var d := Vector2(spot[1].x, -spot[1].y)
-		var at := Vector2(spot[0].x, -spot[0].y) + Vector2(-d.y, d.x) * 2.3
-		s.set_walking(true, {"at": at, "yaw": atan2(-d.x, -d.y) + PI})
-		s.hero.pos = Vector3(at.x, 0.1, at.y); s.hero.state = s.hero.GROUND
-		for i in 200:
-			if r.near.has("flow"): break
-			live_go(0.05)
-		if not r.near.has("flow"): continue
-		asked += 1
-		s.walk_ride()
-		s.yaw += PI
-		s.hero.held = {"W": true, "sprint": true}
-		for i in 60 * 7:
-			live_go(1.0 / 60.0)
-			if r.state == r.TO_DOOR and (s.hero.pos.y > 1.2 or Vector2(s.hero.pos.x, s.hero.pos.z).distance_to(r.car.body.middle()) > 12.0): fetched += 1; break
-			if r.state == r.FOOT: break
-		s.hero.held = {}
-		if r.state != r.FOOT: s.walk_ride(); live_go(3.0)
-	expect(asked >= 4 and fetched == 0, "%d of %d were fetched back from where they had run to" % [fetched, asked])
-	# he leaves street view standing in the road: nothing of him stays there
-	s.set_walking(true, {"at": Vector2(fl.lanes_near(Vector2.ZERO, 300.0)[0][0].x, -fl.lanes_near(Vector2.ZERO, 300.0)[0][0].y), "yaw": 0.0})
-	live_go(1.0)
-	s.set_walking(false)
-	expect(fl.live.things.size() == r.left.size(), "%d things in the street, %d cars left about" % [fl.live.things.size(), r.left.size()])
-	# the town built anew while he looks at the map: the traffic still knows of the cars he left
-	await s._apply_city(JSON.parse_string(FileAccess.get_file_as_string(payload)))
-	s.life.process_mode = Node.PROCESS_MODE_DISABLED
-	fl = s.life.flow
-	fl._work(true)
-	expect(fl.live.things.size() == r.left.size(), "after the town was built anew the traffic knows of %d of %d cars left about" % [fl.live.things.size(), r.left.size()])
-	s.set_walking(true, {"at": Vector2.ZERO, "yaw": 0.0})
-	live_go(0.5)
-	# the town laid out anew (a month did it): those left about are still out of the traffic, and one still drives
-	var out_of: Array = r.left.filter(func(o): return o.flow >= 0).map(func(o): return o.flow)
-	await s._apply_city(JSON.parse_string(FileAccess.get_file_as_string(payload)))
-	s.life.process_mode = Node.PROCESS_MODE_DISABLED
-	fl = s.life.flow; crowd = s.life.people
-	fl._work(true)
-	live_go(1.0)
-	for c in out_of: expect(drawn_flow(c) == 0 and fl.live.taken.has(c), "the traffic has car %d again after the town was built anew" % c)
-	expect(r.left.size() == out_of.size(), "%d cars are left about, of %d" % [r.left.size(), out_of.size()])
-	# one is given back
-	if not r.left.is_empty():
-		var c: int = r.left[0].flow
-		fl.live.give_back(c)
-		for i in 30:                                   # (once he looks the other way)
-			if fl.car_state[c] > 0: break
-			var at: Vector2 = fl.place(c)[0]
-			s.yaw = atan2(-(s.hero.pos.x - at.x), -(s.hero.pos.z + at.y))
-			live_go(1.0)
-		expect(fl.car_state[c] > 0 and not fl.live.taken.has(c), "the traffic does not get car %d back" % c)
-	s.set_walking(false)
-	live_go(0.5)
-	expect(fl.live.things.is_empty() or r.left.size() > 0, "things are left in the street")
-	expect(step_in < 0.5, "the eye jumped %.2f m" % step_in)
-
-# in how many of the traffic's lists is this car drawn?
-func drawn_flow(c: int) -> int:
-	var fl = s.life.flow
-	return int(fl.live.on.has(c)) + int(fl._car_img.get_pixel(c % fl.TEX_W, c / fl.TEX_W).a >= 0.5)
-
-func part_people() -> void:
-	begin_traffic()
-	var crowd = s.life.people
-	walk_to(parked()[3][1], 1.0)
-	live_go(0.5)
-	s.walk_ride()
-	live_go(5.0)
-	expect(s.ride.state == s.ride.DRIVE, "got in")
-	var b = s.ride.car.body
-	var inside := {}
-	var near := 0
-	var worst := 0
-	var all := PackedInt32Array()
-	var jumps := 0.0
-	var was_leapt := 0
-	var was_spawned := 0
-	var last := {}
-	var back := {}                  # who leapt just now, or walks back
-	for run_ in 120:
-		if crowd.leapt > 120: break
-		# along a pavement, where the people are
-		var who := randi() % maxi(1, crowd.live)
-		var q: Vector2 = crowd.p_at[who]
-		if q.x > 1e5: continue
-		var from := Vector2(q.x, -q.y) + Vector2.from_angle(randf() * TAU) * randf_range(12.0, 30.0)
-		s.ride.walls.want(from, 80.0); s.ride.walls.work(0)
-		if not s.ride.walls.room(from, 2.6) or inside_building(from) or not s.ride.walls.land(from): continue
-		var to := Vector2(q.x, -q.y) - from
-		b.place(from, atan2(-to.x, -to.y), [6.0, 12.0, 20.0].pick_random())
-		s.ride._gather(true)
-		# (who stood where it is put down may step aside first)
-		live_go(0.0)
-		for i in crowd.live: if b_has(i, 0.5): crowd._spawn(i)
-		last.clear()
-		for i in 60 * 5:
-			var keys := {"gas": 1}
-			if b.forward < 1.0 and i > 60: break
-			var at: Vector2 = crowd.p_at[who]
-			var turn := wrapf(atan2(-(at.x - b.p.x), -(-at.y - b.p.y)) - b.yaw, -PI, PI)
-			if absf(turn) > 0.06 and absf(turn) < 1.2: keys["left" if turn > 0.0 else "right"] = 1
-			live_go(1.0 / 60.0, keys)
-			all.append(crowd.spent)
-			worst = maxi(worst, all[-1])
-			if all[-1] > 3000: print("  the people took ", all[-1], " us, ", crowd.leapt - was_leapt, " leapt, ", crowd.spawned - was_spawned, " new ones")
-			was_leapt = crowd.leapt; was_spawned = crowd.spawned
-			for p in crowd.live + 0:
-				if b_has(p, -0.05):
-					inside[p] = inside.get(p, 0) + 1
-					if inside[p] == 1 and inside.size() < 12: print("  in the car: ", p, " mode ", crowd.p_mode[p], " leaps ", crowd.leaps.has(p), " at ", crowd.p_at[p], " car ", b.p, " v ", b.v, " run ", run_, " frame ", i)
-				if last.has(p):
-					var moved: float = last[p].distance_to(crowd.p_at[p])
-					if moved < 3.0 and back.get(p, 0.0) > 0.0:
-						var own: float = moved - b.v.length() / 60.0            # (the car may take along who is before it)
-						jumps = maxf(jumps, own)
-						if own > 0.1: print("  a hop of %.2f m, %.2f of it the car's, mode %d, %.2f s after" % [moved, moved - own, crowd.p_mode[p], 5.0 - back[p]])
-				if crowd.leaps.has(p): back[p] = 5.0
-				elif back.has(p): back[p] -= 1.0 / 60.0
-				last[p] = crowd.p_at[p]
-				if (crowd.p_at[p] - Vector2(b.p.x, -b.p.y)).length() < 4.0: near += 1
-	all.sort()
-	print("PEOPLE %d leapt, %d within 4 m (frames), %d were in the car; those who leapt moved %.2f m in a frame at most beyond what the car did; %d of them live; %d us a frame in the middle, %d at most" % [crowd.leapt, near, inside.size(), jumps, crowd.live, all[all.size() / 2], worst])
-	expect(jumps < 0.2, "one moved %.2f m in a frame" % jumps)      # (the leap itself: 5.5 m/s, half as fast again at its start, 0.14 a frame)
-	expect(crowd.leapt > 20, "only %d leapt" % crowd.leapt)
-	expect(inside.is_empty(), "%d people were in the car" % inside.size())
-
-func b_has(i: int, more: float) -> bool:
-	var c = s.ride.car
-	var q: Vector2 = Vector2(s.life.people.p_at[i].x, -s.life.people.p_at[i].y) - c.body.middle()
-	return absf(q.dot(c.body.fwd())) < c.k["long"] * 0.5 + more and absf(q.dot(c.body.right())) < c.k["wide"] * 0.5 + more

@@ -1,6 +1,3 @@
 [
- {"name": "w_st01", "town": "giant", "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63", "pad": 120,
-  "asks": ["8|w_st01:125,374,415.5,56,-1.019,14.75,6,clear,63;w_st06:427,167,48.7,56,-0.535,12.25,9,clear,63"]},
- {"name": "w_small", "town": "natural",
-  "asks": ["8|w_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;w_building:70,-294,95,225,-0.05;w_corner:40,-215,120,300,-0.05;w_usual:65,-224,450,331,0.0"]}
+ {"name": "pw_walls", "on": "ubuntu-24.04", "run": "for s in walls.gdshader mason.gdshader trim.gdshader; do bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all; bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low; done"}
 ]

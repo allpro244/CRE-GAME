@@ -4,50 +4,50 @@
 // It never blocks time — the decisions that must stop the clock keep their
 // cards (ui/panels/modals.tsx); this rail is for everything that can wait a
 // beat but should not wait a season.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNativeReads } from "@/state/nativeReads";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { buildDocket, snoozeUntil, type DocketItem } from "@/ui/docket/build";
+import { docketGroups, snoozeUntil, type DocketItem } from "@/ui/docket/build";
+import { useOpenItems } from "@/ui/docket/useOpenItems";
 import { openFrom } from "@/ui/listOrder";
+import { placeName } from "@/ui/placeName";
 import "./docket.css";
 
 /** `drop`: the same list under the top bar's button, over any page: always open, and `onGo` closes it. */
 export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: () => void }) {
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
-  const snooze = useStore((s) => s.docketSnooze);
   const page = useStore((s) => s.page);
 
   // Collapsed state survives reload; it is a reading preference, not a fact
   // about the campaign, so it lives in localStorage rather than the save.
-  const notes = useStore((s) => s.monthNotes);
   const [openPref, setOpen] = useState(() => {
     try { return localStorage.getItem("bw:docket") !== "shut"; } catch { return true; }
   });
   const open = drop || openPref;
-  // The month whose arrivals the header should pulse for, or null when quiet.
-  const [pulseM, setPulseM] = useState<number | null>(null);
-  // "+N more" was dead text; it opens the rest now (the list scrolls).
-  const [showAll, setShowAll] = useState(false);
+  // NOTICES ARE ONLY NEWS (owner, 2026-12-31): one line with their number while something above them wants you, until the
+  // player opens them, and then as they left it.
+  const [knowPref, setKnow] = useState(() => {
+    try { return localStorage.getItem("bw:docket-notices"); } catch { return null; }
+  });
+  // What the last month put on the list: washed once, so a new row is seen without a message about it.
+  const [fresh, setFresh] = useState<{ month: number; keys: Set<string> } | null>(null);
   const prevRef = useRef<{ month: number; keys: Set<string> } | null>(null);
 
-  const reads = useNativeReads();
-  const items = useMemo<DocketItem[]>(() => {
-    if (!game || game.gameOver) return [];
-    return buildDocket(game, parcels, snooze, showAll, notes);
-  }, [reads, game, parcels, snooze, showAll, notes]);
+  const items = useOpenItems();
 
-  // Pulse the header once when an advance lands a month that brought
-  // something new — a snooze expiring or a re-render does not qualify.
+  // A row that comes back from a snooze, or a re-render, is not new: only one a month played here brought.
   useEffect(() => {
     if (!game) { prevRef.current = null; return; }
     const prev = prevRef.current;
-    if (prev && game.month !== prev.month && items.some((it) => !prev.keys.has(it.key))) {
-      setPulseM(game.month);
+    if (prev && game.month > prev.month) setFresh({ month: game.month, keys: new Set(items.filter((it) => !prev.keys.has(it.key)).map((it) => it.key)) });
+    // (the month's answers may land a moment after it: what they add is new too)
+    else if (prev && fresh?.month === game.month) {
+      const more = items.filter((it) => !prev.keys.has(it.key) && !fresh.keys.has(it.key));
+      if (more.length) setFresh({ month: game.month, keys: new Set([...fresh.keys, ...more.map((it) => it.key)]) });
     }
     prevRef.current = { month: game.month, keys: new Set(items.map((it) => it.key)) };
-  }, [game, items]);
+  }, [game, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // HOW MANY ROWS ARE BELOW THE EDGE: at 1280x720 three of eight showed, and only a fade said there was more.
   const listRef = useRef<HTMLDivElement>(null);
@@ -56,30 +56,39 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
     const el = listRef.current;
     if (!el) { setBelow(0); return; }
     const end = el.getBoundingClientRect().bottom;
-    setBelow([...el.querySelectorAll(".docket-row:not(.docket-more)")].filter((r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2 > end; }).length);
+    setBelow([...el.querySelectorAll(".docket-row")].filter((r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2 > end; }).length);
   };
   useEffect(() => {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [items, open]);
+  }, [items, open, knowPref]);
 
   if (!game || game.gameOver || (items.length === 0 && !drop)) return null;
 
-  // TWO GROUPS (UI_IMPROVEMENTS_PLAN §2): what wants an answer, by when; and
-  // what is worth knowing. buildDocket already put the answers first.
-  const answer = items.filter((it) => it.more === undefined && (it.urgent || it.due !== undefined));
-  const know = items.filter((it) => !answer.includes(it));
-  const folded = items.reduce((n, it) => n + (it.more ?? 0), 0);
-  const knowN = know.reduce((n, it) => n + (it.more ?? 1), 0);
-  const counts = [answer.length ? `${answer.length} to answer` : "", knowN ? `${knowN} notice${knowN === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+  // WHAT NEEDS YOU, THEN WHAT IS ONLY NEWS (owner, 2026-12-31): what is being lost under a red head, what wants an answer
+  // under a blue one, and the notices last. buildDocket already put them in this order.
+  const { risk, answer, know } = docketGroups(items);
+  const needs = risk.length + answer.length;
+  const knowOpen = drop || needs === 0 || knowPref === "open";
+  const notices = `${know.length} notice${know.length === 1 ? "" : "s"}`;
   // folded, the rail is one line that still says what is waiting
-  const kicker = !open ? counts : `Open items ${answer.length + knowN}`;
+  const kicker = open ? (needs ? "Needs you" : "Open items") : needs ? "Needs you" : notices;
 
   const toggle = () => {
     const v = !open;
     try { localStorage.setItem("bw:docket", v ? "open" : "shut"); } catch { /* private mode */ }
     setOpen(v);
+  };
+  const toggleKnow = () => {
+    const v = knowOpen ? "shut" : "open";
+    try { localStorage.setItem("bw:docket-notices", v); } catch { /* private mode */ }
+    setKnow(v);
+    // opened, they come up from under the edge
+    if (v === "open") requestAnimationFrame(() => {
+      const el = listRef.current, head = el?.querySelector<HTMLElement>(".docket-know");
+      if (el && head) el.scrollBy({ top: head.getBoundingClientRect().top - el.getBoundingClientRect().top, behavior: "smooth" });
+    });
   };
 
   const openItem = (it: DocketItem) => {
@@ -93,13 +102,20 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
   };
   const later = (it: DocketItem, until: number) => useStore.getState().snoozeDocket(it.key, until);
 
+  const placeOf = (it: DocketItem) => { const b = it.bbl ?? it.attnKey?.split(":")[1]; return b && parcels?.[b] ? placeName(parcels[b].address, b) : undefined; };
+  const rows = (list: DocketItem[], wants: boolean) => list.map((it) => (
+    <Row key={it.key} it={it} month={game.month} wants={wants} fresh={fresh?.month === game.month && fresh.keys.has(it.key)}
+      place={placeOf(it)} open={() => openItem(it)} later={later} onGo={onGo} />
+  ));
+
+  const knowHead = drop
+    ? <div className="docket-know"><span>{notices}</span></div>
+    : <button type="button" className="docket-know" aria-expanded={knowOpen} onClick={toggleKnow}><span>{notices}</span><b>{knowOpen ? "Hide" : "Show"}</b></button>;
+
   return (
     <div className={"year-rail docket" + (drop ? " docket-drop" : "")} role="status" aria-label="Open items">
-      <div
-        className={"docket-head" + (pulseM === game.month ? " docket-head-pulse" : "")}
-        onAnimationEnd={() => setPulseM(null)}
-      >
-        <div className="year-rail-kicker docket-kicker">{kicker}</div>
+      <div className="docket-head">
+        <div className="docket-kicker">{kicker}{needs > 0 && <b className={risk.length ? "neg" : ""}>{needs}</b>}</div>
         {!drop && <button
           type="button"
           className="docket-chev"
@@ -111,127 +127,108 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
       </div>
 
       {open && (
-        <div className="docket-list" ref={listRef} onScroll={measure}>
+        <div className={"docket-list" + (below > 0 ? " is-cut" : "")} ref={listRef} onScroll={measure}>
           {items.length === 0 && <div className="docket-sub">None</div>}
-          {[["Answer by", answer], ["Notices", know]].map(([label, list]) => (list as DocketItem[]).length > 0 && (
-            <div key={label as string} className="docket-group">
-              {answer.length > 0 && <div className="docket-group-h">{label as string}</div>}
-              {(list as DocketItem[]).map((it) =>
-            it.more !== undefined ? (
-              <button key={it.key} type="button" className="docket-row docket-more docket-more-btn" onClick={() => setShowAll(true)}>{it.title}</button>
-            ) : (
-              <div key={it.key} className={"docket-row" + (answer.includes(it) ? "" : " docket-plain") + (it.urgent ? " docket-urgent" : "") + (it.nudge ? " docket-nudge" : "")}>
-                {answer.includes(it) && <Due due={it.due} month={game.month} urgent={it.urgent} />}
-                {/* The words are the link. Every row used to carry an Open button
-                    as well — two buttons a row, twelve on a busy month, every one
-                    of them saying the same thing. The sentence is the target now;
-                    buttons are kept for rows whose action is something other
-                    than "go there". */}
-                {(it.attnKey || it.bbl || it.bbls || it.page) ? (
-                  <button
-                    type="button"
-                    className="docket-title docket-title-link"
-                    onClick={() => openItem(it)}
-                  >
-                    <span className="docket-line">{said(it)}</span>
-                    {it.sub && <span className="docket-sub">{it.sub}</span>}
-                  </button>
-                ) : (
-                  <span className="docket-title">
-                    <span className="docket-line">{said(it)}</span>
-                    {it.sub && <span className="docket-sub">{it.sub}</span>}
-                  </span>
-                )}
-                {it.leaseId !== undefined ? (
-                  <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" disabled={!!it.signOff}
-                      title={it.signOff}
-                      onClick={() => useStore.getState().respondLoi(it.leaseId!, "accept")}>{it.prelease ? "Accept" : `Sign${it.signCost ? `, ${it.signCost}` : ""}`}</button>
-                    {!it.final && <button type="button" className="year-rail-go"
-                      onClick={() => {
-                        onGo?.();
-                        useStore.getState().setLoiFocus(it.leaseId!, true);
-                        if (it.bbl) useStore.getState().focus(it.bbl);
-                        useStore.getState().setPage("deals");
-                      }}>Counter</button>}
-                    <button type="button" className="year-rail-go"
-                      onClick={() => useStore.getState().respondLoi(it.leaseId!, "decline")}>Decline</button>
-                    {it.signOff && <span className="docket-off">{it.signOff}</span>}
-                  </span>
-                ) : it.askFix !== undefined || it.viewLoi ? (
-                  <span className="docket-lease-actions">
-                    {it.askFix !== undefined && <button type="button" className="year-rail-go"
-                      onClick={() => { onGo?.(); useStore.getState().openProperty(it.askFix!, "ask"); }}>Set asking rent</button>}
-                    <button type="button" className="year-rail-go"
-                      onClick={() => {
-                        onGo?.();
-                        if (!it.final && it.attnKey?.startsWith("loi:")) useStore.getState().setLoiFocus(Number(it.attnKey.slice(4)));
-                        useStore.getState().setPage("deals");
-                      }}>{it.key.startsWith("lois:") ? "View LOIs" : "View LOI"}</button>
-                  </span>
-                ) : it.askId !== undefined ? (
-                  <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" disabled={!!it.askOff}
-                      title={it.askOff}
-                      onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant</button>
-                    <button type="button" className="year-rail-go"
-                      onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
-                    {it.askOff && <span className="docket-off">{it.askOff}</span>}
-                  </span>
-                ) : it.hire !== undefined ? (
-                  <span className="docket-lease-actions">
-                    <button type="button" className="year-rail-go" onClick={() => useStore.getState().broker(it.hire!, true)}>Hire broker</button>
-                  </span>
-                ) : it.apply ? (
-                  <button type="button" className="year-rail-go docket-apply"
-                    onClick={() => {
-                      if (it.apply?.buyBox) useStore.getState().setBuyBox(it.apply.buyBox);
-                    }}>
-                    {it.apply.label}
-                  </button>
-                ) : <span />}
-                {/* urgent items get no Later — a balloon inside six months
-                    does not go away because you asked */}
-                {/* A tape line is this month's news and leaves the docket next
-                    month on its own, so "Later" (three months) meant nothing on
-                    it: the honest control is dismiss. */}
-                {it.urgent ? <span /> : it.key.startsWith("news:") ? (
-                  <button
-                    type="button"
-                    className="year-rail-go docket-later docket-dismiss"
-                    onClick={() => later(it, game.month + 1)}
-                    aria-label="Dismiss"
-                  >
-                    ×
-                  </button>
-                ) : snoozeUntil(it, game.month) === undefined ? <span /> : (
-                  <button
-                    type="button"
-                    className="year-rail-go docket-later"
-                    onClick={() => later(it, snoozeUntil(it, game.month)!)}
-                  >
-                    Snooze {snoozeUntil(it, game.month)! - game.month} mo
-                  </button>
-                )}
-              </div>
-            ),
-          )}
-            </div>
-          ))}
+          {risk.length > 0 && <div className="docket-group">
+            <div className="docket-band is-risk"><span>At risk</span><b>{risk.length}</b></div>
+            {rows(risk, true)}
+          </div>}
+          {answer.length > 0 && <div className="docket-group">
+            <div className="docket-band is-ask"><span>To answer</span><b>{answer.length}</b></div>
+            {rows(answer, true)}
+          </div>}
+          {know.length > 0 && knowOpen && <div className="docket-group">
+            {needs > 0 && knowHead}
+            {rows(know, false)}
+          </div>}
         </div>
       )}
-      {open && below > 0 && <button type="button" className="docket-below" onClick={() => { if (folded) setShowAll(true); listRef.current?.scrollBy({ top: listRef.current.clientHeight * 0.8, behavior: "smooth" }); }}>{below + folded} more below</button>}
+      {open && below > 0 && <button type="button" className="docket-below" onClick={() => listRef.current?.scrollBy({ top: listRef.current.clientHeight * 0.8, behavior: "smooth" })}>{below} more below</button>}
+      {/* folded, their line stands under the list: inside it, it fell below the edge unseen */}
+      {open && know.length > 0 && !knowOpen && knowHead}
     </div>
   );
 }
 
-/** The last month to answer. Red at a month or less, or where cash is already spoken for (rule 6: red means act now). */
-function Due({ due, month, urgent }: { due?: number; month: number; urgent?: boolean }) {
-  return <span className={"docket-due" + (urgent || due === undefined || due - month <= 1 ? " docket-due-now" : "")}>{due === undefined ? "Now" : monthLabel(due)}</span>;
+/**
+ * ONE ROW. What wants you: who or where in a larger type with the last month to answer beside it, the terms on a line
+ * under it, then what you can do, the answer that takes it solid. A notice is the sentence and Snooze.
+ */
+function Row({ it, month, wants, fresh, place, open, later, onGo }: {
+  it: DocketItem; month: number; wants: boolean; fresh: boolean; place?: string;
+  open: () => void; later: (it: DocketItem, until: number) => void; onGo?: () => void;
+}) {
+  const st = useStore.getState;
+  const [head, rest] = headOf(it, wants ? place : undefined);
+  const link = !!(it.attnKey || it.bbl || it.bbls || it.page);
+  const until = snoozeUntil(it, month);
+  const go = (label: string, act: () => void, main = false, off?: string) => (
+    <button type="button" className={"year-rail-go" + (main ? " docket-main" : "")} disabled={!!off} title={off} onClick={act}>{label}</button>
+  );
+  const bench = (tab: "paydown" | "money" | "deal") => () => { onGo?.(); st().openProperty(it.loan!, tab); };
+  const acts = it.leaseId !== undefined ? <>
+    {go(it.prelease ? "Accept" : `Sign${it.signCost ? `, ${it.signCost}` : ""}`, () => { void st().respondLoi(it.leaseId!, "accept"); }, true, it.signOff)}
+    {!it.final && go("Counter", () => {
+      onGo?.();
+      st().setLoiFocus(it.leaseId!, true);
+      if (it.bbl) st().focus(it.bbl);
+      st().setPage("deals");
+    })}
+    {go("Decline", () => { void st().respondLoi(it.leaseId!, "decline"); })}
+  </> : it.askFix !== undefined || it.viewLoi ? <>
+    {it.askFix !== undefined && go("Set asking rent", () => { onGo?.(); st().openProperty(it.askFix!, "ask"); })}
+    {go(it.key.startsWith("lois:") ? "View LOIs" : "View LOI", () => {
+      onGo?.();
+      if (!it.final && it.attnKey?.startsWith("loi:")) st().setLoiFocus(Number(it.attnKey.slice(4)));
+      st().setPage("deals");
+    })}
+  </> : it.askId !== undefined ? <>
+    {go("Grant", () => { void st().answerAsk(it.askId!, "grant"); }, true, it.askOff)}
+    {go("Decline", () => { void st().answerAsk(it.askId!, "decline"); })}
+  </> : it.loan !== undefined ? <>
+    {go("Pay down", bench("paydown"), true)}
+    {go("Refinance", bench("money"))}
+    {go("Sell", bench("deal"))}
+  </> : it.hire !== undefined ? go("Hire broker", () => { void st().broker(it.hire!, true); })
+    : it.apply ? go(it.apply.label, () => { if (it.apply?.buyBox) st().setBuyBox(it.apply.buyBox); }) : null;
+  const off = it.signOff ?? it.askOff;
+  // what is urgent has no Snooze: a loan due inside six months does not go away because you asked. This month's news
+  // leaves on its own next month, so it is dismissed and not put off.
+  const put = it.urgent ? null : it.key.startsWith("news:")
+    ? <button type="button" className="year-rail-go docket-later" onClick={() => later(it, month + 1)} aria-label="Dismiss">×</button>
+    : until === undefined ? null
+    : <button type="button" className="year-rail-go docket-later" onClick={() => later(it, until)} title={`${until - month} mo`}>{acts ? "Snooze" : `Snooze ${until - month} mo`}</button>;
+  const due = wants && <Due due={it.due} month={month} />;
+  const words = <>
+    {acts && due}
+    <span className="docket-line">{head}</span>
+    {rest && <span className="docket-sub">{rest}</span>}
+    {it.sub && <span className="docket-sub">{it.sub}</span>}
+  </>;
+  return (
+    <div className={"docket-row" + (wants ? "" : " docket-plain") + (fresh ? " docket-new" : "")}>
+      {link ? <button type="button" className="docket-title docket-title-link" onClick={open}>{words}</button> : <span className="docket-title">{words}</span>}
+      {!acts && <span className="docket-side">{due}{put}</span>}
+      {acts && <span className="docket-lease-actions">{acts}{put}</span>}
+      {off && <span className="docket-off">{off}</span>}
+    </div>
+  );
+}
+
+/** The last month to answer. Red at a month or less (rule 6: red means act now); that cash is at stake the head says. */
+function Due({ due, month }: { due?: number; month: number }) {
+  return <span className={"docket-due" + (due === undefined || due - month <= 1 ? " docket-due-now" : "")}>{due === undefined ? "Now" : `By ${monthLabel(due)}`}</span>;
 }
 
 /** The engine's sentence, less the "answer by Oct 2000" the date beside it already says. */
 function said(it: DocketItem): string {
   const s = it.due !== undefined ? it.title.replace(/[\s,.—-]*\b(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
   return s.replace(/\s+[—–]\s+/g, ", ");
+}
+/** A sentence that starts with its building, "9 Larkin St: loan due", as a head and the rest. */
+function headOf(it: DocketItem, place?: string): [string, string | undefined] {
+  const s = said(it);
+  if (!place || !s.startsWith(`${place}: `)) return [s, undefined];
+  const rest = s.slice(place.length + 2);
+  return [place, rest.charAt(0).toUpperCase() + rest.slice(1)];
 }

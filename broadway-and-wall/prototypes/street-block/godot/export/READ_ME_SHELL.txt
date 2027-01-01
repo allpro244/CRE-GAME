@@ -1,27 +1,23 @@
-Broadway & Wall - the game's panels over the Godot city (prototype)
+Broadway & Wall
 
-Unzip everything into one folder (GodotPanelsTest.exe needs godot_wry.dll beside
-it), then double-click GodotPanelsTest.exe. Windows may warn that the program is
-unrecognised (it is not signed): click "More info" then "Run anyway".
+Extract the whole zip into one folder, then double-click "Broadway and Wall.exe" in it. The files beside it
+belong to the game: keep them together.
 
-It starts a new game in Rookwich (the same town as the city test) with the
-game's own top bar, rail and desks drawn over the Godot city.
+Windows may say it does not know the program (it is not signed): choose More info, then Run anyway.
+It needs Microsoft Edge WebView2, which Windows 10 and 11 already have.
 
-  On the city        wheel zoom, left-drag pan, right-drag orbit, WASD move, Q/E turn
-  Click a building   the game selects it (yellow) and its file opens as usual
-  Double-click       opens the building's property file
-  Land / Demand      the lens buttons colour the city in 3D
-  Rows in desks      clicking a property in a list flies the camera to it
-  Buildings you own  outlined in blue
-  F3  frame counter     F11  full screen on / off
+  Wheel               zoom
+  Left drag           move over the city
+  Right drag          turn
+  W A S D, Q E        move, turn
+  Click a building    its card
+  F11                 full screen on or off
 
-What to look for: do the panels sit cleanly over the city, does the mouse go to
-the right place (panels vs city), does the game feel as quick as in the browser.
-It needs Microsoft Edge WebView2, which Windows 10/11 already have.
+Your saves are kept by Windows for your user, not in this folder, so a newer build opens them.
 
-Benchmark: use Extract All first, then double-click Benchmark.cmd and walk away (30 minutes
-at most). If Windows warns, choose Run. When it says DONE, send the bench-<date>.zip it names.
+If the game closes by itself, start it again. It puts one file on your Desktop, "Broadway & Wall crash <date>.zip",
+and says so. The game sends it nowhere; send it by hand. It holds the game's log, a memory reading a minute, what the
+graphics driver and Windows noted, and not your name.
 
-If the game closes by itself: start it again. It puts one file on your Desktop, "Broadway & Wall
-crash <date>.zip", and says so. The game sends it nowhere; send it by hand. It holds the game's
-log, a memory reading a minute, what the graphics driver and Windows noted, and not your name.
+Benchmark.cmd measures the game's speed on this PC. Double-click it and leave the PC alone until it says DONE, then send
+the bench-<date>.zip it names.

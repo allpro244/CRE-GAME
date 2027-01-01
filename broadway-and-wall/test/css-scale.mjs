@@ -14,6 +14,7 @@ const cases = [
   [".a { line-height: 20px; margin: 0 -10px; }", "10px"], [".a { height: 12px; margin-left: -6px; }", "6px"], [".a { width: 18px; height: 18px; margin: -9px 0 0 -9px; }", null],
   [".a { font-size: 13px; }", "13px"], [".a { font: 600 12px var(--font-ui); }", "600 12px"], [".a { font-weight: 650; }", "650"], [".a { font-family: Georgia, serif; }", "Georgia"],
   [".a { font: var(--fw-strong) var(--fs-small)/1.3 var(--font-ui); } .b { font: inherit; font-size: var(--fs-note); font-weight: var(--fw); }", null],
+  [".a { font: var(--fw-strong) var(--fs-page)/1.1 var(--font-head); }", null],
   ['const a = { fontSize: 13 };', "fontSize: 13", ".tsx"], ['const a = <text fontWeight={on ? 700 : undefined} />;', "700", ".tsx"], ['const a = { fontSize: "var(--fs-small)", fontWeight: x.id === 3 ? "var(--fw)" : undefined };', null, ".tsx"],
   ['const a = { marginTop: 10 };', "marginTop: 10", ".tsx"], ['const a = { padding: "6px 8px" };', "6px", ".tsx"], ['const a = { borderRadius: 8 };', "borderRadius", ".tsx"],
   ['const a = { margin: "0 auto 8px", gap: 12, paddingLeft: 230, borderRadius: "var(--radius)" }; interface P { gap: number }', null, ".tsx"],

@@ -13,10 +13,10 @@ import { monthLabel } from "@/shared/types";
 import { netWorth, nextAppraisals, ownedHoldingValue } from "@/iface/gen/value";
 import { swapTaxLeft } from "@/shared/tax";
 import { contractLastM, loanTests, morePaid, runOver, setToldTests, tell, testNews, toldTests, worthSaying, BIG_PAYDOWN, POOL, type LoanTest, type ToldTests } from "@/state/moneyAhead";
-import { addLines, monthLines, saidLines } from "@/state/monthNews";
+import { addLines, monthLines, newsLine, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { lateFirms, rivalNews } from "@/shared/firmStory";
-import { useStore } from "@/state/store";
+import { tellNews, useStore } from "@/state/store";
 import { fundIrr, investorMultiple } from "@/ui/fundReturns";
 import { placeName } from "@/ui/placeName";
 import { usd, usdSigned } from "@/ui/format";
@@ -256,9 +256,11 @@ function look(): void {
   if (passed) {
     const over = runOver(g.month), events = eventsBetween(was, g, toldTests(), over), lapsed = lapsedLetters(was, g, address);
     show(events);
-    addLines([...swapsOut(was, g).map(({ ex, tax }) => `${usd(tax)} capital gains tax paid, 1031 exchange${ex.what ? ` for ${ex.what}` : ""} closed`), ...events.flatMap((c) => (c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...paidAsSaid(was, g, toldTests(), address, over), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
+    // (what has a card of its own, show(events), is told there and nowhere else)
+    addLines([...swapsOut(was, g).map(({ ex, tax }) => `${usd(tax)} capital gains tax paid, 1031 exchange${ex.what ? ` for ${ex.what}` : ""} closed`), ...paidAsSaid(was, g, toldTests(), address, over), ...moneyMoves(was, g)].map(newsLine));
+    addLines(lapsed.map(({ key, title, sub, bbl }) => ({ key, title, sub, bbl })));
     const rivals = rivalNews(was.month, g, address, was.late);
-    addLines(rivals.map((n) => n.text));
+    addLines(rivals.map((n) => ({ key: n.key, title: n.text, sub: n.sub, bbl: n.bbl, attnKey: n.bbl ? undefined : n.key })));
     const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];
     if (notes.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...notes] }));
     if (was.band && facts.band && was.band !== facts.band) {
@@ -266,7 +268,7 @@ function look(): void {
       const why = recordMoves(g.reputation?.moved ?? [], BANDS.indexOf(facts.band) > BANDS.indexOf(was.band), address);
       const sub = why || (g.reputation?.of ? `Rank ${g.reputation.rank} of ${g.reputation.of}` : undefined);
       useStore.setState((st) => ({ monthNotes: [...st.monthNotes, { key: `record:${m}`, m, title, sub }] }));
-      setTimeout(() => useStore.setState({ toast: { text: `${title}. ${why ? `${why} points.` : ""}`.trim(), kind: "ok", at: Date.now(), attnKey: "record" } }), 90);
+      tellNews([{ key: `record:${m}`, title, sub: why ? `${why} points` : undefined, attnKey: "record" }]);
     }
   }
   if (g.spectator || g.gameOver) return;
@@ -302,7 +304,7 @@ function look(): void {
     if (toldOf === year || g.month % 12 === 0) return;
     toldOf = year;
     if (!passed) return;   // (a loaded game shows the row and brings no message)
-    setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);
+    tellNews([{ key: note.key, title: note.title, sub: note.sub, attnKey: note.key }]);
   });
 }
 

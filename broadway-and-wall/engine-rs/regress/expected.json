@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "618639176e1db188",
+  "fnv": "90fd30fe3af6c588",
   "month": 1,
   "cash": 2505701,
-  "why": "#2254: what moves a block's demand"
+  "why": "#2260: the region builds homes for the households it gains, its homes are sold, and owners who move in buy"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc091191ccb4720e",
+  "fnv": "37dc125f6f6f4854",
   "month": 13,
-  "cash": 1856720.8734720857,
-  "why": "#2254: what moves a block's demand"
+  "cash": 1856720.8927327537,
+  "why": "#2260: the region builds homes for the households it gains, its homes are sold, and owners who move in buy"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5bca32c6f5a72393",
+  "fnv": "fb27ac59c96b3829",
   "month": 61,
-  "cash": 1978057.5093539348,
-  "why": "#2254: what moves a block's demand"
+  "cash": 1978057.791790948,
+  "why": "#2260: the region builds homes for the households it gains, its homes are sold, and owners who move in buy"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a01c88337f5cf686",
+  "fnv": "faefc664e2b9e84d",
   "month": 121,
-  "cash": 988518.149067623,
-  "why": "#2254: what moves a block's demand"
+  "cash": 988515.9897062395,
+  "why": "#2260: the region builds homes for the households it gains, its homes are sold, and owners who move in buy"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "362844674a4d3c50",
+  "fnv": "38272bfb0b93eaec",
   "month": 240,
-  "cash": 137923.1363619708,
-  "why": "#2254: what moves a block's demand"
+  "cash": 137923.2287069526,
+  "why": "#2260: the region builds homes for the households it gains, its homes are sold, and owners who move in buy"
  }
 }

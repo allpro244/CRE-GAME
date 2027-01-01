@@ -59,7 +59,7 @@ where times only compare one build with another: `node tools/clicks-web.mjs` (op
 The game also has longer runs of its own, without the launcher's readings:
 
 ```
-.\GodotPanelsTest.exe -- --pcbench --pcbench-cam=quick > run.log 2>&1
+& ".\Broadway and Wall.exe" -- --pcbench --pcbench-cam=quick > run.log 2>&1
 ```
 
 | flag | default | what it sets |

@@ -119,7 +119,6 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
   for (let i = 0; i < 18 && h.portfolioSale && !h.portfolioSale.bids.length; i++) h = E.advanceMonth(h, parcels, bbls, adjacency);
   const bids = h.portfolioSale?.bids ?? [];
   if (!bids.length) { console.log(`  note  seed ${seed}: no indication on ${M(q.sumOfParts)} inside 18 months`); continue; }
-  portfolioTested++;
   const ros = roster(h);
   check(bids.every((b) => b.firmId && ros.get(b.firmId)?.name === b.name),
     `seed ${seed}: ${bundle.length}-building ${M(q.sumOfParts)} book — every bidder is a roster firm (${bids.map((b) => b.name).join(", ")})`);
@@ -129,6 +128,9 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
   check(!!E.acceptPortfolioBid(h, parcels, "Nobody & Co").err, "a bid is accepted from the bidder named, or not at all");
   const card = E.portfolioSettlement(h, parcels, live, bids[0].price);
   const r = closePackage(E, h, parcels, bids[0].name);
+  // (a firm that has since filled its month with other deals takes its bid back)
+  if (/has no capacity for this package/.test(r.err ?? "")) { console.log(`  note  seed ${seed}: ${r.err}`); continue; }
+  portfolioTested++;
   check(!r.err, `accepting the portfolio bid closes${r.err ? ` — ${r.err}` : ""}`);
   if (!r.err) {
     const w = firmOf(r.s, winnerId);

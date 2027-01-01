@@ -59,7 +59,7 @@ void vertex() {
 	what = UV2;
 	shape = vec3(COLOR.r * 4.0, COLOR.g, floor(COLOR.b * 255.0 + 0.5));
 	float seed = own.z, len = sheet.y - sheet.x;
-	float age = smoothstep(0.040, 0.078, own.w);
+	float age = smoothstep(0.050, 0.080, own.w);
 	float dug_up = 0.35 + 0.65 * age;      // (a pipe bursts under a new street too)
 	float sides = mod(what.x, 256.0);
 	float right = -sheet.z + taken(floor(mod(sides, 32.0) / 4.0)), left = sheet.w - taken(floor(sides / 32.0));
@@ -226,7 +226,7 @@ void fragment() {
 	tone *= 1.0 + n1 * 0.16 + n2 * 0.16 + n3 * 0.16;
 	float near_end = (own.y < 0.0 ? sheet.y : own.y) - at.x, near_start = at.x - (own.x < 0.0 ? sheet.x : own.x);
 	float stands = junction ? 0.0 : moving * (1.0 - smoothstep(0.0, 24.0, left ? near_start - 3.0 : near_end - 3.0)) * step(0.0, left ? own.x : own.y);
-	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.15 + 0.27 * stands) * clamp(1.0 + 1.6 * n2 + 1.0 * n3, 0.15, 2.0) * (0.4 + 0.6 * age);
+	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.14 + 0.11 * stands) * clamp(1.0 + 1.6 * n2 + 1.0 * n3, 0.15, 1.5) * (0.4 + 0.6 * age);
 	float track = abs(off_lane) - 0.84;
 	track = exp(-track * track / 0.075) * moving;
 	tone *= (1.0 - oil) * (1.0 + 0.09 * track * (1.0 + 2.0 * n2));
@@ -249,7 +249,8 @@ void fragment() {
 		float near = min(min(far.x, far.y), min(far.z, far.w));
 		if (near < 0.55) {
 			kind = near == far.x ? 7.0 : (near == far.y ? 7.2 : (near == far.z ? 7.4 : 7.6));
-			crack = vec2(at.y - (near == far.x ? seams.x : (near == far.y ? seams.y : (near == far.z ? seams.z : seams.w))) - wander(at.x * 0.13, kind, seed) * 0.5 - wander(at.x * 0.8, kind + 0.1, seed) * 0.12, at.x);
+			float bend = wander(at.x * 0.13, kind, seed);
+			crack = vec2(at.y - (near == far.x ? seams.x : (near == far.y ? seams.y : (near == far.z ? seams.z : seams.w))) - bend * 0.5 - wander(at.x * 0.8, kind + 0.1, seed) * 0.12, at.x + 2.0 * bend);      // (drawn out and pushed together: the same crack came back every 3.6 m)
 			gap = smoothstep(-0.16, 0.04, wander(at.x * 0.055, kind + 0.05, seed)) * step(abs(crack.x), 0.18);
 			along = gap > 0.0;
 		}
@@ -287,8 +288,9 @@ void fragment() {
 		if (along) { gx = gx.yx; gy = gy.yx; }
 		stone = vec2((fract(kind * 3.7 + seed * 9.0) < 0.3 ? 0.122 : 0.755) + crack.x / 2.7, crack.y / 3.6 + kind * 0.31);
 		float dark = dot(textureGrad(tex_diff, stone, gx, gy).rgb, even) / 0.107;
-		float below = gap * (1.0 - smoothstep(0.10, 0.18, abs(crack.x))) * mix(0.64, 0.95, smoothstep(0.004, 0.03, pixel));
+		float below = gap * (1.0 - smoothstep(0.10, 0.18, abs(crack.x))) * mix(0.84, 1.0, smoothstep(0.003, 0.015, pixel));
 		gap = 1.0 - smoothstep(0.3 * below, below + 0.001, dark);
+		grain = mix(grain, min(grain, 0.7), gap);
 	}
 
 	// PAINT, and through it what the wheels have worn away

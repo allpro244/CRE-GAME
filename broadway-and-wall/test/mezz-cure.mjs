@@ -166,6 +166,8 @@ console.log("— (vi) on the steps the junior takes the first loss, each hole to
     if (o.seniorFrac) { h.loan.balance = h.loan.principal = Math.round(asIs * o.seniorFrac); h.loan.monthlyPmt = Math.round(h.loan.balance * 0.005); }
     if (o.mezzBal !== undefined) h.mezz.balance = h.mezz.principal = o.mezzBal;
     if (o.recourse) h.loan.recourse = true;
+    // (bought for what it owes: the debt cleared is no gain, so no tax is in what the firm paid)
+    h.costBasis = Math.max(h.costBasis, h.loan.balance + h.mezz.balance + (o.accrued ?? 0));
     E.openWorkout(s, b, "arrears", 1, junior);
     const w = s.workouts[b];
     w.stage = "foreclosure"; w.saleM = s.month - 1; w.accrued = o.accrued ?? 0;

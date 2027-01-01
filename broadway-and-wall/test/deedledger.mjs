@@ -192,7 +192,7 @@ function took(probe, who, before, after, again) {
   const okA = a.exited && a.atExit.tagged === 50_000 && (a.atExit.booked === 50_000 || a.atExit.booked === 0 && a.atExit.owed.some((p) => p.accrued)) && a.stray === 0 && a.after === 50_000;
   console.log(`${okA ? "OK  " : "FAIL"}  a foreclosure on a building worth more than its loan accrues its broker at the exit (the surplus waits for the REO sale): booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
   if (!okA) failed = true;
-  const b = forced(0.8);
+  const b = forced(1.1);   // (it owes more than it is worth: at 80% a firm outbids the lender, and there is a surplus)
   const accrued = b.atExit.owed.find((p) => p.accrued);
   const okB = b.exited && b.atExit.booked === 0 && b.atExit.tagged === 50_000 && accrued?.amount === 50_000
     && b.after === 50_000 && b.owedAfter === 0 && b.stray === 0 && b.probe.accruedPaid === 50_000

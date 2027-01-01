@@ -5,8 +5,8 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions::debt;
-use engine_rs::month::{auction, firmbills, lots, playerloans, playerworkout, rivaldebt, sale, streetloans, streetmonth::DeskViews, tables as T, with_held, workout};
-use engine_rs::state::{types::*, JsMap, JsNum};
+use engine_rs::month::{auction, facility, firmbills, lots, paper, playerloans, playerworkout, rivaldebt, sale, streetloans, streetmonth::DeskViews, tables as T, with_held, workout};
+use engine_rs::state::{types::*, JsMap, JsNum, Nullable};
 use serde_json::json;
 use std::io::Read;
 
@@ -215,6 +215,84 @@ fn default_interest_is_one_number() {
         assert_eq!(s.workouts.as_ref().unwrap().get(DEED).unwrap().accrued.unwrap().0, playerloans::default_interest(owed));
         // past its date it is cleared by what is owed, with no point on top
         assert_eq!(playerloans::balloon_cure(owed, Some(JsNum(7.0))), owed + 7.0);
+    });
+}
+
+/// The portfolio loan started it a month after every other loan does.
+#[cfg_attr(test, test)]
+fn a_portfolio_loan_pays_it_from_the_third_missed_month_too() {
+    town(|s| {
+        let m = s.month.0;
+        (s.workouts, s.fund, s.syndications) = (None, None, None);
+        s.holdings.get_mut(DEED).unwrap().loan = Nullable::Null;
+        s.facility = Some(serde_json::from_value(json!({ "bbls": [DEED], "balance": 1_000_000, "drawn": 1_000_000, "ratePct": 7, "lender": BANK, "productId": "x", "originM": m - 60.0, "maturityM": m + 60.0,
+            "ioUntilM": m - 60.0, "amortYears": 25, "monthlyPmt": 8_000, "minDSCR": 0, "maxLTV": 9, "recourse": false })).unwrap());
+        let mut missed = 0.0;
+        for k in 1..=3 {
+            (s.month, s.cash, s.loc.balance) = (JsNum(m + k as f64), JsNum(-5e6), JsNum(1e9));
+            lots::with_parcels(|p| facility::tick_facility(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p)));
+            let f = s.facility.as_ref().unwrap();
+            // (the payment missed is a little under the next one, which is worked out with it on the loan)
+            let (month, pmt) = (f.pastDue.unwrap().0 - missed, f.monthlyPmt.0);
+            let more = if k == 3 { playerloans::default_interest(f.balance.0) } else { 0.0 };
+            assert!((month - more - pmt).abs() < 0.02 * pmt, "month {k}: {month} more is owed on a payment of {pmt}");
+            missed += month;
+        }
+    });
+}
+
+/// What a firm missed is in the balance its loan is sold for: it paid it to nobody on top, to a bank that had sold the loan.
+#[cfg_attr(test, test)]
+fn what_was_missed_goes_with_a_loan_that_is_sold() {
+    town(|s| {
+        let (b, i) = sound(s)[0].clone();
+        { let x = row_mut(s, &b); (x.pastDue, x.arrearsMs) = (Some(JsNum(40_000.0)), Some(JsNum(4.0))); }
+        rivaldebt::sync_debt(s, i);
+        let bal = row(s, &b).balance.0;
+        paper::hold_paper(s, &b, "player");
+        assert_eq!(rivaldebt::past_due(s, &s.rivals[i].id), 0.0);
+        s.rivals[i].cash = JsNum(1e6);
+        let by = firmbills::monthly_service(s, &s.rivals[i]).2;
+        rivaldebt::mark_payments(s, i, 0.0, &by, &|_| 1e9, &|_| false);
+        assert_eq!((s.rivals[i].cash.0, row(s, &b).balance.0), (1e6, bal));
+    });
+}
+
+/// A default file that closed after a year of payments, or on a cure of its failed tests, took the interest it had run up with it.
+#[cfg_attr(test, test)]
+fn interest_nobody_paid_stays_owed_when_the_file_closes() {
+    let open = |s: &mut GameState, cause, stage| {
+        mine(s, 0.5, true);
+        s.noAutoCure = Some(true);
+        let m = s.month.0;
+        let l = s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap();
+        (l.arrearsMs, l.pastDue, l.maturityM) = (Some(JsNum(0.0)), None, JsNum(m + 60.0));
+        let w = s.workouts.as_mut().unwrap().get_mut(DEED).unwrap();
+        (w.cause, w.stage, w.decideM, w.saleM, w.accrued) = (cause, stage, JsNum(m + 5.0), None, Some(JsNum(50_000.0)));
+    };
+    let bal = |s: &GameState| s.holdings.get(DEED).unwrap().loan.val().unwrap().balance.0;
+    town(|s| {
+        open(s, WorkoutCause::Arrears, WorkoutStage::Notice);
+        { let w = s.workouts.as_mut().unwrap().get_mut(DEED).unwrap(); (w.servicing, w.servicedMs) = (Some(true), Some(JsNum(11.0))); }
+        let was = bal(s);
+        lots::with_parcels(|p| playerworkout::tick_workouts(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p)));
+        assert!(s.workouts.as_ref().unwrap().get(DEED).is_none(), "a year of payments and the file is open");
+        assert_eq!(bal(s), was + 50_000.0);
+    });
+    town(|s| {
+        open(s, WorkoutCause::Covenant, WorkoutStage::Notice);
+        // a failed test alone costs the payment and no more
+        let monthly = debt::run("workoutHead", &mut s.clone(), &[json!(DEED)]).unwrap().ret.unwrap()["monthly"].as_f64().unwrap();
+        let l = s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap();
+        assert!((monthly - l.monthlyPmt.0).abs() <= 1.0, "{monthly} a month on a payment of {}", l.monthlyPmt.0);
+        // its cure takes the interest and the paydown, and only the paydown comes off the loan
+        (l.maxLTV, l.minDSCR, l.sweep) = (JsNum(0.4), JsNum(0.0), true);
+        l.originM = JsNum(l.originM.0 - 120.0);
+        let was = bal(s);
+        let cash = s.cash.0;
+        debt::run("cureWorkout", s, &[json!(DEED)]).unwrap();
+        assert!(s.workouts.as_ref().unwrap().get(DEED).is_none());
+        assert!((cash - s.cash.0 - (was - bal(s)) - 50_000.0).abs() <= 2.0 && bal(s) < was, "{} paid, {} off the loan", cash - s.cash.0, was - bal(s));
     });
 }
 

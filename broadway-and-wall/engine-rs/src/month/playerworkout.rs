@@ -30,6 +30,14 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn wk<'a>(s: &'a GameState, bbl: &str) -> Option<&'a Workout> { s.workouts.as_ref().and_then(|w| w.get(bbl)) }
 fn wkm<'a>(s: &'a mut GameState, bbl: &str) -> &'a mut Workout { s.workouts.as_mut().unwrap().get_mut(bbl).unwrap() }
 fn drop_file(s: &mut GameState, bbl: &str) { if let Some(w) = s.workouts.as_mut() { w.remove(bbl); } pl::sync_file_due(s, bbl); }
+/// The file closes, or its loan is extended, with interest on it that nobody paid: it goes on the loan, as what was missed did, and
+/// is owed with the rest. It used to go with the file.
+fn accrued_to_loan(s: &mut GameState, bbl: &str) {
+    let Some(w) = s.workouts.as_mut().and_then(|w| w.get_mut(bbl)) else { return };
+    let (due, junior) = (or(w.accrued.take(), 0.0), w.junior == Some(true));
+    if due > 0.0 { let l = file_loan_mut(s, bbl, junior); l.balance = JsNum(l.balance.0 + due); }
+    pl::sync_file_due(s, bbl);
+}
 fn mezz_val(h: &Holding) -> Option<&Loan> { h.mezz.as_ref().and_then(|m| m.val()) }
 /// fileLoan: the junior's note on a mezz file, the senior's otherwise
 fn file_loan<'a>(h: Option<&'a Holding>, w: &Workout) -> Option<&'a Loan> {
@@ -129,7 +137,8 @@ pub(crate) fn refresh_cure_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsM
     let (Some(h), Some(rec)) = (h, rec) else { return };
     let Some(ln) = h.loan.val() else { return };
     let cure = match w.cause {
-        WorkoutCause::Covenant => pl::covenant_cure(s, dv, &rec, &h),
+        // (and the interest since its lender filed, where there is anything to cure)
+        WorkoutCause::Covenant => { let c = pl::covenant_cure(s, dv, &rec, &h); c + if c > 0.0 { or(w.accrued, 0.0) } else { 0.0 } }
         WorkoutCause::Balloon => balloon_cure(ln.balance.0, w.accrued),
         WorkoutCause::Arrears => round(or(ln.pastDue, 0.0) + or(w.accrued, 0.0)),
     };
@@ -141,6 +150,7 @@ pub(crate) fn refresh_cure_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsM
 fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
     let w = wk(s, bbl).unwrap().clone();
     let junior = w.junior == Some(true);
+    if w.cause == WorkoutCause::Covenant { accrued_to_loan(s, bbl); }
     let l = fl(s, bbl);
     if let Some(l) = &l {
         if l.dflt == Some(true) {
@@ -152,8 +162,8 @@ fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
     }
     let has_senior = s.holdings.get(bbl).unwrap().loan.val().is_some();
     if w.cause == WorkoutCause::Covenant && has_senior && !junior {
-        // the missed payments first, which are debt service, then the paydown
-        let behind = min(paid, l.as_ref().map_or(0.0, |l| or(l.pastDue, 0.0)));
+        // the missed payments and the interest first, which are debt service, then the paydown
+        let behind = min(paid, l.as_ref().map_or(0.0, |l| or(l.pastDue, 0.0)) + or(w.accrued, 0.0));
         if behind > 0.0 { fund::log_books_deed(s, "debtSvc", behind, bbl, false); }
         log_principal(s, -(paid - behind), bbl);
     }
@@ -234,6 +244,7 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let no_down = cr::fundable_on(s, dv, p, snap, true, bbl) < down;
     if mood.will_extend && !already && !no_down {
         let paid = pay_extension(s, dv, p, snap, bbl, fee, down);
+        accrued_to_loan(s, bbl);
         let ext = super::tables::EXTENSION_M;
         let month = s.month.0;
         let (mat, rate) = {
@@ -255,6 +266,7 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         wm.asks = JsNum(max(wm.asks.0, 1.0));
         wm.servicedMs = Some(JsNum(0.0));
         wm.servicing = Some(false);
+        refresh_cure_amount(s, dv, p, snap, bbl);
         news(s, NewsItemKind::Info, format!("{} extended the loan on {addr} to {}, a year past maturity: {} fee{}{}, rate to {}%, cash sweep on. {}",
             w.lender, month_label(mat), money(fee), fee_words(fee, paid), if down > 0.0 { format!(", {} paydown", money(down)) } else { String::new() }, crate::fmt::to_fixed(rate, 2),
             if wo::may_extend(l.extensions.map(|n| JsNum(n.0 + 1.0)).or(Some(JsNum(1.0)))) { "One extension remains." } else { "No further extensions." }));
@@ -310,7 +322,7 @@ pub fn comes_to_a_head(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         WorkoutStage::Notice if pays => year,
         WorkoutStage::Notice => Some(min(max(next, w.decideM.0), year.unwrap_or(f64::INFINITY))),
     };
-    Some(Head { m, pays, monthly: default_payment(&l) })
+    Some(Head { m, pays, monthly: default_payment(&l, default_rate_runs(&w, &l, next)) })
 }
 
 /// workout.ts reinstateFundedForeclosures
@@ -364,6 +376,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             news(s, NewsItemKind::Warn, format!("The loan at {addr} matured with {} default file still open. {} is owed. Paying interest buys at most 1 year.", super::takeprivate::poss(&lender), money(cure)));
         }
         if wk(s, bbl).unwrap().cause == WorkoutCause::Covenant && !ln(s).sweep {
+            accrued_to_loan(s, bbl);
             drop_file(s, bbl);
             news(s, NewsItemKind::Info, format!("{addr} meets its covenants. {lender} closed the default file."));
             continue;
@@ -372,7 +385,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let w = wk(s, bbl).unwrap();
             let l = ln(s);
             let extended = w.stage == WorkoutStage::Forbearance && or(l.extensions, 0.0) >= 1.0;
-            if extended && month >= l.maturityM.0 { drop_file(s, bbl); continue; }
+            if extended && month >= l.maturityM.0 { accrued_to_loan(s, bbl); drop_file(s, bbl); continue; }
             // an extension that was paid for runs to its new date: nothing is due on the default until then, so nothing is
             // taken for it (you can still pay the loan off yourself)
             if !extended && auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
@@ -380,7 +393,8 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         // Kept current on the player's word: the payment and the default interest (default_payment), of which the month has
         // already taken the payment itself with the building's income. A second loan's coupon it could not meet then is
         // still owed here.
-        let due = default_payment(&ln(s));
+        let runs = default_rate_runs(wk(s, bbl).unwrap(), &ln(s), month);
+        let due = default_payment(&ln(s), runs);
         let missed = or(ln(s).arrearsMs, 0.0) > 0.0;
         let taken = if missed { 0.0 } else { ln(s).monthlyPmt.0 };
         let left = max(0.0, due - taken);
@@ -403,6 +417,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
                 if served >= 12.0 && cause != WorkoutCause::Balloon {
                     // what he was behind is no longer due at once: it is part of the loan from here, as an extension's fee is
+                    accrued_to_loan(s, bbl);
                     let ln = file_loan_mut(s, bbl, junior);
                     ln.pastDue = None;
                     ln.principal = JsNum(max(ln.principal.0, ln.balance.0));
@@ -418,12 +433,10 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         }
         // not paid as it falls due, the default interest is added to what clears the file (playerloans.rs `default_interest`).
         // Once the lender has filed, tick_loan adds it with the interest
-        {
+        if runs && stage == WorkoutStage::Notice {
             let (l, w) = (ln(s), wkm(s, bbl));
-            if w.stage == WorkoutStage::Notice && (w.cause == WorkoutCause::Arrears || w.cause == WorkoutCause::Balloon && month > l.maturityM.0) {
-                w.accrued = Some(JsNum(or(w.accrued, 0.0) + pl::default_interest(l.balance.0)));
-                refresh_cure_amount(s, dv, p, snap, bbl);
-            }
+            w.accrued = Some(JsNum(or(w.accrued, 0.0) + pl::default_interest(l.balance.0)));
+            refresh_cure_amount(s, dv, p, snap, bbl);
         }
         let pmt = ln(s).monthlyPmt.0;
         {
@@ -474,8 +487,11 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     }
 }
 
-/// What a month in default costs a borrower who keeps paying: the loan's payment and the default interest on it.
-fn default_payment(l: &Loan) -> f64 { round(l.monthlyPmt.0 + pl::default_interest(l.balance.0)) }
+/// Whether default interest runs on a loan with a file: three payments were missed, or it is past its date. A failed test alone
+/// costs no more than the payment.
+fn default_rate_runs(w: &Workout, l: &Loan, month: f64) -> bool { w.cause == WorkoutCause::Arrears || w.cause == WorkoutCause::Balloon && month > l.maturityM.0 }
+/// What a month in default costs a borrower who keeps paying: the loan's payment, and the default interest where it runs.
+fn default_payment(l: &Loan, runs: bool) -> f64 { round(l.monthlyPmt.0 + if runs { pl::default_interest(l.balance.0) } else { 0.0 }) }
 /// workout.ts serviceWorkout: pay a file at the default rate from portfolio cash (the clock paused), or stop.
 pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, on: bool) -> Result<String, String> {
     let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("No loan in default on this building.".into()) };
@@ -486,7 +502,7 @@ pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
     if on { nw.decideM = JsNum(max(nw.decideM.0, month + 1.0)); }
     let place = lots::resolve_rec(p, s, snap, bbl).map(|r| r.address.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| bbl.to_string());
     if on {
-        news(s, NewsItemKind::Deal, format!("Paying the loan on {place} from your cash at the default rate, {}/mo. Foreclosure is on hold.", money(default_payment(&l))));
+        news(s, NewsItemKind::Deal, format!("Paying the loan on {place} from your cash, {}/mo. Foreclosure is on hold.", money(default_payment(&l, default_rate_runs(&w, &l, month + 1.0)))));
     } else {
         news(s, NewsItemKind::Warn, format!("You stopped paying the loan on {place}. {} resumes foreclosure.", w.lender));
     }
@@ -528,6 +544,7 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     // the lender's one answer is used up when it gives it, not when you find you are short of its fee
     wkm(s, bbl).asks.0 += 1.0;
     let fee_paid = pay_extension(s, dv, p, snap, bbl, fee, paydown);
+    accrued_to_loan(s, bbl);
     let ext = super::tables::EXTENSION_M;
     let month = s.month.0;
     let junior = w.junior == Some(true);

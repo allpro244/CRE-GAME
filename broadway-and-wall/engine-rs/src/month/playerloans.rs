@@ -23,9 +23,10 @@ const APPRAISAL_ALPHA: f64 = 0.4;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
 /// DEFAULT INTEREST: what a loan in default costs over its own rate, points. Loan agreements filed with the SEC set the
-/// default rate at "four percent (4%) above the Interest Rate" [S, as quoted by a search of sec.gov: a New York REIT
-/// (2017), Bank of America (2018), MetLife (2016), JPMorgan on a retail portfolio (2021)]; a court upheld three
-/// points in a contested case. It was 2 here, 15% on the payment there and 1% of the balance somewhere else, each made up.
+/// default rate at "four percent (4%) above the Interest Rate" [S, each opened: Barclays on a New York office tower
+/// (2017), Bank of America, Barclays and Morgan Stanley on hotels (2018), MetLife on one (2016), JPMorgan on a retail
+/// portfolio (2021)]; in the one court case found the trial court cut a higher rate to three points, and it stood on appeal. It
+/// was 2 here, 15% on the payment there and 1% of the balance somewhere else, each made up.
 /// https://www.sec.gov/Archives/edgar/data/1595527/000159552717000007/arcnycr0331201710-qex101.htm
 /// https://www.sec.gov/Archives/edgar/data/1232582/000110465918040855/a18-15496_1ex10d11.htm
 /// https://www.sec.gov/Archives/edgar/data/1473078/000147307816000063/chsp-20160630xex101.htm

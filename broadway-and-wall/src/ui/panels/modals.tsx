@@ -175,7 +175,7 @@ function DefaultNoticeBody() {
           charges >= 1 && ["Default charges", usd(charges)],
           ["Appraised value", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
-          ["Payment with default interest", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
+          [open.cause === "covenant" ? "Monthly payment" : "Payment with default interest", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
           ["Other buildings, after debt service", `${usd(others)}/mo`, others < monthly ? "neg" : ""],
         ]} />
         <div className="modal-note">

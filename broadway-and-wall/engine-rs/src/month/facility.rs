@@ -449,13 +449,6 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         f.balance = JsNum(max(0.0, f.balance.0 - principal));
         n.monthlyPmt.0
     };
-    // three months behind, or past its date and not renewed: default interest, added to what is owed (playerloans.rs)
-    if s.facility.as_ref().unwrap().defaultM.is_some() || s.facility.as_ref().unwrap().noticedM.is_some() {
-        let f = fac(s);
-        let add = pl::default_interest(f.balance.0);
-        f.balance = JsNum(f.balance.0 + add);
-        if f.defaultM.is_some() { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
-    }
     let missed = cr::fundable_now(s, dv, p, snap, true) < pmt;
     let mut out = 0.0;
     if missed {
@@ -468,6 +461,14 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     } else {
         out += cr::fund_cash_need(s, dv, p, snap, pmt, true);
         out += catch_up(s, dv, p, snap);
+    }
+    // three months behind, or past its date and not renewed: default interest, added to what is owed (playerloans.rs)
+    {
+        let f = fac(s);
+        let late = f.defaultM.is_some() || or(f.arrearsMs, 0.0) >= T::DEFAULT_DPD_M;
+        let add = if late || f.noticedM.is_some() { pl::default_interest(f.balance.0) } else { 0.0 };
+        f.balance = JsNum(f.balance.0 + add);
+        if late { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
     }
     let (late, owed, lender, n) = { let f = s.facility.as_ref().unwrap(); (or(f.arrearsMs, 0.0), behind(f), f.lender.clone(), f.bbls.len()) };
     if missed && late < T::DEFAULT_DPD_M {

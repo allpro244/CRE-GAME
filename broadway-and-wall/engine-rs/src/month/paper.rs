@@ -24,9 +24,10 @@ pub fn p_cure(s: &GameState, r: Option<&Rival>, face: f64) -> f64 {
         + 0.15 * (s.econ.creditIdx.0 - 1.0))
 }
 
-/// notes.ts holdPaper: the row stays on the record (the borrower still owes it), but it is no desk's paper now.
+/// notes.ts holdPaper: the row stays on the record (the borrower still owes it), but it is no desk's paper now. What was missed
+/// is in the balance its buyer paid for, and the buyer's note counts its own arrears (playernotes.rs).
 pub fn hold_paper(s: &mut GameState, bbl: &str, by: &str) {
-    if let Some(x) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)) { x.heldBy = Some(by.to_string()); }
+    if let Some(x) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)) { (x.heldBy, x.pastDue) = (Some(by.to_string()), None); }
 }
 
 /// rivals.ts lineDrawFor: what the firm's line would advance toward a cheque of `need` (its marks, else read now).

@@ -495,15 +495,15 @@ The same functions for you, the firms and, where they borrow, the private owners
 
 | Step | The rule | Where |
 |---|---|---|
-| A payment is missed | It stays owed on the loan, and no money leaves the account. It is paid as soon as the money is there. After a notice only if you leave defaults to your firm (a firm: if it guaranteed the loan or the building is worth what it owes) | `playerloans.rs miss_payment`, `rivaldebt.rs mark_payments` |
-| Default interest | Four points over the loan's own rate, from the third missed payment or from the date an unpaid loan fell due. It is added to what clears the default, or paid monthly if you keep the loan current. Nothing else is charged: no 15% on the payment, no 1% of the balance | `playerloans.rs default_interest` |
+| A payment is missed | It stays owed on the loan, and no money leaves the account. It is paid as soon as the money is there. After a notice only if you leave defaults to your firm (a firm: if it guaranteed the loan or the building is worth what it owes). A loan that is sold takes it along in its balance | `playerloans.rs miss_payment`, `rivaldebt.rs mark_payments` |
+| Default interest | Four points over the loan's own rate, from the third missed payment or from the date an unpaid loan fell due. It is added to what clears the default, or paid monthly if you keep the loan current. What is unpaid when the default closes or the loan is extended goes on the balance. A failed loan test alone costs no default interest. Nothing else is charged: no 15% on the payment, no 1% of the balance | `playerloans.rs default_interest` |
 | Stopping a sale | What was missed and the default interest ([RPAPL 1341](https://www.nysenate.gov/legislation/laws/RPA/1341)). A firm paid 8% of the loan | `auction.rs tick_bank_foreclosures`, `playerworkout.rs refresh_cure_amount` |
 | The July sale | The firms bid. The lender bids what it is owed, or the building's worth if that is less. A bidder pays at least two thirds of its worth | `maturities.rs sold_for_debt` |
 | The shortfall | The debt and the sale's cost, less the price or the building's worth, whichever is more ([RPAPL 1371](https://www.nysenate.gov/legislation/laws/RPA/1371)). Whoever guaranteed the loan owes it; a firm that lacks the cash puts it on its line of credit. Otherwise the lender loses it | `maturities.rs shortfall`, `rivaltests.rs recourse` |
 | Handing it back | The same shortfall as a sale. It stops the default interest and marks your record less | `auction.rs sell_yours`, `maturities.rs deed_in_lieu` |
 | The lender resells | It keeps what it is still out. The rest goes to a second lender, then to the old owner. What you paid on a guarantee is not collected twice | `insolvency.rs convey_foreclosed`, `portfolios.rs settle_reo_surplus` |
 
-The four points are in loan agreements filed with the SEC (a New York REIT 2017, Bank of America 2018, MetLife 2016, JPMorgan 2021; links in
+The four points are in loan agreements filed with the SEC (Barclays 2017, Bank of America 2018, MetLife 2016, JPMorgan 2021; links in
 `playerloans.rs`). The portfolio loan pays the same default interest.
 
 **What is still not real.** A lender's own income does not count the default interest or the late payments it collects later, and a loss
@@ -512,11 +512,11 @@ owner's missed interest goes on its loan with no count of what would bring it cu
 price, not at an auction.
 
 **How often loans fail** (four towns, 70 years each, before and after this change). Loans late or in default: 0.34, 0.06, 0.05 and 0.10%
-in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.24, 0.12, 0.05 and 0.01% after. Written off: 0.004 to 0.03% of the loans a
-year before, 0.003 to 0.02% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
+in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.24, 0.12, 0.04 and 0.01% after. Written off: 0.004 to 0.03% of the loans a
+year before, 0.002 to 0.02% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
 ([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/delallnsa.htm)), and 0.45% a year written off
 ([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/chgallnsa.htm)). Firms and owners still borrow little: new loans to
-private owners are 19 to 45% of value, up from 5 to 24% now that owners count expected growth as firms do, and firms' are 40 to 49%.
+private owners are 20 to 45% of value, up from 5 to 24% now that owners count expected growth as firms do, and firms' are 41 to 50%.
 
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 

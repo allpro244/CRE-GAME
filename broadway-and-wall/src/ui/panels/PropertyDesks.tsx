@@ -273,7 +273,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         <div className="pf-confirm">
           <div className="pf-confirm-h">Deed in lieu of foreclosure</div>
           <div>
-            You lose {rec.address}{equity > 0 ? ` and ${usd(equity)} of equity` : ""}. {owes > 0 ? `You guaranteed the loan and pay the ${usd(owes)} shortfall from your cash.` : "The debt is cleared."}
+            You lose {rec.address}. {equity > 0 && "What it resells for over the debt is yours. "}{owes > 0 ? `You guaranteed the loan and pay the ${usd(owes)} shortfall from your cash.` : "The debt is cleared."}
             {mood.handBackTax > 0 && ` It is taxed as a sale for the debt: ${usd(mood.handBackTax)}.`}
             {mood.handBackLoss > 0 && ` ${mezz > 0 ? "Its lenders lose" : `${w.lender} loses`} ${usd(mood.handBackLoss)}. A lender that loses money does not lend to you while it is on your record.`}
             {" "}Tenant deposits and open bills are paid from your cash. On your record for 10 yr.

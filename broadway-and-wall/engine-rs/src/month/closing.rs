@@ -8,6 +8,7 @@ use crate::jsnum::{max, min};
 use crate::state::types::*;
 use crate::state::JsMap;
 use super::maturities::Town;
+use super::tables as T;
 use super::{dealview, firmplans, holding, mark, rivaldebt, room, workout};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
@@ -29,6 +30,25 @@ impl AcqLoan {
         let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, condition: Some(self.grade), standing: true, ..Default::default() };
         room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::borrows(s, r).on_new(self.uw)), ask, None).0)
     }
+}
+
+/// A building this big, or with this many leases, takes a buyer a second month to go through: more roofs, plant and leases to
+/// read, and a letter to be had from each tenant. The cut is a judgement: contracts give 30 days on a small building and 60 on a
+/// large one, and none was found that says where one becomes the other.
+const BIG_DEAL_SF: f64 = 50_000.0;
+const MANY_LEASES: usize = 5;
+/// HOW LONG A BUYER TAKES TO PAY (owner, 2026-12-31: "you might get an offer at $800k with a 1 month close, and a $1M offer with a
+/// 3 month close"). From the day you say yes it looks the property over, a month for land or a small building and two for a large
+/// one or many leases (30 to 60 days), then a month more for its lender where it borrows (about 30 days); a cash buyer has none.
+/// One whose people are all on other deals that month closes the first month they are free, inside the three a deal keeps them.
+pub fn closing_months(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64) -> f64 {
+    let leases = s.holdings.get(&rec.bbl).map_or(0, |h| h.tenants.len());
+    let looks = if !is_land(rec) && (rec.bldgArea.0 >= BIG_DEAL_SF || leases > MANY_LEASES) { 2.0 } else { 1.0 };
+    let months = looks + if AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]) > 0.0 { 1.0 } else { 0.0 };
+    let free = |k: f64| room::deal_room_at(s, &s.rivals[i], Some(&rec.bbl), None, s.month.0 + k) > 0.0;
+    let mut k = months;
+    while k < T::DEAL_WORK_M && !free(k) { k += 1.0; }
+    if free(k) { k } else { months }
 }
 
 /// rivals.ts closingCheque: the equity and the closing costs.

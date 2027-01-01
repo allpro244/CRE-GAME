@@ -10,6 +10,7 @@
 // book. Every bidder is a firm on the street (FORMULA_LEDGER.md, phantom
 // buyers): its bid puts the deed on that firm's balance sheet under its own
 // name, one comp in its name.
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,7 @@ ok("bought a building", mine.length === 1);
     let r = E.acceptBid(g, parcels, bbl, idx);
     ok("took the firm's bid", !r.err, r.err); g = r.s;
     if (g.holdings[bbl]?.sale?.offer) {
-      const c = E.acceptSaleOffer(g, parcels, bbl, false);
+      const c = closeSale(E, g, parcels, bbl);
       ok("closed with the firm", !c.err, c.err); g = c.s;
       const owner = E.ownerOf(g, bbl);
       ok(`${name} now owns the deed (was ${before})`, !!owner && owner.name === name, owner ? `owner ${owner.name}` : "no rival owner");

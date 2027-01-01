@@ -1518,7 +1518,7 @@ export declare function heightCapFloors(datum: number, maturity: number, econ: E
     lotFront?: number;
     lotDepth?: number;
 }, use?: BuiltClass): number;
-/** A map lens's value for every lot at once (land, zoning, vacancy): engine-rs actions/valuereads.rs lensValues. */
+/** A map lens's value for every lot at once (value, land, zoning, vacancy): engine-rs actions/valuereads.rs lensValues. */
 export declare function lensValues(s: GameState, lens: string): Record<string, number>;
 export declare function resolveRec(parcels: Record<string, ParcelRecord>, s: GameState, bbl: string): ParcelRecord | null;
 export declare function mergedTouched(): void;

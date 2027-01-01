@@ -174,6 +174,12 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let ci = arg(args, 0).get("costIdx").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
             ret(jn(class_build_cost_psf(ci, &k)))
         }
+        // (econ, k): the same foot, by what it pays for, and its cost at each height
+        "buildCostRead" => {
+            let (e, k) = (arg(args, 0), super::text(args, 1));
+            let of = |x: &str| e.get(x).and_then(|v| v.as_f64());
+            ret(build_cost_read(of("costIdx").unwrap_or(f64::NAN), of("costInputIdx"), &k))
+        }
         // (mix, costTotal): the mix in its written order
         "constructionQuotes" => {
             let mix = super::ordered_mix(0, &[]).unwrap_or_default();
@@ -1135,6 +1141,26 @@ fn tier_profit(p: &Value) -> f64 {
     };
     noi / (exit / 100.0 + gap) - f("basisTotal") - p.get("leaseUpForgone").and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
+/// LEASED, IT STILL STANDS ON ITS LAND (owner, 2027-01-01: 3,800 feet of apartments on a lot worth $18M read "−$17.78M leased,
+/// $433K if empty"). The empty building was appraised with its site under it (appraise.rs `site`) and the leased one at its rent
+/// alone. What a builder pays for the site with the finished building on it let: the lot, less what wrecking it and buying out
+/// full leases at today's rents take. With the share of it buyers pay (value::with_site), which the page reads it by.
+fn site_once_let(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f64, f64) {
+    use crate::month::{holding, land, leasedesk, lots, mark, rent, value};
+    let (e, month) = (&s.econ, s.month.0);
+    let mut hv = holding::HoldView::of(h);
+    if hv.occ.is_some() { hv.occ = Some(rent::use_occupancy(rec, e, "multifamily", true)); }
+    let mut clearing = holding::vacant_possession_cost(rec, e, &hv, month);
+    for u in leasedesk::leasable_uses(rec) {
+        if u == "multifamily" { continue; }
+        let signed = h.tenants.iter().filter(|t| t.r#use.map_or(rec.class.as_str(), |x| x.as_str()) == u).fold(0.0, |a, t| a + t.sf.0);
+        let sf = crate::jsnum::max(0.0, lots::use_rentable_sf(rec, &u) * rent::use_occupancy(rec, e, &u, true) - signed);
+        clearing += sf * rent::use_rent_psf_yr(rec, e, hv.condition, &u, hv.cond_idx) * T::get(T::LEASE_TERM_M, &u).unwrap_or(0.0) / 12.0 * T::BUYOUT_PREMIUM;
+    }
+    let m = land::market_of(e);
+    let lp = value::LandPx::new(e, m.as_ref());
+    (value::land_floor_over(&lp, rec, e, 0.0, clearing, f64::NEG_INFINITY) * mark::market_adj(s, rec), e.siteShare.map_or(1.0, |k| k.0))
+}
 /// SOLD THE DAY IT OPENS. The scheme as `devmonth::deliver` leaves it (the building, its four new parts, no tenant but one
 /// that signed before the start), appraised as the player's own deed is (credit::live_holding_value) at today's market:
 /// `value`, the share of it leased, and what selling takes of a price (sale::sale_tax_quote), %. Read only: the lot is put
@@ -1213,11 +1239,28 @@ fn opening_value(s: &mut GameState, bbl: &str, plan: &Value, reuse: bool) -> Opt
         let value = crate::jsnum::round(credit::live_holding_value(s, &mut streetmonth::DeskViews::new(p), &rec, &h));
         let leased = appraise::held_occupancy(&rec, &s.econ, &HoldView::of(&h));
         let sell = if value > 0.0 { (1.0 - sale::sale_tax_quote(&h, value, s).0 / value) * 100.0 } else { 0.0 };
-        Some(serde_json::json!({ "value": jn(value), "leased": jn(leased), "sellPct": jn(sell) }))
+        let (site, share) = if h.groundRentOut.is_some() { (0.0, 1.0) } else { site_once_let(s, &rec, &h) };
+        Some(serde_json::json!({ "value": jn(value), "leased": jn(leased), "sellPct": jn(sell), "site": jn(site), "siteShare": jn(share) }))
     })
 }
 
 /// dev.ts classBuildCostPsf: a gross foot of the class built today, ex land, on the three-floor reference shell.
+/// class_build_cost_psf by what it pays for, dollars a gross foot: materials and site labour at the contractor's own cost, the
+/// contractor's markup (the index over its inputs, contractors.rs), and the soft costs with the contingency. `heights` is the
+/// whole foot at each number of floors, on the use's typical floor (value.rs use_cost_sized): offices and flats, which are what is built tall.
+pub fn build_cost_read(ci: f64, inputs: Option<f64>, k: &str) -> Value {
+    use crate::land::value as v;
+    let (i, all) = (crate::month::devplan::class_ix(k), class_build_cost_psf(ci, k));
+    let hard = all / ((1.0 + v::SOFT_COST) * (1.0 + v::CONTINGENCY));
+    let own = inputs.filter(|x| *x > 0.0).map(|x| hard * x / ci);
+    let heights: Vec<Value> = if i == crate::land::market::OFFICE || i == crate::land::market::MULTIFAMILY {
+        [3.0, 5.0, 10.0, 20.0, 30.0, 40.0, 60.0].iter().map(|&f| {
+            let at = v::use_cost_sized(i, f, 1.0, 0.0) * ci * (1.0 + v::SOFT_COST) * (1.0 + v::CONTINGENCY);
+            serde_json::json!({ "floors": f, "psf": jn(at) })
+        }).collect()
+    } else { Vec::new() };
+    serde_json::json!({ "total": jn(all), "inputs": own.map_or(Value::Null, jn), "markup": own.map_or(Value::Null, |x| jn(hard - x)), "soft": jn(all - hard), "heights": heights })
+}
 fn class_build_cost_psf(ci: f64, k: &str) -> f64 {
     let i = crate::month::devplan::class_ix(k);
     crate::land::value::HARD_COST_PSF[i] * crate::land::value::construction_type_mult(i, 3.0) * ci * (1.0 + crate::land::value::SOFT_COST) * (1.0 + crate::land::value::CONTINGENCY)

@@ -9,7 +9,7 @@ export { widePriceBounds, counterPriceBounds } from "@/ui/priceBounds";
 
 export default function Slider({
   label, value, min, max, step = 1, onChange, format, hint, marks, disabled, editable,
-  typedMin, typedMax,
+  typedMin, typedMax, gap = 8,
 }: {
   label: string;
   value: number;
@@ -26,6 +26,8 @@ export default function Slider({
   /** Type-in floor/ceiling — wider than the track so a mouse stays useful. */
   typedMin?: number;
   typedMax?: number;
+  /** How close two marks may stand, in percent of the track, before one is left out; less where the slider is drawn wide. */
+  gap?: number;
 }) {
   const id = useId();
   const labelId = `${id}-label`;
@@ -118,7 +120,7 @@ export default function Slider({
       />
       {marks && (
         <div className="slider-marks">
-          {spaced(marks.filter((m) => m.at >= min && m.at <= max && m.label), min, max).map((m) => {
+          {spaced(marks.filter((m) => m.at >= min && m.at <= max && m.label), min, max, gap).map((m) => {
             // Each mark sits under its own place on the track; the end marks
             // hug the edges so "max" does not hang half off the dial.
             const at = max > min ? ((m.at - min) / (max - min)) * 100 : 0;
@@ -151,14 +153,14 @@ export default function Slider({
  * overprinted as one smudge and shared a React key. Keep the first mark in
  * any 8%-of-the-track neighbourhood, except that an end mark wins its edge.
  */
-function spaced(marks: { at: number; label: string }[], min: number, max: number) {
+function spaced(marks: { at: number; label: string }[], min: number, max: number, gap: number) {
   const span = max - min;
   if (span <= 0) return marks.slice(0, 1);
   const pos = (m: { at: number }) => ((m.at - min) / span) * 100;
   const out: { at: number; label: string }[] = [];
   for (const m of [...marks].sort((a, b) => a.at - b.at)) {
     const prev = out[out.length - 1];
-    if (prev && pos(m) - pos(prev) < 8) {
+    if (prev && pos(m) - pos(prev) < gap) {
       if (pos(m) >= 98) out[out.length - 1] = m;
       continue;
     }

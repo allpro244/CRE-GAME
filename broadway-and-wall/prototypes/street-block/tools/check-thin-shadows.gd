@@ -87,5 +87,9 @@ func run() -> void:
 	expect(reach.call(120.0)==INF,"the new look, at street level: every box casts")
 	expect(reach.call(300.0)>100.0,"the new look, over a block: thin boxes cast where the camera looks (%.0f m)" % reach.call(300.0))
 	expect(reach.call(1125.0)==0.0,"the new look, from the air: no thin box is drawn into the map")
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 594.0
+	var one: Array = World.shadow_layers(cam,sun,size,8192.0)
+	expect(one.size()==1 and one[0][0]>0.3 and one[0][0]<0.7 and one[0][1]==0.0,"from above there is one layer, with the map to itself (%s)" % [one])
 	print("THIN SHADOWS failures=%d" % failures)
 	quit(1 if failures else 0)

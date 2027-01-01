@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
+import { newLook } from "@/ui/look";
 
 /**
  * THE DESK HAS A VOICE — quietly. Every sound here is synthesised on the spot
@@ -74,6 +75,7 @@ export default function Sounds() {
   useEffect(() => useStore.subscribe((s, p) => {
     if (s.milestoneFlash && s.milestoneFlash !== p.milestoneFlash) play("milestone");
     else if (s.deliveryCeremony && s.deliveryCeremony !== p.deliveryCeremony && !s.deliveryCeremony.rival) play("delivery");
+    else if (newLook() && s.game?.alerts !== p.game?.alerts && s.game?.alerts?.some((a) => a.kind === "delivered" && !p.game?.alerts?.some((b) => b.id === a.id))) play("delivery");
     else if (s.exitCards.length > p.exitCards.length) play("sale");
     else if (!s.yearReviewOpen && s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY) play("year");
     else if (p.autoplay && !s.autoplay && s.toast?.text.startsWith("Paused")) play("pause");

@@ -1676,8 +1676,6 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	preload("res://mason.gd").stepped = atmo.lights_streets(tier)
 	preload("res://mason.gd").windowed = atmo.mirrors_windows(tier)
-	# (and its ground and rows of cars for the setting it will have: apply_tier below says it once more)
-	atmo.PhotoLook.lean = tier == 0 or (graphics == "medium" and int(GRAPHICS[graphics][0]) == tier)
 	rising = preload("res://world.gd").new()
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands

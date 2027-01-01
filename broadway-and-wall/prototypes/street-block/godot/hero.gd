@@ -322,7 +322,7 @@ static func deck_of(m: Dictionary) -> float:
 	return float(m.get("z", 0.0)) + z
 
 
-var cars_in := 0          # which rows of parked cars those are (streets.gd)
+var cars_in := false      # which rows of parked cars those are (streets.gd)
 
 func _build_props() -> void:
 	props.clear()

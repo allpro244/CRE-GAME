@@ -1902,7 +1902,7 @@ export declare function rivalPayoutMonth(s: GameState, parcels: ParcelTable, r: 
  */
 export declare function rivalStressMonth(s: GameState, parcels: ParcelTable, r: Rival, m: ReturnType<typeof rivalMoneyMonth>): void;
 /**
- * A FAILED FIRM'S MONTH (tickRivals): its record closed, the epilogue told,
+ * A FAILED FIRM'S MONTH (tickRivals): its record closed,
  * the estate paid out, and the receiver's releases (each desk's share of the
  * book over its REO window, the dearest to carry first). Pulled out of
  * tickRivals as it was, for the Rust port's replay (RUST_PORT_PLAN.md).

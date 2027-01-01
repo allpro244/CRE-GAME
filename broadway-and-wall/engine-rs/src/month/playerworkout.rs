@@ -580,6 +580,15 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let (senior_loss, mezz_loss) = hand_back_loss(&h, value);
     let loss = senior_loss + mezz_loss;
     let tax = hand_back_costs(s, dv, p, snap, bbl).0;
+    // what its sale brings over the debt: yours, a partner's share of it apart, or yours and your fund's as the building was
+    let (_, depr, rate) = super::sale::taxed_at(s, &h, min(value, bal));
+    let mut kept = ReoSurplusKept { share: JsNum(1.0 - super::sale::partner_share(s, &h)), gain: JsNum(tax.gain), depr: JsNum(depr), rate: JsNum(rate) };
+    let mut yours = "player".to_string();
+    let fund_share = if !fund::live(s) { 0.0 } else if h.fundOwned == Some(true) { 1.0 } else { fund::co_share_on(s, &h) };
+    if let Some(f) = s.fund.as_ref().and_then(|f| f.val()).filter(|_| fund_share > 0.0) {
+        yours = format!("fund:{}:{}", crate::fmt::number_to_string(f.raisedM.0), crate::fmt::number_to_string(fund_share));
+        kept.share = JsNum(super::sale::tax_share(s, &h));
+    }
     let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
     let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
     let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("building handed back".into()), why: None });
@@ -621,6 +630,21 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     s.holdings.remove(bbl);
     drop_file(s, bbl);
     s.lois.retain(|l| l.bbl != bbl);
+    // THE LENDER HAS IT FOR SALE, as it has one a firm gives back (maturities.rs deed_in_lieu), at a book of what the loans came to less
+    // the loss above: its sale makes that loss good or adds to it, and what is over every loan is yours, as it is the firm's.
+    // (a firm that holds the first loan keeps it)
+    let junior = w.junior == Some(true);
+    if junior || !super::auction::note_firm_takes(s, &h, bbl, min(value, bal)) {
+        let bank = |to: &str, amt: f64| ReoSurplusJuniorsItem { to: format!("bank:{to}"), amt: JsNum(round(amt)) };
+        // (who took it paid the other lender the rest of its loan, and has that back first)
+        let others: Vec<ReoSurplusJuniorsItem> = if junior { vec![bank(&senior_holder, senior_loss), bank(&mezz_holder, mezz_loss)] } else { vec![bank(&mezz_holder, mezz_loss)] };
+        let owed = if junior { bal - loss } else { bal - mezz_loss };
+        let juniors = Some(others.into_iter().filter(|x| x.amt.0 > 0.0).collect::<Vec<_>>()).filter(|x| !x.is_empty());
+        let mut li = super::portfolios::held_for_sale(s, p, &rec, &w.lender, value, owed, ReoSurplus { claim: JsNum(round(owed)), juniors, owner: yours, kept: Some(kept) });
+        (li.reoBook, li.reoLoss, li.reoShare) = (Some(JsNum(max(1.0, round(bal - loss)))), Some(JsNum(round(if junior { 0.0 } else { senior_loss }))), Some(JsNum(1.0)));
+        s.listings.retain(|l| l.bbl != bbl);
+        s.listings.push(li);
+    }
     super::playerexit::mark_sponsor(s, SponsorEventKind::Forced, &rec.address, 0.0);
     super::playerexit::lenders_lost(s, &[(&senior_holder, senior_loss), (&mezz_holder, mezz_loss)]);
     super::sale::pay_surrender_tax(s, tax);

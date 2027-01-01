@@ -1293,7 +1293,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit, pics }:
         const listing = "mine" in li || "trouble" in li ? undefined : li;
         const sale = listing?.reason === "receiver" ? bankSale(listing) : null;
         const reason = sale === "failed" ? `${listing?.receiverFor ?? "The owner"} failed, buildings being sold`
-          : sale === "behind" ? "Loan delinquent, lender sale" : li.reason && reasonText(li.reason);
+          : sale === "behind" ? "Loan delinquent, lender sale" : sale === "wound up" ? `Liquidation, ${listing?.receiverFor ?? "its investors"}` : li.reason && reasonText(li.reason);
         // what is owed against what it is worth today: how hard the owner is pressed
         const debt = off && off.trouble !== "starred" && `Owes ${off.lender} ${usd(off.owes)}${!r.noWorth && r.worth > 0 ? `, ${Math.round((off.owes / r.worth) * 100)}% of its ${usd(r.worth)} appraisal` : ""}`;
         const early = listing?.earlyUntilM !== undefined ? Math.max(0, listing.earlyUntilM - game.month) : 0;
@@ -1312,7 +1312,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit, pics }:
         // PRESSED; GREY, NOT FOR SALE YET. An ordinary reason for selling rides in the row's hover (cleanup plan §3).
         const tags: Warn[] = [];
         const tag = (label: string, chip: string, tip?: string) => tags.push({ label, chip, tip });
-        if (li.reason && FORCED_REASONS.has(li.reason)) tag(sale === "failed" ? "Owner failed" : sale === "behind" ? "Lender sale" : REASON_TAG[li.reason], sale ? "chip-distress" : "chip-pressed", sale === "taken" ? `${listing?.receiverFor ?? "A bank"} foreclosed and is selling` : reason || undefined);
+        if (li.reason && FORCED_REASONS.has(li.reason)) tag(sale === "failed" ? "Owner failed" : sale === "behind" ? "Lender sale" : sale === "wound up" ? "Liquidation" : REASON_TAG[li.reason], sale ? "chip-distress" : "chip-pressed", sale === "taken" ? `${listing?.receiverFor ?? "A bank"} foreclosed and is selling` : reason || undefined);
         if (off?.trouble === "starred") tag("Not for sale", "chip-cold");
         else if (off) tag(off.trouble === "sale" ? `Sale ${monthLabel(off.saleM!)}` : off.trouble === "default" ? "Default" : "At risk", "chip-cold", debt || undefined);
         if (cold) tag("Asking price only", "chip-cold", `After your past dealings, ${cold} takes no less from you`);

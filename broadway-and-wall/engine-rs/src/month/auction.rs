@@ -231,6 +231,22 @@ pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
     if let Some(h) = s.holdings.get_mut(bbl) { h.groundLeased = None; }
 }
 
+/// A firm that holds your loan keeps the building it gets for it, at what it paid for the loan (`price` where that is not known).
+/// False where a lender holds the loan.
+pub(super) fn note_firm_takes(s: &mut GameState, h: &Holding, bbl: &str, price: f64) -> bool {
+    let Some(fi) = loan_of(h).and_then(|l| l.holderFirmId.clone()).and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none())) else { return false };
+    let fid = s.rivals[fi].id.clone();
+    let paid = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && x.firmId == fid)).map(|x| x.paid.0);
+    let month = s.month.0;
+    let r = &mut s.rivals[fi];
+    super::seller::add_cost(r, bbl, paid.unwrap_or(price), month > 0.0);
+    r.bbls.push(bbl.to_string());
+    r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(month));
+    super::transfer::note_deal(r, bbl, month);
+    if paid.is_some() { if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid)) { x.payoff = Some(JsNum(0.0)); } }
+    true
+}
+
 /// auction.ts yoursToLender: your building to its lender on its credit bid; the net pays the senior then the
 /// junior, a guarantee follows its note, and the desk lists its REO (or a firm holding your paper books the deed).
 fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, address: &str) {
@@ -297,19 +313,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
     }
-    let holder_firm = loan_of(&h).and_then(|l| l.holderFirmId.clone()).and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none()));
-    if let Some(fi) = holder_firm {
-        let fid = s.rivals[fi].id.clone();
-        let paid = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && x.firmId == fid)).map(|x| x.paid.0);
-        let month = s.month.0;
-        let r = &mut s.rivals[fi];
-        super::seller::add_cost(r, bbl, paid.unwrap_or(gross), month > 0.0);
-        r.bbls.push(bbl.to_string());
-        r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(month));
-        super::transfer::note_deal(r, bbl, month);
-        if paid.is_some() { if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid)) { x.payoff = Some(JsNum(0.0)); } }
-    }
-    if holder_firm.is_none() {
+    if !note_firm_takes(s, &h, bbl, gross) {
         let ohv = { let h_now = s.holdings.get(bbl).unwrap().clone(); let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); super::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h_now) };
         let est = estimate(s, ohv);
         let lst = round(est * rrange(s, 0.78, 0.9) / 1000.0) * 1000.0;

@@ -144,7 +144,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = game.cash < 0 && Object.keys(game.holdings).length > 0 ? [["Open portfolio", () => { done(); st.setPage("portfolio"); }]] : [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "resold") {
     title = `Resold, ${c.address}`;
-    if (c.by !== "creditors") kicker = `${c.by}, ${kicker}`;
+    if (c.by && c.by !== "creditors") kicker = `${c.by}, ${kicker}`;
     sub = "It sold for more than the debt it was taken for. The rest is yours.";
     rows = [["Paid to you", usd(c.paid)], c.tax > 0 && ["Tax on the gain", usd(c.tax), "neg"], c.tax > 0 && ["After tax", usd(c.paid - c.tax)], ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""]];
     acts = [["Open books", () => { done(); st.setPage("books"); }]];

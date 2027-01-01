@@ -154,6 +154,37 @@ pub fn tag_frames(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
     }
 }
 
+/// The listing of a stalled job's site and frame: asked at what the town's builders would pay (`bids`, best first: the second of them,
+/// whom the best has to beat), never under the bare lot (`dirt`), which is the least its seller takes.
+fn frame_listing(s: &GameState, j: &GameStateCityJobsItem, bids: &[f64], dirt: f64) -> Listing {
+    let (hb, month) = (half_built_of(j), s.month.0);
+    let ask = round(max(dirt, bids.get(1).or(bids.first()).copied().unwrap_or(0.0)) / 1000.0) * 1000.0;
+    serde_json::from_value(serde_json::json!({
+        "bbl": j.bbl, "ask": ask, "listedM": month, "expiresM": month + LISTING_TERM_M, "distress": true,
+        "reserve": min(ask, round(dirt / 1000.0) * 1000.0), "halfBuilt": hb,
+    })).expect("orphanToTape: the receiver's listing")
+}
+fn receiver_sale(address: &str, li: &Listing) -> String {
+    format!("Receiver sale · {address} · {}% complete, {} for the site and frame.", crate::fmt::to_fixed(li.halfBuilt.as_ref().map_or(0.0, |h| h.progress.0) * 100.0, 0), super::demand::money(li.ask.0))
+}
+/// WHOEVER TOOK A STOPPED JOB SELLS IT FROM THAT MONTH (winddown.rs receiver_takes_job): the listing any stalled job gets, in its name.
+/// Left to the month's round (`orphan_to_tape`), which names nobody, the site was a private owner's, who was paid for it.
+pub(super) fn stalled_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord, holder: &str) -> Listing {
+    let month = s.month;
+    for j in s.cityJobs.iter_mut().flatten().filter(|j| j.bbl == bbl && j.orphaned == Some(true)) { j.listedM = Some(month); }
+    let mk = super::land::market_of(&s.econ);
+    let j = stalled_on(s, bbl).expect("the job that stopped");
+    let bids = mk.as_ref().map_or(Vec::new(), |mk| room_bids(s, j, rec, mk));
+    let dirt = super::value::LandPx::new(&s.econ, mk.as_ref()).value(rec);
+    let mut li = frame_listing(s, j, &bids, dirt);
+    // (a lot worth less than $500 is not asked at nothing)
+    if !(li.ask.0 > 0.0) { li.ask = JsNum(super::streetloans::reo_ask(dirt)); }
+    (li.receiverFor, li.reason) = (Some(holder.into()), Some(ListingReason::Receiver));
+    let text = receiver_sale(&rec.address, &li);
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
+    li
+}
+
 /// rivals.ts orphanToTape: each orphaned frame not listed in the last two years goes on the tape at the room's
 /// second-best number (the best where only one would bid), never under the dirt.
 pub fn orphan_to_tape(s: &mut GameState) {
@@ -178,17 +209,13 @@ pub fn orphan_to_tape(s: &mut GameState) {
             if let Some(o) = owner {
                 if !bids.first().is_some_and(|b| *b > dirt) || can_restart(s, p, o, &j, 0.0) { continue; }
             }
-            let hb = half_built_of(&j);
-            let progress = hb.progress.0;
-            let ask = round(max(dirt, bids.get(1).or(bids.first()).copied().unwrap_or(0.0)) / 1000.0) * 1000.0;
+            let mut li = frame_listing(s, &j, &bids, dirt);
+            let ask = li.ask.0;
             if !(ask > 0.0) { continue; }
             let relist = j.listedM.is_some();
             let month = s.month.0;
             s.cityJobs.as_mut().unwrap()[ji].listedM = Some(JsNum(month));
-            let mut li: Listing = serde_json::from_value(serde_json::json!({
-                "bbl": j.bbl, "ask": ask, "listedM": month, "expiresM": month + LISTING_TERM_M, "distress": true,
-                "reserve": min(ask, round(dirt / 1000.0) * 1000.0), "halfBuilt": hb,
-            })).expect("orphanToTape: the receiver's listing");
+            let receiver = receiver_sale(&rec.address, &li);
             if let Some(o) = owner {
                 li.distress = None;
                 li.sellerId = Some(s.rivals[o].id.clone());
@@ -199,7 +226,7 @@ pub fn orphan_to_tape(s: &mut GameState) {
             let money = super::demand::money;
             let text = if let Some(o) = owner { format!("{} is selling the stalled project at {} · {}. It cannot fund the {} left to build.", s.rivals[o].name, rec.address, money(ask), money(to_finish(&j))) }
                 else if relist { format!("Stalled project relisted · {} · {}. No buyer last time.", rec.address, money(ask)) }
-                else { format!("Receiver sale · {} · {}% complete, {} for the site and frame.", rec.address, crate::fmt::to_fixed(progress * 100.0, 0), money(ask)) };
+                else { receiver };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
         }
     });
@@ -290,9 +317,10 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     { let town = super::maturities::Town::new(s, p); super::paper::fund_cheque(s, &town, t, due); }
     if s.rivals[t].cash.0 < due { return; }
     if !owns {
-        // sellerKey: a firm, the player, a receiver; a private owner is settled with (ownerSells)
+        // sellerKey: a firm, the player; whoever else has it is settled with (ownerSells): a lender or a receiver that is selling it, or
+        // a private owner. A lender's was passed over, and its sale here paid nobody
         let held = crate::state::firm_of(&s.rivals, &j.bbl).is_some();
-        if !held && s.holdings.get(&j.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == j.bbl && l.receiverFor.is_some()) {
+        if !held && s.holdings.get(&j.bbl).is_none() {
             super::transfer::owner_sells(s, p, &j.bbl, price);
         }
         let r = &mut s.rivals[t];

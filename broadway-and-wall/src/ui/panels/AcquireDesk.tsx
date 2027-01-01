@@ -51,10 +51,10 @@ import { FundChoice, closeWords } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { capFirst, usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
+import { appraisedLabel, bankSale, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
@@ -997,7 +997,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       )}
       {card && (
         <div className="hint dim" style={{ marginTop: 8 }}>
-          {lost ? "Bank owned" : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
+          {lost ? (bankSale(early!) === "wound up" ? capFirst(early!.receiverFor!) : "Bank owned") : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
           {!lost && card.yearsHeld > 0 ? `, held ${card.yearsHeld} yr` : ""}
           {card.lastSale ? `, last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
           {card.estate ? `, estate tax due ${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}` : ""}

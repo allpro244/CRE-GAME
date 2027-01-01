@@ -209,7 +209,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         if !watched(s, &li.bbl) { continue; }
         let a = addr(s, p, &mut snap, &li.bbl);
         let label = if li.reason.as_ref().map(|r| r.as_str()) == Some("receiver") {
-            format!("Watchlist: {a} for sale, bank-owned, {}{}", money(li.ask.0), li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))
+            format!("Watchlist: {a} for sale{} {}{}", if crate::month::portfolios::wound_up(li).is_some() { " at" } else { ", bank-owned," }, money(li.ask.0), li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))
         } else { format!("Watchlist: {a} for sale at {}", money(li.ask.0)) };
         out.push(item(format!("watch:{}:{}", li.bbl, ns(li.listedM.0)), label));
     }
@@ -314,7 +314,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let off = match li.mark { Some(m) if m.0 > 0.0 => round((1.0 - li.ask.0 / m.0) * 100.0), _ => 0.0 };
         let a = addr(s, p, &mut snap, &li.bbl);
         out.push(Item { soft: Some(true), ..item(format!("reo:{}:{}", li.bbl, ns(li.listedM.0)),
-            format!("Bank-owned: {a} for sale at {}{}{}", money(li.ask.0), if off >= 3.0 { format!(", {}% under appraised value", ns(off)) } else { String::new() },
+            format!("{}: {a} for sale at {}{}{}", if crate::month::portfolios::wound_up(li).is_some() { "Liquidation" } else { "Bank-owned" }, money(li.ask.0), if off >= 3.0 { format!(", {}% under appraised value", ns(off)) } else { String::new() },
                 li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))) });
     }
     let holdings: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();

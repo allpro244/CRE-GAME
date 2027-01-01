@@ -4579,8 +4579,6 @@ export interface Rival {
      * stopped existing — but it did not fail, and the table says so.
      */
     takenPrivateM?: number;
-    /** One-shot epilogue news for a failed firm — the street remembering. */
-    epilogueM?: number;
     revolver?: number;
     /**
      * WHAT IS DRAWN ON THE LINE TODAY — an outstanding balance at `lineBank`,
@@ -7332,7 +7330,10 @@ export interface LoanCompete {
  * settleReoSurplus): the desk's claim (its own book and loss are trued up by
  * lenders.ts settleReoSale), then each junior lien in priority up to what it
  * lost, then the former owner. Parties by key: "player", "firm:<id>",
- * "bank:<lender>".
+ * "bank:<lender>", "fund:<raisedM>:<share>" (you and your fund), "x:<who>"
+ * (out of town: a trust's investors, a receiver). A junior "loan:<lender>" or
+ * "mezz:<lender>" is a loan still owed on a building of your old fund's trust
+ * (winddown.rs): on that lender's books until the sale pays it.
  */
 export interface ReoSurplus {
     claim: number;

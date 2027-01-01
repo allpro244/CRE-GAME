@@ -349,7 +349,13 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
             fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo, loan_for);
             if bid && fire_buyer.is_none() { return false; }
         }
-        None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),
+        // (its loans are repaid out of that price, above: they have it clear, and all it sells for is theirs, out of town)
+        None => {
+            comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None);
+            let li = super::portfolios::held_for_sale(s, p, &rec, "the deal's investors", pick_v, 0.0, ReoSurplus { claim: JsNum(0.0), juniors: None, owner: "x:investors".into(), kept: None });
+            s.listings.retain(|l| l.bbl != pick);
+            s.listings.push(li);
+        }
     }
     super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
     s.lois.retain(|l| l.bbl != pick);

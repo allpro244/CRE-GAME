@@ -108,7 +108,7 @@ import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { worthToday } from "@/ui/panels/broker";
-import { LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
+import { bankSale, LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -824,9 +824,9 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
   const card = holder && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
   // (the state's own firm, not the copy ownerOf answers with: labelOf refuses a copy)
   const firmId = lost ? undefined : ownerOf(game, bbl)?.id, firm = firmId ? game.rivals?.find((r) => r.id === firmId) : undefined;
-  const kind = o?.publicOwner ? "Public" : lost ? "Lender (REO)" : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
+  const kind = o?.publicOwner ? "Public" : lost ? (listing && bankSale(listing) === "wound up" ? "Liquidation" : "Lender (REO)") : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
   const rows: [string, ReactNode, string?][] = [["Type", kind]];
-  if (listing?.receiverFor) rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
+  if (listing?.receiverFor && bankSale(listing) !== "wound up") rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
   if (o && !o.publicOwner) {
     rows.push(["Portfolio", `${o.book.length} propert${o.book.length === 1 ? "y" : "ies"}, ${usd(o.sheet.assets)}`]);
     rows.push(["LTV", o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : "No debt"]);

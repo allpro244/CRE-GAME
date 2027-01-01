@@ -109,6 +109,12 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
                 .s("name", Some(x.holder.clone())).put("maturityM", field(&src, "maturityM")));
         }
     }
+    for (bbl, lender, second, balance) in crate::month::portfolios::trust_loans(s) {
+        let klass = klass_of(bbl);
+        let cls = if second { "junior" } else { cls_of(klass.as_deref().unwrap_or(""), None) };
+        out.push(Row::new(lender, "h:trust", if second { "mezz" } else { "senior" }, balance, "current", cls)
+            .s("bbl", Some(bbl.to_string())).s("klass", klass).s("name", Some(crate::month::winddown::TRUST.into())));
+    }
     for r in &s.rivals {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if r.failedM.is_some() || !(lb > 0.0) || !truthy(&r.lineBank) { continue; }

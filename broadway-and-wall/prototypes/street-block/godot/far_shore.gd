@@ -21,10 +21,13 @@ const NEAR := 1350.0           # ... on High
 const STRETCH := 120.0         # metres of bank of one kind at least; strip[] says which: 0 park, 1 yards, 2 highway, 3 rails, 4 houses, 5 wild
 const STRIP := 46.0            # metres from the water to the first streets
 const GONE := 20000.0          # no land on this spoke
+const SEEN := 9000.0           # metres from the town's middle: beyond that the sheet's own picture shows a house as well (far_shore.gdshader has it too)
+const DRAWS_OFF := 1.05        # radians to either side of the harbor's mouth in which the coast draws back to the open sea
 const BLOCK := Vector2(232.0, 84.0)      # a block of row houses with its streets: 70 by 215 m in Brooklyn and Queens
 
 var centre := Vector2.ZERO     # of the town, metres east and north
 var bank := PackedFloat32Array()      # where the far bank is on each spoke, metres from the centre
+var lean := PackedFloat32Array()      # how squarely the spoke meets it: metres from the water for each metre along the spoke
 var run := PackedFloat32Array()       # and how far along the water that is from the first, metres (one more: all the way round)
 var strip := PackedFloat32Array()     # what each STRETCH of it is
 var stretch := STRETCH         # metres
@@ -177,7 +180,7 @@ func _shape(ring: PackedVector2Array, waters: Array) -> void:
 		if last == "River": near = atan2(q.x, q.y)
 		elif last in ["Harbor", "Bay", "Roads"]: mouth = atan2(q.x, q.y)
 	if _apart(near, mouth) < 1.2: mouth = near + signf(wrapf(mouth - near, -PI, PI) + 1e-4) * 1.2
-	mouth_wide = 0.42
+	mouth_wide = 0.14
 	var own := PackedFloat32Array()
 	own.resize(SPOKES)
 	for k in SPOKES:
@@ -205,12 +208,19 @@ func _shape(ring: PackedVector2Array, waters: Array) -> void:
 		var out := _apart(az, mouth)
 		wide = lerpf(3800.0, wide, smoothstep(mouth_wide, mouth_wide + 0.75, out))
 		wide += 170.0 * (_soft(ring_at.x * 5.0 + 9.0, ring_at.y * 5.0 + _seed) - 0.5) + 60.0 * (_soft(ring_at.x * 17.0, ring_at.y * 17.0) - 0.5)
-		if out < mouth_wide + 0.12: wide += GONE * (1.0 - smoothstep(mouth_wide, mouth_wide + 0.12, out))
-		bank[k] = coast + wide
+		# (toward the open sea the coast draws off in one long slant, as Brooklyn's and Staten Island's do past the Narrows, until the haze
+		# has it. It went back within three degrees, and from the air the land was cut off along a ruler)
+		var off := clampf(1.0 - (out - mouth_wide) / DRAWS_OFF, 0.0, 1.0)
+		var capes := 0.34 * (_soft(ring_at.x * 7.0 + 4.0, ring_at.y * 7.0 + _seed * 0.7) - 0.5) + 0.16 * (_soft(ring_at.x * 23.0 + 8.0, ring_at.y * 23.0) - 0.5)
+		bank[k] = (coast + wide) * exp(0.55 * off + 1.7 * pow(off, 5.0)) * (1.0 + capes * smoothstep(0.1, 0.6, off)) + (GONE if out < mouth_wide else 0.0)
+	lean.resize(SPOKES)
+	for k in SPOKES:
+		var grows := minf(bank[(k + 1) % SPOKES], GONE) - minf(bank[(k + SPOKES - 1) % SPOKES], GONE)
+		lean[k] = 1.0 / sqrt(1.0 + pow(grows / (2.0 * TAU / SPOKES * bank[k]), 2.0))
 	run.resize(SPOKES + 1)
 	for k in SPOKES:
 		var b := bank[(k + 1) % SPOKES]
-		run[k + 1] = run[k] + minf((_toward(TAU * (k + 1) / SPOKES) * b - _toward(TAU * k / SPOKES) * bank[k]).length(), 200.0)
+		run[k + 1] = run[k] + minf((_toward(TAU * (k + 1) / SPOKES) * b - _toward(TAU * k / SPOKES) * bank[k]).length(), 420.0)
 	stretch = maxf(STRETCH, run[SPOKES] / 127.0)
 	# the far side has a middle of its own, on the bank nearest the town, and a few rows of newer towers along the water
 	middles = [[centre, 1.0, 900.0]]
@@ -231,6 +241,11 @@ func _shape(ring: PackedVector2Array, waters: Array) -> void:
 	strip.resize(128)
 
 
+# metres inland of something `out` metres past the bank along its spoke: near the water by the shortest way to it
+func _off_bank(az: float, out: float) -> float:
+	return out * lerpf(lean[int(fposmod(az, TAU) / TAU * SPOKES) % SPOKES], 1.0, smoothstep(0.0, 4500.0, out))
+
+
 func bank_at(az: float) -> float:
 	var x := fposmod(az, TAU) / TAU * SPOKES
 	var k := int(x)
@@ -239,18 +254,24 @@ func bank_at(az: float) -> float:
 
 # how the land lies: a bulkhead at the water, low ground behind it, hills of 20 to 60 m farther off, and behind those the long
 # wooded ridges that close every view west of New York: the Watchungs at 12 and 20 km, 120 to 180 m high, the Highlands at 40, 350 m.
-# (`_bend`: the earth falls away by 30 m in 20 km and by 110 in 40)
+# (`_bend`: the earth falls away by 17 m in 20 km and by 87 in 40, and the sea with it: day_light.gdshaderinc)
+func _bend(p: Vector2) -> float: return 6.7e-8 * pow(maxf(p.length() - 4000.0, 0.0), 2.0)
+
+
 func height(p: Vector2, inland: float) -> float:
-	var low := 2.4 + 5.0 * smoothstep(60.0, 900.0, inland) * _soft(p.x / 900.0 + 3.0, p.y / 900.0)
+	var low := 2.4 + 5.0 * smoothstep(60.0, 900.0, inland) * _soft(p.x / 900.0 + 3.0, p.y / 900.0) - _bend(p)
 	# (beside the harbor's mouth it all runs down to the sea: cut off there, the hills stood against the sky like a wall)
 	var by_sea := _apart(atan2(p.x - centre.x, p.y - centre.y), mouth) - mouth_wide
+	# (and goes under it sooner the farther off: one way round for all of it, and the land ended in an upright step on the horizon)
+	var ends := smoothstep(0.02, 0.12, by_sea - 0.36 * smoothstep(0.0, 26000.0, inland) - 0.07 * _soft(inland / 2300.0, _seed * 0.9) * smoothstep(0.0, 2000.0, inland))
+	low += 9.0 * smoothstep(1500.0, 5000.0, inland) * smoothstep(0.10, 0.34, by_sea) - 12.0 * (1.0 - ends)
 	low += 62.0 * smoothstep(900.0, 5200.0, inland) * pow(_soft(p.x / 2600.0 + _seed * 0.11, p.y / 2600.0 + 7.0), 2.0) * smoothstep(0.05, 0.30, by_sea)
 	if inland < 8000.0: return low
 	var even := _soft(p.x / 7000.0 + 2.0, p.y / 7000.0 + _seed * 0.13)
 	var ridge := (1.0 - smoothstep(0.0, 2600.0, absf(inland - 12000.0))) * lerpf(70.0, 150.0, even)
 	ridge = maxf(ridge, (1.0 - smoothstep(0.0, 3200.0, absf(inland - 21000.0))) * lerpf(170.0, 90.0, even))
 	ridge = maxf(ridge, smoothstep(26000.0, 37000.0, inland) * lerpf(190.0, 380.0, _soft(p.x / 9000.0 + 5.0, p.y / 9000.0)))
-	return low + ridge * smoothstep(0.06, 0.55, by_sea) - 6.7e-8 * inland * inland
+	return low + ridge * smoothstep(0.06, 0.55, by_sea) * ends
 
 
 func _build_land() -> void:
@@ -258,19 +279,22 @@ func _build_land() -> void:
 	var uv := PackedVector2Array()      # x metres inland, y metres along the water
 	var ix := PackedInt32Array()
 	var rings := LAND.size() + 1
+	var dry := PackedByteArray()      # 1 where it stands above the sea, or less than two meters under it
 	for k in SPOKES + 1:
 		var d := _toward(TAU * k / SPOKES)
 		for r in rings:
 			var inland: float = -3.0 if r == 0 else LAND[r - 1]
-			var p := centre + d * (bank[k % SPOKES] + inland)
-			var z := -4.0 if r == 0 else height(p, inland)
+			var p := centre + d * (bank[k % SPOKES] + inland / lerpf(lean[k % SPOKES], 1.0, smoothstep(0.0, 2400.0, inland)))
+			var z := -4.0 - _bend(p) if r == 0 else height(p, inland)
 			v.append(Vector3(p.x, z, -p.y))
 			uv.append(Vector2(inland, run[k]))
+			dry.append(1 if r > 0 and z + _bend(p) > -2.7 else 0)
 	for k in SPOKES:
-		if minf(bank[k], bank[(k + 1) % SPOKES]) > 9500.0: continue
+		if minf(bank[k], bank[(k + 1) % SPOKES]) > 2.2 * GONE: continue      # (by then it lies under the sea: height)
 		for r in rings - 1:
 			var a := k * rings + r
 			var b := a + rings
+			if dry[a] + dry[a + 1] + dry[b] + dry[b + 1] == 0: continue
 			ix.append_array([a, a + 1, b, b, a + 1, b + 1])
 	var land := []
 	land.resize(Mesh.ARRAY_MAX)
@@ -304,7 +328,7 @@ func _put(out: Array, p: Vector2, along: Vector2, size: Vector3, z: float, kind:
 # building.
 func _houses(out: Array, to: float) -> void:
 	var quarters := []
-	var step := 1250.0
+	var step := 980.0
 	var far := 0.0
 	for b in bank: if b < 9000.0: far = maxf(far, b)
 	far += to
@@ -315,20 +339,24 @@ func _houses(out: Array, to: float) -> void:
 			var p := centre + (Vector2(i, j) + Vector2(h(i, j, 1.0), h(i, j, 2.0)) * 0.7 - Vector2(0.35, 0.35)) * step
 			var inland := _inland(p)
 			if inland < -900.0 or inland > to + 900.0: continue
-			quarters.append([p, base + (h(i, j, 3.0) - 0.5) * 1.3, h(i, j, 5.0)])
+			quarters.append([p, base + (h(i, j, 3.0) - 0.5) * 1.7, h(i, j, 5.0)])
 	var taken := {}      # (by cells of 130 m: the blocks near the water, for what stands between them and it)
 	for q in quarters:
 		var along := Vector2.from_angle(q[1])
 		var aside := along.orthogonal()
-		for i in range(-5, 6):
-			for j in range(-13, 14):
+		var near := quarters.filter(func(o): return o[0] != q[0] and q[0].distance_squared_to(o[0]) < 9.0e6)
+		for i in range(-4, 5):
+			for j in range(-11, 12):
 				var p: Vector2 = q[0] + along * i * BLOCK.x + aside * j * BLOCK.y
 				var inland := _inland(p)
-				if inland < 20.0 or inland > to: continue
+				if inland < 20.0: continue
+				# (toward the last ones fewer and fewer stand, and the sheet's own picture shows between them)
+				var deep := maxf(inland, p.distance_to(centre) - SEEN + to) / to
+				if deep > 1.0 or h(p.x * 0.031, p.y * 0.027, 6.0) < smoothstep(0.72, 1.0, deep): continue
 				var mine := p.distance_squared_to(q[0])
 				var other := false
-				for o in quarters:
-					if o[0] != q[0] and p.distance_squared_to(o[0]) < mine:
+				for o in near:
+					if p.distance_squared_to(o[0]) < mine:
 						other = true
 						break
 				if other: continue
@@ -359,7 +387,8 @@ func _houses(out: Array, to: float) -> void:
 
 
 func _inland(p: Vector2) -> float:
-	return p.distance_to(centre) - bank_at(atan2(p.x - centre.x, p.y - centre.y))
+	var az := atan2(p.x - centre.x, p.y - centre.y)
+	return _off_bank(az, p.distance_to(centre) - bank_at(az))
 
 
 func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float, inland: float, quarter: float, middle: float) -> void:
@@ -370,7 +399,7 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float,
 	var all := 2.0 * half - 8.0     # metres its rows are long
 	var works := inland < 420.0 and quarter < 0.5
 	var woods := _soft(p.x / 1300.0 + _seed * 0.31, p.y / 1300.0 + 3.0)
-	var park := a < 0.045 or (woods > 0.80 and inland > 300.0)
+	var park := a < 0.065 or (woods > 0.80 and inland > 300.0)
 	if inland < (2400.0 if _full else 450.0): _put(out, p, along, Vector3(2.0 * half, 0.5, 66.0), z, 3, 0.9 if park else 0.1 if works else 0.3 + 0.3 * b, 0.0)
 	if park:
 		for k in 9: _put(out, p + along * (h(k, a) - 0.5) * (all - 16.0) + aside * (h(k, b, 2.0) - 0.5) * 52.0, along.rotated(k), Vector3(22.0 + 12.0 * h(k, a, 4.0), 13.0 + 5.0 * b, 16.0), z, 4, h(k, a, 7.0))
@@ -381,35 +410,62 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float,
 	if works:
 		_works(out, p, along, aside, half - 3.0, z, a, b)
 		return
-	if _soft(p.x / 420.0 + 17.0, p.y / 420.0 + _seed * 0.17) > 0.72 and half > 60.0:      # brown brick flats in the form of a cross among lawns and trees
-		var tall := 20.0 + 38.0 * _soft(p.x / 500.0, p.y / 500.0 + 9.0)
-		for k in 2 + int(b * 2.0):
+	if _soft(p.x / 420.0 + 17.0, p.y / 420.0 + _seed * 0.17) > 0.79 and half > 60.0:      # brick flats in the form of a cross among lawns and trees
+		var tall := 18.0 + 36.0 * _soft(p.x / 500.0, p.y / 500.0 + 9.0)
+		for k in 1 + int(b * 3.0):
 			var at := p + along * ((k - 1) * 74.0 + 44.0 * (h(k, a) - 0.5)) * half / 107.0 + aside * 30.0 * (h(k, b) - 0.5)
-			var way := along.rotated(0.5 * (a - 0.5) + (0.0 if k % 2 == 0 else PI * 0.25))
-			_put(out, at, way, Vector3(44.0, tall, 14.0), z, 1, 0.05 + 0.13 * a, 60.0, 9.0)
-			_put(out, at, way.orthogonal(), Vector3(38.0, tall + 0.4, 13.0), z, 1, 0.05 + 0.13 * a, 60.0, 9.0)
-			if _full and not far: _put(out, at, way, Vector3(9.0, 4.6, 8.0), z + tall, 11, 0.05 + 0.13 * a, 90.0, 0.0)
+			var way := along.rotated(0.9 * (h(b, k) - 0.5) + (0.0 if k % 2 == 0 else PI * 0.25))
+			# (each of its own brick and height: all alike they stood in one red brown wall)
+			var high := tall * (0.55 + 0.75 * h(a, k, 8.0))
+			var brick: float = [0.05, 0.10, 0.17, 0.30, 0.38, 0.80][int(h(b, k, 9.0) * 5.99)]
+			_put(out, at, way, Vector3(44.0, high, 14.0), z, 1, brick, 60.0, 9.0)
+			_put(out, at, way.orthogonal(), Vector3(38.0, high + 0.4, 13.0), z, 1, brick, 60.0, 9.0)
+			if _full and not far: _put(out, at, way, Vector3(9.0, 4.6, 8.0), z + high, 11, brick, 90.0, 0.0)
 		for k in 6: _put(out, p + along * ((k - 2.5) * 36.0 + 14.0 * (h(k, b, 5.0) - 0.5)) * half / 107.0 + aside * 26.0 * signf(h(k, a, 3.0) - 0.5), along, Vector3(25.0, 12.0 + 4.0 * b, 13.0), z, 4, h(k, a, 7.0))
 		return
-	for side in [-1.0, 1.0]:
-		var s: float = h(a, side, b)
-		var tall := 9.0 + 4.5 * h(quarter, side, a) + (6.0 if s > 0.86 else 0.0)
-		if far:      # two lengths of houses, one of them now and then a block of flats
-			var l := all * (0.30 + 0.37 * h(b, side, 5.0))
-			var flats := h(b, side, 6.0) < 0.34
-			_put(out, p + aside * side * 23.0 - along * (all - l) * 0.5, along, Vector3(l - 4.0, 17.0 + 9.0 * s if flats else tall, 17.0 if flats else 13.5), z, 1 if flats else 0, s * 0.7 if flats else s, 30.0)
-			_put(out, p + aside * side * 24.0 + along * l * 0.5, along, Vector3(all - 4.0 - l, tall + 3.0 * (h(a, side, 2.0) - 0.4), 13.5), z, 0, h(s, a), 30.0)
-		elif s < 0.5:
-			_put(out, p + aside * side * 24.0, along, Vector3(all, tall, 13.5), z, 0, s * 2.0, 30.0 if side > 0.0 else 18.0)
-		else:      # two rows and the lane, the yard or the bigger house between
-			var l := all * (0.5 + (h(a, side, 5.0) - 0.5) * 0.43)
-			_put(out, p + aside * side * 24.0 - along * (all - l) * 0.5, along, Vector3(l - 5.0, tall, 13.5), z, 0, s, 30.0)
-			_put(out, p + aside * side * 24.0 + along * l * 0.5, along, Vector3(all - 5.0 - l, tall + 2.5 * (h(b, side, 2.0) - 0.4), 14.5), z, 0, h(s, a), 30.0)
-			if s > 0.78: _put(out, p + aside * side * 21.0 + along * (l - all * 0.5 - 4.0), along, Vector3(24.0, 17.0 + 12.0 * b, 19.0), z, 1, h(s, b) * 0.8, 30.0, 11.0)
-	if far or (not _full and inland > 600.0): _put(out, p, along, Vector3(all - 10.0, 12.0 + 5.0 * b, 17.0), z, 4, h(a, b, 7.0))
+	# No two blocks of a kind side by side. All of them two whole rows of one height with one line of trees between, the land across
+	# the river was ruled like corduroy.
+	along = along.rotated(0.07 * (b - 0.5))
+	aside = along.orthogonal()
+	var made := h(p.x * 0.023, p.y * 0.029, _seed + 5.0)
+	if made < 0.13:      # rows that front the avenues, across the block
+		for k in 2 + int(1.99 * b) if half > 60.0 else 1:
+			var s := h(k, made, a)
+			_put(out, p + along * ((k + 0.5) / (2.0 + int(1.99 * b)) - 0.5) * all * 0.94, aside * (1.0 if s < 0.5 else -1.0), Vector3(40.0 + 24.0 * s, 8.0 + 9.0 * h(s, k), 13.0 + 7.0 * h(k, s)), z, 0 if s < 0.6 else 1, h(s, a), 50.0)
+		_put(out, p + along * all * 0.3 * (b - 0.5), aside, Vector3(50.0, 9.0 + 5.0 * b, 18.0), z, 4, h(a, b, 7.0))
+		return
+	if made < 0.30:      # flats of four to nine floors, each by itself
+		for k in 2 + int(2.99 * a) if half > 60.0 else 2:
+			var s := h(k, made, b)
+			_put(out, p + along * (h(k, a, 3.0) * 0.5 + k * 0.5 - 0.7) * half + aside * 17.0 * (1.0 if k % 2 == 0 else -1.0), along, Vector3(26.0 + 30.0 * s, 14.0 + 15.0 * h(s, k), 17.0 + 7.0 * h(k, s)), z, 1, h(s, b) * 0.84, 34.0, 11.0)
+		_put(out, p + along * half * (b - 0.5), along, Vector3(all * (0.3 + 0.3 * b), 10.0 + 4.0 * a, 12.0), z, 4, h(a, b, 7.0))
+		return
+	if made < 0.42:      # one large low roof, a school's or a garage's, and its yard
+		var l := minf(46.0 + 64.0 * a, all * 0.72)
+		var to := signf(b - 0.5)
+		_put(out, p + along * (all - l) * 0.5 * to, along, Vector3(l, 6.5 + 7.5 * b, 34.0 + 22.0 * h(a, made)), z, 2 if a < 0.6 else 1, h(b, made), 44.0, 9.0)
+		_put(out, p - along * (l * 0.5 + 2.0) * to + aside * 23.0 * (1.0 if a < 0.5 else -1.0), along, Vector3(all - l - 9.0, 9.0 + 6.0 * a, 13.5), z, 0, h(made, a), 50.0)
+		if b < 0.7: _put(out, p - along * (l * 0.5 + 6.0) * to - aside * 20.0 * (1.0 if a < 0.5 else -1.0), along, Vector3((all - l) * 0.7, 9.0 + 4.0 * b, 14.0), z, 4, h(a, b, 7.0))
+		return
+	for side: float in [-1.0, 1.0]:
+		var s := h(a, side, b)
+		var r := h(b, side, 5.0)
+		var tall := 7.5 + 5.5 * h(quarter, side, a) + (6.0 if s > 0.84 else 0.0)
+		# two lengths of houses with a gap between them, now and then a block of flats for one of them or a yard at a corner
+		var gap := 5.0 + (26.0 * h(r, s) if r > 0.62 else 0.0)
+		var l := (all - gap) * (0.28 + 0.44 * r)
+		var flats := h(b, side, 6.0) < 0.27
+		var back := 2.5 * (r - 0.5)
+		_put(out, p + aside * side * (23.5 + back) - along * (all - l) * 0.5, along, Vector3(l, 14.0 + 12.0 * s if flats else tall, 17.0 if flats else 13.5), z, 1 if flats else 0, s * 0.8 if flats else s, 30.0 if side > 0.0 or far else 18.0)
+		if h(s, r, 8.0) > 0.11: _put(out, p + aside * side * (23.5 - back) + along * (l + gap) * 0.5, along, Vector3(all - gap - l, tall * (0.72 + 0.66 * h(a, side, 2.0)), 13.5), z, 0, h(s, a), 30.0)
+		if not far and s > 0.70: _put(out, p + aside * side * 21.0 + along * (l - all * 0.5), along, Vector3(24.0, 15.0 + 13.0 * b, 19.0), z, 1, h(s, b) * 0.8, 30.0, 11.0)
+	var of := 0.34 + 0.56 * h(a, b, 3.0)      # (and the trees in the gardens stand in groups)
+	if far or (not _full and inland > 600.0):
+		if b < 0.84: _put(out, p + along * all * (0.5 - 0.5 * of) * (2.0 * h(b, a, 4.0) - 1.0), along, Vector3(all * of, 8.5 + 6.0 * a, 15.0), z, 4, h(a, b, 7.0))
 	else:
-		_put(out, p, along, Vector3(all - 18.0, 10.0 + 5.0 * b, 9.0), z, 4, h(a, b, 7.0))                       # the gardens' trees
-		_put(out, p + aside * (BLOCK.y * 0.5 - 4.5), along, Vector3(all - 6.0, 10.0 + 4.0 * a, 8.0), z, 4, h(b, a, 7.0))      # and the street's
+		_put(out, p + along * all * (0.5 - 0.5 * of) * (2.0 * h(b, a, 4.0) - 1.0), along, Vector3(all * of, 9.0 + 6.0 * b, 10.0), z, 4, h(a, b, 7.0))
+		of = 1.15 - of
+		if a < 0.80: _put(out, p + aside * (BLOCK.y * 0.5 - 4.5) + along * all * (0.5 - 0.5 * of) * (2.0 * h(a, b, 6.0) - 1.0), along, Vector3(all * of, 9.0 + 5.0 * a, 8.0), z, 4, h(b, a, 7.0))      # and the street's
 
 
 # A block where the far side is built up high: two rows of lots from ten to fifty metres wide, each built in its own time. Most carry
@@ -511,13 +567,13 @@ func _works(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float,
 func _spot(s: float, u: float) -> Vector2:
 	var k := clampi(run.bsearch(s, false) - 1, 0, SPOKES - 1)
 	var az := TAU * (k + (s - run[k]) / maxf(run[k + 1] - run[k], 0.01)) / SPOKES
-	return centre + _toward(az) * (bank_at(az) + u)
+	return centre + _toward(az) * (bank_at(az) + u / lean[k])
 
 
 # (false where the bank runs out to sea at the harbor's mouth)
 func _stands(s: float) -> bool:
 	var k := clampi(run.bsearch(s, false) - 1, 0, SPOKES - 1)
-	return maxf(bank[k], bank[(k + 1) % SPOKES]) < 5000.0 and absf(bank[k] - bank[(k + 1) % SPOKES]) < 130.0
+	return maxf(bank[k], bank[(k + 1) % SPOKES]) < 6500.0 and absf(bank[k] - bank[(k + 1) % SPOKES]) < 330.0
 
 
 # WHAT STANDS ALONG THE WATER, by the kind of each stretch of it, and behind that trees and small houses wherever the first blocks

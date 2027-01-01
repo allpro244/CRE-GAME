@@ -301,7 +301,7 @@ void fragment() {
 			float leafy = 1.0-smoothstep(0.012,0.075,pixel);
 			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 			float under = leafy*(1.0-cluster)*(1.0-is_twig);
-			light *= mix(1.0,mix(0.45,1.25,high)*(1.0-0.60*clamp(2.2*(over-high),0.0,1.0)),under);
+			light *= mix(1.0,mix(0.62,1.65,high)*(1.0-0.60*clamp(2.2*(over-high),0.0,1.0)),under);
 			float sunny = light.x;
 			// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
 			// So it is with the clumps that stand for them farther off, the less the more leaves a pixel holds.
@@ -327,7 +327,7 @@ void fragment() {
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
 			ROUGHNESS = mix(0.8,0.46,leafy);
 			SPECULAR = mix(0.25,0.48,leafy)*sqrt(min(sunny,1.0))*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
-			vec3 sky = light.y/sunny*mix(mix(vec3(0.97,1.12,0.74),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
+			vec3 sky = light.y/sunny*mix(mix(vec3(1.15,1.25,0.92),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
 			// (What it mirrors is half other leaves, and no more sky than its street sees: with the open sky in them some leaves were gray blue.)
 			mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
 			IRRADIANCE = lit[0];

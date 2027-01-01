@@ -118,7 +118,7 @@ float mound(vec3 bough, vec3 d) {
 // of them hangs (none in winter); fine: with boughs and tufts. Gives back x how much of the sun gets there, y how much of the sky,
 // and n the way the leaves around it face.
 vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 sun, float leaves, bool fine, out vec3 n) {
-	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.22, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
+	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.32, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
 	n = normalize(skin + 0.001) * 0.9;
 	if (fine) {
 		float between = smoothstep(0.42, 0.78, length(bough));
@@ -190,7 +190,7 @@ vec3 tree_tint(vec3 c) { return mix(vec3(dot(c, vec3(0.3333))), c, 0.33); }
 // much as it gives back, and half of the crown hangs the other way up. What gets in has been from leaf to leaf, which take its
 // blue: on photographs the shade in a crown is as yellow a green as its sunlit side (17 crowns in eleven of them: on the screen
 // green is 1.2 times the red in the light and 1.3 in the dark, blue six tenths of the green in both).
-const vec3 SKY_THROUGH = vec3(1.09, 1.12, 0.80);
+const vec3 SKY_THROUGH = vec3(1.34, 1.37, 1.08);
 
 #ifndef TREE      // (the bark's shader is not told the day's light)
 // Below Max there is no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.

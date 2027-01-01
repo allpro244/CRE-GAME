@@ -1,1 +1,17 @@
-[{"name": "lh_bike", "on": "ubuntu-24.04", "run": "export VK_INSTANCE_LAYERS=; sed 's/^\tvar mat := ShaderMaterial.new()/\tRenderingServer.global_shader_parameter_set(\"photo_look\", Vector4(float(args.get(\"photo\", \"1\")), 1, 1, 1)); RenderingServer.global_shader_parameter_set(\"pixel_share\", 1.0)\\n&/' $P/godot/car_lineup.gd > /tmp/dev/lineup2.gd; grep -c photo_look /tmp/dev/lineup2.gd\none() { timeout 200 xvfb-run -a -s '-screen 0 1280x960x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 1000x900 --script res://lineup2.gd -- --out=$OUT/$1.png \"${@:2}\" > $OUT/$1.log 2>&1; grep -h \"ERROR\\|LINEUP\" $OUT/$1.log | head -4; }\none bike_side --only=car_bike --yaw=0 --cam=2.9,1.5,0.4; one bike_back --only=car_bike --yaw=0 --cam=1.3,1.8,2.9; one bike_front --only=car_bike --yaw=0 --cam=-1.5,1.6,-2.6; one bike_light --light --only=car_bike --yaw=0 --cam=2.9,1.5,0.4\n\none car_a --only=car_sedan --yaw=0 --cam=4.4,1.5,3.2; one car_c --only=car_suv --yaw=0 --cam=3.6,1.6,3.0 --paint=#14203c\nsed -i --follow-symlinks 's/mix(0.16, 0.32, far_off)/mix(0.11, 0.32, far_off)/' /tmp/dev/life_vehicle.gdshaderinc; grep -c 'mix(0.11, 0.32, far_off)' /tmp/dev/life_vehicle.gdshaderinc\none car_b --only=car_sedan --yaw=0 --cam=4.4,1.5,3.2; one car_d --only=car_suv --yaw=0 --cam=3.6,1.6,3.0 --paint=#14203c\nsed -i --follow-symlinks 's/mix(0.11, 0.32, far_off)/mix(0.16, 0.32, far_off)/' /tmp/dev/life_vehicle.gdshaderinc\nsed -i --follow-symlinks 's/ic.rgb, own, brake, false, mp/ic.rgb, own, brake, true, mp/' /tmp/dev/life_car.gdshader; grep -c 'brake, true, mp' /tmp/dev/life_car.gdshader\none car_e --only=car_sedan --yaw=0 --cam=-1.9,1.5,-4.4; one car_f --only=car_sedan --yaw=0 --cam=4.0,1.45,-0.9\n"}]
+[
+ {
+  "name": "lj_base",
+  "ref": "8121e1f976efe8da4ca21ab63d5700e2277379ba",
+  "town": "giant",
+  "cut": "280,374,49.1,235,-0.537,15.25,4,clear,63",
+  "pad": 60,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|lj_ultra:280,374,49.1,235,-0.537,15.25,4,clear,63",
+   "old 8|lj_bold:280,374,49.1,235,-0.537,15.25,4,clear,63",
+   "at=high 8|lj_bhigh:280,374,49.1,235,-0.537,15.25,4,clear,63",
+   "at=low 8|lj_blow:280,374,49.1,235,-0.537,15.25,4,clear,63"
+  ]
+ }
+]

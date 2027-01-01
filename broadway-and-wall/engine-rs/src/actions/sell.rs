@@ -78,6 +78,7 @@ fn reprice_listing(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl
     let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     sale.ask = JsNum(px);
     sale.est = None;
+    sale.near = None;
     if cut { sale.passed = None; }
     if cut { news(s, NewsItemKind::Info, format!("Ask cut · {} · {} from {}.", rec.address, money(px), money(was))); }
     else { news(s, NewsItemKind::Warn, format!("Ask raised · {} · {} from {}.", rec.address, money(px), money(was))); }
@@ -150,7 +151,7 @@ fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let sale = HoldingSale { ask: JsNum(round(ask)), listedM: JsNum(m), unsolicited: None, arriveAcc: None,
         mode: Some(if marketed { HoldingSaleMode::Marketed } else { HoldingSaleMode::Quiet }),
         callM: None, bids: None, round: if marketed { Some(JsNum(0.0)) } else { None },
-        offer: None, firmT0: None, passed: None, instructions: instr, again: None, est: None };
+        offer: None, firmT0: None, passed: None, instructions: instr, again: None, est: None, near: None };
     let h = s.holdings.get_mut(bbl).unwrap();
     h.sale = Some(crate::month::sales::listed_again(h, sale));
     h.pulled = None;
@@ -472,7 +473,6 @@ pub(crate) fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRe
 /// could close, what took its number to nothing: its money (`purse`) or its own plan for the building.
 fn withdrew_why(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, firm: Option<&str>, price: f64, purse: bool) -> &'static str {
     use crate::month::closing::{close_block, Block};
-    if firm.is_some_and(|f| crate::month::privatebuyers::of_key(f).is_some()) { return if purse { Block::Money } else { Block::Price }.words(); }
     let (Some(ri), Some(rec)) = (s.rivals.iter().position(|r| Some(r.id.as_str()) == firm), rec_of(s, p, bbl)) else { return Block::Closed.words() };
     crate::month::dealview::as_outsider(|| close_block(s, p, ri, &rec, price, false)).unwrap_or(if purse { Block::Money } else { Block::Price }).words()
 }

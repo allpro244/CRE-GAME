@@ -500,6 +500,8 @@ func apply_tier(t: int) -> void:
 		mi.visibility_range_begin = hi_end
 		mi.visibility_range_begin_margin = 20.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	var town = get("world")
+	if is_instance_valid(town) and town.streets: town.streets.fine_cars(GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == t and graphics in ["extreme", "ultra"])
 	# (a yard dressed again leaves its old props here freed: the first one stopped all of this, with half the look on)
 	prop_mm.assign(prop_mm.filter(func(mi): return is_instance_valid(mi)))
 	for mi in prop_mm:
@@ -521,8 +523,6 @@ func apply_tier(t: int) -> void:
 	atmo.PhotoLook.lean = t == 0 or (selected and graphics == "medium")
 	atmo.PhotoLook.apply()
 	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
-	var town = get("world")
-	if is_instance_valid(town) and town.streets: town.streets.fine_cars(selected and graphics in ["extreme", "ultra"])
 	var people = get("life")
 	if is_instance_valid(people) and people.signs: people.signs.dirty = true      # (letters take the light of their street in the one look only)
 	var aa := str(overrides.get("aa", "auto"))
@@ -698,7 +698,7 @@ func _place_map_camera() -> void:
 		focus.y += blend * minf(0.32 * dist, 64.0)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(focus + dir * reach, focus, Vector3.UP)
-	_set_map_lighting_range(reach)
+	if not walk_flying: _set_map_lighting_range(reach)      # (on its way out of a street the eye's own height counts)
 
 
 # OpenGL depth quantization grows approximately with distance squared.
@@ -974,6 +974,8 @@ var walk_keys: Array = []
 var walk_paged := false       # a page is there at all, and says when the cursor is the player's
 var walk_page := false        # the page has the keyboard: its list is the whole truth, and Godot's own is not read
 var walk_hold := false        # the mouse looks around (the page has taken the cursor)
+var walk_desk := false        # a card, a page or the big map is open over the street
+var walk_away := false        # the page has lost the keyboard (to another window, or to this one: its focus tells)
 var walk_looked := -10.0      # when the player last turned the view (seconds)
 
 # (Godot's own list of what is down can keep a key whose release went to the web view or to another window)
@@ -994,6 +996,7 @@ func walk_look(left: float, up: float) -> void:
 func walk_drop_keys() -> void:
 	walk_keys = []
 	walk_page = false
+	walk_desk = false
 	drag_l = false
 	drag_r = false
 
@@ -1004,13 +1007,28 @@ func _notification(what: int) -> void:
 
 
 # A CONTROLLER, if there is one: left stick walks, right stick looks, A jumps, B or the left stick pressed runs, a
-# trigger swings, Y opens what is looked at, X or the right stick pressed changes the view.
+# trigger swings, Y gets into the car he faces or opens what is looked at, X or the right stick pressed changes the view.
+# In a car (drive.gd): right trigger gas, left trigger brake, left stick steers, A handbrake, up on the pad sets it back on
+# the road, Y gets out.
 const PAD_LOOK := 2.6         # radians a second with the stick all the way over
 var _pad_was := {}
+var pad_last := false         # the player's hands are on it, and not on the keys (the page then names its buttons)
+var pad_sure := false         # a check says there is one, and whether the window is in front, and asks for the last knock
+var pad_front := true
+var pad_knock := 0.0
+
+func pads_there() -> Array:
+	return [0] if pad_sure else Input.get_connected_joypads()
+
+
+# those that are read: none while another window has the player
+func pads() -> Array:
+	return [] if walk_away and not (pad_front if pad_sure else get_window().has_focus()) else pads_there()
+
 
 func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	var most := Vector2.ZERO
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		var v := Vector2(Input.get_joy_axis(d, x), Input.get_joy_axis(d, y))
 		if v.length() > most.length(): most = v
 	# nothing in the middle, where a stick never quite rests, and gentle near it
@@ -1018,30 +1036,72 @@ func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	return most.normalized() * pow(maxf(0.0, l - 0.16) / 0.84, 1.5) if l > 0.16 else Vector2.ZERO
 
 
+# the car's steering: -1 to the left, 1 to the right, fine about the middle. (A stick rests up to 0.24 off it, Microsoft's own figure
+# for an Xbox pad's; most far less.)
+func pad_wheel() -> float:
+	var most := 0.0
+	for d in pads():
+		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
+		if absf(x) > absf(most): most = x
+	return signf(most) * pow(clampf((absf(most) - 0.17) / 0.79, 0.0, 1.0), 1.3)
+
+
+# how far a trigger is pulled: past 30 parts of 255, under which Microsoft counts it as at rest
+func pad_pull(a: JoyAxis) -> float:
+	var most := 0.0
+	for d in pads(): most = maxf(most, Input.get_joy_axis(d, a))
+	return clampf((most - 0.12) / 0.84, 0.0, 1.0)
+
+
+# a knock in the hands, 0 to 1
+func pad_shake(hard: float) -> void:
+	if not pad_last: return
+	pad_knock = hard
+	for d in pads(): Input.start_joy_vibration(d, 0.5 * hard, hard, 0.12 + 0.18 * hard)
+
+
+# whose names its buttons have (the page writes them)
+func pad_make() -> String:
+	for d in pads():
+		var what := Input.get_joy_name(d).to_lower()
+		for s in ["ps3", "ps4", "ps5", "dualshock", "dualsense", "playstation", "sony"]:
+			if s in what: return "sony"
+		if str(Input.get_joy_info(d).get("vendor_id", "")).to_lower() in ["1356", "054c", "0x054c"]: return "sony"      # (one that says only "Wireless Controller")
+	return "xbox"
+
+
 func pad_down(b: JoyButton) -> bool:
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		if Input.is_joy_button_pressed(d, b): return true
 	return false
 
 
 func pad_trigger() -> bool:
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		if maxf(Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT), Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)) > 0.4: return true
 	return false
 
 
 func _pad_step(delta: float) -> void:
-	if Input.get_connected_joypads().is_empty() or _keys_blocked():
-		return
+	if not walk_keys.is_empty(): pad_last = false
+	if pads_there().is_empty(): pad_last = false
+	if pads().is_empty() or _keys_blocked(): return
 	var v := pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if v != Vector2.ZERO:
 		walk_look(-v.x * PAD_LOOK * delta, -v.y * PAD_LOOK * 0.7 * delta)
-	for b in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK]:
+	var used := v != Vector2.ZERO or pad_trigger() or pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) != Vector2.ZERO
+	for b in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_UP, JOY_BUTTON_A, JOY_BUTTON_B]:
 		var on := pad_down(b)
 		if on and not _pad_was.get(b, false):
-			if b == JOY_BUTTON_Y: _walk_use()
-			else: walk_view()
+			used = true
+			match b:
+				JOY_BUTTON_Y:
+					if not (ride and ride.wanted()): _walk_use()
+					elif not walk_desk: walk_ride()
+				JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK when not walk_desk: walk_view()
+				JOY_BUTTON_DPAD_UP when not walk_desk: walk_reset()
 		_pad_was[b] = on
+	if used and walk_keys.is_empty(): pad_last = true
 
 
 # the building in the middle of the picture, asked for (shell.gd opens its panel)
@@ -1161,7 +1221,7 @@ func _walk_flight_step(delta: float) -> void:
 	var to := cam.global_transform
 	cam.global_transform = flight(_wf_from, to, _wf_t, _wf_down)
 	cam.fov = lerpf(_wf_fov, cam.fov, smoothstep(0.0, 1.0, _wf_t))
-	if walking: _set_map_lighting_range(maxf(120.0, cam.global_position.y))
+	_set_map_lighting_range(maxf(120.0, cam.global_position.y))      # (down and up alike, or the light would jump on the first step up)
 
 
 # where the eye is, `t` of the way: over the roofs and straight down above the lower end, never across a wall. It looks

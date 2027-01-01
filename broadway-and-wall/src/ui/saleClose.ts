@@ -11,10 +11,9 @@ import { usd } from "@/ui/format";
 export const EXCHANGE_WINDOW_M = 6;
 
 /** The firm behind an offer has gone out of business, so the sale cannot close (engine-rs month/sales.rs street_buyer_of).
- *  A private owner does not (its offer goes by "holder:", month/privatebuyers.rs). A package's bid is checked where the package
- *  is sold. */
+ *  A package's bid is checked where the package is sold. */
 export function buyerFailed(game: Pick<GameState, "rivals">, offer: { firmId?: string; from?: string; pkg?: boolean }): boolean {
-  if (offer.pkg || offer.firmId?.startsWith("holder:")) return false;
+  if (offer.pkg) return false;
   return !(game.rivals ?? []).some((r) => r.failedM === undefined && (offer.firmId ? r.id === offer.firmId : r.name === offer.from));
 }
 

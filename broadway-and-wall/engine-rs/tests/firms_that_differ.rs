@@ -2,8 +2,8 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, monthclose, room, staff, streetread, syndicators, tape, with_held};
-use engine_rs::state::types::*;
+use engine_rs::month::{closingcost, dealview, firmbills, firmplans, firmreview, fundlimits, land, lots, manage, maturities::Town, mind, monthclose, room, staff, streetread, syndicators, tape, team, with_held};
+use engine_rs::state::{types::*, JsNum, Nullable};
 use std::io::Read;
 
 fn inflate(data: &[u8]) -> String {
@@ -205,6 +205,134 @@ fn a_founder_signs_for_its_site() {
     assert!(founded >= 3 && signed > 0, "{signed} of {founded} signed");
     assert!(better * 4 <= founded, "{better} of {founded} left the site they set up on for another");
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
+}
+
+/// A new town of its own.
+fn new_town(seed: u32) {
+    town();
+    let made = engine_rs::creation_json("newGame", &format!(r#"[{seed},5000000,{{}},{{"citySize":"town"}},true]"#), "null");
+    let st: String = serde_json::from_str(made.split_once('\u{1}').expect(&made).1).unwrap();
+    let st = engine_rs::creation_json("firstListings", "[]", &st);
+    assert_eq!(engine_rs::state_hold(st.split_once('\u{1}').unwrap().0), "");
+}
+/// Two builders are not the same builder: a careful one borrows less of its project than a bold one, and neither goes over the
+/// debt it was set up to work with, those the town opens with and their plans included. What a builder sets by for a building
+/// is what its own loan leaves it to find.
+#[cfg_attr(test, test)]
+fn a_careful_builder_borrows_less() {
+    let (mut debts, mut jobs, mut plans, mut over) = (Vec::new(), 0, 0, Vec::new());
+    for seed in [21, 33, 77] {
+        new_town(seed);
+        for m in 0..36 {
+            read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some()) {
+                let most = mind::job_ltv(&mind::mind_of(s, r));
+                let mine = |id: &Option<String>| id.as_deref() == Some(r.id.as_str());
+                let own = (1000.0 * most).round() as i64;
+                if !debts.contains(&own) { debts.push(own); }
+                for j in s.cityJobs.iter().flatten().filter(|j| mine(&j.firmId) && (m == 0 || j.startM.0 == s.month.0 - 1.0)) {
+                    jobs += 1;
+                    // (the commitment is written with 12% over: groundbreak.rs)
+                    let lent = j.commitment.map_or(0.0, |v| v.0) / 1.12 / j.cost.map_or(1.0, |v| v.0);
+                    if lent > most + 0.011 { over.push(format!("{} borrowed {lent:.3} of a job in month {m}, and borrows {most:.3}", r.id)); }
+                }
+                if m > 0 { continue; }
+                for pl in s.cityPlans.iter().flatten().filter(|pl| mine(&pl.firmId)) {
+                    plans += 1;
+                    if pl.ltc.0 > most + 0.001 { over.push(format!("{} opens with a plan on {:.3} borrowed, and borrows {most:.3}", r.id, pl.ltc.0)); }
+                }
+                let finds = room::build_equity_of(s, r, 1e7) / 1e7 / room::sponsor_share_of(s, r);
+                if finds < 1.0 - most - 1e-9 { over.push(format!("{} sets by {finds:.3} of a job and has {:.3} to find", r.id, 1.0 - most)); }
+            });
+            play();
+        }
+    }
+    println!("{jobs} jobs and {plans} plans; debts {debts:?}");
+    assert!(over.is_empty(), "{over:#?}");
+    assert!(jobs >= 20 && plans >= 3 && debts.len() >= 6, "{jobs} jobs, {plans} plans, debts {debts:?}");
+}
+
+/// However small a part of itself a fund lets one deal take, there is a price it can close at: it takes on the people for deals
+/// of that size and looks at them. And none lets one deal take more than yours may.
+#[cfg_attr(test, test)]
+fn a_fund_can_buy_inside_its_limit() {
+    town();
+    read(|s| {
+        let funds: Vec<usize> = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && r.fundSize.is_some() && mind::mind_of(s, r).capital.as_str() == "value_add_fund" }).collect();
+        let (mut shares, mut read) = (Vec::new(), 0);
+        let id = s.rivals[funds[0]].id.clone();
+        for k in 0..40 {
+            s.rivals[funds[0]].id = format!("t{k}");
+            fundlimits::bind_firm(s, funds[0], "value_add_fund");
+            let x = fundlimits::firm_deal_share(&s.rivals[funds[0]]);
+            if !shares.contains(&x) { shares.push(x); }
+        }
+        s.rivals[funds[0]].id = id;
+        assert!(shares.len() >= 3 && shares.iter().all(|x| *x <= fundlimits::DEAL), "{shares:?}");
+        for &i in &funds {
+            // (the most a lender goes to on a fund's building is 70%, and a fund that owes little takes half the price or nothing)
+            for (share, aims) in shares.iter().flat_map(|x| [(x, None), (x, Some(0.75)), (x, Some(0.35))]) {
+                s.rivals[i].fundTerms = Some(JsNum(*share));
+                s.rivals[i].team = None;
+                if let Some(a) = aims { let mut m = (*mind::mind_of(s, &s.rivals[i])).clone(); (m.ltvTarget, m.ltvMax) = (JsNum(a), JsNum(a + 0.05)); s.rivals[i].mind = Some(m); }
+                team::ensure_teams(s);
+                let r = &s.rivals[i];
+                let (ticket, room) = (lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r))), fundlimits::firm_deal_room(s, r, false));
+                if !(ticket > 0.0) { continue; }
+                let own = room::equity_on(s, ticket, room::borrows(s, r).on_new(ticket), f64::INFINITY);
+                assert!(own <= room + 1.0, "{} looks at nothing under {ticket:.0}, which takes {own:.0} of its own, and may put {room:.0} in a deal", r.id);
+                read += 1;
+            }
+        }
+        println!("{} funds, {read} read", funds.len());
+        assert!(read >= 3, "{read} read");
+    });
+}
+
+/// Two institutions of one kind are not the same: each asks its own return for a building under Class A and keeps what it buys
+/// for its own number of years, and the one that keeps it longest pays the most for the same building.
+#[cfg_attr(test, test)]
+fn a_long_view_pays_more() {
+    town();
+    read(|s| {
+        let (mut asks, mut years) = (Vec::new(), Vec::new());
+        for k in ["pension_sma", "cross_border", "family_office", "reit_listed"] {
+            let Some(r) = s.rivals.iter().find(|r| mind::mind_of(s, r).capital.as_str() == k) else { continue };
+            for i in 0..12 {
+                let mut r = r.clone();
+                r.id = format!("t{i}"); r.mind = None;
+                let m = mind::found_mind(s, &r);
+                assert_eq!(m.capital.as_str(), k);
+                years.push(mind::keeps_yr(&m));
+                if k != "family_office" { asks.push(firmplans::off_grade(k, m.r#box.grade.map(|g| g.0), "office", 10.0)); }
+            }
+        }
+        let spread = |v: &[f64]| v.iter().fold(f64::NEG_INFINITY, |a, b| a.max(*b)) - v.iter().fold(f64::INFINITY, |a, b| a.min(*b));
+        println!("years kept {years:?}, asked under Class A {asks:?}");
+        assert!(years.len() >= 24 && spread(&years) >= 10.0, "{years:?}");
+        assert!(spread(&asks) > 0.0, "{asks:?}");
+        let i = s.rivals.iter().position(|r| { let m = mind::mind_of(s, r); r.failedM.is_none() && m.r#box.classes.val().is_none() && matches!(m.holdYears, Nullable::Null) && !r.bbls.is_empty() }).unwrap();
+        let of = |keeps: f64| { let mut r = s.rivals[i].clone(); let mut m = (*mind::mind_of(s, &r)).clone(); m.r#box.keeps = Some(JsNum(keeps)); r.mind = Some(m); r };
+        let (short, long) = (of(4.0), of(19.0));
+        let (mut n, mut gain) = (0, 0.0);
+        lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, _| {
+            for (b, _) in p.0.iter().step_by(5) {
+                let Some(rec) = recs(b).filter(|r| r.bldgArea.0 > 0.0 && r.class != AssetClass::Land && s.holdings.get(&r.bbl).is_none()) else { continue };
+                let v = tape::market_appraisal_as(s, lp, &rec, b, None);
+                let Some(view) = dealview::deal_view(s, lp, &rec, b, v, None, None, false, false, false, false) else { continue };
+                let at = |r: &Rival| firmplans::plan_values(s, r, &rec, Some(&view), &firmplans::PlanOpts::default(), true, None).into_iter().find(|x| x.plan == "hold").map(|x| x.value);
+                let (Some(a), Some(z)) = (at(&short), at(&long)) else { continue };
+                assert!(z > a, "{b}: {z:.0} to the long owner, {a:.0} to the short one");
+                n += 1; gain += z / a - 1.0;
+            }
+        }));
+        println!("{n} buildings, {:.2}% more on average", 100.0 * gain / n as f64);
+        assert!(n > 10);
+        // and it can pay more for a site: what it builds is sold one day too, as what it buys is
+        let up = firmplans::Upkeep { lease_share: 0.05, load: 0.005, loc_g: 0.0 };
+        let needs = |r: &Rival| { let mut m = (*mind::mind_of(s, r)).clone(); m.build = BuildMode::ToHold; 1.0 + firmplans::margin_at(s, r, &m, firmplans::asset_rate(s, r, &m), "multifamily", 1.5, 0.055, 0.015, &up) };
+        let more = needs(&short) / needs(&long) - 1.0;
+        assert!(more > 0.005 && more < 0.033, "a firm that keeps what it builds 4 years asks {more} more over its cost than one that keeps it 19");
+    });
 }
 
 #[cfg(not(test))]

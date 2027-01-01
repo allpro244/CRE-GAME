@@ -211,7 +211,7 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let i = push_rival(s, serde_json::json!({ "id": id, "name": name, "capital": "land_fund", "cash": equity - uncalled, "debt": 0,
         "bbls": [], "targetLtv": ltv, "bornM": month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 }));
     // (a fund with an end like any other: its limits, and its investors' yearly look at what it has put to work)
-    super::fundlimits::bind_firm(&mut s.rivals[i], "land_fund");
+    super::fundlimits::bind_firm(s, i, "land_fund");
     open_and_milestone(s, i, format!("Founded as a land fund, with {} raised", money(equity)));
     let from_savers = if savers >= 1.0 { format!(" ({} of it from {} local savers)", money(local), crate::fmt::to_locale_string(round(savers))) } else { String::new() };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()),
@@ -404,7 +404,7 @@ fn close_sponsor_fund(s: &mut GameState, i: usize, equity: f64, target: f64, ids
         r.fundSize = Some(JsNum(equity));
     }
     let kind = capital_of(s, &s.rivals[i]);
-    super::fundlimits::bind_firm(&mut s.rivals[i], &kind);
+    super::fundlimits::bind_firm(s, i, &kind);
     start_fund_clock(s, i);
     let funds = {
         let r = &mut s.rivals[i];
@@ -711,7 +711,7 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         "bornM": s.month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 });
     if let Some(sf) = spawned_from { v["spawnedFrom"] = sf; }
     let i = push_rival(s, v);
-    super::fundlimits::bind_firm(&mut s.rivals[i], kind);
+    super::fundlimits::bind_firm(s, i, kind);
     let pool_cap = { let pc = &investors::investor_pool(s).cap; raise_ids.iter().fold(0.0, |a, id| a + max(0.0, pc.get(id).map_or(0.0, |v| v.0))) };
     {
         let mut r = s.rivals[i].clone();

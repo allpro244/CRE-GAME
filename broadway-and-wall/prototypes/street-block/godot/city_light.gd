@@ -450,7 +450,9 @@ void main() {
 					vec2 stand = wall ? at - way * 2.5 : at;         // in the open air before the wall, or over the flat
 					float shade = land ? textureLod(shade_top, place(stand), 0.0).r : 0.0;
 					vec4 paint = vec4(f.gba / max(h, 0.01), 1.0);
-					if (h < 0.3) paint = land ? min(textureLod(ground, st, 0.0), vec4(0.29, 0.277, 0.252, 1.0)) : vec4(0.0);   // (a clean sidewalk, photo_look.gd GROUND: the map's own are lighter than any that was measured)
+					float pale = dot(paint.rgb, vec3(0.2126, 0.7152, 0.0722));       // (the map has the paints as they were mixed: in the tones they are drawn in, wall_look.gdshaderinc wall_paint)
+					paint.rgb *= (min(pale, 0.16) + 0.34 * max(pale - 0.16, 0.0) + 0.21 * max(pale - 0.45, 0.0)) / max(pale, 0.001);
+					if (h < 0.3) paint = land ? min(textureLod(ground, st, 0.0), vec4(0.212, 0.203, 0.186, 1.0)) : vec4(0.0);   // (a clean sidewalk, photo_look.gd GROUND: the map's own are lighter than any that was measured)
 					else if (!wall) paint.rgb = mix(paint.rgb, vec3(p.sun_light.w), 0.75);
 					vec3 n = wall ? vec3(-way.x, 0.0, way.y) : vec3(0.0, 1.0, 0.0);
 					vec3 again = light_at(stand, wall ? 0.5 * (before + h) : h + 0.6, n);

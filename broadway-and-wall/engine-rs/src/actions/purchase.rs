@@ -266,7 +266,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
-        // (a private owner by name, as its deed is recorded: it is not back for the building under this price, sales.rs sold_to_you)
+        // (a private owner by name, as its deed is recorded)
         let lender = o.receiver_for.clone().or_else(|| s.listings.iter().find(|l| l.bbl == bbl).and_then(|l| l.receiverFor.clone()));
         let private = || if lender.is_some() { lender.clone() } else {
             s.streetDeedHolder.as_ref().and_then(|d| d.get(bbl)).and_then(|id| crate::month::owners::holder_by_id(s, p, id)).or_else(|| crate::month::owners::kept_by(s, bbl).cloned()).map(|h| h.name)

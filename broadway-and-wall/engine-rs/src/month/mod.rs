@@ -149,7 +149,6 @@ pub mod manage;
 pub mod staff;
 pub mod closingcost;
 pub mod napkin;
-pub mod privatebuyers;
 pub mod devarm;
 pub mod syndicators;
 pub mod maturities;
@@ -2049,7 +2048,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 nums.extend([hm.premium_pp, hm.ltv_target, hm.ltv_max]);
                 for b in [keys[(i * 7) % keys.len()], keys[(i * 13 + 5) % keys.len()]] { nums.push(hl::holder_basis_month(s, h, b)); }
                 nums.extend([hl::lock_in_share(s, h, 0.06).unwrap_or(-1.0), if hl::self_managed(s, h) { 1.0 } else { 0.0 },
-                    hl::manages_until_m(s, h).unwrap_or(-1.0), hl::self_management_to(s, hl::manages_until_m(s, h), 1e5, 0.07), hl::divorce_m_of(s, h, &l).unwrap_or(-1.0)]);
+                    hl::manages_until_m(s, h).unwrap_or(-1.0), hl::self_management_pv(s, h, 1e5, 0.07), hl::divorce_m_of(s, h, &l).unwrap_or(-1.0)]);
                 let m = s.month.0;
                 let mat = [hl::Maturing { balance: 1e6, value: 1.2e6, maturity_m: m + 3.0, gap: if i % 2 == 1 { Some(5e4) } else { None } },
                     hl::Maturing { balance: 2e6, value: 1e6, maturity_m: m + 30.0, gap: None }];

@@ -1112,6 +1112,8 @@ export interface Holding {
         again?: boolean;
         /** Marketed with no bid on it: the best bid the broker expected at the month's end. */
         est?: number;
+        /** Where it expected none (`est` 0): the most any firm would offer, too little for it to send a bid. */
+        near?: number;
     /** What it said of the last offer it turned down: roughly what it would take. */
     wants?: string;
         bids?: Bid[];
@@ -1152,7 +1154,7 @@ export interface Holding {
             max?: number;
             cover?: {
                 from: string;
-                /** who: a firm's id, or "holder:" and a private owner's */
+                /** the firm's id */
                 id?: string;
                 price: number;
             };
@@ -4228,7 +4230,7 @@ export interface Rival {
     uncalled?: number;
     /** Commitments of the firm's latest fund (its first close, or its last successor fund). */
     fundSize?: number;
-    /** Its latest fund has the limits yours has (month/fundlimits.rs); a fund raised before them has none. */
+    /** Its latest fund has the limits yours has (month/fundlimits.rs): the most of itself one deal may take, never over yours (1: a save from before managers set their own, held to yours). A fund raised before the limits has none. */
     fundTerms?: number;
     /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
     fundM?: number;
@@ -5785,7 +5787,7 @@ export interface GameState {
     leadSeen?: Record<string, number>;
     /** Each private holder's working cash, by holder id — what carries a building that does not carry itself. */
     holderCash?: Record<string, number>;
-    /** What a private owner has put by for its next building, and the district of the last one it sold (month/privatebuyers.rs). */
+    /** In a save from the few days when private owners could buy: what one had put by for its next building (month/sales.rs private_buyers_leave). */
     holderSaved?: Record<string, { usd: number; near?: string }>;
     /** Each private holder's cash flow before debt service, a year, at the last quarterly read. */
     holderCfads?: Record<string, {

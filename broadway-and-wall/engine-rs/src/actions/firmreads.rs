@@ -162,6 +162,7 @@ fn card_lines(s: &GameState, r: &Rival) -> Value {
         let vintage = T::START_YEAR + (r.fundM.unwrap_or(r.bornM).0 / 12.0).floor();
         let mut f = format!("Fund {}, ${}M, raised in {}", ns(r.funds.map_or(1.0, |v| v.0)), to_fixed(size / 1e6, 0), ns(vintage));
         if closed { f += &format!(" · ends {}", ns(end_y())); }
+        if r.fundTerms.is_some() { f += &format!(" · up to {}% in one deal", to_fixed(100.0 * crate::month::fundlimits::firm_deal_share(r), 1).trim_end_matches(".0")); }
         if let Some(d) = r.fundDeployed { f += &format!(" · {}% invested", ns(round(100.0 * d.0 / size))); }
         Some(f)
     } else if closed { Some(format!("A closed-end fund ending {}", ns(end_y()))) } else { None };
@@ -253,7 +254,7 @@ pub fn mandate_line(m: &FirmMind, index_rate: Option<f64>) -> String {
         None => format!("{} points over the base rate", crate::fmt::to_fixed(m.premiumPp.0, 1)),
     };
     let basis = match word(&m.basis).as_str() { "unlevered" => "unlevered", "levered_irr" => "levered IRR", _ => "its cost of space" };
-    let hold = match m.holdYears.val() { None => "no planned exit".to_string(), Some(y) => format!("{}-year holds", crate::fmt::number_to_string(y.0)) };
+    let hold = match m.holdYears.val() { None => m.r#box.keeps.map_or("no planned exit".to_string(), |k| format!("no planned exit, plans and borrows for about {} years", crate::fmt::number_to_string(k.0))), Some(y) => format!("{}-year holds", crate::fmt::number_to_string(y.0)) };
     format!("{label} · {what} · targets {tgt} {basis} · {}% LTV, {}% at most · {hold}",
         crate::fmt::number_to_string(round(m.ltvTarget.0 * 100.0)), crate::fmt::number_to_string(round(m.ltvMax.0 * 100.0)))
 }

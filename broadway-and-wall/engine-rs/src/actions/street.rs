@@ -221,20 +221,22 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();
             let o = a.get(1).cloned().unwrap_or(Value::Null);
+            // (asked for `near`: where no firm would write today, the most any would offer)
+            let one = |(best, near): (f64, f64)| if o.get("near") == Some(&json!(true)) { near } else { best };
             if let Some(h) = s.holdings.get(&bbl).filter(|h| h.groundLeased != Some(true)) {
                 let have = crate::month::sales::best_now(h);
                 if have > 0.0 { return Some(super::jn(have)); }
                 let ask = o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN);
                 return Some(lots::with_parcels(|p| {
                     let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &bbl) else { return json!(0) };
-                    super::jn(crate::month::sales::best_bid_today(s, p, &rec, &bbl, ask))
+                    super::jn(one(crate::month::sales::bid_or_near(s, p, &rec, &bbl, ask)))
                 }));
             }
             let shown = lots::with_parcels(|p| {
                 let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &bbl)?;
                 crate::month::sales::resale_bid_today(s, p, &rec, &bbl, o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN))
             });
-            if let Some(best) = shown { return Some(super::jn(best)); }
+            if let Some(best) = shown { return Some(super::jn(one(best))); }
             const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
             let cond: Option<&'static str> = o.get("cond").and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
             let li = crate::month::bidround::RoundListing { bbl: bbl.clone(), ask: o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN), reserve: Some(0.0), cond, cond_idx: o.get("condIdx").and_then(Value::as_f64), ..Default::default() };

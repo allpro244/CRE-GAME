@@ -1,5 +1,5 @@
 //! WHAT CLOSING A PURCHASE COSTS THE BUYER (tables.rs BUY_CLOSING_BILL): the reports and the lawyer, one bill whatever the
-//! price, and title insurance, a share of it. One sum for you, every competitor and every private owner.
+//! price, and title insurance, a share of it. One sum for you and every competitor.
 use crate::jsnum::{max, round};
 use crate::state::types::GameState;
 use super::{firmbills::cpi_at, tables as T};

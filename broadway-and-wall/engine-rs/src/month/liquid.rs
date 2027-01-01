@@ -55,7 +55,7 @@ pub fn to_firm(s: &GameState, id: &str, p: &Product, offered: f64, rate_pct: f64
     let v = |x: Option<crate::state::JsNum>| x.map_or(0.0, |v| v.0);
     at(own + max(0.0, super::workout::line_room(s, r, v(r.aum), v(r.markNoi), v(r.markLand))))
 }
-/// ... to a private owner, out of its account and what it has put by. One that has none yet opens it with these months in it (holderbooks.rs).
+/// ... to a private owner, out of its account. One that has none yet opens it with these months in it (holderbooks.rs).
 pub fn owner(s: &GameState, id: &str, uses: f64, loan: f64) -> Option<Purse> {
-    s.holderCash.as_ref().and_then(|c| c.get(id)).map(|_| Purse { held: super::privatebuyers::purse(s, id), uses, loan })
+    s.holderCash.as_ref().and_then(|c| c.get(id)).map(|_| Purse { held: super::streetloans::purse(s, id), uses, loan })
 }

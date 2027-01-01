@@ -64,57 +64,84 @@ static func apply() -> void:
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus
-# publishes (2,408 of them), medians by the sun's height in degrees: thousand lux square to the sun, and from the whole sky on
-# the flat. A unit of Godot's light is 25 thousand lux here, so the sun of an ordinary afternoon stays the 3.0 it was.
+# publishes (about 3,000), by the sun's height in degrees: thousand lux square to the sun (beam), and from the whole sky on
+# the flat (dome). A unit of Godot's light is 25 thousand lux here. Two airs: the middle of those hours, 24 km of visibility,
+# and their clearest tenth, 80 km, which is the air of the photos one takes from a helicopter.
+# The colours are worked out, linear, for a camera balanced to 5,500 K: sunlight of 5,900 K through that much clean air, ozone
+# and haze, scattered over and over between the sky and a town that gives back a tenth (city_air.gdshaderinc has the air).
+# The light of the whole sky that comes out is scaled to the one measured (gain). `sun` has luminance 1; `dome_light` is what
+# the whole sky gives level ground. What the air near the ground hands on of all the light in it: `low` looking down, `level`
+# away from the sun, `side` more toward it. The same for the whole column, `sky_level` at the horizon and `sky_top` overhead:
+# the sky's light that was scattered more than once.
 const KLX := 25.0
 const HEIGHT := [5.0, 12.5, 22.5, 32.5, 42.5, 55.0, 70.0]
-const BEAM := [12.0, 30.6, 58.5, 69.2, 75.7, 80.3, 82.5]
-const DOME := [4.5, 8.0, 11.5, 14.7, 17.4, 19.3, 21.0]
-# The colours are worked out, linear, for a camera balanced to 5,500 K: sunlight of 5,900 K through that much clean air, ozone
-# and haze of 24 km visibility (the middle of those clear hours), scattered over and over between the sky and a town that gives
-# back a tenth (city_air.gdshaderinc has the air). The light of the whole sky that comes out is within a fifth of the one
-# measured above and is scaled to it (GAIN). The sun, luminance 1:
-const SUN := [Vector3(1.524, 0.917, 0.283), Vector3(1.199, 0.981, 0.602), Vector3(1.092, 0.995, 0.777), Vector3(1.051, 0.999, 0.856),
-	Vector3(1.031, 1.001, 0.899), Vector3(1.017, 1.002, 0.930), Vector3(1.009, 1.003, 0.949)]
-# what the air near the ground hands on of all the light in it, looking down, level away from the sun, and more toward it
-const LOW := [Vector3(0.057, 0.053, 0.043), Vector3(0.109, 0.112, 0.107), Vector3(0.185, 0.196, 0.203), Vector3(0.247, 0.267, 0.291),
-	Vector3(0.301, 0.328, 0.368), Vector3(0.350, 0.383, 0.435), Vector3(0.390, 0.428, 0.490)]
-const LEVEL := [Vector3(0.111, 0.110, 0.095), Vector3(0.188, 0.208, 0.216), Vector3(0.266, 0.307, 0.358), Vector3(0.330, 0.388, 0.478),
-	Vector3(0.382, 0.455, 0.576), Vector3(0.424, 0.505, 0.650), Vector3(0.465, 0.555, 0.720)]
-const SIDE := [Vector3(0.336, 0.261, 0.138), Vector3(0.543, 0.498, 0.359), Vector3(0.572, 0.575, 0.503), Vector3(0.491, 0.517, 0.501),
-	Vector3(0.375, 0.408, 0.421), Vector3(0.233, 0.260, 0.283), Vector3(0.112, 0.128, 0.144)]
-# the same for the whole column of air, at the horizon and overhead: the sky's light that was scattered more than once
-const SKY_LEVEL := [Vector3(0.122, 0.121, 0.105), Vector3(0.206, 0.229, 0.239), Vector3(0.288, 0.335, 0.395), Vector3(0.353, 0.420, 0.523),
-	Vector3(0.405, 0.487, 0.626), Vector3(0.445, 0.535, 0.699), Vector3(0.482, 0.581, 0.764)]
-const SKY_TOP := [Vector3(0.124, 0.128, 0.120), Vector3(0.204, 0.234, 0.260), Vector3(0.285, 0.342, 0.425), Vector3(0.362, 0.445, 0.581),
-	Vector3(0.440, 0.544, 0.727), Vector3(0.526, 0.648, 0.870), Vector3(0.634, 0.777, 1.034)]
-const GAIN := [0.625, 0.915, 0.784, 0.855, 0.918, 0.949, 0.995]
+const AIRS := [{
+	"beam": [12.0, 30.6, 58.5, 69.2, 75.7, 80.3, 82.5],
+	"dome": [4.5, 8.0, 11.5, 14.7, 17.4, 19.3, 21.0],
+	"gain": [0.625, 0.915, 0.784, 0.855, 0.918, 0.949, 0.995],
+	"sun": [Vector3(1.524, 0.917, 0.283), Vector3(1.199, 0.981, 0.602), Vector3(1.092, 0.995, 0.777), Vector3(1.051, 0.999, 0.856),
+		Vector3(1.031, 1.001, 0.899), Vector3(1.017, 1.002, 0.930), Vector3(1.009, 1.003, 0.949)],
+	"dome_light": [Vector3(0.172, 0.183, 0.178), Vector3(0.280, 0.326, 0.375), Vector3(0.382, 0.469, 0.602), Vector3(0.477, 0.598, 0.811),
+		Vector3(0.556, 0.708, 0.990), Vector3(0.611, 0.784, 1.123), Vector3(0.659, 0.853, 1.241)],
+	"low": [Vector3(0.057, 0.053, 0.043), Vector3(0.109, 0.112, 0.107), Vector3(0.185, 0.196, 0.203), Vector3(0.247, 0.267, 0.291),
+		Vector3(0.301, 0.328, 0.368), Vector3(0.350, 0.383, 0.435), Vector3(0.390, 0.428, 0.490)],
+	"level": [Vector3(0.111, 0.110, 0.095), Vector3(0.188, 0.208, 0.216), Vector3(0.266, 0.307, 0.358), Vector3(0.330, 0.388, 0.478),
+		Vector3(0.382, 0.455, 0.576), Vector3(0.424, 0.505, 0.650), Vector3(0.465, 0.555, 0.720)],
+	"side": [Vector3(0.336, 0.261, 0.138), Vector3(0.543, 0.498, 0.359), Vector3(0.572, 0.575, 0.503), Vector3(0.491, 0.517, 0.501),
+		Vector3(0.375, 0.408, 0.421), Vector3(0.233, 0.260, 0.283), Vector3(0.112, 0.128, 0.144)],
+	"sky_level": [Vector3(0.122, 0.121, 0.105), Vector3(0.206, 0.229, 0.239), Vector3(0.288, 0.335, 0.395), Vector3(0.353, 0.420, 0.523),
+		Vector3(0.405, 0.487, 0.626), Vector3(0.445, 0.535, 0.699), Vector3(0.482, 0.581, 0.764)],
+	"sky_top": [Vector3(0.124, 0.128, 0.120), Vector3(0.204, 0.234, 0.260), Vector3(0.285, 0.342, 0.425), Vector3(0.362, 0.445, 0.581),
+		Vector3(0.440, 0.544, 0.727), Vector3(0.526, 0.648, 0.870), Vector3(0.635, 0.777, 1.034)],
+}, {
+	"beam": [17.0, 46.0, 76.0, 86.0, 89.5, 91.0, 91.0],
+	"dome": [4.6, 7.1, 9.0, 10.5, 12.2, 14.0, 15.1],
+	"gain": [1.388, 1.212, 1.000, 1.028, 1.134, 1.259, 1.340],
+	"sun": [Vector3(1.337, 0.959, 0.414), Vector3(1.121, 0.993, 0.709), Vector3(1.048, 1.001, 0.852), Vector3(1.021, 1.003, 0.914),
+		Vector3(1.007, 1.003, 0.947), Vector3(0.997, 1.004, 0.970), Vector3(0.992, 1.004, 0.985)],
+	"dome_light": [Vector3(0.155, 0.188, 0.224), Vector3(0.222, 0.290, 0.408), Vector3(0.272, 0.366, 0.557), Vector3(0.312, 0.427, 0.672),
+		Vector3(0.360, 0.495, 0.796), Vector3(0.411, 0.568, 0.925), Vector3(0.441, 0.612, 1.008)],
+	"low": [Vector3(0.072, 0.077, 0.077), Vector3(0.125, 0.142, 0.161), Vector3(0.196, 0.222, 0.261), Vector3(0.253, 0.286, 0.343),
+		Vector3(0.303, 0.344, 0.419), Vector3(0.352, 0.401, 0.494), Vector3(0.387, 0.440, 0.545)],
+	"level": [Vector3(0.140, 0.157, 0.158), Vector3(0.210, 0.254, 0.309), Vector3(0.271, 0.335, 0.438), Vector3(0.317, 0.393, 0.529),
+		Vector3(0.362, 0.450, 0.616), Vector3(0.407, 0.506, 0.702), Vector3(0.437, 0.542, 0.757)],
+	"side": [Vector3(0.246, 0.214, 0.132), Vector3(0.333, 0.330, 0.272), Vector3(0.310, 0.329, 0.318), Vector3(0.244, 0.269, 0.284),
+		Vector3(0.184, 0.209, 0.235), Vector3(0.120, 0.140, 0.166), Vector3(0.058, 0.069, 0.086)],
+	"sky_level": [Vector3(0.144, 0.161, 0.162), Vector3(0.215, 0.261, 0.317), Vector3(0.278, 0.343, 0.450), Vector3(0.324, 0.402, 0.544),
+		Vector3(0.369, 0.459, 0.634), Vector3(0.413, 0.515, 0.720), Vector3(0.442, 0.550, 0.773)],
+	"sky_top": [Vector3(0.123, 0.142, 0.154), Vector3(0.183, 0.228, 0.293), Vector3(0.236, 0.302, 0.417), Vector3(0.280, 0.360, 0.514),
+		Vector3(0.330, 0.425, 0.614), Vector3(0.389, 0.500, 0.725), Vector3(0.442, 0.562, 0.812)],
+}]
 const GREY := Vector3(0.975, 1.0, 1.04)      # the light under a lid of cloud
 
 
-static func at_height(table: Array, el: float):
-	for i in range(1, HEIGHT.size()):
-		if el <= HEIGHT[i]: return lerp(table[i - 1], table[i], clampf((el - HEIGHT[i - 1]) / (HEIGHT[i] - HEIGHT[i - 1]), 0.0, 1.0))
-	return table[-1]
+static func at_height(what: String, el: float, clear: float):
+	var k := 1
+	while k < HEIGHT.size() - 1 and el > HEIGHT[k]: k += 1
+	var t := clampf((el - HEIGHT[k - 1]) / (HEIGHT[k] - HEIGHT[k - 1]), 0.0, 1.0)
+	var a: Array = AIRS[0][what]
+	var b: Array = AIRS[1][what]
+	return lerp(lerp(a[k - 1], a[k], t), lerp(b[k - 1], b[k], t), clear)
 
 
-# The light of an hour: the sun `el` degrees up toward `dir`, `dull` how far the cloud has closed. Under a closed sky the sun is
-# an eighth of itself and the sky evenly grey, three times as bright overhead as at the horizon (the CIE's overcast sky).
-static func day(el: float, dir: Vector3, dull: float) -> Dictionary:
-	var sun: Vector3 = at_height(SUN, el) * (at_height(BEAM, el) / KLX * lerpf(1.0, 0.12, dull))
+# The light of an hour: the sun `el` degrees up toward `dir`, `dull` how far the cloud has closed, `clear` how clear the air is
+# (0 and 1: the two above). Under a closed sky the sun is an eighth of itself and the sky evenly grey, three times as bright
+# overhead as at the horizon (the CIE's overcast sky).
+static func day(el: float, dir: Vector3, dull: float, clear := 1.0) -> Dictionary:
+	var sun: Vector3 = at_height("sun", el, clear) * (at_height("beam", el, clear) / KLX * lerpf(1.0, 0.12, dull))
 	var most := maxf(sun.x, maxf(sun.y, sun.z))
-	var grey: Vector3 = GREY * at_height(DOME, el) / KLX * 1.1
-	var d := {"dir": dir, "sun": sun, "color": screen(sun / most), "energy": most, "gain": at_height(GAIN, el), "deck": 12.0 * dull * dull,
-		"low": lerp(at_height(LOW, el), grey * 0.25, dull), "level": lerp(at_height(LEVEL, el), grey * 0.55, dull),
-		"side": at_height(SIDE, el) * (1.0 - dull),
-		"sky_level": lerp(at_height(SKY_LEVEL, el), grey * 0.43, dull), "sky_top": lerp(at_height(SKY_TOP, el), grey * 1.29, dull)}
+	var grey: Vector3 = GREY * at_height("dome", el, 0.0) / KLX * 1.1
+	var d := {"dir": dir, "sun": sun, "color": screen(sun / most), "energy": most, "gain": at_height("gain", el, clear), "deck": 12.0 * dull * dull,
+		"clear": clear, "side": at_height("side", el, clear) * (1.0 - dull)}
+	var closed := {"low": 0.25, "level": 0.55, "sky_level": 0.43, "sky_top": 1.29, "dome_light": 1.0}
+	for k in closed: d[k] = lerp(at_height(k, el, clear), grey * closed[k], dull)
 	return d
 
 
 # The light in the shade of an open place, as one colour and its strength: what the whole sky gives, half of it on a wall, and
 # what the sunlit ground before it hands on. In a street some half of it arrives (`seen`).
 static func shade(d: Dictionary, seen := 1.0) -> Array:
-	var c: Vector3 = (d.sky_level + d.sky_top) * 0.5 * seen * 0.75 + d.sun * maxf(d.dir.y, 0.2) * 0.09
+	var c: Vector3 = d.dome_light * 0.55 * seen + d.sun * maxf(d.dir.y, 0.2) * 0.09
 	var most := maxf(c.x, maxf(c.y, c.z))
 	return [screen(c / most), most]
 
@@ -128,6 +155,7 @@ static func publish(d: Dictionary) -> void:
 	var tell := func(name: String, v: Vector3, w := 0.0): RenderingServer.global_shader_parameter_set(name, Vector4(v.x, v.y, v.z, w))
 	tell.call("day_sun", d.dir, d.deck)
 	tell.call("day_beam", d.sun * 0.25, d.gain)
+	tell.call("day_dome", d.dome_light, d.clear)
 	for k in ["low", "level", "side", "sky_level", "sky_top"]: tell.call("day_" + k, d[k])
 
 
@@ -140,19 +168,29 @@ static func lost(haze: float) -> float:
 	return 3.912 / VISIBILITY * maxf(haze, 0.6) * lerpf(0.5, 1.0, smoothstep(0.6, 3.5, haze))
 
 
+# which of the two airs that is: 1 the clearest, 0 the middle one and everything thicker
+static func clearness(haze: float) -> float:
+	return clampf((3.912 / VISIBILITY - lost(haze)) / (3.912 / VISIBILITY - 3.912 / 80000.0), 0.0, 1.0)
+
+
+# how fast each colour goes, against green: small particles take more blue than red, clean air still more so
+static func takes(clear: float) -> Vector3: return Vector3(0.83, 1.0, 1.35).lerp(Vector3(0.79, 1.0, 1.46), clear)
+
+
 # the haze's own light seen along `v` (city_air.gdshaderinc air_glow, for where the engine's fog has to do)
 static func glow(v: Vector3, d: Dictionary) -> Vector3:
 	var c := v.dot(d.dir)
 	var toward := maxf(Vector2(v.x, v.z).normalized().dot(Vector2(d.dir.x, d.dir.z).normalized()), 0.0)
-	return d.sun * 0.25 * (0.5102 * pow(maxf(1.4225 - 1.3 * c, 0.05), -1.5) + 0.0525 * (1.0 + c * c)) + d.low.lerp(d.level + d.side * toward * toward, exp(2.7 * minf(v.y, 0.0)))
+	var clean := lerpf(0.07, 0.24, d.clear)
+	return d.sun * 0.25 * ((1.0 - clean) * 0.5486 * pow(maxf(1.4225 - 1.3 * c, 0.05), -1.5) + clean * 0.75 * (1.0 + c * c)) + d.low.lerp(d.level + d.side * toward * toward, exp(2.7 * minf(v.y, 0.0)))
 
 
 # THE CAMERA. Its exposure follows the light, as a photographer's does: the same picture from a bright day and a dim one.
 static var exposure := 0.72
 
-static func expose(el: float) -> float:
-	var light: float = at_height(BEAM, el) * 0.55 + at_height(DOME, el)
-	var usual: float = at_height(BEAM, 38.0) * 0.55 + at_height(DOME, 38.0)
+static func expose(el: float, clear := 1.0) -> float:
+	var light: float = at_height("beam", el, clear) * 0.55 + at_height("dome", el, clear)
+	var usual: float = at_height("beam", 38.0, 0.0) * 0.55 + at_height("dome", 38.0, 0.0)
 	return exposure * usual / light
 
 

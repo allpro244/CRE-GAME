@@ -374,16 +374,21 @@ func check_photo(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, dra
 		expect(code >= last and code >= 0.0 and code <= 1.0, "the curve of the camera rises")
 		last = code
 	expect(PhotoLook.developed(0.0) == 0.0 and last > 0.995, "black and white")
-	# its day: New York's measured light, whatever the sun's height; the lower the sun the redder
-	var warm := INF
-	for k in PhotoLook.HEIGHT.size():
-		var el: float = PhotoLook.HEIGHT[k]
-		var day: Dictionary = PhotoLook.day(el, Vector3(0, sin(deg_to_rad(el)), cos(deg_to_rad(el))), 0.0)
-		var lux: float = day.sun.dot(Vector3(0.2126, 0.7152, 0.0722)) * PhotoLook.KLX
-		expect(absf(lux / PhotoLook.BEAM[k] - 1.0) < 0.02, "sunlight at %s degrees" % el)
-		var red: float = day.sun.x / day.sun.z
-		expect(red < warm, "a higher sun is whiter")
-		warm = red
+	# its day: New York's measured light, whatever the sun's height, in both airs; the lower the sun the redder, the clearer the air the bluer the shade
+	for air in 2:
+		var warm := INF
+		for k in PhotoLook.HEIGHT.size():
+			var el: float = PhotoLook.HEIGHT[k]
+			var day: Dictionary = PhotoLook.day(el, Vector3(0, sin(deg_to_rad(el)), cos(deg_to_rad(el))), 0.0, air)
+			for one in [["beam", day.sun], ["dome", day.dome_light]]:
+				var lux: float = one[1].dot(Vector3(0.2126, 0.7152, 0.0722)) * PhotoLook.KLX
+				expect(absf(lux / PhotoLook.AIRS[air][one[0]][k] - 1.0) < 0.03, "%s at %s degrees, air %s: %.1f" % [one[0], el, air, lux])
+			var red: float = day.sun.x / day.sun.z
+			expect(red < warm, "a higher sun is whiter")
+			warm = red
+			var hazy: Dictionary = PhotoLook.day(el, day.dir, 0.0, 0.0)
+			expect(air == 0 or day.dome_light.z / day.dome_light.x > hazy.dome_light.z / hazy.dome_light.x, "a clearer sky is bluer")
+	expect(PhotoLook.clearness(0.6) > 0.999 and PhotoLook.clearness(2.0) == 0.0, "a clear day's air and a dull one's")
 	# Before and back: the same settings to the last figure, from every quality
 	atmo.set_sky({})      # (the weather is told by its name again)
 	scene.apply_graphics("high")

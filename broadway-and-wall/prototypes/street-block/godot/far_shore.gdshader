@@ -271,7 +271,7 @@ void fragment() {
 	float snow = city_snow_amount(n, place);
 	col = mix(col, vec3(0.80, 0.82, 0.86), snow * 0.9);
 	// the shade: the open sky's light, and what the sunlit ground about sends back up
-	vec3 dome = (day_sky_level.rgb + day_sky_top.rgb) * 0.70;
+	vec3 dome = day_dome.rgb;
 	vec3 ground = (4.0 * day_beam.rgb * day_sun.y * 0.6 + dome) * mix(vec3(0.15, 0.142, 0.126), vec3(0.6), city_snow * 0.8);
 	IRRADIANCE = vec4(mix(ground, dome, 0.5 + 0.5 * n.y) * open, 1.0);
 	ALBEDO = col;

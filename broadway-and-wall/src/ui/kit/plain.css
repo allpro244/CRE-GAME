@@ -83,7 +83,7 @@
 .head-card { min-width: 210px; padding: 8px; gap: 8px; }
 .head-card-name { font-size: var(--fs-small); color: var(--text-3); font-weight: var(--fw-strong); }
 .head-field { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; font-size: var(--fs-body); color: var(--text); }
-.head-field .input { width: 100%; box-sizing: border-box; height: var(--control); padding: 0 8px; background: transparent; color: var(--text); border: 1px solid var(--line-strong, var(--text-3)); border-radius: var(--radius); font-size: var(--fs-body); }
+.head-field .input { width: 100%; box-sizing: border-box; height: var(--control); padding: 0 8px; background: transparent; color: var(--text); border: 1px solid var(--text-3); border-radius: var(--radius); font-size: var(--fs-body); }
 .head-field .input::placeholder { color: var(--text-3); }
 .head-card .row-menu-item { margin: 0 -4px -4px; }
 .head-card .row-menu-item + .row-menu-item { margin-top: -8px; }

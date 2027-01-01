@@ -1047,7 +1047,10 @@ fn stamp_closings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn stamp_closing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let Some(sale) = sale_of(s, bbl).cloned() else { return };
     let Some(rec) = rec_of(s, p, bbl) else { return };
-    let takes = |s: &mut GameState, id: Option<&str>, name: Option<&str>, price: f64| street_buyer_of(s, id, name).map(|i| JsNum(super::closing::closing_months(s, p, i, &rec, price)));
+    let takes = |s: &mut GameState, id: Option<&str>, name: Option<&str>, price: f64| match id.and_then(super::privatebuyers::of_key) {
+        Some(who) => Some(JsNum(super::closing::owner_closing_months(s, p, who, &rec, price))),
+        None => street_buyer_of(s, id, name).map(|i| JsNum(super::closing::closing_months(s, p, i, &rec, price))),
+    };
     if let Some(o) = sale.offer.as_ref().filter(|o| o.closeM.is_none() && o.contract != Some(true)) {
         let k = takes(s, o.firmId.as_deref(), o.from.as_deref(), o.price.0);
         sale_mut(s, bbl).offer.as_mut().unwrap().closeM = k;

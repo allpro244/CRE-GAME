@@ -37,7 +37,7 @@ const SLOW := 3.9                 # metres a second: how fast those go that shar
 const SHIP := [185.0, 29.0, 2300.0]      # the one at anchor: long, wide, and how far off the town
 const SEA := -0.7                 # the water's height (streets.gd)
 const LANES := 128                # corners of a lane (sea.gdshader)
-const BEND := 13.0                # metres a boat with a wake strays to either side of its lane (sea.gdshader too), on bends this long
+const BEND := 13.0                # metres a boat with a wake strays to either side of its lane where there is room (sea.gdshader too), on bends this long
 const BEND_LONG := 430.0
 const OWN := 105.0                # metres the innermost keeps off the town, whose piers reach 58 out,
 const FAR := 245.0                # the outermost off the far bank, whose piers reach 200;
@@ -93,7 +93,10 @@ func _rows() -> Array:
 		var f: Array = row.duplicate()
 		var stays := true
 		for b in rows:
-			if absf(b[4] - f[4]) * _apart >= 0.5 * (b[2] + f[2]) + 5.0 + BEND * (b[7] + f[7]): continue
+			var clear := true
+			for wide: float in [_apart, maxf(_apart, 300.0)]:      # (where the lanes come closest, and where a boat has room to bend: _process)
+				if absf(b[4] - f[4]) * wide < 0.5 * (b[2] + f[2]) + 5.0 + BEND * (b[7] + f[7]) * smoothstep(100.0, 300.0, wide): clear = false
+			if clear: continue
 			if rows.size() >= LATER and b[3] > SLOW:      # (one of the later ones stays away rather than hold a ferry back)
 				stays = false
 				break
@@ -133,7 +136,7 @@ func _process(delta: float) -> void:
 			var whole := _run(LANES, f[4])
 			var k := TAU * maxf(roundf(whole / BEND_LONG), 1.0) / whole
 			var so := k * _run(b[2], f[4]) + 2.1 * i
-			out += Vector2(sin(so), k * cos(so) * out.length()) * BEND * f[7]
+			out += Vector2(sin(so), k * cos(so) * out.length()) * BEND * f[7] * smoothstep(100.0, 300.0, o.y)
 		var from := Vector2.from_angle(b[2] * TAU / LANES)
 		var at: Vector2 = _middle + from * out.x
 		var ahead: Vector2 = (Vector2(-from.y, from.x) * out.x + from * out.y) * f[5]

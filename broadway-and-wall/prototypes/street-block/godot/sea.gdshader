@@ -204,9 +204,9 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		vec2 way_here = vec2(out_.x + lane * out_.y, grow.x + lane * grow.y);
 		way_here *= inversesqrt(dot(way_here, way_here));      // round the town and away from it
 		float rise = r - out_.x - lane * out_.y;
-		// (it steers a gentle bend now one way, now the other: boats.gd _process)
+		// (it steers a gentle bend now one way, now the other, where the lanes lie wide enough apart: boats.gd _process)
 		float bends = TAU * max(round(whole_lane / 430.0), 1.0) / whole_lane;
-		float off = (rise - b.w * 13.0 * sin(bends * (run.x + lane * run.y) + 2.1 * float(i))) * way_here.x;      // beside its way, outward
+		float off = (rise - b.w * 13.0 * smoothstep(100.0, 300.0, out_.y) * sin(bends * (run.x + lane * run.y) + 2.1 * float(i))) * way_here.x;      // beside its way, outward
 		float side = abs(off);
 		float v = abs(b.x);
 		if (v < 0.5 || side > 450.0) continue;

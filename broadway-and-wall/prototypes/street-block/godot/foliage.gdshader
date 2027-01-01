@@ -152,7 +152,8 @@ float leaf_edge(float t, float w, float fine) {
 	float within = min(t, 1.0 - t);
 	if (leaf_kind == 1) {
 		float leaflet = abs(fract(t * 6.0 - w * 3.0) - 0.5);
-		return min(min(0.38 * sqrt(s * (1.0 - s)) - w, within), mix(1.0, max((0.36 - leaflet) * 0.16, 0.012 - w), fine));
+		// (where no pixel can hold its leaflets any more it is wider, or a far crown would thin out)
+		return min(min(mix(0.62, 0.38, fine) * sqrt(s * (1.0 - s)) - w, within), mix(1.0, max((0.36 - leaflet) * 0.16, 0.012 - w), fine));
 	}
 	return min(0.98 * sqrt(s) * (1.0 - s) * (1.0 - 0.25 * s) - w, within);
 }

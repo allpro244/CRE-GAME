@@ -335,7 +335,7 @@ void fragment() {
 	vec3 body = SEA_BODY * (0.74 + 0.30 * vnoise(at * 0.0023 + 5.0) + (worked_out ? 0.22 * vnoise(at.yx * 0.0008 + 9.0) : 0.11));
 	body = mix(body, vec3(0.070, 0.074, 0.050), 0.75 * (1.0 - still) * soft * smoothstep(0.03, 0.55, sh.g));
 	body = mix(body, vec3(0.13, 0.16, 0.135), 0.8 * green);      // air under the surface
-	if (park_pond) body = vec3(0.012, 0.015, 0.008);
+	if (park_pond) body = vec3(0.026, 0.038, 0.018);      // (green with algae, as the lakes of Central Park are in summer: 2 to 5 parts in 100)
 
 	// Winter. Ponds and the stream freeze from the edges in, in irregular sheets; the harbour grows only shelf ice, over the
 	// flats along soft shores, never against a wall where the tide keeps it broken.

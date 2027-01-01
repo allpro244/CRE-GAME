@@ -2685,7 +2685,8 @@ func place() -> void:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
 		var lt := 0.83 + 0.31 * hsh(q.x,q.y,65)
-		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
+		# (its alpha tells the photographic look that it stands on a street: tree_form.gdshaderinc tree_grown)
+		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)), 0.5)
 		# a third of the plantings are young trees, a size and a level of branching less
 		var young: bool = st[5]
 		if st[6] >= 0 and hsh(q.y, q.x, 383) < 0.5:
@@ -3462,9 +3463,9 @@ func _commit_materials() -> void:
 	_mats = {
 		"bark_plane": _bark(wood, "bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": _bark(wood, "bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
-		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.057, 0.079, 0.045), "photo_gold": Vector3(0.205, 0.150, 0.050)}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.071, 0.098, 0.047), "photo_gold": Vector3(0.330, 0.245, 0.035)}),
-		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.041, 0.063, 0.034), "photo_gold": Vector3(0.200, 0.075, 0.030)}),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.071, 0.088, 0.051), "photo_gold": Vector3(0.150, 0.107, 0.056)}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.086, 0.106, 0.055), "photo_gold": Vector3(0.225, 0.152, 0.052)}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.053, 0.070, 0.041), "photo_gold": Vector3(0.135, 0.060, 0.038)}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
@@ -3689,7 +3690,7 @@ func _trees_wear(look: int) -> void:
 		for cell in yard_nodes: _shade_yards(cell)
 	for n in far_shades(): n.visible = on
 	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
-		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
+		if is_instance_valid(n): n.extra_cull_margin = 7.0 if look > 0 else 0.0
 
 func far_shades() -> Array:
 	var all := _shades.duplicate()
@@ -3728,7 +3729,7 @@ func _far_shades(lists: Dictionary) -> Array:
 				for x in trees: all = all.merge(x[0] * tree)
 				for x in trees:
 					var to_mid: Vector3 = all.get_center() - x[0].origin
-					squares[g].append([x[0], Color(to_mid.x, to_mid.y, to_mid.z, crowns.size() - 1)])
+					squares[g].append([x[0], Color(to_mid.x, to_mid.y, to_mid.z, crowns.size() - 1 + (6 if x[1].a < 0.75 else 0))])
 		if _tree_shade == null: _tree_shade = _shader("res://tree_shade.gdshader", {"from": TREE_SHADOW})
 		_tree_shade.set_shader_parameter("crowns", crowns)
 		for g in squares:
@@ -4061,7 +4062,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.visibility_range_end = st[2]
 			if not st[3]:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if _tree_look > 0: mmi.extra_cull_margin = 5.0
+			if _tree_look > 0: mmi.extra_cull_margin = 7.0
 			tree_mmis.append(mmi)
 		elif kind in FAR:
 			# far props (parked cars, signals, shelters, boats...) are drawn out to the tier's prop range

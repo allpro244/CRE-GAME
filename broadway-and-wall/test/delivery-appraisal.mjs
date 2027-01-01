@@ -32,7 +32,8 @@ for (const run of [88117, 12007, 550991, 4242]) {
   E.reloadTown(cleared, null);
   const builder = new Map(large.map((r) => [r.bbl, r.lotArea * E.landRead(cleared[r.bbl], g.econ).builder]));
   E.reloadTown(parcels, null);
-  site = large.find((r) => { const own = E.landValueOf(tower(r), g.econ); return own > 500_000 && builder.get(r.bbl) >= own; });
+  // (the builder's price is for the lot as the town has it, so it is set against the lot's own price there too)
+  site = large.find((r) => { const own = E.landValueOf(tower(r), g.econ); return own > 500_000 && builder.get(r.bbl) >= Math.max(own, E.landValue(r, g.econ)); });
   if (site) { console.log(`  run ${run}: ${site.bbl}, ${site.lotArea.toLocaleString()} sf, a builder would pay $${(builder.get(site.bbl) / 1e6).toFixed(2)}M`); break; }
 }
 if (!site) {

@@ -310,9 +310,9 @@ Every builder was set up with the same debt and borrowed what the bank would wri
 - **An institution's taste for lesser buildings**: from the least to the most that investors ask over a Class A return.
 - **A long view**: 3 to 19 years for an owner with no date to sell by. It plans its staff and its loans on it, and counts what its next sale will cost. One that keeps a building 19 years can pay 2% more for it than one that keeps it 4.
 
-Before and after on the same code, 30 years, nobody playing. The same towns and dice on both sides, each town on four sets of dice:
+Before and after on the same code, 30 years, nobody playing. Six small towns and three Great City ones, each on four sets of dice, the same on both sides. Every pair that was run is in the table; three more Great City towns from an earlier comparison were not run again, to save time. Measured just before #2329. What firms own is read in the last January, what they buy and close over years 26 to 30:
 
-| Years 26 to 30 | Small towns (24 pairs) | Rose in | Great City (12 pairs) | Rose in |
+| | Small towns (24 pairs) | Rose in | Great City (12 pairs) | Rose in |
 |---|---|---|---|---|
 | Top 5 firms: buildings owned | 349 → 367 | 13 | 703 → 710 | 7 |
 | Top 5 firms: share of the town's buildings, % | 56.3 → 57.9 | 13 | 15.0 → 14.5 | 6 |
@@ -325,9 +325,11 @@ Before and after on the same code, 30 years, nobody playing. The same towns and 
 | Firms at the end | 17.7 → 17.6 | 9 | 119 → 130 | 10 |
 | Firms that closed, a year | 1.58 → 1.79 | 19 | 7.22 → 6.90 | 4 |
 
+Averaged over the last five Januaries, the top five's share moves by +2.4 points a pair in small towns (standard error 1.8, up in 14 of 24) and by -0.8 in Great City (0.9, up in 3 of 12).
+
 Great City's most careful quarter of builders borrow 57% of a project's cost and the boldest 64%; they were all near 61%. The careful third start 1.20 projects each and the bold third 1.62.
 
-**What got worse:** in small towns the top five end 15% richer and 1.8 firms close a year against 1.6. The top five's median building is smaller in both sizes, though in no more games than chance would give. One game says little here: the same town on other dice ends with anything from 9 to 27% of its buildings in five hands.
+**What got worse:** in small towns the top five end with 15% more net assets (20 of 24; Great City's with 1% more, 6 of 12) and 1.8 firms close a year against 1.6. The top five's median building is smaller in both sizes, though in no more games than chance would give. One game says little here: the same town on other dice ends with anything from 7 to 24% of its buildings in five hands.
 
 **Tried and left out: a builder tied to one product and one finish.** Real sponsors keep to about one kind of property, but they have more than one town to find it in. Here two in three builders tied to their first product and finish had nothing to build in the years it did not pay: Great City ended with 88 firms instead of 120, and builders with three projects or more fell from 102 to 43 in eight towns.
 

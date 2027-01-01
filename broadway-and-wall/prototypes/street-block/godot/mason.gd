@@ -1120,11 +1120,11 @@ func dress(bbl: String, ring: PackedVector2Array, top: float) -> Array:
 
 
 # world.gd _roof_kit: this flat roof gets a rooftop of the library's in place of the old kit
-func top(bbl: String, ring: PackedVector2Array, z: float, cls: String, year: int, floors: int) -> bool:
+func top(bbl: String, ring: PackedVector2Array, z: float, cls: String, year: int, floors: int, front: String) -> bool:
 	if lib == null or bbl == "": return false
 	var r := dress(bbl, ring, z)
 	if r.is_empty(): return false
-	_cover(bbl, r, cls, year, floors, world._area(ring), world._centroid(ring), str(world._block_families.get(bbl, "")))
+	_cover(bbl, r, cls, year, floors, world._area(ring), world._centroid(ring), front)
 	if not roofs.has(bbl): roofs[bbl] = []
 	roofs[bbl].append_array(r)
 	return true
@@ -1268,7 +1268,7 @@ static func _named(d) -> bool:
 # The rooftop of such a lot where the old walls stand, on its highest flat roof: the player's pick (`it.mason.roof`), or
 # what a building of the town like it has. Before the walls are drawn: their roof leaves room for it (has_top). Nothing on
 # a lot that was cleared.
-func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool) -> Array:
+func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool, front: String) -> Array:
 	if lib == null or z < 2.0: return []
 	var bbl := str(it.bbl)
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
@@ -1277,7 +1277,7 @@ func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool) -> Arr
 	if recipe == "none" or (recipe == "" and not any): return []
 	var r := dress(bbl, ring, z)
 	if r.is_empty(): return r
-	_cover(bbl + "+", r, str(it.cls), int(it.get("year", 2000)), int(it.get("floors", 1)), world._area(ring), world._centroid(ring), str(world._block_families.get(bbl, "")), recipe)
+	_cover(bbl + "+", r, str(it.cls), int(it.get("year", 2000)), int(it.get("floors", 1)), world._area(ring), world._centroid(ring), front, recipe)
 	roofs_now[bbl] = r
 	return r
 
@@ -1396,7 +1396,7 @@ func decks(vols: Dictionary) -> void:
 			# (a tower in the middle of its base leaves a ring, which has no room for much)
 			if open.is_empty() or open.any(func(p): return Geometry2D.is_polygon_clockwise(p)): continue
 			open.sort_custom(func(a, c): return world._area(a) > world._area(c))
-			if world._area(open[0]) > 120.0: top(bbl, open[0], float(v.height), str(v.cls), int(v.year), int(v.floors))
+			if world._area(open[0]) > 120.0: top(bbl, open[0], float(v.height), str(v.cls), int(v.year), int(v.floors), world._stock_family(str(v.cls), int(v.year), int(v.floors), int(v.tone), bbl, "", world._top_of(v)))
 
 
 # The buildings of a block: dictionaries for BwMason.draw. An empty list clears it.

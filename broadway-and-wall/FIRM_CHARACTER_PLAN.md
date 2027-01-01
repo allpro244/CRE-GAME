@@ -295,7 +295,7 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 | Firms that closed, a year | 2.26 | 1.77 | 1.52 | 6.21 | 7.02 | 7.21 |
 
 - About six tenths of the fall in the top five's share stays in small towns and two thirds in Great City. It comes from what people and closings cost, ranking by dollars and the development arms.
-- What private buyers alone did: they held the largest holding in Great City to about 190 buildings. It is back at about 400, but the firm that has it is now a local operator of small buildings, and in none of the three towns one of the five richest. Before 0g three or four of the five richest each had 300 to 416.
+- What private buyers alone did: they held the largest holding in Great City to about 190 buildings. It is back at about 400, or 480 over six games on the next version of `main`. The firm that has it is a local operator of small buildings that never outgrows them. Five of the thirty places among the five richest in those six games went to such a firm. Before 0g three or four of the five richest each had 300 to 416.
 
 **An owner's money** (`streetloans.rs`, same test file). Its book is read again the day it sells or loses a building, so it is not paid the rent of one it has sold; it owes a sale's tax only as far as its money goes; and what its buildings don't need goes home each month.
 
@@ -310,17 +310,24 @@ Every builder was set up with the same debt and borrowed what the bank would wri
 - **An institution's taste for lesser buildings**: from the least to the most that investors ask over a Class A return.
 - **A long view**: 3 to 19 years for an owner with no date to sell by. It plans its staff and its loans on it, and counts what its next sale will cost. One that keeps a building 19 years can pay 2% more for it than one that keeps it 4.
 
-| Thirty years, three Great City towns and six small ones, before → after, with private owners asked at forced sales | |
-|---|---|
-| What Great City's builders borrow, % of a project: the most careful quarter and the boldest | 61 on average → 57 and 65 |
-| Projects each, the careful third and the bold third of builders | 0.90 and 1.70 after |
-| Top 5's average building, sf, years 21 to 30, Great City and small towns | 29,845 → 36,302 and 20,928 → 20,174 |
-| Buildings the top 5 own, Great City and small towns | 382 → 401 and 259 → 227 |
-| Share of the top 5's buildings under 20,000 sf, %, Great City and small towns | 45.0 → 47.8 and 68.8 → 64.1 |
-| Firms at the end, Great City and small towns | 114 → 100 and 15.2 → 15.2 |
-| Firms that closed, a year, Great City and small towns | 7.02 → 8.40 and 1.77 → 1.91 |
+Before and after on the same code, 30 years, nobody playing:
 
-**What got worse:** more of Great City's new builders go home without a second project, 187 a town in thirty years against 149. About as many fail as before (18 and 16).
+| Years 26 to 30 | Small towns (6 games) | Great City (6 games) |
+|---|---|---|
+| Top 5 firms: buildings owned | 335 → 382 | 727 → 890 |
+| Top 5 firms: share of the town's buildings, % | 53.7 → 60.6 | 15.1 → 18.4 |
+| Most buildings one firm owns | 133 → 145 | 478 → 484 |
+| Top 5 firms: median building, sf | 12,695 → 13,784 | 23,815 → 17,724 |
+| Top 5 firms: median purchase, sf | 9,240 → 9,548 | 9,588 → 10,254 |
+| Small firms: median purchase, sf | 6,880 → 7,427 | 6,233 → 6,828 |
+| Top 5 firms: share of buildings under 20,000 sf, % | 74.0 → 73.7 | 56.9 → 59.0 |
+| Net assets of the top 5, $M | 1,146 → 1,212 | 4,966 → 4,712 |
+| Firms at the end | 18.5 → 15.8 | 124 → 114 |
+| Firms that closed, a year | 1.65 → 1.78 | 7.21 → 7.38 |
+
+Great City's most careful quarter of builders borrow 56% of a project's cost and the boldest 64%; they were all near 61%. The careful third start 1.07 projects each and the bold third 1.47.
+
+**What got worse:** the top five own more of the town, in four games of six in both sizes, and fewer firms are left at the end. Part of it is the chance of one game or another: a change to loans alone (#2322) took Great City's top five from 677 to 505 buildings in the same three towns.
 
 **Tried and left out: a builder tied to one product and one finish.** Real sponsors keep to about one kind of property, but they have more than one town to find it in. Here two in three builders tied to their first product and finish had nothing to build in the years it did not pay: Great City ended with 88 firms instead of 120, and builders with three projects or more fell from 102 to 43 in eight towns.
 

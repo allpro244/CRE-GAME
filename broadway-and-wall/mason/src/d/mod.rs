@@ -10,6 +10,7 @@ mod basket;
 mod battery;
 mod blades;
 mod blueglass;
+mod bluetile;
 mod bottle;
 mod bowed;
 mod bronze;
@@ -19,12 +20,15 @@ mod canal;
 mod castiron;
 mod chelsea;
 mod clearglass;
+mod clocktower;
 mod concourse;
 mod copper;
 mod corinth;
+mod cornice;
 mod daylight;
 mod deco;
 mod deepgrid;
+mod dome;
 mod eastend;
 mod fintower;
 mod fitzroy;
@@ -56,8 +60,10 @@ mod mansard;
 mod marbleslab;
 mod market;
 mod meat;
+mod octagon;
 mod palazzo;
 mod parkglass;
+mod pediment;
 mod pinstripe;
 mod precast;
 mod prewar;
@@ -80,6 +86,8 @@ mod steps;
 mod stone;
 mod store;
 mod stripeglass;
+mod sunpyre;
+mod sweep;
 mod t_bronze;
 mod t_feather;
 mod t_gilt;
@@ -90,8 +98,10 @@ mod t_petals;
 mod t_shards;
 mod t_spire;
 mod t_split;
+mod t_sunburst;
 mod t_woven;
 mod tankhouse;
+mod telephone;
 mod tenement;
 mod townhouse;
 mod tudor;
@@ -124,6 +134,15 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "wallst", mats: include_str!("../../mats/wallst.txt"), build: wallst::build, step: Plain { shape: 1, street: 2, least: 6, edge: (1, "Wall", "Stone") } },
     Design { key: "steeple", mats: include_str!("../../mats/steeple.txt"), build: steeple::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
     Design { key: "tankhouse", mats: include_str!("../../mats/tankhouse.txt"), build: tankhouse::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "bluetile", mats: include_str!("../../mats/bluetile.txt"), build: bluetile::build, step: Plain { shape: 4, street: 2, least: 1, edge: (0, "Tile3", "Metal") } },
+    Design { key: "sunpyre", mats: include_str!("../../mats/sunpyre.txt"), build: sunpyre::build, step: Plain { shape: 2, street: 2, least: 1, edge: (0, "Wall", "Cap") } },
+    Design { key: "telephone", mats: include_str!("../../mats/telephone.txt"), build: telephone::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "W4", "Cap") } },
+    Design { key: "clocktower", mats: include_str!("../../mats/clocktower.txt"), build: clocktower::build, step: Plain { shape: 1, street: 1, least: 1, edge: (7, "Wall", "Stone") } },
+    Design { key: "dome", mats: include_str!("../../mats/dome.txt"), build: dome::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Wall", "Stone") } },
+    Design { key: "sweep", mats: include_str!("../../mats/sweep.txt"), build: sweep::build, step: Plain { shape: 1, street: 1, least: 1, edge: (1, "Wall", "Cap") } },
+    Design { key: "pediment", mats: include_str!("../../mats/pediment.txt"), build: pediment::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "cornice", mats: include_str!("../../mats/cornice.txt"), build: cornice::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Stone") } },
+    Design { key: "octagon", mats: include_str!("../../mats/octagon.txt"), build: octagon::build, step: Plain { shape: 1, street: 2, least: 1, edge: (1, "Wall", "Cap") } },
     Design { key: "parkglass", mats: include_str!("../../mats/parkglass.txt"), build: parkglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "clearglass", mats: include_str!("../../mats/clearglass.txt"), build: clearglass::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
     Design { key: "whiteframe", mats: include_str!("../../mats/whiteframe.txt"), build: whiteframe::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
@@ -184,6 +203,7 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "steps", mats: include_str!("../../mats/steps.txt"), build: steps::build, step: Plain { shape: 2, street: 1, least: 1, edge: (1, "Wall", "Trim") } },
     Design { key: "stone", mats: include_str!("../../mats/stone.txt"), build: stone::build, step: Plain { shape: 3, street: 2, least: 2, edge: (5, "Wall", "Trim") } },
     Design { key: "store", mats: include_str!("../../mats/store.txt"), build: store::build, step: Plain { shape: 1, street: 1, least: 2, edge: (2, "Wall", "Stone") } },
+    Design { key: "t_sunburst", mats: include_str!("../../mats/t_sunburst.txt"), build: t_sunburst::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "", "") } },
     Design { key: "t_bronze", mats: include_str!("../../mats/t_bronze.txt"), build: t_bronze::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "", "") } },
     Design { key: "t_feather", mats: include_str!("../../mats/t_feather.txt"), build: t_feather::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "", "") } },
     Design { key: "t_gilt", mats: include_str!("../../mats/t_gilt.txt"), build: t_gilt::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "", "") } },

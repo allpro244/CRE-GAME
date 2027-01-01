@@ -1,2 +1,32 @@
-[{"name":"r_last","town":"giant","cut":"280,374,49.1,235,-0.537,15.25,4,clear,63","pad":60,"graphics":"ultra","size":"1600x900",
- "asks":["8|n_cross:436.0,265.2,49.1,235,-0.50,12.5,6,clear,63;w_cross:436.0,265.2,49.1,235,-0.50,12.5,6,rain,63","at=low 8|l_cross:436.0,265.2,49.1,235,-0.50,12.5,6,clear,63","at=high 8|h_cross:436.0,265.2,49.1,235,-0.50,12.5,6,clear,63"]}]
+[
+ {
+  "name": "wd_gw01",
+  "run": "H=$GITHUB_WORKSPACE/.github/pictures; mv $H/send5.sh $H/send5w.sh; printf '#!/bin/bash\\ncase \"$2\" in 8*) exec bash /tmp/pics/live/send5w.sh \"$@\";; *) exec bash /tmp/pics/live/send.sh \"$@\";; esac\\n' > $H/send5.sh; for s in new old; do JOB=\"$(jq -c \".$s\" <<< \"$JOB\")\" bash $H/draw.sh || echo \"$s FAILED\"; done; grep -h '^VIEW\\|^GRAPHICS\\|SHADER ERROR\\|SCRIPT ERROR' $OUT/*.log | cut -c1-240",
+  "new": {
+   "town": "giant",
+   "cut": "-463,342,1743,183,-0.817,10.7,5,clear,55",
+   "pad": 60,
+   "graphics": "high",
+   "size": "1600x900",
+   "name": "gia_new",
+   "asks": [
+    "3|gw01_high_now:-463,342,1743,183,-0.817,10.7,5,clear,55",
+    "at=ultra 3|gw01_ultra_now:-463,342,1743,183,-0.817,10.7,5,clear,55",
+    "8|e1_walk:-586.7,914.3,4,114,-0.03,10.7,5,clear,60"
+   ]
+  },
+  "old": {
+   "town": "giant",
+   "cut": "-463,342,1743,183,-0.817,10.7,5,clear,55",
+   "pad": 60,
+   "graphics": "high",
+   "size": "1600x900",
+   "name": "gia_old",
+   "ref": "8121e1f976efe8da4ca21ab63d5700e2277379ba",
+   "asks": [
+    "3|gw01_high_was:-463,342,1743,183,-0.817,10.7,5,clear,55",
+    "at=ultra 3|gw01_ultra_was:-463,342,1743,183,-0.817,10.7,5,clear,55"
+   ]
+  }
+ }
+]

@@ -34,6 +34,7 @@ function compute(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> 
       }
       break;
     }
+    case "value": // the appraisal every page shows
     case "land":
       // every lot in one engine call (thousands of lots: one at a time is a message each on the desktop)
       for (const [b, v] of Object.entries(lensAll(g, lens) ?? {})) next.set(b, v);

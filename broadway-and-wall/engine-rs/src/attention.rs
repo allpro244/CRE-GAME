@@ -7,6 +7,7 @@ use crate::month::lots::TownSnap;
 use crate::month::streetmonth::DeskViews;
 use crate::month::econ::month_label;
 use crate::month::demand::money;
+use crate::month::standingorders::broker_has;
 use crate::state::types::*;
 use crate::state::{JsMap, Nullable};
 use serde::{Deserialize, Serialize};
@@ -326,6 +327,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         out.push(item(format!("delivered:{}:{}", h.bbl, ns(month)), format!("{a} is finished{}", b.unwrap_or_default())));
     }
     for b in s.portfolioSale.as_ref().map(|x| x.bids.clone()).unwrap_or_default() {
+        if let Some(m) = b.signedM {
+            out.push(Item { soft: Some(true), ..item(format!("package-close:{}", ns(b.price.0)), format!("Package sale signed at {}, closes {}", money(b.price.0), month_label(m.0))) });
+            continue;
+        }
         out.push(item(format!("portfolio-bid:{}:{}", b.name, ns(b.price.0)), format!("{} bid {} for your package", b.name, money(b.price.0))));
     }
     // canClose: the purse read once, lazily
@@ -388,13 +393,17 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 out.push(item(format!("sale-off:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: {} failed. Sale at {} is off", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0))));
             } else if o.contract == Some(true) && o.held != Some(true) {
                 out.push(Item { soft: Some(true), ..item(format!("contract-close:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: sale signed at {}, closes {}", money(o.price.0), month_label(o.expiresM.0))) });
+            } else if o.held != Some(true) && o.retrade.is_none() && h.sale.as_ref().is_some_and(|x| broker_has(s, x, o.price.0)) {
+                out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(h.sale.as_ref().unwrap().listedM.0)), format!("{a}: offer {}, countered at asking by your broker", money(o.price.0))) });
             } else {
                 out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("offer:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: offer {}. Answer by {}", money(o.price.0), month_label(o.expiresM.0))) });
             }
         }
         // (a bidder that dropped out stays on the list: only those still standing are counted)
         let bids: Vec<_> = h.sale.as_ref().and_then(|x| x.bids.as_ref()).map_or_else(Vec::new, |b| b.iter().filter(|b| b.dropped != Some(true)).collect());
-        if !bids.is_empty() {
+        // (highest first: where the best is still with your broker, they all are)
+        let mine = bids.first().is_some_and(|b| !h.sale.as_ref().is_some_and(|x| broker_has(s, x, b.price.0)));
+        if mine {
             let top = bids[0];
             let n = bids.len() as f64;
             let mut names: Vec<&str> = bids.iter().map(|b| b.name.as_str()).collect();
@@ -402,10 +411,13 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(item(format!("sale-bids:{}:{}:{}:{}", h.bbl, top.name, ns(top.price.0), names.join("~")), format!("{} bid{} on {a}, best {} from {}", ns(n), plural(n), money(top.price.0), top.name)));
         }
         // for sale with a broker and no bid on it: one quiet row, the same one for as long as it stands, which never stops the clock
-        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed) && x.offer.is_none() && bids.is_empty() && month > x.listedM.0) {
+        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed) && x.offer.is_none() && !mine && month > x.listedM.0) {
             let for_m = month - x.listedM.0;
-            let best = x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() });
-            out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, no bids{best}", ns(for_m), plural(for_m), money(x.ask.0))) });
+            let bid = match bids.first() {
+                Some(top) => format!("{} bid{}, best {}, countered at asking by your broker", ns(bids.len() as f64), plural(bids.len() as f64), money(top.price.0)),
+                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() })),
+            };
+            out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, {bid}", ns(for_m), plural(for_m), money(x.ask.0))) });
         }
         if h.groundLeased != Some(true) {
             for t in &h.tenants {
@@ -943,7 +955,7 @@ fn bids_of(s: &GameState, key: &str) -> Option<(String, Vec<(String, f64, Option
         "sale-bids" => {
             let bbl = it.next()?;
             let x = s.holdings.get(bbl)?.sale.as_ref()?;
-            Some((format!("bids:{bbl}:{}|", ns(x.listedM.0)), x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| (b.name.clone(), b.price.0, b.expiresM.map(|v| v.0))).collect()))
+            Some((format!("bids:{bbl}:{}|", ns(x.listedM.0)), x.bids.iter().flatten().filter(|b| b.dropped != Some(true) && !broker_has(s, x, b.price.0)).map(|b| (b.name.clone(), b.price.0, b.expiresM.map(|v| v.0))).collect()))
         }
         "portfolio-bid" => s.portfolioSale.as_ref().map(|x| (format!("portfolio:{}|", ns(x.listedM.0)), x.bids.iter().map(|b| (b.name.clone(), b.price.0, Some(b.expiresM.0))).collect())),
         _ => None,

@@ -3,7 +3,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{balloon, buy, heldviews, liquid, lots, playerloans, playerquote::StabView, pricing, quote, ratecap, streetloans, with_held};
+use engine_rs::month::{balloon, buy, heldviews, holderlife, liquid, lots, owners, playerloans, playerquote::StabView, pricing, quote, ratecap, streetloans, with_held};
 use engine_rs::state::types::{AssetClass, CityLoanCap, GameState, LoanBench, LoanCap, ParcelRecord};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -171,7 +171,10 @@ fn an_owner_short_of_cash_has_its_cap_put_on_the_loan() {
         let mut seen = 0;
         for mut x in found {
             let mut c = s.clone();
-            (x.maturityM, x.balance) = (JsNum(m), JsNum((x.value.0 * 0.3).round()));
+            // (it owes as much as it means to: one that owes less borrows more at the renewal, and pays for the cap out of that)
+            let Some(aim) = lots::with_parcels(|p| owners::holder_by_id(&c, p, &x.holderId).map(|h| holderlife::holder_mind(&c, &h).ltv_target)) else { continue };
+            if !(aim > 0.0) { continue; }
+            (x.maturityM, x.balance) = (JsNum(m), JsNum((x.value.0 * aim).round()));
             c.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(0.0));
             c.streetLoans.as_mut().unwrap().set(&x.bbl, x.clone());
             lots::with_parcels(|p| {

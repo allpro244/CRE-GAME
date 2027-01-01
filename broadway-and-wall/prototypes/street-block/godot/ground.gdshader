@@ -77,15 +77,18 @@ float field(vec2 p) {
 // `px` what a pixel is, metres: each pattern goes to its mean before a pixel can no longer hold it. `steep`: how far down one looks.
 vec3 lawn_green(vec2 at, float px, float steep, float wide, float middling, float blades, float season) {
 	vec2 q = mat2(vec2(0.86, 0.51), vec2(-0.51, 0.86)) * at;
-	vec2 bent = q + 1.1 * (vec2(field(q / 1.9), field(q.yx / 2.1 + 7.0)) - 0.5) * (1.0 - smoothstep(0.4, 1.4, px));      // (no patch has a round edge)
+	bool full = photo_look.x > 0.75;      // (not on Low and Medium: photo_look.gd)
+	vec2 bent = q;
+	if (full) bent += 1.1 * (vec2(field(q / 1.9), field(q.yx / 2.1 + 7.0)) - 0.5) * (1.0 - smoothstep(0.4, 1.4, px));      // (no patch has a round edge)
 	float patches = 0.30 * wide + 0.25 * middling + 0.25 * field(bent / 8.3 + 1.7) + 0.20 * mix(field(bent.yx / 3.1 + 3.1), 0.5, smoothstep(0.6, 1.9, px));
 	float yellow = smoothstep(0.24, 0.76, patches);
 	vec3 col = mix(vec3(0.046, 0.074, 0.027), vec3(0.074, 0.097, 0.033), yellow);
 	// the tussocks in it, a foot to a metre across
-	float tussock = 0.55 * (field(bent / 0.43) - 0.5) * (1.0 - smoothstep(0.08, 0.32, px)) + 0.45 * (field(bent.yx / 1.07 + 2.0) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px));
+	float tussock = 0.0;
+	if (full) tussock = 0.55 * (field(bent / 0.43) - 0.5) * (1.0 - smoothstep(0.08, 0.32, px)) + 0.45 * (field(bent.yx / 1.07 + 2.0) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px));
 	col *= 1.0 + 0.34 * tussock;
 	// trodden thin: straw and bare earth between the blades
-	float trodden = smoothstep(0.60, 0.95, 0.66 * field(bent / 12.0 + 5.3) + 0.34 * mix(field(bent / 1.3 + 9.1), 0.5, smoothstep(0.35, 1.2, px)));
+	float trodden = smoothstep(0.60, 0.95, 0.66 * field(bent / 12.0 + 5.3) + 0.34 * (full ? mix(field(bent / 1.3 + 9.1), 0.5, smoothstep(0.35, 1.2, px)) : 0.5));
 	col = mix(col, vec3(0.112, 0.106, 0.060), 0.55 * trodden);
 	// the seasons: fresh in spring, yellowing late in summer, tired in autumn, straw over dull green in winter
 	col *= mix(vec3(1.04, 1.16, 0.90), vec3(1.0), smoothstep(0.0, 0.2, season));
@@ -94,7 +97,9 @@ vec3 lawn_green(vec2 at, float px, float steep, float wide, float middling, floa
 	col = mix(col, mix(vec3(0.074, 0.075, 0.038), vec3(0.116, 0.102, 0.057), yellow), smoothstep(0.65, 1.0, season));
 	// close to: tufts a hand wide, then the blades; seen flat along the lawn only their tips show, and it is more even
 	float near = 1.0 - smoothstep(0.03, 0.14, px);
-	if (near > 0.0) {
+	if (!full) {
+		col *= 1.0 + near * 0.75 * (blades - 1.0);
+	} else if (near > 0.0) {
 		float hand = field(q * 6.1 + 7.0 * patches) - 0.5;
 		float finger = (field(vec2(q.x * 31.0, q.y * 13.0)) - 0.5) * (1.0 - smoothstep(0.010, 0.045, px));
 		float blade = (field(vec2(q.x * 47.0, q.y * 150.0) + 9.0 * finger) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px));

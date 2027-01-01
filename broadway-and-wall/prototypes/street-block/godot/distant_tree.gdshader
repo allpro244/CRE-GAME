@@ -15,19 +15,41 @@ uniform vec3 photo_gold = vec3(0.24, 0.17, 0.045);
 uniform vec3 crown;
 uniform vec3 crown_mid = vec3(0.0, 6.0, 0.0);
 uniform vec3 crown_half = vec3(4.0, 3.2, 4.0);
-uniform bool fine = true;
 uniform sampler2D canopy_noise : repeat_enable, filter_linear_mipmap;
 varying vec3 shade;
 varying vec2 canopy_uv;
 varying vec4 in_crown;      // as in foliage.gdshader: metres from the tree's foot, and what a pixel is there
 varying vec4 skin;          // the same from the crown's middle, in halves of its size; and the tree's own number
 varying flat vec4 sun_way;  // toward the sun in that measure; and how many of its leaves have fallen
-varying flat float bough_of;
+varying flat vec4 size_of;  // the crown's own half size, metres; and how large its boughs are
 
 void vertex() {
-	vec3 kit = VERTEX;
 	canopy_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / 34.0;
-	if (UV.x > 0.5) {
+	shade = mix(vec3(0.095,0.077,0.064), vec3(0.29,0.28,0.27), city_snow * UV.y);      // (the trunk)
+	if (photo_look.x > 0.5) {
+		// The tree the nearer copies show from here (tree_form.gdshaderinc): its size and its lean.
+		vec2 origin = MODEL_MATRIX[3].xz;
+		vec4 form;
+		vec4 hue;
+		tree_dice(origin, form, hue);
+		mat3 turned = mat3(MODEL_MATRIX);
+		float big = length(MODEL_MATRIX[0].xyz);
+		vec3 at = turned*tree_bend(VERTEX, form, hue);
+		vec3 mid = turned*tree_mid(crown_mid, form);
+		vec3 reach = crown_half*tree_size(form).xyx*big;
+		size_of = vec4(reach,bough_size(crown_half.x*big));
+		vec2 year = tree_year(hue, city_season);
+		if (UV.x > 0.5) {
+			if (FINE) { at = mid+normalize((at-mid)/reach)*1.12*reach; }      // (room for the round crown that fragment() draws on it)
+			else { at = mix(at,mid,smoothstep(0.55,0.95,year.y)); }
+			vec3 own_green = photo_leaf*tree_green(hue)*mix(vec3(1.70,1.52,0.90),vec3(1.0),smoothstep(0.06,0.20,city_season));
+			shade = mix(own_green,tree_gold(hue, photo_gold),turned_by(year.x))*COLOR.rgb;
+		}
+		in_crown = vec4(at,pixel_share*2.0*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
+		skin = vec4((at-mid)/reach,hue.w);
+		sun_way = vec4(day_sun.xyz/reach,year.y);
+		VERTEX = at*turned/(big*big);
+	} else if (UV.x > 0.5) {
 		// Same planting-dependent pigment as the card meshes.
 		float form = fract(dot(MODEL_MATRIX[3].xz,vec2(0.3721,0.1277)));
 		float offset = (fract(dot(MODEL_MATRIX[3].xz,vec2(0.1831,0.2719)))-0.5)*0.135;
@@ -38,39 +60,14 @@ void vertex() {
 		shade = mix(green, vec3(0.46,0.265,0.079), turn) * COLOR.rgb * UV.y;
 		shade *= mix(vec3(0.90,0.92,0.94),vec3(1.07,1.04,0.94),form);
 		shade = mix(shade,vec3(dot(shade,vec3(0.25,0.62,0.13))),0.20);
-	} else {
-		shade = mix(vec3(0.095,0.077,0.064), vec3(0.29,0.28,0.27), city_snow * UV.y);
-	}
-	if (photo_look.x > 0.5) {
-		// The tree the nearer copies show from here (tree_form.gdshaderinc): its size and lean, and a bulge for each bough.
-		vec2 origin = MODEL_MATRIX[3].xz;
-		vec4 form;
-		vec4 hue;
-		tree_dice(origin, form, hue);
-		mat3 turned = mat3(MODEL_MATRIX);
-		float big = length(MODEL_MATRIX[0].xyz);
-		vec3 at = turned*tree_bend(kit, form, hue);
-		vec3 mid = turned*tree_bend(crown_mid, form, hue);
-		vec3 reach = crown_half*tree_size(form).xyx*big;
-		bough_of = bough_size(crown_half.x*big);
-		vec2 year = tree_year(hue, city_season);
-		if (UV.x > 0.5) {
-			vec3 out_to = at-mid;
-			if (fine) { at = mid+out_to*(1.0+(0.62-clump_at(at, bough_of, hue.w).w)*0.43*bough_of/length(out_to)); }
-			else { at = mix(at,mid,smoothstep(0.55,0.95,year.y)); }
-			vec3 own_green = photo_leaf*tree_green(hue)*mix(vec3(1.75,1.55,0.90),vec3(1.0),smoothstep(0.0,0.2,city_season));
-			shade = mix(own_green,tree_gold(hue, photo_gold),turned_by(year.x))*COLOR.rgb;
-		}
-		in_crown = vec4(at,pixel_share*2.0*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
-		skin = vec4((at-mid)/reach,hue.w);
-		sun_way = vec4(day_sun.xyz/reach,year.y);
-		VERTEX = at*turned/(big*big);
 	}
 }
 
 void fragment() {
 	// Keep the upward lighting on both sides of thin limbs.
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+	vec3 sky = vec3(1.0);
+	bool hole = false;
 	if (photo_look.x > 0.5 && UV.x > 0.5) {
 		vec3 sun = day_sun.xyz;
 		float bare = sun_way.w;
@@ -78,28 +75,49 @@ void fragment() {
 		// wide as a pixel (by powers of two, so that it does not swim).
 		float speck = TUFT*0.7*exp2(ceil(log2(max(in_crown.w,0.05)/(TUFT*0.7))));
 		float gone = fract(dot(spot(floor(in_crown.xyz/speck)+skin.w*40.0),vec3(1.0,3.7,7.1)));
-		float edge = 1.0-abs(dot(NORMAL,VIEW));
-		if (fine && gone < max(0.58*bare,0.5*smoothstep(0.62,0.95,edge))) discard;
+		vec3 to_eye = normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
 		vec3 n;
-		vec3 bough = fine ? clump_at(in_crown.xyz, bough_of, skin.w).xyz/bough_of : vec3(0.0);
-		vec2 light = crown_light(in_crown.xyz, bough, skin.xyz, sun_way.xyz, sun, skin.w, 1.5*in_crown.w, 1.0-bare, fine, n);      // (no leaves stand before its tufts, so they fade sooner)
-		// (Low and Medium: its boughs from the one picture the other look reads here too)
-		if (!fine) light *= mix(0.40,1.60,smoothstep(0.34,0.68,textureLod(canopy_noise, canopy_uv*1.3+skin.y*0.11, max(0.0,log2(in_crown.w*9.8))).r));
+		vec3 from_mid = skin.xyz;
+		vec3 bough = vec3(0.0);
+		vec4 tuft = vec4(0.0);
+		float tufts = 1.0-smoothstep(0.25,0.8,1.5*in_crown.w/TUFT);      // (no leaves stand before them as in the nearer copies: they show more, and fade sooner)
+		vec2 seen;
+		if (FINE) {
+			// The hull's 27 triangles are only what the crown is drawn on: where the eye meets it is worked out, as on a ball.
+			vec3 d = normalize(to_eye/size_of.xyz);
+			from_mid -= d*dot(from_mid,d);
+			float off = length(from_mid);
+			from_mid += d*sqrt(max(0.77-off*off,0.0));
+			vec3 at = in_crown.xyz+(from_mid-skin.xyz)*size_of.xyz;
+			// Each tuft belongs to one bough, so that no straight line runs between two.
+			tuft = clump_at(at, TUFT, skin.w);
+			bough = (clump_at(at-tuft.xyz*tufts/SQUAT, size_of.w, skin.w).xyz+tuft.xyz*tufts)/size_of.w;
+			hole = gone < 0.58*bare || off+0.50*length(bough)+0.16*(tuft.w-0.4)*tufts > 1.09;
+			bough += to_eye*SQUAT*mound(bough,to_eye*SQUAT);
+			// The nearer copies show leaves some way in as well, darker than their skin, and no two tufts alike.
+			seen = vec2(0.64,0.68)*(1.0+0.9*tufts*(fract(dot(floor((at-tuft.xyz/SQUAT)*16.0+0.5),vec3(0.137,0.291,0.713)))-0.5));
+		} else {
+			// (Low and Medium: its boughs from the one picture the other look reads here too)
+			seen = vec2(mix(0.45,1.08,smoothstep(0.34,0.68,textureLod(canopy_noise, canopy_uv*1.3+skin.y*0.11, max(0.0,log2(in_crown.w*9.8))).r)));
+		}
+		vec2 light = crown_light(bough, tuft, 0.7*tufts, from_mid, sun_way.xyz, sun, 1.0-bare, FINE, n);
+		light *= mix(seen,vec2(1.0),bare);
 		light.x = max(light.x,0.03);
-		float behind = 0.5-0.5*dot(normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz),sun);
+		float behind = 0.5-0.5*dot(to_eye,sun);
 		ALBEDO = mix(shade*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind),mix(TWIG,TWIG_SNOW,city_snow),step(0.5,bare))*light.x;
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-bare);
 		ROUGHNESS = 0.8;
 		SPECULAR = 0.25*sqrt(min(light.x,1.0))*(1.0-bare);
-		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
-		IRRADIANCE.rgb *= light.y/light.x;
+		sky = light.y/light.x*mix(SKY_THROUGH,vec3(1.0),bare);
 	} else {
 		float mottling = texture(canopy_noise, canopy_uv).r;
 		vec3 filtered = shade * vec3(0.48,0.58,0.55) * (0.68+0.60*mottling);
 		ALBEDO = mix(shade,filtered,UV.x);
 		ROUGHNESS = 0.86;
 		SPECULAR = 0.18;
-		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	}
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	IRRADIANCE.rgb *= sky;
+	if (hole) discard;      // (last: further up it makes the whole shader several times as dear)
 }

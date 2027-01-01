@@ -51,6 +51,29 @@ fn a_good_offer_is_not_refused_to_the_last_month() {
     assert_eq!((answer(0.97e6, 0.0), answer(0.97e6, 3.0), answer(0.945e6, 3.0)), ("counter", "accept", "counter"));
 }
 
+/// A worse record of closing never gets a buyer an offer a better one is refused, nor the building over a better buyer's equal offer
+/// (negotiation.rs bid_ev). It did within a deposit's width of the seller's lowest price.
+#[test]
+fn failing_to_close_never_helps_a_buyer() {
+    let (f, mut taken, mut turned) = (0.94e6, 0, 0);
+    for left in 0..6 {
+        let book = SellerBook { a0: 1.08e6, t0: 0.0, t_end: 5.0, f, rho: ask_plan(f, 1e6).1, wait: Some(holding_out(f, 1e6, left as f64)) };
+        for step in 0..=60 {
+            let price = f * (0.99 + step as f64 * 0.002);
+            let bid = |id: &str, p_fail: f64| StandingBid { id: id.into(), price, p_fail: Some(p_fail), ..Default::default() };
+            let takes = |p_fail: f64| seller_answer(&book, 5.0 - left as f64, &[bid("a", p_fail)]).0.first().is_some_and(|m| m.kind == "accept");
+            let by_record: Vec<bool> = [0.0, 0.1, 0.3, 0.6, 1.0].map(takes).to_vec();
+            assert!(by_record.windows(2).all(|w| w[0] || !w[1]), "{left} months left, {price}: {by_record:?}");
+            if by_record[0] { taken += 1; if !by_record[3] { turned += 1; } }
+            // the same price from both: the one who closes gets it
+            if let Some(m) = seller_answer(&book, 5.0 - left as f64, &[bid("a", 0.6), bid("b", 0.1)]).0.iter().find(|m| m.kind == "accept") {
+                assert!(m.id == "b" || price == f, "{left} months left, {price}: taken from the one who fails");
+            }
+        }
+    }
+    assert!(taken > 50 && turned > 10, "nothing was tested: {taken} taken, {turned} turned on the record");
+}
+
 #[test]
 fn a_willing_seller_opens_over_its_read_and_comes_down() {
     hold();

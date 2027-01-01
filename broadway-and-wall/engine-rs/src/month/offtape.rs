@@ -288,7 +288,7 @@ fn deed_bids(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<St
         if b.m.0 != t { continue; }
         let f = n.r#priv.as_ref().unwrap().F.0;
         bids.push(StandingBid {
-            id: n.id.clone(), price: b.price.0, p_fail: Some(super::seller::p_fail(s, &party_key_of(&n.buyer))), deposit: Some(round(b.price.0 * T::PSA_DEPOSIT_PCT)),
+            id: n.id.clone(), price: b.price.0, p_fail: Some(super::seller::p_fail(s, &party_key_of(&n.buyer))),
             f: Some(f), ask: Some(standing_price(n, NegOfferBy::Seller)), name_at: Some(round(f * (1.0 + T::OWNER_ROOM) / 1000.0) * 1000.0), ..Default::default()
         });
     }
@@ -450,7 +450,7 @@ fn service_quiet(s: &mut GameState, p: &P, id: &str, w: f64) -> Option<Accept> {
     let price = standing_price(&n, NegOfferBy::Buyer).unwrap();
     let g = pv.G.0;
     let book = N::SellerBook { a0: n.A0.0, t0: n.t0.0, t_end: n.T.0, f: pv.F.0, rho: if g > 0.0 { g } else { pv.rho.map_or(n.A0.0, |v| v.0) }, wait: None };
-    let bid = StandingBid { id: n.id.clone(), price, p_fail: Some(super::seller::p_fail(s, &party_key_of(&n.buyer))), deposit: Some(round(price * T::PSA_DEPOSIT_PCT)),
+    let bid = StandingBid { id: n.id.clone(), price, p_fail: Some(super::seller::p_fail(s, &party_key_of(&n.buyer))),
         counter: standing_price(&n, NegOfferBy::Seller), ..Default::default() };
     let (moves, _) = N::seller_answer(&book, t, &[bid]);
     match moves.first() {

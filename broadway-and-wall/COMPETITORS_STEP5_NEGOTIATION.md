@@ -165,6 +165,7 @@ All standing offers on the deed are collected: rivals' bids from `bidRound` (pro
 - With no history, p_fail = r̄.
 - The same record (talks, walks, closes, fails, lowballs) replaces `lowballMs`. Its readers are `quietFeeRate` (actions.ts:2871) and actions.ts:4006.
 - Memory never lowers F, G or L*. It only ranks competing offers. This is the anti-farm property.
+- A failed contract leaves the seller its building back, worth F, and no more (2027-01): the deposit it keeps pays for the months and the second marketing the failure cost it (liquidated damages). Counted as a gain, it let a buyer who fails beat one who closes on any offer within 1.5% of F.
 
 ### 3.8 PSA and terms (PR7)
 

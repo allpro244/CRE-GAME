@@ -195,7 +195,8 @@ const ex = (P, G, T, extra = {}) => ({ deferredTax: T, rolledGain: G, minPrice: 
       `a 1031 opened by itself (${sold.s.exchanges?.length ?? 0} open, ${M(ex1?.deferredTax ?? 0)} deferred)`);
     check(taxes(sold.s) === t0, `no tax withheld at the close (${M(taxes(sold.s) - t0)})`);
     check(Math.abs(leak(s, sold.s)) < 1, `the close is on the ledger (${M(leak(s, sold.s))})`);
-    check(net > q.toSeller - q.investors - q.tax, `the quoted net carries the deferred tax (${M(net)})`);
+    // the tenants' deposits go to the buyer with the leases, so they are not part of what the seller keeps
+    check(net > q.toSeller - q.investors - q.deposits - q.tax, `the quoted net carries the deferred tax (${M(net)})`);
     const r = E.executePurchase(sold.s, parcels, B.bbl, Math.max(B.ask, px + 1), "cash", false, 1);
     check(!r.err, `bought the replacement (${r.err ?? "ok"})`);
     if (!r.err) check(!r.s.exchanges.length && taxes(r.s) === t0, `the purchase completed the 1031 with no click (${r.s.exchanges.length} open)`);

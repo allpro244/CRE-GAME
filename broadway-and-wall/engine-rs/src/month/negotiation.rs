@@ -115,7 +115,7 @@ pub fn ask_at(a0: f64, g: f64, t0: f64, t_end: f64, t: f64) -> f64 {
 pub struct SellerBook { pub a0: f64, pub t0: f64, pub t_end: f64, pub f: f64, pub rho: f64, pub wait: Option<f64> }
 /// StandingBid (with an owner's own fields for ownerAnswer)
 #[derive(Clone, Debug, Default)]
-pub struct StandingBid { pub id: String, pub price: f64, pub p_fail: Option<f64>, pub deposit: Option<f64>, pub counter: Option<f64>, pub line: Option<(f64, f64)>,
+pub struct StandingBid { pub id: String, pub price: f64, pub p_fail: Option<f64>, pub counter: Option<f64>, pub line: Option<(f64, f64)>,
     pub f: Option<f64>, pub ask: Option<Option<f64>>, pub name_at: Option<f64> }
 /// A seller's or an owner's move: (kind, id, price, final).
 #[derive(Clone, Debug, PartialEq)]
@@ -126,9 +126,12 @@ fn best_other(bids: &[(String, f64)], id: &str) -> Option<f64> {
     for (bid, ev) in bids { if bid != id && o.is_none_or(|v| *ev > v) { o = Some(*ev); } }
     o
 }
-pub fn bid_ev(price: f64, p_fail: f64, deposit: f64, f: f64) -> f64 {
+/// What a bid is worth to the seller: its price if it closes, and the building back, worth its floor `f`, if it does not. The deposit it
+/// keeps then is for the months and the second marketing a failed contract costs (liquidated damages, which the law holds to the loss), so a
+/// buyer who fails never leaves a seller better off than one who closes.
+pub fn bid_ev(price: f64, p_fail: f64, f: f64) -> f64 {
     let p = max(0.0, min(1.0, p_fail));
-    (1.0 - p) * price + p * (deposit + f)
+    (1.0 - p) * price + p * f
 }
 /// `xs.reduce((a, x) => x beats a ? x : a)` on (ev, price, id): the best bid.
 fn best_of(evs: &[(f64, f64, &str)]) -> usize {
@@ -143,7 +146,7 @@ fn best_of(evs: &[(f64, f64, &str)]) -> usize {
 pub fn seller_answer(book: &SellerBook, t: f64, bids: &[StandingBid]) -> (Vec<Move>, bool) {
     if t > book.t_end { return (Vec::new(), true); }
     let last = t >= book.t_end;
-    let live: Vec<(&StandingBid, f64)> = bids.iter().filter(|b| b.price > 0.0).map(|b| (b, bid_ev(b.price, b.p_fail.unwrap_or(0.0), b.deposit.unwrap_or(0.0), book.f))).collect();
+    let live: Vec<(&StandingBid, f64)> = bids.iter().filter(|b| b.price > 0.0).map(|b| (b, bid_ev(b.price, b.p_fail.unwrap_or(0.0), book.f))).collect();
     let evs: Vec<(String, f64)> = live.iter().map(|(b, ev)| (b.id.clone(), *ev)).collect();
     let per: Vec<(f64, f64)> = live.iter().map(|(b, _)| {
         let l = seller_walk_away(book.f, best_other(&evs, &b.id));
@@ -170,7 +173,7 @@ pub fn seller_answer(book: &SellerBook, t: f64, bids: &[StandingBid]) -> (Vec<Mo
 }
 /// ownerAnswer: o = (F, ask, nameAt, room, cover).
 pub fn owner_answer(of: f64, oask: Option<f64>, name_at: f64, room: f64, cover: Option<f64>, bids: &[StandingBid]) -> Vec<Move> {
-    let live: Vec<(&StandingBid, f64, f64)> = bids.iter().filter(|b| b.price > 0.0).map(|b| { let f = b.f.unwrap_or(of); (b, f, bid_ev(b.price, b.p_fail.unwrap_or(0.0), b.deposit.unwrap_or(0.0), f)) }).collect();
+    let live: Vec<(&StandingBid, f64, f64)> = bids.iter().filter(|b| b.price > 0.0).map(|b| { let f = b.f.unwrap_or(of); (b, f, bid_ev(b.price, b.p_fail.unwrap_or(0.0), f)) }).collect();
     if live.is_empty() { return Vec::new(); }
     let key: Vec<(f64, f64, &str)> = live.iter().map(|(b, _, ev)| (*ev, b.price, b.id.as_str())).collect();
     let bi = best_of(&key);

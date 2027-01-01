@@ -5,6 +5,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
+import { closingCosts } from "@/iface/gen/sim";
 import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
 import { coldOwner, derive, figuresOwed, ownerName } from "@/ui/derive";
 import { keepOrder } from "@/ui/listOrder";
@@ -411,7 +412,7 @@ export function MarketPage() {
           {streetBooks.map((p) => {
             const gross = p.bbls.reduce((a, b) => a + appraisedAt(game, parcels, b), 0);
             const disc = gross > 0 ? (1 - p.ask / gross) * 100 : 0;
-            const withClosing = (px: number) => px + Math.round(px * 0.02);
+            const withClosing = (px: number) => px + closingCosts(game, px, p.bbls.length);
             const need = withClosing(p.ask);
             // cash and the undrawn line — the engine's own purse (buyPortfolio)
             const purse = spendable(game, parcels).total;
@@ -1236,14 +1237,14 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
         const early = listing?.earlyUntilM !== undefined ? Math.max(0, listing.earlyUntilM - game.month) : 0;
         const half = listing?.halfBuilt;
         /* IS IT WORTH BUILDING ON: the trade's own residual (landRead: what a builder can pay for this lot after cost and
-            margin at today's rents) set against the ask with its 2% closing, the same test the buy box applies. Most lots
+            margin at today's rents) set against the ask, the same test the buy box applies. Most lots
             are not: that is no tag of its own but the Residual/sf column, and the row's hover. */
         const pays = r.land ? payNow(r.land.lr) : 0, to = r.land && buildNow(r.land.lr);
         // to the cent on cheap land, where whole dollars read as the same price
         const gain = half ? null : buildGain(rec, r.land?.lr, li.ask);
         const per = (v: number) => `$${v.toFixed(pays < 100 ? 2 : 0)}`;
         const lotSays = !r.land || half ? "" : pays <= 0 ? "Not worth building on at current rents"
-          : `Residual land value ${per(pays)} per lot sf${to ? ` for ${to.floors} floor${to.floors === 1 ? "" : "s"} of ${CLASS_LABEL[to.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? to.use}` : ""}. Asking ${per(r.land.askPsf)}, ${per(r.land.askPsf * 1.02)} with closing costs`;
+          : `Residual land value ${per(pays)} per lot sf${to ? ` for ${to.floors} floor${to.floors === 1 ? "" : "s"} of ${CLASS_LABEL[to.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? to.use}` : ""}. Asking ${per(r.land.askPsf)}, ${per(r.land.askPsf * (1 + closingCosts(game, li.ask, 1) / li.ask))} with closing costs`;
         const cityLandmark = game.landmarks?.[li.bbl] !== undefined;
         // ONE TAG A ROW, the rest under "+2" (DECLUTTER rule 4), worst first. RED, A LENDER IS SELLING; AMBER, THE OWNER IS
         // PRESSED; GREY, NOT FOR SALE YET. An ordinary reason for selling rides in the row's hover (cleanup plan §3).

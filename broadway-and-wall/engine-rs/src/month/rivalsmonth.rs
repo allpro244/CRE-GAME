@@ -292,7 +292,8 @@ fn pay_clients(s: &mut GameState, land: &mut Land<'_>, i: usize, wound: &[String
 }
 
 /// tickRivals' own-book review: a twelfth of the held buildings a month, longest unread first (a stamped review and a
-/// seller's event ahead), each sold when the market's read beats what it is worth to the firm to keep.
+/// seller's event ahead), each sold when the market's read beats what it is worth to the firm to keep, or when the firm is
+/// short of money for a building it would put up that makes more of it (seller.rs sells_for_money).
 fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Vec<String>>, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
     let build = mind::mind_of(s, &s.rivals[i]).build;
     struct Due { b: String, rec: ParcelRecord, last: f64, ev: bool, stamped: bool }
@@ -345,9 +346,15 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<
     let sells = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, due.len(), 1, |lp, recs, k| {
         let (v, keep) = keep_or_sell(st, lp, recs, r, &due[k].rec, &due[k].b, mk);
         let mkt = if v > 0.0 { keep.read } else { 0.0 };
-        mkt > 0.0 && keep.reserve <= mkt
+        (mkt > 0.0 && keep.reserve <= mkt, seller::raised_by(st, lp, r, &due[k].rec, &due[k].b, v, keep.reserve))
     }));
-    for (d, sell) in due.into_iter().zip(sells) { if sell { to_sell.push(d.b); } }
+    // (what it is short of, less what is on the market already and what it has just put there)
+    let mut short = seller::still_short(s, &s.rivals[i]);
+    for (d, (sell, raised)) in due.into_iter().zip(sells) {
+        if !sell && !raised.is_some_and(|x| seller::sells_for_money(&s.rivals[i], x, short)) { continue; }
+        short -= raised.map_or(0.0, |x| x.0);
+        to_sell.push(d.b);
+    }
 }
 
 /// What a firm's sale of one deed starts from: the deed, its value, the firm's lowest price and ask, and whether a broker
@@ -358,6 +365,7 @@ struct SaleRead { rec: ParcelRecord, v: f64, reserve: f64, ask: f64, taken: bool
 /// can pay.
 fn sale_reads(s: &GameState, town: &Town, rooms: &mut super::room::Carried, i: usize, bbls: &[String]) -> Vec<Option<SaleRead>> {
     let (r, mk) = (&s.rivals[i], town.m.as_deref());
+    let short = seller::still_short(s, r);
     rooms.on(|| town.read(s, |lp, recs, _| {
       let mut reads: Vec<_> = super::lanes::read(s, lp, recs, bbls.len(), 1, |lp, recs, k| {
         let bbl = bbls[k].as_str();
@@ -368,6 +376,10 @@ fn sale_reads(s: &GameState, town: &Town, rooms: &mut super::room::Carried, i: u
         let (reserve, ask) = seller::voluntary_terms(s, lp, recs, r, &rec, bbl, v, lot.as_ref());
         // (money its clients want back is raised at the market's price, as a private institution raises it: listings.rs list_rebalance)
         let (reserve, ask) = if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (crate::jsnum::min(reserve, px), px) } else { (reserve, ask) };
+        // (and so is money for a building it would put up)
+        let px = round(v / 1000.0) * 1000.0;
+        let toward = |x| seller::sells_for_money(r, x, short);
+        let (reserve, ask) = if reserve > px && seller::raised_by(s, lp, r, &rec, bbl, px, reserve).is_some_and(toward) { (px, px) } else { (reserve, ask) };
         Some((SaleRead { rec, v, reserve, ask, taken: false }, lot))
       });
       let calls: Vec<_> = reads.iter().flatten().map(|(x, lot)| super::bidround::Call { rec: &x.rec, own: x.ask, lowest: x.reserve, lot: lot.as_ref() }).collect();
@@ -404,7 +416,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("bov", JsNum(round(v)));
     let money = super::demand::money;
     let ev = Ev { a: Some(WhyEventA::Rival), aid: Some(id), name: Some(name.clone()), bbl: Some(bbl.to_string()), n: Some(n),
-        ..Ev::new("market.list", format!("{name} is selling {}: {}", rec.address, if super::clients::due(r) > 0.0 { format!("its clients want money back, and it takes {} or better", money(reserve)) } else { format!("market value {} is above the {} it is worth to hold", money(v), money(reserve)) })) };
+        ..Ev::new("market.list", format!("{name} is selling {}: {}", rec.address, if super::clients::due(r) > 0.0 { format!("its clients want money back, and it takes {} or better", money(reserve)) } else if reserve <= round(v / 1000.0) * 1000.0 && seller::wanted(s, &s.rivals[i]).is_some() { format!("it is raising money to build, and it takes {} or better", money(reserve)) } else { format!("market value {} is above the {} it is worth to hold", money(v), money(reserve)) })) };
     let why_id = why(s, ev, &[]);
     let mut moved = false;
     if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) {

@@ -368,6 +368,13 @@ pub const ROW_M_M: f64 = 12.0;
 pub const CAPITAL_LABEL: &'static [(&'static str, &'static str)] = &[("pension_sma", "pension and insurance separate account"), ("core_open_end", "open-end core fund"), ("reit_listed", "listed REIT"), ("reit_nontraded", "non-traded REIT"), ("value_add_fund", "value-add fund"), ("opportunity_fund", "opportunity fund"), ("family_office", "family office"), ("syndicator", "syndicator"), ("private_operator", "private owner-operator"), ("owner_user", "owner-occupier"), ("merchant_builder", "merchant builder"), ("developer_owner", "developer that holds"), ("land_fund", "land fund"), ("cross_border", "cross-border investor")];
 pub const CAPITAL_BASIS: &'static [(&'static str, &'static str)] = &[("pension_sma", "unlevered"), ("core_open_end", "unlevered"), ("reit_listed", "unlevered"), ("reit_nontraded", "unlevered"), ("value_add_fund", "levered_irr"), ("opportunity_fund", "levered_irr"), ("family_office", "unlevered"), ("syndicator", "levered_irr"), ("private_operator", "levered_irr"), ("owner_user", "cost_of_space"), ("merchant_builder", "levered_irr"), ("developer_owner", "unlevered"), ("land_fund", "levered_irr"), ("cross_border", "unlevered")];
 pub const CAPITAL_PREMIUM: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[2.5, 3.5]), ("core_open_end", &[2.7, 3.7]), ("reit_listed", &[3.0, 4.5]), ("reit_nontraded", &[3.0, 4.5]), ("value_add_fund", &[10.0, 13.0]), ("opportunity_fund", &[14.0, 17.0]), ("family_office", &[4.5, 7.0]), ("syndicator", &[10.0, 14.0]), ("private_operator", &[7.0, 11.0]), ("owner_user", &[4.0, 6.0]), ("merchant_builder", &[14.0, 20.0]), ("developer_owner", &[4.0, 5.5]), ("land_fund", &[12.0, 16.0]), ("cross_border", &[2.0, 3.5])];
+/// The money whose returns above are what institutions earn on the buildings they own (NCREIF's index and its open-end funds).
+pub const INSTITUTIONAL: &'static [&'static str] = &["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "cross_border"];
+/// What the same investors ask over that on a building that is not institutional grade, points a year [S: PwC Real Estate
+/// Investor Survey 4Q 2017, the average and the most of their answers, in basis points: national apartment 175 and 400,
+/// warehouse 225 and 400, strip shopping center 229 and 800, secondary office 188 and 400.
+/// https://recga.net/wp-content/uploads/2018/04/4Q17-PwC-Survey-SUBSCRIBER.pdf]
+pub const OFF_GRADE_PP: &'static [(&'static str, &'static [f64])] = &[("multifamily", &[1.75, 4.0]), ("industrial", &[2.25, 4.0]), ("retail", &[2.29, 8.0]), ("office", &[1.88, 4.0])];
 pub const CAPITAL_LTV: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[0.0, 0.32, 0.4]), ("core_open_end", &[0.15, 0.3, 0.35]), ("reit_listed", &[0.3, 0.4, 0.6]), ("reit_nontraded", &[0.4, 0.5, 0.6]), ("value_add_fund", &[0.45, 0.65, 0.75]), ("opportunity_fund", &[0.55, 0.75, 0.8]), ("family_office", &[0.0, 0.4, 0.5]), ("syndicator", &[0.6, 0.75, 0.8]), ("private_operator", &[0.5, 0.75, 0.8]), ("owner_user", &[0.5, 0.9, 0.9]), ("merchant_builder", &[0.55, 0.7, 0.75]), ("developer_owner", &[0.55, 0.65, 0.7]), ("land_fund", &[0.0, 0.35, 0.4]), ("cross_border", &[0.0, 0.4, 0.5])];
 pub const CAPITAL_HOLD: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[]), ("core_open_end", &[]), ("reit_listed", &[]), ("reit_nontraded", &[]), ("value_add_fund", &[3.0, 5.0]), ("opportunity_fund", &[5.0, 7.0]), ("family_office", &[]), ("syndicator", &[5.0, 7.0]), ("private_operator", &[]), ("owner_user", &[]), ("merchant_builder", &[1.0, 3.0]), ("developer_owner", &[]), ("land_fund", &[4.0, 10.0]), ("cross_border", &[])];
 pub const CAPITAL_LIFE: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[]), ("core_open_end", &[]), ("reit_listed", &[]), ("reit_nontraded", &[]), ("value_add_fund", &[3.0, 9.0]), ("opportunity_fund", &[3.0, 9.0]), ("family_office", &[]), ("syndicator", &[]), ("private_operator", &[]), ("owner_user", &[]), ("merchant_builder", &[]), ("developer_owner", &[]), ("land_fund", &[4.0, 10.0]), ("cross_border", &[])];
@@ -393,7 +400,25 @@ pub const FORECAST_PRIOR_N: f64 = 2.0;
 pub const FORECAST_SD_CAP: f64 = 0.005;
 pub const REVAL_YEARS: f64 = 5.0;
 pub const TRANSFER_TAX: f64 = 0.006;
-pub const BUY_CLOSING: f64 = 0.02;
+/// WHAT A PURCHASE COSTS TO CLOSE: one bill whatever the price, and a small share of it. It was 2% of the price, so a firm
+/// that bought twenty small buildings paid no more than one that bought one large one. The bill is the middle of what each
+/// report and the lawyer cost a buyer of a small building with a loan, in 2025 dollars: Phase I environmental $2,000 to
+/// $3,500, condition report $1,500 to $10,000, survey $3,000 to $8,000, appraisal $4,000 to $10,000, zoning letter $500 to
+/// $1,500, attorney $5,000 to $20,000, the entity $1,000 to $5,000; $37,500 in all. The share is title insurance, 0.4% to 0.6%.
+/// CHECKED against what listed buyers filed (neither figure was fitted to them): this gives 0.87% of a $10.2M building, 0.70%
+/// of an $18.7M one, 0.61% at $35M and 0.54% at $92M; Broadstone Net Lease paid 0.73% (2022) and 0.89% (2021), KBS REIT I
+/// 0.51% and KBS REIT II 0.68%. A $2M building's is 2.4%. The fees are from vendors' and brokers' guides, not a survey, and
+/// Postal Realty closes $0.46M post offices, many bought together, for $10,100 each (2024).
+/// https://apers.app/learn/transaction-lifecycle/due-diligence/third-party-reports-appraisal-pca-esa-zoning
+/// https://www.peony.ink/blog/commercial-property-due-diligence.md
+/// https://fehrgraham.com/about-us/blog/phase-i-environmental-site-assessment-cost-fg
+/// https://coradvisors.net/2026/09/commercial-real-estate-attorney-fees-2026.html
+/// https://www.matthews.com/insights/a-comprehensive-guide-to-cre-closing-costs-in-brooklyn-ny
+/// https://www.sec.gov/Archives/edgar/data/1424182/000119312522049969/d248996d10k.htm
+/// https://www.sec.gov/Archives/edgar/data/0001482430/000119312511096531/d424b3.htm
+pub const BUY_CLOSING_BILL: f64 = 37_500.0;
+pub const BUY_CLOSING_YEAR: f64 = 2025.0;
+pub const BUY_CLOSING_SHARE: f64 = 0.005;
 pub const LOAN_POINTS: f64 = 0.01;
 pub const REIT_SAFE_HARBOUR_M: f64 = 24.0;
 pub const FUND_PREF: f64 = 0.08;
@@ -485,6 +510,24 @@ pub const DEPOSIT_SPREAD_PCT: f64 = 1.5;
 pub const PM_WAGE_2023: f64 = 116960.0;
 pub const PM_WAGE_YEAR: f64 = 2023.0;
 pub const WAGE_SHARE_OF_COMP: f64 = 0.703;
+/// An asset manager's pay: property and real estate managers in company head offices, mean, May 2023 [S: BLS, OEWS 11-9141 in
+/// NAICS 551100: https://www.bls.gov/oes/2023/may/oes119141.htm]. (The same job in property firms, $73,380, is mostly the
+/// manager on site, whom the management fee pays.) One looks after 16 properties (ASSETS_PER_AM).
+pub const AM_PAY: f64 = 119300.0;
+/// An acquisitions professional's: financial and investment analysts in real estate, mean, May 2023 [S: BLS, OEWS 13-2051 in
+/// NAICS 531000: https://www.bls.gov/oes/2023/may/naics3_531000.htm]. One closes 6.5 purchases a year (CLOSES_PER_PRO).
+pub const ACQ_PAY: f64 = 99090.0;
+pub const STAFF_PAY_YEAR: f64 = 2023.0;
+/// AN OUTSIDE APPRAISER'S YEAR ON ONE BUILDING, WHATEVER ITS SIZE. Investors who can join or leave at any time, and pension
+/// clients, want each building valued by somebody outside: an open-end fund's at least once a year, a separate account's too
+/// unless the client agrees otherwise (GIPS standards 2020, 2.A.43 and 2.A.44:
+/// https://www.gipsstandards.org/wp-content/uploads/2021/03/2020_gips_standards_firms.pdf), and a core index's every quarter
+/// (MSCI/PREA US open-end core index). A closed-end fund, yours or a competitor's, may have its yearly audit instead (2.A.44).
+/// The price of one report a year, and of one and three updates, in 2017: RERC's contract with a Nuveen real estate trust
+/// (https://www.sec.gov/Archives/edgar/data/1711799/000119312517376587/d313353dex102.htm).
+pub const APPRAISED_YEARLY: f64 = 4800.0;
+pub const APPRAISED_QUARTERLY: f64 = 12900.0;
+pub const APPRAISED_YEAR: f64 = 2017.0;
 pub const INCOME_TAX_RATE: f64 = 0.25;
 pub const REFI_LEAD_M: f64 = 12.0;
 pub const CLOSES_PER_PRO: f64 = 6.5;

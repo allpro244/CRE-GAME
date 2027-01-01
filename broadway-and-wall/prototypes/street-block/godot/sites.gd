@@ -215,7 +215,7 @@ func _town_round(bbl: String, c: Vector2) -> int:
 	var out := []
 	for other in _lots_by(bbl, c, 60.0):
 		var it = W.dyn.get(other)
-		if it != null: out.append([other, it.get("h", 0.0), it.get("fp"), it.get("cov")])
+		if it != null: out.append([other, it.get("h", 0.0), it.get("fp"), it.get("fill")])
 	return hash(out)
 
 

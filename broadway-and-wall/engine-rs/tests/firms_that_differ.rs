@@ -2,7 +2,7 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, monthclose, room, streetread, syndicators, tape, with_held};
+use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, monthclose, room, staff, streetread, syndicators, tape, with_held};
 use engine_rs::state::types::*;
 use std::io::Read;
 
@@ -39,10 +39,10 @@ fn one_rule_for_you_and_them() {
         let less = plain - firmbills::office_cost_monthly(s, &s.rivals[i], 50e6);
         assert!((less - 300_000.0 * manage::kept(400_000.0) / 12.0).abs() <= 1.0, "{less}");
         // yours: what the page says each building saves, taken one at a time, is what they save together
-        let (all, gav) = lots::with_parcels(|p| (manage::kept_yr(Some(&monthclose::your_run(s, p))), s.prevGav.map_or(0.0, |v| v.0)));
+        let (all, gav, people) = lots::with_parcels(|p| (manage::kept_yr(Some(&monthclose::your_run(s, p))), s.prevGav.map_or(0.0, |v| v.0), monthclose::your_payroll_yr(s, p)));
         let charged = lots::with_parcels(|p| monthclose::firm_overhead_monthly(s, p));
         let pms = if s.developments.is_empty() { 0.0 } else { (s.developments.len() as f64 / 3.0).ceil() };
-        let before = firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) / 12.0 + firmbills::dev_team_cost_monthly(s, pms);
+        let before = (firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) + people) / 12.0 + firmbills::dev_team_cost_monthly(s, pms);
         assert!((before - all / 12.0 - charged).abs() <= 1.0, "{before} less {all} a year, charged {charged}");
     });
 }
@@ -123,7 +123,7 @@ fn managers_come_with_the_jobs() {
         let (mut idle, mut busy) = (0, 0);
         for i in builds {
             let r = &s.rivals[i];
-            let office = (firmbills::firm_overhead_annual(s.econ.costIdx.0, 1e7) - manage::firm_kept_yr(r)) / 12.0;
+            let office = (firmbills::firm_overhead_annual(s.econ.costIdx.0, 1e7) - manage::firm_kept_yr(r) + staff::firm_payroll_yr(s, r)) / 12.0;
             let wage = firmbills::office_cost_monthly(s, r, 1e7) - office;
             let n = live(s, i);
             assert!((wage - firmbills::dev_team_cost_monthly(s, (n as f64 / 3.0).ceil())).abs() <= 1.0, "{}: {wage} for {n} jobs", r.name);
@@ -178,11 +178,11 @@ fn a_scheme_on_file_keeps_its_money() {
 /// earning 1.78 on it, where its founding site earned 0.42, and had $49K left for a cheque of $218K.)
 #[cfg_attr(test, test)]
 fn a_founder_signs_for_its_site() {
-    town();
     let (mut founded, mut signed, mut passed, mut better, mut left) = (0, 0, 0, 0, Vec::new());
-    // four years, and on until three firms have been founded: some years bring none
-    for month in 0..144 {
-        if month >= 48 && founded >= 3 { break; }
+    // three years from each of three points in the town's life, while it still grows and founders come
+    let starts: [&[u8]; 3] = [include_bytes!("../regress/conserve-550991-m000.state.json.gz"), include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
+    for month in 0..36 * starts.len() {
+        if month % 36 == 0 { hold(starts[month / 36]); }
         play();
         // (read at the end of the month it opened in: a month later the town's numbers are not those its review read)
         read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0) {

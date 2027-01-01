@@ -4,7 +4,7 @@
 // 1. On deeds of a fresh town, priced at a range of prices: the revealed
 //    premium is the highest in the holder's row whose keep covers the price
 //    and its closing; and the churn invariant holds — the floor of a deed
-//    just bought is never under P(1 + BUY_CLOSING)/(1 − c) unless the buyer
+//    just bought is never under the price and its closing costs over (1 − c) unless the buyer
 //    overpaid (its keep at the row's lowest premium does not cover it), or
 //    it is an estate's (its floor is its keep less the tax carry).
 // 2. In play: a change of hands the register reads stores a premium, and
@@ -30,7 +30,7 @@ function invariant(g, h, bbl, px) {
   const f = hv ? E.holderFloor(g, P, h, rec, bbl, hv.view, hv.value) : null;
   if (!f) return null;
   const cost = E.streetSaleCost(1_000_000, g) / 1_000_000;
-  const need = px * (1 + E.BUY_CLOSING) / (1 - cost);
+  const need = (px + E.closingCost(px, g)) / (1 - cost);
   return { ok: f.F >= need * (1 - 1e-9), F: f.F, need, route: f.route };
 }
 
@@ -59,7 +59,7 @@ function invariant(g, h, bbl, px) {
       if (r.overpaid) { over++; return; }
       const [lo, hi] = E.capitalRow(E.holderCapital(g, h)).premium;
       const K = (p) => E.holderKeep(g, h, hv.view, undefined, p).K;
-      const want = px * (1 + E.BUY_CLOSING);
+      const want = px + E.closingCost(px, g);
       if (r.pp >= hi) top++;
       else {
         inside++;

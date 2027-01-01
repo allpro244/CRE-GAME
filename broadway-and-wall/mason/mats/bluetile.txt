@@ -1,0 +1,171 @@
+# bluetile: name, screen colour, roughness, metalness, grain (src/mats.rs). Tile1 to Tile5: the glaze from the street to the sky;
+# GlazeF: the two dark stripes of the street floors with the metal between them, from afar
+# Dark, Lid: the wall behind the ribs of the crown, and its sunk roof; CrownF: ribs and gaps from afar; Bronze: only the door
+# Tile1F to Tile5F: the same glaze from afar, with the shade of its sills and mullions in it
+finish
+Tile1 2a4a54 0.5 0
+Tile1F 394751 0.5 0
+Tile2 2f525b 0.5 0
+Tile2F 254f5a 0.5 0
+Tile3 355b62 0.5 0
+Tile3F 2c5861 0.5 0
+Tile4 3c656a 0.5 0
+Tile4F 34646a 0.5 0
+Tile5 446f73 0.5 0
+Tile5F 3e6f74 0.5 0
+Rib 4f7b7f 0.5 0
+Dark 1f3a42 0.6 0
+Lid 2c3b3c 0.85 0
+CrownF 4e7b80 0.5 0
+Bronze 584a3a 0.45 0.5
+Joint 233e48 0.6 0
+Pier 1c313d 0.45 0.4
+Frame 20343d 0.45 0.4
+Line b04a30 0.5 0
+Glaze 203847 0.4 0
+Glaze2 24483f 0.4 0
+GlazeF 3f4e4f 0.4 0
+Metal 8d9290 0.45 0.5
+Board 1c2a30 0.6 0
+Roof 54544f 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass glass low_iron office 22383d
+Shop glass low_iron shop 8d9290
+Lobby glass low_iron lobby 8d9290
+finish
+Tile1 38564b 0.5 0
+Tile1F 435b47 0.5 0
+Tile2 406154 0.5 0
+Tile2F 396051 0.5 0
+Tile3 496c5e 0.5 0
+Tile3F 436b5c 0.5 0
+Tile4 537769 0.5 0
+Tile4F 4f7768 0.5 0
+Tile5 5e8274 0.5 0
+Tile5F 5b8374 0.5 0
+Rib 658878 0.5 0
+Dark 263d33 0.6 0
+Lid 333c35 0.85 0
+CrownF 65897a 0.5 0
+Joint 2d463d 0.6 0
+Pier 26372f 0.45 0.4
+Frame 28382f 0.45 0.4
+Line a8853f 0.45 0.5
+Glaze 20372d 0.4 0
+Glaze2 3a5a4b 0.4 0
+GlazeF 445749 0.4 0
+Metal 8b958c 0.45 0.5
+Board 222c22 0.6 0
+Glass glass low_iron office 2c382c
+Shop glass low_iron shop 8b958c
+Lobby glass low_iron lobby 8b958c
+finish
+Tile1 23344f 0.5 0
+Tile1F 31354c 0.5 0
+Tile2 273b59 0.5 0
+Tile2F 1c3357 0.5 0
+Tile3 2c4263 0.5 0
+Tile3F 213b62 0.5 0
+Tile4 334b6d 0.5 0
+Tile4F 29466d 0.5 0
+Tile5 3b5578 0.5 0
+Tile5F 335179 0.5 0
+Rib 456084 0.5 0
+Dark 1a2743 0.6 0
+Lid 2b3240 0.85 0
+CrownF 446085 0.5 0
+Joint 1c2a42 0.6 0
+Pier 1c2740 0.45 0.4
+Frame 1f2940 0.45 0.4
+Line b07a3a 0.45 0.5
+Glaze 18223c 0.4 0
+Glaze2 2b4166 0.4 0
+GlazeF 3c445d 0.4 0
+Metal 868f9c 0.45 0.5
+Board 1a2236 0.6 0
+Glass glass low_iron office 1f2940
+Shop glass low_iron shop 868f9c
+Lobby glass low_iron lobby 868f9c
+finish
+Tile1 a89a78 0.5 0
+Tile1F b49f79 0.5 0
+Tile2 b0a381 0.5 0
+Tile2F b7a984 0.5 0
+Tile3 b8ab8a 0.5 0
+Tile3F bfb18d 0.5 0
+Tile4 c0b494 0.5 0
+Tile4F c7ba98 0.5 0
+Tile5 c8bd9f 0.5 0
+Tile5F cfc3a3 0.5 0
+Rib c6bb9c 0.5 0
+Dark 4d5c4c 0.6 0
+Lid 5a5a4c 0.85 0
+CrownF c7bda0 0.5 0
+Joint 8a7d60 0.6 0
+Pier 34483b 0.45 0.4
+Frame 324538 0.45 0.4
+Line 9a4a30 0.5 0
+Glaze 2a4034 0.4 0
+Glaze2 485c4a 0.4 0
+GlazeF 4e5b4a 0.4 0
+Metal 9a9a88 0.45 0.5
+Board 22302a 0.6 0
+Glass glass low_iron office 324538
+Shop glass low_iron shop 9a9a88
+Lobby glass low_iron lobby 9a9a88
+finish
+Tile1 4e2020 0.5 0
+Tile1F 5b2416 0.5 0
+Tile2 572524 0.5 0
+Tile2F 551817 0.5 0
+Tile3 602a28 0.5 0
+Tile3F 5e1e1b 0.5 0
+Tile4 6a302d 0.5 0
+Tile4F 692421 0.5 0
+Tile5 743733 0.5 0
+Tile5F 742d28 0.5 0
+Rib 7f433b 0.5 0
+Dark 3a1819 0.6 0
+Lid 3f302e 0.85 0
+CrownF 7e433c 0.5 0
+Joint 471b1c 0.6 0
+Pier 35201f 0.45 0.4
+Frame 35211e 0.45 0.4
+Line b58f4e 0.45 0.5
+Glaze 32161a 0.4 0
+Glaze2 5c2a28 0.4 0
+GlazeF 5a3832 0.4 0
+Metal 9a8a80 0.45 0.5
+Board 2b1a18 0.6 0
+Glass glass low_iron office 35211e
+Shop glass low_iron shop 9a8a80
+Lobby glass low_iron lobby 9a8a80
+finish
+Tile1 2b2e32 0.5 0
+Tile1F 39342d 0.5 0
+Tile2 2f3237 0.5 0
+Tile2F 292d32 0.5 0
+Tile3 34373c 0.5 0
+Tile3F 2e3137 0.5 0
+Tile4 393d42 0.5 0
+Tile4F 36393e 0.5 0
+Tile5 3f4348 0.5 0
+Tile5F 404244 0.5 0
+Rib 74633f 0.45 0.5
+Dark 25282c 0.6 0
+Lid 34363a 0.85 0
+CrownF 6d6043 0.5 0
+Joint 202326 0.6 0
+Pier 2e2d2c 0.45 0.4
+Frame 3d3c39 0.45 0.4
+Line a8873f 0.45 0.5
+Glaze 2a2d31 0.4 0
+Glaze2 3c4046 0.4 0
+GlazeF 464648 0.4 0
+Metal 85888b 0.45 0.5
+Board 1f2123 0.6 0
+Glass glass low_iron office 3d3c39
+Shop glass low_iron shop 85888b
+Lobby glass low_iron lobby 85888b

@@ -10,6 +10,7 @@ import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore, rewindPrefix } from "@/state/store";
+import { newsWaiting } from "@/state/newsAway";
 import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -24,17 +25,18 @@ import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
-import { capFirst, sf, usd, usdExact } from "@/ui/format";
+import { floorsOf, capFirst, sf, usd, usdExact } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
-import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
+import { packageQuote } from "@/ui/panels/PortfolioPage";
+import { PackageCard } from "@/ui/panels/PackageDesk";
 import { PackageBids } from "@/ui/panels/PackageBids";
-import { apMid, devUseLabel, NWChart, occLabel, occRead, Row, useLabel } from "@/ui/panels/shared";
+import { apMid, devUseLabel, NWChart, occLabel, occRead, useLabel } from "@/ui/panels/shared";
 import { Facts, type Fact } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
 import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
-import { bidsForYou, bidsPutOff, bidsSeenKey, offerWithBroker } from "@/ui/bidsSeen";
+import { bidsForYou, bidsPutOff, bidsSeenKey, offerWithBroker, packageBidsForYou } from "@/ui/bidsSeen";
 import { CounterOrder } from "./CounterOrder";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
@@ -250,7 +252,7 @@ export function AlertModal() {
   // with the cards off a black swan went by unseen).
   // THE LENDER'S NOTICE COMES FIRST: news waits behind a building you can lose.
   const awake = useStore((s) =>
-    !s.game?.gameOver && !noticesWaiting(s.game, s.cardSeen).length && (s.game?.alerts ?? []).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
+    !s.game?.gameOver && !noticesWaiting(s.game, s.cardSeen).length && newsWaiting(s.game, s.newsAway).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
   // THE WORLD'S NEWS NO LONGER TAKES THE SCREEN (owner, Oct 2026): "a lot of
   // stuff stops the game that shouldn't, like when portfolios are taken back
   // by the bank." A rival's book repossessed, a bank closed, a swan, a buyer
@@ -263,7 +265,7 @@ export function AlertModal() {
   const stray = useStore((s) => {
     const g = s.game;
     if (!g?.alerts?.length || g.gameOver) return 0;
-    return g.alerts.filter((a) => !cardStays(g, a, s.alertsOff, s.mutedAlerts)).length;
+    return newsWaiting(g, s.newsAway).filter((a) => !cardStays(g, a, s.alertsOff, s.mutedAlerts)).length;
   });
   useEffect(() => {
     if (!stray) return;
@@ -323,7 +325,8 @@ function AlertBody() {
   const game = useStore((s) => s.game)!;
   const dismissAlert = useStore((s) => s.dismissAlert);
   const setPage = useStore((s) => s.setPage);
-  const a = game.alerts?.[0];
+  const waiting = newsWaiting(game, useStore((s) => s.newsAway));
+  const a = waiting[0];
   // AN ALERT CAN ALWAYS BE ANSWERED (owner, 2026-11-12: a black swan landed
   // as something else opened and its OK could not be clicked). Enter or
   // Escape dismisses it from anywhere, ahead of every other key handler; a
@@ -365,7 +368,7 @@ function AlertBody() {
   // "Your portfolio" over a call you did not make reads as though the game has
   // put your book on the market. It has not: they chose the deeds and rang.
   if (a.kind === "portfolio" && !bad && game.portfolioSale?.unsolicited) kicker = "Unsolicited package bid";
-  const queued = (game.alerts?.length ?? 1) - 1;
+  const queued = waiting.length - 1;
   // A seized rival book is inventory, not scenery — the package is on Market.
   const streetBooks = (game.portfolios ?? []).filter((p) => !p.player);
   const goBooks = a.kind === "portfolio" && bad && streetBooks.length > 0;
@@ -410,7 +413,7 @@ function AlertBody() {
             ["Term", `${glYears} yr, to ${monthLabel(gl.endM)}`],
             ["Ground rent", `${usd(gl.rentYr)}/yr`],
             ["Escalation", glReview],
-            ["Building", gl.floors && gl.use ? `${gl.floors} floors, ${devUseLabel(gl.use).toLowerCase()}${gl.sf ? `, ${sf(gl.sf)}` : ""}` : "None"],
+            ["Building", gl.floors && gl.use ? `${floorsOf(gl.floors)}, ${devUseLabel(gl.use).toLowerCase()}${gl.sf ? `, ${sf(gl.sf)}` : ""}` : "None"],
             ["Built and operated by", "Ground tenant"],
             ["At expiration", groundLeaseFreeReversion(gl) ? "Building reverts to you" : "You buy the building or it is demolished"],
           ]} />
@@ -506,7 +509,7 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // Somebody ringing about deeds you never put up is an opportunity: it waits
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
-  if (g.portfolioSale?.bids?.some((b) => b.signedM === undefined) && (opp || !g.portfolioSale.unsolicited)) return true;
+  if (packageBidsForYou(g).length > 0 && (opp || !g.portfolioSale!.unsolicited)) return true;
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
   for (const h of Object.values(g.holdings)) {
@@ -615,8 +618,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
      to set by hand. */
   // Cards off: only the letters (which always take the screen) are drawn.
   const cardsOff = useStore.getState().popupsOff;
-  const pb = cardsOff ? undefined : game.portfolioSale?.bids?.find((b) => b.signedM === undefined);
-  const pKey = pb ? bidsSeenKey(`portfolio:${game.portfolioSale!.listedM}`, game.portfolioSale!.bids, game.month) : "";
+  const pbs = cardsOff ? [] : packageBidsForYou(game), pb = pbs[0];
+  const pKey = pb ? bidsSeenKey(`portfolio:${game.portfolioSale!.listedM}`, pbs, game.month) : "";
   if (pb && !bidsPutOff(pKey, seen)) {
     const live = game.portfolioSale!;
     const q = packageQuote(game, parcels, live.bbls);
@@ -636,13 +639,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             {({ price, name, book }) => (
               <>
                 <div className="pkg-at">At {name}</div>
-                <div className="grid">
-                  <Row k="Appraised value" v={usd(q.sumOfParts)} />
-                  <PortfolioProceeds book={book} />
-                  <PortfolioCap q={q} ask={price} bbls={live.bbls} />
-                </div>
-                {/* WHICH BUILDINGS: on an approach the buyer picked the deeds */}
-                <PortfolioLegList book={book} />
+                <PackageCard live={live} q={q} price={price} book={book} />
               </>
             )}
           </PackageBids>
@@ -755,8 +752,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     !seen.includes(loiKey(l)) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
   const offerKey = (b: string) => `offer:${b}:${game.holdings[b].sale?.offer?.from ?? ""}=${game.holdings[b].sale?.offer?.price}`;
+  // (an offer on a building you never put up waits on Portfolio unless you asked for those to stop you, as in decisionAwake)
   const offerBbl = cardsOff ? undefined
-    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game, game.holdings[b].sale?.offer) && !offerWithBroker(game, game.holdings[b].sale) && !seen.includes(offerKey(b)));
+    : Object.keys(game.holdings).find((b) => (opportunitiesStop(game) || !game.holdings[b].sale?.unsolicited) && offerWantsAnswer(game, game.holdings[b].sale?.offer) && !offerWithBroker(game, game.holdings[b].sale) && !seen.includes(offerKey(b)));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.

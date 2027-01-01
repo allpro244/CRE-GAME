@@ -1,10 +1,6 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, GameState } from "./types";
 import { type Sector } from "./types";
-/** What the neighbourhood panel can recommend: a use, or a mixed-use stack. */
-export type WantsKey = BuiltClass | "mixed";
-/** One-time bump when a tower tops out — the street feels it before lease-up. */
-export declare function nudgeBlockDemand(s: GameState, block: string, pts: number): void;
 /**
  * What each kind of work is worth and how far it reaches. Stations reach the
  * five-minute walk and carry the most; a park is loved closer in; a bridge
@@ -36,16 +32,7 @@ export declare const WORK_KINDS: {
 /** demand.ts's constants under one name, read by tools/rs-tables.mjs (several share a name with another module's). */
 export declare const DEMAND_K: {
     REACH_M: number;
-    RESPONSE: number;
-    LOG_CAP: number;
-    LEG_FLOOR: number;
     MOMENTUM: number;
-    CONSTRUCTION_PTS_PER_100K: number;
-    DRIFT_CAP: number;
-    TOTAL_CAP: number;
-    EMP_RESPONSE: number;
-    EMP_DECAY: number;
-    EMP_CAP: number;
     EMP_CONC: number;
     LINE_RATE: number;
     LINE_SIGMA: number;
@@ -73,18 +60,11 @@ export interface DemandModel {
     baseStock: Map<string, Partial<Record<BuiltClass, number>>>;
     /** emergence at generation, per block — the zero point */
     e0: Map<string, number>;
-    /** neighbourhood intensity at generation — the zero point the DRIFT uses */
-    mix0: Map<string, number>;
-    /** what the tenants around each block do for a living, shares summing to 1 */
-    trades: Map<string, Partial<Record<Sector, number>>>;
-    /** land VALUE per block, and the city's total — the weights demand redistributes over */
-    landW: Map<string, number>;
-    landWTot: number;
-    /** the densities that count as "a lot", learned from the city itself */
-    refJobs: number;
-    refPop: number;
-    refAmen: number;
-    /** what share of the city's payroll each trade is — see the block below `landWTot` */
+    /** the footfall round each block at generation: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops */
+    open: [number, number, number][];
+    /** each block's building feet at generation */
+    feet: number[];
+    /** what share of the city's payroll each trade is */
     sectorShare: Partial<Record<Sector, number>>;
 }
 /**
@@ -138,18 +118,35 @@ export declare function tickDemand(s: GameState, parcels: ParcelTable): void;
  */
 export declare function demandNow(s: GameState, rec: ParcelRecord): number;
 /**
- * What a block is made of right now, for the panel that shows you why a corner
- * is getting better. Nothing here is computed for the simulation — it is the
- * same numbers, phrased for a person.
+ * Who is within five minutes' walk of a lot, and what has moved its demand: the month's own
+ * numbers, phrased for a person. Every point is a point of that lot's 0 to 100
+ * score; for a joined site, its best lot's.
  */
-export declare function blockReport(s: GameState, parcels: ParcelTable, block: string): {
+export declare function blockReport(s: GameState, parcels: ParcelTable, block: string, lot: string): {
     jobs: number;
     residents: number;
     amenitySf: number;
-    baseD: number;
-    drift: number;
-    /** the block's employment advantage right now, in demand points */
-    hiring: number;
+    /** the score the month the game opened */
+    open: number;
+    /** the score today */
+    now: number;
+    /** where it is heading, on what stands round it today */
+    to: number;
+    /** the parts of `to` less `open`: they add to it */
+    why: {
+        /** people at work in offices and sheds, at home, and at the shops */
+        offices: number;
+        homes: number;
+        shops: number;
+        /** demand that fuller blocks nearby have no room for */
+        spill: number;
+        /** a major employer's district */
+        employer: number;
+        /** stations, parks and bridges */
+        works: number;
+        /** what the whole town gained, which its rents already hold */
+        town: number;
+    };
     /** the three trades most of the work around here is in */
     trades: {
         k: Sector;
@@ -163,14 +160,4 @@ export declare function blockReport(s: GameState, parcels: ParcelTable, block: s
         pts: number;
         kind?: "station" | "park" | "bridge";
     } | null;
-    /** each leg against what counts as a full measure of it in this city, 0..1+ */
-    mix: {
-        jobs: number;
-        residents: number;
-        amenity: number;
-    };
-    /** the programme that would lift this block most per square foot */
-    wants: WantsKey;
-    /** true when no use is meaningfully better than the next — the block is balanced */
-    balanced: boolean;
 } | null;

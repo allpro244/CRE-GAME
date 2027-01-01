@@ -378,7 +378,7 @@ fn looks_a_month(s: &GameState, k: &mut RivalLooks, ri: usize) -> f64 {
 /// work is done, and a price cut is a call from the broker. Charging for each cut again put the firms already bidding out
 /// of the room as an owner came down to what they would pay.
 fn look_of(s: &GameState, k: &mut RivalLooks, ri: usize, bbl: &str, ask: f64) -> Option<(Option<usize>, bool)> {
-    let in_plan = k.plan.iter().position(|b| b == bbl);
+    let in_plan = k.plan.iter().position(|b| crate::state::same(b, bbl));
     if let Some(p) = k.pass.as_ref().and_then(|p| p.get(bbl)) { if ask >= p.0 && in_plan.is_none() { return None; } }
     if k.seen.get(bbl).is_some() { return Some((in_plan, false)); }
     if in_plan.is_none() && k.used.0 + k.plan.len() as f64 >= looks_a_month(s, k, ri) { return None; }

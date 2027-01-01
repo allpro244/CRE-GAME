@@ -297,34 +297,49 @@ pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> O
 /// owner knows its home market best (Ling, Naranjo and Scheick, Real Estate Economics 49, 2021). Nobody is given a premium
 /// here: a firm with fewer sales to go by leans harder on the survey.
 fn comps_cap_fresh(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
-    let tape = s.capTape.as_deref().unwrap_or(&[]);
     let month = s.month.0;
-    let shop = beliefs::shop_of(s, id);
+    let shop = beliefs::shop_ix(s, id);
     let mut mine: Vec<(&str, f64)> = Vec::new();
     if let Some(nm) = name.filter(|n| !n.is_empty()) {
         for c in s.comps.iter().flatten() {
             if c.m.0 >= month - COMP_WINDOW_M && (c.buyer == nm || c.seller == nm) { mine.push((c.bbl.as_str(), c.m.0)); }
         }
     }
-    let b = s.econ.capFit.as_ref().and_then(|f| f.get(k));
     let kind = BuiltClass::from_js(k)?;
     let run = if super::room::played(s) { s.rivals.iter().find(|r| r.id == id).and_then(|r| r.run.as_ref()) } else { None };
-    let local = |bbl: &str| run.is_some_and(|run| super::lots::with_parcels(|p| p.get(bbl).is_some_and(|x| run.get(&x.district).is_some())));
     let (mut w_s, mut w2, mut sum, mut ss) = (0.0, 0.0, 0.0, 0.0);
-    for p in tape.iter().rev() {
-        if month - p.m.0 > COMP_WINDOW_M { break; }
-        if p.k != kind || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
-        if !beliefs::broker_is(s, &p.bbl, &shop) && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) && !local(&p.bbl) { continue; }
-        let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
-        if !(base > 0.0) { continue; }
-        let w = p.w.0 * pow(0.5, (month - p.m.0) / T::SURVEY_LAG_M);
-        w_s += w; w2 += w * w; sum += w * base; ss += w * base * base;
-    }
+    super::room::prints_seen(s, kind, || sale_prints(s, kind), |prints| for p in prints {
+        let hears = p.broker == shop || mine.iter().any(|(b, m)| *m == p.m && *b == s.capTape.as_ref().unwrap()[p.at].bbl)
+            || run.is_some_and(|run| p.district.as_ref().is_some_and(|d| run.get(d).is_some()));
+        if !hears { continue; }
+        w_s += p.w; w2 += p.w * p.w; sum += p.w * p.base; ss += p.w * p.base * p.base;
+    });
     let n = if w2 > 0.0 { (w_s * w_s) / w2 } else { 0.0 };
     if !(n >= 2.0) { return None; }
     let mean = sum / w_s;
     let v = max(0.0, ss / w_s - mean * mean) * n / max(1.0, n - 1.0);
     Some((n, mean, v / n))
+}
+/// A sale of the last year on the cap tape as every party that hears of it reads it: its place on the tape, its month and
+/// broker, the building's district, its cap net of its own place and grade, and its weight by age.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct SalePrint { at: usize, m: f64, broker: u8, district: Option<String>, base: f64, w: f64 }
+/// The last year's sales of a class, the newest first.
+fn sale_prints(s: &GameState, kind: BuiltClass) -> Vec<SalePrint> {
+    let (tape, month) = (s.capTape.as_deref().unwrap_or(&[]), s.month.0);
+    let b = s.econ.capFit.as_ref().and_then(|f| f.get(kind.as_str()));
+    // (only a firm that runs buildings knows districts)
+    let runs = super::room::played(s) && s.rivals.iter().any(|r| r.run.is_some());
+    let mut out = Vec::new();
+    for (at, p) in tape.iter().enumerate().rev() {
+        if month - p.m.0 > COMP_WINDOW_M { break; }
+        if p.k != kind || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
+        let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
+        if !(base > 0.0) { continue; }
+        let district = if runs { super::lots::with_parcels(|p2| p2.get(&p.bbl).map(|x| x.district.clone())) } else { None };
+        out.push(SalePrint { at, m: p.m.0, broker: beliefs::broker_ix(s, &p.bbl), district, base, w: p.w.0 * pow(0.5, (month - p.m.0) / T::SURVEY_LAG_M) });
+    }
+    out
 }
 
 /// What a party's cap read takes of the party and the class, whatever the building: the street's belief, its own, the

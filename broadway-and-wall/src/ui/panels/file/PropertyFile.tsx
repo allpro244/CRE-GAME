@@ -38,17 +38,17 @@ import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
-import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
+import type { GameState, BuiltClass, Holding, LOI } from "@/shared/engineTypes";
 import { jobSite } from "@/shared/cityJobs";
 import { monthLabel } from "@/shared/types";
 import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
-import type { ParcelTable } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { resolveRec, cityAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
@@ -191,33 +191,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
   useEffect(() => () => useStore.getState().setDesignPreview(null), []);
-  const [show, setShowRaw] = useState<Show>(savedShow);
-  const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
-  // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
-  const [no3d, setNo3d] = useState<string | null>(null);
-  // both views show the building the city has, drawn by the city's own renderer, and BuildingViewer stands in for it
-  const [noCity, setNoCity] = useState<string | null>(null);
-  const asCity = GODOT && show !== "diagram" && noCity !== bbl;
-  const bare = asCity && show === "skin";
-  // (nothing is laid on it until the engine has said who holds what; while it reads that anew the last answer stays on)
-  const lastLaid = useRef<{ bbl: string; skin: LeaseSkin } | null>(null);
-  const laid = useMemo(() => {
-    if (!asCity || !f?.built) return null;
-    const was = lastLaid.current;
-    if (f.unread) return was?.bbl === bbl && was.skin.n === Math.max(1, f.floors.length) ? was.skin : { n: f.floors.length, segs: [], keys: [] };
-    const skin = leaseSkin(f, lens, asOf);
-    lastLaid.current = { bbl, skin };
-    return skin;
-  }, [nativeReadsVersion(), asCity, f, bbl, lens, asOf]);
-  // (the map's city comes up a moment after a game starts: watch for it)
-  const [cityUp, setCityUp] = useState(canShowBuilding);
-  useEffect(() => {
-    if (cityUp) return;
-    const id = window.setInterval(() => { if (canShowBuilding()) setCityUp(true); }, 700);
-    return () => window.clearInterval(id);
-  }, [cityUp]);
-  const can3d = cityUp && canShowBuilding() && no3d !== bbl;
-  const hotSink = useRef<((k: string | null) => void) | null>(null);
+  const can3d = useCityUp();
   // a different building is a different file
   // (a building site opens on its job: the job is what there is to read there, and To do is one step back)
   useEffect(() => { setPick(null); setAsOf(null); setDesk(null); if (!byStep(bbl)) { setBench(siteJob(useStore.getState().game, bbl) ? "build" : "todo"); setLever(null); } siteSel.setPick(null); siteSel.setJoins([]); }, [bbl]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -291,49 +265,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     return () => window.removeEventListener("keydown", key, true);
   }, []);
 
-  const root = useRef<HTMLDivElement | null>(null);
-  const tip = useRef<HTMLDivElement | null>(null);
-  const hot = useRef<string | null>(null);
-  const fRef = useRef(f);
-  fRef.current = f;
-  // HOVER NEVER RE-RENDERS. The lit block, its row on the calendar and the
-  // tooltip are set on the DOM directly, so moving the pointer across a
-  // forty-storey roll costs a class toggle, not a redraw.
-  const setHot = useCallback((k: string | null) => {
-    if (k === hot.current) return;
-    hot.current = k;
-    hotSink.current?.(k);
-    const el = root.current;
-    if (!el) return;
-    el.querySelectorAll(".pf-hot").forEach((e) => e.classList.remove("pf-hot"));
-    const t = tip.current;
-    if (!k) { if (t) t.style.display = "none"; return; }
-    el.querySelectorAll(`[data-k="${k}"]`).forEach((e) => e.classList.add("pf-hot"));
-    const lines = tipFor(fRef.current, k);
-    if (t && lines) {
-      (t.children[0] as HTMLElement).textContent = lines[0];
-      (t.children[1] as HTMLElement).textContent = lines[1];
-      (t.children[2] as HTMLElement).textContent = lines[2];
-      t.style.display = "block";
-    }
-  }, []);
-  const keyAt = (e: RMouseEvent) => (e.target as Element).closest?.("[data-k]")?.getAttribute("data-k") ?? null;
-  const onMove = (e: RMouseEvent) => {
-    setHot(keyAt(e));
-    const t = tip.current;
-    if (t && hot.current) {
-      const right = e.clientX > window.innerWidth - 300;
-      t.style.left = `${right ? e.clientX - 14 : e.clientX + 14}px`;
-      t.style.top = `${e.clientY + 16}px`;
-      t.style.transform = right ? "translateX(-100%)" : "";
-    }
-  };
-  const onClick = (e: RMouseEvent) => {
-    const k = keyAt(e);
-    if (!k) return;
-    const p: Pick = k === "flats" ? { kind: "flats" } : k.startsWith("v:") ? { kind: "vacant", use: k.slice(2) as "office" } : { kind: "tenant", idx: Number(k.slice(1)) };
-    setPick((cur) => (samePick(cur, p) ? null : p));
-  };
+  const { root, tip, hotSink, setHot, onMove, onClick } = usePointer(f, setPick);
 
   // a bench that draws its own picture has the stage (Stage.tsx)
   const staged = STAGED.has(bench) && !pick && !(bench === "sale" && f && !f.h.sale && whyNoSale(game, bbl, f.h));
@@ -364,7 +296,6 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const builtRec = builtRecordOf(game, bbl);
   const gl = game.groundLeases?.[bbl];
   const lesseeBuilt = f.leasedFee && gl ? (game.built?.[bbl]?.bldgArea ?? gl.sf ?? 0) : 0;
-  const uses = f.built ? usesOf(rec) : [];
   const room = !!studio && bench === "build" && !pick;
   // a job under way keeps the desk's page: the building it will be, its drawing and its figures
   const job = !!dev && !f.built && bench === "build" && !pick;
@@ -410,34 +341,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
               <HistoryStage f={f} game={game} />
             </>
           ) : f.built ? (
-            <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
-              <div className="pf-stage-bar">
-                <div className="pf-seg-ctl" role="tablist" aria-label="Color by">
-                  {LENSES.map((l) => (
-                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !bare}
-                      className={"pf-seg-btn" + (lens === l.key && !bare ? " on" : "")}
-                      onClick={(e) => { e.stopPropagation(); setLens(l.key); if (bare) setShow("leases"); }}>{l.label}</button>
-                  ))}
-                </div>
-                {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
-                {can3d && <Menu label={`View: ${SHOWS.find((v) => v.key === show)!.label}`} items={SHOWS.map((v) => ({ label: v.label, on: show === v.key, tick: true, act: () => setShow(v.key) }))} />}
-              </div>
-              {can3d && laid
-                ? <div className="pf-3d"><NativeSchemeViewer height="100%" says={`${Math.round(f.floors.length * 3.55 * 3.281)} ft tall`} onFailure={() => setNoCity(bbl)}
-                    scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }}
-                    leases={{ ...laid, all: !bare, pick: pickKey(pick), hotSink }} /></div>
-                : can3d && show !== "diagram"
-                ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
-                : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
-              {!(can3d && bare) && <div className="pf-legend">
-                {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
-                {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />vacant</span>}
-                {f.vac.some((v) => v.turning > 0.5) && <span><i className="pf-lg-turning" />make-ready</span>}
-                {f.vac.some((v) => v.dead > 0.5) && <span><i className="pf-lg-dead" />unleasable remnant</span>}
-                {f.flats && f.flats.leased < f.flats.total && <span><i className="pf-lg-flat" />vacant unit</span>}
-                {asOf !== null && <span><i className="pf-lg-gone" />expired</span>}
-              </div>}
-            </div>
+            <BuildingStage f={f} rec={rec!} lens={lens} setLens={setLens} asOf={asOf} pick={pick} hotSink={hotSink} hid={staged} />
           ) : dev ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">Building</span></div>
@@ -480,6 +384,165 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     </SiteCtx.Provider>
     </HistCtx.Provider>
     </StudioCtx.Provider>
+  );
+}
+
+/** The map's city comes up a moment after a game starts: watch for it. */
+function useCityUp(): boolean {
+  const [up, setUp] = useState(canShowBuilding);
+  useEffect(() => {
+    if (up) return;
+    const id = window.setInterval(() => { if (canShowBuilding()) setUp(true); }, 700);
+    return () => window.clearInterval(id);
+  }, [up]);
+  return up && canShowBuilding();
+}
+
+/** THE POINTER OVER A BUILDING, its calendar and its roll: what it is on is lit in all three, with a line on who is there, and a click picks it. */
+function usePointer(f: FileRead | null, setPick: (to: (was: Pick | null) => Pick | null) => void) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const tip = useRef<HTMLDivElement | null>(null);
+  const hot = useRef<string | null>(null);
+  const hotSink = useRef<((k: string | null) => void) | null>(null);
+  const fRef = useRef(f);
+  fRef.current = f;
+  // HOVER NEVER RE-RENDERS. The lit block, its row on the calendar and the
+  // tooltip are set on the DOM directly, so moving the pointer across a
+  // forty-storey roll costs a class toggle, not a redraw.
+  const setHot = useCallback((k: string | null) => {
+    if (k === hot.current) return;
+    hot.current = k;
+    hotSink.current?.(k);
+    const el = root.current;
+    if (!el) return;
+    el.querySelectorAll(".pf-hot").forEach((e) => e.classList.remove("pf-hot"));
+    const t = tip.current;
+    if (!k) { if (t) t.style.display = "none"; return; }
+    el.querySelectorAll(`[data-k="${k}"]`).forEach((e) => e.classList.add("pf-hot"));
+    const lines = tipFor(fRef.current, k);
+    if (t && lines) {
+      (t.children[0] as HTMLElement).textContent = lines[0];
+      (t.children[1] as HTMLElement).textContent = lines[1];
+      (t.children[2] as HTMLElement).textContent = lines[2];
+      t.style.display = "block";
+    }
+  }, []);
+  const keyAt = (e: RMouseEvent) => (e.target as Element).closest?.("[data-k]")?.getAttribute("data-k") ?? null;
+  const onMove = (e: RMouseEvent) => {
+    setHot(keyAt(e));
+    const t = tip.current;
+    if (t && hot.current) {
+      const right = e.clientX > window.innerWidth - 300;
+      t.style.left = `${right ? e.clientX - 14 : e.clientX + 14}px`;
+      t.style.top = `${e.clientY + 16}px`;
+      t.style.transform = right ? "translateX(-100%)" : "";
+    }
+  };
+  const onClick = (e: RMouseEvent) => {
+    const k = keyAt(e);
+    if (!k) return;
+    const p: Pick = k === "flats" ? { kind: "flats" } : k.startsWith("v:") ? { kind: "vacant", use: k.slice(2) as "office" } : { kind: "tenant", idx: Number(k.slice(1)) };
+    setPick((cur) => (samePick(cur, p) ? null : p));
+  };
+  return { root, tip, hotSink, setHot, onMove, onClick };
+}
+
+/** THE BUILDING ON ITS PAGE, colored by who holds what: the city's own model, or a drawing of it. */
+function BuildingStage({ f, rec, lens, setLens, asOf, pick, hotSink, hid }: { f: FileRead; rec: ParcelRecord; lens: Lens; setLens: (l: Lens) => void; asOf: number | null; pick: Pick | null;
+  hotSink: RefObject<((k: string | null) => void) | null>; /** a desk's own picture stands in front of it */ hid?: boolean }) {
+  const bbl = f.bbl, uses = usesOf(rec);
+  const [show, setShowRaw] = useState<Show>(savedShow);
+  const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
+  // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
+  const [no3d, setNo3d] = useState<string | null>(null);
+  // both views show the building the city has, drawn by the city's own renderer, and BuildingViewer stands in for it
+  const [noCity, setNoCity] = useState<string | null>(null);
+  const asCity = GODOT && show !== "diagram" && noCity !== bbl;
+  const bare = asCity && show === "skin";
+  // (nothing is laid on it until the engine has said who holds what; while it reads that anew the last answer stays on)
+  const lastLaid = useRef<{ bbl: string; skin: LeaseSkin } | null>(null);
+  const laid = useMemo(() => {
+    if (!asCity || !f.built) return null;
+    const was = lastLaid.current;
+    if (f.unread) return was?.bbl === bbl && was.skin.n === Math.max(1, f.floors.length) ? was.skin : { n: f.floors.length, segs: [], keys: [] };
+    const skin = leaseSkin(f, lens, asOf);
+    lastLaid.current = { bbl, skin };
+    return skin;
+  }, [nativeReadsVersion(), asCity, f, bbl, lens, asOf]);
+  const can3d = useCityUp() && no3d !== bbl;
+  return (
+    <div className={"pf-stage-keep" + (hid ? " pf-stage-hid" : "")} aria-hidden={hid || undefined}>
+      <div className="pf-stage-bar">
+        <div className="pf-seg-ctl" role="tablist" aria-label="Color by">
+          {LENSES.map((l) => (
+            <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !bare}
+              className={"pf-seg-btn" + (lens === l.key && !bare ? " on" : "")}
+              onClick={(e) => { e.stopPropagation(); setLens(l.key); if (bare) setShow("leases"); }}>{l.label}</button>
+          ))}
+        </div>
+        {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
+        {can3d && <Menu label={`View: ${SHOWS.find((v) => v.key === show)!.label}`} items={SHOWS.map((v) => ({ label: v.label, on: show === v.key, tick: true, act: () => setShow(v.key) }))} />}
+      </div>
+      {can3d && laid
+        ? <div className="pf-3d"><NativeSchemeViewer height="100%" says={`${Math.round(f.floors.length * 3.55 * 3.281)} ft tall`} onFailure={() => setNoCity(bbl)}
+            scheme={{ bbl, use: rec.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec.yearBuilt, stands: true }}
+            leases={{ ...laid, all: !bare, pick: pickKey(pick), hotSink }} /></div>
+        : can3d && show !== "diagram"
+        ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
+        : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
+      {!(can3d && bare) && <div className="pf-legend">
+        {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
+        {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />vacant</span>}
+        {f.vac.some((v) => v.turning > 0.5) && <span><i className="pf-lg-turning" />make-ready</span>}
+        {f.vac.some((v) => v.dead > 0.5) && <span><i className="pf-lg-dead" />unleasable remnant</span>}
+        {f.flats && f.flats.leased < f.flats.total && <span><i className="pf-lg-flat" />vacant unit</span>}
+        {asOf !== null && <span><i className="pf-lg-gone" />expired</span>}
+      </div>}
+    </div>
+  );
+}
+
+/**
+ * A BUILDING FOR SALE, READ AS IF IT WERE YOURS (owner, 2026-12-31: "for listed properties only, you should be able to see the full
+ * details like you own it"). A listed seller hands every buyer the rent roll, the expenses and the building's condition; an owner you
+ * write to has not. Under the offer stand the same building, calendar, income and place as on a page of your own. `h` is the deed as it
+ * would come to you at the price on the page, so the income is the NOI beside that price. What is the seller's stays out: its loan, and
+ * the least it would take.
+ */
+export function ListedBuilding({ rec, h, game, parcels, children }: { rec: ParcelRecord; h: Holding; game: GameState; parcels: ParcelTable; /** its score, at the bottom right */ children: ReactNode }) {
+  useNativeReads();
+  const bbl = rec.bbl;
+  const f = useMemo(() => {
+    const { value, placeholder } = withReadStatus(() => readFile(game, parcels, rec, bbl, h));
+    return value && placeholder ? { ...value, unread: true } : value;
+  }, [nativeReadsVersion(), game, parcels, rec, bbl, h]);
+  const [lens, setLens] = useState<Lens>("use");
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const { root, tip, hotSink, setHot, onMove, onClick } = usePointer(f, setPick);
+  if (!f) return null;
+  const who = pick?.kind === "tenant" && f.tenants[pick.idx] ? pick.idx : null;
+  return (
+    <div className="pf-listed" ref={root} onMouseMove={onMove} onMouseLeave={() => setHot(null)}>
+      <div className={"pf-main" + (f.tenants.length ? "" : " pf-main-one")}>
+        <div className="pf-stage" onClick={onClick}><BuildingStage f={f} rec={rec} lens={lens} setLens={setLens} asOf={asOf} pick={pick} hotSink={hotSink} /></div>
+        {f.tenants.length > 0 && <div className="pf-side-col">
+          {who !== null && <TenantCard f={f} game={game} parcels={parcels} idx={who} back={<button type="button" className="pf-link" onClick={() => setPick(null)}>Back to rent roll</button>} />}
+          {who === null && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
+        </div>}
+      </div>
+      <div onClick={(e) => { if ((e.target as Element).closest?.(".pf-cal-row[data-k]")) onClick(e); }}>
+        <Calendar f={f} lens={lens} asOf={asOf} setAsOf={setAsOf} pick={pick} ghosts={null} />
+      </div>
+      <div className="pf-ledgers pf-ledgers-two" onClick={onClick}>
+        <div className="pf-listed-col">
+          <IncomeCardM f={f} game={game} parcels={parcels} theirs />
+          <PlaceCardM f={f} game={game} parcels={parcels} theirs />
+        </div>
+        {children}
+      </div>
+      <div className="pf-tip" ref={tip}><b /><span /><em /></div>
+    </div>
   );
 }
 
@@ -553,7 +616,7 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
         <Menu label="More" items={[
           { label: "Nearby lots", act: () => onBench("site") },
           { label: "Map", act: () => useStore.getState().focus(f.bbl, true) },
-          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(f.bbl) }] : []),
+          ...(GODOT ? [{ label: "Street view", act: () => walkTo(f.bbl) }] : []),
         ]} />
       </span>
     </>
@@ -580,7 +643,7 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
           ...(["build", "site", "history"] as const).map((m) => ({
             label: m === "build" ? (f.built ? "Convert or rebuild" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
           })),
-          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
+          ...(GODOT ? [{ label: "Street view", act: () => walkTo(bbl) }] : []),
         ]} />
       </div>
     </div>
@@ -942,7 +1005,7 @@ function LetterLine({ game, parcels, l }: { game: GameState; parcels: ParcelTabl
   return <><Gloss term="net effective">Net effective</Gloss> {psf2(r.ne)}, {Math.abs(r.vsMkt) < 0.005 ? "at market" : `${overUnder(r.vsMkt)} market`}. {cap1(billWords(r.bill))}.</>;
 }
 
-function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; idx: number; back: ReactNode; onBench: OpenBench }) {
+function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; idx: number; back: ReactNode; /** none on a building you do not own: its leases are not yours to change */ onBench?: OpenBench }) {
   useNativeReads();
   const x = f.tenants[idx];
   const t = x.t;
@@ -993,7 +1056,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
           <button type="button" className="btn btn-sm btn-buy" onClick={() => { const st = useStore.getState(); st.setLoiFocus(loi.id); st.setPage("deals"); }}>Open LOI</button>
         </div>
       )}
-      {e ? (
+      {!onBench ? null : e ? (
         <div className="pf-callout">
           <div>
             <b>Early extension</b> {longFor(e.addM)}, to {monthLabel(e.newEndM)}, at {psf2(e.newRent)}/sf{Math.abs(e.newRent - e.current) < 0.005 ? ", unchanged" : `, now ${psf2(e.current)}`}. {extendRead(e)} <Gloss term="LC" /> {usd(e.cost)}, due at signing.
@@ -1004,9 +1067,9 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
       ) : (
         <div className="pf-dim pf-tipline">{noExtension(game, f.rec, f.h, idx)}</div>
       )}
-      <div className="pf-desks">
+      {onBench && <div className="pf-desks">
         <button type="button" className="btn btn-sm" onClick={() => onBench("rent", e ? "renew" : undefined)}>Rents</button>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1191,7 +1254,7 @@ function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["
 
 // ---------------------------------------------------------------- the three ledgers
 
-function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+function IncomeCardRaw({ f, game, parcels, theirs }: { f: FileRead; game: GameState; parcels: ParcelTable; /** not yours: what is left after a loan is beside the loans */ theirs?: boolean }) {
   useNativeReads();
   const { rec, h, memo: m, debt } = f;
   if (!m) {
@@ -1238,7 +1301,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   lines.push({ k: "NOI", v: os.noi, from: 0, to: os.noi, cls: "net", strong: true });
   if (debt.dsYr > 0) lines.push({ k: "Debt service", v: -debt.dsYr, from: os.noi - debt.dsYr, to: os.noi, cls: "out" });
   const cf = os.noi - debt.dsYr;
-  lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true });
+  if (!theirs) lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true });
   const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
   // per foot of the building: the same rentable feet the value per foot above is struck on
   const feet = Math.max(1, m.rentable);
@@ -1248,7 +1311,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const unrecovered = Math.max(0, os.opex + os.tax - rec_);
   return (
     <div className="pf-card">
-      <div className="pf-h">Income<span className="pf-h-note">{inGut ? "Under renovation" : "In-place rents"}</span></div>
+      <div className="pf-h">Income<span className="pf-h-note">{inGut ? "Under renovation" : theirs ? "In-place rents, taxes at your price" : "In-place rents"}</span></div>
       <div className="pf-fall">
         <div className="pf-fall-row pf-fall-head">
           <span /><span /><span className="pf-fall-v">Per year</span><span className="pf-fall-v">$/RSF</span>
@@ -1365,7 +1428,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
   );
 }
 
-function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+function PlaceCardRaw({ f, game, parcels, theirs }: { f: FileRead; game: GameState; parcels: ParcelTable; /** not yours: its score has a card of its own (BuyScore) */ theirs?: boolean }) {
   useNativeReads();
   const { rec, h } = f;
   const district = rec.district;
@@ -1395,13 +1458,13 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
     <div className="pf-card">
       <div className="pf-h">{f.built ? "Building and location" : "Location"}<span className="pf-h-note">{cap1([districtLabel(rec), ...tags].filter(Boolean).join(", "))}</span></div>
       <div className="pf-parts">
-        {b && <Bar k="Building" v={b.score} of={100} />}
-        {b && card.building && <>
+        {!theirs && b && <Bar k="Building" v={b.score} of={100} />}
+        {!theirs && b && card.building && <>
           <Bar k="Structure" v={card.building.bones} of={100} />
           <Bar k="Condition" v={card.building.condition} of={100} />
           <Bar k="Newness" v={card.building.newness} of={100} />
         </>}
-        <Bar k="Location" v={sp.location} of={100} />
+        {!theirs && <Bar k="Location" v={sp.location} of={100} />}
         {f.built && <Bar k="Demand" v={demandNow(game, rec)} of={100} />}
       </div>
       {br && (

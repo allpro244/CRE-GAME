@@ -15,8 +15,8 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] The Market page can't say what land was worth last January: only the latest January is kept (job 37).
 - [ ] The card for bids on several buildings has no Counter button; the address opens the Sell desk, where it is.
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
+- [x] The portfolio loan is sized, priced, tested and defaulted on like a loan on one building (`poolquote.rs`, `facility.rs`): its test is paid from cash, then the credit line, a missed payment stays owed, repaying early costs what the loan says, and a default takes six months of notice and 14 to a sale.
 - [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
-- [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
@@ -586,7 +586,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [ ] The rent flats bring in sits 7% to 10% under the market rent the game gives for the same building, from the day you buy and all year (70 blocks in two towns, main at f77a5e7d, 91% to 94% let): the mark rose 2% while the rent in place stayed where it was. So new tenants sign under the mark too, and an appraisal that lets the rent climb to the mark counts money that never comes. `flats_mark_psf` in `holding.rs` against what `price_flats` signs in `households.rs`. No test holds this.
 - [ ] Still red in the full suite of 28 December (`d8b9698`), red or shaky on the 27th too, and nowhere else on this list. Not traced.
   - `node test/ownership.mjs`: private operators owe 35.2% of what they own, private owners with the same money 35.3%, where the test wants the operators over them (37.2% and 37.4% the night before).
-  - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back.
+  - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back. Read again 2027-01-01: 5 of 18, up to 123%, mostly shops and apartments on cheap lots in the small towns (seed 2, town 5).
   - `pnpm --dir broadway-and-wall run audit --only=7`: new homes lower the rents of the shops beside them. Green on the 27th. One town, whose shops there come to nothing without the homes too, so it may be luck.
   - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer), the century sign-off items 1, 7 and 8, and the audit's other parts.
 - [ ] New red in the full suite of 30 December, not traced (#2234 and #2235 cured the rest).

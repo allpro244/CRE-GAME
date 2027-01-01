@@ -74,7 +74,7 @@ import { landRun, POOL } from "@/state/moneyAhead";
 import type { MoneyCard, MonthNote } from "@/state/moneyCards";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
-export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
+export type Lens = "none" | "value" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
@@ -997,7 +997,7 @@ function deedIsYours(bbl: string): void {
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
   `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file that still holds. */
-export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
+export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b]?.left && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -2581,6 +2581,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = await gameAfter(setStanding, [game, o]);
     if (!next) return;
     set({ game: next });
+    if (o.counterWithin !== undefined && game.standing?.counterWithin === undefined) toast(`Your broker counters every offer at asking. You see offers within ${Math.round(o.counterWithin * 100)}%.`);
     void persist(next);
   },
 
@@ -2742,7 +2743,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // a buyer that cannot close takes its bid with it: the state changed though nothing sold
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    toast(`Package sold.${moneyMoved(game, r.s)}`);
+    toast(r.msg ?? "Package under contract.");
     void persist(r.s);
   },
 
@@ -3120,6 +3121,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
+    // signed today, paid for when the buyer is ready to close (sales.rs sign_offer)
+    const o = r.s.holdings[bbl]?.sale?.offer;
+    if (o?.contract) { toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`); void persist(r.s); return; }
     const n = r.s.exits?.length ?? 0;
     // The close sweeps idle cash against a drawn line, so the account's move
     // understates the proceeds by the paydown — added back. A vehicle deed's

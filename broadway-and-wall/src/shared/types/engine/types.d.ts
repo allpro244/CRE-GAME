@@ -561,8 +561,25 @@ export interface Facility {
     sweep?: boolean;
     /** Consecutive months the contractual coupon was not fully funded. */
     arrearsMs?: number;
-    /** The month they accelerated. A receiver sells the whole pool three months later. */
+    /** Missed payments and default interest, owed before anything else. */
+    pastDue?: number;
+    /** The month a third payment in a row was missed: the lender files six months later. */
+    defaultM?: number;
+    /** The default has been counted on the credit record. */
+    dflt?: boolean;
+    /** The month the lender filed to foreclose. The buildings are sold at the first July sale 14 months on. */
     accelM?: number;
+    /** What repaying early costs until `prepayUntilM`; absent on an older save's loan: nothing. */
+    prepay?: "open" | "stepdown" | "yieldmaint";
+    prepayUntilM?: number;
+    /** Coverage tested once every this many months, not each quarter. */
+    testM?: number;
+    /** A failed test holds the cash and is never a default. */
+    trap?: boolean;
+    dscrFail?: boolean;
+    cleanQs?: number;
+    /** The rate cap a floating loan was closed with. */
+    cap?: { strike: number; expiresM: number };
     /**
      * WHY they accelerated: unpaid debt service, or a called maturity left
      * unpaid. A covenant miss on a current pool is not on the list — it traps
@@ -1129,6 +1146,8 @@ export interface Holding {
             /** Why it is held: what stopped the closing. */
             heldWhy?: string;
             contract?: boolean;
+            /** the months it needs to close once you accept (engine-rs month/closing.rs closing_months) */
+            closeM?: number;
             pkg?: boolean;
             max?: number;
             cover?: {
@@ -1974,6 +1993,12 @@ export interface PortfolioSale {
         limit?: number;
         /** Your price, once it has turned it down: its bid is final and does not outlast its date. */
         refused?: number;
+        /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+        closeM?: number;
+        /** You accepted it: the month it closes. */
+        signedM?: number;
+        /** Its closing fell through once: it has one month more. */
+        held?: boolean;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
@@ -2018,6 +2043,8 @@ export interface Bid {
     expiresM?: number;
     /** Its best and final: no more counters to it. */
     final?: boolean;
+    /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+    closeM?: number;
     /** It meets your limit, but closing it would leave you short, so your broker did not sign (sales.rs broker_answers). */
     held?: boolean;
     /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
@@ -2092,6 +2119,8 @@ export interface Approach {
     est?: { v: number; noi: number };
     /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
     endM?: number;
+    /** You left the talks yourself (`endM`): its price stands to its own date, and a call before then picks up where you left off. */
+    left?: boolean;
     /** The month it showed its books, where that was an earlier call than this one (`q`). */
     seenM?: number;
     ask?: number;

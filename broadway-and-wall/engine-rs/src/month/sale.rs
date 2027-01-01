@@ -303,7 +303,9 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let kicker = h.loan.val().and_then(|l| l.kicker).map_or(0.0, |v| v.0);
     let kick = if kicker != 0.0 && !kicker.is_nan() && prop_gain > 0.0 { round(prop_gain * kicker) } else { 0.0 };
     let (stack_bal, mut break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
-    let release = super::refi::release_cost(s, dv, p, snap, &h.bbl);
+    let out = super::refi::release_cost(s, dv, p, snap, &h.bbl);
+    let release = out.principal;
+    break_fee += out.penalty;
     let mut loan_payoff = stack_bal;
     let mut to_owners = net - loan_payoff - kick - break_fee - release;
     let mut forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
@@ -427,17 +429,7 @@ pub fn note_register_buy(s: &mut GameState, bbl: &str, price: f64, from: &str) {
     s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: from.to_string() });
 }
 
-/// credit.ts monthlyDebtService.
-pub fn monthly_debt_service(s: &GameState) -> f64 {
-    let mut deeds = 0.0;
-    for (_, h) in s.holdings.0.iter() {
-        deeds += h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
-        if let Some(m) = h.mezz.as_ref().and_then(|m| m.val()) { if m.balance.0 > 0.0 { deeds += m.monthlyPmt.0; } }
-    }
-    let facility = s.facility.as_ref().map_or(0.0, |f| (f.balance.0 * f.ratePct.0) / 100.0 / 12.0);
-    let line = (s.loc.balance.0 * (s.econ.indexRate.0 + super::credit::LOC_SPREAD)) / 100.0 / 12.0;
-    round(deeds + facility + line)
-}
+pub use super::loc::monthly_debt_service;
 
 /// credit.ts sweepLocIdleCash: cash over a month's debt service pays the line down.
 pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {

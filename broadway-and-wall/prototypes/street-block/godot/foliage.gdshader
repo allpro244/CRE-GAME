@@ -84,7 +84,7 @@ void vertex() {
 			float of_spray = fract(dot(CUSTOM0.xyz,vec3(5.31,7.77,9.13)));
 			float few = 0.45*smoothstep(0.45,0.70,near.w)+0.06*of_bough*of_bough;
 			if (heart.y-mid.y < -0.22*reach.y && fract(of_bough*7.3+hue.z) < 0.15+0.30*hue.x) few = max(few,0.58);
-			few *= 1.0-smoothstep(300.0,650.0,distance(MODEL_MATRIX[3].xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
+			few *= (1.0-smoothstep(300.0,650.0,distance(MODEL_MATRIX[3].xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)))*(1.0-tree_year(hue, city_season).y);      // (nor in winter: a bare crown has few enough twigs)
 			if (of_spray < few || length((at-mid)/reach) > 0.94) from_stem = vec3(0.0);
 			off *= 0.40;
 			at -= off*clamp(0.5+dot(off,at-mid)/(length(off)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
@@ -257,7 +257,7 @@ void fragment() {
 	// and the card shows its twig: the stem, and side shoots off it, forward and alternate, thinner toward the rim
 	float v = abs(uv.y-0.5);
 	float thin = pixel_share*fwidth(uv.y);
-	float stem = step(v,max((0.007+0.008*(1.0-uv.x))*(photo ? 0.4 : 1.0),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
+	float stem = step(v,max((0.007+0.008*(1.0-uv.x))*(photo ? 0.4+0.6*fall : 1.0),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
 	stem *= step(uv.x,photo ? 0.50+0.40*fall : 0.9)*step(thin,photo ? mix(0.015,0.30,fall) : 0.05);
 	float twig = stem;
 	if (fall > 0.0 || every_leaf) {   // (in leaf the shoots are not drawn at all)
@@ -299,13 +299,13 @@ void fragment() {
 			if (!FINE) light *= mix(1.0,clamp(1.0+2.8*(branch_light-0.90),0.3,1.7),1.0-fall);      // (boughs by the other look's two waves, worked out above for it anyway)
 			// Each leaf lies over some and under others: those below are darker, most of all where one ends right above them.
 			float leafy = 1.0-smoothstep(0.012,0.075,pixel);
-			float under = leafy*(1.0-cluster);
-			light *= mix(1.0,mix(0.45,1.25,high)*(1.0-0.60*clamp(2.2*(over-high),0.0,1.0)),under);
+			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
+			float under = leafy*(1.0-cluster)*(1.0-is_twig);
+			light *= mix(1.0,mix(0.62,1.65,high)*(1.0-0.60*clamp(2.2*(over-high),0.0,1.0)),under);
 			float sunny = light.x;
 			// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
 			// So it is with the clumps that stand for them farther off, the less the more leaves a pixel holds.
 			float luck = fract(one*57.31+0.13);
-			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 			float apart = (FINE ? max(0.8*leafy,0.45*(1.0-smoothstep(0.10,0.80,pixel))) : 0.8*leafy)*(1.0-is_twig);
 			sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),apart);
 			// Its two halves are folded at the rib, each with its own share of the light, and the rib shines.
@@ -327,13 +327,17 @@ void fragment() {
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
 			ROUGHNESS = mix(0.8,0.46,leafy);
 			SPECULAR = mix(0.25,0.48,leafy)*sqrt(min(sunny,1.0))*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
-			vec3 sky = light.y/sunny*mix(mix(vec3(0.97,1.12,0.74),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
+			vec3 sky = light.y/sunny*mix(mix(vec3(1.15,1.25,0.92),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
 			// (What it mirrors is half other leaves, and no more sky than its street sees: with the open sky in them some leaves were gray blue.)
 			mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
 			IRRADIANCE = lit[0];
-			RADIANCE = vec4(lit[1].rgb*mix(0.35,1.0,min(light.y,1.0))*vec3(1.15,1.00,0.70),lit[0].a);
+			vec3 mirrored = lit[1].rgb;
 			IRRADIANCE.rgb *= sky;
-			if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
+			if (IRRADIANCE.a == 0.0) {
+				EMISSION = ALBEDO*sky_short(sky);
+				mirrored = 0.14*day_dome.rgb+0.18*day_beam.rgb*max(day_sun.y,0.2);      // (half of Godot's even light from the sky, as there)
+			}
+			RADIANCE = vec4(mirrored*mix(0.35,1.0,min(light.y,1.0))*vec3(1.15,1.00,0.70),1.0);
 		}
 	} else {
 		float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);

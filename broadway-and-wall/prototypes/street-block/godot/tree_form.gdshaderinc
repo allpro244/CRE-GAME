@@ -190,7 +190,7 @@ vec3 tree_tint(vec3 c) { return mix(vec3(dot(c, vec3(0.3333))), c, 0.33); }
 // much as it gives back, and half of the crown hangs the other way up. What gets in has been from leaf to leaf, which take its
 // blue: on photographs the shade in a crown is as yellow a green as its sunlit side (17 crowns in eleven of them: on the screen
 // green is 1.2 times the red in the light and 1.3 in the dark, blue six tenths of the green in both).
-const vec3 SKY_THROUGH = vec3(1.09, 1.12, 0.80);
+const vec3 SKY_THROUGH = vec3(1.34, 1.37, 1.08);
 
 #ifndef TREE      // (the bark's shader is not told the day's light)
 // Below Max there is no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.

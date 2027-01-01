@@ -27,15 +27,24 @@ uniform bool stone = false;           // the colors its corners bring are stone'
 
 varying vec3 wp;
 varying vec3 wn;
+#ifdef TREE
+global uniform float city_season;
+varying float among_leaves;
+#endif
 
 void vertex() {
 #ifdef TREE
-	// the wood bends with its leaves
+	// the wood bends with its leaves, and they shade it
+	among_leaves = 1.0;
 	if (photo_look.x > 0.5) {
 		vec4 form;
 		vec4 hue;
 		tree_dice(MODEL_MATRIX[3].xz, form, hue);
-		VERTEX = tree_bend(VERTEX, form, hue);
+		among_leaves = tree_wood(VERTEX, hue, city_season);
+		float age = tree_grown(form, hue, COLOR.a);
+		float carried = tree_carried(age, VERTEX.y) / length(MODEL_MATRIX[1].xyz);
+		VERTEX = tree_bend(VERTEX, form, hue) * age;
+		VERTEX.y += carried;
 	}
 #endif
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -72,6 +81,9 @@ void fragment() {
 			r = o.g; ao = o.r;
 		}
 	}
+#ifdef TREE
+	a *= among_leaves;
+#endif
 	if (vcol) a *= COLOR.rgb;
 	if (photo_look.x > 0.5) {
 		if (!vcol || COLOR.a > 0.1) a *= photo_tint;      // (world.gd _row_windows: a paint that makes up for its picture itself)

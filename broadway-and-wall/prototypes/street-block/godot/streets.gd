@@ -1905,14 +1905,27 @@ const LETTERS := {"B": [0, 0, 0, 1, 0, 1, .85, 1, 0, .52, .85, .52, 0, 0, .85, 0
 	"S": [1, 1, 0, 1, 0, 1, 0, .5, 0, .5, 1, .5, 1, .5, 1, 0, 1, 0, 0, 0], "O": [0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0],
 	"N": [0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1], "L": [0, 1, 0, 0, 0, 0, 1, 0], "Y": [0, 1, .5, .5, 1, 1, .5, .5, .5, .5, .5, 0]}
 
-func _letters(mb, mat, c: Vector2, t: Vector2, word: String) -> void:
+# (`full`, the photographic look's: as they are laid down for eyes that see them at a slant, the strokes across the lane twice as thick
+# as those along it, and every corner closed)
+func _letters(mb, mat, c: Vector2, t: Vector2, word: String, full := false) -> void:
 	var right := Vector2(t.y, -t.x)
 	var wide := 2.7 / (word.length() * 1.35 - 0.35)
 	for i in word.length():
 		var at := c + right * (-1.35 + i * wide * 1.35)
 		var s: Array = LETTERS[word[i]]
 		for k in range(0, s.size(), 4):
-			_band(mb, mat, at + right * s[k] * wide + t * s[k + 1] * 2.5, at + right * s[k + 2] * wide + t * s[k + 3] * 2.5, 0.16, 0.0665)
+			var a := Vector2(s[k] * wide, s[k + 1] * 2.5)
+			var b := Vector2(s[k + 2] * wide, s[k + 3] * 2.5)
+			var thick := 0.16
+			if full and a.y == b.y:
+				thick = 0.30
+				a.y = clampf(a.y, 0.15, 2.35)
+				b.y = a.y
+				var out := 0.07 * signf(b.x - a.x)
+				a.x -= out
+				b.x += out if s[k + 2] in [0, 1] else 0.0
+			elif full and a.x == b.x: thick = 0.14
+			_band(mb, mat, at + right * a.x + t * a.y, at + right * b.x + t * b.y, thick, 0.0665)
 
 
 # a lane arrow 3 m long: 1 straight on, 2 to the left

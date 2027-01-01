@@ -47,24 +47,6 @@ float joint(float x, float p, float w, float f) {
 	return clamp((w * 0.5 - d) / max(f, 0.001) + 0.5, 0.0, 1.0) * min(1.0, w / max(f, 0.001) * 1.5);
 }
 
-// How long and how tall the upright face here is, in metres, if it is a rectangle; 0 if it has other corners. What its corners are
-// numbered by rides on them (roof_look.gdshaderinc roof_face works out a roof's sides the same way). eye: this spot as the camera
-// has it; up: which way is up for it.
-vec2 face_size(vec3 eye, vec3 up) {
-	int turn = int(v_first.z + 0.5) & 3;
-	vec2 on = v_at.xy - roof_corner(turn).xy;
-	on = turn == 0 ? on : (turn == 1 ? vec2(on.y, -on.x) : (turn == 2 ? -on : vec2(-on.y, on.x)));
-	float n = v_at.z - v_first.z;
-	vec3 px = pixel_share*dFdx(eye), py = pixel_share*dFdy(eye);
-	vec2 ax = pixel_share*dFdx(on), ay = pixel_share*dFdy(on);
-	float det = ax.x * ay.y - ax.y * ay.x;
-	if (abs(det) < 1e-14 || min(abs(n - on.x - on.y), abs(n - 3.0 * on.y + on.x)) > 0.01) return vec2(0.0);
-	vec3 a = (px * ay.y - py * ax.y) / det;
-	vec3 b = (py * ax.x - px * ay.x) / det;
-	float h = max(max(abs(dot(a, up)), abs(dot(b, up))), 0.001);
-	return vec2(length(cross(a, b)) / h, h);
-}
-
 void fragment() {
 	vec3 n = normalize(w_n);
 	bool lies = abs(n.y) > 0.72;
@@ -85,14 +67,6 @@ void fragment() {
 		if (!lies) u.x = dot(w_p.xz, line);
 		vec2 wide = lies ? vec2(length(vec2(px.x, py.x)), length(vec2(px.z, py.z))) : vec2(length(vec2(dot(px.xz, line), dot(py.xz, line))), length(vec2(px.y, py.y)));
 		vec2 lean = wall_face(u, wide, v_kind, v_own, alb, rough);
-		if (grain == 0 && photo_look.x > 0.75 && v_kind.x > 0.72 && v_kind.y < 0.05 && wide.x < 0.7) {      // a long band of smooth stone
-			vec2 size = face_size(VERTEX, VIEW_MATRIX[1].xyz);
-			if (size.x > 2.0 && size.y < 1.1) {
-				vec2 stones = wall_stones(u.x, wide.x);
-				alb *= stones.x;
-				lean.x += stones.y;
-			}
-		}
 		vec3 turn = lies ? vec3(lean.x, 0.0, lean.y) : vec3(along.x * lean.x, lean.y, along.y * lean.x);
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(turn, 0.0)).xyz);
 		grain = 0;

@@ -160,8 +160,7 @@ func _frame_work(delta: float) -> void:
 	var fwd := Vector3(d.x, 0, d.z)
 	if h < 40.0 and fwd.length() > 0.1:
 		pc = Vector3(o.x, 0, o.z) + fwd.normalized() * 35.0
-	# (somebody drives: round the car and the way it goes, whichever way they look)
-	people.set_view(people.ahead if people.wide else pc, h)
+	people.set_view(pc, h)
 	if OS.get_environment("LIFE_SIGDBG") != "":
 		var w = get_parent()
 		var sx: Dictionary = w.streets.xf.get("signal", {})

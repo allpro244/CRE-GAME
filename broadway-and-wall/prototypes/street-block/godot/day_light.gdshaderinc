@@ -3,8 +3,7 @@
 global uniform vec4 day_sun;     // toward it; w how much of a lid the clouds are
 global uniform vec4 day_beam;    // a quarter of the sun's light; w see day_sky's `gain`
 global uniform vec4 day_low;     // what the air hands on: from below, from the horizon, more toward the sun; the sky's own two
-                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium, and 0 above;
-                                 // day_side.w: how far off it begins there, city_air.gd CLEARED)
+                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium; 0 above)
 global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
@@ -19,6 +18,19 @@ vec3 sky_from(vec3 v) {
 	return vec3(max(c.r + min(c.r - c.g, 0.0) * deeper, 0.0), c.g, c.b + max(c.b - c.g, 0.0) * deeper);
 }
 
+// its green alone, which a camera draws as it measures
+float sky_green(vec3 v) {
+	float up = max(v.y, 0.0);
+	float c = dot(v, day_sun.xyz);
+	float m = air_mass(up);
+	float air = CLEAN_AIR.g + HAZE_AIR.g * mix(1.0, 0.358, day_dome.w);
+	float through = (air + day_sun.w) * m;
+	float past = through - (air + OZONE.g) * air_mass(max(day_sun.y, 0.0));
+	past = abs(past) < 0.002 ? 0.002 : past;
+	float once = day_beam.g * day_beam.w * m * (CLEAN_AIR.g * 0.75 * (1.0 + c * c) + HAZE_AIR.g * mix(1.0, 0.358, day_dome.w) * 0.95 * air_onward(c)) * (1.0 - exp(-past)) / past;
+	return once + mix(day_sky_level.g, day_sky_top.g, 1.0 - exp(-3.0 * up)) * (1.0 - exp(-through));
+}
+
 vec3 air_from(vec3 v) {
 	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb, day_dome.w);
 }
@@ -27,7 +39,7 @@ vec3 air_from(vec3 v) {
 // Above Medium the haze is a pass over the finished picture (city_air.gd) and this adds nothing.
 vec4 haze_to(vec3 v, float way, vec4 over) {
 	if (day_low.w <= 0.0) return over;
-	vec3 air = 1.0 - exp(-day_low.w * max(way - day_side.w, 0.0) * air_takes(day_dome.w));
+	vec3 air = 1.0 - exp(-day_low.w * way * air_takes(day_dome.w));
 	float all = 1.0 - (1.0 - over.a) * (1.0 - air.g);
 	return vec4((over.rgb * over.a * (1.0 - air) + air_from(v) * air) / max(all, 0.0001), all);
 }
@@ -42,12 +54,18 @@ vec3 sea_out(vec3 at) {
 }
 
 // THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square
-// slope is 0.003 + 0.00512 x the wind in m/s, 0.039 in the breeze of a fine day. Where they are smaller than a pixel, one sees
+// slope is 0.003 + 0.00512 x the wind in m/s, 0.026 in the light breeze of a fine day. Where they are smaller than a pixel, one sees
 // more of those that lean toward the eye, the more so the flatter the look: so far water mirrors a third of the sky, and that
-// from 13 degrees up, where a still pond mirrors nearly all of it from the horizon. Both fits below are to the full sum over the slopes
+// from 11 degrees up, where a still pond mirrors nearly all of it from the horizon. Both fits below are to the full sum over the slopes
 // (Fresnel's law for water, 1.5 to 75 degrees down, slopes of 0.002 to 0.05): within 3 parts in a hundred.
-const vec3 SEA_BODY = vec3(0.042, 0.0435, 0.033);   // what New York's harbour gives back of the light that goes in: olive (ten air photographs)
-const float SEA_SLOPES = 0.039;
+//
+// Its two tones are fitted to the water of six clear photos of New York whose place, lens and sun are known, 1 to 39 degrees down:
+// olive brown under the eye and a pale grey far out, blue over red from 0.6 to 1.5. The harbour gives back 3 to 4 parts in a hundred
+// of the light that goes in, less of the blue (silt, and what the rivers bring from the woods). And the sky in it is far paler than
+// over it: with the sky as it is drawn overhead the sea came out twice as blue as theirs.
+const vec3 SEA_BODY = vec3(0.0395, 0.0362, 0.0245);
+const float SEA_SLOPES = 0.026;
+const float SEA_PALE = 0.75;      // how far the blue and the red of the sky in it go to its green
 
 // how much of the sky waves of mean square slope `spread` mirror, seen at `c`, the cosine to their mean slope's normal
 float sea_mirror(float c, float spread) {
@@ -87,6 +105,7 @@ float sun_on_sea(vec3 v, vec3 sun, vec2 slope, float spread) {
 vec3 sea_from(vec3 v) {
 	float m = sea_mirror(-v.y, SEA_SLOPES);
 	vec3 light = 4.0 * day_beam.rgb * day_sun.y + day_dome.rgb;
-	return SEA_BODY * (1.0 - m) * light + m * sky_from(sea_sky(vec3(v.x, -v.y, v.z), SEA_SLOPES))
+	vec3 sky = sky_from(sea_sky(vec3(v.x, -v.y, v.z), SEA_SLOPES));
+	return SEA_BODY * (1.0 - m) * light + m * mix(sky, sky.ggg, SEA_PALE)
 		+ 4.0 * day_beam.rgb * min(sun_on_sea(v, day_sun.xyz, vec2(0.0), SEA_SLOPES), 2.0);
 }

@@ -11,8 +11,8 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 | Part | What it does | Code | From |
 |---|---|---|---|
 | always | sun and sky as New York's weather stations measured them, by the sun's height, the month and the haze; what roads, walks and paint give back of the light | `photo_look.gd` AIRS, GROUND; `day_light.gdshaderinc` | Low |
-| `camera` | exposure that follows the light, the curve of 14 real cameras; from Max up a meter that opens in a street | `photo_look.gd` CAMERA, `atmosphere.gd` `_photo_camera`, `_open_up` | Low |
-| `air` | haze from the first metre, bluer and brighter by where one looks (Low and Medium: the engine's fog in the same colours) | `city_air.gd` | Low |
+| `camera` | exposure that follows the light, the curve of 14 real cameras, a white balance that gets warmer down in a street (not under cloud); from Max up a meter that opens there and shade lifted as photographers lift it | `photo_look.gd` CAMERA, `atmosphere.gd` `_photo_camera`, `_open_up` | Low |
+| `air` | haze from the nearest ground in the picture on, as a photographer sets the black by the blocks in front; bluer and brighter by where one looks (Low and Medium: the engine's fog in the same colours) | `city_air.gd` CLEARED | Low |
 | `shore` | the low city across the water, to the hills (Low and Medium: the land alone; High: houses near the water) | `far_shore.gd` | Low |
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
 | `shadows` | small things keep their shadow from higher up: seen from above, the whole shadow map is one layer that ends where the ground leaves the picture | `atmosphere.gd` `sun_reach` | Medium |

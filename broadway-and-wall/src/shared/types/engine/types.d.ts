@@ -1974,7 +1974,7 @@ export interface PortfolioSale {
     unsolicited?: boolean;
     /** Firms that turned your price down, and that price: each is back only when it would pay it, or your ask where that is now less. */
     passed?: Record<string, number>;
-    /** Absent: shown to every buyer. "quiet": off market, one buyer at a time. */
+    /** "marketed": every buyer, at the fee one marketed building pays. "quiet": off market, one buyer at a time, at the quiet rate. Absent: an unsolicited bid, or a package from an older save; shown to every buyer, at the quiet rate. */
     mode?: "marketed" | "quiet";
     /** What your broker may sign or turn down without you, as on one building's listing. */
     instructions?: SaleInstructions;

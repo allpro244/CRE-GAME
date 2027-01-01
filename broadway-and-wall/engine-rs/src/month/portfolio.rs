@@ -305,7 +305,10 @@ fn back_at(s: &GameState, i: usize) -> Option<f64> {
 /// A firm whose bid was turned away at the number it stood at, without one of yours to come back to: it is back only with more, as
 /// one on a single building is (sales.rs may_return). Kept apart from `passed`, which holds what you asked of it.
 pub fn turn_away(s: &mut GameState, bid: &PortfolioSaleBidsItem) {
-    if let Some(ps) = s.portfolioSale.as_mut() { ps.declined.get_or_insert_with(JsMap::new).set(bid.firmId.as_deref().unwrap_or(&bid.name), bid.price); }
+    let Some(ps) = s.portfolioSale.as_mut() else { return };
+    let (m, who) = (ps.declined.get_or_insert_with(JsMap::new), bid.firmId.as_deref().unwrap_or(&bid.name));
+    m.remove(who);   // (kept in the order they were turned away: tick_package `turn`)
+    m.set(who, bid.price);
 }
 /// What a firm pays for the package at the most today, or nothing where it cannot buy it at what it bid. A bid you have countered is
 /// its last word, so it pays that.
@@ -436,7 +439,9 @@ fn tick_package(s: &mut GameState, p: &P) {
             } else {
                 let due = |s: &GameState, i: usize| listed_m + package_read(s, i, &bbls).2;
                 let mut ready: Vec<usize> = if indicative >= ask * REACH { pool.iter().copied().filter(|&i| month >= due(s, i)).collect() } else { Vec::new() };
-                firmops::js_sort_by(&mut ready, |&a, &b| { let d = due(s, a) - due(s, b); if d != 0.0 && !d.is_nan() { d } else if s.rivals[a].id < s.rivals[b].id { -1.0 } else { 1.0 } });
+                // (one turned away waits for those that have not been heard: off market it came back a little higher and kept them all out)
+                let turn = |s: &GameState, i: usize| s.portfolioSale.as_ref().and_then(|ps| ps.declined.as_ref()).and_then(|m| m.0.iter().position(|(k, _)| *k == s.rivals[i].id || *k == s.rivals[i].name)).map_or(0.0, |at| 1.0 + at as f64);
+                firmops::js_sort_by(&mut ready, |&a, &b| { let d = turn(s, a) - turn(s, b); if d != 0.0 { return d; } let d = due(s, a) - due(s, b); if d != 0.0 && !d.is_nan() { d } else if s.rivals[a].id < s.rivals[b].id { -1.0 } else { 1.0 } });
                 if !ready.is_empty() && nbids < if quiet { 1 } else { 3 } {
                     let who = ready[0];
                     let limit = package_read(s, who, &bbls).1;

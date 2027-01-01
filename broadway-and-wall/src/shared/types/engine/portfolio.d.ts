@@ -208,7 +208,7 @@ export interface PortfolioSettlement {
     /** The bundle is the fund's book: `netToYou` is what reaches the vehicle, not the sponsor. */
     toFund: boolean;
 }
-/** `mode`: how the package is or would be sold, for its broker's fee. Absent: the package for sale's own. */
+/** `mode`: how the package is or would be sold, for its broker's fee. Absent: the package for sale's own, or marketed where none is. */
 export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, bbls: string[], price: number, mode?: "marketed" | "quiet"): PortfolioSettlement;
 /**
  * CLOSE IT. Every building settles individually, because that is what actually

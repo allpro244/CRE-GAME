@@ -8570,7 +8570,7 @@ pub struct PortfolioSale {
     pub bids: Vec<PortfolioSaleBidsItem>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub unsolicited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub passed: Option<JsMap<JsNum>>,
-    /// None: shown to every buyer. Quiet: one buyer at a time.
+    /// Quiet: one buyer at a time. None: shown to every buyer, at the quiet rate (listed before packages had a mode, or a bid nobody asked for).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mode: Option<HoldingSaleMode>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub instructions: Option<SaleInstructions>,
     /// 1 once best and final is called, until a new bidder comes.

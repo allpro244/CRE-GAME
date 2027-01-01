@@ -458,8 +458,8 @@ func _parts(name: String) -> Array:
 	var lf = s.life
 	match name:
 		"life": return [lf] if lf else []
-		# the sun's shadow of every car but the nearest, drawn apart from the cars (flow.gd SHADOW_M)
-		"carshadows": return lf.flow.get_children().filter(func(c): return c is MultiMeshInstance3D and c.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) if lf and lf.flow else []
+		# the sun's shadow of every car but the nearest, drawn apart from the cars (flow.gd SHADOW_M; the parked ones': streets.gd)
+		"carshadows": return (w.streets.car_hulls if w and w.streets else []) + (lf.flow.get_children().filter(func(c): return c is MultiMeshInstance3D and c.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) if lf and lf.flow else [])
 		"traffic", "flow", "people", "signs": return [lf.get(name)] if lf and lf.get(name) else []
 		"marks": return [s.marks]
 		"buildings": return w.chunks.values() + [w.mason] if w else []

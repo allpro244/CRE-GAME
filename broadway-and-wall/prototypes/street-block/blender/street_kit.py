@@ -916,7 +916,7 @@ def foodcart():
     p.box(steel, (0, 0, 0.72), (2.0, 1.0, 0.7))                      # the body
     # the printed side panels a cart wears: a yellow field, a red band, a blue foot
     for y in (-0.505, 0.505):
-        p.box(yel, (0, y, 0.86), (1.96, 0.02, 0.36))
+        p.box(yel, (0, y, 0.855), (1.96, 0.02, 0.35))
         p.box(red, (0, y, 0.6), (1.96, 0.02, 0.14))
         p.box(blue, (0, y, 0.44), (1.96, 0.02, 0.12))
     p.box(dark, (0, -0.52, 0.86), (0.9, 0.02, 0.26))                 # the serving hatch
@@ -1343,7 +1343,8 @@ SHED_L, SHED_D, SHED_Z = 3.05, 3.0, 3.0
 
 
 def _shed_mats():
-    return (mat("shedgreen", (0.07, 0.17, 0.1), 0.75), mat("shedpipe", (0.42, 0.43, 0.42), 0.45, 0.7),
+    # (hunter green, as the city's rules ask: Pantone 357, a little faded)
+    return (mat("shedgreen", (0.026, 0.092, 0.045), 0.7), mat("shedpipe", (0.42, 0.43, 0.42), 0.45, 0.7),
             mat("shedsoffit", (0.72, 0.7, 0.64), 0.85), mat("shedlight", (0.95, 0.95, 0.9), 0.3, emit=(1.0, 0.97, 0.88)),
             mat("shedwood", (0.5, 0.38, 0.24), 0.85))
 
@@ -1365,13 +1366,17 @@ def shed_bay():
     _shed_posts(p, pipe, -L / 2)
     for y in (D / 2 - 0.12, -D / 2 + 0.15):                          # the beams along the posts
         p.box(pipe, (0, y, Z - 0.17), (L, 0.12, 0.16))
+    # (what lies behind the board ends 7 cm short of its face: in one plane with it, the edge looked torn)
+    back, deep = -0.035, D - 0.07
     for x in (-L / 2 + 0.76, 0.0, L / 2 - 0.76):                     # joists across
-        p.box(wood, (x, 0, Z - 0.17), (0.08, D, 0.14))
-    p.box(soffit, (0, 0, Z - 0.09), (L, D, 0.02))                    # the soffit, seen from the walk
-    p.box(wood, (0, 0, Z), (L, D, 0.16))                             # deck
+        p.box(wood, (x, back, Z - 0.175), (0.08, deep, 0.14))
+    p.box(soffit, (0, back, Z - 0.09), (L, deep, 0.02))              # the soffit, seen from the walk
+    p.box(wood, (0, back, Z), (L, deep, 0.16))                       # deck
     p.box(green, (0, D / 2 - 0.03, Z + 0.55), (L, 0.05, 1.1))       # parapet on the street side
     p.box(green, (0, D / 2 - 0.03, Z - 0.1), (L, 0.06, 0.2))        # fascia over the beam
     p.box(pipe, (0, D / 2 - 0.03, Z + 1.13), (L, 0.09, 0.06))       # the parapet's cap
+    for x in (-L / 3, 0.0, L / 3):                                   # a batten over each seam of its plywood
+        p.box(green, (x, D / 2 + 0.005, Z + 0.55), (0.07, 0.02, 1.09))
     p.box(green, (0, -D / 2 + 0.05, Z + 0.2), (L, 0.05, 0.4))       # a low kick board on the house side
     p.box(light, (0.4, 0.15, Z - 0.26), (1.2, 0.1, 0.04))           # one strip light a bay
     p.box(pipe, (0.4, 0.15, Z - 0.22), (1.25, 0.14, 0.04))
@@ -1768,7 +1773,7 @@ def _flexpost(p, body, band, foot, x, y):
     p.cyl(body, (x, y, 0.42), 0.036, 0.78, 10)
     p.cyl(body, (x, y, 0.83), 0.036, 0.04, 10, r2=0.02)
     for z in (0.6, 0.72):
-        p.cyl(band, (x, y, z), 0.0375, 0.07, 10)
+        p.cyl(band, (x, y, z), 0.039, 0.07, 10)
 
 
 def mediannose():

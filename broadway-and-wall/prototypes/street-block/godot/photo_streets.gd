@@ -475,8 +475,9 @@ static func _cells_of(ring: PackedVector2Array, box: Rect2) -> Array:
 func _box(n: Dictionary, of: Dictionary) -> Vector2:
 	var none := Vector2(-1.0, -1.0)
 	if n.legs.size() < 4 or of.st.left + of.st.right < 11.0: return none
-	# (and only in the middle ninth of every square of 330 m: picked one by one, two stood in a row down an avenue)
-	if floorf(fposmod(n.at.x, 330.0) / 110.0) != 1.0 or floorf(fposmod(n.at.y, 330.0) / 110.0) != 1.0: return none
+	# (and only in one of the 25 parts of every square of 600 m: picked one by one, two stood in a row down an avenue, and one in nine
+	# parts of 330 m was still a net on every avenue seen from the air)
+	if floorf(fposmod(n.at.x, 600.0) / 120.0) != 2.0 or floorf(fposmod(n.at.y, 600.0) / 120.0) != 2.0: return none
 	if S.edge != null and S.edge.country.has(of.st.p.id): return none
 	var wide := 0.0
 	for l in n.legs:
@@ -599,8 +600,8 @@ func _signs(mb, M: Dictionary, st: Dictionary) -> void:
 		if side == 2:
 			var d: float = held[e] + 9.0
 			while d < till:
-				S._letters(mb, mat, at.call(d, 1.95), fwd, "BUS")
-				S._letters(mb, mat, at.call(d - 3.6, 1.95), fwd, "ONLY")
+				S._letters(mb, mat, at.call(d, 1.95), fwd, "BUS", true)
+				S._letters(mb, mat, at.call(d - 3.6, 1.95), fwd, "ONLY", true)
 				d += 52.0
 		elif side == 3:
 			var d: float = held[e] + 6.0

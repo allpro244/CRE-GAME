@@ -223,7 +223,8 @@ void fragment() {
 		iron *= (fresh && h < 0.24 ? 1.5 : 0.95) * (0.8 + 0.4 * m);
 	}
 	// what the years do: a little lighter and darker, tyres that polish two tracks a lane, the oil between them where cars wait
-	tone *= 1.0 + n1 * 0.16 + n2 * 0.16 + n3 * 0.16;
+	// (First Avenue and East Broadway: these blotches are 2 parts in 100, no more than its stones at 40 m)
+	tone *= 1.0 + n1 * 0.08 + n2 * 0.14 + n3 * 0.08;
 	float near_end = (own.y < 0.0 ? sheet.y : own.y) - at.x, near_start = at.x - (own.x < 0.0 ? sheet.x : own.x);
 	float stands = junction ? 0.0 : moving * (1.0 - smoothstep(0.0, 24.0, left ? near_start - 3.0 : near_end - 3.0)) * step(0.0, left ? own.x : own.y);
 	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.14 + 0.11 * stands) * clamp(1.0 + 1.6 * n2 + 1.0 * n3, 0.15, 1.5) * (0.4 + 0.6 * age);
@@ -241,6 +242,7 @@ void fragment() {
 	// CRACKS. The picture the stones come from has a wide one from top to bottom and a row of broken ones beside it: laid along the
 	// street where two lanes meet, and aslant here and there. Drawn as lines they were ribbons of one width.
 	float gap = 0.0;      // how wide open it is here
+	float thin_ = 1.0;
 	vec2 crack = vec2(0.0);      // metres across it and along it
 	bool along = false;
 	float kind = 0.0;
@@ -262,8 +264,9 @@ void fragment() {
 			kind = bay;
 			gap = step(abs(off_), 0.18) * smoothstep(reach, reach * 0.6, abs(from));
 		}
-		// (none in iron, nor where the road was closed again since)
+		// (none in iron, nor where the road was closed again since; 4 cm wide at most, and as faint as its share of a wider pixel)
 		gap *= (1.0 - smoothstep(0.12, 0.3, pixel)) * (1.0 - max(bare, lid));
+		thin_ = min(1.0, 0.04 / (along ? px.y : px.x));
 	}
 
 	// Asphalt is grey, black when fresh; only the palest has some of the warmth of its stones.
@@ -271,16 +274,25 @@ void fragment() {
 	float rough = 0.86 - 0.10 * track;
 
 	// Close up: the stones in the asphalt. From a strip of a photograph between two of its cracks, turned over at either edge.
+	// (Seen along a street a pixel is many times as long as it is wide, and holds fewer of them than that: they show to 60 m and more.)
 	float close = 1.0 - smoothstep(0.02, 0.07, pixel);
+	float held = photo_look.x > 0.75 ? 1.0 - smoothstep(0.08, 0.30, sqrt(px.x * px.y)) : close;
 	vec2 st = at / 3.6 + vec2(seed * 7.0, floor(seed * 50.0) * 0.37);
 	vec2 stone = vec2(0.19 + 0.27 * abs(fract(st.x * 1.85) * 2.0 - 1.0), st.y);
 	vec2 gx = dFdx(st), gy = dFdy(st);
 	float grain = 1.0;
 	vec2 tilt = vec2(0.0);
 	const vec3 even = vec3(0.333);
-	if (close > 0.0) {
+	if (held > 0.0) {
 		tilt = (textureGrad(tex_nor, stone, gx, gy).rg * 2.0 - 1.0) * close;
-		grain = dot(textureGrad(tex_diff, stone, gx, gy).rgb, even) / max(dot(textureLod(tex_diff, stone, 6.0).rgb, even), 0.001);
+		float apart = photo_look.x > 0.75 ? smoothstep(0.012, 0.03, pixel) : 0.0;
+		if (apart < 1.0) grain = dot(textureGrad(tex_diff, stone, gx, gy).rgb, even) / max(dot(textureLod(tex_diff, stone, 6.0).rgb, even), 0.001);
+		if (apart > 0.0) {
+			// (turned over at its edges the strip makes rings and wings, which show from farther off than its stones. There it lies edge to edge,
+			// each time farther along, and without its larger shapes)
+			vec2 on = vec2(0.19 + 0.27 * fract(st.x * 3.7), st.y + 0.381 * floor(st.x * 3.7));
+			grain = mix(grain, dot(textureGrad(tex_diff, on, gx, gy).rgb, even) / max(dot(textureLod(tex_diff, on, 5.0).rgb, even), 0.001), apart);
+		}
 	}
 	if (gap > 0.0) {
 		// (the wide crack at 0.122 of the picture's width, the broken ones at 0.755. Only its darks count, laid over the road's own stones:
@@ -302,8 +314,8 @@ void fragment() {
 	if (!junction) {
 		if (side > 1.5 && side < 2.5) {
 			// a bus lane: whole for a few years, then thinned under the wheels and in spots, and gone where the road was dug up
-			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(1.28 - 0.50 * worn - 0.25 * track * worn + n2 * 0.9 + n3 * 0.5, 0.0, 1.0);
-			col = mix(col, BUS * (0.9 + 0.5 * n1 + 0.5 * n2) * clamp(0.55 + 4.0 * tone, 0.7, 1.15), red * smoothstep(0.76, 0.92, closed) * (1.0 - bare));
+			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(1.28 - 0.50 * worn - 0.25 * track * worn + n2 * 0.6 + n3 * 0.5, 0.0, 1.0);
+			col = mix(col, BUS * (0.9 + 0.25 * n1 + 0.35 * n2) * clamp(0.55 + 4.0 * tone, 0.7, 1.15), red * smoothstep(0.76, 0.92, closed) * (1.0 - bare));
 			coat = within(in_kerb, 3.55, 3.72, px.y);
 		} else if (side > 2.5 && side < 3.5) {
 			float green = within(in_kerb, 0.35, 1.98, px.y) * clamp(0.92 - 0.45 * worn + n2 * 0.9 + n3 * 0.7, 0.0, 1.0);
@@ -390,14 +402,14 @@ void fragment() {
 	rough = mix(rough, 0.7, tar * 0.8);
 	col = mix(mix(col, coating, coat), IRON * iron, lid);
 	rough = mix(mix(rough, 0.6, coat), 0.66, lid);
-	col *= 1.0 - mix(0.5, 0.85, close) * gap;
+	col *= 1.0 - mix(0.5, 0.85, close) * thin_ * gap;
 
 	// The stones again, as light and dark and as a rough surface.
 	vec3 lay = vec3(0.0, 1.0, 0.0);      // the surface's own up, in the world
-	if (close > 0.0) {
+	if (held > 0.0) {
 		// (old road has lost the tar between its stones, and the brightest are three times its mean; fresh road and wheel tracks are smooth.
 		// Past 1, to give back what the card's filter takes: grain 0.43 to 0.57 of the mean on First Avenue, 0.30 here without)
-		col *= max(1.0 + (grain - 1.0) * mix(0.75, 1.3, age) * (1.0 - 0.35 * track) * (1.0 - max(0.5 * coat, 0.8 * lid)) * close, 0.2);
+		col *= max(1.0 + (grain - 1.0) * mix(0.75, 1.3, age) * (1.0 - 0.35 * track) * (1.0 - max(0.5 * coat, 0.8 * lid)) * held, 0.2);
 		col = min(col, vec3(0.85));      // (no stone in the paint gives back more light than it gets)
 		lay = normalize(vec3(tilt.x, 1.6 + coat, tilt.y));
 	}

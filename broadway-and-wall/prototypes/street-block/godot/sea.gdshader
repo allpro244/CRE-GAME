@@ -41,6 +41,7 @@ const vec2 WIND = vec2(0.923, -0.385);      // where it blows, east and south: w
 const vec2 ACROSS = vec2(0.955, 0.296);     // 40 degrees off it, for the second reading
 const float WAVES = 0.00595;                // the mean square slopes of the two pictures (sea_waves.gd SLOPES and SHIPS_SLOPE)
 const float RIPPLES = 0.0125;
+const float FAR_GRAIN = 1.7;                // how much far_grain adds to the gusts
 
 // Boats (boats.gd). Each keeps to a lane round the town. `lanes` says where those run, a 128th of a turn from corner to corner about
 // `lanes_mid`: how far out the innermost is, how much that grows to the next corner, how far beyond it the outermost is, and how much
@@ -63,6 +64,34 @@ float patches(vec2 p) {
 	vec4 h = fract(g.xzxz * g.yyww);
 	vec2 m = mix(h.xz, h.yw, u.x);
 	return mix(m.x, m.y, u.y);
+}
+
+// The same of whole numbers mixed bit by bit, for cells of a few pixels: in patches() some rows and columns come out low, one and all,
+// and so small they stood on the river as straight lines.
+float chance(vec2 p) {
+	vec2 a = floor(p), f = p - a;
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	uvec2 i = uvec2(ivec2(a));
+	uvec4 h = (uvec4(i.x, i.x + 1u, i.x, i.x + 1u) * 1597334677u) ^ (uvec4(i.y, i.y, i.y + 1u, i.y + 1u) * 3812015801u);
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	vec4 v = vec4(h >> 8u) / 16777216.0;
+	vec2 m = mix(v.xz, v.yw, u.x);
+	return mix(m.x, m.y, u.y);
+}
+
+// Far water. In nine photographs from the air it is uneven by 1 to 1.5 parts of L* from one pixel to the next, for a pixel there holds
+// few waves, and by 0.4 to 1 over 16 pixels. The pictures of the waves are lost by then, so this is chance: cells four pixels wide and one
+// and a half deep, laid along the look (in 32 ways) but fixed to the water, in powers of two that go over into each other. -0.5 to 0.5.
+float far_grain(vec2 at, vec2 look, float wide, float deep) {
+	float way = (floor(atan(look.y, look.x) * 32.0 / TAU) + 0.5) * TAU / 32.0;
+	vec2 away = vec2(cos(way), sin(way));
+	vec2 size = log2(vec2(4.0 * wide, 1.5 * deep));
+	vec2 k = floor(size);
+	vec2 t = size - k;
+	vec2 q = vec2(dot(at, vec2(-away.y, away.x)), dot(at, away)) * exp2(-k);
+	float four = mix(mix(chance(q), chance(q * vec2(0.5, 1.0) + 7.0), t.x), mix(chance(q * vec2(1.0, 0.5) + 13.0), chance(q * 0.5 + 29.0), t.x), t.y);
+	vec2 left = (1.0 - t) * (1.0 - t) + t * t;      // (the mean of two chances lies nearer the middle than one)
+	return (four - 0.5) * inversesqrt(left.x * left.y);
 }
 
 varying vec3 wpos;
@@ -325,7 +354,12 @@ void fragment() {
 		float middling = mix(0.5, patches(mat2(vec2(-0.0052, -0.0112), vec2(0.0112, -0.0052)) * bent + vec2(0.8 * large, 0.0)), own.y);
 		float small = mix(0.5, patches(mat2(vec2(0.0270, -0.0160), vec2(0.0160, 0.0270)) * bent + vec2(0.9 * middling, 0.0)), own.z);
 		gust = smoothstep(0.24, 0.74, 0.46 * large + 0.31 * middling + 0.23 * small);
-		slick = (1.0 - smoothstep(0.0, 0.10, abs(0.6 * large + 0.4 * middling - 0.48) + 0.10 * (small - 0.5))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y;
+		// (from high up and far off these patches were smoke on the water, and it had no grain)
+		float wide = min(length(dx), length(dy));
+		float off = smoothstep(1.0, 4.0, wide);
+		gust = mix(gust, 0.5, 0.5 * off);
+		if (deep > 2.0) gust = max(gust + FAR_GRAIN * smoothstep(2.0, 10.0, deep) * far_grain(at - TIME * vec2(2.9, -1.1), ray.xz, wide, deep), 0.0);
+		slick = (1.0 - smoothstep(0.0, 0.10, abs(0.6 * large + 0.4 * middling - 0.48) + 0.10 * (small - 0.5))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y * (1.0 - 0.6 * off);
 		mud = 0.28 * drift + 0.28 * swirl + 0.26 * middling + 0.18 * small;
 	}
 	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.

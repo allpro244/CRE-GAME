@@ -11,4 +11,5 @@ const SMALL := 1 << 2            # seen as ever, left out of the city's reflecti
 const REFLECTION_ONLY := 1 << 10 # for the reflection alone: no camera sees it
 const WATER := 1 << 11          # sea, ponds and streams (on layer 1 as well): with the photographic look they alone mirror that reflection
 const DESK := 1 << 12            # on in the Build desk's camera alone: there the town's street light does not reach (city_light.gdshaderinc)
-const CAMERA := 0xFFFFF & ~REFLECTION_ONLY & ~DESK
+const CARD := 1 << 13            # and this while it takes its cards' pictures, which are kept: their glass has one afternoon in any weather (glass_look.gdshaderinc)
+const CAMERA := 0xFFFFF & ~REFLECTION_ONLY & ~DESK & ~CARD

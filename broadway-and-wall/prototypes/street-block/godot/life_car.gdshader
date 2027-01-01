@@ -17,15 +17,27 @@ varying vec4 ic;
 varying flat float own;      // (drive.gd works out the same for the one that is driven)
 varying flat vec2 ahead;     // the way it points, in the world
 
+// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
+// swing about the hip over the crank, the two legs half a turn apart
+vec3 pedal(vec3 v, vec2 uv, float t) {
+	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
+		float ang = 0.5 * sin(t * 7.0 + (uv.x > 0.0 ? 0.0 : 3.14159));
+		float y = v.y - 0.92;
+		float z = v.z - 0.16;
+		v.y = 0.92 + y * cos(ang) - z * sin(ang);
+		v.z = 0.16 + y * sin(ang) + z * cos(ang);
+	}
+	return v;
+}
+
 void vertex() {
 	vc = COLOR;
-	vec3 n = NORMAL;
-	VERTEX = no_sign(pedal(VERTEX, n, UV, TIME * 5.0), UV, INSTANCE_CUSTOM.rgb);
+	VERTEX = pedal(VERTEX, UV, TIME);
 	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
 	mp = VERTEX;
-	mn = n;
+	mn = NORMAL;
 	marks = UV;
-	NORMAL = photo_swell(vc.a, mp, n, UV.x);
+	NORMAL = photo_swell(vc.a, mp, NORMAL, UV.x);
 	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
 	ic = INSTANCE_CUSTOM;
 	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
@@ -37,14 +49,13 @@ void fragment() {
 	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
 	bool parked = ic.a < 0.25;
 	float brake = ic.a > 0.75 ? 1.0 : 0.0;
-	vec3 base; float open = 0.0; vec3 bent = vec3(0.0);
+	vec3 base; float open = 0.0;
 	bool photo = photo_look.x > 0.5;
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, ic.rgb, own, brake, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
+		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open);
 		coat = 0.0; nudge = vec3(0.0);
-		SPECULAR = is_pane(vc.a) ? PANE : COAT;
-		NORMAL = normalize(NORMAL + bent);
+		if (is_pane(vc.a)) SPECULAR = PANE;
 		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
 		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
@@ -66,10 +77,8 @@ void fragment() {
 		else IRRADIANCE.rgb *= day_on(vc, mp, marks);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			// (the engine dims what is mirrored in deep shade, by a guess: taken back)
-			float dim = clamp(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 0.15, 1.0);
-			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead, is_pane(vc.a)) * (1.0 - sn) * step(UNDER, mp.y) / dim, 1.0);
-			EMISSION += IRRADIANCE.rgb * open;      // (the street beyond it, in one tone: so little of it comes through)
+			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
+			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW), ahead) * open;
 		}
 	}
 }

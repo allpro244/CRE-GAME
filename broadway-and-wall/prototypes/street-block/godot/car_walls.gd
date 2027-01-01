@@ -90,7 +90,6 @@ const FEET := {
 	"car_suv": [[-0.95, -2.36, 0.95, 2.33, 1.78]],
 	"car_van": [[-1.00, -2.74, 1.00, 2.72, 2.09]],
 	"car_taxi": [[-0.97, -2.54, 0.97, 2.51, 1.98]],
-	"car_hatch": [[-0.87, -2.12, 0.87, 2.07, 1.50]],
 	"world/lamp": [[-0.13, -0.13, 0.13, 0.13, 3.8]],
 	"world/lamp_tall": [[-0.21, -0.21, 0.21, 0.21, 8.0]],
 	"world/steps": [[-1.12, -0.02, 1.12, 1.87, 1.7]],
@@ -110,7 +109,7 @@ const FEET := {
 	"site/site_toilet": [[-0.58, -0.58, 0.58, 0.58, 2.2]],
 	"site/truck_base": [[-1.35, -6.3, 1.35, 5.8, 3.0], [-3.0, -3.0, -1.35, -2.2, 1.0], [1.35, -3.0, 3.0, -2.2, 1.0], [-3.0, 5.0, -1.35, 5.8, 1.0], [1.35, 5.0, 3.0, 5.8, 1.0]],
 }
-const CARS := ["car_sedan", "car_suv", "car_van", "car_taxi", "car_hatch"]       # a parked one (streets.gd LIFE_CARS)
+const CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]       # a parked one (streets.gd LIFE_CARS)
 
 
 class Solid:

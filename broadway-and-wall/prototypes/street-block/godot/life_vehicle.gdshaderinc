@@ -66,36 +66,6 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed, f
 }
 
 
-// A cyclist's legs (blender/life_kit.py bike): in the model they hang straight down from the hip, UV.x says which (its sign the side; 1 thigh, 2
-// shin, 3 shoe) and UV.y is 0 on nothing else. The shoe goes round with its pedal, the other half a turn behind, and the knee follows.
-// `turn`: how far the crank has turned. (In the plane they move in: up, back.)
-const vec2 HIP = vec2(0.95, 0.17);
-const float BONE = 0.42;      // (hip to knee, knee to ankle)
-vec3 pedal(vec3 v, inout vec3 n, vec2 uv, float turn) {
-	if (abs(uv.y) > 0.5 || uv.x == 0.0 || abs(uv.x) > 3.5) return v;
-	float a = turn + (uv.x > 0.0 ? 0.0 : 3.14159);
-	vec2 way = vec2(0.39, 0.11) + 0.17 * vec2(cos(a), sin(a)) - HIP;
-	float far = min(length(way), 0.835);
-	way = normalize(way);
-	vec2 knee = HIP + way * 0.5 * far + sqrt(BONE * BONE - 0.25 * far * far) * vec2(-way.y, way.x);
-	vec2 ankle = HIP + way * far;
-	if (abs(uv.x) > 2.5) return vec3(v.x, v.yz + ankle - HIP + vec2(2.0 * BONE, 0.0));
-	bool thigh = abs(uv.x) < 1.5;
-	vec2 down = (thigh ? knee - HIP : ankle - knee) / BONE;
-	vec2 front = vec2(-down.y, down.x);
-	vec2 q = v.yz - HIP + vec2(thigh ? 0.0 : BONE, 0.0);
-	v.yz = (thigh ? HIP : knee) - down * q.x - front * q.y;
-	n.yz = -down * n.y - front * n.z;
-	return v;
-}
-
-
-// The cab's body in any other paint is a family's people carrier: without the light on its roof (blender/car_body.py sign: UV.x 70, and 30 the
-// number on it) and the letters on its doors. `at` in the car's own metres.
-bool is_cab(vec3 paint) { return paint.r - paint.b > 0.45; }
-vec3 no_sign(vec3 at, vec2 uv, vec3 paint) { return uv.x > 29.0 && at.y > 1.75 && (uv.x > 65.0 || uv.x < 31.0) && !is_cab(paint) ? vec3(at.x, 1.60, at.z) : at; }
-
-
 // snow lying on a vehicle's upper faces (model normal up): above 0.3 of city_snow a parked car
 // carries a blanket on its roof, bonnet and boot, a moving one only a thin film, patchy
 float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
@@ -111,13 +81,13 @@ float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
 // (UNDER: the height up to which nothing does), and the plain look folds it away.
 const float UNDER = 0.04;
 bool is_ground(vec4 c) { return c.a < 0.01 && c.r < 0.002 && c.g > 0.002 && c.g < 0.006; }
-// How much of the daylight reaches a part of a car. The road and the next car take it from the sills. That face begins a foot in from the sills,
-// where the sun never comes, and there photographs still have codes 30 to 55, with the asphalt's stones in it: the lit road round the car and its own
-// underside hand on a third, less towards the middle (the UV holds the face's half width and length).
+// How much of the daylight reaches a part of a car. The road and the next car take it from the sills. And of the road under it, all at the edge,
+// a third 0.2 m in, a twelfth 0.5 m in: what comes in under a sill 0.22 m high (the sun's own light its shadow stops).
 float day_on(vec4 vc, vec3 mp, vec2 uv) {
 	if (!is_ground(vc)) return mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));
-	vec2 in_ = max(uv - vec2(50.0, 4.0) - abs(mp.xz), vec2(0.0));
-	return mix(0.34, 0.20, smoothstep(0.0, 0.45, min(in_.x, in_.y)));
+	vec2 in_ = max(uv - vec2(50.0, 4.0) - abs(mp.xz), vec2(0.0));      // (from its edges: the UV holds its half width and length)
+	vec2 day = 1.0 - in_ / sqrt(in_ * in_ + 0.05);
+	return max(day.x + day.y - day.x * day.y, 0.10);      // (a tenth comes off the lit road and the car's own underside: photos have codes 3 to 17 there, not 0)
 }
 
 
@@ -131,7 +101,6 @@ float day_on(vec4 vc, vec3 mp, vec2 uv) {
 global uniform vec4 photo_look;
 global uniform float pixel_share;
 const float PANE = 0.72;
-const float COAT = 0.62;      // (and its lacquer a sixteenth)
 bool is_pane(float k) { return k > 0.625 && k < 0.875; }
 
 // The stones in the asphalt under a car, where the sun comes in to it: as light and dark as those beside it (a seventh up or down, about 1 cm
@@ -149,16 +118,16 @@ vec3 photo_swell(float k, vec3 at, vec3 n, float u) {
 	return normalize(n);
 }
 
-// WHAT SHOWS THROUGH A PANE, which is little: the windows on the far side with the street's light in them, and dark before those the seats
-// with their headrests, and in a car that drives whoever drives it. The glass's own color says where this car has them (blender/car_body.py): r the
-// front headrests, g the back ones (metres back from the car's middle, / 4 + 0.5; 0: none), b how high they stand (/ 2.5). `at` on the pane and `way`,
-// the look through it, in the car's own metres. Returns how much of what lies beyond comes through; `who` what is seen inside: 1 a seat, 2 a face, 3 a shirt.
+// WHAT SHOWS THROUGH A PANE: the windows on the far side with the street's light in them, and dark before those the seats with their
+// headrests, the dashboard and the steering wheel. The glass's own color says where this car has them (blender/car_body.py): r the front
+// headrests, g the back ones (metres back from the car's middle, / 4 + 0.5; 0: none), b how high they stand (/ 2.5). `at` on the pane and `way`, the look
+// through it, in the car's own metres. Returns how much of what lies beyond comes through; `lit` how much daylight falls on what is seen inside.
 float edge_in(float far, float pixel) { return clamp(0.5 - far / pixel, 0.0, 1.0); }
 float seat_in(vec2 q, vec2 head, vec2 back) {      // (q from the middle of the headrest: that, its back under it)
 	vec2 a = abs(q) - head; vec2 b = abs(q - vec2(0.0, -0.13 - back.y)) - back;
-	return min(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0), length(max(b, 0.0)) + min(max(b.x, b.y), 0.0)) - 0.05;
+	return min(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0), length(max(b, 0.0)) + min(max(b.x, b.y), 0.0)) - 0.03;
 }
-float see_through(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out float who) {
+float see_through(vec3 fit, vec3 at, vec3 way, float pixel, out float lit) {
 	bool wall = fit.g < 0.02;      // (a van: behind the front seats)
 	float front = (fit.r - 0.5) * 4.0; float rear = wall ? front : (fit.g - 0.5) * 4.0; float head = fit.b * 2.5;
 	float sill = head - 0.17; float lid = head + 0.17;
@@ -167,26 +136,31 @@ float see_through(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out flo
 	float end = ((into.z > 0.0 ? rear + 0.60 : front - 1.15) - at.z) / into.z;
 	float out_ = max(min(side, end), 0.0);
 	vec3 q = at + into * out_;
-	float soft = pixel * (1.0 + 0.4 * out_) + 0.05;
+	float soft = pixel * (1.0 + 0.4 * out_);
 	float open = edge_in(sill - q.y, soft) * edge_in(q.y - lid, soft);
 	if (side < end) open *= edge_in(0.045 - abs(q.z - 0.5 * (front + rear) + 0.10), soft) * edge_in(front - 0.95 - q.z, soft) * edge_in(q.z - rear - 0.40, soft);
 	else open *= wall && into.z > 0.0 ? 0.0 : edge_in(abs(q.x) - 0.60, soft);
-	// the seats, each a flat shape across the car
-	float hid = 0.0; who = 0.0;
+	// the dashboard, level under the windscreen; and the wheel over it
+	float flat_ = (sill - 0.02 - at.y) / min(into.y, -1e-4);
+	vec3 d = at + into * flat_;
+	lit = into.y < 0.0 && flat_ < out_ && d.z < front - 0.50 ? 0.55 : 0.0;
+	float ring = (front - 0.52 - at.z) / into.z;
+	vec2 r = (at + into * ring).xy - vec2(-0.37, sill - 0.05);
+	if (ring > 0.0 && ring < out_) open *= 1.0 - edge_in(abs(length(r) - 0.175) - 0.013, soft);
+	// the seats, each a flat shape across the car and one along it
+	float hid = 0.0;
 	for (int i = 0; i < 2; i++) {
-		float t = ((i == 0 ? front : rear) - at.z) / into.z;
+		float z = i == 0 ? front : rear;
+		float t = (z - at.z) / into.z;
 		vec3 a = at + into * t;
-		if (t > 0.0 && t < out_) hid = max(hid, edge_in(seat_in(vec2(abs(a.x) - 0.36, a.y - head), vec2(0.075, 0.035), vec2(0.18, 0.28)), soft));
+		if (t > 0.0 && t < out_) hid = max(hid, edge_in(seat_in(vec2(abs(a.x) - 0.36, a.y - head), vec2(0.095, 0.055), vec2(0.20, 0.30)), soft));
+		for (int s = -1; s < 2; s += 2) {
+			t = (float(s) * 0.36 - at.x) / into.x;
+			a = at + into * t;
+			if (t > 0.0 && t < out_) hid = max(hid, edge_in(seat_in(vec2(a.z - z + 0.25 * min(a.y - head + 0.08, 0.0), a.y - head), vec2(0.02, 0.055), vec2(0.04, 0.30)), soft));
+		}
 	}
-	if (hid > 0.3) who = 1.0;
-	// (on the left, a hand's breadth before the headrest)
-	float near = (front - 0.17 - at.z) / into.z;
-	if (driven && near > 0.0 && near < out_ + 0.6) {
-		vec3 a = at + into * near;
-		float face = length(vec2(a.x + 0.37, (a.y - head - 0.005) * 0.74)) - 0.082;
-		float chest = length(vec2((a.x + 0.37) * 0.92, max(a.y - head + 0.33, 0.0) * 1.15)) - 0.215;
-		if (min(face, chest) < 0.0) { who = face < 0.0 ? 2.0 : 3.0; hid = 1.0; }
-	}
+	lit = max(lit, 0.45 * hid);
 	return open * (1.0 - hid);
 }
 
@@ -222,152 +196,97 @@ float letters(vec2 uv, float own, float pixel) {
 	return mix(clamp((v - 0.42) / clamp(1.4 * pixel / w, 0.25, 1.0) + 0.5, 0.0, 1.0), p.y < -0.5 || p.y > 5.5 ? 0.0 : 0.42, smoothstep(0.7, 1.5, pixel / w));
 }
 
-// NO TWO ALIKE. By its own number a car has other wheels, other lamps, a grille in chrome or in black, and its sills in
-// black plastic or in its own paint: the models' colors say which part is which (blender/car_body.py C_RIM, C_PLASTIC ...).
-float its(float own, float n) { return fract(own * n + 0.137 * n); }
-bool near_to(float a, float b) { return abs(a - b) < 0.004; }
-vec4 its_own(vec4 vc, vec3 mp, float own) {
-	if (vc.a < 0.1) {
-		float w = its(own, 11.3);
-		if (near_to(vc.r, 0.50) || near_to(vc.r, 0.34) && near_to(vc.g, 0.343) || near_to(vc.r, 0.20)) {      // (its wheels: silver, graphite, black)
-			vc.rgb = w < 0.50 ? vec3(0.50, 0.505, 0.515) : (w < 0.78 ? vec3(0.17, 0.173, 0.18) : vec3(0.035, 0.036, 0.038));
-		} else if (near_to(vc.r, 0.10) && mp.z < -1.9 && mp.y > 0.35) {                                       // (the bars of its grille)
-			if (its(own, 17.9) < 0.45) vc.rgb = vec3(0.72, 0.725, 0.74);
-		} else if (near_to(vc.r, 0.042) && mp.y < 1.2 && its(own, 7.7) < 0.45) vc = vec4(1.0);               // (the sills and the edges of its arches)
-	} else if (vc.a < 0.625) {
-		// (the inner end of its lamps, before and behind, cut off or not)
-		float cut = its(own, 13.7);
-		if (abs(mp.x) < 0.44 + 0.30 * cut && cut < 0.62 && mp.y < 1.2) vc = vc.a > 0.375 ? vec4(0.016, 0.016, 0.018, 0.0) : vec4(1.0);
-	}
-	return vc;
-}
-
-// cells of a lamp, each with a mirror of its own behind it: a number up to 1 either way in each axis
-vec3 facet(vec3 mp, float size) {
-	vec3 c = floor(mp / size);
-	return fract(sin(vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453) * 2.0 - 1.0;
-}
-
-// `driven`: somebody sits at the wheel. `bent`: how far its lacquer, its panes, lamps and chrome lean off the way the model faces.
-vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, vec3 mp, vec3 mn, vec2 uv, vec3 way, float pixel, out float rough, out float metal, out vec3 em, out float open, out vec3 bent) {
-	if (pixel < 0.12) vc = its_own(vc, mp, own);
+vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 mn, vec2 uv, vec3 way, float pixel, out float rough, out float metal, out vec3 em, out float open) {
 	float k = vc.a;
 	vec3 base = vc.rgb;
 	metal = 0.0; em = vec3(0.0); open = 0.0;
 	float u = uv.x; float far = gap_far(u);
 	// (smooth up close; far off a pixel holds many ways a car faces, and their mean is no mirror)
-	float far_off = smoothstep(0.015, 0.16, pixel);
-	float gloss = mix(0.11, 0.32, far_off);
-	// (no panel is as flat as it is drawn: what it mirrors swims, a hand's breadth up and down at the houses over the way)
-	bent = (sin(mp.zxy * vec3(9.0, 13.0, 11.0) + own * 40.0) * 0.0035 + sin(mp.yzx * vec3(31.0, 23.0, 37.0) + own * 90.0) * 0.0012) * (1.0 - far_off);
+	float gloss = mix(0.06, 0.32, smoothstep(0.015, 0.16, pixel));
 	if (k > 0.875) {
 		base = clamp(pow(max(paint, vec3(0.125)), vec3(2.2)), 0.0, 0.74);      // (no lacquer is blacker than 1 part in 100, or purer, or whiter than 3 in 4)
 		rough = gloss;
-		if (u > 55.0) {                                                       // (a rider's jacket: cloth)
-			rough = 0.85; base = base * 0.8 + 0.008;
-		} else {
-			// (silver and grey paints have flakes of metal in them)
-			float grey = dot(base, vec3(0.33));
-			metal = grey > 0.03 && grey < 0.45 && abs(base.r - base.b) < 0.05 ? 0.22 : 0.0;
-			base *= u > 0.5 ? 1.0 - 0.95 * panel_gap(far, pixel) : 1.0 - 0.8 * clamp((0.007 + 0.5 * pixel - gap_old(mp, mn)) / pixel, 0.0, 1.0) * min(1.0, 0.014 / pixel);
-			if (u > 15.0 && u < 45.0 && is_cab(paint)) base = mix(base, vec3(0.012), letters(uv, own, pixel));      // (on a cab's doors)
-			// a glass roof over the front seats of two in five (none on a cab or a van: their roofs are higher)
-			if (mn.y > 0.9 && mp.y > 1.40 && mp.y < 1.745 && own < 0.4) {
-				float over = mp.y > 1.6 ? 0.95 : 0.45;
-				float pane = clamp((0.43 - abs(mp.x)) / pixel + 0.5, 0.0, 1.0) * clamp((min(mp.z + 0.16, over - mp.z)) / pixel + 0.5, 0.0, 1.0);
-				base = mix(base, vec3(0.014, 0.015, 0.017), pane); bent *= 1.0 - 0.8 * pane;
-			}
-			// dust along the sills
-			base = mix(base, vec3(0.15, 0.14, 0.125), 0.28 * smoothstep(0.75, 0.25, mp.y));
+		base *= u > 0.5 ? 1.0 - 0.9 * panel_gap(far, pixel) : 1.0 - 0.8 * clamp((0.007 + 0.5 * pixel - gap_old(mp, mn)) / pixel, 0.0, 1.0) * min(1.0, 0.014 / pixel);
+		if (u > 15.0 && u < 45.0) base = mix(base, vec3(0.012), letters(uv, own, pixel));      // (on a cab's doors)
+		// a glass roof over the front seats of two in five (none on a cab or a van: their roofs are higher)
+		if (mn.y > 0.9 && mp.y > 1.40 && mp.y < 1.745 && own < 0.4) {
+			float over = mp.y > 1.6 ? 0.95 : 0.45;
+			float pane = clamp((0.43 - abs(mp.x)) / pixel + 0.5, 0.0, 1.0) * clamp((min(mp.z + 0.16, over - mp.z)) / pixel + 0.5, 0.0, 1.0);
+			base = mix(base, vec3(0.014, 0.015, 0.017), pane);
 		}
+		// dust along the sills
+		base = mix(base, vec3(0.15, 0.14, 0.125), 0.22 * smoothstep(0.75, 0.25, mp.y));
 	} else if (k > 0.625) {
-		// almost all one sees in it is the street. Behind it, dark, the seats, black in most cars, grey or sand in some
-		rough = gloss * 0.8; bent *= 0.25;
-		float stuff = its(own, 7.13);
-		vec3 inside = stuff < 0.6 ? vec3(0.016, 0.017, 0.017) : (stuff < 0.88 ? vec3(0.034, 0.036, 0.035) : vec3(0.052, 0.047, 0.037));
-		bool dark = mp.z > (vc.r - 0.5) * 4.0 + 0.22 && its(own, 3.7) < 0.6;      // (behind the front seats more than half have dark glass)
-		base = mix(vec3(0.006, 0.007, 0.007), vec3(0.016, 0.018, 0.018), smoothstep(1.45, 0.90, mp.y));
+		// behind it the dashboard and the seats, black in most cars, grey or sand in some, lit from the sill up and dark under the
+		// roof; behind the front seats half the cars have dark glass
+		rough = gloss * 0.8;
+		float stuff = fract(own * 7.13);
+		vec3 inside = stuff < 0.6 ? vec3(0.020, 0.021, 0.021) : (stuff < 0.88 ? vec3(0.052, 0.055, 0.053) : vec3(0.080, 0.072, 0.056));
+		float front = u > 0.5 ? (vc.r - 0.5) * 4.0 : 0.0;
+		bool dark = mp.z > front + 0.22 && fract(own * 3.7) < 0.5;
+		if (dark) inside = vec3(0.011, 0.012, 0.013);
+		base = mix(vec3(0.011, 0.012, 0.012), inside, smoothstep(1.45, 0.90, mp.y));
 		if (u > 0.5 && vc.b > 0.1 && photo_look.x > 0.75 && pixel < 0.06) {
-			float who;
-			open = see_through(vc.rgb, mp, way, pixel, driven, who) * (dark ? 0.03 : 0.16) * (1.0 - smoothstep(0.03, 0.06, pixel));
-			if (who > 0.5) base = who > 2.5 ? mix(vec3(0.010), vec3(0.075), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9))) : (who > 1.5 ? mix(vec3(0.020, 0.012, 0.008), vec3(0.100, 0.058, 0.040), its(own, 29.3)) : inside * 0.35);
-			// (the stickers of the state and the city, in the corner before the driver)
-			vec2 s = vec2(mp.x + 0.55, mp.y - vc.b * 2.5 + 0.155);
-			if (mn.z < -0.2 && abs(mn.x) < 0.7) base = mix(base, s.x > 0.0 ? vec3(0.085, 0.115, 0.100) : vec3(0.12, 0.125, 0.13), edge_in(max(abs(abs(s.x) - 0.040) - 0.027, abs(s.y) - 0.024), pixel));
+			float lit;
+			open = see_through(vc.rgb, mp, way, pixel, lit) * (dark ? 0.10 : 0.55) * (1.0 - smoothstep(0.03, 0.06, pixel));
+			base = mix(vec3(0.010), inside * (0.6 + 1.6 * lit), 0.25 + 0.75 * clamp(lit * 2.0, 0.0, 1.0));
 		}
 		// (the black edge a pane is glued in by)
 		float seal = clamp((0.016 + 0.5 * pixel - far) / pixel, 0.0, 1.0) * min(1.0, 0.016 / pixel);
 		base = mix(base, vec3(0.008), seal); open *= 1.0 - seal;
 	} else if (k > 0.375) {
-		// (lamps: what the model has behind their lens, bright or dark, in a dark frame, and mirrors of many small faces)
-		float bright = its(own, 19.3) < 0.45 && vc.r < 0.1 ? 0.45 : vc.r;
-		bent = facet(mp, 0.028) * 0.28 * (1.0 - smoothstep(0.015, 0.04, pixel));
-		rough = 0.22; base = mix(vc.rgb, vec3(0.45, 0.46, 0.48), clamp(bright - vc.r, 0.0, 1.0)) * (0.40 + 0.5 * bent.x) * mix(smoothstep(0.003, 0.010, far), 1.0, smoothstep(0.006, 0.02, pixel)); metal = bright > 0.3 ? 0.6 : 0.2;
+		// (lamps: what the model has behind their lens, bright or dark, in a dark frame)
+		rough = 0.10; base = vc.rgb * 0.45 * mix(smoothstep(0.003, 0.010, far), 1.0, smoothstep(0.006, 0.02, pixel)); metal = 0.3;
 	} else if (k > 0.125) {
-		// (unlit they are a dull dark red, 104 to 161 in photographs, in bands: the light's own part, the reflector, a dark seam between)
-		bent = facet(mp, 0.022) * 0.20 * (1.0 - smoothstep(0.015, 0.04, pixel));
-		float band = abs(fract(mp.y / 0.034 + 0.15) - 0.5) * 2.0;
-		rough = 0.18; base = vc.rgb * vec3(0.135, 0.12, 0.13) * mix((0.35 + 0.95 * smoothstep(0.15, 0.55, band) + 0.6 * bent.y) * smoothstep(0.002, 0.012, far), 0.78, smoothstep(0.008, 0.022, pixel));
+		// (their lens has ribs, 12 mm apart)
+		rough = 0.10; base = vc.rgb * vec3(0.343, 0.24, 0.25) * mix(smoothstep(0.002, 0.009, far) * (0.55 + 0.9 * abs(fract(mp.y / 0.012) - 0.5) * 2.0), 1.0, smoothstep(0.004, 0.012, pixel));
 		em = vec3(1.0, 0.04, 0.02) * (braking * 2.0);
 	} else {
 		float lum = dot(vc.rgb, vec3(0.33));
-		bool shiny = lum > 0.16 && vc.b >= vc.r;      // (chrome and alloy are bluish in the models, number plates and box bodies are not)
-		if (shiny) bent = facet(mp, 0.045) * 0.10 * (1.0 - smoothstep(0.02, 0.05, pixel));      // (and so they sparkle in the sun)
-		rough = shiny ? (lum > 0.6 ? 0.20 : 0.34) : (lum < 0.018 && lum > 0.014 ? 0.10 : (lum < 0.1 ? 0.75 : 0.5));
+		bool shiny = lum > 0.3 && vc.b >= vc.r;      // (chrome and alloy are bluish in the models, number plates and box bodies are not)
+		rough = shiny ? (lum > 0.6 ? 0.15 : 0.3) : (lum < 0.018 && lum > 0.014 ? 0.10 : (lum < 0.1 ? 0.75 : 0.5));
 		metal = shiny ? (lum > 0.6 ? 0.9 : 0.5) : 0.0;      // (alloy rims are painted silver: bright in the shade too)
-		if (u > 15.0 && u < 45.0) {
-			// (New York's plates: white since 2020, gold before; and a few of New Jersey's pale yellow ones)
-			float from = its(own, 27.1);
-			if (u < 25.0) base = from < 0.46 ? vec3(0.66, 0.67, 0.67) : (from < 0.80 ? vec3(0.66, 0.34, 0.045) : vec3(0.62, 0.56, 0.27));
-			base = mix(base, u < 25.0 ? vec3(0.015, 0.025, 0.085) : vec3(0.012), letters(uv, own, pixel));
-		}
+		if (u > 15.0 && u < 45.0) base = mix(base, u < 25.0 ? vec3(0.015, 0.025, 0.085) : vec3(0.012), letters(uv, own, pixel));
 		// (street.gdshader's asphalt; how dark it lies there: day_on. Low has no shadow under a car to stop the sun, and a darker road)
-		if (is_ground(vc)) base = photo_look.x > 0.75 ? vec3(0.050, 0.050, 0.051) : vec3(0.012, 0.013, 0.015);
+		if (is_ground(vc)) base = photo_look.x > 0.75 ? vec3(0.090, 0.090, 0.092) : vec3(0.058, 0.062, 0.070) * max(day_on(vc, mp, uv) - 0.08, 0.01);
 		else if (lum < 0.1) base = max(base, vec3(0.022));      // (tires: rubber with the street's dust on it)
 	}
 	return base;
 }
 
 // WHAT IT MIRRORS, looking along `r` from there (both in the world). On photographs one knows a car's coat by the sharp edges in it: the roofs
-// over the way against the sky, rows of dark windows, a wall in the sun, the lit road and the dark line of cars along the other curb. So two rows of
-// houses stand along its street, ROW metres off, in lots of 7.5 m. How high they are shows in the light that comes down: between two endless rows
-// a street gets the cosine of the angle they stand at. `ahead` is the way the car points: as it drives, they run over it.
+// over the way against the sky, a row of dark windows, a wall in the sun. So two rows of houses stand along its street, ROW metres off, in lots
+// of 7.5 m; how high they are shows in the light that comes from that side. `ahead` is the way the car points: as it drives, they run over it.
 const float ROW = 11.0;
-vec3 car_mirror(vec3 at, vec3 r, vec2 ahead, bool glass) {
-	vec3 uvw = city_light_spot(at, vec3(r.x, 0.0, r.z));
-	vec4 red = textureLod(city_light_r, uvw, 0.0); vec4 green = textureLod(city_light_g, uvw, 0.0); vec4 blue = textureLod(city_light_b, uvw, 0.0);
-	float open = clamp((green.x + 2.0 * green.z) / city_light_hold.z, 0.16, 0.99);
-	float tall = 1.7 * ROW * sqrt(1.0 - open * open) / open;      // (more by as much as pale walls hand on)
-	vec3 walls = city_held(max(vec3(red.x, green.x, blue.x), vec3(0.0))) * 0.40;
+vec3 car_mirror(vec3 at, vec3 r, vec2 ahead) {
+	vec3 from = city_light(at, r);
+	float seen = clamp(dot(from, vec3(0.3, 0.59, 0.11)) / city_light_hold.z, 0.0, 1.0);
+	float open = smoothstep(0.15, 0.75, seen);
+	float roofs = mix(0.80, 0.12, open);
+	vec3 walls = city_held(from) * 0.5;
 	vec3 sky = sky_from(r);
 	// where that ray meets the row on its side: how far along the street, and how high
 	vec2 side = vec2(ahead.y, -ahead.x);
 	float over = dot(r.xz, side);
 	float far = ROW / max(abs(over), 0.05);
 	vec2 hit = vec2(dot(at.xz, ahead) + dot(r.xz, ahead) * far, at.y + r.y * far);
-	vec2 soft = pixel_share * fwidth(hit) + 0.04 + (glass ? 0.002 : 0.014) * far;      // (lacquer is not as smooth as glass)
+	vec2 soft = pixel_share * fwidth(hit) + 0.05 + 0.004 * far;
 	float lot = floor(hit.x / 7.5) + (over > 0.0 ? 57.0 : 0.0);
-	vec4 one = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
-	// two to four windows a floor, each as dark or as light as it happens to be, a shop under them; until they are too small to tell apart
-	vec2 bay = vec2(7.5 / floor(2.0 + 2.9 * one.z), 3.2 + 0.9 * one.w);
+	vec4 its = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
+	float tall = ROW * roofs / sqrt(1.0 - roofs * roofs);
+	// two to four windows a floor, a shop under them; until they are too small to tell apart
+	vec2 bay = vec2(7.5 / floor(2.0 + 2.9 * its.z), 3.2 + 0.9 * its.w);
 	bool shop = hit.y < 4.0;
-	if (shop) bay = vec2(3.75, 4.0);
 	vec2 wide = soft / bay;
-	vec2 place = vec2(hit.x, hit.y - 4.0) / bay;
-	float pane_own = fract(sin(dot(floor(place), vec2(12.9898, 78.233)) + lot) * 43758.5453);
-	pane_own = pane_own > 0.84 ? (glass ? 1.7 : 0.9) : 0.16 + 0.42 * pane_own;
-	vec2 off = abs(fract(place) - 0.5);
-	vec2 pane = mix(clamp(((shop ? vec2(0.42, 0.36) : vec2(0.25, 0.29)) - off) / max(wide, vec2(0.02)) + 0.5, 0.0, 1.0), vec2(0.50, 0.56), smoothstep(vec2(0.35), vec2(0.9), wide));
-	float wall = mix(0.45, 1.70, one.y);
+	vec2 off = abs(fract(vec2(hit.x, hit.y - 4.0) / bay) - 0.5);
+	vec2 pane = mix(clamp((vec2(0.24, 0.27) - off) / max(wide, vec2(0.02)) + 0.5, 0.0, 1.0), vec2(0.48, 0.54), smoothstep(vec2(0.35), vec2(0.9), wide));
+	if (shop) pane = vec2(0.8, clamp((hit.y - 0.6) / soft.y + 0.5, 0.0, 1.0));
+	float wall = mix(0.50, 1.60, its.y);
 	// (the sun on it, above the shadow of the row at the car's back)
 	float facing = max(-sign(over) * dot(day_sun.xz, side), 0.0);
-	float lit = facing * clamp((hit.y - tall + 2.0 * ROW * day_sun.y / max(facing, 0.05)) / (soft.y + 0.3) + 0.5, 0.0, 1.0);
-	vec3 house = (walls + 1.1 * day_beam.rgb * lit) * mix(wall, mix(pane_own, 0.55, smoothstep(0.3, 0.8, max(wide.x, wide.y))), pane.x * pane.y);
-	// (before it, in the dark between the cars parked there, their bodies)
-	float car = clamp((1.45 - hit.y) / soft.y + 0.5, 0.0, 1.0);
-	house = mix(house, walls * (fract(hit.x / 5.4) < 0.86 ? 0.9 * one.x : 0.15), car * step(soft.x, 3.0));
-	// (the road, as bright as what comes up from it)
-	vec4 m = vec4(1.0, 2.0 * r);
-	house = mix(city_held(max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0))) * 0.65, house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
-	return mix(house, sky, clamp((hit.y - tall * mix(0.45, 1.25, one.x)) / soft.y + 0.5, 0.0, 1.0));
+	float lit = facing * clamp((hit.y - mix(3.0, 1.3, open) * tall + 2.0 * ROW * day_sun.y / max(facing, 0.05)) / (soft.y + 0.3) + 0.5, 0.0, 1.0);
+	vec3 house = (walls * 1.10 + 1.1 * day_beam.rgb * lit) * mix(wall, mix(0.25, 0.60, its.w), pane.x * pane.y);
+	// (the road before it is darker than they are)
+	house = mix(walls * 0.52, house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
+	return mix(house, sky, clamp((hit.y - tall * mix(0.72, 1.35, its.x)) / soft.y + 0.5, 0.0, 1.0));
 }

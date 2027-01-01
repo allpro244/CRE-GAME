@@ -74,7 +74,7 @@ pub mod lenderfile;
 pub mod creditnews;
 pub mod bestloan;
 pub mod quote;
-mod lendtape;
+pub(crate) mod lendtape;
 pub mod subject;
 pub mod owners;
 pub mod dealview;

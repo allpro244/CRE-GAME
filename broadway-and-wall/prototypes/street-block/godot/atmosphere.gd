@@ -634,6 +634,7 @@ func _update() -> void:
 	# of this range (water.gdshader).
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
+	harbour.wear(water_mats, PhotoLook.has("sea"), 60.0 if tier == 2 else 20.0 if env.ssr_enabled else 0.0, self)
 	for m in water_mats:
 		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.34))
 		m.set_shader_parameter("distant_sea",sea_color)
@@ -777,6 +778,7 @@ func _process(delta: float) -> void:
 
 func _frame_work(delta: float) -> void:
 	_street_light_step()
+	harbour.step(delta)
 	if _air_day: _look_fog()
 	if not _hid:
 		_hid = true
@@ -929,6 +931,8 @@ func _street_light_step() -> void:
 
 
 # ------------------------------------------------------------------ reflections and water
+
+var harbour := preload("res://sea_waves.gd").new()      # the water of the photographic look
 
 func _refresh_probe() -> void:
 	if probe == null or tier == 0:

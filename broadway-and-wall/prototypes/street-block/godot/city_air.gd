@@ -9,8 +9,8 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D picture;
 layout(set = 0, binding = 1) uniform sampler2D depth;
 layout(push_constant, std430) uniform P {
-	vec4 right;      // what a picture's half width is at one metre; w the near plane
-	vec4 up;         // its half height; w the far plane
+	vec4 right;      // what a picture's half width is at one metre; w how far off a pixel of depth 1 would be
+	vec4 up;         // its half height; w what the depth of something endlessly far lacks to 0
 	vec4 ahead;      // w how high the eye is
 	vec4 sun;        // towards it; w the share of green light lost a metre at the ground
 	vec4 beam;       // the lights of the air; w the picture's width
@@ -28,7 +28,7 @@ void main() {
 	vec3 ray = p.ahead.xyz + s.x * p.right.xyz - s.y * p.up.xyz;
 	float slant = length(ray);
 	vec3 v = ray / slant;
-	float far = p.right.w * p.up.w / (p.right.w + d * (p.up.w - p.right.w)) * slant;
+	float far = p.right.w / (d + p.up.w) * slant;
 	if (d <= 0.0) {
 		// the sky has its own light; below the horizon it draws the sea and the land past the camera's reach
 		if (v.y > -0.002) return;
@@ -93,13 +93,13 @@ func _render_callback(_when: int, data: RenderData) -> void:
 	var size := buffers.get_internal_size()
 	if size.x == 0 or size.y == 0: return
 	var eye := data.get_render_scene_data().get_cam_transform()
+	# The lens as the card has it, so its height may point down and the depth it writes runs from 1 at the near plane to 0 far off
+	# (get_z_near and get_viewport_half_extents read a plain lens: of this one they make nonsense).
 	var lens := data.get_render_scene_data().get_cam_projection()
-	var near := lens.get_z_near()
-	var half := lens.get_viewport_half_extents() / near
-	var r := eye.basis.x * half.x
-	var u := eye.basis.y * half.y
+	var r := eye.basis.x / lens.x.x
+	var u := eye.basis.y / absf(lens.y.y)
 	var f := -eye.basis.z
-	var push := PackedFloat32Array([r.x, r.y, r.z, near, u.x, u.y, u.z, lens.get_z_far(), f.x, f.y, f.z, maxf(eye.origin.y, 0.5)])
+	var push := PackedFloat32Array([r.x, r.y, r.z, lens.w.z, u.x, u.y, u.z, lens.z.z, f.x, f.y, f.z, maxf(eye.origin.y, 0.5)])
 	push.append_array(_air)
 	push[19] = size.x
 	push[23] = size.y

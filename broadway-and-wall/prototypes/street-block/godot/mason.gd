@@ -774,13 +774,11 @@ func _choose(bbl: String, tops: Array, cls: String, year: int, floors: int, area
 
 
 # The look was switched: every roof is chosen again. For the largest town that takes 0.36 s, nearly all of it _picky's drawings, so
-# it goes a few milliseconds a frame. All the new ones are laid at once, when no worker reads the buildings (_draw_block), and then
-# every block is drawn again.
+# it goes a few milliseconds a frame. All the new ones are laid at once, and then every block is drawn again.
 var _changing := false
 var _to_choose := []          # what _choose was told for the roofs still to come
 var _chosen := []             # [tops, their new roofs]
 func _change_roofs(most := 3000) -> bool:
-	if not world._threads.is_empty(): return false      # (the town is still going up, and its threads read them too)
 	if _photo != PhotoLook.has("tones"):
 		_photo = not _photo
 		_changing = true
@@ -792,7 +790,7 @@ func _change_roofs(most := 3000) -> bool:
 	while not _to_choose.is_empty() and Time.get_ticks_usec() - t < most:
 		var told: Array = _to_choose.pop_back()
 		_chosen.append([told[1], _choose.callv(told)])
-	if not _to_choose.is_empty() or not _tasks.is_empty(): return false
+	if not _to_choose.is_empty(): return false
 	_changing = false
 	for c in _chosen: _lay(c[0], c[1])
 	_chosen.clear()
@@ -1455,7 +1453,9 @@ func _ask(key: String, level: int) -> void:
 	var b: Dictionary = blocks[key]
 	if b.busy[level] == b.gen: return
 	b.busy[level] = b.gen
-	var id := WorkerThreadPool.add_task(_draw_block.bind(key, level, b.gen, b.list), level == FAR or key.begins_with(world.SITE), "a block's designed buildings")
+	# (copies: when the look is switched, _lay puts other roofs on the buildings themselves, and this worker may still be reading)
+	var list: Array = b.list.map(func(s): return s.duplicate())
+	var id := WorkerThreadPool.add_task(_draw_block.bind(key, level, b.gen, list), level == FAR or key.begins_with(world.SITE), "a block's designed buildings")
 	_tasks[id] = true
 
 
@@ -1652,7 +1652,7 @@ func _turn(delta: float) -> void:
 	if _since < 0.12: return
 	_since = 0.0
 	var cam := get_viewport().get_camera_3d()
-	if cam != null and not (_changing and _to_choose.is_empty()): _want(cam)      # (the workers are to come to an end)
+	if cam != null: _want(cam)
 	var gain = world.wall_mat.get_shader_parameter("room_gain")
 	if gain is float: paint.set_shader_parameter("lamp_gain", gain)
 

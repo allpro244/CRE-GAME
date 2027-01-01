@@ -433,6 +433,10 @@ float roof_skin(vec2 q, float f) {
 // Close by the eye has sheets and seams to go by, and the same wear at its full strength looks like marble: two fifths of it there.
 // (No if round any of these noises: one alone made mason.gdshader three times as dear on a real card's compiler.)
 float roof_worn(vec2 at, float f, float pale) {
+	// (all of it goes together, before two pixels cover one of the broad patches: what is finer goes sooner. With the broad ones left
+	// standing a roof had other stains from afar than close by, and far ones glittered as the camera moved)
+	float holds = 1.0 - smoothstep(1.4, 3.2, f);
+	if (holds <= 0.0) return 1.0;
 	float deep = mix(0.42, 1.0, smoothstep(0.12, 0.5, f));
 	float broad = csn_noise(at * 0.13 + 3.7);
 	float v = 1.0 + 0.8 * deep * holds * (broad - 0.5);
@@ -440,10 +444,6 @@ float roof_worn(vec2 at, float f, float pale) {
 	float fine = csn_noise(at.yx * 1.1 + 1.5 * patch + 5.1);
 	float small = 1.0 - smoothstep(0.5, 1.2, f);
 	v += holds * 0.85 * deep * (patch - 0.5) + small * 0.28 * (fine - 0.5);
-	// (all of it goes together, before two pixels cover one of the broad patches: what is finer goes sooner. With the broad ones left
-	// standing a roof had other stains from afar than close by, and far ones glittered as the camera moved)
-	float holds = 1.0 - smoothstep(1.4, 3.2, f);
-	if (holds <= 0.0) return 1.0;
 	float soft = 0.04 + 0.03 * f;
 	float two = 0.5 * broad + 0.35 * patch + 0.15 * mix(0.5, fine, small);
 	v -= holds * 0.5 * deep * smoothstep(0.5 - soft, 0.5 + soft, two);

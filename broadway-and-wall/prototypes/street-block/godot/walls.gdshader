@@ -54,7 +54,9 @@ global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 #include "res://wall_look.gdshaderinc"
 global uniform vec4 photo_look;
-#define STAINS (1.0 - 0.7 * photo_look.x)   // the photographic look's buildings are kept clean: a third of the rain's stains
+// The photographic look's buildings are clean: a third of the stains that every wall has whatever its state. What the facade's
+// own condition adds (wear) stays whole: it tells the player something.
+#define STAINS (1.0 - 0.7 * photo_look.x)
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -2930,7 +2932,7 @@ void fragment() {
 	c.back = by_name.r >> 4;
 	if (named) c.office_use = c.back == BACK_OFFICE;
 	float grade_band = floor(v_c1.a*0.5);
-	c.wear = (v_c1.a-2.0*grade_band)*STAINS;
+	c.wear = v_c1.a-2.0*grade_band;
 	// the player's window frames (facades.gd FRAMES, in linear light)
 	if (grade_band >= 4.0) {
 		int frame = int(grade_band) / 4;
@@ -3569,7 +3571,7 @@ void fragment() {
 		float drip = strip_coverage(side-0.045,width,pixel_x);
 		float wash = smoothstep(-pixel_y,pixel_y,below)*(1.0-smoothstep(0.06,0.45+0.62*big,below));
 		float dry = (1.0-smoothstep(-0.07,0.20,side))*(1.0-smoothstep(0.06,0.23,below));
-		float stain = wash*(0.18+0.82*wear)*(0.36+0.64*streak)*(0.52*drip-0.11*dry);
+		float stain = wash*(0.18*STAINS+0.82*wear)*(0.36+0.64*streak)*(0.52*drip-0.11*dry);
 		stain *= 1.0-smoothstep(0.18,0.53,fw);
 		// Larger quarry and brick firing lots still read at map scale,
 		// after individual courses and narrow streaks have disappeared.

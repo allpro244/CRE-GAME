@@ -1,7 +1,7 @@
 # THE SAME VIEWS OF A CITY, AS THE PLAYER HAS THEM: pictures from the release's renderer with every effect on, for before and
 # after. The town is built once and each view is given --settle frames, so the bounced light and the temporal picture are in.
 #   xvfb-run -a -s '-screen 0 1920x1080x24' godot --path <dev project> --resolution 1600x900 --script <this file> -- \
-#       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather]]];...' [--graphics=max] [--settle=40]
+#       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather[,lens_deg]]]];...' [--graphics=max] [--settle=40]
 #       [--only=roofs.gdshader,mason.gdshader]   only what these shaders draw as it is, all else in a plain tone of its own: a tenth
 #                      of the shaders to compile, so a picture of one part comes in a minute and 3 GB, not five minutes and 12 GB
 #       [--live=DIR]   stay open: look for DIR/go (a list of views on its first line), read the changed shaders and atmosphere.gd again, shoot, take it away
@@ -108,6 +108,8 @@ func shoot(views: String) -> void:
 		s.atmo.set_time_of_day(float(n[5]) if n.size() > 5 else 16.5)
 		RenderingServer.render_loop_enabled = false
 		await wait(6)
+		s.cam.fov = float(n[8]) if n.size() > 8 else 72.0      # (how wide the lens sees, as a photo's own; the player's is 72)
+		await wait(1)
 		s.world.rebuild_due_cells(false)
 		s.world.mason.settle(s.cam)
 		s.world.streets.settle()

@@ -26,6 +26,7 @@ import { REFUSED } from "@/ui/panels/purchaseTerms";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { lenderQuote, owedTo, termsOf } from "@/ui/lenderQuote";
+import { Mark } from "@/ui/kit/Mark";
 
 /**
  * EVERY LENDER, ON THE RECORD, AT ANY TIME.
@@ -46,12 +47,12 @@ export function openBank(name: string) {
 }
 
 /** A lender's name that opens its file; plain text when the holder is not a desk (a firm's private paper). */
-export function BankLink({ name, children }: { name: string; children?: React.ReactNode }) {
+export function BankLink({ name, children, plain }: { name: string; children?: React.ReactNode; /** a second lender in the same row, without its seal */ plain?: boolean }) {
   const isDesk = useStore((s) => !!s.game?.lenders?.some((l) => l.name === name));
   if (!isDesk) return <>{children ?? name}</>;
   return (
     <a className="lnk" onClick={(e) => { e.stopPropagation(); openBank(name); }}>
-      {children ?? name}
+      {!plain && <Mark kind="lender" name={name} />}{children ?? name}
     </a>
   );
 }
@@ -169,7 +170,7 @@ export function BanksPage() {
             const failed = x.failedM !== undefined;
             return (
               <tr key={x.id} onClick={() => setSel(x.name)}>
-                <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); setSel(x.name); }}>{x.name}</button>{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
+                <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); setSel(x.name); }}><Mark kind="lender" name={x.name} />{x.name}</button>{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
                 <td>{best?.words ?? ""}</td>
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
@@ -318,7 +319,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
     <div>
       <div className="btn-row bank-head">
         <button type="button" className="btn btn-sm" onClick={back}>All lenders</button>
-        <span className="page-section-head">{l.name}</span>
+        <span className="page-section-head"><Mark big kind="lender" name={l.name} />{l.name}</span>
       </div>
       <ViewSwitch<FileView> label={l.name} on={view} set={setView} views={[{ id: "you", label: "Terms and you" }, { id: "money", label: "Finances" }, { id: "loans", label: "Its loans" }]} />
       {view === "you" && <>

@@ -15,7 +15,7 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 | `air` | haze from the first metre, bluer and brighter by where one looks (Low and Medium: the engine's fog in the same colours) | `city_air.gd` | Low |
 | `shore` | the low city across the water, to the hills (Low and Medium: the land alone; High: houses near the water) | `far_shore.gd` | Low |
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
-| `shadows` | small things keep their shadow from higher up | `atmosphere.gd` `sun_reach` | Max |
+| `shadows` | small things keep their shadow from higher up: seen from above, the whole shadow map is one layer that ends where the ground leaves the picture | `atmosphere.gd` `sun_reach` | Medium |
 | `glass` | windows mirror their own street, not one picture of the town taken from above it | `atmosphere.gd` `_street_light` | Max |
 | `sea` | waves the card works out, each with the sky and the town it mirrors; boats and their wakes (Low and Medium: waves of the shader's own, no town in them) | `sea.gdshader`, `sea_waves.gd`, `boats.gd` | Low |
 

@@ -111,7 +111,7 @@ export default function App() {
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
       {playing && !photoFrame && perfOn && <PerfPanel />}
-      {playing && <Sounds />}
+      <Sounds />
       {playing && <RunRecorder />}
       {playing && !photoFrame && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><CardQueue extra={momentsWaiting} /></ReadsBoundary>}

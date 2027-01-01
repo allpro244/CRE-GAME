@@ -205,13 +205,15 @@ func bank_at(az: float) -> float:
 # (`_bend`: the earth falls away by 30 m in 20 km and by 110 in 40)
 func height(p: Vector2, inland: float) -> float:
 	var low := 2.4 + 5.0 * smoothstep(60.0, 900.0, inland) * _soft(p.x / 900.0 + 3.0, p.y / 900.0)
-	low += 62.0 * smoothstep(900.0, 5200.0, inland) * pow(_soft(p.x / 2600.0 + _seed * 0.11, p.y / 2600.0 + 7.0), 2.0)
+	# (beside the harbor's mouth it all runs down to the sea: cut off there, the hills stood against the sky like a wall)
+	var by_sea := _apart(atan2(p.x - centre.x, p.y - centre.y), mouth) - mouth_wide
+	low += 62.0 * smoothstep(900.0, 5200.0, inland) * pow(_soft(p.x / 2600.0 + _seed * 0.11, p.y / 2600.0 + 7.0), 2.0) * smoothstep(0.05, 0.30, by_sea)
 	if inland < 8000.0: return low
 	var even := _soft(p.x / 7000.0 + 2.0, p.y / 7000.0 + _seed * 0.13)
 	var ridge := (1.0 - smoothstep(0.0, 2600.0, absf(inland - 12000.0))) * lerpf(70.0, 150.0, even)
 	ridge = maxf(ridge, (1.0 - smoothstep(0.0, 3200.0, absf(inland - 21000.0))) * lerpf(170.0, 90.0, even))
 	ridge = maxf(ridge, smoothstep(26000.0, 37000.0, inland) * lerpf(190.0, 380.0, _soft(p.x / 9000.0 + 5.0, p.y / 9000.0)))
-	return low + ridge - 6.7e-8 * inland * inland
+	return low + ridge * smoothstep(0.06, 0.55, by_sea) - 6.7e-8 * inland * inland
 
 
 func _build_land() -> void:

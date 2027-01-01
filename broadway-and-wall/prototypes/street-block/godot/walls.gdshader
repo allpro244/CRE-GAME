@@ -466,7 +466,6 @@ struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1; bool quoins;
-	vec3 sun; vec2 pixel;      // toward the sun in the wall's axes (along, up, out), and the metres a pixel covers along it and up it
 	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac; bool party;
 };
 
@@ -1595,18 +1594,6 @@ float strip_coverage(float x, float half_width, float pixel) {
 		- clamp((-half_width - x) / pixel + 0.5, 0.0, 1.0);
 }
 
-// How much of the day's light falls on a spot of a window's sash or on the cloth behind it, `spot` metres from the middle of a
-// hole that reaches `open` metres to each side, `deep` metres behind the wall: the stone over the hole and the jamb on the sun's
-// side throw their shade on it. That is the black line under every lintel. Where no sun falls only the head is darker.
-float hole_light(vec2 spot, vec2 open, float deep, vec3 sun, vec2 pixel) {
-	open = max(open, vec2(0.05));
-	if (sun.z < 0.04) return mix(0.60, 1.0, clamp((open.y - spot.y)/(0.15 + 2.0*deep), 0.0, 1.0));
-	vec2 line = deep*vec2(abs(sun.x), max(sun.y, 0.0))/sun.z;
-	vec2 lit = clamp((vec2(open.x - sign(sun.x)*spot.x, open.y - spot.y) - line)/max(pixel, vec2(0.01)) + 0.5, 0.0, 1.0);
-	lit = mix(lit, clamp(1.0 - 0.5*line/open, 0.0, 1.0), smoothstep(vec2(0.8), vec2(1.8), pixel/open));
-	return mix(0.40, 1.0, lit.x*lit.y);
-}
-
 Surf clad(Surf s, float cover, vec3 paint, vec2 slope, float polish) {
 	s.alb = mix(s.alb, paint, cover);
 	s.metal = mix(s.metal, 0.68, cover);
@@ -2313,7 +2300,6 @@ Surf storey(Ctx c, Surf S) {
 	if (c.shape == W_CHICAGO) pxn = 3.0;
 	float track = c.cell*pxn+clamp(floor((0.5+g.x/max(0.01,2.0*hw))*pxn),0.0,pxn-1.0);
 	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa, c.office_use, c.room_detail, c.sky_access, track, c.walkout);
-	if (photo_look.x > 0.75) s.alb *= hole_light(g-vec2(0.0,0.5*(y0+y1)),vec2(hw,0.5*(y1-y0)),rev,c.sun,c.pixel);      // (its frame: the glass has no color yet)
 	if (c.ornament>0 && c.fl>=1.0) {
 		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
 		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
@@ -3016,11 +3002,6 @@ void fragment() {
 	float layer = FF.x;
 	// (an accent of the same stone as the trim: vertex() gives that its color by daylight)
 	if (photo_look.x > 0.5 && fam_fixed < 0 && layer != 8.0 && layer != 9.0 && layer != 11.0) c.accent = wall_paint(c.accent, vec3(0.8, 0.0, 0.0), true);
-	// (and no sheet of glass is framed in sky blue: aluminum, bronze or black. A blue frame keeps a quarter of its blue)
-	if (photo_look.y > 0.5 && (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_RIBBON || c.kind==K_MIDC)) {
-		float grey = lum(c.frame);
-		c.frame = mix(c.frame,vec3(0.97,1.0,1.04)*grey,0.75*clamp(2.0*(c.frame.b-c.frame.r)/max(grey,0.01),0.0,1.0));
-	}
 	vec3 tuv = vec3(m.x / FF.y, -m.y / FF.y, layer);
 	// render and stucco: the photographed grain is about 4x too coarse at the family's tile size, so
 	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
@@ -3140,10 +3121,6 @@ void fragment() {
 	vec3 face_normal = normalize(w_n);
 	vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), face_normal + vec3(1e-4, 0.0, 0.0)));
 	c.d = vec3(dot(-vw, tw), -vw.y, max(0.06, dot(vw, face_normal)));
-	// (the Build desk turns the sun onto the street front, desk_preview.gd SUN_LEFT)
-	bool desk = (CAMERA_VISIBLE_LAYERS & 5120u) == 4096u;      // (layers.gd: DESK, and not REFLECTION_ONLY)
-	c.sun = vec3(0.0);
-	if (photo_look.x > 0.75) c.sun = desk ? vec3(-0.51,0.66,0.55) : vec3(dot(day_sun.xyz,tw),day_sun.y,dot(day_sun.xyz,face_normal));
 	c.fres = pow(1.0 - clamp(dot(vw, face_normal), 0.0, 1.0), 4.0);
 	// The forward horizon includes both the alley and the opposite block.
 	// Side samples let sky into corners at intersections. Skip the field on
@@ -3184,7 +3161,6 @@ void fragment() {
 	float pixel_x = max(0.001, length(vec2(pixel_share*dFdx(m.x), pixel_share*dFdy(m.x))));
 	float pixel_y = max(0.001, length(vec2(pixel_share*dFdx(m.y), pixel_share*dFdy(m.y))));
 	float fw = max(pixel_x, pixel_y);
-	c.pixel = vec2(pixel_x,pixel_y);
 	float far = smoothstep(0.07, 0.16, fw);
 	// A suite stays readable well after a narrow pressure cap disappears.
 	float room_far = smoothstep(0.12,0.41,fw);
@@ -3418,7 +3394,7 @@ void fragment() {
 			// changes only the faint transmitted colour behind the glazing.
 			float shade = mix(c.r,0.5,avg);
 			g = FD.rgb * mix(0.065,0.20,shade);
-		} else if (!curtain && !day_glass) {
+		} else if (!curtain) {
 			// The glass reflects the actual sky. A blind behind it contributes
 			// transmitted light only, never a white diffuse reflection patch.
 			float track = c.cell*FB.y+clamp(floor((0.5+qx/max(0.01,2.0*c.hw))*FB.y),0.0,FB.y-1.0);
@@ -3450,49 +3426,7 @@ void fragment() {
 		// pixel. Project the recessed lite onto the face and integrate its
 		// overlap with the rough opening. A jamb stays on the camera side
 		// of the recess and changes sides when the player orbits the block.
-		float stone = 0.0, under = 0.0;
-		bool holes = day_glass && photo_look.x > 0.75 && !factory && !curtain && c.kind!=K_MIDC && c.kind!=K_RIBBON && c.kind!=K_METAL && c.kind!=K_MODERNE;
-		if (holes && (avg > 0.0 || (abs(qx) < c.hw+0.1+pixel_x && c.py > c.y0-0.24-pixel_y && c.py < c.y1+0.3+pixel_y))) {
-			// A WINDOW IN ITS HOLE. What a photograph keeps of one from afar is dark at its head, where the stone above throws its shade
-			// on sash and cloth, and light at its foot, where one looks down on a sill in the sun; sashes, rail and bars between.
-			// Each part by how much of the pixel it fills, in the measures of storey() and glass_pane(), which draw it near by.
-			float n = c.shape==W_PAIR ? 2.0 : (c.shape==W_TRIPLE ? 3.0 : 1.0);
-			float unit = 2.0*c.hw/n;
-			vec2 half_open = max(vec2(0.5*unit-(n==2.0 ? 0.09 : (n==3.0 ? 0.06 : 0.0)),0.5*(c.y1-c.y0)),vec2(0.05));
-			vec2 at = vec2((fract((qx+c.hw)/max(unit,0.05))-0.5)*unit,c.py-c.y0-half_open.y);
-			vec2 slide = clamp(c.d.xy/c.d.z*c.FB.w,-half_open,half_open);      // (from the wall's face to the sash, along the look)
-			vec2 sash = at+slide;
-			float held = max(mask,0.001);
-			vec2 inner = max(half_open-0.5*abs(slide)-0.05,vec2(0.0));
-			float lite = strip_coverage(at.x+0.5*slide.x,inner.x,pixel_x)*strip_coverage(at.y+0.5*slide.y,inner.y,pixel_y);
-			float rest = mix(clamp(1.0-lite/held,0.0,1.0),1.0-n*inner.x*inner.y/max(c.hw*half_open.y,0.001),avg);
-			vec2 cells = cast_panel || c.walkout ? vec2(1.0) : max(vec2(c.shape==W_CHICAGO ? 3.0 : c.FB.y,c.FB.z),vec2(1.0));
-			vec2 cell = 2.0*half_open/cells;
-			vec2 nth = sash/cell+0.5*cells;
-			vec2 off = (0.5-abs(fract(nth)-0.5))*cell;
-			vec2 bar = vec2(strip_coverage(off.x,0.022,pixel_x),strip_coverage(off.y,0.029,pixel_y))*step(vec2(0.3),nth)*step(nth,cells-0.3);
-			bar = mix(bar,vec2(0.022,0.029)*(cells-1.0)/half_open,smoothstep(vec2(0.35),vec2(0.85),c.pixel/cell));
-			float bars = 1.0-(1.0-bar.x)*(1.0-bar.y);
-			float cooler = c.office_use || c.unobstructed || c.walkout || cast_panel ? 0.0 : step(fract(c.r*53.0),0.06+0.16*c.wear)*(1.0-avg)
-				*strip_coverage(sash.x,0.72*half_open.x,pixel_x)*strip_coverage(sash.y+0.7*half_open.y,0.3*half_open.y,pixel_y);
-			float lit = hole_light(sash,half_open,c.FB.w,c.sun,c.pixel);
-			float seen = max(-slide.y,0.0);
-			float sill = min(mix(strip_coverage(at.y+half_open.y-0.5*seen,0.5*seen,pixel_y)*wx/held,0.5*seen/half_open.y,avg),rest);
-			vec3 edge = mix(c.frame*lit,c.wall*(slide.y>0.0 ? 0.35 : 0.5),abs(slide.x)/(abs(slide.x)+0.10));
-			if (n>1.5) edge = mix(edge,c.wall,clamp(mix(1.0-strip_coverage(at.x,half_open.x,pixel_x)/max(wx,0.001),1.0-n*half_open.x/max(c.hw,0.05),avg)/max(rest-sill,0.001),0.0,1.0));
-			g = sill*mix(c.wall,c.tr,0.7)*clamp(c.sun.y/max(c.sun.z,0.1),1.05,1.6)+(rest-sill)*edge
-				+(1.0-rest)*lit*mix(0.57*cooler*vec3(1.0,1.0,0.97),c.frame,bars);
-			pane_share = (1.0-rest)*(1.0-bars)*(1.0-cooler);
-			if (c.kind!=K_GRID) {
-				// the sill that stands out under it, the shade of that on the wall, and the lintel
-				float high = c.lint==L_FLAT ? 0.24 : (c.lint==L_KEY ? 0.28 : (c.lint==L_PED || c.lint==L_HOOD ? 0.30 : 0.0));
-				float along = mix(strip_coverage(qx,c.hw+0.1,pixel_x),min(2.0*(c.hw+0.1)/c.b,1.0),avg);
-				vec3 up = vec3(strip_coverage(c.py-c.y0+0.05,0.05,pixel_y),strip_coverage(c.py-c.y0+0.17,0.07,pixel_y),strip_coverage(c.py-c.y1-0.5*high,0.5*high,pixel_y));
-				up = mix(up,vec3(0.10,0.14,high)/c.fh,avg);
-				stone = along*min(up.x+up.z,1.0);
-				under = 0.3*along*up.y;
-			}
-		} else if (!holes && !factory && !curtain && c.shape==W_RECT && !c.fitted && c.ornament==0 &&
+		if (!factory && !curtain && c.shape==W_RECT && !c.fitted && c.ornament==0 &&
 			c.kind!=K_MIDC && c.kind!=K_RIBBON && c.kind!=K_PRECAST && c.kind!=K_MODERNE) {
 			// Use the same family-specific depth as the close room ray.
 			float inset = c.FB.w;
@@ -3542,7 +3476,6 @@ void fragment() {
 		if (c.kind == K_MIDC && !day_glass) {
 			g *= mix(1.0,backing_gain(c,pixel_x),slab_filter(c,pixel_y));
 		}
-		if (stone+under > 0.0) wavg = mix(wavg*(1.0-under),c.tr,stone);
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		if (fluted && c.shape == W_RECT) {
 			F.rough = mix(c.kind == K_TERRA ? mix(0.30,0.35,column) : 0.70,0.10,mask);
@@ -3595,13 +3528,10 @@ void fragment() {
 			float lite = clamp(mix(wx,2.0*c.hw/c.b,bay_avg)-bar,0.0,1.0);
 			float vision = mix(wy,(c.y1-c.y0)/c.fh,floor_avg);
 			float pane_resolved = 1.0-smoothstep(0.35,0.8,pixel_x/(0.5*c.b));
-			float blind = 0.0;
-			if (!day_glass) {
-				float roller = track_drop(c.r,2.0*c.cell+step(0.0,c.px));
-				float edge = mix(c.y1,c.y0,roller);
-				float hem = c.py+clamp(0.255*c.d.y/c.d.z,-0.55,0.55)-edge;
-				blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,hem),0.32,max(avg,0.86*(1.0-c.shade_detail)));
-			}
+			float roller = track_drop(c.r,2.0*c.cell+step(0.0,c.px));
+			float edge = mix(c.y1,c.y0,roller);
+			float hem = c.py+clamp(0.255*c.d.y/c.d.z,-0.55,0.55)-edge;
+			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,hem),0.32,max(avg,0.86*(1.0-c.shade_detail)));
 			// The enamel is a backing behind the outer lite. Only the
 			// aluminum jamb and pressure cap interrupt its reflection.
 			vec3 backing = mix(g,c.accent*0.18,0.42);
@@ -3610,15 +3540,13 @@ void fragment() {
 			F.metal = 0.54*(1.0-lite);
 			F.spec = mix(0.5,0.92,lite);
 			F.rough = mix(0.36,mix(0.15,0.115,pane_resolved),lite);
+			// Match the close pane's floor circuit and occupancy at distance.
+			float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
+			float mean = c.occ * (0.55 + 0.4*c.occ);
+			float soft = slab_filter(c,pixel_y);
+			float occupancy = mix(occupied,mean,max(avg,0.47*soft));
+			F.emi = lite*vision*transmitted(c,mix(vec3(0.032+0.066*occupancy),vec3(0.38,0.37,0.35),blind),occupancy*(1.0-0.52*soft));
 			if (day_glass) F.emi = vec3(0.0);
-			else {
-				// Match the close pane's floor circuit and occupancy at distance.
-				float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
-				float mean = c.occ * (0.55 + 0.4*c.occ);
-				float soft = slab_filter(c,pixel_y);
-				float occupancy = mix(occupied,mean,max(avg,0.47*soft));
-				F.emi = lite*vision*transmitted(c,mix(vec3(0.032+0.066*occupancy),vec3(0.38,0.37,0.35),blind),occupancy*(1.0-0.52*soft));
-			}
 			// Match postwar.py PW4. Integrate the 51 mm head and the sill
 			// with its folded drip over the pixel. Fade to their true area
 			// before individual floor edges fall below sampling resolution.
@@ -3804,26 +3732,26 @@ void fragment() {
 	RADIANCE = vec4(0.0);
 	float panes = clamp(R.glass+R.panel,0.0,1.0);
 	if (day_glass && panes>0.004) {
-		// GLASS BY DAY (glass_look.gdshaderinc), and how well a pixel tells one pane from the next
+		// GLASS BY DAY (glass_look.gdshaderinc). How finely a pixel sees: its panes, and its rooms
 		Pane p = pane_of(c,factory,fw);
 		// (a shop's sheet and a lobby's hang no shades, in a design neither; one that calls all its windows pane 0 of storey 0 has blinds of its own)
 		if (front || (fam_fixed>=0 && ((!p.hole && p.room==vec2(0.0)) || (c.office_use && c.top<2.0*c.fh)))) { p.bare = true; p.drapes = 0.0; p.sash = false; }
 		p.id.y += c.top;      // (and one that starts every window at 0 tells them apart by this alone)
 		p.room.y += c.top;
 		float panes_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.size.x,0.6*pixel_y/p.size.y));
+		float rooms_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.wide,0.6*pixel_y/p.size.y));
 		// what kind of glass: what it lets through, and what its coating throws back. By name, by the building's finish, or clear
-		vec3 through = vec3(0.80,0.823,0.812);
+		vec3 through = vec3(0.79,0.83,0.81);
 		float coat = 0.0, green = 0.0;
 		if (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_MIDC || c.kind==K_RIBBON) {
 			vec4 choices = fam_glazing[fid];
 			int finish = named ? coating : int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
 			vec3 tint = glass_filters[finish];
 			// (green glass is blue-green here: a white shade behind that of the MetLife tower on Bryant Park has 0.36 of its green in
-			// red and 1.09 of it in blue, and a third of the light of a white wall beside it. Blue glass is grey, hardly blue: two
-			// slabs of it seen from above hold 60, 60, 51 and 54, 55, 49 on the screen)
-			green = smoothstep(0.20,0.34,tint.g-tint.r)*step(tint.b,tint.g);
+			// red and 1.09 of it in blue, and a third of the light of a white wall beside it)
+			green = clamp(5.0*(tint.g-tint.r),0.0,1.0)*step(tint.b,tint.g);
 			tint = mix(tint,vec3(tint.r*(1.0-0.35*(tint.g-tint.r)),tint.g,min(1.07*tint.g,1.0)),green);
-			through = mix(vec3(lum(tint)),tint,0.8+0.1*green-0.56*(1.0-green)*clamp(4.0*(tint.b-tint.r),0.0,1.0))*min((0.82-0.08*green)*glass_optics[finish].z,0.81);
+			through = mix(vec3(lum(tint)),tint,0.8+0.1*green)*min((0.82-0.08*green)*glass_optics[finish].z,0.81);
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
 		}
 		float clear = lum(through);
@@ -3833,34 +3761,40 @@ void fragment() {
 		float straight = pane_gives_back(1.0,clear,coat);
 		float mirror = pane_gives_back(slant,clear,coat);
 		// (the light comes in through the glass and goes out through it again, both at a slant: from the sun, or as from 57 degrees from all the sky)
+		bool desk = (CAMERA_VISIBLE_LAYERS & 5120u) == 4096u;      // (layers.gd: DESK, and not REFLECTION_ONLY)
 		bool card = desk && (CAMERA_VISIBLE_LAYERS & 8192u) != 0u;      // (CARD: kept, so always in the same afternoon)
 		float beam = card ? CARD_BEAM.g : day_beam.g;
+		// (toward the sun, in the wall's axes; the Build desk turns it onto the street front, desk_preview.gd SUN_LEFT)
 		vec3 sun = desk ? vec3(-0.51,0.66,0.55) : vec3(dot(day_sun.xyz,tw),day_sun.y,dot(day_sun.xyz,face_normal));
 		float enters = mix(0.55,max(sun.z,0.05),smoothstep(0.0,0.3,sun.z)*clamp(10.0*beam,0.0,1.0));
 		float inward = (1.0-mirror)*(1.0-pane_gives_back(enters,clear,coat))/((1.0-straight)*(1.0-straight));
 		vec3 twice = pow(through,vec3(slant_way(slant)+slant_way(enters)));
-		// (behind strong green glass hangs grey cloth more often than white, and what one sees of it is paler than the glass is green)
-		twice = mix(twice,vec3(lum(twice)),0.25*green);
 		vec3 behind = vec3(0.0);
 		if (R.glass>0.004) {
 			float grain = pixel_y/p.size.y;
-			vec3 hangs = p.bare ? vec3(0.0,1.0,0.0) : shade_hangs(p,c.seed,c.office_use,vec2(pixel_x,pixel_y));
+			vec2 hangs = p.bare ? vec2(0.0,1.0) : shade_hangs(p,c.seed,c.office_use,panes_seen,rooms_seen);
 			// a hand behind the glass: the eye sees a little under its hem from above, and over it from below
 			float at = p.at.y+clamp(0.09*c.d.y/c.d.z,-0.3,0.3)/p.size.y;
 			float hung = hangs.x>0.985 ? 1.0 : clamp((at-1.0+hangs.x)/max(grain,0.004)+0.5,0.0,1.0)*step(0.01,hangs.x);
 			hung = mix(hung,hangs.x,smoothstep(0.5,1.0,grain));
-			hung = mix(hangs.z,hung,hangs.y);
+			if (!p.bare) hung = mix(mix(0.58,mix(0.40,0.76,p.at.y),1.0-smoothstep(0.3,0.8,grain))*p.keen,hung,hangs.y);
 			vec3 cloth = shade_cloth(p,c.seed,c.office_use,panes_seen,1.0-smoothstep(0.012,0.030,pixel_y));
-			// at home one window in ten has curtains drawn to its sides as well: from afar all of them together
-			if (p.hole && !c.office_use && !p.bare) hung = mix(1.0-(1.0-hung)*0.97,hung,panes_seen);
-			cloth *= 1.0-0.25*green;
+			// at home a third of the windows have curtains drawn to the sides as well: from afar all of them together
+			if (p.hole && !c.office_use && !p.bare) hung = mix(1.0-(1.0-hung)*0.864,hung,panes_seen);
 			if (p.drapes>0.0) {
 				float side = min(p.at.x,1.0-p.at.x)*p.size.x;
 				hung = max(hung,clamp((p.drapes*p.size.x-side)/max(pixel_x,0.01)+0.5,0.0,1.0)*panes_seen);
 				cloth *= 1.0+0.10*sin(57.0*side)*(1.0-smoothstep(0.02,0.05,pixel_x));
 			}
 			// the frame's own shade on it: a thin line under the head and along the jamb the sun stands behind
-			cloth *= hole_light((p.at-0.5)*p.size,0.5*p.size,p.back+0.09,sun,vec2(pixel_x,pixel_y));
+			if (sun.z>0.04) {
+				float deep = (p.back+0.09)/sun.z;
+				float down = (1.0-p.at.y)*p.size.y, side = (sun.x>0.0 ? 1.0-p.at.x : p.at.x)*p.size.x;
+				vec2 line = vec2(deep*abs(sun.x),deep*max(sun.y,0.0));
+				vec2 sunny = clamp((vec2(side,down)-line)/max(vec2(pixel_x,pixel_y),vec2(0.01))+0.5,0.0,1.0);
+				sunny = mix(sunny,clamp(1.0-line/p.size,0.0,1.0),smoothstep(vec2(0.4),vec2(0.9),vec2(pixel_x,pixel_y)/p.size));
+				cloth *= mix(0.42,1.0,sunny.x*sunny.y);
+			}
 			float lamp = 0.0;
 			vec3 room = vec3(0.0);
 			float by_sky = card ? 0.38*CARD_DOME.g+0.2*CARD_BEAM.g : wall_shade(0.38).g;
@@ -3868,21 +3802,7 @@ void fragment() {
 			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,by_sky,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
 			// (a shop or a lobby comes laid out and lit in `emi`: by day the light from the street does most of that, its lamps the rest)
 			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
-			// a window in a wall has a pale stool behind its foot, lit over the sill: looked down on, a line of light under the dark
-			if (p.hole && !front && c.d.y<0.0 && photo_look.x>0.75) {
-				float high = min((fam_fixed>=0 ? 0.20 : 0.13)*-c.d.y/c.d.z,0.25*p.size.y);
-				room = mix(room,vec3(0.54,0.53,0.505)*(0.45*by_sky+(1.0-by_sky)*min(0.7*sun.y/max(sun.z,0.1),0.9)),strip_coverage(p.at.y*p.size.y-0.5*high,0.5*high,pixel_y));
-			}
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
-			if (p.sash && photo_look.x>0.75) {
-				// half the houses have insect screens in the lower sashes, a dark mesh that dulls the glass; one in twenty a cooler there
-				float mesh = step(fract(c.seed*91.0),0.5)*clamp((0.5-p.at.y)/max(grain,0.004)+0.5,0.0,1.0);
-				behind = mix(behind,behind*0.5+0.035*R.glass,mesh);
-				mirror *= 1.0-0.6*mesh;
-				float cooler = fam_fixed>=0 && !p.bare ? step(abs(p.who-0.9),0.025)*panes_seen*strip_coverage((p.at.x-0.5)*p.size.x,0.36*p.size.x,pixel_x)*strip_coverage((p.at.y-0.14)*p.size.y,0.14*p.size.y,pixel_y) : 0.0;
-				behind = mix(behind,vec3(0.50,0.50,0.485)*R.glass,cooler);
-				mirror *= 1.0-cooler;
-			}
 			// lamps by day: a ceiling panel is a sixth as bright as a white wall in the sun (2500 candela a square metre)
 			R.emi = front ? R.emi*0.05*through : lamp*float(c.lit_floor)*(1.0-hung)*0.30*vec3(1.04,1.0,0.92)*through*inward*R.glass;
 		}
@@ -3890,11 +3810,10 @@ void fragment() {
 			// (before a floor of offices: a grey board behind the same glass, a third as bright as a white shade there)
 			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : twice*mix(vec3(0.30),c.frame,0.25));
 			paint.b = mix(paint.b,max(paint.b,1.17*paint.g),green);
-			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(p.who-0.5));
+			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(hash(p.id+77.0)-0.5));
 			behind += paint*inward*R.panel;
 		}
-		// (the sheet itself scatters a hundredth of the light: in the sun no pane is quite black, the darkest in photographs hold 0.013 of white)
-		R.alb += behind+0.01*panes;
+		R.alb += behind;
 		R.rough = mix(R.rough,mix(0.125,0.07,panes_seen),panes);
 		float whole = smoothstep(0.6,1.0,panes);
 		if (R.glass>0.5 && R.spec<0.01) mirror = 0.0;      // (an open sash)
@@ -3902,13 +3821,9 @@ void fragment() {
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
 		// how fast the mirrored look widens, metres a metre: by a pixel's own angle and the bow of the pane under it; panes too
-		// small to tell apart, each leaning its own way, smear it, and so does the old glass of a window in a wall (fewer steps, too)
-		float widens = p.hole ? 0.011 : mix(0.011,0.001+min(pixel_x,pixel_y)/length(VERTEX)+0.03*max(pixel_x,pixel_y),panes_seen);
-		// (far windows in walls mirror a street like any other, without the search and its twenty reads: a floor of them looks alike)
-		float afar = p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.045,0.07,max(pixel_x,pixel_y)) : 0.0;
-		vec3 ray = reflect(-vw,out_of), env = vec3(0.0);
-		if (afar<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card);
-		if (afar>0.0) env = mix(env,seen_from_afar(wp,ray,face_normal,fract(c.seed*37.0+0.4)),afar);
+		// small to tell apart, each leaning its own way, smear it
+		float widens = mix(0.011,0.001+min(pixel_x,pixel_y)/length(VERTEX)+0.03*max(pixel_x,pixel_y),panes_seen);
+		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,widens,max(pixel_x,pixel_y),desk,card);
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {
 		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));

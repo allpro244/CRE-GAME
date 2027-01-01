@@ -5,6 +5,7 @@
 //! (test/rs-step.mjs): on real states, the TypeScript step and this one must
 //! leave every value the same.
 pub mod heldviews;
+pub mod aptcap;
 pub mod appr;
 pub mod contractors;
 pub mod cityjobs;
@@ -375,7 +376,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let hs: Vec<(f64, String)> = s.holdings.0.iter().take(3).map(|(_, h)| (h.costBasis.0, h.condition.as_str().to_string())).collect();
             for (cb, cond) in &hs { for pr in quote::products() {
                 let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond.as_str()).into(), Some("office"), None, None, None, None, None);
-                nums.extend([r.0, r.1, buy::all_in_cost_pct(s, &pr, r.0)]);
+                nums.extend([r.0, r.1, buy::all_in_cost_pct(s, &pr, r.0, 0.0, 0.0, None)]);
             } }
             let lis: Vec<String> = s.listings.iter().take(6).map(|l| l.bbl.clone()).collect();
             for b in &lis {

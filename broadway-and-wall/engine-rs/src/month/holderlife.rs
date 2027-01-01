@@ -10,7 +10,7 @@ use crate::fmath::{exp, log};
 use crate::fmt::number_to_string;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, GameState, Holder, HolderLifeStateForm, HolderTier, LifePerson, LifePersonRole, ParcelRecord, SellerKind, Sex};
-use crate::state::JsNum;
+use crate::state::{JsMap, JsNum};
 use super::life::{self, AnnuityMode};
 use super::tables as T;
 
@@ -333,6 +333,13 @@ pub fn holder_mind(s: &GameState, h: &Holder) -> HolderMind {
         capital, premium_pp: holder_premium_pp(s, &h.id, capital),
         ltv_target: r2(ltv[0] + (ltv[2] - ltv[0]) * fd(s, &h.id, "ltv")), ltv_max: ltv[2], plans, tax: tax_status_of(h),
     }
+}
+
+/// An owner as the borrower a loan is weighed for: its own return, and the years private owners keep a building.
+pub fn keeper(s: &GameState, h: &Holder) -> super::quote::Keeper { super::quote::Keeper::of(&s.econ, DIRECT_HOLD_Y, Some(holder_premium_pp(s, &h.id, holder_capital(s, h)))) }
+/// ...known by its id.
+pub fn keeper_by_id(s: &GameState, p: &JsMap<ParcelRecord>, id: &str) -> super::quote::Keeper {
+    super::owners::holder_by_id(s, p, id).map_or_else(|| super::quote::Keeper::of(&s.econ, DIRECT_HOLD_Y, None), |h| keeper(s, &h))
 }
 
 /// holderLife.ts lambdaSale.

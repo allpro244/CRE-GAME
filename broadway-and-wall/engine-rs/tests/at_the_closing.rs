@@ -125,7 +125,7 @@ fn the_agency_asks_for_nine_months_of_payments_in_hand() {
     // a private owner, and a firm with nothing to draw on
     look(|s| {
         let who = s.holderCash.as_ref().unwrap().keys().next().unwrap().to_string();
-        let lends = |s: &GameState| streetloans::shop_offers(s, &who, 1e7, 7.5e5, 4e6, Some("multifamily"), Some("standard").into(), None).iter().find(|o| o.product == id).unwrap().principal;
+        let lends = |s: &GameState| streetloans::shop_offers(s, &who, &quote::Keeper::usual(&s.econ), 1e7, 7.5e5, 4e6, Some("multifamily"), Some("standard").into(), None).iter().find(|o| o.product == id).unwrap().principal;
         s.holderCash.as_mut().unwrap().set(&who, JsNum(1e6));
         assert!(lends(s) >= 4e6);
         s.holderCash.as_mut().unwrap().set(&who, JsNum(1000.0));

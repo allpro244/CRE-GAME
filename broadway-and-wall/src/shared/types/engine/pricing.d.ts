@@ -19,6 +19,8 @@ export interface DeskPx {
     cap: Partial<Record<LossClass, number>>;
     /** Running cost, % of book a year. */
     opex: number;
+    /** What it adds as its year's limit runs short (Lender.yearCap). */
+    scarce?: number;
 }
 /**
  * THE SPREAD THIS DESK QUOTES TODAY, built from its own costs — no rate card

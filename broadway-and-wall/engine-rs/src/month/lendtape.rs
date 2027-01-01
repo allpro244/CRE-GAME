@@ -56,11 +56,11 @@ fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
         && put(n.is_some() as u64) && num(n.map(|n| n.inflExp), put) && num(n.map(|n| n.unemp), put) && num(n.map(|n| n.policy), put) && num(n.and_then(|n| n.creditNat), put)
         && put(ends.map_or(u64::MAX, |e| e.0 as u64)) && num(ends.and_then(|e| e.1), put) && num(ends.and_then(|e| e.2), put)
         && put(h.len() as u64) && num(if h.len() >= 12 { h[h.len() - 12].natUnemp } else { None }, put)
-        && put(super::dealview::jobs_outlook(e).to_bits()) && put(super::ratecap::yearly_move(e).to_bits()) && map(e.landSigma.as_ref(), put) && map(e.landDrift.as_ref(), put) && map(Some(&e.capRate), put) && map(Some(&e.stock), put)
+        && put(super::dealview::jobs_outlook(e).to_bits()) && put(super::ratecap::yearly_move(e).to_bits()) && put(super::dealview::risk_ask(e).to_bits()) && map(e.landSigma.as_ref(), put) && map(e.landDrift.as_ref(), put) && map(Some(&e.capRate), put) && map(Some(&e.stock), put)
         && put(ls.len() as u64)
         && ls.iter().all(|l| text(&l.name, put) && put(l.kind as u64) && put(l.capital.0.to_bits()) && put(l.book.0.to_bits())
-            && put(l.appetite.0.to_bits()) && put(l.failedM.is_some() as u64) && map(l.classBook.as_ref(), put))
-        && px.is_some_and(|m| put(m.0.len() as u64) && m.0.iter().all(|(k, x)| text(k, put) && put(x.fund.0.to_bits()) && put(x.opex.0.to_bits()) && map(Some(&x.el), put) && map(Some(&x.cap), put)))
+            && put(l.appetite.0.to_bits()) && put(super::aptcap::left(l).to_bits()) && put(l.failedM.is_some() as u64) && map(l.classBook.as_ref(), put))
+        && px.is_some_and(|m| put(m.0.len() as u64) && m.0.iter().all(|(k, x)| text(k, put) && put(x.fund.0.to_bits()) && put(x.opex.0.to_bits()) && num(x.scarce, put) && map(Some(&x.el), put) && map(Some(&x.cap), put)))
 }
 
 thread_local! {

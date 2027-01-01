@@ -150,21 +150,21 @@ export function BanksPage() {
       <CreditTop market={() => setView("market")} />
       <LoansDue />
       {/* ONE TABLE OF LENDERS, lowest rate first: the loan each is quoted by
-          (ui/lenderQuote.ts, the same one City shows) with its terms, points and advance,
+          (ui/lenderQuote.ts, the same one City shows) with its terms, all-in rate and advance,
           whether it is lending and why not, and what you owe it. A row opens
           the lender's whole file. */}
       <div className="tb-scroll" style={{ marginTop: 24 }}>
       <table className="tb tb-pick bank-list">
         <thead>
           <tr>
-            <th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
+            <th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
             <th>Lending</th><th>Health</th><th className="n">You owe</th>
           </tr>
         </thead>
         <tbody>
           {lenders.map((x) => {
             return { x, best: lenderQuote(game, x) };
-          }).sort((a, b) => (a.best?.rate ?? Infinity) - (b.best?.rate ?? Infinity) || 0).map(({ x, best }) => {
+          }).sort((a, b) => (a.best?.allIn ?? Infinity) - (b.best?.allIn ?? Infinity) || 0).map(({ x, best }) => {
             const h = lenderHealth(x, e), health = stayingPower(game, x).word;
             const failed = x.failedM !== undefined;
             return (
@@ -172,7 +172,7 @@ export function BanksPage() {
                 <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); setSel(x.name); }}>{x.name}</button>{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
                 <td>{best?.words ?? ""}</td>
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
-                <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
+                <td className="n">{best ? `${best.allIn.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? pc(best.ltv, 0) : ""}</td>
                 <td>{barredUntil(game, x.name) !== null ? <span className="neg">Not to you until {monthLabel(barredUntil(game, x.name)!)}</span>
                   : recordShuts(game, x.name) && desks.get(x.name)?.now !== "closed" ? <span className="neg">Mortgages not to you, on your credit record</span> : desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
@@ -296,7 +296,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
   const cur = (v: number, neg = false) => monthsIn === 0 ? "" : cost(v, neg);
   const prv = (v: number | undefined, neg = false) => prev && v !== undefined ? cost(v, neg) : "";
 
-  // --- the lender's loans, lowest rate first ----------------------------
+  // --- the lender's loans, cheapest all in first ----------------------------
   const sheet = products.map((p) => {
     const t = termsOf(game, p);
     return {
@@ -304,7 +304,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
       open: !failed && windowOpen(game, p), ltv: t.ltv,
       name: `${p.id === "land" || p.id === "tideLand" ? "Land" : p.id.startsWith("agency") ? "Apartments" : p.mezz ? "Mezzanine" : p.bridge ? "Bridge" : "Mortgage"}, ${termWord(p.termM)} ${p.floating ? "floating" : "fixed"}`,
     };
-  }).sort((a, b) => a.rate - b.rate);
+  }).sort((a, b) => a.t.allInPct - b.t.allInPct);
   const picked = sheet.find((x) => x.p.id === pick) ?? null;
   const pressure = lenderPressure(l);
   const record = sheet.find((x) => onIncome(x.p))?.t.recordPct ?? sheet[0]?.t.recordPct ?? 0;
@@ -348,12 +348,13 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
         {sheet.length ? (
           <>
             <table className="tb tb-pick">
-              <thead><tr><th>Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+              <thead><tr><th>Loan</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
               <tbody>
-                {sheet.map(({ p, rate, ltv, open, name }) => (
+                {sheet.map(({ p, t, rate, ltv, open, name }) => (
                   <tr key={p.id} className={picked?.p.id === p.id ? "cap-on" : undefined} aria-expanded={picked?.p.id === p.id} onClick={() => setPick(pick === p.id ? null : p.id)}>
                     <td>{name}{open ? "" : <span className="neg">, {failed ? "closed" : "not lending"}</span>}</td>
                     <td className="n">{rate.toFixed(2)}%</td>
+                    <td className="n">{t.allInPct.toFixed(2)}%</td>
                     <td className="n">{(p.points * 100).toFixed(2)}</td>
                     <td className="n">{pc(ltv, 0)}</td>
                   </tr>
@@ -478,6 +479,8 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
           <Facts rows={[
             ["Funding spread", `${signedBps(px.fund)}, ${signedBps(px.dFund)} vs normal`, px.dFund > 0.25 ? "neg" : px.dFund < -0.1 ? "pos" : ""],
             ["Operating cost", bps(px.opex)],
+            l.yearCap && [`Apartment loan limit, ${monthLabel(game.month).slice(-4)}`, `${usd(l.yearCap.made + l.yearCap.since)} of ${usd(l.yearCap.cap)}`, l.yearCap.made + l.yearCap.since >= l.yearCap.cap ? "neg" : ""],
+            (px.scarce ?? 0) > 0 && ["Added near its limit", bps(px.scarce!)],
             ["Appetite to lend", `${l.appetite.toFixed(2)} of 1.00`, l.appetite < 0.6 ? "warn" : ""],
             l.wonShare !== undefined && ["Share of new loans, 12 mo", pc(l.wonShare, 0)],
             ["Spread vs other lenders", signedBps(pitch(px) - mktPitch), pitch(px) - mktPitch > 0.25 ? "warn" : pitch(px) - mktPitch < -0.1 ? "pos" : ""],

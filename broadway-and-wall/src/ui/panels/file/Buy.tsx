@@ -76,6 +76,7 @@ import { SMALL_LOAN, cashToClose, closeShort, closeShortLine, lineInterestYr, pi
 import {
   closingLines, covenantTest, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
+  overWords,
 } from "@/ui/panels/purchaseTerms";
 import { CancelPurchaseButton, LeaveTalks } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
@@ -1388,10 +1389,10 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max, % of price</th></tr></thead>
+        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n">Max, % of price</th></tr></thead>
         <tbody>
           {choices.filter((p) => showAll || real(p.id) || p.id === picked)
-            .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
+            .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).allInPct - quoteOf(b.id).allInPct).map((p) => {
             const q = quoteOf(p.id);
             const desk = lenderByName(game, p.lender);
             const sp = desk ? stayingPower(game, desk) : null;
@@ -1401,7 +1402,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</span>}</label></td>
                 <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
-                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
+                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{q.allInPct.toFixed(2)}%</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
               </tr>
             );
           })}
@@ -1424,7 +1425,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
       {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
-      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef, selected)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
+      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {((100 * selected.pointsFee) / principal).toFixed(2)} points. {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>{overWords(selected.over)}. {loanFacts(prodDef, selected)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
       {!pending && product !== null && picked !== product && <div className="pf-buy-small pf-warn" role="status">{PRODUCTS.find((p) => p.id === product)?.lender ?? "Your lender"} no longer offers this loan. {picked === "cash" ? "All cash" : prodDef?.lender} picked.</div>}
       {!pending && product === null && why && <div className="pf-buy-small">{why}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.{product === null && picked === "cash" ? " All cash selected." : ""}</div>}

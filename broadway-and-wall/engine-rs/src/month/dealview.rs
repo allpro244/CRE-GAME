@@ -497,7 +497,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     } else if !no_loan {
         let q1 = street_loan(s, rec, read, q, p_ref, noi_at, &BRIDGE_DESKS, ground);
         if let Some(p) = q1.product.and_then(quote::product_by_id).filter(|_| q1.principal > 0.0) {
-            let clock = |rate: f64| e.indexRate.0 + quote::spread_of(s, p.id, rate) + quote::over_of(s, &p, rate, T::HOLD_YR);
+            let clock = |rate: f64| e.indexRate.0 + quote::spread_of(s, p.id, rate) + quote::over_of(s, &p, rate, &quote::Keeper::usual(e), 0.0).all();
             debt_a = q1.principal / p_ref;
             rd = clock(q1.rate_pct);
             debt_cap = more(q1.principal, street_loan(s, rec, read, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS, ground).principal);

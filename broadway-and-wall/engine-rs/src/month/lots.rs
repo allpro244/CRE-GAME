@@ -638,6 +638,11 @@ pub fn with_parcels<R>(f: impl FnOnce(&JsMap<ParcelRecord>) -> R) -> R {
     if let Some(p) = LOANED.get() { return f(unsafe { p.as_ref() }); }
     PARCELS.with(|p| f(p.borrow().as_ref().expect("no parcel table loaded (parcels_load)")))
 }
+/// The kind of building this is, where a table is loaded (a test may play a step with none).
+pub(super) fn klass_if_loaded(s: &GameState, bbl: &str) -> Option<&'static str> {
+    if LOANED.get().is_none() && PARCELS.with(|p| p.borrow().is_none()) { return None; }
+    with_parcels(|p| resolve_rec_only(p, s, bbl)).map(|r| r.class.as_str())
+}
 /// The table is this thread's loaded one (on a lane, its caller's).
 pub(super) fn is_loaded(parcels: &JsMap<ParcelRecord>) -> bool {
     match LOANED.get() { Some(p) => std::ptr::eq(p.as_ptr(), parcels), None => PARCELS.with(|p| p.borrow().as_ref().is_some_and(|t| std::ptr::eq(t, parcels))) }

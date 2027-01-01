@@ -471,6 +471,7 @@ pub fn tick_lenders(s: &mut GameState) {
             if h.len() > 200 { h.remove(0); }
         }
     }
+    super::aptcap::month(s);
     price_desks(s);
     credit_window(s);
     s.econ.constructionAppetite = Some(JsNum(fixed(lender_appetite(s, T::CONSTRUCTION_LENDER), 4)));

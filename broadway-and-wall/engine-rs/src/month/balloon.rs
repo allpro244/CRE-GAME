@@ -233,12 +233,12 @@ pub fn ladder_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let klass = Some(coll.quote_class.as_str());
     let owed = super::playerloans::owed_on(h);
     let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
-    // (the sheet, what it writes, its rate, what it costs a year over its benchmark, all in: as every offer is weighed)
+    // (the sheet, what it writes, its rate, what the loan you need costs a year over its benchmark, all in: as every offer is weighed)
     let sized: Vec<(Product, f64, f64, f64)> = ladder.iter().map(|pr| {
         let q = pq::quote_over(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, read.condition, Some(guarantor), Some(coll.value), old);
         let r = q.rate_pct;
         let pp = liquid::writes(&s.econ, pr, round(q.principal * coll.hair), r, Some(Purse { loan: max(balance, least_loan(s, pr)), ..purse })).0;
-        (*pr, pp, r, qt::spread_of(s, pr.id, r) + qt::over_of(s, pr, r, T::HOLD_YR))
+        (*pr, pp, r, qt::spread_of(s, pr.id, r) + qt::over_usual(s, pr, r, min(balance, pp), coll.value, klass).all())
     }).filter(|x| x.1 >= least_loan(s, &x.0)).collect();
     let mut pick: Option<(Product, f64, f64, f64)> = None;
     for x in sized.iter().filter(|x| x.1 >= balance && balance >= least_loan(s, &x.0)) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
@@ -263,9 +263,10 @@ fn scheduled_payment(balance: f64, rate_pct: f64, io: bool, amort_years: f64) ->
     if io { (balance * rate_pct / 100.0 / 12.0).ceil() } else { round(qt::monthly_payment(balance, rate_pct, amort_years)) }
 }
 /// debt.ts playerOffers: every other desk's quote to the player on this building (`old`: the loan it pays off, as
-/// playerquote.rs quote_over has it), less what the leases take off it and as far as your cash after closing goes (`purse`)
+/// playerquote.rs quote_over has it), less what the leases take off it and as far as your cash after closing goes (`purse`),
+/// each weighed for the `amount` you borrow
 #[allow(clippy::too_many_arguments)]
-pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, read: Reading, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, purse: Option<Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Vec<Contest> {
+pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, read: Reading, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, purse: Option<Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>, amount: f64) -> Vec<Contest> {
     let land = !(noi_yr > 0.0);
     let mut out = Vec::new();
     for pr in qt::products() {
@@ -275,7 +276,7 @@ pub fn player_offers(s: &GameState, chosen: &Product, price: f64, noi_yr: f64, r
         let q = pq::quote_over(s, &pr, price, noi_yr, klass, if pr.bridge { stab } else { None }, read.condition, guarantor, appraisal, old);
         let r = q.rate_pct;
         let pp = liquid::writes(&s.econ, &pr, round(q.principal * read.kept), r, purse).0;
-        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None, over: qt::over_of(s, &pr, r, T::HOLD_YR) }); }
+        if pp > 0.0 { out.push(Contest { lender: pr.lender, product: pr.id, rate_pct: r, principal: pp, room: None, over: qt::over_usual(s, &pr, r, min(amount, pp), price, klass).all() }); }
     }
     out
 }
@@ -287,8 +288,8 @@ fn terms(s: &GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, re
     let (full_p, full_r) = (fq.principal * read.kept, fq.rate_pct);
     let principal = round(full_p * max(0.0, min(1.0, lev)));
     if principal < least_loan(s, product) { return None; }
-    let offers = player_offers(s, product, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old);
-    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None, over: qt::over_of(s, &product, full_r, T::HOLD_YR) };
+    let offers = player_offers(s, product, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old, principal);
+    let won = Contest { lender: product.lender, product: product.id, rate_pct: full_r, principal, room: None, over: qt::over_usual(s, product, full_r, principal, price, klass).all() };
     let rate = qt::matched_rate(s, &won, &offers, principal, price, klass);
     Some((principal, rate, offers))
 }
@@ -331,7 +332,7 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
         trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap,
     };
-    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
+    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_usual(s, product, rate, principal, price, klass).all() }, offers, principal, price, klass);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);
     loan

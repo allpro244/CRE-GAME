@@ -107,7 +107,7 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         "bank.priceDesks"=>{lenders::price_desks(g);Value::Null}
         "bank.noteShutOut"=>{let won=contest(&a[0]);quote::note_shut_out(g,&won,&contests(&a[1]),num(a,2));Value::Null}
         "bank.pickDesk"=>{
-            let o=rivaldebt::Ask{klass:a[3].as_str(),stab:None,condition:a[4].as_str(),opening:a[5]==true,record:a[6]==true,..Default::default()};
+            let o=rivaldebt::Ask{klass:a[3].as_str(),stab:None,read:a[4].as_str().into(),opening:a[5]==true,record:a[6]==true,..Default::default()};
             let w=rivaldebt::pick_desk(g,key,num(a,0),num(a,1),num(a,2),o,get!(Option<CreditRecord>,a[7]).as_ref());
             w.map_or(Value::Null,|w|json!({"lender":w.lender,"product":w.product,"ratePct":w.rate_pct,"termM":w.term_m,"amount":w.amount}))
         }

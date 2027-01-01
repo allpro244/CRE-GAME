@@ -86,25 +86,26 @@ const feesOn = (qt: FacilityQuote, draw: number) => Math.round(draw * qt.feeShar
 const poolTest = (l: { minDSCR: number; testM?: number; trap?: boolean }) =>
   l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}${l.trap ? ", breach sweeps cash, no default" : ""}` : "Not tested";
 
-/** What the lenders offer on these buildings: the one that leaves the most cash, then lowest rate first; a row picks one. */
+/** What the lenders offer on these buildings: the one that leaves the most cash, then the cheapest all in; a row picks one. */
 function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; picked?: string; pick: (id: string) => void;
   /** The loan it opens on, listed first with the reason. */
   most?: FacilityQuote }) {
   return (
     <table className="tb tb-pick">
-      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
+      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
       <tbody>
-        {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
+        {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || (a.allInPct ?? a.ratePct) - (b.allInPct ?? b.ratePct)).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
             <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
+              <td className="n">{(x.allInPct ?? x.ratePct).toFixed(2)}%</td>
               {/* the 1% closing cost, the lender's points and a floating loan's rate cap, all on the amount borrowed */}
               <td className="n">{(x.feeShare * 100).toFixed(2)}</td>
               <td className="n">{usd(x.base)}</td>
               <td className={"n" + (x.netToYou < 0 ? " neg" : "")}>{x.netToYou < 0 ? `You pay ${usd(-x.netToYou)}` : usd(x.netToYou)}</td>
-            </> : <td colSpan={4} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
+            </> : <td colSpan={5} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
           </tr>
         ))}
       </tbody>

@@ -122,7 +122,7 @@ pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let (mut best, mut most): (Option<&FQuote>, Option<&FQuote>) = (None, None);
     for x in &open {
         if most.is_none_or(|a| x.base > a.base) { most = Some(x); }
-        if x.base >= bal && best.is_none_or(|a| x.spread + x.over < a.spread + a.over) { best = Some(x); }
+        if x.base >= bal && best.is_none_or(|a| x.spread + x.over.all() < a.spread + a.over.all()) { best = Some(x); }
     }
     (best.or(most).map(|b| {
         // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired

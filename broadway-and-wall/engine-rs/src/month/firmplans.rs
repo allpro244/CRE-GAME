@@ -166,7 +166,8 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
     let vac = over.vac.unwrap_or(vac0);
     // the commission to let the empty space, at the rent this plan lets it at (plans.ts streamOf `fill`)
     let fill = if let_y > 0.0 && vac > 0.0 && vac_raw > 0.0 { v.fill.unwrap_or(0.0) * vac / vac_raw } else { 0.0 };
-    let cap_now = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) / 100.0 + v.prod / 100.0;
+    debug_assert_eq!(v.site.at(q).to_bits(), value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)).to_bits());
+    let cap_now = v.site.at(q) / 100.0 + v.prod / 100.0;
     let per = 12.0 * T::REVAL_YEARS;
     let month = s.month.0;
     Stream {
@@ -333,18 +334,16 @@ fn cap_seen(s: &GameState, id: &str, name: Option<&str>, k: &str) -> CapSeen {
     CapSeen { street: beliefs::belief_cap(s, None, k), own: beliefs::belief_cap(s, Some(id), k), comps: comps_cap_read(s, id, name, k) }
 }
 /// ownCapRead: this party's cap for the building at grade q, decimal.
-pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRecord, k: &str, q: f64) -> f64 { own_cap_at(s, &cap_seen(s, id, name, k), rec, k, q) }
-fn own_cap_at(s: &GameState, seen: &CapSeen, rec: &ParcelRecord, k: &str, q: f64) -> f64 {
+pub fn own_cap_read(s: &GameState, id: &str, name: Option<&str>, rec: &ParcelRecord, k: &str, q: f64) -> f64 {
+    debug_assert_eq!(k, rec.class.as_str());
+    own_cap_at(&cap_seen(s, id, name, k), &value::CapSite::of(rec, &s.econ), q)
+}
+fn own_cap_at(seen: &CapSeen, site: &value::CapSite, q: f64) -> f64 {
     let (street, own) = (seen.street, seen.own);
     let ratio = if street > 0.0 && own > 0.0 { own / street } else { 1.0 };
-    let prior = value::cap_rate_for(rec, &s.econ, cond_grade(q), Some(q)) * ratio;
-    let Some((_, mean, var_mean)) = seen.comps else { return prior / 100.0 };
-    let x = [
-        max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0)), max(0.0, min(1.0, q)),
-        max(0.0, min(1.0, rec.buildSpec.map_or(0.5, |b| b.0))),
-    ];
-    let lp = dealview::loc_risk_premium(&s.econ, rec, k).0;
-    let comps = max(2.0, min(20.0, mean * exp(grid_adj(s.econ.capFit.as_ref().and_then(|f| f.get(k)), x)) + lp));
+    let Some((_, mean, var_mean)) = seen.comps else { return site.at(q) * ratio / 100.0 };
+    let (cap, comps) = site.with_prints(q, Some(mean));
+    let prior = cap * ratio;
     let v_p = pow(100.0 * T::FORECAST_SD_CAP, 2.0);
     let v_c = max(1e-6, var_mean);
     ((prior / v_p + comps / v_c) / (1.0 / v_p + 1.0 / v_c)) / 100.0
@@ -361,7 +360,7 @@ fn exit_seen(s: &GameState, r: &Rival, k: &str, years: f64) -> ExitSeen {
 /// exitCapOf.
 fn exit_cap_of(s: &GameState, seen: &ExitSeen, m: &FirmMind, rec: &ParcelRecord, v: &DealView, q: f64, years: f64) -> f64 {
     let q_exit = min(q, rent::cond_ceiling(rec, s.month.0 + round(12.0 * years)));
-    let own = own_cap_at(s, &seen.cap, rec, v.k, q_exit);
+    let own = own_cap_at(&seen.cap, &v.site, q_exit);
     max(0.01, own * seen.cyc + v.prod / 100.0 - m.outlook.optimism.0 * T::FORECAST_SD_CAP)
 }
 
@@ -907,7 +906,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         if !sets.is_empty() {
             // (the building left as it stands is this plan with no work in it, which is no plan of its own)
             let none = plan_of(&mut seen, v.cond_idx, v.stab_pre, Default::default(), v.short_a);
-            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, v.stab_with(&s.econ, &all[k]), *w, v.short_a_with(&s.econ, &all[k])));
+            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, v.stab_with(&s.econ, &all[k]), *w, v.short_a_with(&s.econ, &all[k])));
             // (money that never just holds a building has this plan or none for it: at the likeliest jobs, whatever they are worth)
             let idle = inputs.works.is_none_or(|w| !(w.cost > 0.0));
             let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, v.stab_with(&s.econ, &all[0]), sets[0].works, v.short_a_with(&s.econ, &all[0])) } else { (p, inputs) };

@@ -82,6 +82,8 @@ const EXTRA = {
   loiSigningCash: { ret: "read", args: ["json", "json"] },   // (the page asks loiSigningBill since #2133)
   exclusiveGainM: { ret: "read", args: ["json", "json"] },
   studyMissing: { ret: "read", args: ["json", "json"] },
+  // actions/debtreads.rs: the pages read a lender's rate and loan to value from sheetTerms
+  advanceFactor: { ret: "read", args: ["state", "json"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)
   listStreetPortfolio: { ret: "act", args: ["state", "parcels", "json", "json"] },
 };

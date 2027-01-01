@@ -572,7 +572,6 @@ func _of_their_time(cls: String, year: int) -> Array:
 
 
 # The town's own signature towers, each at most once: its tallest buildings of the right years, a little over half of them.
-# (src/godot/landmarks.ts has given some of the very tallest one of its forms by now: those lots are not in `vols`.)
 var _landmarks := {}          # the tower -> the lot it stands on
 
 func _towers(vols: Dictionary) -> void:
@@ -1204,17 +1203,16 @@ func decks(vols: Dictionary) -> void:
 			if world._area(open[0]) > 120.0: top(bbl, open[0], float(v.height), str(v.cls), int(v.year), int(v.floors))
 
 
-# A job that is finished or given up: its own block `from` stays until the block of the town it now belongs to shows what
-# stands there, so the building never blinks.
-var _leaving := {}
+# A site whose lot has a building of ours now stays, whole, until the block it is in shows that: the lot is never bare.
+var _leaving := {}            # lot -> the block
 
-func hand_over(from: String, to: String) -> void:
-	if blocks.has(from): _leaving[from] = to
+func hand_over(bbl: String, to: String) -> void:
+	_leaving[bbl] = to
 
 
 # The buildings of a block: dictionaries for BwMason.draw. An empty list clears it.
 func place(key: String, list: Array) -> void:
-	_leaving.erase(key)
+	_leaving.erase(key.trim_prefix(world.SITE))      # (a site drawn again is one that stays)
 	if list.is_empty():
 		if blocks.has(key):
 			if is_instance_valid(blocks[key].node): blocks[key].node.queue_free()
@@ -1407,13 +1405,16 @@ func _want(cam: Camera3D) -> void:
 			elif d > end + KEEP and b.m[l] != null:
 				_drop(b, l)
 				_range(b)
-	for from in _leaving.keys():
-		if not blocks.has(_leaving[from]) or not blocks[_leaving[from]].due: place(from, [])
+	for bbl in _leaving.keys():
+		if blocks.has(_leaving[bbl]) and blocks[_leaving[bbl]].due: continue
+		_leaving.erase(bbl)
+		world.site_goes(bbl)
 	if asks.is_empty(): return
 	asks.sort_custom(func(a, c): return a[0] < c[0])
 	var room := maxi(2, OS.get_processor_count() - 2) * 2 - _tasks.size()
 	for a in asks:
 		if room <= 0: break
+		if not blocks.has(a[1]): continue      # (a site that has just gone)
 		_ask(a[1], a[2])
 		room -= 1
 

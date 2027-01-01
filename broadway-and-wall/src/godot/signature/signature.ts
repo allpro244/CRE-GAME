@@ -9,11 +9,10 @@
  * the plan geometry they are built from; RealCity.signatureTower builds them.
  *
  * Each form is a real archetype and carries the year its kind first went up,
- * so a 1931 tower is never a diagrid bullet: the generated stock only draws
- * the forms its own year allows, a rival's new tower the forms of the year it
- * delivers, and the Build desk offers a form from the year it was first built.
- * Every form is UNIQUE in a city (a second bullet is not a landmark), except
- * where the player asks for one by name.
+ * so a 1931 tower is never a diagrid bullet: the Build desk offers a form from
+ * the year it was first built. In the Godot city only a player's tower is one
+ * of these; a town starts with whole designs instead (godot/mason.gd). The old
+ * map still hands them out, each once.
  *
  * Looks only. Nothing here is read by the engine; nothing priced reads it.
  */
@@ -122,6 +121,7 @@ export const RETIRED_FORMS: Record<string, SignatureKey> = {
   gate: "petronas", walkie: "bullet", jenga: "torso", pencil: "exo",
   flatiron: "chateautower", slabsetback: "notched", twinslabs: "petronas", xbraced: "exo",
   aperture: "crystal", crescent: "sail", slit: "prisms", roundobelisk: "bullet",
+  ziggurat: "sunburst",
 };
 /** The form a saved key is drawn as. */
 export const standsAs = (key: SignatureKey): SignatureKey => RETIRED_FORMS[key] ?? key;
@@ -149,7 +149,7 @@ export const SIGNATURE_MIN_H = 90;
  */
 export const SUITS: Record<string, [tall: number, long: number]> = {
   cathedral: [3, 2], sunburst: [2.8, 2.6], prisms: [2.8, 2], crystal: [3, 2.2], petronas: [2.8, 3.8], bullet: [3.4, 2.6],
-  torso: [3.4, 2.4], shard: [3.2, 2.6], helix: [3.4, 2.4], buttress: [2.8, 2], ziggurat: [3, 2.6], mooring: [3, 2],
+  torso: [3.4, 2.4], shard: [3.2, 2.6], helix: [3.4, 2.4], buttress: [2.8, 2], mooring: [3, 2],
   chateautower: [2.2, 2.2], bundle: [2.8, 1.7], glassgothic: [2.8, 2.2], sail: [3.4, 2.2], wave: [2.6, 3.8], blade: [3.4, 2.8],
   vertforest: [2, 3.8], hourglass: [3.2, 2], notched: [3, 1.6], cone: [3, 2], terraces: [3.4, 2.4], exo: [2.4, 2.8],
 };

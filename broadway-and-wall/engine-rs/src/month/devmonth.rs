@@ -116,6 +116,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let points = round(gross * q.points);
     s.cash.0 -= points;
     super::fund::log_books_deed(s, "dev", points, bbl, false);
+    super::lenderfile::note_borrowed(s, q.lender, round(gross));
     {
         let d = s.developments.get_mut(bbl).unwrap();
         d.commitment = JsNum(round(gross));
@@ -129,9 +130,6 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
         d.replaceM = None;
         d.relentM = Some(JsNum(month));
     }
-    let f = &mut s.lenderRel;
-    let was = f.get(q.lender).map_or(20.0, |v| v.0);
-    f.set(q.lender, JsNum(max(0.0, min(100.0, was + 3.0))));
     let to_build = round(gross - reserve - payoff);
     if s.holdings.get(bbl).is_some() {
         news(s, "deal", format!("Construction refinanced · {address} · {} · {}% · ${}M: ${}M to the receiver, ${}M to complete, ${}k in fees. Work resumes.",
@@ -475,8 +473,6 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
             leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
             cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
     }
-    let was = s.lenderRel.get(&lender).map_or(20.0, |v| v.0);
-    s.lenderRel.set(&lender, JsNum(max(0.0, min(100.0, was + 2.0))));
     s.lois.retain(|l| !(l.kind.as_str() == "prelease" && l.bbl == bbl));
     let (mut placed, mut lost) = (0.0, 0.0);
     let mut names = super::draws::Names::default();

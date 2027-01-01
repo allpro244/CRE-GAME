@@ -344,7 +344,6 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     playerexit::note_taken(s, bbl, &holder, cash0);
     playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
     playerexit::lenders_lost(s, &[(&senior_holder, if loan_rec { 0.0 } else { senior_hole }), (&mezz_holder, if mezz_rec { 0.0 } else { mezz_hole })]);
-    playerloans::bump_lender_rel(s, &holder, -20.0);
     let tail = if shortfall > 0.0 {
         if recourse { format!("You guaranteed the loan, so {} of the {} shortfall is charged to you.{}", money(you_pay), money(shortfall), if lender_loss.is_empty() { String::new() } else { format!(" Written off: {lender_loss}.") }) }
         else { format!("{not_called}, so the {} shortfall is written off: {lender_loss}.", money(shortfall)) }

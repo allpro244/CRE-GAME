@@ -124,6 +124,11 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// Copings of aluminium and of sheet metal: a white line round every glass building from above. (roof_face leaves the lids of
 	// machines, which have the same paint and are short. The topmost strips of a vault are not quite level, and keep its tone.)
 	if (up > 0.9999 && y > 6.0 && kind.y > 0.05 && kind.x > 0.34 && abs(kind.x - 0.7) > 0.01 && light > 0.12 && rg > (kind.y < 0.55 ? 0.85 : 0.9)) return ROOF_EDGE + 0.27 + 0.7 * own;
+	// the lanterns on domes and slate roofs: gilded all over, a yellow drop in every picture from the air. Bronze
+	if (kind.y > 0.55 && y > 6.0 && rg > 1.28 && rg < 1.4 && bg < 0.45) {
+		c = roof_gray(c, light * 0.4, 0.5);
+		return ROOF_NONE;
+	}
 	if (kind.y > 0.21) {
 		if (up < 0.2 || y < 3.0) return ROOF_NONE;
 		if (rg > 1.4 && y > 6.0) c = roof_gray(c, light * 0.9, 0.45);                  // (bright metal: vaults in bronze sheet are brown, not orange)

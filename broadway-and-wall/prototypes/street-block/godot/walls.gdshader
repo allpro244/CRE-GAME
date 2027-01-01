@@ -230,9 +230,17 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 		return s;
 	}
 	// a window air conditioner in the lower sash of an old apartment
-	if (blinds && !walkout && !office && fract(r * 53.0) < 0.06 + 0.16 * wear && gl.y < gs.y * 0.3 && abs(g.x - (lo.x + hi.x) * 0.5) < gs.x * 0.36) {
+	// (in the photographic look a true one, 0.66 m wide and 0.40 m high, a grey grille in a pale case, and only in a window one can
+	// lift: over three quarters of a wide pane it was a white board)
+	vec2 unit = photo_look.x > 0.5 ? vec2(gs.x < 1.45 ? min(0.33, gs.x * 0.36) : -1.0, min(0.40, gs.y * 0.3)) : vec2(gs.x * 0.36, gs.y * 0.3);
+	if (blinds && !walkout && !office && fract(r * 53.0) < 0.06 + 0.16 * wear && gl.y < unit.y && abs(g.x - (lo.x + hi.x) * 0.5) < unit.x) {
 		s.alb = vec3(0.62, 0.62, 0.6) * (gl.y < gs.y * 0.27 ? 1.0 : 0.6) * (0.85 + 0.15 * step(0.5, fract(g.x * 18.0)));
 		s.rough = 0.5; s.metal = 0.3; s.spec = 0.4; s.emi = vec3(0.0);
+		if (photo_look.x > 0.5) {
+			float rim = min(unit.x - abs(g.x - (lo.x + hi.x) * 0.5), min(gl.y, unit.y - gl.y));
+			s.alb = mix(vec3(0.42, 0.42, 0.40), vec3(0.20) * (1.0 + 0.5 * cos(gl.y * 157.0) * (1.0 - smoothstep(0.01, 0.025, pix))), smoothstep(0.03 - pix, 0.03 + pix, rim));
+			s.metal = 0.0;
+		}
 		return s;
 	}
 	if (photo_look.y > 0.5) {
@@ -3527,15 +3535,16 @@ void fragment() {
 			bar = mix(bar,vec2(0.022,0.029)*(cells-1.0)/half_open,smoothstep(vec2(0.35),vec2(0.85),c.pixel/cell));
 			float bars = 1.0-(1.0-bar.x)*(1.0-bar.y);
 			bool none = c.office_use || c.unobstructed || c.walkout || (c.kind>=K_RIBBON && c.kind!=K_CLAP && c.kind!=K_STUCCO && c.kind!=K_TUDOR && c.kind!=K_TERRA && c.kind!=K_ROMAN && c.kind!=K_MILL);      // (storey()'s `office`)
-			float cooler = none ? 0.0 : step(fract(c.r*53.0),0.06+0.16*c.wear)*(1.0-avg)
-				*strip_coverage(sash.x,0.72*half_open.x,pixel_x)*strip_coverage(sash.y+0.7*half_open.y,0.3*half_open.y,pixel_y);
+			float tall = min(0.20,0.3*half_open.y);      // (half as high as it is: glass_pane)
+			float cooler = none || half_open.x>0.725 ? 0.0 : step(fract(c.r*53.0),0.06+0.16*c.wear)*(1.0-avg)
+				*strip_coverage(sash.x,min(0.33,0.72*half_open.x),pixel_x)*strip_coverage(sash.y+half_open.y-tall,tall,pixel_y);
 			float lit = hole_light(sash,half_open,c.FB.w,c.sun,c.pixel,true);
 			float seen = max(-slide.y,0.0);
 			float sill = min(mix(strip_coverage(at.y+half_open.y-0.5*seen,0.5*seen,pixel_y)*wx/held,0.5*seen/half_open.y,avg),rest);
 			vec3 edge = mix(c.frame*lit,c.wall*(slide.y>0.0 ? 0.35 : 0.5),abs(slide.x)/(abs(slide.x)+0.10));
 			if (n>1.5) edge = mix(edge,paired ? c.accent*1.19 : c.wall,clamp(mix(1.0-strip_coverage(at.x,half_open.x,pixel_x)/max(wx,0.001),1.0-n*half_open.x/max(c.hw,0.05),avg)/max(rest-sill,0.001),0.0,1.0));
 			g = sill*mix(c.wall,c.tr,0.7)*1.05+(rest-sill)*edge
-				+(1.0-rest)*lit*mix(0.50*cooler*vec3(1.0,1.0,0.97),c.frame,bars);
+				+(1.0-rest)*lit*mix(0.25*cooler*vec3(1.0,1.0,0.98),c.frame,bars);
 			pane_share = (1.0-rest)*(1.0-bars)*(1.0-cooler);
 			if (c.kind!=K_GRID) {
 				// the sill that stands out under it, the shade of that on the wall, and the lintel

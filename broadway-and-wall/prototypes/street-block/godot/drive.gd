@@ -191,7 +191,8 @@ func town_stands() -> void:
 		var was: Vector3 = o.home[4].origin
 		o.home = []
 		for e in streets.cars_near(Vector2(was.x, was.z), 0.5):
-			if e[0] == o.model: o.home = e; streets.take_car(e); break
+			# (by the curb of whatever kind: the other City look, or other neighbors, may have put another one there: streets.gd _photo_cars)
+			if e[2] >= 0 or e[0] == o.model: o.home = e; streets.take_car(e); break
 	# (the traffic is laid out anew, the same as before: these are still out of it)
 	var fl = _flow()
 	if fl:
@@ -1078,7 +1079,7 @@ func _send_home() -> void:
 	var found := false
 	for k in walls.grid.get(Vector2i((place / Walls.CELL).floor()), []):
 		if not k.car.is_empty() and is_same(k.car, who.home[3]): k.off = false; found = true
-	if not found: walls._stand(who.model, t)[0].car = who.home[3]
+	if not found: walls._stand(who.home[0], t)[0].car = who.home[3]
 	if who.home[2] >= 0: hero.car_circles(place, Vector2(t.basis.z.x, t.basis.z.z).normalized(), 2.45, 0.93, t.origin.y, float(who.k["high"]))
 	who.node.queue_free()
 

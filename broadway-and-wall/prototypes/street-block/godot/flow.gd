@@ -7,7 +7,7 @@
 #
 # What is drawn how: past LIGHT_M from the camera every car is an instance of a chunk's MultiMesh in a
 # simplified model (far_mesh), coarser again past FLOW_MID. Nearer, the same car is drawn from a small
-# pool in its light model (blender/car_body.py *_lo), and within DETAIL_M in the full one. The shader
+# pool in its light model (blender/car_loft.py *_lo), and within DETAIL_M in the full one. The shader
 # decides by the car's distance, the same sum on both sides, so a car always is in exactly
 # one of them; the pools here only have to hold every car that might be (_pool).
 #
@@ -29,7 +29,6 @@ const FAR := 2600.0
 const COARSE_CELL := 0.7            # metres: the corners merged for chunks past FLOW_MID
 const FLOW_MID := 700.0             # metres to a 300 m chunk's centre: its cars drawn coarse beyond (so whole to >= 490 m)
 const FAR_CELL := 0.22              # metres: far cars' corners merged on this grid (far_mesh)
-const FLOOR := 0x00010100           # the color of the dark floor under a car (blender/car_body.py C_GROUND), as a mesh keeps it
 const DETAIL_M := 45.0              # metres from the camera: nearer cars wear the full model and cast shadows
 const LIGHT_M := 180.0              # and nearer than this the light one
 const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
@@ -103,7 +102,7 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 		var light := _load_mesh("res://life/%s_lo.glb" % MODELS[m])
 		if light == null:
 			light = full
-		meshes.append([full, light, far_mesh(light, FAR_CELL, true) if light else null, far_mesh(light, COARSE_CELL, true) if light else null, shade_mesh(light, SHADE_TRIS) if light else null])
+		meshes.append([full, light, far_mesh(light, FAR_CELL) if light else null, far_mesh(light, COARSE_CELL) if light else null, shade_mesh(light, SHADE_TRIS) if light else null])
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("axle", AXLE[m])
@@ -809,9 +808,7 @@ static func shade_mesh(src: Mesh, budget: int) -> Mesh:
 # at ultra on the PC benchmark (2026-12-17, fly-low 28.9 -> 40.7 fps with them off). The corners within
 # `cell` metres of each other and of the same colour are merged (vertex clustering), so the paint, the
 # glass, the lights and the wheels keep their colours and places; triangles that collapse are dropped.
-# `car`: two colours that met on one spot still meet on one, or the paint and the glass part and the street shows
-# through the roof; and on a grid past half a metre the dark floor is left out, as it would stand out round the body.
-static func far_mesh(src: Mesh, cell: float, car := false) -> Mesh:
+static func far_mesh(src: Mesh, cell: float) -> Mesh:
 	var out := ArrayMesh.new()
 	var before := 0
 	var after := 0
@@ -835,8 +832,6 @@ static func far_mesh(src: Mesh, cell: float, car := false) -> Mesh:
 		var col := PackedColorArray()
 		var uv := PackedVector2Array()
 		var cnt := PackedFloat32Array()
-		var with := PackedInt32Array()      # (car) a merged corner -> another one that it stands on one spot with, or itself
-		var here := {}
 		for i in vx.size():
 			var q := Vector3i((vx[i] / cell).floor())
 			var c: Color = cx[i] if not cx.is_empty() else Color.WHITE
@@ -850,23 +845,11 @@ static func far_mesh(src: Mesh, cell: float, car := false) -> Mesh:
 				col.append(c)
 				uv.append(ux[i] if not ux.is_empty() else Vector2.ZERO)
 				cnt.append(0.0)
-				with.append(j)
-			if car:
-				var j0: int = here.get_or_add(vx[i], j)
-				if j0 != j: with[_root(with, j)] = _root(with, j0)
 			pos[j] += vx[i]
 			cnt[j] += 1.0
 			if not nx.is_empty():
 				nor[j] += nx[i]
 			remap[i] = j
-		for j in pos.size():
-			var r := _root(with, j)
-			if r == j: continue
-			pos[r] += pos[j]
-			cnt[r] += cnt[j]
-		for j in pos.size():
-			pos[j] = pos[_root(with, j)]
-			cnt[j] = cnt[_root(with, j)]
 		for j in pos.size():
 			pos[j] /= cnt[j]
 			nor[j] = nor[j].normalized() if nor[j].length_squared() > 1e-8 else Vector3.UP
@@ -878,7 +861,6 @@ static func far_mesh(src: Mesh, cell: float, car := false) -> Mesh:
 			var i2 := remap[ix[t + 2]]
 			if i0 == i1 or i1 == i2 or i0 == i2:
 				continue
-			if car and cell > 0.5 and col[i0].to_rgba32() == FLOOR: continue
 			var tk := Vector3i(i0, i1, i2)
 			if seen.has(tk):
 				continue
@@ -900,11 +882,6 @@ static func far_mesh(src: Mesh, cell: float, car := false) -> Mesh:
 			out.surface_set_material(out.get_surface_count() - 1, m)
 	print("FLOW far mesh %d -> %d vertices" % [before, after])
 	return out
-
-
-static func _root(of: PackedInt32Array, j: int) -> int:
-	while of[j] != j: j = of[j]
-	return j
 
 
 static func _load_mesh(path: String) -> Mesh:

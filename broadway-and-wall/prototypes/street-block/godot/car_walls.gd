@@ -100,6 +100,13 @@ const FEET := {
 	"site/car_mixer": [[-1.25, -4.1, 1.25, 4.1, 3.6]],
 	"site/car_truck": [[-1.20, -3.7, 1.20, 3.7, 3.5]],
 	"site/site_dumpster": [[-1.25, -3.2, 1.25, 3.2, 2.0]],
+	# and in the open lots (open_lots.gd)
+	"site/site_trailer": [[-1.25, -4.9, 1.25, 4.9, 3.2]],
+	"site/digger_base": [[-1.45, -2.2, 1.45, 2.2, 3.0]],
+	"site/site_beams": [[-1.0, -3.5, 1.0, 3.5, 0.8]],
+	"site/site_pallets": [[-2.05, -0.6, 2.05, 0.6, 1.15]],
+	"site/site_lumber": [[-0.64, -2.5, 0.64, 2.5, 0.92]],
+	"site/site_toilet": [[-0.58, -0.58, 0.58, 0.58, 2.2]],
 	"site/truck_base": [[-1.35, -6.3, 1.35, 5.8, 3.0], [-3.0, -3.0, -1.35, -2.2, 1.0], [1.35, -3.0, 3.0, -2.2, 1.0], [-3.0, 5.0, -1.35, 5.8, 1.0], [1.35, 5.0, 3.0, 5.8, 1.0]],
 }
 const CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]       # a parked one (streets.gd LIFE_CARS)
@@ -258,7 +265,11 @@ func _file_yards(sq: Vector2i) -> void:
 			var s := _stand(it[0], it[1])
 			if it[0] in CARS: s[0].car = it
 			mine.append_array(s)
-		for part in y.get("parts", []):             # garden walls, containers, guard posts, paving (streets.gd _draw_pad)
+		for m in y.get("machines", []):
+			if FEET.has("site/" + m[0]): mine.append_array(_stand("site/" + m[0], m[1]))
+		for h in y.get("heaps", []):                # (soil; what grows in a garden's boxes is in them)
+			if not h[1] is Vector2: mine.append(_box(Vector2(h[0].x, -h[0].y), Vector2.RIGHT, h[1] * 0.7, h[1] * 0.7, 0.15, 0.15 + h[2]))
+		for part in y.get("parts", []) + y.get("solids", []):      # garden walls, containers, guard posts, paving (streets.gd _draw_pad)
 			var r: PackedVector2Array = streets._rect(part[0], part[1], part[2], part[3])
 			if float(part[7]) <= 0.0 and float(part[2]) * float(part[3]) > 8.0: _pave(r, 0.15 + float(part[4]))
 			if float(part[7]) < 0.3 or float(part[4]) > 1.2: continue

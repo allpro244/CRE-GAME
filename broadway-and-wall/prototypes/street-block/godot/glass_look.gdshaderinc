@@ -18,6 +18,8 @@ struct Pane {
 	float back;    // how far behind the wall's face the glass is only drawn to lie (a modelled recess casts its own shade)
 	float drapes;  // curtains drawn to its sides: how far in, as a part of its width
 	float keen;    // how many of the shades a town would draw this house does draw
+	float who;     // its own number, 0 to 1
+	float last;    // in a sheet: three panes before the end of its wall
 	bool hole;     // a window in a wall, not a pane of a sheet: the sun comes in through it alone
 	bool sash;     // two lights, one over the other
 	bool bare;     // nobody hangs a shade here: a workshop, a shop, a stair
@@ -46,41 +48,49 @@ float engine_gives_back(float f0, float rough, float c) {
 	return max(f0*ab.x + min(50.0*f0, 1.0)*ab.y, 0.01);
 }
 
-// How far down a shade hangs where everybody does as he likes. Whitehall Street, 132 windows: a quarter open, a sixth down to
-// the middle rail, a third closed, the rest somewhere between.
+// How far down a shade hangs at home. Photographs taken with the sun on the wall, from a roof or from the air, show two windows
+// in 24 pale from head to sill, six or seven with something under the head, and the rest black.
 float own_way(float u) {
-	return u < 0.22 ? 0.0 : (u < 0.38 ? 0.5 : (u < 0.62 ? mix(0.12, 0.88, (u - 0.38)/0.24) : 1.0));
+	return u < 0.58 ? 0.0 : (u < 0.86 ? mix(0.18, 0.63, (u - 0.58)/0.28) : 1.0);
 }
 
-// A shade's drop, 0 to 1 of the pane, and how well a pixel still tells it from its neighbours': rooms smaller than a pixel go
-// over to the mean of their house, panes to that of their room.
-vec2 shade_hangs(Pane p, float seed, bool office, float panes_seen, float rooms_seen) {
-	float which = hash(p.id + seed*71.0 + 3.7);
-	float own = own_way(which)*step(fract(which*57.0), p.keen);
-	if (!office) return vec2(own, panes_seen);
-	// a tenant's habit: all up, all down, all at one height, or each desk its own; a few keep a whole floor alike
-	float habit = hash(p.room*vec2(1.7, 3.1) + seed*53.0);
-	if (hash(vec2(p.room.y*1.3, seed*37.0 + 9.1)) < 0.12) habit = hash(vec2(seed*19.0, p.room.y*2.3 + 4.3));
-	if (habit > 0.60) return vec2(own, panes_seen);
-	// (a few in every office do otherwise, as far as a pane can be told from the next)
-	float odd = step(hash(p.id*vec2(2.9, 1.1) + seed*29.0), 0.14)*panes_seen;
-	float alike = habit < 0.16 ? 0.0 : (habit < 0.46 ? 1.0 : mix(0.2, 0.8, fract(habit*29.0)));
-	return vec2(mix(alike*step(fract(habit*43.0), p.keen), own, odd), mix(rooms_seen, panes_seen, odd));
+// x: a shade's drop, 0 to 1 of the pane. y: how well a pixel still tells it from the next. z: how much hangs at this height in
+// the mean, for the pixel that does not: rooms go over to the mean of their floor, and floors to that of the house.
+vec3 shade_hangs(Pane p, float seed, bool office, vec2 pixel) {
+	float floors_seen = 1.0 - smoothstep(0.3, 0.8, pixel.y/p.size.y);
+	float alike = p.hole ? (office && fam_fixed < 0 ? p.wide : p.size.x) : (office ? 4.0*p.size.x : p.wide);      // (metres that hang alike)
+	float seen = 1.0 - smoothstep(0.35, 0.85, max(pixel.x/alike, 0.6*pixel.y/p.size.y));
+	if (!office) {
+		// a window each, and behind a sheet of glass all the panes of a room
+		float which = hash((p.hole ? p.id : p.room) + seed*71.0 + 3.7);
+		float high = mix(0.405, clamp((p.at.y - 0.37)/0.45, 0.0, 1.0), floors_seen);
+		return vec3(own_way(which)*step(fract(which*57.0), p.keen), seen, mix(0.14, 0.42, high)*p.keen);
+	}
+	// Offices go by the floor, and on it by the tenant, three, five or eight panes in a row, other ones on every floor. One floor in
+	// twelve is shut nearly all along (behind windows in a wall only every second one), half of them are open, and on the others a
+	// quarter of the tenants have theirs down, all to one height: that is how bands of pale and dark run along a tower, and why no
+	// single pane stands out.
+	float way = hash(vec2(p.room.y*1.3, seed*37.0 + 9.1));
+	float few = way < 0.08 ? (p.hole ? 0.45 : 0.8) : (way < 0.55 ? 0.02 : 0.24);
+	float i = p.hole ? 8.0*p.room.x : min(p.id.x, p.last) + 3.0*step(0.5, fract(way*977.0));      // (no run is cut off at a corner)
+	float tenant = hash(vec2(2.0*floor(i/8.0) + step(3.0, mod(i, 8.0))*step(0.4, fract(way*91.0)), p.room.y*1.7) + seed*53.0);
+	float drop = fract(tenant*57.0) < 0.22 ? 1.0 : mix(0.14, 0.50, fract(way*29.0));
+	float high = mix(0.32, clamp((p.at.y - 0.5)/0.36, 0.0, 1.0), floors_seen);
+	return vec3(drop*step(tenant, few*p.keen), seen, mix(0.18, few, floors_seen)*p.keen*(0.22 + 0.78*high));
 }
 
-// What the shades are made of. A house manager buys one cloth for all: white more often than not, oyster, grey, blinds, whose
+// What the shades are made of. A house manager buys one cloth for all: grey mesh more often than not, oyster, white, blinds, whose
 // slats show from near by, or black mesh. At home everybody buys his own. `fine`: how much of a slat 5 cm high a pixel still holds.
 vec3 shade_cloth(Pane p, float seed, bool office, float panes_seen, float fine) {
-	float which = office ? hash(vec2(seed*43.0, 7.0)) : hash(p.id*vec2(1.3, 2.7) + seed*11.0);
-	vec3 white = vec3(0.74, 0.735, 0.715), oyster = vec3(0.64, 0.62, 0.57), grey = vec3(0.48, 0.485, 0.49);
-	vec3 cloth = which < 0.55 ? white : (which < 0.76 ? oyster : (which < 0.84 ? grey : vec3(0.60, 0.595, 0.575)));
-	if (office && which > 0.94) cloth = vec3(0.17, 0.172, 0.175);
-	else if (which > 0.84) cloth *= 1.0 + 0.30*fine*cos(p.over*125.7);
-	if (!office) {
-		if (which > 0.95) cloth *= vec3(0.42, 0.28, 0.18);      // wooden blinds
-		cloth = mix(vec3(0.66, 0.65, 0.625), cloth, panes_seen);
-	}
-	return cloth*(1.0 + 0.20*panes_seen*(hash(p.id + 23.0) - 0.5));
+	float which = office ? fract(seed*43.0) : fract(p.who*17.0);
+	vec3 white = vec3(0.72, 0.71, 0.685), oyster = vec3(0.58, 0.56, 0.515), grey = vec3(0.42, 0.42, 0.415);
+	vec3 cloth = office ? (which < 0.40 ? grey : (which < 0.64 ? oyster : (which < 0.76 ? white : vec3(0.50, 0.495, 0.48))))
+		: (which < 0.48 ? white : (which < 0.74 ? oyster : (which < 0.82 ? grey : vec3(0.58, 0.57, 0.545))));
+	float slats = 1.0 + 0.30*fine*cos(p.over*125.7);
+	if (office) return which > 0.90 ? vec3(0.17, 0.172, 0.175) : (which > 0.76 ? cloth*slats : cloth);
+	if (which > 0.82) cloth *= slats;
+	if (which > 0.94) cloth *= vec3(0.42, 0.35, 0.28);      // wooden blinds
+	return mix(vec3(0.62, 0.605, 0.575), cloth*(0.9 + 0.2*fract(which*131.0)), panes_seen);
 }
 
 // Daylight on a level surface `z` metres into a room, under a window `h` metres high over it, as a part of what falls on the
@@ -128,9 +138,11 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 		float down = max(-d.y, 0.001);
 		t = min(p.over/down, back);
 		vec3 q = at + d*t;
-		vec3 wood = office ? mix(vec3(0.075, 0.08, 0.085), vec3(0.15, 0.14, 0.125), step(0.6, chance)) : mix(vec3(0.20, 0.13, 0.08), vec3(0.16, 0.15, 0.14), step(0.55, chance));
+		// (an office floor is laid and furnished alike all along; at home it is oak everywhere, paler here and darker there)
+		float laid = office ? fract(p.room.y*0.618 + seed*29.0) : chance;
+		vec3 wood = office ? mix(vec3(0.075, 0.08, 0.085), vec3(0.15, 0.14, 0.125), step(0.6, laid)) : vec3(0.147, 0.132, 0.115)*(0.85 + 0.3*laid);
 		float level = 0.0;
-		if (p.over > bench) {
+		if (p.over > bench && grain < 0.9) {
 			float td = (p.over - bench)/down;
 			vec3 k = at + d*td;
 			vec2 set = office ? vec2(1.9, 2.5) : vec2(2.3, 2.0);
@@ -139,9 +151,9 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 			float taken = step(hash(floor(grid) + p.room*3.0 + seed), office ? 0.72 : 0.38);
 			vec2 reach = office ? vec2(1.6, 0.8) : vec2(1.1, 0.75);
 			vec2 cover = clamp((own - 0.12)/max(grain, 0.02) + 0.5, 0.0, 1.0)*clamp((reach + 0.12 - own)/max(grain, 0.02) + 0.5, 0.0, 1.0);
-			float top = taken*cover.x*cover.y*step(td, back)*(1.0 - smoothstep(0.5, 1.4, grain));
+			float top = taken*cover.x*cover.y*step(td, back)*(1.0 - smoothstep(0.4, 0.9, grain));
 			if (top > 0.5) { q = k; t = td; level = bench; }
-			vec3 board = mix(vec3(0.36, 0.355, 0.34), vec3(0.24, 0.17, 0.11), step(0.5, fract(chance*7.0 + floor(grid.x)*0.37)));
+			vec3 board = mix(vec3(0.34, 0.335, 0.32), vec3(0.20, 0.172, 0.14), step(0.5, fract(laid*7.0 + floor(grid.x)*0.37)));
 			wood = mix(wood, board, top);
 		}
 		bool level_ground = t < back;
@@ -387,8 +399,9 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	wall = clamp((wall - dark*vec3(0.075, 0.09, 0.10))/(1.0 - dark), vec3(0.025), vec3(0.85));
 	float tone = dot(wall, vec3(0.2126, 0.7152, 0.0722));      // (in the tones the walls are drawn in, wall_look.gdshaderinc wall_paint)
 	wall *= (min(tone, 0.16) + 0.34*max(tone - 0.16, 0.0) + 0.21*max(tone - 0.45, 0.0))/max(tone, 0.001);
-	// roofs are gravel, membrane and paint: pale or dark, each its own
-	float pale = 0.14 + 0.5*hash(vec2(floor(summit*3.0), 3.0));
+	// roofs are tar, gravel, membrane and paint: pale or dark, each its own, a fifth of white in the mean (roof_look.gdshaderinc)
+	float pale = hash(vec2(floor(summit*3.0), 3.0));
+	pale = 0.07 + 0.42*pale*pale;
 	vec3 n = normalize(mix(vec3(out_of.x, 0.0, -out_of.y), vec3(0.0, 1.0, 0.0), roof_share));
 	float facing = dot(n, day_sun.xyz);
 	float sunlit = facing > 0.01 ? sun_reaches(uv, high, district_steps >= 10 ? 3 : 2) : 0.0;
@@ -406,8 +419,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		float crisp = 1.0 - smoothstep(0.5, 1.4, smear/bay);
 		float sheet = smoothstep(0.40, 0.55, glazed);
 		float keen = mix(0.62, 0.73, sheet), which = hash(floor(grid) + floor(summit)*1.7);
-		float drop = mix(0.58*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
-		float hung = mix(0.58*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
+		float drop = mix(0.25*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
+		float hung = mix(0.25*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
 		// (a wall that is nearly all glass has its tint by its metal: the shades of a black tower are dark as well)
 		float cloth = mix(0.40, mix(0.09, 0.36, clamp(lum(wall)*2.5, 0.0, 1.0)), sheet);
 		vec3 pane = mix(0.045*light + 0.06*day_sky_level.rgb, cloth*light, hung);
@@ -430,7 +443,7 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	// (that map was painted for the other look: paving as light and lawns twice as green as they are, photo_look.gd GROUND)
 	float shine = lum(land.rgb);
 	float lawn = smoothstep(0.045, 0.07, land.g - max(land.r, land.b));
-	land.rgb *= mix(mix(vec3(1.04, 0.96, 0.85), vec3(0.77, 0.75, 0.72), smoothstep(0.14, 0.34, shine)), vec3(0.52, 0.43, 0.38), lawn);
+	land.rgb *= mix(mix(vec3(0.82, 0.76, 0.67), vec3(0.56, 0.55, 0.52), smoothstep(0.14, 0.34, shine)), vec3(0.52, 0.43, 0.38), lawn);
 	// a shed or a low house is too flat for the march to meet: seen from up here it is its roof
 	vec4 low_house = textureLod(city_heights, uv, 0.0);
 	float shed = smoothstep(2.0, 3.0, low_house.r);
@@ -443,61 +456,85 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 		vec2 step_uv = vec2(ray.x, -ray.z)*(6.0/max(-ray.y, 0.05))/field_bounds.zw;
 		vec2 low = textureLod(city_canopy, uv - step_uv, lod).rg*smoothstep(3.0, 6.0, pos.y);
 		vec2 tall = textureLod(city_canopy, uv - step_uv*2.0, lod).ba*smoothstep(8.0, 12.0, pos.y);
-		float leaves = 1.0 - smoothstep(0.62, 0.95, city_season);
+		float leaves = 1.0 - smoothstep(0.64, 0.92, city_season);
 		float crown = clamp(max(low.x, tall.x)*leaves + max(low.y, tall.y), 0.0, 1.0);
-		vec3 leaf = mix(vec3(0.05, 0.09, 0.03), vec3(0.18, 0.092, 0.023), smoothstep(0.38, 0.63, city_season));
+		vec3 leaf = mix(vec3(0.045, 0.07, 0.026), vec3(0.14, 0.092, 0.032), smoothstep(0.50, 0.68, city_season));      // (tree_form.gdshaderinc, the year)
 		seen = mix(seen, leaf*light*0.8, crown);
 	}
 	return mix(off_the_map, seen, land.a*smoothstep(0.0, 0.01, min(edge.x, edge.y)));
 }
 
-// Without the map of the town. On the lower looks: sky over the houses across a street of 24 m, each as high as it likes, and
-// the street. At the Build desk: sky over a pale ground, though only half as pale as the desk's own (desk_preview.gd, 0.70): in
-// the town the same glass mirrors streets. Its cards are kept, so they have one sky whatever the weather is when they are drawn:
-// photo_look.gd day() with the sun of desk_preview.gd FAIR.
+// Without the map of the town. On the lower looks, and for far windows in walls: sky over the houses across a street of 24 m,
+// each `wide` metres wide and as high as it likes, and the street. At the Build desk: sky over a pale ground, though only half as
+// pale as the desk's own (desk_preview.gd, 0.70): in the town the same glass mirrors streets. Its cards are kept, so they have
+// one sky whatever the weather is when they are drawn: photo_look.gd day() with the sun of desk_preview.gd FAIR. (The colour, and
+// how much of the sky it hides.)
 const vec3 CARD_DOME = vec3(0.356, 0.489, 0.785);
 const vec3 CARD_BEAM = vec3(0.899, 0.895, 0.842);
 const vec3 CARD_SKY = vec3(0.345, 0.437, 0.615);
-vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk, bool card) {
+vec4 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float wide, float pixel, bool desk, bool card) {
 	float one_over = inversesqrt(max(dot(r.xz, r.xz), 0.0001));
 	float slope = r.y*one_over;
-	if (card) return mix(0.3*(CARD_DOME + 2.6*CARD_BEAM), CARD_SKY, smoothstep(-0.06, 0.06, slope));
-	if (desk) return mix(0.3*(day_dome.rgb + 2.6*day_beam.rgb), sky_in_glass(r), smoothstep(-0.06, 0.06, slope));
+	float ground = 1.0 - smoothstep(-0.06, 0.06, slope);
+	if (card) return vec4(mix(CARD_SKY, 0.3*(CARD_DOME + 2.6*CARD_BEAM), ground), 1.0);
+	if (desk) return vec4(0.3*(day_dome.rgb + 2.6*day_beam.rgb), ground);
 	vec2 level = r.xz*one_over;
 	float reach = 24.0/max(dot(level, normal.xz), 0.2);
 	float along = dot(pos.xz + level*reach, vec2(normal.z, -normal.x));
-	float house = mix(hash(vec2(floor(along/12.0), 5.0)), 0.5, smoothstep(2.0, 6.0, pixel));
-	float line = clamp((12.0 + 24.0*house - pos.y)/reach, 0.0, 2.5);
-	float pale = mix(0.24, 0.14 + 0.20*fract(house*13.0), 1.0 - smoothstep(2.0, 6.0, pixel));
+	float house = mix(hash(vec2(floor(along/wide), 5.0)), 0.5, smoothstep(2.0, 6.0, pixel));
+	float tall = 12.0 + 24.0*house;
+	if (wide > 20.0) tall += 110.0*smoothstep(0.72, 0.95, house);      // (one in four a tower)
+	float line = clamp((tall - pos.y)/reach, 0.0, 2.5);
+	float pale = mix(0.18, 0.14 + 0.08*fract(house*13.0), 1.0 - smoothstep(2.0, 6.0, pixel));      // (in the tones walls are drawn in, wall_look.gdshaderinc wall_paint)
 	vec3 shade = city_held(wall_shade(0.38));
 	float toward = max(-dot(normalize(vec3(r.x, 0.0, r.z)), day_sun.xyz), 0.0);      // (walls that face the sun stand away from it)
 	vec3 walls = pale*(shade + 2.0*day_beam.rgb*toward);
-	vec3 street = 0.13*(shade + 1.2*day_beam.rgb*max(day_sun.y, 0.0));
-	vec3 below = mix(walls, street, smoothstep(0.1, 0.5, -slope));
-	float open = smoothstep(line - 0.06, line + 0.06, slope);      // (from above nearly every look ends below the roofs)
-	return open > 0.0 ? mix(below, sky_in_glass(r), open) : below;
+	// (where a look down goes past that house, under it or over it, it ends on a street or on roofs, half of them in the sun)
+	vec3 open = 0.18*(shade + 2.0*day_beam.rgb*max(day_sun.y, 0.0));
+	if (wide > 20.0) {
+		// (to a wall far off these are fields of one tone, pale or dark, in the sun or not: each runs over several floors and windows,
+		// so that the windows of a tower are not all one black. A flat look crosses too many of them, and keeps the mean.)
+		float field = hash(floor((pos.xz + level*(pos.y - 16.0)/max(-slope, 0.1))/wide));
+		vec3 there = (0.08 + 0.20*fract(field*13.0))*(shade + 4.0*day_beam.rgb*max(day_sun.y, 0.0)*step(0.5, field));
+		open = mix(open, there, smoothstep(0.15, 0.35, -slope));
+	}
+	float lands = pos.y + slope*reach;
+	vec3 below = mix(open, walls, smoothstep(-3.0, 6.0, lands)*(1.0 - smoothstep(tall - 6.0, tall + 6.0, lands)));
+	return vec4(below, 1.0 - smoothstep(line - 0.06, line + 0.06, slope));      // (from above nearly every look ends below the roofs)
 }
 
-// Which way a pane leans, as the slope of its face along the wall and up: set 0.1 to 0.3 degrees off true, and bowed by the
-// air shut in between its sheets, up to 0.9 degrees of turn near its edges.
+// Which way a pane leans, as the slope of its face along the wall and up: set up to 0.2 degrees off true, and bowed by the air
+// shut in between its sheets, up to half a degree of turn near its edges. What stands across the street runs on from pane to pane.
 vec2 pane_leans(Pane p, float seed) {
 	vec2 which = p.id + seed*vec2(51.0, 37.0);
 	vec2 at = p.at;
 	if (p.sash) { which.y += 0.5*step(0.5, at.y); at.y = fract(at.y*2.0); }
-	vec2 tilt = vec2(hash(which), hash(which + 11.7)) - 0.5;
+	float own = hash(which);
+	vec2 tilt = vec2(own, fract(own*57.0)) - 0.5;
 	vec2 uv = 2.0*at - 1.0;
 	vec2 edge = 1.0 - uv*uv;
-	float load = mix(-0.008, 0.013, hash(which + 45.1));
-	return tilt*0.0105 + uv*edge.yx*vec2(1.0, min(p.size.x/p.size.y, 1.0))*load;
+	float load = mix(-0.005, 0.008, fract(own*131.0));
+	return tilt*0.0065 + uv*edge.yx*vec2(1.0, min(p.size.x/p.size.y, 1.0))*load;
 }
 
 // What a ray from the glass meets, and how bright it is. (`desk`: the Build desk's picture, whose building stands by itself.)
 vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk, bool card) {
-	if (desk || district_mix <= 0.0 || field_bounds.z <= 0.0) return plain_in_glass(pos, ray, normal, pixel, desk, card);
-	vec4 town = town_in_glass(pos, ray, normal, cone, pixel);
+	bool plain = desk || district_mix <= 0.0 || field_bounds.z <= 0.0;
+	vec4 town;
+	if (plain) town = plain_in_glass(pos, ray, normal, 12.0, pixel, desk, card);
+	else town = town_in_glass(pos, ray, normal, cone, pixel);
 	if (town.a > 0.98) return town.rgb;
-	vec3 behind = ray.y > 0.0 ? sky_in_glass(ray) : ground_in_glass(pos, ray, cone, pixel);
+	vec3 behind;
+	if (plain || ray.y > 0.0) behind = sky_in_glass(ray);
+	else behind = ground_in_glass(pos, ray, cone, pixel);
 	return mix(behind, town.rgb, town.a);
+}
+
+// The same for a window in a wall too far off to tell what it mirrors: no search through the town, but a street of houses 30 m
+// wide, so that two or three tones stand side by side on a wall and run down it over many floors.
+vec3 seen_from_afar(vec3 pos, vec3 ray, vec3 normal) {
+	vec4 town = plain_in_glass(pos, ray, normal, 30.0, 0.0, false, false);
+	return town.a > 0.98 ? town.rgb : mix(sky_from(normalize(vec3(ray.x, max(ray.y, 0.0), ray.z))), town.rgb, town.a);
 }
 
 // Which pane of this wall the spot is on, for every way walls.gdshader draws glass.
@@ -508,6 +545,7 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 	p.bare = works || c.unobstructed || c.back >= BACK_SHOP;
 	p.back = 0.05;
 	p.over = c.py;
+	p.last = 0.0;
 	if (c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID) {
 		// (a window of a masonry design is a pane of such a sheet by itself)
 		float sill = c.back >= BACK_PANEL ? 0.0 : (c.walkout ? 0.23 : 0.22*c.fh);
@@ -519,12 +557,11 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 		p.size = vec2(c.FD.w, below ? sill : c.fh - 0.04 - sill);
 		p.at = vec2(fract(x), clamp((below ? c.py : c.py - sill)/p.size.y, 0.0, 1.0));
 		p.across = mod(c.m.x, p.wide);
+		p.last = max(floor(c.len/c.FD.w) - 3.0, 0.0);
 		// (such a window lies 15 cm deep in its wall. Near by that is modelled; the sun's shadow map has lost it where a pixel is that big)
 		p.hole = fam_fixed >= 0 && abs(c.len - 156.8) < 0.1;      // (mason/src/kit.rs ROOMS: 98 rooms of 1.6 m)
+		// (they are numbered up each column, 7 rooms apart: each has a room of its own)
 		if (p.hole) {
-			// (neighbours lie 7 rooms apart there: three of them are one office again)
-			float which = floor(x/7.0);
-			if (c.office_use) { p.room.x = floor(which/3.0); p.across = (mod(which, 3.0) + fract(x))*0.333*p.wide; }
 			p.back = mix(0.05, 0.20, smoothstep(0.05, 0.14, pixel));
 			p.sash = !c.office_use;
 		}
@@ -534,6 +571,7 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 		p.id = vec2(floor(c.m.x/w), c.fl);
 		p.room = vec2(floor(c.m.x/p.wide), c.fl);
 		p.size = vec2(w, c.y1 - c.y0);
+		p.last = max(floor(c.len/w) - 3.0, 0.0);
 		p.at = vec2(fract(c.m.x/w), clamp((c.py - c.y0)/p.size.y, 0.0, 1.0));
 		p.across = mod(c.m.x, p.wide);
 	} else {
@@ -553,12 +591,11 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 		p.sash = !c.office_use && !works;
 		p.hole = true;
 	}
-	float who = hash(p.id*vec2(3.7, 1.9) + c.seed*23.0);
-	p.drapes = p.hole && !c.office_use && !p.bare && who < 0.34 ? mix(0.13, 0.27, fract(who*31.0)) : 0.0;
-	// Houses differ. Over sheets of glass a survey found shades before 59 parts in 100, photographs from the air (Midtown, the
-	// Battery) show 10 to 65, a tower each: 42 here. Old office houses there run from a white shade in two to none at all, 35,
-	// and at home it is two windows in five.
-	float house = hash(vec2(c.seed*61.0 + 2.0, 17.0));
+	p.who = hash(p.id*vec2(3.7, 1.9) + c.seed*23.0 + c.top);
+	p.drapes = p.hole && !c.office_use && !p.bare && p.who < 0.10 ? mix(0.10, 0.20, fract(p.who*83.0)) : 0.0;
+	// Houses differ, in photographs from the air (Midtown, the Battery) from hardly a shade to one in every second window. Here one
+	// pane in eight of a sheet of glass has one, one in ten in old office houses, and at home two windows in seven.
+	float house = fract(c.seed*61.0 + 0.27);
 	p.keen = min(1.0, !p.hole ? 0.3 + 0.9*house : (c.office_use ? 0.1 + house : 0.25 + 0.9*house));
 	return p;
 }

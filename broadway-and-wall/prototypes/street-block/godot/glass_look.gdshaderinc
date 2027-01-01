@@ -550,6 +550,7 @@ vec2 pane_leans(Pane p, float seed) {
 	float load = mix(-0.005, 0.008, fract(own*131.0));
 	// (old rolled glass is never quite flat either: a straight edge in it comes out a little bent. In a wide new pane it stays straight)
 	if (p.sash) uv += 0.16*sin(uv.yx*vec2(5.0, 4.0) + own*vec2(40.0, 90.0));
+	else if (p.id.y < 1.0) tilt += 0.7*sin(uv.yx*vec2(3.0, 2.3) + own*vec2(70.0, 40.0));      // (nor a big shop window down in the street)
 	return tilt*(p.hole ? 0.021 : 0.0065) + uv*edge.yx*vec2(1.0, min(p.size.x/p.size.y, 1.0))*load*(p.hole ? 1.6 : 1.0);
 }
 

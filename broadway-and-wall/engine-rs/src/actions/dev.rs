@@ -673,6 +673,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     d.shell = Some(crate::month::devmonth::standing_shell(s, bbl));
     d.design = crate::month::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
+    crate::month::lenderfile::note_construction(s, plan.lender, plan.commitment, plan.months);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     let party = crate::month::privatecredit::firm_short(s);
     crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(target.into()),
@@ -916,7 +917,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let margin = crate::jsnum::round(plan.cost_total * 0.06);
     let whole = plan.equity + plan.points_cost + margin + hedge;
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
-    let (site_due, site_balance, site_penalty, site_lender) = site_debt(s, bbl);
+    let (site_due, site_balance, site_penalty, _) = site_debt(s, bbl);
     let site_file = s.holdings.get(bbl).map_or(0.0, crate::month::facility::file_due_on);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
         return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");
@@ -985,15 +986,10 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         let nh = s.holdings.get_mut(bbl).unwrap();
         nh.loan = crate::state::Nullable::Null;
         if nh.mezz.is_some() { nh.mezz = Some(crate::state::Nullable::Null); }
-        if let Some(l) = &site_lender { crate::month::playerloans::bump_lender_rel(s, l, 0.5); }
         news(s, format!("Land loan repaid · {} · {}{} at construction closing. The construction lender now holds the first lien on the site.", rec.address, money(site_balance),
             if site_penalty > 0.0 { format!(" + {} {}", money(site_penalty), crate::month::facility::charge_words(site_penalty, site_file)) } else { String::new() }));
     }
-    if plan.commitment > 0.0 {
-        crate::month::playerloans::bump_lender_rel(s, plan.lender, 2.0);
-        let r = s.creditRec.take();
-        s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, r, plan.months));
-    }
+    crate::month::lenderfile::note_construction(s, plan.lender, plan.commitment, plan.months);
     let who = crate::month::privatecredit::firm_short(s);
     crate::month::groundbreak::note_record_plan(s, p, bbl, crate::month::devmonth::dominant_of(&plan.mix), plan.sf, plan.floors, &who);
     let m = s.month.0;

@@ -15,6 +15,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] The Market page can't say what land was worth last January: only the latest January is kept (job 37).
 - [ ] The card for bids on several buildings has no Counter button; the address opens the Sell desk, where it is.
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
+- [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
 - [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 

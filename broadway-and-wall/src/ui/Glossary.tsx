@@ -61,7 +61,7 @@ const TERMS: Record<string, string> = {
   "rate cap": "Hedge that pays when a floating rate passes the strike.",
   bps: "Basis points. 100 bps = 1%.",
   covenant: "A test the loan must keep passing, such as minimum DSCR.",
-  "cash sweep": "Lender holds excess cash flow until the covenant is met.",
+  "cash sweep": "Excess cash flow pays down the loan until the covenant is met.",
   cure: "Payment or paydown that ends a default.",
   extension: "Later maturity granted by the lender, usually for a fee.",
   "deed in lieu": "Title given to the lender in place of foreclosure.",

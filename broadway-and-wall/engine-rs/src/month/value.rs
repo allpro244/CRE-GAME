@@ -202,20 +202,45 @@ pub fn noi_mgmt(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool,
     noi_lines(rec, e, condition, stabilised, cond_idx).mgmt
 }
 
-/// locRiskPremium(...).prem: the location risk premium on the cap rate (dealview.rs loc_risk_premium, one port of the rule)
-fn loc_risk_prem(e: &Econ, rec: &ParcelRecord, k: &str) -> f64 { super::dealview::loc_risk_premium(e, rec, k).0 }
-
 /// capRateFor
 pub fn cap_rate_for(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
-    let base = if is_land(rec) { 6.0 } else { let b = blend(rec, &e.capRate); if truthy(b) { b } else { 6.0 } };
-    let cls = if is_land(rec) { "office" } else { class_str(rec) };
-    let q = match cond_idx { Some(c) => c, None => T::get(T::COND_CENTRE, condition).unwrap_or(0.65) };
-    let risk = loc_risk_prem(e, rec, cls);
-    let Some(b) = e.capFit.as_ref().and_then(|m| m.get(cls)) else { return clamp(base + risk, 2.0, 20.0) };
-    let loc = max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0));
-    let spec = rec.buildSpec.map_or(0.5, |x| x.0);
-    let adj = b.0 .0 * (loc - 0.5) + b.1 .0 * (q - 0.6) + b.2 .0 * (spec - 0.5);
-    clamp(base * exp(adj) + risk, 2.0, 20.0)
+    CapSite::of(rec, e).at_grade(condition, cond_idx)
+}
+/// What capRateFor reads of a building whatever condition it is in: its class's cap, what its place adds to it and to its
+/// growth (dealview.rs loc_risk_premium), and the adjustment grid's shares for its address and its spec. Every plan of
+/// every buyer asks one building's cap at one condition or another, so a deal's view keeps these (DealView::site).
+#[derive(Clone, Copy, Debug)]
+pub struct CapSite { base: f64, pub risk: f64, pub growth: f64, fit: Option<GridAt> }
+/// The grid's shares: the address's, a point of condition's, the spec's.
+#[derive(Clone, Copy, Debug)]
+struct GridAt { loc: f64, q: f64, spec: f64, spec_in: f64 }
+impl CapSite {
+    pub fn of(rec: &ParcelRecord, e: &Econ) -> CapSite {
+        let base = if is_land(rec) { 6.0 } else { let b = blend(rec, &e.capRate); if truthy(b) { b } else { 6.0 } };
+        let cls = if is_land(rec) { "office" } else { class_str(rec) };
+        // the location risk premium, one port of the rule
+        let (risk, growth) = super::dealview::loc_risk_premium(e, rec, cls);
+        let fit = e.capFit.as_ref().and_then(|m| m.get(cls)).map(|b| {
+            let loc = max(0.0, min(1.0, 100.0 * rent::demand_idx(rec.demandScore.0) / 100.0));
+            let spec = rec.buildSpec.map_or(0.5, |x| x.0);
+            GridAt { loc: b.0 .0 * (loc - T::CAP_REF_X[0]), q: b.1 .0, spec: b.2 .0 * (spec - T::CAP_REF_X[2]), spec_in: b.2 .0 * (max(0.0, min(1.0, spec)) - T::CAP_REF_X[2]) }
+        });
+        CapSite { base, risk, growth, fit }
+    }
+    pub fn at_grade(&self, condition: &str, cond_idx: Option<f64>) -> f64 { self.at(match cond_idx { Some(c) => c, None => T::get(T::COND_CENTRE, condition).unwrap_or(0.65) }) }
+    /// The appraiser's cap at condition `q`, in points.
+    pub fn at(&self, q: f64) -> f64 { self.with_prints(q, None).0 }
+    /// `at`, and what prints of `mean` (each net of its own place and grade) say of the building: a party's comps.
+    pub fn with_prints(&self, q: f64, mean: Option<f64>) -> (f64, f64) {
+        let clamped = |b: f64, g: f64| clamp(b * g + self.risk, 2.0, 20.0);
+        let Some(b) = &self.fit else { return (clamp(self.base + self.risk, 2.0, 20.0), mean.map_or(0.0, |m| clamped(m, 1.0))) };
+        let adj = b.loc + b.q * (q - T::CAP_REF_X[1]) + b.spec;
+        let own = exp(adj);
+        let Some(mean) = mean else { return (clamped(self.base, own), 0.0) };
+        // (a party reads the grid no further than its ends)
+        let within = b.loc + b.q * (max(0.0, min(1.0, q)) - T::CAP_REF_X[1]) + b.spec_in;
+        (clamped(self.base, own), clamped(mean, if within.to_bits() == adj.to_bits() { own } else { exp(within) }))
+    }
 }
 
 /// occupancy: the market's read on the building

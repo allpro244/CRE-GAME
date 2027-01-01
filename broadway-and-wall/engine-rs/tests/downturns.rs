@@ -205,7 +205,7 @@ fn an_owner_counts_on_its_lenders_time() {
     let s = town();
     let bank = s.lenders.as_ref().unwrap().iter().find(|l| l.kind.as_str() == "bank" && l.failedM.is_none()).unwrap().name.clone();
     let down = ext_due(&s, &bank, 1e6).2;
-    let ask = |noi: f64, n: f64, money: f64| counts_on_time(&s, &bank, 50.0, noi, 1e6, 7.0, Some(JsNum(n)), money);
+    let ask = |noi: f64, n: f64, money: f64| counts_on_time(&s, &bank, noi, 1e6, 7.0, Some(JsNum(n)), money);
     assert!(ask(70_000.0, 0.0, down) && ask(90_000.0, 1.0, down + 1.0));
     assert!(!ask(69_000.0, 0.0, down), "the building does not cover its interest");
     assert!(!ask(90_000.0, 2.0, 1e6), "it has had all the time a lender gives");

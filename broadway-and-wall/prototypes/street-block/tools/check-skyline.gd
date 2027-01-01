@@ -288,9 +288,6 @@ func run() -> void:
 	excluded.base=folded.height-10
 	assert(world._skyline_profile(excluded,plate,style).is_empty())
 	world.P.buildings.append(folded)
-	var lm := volume("landmark",1930,136)
-	world.P.buildings.append(lm)
-	world.landmark_bbls[lm.bbl]=true
 	world._build_buildings()
 	assert(world.skyline_roofs.size()==selected.size()+1)
 	var actual: Dictionary = world.skyline_roofs[folded.bbl]

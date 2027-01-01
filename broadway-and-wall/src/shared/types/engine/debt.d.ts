@@ -1,7 +1,7 @@
 import { PRODUCTS, STAB_LTV } from "@/shared/debt";
 export { PRODUCTS, STAB_LTV };
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { Condition, CreditRecord, Econ, GameState, Holding, Loan, StreetLoan } from "./types";
+import type { Condition, CreditRecord, Econ, GameState, Holding, LenderFile, Loan, StreetLoan } from "./types";
 import { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn } from "./amortize";
 export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
 export type PrepayKind = "open" | "stepdown" | "yieldmaint";
@@ -116,20 +116,8 @@ export declare function loanMin(s: GameState, p: LoanProduct): number;
  * the existing credit-cycle machinery already cuts their advance rates.
  */
 export declare function windowOpen(s: GameState, p: LoanProduct): boolean;
-/**
- * THE FILE AT EACH DESK: a score by desk, 0-100, that quiet performing paper
- * builds and a tripped covenant or a notice sours. A desk that has never seen
- * the borrower reads 20. It no longer prices the coupon (competitor rebuild
- * step 9.08b: the record below does, for every borrower); it still earns the
- * hometown bank's slack in a crunch and the desk's patience with an extension
- * (`deskWillExtend`).
- *
- * ONE FILE, WHOEVER THE BORROWER (step 9.08a). The player's lives on
- * `s.lenderRel`, a firm's on `r.lenderRel` (rivalDebt.ts rivalRelOf); both
- * are read and moved by the functions below.
- */
-export declare function relOn(file: Record<string, number> | undefined, lender: string): number;
-export declare function lenderRelOf(s: GameState, lender: string): number;
+/** Your history with a lender, null where you never borrowed there: its record, the part of your borrowing over five years that was there (0 to 1), and the points it takes off your rate for it. */
+export declare function lenderFile(s: GameState, lender: string): (LenderFile & { share: number; off: number }) | null;
 /**
  * THE RECORD PRICES THE NAME (competitor rebuild step 9.08b; BANKING.md §5).
  * A desk's sheet already carries the expected loss of its average borrower
@@ -204,9 +192,6 @@ export declare function relDiscount(s: GameState, p: LoanProduct): number;
  * not the name).
  */
 export declare function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number;
-export declare function bumpLenderRel(s: GameState, lender: string | undefined, amt: number): void;
-/** Move one borrower's file at one desk, inside 0-100; returns the file (made if absent). */
-export declare function bumpFile(file: Record<string, number> | undefined, lender: string, amt: number): Record<string, number>;
 /**
  * FULL ON A NAME, FULL ON A CLASS.
  *
@@ -368,16 +353,22 @@ export declare const BALLOON_NOTICE_M = 12;
  */
 export declare const REFI_FEE = 0.01;
 export declare function advanceFactor(s: GameState, lender: string): number;
+/**
+ * What a table of lenders says of one loan for you (playerquote.rs sheet_terms), as a quote starts from it before the building's
+ * own income is read: the rate, the most it lends on the value, the points your credit record adds to the rate (minus where it
+ * takes some off), and the coverage the loan must keep once closed (`keepsDSCR` 0 where the lender never tests; the bond
+ * lender's floor, since its own level follows the coverage it closes at).
+ */
+export declare function sheetTerms(s: GameState, product: LoanProduct, klass: string | null, condition: string | null): {
+    ratePct: number;
+    ltv: number;
+    recordPct: number;
+    keepsDSCR: number;
+    testM: number | null;
+};
 export declare function underwritingStandards(s: GameState): number;
 /** One word for the standards index, for a card or a docket. */
 export declare function standardsWord(st: number): string;
-/**
- * WHAT A BANK TAKES OFF YOUR RATE BECAUSE YOU ALREADY BORROW THERE, in points:
- * 0 at a lender that is not a bank, and at one with a loan of yours in trouble.
- * Firms and private owners get the same (rivaldebt.rs Regular). `relDiscount`
- * is this and your record together.
- */
-export declare function regularOff(s: GameState, lender: string): number;
 /**
  * A DESK'S VIEW OF HOW A CLASS'S VALUES MOVE: volatility and drift, a year,
  * in logs. The local tape weighted by its years against the national record

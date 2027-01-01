@@ -35,7 +35,15 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(n(if v == 0.0 { 0.0 } else { -v }))
         }
         "holdMaxOf" => ans(sheet(arg(args, 0)).and_then(|p| pq::hold_max_of(s, &p)).map_or(Value::Null, n)),
-        "lenderRelOf" => ans(n(pq::lender_rel_of(s, &text(args, 0)))),
+        "lenderFile" => {
+            use crate::month::lenderfile as lf;
+            let l = text(args, 0);
+            let Some(f) = lf::yours(s).get(&l).cloned() else { return Some(ans(Value::Null)) };
+            let mut v = serde_json::to_value(f).unwrap_or(Value::Null);
+            v["share"] = n(lf::your_share(s, &l));
+            v["off"] = n(lf::your_off(s, &l));
+            ans(v)
+        }
         "loanLender" => {
             let l = arg(args, 0);
             let holder = l.get("holder").and_then(|h| h.as_str()).map(str::to_string);
@@ -53,11 +61,16 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(n(qt::product_spread(s, &p, ltv, klass)))
         }
         "rateCapCost" => ans(n(crate::month::rivaldebt::cap_premium_on(num(&[arg(args, 0).get("balance").cloned().unwrap_or(Value::Null)], 0)))),
-        "regularOff" => ans(n(arg(args, 0).as_str().map_or(0.0, |l| crate::month::rivaldebt::Regular::you(s).off(l)))),
         "relDiscount" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| pq::rate_off(s, &p)))),
         "standardsWord" => {
             let st = num(args, 0);
             ans(json!(if st > 0.5 { "loose" } else if st > 0.15 { "fairly loose" } else if st > -0.15 { "normal" } else if st > -0.5 { "tight" } else { "very tight" }))
+        }
+        "sheetTerms" => {
+            let Some(p) = sheet(arg(args, 0)) else { return Some(ans(Value::Null)) };
+            let (rate, ltv, record) = pq::sheet_terms(s, &p, arg(args, 1).as_str(), arg(args, 2).as_str());
+            let (keeps, test_m) = playerloans::coverage_test(s, &p, p.min_dscr, 0.0);
+            ans(json!({ "ratePct": n(rate), "ltv": n(ltv), "recordPct": n(record), "keepsDSCR": n(keeps), "testM": test_m.map(|v| v.0) }))
         }
         "statedLtv" => {
             let Some(p) = sheet(arg(args, 0)) else { return Some(ans(Value::Null)) };

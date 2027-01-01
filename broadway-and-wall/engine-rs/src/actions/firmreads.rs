@@ -262,9 +262,11 @@ pub fn mandate_line(m: &FirmMind, index_rate: Option<f64>) -> String {
 /// mark's, monthclose::firm_capital_read).
 pub fn firm_capital(s: &GameState) -> Value {
     let f = crate::month::monthclose::firm_capital_read(s);
-    let (lender, exits, held) = (f.lender, f.exits, f.holdings);
+    let (exits, held) = (f.exits, f.holdings);
+    let months = |v: f64| format!("{} month{}", crate::fmt::number_to_string(v), if v == 1.0 { "" } else { "s" });
     let details = [
-        (if lender >= 70.0 { "Strong record with lenders, reflected in loan pricing" } else if lender >= 40.0 { "Average record with lenders" } else { "Little record with lenders yet" }).to_string(),
+        if f.paid_m + f.late_m == 0.0 { "No loans yet".into() } else if f.late_m == 0.0 { format!("{} of loan payments, all on time", months(f.paid_m)) }
+        else { format!("{} of loan payments on time, {} late", months(f.paid_m), crate::fmt::number_to_string(f.late_m)) },
         if exits == 0.0 { "No profitable sale yet; forced sales do not count".into() } else { format!("{} profitable sale{}", crate::fmt::number_to_string(exits), if exits == 1.0 { "" } else { "s" }) },
         (if f.live_fund { "A fund is active" } else if f.fund_failed { "An earlier fund failed" }
          else if f.fund_realised { "A fund raised and paid back" } else { "No fund raised yet" }).to_string(),

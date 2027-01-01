@@ -77,7 +77,7 @@ import { fundSplitOf } from "@/iface/gen/fund";
 import { fundName } from "@/ui/kit/Owner";
 import { leaseOutlook, lookingFor } from "@/iface/gen/streetRolls";
 import { planSpec } from "@/iface/gen/types";
-import { gaAddedYr, gaSavedYr } from "@/iface/gen/sim";
+import { gaAddedYr, gaSavedYr, nextBuildingStaffYr, nextClosingStaff } from "@/iface/gen/sim";
 import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf, landRead, lotStatementYr, siteAtWork } from "@/iface/gen/value";
@@ -531,7 +531,9 @@ function BuiltTable({ memo, ip, rec, px, resaleAt, contract, blank }: { contract
   const free = ip.h ? remainingAbatement(ip.h, game.month) : 0, freeTo = Math.max(0, ...(ip.h?.tenants ?? []).map((t) => t.freeUntilM ?? 0));
   // what it could be sold on for, asked at the appraisal, as the Sell page reads it once it is yours (sales.rs resale_bid_today)
   const resale = useMemo(() => (parcels && resaleAt > 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: resaleAt }) : null), [nativeReadsVersion(), game, parcels, rec, resaleAt]);
-  const ga = ip.h && px > 0 ? gaAddedYr(px) : 0;
+  // the asset manager's part is the same for a building of any size, and none for your first few (staff.rs)
+  const people = useMemo(() => (parcels && ip.h ? { yr: nextBuildingStaffYr(game, parcels), closing: nextClosingStaff(game, parcels) } : { yr: 0, closing: 0 }), [nativeReadsVersion(), game, parcels, !!ip.h]);
+  const ga = ip.h && px > 0 ? gaAddedYr(px) + people.yr : 0;
   const risks: ReactNode[] = [], rest: ReactNode[] = [];
   const risk = (k: string, v: ReactNode, note: ReactNode, tone = "pf-bad", indent = false) =>
     risks.push(<tr key={k}><td className={indent ? "i" : undefined}>{k}</td><td className={"n " + tone}>{v}</td><td className="n">{note}</td></tr>);
@@ -557,6 +559,7 @@ function BuiltTable({ memo, ip, rec, px, resaleAt, contract, blank }: { contract
   if (soon.length > 0) risk(due.length ? "More due within 2 yr" : "Due within 2 yr", usd(soon.reduce((a, r) => a + r.cost, 0)), `${partWords(soon)}, from ${monthLabel(soon[0].m)}`, "pf-warn");
   if (resale !== null) risk("If you sold it now", resale > 0 ? usd(resale) : "No bid today", resale > 0 && !blank ? `Broker's estimate, ${vs(resale, px)} vs your price` : "Broker's estimate", resale < px * 0.95 ? "pf-warn" : "");
   if (upkeep + ga > 0) risk("Not in NOI", `${usd(upkeep + ga)}/yr`, [upkeep > 0 && `Upkeep ${usd(upkeep)}`, ga > 0 && `your staff ${usd(ga)}`].filter(Boolean).join(", "), "");
+  if (people.closing > 0) risk("Buying staff", usd(people.closing), "This purchase, past the first 6 in 12 mo", "");
   if (saved > 0) rest.push(<tr key="saved"><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>{othersHere ? "Off G&A, with your others in" : "Off G&A, for its size in"} {rec.districtName ?? "the district"}</td></tr>);
   return (<>
     {risks.length > 0 && <table className="tb buy-risks"><thead><tr><th>{contract ? "Before you close" : "Before you bid"}</th><th /><th /></tr></thead><tbody>{risks}</tbody></table>}

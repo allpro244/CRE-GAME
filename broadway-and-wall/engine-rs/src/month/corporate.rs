@@ -402,7 +402,7 @@ fn gain_from_trade(s: &GameState, p: &JsMap<ParcelRecord>, i: usize, inst: &Riva
             let job = if takeprivate::job_on(s, &q.id, b).is_some() { *v } else { 0.0 };
             worth += max(limit_max(s, lp, recs, mk, inst, &rec).unwrap_or(0.0), job);
         }
-        let cost = q.gross * (firmplans::transfer_tax_rate(s) + 0.02) + q.debt * 0.01;
+        let cost = super::takeovers::costs_of(s, &q);
         let keep = q.keep + q.debt - q.cash;
         worth - cost > keep
     })

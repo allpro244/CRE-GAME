@@ -1,5 +1,3 @@
-import { BUY_CLOSING } from "@/shared/propmarket";
-export { BUY_CLOSING };
 import { type RollTerms, type Disclosure } from "./value";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, CapPrint, Condition, Econ, GameState, Listing, Rival } from "./types";
@@ -378,7 +376,7 @@ export declare function sellerTerms(s: GameState, parcels: ParcelTable | undefin
  * open-end fund, a REIT, a family, an operator, an occupier, a developer
  * that holds, offshore money) does not hand a sale's proceeds back to
  * anyone: it buys again, and the replacement costs it a buyer's closing
- * (BUY_CLOSING: legal, title, diligence) and the new loan's points at its
+ * (month/closingcost.rs: legal, title, diligence) and the new loan's points at its
  * own leverage (LOAN_POINTS x mind.ltvTarget) on a building of the same
  * size. A sale is worth that much less to it than its price net of the
  * broker, the transfer tax and the revenue, so a long-hold owner does not

@@ -110,7 +110,7 @@ fn nav_of(s: &GameState, p: &JsMap<ParcelRecord>, id: &str, book: &[String]) -> 
         if let Some(rec) = lots::resolve_rec(p, s, &mut sn, bbl) { v += deed_value_now(s, &rec, bbl); }
         d += s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0);
     }
-    (v, d, max(0.0, s.holderCash.as_ref().and_then(|c| c.get(id)).map_or(0.0, |v| v.0)))
+    (v, d, super::privatebuyers::purse(s, id))
 }
 
 /// holderEvents.ts monthlyNet: what the book clears in a month after its debt service.
@@ -156,9 +156,9 @@ pub fn pay_needs(s: &mut GameState) {
         for n in needs {
             if n.dueM.0 > month { keep.push(n); continue; }
             let interest = n.usd.0 * n.ratePct.0 / 100.0 * max(0.0, month - n.sinceM.0) / 12.0;
-            let have = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&id)).map_or(0.0, |v| v.0));
+            let have = super::privatebuyers::purse(s, &id);
             let pay = min(have, n.usd.0 + interest);
-            if pay > 0.0 { s.holderCash.get_or_insert_with(JsMap::new).set(&id, JsNum(round(have - pay))); }
+            super::privatebuyers::spend(s, &id, pay);
             let left = n.usd.0 + interest - pay;
             if left < 1.0 { continue; }
             let still = match s.streetDeedHolder.as_ref() { Some(d) => d.0.iter().any(|(_, v)| *v == id), None => true };
@@ -349,10 +349,10 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let (n, k) = (heirs.len() as f64, keepers.len() as f64);
     let v = deeds.iter().fold(0.0, |a, d| a + d.1);
     let dd = deeds.iter().fold(0.0, |a, d| a + d.3);
-    let cash = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |v| v.0));
+    let cash = super::privatebuyers::purse(s, &h.id);
     let owed = max(0.0, (n - k) / n * (v - dd + cash));
     let from_cash = min(cash, owed);
-    if from_cash > 0.0 { s.holderCash.as_mut().unwrap().set(&h.id, JsNum(round(cash - from_cash))); }
+    super::privatebuyers::spend(s, &h.id, from_cash);
     let gap = owed - from_cash;
     let lead = &minds[keepers[0]];
     let capacity = max(0.0, lead.2 * v - dd);
@@ -378,7 +378,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let kp: Vec<LifePerson> = keepers.iter().map(|&j| heirs[j].clone()).collect();
     turn_over(s, h, gen, &kp, form);
     let kept: Vec<String> = book.iter().filter(|b| !out.iter().any(|o| &o.bbl == *b)).cloned().collect();
-    let kept_nav = deeds.iter().filter(|d| kept.contains(&d.0)).fold(0.0, |a, d| a + d.1 - d.3) + max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |v| v.0));
+    let kept_nav = deeds.iter().filter(|d| kept.contains(&d.0)).fold(0.0, |a, d| a + d.1 - d.3) + super::privatebuyers::purse(s, &h.id);
     let firm = if kept_nav >= super::firmbills::statutory_dollars(SFO_MIN_USD, SFO_YEAR, s) { super::heirfirm::seat_heir_firm(s, p, h, &kept) } else { None };
     let who = if keepers.len() == 1 { "one heir keeps".to_string() } else { format!("{} heirs keep", keepers.len()) };
     let text = match firm {

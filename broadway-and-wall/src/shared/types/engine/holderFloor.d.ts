@@ -205,7 +205,7 @@ export declare function holderKeep(s: GameState, h: Holder, view: DealView, bbl?
  * higher return, it would not have paid the price [D: revealed preference].
  * Its required return on this deed is therefore the highest premium in its
  * kind of money's range (firmMind.ts CAPITAL) at which its keep still covers
- * what it paid: p* = max{p in [lo, hi] : K(p) ≥ P·(1 + BUY_CLOSING)}. K falls
+ * what it paid: p* = max{p in [lo, hi] : K(p) ≥ P + its closing costs}. K falls
  * as p rises, so p* is found by bisection [M: 8 halvings of a one-point
  * range is under half a basis point]. A holder whose keep at the row's
  * lowest premium still does not cover the price overpaid: it is read at the
@@ -229,7 +229,7 @@ export interface RevealedPremium {
     px: number;
     overpaid?: boolean;
     held?: boolean;
-    /** where even the row's lowest premium does not cover what it paid (or holds at): the keep it revealed over its model's, K(lo)·kx = P(1 + BUY_CLOSING) (8.05) */
+    /** where even the row's lowest premium does not cover what it paid (or holds at): the keep it revealed over its model's, K(lo)·kx = P + its closing costs (month/closingcost.rs) */
     kx?: number;
 }
 export declare function revealPremium(s: GameState, h: Holder, bbl: string, view: DealView, px: number): RevealedPremium | null;

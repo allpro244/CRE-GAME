@@ -98,8 +98,8 @@ vec3 from_above(vec2 p, float px) {
 vec3 far_off(vec2 p, float inland, out float up) {
 	vec2 q = p - centre;
 	float r = length(q);
-	vec2 cell = vec2(atan(q.x, q.y) / 0.0031, 420.0 / r / 0.00135);
-	vec2 wide = vec2(length(vec2(dFdx(q.x), dFdy(q.x)) * q.y - vec2(dFdx(q.y), dFdy(q.y)) * q.x) / (r * r) / 0.0031, fwidth(420.0 / r) / 0.00135) * pixel_share;
+	vec2 cell = vec2(atan(q.x, q.y) / 0.0021, 420.0 / r / 0.0011);
+	vec2 wide = vec2(length(vec2(dFdx(q.x), dFdy(q.x)) * q.y - vec2(dFdx(q.y), dFdy(q.y)) * q.x) / (r * r) / 0.0021, fwidth(420.0 / r) / 0.0011) * pixel_share;
 	float sharp = 1.0 - smoothstep(0.55, 1.6, max(wide.x, wide.y));
 	float shift = one(vec2(floor(cell.y), 3.0));
 	vec2 id = vec2(floor(cell.x + shift), floor(cell.y));
@@ -108,7 +108,8 @@ vec3 far_off(vec2 p, float inland, out float up) {
 	float trees = clamp(0.10 + 0.95 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.05, 0.97);
 	vec3 wood = leaves(one(id + 7.0)) * 0.9 + 0.006;
 	float k = one(id + 19.0);
-	vec3 house = k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0));
+	// (a cell is several houses, so few are all white: toward the middle of them)
+	vec3 house = mix(vec3(0.196, 0.172, 0.150), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
 	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, sharp);
 	return mix(mix(vec3(0.196, 0.172, 0.150), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, sharp);
 }

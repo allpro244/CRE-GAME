@@ -369,7 +369,9 @@ func _update() -> void:
 		# A dry month's sky has its clouds: a few in one month, a field of them in the next. The page sends no cloud for it at all,
 		# so the town never had a cloud over it or a cloud's shade on it.
 		if weather == "clear":
-			_cover = maxf(_cover, 0.27 + 0.10 * fposmod(month * 0.618, 1.0))
+			var more := fposmod(month * 0.618, 1.0)
+			# (as measured: New York has as many cloudless days in a year as days with some cloud)
+			_cover = 0.30 * smoothstep(0.25, 1.0, more) if PhotoLook.has("sun") else maxf(_cover, 0.27 + 0.10 * more)
 		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
 		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
 	if is_instance_valid(world) and world.has_method("set_finish_quality"):

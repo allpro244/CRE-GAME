@@ -3,7 +3,7 @@ setlocal DisableDelayedExpansion
 title Broadway and Wall benchmark
 pushd "%~dp0" || goto missing
 if not exist "support\bench.ps1" goto missing
-if not exist "GodotPanelsTest.exe" goto missing
+if not exist "Broadway and Wall.exe" goto missing
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\support\bench.ps1"
 set "result=%errorlevel%"
 popd

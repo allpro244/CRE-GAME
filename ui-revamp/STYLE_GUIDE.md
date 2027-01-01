@@ -75,9 +75,18 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 5. One solid button per decision, the rest outlined. One table style, one input style.
 6. Check at 1920x1080 and 1280x720.
 
+**Two looks, one switch** (Settings, Look: New or Before; `src/ui/look.ts`). The rules above and the sheets hold for both. The
+new one, Late Edition, is `src/ui/system/late.css` alone, every rule of it under `:root[data-look="new"]`, so "Before" stays as
+it was; `test/look-switch.mjs` keeps them apart. Build a panel from the tokens and the shared pieces and it is right in both.
+What the new one adds: two kinds of surface, the page (flat, light) and ink (the bar, the menu, what stands over the town, the
+same in light and dark); a shade in place of an outline for a button; a line over a block in place of a box round it; and the
+town, awake under the mouse, beside every page. No printed dots, no imitated paper, metal or wood. The old look goes only when
+the owner says the new one stays.
+
 ## Type
 
-One face, Inter. Digits are all one width, everywhere, without asking.
+One face, Inter. Digits are all one width, everywhere, without asking. The new look has two: Public Sans for every figure and
+label, Source Serif 4 (`--font-head`, only in `late.css`) for the game's name, a page's name (`--fs-page`, 44) and headings.
 
 | Token | px | Use |
 |---|---|---|
@@ -100,7 +109,8 @@ Lucide thin lines, drawn by `Icon` in `kit/Icon.tsx`. They go in three places an
 3. A button that opens a list: the arrow, which `Menu` and every `select` carry already. Not "+2", which says what is behind it.
 
 An icon never stands without its word. Not beside a figure, a heading, a warning or an ordinary button, and none on the menu's
-foot. A new one is added to `SHAPES` from Lucide, never drawn or taken from another set.
+foot. A new one is added to `SHAPES` from Lucide, never drawn or taken from another set. The new look's six desks are the filled
+shapes of Phosphor (`DeskMark`).
 
 ## Spacing, lines and corners
 

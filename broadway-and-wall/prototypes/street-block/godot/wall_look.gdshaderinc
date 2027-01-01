@@ -44,7 +44,9 @@ float wall_holds(vec2 f, vec2 size) {
 // shape from afar mixes its paints, writes its smooth trim as dull, and has to come out the same; and each building warms or cools
 // its own paint a little, so a family must not fall on two sides of a limit.
 // Red brick in the sun holds a chroma of 25 to 33 in the middle of 20 photographs of New York and hardly ever 40. Half of ours
-// stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness.
+// stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness, and
+// what the very reddest have more to an eighth: in the street they still burned (two thirds of their brightest channel was red
+// alone, where 43 photographs of brick fronts have 0.3 to 0.6).
 // Awnings, doors and all that is painted keep their reds (the library's grain `paint`, mats.rs; on the older walls they have as
 // much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings. Brick and cut stone in slate
 // blue (31 of the library's 1,800, half again as much blue as red) are navy under a blue sky: New York's is grey with a breath of
@@ -68,7 +70,7 @@ vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	vec3 o = vec3(red, 1.0, blue);
 	o *= light / dot(o, WALL_LIGHT);
 	red = (o.r - o.b) / max(light, 0.001);
-	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (red - 0.85)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
+	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (min(red, 1.3) - 0.85) + 0.12 * max(red - 1.3, 0.0)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
 	return mix(o, mine, own) * less;
 }
 

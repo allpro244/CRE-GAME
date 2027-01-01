@@ -11,8 +11,8 @@ func _initialize() -> void:
 		if shader == null:
 			push_error(file + " did not load")
 			continue
-		# ... and the second shader made of the same text, where it asks for a word of its own (#ifdef PLAIN, #ifdef LAND)
-		for word in ["", "PLAIN", "LAND"]:
+		# ... and the second shader made of the same text, where it asks for a word of its own (#ifdef PLAIN, #ifdef LAND, #ifdef TREE)
+		for word in ["", "PLAIN", "LAND", "TREE"]:
 			if word != "" and not shader.code.contains("#ifdef " + word): continue
 			var material := ShaderMaterial.new()
 			material.shader = Shader.new()

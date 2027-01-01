@@ -328,16 +328,17 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 			if (who > 0.5) base = who > 2.95 ? mix(vec3(0.007), mix(vec3(0.010), vec3(0.045), mix(vec3(its(own, 31.1)), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9)), 0.35)), fract(who) * 1.1)
 				: (who > 1.5 ? mix(vec3(0.008, 0.007, 0.006), mix(vec3(0.016, 0.010, 0.007), vec3(0.055, 0.034, 0.024), its(own, 29.3)), fract(who) * 1.1) : inside * 0.35);
 			if (mn.z < -0.2 && abs(mn.x) < 0.7) {
-				// What sticks to a windscreen: the stickers of the state and the city in the corner before the driver, on some a paper on the dashboard;
-				// at the top the mirror, and in half of them beside it the white tag that pays the tolls. (`far`: how far in from its edge)
+				// What sticks to a windscreen: the stickers of the state and the city low down before the driver, on some a paper on the dashboard;
+				// at the top the mirror, and in half of them beside it the white tag that pays the tolls. (`far`: how far in from its edge. Within half a
+				// metre of the middle that is its foot, to 2 cm; in the corners, where it is its side too, what hung on it broke into shards)
 				bool top = mp.y > vc.b * 2.5;
-				float what = top ? max(abs(mp.x) - 0.11, abs(far - 0.080) - 0.028) : max(abs(abs(mp.x + 0.53) - 0.036) - 0.027, abs(far - 0.065) - 0.028);
-				base = mix(base, top ? vec3(0.010) : (mp.x > -0.53 ? vec3(0.085, 0.115, 0.100) : vec3(0.12, 0.125, 0.13)), edge_in(what, pixel));
-				float white = top ? max(abs(mp.x - 0.165) - 0.026, abs(far - 0.075) - 0.042) : max(abs(mp.x - 0.9 * its(own, 53.9) + 0.3) - 0.10, abs(far - 0.050) - 0.030);
+				float what = top ? max(abs(mp.x) - 0.11, abs(far - 0.080) - 0.028) : max(abs(abs(mp.x + 0.36) - 0.036) - 0.027, abs(far - 0.065) - 0.028);
+				base = mix(base, top ? vec3(0.010) : (mp.x > -0.36 ? vec3(0.085, 0.115, 0.100) : vec3(0.12, 0.125, 0.13)), edge_in(what, pixel));
+				float white = top ? max(abs(mp.x - 0.165) - 0.026, abs(far - 0.075) - 0.042) : max(abs(mp.x - 0.55 * its(own, 53.9) + 0.18) - 0.10, abs(far - 0.050) - 0.030);
 				if (its(own, top ? 43.3 : 47.1) < (top ? 0.5 : 0.3)) base = mix(base, vec3(0.17, 0.17, 0.165), edge_in(white, pixel));
 				// (and along its foot the two wipers, black against the sky in the pane)
 				float arm = fract((mp.x + 0.70) / 0.69);
-				arm = top ? 0.0 : edge_in(max(abs(far - 0.014 - 0.060 * arm) - 0.007, abs(arm - 0.45) - 0.44), pixel) * min(1.0, 0.014 / pixel);
+				arm = top ? 0.0 : edge_in(max(max(abs(far - 0.014 - 0.060 * arm) - 0.007, abs(arm - 0.45) - 0.44), abs(mp.x) - 0.50), pixel) * min(1.0, 0.014 / pixel);
 				base = mix(base, vec3(0.012), arm); rough = mix(rough, 0.8, arm); open *= 1.0 - arm;
 			}
 		}

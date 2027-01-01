@@ -16,7 +16,6 @@ import { assembledSites, deskItem, dynItems, type LotRings } from "./dynItems";
 import { finishItems } from "./finishes";
 import { lifeSync, resetLife } from "./lifeItems";
 import { lensData } from "./lensItems";
-import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
@@ -25,7 +24,6 @@ import { watchDeskFits } from "@/ui/deskMeasure";
 import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
-import type { BuildingVolume } from "@/map/volume";
 import type { Stands } from "./masonDesign";
 import { openLooked, setWalking, showBigMap, startWalk, walk } from "./walk";
 import { keepTown, stoodAt } from "./walkMap";
@@ -163,10 +161,13 @@ export function closeDeskCards() {
   cardReplies.clear();
   send({ t: "deskCardsClose" });
 }
-/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one. */
+/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one;
+ *  the picture under way then is finished, and still comes. */
 export function requestDeskCards(cards: DeskCard[]) {
   const game = useStore.getState().game;
+  const [under] = cardReplies;
   cardReplies.clear();
+  if (under) cardReplies.set(...under);
   const sites = assembledSites(game?.merged, lotRings);
   const hand = cards.flatMap(({ scheme, view, done }) => {
     if (!game || !lotRings?.has(scheme.bbl)) { queueMicrotask(() => done(null, undefined)); return []; }
@@ -331,7 +332,7 @@ export function startGodotBridge() {
     if (m.t === "deskCard") {
       const { id, jpeg, as } = m as { id: number; jpeg?: string; as?: Stands };
       const done = cardReplies.get(id);
-      cardReplies.delete(id);
+      for (const k of cardReplies.keys()) if (k <= id) cardReplies.delete(k);     // (in order: one passed over never comes)
       done?.(jpeg || null, as);
       return;
     }
@@ -383,9 +384,6 @@ export function startGodotBridge() {
     keepTown(city);
     cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
-    try {
-      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed, new Map(city.buildings.filter((b) => b.was || b.fill).map((b) => [b.bbl, b.fill ?? b.ring])));
-    } catch (e) { console.warn("godot: landmarks failed", e); }
     send({ t: "city", city });
     finishKey = ""; dynKey = ""; namesKey = "";
     resetLife();   // Godot drops the old signs with the old city: the next sync sends them whole
@@ -541,3 +539,4 @@ export function startGodotBridge() {
   phase(useStore.getState());
   runBench(send);   // only with ?bench=1 ("Broadway and Wall.exe" -- --pcbench): bench.ts
 }
+

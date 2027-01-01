@@ -10,6 +10,7 @@
 // book. Every bidder is a firm on the street (FORMULA_LEDGER.md, phantom
 // buyers): its bid puts the deed on that firm's balance sheet under its own
 // name, one comp in its name.
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,14 +44,15 @@ ok("bought a building", mine.length === 1);
   for (let m = 0; m < 8 && !bids; m++) { g = E.advanceQuarter(g, parcels, bbls, adjacency); bids = g.holdings[bbl]?.sale?.bids ?? null; }
   ok("a bid list came in", !!bids && bids.length > 0, bids ? `${bids.length} bids: ${bids.map((b) => b.name).join(", ")}` : "");
   const rivals = E.livingRivals(g).map((r) => r.name);
-  ok("every bidder is a firm on the street", !!bids && bids.every((b) => rivals.includes(b.name)));
+  // (the city's private owners bid too, by the key of their own book: month/privatebuyers.rs)
+  ok("every bidder is a firm on the street or a private owner", !!bids && bids.every((b) => rivals.includes(b.name) || (b.firmId ?? "").startsWith("holder:")), bids?.map((b) => `${b.name} ${b.firmId}`).join(", "));
   const idx = bids ? bids.findIndex((b) => rivals.includes(b.name) && !b.dropped) : -1;
   if (idx >= 0) {
     const name = bids[idx].name;
     let r = E.acceptBid(g, parcels, bbl, idx);
     ok("took the firm's bid", !r.err, r.err); g = r.s;
     if (g.holdings[bbl]?.sale?.offer) {
-      const c = E.acceptSaleOffer(g, parcels, bbl, false);
+      const c = closeSale(E, g, parcels, bbl);
       ok("closed with the firm", !c.err, c.err); g = c.s;
       const owner = E.ownerOf(g, bbl);
       ok(`${name} now owns the deed (was ${before})`, !!owner && owner.name === name, owner ? `owner ${owner.name}` : "no rival owner");

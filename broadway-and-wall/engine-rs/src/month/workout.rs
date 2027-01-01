@@ -26,21 +26,21 @@ pub fn desk_condition(l: &Lender) -> (bool, bool) {
     (rel >= 0.7 && l.delinquent.0 < 0.06, rel >= 0.45)
 }
 
-/// workout.ts deskWillExtend.
-pub fn desk_will_extend(s: &GameState, lender: &str, rel: f64, perf: Option<(f64, f64)>) -> bool {
+/// Whether a lender gives a loan at its date more time: what it can carry and what the building earns decide it, not who asks.
+pub fn desk_will_extend(s: &GameState, lender: &str, perf: Option<(f64, f64)>) -> bool {
     let Some(l) = lender_by_name(s, lender) else { return false };
     if let Some((noi, interest)) = perf { if !(noi >= interest) { return false; } }
     // a failed lender's receiver keeps a loan that pays as it is: it asks for nothing the loan does not say
     // https://archive.fdic.gov/view/fdic/9352/fdic_9352_DS1.pdf
     if l.failedM.is_some() { return perf.is_some(); }
-    let (healthy, stretched) = desk_condition(l);
+    let (healthy, able) = desk_condition(l);
     match l.kind {
         LenderKind::Conduit => healthy,
-        LenderKind::Fund => stretched,
         // a bank short of capital gives more time, not less: calling the loan in would book the loss
         // https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr1130.pdf
         LenderKind::Bank => true,
-        _ => healthy || (stretched && rel > 45.0),
+        // an insurer and a debt fund keep the loans they make: as long as they have the capital to carry one
+        _ => able,
     }
 }
 /// Whether a loan extended `n` times may be extended again.
@@ -63,9 +63,8 @@ pub fn ext_due(s: &GameState, lender: &str, balance: f64) -> (f64, f64, f64) {
 /// rather than book the loss (New York Fed Staff Report 1130). Owners here got it on the day and never saw it coming: a year ahead,
 /// when no new lender would lend enough, they sold.
 /// https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr1130.pdf
-#[allow(clippy::too_many_arguments)]
-pub fn counts_on_time(s: &GameState, lender: &str, rel: f64, noi: f64, balance: f64, rate_pct: f64, extensions: Option<JsNum>, money: f64) -> bool {
-    may_extend(extensions) && money >= ext_due(s, lender, balance).2 && desk_will_extend(s, lender, rel, Some((noi, balance * rate_pct / 100.0)))
+pub fn counts_on_time(s: &GameState, lender: &str, noi: f64, balance: f64, rate_pct: f64, extensions: Option<JsNum>, money: f64) -> bool {
+    may_extend(extensions) && money >= ext_due(s, lender, balance).2 && desk_will_extend(s, lender, Some((noi, balance * rate_pct / 100.0)))
 }
 /// A loan's rate up by `bump`, a floating one's over its index.
 pub fn dearer(rate: &mut JsNum, spread: &mut Option<JsNum>, bump: f64) {

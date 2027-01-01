@@ -32,6 +32,7 @@ import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { lensValues } from "@/ui/kit/lensData";
 import { siteValues } from "@/map/siteLens";
 import { demandScale, demandValues } from "@/map/demandTiers";
+import { VALUE_RAMP, valueStops } from "@/map/valueScale";
 
 export interface LensData {
   t: "lensdata";
@@ -117,6 +118,8 @@ export function lensData(game: GameState | null, parcels: ParcelTable | null, le
       return { t: "lensdata", lens, ramp: scale.map((point) => point.color), step: false, vals: positions, rest: null, alpha: 0.82,
         sites: lens === "demandSites" ? siteValues(game, parcels) : undefined };
     }
+    case "value":
+      return ramped("value", { stops: valueStops(lensValues(game, parcels, "value").values()), ramp: VALUE_RAMP, rest: null, alpha: 0.82 });
     case "leases": return ramped("leases", LEASES);
     case "pencils": return ramped("pencils", PENCILS);
     case "vacancy": return ramped("vacancy", VACANCY);

@@ -29,6 +29,8 @@
   --fw: 450;
   --fs-page: 44px;    /* a page's name */
   --fs-name: 24px;    /* the game's name on the bar */
+  --fs-masthead: 252px; /* and on the title page, in a picture 1920 wide */
+  --fs-menu: 26px;    /* the title page's choices */
   --rail-w-full: 100px; --rail-w-compact: 100px;
 
   --surface-0: #f7f7f5; --surface-1: #f7f7f5; --surface-2: #f0f1f0; --surface-3: #e9ebec; --surface-glass: #f7f7f5;
@@ -237,3 +239,65 @@
   :root[data-look="new"] .app:has(.page-backdrop) .lease-toast-line { display: block; }
   :root[data-look="new"] .app:has(.page-backdrop) .toast-stack { left: calc(var(--rail-w, 0px) + var(--page-w) / 2); max-width: calc(var(--page-w) - 96px); }
 }
+
+/* ---------- the title page and the wait (TitlePage.tsx): the town, its name behind the towers, the choices on the sea ---------- */
+@media (max-height: 900px) { :root[data-look="new"] { --fs-menu: 20px; } }
+:root[data-look="new"] .app .title { overflow: hidden; background: #10273a; color: #ffffff; }
+:root[data-look="new"] .app .title-art { position: absolute; left: 50%; top: 0; width: max(100vw, min(177.78vh, 112vw)); aspect-ratio: 16 / 9; transform: translateX(-50%); }
+:root[data-look="new"] .app .title-art > * { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+:root[data-look="new"] .app .title-art text { fill: #1a2230; font: var(--fw-strong) var(--fs-masthead) var(--font-head); letter-spacing: -0.026em; }
+:root[data-look="new"] .app .title-art > .title-towers { left: 26.667%; top: 20.463%; width: 43.958%; height: 11.019%; }
+:root[data-look="new"] .app .title-name { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+:root[data-look="new"] .app :is(.title-menu, .title > .start-wait) { position: absolute; left: 5.8vw; bottom: 3.7vh; }
+:root[data-look="new"] .app .title-menu { display: flex; flex-direction: column; align-items: flex-start; }
+:root[data-look="new"] .app :is(.title-game, .title > .start-wait .start-title) { font: var(--fw-strong) var(--fs-menu)/1.25 var(--font-head); color: #ffffff; text-shadow: none; }
+:root[data-look="new"] .app .title-game { margin-bottom: 16px; }
+:root[data-look="new"] .app .title-game > span { display: block; margin-top: 4px; font: var(--fw) var(--fs-head)/1.25 var(--font-ui); }
+:root[data-look="new"] .app .title-go {
+  min-width: 232px; min-height: 48px; margin-bottom: 12px; padding: 8px 24px; cursor: pointer;
+  background: #ffffff; color: #1a2230; border: 0; border-radius: var(--radius); font: var(--fw-strong) var(--fs-large)/1 var(--font-ui);
+}
+:root[data-look="new"] .app .title-go:hover { background: #dfe4ea; }
+:root[data-look="new"] .app .title-item { padding: 2px 0; background: none; border: 0; color: #ffffff; cursor: pointer; font: var(--fw-strong) var(--fs-menu)/1.4 var(--font-head); }
+:root[data-look="new"] .app .title-item:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+:root[data-look="new"] .app :is(.title-go, .title-item):focus-visible { outline: 2px solid #8dbdec; outline-offset: 4px; }
+:root[data-look="new"] .app .title-err { max-width: 420px; margin-top: 12px; padding: 8px 12px; background: #b3261e; border-radius: var(--radius); font-size: var(--fs-text); }
+:root[data-look="new"] .app .title > .start-wait { margin: 0; padding: 0; text-align: left; }
+:root[data-look="new"] .app .title .start-rise { margin: 0; }
+:root[data-look="new"] .app .title :is(.start-rise-row i, .start-wait-line) { color: #d6dbe2; }
+:root[data-look="new"] .app .title .start-bar { background: rgba(255, 255, 255, 0.28); }
+:root[data-look="new"] .app .title .start-bar span { background: #ffffff; }
+:root[data-look="new"] .app .title-card { width: min(560px, calc(100vw - 48px)); max-width: none; }
+:root[data-look="new"] .app .title-card-wide { width: min(880px, calc(100vw - 48px)); }
+:root[data-look="new"] .app .title-licenses { max-height: 40vh; margin: 8px 0 0; padding: 12px; overflow: auto; background: var(--surface-2); font-size: var(--fs-small); white-space: pre-wrap; }
+
+/* ---------- a new game: the same page as in play ---------- */
+:root[data-look="new"] .app .setup { background: var(--surface-0); color: var(--text); }
+:root[data-look="new"] .app .setup .start-title { font: var(--fw-strong) var(--fs-page)/1.1 var(--font-head); letter-spacing: -0.018em; color: var(--text); text-shadow: none; }
+:root[data-look="new"] .app .setup .setup-back { background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .setup .setup-back:hover { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+:root[data-look="new"] .app .setup :is(.hs-form, .hs-card) { background: none; border: 0; color: var(--text); }
+:root[data-look="new"] .app .setup .hs-card { padding-inline: 0; }
+:root[data-look="new"] .app .setup :is(.hs-row, .hs-sec) { padding-inline: 0; }
+:root[data-look="new"] .app .setup :is(.hs-label, .hs-note, .hs-map-line, .hs-seg-sub, .hs-card-k, .hs-card-note, .hs-town-cap .hs-note) { color: var(--text-3); }
+:root[data-look="new"] .app .setup .hs-label { font-weight: var(--fw); }
+:root[data-look="new"] .app .setup .hs-sec { font: var(--fw-strong) var(--fs-large)/1.25 var(--font-head); color: var(--text); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map, .hs-btn) { background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .setup .hs-seg-btn { margin-left: 0; border-width: 0 1px 0 0; border-right-color: var(--surface-0); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map, .hs-btn):hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map).on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+:root[data-look="new"] .app .setup :is(.hs-map.on .hs-map-line, .hs-seg-btn.on .hs-seg-sub) { color: inherit; }
+:root[data-look="new"] .app .setup .hs-input { background: var(--surface-1); color: var(--text); }
+:root[data-look="new"] .app .setup :is(.hs-slider-val, .hs-town-cap) { color: var(--text); }
+:root[data-look="new"] .app .setup .hs-town-name { font-family: var(--font-head); }
+:root[data-look="new"] .app .setup .start-foot { background: #1a2230; border-top-color: transparent; }
+:root[data-look="new"] .app .setup .start-foot-town { color: #ffffff; }
+:root[data-look="new"] .app .setup .start-foot-note { color: #b3bbc7; }
+:root[data-look="new"] .app .setup .start-go { background: #ffffff; border-color: #ffffff; color: #1a2230; }
+:root[data-look="new"] .app .setup .start-go:hover:not(:disabled) { background: #dfe4ea; }
+/* the saves, on the title page's card */
+:root[data-look="new"] .app .title-card .hm-table :is(th, .hm-setup, .hm-chip) { color: var(--text-3); }
+:root[data-look="new"] .app .title-card .hm-table :is(th, td):first-child { padding-left: 0; }
+:root[data-look="new"] .app .title-card .hm-table :is(th, td):last-child { padding-right: 0; }
+:root[data-look="new"] .app .title-card .hm-load { padding: 4px 12px; background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .title-card .hm-load:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }

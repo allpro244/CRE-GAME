@@ -3734,8 +3734,10 @@ void fragment() {
 	if (day_glass && panes>0.004) {
 		// GLASS BY DAY (glass_look.gdshaderinc). How finely a pixel sees: its panes, and its rooms
 		Pane p = pane_of(c,factory,fw);
-		// (a shop's sheet and a lobby's hang no shades; a design that calls all its windows pane 0 of storey 0 has blinds of its own)
-		if (front || (fam_fixed>=0 && !p.hole && p.room==vec2(0.0))) { p.bare = true; p.drapes = 0.0; p.sash = false; }
+		// (a shop's sheet and a lobby's hang no shades, in a design neither; one that calls all its windows pane 0 of storey 0 has blinds of its own)
+		if (front || (fam_fixed>=0 && ((!p.hole && p.room==vec2(0.0)) || (c.office_use && c.top<2.0*c.fh)))) { p.bare = true; p.drapes = 0.0; p.sash = false; }
+		p.id.y += c.top;      // (and one that starts every window at 0 tells them apart by this alone)
+		p.room.y += c.top;
 		float panes_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.size.x,0.6*pixel_y/p.size.y));
 		float rooms_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.wide,0.6*pixel_y/p.size.y));
 		// what kind of glass: what it lets through, and what its coating throws back. By name, by the building's finish, or clear
@@ -3777,8 +3779,9 @@ void fragment() {
 			hung = mix(hung,hangs.x,smoothstep(0.5,1.0,grain));
 			if (!p.bare) hung = mix(mix(0.58,mix(0.40,0.76,p.at.y),1.0-smoothstep(0.3,0.8,grain))*p.keen,hung,hangs.y);
 			vec3 cloth = shade_cloth(p,c.seed,c.office_use,panes_seen,1.0-smoothstep(0.012,0.030,pixel_y));
+			// at home a third of the windows have curtains drawn to the sides as well: from afar all of them together
+			if (p.hole && !c.office_use && !p.bare) hung = mix(1.0-(1.0-hung)*0.864,hung,panes_seen);
 			if (p.drapes>0.0) {
-				// at home, curtains drawn to the sides as well
 				float side = min(p.at.x,1.0-p.at.x)*p.size.x;
 				hung = max(hung,clamp((p.drapes*p.size.x-side)/max(pixel_x,0.01)+0.5,0.0,1.0)*panes_seen);
 				cloth *= 1.0+0.10*sin(57.0*side)*(1.0-smoothstep(0.02,0.05,pixel_x));

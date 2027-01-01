@@ -7,7 +7,7 @@ render_mode unshaded, cull_disabled;
 global uniform float city_season;
 uniform vec4 crowns[6];          // the kinds' crowns: half their width, half their height, how high their middle is, half their depth
 uniform float from = 450.0;      // metres from the eye to the middle of a tree's cell: nearer, its own leaves and limbs throw it
-uniform float to = 1560.0;
+uniform float to = 1500.0;       // (streets.gd _batch: past it a cell's trees are no longer drawn)
 
 varying vec3 at_crown;      // metres from the tree's foot
 varying vec3 skin;          // the same from the crown's middle, in halves of its size
@@ -30,7 +30,8 @@ void vertex() {
 	sun_way = vec4(normalize(day_sun.xyz / reach), bough_size(crown.r * big));
 	// (on the crown's far side, as foliage.gdshader has it: no tree is to lie in its own shadow)
 	at -= day_sun.xyz * max(dot(at - mid, day_sun.xyz) + 0.35 * reach.x, 0.0);
-	bool wanted = distance(MODEL_MATRIX[3].xyz + COLOR.rgb, eye) >= from && distance(MODEL_MATRIX[3].xyz, eye) < to;
+	float off = distance(MODEL_MATRIX[3].xyz + COLOR.rgb, eye);
+	bool wanted = off >= from && off < to;
 	VERTEX = wanted ? at * turned / (big * big) : vec3(0.0);
 }
 

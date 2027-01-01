@@ -60,7 +60,7 @@ void fragment() {
 		float h = pick(lot, 2.0, seed);
 		col *= 0.90 + 0.20 * h;
 		col *= mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pick(lot, 3.0, seed));
-		photo = 0.75;
+		photo = 0.45;      // (poured concrete: the photograph is of a stone with twice its speckle)
 		if (kind > 0.5 && kind < 1.5) {
 			even = 16.0;
 			photo = 0.8;

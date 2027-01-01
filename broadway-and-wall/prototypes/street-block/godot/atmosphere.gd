@@ -396,7 +396,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	var day := {}      # the photographic look's: one day's light for all (photo_look.gd)
 	if PhotoLook.has("sun"):
-		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze))
+		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze, month))
 		PhotoLook.publish(day)
 		beam = day.color
 		zen = PhotoLook.screen(day.sky_top * 0.55 + day.sun * 0.03)
@@ -842,6 +842,8 @@ func _street_light(on: bool, day: Dictionary) -> void:
 	bounce_light.visible = false
 	sky_light.visible = false
 	street_light.light(day)
+	var hold := PhotoLook.HOLD if PhotoLook.has("camera") else Vector2(1.0, 0.0)
+	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, day.dome_light.dot(Vector3(0.3, 0.59, 0.11)), 0.0))
 	if is_instance_valid(world):
 		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
 		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
@@ -884,7 +886,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_hdr_threshold = 0.9
 	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
-	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze)) * lerpf(1.0, 2.6, dull)
+	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze, month)) * lerpf(1.0, 2.6, dull)
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
 	_open_up()
 
@@ -937,7 +939,7 @@ func _photo_sky(day: Dictionary, land: Color, dull: float) -> void:
 	var l := land.srgb_to_linear()
 	sky_mat.set_shader_parameter("shore_col", PhotoLook.screen(Vector3(l.r, l.g, l.b) * light * 0.6))
 	sky_mat.set_shader_parameter("ground_col", PhotoLook.screen(light * 0.11))
-	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze) * 11000.0
+	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze, day.clear) * 11000.0
 	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-k.x), exp(-k.y), exp(-k.z)))
 
 
@@ -954,7 +956,7 @@ func _photo_air(day: Dictionary) -> void:
 	var pass_on: bool = on and tier >= 1 and CityAir.possible()
 	if pass_on:
 		if city_air == null: city_air = CityAir.new()
-		city_air.light(day, PhotoLook.lost(_haze))
+		city_air.light(day, PhotoLook.lost(_haze, day.clear))
 	var had := not compositor.compositor_effects.is_empty()
 	if had != pass_on: compositor.compositor_effects = [city_air] if pass_on else []
 	env.fog_enabled = not pass_on
@@ -962,7 +964,7 @@ func _photo_air(day: Dictionary) -> void:
 	_air_day = day if on and not pass_on else {}
 	if _air_day:
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = PhotoLook.lost(_haze)
+		env.fog_density = PhotoLook.lost(_haze, day.clear)
 		env.fog_aerial_perspective = 0.0
 		env.fog_sun_scatter = 0.0
 		env.fog_height_density = 0.0

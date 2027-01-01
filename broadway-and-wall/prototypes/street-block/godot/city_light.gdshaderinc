@@ -7,6 +7,8 @@ global uniform sampler3D city_light_b : filter_linear, repeat_disable;
 global uniform vec4 city_light_box;    // the grid's corner and size, metres (east, north)
 global uniform vec4 city_light_grid;   // its top in metres, its levels, how far off a wall it is read, its strength
 
+global uniform vec4 city_light_hold;   // how a photograph holds the shade (photo_look.gd HOLD): gain, power, an open place's light
+
 // where the three textures are read for a point of the world whose surface faces n (both in world space)
 vec3 city_light_spot(vec3 at, vec3 n) {
 	at.xz += n.xz * city_light_grid.z;
@@ -26,11 +28,16 @@ vec3 city_light(vec3 at, vec3 n) {
 // REFLECTION_ONLY, layers.gd, and there the grid has no say)
 bool city_light_here(uint layers) { return city_light_grid.w > 0.0 && (layers & 5120u) != 4096u; }
 
+vec3 city_held(vec3 shade) {
+	float seen = clamp(dot(shade, vec3(0.3, 0.59, 0.11)) / city_light_hold.z, 0.02, 1.0);
+	return shade * city_light_hold.x * pow(seen, -city_light_hold.y);
+}
+
 // for a fragment's last line: IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 #define city_shade(V, N, M) city_shade_for(V, N, M, CAMERA_VISIBLE_LAYERS)
 vec4 city_shade_for(vec3 vertex, vec3 normal, mat4 inv_view, uint layers) {
 	if (!city_light_here(layers)) return vec4(0.0);
-	return vec4(city_light((inv_view * vec4(vertex, 1.0)).xyz, normalize((inv_view * vec4(normal, 0.0)).xyz)), city_light_grid.w);
+	return vec4(city_held(city_light((inv_view * vec4(vertex, 1.0)).xyz, normalize((inv_view * vec4(normal, 0.0)).xyz))), city_light_grid.w);
 }
 
 // The same with what the surface mirrors, for the last lines of a fragment whose surface is rough:
@@ -52,8 +59,10 @@ mat4 city_lit_for(vec3 vertex, vec3 normal, vec3 view, mat4 inv_view, float roug
 	vec4 blue = textureLod(city_light_b, uvw, 0.0);
 	vec4 m = vec4(1.0, 2.0 * n);
 	vec3 shade = max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0));
+	vec3 held = city_held(shade);
 	m = vec4(1.0, mix(3.0, 2.0, rough) * r);
-	vec3 mirror = max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0));
+	vec3 mirror = max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0)) * (held.g / max(shade.g, 1e-4));
+	shade = held;
 	float dim = min(8.0 * ao * dot(shade, vec3(0.3, 0.59, 0.11)), 1.0);
 	dim = max(min(10.0 * (1.0 - rough) * metal * dim, 1.0), dim);
 	lit[0] = vec4(shade, city_light_grid.w);

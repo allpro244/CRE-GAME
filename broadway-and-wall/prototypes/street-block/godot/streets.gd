@@ -3642,6 +3642,7 @@ func parked(kind: String) -> Dictionary:
 
 
 func _photo_cars(kind: String) -> Dictionary:
+	var stood := {}      # a square of 4 m -> which paint the car of this kind has there: no two alike stand nose to tail
 	var out := {}
 	for lot in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {}) if _cars_in == 2 else {}]:
 		for cell in lot:
@@ -3649,16 +3650,26 @@ func _photo_cars(kind: String) -> Dictionary:
 				var o: Vector3 = x[0].origin
 				if _roads != null and _roads.on_walk(Vector2(o.x, -o.z), _car_len(kind)): continue
 				var paint := Color(0.89, 0.66, 0.20)      # (a cab)
-				var h := hsh(o.x, o.z, 412)
-				if kind == "car_van" and h < 0.5: paint = PAINTS[0][0]      # (a tradesman's)
-				elif kind != "car_taxi":
-					h = hsh(o.z, o.x, 413)
-					for p in PAINTS:
-						paint = p[0]
-						h -= p[1]
-						if h < 0.0: break
+				if kind != "car_taxi":
+					var on: Vector3 = x[0].basis.z.normalized()
+					var beside := [-12.0, -9.0, -6.6, -5.2, 5.2, 6.6, 9.0, 12.0].map(func(m): return stood.get(_square(o + on * m), -1))
+					var i := 0 if kind == "car_van" and hsh(o.x, o.z, 412) < 0.5 else _a_paint(hsh(o.z, o.x, 413))      # (half the vans are a tradesman's)
+					for go in 4:
+						if not maxi(i, 1) in beside: break      # (the two whites are one)
+						i = _a_paint(hsh(o.z, o.x, 414 + go))
+					paint = PAINTS[i][0]
+					stood[_square(o)] = maxi(i, 1)
 				out.get_or_add(cell, []).append([x[0], paint])
 	return out
+
+
+func _square(at: Vector3) -> Vector2i: return Vector2i(roundi(at.x / 4.0), roundi(at.z / 4.0))
+
+func _a_paint(h: float) -> int:
+	for i in PAINTS.size():
+		h -= PAINTS[i][1]
+		if h < 0.0: return i
+	return PAINTS.size() - 1
 
 
 # FROM AFAR THE STREETS' PROPS ARE DRAWN IN SQUARES OF FAR_GROUP CELLS A SIDE. A skyline has every 150 m cell of the town in it, and
@@ -3701,7 +3712,7 @@ func _group_far(kind: String, lot: Dictionary, under: Node) -> void:
 		mm.use_colors = one.use_colors
 		mm.use_custom_data = one.use_custom_data
 		if kind in LIFE_CARS:
-			if not _coarse.has(kind): _coarse[kind] = preload("res://flow.gd").far_mesh(W._near_prop(_merged(kind)), CAR_CELL)
+			if not _coarse.has(kind): _coarse[kind] = preload("res://flow.gd").far_mesh(W._near_prop(_merged(kind)), CAR_CELL, true)
 			W._filled(mm, _coarse[kind], _placed(xs, c, false, true))      # (one list: a car can be taken out of it, take_car)
 			for k in cells.size(): car_lists[[_cars_in, kind, cells[k]]].append([mm, first[k], c])
 		else:
@@ -4150,9 +4161,9 @@ func _batch(kind: String, xs: Array) -> Array:
 				# A parked car is up to 6,000 triangles, and was drawn again with them into each of the sun's shadow layers: a copy made for
 				# it throws the shadow now (flow.gd shade_mesh). Looked at, it is whole to CAR_SHADE, simplified past it, and simpler still
 				# from CAR_MID: each less than a pixel off.
-				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL), preload("res://flow.gd").shade_mesh(mesh, 700)]
+				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL, true), preload("res://flow.gd").shade_mesh(mesh, 700)]
 				var look := 2 if _cars_in else 0
-				if look > 0 and _mid[kind].size() < 3: _mid[kind].append_array([W._slim(mesh, 500), preload("res://flow.gd").shade_mesh(mesh, 400)])
+				if look > 0 and _mid[kind].size() < 3: _mid[kind].append_array([_far_car(kind, mesh), preload("res://flow.gd").shade_mesh(mesh, 400)])
 				var far_mm: MultiMesh = mmi.multimesh
 				near_mmi.visibility_range_end = _car_reach[0]
 				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -4339,6 +4350,15 @@ func _gather(plain: Dictionary, which: String, arr: Array, m: BaseMaterial3D, mn
 
 # What stands for a piece from FURN_NEAR on, or null where it is light enough as it is: the copy made for it in Blender
 # (<part>_lod.glb), or its corners merged where it is a heavy one without.
+# a parked car of the photographic look from _photo_reach on: made from the light model, whose windows a few hundred triangles still hold
+func _far_car(kind: String, whole: Mesh) -> Mesh:
+	var light: Mesh = LM.mesh(kind + "_lo")
+	if light == null: return W._slim(whole, 500)
+	var out: Mesh = preload("res://flow.gd").far_mesh(light, CAR_MID_CELL, true)
+	out.surface_set_material(0, whole.surface_get_material(0))
+	return out
+
+
 func _lighter(kind: String, mesh: Mesh) -> Mesh:
 	if not kind in TREES and not _kit.get(kind + "_lod", []).is_empty(): return _merged(kind + "_lod")
 	if W._tris(mesh) > W.PROP_DETAILED:

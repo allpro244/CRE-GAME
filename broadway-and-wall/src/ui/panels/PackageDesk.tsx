@@ -12,52 +12,35 @@ import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { monthLabel } from "@/shared/types";
-import type { GameState, PortfolioQuote, PortfolioSettlement, SaleInstructions } from "@/shared/engineTypes";
+import type { GameState, PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { portfolioSettlement } from "@/iface/gen/portfolio";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { quietFeeRate } from "@/iface/gen/actions";
-import { capRateFor } from "@/iface/gen/value";
+import { capRateFor, resolveRec } from "@/iface/gen/value";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { nicePriceStep } from "@/ui/priceBounds";
 import { buyerNoiYr, deedMark, deedSheet } from "@/ui/deedMarks";
-import { appraisal } from "@/ui/panels/shared";
+import { appraisal, useLabel } from "@/ui/panels/shared";
+import { CounterOrder } from "@/ui/panels/CounterOrder";
 import { appraisalParts, appraisedJan } from "@/ui/panels/PropertyOverview";
 import { fundName } from "@/ui/kit/Owner";
 import { pctSigned, usd, usdExact, usdSigned } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
+import { packageNet, packageNetWords as netWords, packageSplit as splitOf, packageTaxLine as taxLine, signedUsd as signed } from "@/ui/packageMoney";
 import { Acts, Choice } from "@/ui/panels/file/Bench";
 import { Kv, type KvRow } from "@/ui/panels/file/Debt";
 import { useRows, type Row } from "@/ui/panels/file/rows";
 import { PriceInput, Ruler, useInstructions, type Mark } from "@/ui/panels/file/Sale";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import { PackageBook, deedsOf, packageLeased, stands, type Deed } from "@/ui/panels/PackageBook";
-import { PortfolioLegList } from "@/ui/panels/PortfolioPage";
 import "@/ui/panels/file/file.css";
 
 type Sale = NonNullable<GameState["portfolioSale"]>;
 type Mode = "marketed" | "quiet";
-const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 /** A price against another, in words: "12% under appraisals". */
 const against = (v: number, of: number, name: string) => (of > 0 ? Math.abs(v / of - 1) < 0.005 ? `at ${name}` : `${Math.abs((v / of - 1) * 100).toFixed(0)}% ${v < of ? "under" : "over"} ${name}` : "");
-
-/** One price taken apart, every way the desk says it, off the schedule the closing runs. */
-function splitOf(b: PortfolioSettlement) {
-  const costs = b.legs.reduce((n, l) => n + l.price - l.net, 0), gain = b.legs.reduce((n, l) => n + l.gain, 0);
-  return {
-    costs, owed: b.deposits + b.bills, partners: b.investors, loan: b.loanPayoff + b.kick + b.breakFee + b.release + b.facilityDue,
-    // yours goes into a 1031 exchange where there is a gain; on a fund's sale your part is paid from your own cash
-    tax: b.tax, deferred: !b.toFund && gain > 0, keeps: b.netToYou,
-  };
-}
-const taxLine = (b: PortfolioSettlement) => {
-  const s = splitOf(b);
-  return s.tax < 1 ? "No tax" : b.toFund ? `Your tax ${usd(s.tax)}, paid from your own cash` : s.deferred ? `Tax ${usd(s.tax)}, deferred by a 1031 exchange and due if not replaced in time` : `Tax ${usd(s.tax)}, refunded in January`;
-};
-/** What a price puts in your hands at closing, after loans, costs and a tax that is not deferred. */
-export const packageNet = (b: PortfolioSettlement) => { const s = splitOf(b); return b.toFund || s.deferred ? s.keeps : s.keeps - s.tax; };
-const netWords = (game: GameState, b: PortfolioSettlement) => `Net to ${b.toFund ? fundName(game) : "you"} ${signed(packageNet(b))}`;
 
 /** The cap rate the market would put on these buildings together: each one's own, weighed by what it is worth on its income. */
 export function packageMarketCap(game: GameState, deeds: Deed[], at: (d: Deed) => number): number | null {
@@ -170,12 +153,12 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
 }
 
 /** Costs and tax, line by line, down to what reaches you, and the same for each building. */
-function CostLines({ game, book: b }: { game: GameState; book: PortfolioSettlement }) {
-  const s = splitOf(b), gain = b.legs.reduce((n, l) => n + l.gain, 0), net = packageNet(b);
+export function CostLines({ game, book: b }: { game: GameState; book: PortfolioSettlement }) {
+  const s = splitOf(b), net = packageNet(b);
   const rows = ([
     ["Price", b.price], ["Selling costs", -s.costs], ["Loan payoffs", -b.loanPayoff], ["Prepayment penalties", -b.breakFee], ["Lenders' profit share", -b.kick],
     ["Portfolio loan release premium", -b.release], ["Portfolio loan repaid in full", -b.facilityDue], ["Tenant deposits", -b.deposits], ["Unpaid leasing bills", -b.bills],
-    ["Investors' share", -b.investors], [`Tax on ${usd(gain)} gain`, s.deferred || b.toFund ? 0 : -s.tax],
+    ["Investors' share", -b.investors], [`Tax on ${usd(s.gain)} gain`, s.deferred || b.toFund ? 0 : -s.tax],
   ] as [string, number][]).filter(([, v]) => Math.abs(v) >= 1);
   return (
     <>
@@ -185,8 +168,56 @@ function CostLines({ game, book: b }: { game: GameState; book: PortfolioSettleme
       </table>
       {(s.deferred || b.toFund) && s.tax >= 1 && <div className="pf-fx-note">{taxLine(b)}.</div>}
       {b.facilityDue > 0 && <div className="pf-fx-note">Leaves fewer than {FACILITY_MIN_ASSETS} buildings in the portfolio loan, so it is repaid in full at closing.</div>}
-      <PortfolioLegList book={b} />
+      <LegList book={b} />
     </>
+  );
+}
+
+/**
+ * WHICH BUILDINGS ARE BEING BOUGHT, AND WHAT EACH ONE PAYS YOU.
+ *
+ * A bundle used to be a count — "6 buildings, one ticket" — on both the card
+ * that stops the screen and the desk behind it, so the one thing a seller has
+ * to know before signing (which deeds leave, and what each returns after its
+ * own mortgage, release and tax) could not be read anywhere. Every number here
+ * comes off `portfolioSettlement`, which is the schedule the close itself
+ * runs: there is no second waterfall on this page.
+ */
+function LegList({ book }: { book: PortfolioSettlement }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const all: { k: string; f: (l: PortfolioSettlement["legs"][number]) => number }[] = [
+    { k: "Selling costs", f: (l) => l.price - l.net },
+    { k: "Loan payoff", f: (l) => l.loanPayoff },
+    { k: "Facility release", f: (l) => l.release },
+    { k: "Loan charges", f: (l) => l.kick + l.breakFee },
+    { k: "Investors", f: (l) => l.investors },
+    { k: "Deposits, bills", f: (l) => l.deposits + l.bills },
+  ];
+  // only the deductions this package has
+  const cols = all.filter((c) => book.legs.some((l) => c.f(l) > 0));
+  return (
+    <div className="tb-scroll" style={{ marginTop: 12 }}>
+      <table className="tb">
+        <thead><tr><th>Property</th><th>Type</th><th className="n">Price</th>{cols.map((c) => <th key={c.k} className="n">{c.k}</th>)}<th className="n">Net to {book.toFund ? "fund" : "you"}</th></tr></thead>
+        <tbody>
+          {book.legs.map((l) => {
+            const rec = resolveRec(parcels, game, l.bbl);
+            const net = l.toSeller - l.investors - l.deposits - l.bills;
+            return (
+              <tr key={l.bbl}>
+                <td><button type="button" className="tb-link" onClick={() => useStore.getState().focus(l.bbl, true)}>{l.address}</button></td>
+                <td>{rec ? useLabel(rec) : l.cls}</td>
+                <td className="n">{usd(l.price)}</td>
+                {cols.map((c) => <td key={c.k} className="n">{c.f(l) ? usd(c.f(l)) : ""}</td>)}
+                <td className={"n" + (net < 0 ? " neg" : "")}>{usd(net)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -235,10 +266,25 @@ function PriceRuler({ q, r, ask, setAsk, marks = [], limits, others, book, says 
 /** The two columns, and what is in the package under them. */
 const Desk = ({ bbls, left, right }: { bbls: string[]; left: ReactNode; right: ReactNode }) => (
   <>
-    <div className="pf pkg-desk"><div className="pkg-price">{left}</div><div className="pkg-side">{right}</div></div>
+    <div className="pf"><div className="pkg-desk"><div className="pkg-price">{left}</div><div className="pkg-side">{right}</div></div></div>
     <PackageBook bbls={bbls} />
   </>
 );
+
+/** A bid on the card that stops the screen: what its price leaves you, its cap rate, and each building in it. */
+export function PackageCard({ live, q, price, book }: { live: Sale; q: PortfolioQuote; price: number; book: PortfolioSettlement }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!, r = useDeeds(game, parcels, live.bbls), cap = q.capAtAsk(price);
+  return (
+    <div className="pf pkg-card">
+      <Kv rows={[
+        ["Appraised value", `${usd(q.sumOfParts)}, this is ${against(price, q.sumOfParts, "it")}`],
+        ...(cap > 0 ? [["Cap rate", `${cap.toFixed(2)}%${r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}`] as KvRow] : []),
+      ]} />
+      <CostLines game={game} book={book} />
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- price it and list it
 
@@ -290,7 +336,7 @@ export function PackageList({ bbls, q, barred, notes, onListed }: {
 // ---------------------------------------------------------------- listed
 
 /** A package for sale, with its bids if it has any. A buyer's own approach (`unsolicited`) has no asking price and no limits. */
-export function PackageListed({ live, q, clear }: { live: Sale; q: PortfolioQuote; clear: () => void }) {
+export function PackageListed({ live, q, clear, order }: { live: Sale; q: PortfolioQuote; clear: () => void; /** show the counter order here: the page has none of its own */ order?: boolean }) {
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!, st = useStore.getState();
   const row = useRows(`package:${live.bbls.join()}`), r = useDeeds(game, parcels, live.bbls);
@@ -325,6 +371,7 @@ export function PackageListed({ live, q, clear }: { live: Sale; q: PortfolioQuot
     <div className="pf-ans-h pf-ask-cap"><b>{cap > 0 ? `${cap.toFixed(2)}% cap rate` : "No income"}</b><span>At the asking price{r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}</span></div>
     <div className="pf-ans-note">{netWords(game, settle(ask))}, after loans, costs and tax</div>
     {!signed1 && price}
+    {!signed1 && order && <CounterOrder />}
   </>;
   // (outside the row: a limit dragged on the ruler is not the broker's until it is saved)
   const limits = !inbound && !signed1 && <>
@@ -357,12 +404,12 @@ export function PackageListed({ live, q, clear }: { live: Sale; q: PortfolioQuot
   if (bids.length) return (
     <div className="page-section">{head}
       <PackageBids live={live} q={q} onDone={clear} trailing={inbound ? <button type="button" className="btn btn-sm" onClick={drop}>Decline</button> : null}>
-        {({ price: px, name, book }) => (
+        {({ price: px, name, book, pick }) => (
           <Desk bbls={live.bbls}
             left={<>
               <PriceRuler q={q} r={r} ask={inbound ? 0 : ask} limits={inbound ? [] : I.limits} book={book}
                 marks={[{ id: "hand", v: px, name: name.startsWith("counter") ? "Counter" : "Bid", kind: name.startsWith("counter") ? "counter" : "bid", on: true }]}
-                others={bids.filter((b) => b.price !== px).map((b) => ({ id: b.name, v: b.price, name: b.name, onPick: () => {} }))} />
+                others={bids.filter((b) => b.price !== px).map((b) => ({ id: b.name, v: b.price, name: b.name, onPick: () => pick(b.name) }))} />
               <Keep game={game} book={book} from={name.charAt(0).toUpperCase() + name.slice(1)} />
             </>}
             right={<>{askRead && <div className="pf-ans">{askRead}</div>}
@@ -388,4 +435,3 @@ export function PackageListed({ live, q, clear }: { live: Sale; q: PortfolioQuot
     </div>
   );
 }
-export type { SaleInstructions };

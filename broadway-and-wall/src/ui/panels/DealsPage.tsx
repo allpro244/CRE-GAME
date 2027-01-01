@@ -875,7 +875,7 @@ export function DealsPage() {
             sale in progress; it goes with the sales in progress, and the whole
             desk comes with it so the bid can be answered from here. */}
         {saleCount === 0 && <div className="dim">No sales</div>}
-        {sales.some((sl) => !game.holdings[sl.bbl].sale?.unsolicited) && <CounterOrder />}
+        {(sales.some((sl) => !game.holdings[sl.bbl].sale?.unsolicited) || !!game.portfolioSale && !game.portfolioSale.unsolicited) && <CounterOrder />}
         {game.portfolioSale && <div style={{ marginBottom: 16 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
         {sales.filter((sl) => onOffer(sl.bbl)).map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
         {sales.some((sl) => !onOffer(sl.bbl)) && <SalesTable bbls={sales.map((sl) => sl.bbl).filter((b) => !onOffer(b))} go={go} />}

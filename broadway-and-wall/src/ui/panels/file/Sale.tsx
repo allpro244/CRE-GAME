@@ -111,9 +111,9 @@ function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: numbe
 // ---------------------------------------------------------------- the price line
 
 /** A price named on the ruler: what it is and how much stand over its dot. `set`: it is dragged. */
-interface Mark { id: string; v: number; name: string; /** more lines under the name */ says?: string[]; kind: "ask" | "bid" | "offer" | "counter"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
+export interface Mark { id: string; v: number; name: string; /** more lines under the name */ says?: string[]; kind: "ask" | "bid" | "offer" | "counter" | "est"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
 /** The broker's two limits, ticks on the ruler. */
-interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
+export interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
 
 /** "4.25m", "850k", "$4,250,000" → dollars; NaN when it is not a price. */
 function parsePrice(t: string): number {
@@ -123,7 +123,7 @@ function parsePrice(t: string): number {
 }
 
 /** A price typed or stepped: minus, the figure, plus. Never dragged. */
-function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
+export function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
   const [text, setText] = useState<string | null>(null);
   // a typed price past either end is pulled back to it, so say so
   const [moved, setMoved] = useState<string | null>(null);
@@ -195,7 +195,7 @@ const share = (v: number, lo: number, hi: number) => Math.max(0, Math.min(1, (v 
  * their dots, the appraisal under it, the other bids as small dots, and the broker's limits as ticks. A name leans away from
  * its neighbour when the two are close, and inward at an end. What has a `set` is dragged, or moved with the arrow keys.
  */
-function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], limits = [], picks }: {
+export function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], limits = [], picks }: {
   /** the broker's estimate, named under the bar where the appraisal and the asking price are one point */ est?: number | null;
   min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; word: Basis; cheque: number;
   marks: Mark[]; others?: { id: string; v: number; name: string; onPick: () => void }[]; limits?: Limit[]; picks?: { at: number; k: string }[];
@@ -396,7 +396,7 @@ function useBestBid({ f, game, parcels }: P, mid: number): number | null {
 }
 
 /** Two dials for the broker: accept anything at or over, decline anything under. Off by default. */
-function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number) {
+export function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number) {
   const [take, setTake] = useState<number | null>(start?.acceptAtOrAbove ?? null);
   const [pass, setPass] = useState<number | null>(start?.declineBelow ?? null);
   const ins: SaleInstructions | null = take === null && pass === null ? null

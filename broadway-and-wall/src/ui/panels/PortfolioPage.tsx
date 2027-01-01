@@ -6,10 +6,9 @@ import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useMemo, Fragment, type ReactElement } from "react";
 import { derive } from "@/ui/derive";
-import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
@@ -29,23 +28,23 @@ import { payoffQuote } from "@/iface/gen/notes";
 import { fundableNow } from "@/iface/gen/credit";
 import { paydownDue } from "@/iface/gen/debt";
 import { dscrNow, lenderTest, uncovered, type LenderTest } from "@/ui/dscrNow";
-import { portfolioQuote, portfolioSettlement, onFundBook } from "@/iface/gen/portfolio";
+import { portfolioQuote, onFundBook } from "@/iface/gen/portfolio";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
-import type { PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
+import type { PortfolioQuote } from "@/shared/engineTypes";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { usd, usdExact, usdShort, usdSigned, capFirst, pctSigned, cover as coverFmt} from "@/ui/format";
 import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
-import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
+import { useLabel, devUseLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { mixFor } from "@/ui/kit/scheme";
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
 import { whyNoSale } from "@/ui/panels/file/read";
-import { PackageBids } from "@/ui/panels/PackageBids";
+import { PackageList, PackageListed } from "@/ui/panels/PackageDesk";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -440,7 +439,7 @@ export function PortfolioPage() {
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
           holding the list button off the top of the screen. */}
-      {!long && <PortfolioSaleDesk bundle={bundle} keep={setBundle} clear={() => { setBundle([]); setBundling(false); }} />}
+      {!long && <PortfolioSaleDesk order bundle={bundle} keep={setBundle} clear={() => { setBundle([]); setBundling(false); }} />}
       {long && bundling && (() => {
         const picked = bundle.filter((b) => game.holdings[b]).map((b) => rows.find((r) => r.h.bbl === b)).filter((r) => r !== undefined);
         const free = listed.filter((r) => !game.developments[r.h.bbl]), all = free.length > 0 && free.every((r) => bundle.includes(r.h.bbl));
@@ -473,7 +472,7 @@ export function PortfolioPage() {
           </>
         );
       })()}
-      {long && !(bundling && packaging) && <PortfolioSaleDesk bundle={NO_ROWS} clear={() => {}} />}
+      {long && !(bundling && packaging) && <PortfolioSaleDesk order bundle={NO_ROWS} clear={() => {}} />}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
       <div className="book-wrap">
       <table className={"tbl tbl-book tbl-book-one" + (shown.length > 8 ? " tbl-book-all" : "")}>
@@ -772,258 +771,28 @@ export function PortfolioPage() {
  * whether that is worth it depends entirely on what else you want to do with
  * the next three years.
  */
-/**
- * WHAT CAP RATE YOU ARE ASKING, on a bundle.
- *
- * Weighted by income across the whole ticket rather than averaged across the
- * buildings, because yields do not average — see `portfolioQuote.noiYr`. The
- * market line beside it is the sf-weighted blend of the class cap rates the
- * buildings actually sit in, so a book of sheds is not being judged against
- * what offices trade at.
- */
-export function PortfolioCap({ q, ask, bbls }: { q: PortfolioQuote; ask: number; bbls: string[] }) {
-  useNativeReads();
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const cap = q.capAtAsk(ask);
-  if (!(cap > 0)) return null;
-  let wsum = 0, w = 0;
-  for (const b of bbls) {
-    const rec = resolveRec(parcels, game, b);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-    const c = game.econ.capRate[rec.class as BuiltClass];
-    if (!c) continue;
-    wsum += c * rec.bldgArea; w += rec.bldgArea;
-  }
-  const mkt = w > 0 ? wsum / w : cap;
-  return (
-    <Row k="Cap rate" strong
-      v={`${cap.toFixed(2)}%, market ${mkt.toFixed(2)}%`}
-      bad={cap < mkt - 0.4} />
-  );
-}
-
-/**
- * WHICH BUILDINGS ARE BEING BOUGHT, AND WHAT EACH ONE PAYS YOU.
- *
- * A bundle used to be a count — "6 buildings, one ticket" — on both the card
- * that stops the screen and the desk behind it, so the one thing a seller has
- * to know before signing (which deeds leave, and what each returns after its
- * own mortgage, release and tax) could not be read anywhere. Every number here
- * comes off `portfolioSettlement`, which is the schedule the close itself
- * runs: there is no second waterfall on this page.
- */
-export function PortfolioLegList({ book, caption }: { book: PortfolioSettlement; caption?: string }) {
-  useNativeReads();
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const all: { k: string; f: (l: PortfolioSettlement["legs"][number]) => number }[] = [
-    { k: "Selling costs", f: (l) => l.price - l.net },
-    { k: "Loan payoff", f: (l) => l.loanPayoff },
-    { k: "Facility release", f: (l) => l.release },
-    { k: "Loan charges", f: (l) => l.kick + l.breakFee },
-    { k: "Investors", f: (l) => l.investors },
-    { k: "Deposits, bills", f: (l) => l.deposits + l.bills },
-  ];
-  // only the deductions this package has
-  const cols = all.filter((c) => book.legs.some((l) => c.f(l) > 0));
-  return (
-    <div className="tb-scroll" style={{ marginTop: 12 }}>
-      <table className="tb">
-        <thead><tr><th>{caption ?? "Property"}</th><th>Type</th><th className="n">Price</th>{cols.map((c) => <th key={c.k} className="n">{c.k}</th>)}<th className="n">Net to {book.toFund ? "fund" : "you"}</th></tr></thead>
-        <tbody>
-          {book.legs.map((l) => {
-            const rec = resolveRec(parcels, game, l.bbl);
-            const net = l.toSeller - l.investors - l.deposits - l.bills;
-            return (
-              <tr key={l.bbl}>
-                <td><button type="button" className="tb-link" onClick={() => useStore.getState().focus(l.bbl, true)}>{l.address}</button></td>
-                <td>{rec ? useLabel(rec) : l.cls}</td>
-                <td className="n">{usd(l.price)}</td>
-                {cols.map((c) => <td key={c.k} className="n">{c.f(l) ? usd(c.f(l)) : ""}</td>)}
-                <td className={"n" + (net < 0 ? " neg" : "")}>{usd(net)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** What the package cost you, beside the price it is going for (owner, 2027-01-01). */
-function PackageCost({ bbls, price, at }: { bbls: string[]; price: number; at: string }) {
-  const game = useStore((s) => s.game)!;
-  const parcels = useStore((s) => s.parcels)!;
-  const cost = bbls.reduce((a, b) => a + (game.holdings[b] ? deedSheet(game, parcels, b).cost : 0), 0);
-  if (!(cost > 0)) return null;
-  return <Row k="Cost" v={`${usd(cost)}, ${at} ${pctSigned(price / cost - 1, 1)}`} bad={price < cost} />;
-}
-
-/** The waterfall, once, for every surface that quotes it. */
-export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
-  // brokerage and transfer tax: what each deed's price loses before any loan is paid
-  const selling = book.legs.reduce((a, l) => a + l.price - l.net, 0);
-  return (
-    <>
-      <Row k="Selling costs" v={usd(selling)} />
-      <Row k="Loan payoffs" v={usd(book.loanPayoff)} />
-      {book.kick + book.breakFee > 0 && (
-        <Row k="Loan charges and lender's share" v={usd(book.kick + book.breakFee)} bad />
-      )}
-      {book.release > 0 && <Row k="Facility release price" v={usd(book.release)} bad />}
-      {book.facilityDue > 0 && (
-        <Row k="Facility repaid in full" v={usd(book.facilityDue)} bad />
-      )}
-      {book.investors > 0 && <Row k="Investors' share" v={usd(book.investors)} />}
-      {book.deposits + book.bills > 0 && <Row k="Deposits and broker bills" v={usd(book.deposits + book.bills)} />}
-      {book.tax > 0 && (book.toFund
-        ? <Row k="Your tax, paid from your own cash" v={usd(book.tax)} bad />
-        : book.legs.reduce((a, l) => a + l.gain, 0) <= 0 ? <Row k="Tax on the gains, refunded in January" v={usd(book.tax)} bad />
-        : <Row k="Tax deferred by 1031 exchange" v={`${usd(book.tax)}, due if not replaced in time`} />)}
-      <Row k={book.toFund ? "Net to the fund" : "Net to you"} v={usd(book.netToYou)} strong bad={book.netToYou < 0} />
-    </>
-  );
-}
-
 /** The package's price, or null until the engine has it. The read has no empty answer and throws instead, which took the
  *  whole page down and up again: every building ticked was forgotten, and no package could be put together. */
 export function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
   try { return portfolioQuote(game, parcels, bbls); } catch { return null; }
 }
-export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; clear: () => void; /** The buildings left picked. */ keep?: (bbls: string[]) => void }) {
+export function PortfolioSaleDesk({ bundle, clear, keep, order }: { bundle: string[]; clear: () => void; /** The buildings left picked. */ keep?: (bbls: string[]) => void; /** the page has no counter order of its own */ order?: boolean }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const { sellPortfolio, repricePortfolioSale, pullPortfolio } = useStore.getState();
   const live = game.portfolioSale;
-  const [askPct, setAskPct] = useState(100);
-  // the asking price being chosen on a running sale: nothing changes until the button says so
-  const [newAsk, setNewAsk] = useState<number | null>(null);
 
-  // ---- a process already running -------------------------------------------
+  // ---- a process already running (PackageDesk.tsx) -------------------------
   // (a bid you never asked for gives way to a package of your own)
   if (live && !(live.unsolicited && bundle.length)) {
     const q = packageQuote(game, parcels, live.bbls);
-    if (!q) return <div className="page-section">Loading</div>;
-    const bid = live.bids?.[0];
-    const age = game.month - live.listedM;
-    // SOMEBODY ELSE'S APPROACH IS NOT YOUR LISTING. It occupies the same slot —
-    // one process at a time is right, a seller cannot run two — but every word
-    // on this desk has to say whose process it is. Read as a listing it looked
-    // like the game had put the player's book on the market unasked.
-    const inbound = !!live.unsolicited;
-    const head = (
-      <div className="page-section-head">
-        {inbound
-          ? `Bid from ${bid?.name ?? "a buyer"} for ${live.bbls.length} buildings`
-          : `Package for sale, ${live.bbls.length} buildings`}
-      </div>
-    );
-    const facts = (
-      <>
-        {!inbound && <Row k="Asking price" v={usd(live.ask)} strong />}
-        <Row k="Appraised separately" v={usd(q.sumOfParts)} />
-        <Row k="Likely package price" v={`${usd(q.indicative)}, ${Math.abs(q.spreadPct * 100).toFixed(1)}% ${q.spreadPct < 0 ? "below" : "above"}`}
-          bad={q.spreadPct < -0.06} />
-        {!inbound && <Row k="On market" v={`${age} mo`} />}
-        <Row k="Qualified buyers" v={String(q.depth)} bad={q.depth <= 1} />
-        {!inbound && (
-          <Row k="Asking vs likely price"
-            v={live.ask > q.indicative
-              ? `${((live.ask / Math.max(1, q.indicative) - 1) * 100).toFixed(0)}% above`
-              : live.ask < q.indicative * 0.98
-                ? `${((1 - live.ask / Math.max(1, q.indicative)) * 100).toFixed(0)}% below`
-                : "In line"}
-            bad={live.ask > q.indicative * 1.05} />
-        )}
-      </>
-    );
-    if (bid?.signedM !== undefined) {
-      const book = portfolioSettlement(game, parcels, live.bbls, bid.price);
-      return (
-        <div className="page-section">
-          <div className="page-section-head">Package under contract, {live.bbls.length} buildings</div>
-          <div className="grid">
-            <Row k="Buyer" v={bid.name} />
-            <Row k="Price" v={usd(bid.price)} strong />
-            <PackageCost bbls={live.bbls} price={bid.price} at="sold at" />
-            <Row k={bid.held ? "Closing failed, buyer waits until" : "Closes"} v={monthLabel(bid.signedM)} bad={bid.held} />
-            <PortfolioProceeds book={book} />
-          </div>
-          <PortfolioLegList book={book} />
-        </div>
-      );
-    }
-    // THE BIDS COME FIRST, every one of them, and are answered in the list; what the picked one brings is under it.
-    if (bid) return (
-      <div className="page-section">
-        {head}
-        <PackageBids live={live} q={q} onDone={clear}
-          trailing={
-            <button className="btn btn-sm" onClick={() => { pullPortfolio(); clear(); }}>
-              {inbound ? "Decline" : "Delist"}
-            </button>
-          }>
-          {({ price, name, book }) => (
-            <>
-              <div className="grid">
-                {facts}
-              </div>
-              <div className="pkg-at">At {name}</div>
-              <div className="grid">
-                {/* a portfolio is quoted as a yield: the cap the price under study is struck at */}
-                <PortfolioCap q={q} ask={price} bbls={live.bbls} />
-                <PackageCost bbls={live.bbls} price={price} at="bid" />
-                <PortfolioProceeds book={book} />
-              </div>
-              <PortfolioLegList book={book} />
-            </>
-          )}
-        </PackageBids>
-      </div>
-    );
-    const book = portfolioSettlement(game, parcels, live.bbls, live.ask);
-    return (
-      <div className="page-section">
-        {head}
-        <div className="grid">
-          {facts}
-          <PortfolioCap q={q} ask={live.ask} bbls={live.bbls} />
-          <PackageCost bbls={live.bbls} price={live.ask} at={inbound ? "bid" : "asking"} />
-        </div>
-        <PortfolioLegList book={book} caption={`At ${usd(live.ask)}`} />
-          <>
-            <div className="hint" style={{ marginTop: 12 }}>
-              {inbound
-                ? "Bid expired."
-                : q.depth <= 0 ? "No bids. No firm can buy the whole package today."
-                  : live.ask > q.indicative * 1.05 ? "No bids. Asking price is above the likely price."
-                    : age > 3 ? "No bids." : "No bids. First bids take 1 to 3 mo."}
-            </div>
-            <div className="btn-row">
-              {!inbound && (
-                <Slider min={Math.round(q.indicative * 0.8)} max={Math.round(Math.max(q.sumOfParts * 1.05, q.indicative * 2))} step={250_000}
-                  value={newAsk ?? live.ask} onChange={setNewAsk} label="Asking price" format={(v: number) => usd(v)} />
-              )}
-              {!inbound && newAsk !== null && usd(newAsk) !== usd(live.ask) && (
-                <button className="btn btn-buy" onClick={() => { repricePortfolioSale(newAsk); setNewAsk(null); }}>Change price to {usd(newAsk)}</button>
-              )}
-              <button className="btn" onClick={() => { pullPortfolio(); clear(); }}>
-                {inbound ? "Close" : "Delist"}
-              </button>
-            </div>
-          </>
-      </div>
-    );
+    return q ? <PackageListed live={live} q={q} clear={clear} order={order} /> : <div className="page-section">Loading</div>;
   }
 
   // ---- assembling one ------------------------------------------------------
   if (bundle.length < 1) return null;
   const q = packageQuote(game, parcels, bundle);
   if (!q) return <div className="page-section"><div className="page-section-head">Package, {bundle.length} building{bundle.length === 1 ? "" : "s"}</div><div className="hint">Loading</div></div>;
-  const ask = Math.round(q.indicative * (askPct / 100));
-  const preview = portfolioSettlement(game, parcels, bundle, ask);
   // listed on their own: listing the package takes them down (actions/portfolio.rs list_portfolio)
   const separately = bundle.filter((b) => game.holdings[b]?.sale).length;
   // what the engine refuses in a package (actions/portfolio.rs list_portfolio), by name, with one press to go on without it
@@ -1039,55 +808,11 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
       {bundle.length < 2 ? (
         <div className="hint">Select at least two buildings.</div>
       ) : (
-        <>
-          <div className="grid">
-            <Row k="Appraised separately" v={usd(q.sumOfParts)} strong />
-            <PackageCost bbls={bundle} price={ask} at="asking" />
-            {q.why.map((w, i) => (
-              <Row key={i} k={w.label} v={`${w.pct >= 0 ? "+" : ""}${(w.pct * 100).toFixed(1)}%`} bad={w.pct < 0} />
-            ))}
-            <Row k="Likely package price" v={`${usd(q.indicative)}, ${Math.abs(q.spreadPct * 100).toFixed(1)}% ${q.spreadPct < 0 ? "below" : "above"}`}
-              strong bad={q.spreadPct < 0} />
-            <PortfolioCap q={q} ask={ask} bbls={bundle} />
-            <Row k="Qualified buyers" v={String(q.depth)} bad={q.depth <= 1} />
-            {/* WHAT THE CLOSING TAKES, BEFORE YOU COMMIT TO IT. A pledged deed
-                used to be refused outright with an instruction the facility
-                itself would not let you follow; it settles at the release
-                premium instead, and a premium you cannot see coming is a
-                punishment rather than a decision. Struck at the indication,
-                through the same schedule the close runs. */}
-            <Row k="Asking price" v={usd(ask)} strong />
-            <PortfolioProceeds book={preview} />
-          </div>
-          <div className="hint">
-            {preview.facilityDue > 0
-              ? `Leaves fewer than ${FACILITY_MIN_ASSETS} buildings in the portfolio facility, so it is repaid in full at closing. ` : ""}
-            {q.depth <= 0 ? "No firm can buy the whole package today. It can stay for sale until one can. Fewer buildings bring more buyers." : ""}
-          </div>
-          {/* up to double the indication (owner, 2026-12-07: "list for 100% more if you want"); the market, not the slider, says no */}
-          <Slider min={80} max={200} step={1} value={askPct} onChange={setAskPct}
-            label="Asking price, % of likely" format={(v: number) => `${v}%, ${usd(Math.round(q.indicative * (v / 100)))}`} />
-          {barred.length > 0 && <div className="neg">{barred.map((b) => `${named(b)} ${why(b)}.`).join(" ")}{" "}
+        <PackageList bbls={bundle} q={q} barred={barred.length > 0} onListed={clear} notes={<>
+          {barred.length > 0 && <div className="pf-ans-note pf-bad">{barred.map((b) => `${named(b)} ${why(b)}.`).join(" ")}{" "}
             {keep && <button type="button" className="btn btn-sm" onClick={() => keep(bundle.filter((b) => !barred.includes(b)))}>Leave {barred.length === 1 ? named(barred[0]) : `${barred.length} buildings`} out</button>}</div>}
-          <div className="hint">{live?.unsolicited && `Declines the bid from ${live.bids[0]?.name ?? "a buyer"}. `}{separately > 0 && `Ends ${separately} separate listing${separately === 1 ? "" : "s"}.`}</div>
-          <div className="btn-row">
-            <button
-              className="btn btn-buy"
-              disabled={barred.length > 0}
-              onClick={async () => {
-                setNewAsk(null);
-                await sellPortfolio(bundle, ask);
-                // The picks survive a refusal. The engine can still say no — a
-                // crane on a site, a deed in a workout — and wiping twenty
-                // ticks on the way to a red toast means re-ticking nineteen
-                // good ones to fix the twentieth.
-                if (useStore.getState().game?.portfolioSale) clear();
-              }}
-            >
-              List for {usd(ask)}
-            </button>
-          </div>
-        </>
+          {(!!live?.unsolicited || separately > 0) && <div className="pf-ans-note">{live?.unsolicited && `Declines the bid from ${live.bids[0]?.name ?? "a buyer"}. `}{separately > 0 && `Ends ${separately} separate listing${separately === 1 ? "" : "s"}.`}</div>}
+        </>} />
       )}
     </div>
   );

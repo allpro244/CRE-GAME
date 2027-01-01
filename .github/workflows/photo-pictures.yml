@@ -1,0 +1,116 @@
+name: City look pictures (temporary)
+
+# Draws the city's views on GitHub's machines, for the rounds of the photographic look (GRAPHICS_HISTORY.md). It lives on
+# claude/photo2-pictures alone and never merges: .github/pictures/request.json says what to draw, draw.sh how.
+on:
+  push:
+    branches: [claude/photo2-pictures]
+    paths: ['.github/pictures/request.json']
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.read.outputs.jobs }}
+      base: ${{ steps.key.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "jobs=$(jq -c . .github/pictures/request.json)" >> "$GITHUB_OUTPUT"
+      - id: key
+        run: echo "base=photo-pics-1-${{ hashFiles('broadway-and-wall/mason/**', 'broadway-and-wall/prototypes/street-block/blender/**', 'broadway-and-wall/prototypes/street-block/assets/kit/*.glb', 'broadway-and-wall/prototypes/street-block/tools/fetch-assets.sh') }}" >> "$GITHUB_OUTPUT"
+
+  # the art, the building library and the towns: made once, then kept
+  base:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: have
+        with:
+          path: |
+            /tmp/dev
+            /tmp/pics/payloads
+            broadway-and-wall/prototypes/street-block/assets
+            broadway-and-wall/mason/gd/built
+          key: ${{ needs.plan.outputs.base }}
+          lookup-only: true
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/tools
+            ~/.local/share/godot/export_templates
+          key: godot-4.8-blender-5.3.1-v1
+      # (the art as the last Windows build left it: textures, props, cars, people)
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            broadway-and-wall/prototypes/street-block/assets
+            !broadway-and-wall/prototypes/street-block/assets/kit/**
+            broadway-and-wall/prototypes/street-block/.stamp-*
+            broadway-and-wall/public/engine-rs-typed
+            broadway-and-wall/dist
+            ${{ runner.temp }}/out/proj
+          key: winbuild-out-none
+          restore-keys: winbuild-out-
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: bash .github/pictures/base.sh
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/dev
+            /tmp/pics/payloads
+            broadway-and-wall/prototypes/street-block/assets
+            broadway-and-wall/mason/gd/built
+          key: ${{ needs.plan.outputs.base }}
+
+  draw:
+    needs: [plan, base]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 8      # (the other agents' checks need machines too)
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: ${{ matrix.job.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/dev
+            /tmp/pics/payloads
+            broadway-and-wall/prototypes/street-block/assets
+            broadway-and-wall/mason/gd/built
+          key: ${{ needs.plan.outputs.base }}
+          fail-on-cache-miss: true
+      - name: draw
+        env:
+          JOB: ${{ toJSON(matrix.job) }}
+        run: bash .github/pictures/draw.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pics-${{ matrix.job.name }}
+          path: /tmp/pics/out/
+          retention-days: 7
+          compression-level: 1

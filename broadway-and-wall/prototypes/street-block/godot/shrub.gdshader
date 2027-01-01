@@ -45,12 +45,10 @@ float tri(vec3 p, float s) {
 
 // The photographic look. A clipped box or yew gives back 3 to 5 parts in a hundred of red light, 5 to 8 of green and 2 to 3 of
 // blue, a spruce less and greyer; the strong greens of the other look are no plant's. It is light on the tufts that stand out
-// and nearly black between them: both are read from the same two pictures as before, at the size of a tuft and of a bough.
-void as_photographed(vec2 place, out vec3 col, out vec3 n, out vec2 light) {
+// and nearly black between them: tuft and bough are what the two pictures say at the size of each.
+void as_photographed(float tuft, float bough, vec2 place, out vec3 col, out vec3 n, out vec2 light) {
 	float px = pixel_share*max(length(dFdx(wp)), length(dFdy(wp)));
 	float fine = fir ? 0.13 : 0.035;         // metres across a tuft
-	float tuft = tri(wp, fir ? 2.6 : 0.7);
-	float bough = tri(wp+0.37, fir ? 15.0 : 5.0);
 	float seen = 1.0-smoothstep(0.25,0.9,px/fine);
 	float open = mix(0.58,smoothstep(0.36,0.62,tuft),seen);
 	float full = mix(0.5,smoothstep(0.30,0.70,bough),1.0-smoothstep(0.25,0.9,px/(fir ? 0.75 : 0.25)));
@@ -68,11 +66,16 @@ void as_photographed(vec2 place, out vec3 col, out vec3 n, out vec2 light) {
 }
 
 void fragment() {
-	if (photo_look.x > 0.5) {
+	bool photo = photo_look.x > 0.5;
+	float sky = 1.0;
+	// (both looks read two sizes of the one picture, each its own)
+	float leaf = tri(wp, photo ? (fir ? 2.6 : 0.7) : (fir ? 0.55 : 0.09));
+	float big = tri(wp + 0.37, photo ? (fir ? 15.0 : 5.0) : (fir ? 6.0 : 0.6));
+	if (photo) {
 		vec3 col;
 		vec3 n;
 		vec2 light;
-		as_photographed(MODEL_MATRIX[3].xz, col, n, light);
+		as_photographed(leaf, big, MODEL_MATRIX[3].xz, col, n, light);
 		light = max(light,vec2(0.03));
 		float snow = city_snow_amount(wn,wp);
 		if (fir) snow *= 0.8*smoothstep(0.25,0.9,light.x);      // (it lies on the boughs that stand out)
@@ -81,14 +84,13 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		ROUGHNESS = 0.7;
 		SPECULAR = 0.3*sqrt(min(light.x,1.0));
-		BACKLIGHT = vec3(0.40,0.40,0.18)*(1.0-snow);
-		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
-		IRRADIANCE.rgb *= light.y/light.x;
+		// Snow lets no light through. Asked of the town and not of the pixel: every lamp's sums carry this number along, and as
+		// one a pixel it made the shader a tenth dearer on a card of 2022, in both looks (96 registers in place of 84).
+		BACKLIGHT = city_snow > 0.3 ? vec3(0.0) : vec3(0.40,0.40,0.18);
+		sky = light.y/light.x;      // (ALBEDO carries the sun's share, so the sky's light is divided by it)
 	} else {
 		// Keep fine needle noise out of the distance. The coarser layer
 		// tracks groups of shoots at the map camera.
-		float leaf = tri(wp, fir ? 0.55 : 0.09);
-		float big = tri(wp + 0.37, fir ? 6.0 : 0.6);
 		vec3 c = green.rgb * (0.65 + 0.6 * leaf) * (0.85 + 0.3 * big);
 		c = mix(c, c * vec3(1.15, 1.05, 0.7), smoothstep(0.5, 0.8, city_season) * 0.5);
 		float gap = smoothstep(0.42, 0.3, leaf);
@@ -106,6 +108,7 @@ void fragment() {
 		NORMAL_MAP = vec3(0.5 + dFdx(leaf) * 6.0, 0.5 + dFdy(leaf) * 6.0, 1.0);
 		NORMAL_MAP_DEPTH = fir ? 0.48 : 1.5;
 		BACKLIGHT = vec3(0.08, 0.12, 0.04);
-		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	}
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	IRRADIANCE.rgb *= sky;
 }

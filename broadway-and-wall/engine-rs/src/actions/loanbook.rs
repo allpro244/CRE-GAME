@@ -58,7 +58,7 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
                 let cls = if pr == "land" || pr == "tideLand" { "land" } else if pr == "cordage" { "junior" } else { "income" };
                 let src = jv(ln);
                 out.push(Row::new(&holder, "player", "senior", rivaldebt::kept(ln.balance.0, ln.share), status, cls)
-                    .s("bbl", Some(h.bbl.clone())).s("klass", klass_of(&h.bbl))
+                    .put("owed", ln.share.map(|_| n(ln.balance.0))).s("bbl", Some(h.bbl.clone())).s("klass", klass_of(&h.bbl))
                     .put("ratePct", field(&src, "ratePct")).put("originM", field(&src, "originM"))
                     .s("name", Some("You".into())).put("maturityM", field(&src, "maturityM")));
             }
@@ -81,7 +81,7 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
         if !(d.loanBalance.0 > 0.0) { continue; }
         let src = jv(d);
         out.push(Row::new(&d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), "player", "construction", rivaldebt::kept(d.loanBalance.0, d.share), "current", "construction")
-            .s("bbl", Some(d.bbl.clone())).s("klass", Some("construction".into()))
+            .put("owed", d.share.map(|_| n(d.loanBalance.0))).s("bbl", Some(d.bbl.clone())).s("klass", Some("construction".into()))
             .put("ratePct", field(&src, "ratePct")).s("name", Some("You".into())));
     }
     if let Some(line) = line_lender(s).map(|l| l.name.clone()).filter(|n| !n.is_empty()) {

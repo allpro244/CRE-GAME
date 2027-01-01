@@ -329,7 +329,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
         v["reoSurplus"] = surplus_of;
         let mut li: Listing = serde_json::from_value(v).unwrap();
         li.ask = JsNum(lst); li.reserve = Some(JsNum(reserve));
-        if book > 0.0 { li.loanBasis = Some(JsNum(min(est, claim))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(book)); li.reoLoss = Some(JsNum(hole)); li.reoShare = Some(JsNum(1.0)); }
+        if book > 0.0 { li.loanBasis = Some(JsNum(min(est, claim))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(book)); li.reoLoss = Some(JsNum(hole)); li.reoShare = Some(loan_of(&h).and_then(|l| l.share).filter(|_| senior).unwrap_or(JsNum(1.0))); }
         s.listings.push(li);
     }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { transfer_ground_lease_off_book(s, bbl); }

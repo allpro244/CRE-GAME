@@ -9,7 +9,7 @@ use crate::fmath::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
 use super::value::LandPx;
-use super::{mark, mind, pricing, quote};
+use super::{mark, mind, pricing, quote, rivaldebt};
 use super::tables as T;
 
 /// rowsOf: the firm's loans on the city's book, in the record's order.
@@ -35,18 +35,17 @@ pub fn row_principal(x: &CityLoan, month: f64, rate_pct: f64) -> f64 {
     let i = (x.balance.0 * rate_pct) / 100.0 / 12.0;
     min(x.balance.0, max(0.0, quote::monthly_payment(x.balance.0, rate_pct, years_left) - i))
 }
-/// lineBankOf: the bank it pinned its line at, else the live bank that holds most of its loans.
+/// lineBankOf: the bank its line is at. It stays there while anything is drawn; with nothing drawn it is at the bank with the
+/// most room for the firm, as yours is (rivaldebt.rs `line_moves`), its own being the last it drew at, else the live bank
+/// that holds most of its loans.
 pub fn line_bank_of<'a>(s: &'a GameState, r: &Rival) -> Option<&'a Lender> {
     line_bank(s, r, None)
 }
 
 pub(super) fn line_bank<'a>(s: &'a GameState, r: &Rival, rows: Option<&[&CityLoan]>) -> Option<&'a Lender> {
     let banks = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.kind == LenderKind::Bank);
-    if let Some(lb) = &r.lineBank {
-        if let Some(p) = banks.clone().find(|l| &l.name == lb) {
-            if p.failedM.is_none() || r.lineBal.map_or(0.0, |v| v.0) > 0.0 { return Some(p); }
-        }
-    }
+    let last = r.lineBank.as_ref().and_then(|lb| banks.clone().find(|l| &l.name == lb));
+    if last.is_some() && r.lineBal.map_or(0.0, |v| v.0) > 0.0 { return last; }
     let mut live: Vec<&Lender> = banks.filter(|l| l.failedM.is_none()).collect();
     if live.is_empty() { return None; }
     let mut by: Vec<(&str, f64)> = Vec::new();
@@ -64,7 +63,10 @@ pub(super) fn line_bank<'a>(s: &'a GameState, r: &Rival, rows: Option<&[&CityLoa
         let d = held(&b.name) - held(&a.name);
         if d != 0.0 && !d.is_nan() { d } else { b.book.0 - a.book.0 }
     });
-    Some(live[0])
+    let own = last.filter(|l| l.failedM.is_none()).unwrap_or(live[0]);
+    // (the opening town is laid out on its own books, before any bank's are struck)
+    if s.month.0 == 0.0 { return Some(own); }
+    Some(rivaldebt::line_moves(own, &live, |l| rivaldebt::desk_room_with_rows(s, l, &r.id, false, Some(rows))))
 }
 /// lineRatePct: the line's coupon, the junior sheet's spread over the short index at its bank.
 pub fn line_rate_pct(s: &GameState, r: &Rival) -> f64 {

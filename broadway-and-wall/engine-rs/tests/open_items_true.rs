@@ -51,6 +51,7 @@ fn a_firm_in_trouble_is_named_with_its_price() {
         let b = s.rivals.iter().find_map(|r| r.bbls.first().cloned()).unwrap();
         s.listings = serde_json::from_value(json!([{ "bbl": b, "ask": 1.25e6, "listedM": m, "expiresM": m + 8.0, "earlyUntilM": m + 2.0, "quietFrom": "Ingersoll Investors" }])).unwrap();
         s.buyBox = None;
+        s.cash = JsNum(5e6);
     }).expect("the offer has no row");
     assert!(it.label.starts_with("Ingersoll Investors needs cash and offers you ") && it.label.contains("$1.25M"), "{}", it.label);
 }

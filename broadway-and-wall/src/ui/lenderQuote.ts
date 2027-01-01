@@ -8,10 +8,10 @@ import type { ParcelTable } from "@/data/types";
 import { derive } from "@/ui/derive";
 import { loanWords } from "@/ui/panels/purchaseTerms";
 
-/** What you owe each lender today, by name: its loans of yours on the city's book, not its own total, which is struck at month end. */
+/** What you owe each lender today, by name: its loans of yours on the city's book, the parts it sold other banks with them, not its own total, which is struck at month end. */
 export const owedTo = (game: GameState, parcels: ParcelTable): Map<string, number> => derive(game, "owedTo", () => {
   const m = new Map<string, number>();
-  for (const x of cityLoanBook(game, parcels)) if (x.borrower === "player") m.set(x.holder, (m.get(x.holder) ?? 0) + x.balance);
+  for (const x of cityLoanBook(game, parcels)) if (x.borrower === "player") m.set(x.holder, (m.get(x.holder) ?? 0) + (x.owed ?? x.balance));
   return m;
 }, [parcels]);
 

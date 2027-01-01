@@ -921,7 +921,8 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let margin = crate::jsnum::round(plan.cost_total * 0.06);
     let whole = plan.equity + plan.points_cost + margin + hedge;
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
-    let (site_due, site_balance, site_penalty, site_lender) = site_debt(s, bbl);
+    let (site_due, site_balance, site_penalty, _) = site_debt(s, bbl);
+    let site_loan = s.holdings.get(bbl).and_then(crate::month::playerloans::owed_on);
     let site_file = s.holdings.get(bbl).map_or(0.0, crate::month::facility::file_due_on);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
         return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");
@@ -1035,7 +1036,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     }
     let bts_held = d.bts.clone();
     s.developments.set(bbl, d);
-    crate::month::devdesk::sign_yours(s, bbl, plan.spread, plan.open_spread, if site_lender.as_deref() == Some(plan.lender) { site_balance } else { 0.0 });
+    crate::month::devdesk::sign_yours(s, bbl, plan.spread, plan.open_spread, site_loan.filter(|o| o.0 == plan.lender).map_or(0.0, |o| o.1));
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     devplan::drop_bts_prospect(s, bbl);
     if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }

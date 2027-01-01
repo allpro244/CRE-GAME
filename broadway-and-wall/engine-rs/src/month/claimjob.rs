@@ -89,10 +89,10 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
             j.lender = Some(plan.lender.to_string());
         }
     }
-    let lots_lender = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).map(|x| x.lender.clone());
+    let back = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.lender == plan.lender && x.heldBy.is_none()).map_or(0.0, |x| super::rivaldebt::kept(lot, x.share));
     cityjobs::pay_points(s, i, bbl, points);
     if lot > 0.0 { cityjobs::retire_lot_loan(s, i, bbl, first_draw, plan.lender, true); }
-    if let Some(ji) = ji { super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, if lots_lender.as_deref() == Some(plan.lender) { lot } else { 0.0 }); }
+    if let Some(ji) = ji { super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, back); }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
         let text = format!("{} broke ground at {}: {}k sf of {}, {}, delivery {}. Competes with your nearby building.",

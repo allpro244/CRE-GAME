@@ -2612,7 +2612,7 @@ export interface Econ {
      * Absent on old saves and read as 1.
      */
     constructionAppetite?: number;
-    /** The lender with the cheapest construction loan in town (month/devdesk.rs cheapest). */
+    /** The lender with the cheapest construction loan in town (month/devdesk.rs best). */
     constructionLender?: string;
     /**
      * Every desk's live pricing (lenders.ts deskPricing; pricing.ts liveSpread):

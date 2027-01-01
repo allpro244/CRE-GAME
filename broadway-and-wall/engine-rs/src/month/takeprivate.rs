@@ -208,7 +208,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         deposits += vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));
         let land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan());
         rows.push((b.clone(), rec.address.clone(), round(value), land));
-        if let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0) {
+        if let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0 && x.heldBy.is_none()) {
             let noi = if land { 0.0 } else { super::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0) };
             early += super::rivaldebt::exit_penalty(s, r, b);
             new_fees += super::rivaldebt::product_cost(x.product.as_deref(), x.balance.0, 0.0);

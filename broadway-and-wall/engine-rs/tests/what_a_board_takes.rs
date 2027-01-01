@@ -116,6 +116,8 @@ fn a_competitor_pays_what_the_board_takes() {
         let i = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && r.builderProf.is_none() && r.mind.is_some() && r.bbls.len() > 3 && r.sellByM.is_none() && r.homeBy.is_none() })
             .max_by(|&a, &b| s.rivals[a].aum.map_or(0.0, |v| v.0).total_cmp(&s.rivals[b].aum.map_or(0.0, |v| v.0))).unwrap();
         for (k, r) in s.rivals.iter_mut().enumerate() { if k != i { r.stressMs = Some(JsNum(12.0)); } }
+        // one loan of each has been sold to a note buyer
+        for r in &s.rivals { if let Some(x) = r.bbls.iter().find_map(|b| s.cityLoans.as_ref()?.get(b).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0).map(|_| b)) { s.cityLoans.as_mut().unwrap().get_mut(x).unwrap().heldBy = Some("a note buyer".into()); } }
         let r = &mut s.rivals[i];
         r.cash = JsNum(1e9);
         r.stressMs = None;
@@ -136,6 +138,12 @@ fn a_competitor_pays_what_the_board_takes() {
         // its loans are paid off by new ones: the new lenders' fees, and what no lender lent again
         let owed = |s: &GameState, b: &str| s.cityLoans.as_ref().unwrap().get(b).cloned();
         let (mut fees, mut rest) = (0.0, 0.0);
+        let sold: Vec<_> = was(&r.id).bbls.iter().filter_map(|b| owed(&before, b)).filter(|x| x.heldBy.is_some()).collect();
+        assert!(!sold.is_empty());
+        for x in sold {
+            let now = owed(s, &x.bbl).expect("the sold loan is gone");
+            assert!(now.obligorId == raider && now.originM == x.originM && now.balance == x.balance && now.heldBy == x.heldBy, "a loan somebody else holds was written again by {}", now.lender);
+        }
         for b in &was(&r.id).bbls {
             let (Some(old), Some(new)) = (owed(&before, b).filter(|x| x.obligorId == r.id), owed(s, b)) else { continue };
             if new.originM != s.month { continue; }

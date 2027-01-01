@@ -1398,7 +1398,7 @@ export declare function initialCondition(rec: ParcelRecord): Condition;
  * fall back to the historical pivot.
  */
 export declare function locationRentMult(rec: ParcelRecord, econ?: Econ, use?: BuiltClass): number;
-/** LOC_SPREAD under its own name (credit.ts exports a LOC_SPREAD too, and the bundle keeps neither) */
+/** LOC_SPREAD under its own name */
 export declare const LOC_RENT_SPREAD: Record<BuiltClass, {
     exp: number;
     max: number;

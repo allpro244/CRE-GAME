@@ -193,12 +193,12 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// The loans that came with a company, each paid off by a new one for as much, from whichever lender writes it cheapest for its new
-/// owner; a job's construction loan is signed again at its lender's price for that owner. Returns (the fees on the new loans,
-/// what no lender would lend again).
+/// owner (one its lender has sold to a note buyer stays with that buyer, and comes across as it stands); a job's construction
+/// loan is signed again at its lender's price for that owner. Returns (the fees on the new loans, what no lender would lend again).
 fn borrow_again(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, bbls: &[String]) -> (f64, f64) {
     let id = s.rivals[i].id.clone();
     let (mut fees, mut rest) = (0.0, 0.0);
-    let owing: Vec<(String, String)> = bbls.iter().filter_map(|b| s.cityLoans.as_ref()?.get(b).filter(|x| x.obligorId == id && x.balance.0 > 0.0).map(|x| (b.clone(), x.klass.clone()))).collect();
+    let owing: Vec<(String, String)> = bbls.iter().filter_map(|b| s.cityLoans.as_ref()?.get(b).filter(|x| x.obligorId == id && x.balance.0 > 0.0 && x.heldBy.is_none()).map(|x| (b.clone(), x.klass.clone()))).collect();
     let reads: Vec<(f64, f64, &'static str)> = {
         let st: &GameState = s;
         let mk = super::land::market_of(&st.econ);
@@ -221,7 +221,7 @@ fn borrow_again(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, bbls: &[St
         let j = &s.cityJobs.as_ref().unwrap()[ji];
         if j.firmId.as_deref() != Some(id.as_str()) || !bbls.contains(&j.bbl) || j.orphaned == Some(true) { continue; }
         let Some(lender) = j.lender.clone() else { continue };
-        let back = rivaldebt::kept(j.debt.map_or(0.0, |v| v.0), j.share);
+        let back = rivaldebt::job_owed(j);
         let (spread, open) = super::devdesk::construction_spreads(&s.econ, &lender, rel);
         super::devdesk::sign_job(s, ji, spread, open, back);
     }

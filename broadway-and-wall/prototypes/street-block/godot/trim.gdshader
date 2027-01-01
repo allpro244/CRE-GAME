@@ -44,7 +44,7 @@ void fragment() {
 	vec2 u = UV;
 	int prof = int(round(COLOR.a * 255.0));
 	vec3 col = COLOR.rgb;
-	float tx = texture(tex_diff, u / 2.5).r;
+	float tx = photo_look.x > 0.5 ? 0.0 : texture(tex_diff, u / 2.5).r;
 	float fw = max(length(vec2(pixel_share*dFdx(u.x), pixel_share*dFdy(u.x))), 0.0005);
 	float fy = max(length(vec2(pixel_share*dFdx(u.y), pixel_share*dFdy(u.y))), 0.0005);
 	float k = 1.0 - smoothstep(0.02, 0.08, fw);   // carving fades when it is a pixel wide
@@ -87,7 +87,7 @@ void fragment() {
 			(!face ? 1.0 : (prof == 1 ? 0.82 : (prof == 3 ? 0.84 : (prof == 4 ? 0.96 : (prof == 5 ? 0.80 : 1.0)))));
 		vec3 stone = col * (shade + (1.0 - k) * (mean - mix(1.0, 0.9, float(prof > 0))));
 		float rough = 0.82;
-		vec2 lean = wall_face(u, vec2(fw, fy), vec3(0.8, 0.0, 0.0), 0.5, stone, rough);
+		vec2 lean = photo_look.x > 0.75 ? wall_face(u, vec2(fw, fy), vec3(0.8, 0.0, 0.0), 0.5, stone, rough) : vec2(0.0);      // (the low settings: as before, no noise)
 		if (face && prof == 4) lean.y += 0.45 * k * sin(u.y / 0.12 * TAU);
 		vec2 along = normalize(vec2(-w_n.z, w_n.x) + vec2(1e-5, 0.0));
 		if (face) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(along.x * lean.x, lean.y, along.y * lean.x, 0.0)).xyz);

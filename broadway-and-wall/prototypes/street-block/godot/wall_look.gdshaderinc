@@ -38,10 +38,11 @@ float wall_holds(vec2 f, vec2 size) {
 // less than six tenths as much blue as green (the lowest of 15 walls measured).
 // Red brick in the sun holds a chroma of 25 to 33 in the middle of 20 photographs of New York and hardly ever 40. Half of ours
 // stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness.
-// Awnings and doors keep their reds (they have as much blue as green), and all that is glazed or metal, and the roofs' pavings.
+// Awnings, doors and all that is painted keep their reds (the library's grain `paint`, mats.rs; on the older walls they have as
+// much blue as green), and all that is glazed or metal, and the roofs' pavings.
 vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	bool clay = kind.z > 0.5 && kind.z < 1.5;
-	bool stone = (kind.z > 1.5 && kind.z < 2.5) || (kind.z < 0.5 && kind.x > 0.72 && kind.x < (upright ? 0.93 : 0.83) && kind.y < 0.05);
+	bool stone = (kind.z > 1.5 && kind.z < 2.5) || (kind.z < 0.5 && kind.x > 0.72 && kind.x < (upright ? 0.93 : 0.88) && kind.y < 0.05);
 	if (!(clay || stone) || c.r < c.g * 0.98 || c.g <= c.b) return c;
 	float light = dot(c, WALL_LIGHT);
 	float pale = smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, c.r / c.g));
@@ -221,11 +222,12 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 				q = fract(q) - 0.5;
 				a = d.x * TAU;
 				q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
-				float in_it = smoothstep(0.03 + 23.0 * max(f.x, f.y), 0.0, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
+				float soft = 0.015 + 11.5 * max(f.x, f.y);      // (half of it inside the leaf: one that only grew outward got brighter)
+				float in_it = 1.0 - smoothstep(-soft, soft, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
 				lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
 				turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
 			}
-			alb *= mix(1.0, lit, leaves);
+			alb = min(alb * mix(1.0, lit, leaves), vec3(0.95));
 			lean += leaves * turn;
 		}
 	}
@@ -233,8 +235,8 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 	if (grain == 2 && kind.x < 0.66) {
 		// Honed and polished granite: grains of 3 to 8 mm, pale feldspar and dark mica, lying across the stone at no angle of its own.
 		rough *= 0.6;
-		if (fine && wide < 0.012) {
-			float near = 1.0 - smoothstep(0.003, 0.012, wide);
+		if (fine && wide < 0.006) {
+			float near = 1.0 - smoothstep(0.002, 0.006, wide);
 			vec2 g = mat2(vec2(0.78, 0.63), vec2(-0.63, 0.78)) * u;
 			float mica = smoothstep(0.58, 0.80, csn_noise(g * 229.0 + 3.0));
 			float spar = smoothstep(0.45, 0.75, csn_noise(g.yx * vec2(127.0, 101.0)));
@@ -242,7 +244,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		}
 	}
 	// Close up: the sand in the face of a brick, the small pits and the tooling of stone.
-	if (fine && matt && wide < 0.012) {
+	if (fine && matt && grain != 4 && wide < 0.012) {
 		float near = 1.0 - smoothstep(0.004, 0.012, wide);
 		vec3 pits = wall_grit(u * vec2(97.0, 117.0));
 		alb *= 1.0 + near * 0.14 * (pits.x - 0.55);

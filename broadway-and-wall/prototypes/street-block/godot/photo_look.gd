@@ -75,6 +75,21 @@ static func stone(picture: String, tint: Color) -> Vector3:
 	return Vector3.ONE
 
 
+# A material of one plain stone: what makes its color the one that wall_look.gdshaderinc wall_paint gives its wall.
+static func paint(stone_color: Color) -> Vector3:
+	var c := stone_color.srgb_to_linear()
+	if c.r < c.g * 0.98 or c.g <= c.b: return Vector3.ONE
+	var light := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+	var pale := smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, c.r / c.g))
+	var blue := minf(c.b / c.g + 0.125 * pale, 1.0)
+	blue = maxf(blue, lerpf(blue, 0.5, 0.6))
+	var o := Vector3(c.r * (1.0 + 0.02 * pale), c.g, c.g * blue)
+	o *= light / o.dot(Vector3(0.2126, 0.7152, 0.0722))
+	var red := (o.x - o.z) / maxf(light, 0.001)
+	if red > 0.85: o = Vector3.ONE * light + (o - Vector3.ONE * light) * (0.85 + 0.42 * (red - 0.85)) / red
+	return o / Vector3(c.r, c.g, maxf(c.b, 0.0001))
+
+
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus
 # publishes (about 3,000), by the sun's height in degrees: thousand lux square to the sun (beam), and from the whole sky on
 # the flat (dome). A unit of Godot's light is 25 thousand lux here. Two airs: the middle of those hours, 24 km of visibility,

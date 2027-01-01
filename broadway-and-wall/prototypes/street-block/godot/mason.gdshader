@@ -41,13 +41,21 @@ void fragment() {
 	bool lies = abs(n.y) > 0.72;
 	vec2 along = lies ? vec2(1.0, 0.0) : normalize(vec2(-n.z, n.x) + vec2(1e-5, 0.0));
 	vec2 u = lies ? w_p.xz : vec2(dot(w_p.xz, along), w_p.y);
-	float f = max(length(pixel_share*dFdx(w_p)), length(pixel_share*dFdy(w_p)));   // metres a pixel
+	vec3 px = pixel_share*dFdx(w_p), py = pixel_share*dFdy(w_p);
+	float f = max(length(px), length(py));   // metres a pixel
+	vec3 bent = abs(pixel_share*dFdx(n)) + abs(pixel_share*dFdy(n));
 	vec3 alb = COLOR.rgb;
 	float rough = v_kind.x;
 	float metal = v_kind.y;
 	int grain = int(v_kind.z + 0.5);
 	if (photo_look.x > 0.5 && (grain == 4 || (!lies && grain < 4))) {   // the photographic look's upright faces, and all leaves
-		vec2 lean = wall_face(u, pixel_share * vec2(length(vec2(dFdx(u.x), dFdy(u.x))), length(vec2(dFdx(u.y), dFdy(u.y)))), v_kind, v_own, alb, rough);
+		// A face that is shaded round (a bush, the bent corner of a brick wall) has a direction of its own at every point, and far
+		// from the middle of the town a metre on it would be hundreds "along" that: it is measured along the nearer axis of the map.
+		vec2 line = along;
+		if (!lies && bent.x + bent.y + bent.z > 2e-5) line = abs(n.x) > abs(n.z) ? vec2(0.0, sign(n.x)) : vec2(-sign(n.z), 0.0);
+		if (!lies) u.x = dot(w_p.xz, line);
+		vec2 wide = lies ? vec2(length(vec2(px.x, py.x)), length(vec2(px.z, py.z))) : vec2(length(vec2(dot(px.xz, line), dot(py.xz, line))), length(vec2(px.y, py.y)));
+		vec2 lean = wall_face(u, wide, v_kind, v_own, alb, rough);
 		vec3 turn = lies ? vec3(lean.x, 0.0, lean.y) : vec3(along.x * lean.x, lean.y, along.y * lean.x);
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(turn, 0.0)).xyz);
 		grain = 0;

@@ -2961,6 +2961,8 @@ void fragment() {
 
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;
+	// (an accent of the same stone as the trim: vertex() gives that its color by daylight)
+	if (photo_look.x > 0.5 && fam_fixed < 0 && layer != 8.0 && layer != 9.0 && layer != 11.0) c.accent = wall_paint(c.accent, vec3(0.8, 0.0, 0.0), true);
 	vec3 tuv = vec3(m.x / FF.y, -m.y / FF.y, layer);
 	// render and stucco: the photographed grain is about 4x too coarse at the family's tile size, so
 	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
@@ -3941,7 +3943,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao*(1.0-0.57*shelter*diffuse);
 	vec3 faces = NORMAL;
-	if (photo_look.x > 0.5 && diffuse > 0.0) {      // the shade falls on the bricks and joints too, not on a flat sheet
+	if (photo_look.x > 0.5 && diffuse > 0.0 && city_light_grid.w > 0.0) {      // the shade falls on the bricks and joints too, not on a flat sheet
 		vec3 grain = vec3(R.nm.xy * 2.0 - 1.0, 0.0);
 		grain.z = sqrt(max(0.0, 1.0 - dot(grain.xy, grain.xy)));
 		faces = normalize(mix(NORMAL, TANGENT * grain.x + BINORMAL * grain.y + NORMAL * grain.z, NORMAL_MAP_DEPTH));

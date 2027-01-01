@@ -163,7 +163,7 @@ fn nor_does_one_at_a_receivers_sale() {
         let v = one_deed(s, p);
         let m = s.month.0;
         s.facility = Some(serde_json::from_value(json!({ "bbls": [DEED], "balance": 50_000, "drawn": 50_000, "ratePct": 7, "lender": BANK, "productId": "x", "originM": m - 60.0, "maturityM": m - 4.0,
-            "ioUntilM": m - 60.0, "amortYears": 25, "monthlyPmt": 400, "minDSCR": 1.2, "maxLTV": 0.7, "recourse": false, "accelM": m - 3.0, "accelWhy": "maturity" })).unwrap());
+            "ioUntilM": m - 60.0, "amortYears": 25, "monthlyPmt": 400, "minDSCR": 1.2, "maxLTV": 0.7, "recourse": false, "accelM": m - 30.0, "accelWhy": "maturity" })).unwrap());   // (filed long enough ago for its sale to have come)
         s.cash = JsNum(1.0);
         facility::tick_facility(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p));
         assert!(s.facility.is_none() && s.holdings.get(DEED).is_none());

@@ -22,6 +22,8 @@ const COVENANT_TEST_EVERY_M: f64 = 3.0;
 const APPRAISAL_ALPHA: f64 = 0.4;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
+/// What a lender that has filed charges over the loan's rate, points.
+pub(super) const DEFAULT_RATE_OVER: f64 = 2.0;
 const CORDAGE: &str = "Cordage Debt Partners";
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -124,7 +126,7 @@ pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64
 }
 /// A payment that was not made. What was due stays owed: it goes on the balance, as a private owner's and the
 /// facility's unpaid interest does, and on what the borrower is behind, which is what the default file asks for.
-fn miss_payment(l: &mut Loan, due: f64) {
+pub(super) fn miss_payment(l: &mut Loan, due: f64) {
     l.balance = JsNum(l.balance.0 + due);
     l.pastDue = Some(JsNum(or(l.pastDue, 0.0) + due));
 }
@@ -213,7 +215,7 @@ pub fn next_lender_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
     round(stepped(Some(last), cr::owned_holding_value_from_rec(s, dv, rec, h)))
 }
 /// debt.ts reappraise: at every closing, then once a year, smoothed
-fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &str) {
+pub(super) fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &str) {
     let h = holding(s, bbl);
     if let Some(l) = h.loan.val() {
         if h.apprM.is_none_or(|m| m.0 < l.originM.0) {
@@ -314,7 +316,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         if w.stage == WorkoutStage::Foreclosure && w.junior != Some(true) {
             let l = loan_of(s, bbl);
             let w = s.workouts.as_mut().unwrap().get_mut(bbl).unwrap();
-            w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (l.balance.0 * (l.ratePct.0 + 2.0)) / 100.0 / 12.0)));
+            w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (l.balance.0 * (l.ratePct.0 + DEFAULT_RATE_OVER)) / 100.0 / 12.0)));
             sync_file_due(s, bbl);
             return 0.0;
         }

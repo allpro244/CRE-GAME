@@ -1,5 +1,5 @@
 import { useStore, type Lens, type MapFilter } from "@/state/store";
-import DemandKey, { SiteKey } from "./DemandKey";
+import DemandKey, { SiteKey, ValueKey } from "./DemandKey";
 import { useSyncExternalStore } from "react";
 import { GODOT, godotWalk, siteWatch } from "@/godot/bridge";
 import { walk } from "@/godot/walk";
@@ -9,6 +9,7 @@ import { lensActive, toggleLens } from "@/map/siteLens";
 
 export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; title: string }[] = [
   { id: "listings", label: "For sale", title: "Buildings for sale" },
+  { id: "value", label: "Value", title: "Appraised value of each property" },
   { id: "land", label: "Land", title: "Land value per sf" },
   { id: "demand", label: "Demand", title: "Access to transit and jobs" },
   { id: "sites", label: "Vacant land", title: "Black: vacant. White: built or under construction" },
@@ -47,6 +48,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
   return (
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
       {lensActive(lens, "demand") && <DemandKey />}
+      {lens === "value" && <ValueKey />}
       {lens === "sites" && <div className="map-key" role="note"><SiteKey /></div>}
       {/* Your buildings and Under construction dim the rest of the map. */}
       <div className="map-controls-group" role="group" aria-label="Highlight">
@@ -132,7 +134,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
       {GODOT && (
         <>
           <span className="map-controls-sep" aria-hidden="true" />
-          <div className="map-controls-group" role="group" aria-label="Walk"><WalkerButton /></div>
+          <div className="map-controls-group" role="group" aria-label="Street view"><WalkerButton /></div>
         </>
       )}
     </div>
@@ -163,7 +165,7 @@ function SiteWatch() {
 /** Back from the street to the map (F2 does the same). */
 function BackToMap() {
   return (
-    <div className="map-controls-group" role="group" aria-label="Walk">
+    <div className="map-controls-group" role="group" aria-label="Street view">
       <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="F2">
         <span className="map-controls-label">Map</span>
       </button>

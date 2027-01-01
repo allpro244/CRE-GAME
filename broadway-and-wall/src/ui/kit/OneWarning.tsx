@@ -15,16 +15,17 @@ export interface Warn {
 
 /**
  * ONE LINE ON A ROW OR A CARD: the worst, then "+2", which lists the rest (ui-revamp/DECLUTTER.md rule 4).
- * `of` is in order, worst first; what waits for an answer comes first, then what is red.
+ * `of` is in order, worst first; what waits for an answer comes first, then what is red. `flat`: the rows are being picked, so
+ * the one line is words and a press on it picks the row.
  */
-export function OneWarning({ of }: { of: Warn[] }) {
+export function OneWarning({ of, flat }: { of: Warn[]; flat?: boolean }) {
   if (!of.length) return null;
   const [first, ...rest] = [...of.filter((w) => w.answer), ...of.filter((w) => !w.answer && w.bad), ...of.filter((w) => !w.answer && !w.bad)];
   return (
     <span className="one-warn">
       {first.chip !== undefined
         ? <span className={"chip " + first.chip} title={first.tip}>{first.label}</span>
-        : first.act
+        : first.act && !flat
         ? <button type="button" className={"tb-link one-warn-first" + (first.bad ? " neg" : first.plain ? " one-warn-plain" : "")} onClick={(e) => { e.stopPropagation(); first.act!(); }}>{first.label}</button>
         : <span className={"one-warn-first " + (first.bad ? "neg" : "dim")}>{first.label}</span>}
       {rest.length > 0 && <Menu quiet plain label={`+${rest.length}`} bad={rest[0].bad}

@@ -104,6 +104,21 @@ vec3 sky_drawn(vec3 v) {
 	return max(c, vec3(0.0)) * (1.0 - 0.15 * blue);
 }
 
+// A clear day's cloud: ice high up, combed out by the wind, the blue showing through it nearly everywhere. Heaps made of the noise
+// below, drawn out toward one point of the horizon, were what three reviewers named first beside photos of New York's streets; of
+// those one in four has this veil and the rest next to nothing. much: 0 none to 1 as much as a clear day has. Gives back how much of
+// the sky behind it it hides, as a part of the most it can.
+float veil(vec3 ray, float much) {
+	vec2 p = ray.xz / (ray.y + 0.12) + wind * TIME * 0.4;      // (ten times as high as the heaps: it seems to go slower)
+	p = vec2(0.88 * p.x - 0.48 * p.y, 0.48 * p.x + 0.88 * p.y);
+	bool far = AT_CUBEMAP_PASS;      // (what a reflection cannot show)
+	vec2 w = vec2(fbm(p * 0.45 + 3.1, 3), fbm(p * 0.45 - 1.7, 3)) - 0.47;
+	float lies = fbm(vec2(p.x * 0.34, p.y * 0.70) + w * 0.8 + 4.0, far ? 3 : 5);
+	lies += 0.30 * (fbm(vec2(p.x + w.x * 1.5, p.y * 5.0 + w.y * 3.0), far ? 2 : 5) - 0.47);      // its fibres
+	if (!far) lies += 0.22 * (fbm(vec2(p.x * 3.2 + w.y * 1.5, p.y * 4.4 + w.x * 1.5) + 9.0, 4) - 0.47);      // and curds
+	return smoothstep(0.50 - 0.22 * much, 0.95, lies) * smoothstep(0.0, 0.10, ray.y);
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
@@ -187,7 +202,14 @@ void sky() {
 	// Broad banks with finer wisps on the edges. Compress the projection near
 	// the horizon so a low gameplay camera still sees the shape of each bank.
 	float occlusion = 0.0;
-	if (h > 0.0 && cover > 0.01) {
+	float heaped = measured ? smoothstep(0.30, 0.42, cover) : 1.0;
+	if (h > 0.0 && cover > 0.01 && heaped < 1.0) {
+		// (ice passes light on forward: brightest round the sun)
+		float ice = veil(d, smoothstep(0.0, 0.30, cover)) * (1.0 - heaped);
+		occlusion = ice * (0.42 + 0.16 * pow(max(mu, 0.0), 4.0));
+		col = mix(col, cloud_lit, occlusion);
+	}
+	if (h > 0.0 && cover > 0.01 && heaped > 0.0) {
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
 		// Fair weather has cumulus: many small heaps with blue between them, crisp on the sunny side. Banks a third as many and
 		// three times as wide belong to a closing sky.
@@ -233,9 +255,9 @@ void sky() {
 		if (!measured) cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
 		// Blend the lower cloud deck into the illuminated air above the shore.
-		float fade = smoothstep(0.008, 0.135, h);
+		float fade = smoothstep(0.008, 0.135, h) * heaped;
 		cc = mix(col,cc,0.68+0.32*smoothstep(0.035,0.24,h));
-		occlusion = fade * c * (0.42 + 0.56 * thick);
+		occlusion = max(occlusion, fade * c * (0.42 + 0.56 * thick));
 		col = mix(col, cc, c * fade * 0.97);
 		// overcast: the whole sky flattens to grey
 		col = mix(col, cloud_shade * (0.8 + 0.4 * t), smoothstep(0.6, 1.0, cover) * 0.34 * fade);

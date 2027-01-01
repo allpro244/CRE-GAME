@@ -32,7 +32,7 @@ type P = JsMap<ParcelRecord>;
 
 /// One listing as the month's review reads it (TapeRoom): the listing's place in s.listings, its record, its room, and
 /// the lot's schemes as the round read them.
-struct Room<'m> { first_ask: usize, li: usize, bbl: String, rec: ParcelRecord, building: bool, bids: Vec<Bid>, n: f64, view: Option<DealView>, f: f64, t_end: f64, lot: Option<super::firmplans::Lot<'m>>, owners: Vec<super::privatebuyers::Offer> }
+struct Room<'m> { first_ask: usize, li: usize, bbl: String, rec: ParcelRecord, building: bool, bids: Vec<Bid>, n: f64, view: Option<DealView>, floor: f64, f: f64, t_end: f64, lot: Option<super::firmplans::Lot<'m>>, owners: Vec<super::privatebuyers::Offer> }
 /// One firm's place in the room of one listing (TapeAsk): the room, its bid there, its read and the tape's pace.
 struct Ask { rm: usize, b: usize, rho_f: f64, h: f64 }
 
@@ -207,6 +207,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
         let mut struck = struck.into_iter();
         let mut looked = Vec::with_capacity(opened.len());
         for (i, rec, building, rl, round, lot, land) in opened {
+            let floor = rl.floor.unwrap_or_else(|| bidround::purse_floor(&rl));
             let (bids, n, view) = match round {
                 Some(r) => {
                     let bids: Vec<Bid> = struck.by_ref().take(r.count()).flatten().collect();
@@ -224,7 +225,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             }
             let li = &st.listings[i];
             rooms.set(&li.bbl, ri);
-            rooms.all.push(Room { first_ask, li: i, bbl: li.bbl.clone(), rec, building, bids, n, view, f: TT::listing_reserve(li), t_end: TT::last_month_of(st, li), lot, owners: Vec::new() });
+            rooms.all.push(Room { first_ask, li: i, bbl: li.bbl.clone(), rec, building, bids, n, view, floor, f: TT::listing_reserve(li), t_end: TT::last_month_of(st, li), lot, owners: Vec::new() });
         }
         bidround::note_looks(&mut looks, &looked);
     }
@@ -579,7 +580,7 @@ fn private_offers(s: &GameState, p: &P, rooms: &mut Rooms, mk: &Option<crate::la
         let (rm, li) = (&all[i], &s.listings[all[i].li]);
         let Some(view) = rm.view.as_ref().filter(|_| rm.building && s.month.0 - li.listedM.0 >= T::PREMARKET_M && s.holdings.get(&rm.bbl).is_none()) else { return Vec::new() };
         let seller = s.streetDeedHolder.as_ref().and_then(|h| h.get(&rm.bbl)).map(String::as_str);
-        buyers.offers(s, &rm.rec, view, li.ask.0, seller, None, rm.bids.len())
+        buyers.offers(s, &rm.rec, view, li.ask.0, seller, None, rm.bids.len(), rm.floor)
     });
     for (rm, made) in rooms.all.iter_mut().zip(made) { rm.owners = made; }
 }

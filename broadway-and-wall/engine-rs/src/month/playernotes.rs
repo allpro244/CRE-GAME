@@ -341,7 +341,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable), its closing costs on top
         let firms = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
             .map(|b| (b.r, min(b.bid, super::closingcost::price_for(s, super::position::deployable(s, &town, &s.rivals[b.r])))));
-        let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, &rec, &v, None, true));
+        let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, &rec, &v, None, None));
         let mut room = super::bidround::bidders(firms, owners);
         room.retain(|b| b.1 > face);
         // the owner's own listing comes down with its title

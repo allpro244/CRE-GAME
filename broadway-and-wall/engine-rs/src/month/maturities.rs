@@ -68,7 +68,7 @@ fn courthouse_bid(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, re
     let li = bidround::RoundListing { bbl: bbl.to_string(), ask: mark_v, distress: true, open: true, floor: Some(floor), ..Default::default() };
     let _books = super::room::room_memo_scope();
     let (bids, _, view) = bidround::bid_round(s, lp, recs, rec, &li, lot, None);
-    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, None, false));
+    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, None, Some(mark_v)));
     let bids = bidround::bidders(bids.iter().map(|b| (b.r, b.bid)), owners);
     let Some((who, top)) = bids.first().cloned() else { return (0.0, 0.0, None) };
     (round(max(bids.get(1).map_or(0.0, |b| b.1), min(floor, top))), top, Some(who))
@@ -275,7 +275,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let loan_basis = min(deed_v, max(0.0, owed));
     if surplus != 0.0 {
         let (px, bid, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); foreclosure_sale(s, lp, recs, &rec, &bbl, deed_v, max(0.0, owed), lot.as_ref()) });
-        surplus = if bid { max(0.0, round(px - max(0.0, owed))) } else { 0.0 };
+        // (the lender takes title, so it paid the next bidder's price, and it pays no more than it expects to sell for)
+        surplus = if bid { max(0.0, round(min(px, ask) - max(0.0, owed))) } else { 0.0 };
         paid_out = surplus;
         let to_lien = min(surplus, lien);
         super::orphans::release_frame(s, &bbl, to_lien);

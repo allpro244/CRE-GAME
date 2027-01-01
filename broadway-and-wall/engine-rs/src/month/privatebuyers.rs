@@ -11,6 +11,7 @@ use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::{closingcost, holderbooks as hb, holderfloor as hf, holderlife as hl, negotiation as N, owners, room, streetloans as sl, transfer};
+use super::bidround::{over_floor, shaded_bid};
 use super::dealview::DealView;
 
 /// WHAT OF ITS INCOME AN OWNER KEEPS FOR ITS NEXT BUILDING. The median saving out of income by the top twentieth of American
@@ -146,8 +147,9 @@ impl Buyers {
     pub fn none(&self) -> bool { self.all.is_empty() }
     /// The two best bids on a building sold by somebody who must sell, from the owners near it: what the building is worth to
     /// each, less what the `sealed` firms bidding and the other owners leave it room to (None: the bids are called out), and
-    /// never over what its money reaches, with a loan or, at a sale that takes no loan (`cheque`), by itself.
-    fn forced(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, cheque: bool) -> Vec<(String, f64)> {
+    /// never over what its money reaches, with a loan on the lesser of its bid and the appraisal (`lent_on`; closing.rs
+    /// AcqLoan) or, at a sale that takes no loan (None), by itself.
+    fn forced(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, lent_on: Option<f64>) -> Vec<(String, f64)> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
         let seller = s.streetDeedHolder.as_ref().and_then(|h| h.get(&rec.bbl));
         let bare = std::cell::OnceCell::new();
@@ -157,9 +159,14 @@ impl Buyers {
         let n = sealed.map(|firms| firms + would.len() as f64);
         let mut out: Vec<(String, f64)> = Vec::new();
         for (limit, b) in would {
-            let most = n.map_or(limit, |n| super::bidround::shaded_bid(limit, n));
+            let most = n.map_or(limit, |n| shaded_bid(limit, n));
             if out.len() == 2 && most <= out[1].1 { break; }
-            let bid = min(most, if cheque { closingcost::price_for(s, b.money) } else if equity(s, view, b.ltv, most) <= b.money { most } else { reaches(s, view, b.ltv, b.money) }).floor();
+            // (whole dollars of its own, so that the closing costs, paid to the dollar, never come to more than it has)
+            let can = match lent_on {
+                None => closingcost::price_for(s, b.money.floor()),
+                Some(on) => if equity(s, view, b.ltv, most, on) <= b.money { most } else { reaches(s, view, b.ltv, b.money, on) },
+            };
+            let bid = min(most, can).floor();
             if !(bid > 0.0) || (out.len() == 2 && bid <= out[1].1) { continue; }
             out.truncate(1);
             let at = if out.first().is_some_and(|x| x.1 >= bid) { 1 } else { 0 };
@@ -168,14 +175,14 @@ impl Buyers {
         out
     }
     /// The best offers on a building at its `ask`, from the owners near it that could pay that: each the most the building is
-    /// worth to it, less what the `firms` bidding and the other owners leave it room to (bidround.rs shaded_bid), and never over
-    /// the ask. `seller`: the owner selling it. `sold`: who sold it to you and for how much, where you are selling: it took that
+    /// worth to it, less what the `firms` bidding and the other owners leave it room to (bidround.rs shaded_bid), but not under the
+    /// `floor` where that clears it (over_floor, as a firm's), and never over the ask. `seller`: the owner selling it. `sold`: who sold it to you and for how much, where you are selling: it took that
     /// price over the building, and is back when the building is worth as much to it (sales.rs room_on, the firms' own rule).
-    pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, sold: Option<&(String, f64)>, firms: usize) -> Vec<Offer> {
+    pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, sold: Option<&(String, f64)>, firms: usize, floor: f64) -> Vec<Offer> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
         let bare = std::cell::OnceCell::new();
         let mut would: Vec<(f64, &Buyer)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(b.h.id.as_str()) != seller).filter_map(|b| {
-            if equity(s, view, b.ltv, ask) > b.money { return None; }
+            if equity(s, view, b.ltv, ask, f64::INFINITY) > b.money { return None; }
             let limit = closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k);
             if sold.is_some_and(|(who, paid)| *who == b.h.name && limit < *paid) { return None; }
             (limit > 0.0).then_some((limit, b))
@@ -183,11 +190,11 @@ impl Buyers {
         would.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.h.id.cmp(&b.1.h.id)));
         let n = (firms + would.len()) as f64;
         would.iter().take(IN_FRONT).filter_map(|&(limit, b)| {
-            let price = N::tick_down(min(super::bidround::shaded_bid(limit, n), ask));
-            // (an ask that is not a round thousand is met to the dollar)
-            let price = if price < ask && ask <= super::bidround::shaded_bid(limit, n) { ask } else { price };
+            let want = over_floor(shaded_bid(limit, n), limit, floor);
+            // (an ask or a floor that is not a round thousand is met to the dollar)
+            let price = if want >= ask { ask } else { over_floor(N::tick_down(want), want, floor) };
             // (a price too low for a lender can take more of its own money than the ask would)
-            let equity = equity(s, view, b.ltv, price);
+            let equity = equity(s, view, b.ltv, price, f64::INFINITY);
             (price > 0.0 && equity <= b.money).then(|| Offer { who: b.h.id.clone(), price, limit, equity })
         }).collect()
     }
@@ -199,11 +206,11 @@ pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRec
     let h = owners::holder_by_id(s, p, who).filter(|h| buys(s, h, &late))?;
     let (money, ltv) = (free(s, &h, Some(&rec.bbl)), sl::buyer_advance(s, &h, false));
     let limit = closingcost::price_for(s, hf::holder_keep(s, &h, rec, view, None, None).k);
-    Some((limit, reaches(s, view, ltv, money), equity(s, view, ltv, price) <= money))
+    Some((limit, reaches(s, view, ltv, money, f64::INFINITY), equity(s, view, ltv, price, f64::INFINITY) <= money))
 }
-/// The most `money` of an owner's own and its loan buy.
-fn reaches(s: &GameState, view: &DealView, ltv: f64, money: f64) -> f64 {
-    let (a, pays) = (min(ltv, view.debt_a), |px: f64| equity(s, view, ltv, px) <= money);
+/// The most `money` of an owner's own and its loan buy (`on`: equity's).
+fn reaches(s: &GameState, view: &DealView, ltv: f64, money: f64, on: f64) -> f64 {
+    let (a, pays) = (min(ltv, view.debt_a), |px: f64| equity(s, view, ltv, px, on) <= money);
     let (mut lo, mut hi) = (0.0, money / max(0.05, 1.0 - a));
     // (what it needs rises with the price on each side of the one where its loan reaches the least a lender writes, room.rs
     // purchase_loan, and falls by that loan there: halved in on, on the side its money reaches)
@@ -220,14 +227,18 @@ fn reaches(s: &GameState, view: &DealView, ltv: f64, money: f64) -> f64 {
 /// small buildings that owners pay more for, half the auctions drew no bid on buildings a neighbor would have bought.
 /// https://www.nysenate.gov/legislation/laws/RPA/231
 /// The two best of their bids, best first (Buyers::forced). None on land: owners buy buildings.
-pub fn forced_bids(s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, cheque: bool) -> Vec<(String, f64)> {
+pub fn forced_bids(s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, lent_on: Option<f64>) -> Vec<(String, f64)> {
     if s.holderSaved.as_ref().is_none_or(|m| m.0.is_empty()) || rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
-    super::lots::with_parcels(|p| room::owners_seen(s, || Buyers::of(s, p, None), |b| b.forced(s, rec, view, sealed, cheque)))
+    super::lots::with_parcels(|p| {
+        // (one that has already bid on a building of yours has that money for this building)
+        if s.holdings.get(&rec.bbl).is_some() { return Buyers::of(s, p, Some(&rec.bbl)).forced(s, rec, view, sealed, lent_on); }
+        room::owners_seen(s, || Buyers::of(s, p, None), |b| b.forced(s, rec, view, sealed, lent_on))
+    })
 }
 /// An owner's own money in a purchase at `px`: the price, its closing costs and the loan's, less the loan, and the monthly
-/// payments the lender wants to see put aside (holderbooks.rs LIQUID_M).
-fn equity(s: &GameState, v: &DealView, ltv: f64, px: f64) -> f64 {
-    let loan = room::purchase_loan(max(0.0, min(min(ltv, v.debt_a) * px, v.debt_cap)));
+/// payments the lender wants to see put aside (holderbooks.rs LIQUID_M). `on`: the most its lender takes the building to be worth.
+fn equity(s: &GameState, v: &DealView, ltv: f64, px: f64, on: f64) -> f64 {
+    let loan = room::purchase_loan(max(0.0, min(min(ltv, v.debt_a) * min(px, on), v.debt_cap)));
     closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(None, loan, 0.0) + aside(loan, v.rd)
 }
 /// The payments on `loan` at `rate_pct` that its lender counts an owner to have aside (holderbooks.rs LIQUID_M), interest and

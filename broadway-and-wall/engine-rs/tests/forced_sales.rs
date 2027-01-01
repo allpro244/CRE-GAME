@@ -94,6 +94,11 @@ fn a_broker_asks_the_neighbors() {
             if with > without {
                 more += 1;
                 assert!(neighbors(&rich, p, &rec, mark, false).iter().any(|n| n.1 >= with), "{}: nobody near it would pay {with}", rec.address);
+                // and one of them pays it, where the lender asks that and takes no less
+                let m = land::market_kept(&rich.econ);
+                let view = dealview::deal_view(&rich, &value::LandPx::new(&rich.econ, m.as_deref()), &rec, &rec.bbl, with, None, None, false, false, false, false).unwrap();
+                let paid = pb::Buyers::of(&rich, p, None).offers(&rich, &rec, &view, with, None, None, 0, with).iter().map(|o| o.price).fold(0.0, f64::max);
+                assert_eq!(paid, with, "{}: asked {with}, and the best of its neighbors says {paid}", rec.address);
             }
             seen += 1;
         }

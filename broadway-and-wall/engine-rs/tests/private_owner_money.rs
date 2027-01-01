@@ -189,10 +189,10 @@ fn an_owners_limit_is_its_own() {
             put_by(s, id, 50e6);
             s.holderSaved.as_mut().unwrap().get_mut(id).unwrap().near = Some(rec.district.clone());
             let buyers = pb::Buyers::of(s, p, None);
-            let Some(o) = buyers.offers(s, &rec, &view, 250_000.0, None, None, 0).pop() else { continue };
+            let Some(o) = buyers.offers(s, &rec, &view, 250_000.0, None, None, 0, 0.0).pop() else { continue };
             let name = engine_rs::month::owners::holder_by_id(s, p, id).unwrap().name;
-            assert!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name.clone(), o.limit + 1.0)), 0).is_empty(), "{id} bids {} to have back a building it sold for more than it is worth to it", o.price);
-            assert_eq!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name, o.limit - 1.0)), 0).len(), 1);
+            assert!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name.clone(), o.limit + 1.0)), 0, 0.0).is_empty(), "{id} bids {} to have back a building it sold for more than it is worth to it", o.price);
+            assert_eq!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name, o.limit - 1.0)), 0, 0.0).len(), 1);
             refused += 1;
         }
         println!("{asked} limits asked, {stepped} past a price no lender lends under, {refused} sellers asked back");

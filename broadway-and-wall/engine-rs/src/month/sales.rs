@@ -359,7 +359,7 @@ fn owners_bids(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, firm
     let buyers = super::privatebuyers::Buyers::of(s, p, Some(bbl));
     if buyers.none() { return Vec::new(); }
     let sold = sold_to_you(s, bbl);
-    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, sold.as_ref(), firms))).unwrap_or_default()
+    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, sold.as_ref(), firms, 0.0))).unwrap_or_default()
 }
 fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0 }
 

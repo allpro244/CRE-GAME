@@ -51,7 +51,7 @@ pub fn purse_floor(li: &RoundListing) -> f64 {
 }
 
 /// propmarket.ts overFloor: no bidder who clears the floor shades under it.
-fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < floor { floor } else { bid } }
+pub(super) fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < floor { floor } else { bid } }
 /// propmarket.ts shade: half the width of the spread of buyers' values about the true one.
 fn shade() -> f64 { 3f64.sqrt() * T::VALUATION_SD }
 /// bestBidRange(best): what a broker's estimate of the best bid is good to: that spread, either side.
@@ -676,8 +676,8 @@ pub(super) fn bidders(firms: impl IntoIterator<Item = (usize, f64)>, owners: Vec
     all
 }
 
-/// propmarket.ts forcedSaleBid: what a forced sale would fetch today and the firm that would pay it — the best
-/// distress bid on a building, the best plan's number on a lot — never above the mark.
+/// propmarket.ts forcedSaleBid: what a forced sale would fetch today and the firm that would pay it, if a firm would: the best
+/// distress bid on a building, the best plan's number on a lot, never above the mark.
 pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> (f64, Option<usize>) {
     if !(mark > 0.0) { return (0.0, None); }
     let _books = room::room_memo_scope();
@@ -691,8 +691,12 @@ pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
         return (min(mark, best), who);
     }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, ..Default::default() };
-    let (bids, _, _) = bid_round(s, lp, recs, rec, &li, lot, None);
-    match bids.first() { Some(b) => (min(mark, b.bid), Some(b.r)), None => (min(mark, 0.0), None) }
+    let (bids, _, view) = bid_round(s, lp, recs, rec, &li, lot, None);
+    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, Some(bids.len() as f64), Some(mark)));
+    match bidders(bids.iter().map(|b| (b.r, b.bid)), owners).first() {
+        Some((who, px)) => (min(mark, *px), match who { Taker::Firm(i) => Some(*i), Taker::Owner(_) => None }),
+        None => (min(mark, 0.0), None),
+    }
 }
 
 /// propmarket.ts forcedSalePrice.
@@ -709,7 +713,7 @@ pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
     let _books = room::room_memo_scope();
     let (bids, view) = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { (land_bid_round(s, lp, recs, rec, &li, lot, None).0, None) }
         else { let (bids, _, view) = bid_round(s, lp, recs, rec, &li, lot, None); (bids, view) };
-    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, Some(bids.len() as f64), false));
+    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, Some(bids.len() as f64), Some(mark)));
     bidders(bids.iter().map(|b| (b.r, b.bid)), owners).into_iter().next().filter(|b| b.1 > 0.0).map(|(who, px)| (px, who))
 }
 
@@ -724,6 +728,6 @@ pub fn forced_sale_ask(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
         else { bid_round(s, lp, recs, rec, &li, lot, None) };
     let mut best = 0.0;
     for b in &bids { best = max(best, min(b.afford, shaded_bid(b.max, n))); }
-    for (_, bid) in view.iter().flat_map(|v| super::privatebuyers::forced_bids(s, rec, v, Some(bids.len() as f64), false)) { best = max(best, bid); }
+    for (_, bid) in view.iter().flat_map(|v| super::privatebuyers::forced_bids(s, rec, v, Some(bids.len() as f64), Some(mark))) { best = max(best, super::negotiation::tick_down(bid)); }
     min(mark, best)
 }

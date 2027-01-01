@@ -197,17 +197,6 @@ func ready() -> bool:
 	return _jobs.is_empty()
 
 
-# has all that stands round p been filed? (if not it is wanted now: flow_live.gd asks again)
-func filed(p: Vector2, reach := 8.0) -> bool:
-	var all := true
-	for sq in _squares(p, reach):
-		if not _done.has(sq): all = false
-	if all and _jobs.is_empty(): return true
-	if not all: want(p, reach)
-	work(400)
-	return false
-
-
 # files what is wanted until `us` microseconds are gone (0: all of it). True when nothing is left.
 func work(us: int) -> bool:
 	var t0 := Time.get_ticks_usec()
@@ -455,16 +444,7 @@ func height(x: float, z: float) -> float:
 # solid ground a car or a person may stand on
 func land(p: Vector2) -> bool:
 	if dropper == null or dropper._polys.get("land", {}).is_empty(): return true
-	for off in NEAR:
-		if dropper.on("land", p + off): return not (dropper.on("pond", p) and dropper.on("pond", p + NEAR[1]))
-	return false
-
-
-# Geometry2D.is_point_in_polygon counts the sides a line from the point crosses, and is wrong where that line meets a corner: one
-# point in a street was no land (World City, -729.3458, 600.1716). So whoever acts on it asks again a hand's width away.
-const NEAR := [Vector2.ZERO, Vector2(0.11, 0.07), Vector2(-0.07, 0.11)]
-static func within(p: Vector2, ring: PackedVector2Array) -> bool:
-	return Geometry2D.is_point_in_polygon(p, ring) and Geometry2D.is_point_in_polygon(p + NEAR[1], ring)
+	return dropper.on("land", p) and not dropper.on("pond", p)
 
 
 # ------------------------------------------------------------------ the car against them
@@ -515,8 +495,7 @@ func _touch(o: Solid, m: Vector2, f: Vector2, s: Vector2, half: Vector2) -> Arra
 				var gap := at - o.at
 				var l := gap.length()
 				if l >= o.r: return []
-				# (its middle on the very edge of the car: there is no way from the one to the other)
-				if l > 1e-4: return [gap / l, o.r - l, at]
+				return [gap / l, o.r - l, at]
 			if half.y - absf(b) < half.x - absf(a): return [-s * signf(b + 1e-9), half.y - absf(b) + o.r, o.at]
 			return [-f * signf(a + 1e-9), half.x - absf(a) + o.r, o.at]
 		EDGE:
@@ -650,7 +629,6 @@ func _knock(c, o: Solid, n: Vector2, deep: float, at: Vector2) -> float:
 	if b != null:
 		part = float(b.k["mass"]) / (float(b.k["mass"]) + float(c.k["mass"]))
 		b.p -= n * deep * (1.0 - part)
-		b.box()
 	c.p += n * deep * part
 	var rel: Vector2 = c.speed_at(at) - (b.speed_at(at) if b != null else Vector2.ZERO)
 	var into := rel.dot(n)

@@ -1,4 +1,4 @@
-// A town played for some months, as files for tools/frame-cost.gd: payload.json (the city) and months.json (what the page sends
+// A town played for some months, as files for tools/frame-cost.gd and tools/check-fast-months.gd: payload.json (the city) and months.json (what the page sends
 // Godot each month: dynItems.ts, lifeItems.ts). The benchmark's Great City, from broadway-and-wall/:
 //   BW_SEED=20261216 BW_SIZE=giant BW_DENSITY=metropolis node --max-old-space-size=9000 prototypes/street-block/tools/town-months.mjs OUT_DIR 14
 // Needs wasm-bindgen 0.2.100; the first run builds the engine (test/rs-engine.mjs).

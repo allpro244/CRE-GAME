@@ -1,0 +1,71 @@
+# sweep: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall c5bdac 0.8 0 block
+Joint 958d7e 0.8 0
+Cap bbb3a2 0.8 0
+Frame 4d3a28 0.45 0.5
+Louvre 3f3024 0.45 0.5
+Slot 1f1a16 0.6 0
+Ceiling b5ad9c 0.8 0
+Board 33271d 0.6 0
+Foot 5d574e 0.8 0
+Roof 6b6862 0.95 0 gravel
+Iron 26282a 0.5 0.4
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass bronze office 4d3a28
+Span glass bronze panel 3a2c20
+Shop glass low_iron shop 4d3a28
+Lobby glass low_iron lobby 4d3a28
+finish
+Wall a78159 0.8 0 block
+Joint 7c6040 0.8 0
+Cap 9c7852 0.8 0
+Foot 5a4a3a 0.8 0
+Ceiling a99576 0.8 0
+finish
+Wall 7e3f33 0.6 0
+Joint 552a22 0.8 0
+Cap 74392e 0.6 0
+Foot 4a302a 0.8 0
+Ceiling 9a8674 0.8 0
+finish
+Wall 34363a 0.5 0
+Joint 212326 0.8 0
+Cap 3c3e42 0.5 0
+Frame 6d5636 0.45 0.5
+Louvre 55452f 0.45 0.5
+Foot 47484a 0.8 0
+Ceiling 8f8b84 0.8 0
+Glass glass bronze office 6d5636
+Span glass bronze panel 3a3024
+Shop glass low_iron shop 6d5636
+Lobby glass low_iron lobby 6d5636
+finish
+Wall 929a9f 0.7 0
+Joint 6d7478 0.8 0
+Cap 899196 0.7 0
+Frame 37434e 0.5 0.4
+Louvre 34404b 0.5 0.4
+Slot 1b2026 0.6 0
+Board 26313b 0.6 0
+Foot 55595c 0.8 0
+Ceiling a6a8a8 0.8 0
+Glass glass blue office 37434e
+Span glass blue panel 2d4256
+Shop glass low_iron shop 37434e
+Lobby glass low_iron lobby 37434e
+finish
+Wall 3f5f4e 0.6 0
+Joint 2a4035 0.8 0
+Cap 385646 0.6 0
+Frame 2f3d35 0.5 0.4
+Louvre 2b3831 0.5 0.4
+Slot 171d1a 0.6 0
+Board 222d27 0.6 0
+Foot 48524c 0.8 0
+Ceiling 8f9a90 0.8 0
+Glass glass green office 2f3d35
+Span glass green panel 26382f
+Shop glass low_iron shop 2f3d35
+Lobby glass low_iron lobby 2f3d35

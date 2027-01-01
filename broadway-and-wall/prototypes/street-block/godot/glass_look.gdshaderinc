@@ -448,7 +448,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 		float drop = mix(0.31*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
 		float hung = mix(0.31*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
 		// (a wall that is nearly all glass has its tint by its metal: the shades of a black tower are dark as well)
-		float cloth = mix(0.40, mix(0.09, 0.36, clamp(lum(wall)*2.5, 0.0, 1.0)), sheet);
+		// (and like those on this side no two are the same white: all alike they were cut out of paper)
+		float cloth = mix(0.36, mix(0.09, 0.36, clamp(lum(wall)*2.5, 0.0, 1.0)), sheet)*mix(1.0, 0.45 + 1.1*fract(which*31.0), crisp);
 		vec3 pane = mix(0.045*light + 0.06*day_sky_level.rgb, cloth*light, hung);
 		seen = mix(seen, pane, open.x*open.y*(1.0 - roof_share));
 	}

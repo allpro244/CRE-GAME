@@ -84,11 +84,13 @@ void vertex() {
 			float of_spray = fract(dot(CUSTOM0.xyz,vec3(5.31,7.77,9.13)));
 			float few = 0.45*smoothstep(0.45,0.70,near.w)+0.06*of_bough*of_bough;
 			if (heart.y-mid.y < -0.22*reach.y && fract(of_bough*7.3+hue.z) < 0.15+0.30*hue.x) few = max(few,0.58);
-			few *= (1.0-smoothstep(300.0,650.0,distance(MODEL_MATRIX[3].xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)))*(1.0-tree_year(hue, city_season).y);      // (nor in winter: a bare crown has few enough twigs)
-			if (of_spray < few || length((at-mid)/reach) > 0.94) from_stem = vec3(0.0);
-			off *= 0.40;
+			// As its leaves fall every spray comes back and goes to its own branch, or the twigs of a bare crown hang beside the limbs.
+			float leafed = 1.0-tree_year(hue, city_season).y;
+			few *= (1.0-smoothstep(300.0,650.0,distance(MODEL_MATRIX[3].xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)))*leafed;
+			if (of_spray < few || length((at-mid)/reach)*leafed > 0.94) from_stem = vec3(0.0);
+			off *= 0.40*leafed;
 			at -= off*clamp(0.5+dot(off,at-mid)/(length(off)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
-			at += (heart-mid)*0.26*(of_bough-0.50);
+			at += (heart-mid)*0.26*(of_bough-0.50)*leafed;
 		}
 		at += from_stem;
 		float pixel = pixel_share*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)

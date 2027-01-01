@@ -16,7 +16,7 @@ import { overUnder } from "@/ui/advisor";
 import { fundName } from "@/ui/kit/Owner";
 import { FirmLink } from "@/ui/FirmLink";
 import { endStop, usd } from "@/ui/format";
-import { packageNet, packageNetWords, packageSplit, signedUsd } from "@/ui/packageMoney";
+import { packageExchange, packageNet, packageNetWords, packageSplit, signedUsd } from "@/ui/packageMoney";
 import { brokerHasPackage } from "@/ui/bidsSeen";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { CounterBox } from "@/ui/panels/file/Sale";
@@ -37,7 +37,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const { counterPortfolioBid, acceptPortfolio, counterPackageAll, packageBestAndFinal } = useStore.getState();
+  const { counterPortfolioBid, declinePortfolioBid, acceptPortfolio, counterPackageAll, packageBestAndFinal } = useStore.getState();
   const [who, setWho] = useState<string | null>(null);
   // several buildings go for good: asked once more, as one building's sale is
   const [taking, setTaking] = useState<string | null>(null);
@@ -66,7 +66,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
       {taken && (() => {
         const s = settle(taken.price);
         return (
-          <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} closeM={taken.closeM} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
+          <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} closeM={taken.closeM} exchangeNote={packageExchange(s)} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
             close={s.toFund ? { you: -s.tax, fund: s.netToYou, share: 1, name: fundName(game), tax: s.tax } : { you: packageNet(s), fund: 0, share: 0, name: "", tax: s.tax, deferred: packageSplit(s).deferred }}
             against={overUnder(taken.price, q.sumOfParts)}
             onCancel={() => setTaking(null)} onConfirm={() => { setTaking(null); acceptPortfolio(taken.name); onDone?.(); }} />
@@ -105,6 +105,8 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
                       {counterPx === null ? "Counter…" : "Cancel counter"}
                     </button>
                   )}
+                  {/* off market one buyer has it at a time: turning this one down lets the next one look */}
+                  {live.mode === "quiet" && !inbound && <button type="button" className="btn btn-sm" title="Ends talks with this buyer. The next one looks." onClick={() => declinePortfolioBid(b.name)}>Decline</button>}
                   <FirmLink name={b.name} id={b.firmId} />
                 </div>
               )}

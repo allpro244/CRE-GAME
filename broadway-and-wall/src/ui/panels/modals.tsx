@@ -507,7 +507,7 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // Somebody ringing about deeds you never put up is an opportunity: it waits
   // on Portfolio unless the player asked for opportunities to interrupt.
   const opp = opportunitiesStop(g);
-  if (g.portfolioSale?.bids?.some((b) => b.signedM === undefined) && (opp || !g.portfolioSale.unsolicited)) return true;
+  if (packageBidsForYou(g).length > 0 && (opp || !g.portfolioSale!.unsolicited)) return true;
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
   for (const h of Object.values(g.holdings)) {
@@ -750,8 +750,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     !seen.includes(loiKey(l)) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
   const offerKey = (b: string) => `offer:${b}:${game.holdings[b].sale?.offer?.from ?? ""}=${game.holdings[b].sale?.offer?.price}`;
+  // (an offer on a building you never put up waits on Portfolio unless you asked for those to stop you, as in decisionAwake)
   const offerBbl = cardsOff ? undefined
-    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game, game.holdings[b].sale?.offer) && !offerWithBroker(game, game.holdings[b].sale) && !seen.includes(offerKey(b)));
+    : Object.keys(game.holdings).find((b) => (opportunitiesStop(game) || !game.holdings[b].sale?.unsolicited) && offerWantsAnswer(game, game.holdings[b].sale?.offer) && !offerWithBroker(game, game.holdings[b].sale) && !seen.includes(offerKey(b)));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.

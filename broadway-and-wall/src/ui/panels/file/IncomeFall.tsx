@@ -50,8 +50,8 @@ export function IncomeFall({ os, dsYr, feet, abatement, theirs, closed }: {
   if (!theirs) lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true });
   const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
   const ft = Math.max(1, feet);
-  const perFt = (v: number) => `${v / ft <= -0.005 ? "−" : ""}$${Math.abs(v / ft).toFixed(2)}`;
-  const costs = os.opex + os.tax + os.mgmt + (os.reserve ?? 0);
+  const perFt = (v: number) => feet <= 0 ? "" : `${v / ft <= -0.005 ? "−" : ""}$${Math.abs(v / ft).toFixed(2)}`;
+  const costs = os.opex + os.tax + os.mgmt + (os.reserve ?? 0) + (os.lots ?? 0);
   // what the tenants do not bill back: the same share the statement calls leakage, in dollars
   const unrecovered = Math.max(0, os.opex + os.tax - back), leakage = os.opex + os.tax > 0 ? unrecovered / (os.opex + os.tax) : 0;
   type N = { k: string; note: string; v: number; warn?: boolean };

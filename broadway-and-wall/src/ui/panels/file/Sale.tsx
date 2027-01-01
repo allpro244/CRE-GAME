@@ -396,7 +396,7 @@ function useBestBid({ f, game, parcels }: P, mid: number): number | null {
 }
 
 /** Two dials for the broker: accept anything at or over, decline anything under. Off by default. */
-export function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number) {
+export function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number, /** where the accept limit starts when you tick it */ takeAt = Math.max(ask, mid) * 1.05) {
   const [take, setTake] = useState<number | null>(start?.acceptAtOrAbove ?? null);
   const [pass, setPass] = useState<number | null>(start?.declineBelow ?? null);
   const ins: SaleInstructions | null = take === null && pass === null ? null
@@ -411,7 +411,7 @@ export function useInstructions(start: SaleInstructions | undefined, ask: number
   );
   const body = (
     <>
-      {one("Accept at or over", take, setTake, Math.round(Math.max(ask, mid) * 1.05))}
+      {one("Accept at or over", take, setTake, Math.round(takeAt))}
       {take !== null && <div className="pf-fx-note">Calls for final bids if there are several, then accepts the best. Never signs if you would owe cash.</div>}
       {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
       {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}

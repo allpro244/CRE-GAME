@@ -786,7 +786,8 @@ export function PortfolioSaleDesk({ bundle, clear, keep, order }: { bundle: stri
   // (a bid you never asked for gives way to a package of your own)
   if (live && !(live.unsolicited && bundle.length)) {
     const q = packageQuote(game, parcels, live.bbls);
-    return q ? <PackageListed live={live} q={q} clear={clear} order={order} /> : <div className="page-section">Loading</div>;
+    // (its limits and its price box start again when the package does, or when the broker's limits change)
+    return q ? <PackageListed key={`${live.listedM}:${live.bbls.join()}:${JSON.stringify(live.instructions ?? null)}`} live={live} q={q} clear={clear} order={order} /> : <div className="page-section">Loading</div>;
   }
 
   // ---- assembling one ------------------------------------------------------
@@ -808,7 +809,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep, order }: { bundle: stri
       {bundle.length < 2 ? (
         <div className="hint">Select at least two buildings.</div>
       ) : (
-        <PackageList bbls={bundle} q={q} barred={barred.length > 0} onListed={clear} notes={<>
+        <PackageList key={[...bundle].sort().join()} bbls={bundle} q={q} barred={barred.length > 0} onListed={clear} notes={<>
           {barred.length > 0 && <div className="pf-ans-note pf-bad">{barred.map((b) => `${named(b)} ${why(b)}.`).join(" ")}{" "}
             {keep && <button type="button" className="btn btn-sm" onClick={() => keep(bundle.filter((b) => !barred.includes(b)))}>Leave {barred.length === 1 ? named(barred[0]) : `${barred.length} buildings`} out</button>}</div>}
           {(!!live?.unsolicited || separately > 0) && <div className="pf-ans-note">{live?.unsolicited && `Declines the bid from ${live.bids[0]?.name ?? "a buyer"}. `}{separately > 0 && `Ends ${separately} separate listing${separately === 1 ? "" : "s"}.`}</div>}

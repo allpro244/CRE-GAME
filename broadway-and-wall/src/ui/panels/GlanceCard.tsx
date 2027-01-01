@@ -41,6 +41,9 @@ function Fig({ k, v, bad, warn }: { k: ReactNode; v: string; bad?: boolean; warn
   );
 }
 
+/** The month a full renovation under way is done. */
+const renovatedM = (h: Holding | undefined, m: number) => (h?.renovatingUntilM !== undefined && m < h.renovatingUntilM ? h.renovatingUntilM : undefined);
+
 /** The one thing on this deed that needs the owner, if any — most urgent first. */
 function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build"; tone?: "neg" | "warn" } | null {
   const m = game.month;
@@ -48,6 +51,7 @@ function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: strin
   if (dev) return { text: `Under construction, ${Math.round(workShare(dev, m) * 100)}% built`, tab: "build" };
   if (h.loan?.sweep) return { text: "Covenant breach, cash sweep on", tab: "money", tone: "neg" };
   if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)}, ${usd(h.loan.balance)}`, tab: "money", tone: "warn" };
+  if (renovatedM(h, m)) return { text: "Under renovation", tab: "build" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {
     const feet = soon.reduce((a, t) => a + t.sf, 0);
@@ -122,8 +126,8 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 
   const alert = h ? needsYou(game, rec, h) : null;
   // WHEN IT OPENS, as large as the land and the appraisal (owner, 2027-01-01), whoever is building it
-  const theirs = game.cityJobs?.find((j) => j.bbl === bbl), opensM = job?.deliverM ?? theirs?.deliverM;
-  const opens = opensM !== undefined && <Fig k="Expected delivery" v={!job && theirs?.orphaned ? "Work stopped" : monthLabel(opensM)} warn={!job && !!theirs?.orphaned} />;
+  const theirs = game.cityJobs?.find((j) => j.bbl === bbl), reno = renovatedM(h, game.month), opensM = job?.deliverM ?? theirs?.deliverM ?? reno;
+  const opens = opensM !== undefined && <Fig k={!job && !theirs ? "Renovation complete" : "Expected delivery"} v={!job && theirs?.orphaned ? "Work stopped" : monthLabel(opensM)} warn={!job && !!theirs?.orphaned} />;
 
   return (
     <div className="glance">

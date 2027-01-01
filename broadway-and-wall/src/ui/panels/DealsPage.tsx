@@ -38,7 +38,7 @@ import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RES
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
-import { brokerHas, offerWithBroker } from "@/ui/bidsSeen";
+import { brokerHas, offerWithBroker, packageBidsForYou } from "@/ui/bidsSeen";
 import { CounterOrder } from "./CounterOrder";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -627,7 +627,7 @@ export function DealsPage() {
   const quietDesk = openCount === 0 && inbound.length === 0;
   const jobCount = Object.keys(game.developments).length;
   // Your sales opens first only when a buyer waits for an answer there, or when there is nothing else.
-  const answers = !!game.portfolioSale?.bids?.some((b) => b.signedM === undefined) || sales.some(({ bbl }) => buyerWaits(game, game.holdings[bbl]));
+  const answers = packageBidsForYou(game).length > 0 || sales.some(({ bbl }) => buyerWaits(game, game.holdings[bbl]));
   const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
   const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
   // (the page stays up behind the others: it comes back on the tab it was left on, unless a notice asks for another)

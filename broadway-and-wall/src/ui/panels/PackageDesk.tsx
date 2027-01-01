@@ -25,7 +25,9 @@ import { appraisal, useLabel } from "@/ui/panels/shared";
 import { CounterOrder } from "@/ui/panels/CounterOrder";
 import { appraisalParts, appraisedJan } from "@/ui/panels/PropertyOverview";
 import { fundName } from "@/ui/kit/Owner";
-import { pctSigned, usd, usdExact, usdSigned } from "@/ui/format";
+import { endStop, pctSigned, usd, usdExact, usdSigned } from "@/ui/format";
+import { soldFor } from "@/ui/soldAt";
+import { FundPayout } from "@/ui/panels/FundPayout";
 import { Gloss } from "@/ui/Glossary";
 import { packageNet, packageNetWords as netWords, packageSplit as splitOf, packageTaxLine as taxLine, signedUsd as signed } from "@/ui/packageMoney";
 import { Acts, Choice } from "@/ui/panels/file/Bench";
@@ -56,7 +58,8 @@ export function packageMarketCap(game: GameState, deeds: Deed[], at: (d: Deed) =
 /** WHAT THE PRICE IN HAND LEAVES: one bar, you first, then who else takes from it, and one line on tax. */
 function Keep({ game, book, from }: { game: GameState; book: PortfolioSettlement; from: string }) {
   const s = splitOf(book), parts = ([
-    book.toFund ? ["fund", fundName(game), s.keeps] : ["you", "You, before tax", s.keeps], ["partners", "Investors", s.partners],
+    book.toFund ? ["fund", fundName(game), s.keeps] : ["you", "You, before tax", s.keeps], ["partners", "Investors", s.investors],
+    ["fund", `${fundName(game)}'s share`, book.toFund ? 0 : s.fund], ["partners", "Partner's share", s.partner],
     ["loan", "Loans", s.loan], ["costs", s.owed >= 1 ? "Costs, deposits" : "Costs", s.costs + s.owed],
   ] as [string, string, number][]).filter(([, , v]) => v >= 1);
   const sum = parts.reduce((n, [, , v]) => n + v, 0);
@@ -104,8 +107,17 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
     } catch { return null; }
   }, [nativeReadsVersion(), game, parcels, r, price]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sum = (f: (v: ReturnType<typeof holdVsSell>) => number) => (hold ?? []).reduce((n, x) => n + f(x.v), 0);
-  const shared = !!hold && (book.toFund || book.investors > 0 || hold.some((x) => x.v.shared));
-  const sell = packageNet(book), edge = sum((v) => v.keepEquity) - sell;
+  const shared = !!hold && (book.toFund || book.investors > 0 || s.partner + s.fund > 0 || hold.some((x) => x.v.shared));
+  // the rest of a portfolio loan this sale repays is owed on the buildings you keep: it is paid either way
+  const rest = book.toFund ? 0 : book.facilityDue, kept = sum((v) => v.keepEquity) - rest;
+  const sell = packageNet(book), edge = kept - sell;
+  // what comes back of what went in, building by building on its own part of the closing; only where every one has its full record
+  const back = useMemo(() => {
+    const all = book.legs.map((l) => { const h = game.holdings[l.bbl]; return h ? soldFor(game, parcels, h, l.net - l.loanPayoff - l.kick - l.breakFee - l.release - l.bills) : null; });
+    const put = all.reduce((n, x) => n + (x?.put ?? 0), 0);
+    return put > 0 && all.every((x) => x !== null) ? { put, mult: all.reduce((n, x) => n + x!.put * x!.mult, 0) / put } : null;
+  }, [nativeReadsVersion(), game, parcels, r, price]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const mult = back && <Kv rows={[["Equity invested", usd(back.put)], [<><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "pf-bad" : ""]]} />;
   const cap = q.capAtAsk(price), capAsk = q.capAtAsk(ask), asks = usd(ask) !== usd(price);
   const capWords = (c: number) => `${c > 0 ? `${c.toFixed(2)}%` : "None"}${r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}`;
   return (
@@ -123,16 +135,19 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
             <tbody>
               <tr><td>Price, hold value</td><td className="n">{usd(price)}</td><td className="n">{usd(sum((v) => v.keep))}</td></tr>
               <tr><td>Selling costs</td><td className="n">{signed(-s.costs)}</td><td /></tr>
-              {(s.loan >= 1 || sum((v) => v.debt) >= 1) && <tr><td>Loans, with any penalty to repay them</td><td className="n">{signed(-s.loan)}</td><td className="n">{signed(-sum((v) => v.debt))}</td></tr>}
+              {(s.loan >= 1 || sum((v) => v.debt) + rest >= 1) && <tr><td>Loans, with any penalty to repay them</td><td className="n">{signed(-s.loan)}</td><td className="n">{signed(-sum((v) => v.debt) - rest)}</td></tr>}
               {s.owed >= 1 && <tr><td>Deposits and bills</td><td className="n">{signed(-s.owed)}</td><td className="n">{signed(-sum((v) => v.owed))}</td></tr>}
-              {s.partners >= 1 && <tr><td>Investors</td><td className="n">{signed(-s.partners)}</td><td /></tr>}
+              {s.investors >= 1 && <tr><td>Investors</td><td className="n">{signed(-s.investors)}</td><td /></tr>}
+              {s.partner + s.fund >= 1 && <tr><td>Your partner's share</td><td className="n">{signed(-s.partner - s.fund)}</td><td /></tr>}
               {s.tax >= 1 && !s.deferred && !book.toFund && <tr><td>Tax</td><td className="n">{signed(-s.tax)}</td><td /></tr>}
             </tbody>
-            <tfoot><tr><td>{book.toFund ? fundName(game) : "Yours"}</td><td className={"n" + (sell < 0 ? " pf-bad" : "")}>{signed(sell)}</td><td className="n">{signed(sum((v) => v.keepEquity))}</td></tr></tfoot>
+            <tfoot><tr><td>{book.toFund ? fundName(game) : "Yours"}</td><td className={"n" + (sell < 0 ? " pf-bad" : "")}>{signed(sell)}</td><td className={"n" + (kept < 0 ? " pf-bad" : "")}>{signed(kept)}</td></tr></tfoot>
           </table>
           {shared && <div className="pf-fx-note">Sell is {book.toFund ? "the fund's" : "your"} share. Hold is the whole of every building.</div>}
+          {mult}
         </>
       ))}
+      {!hold && mult && row("hold", "Return on your equity", `${back!.mult.toFixed(2)}x${at}`, () => mult)}
       {row("costs", s.loan >= 1 ? "Loans, costs and tax" : "Costs and tax", usd(s.costs + s.loan + s.owed + (s.deferred ? 0 : s.tax)) + at, () => <CostLines game={game} book={book} />)}
       {row("buyers", "What buyers pay", cap > 0 ? `${cap.toFixed(2)}% cap${r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}` : "No income", () => (
         <Kv rows={[
@@ -154,11 +169,11 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
 
 /** Costs and tax, line by line, down to what reaches you, and the same for each building. */
 export function CostLines({ game, book: b }: { game: GameState; book: PortfolioSettlement }) {
-  const s = splitOf(b), net = packageNet(b);
+  const s = splitOf(b), net = packageNet(b), forgiven = b.legs.reduce((n, l) => n + l.forgiven, 0);
   const rows = ([
     ["Price", b.price], ["Selling costs", -s.costs], ["Loan payoffs", -b.loanPayoff], ["Prepayment penalties", -b.breakFee], ["Lenders' profit share", -b.kick],
     ["Portfolio loan release premium", -b.release], ["Portfolio loan repaid in full", -b.facilityDue], ["Tenant deposits", -b.deposits], ["Unpaid leasing bills", -b.bills],
-    ["Investors' share", -b.investors], [`Tax on ${usd(s.gain)} gain`, s.deferred || b.toFund ? 0 : -s.tax],
+    ["Investors' share", -b.investors], [`${fundName(game)}'s share`, -s.fund], ["Partner's share", -s.partner], [`Tax on ${usd(s.gain)} gain`, s.deferred || b.toFund ? 0 : -s.tax],
   ] as [string, number][]).filter(([, v]) => Math.abs(v) >= 1);
   return (
     <>
@@ -168,6 +183,8 @@ export function CostLines({ game, book: b }: { game: GameState; book: PortfolioS
       </table>
       {(s.deferred || b.toFund) && s.tax >= 1 && <div className="pf-fx-note">{taxLine(b)}.</div>}
       {b.facilityDue > 0 && <div className="pf-fx-note">Leaves fewer than {FACILITY_MIN_ASSETS} buildings in the portfolio loan, so it is repaid in full at closing.</div>}
+      {forgiven >= 1 && <div className="pf-fx-note">Lender writes off {usd(forgiven)}.</div>}
+      {b.toFund && <FundPayout game={game} sale={b.netToYou} />}
       <LegList book={b} />
     </>
   );
@@ -193,6 +210,7 @@ function LegList({ book }: { book: PortfolioSettlement }) {
     { k: "Facility release", f: (l) => l.release },
     { k: "Loan charges", f: (l) => l.kick + l.breakFee },
     { k: "Investors", f: (l) => l.investors },
+    { k: "Partners", f: (l) => l.partner + l.coFund },
     { k: "Deposits, bills", f: (l) => l.deposits + l.bills },
   ];
   // only the deductions this package has
@@ -204,7 +222,7 @@ function LegList({ book }: { book: PortfolioSettlement }) {
         <tbody>
           {book.legs.map((l) => {
             const rec = resolveRec(parcels, game, l.bbl);
-            const net = l.toSeller - l.investors - l.deposits - l.bills;
+            const net = l.toSeller - l.investors - l.coFund - l.deposits - l.bills;
             return (
               <tr key={l.bbl}>
                 <td><button type="button" className="tb-link" onClick={() => useStore.getState().focus(l.bbl, true)}>{l.address}</button></td>
@@ -303,7 +321,7 @@ export function PackageList({ bbls, q, barred, notes, onListed }: {
   const mid = q.sumOfParts, step = nicePriceStep(mid);
   const [named, setAsk] = useState<number | null>(null), [mode, setMode] = useState<Mode>("marketed");
   const ask = named ?? Math.max(step, Math.round(q.indicative / step) * step);
-  const I = useInstructions(undefined, ask, mid);
+  const I = useInstructions(undefined, ask, mid, ask);
   const book = portfolioSettlement(game, parcels, bbls, ask, mode), cap = q.capAtAsk(ask), qf = quietFeeRate(game);
   const fee = (m: Mode) => usd(Math.round(ask * (m === "marketed" ? 0.025 : qf)));
   return (
@@ -347,7 +365,7 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!, st = useStore.getState();
   const row = useRows(`package:${live.bbls.join()}`), r = useDeeds(game, parcels, live.bbls);
   const mid = q.sumOfParts, step = nicePriceStep(mid), mode: Mode = live.mode ?? "marketed", inbound = !!live.unsolicited;
-  const I = useInstructions(live.instructions, live.ask, mid);
+  const I = useInstructions(live.instructions, live.ask, mid, live.ask);
   const [box, setBox] = useState<number | null>(null);
   const settle = (px: number) => portfolioSettlement(game, parcels, live.bbls, px, live.mode);
   const ask = box ?? live.ask, cap = q.capAtAsk(ask), forMo = game.month - live.listedM, bids = live.bids ?? [];
@@ -362,16 +380,23 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
           <button key={m.k} type="button" className="pf-amt-mark" onClick={() => setBox(Math.round(m.v / step) * step)}>{m.k}</button>
         ))}
       </div>
+      {/* (the engine's own 2%: actions/portfolio.rs reprice_portfolio) */}
+      {box !== live.ask && (bids.length > 0 && box > live.ask * 1.02
+        ? <div className="pf-fx-note pf-warn">{bids.length === 1 ? "Withdraws the open bid." : `Withdraws all ${bids.length} open bids.`}</div>
+        : <div className="pf-fx-note">{box < live.ask ? "Draws offers, and signals a motivated seller." : "A higher ask loses buyers."}</div>)}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={box === live.ask} onClick={() => { st.repricePortfolioSale(box); setBox(null); }}>{box === live.ask ? "New price" : `${box < live.ask ? "Cut" : "Raise"} the price to ${usd(box)}`}</button>
         <button type="button" className="btn btn-sm" onClick={() => setBox(null)}>Cancel</button>
       </Acts>
     </div>
   ) : (
-    <Acts>
-      <button type="button" className="btn btn-sm" onClick={() => setBox(live.ask)}>Change price</button>
-      <button type="button" className="btn btn-sm btn-sell" onClick={drop}>Delist</button>
-    </Acts>
+    <>
+      <Acts>
+        <button type="button" className="btn btn-sm" onClick={() => setBox(live.ask)}>Change price</button>
+        <button type="button" className="btn btn-sm btn-sell" onClick={drop}>Delist</button>
+      </Acts>
+      {bids.length > 0 && <div className="pf-fx-note">{bids.length === 1 ? "Delisting loses the bid." : `Delisting loses the ${bids.length} bids.`}</div>}
+    </>
   );
   const askRead = !inbound && <>
     <div className="pf-ans-h pf-ask-cap"><b>{cap > 0 ? `${cap.toFixed(2)}% cap rate` : "No income"}</b><span>At the asking price{r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}</span></div>
@@ -400,6 +425,7 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
             <div className="pf-ans">
               <div className="pf-ans-h"><b className={signed1.held ? "pf-bad" : ""}>{signed1.held ? "Closing failed" : "Under contract"}</b><span>{signed1.held ? `Buyer waits until ${monthLabel(signed1.signedM!)}` : `Closes ${monthLabel(signed1.signedM!)}`}</span></div>
               <div className="pf-ans-v" title={usdExact(signed1.price)}>{usd(signed1.price)}</div>
+              {signed1.held && <div className="pf-ans-note pf-warn">{endStop(signed1.heldWhy ?? "It did not close on its date.")} If it fails again the sale ends.</div>}
               <div className="pf-ans-note">{signed1.name}, {against(signed1.price, mid, "appraisals")}. {netWords(game, book)} at closing.</div>
             </div>
             <PackageRows row={row} game={game} parcels={parcels} q={q} r={r} book={book} ask={live.ask} />

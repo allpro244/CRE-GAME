@@ -39,6 +39,7 @@ var focus := Vector3.ZERO:
 		if v.is_finite(): focus = v
 		else: _refuse_camera("focus", v, focus)
 var captions_off := false     # --- shell (life): photo frame hides the floating names and values
+var beside_page := false      # --- shell: a building stands beside its page, and the town round it goes without names
 var dist := 1600.0:
 	set(v):
 		if is_finite(v) and v > 0.0: dist = v
@@ -400,7 +401,7 @@ func _place_names() -> void:
 	var cand := []
 	for l in all:
 		var k: String = l.get_meta("kind")
-		var on: bool = names_on and not captions_off and not walking
+		var on: bool = names_on and not captions_off and not beside_page and not walking
 		if on:
 			match k:
 				"district", "station": on = hoods

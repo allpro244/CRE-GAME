@@ -33,7 +33,7 @@ void vertex() {
 	NORMAL = photo_swell(vc.a, mp, n, UV.x);
 	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
 	ic = INSTANCE_CUSTOM;
-	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
+	own = fract(round(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)) * 64.0) / 64.0);      // (in steps, for drive.gd works it out too, a hair apart)
 	ahead = normalize(MODEL_MATRIX[2].xz);
 }
 

@@ -1123,6 +1123,7 @@ func _make(model: String, paint: Color) -> Car:
 	shade.mesh = mesh
 	shade.material_override = StandardMaterial3D.new()
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	# (a people carrier has the cab's body without the light on its roof, and so has the one that threw its shadow while it was parked)
 	if _square == null:
 		_square = PlaneMesh.new()
 		_square.size = Vector2.ONE

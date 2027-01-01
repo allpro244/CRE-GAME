@@ -91,9 +91,9 @@ vec3 pedal(vec3 v, inout vec3 n, vec2 uv, float turn) {
 
 
 // The cab's body in any other paint is a family's people carrier: without the light on its roof (blender/car_body.py sign: UV.x 70, and 30 the
-// number on it) and the letters on its doors. `at` in the car's own metres.
+// number on it) and the letters on its doors: all corners of the light go to one point. `at` in the car's own metres.
 bool is_cab(vec3 paint) { return paint.r - paint.b > 0.45; }
-vec3 no_sign(vec3 at, vec2 uv, vec3 paint) { return uv.x > 29.0 && at.y > 1.75 && (uv.x > 65.0 || uv.x < 31.0) && !is_cab(paint) ? vec3(at.x, 1.60, at.z) : at; }
+vec3 no_sign(vec3 at, vec2 uv, vec3 paint) { return uv.x > 29.0 && at.y > 1.75 && (uv.x > 65.0 || uv.x < 31.0) && !is_cab(paint) ? vec3(0.0, 0.5, 0.0) : at; }
 
 
 // snow lying on a vehicle's upper faces (model normal up): above 0.3 of city_snow a parked car

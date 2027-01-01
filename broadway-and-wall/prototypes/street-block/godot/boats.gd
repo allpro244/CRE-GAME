@@ -1,60 +1,74 @@
 # BOATS ON THE HARBOUR (photographic look; sea_waves.gd puts them there). No photograph of New York's water is without them: a
-# ferry, fast commuter boats, a tug with its barge, motor boats, sails, and far out a ship at anchor. Each keeps to a wide circle
-# around the town, clear of the land and its piers, at the speed such a boat has. What they leave behind is drawn by the water
-# itself (sea.gdshader, wakes): it only has to know where each one is.
-# One mesh and one draw call a boat, 200 to 1,100 triangles, painted by the corners' colours.
+# ferry, fast commuter boats, a tug with its barge, motor boats, sails, and far out a ship at anchor. Each keeps to a lane around
+# the town, clear of the piers on both sides, at the speed such a boat has. What they leave behind is drawn by the water itself
+# (sea.gdshader, wakes): it only has to know where the lanes run and where on them each boat is.
+# One mesh and one draw call a boat, 110 to 610 triangles, painted by the corners' colours.
 extends Node3D
 
-# What it is, metres long and wide, metres a second, metres clear of the land, which way the middle of its circle lies off the
-# town's (a tenth of a turn a step) and how far, which way round, where it starts (turns), and how much white water it makes.
+# What it is, metres long and wide, metres a second, its lane (0 the one nearest the town, 1 the one nearest the far bank), which
+# way round, where it starts (turns), and how much white water it makes.
 const FLEET := [
-	["ferry", 82.0, 20.0, 7.6, 300.0, 1.0, 260.0, 1.0, 0.16, 0.85],
-	["fast", 27.0, 8.6, 12.5, 190.0, 8.5, 420.0, -1.0, 0.46, 1.0],
-	["tow", 104.0, 17.0, 3.9, 520.0, 5.5, 500.0, 1.0, 0.70, 0.5],
-	["fast", 27.0, 8.6, 11.0, 640.0, 3.5, 700.0, 1.0, 0.94, 1.0],
-	["launch", 11.5, 3.7, 9.5, 150.0, 6.5, 150.0, -1.0, 0.74, 0.9],
-	["launch", 9.0, 3.1, 8.0, 420.0, 0.0, 350.0, -1.0, 0.30, 0.8],
-	["sail", 12.0, 3.6, 2.7, 380.0, 7.0, 300.0, 1.0, 0.55, 0.0],
-	["sail", 10.0, 3.2, 2.4, 700.0, 2.0, 200.0, -1.0, 0.05, 0.0],
-	["sail", 14.0, 4.0, 3.0, 900.0, 4.0, 400.0, 1.0, 0.84, 0.0],
-	["ship", 185.0, 29.0, 0.0, 2400.0, 5.0, 300.0, 1.0, 0.62, 0.0],
+	["ferry", 82.0, 20.0, 7.6, 0.36, 1.0, 0.16, 0.85],
+	["fast", 27.0, 8.6, 12.5, 0.18, -1.0, 0.46, 1.0],
+	["tow", 104.0, 17.0, 3.9, 0.88, 1.0, 0.70, 0.5],
+	["fast", 27.0, 8.6, 11.0, 0.70, 1.0, 0.94, 1.0],
+	["launch", 11.5, 3.7, 9.5, 0.0, -1.0, 0.74, 0.9],
+	["launch", 9.0, 3.1, 8.0, 0.58, -1.0, 0.30, 0.8],
+	["sail", 12.0, 3.6, 2.7, 0.48, 1.0, 0.55, 0.0],
+	["sail", 10.0, 3.2, 2.4, 0.78, -1.0, 0.05, 0.0],
+	["sail", 14.0, 4.0, 3.0, 1.0, 1.0, 0.84, 0.0],
 ]
 const WAKES := 6                  # the first so many leave one (sea.gdshader BOATS)
+const SHIP := [185.0, 29.0, 2300.0]      # the one at anchor: long, wide, and how far off the town
 const SEA := -0.7                 # the water's height (streets.gd)
+const LANES := 128                # corners of a lane (sea.gdshader)
+const OWN := 105.0                # metres the innermost keeps off the town, whose piers reach 58 out,
+const FAR := 245.0                # the outermost off the far bank, whose piers reach 200;
+const ROOM := 130.0               # how far apart those two are at least,
+const OPEN := 1400.0              # and how far off the town the outermost is at most, where the sea lies open
 
 var sea: ShaderMaterial
-var _boats: Array = []            # [node, middle, radius, turns of a radian a second, angle, heel]
+var _boats: Array = []            # [node, its row in FLEET, where on its lane it is (corners, 0 to LANES), heel]
 var _now := PackedVector4Array()
 var _time := 0.0
+var _middle := Vector2.ZERO       # of the town, metres east and south
+# By corner, a 128th of a turn apart, from east toward south: [how far out the innermost lane runs, how much that grows from one
+# corner to the next, how far beyond it the outermost runs, and how much that grows], [metres travelled along the innermost up to
+# here, what the outermost has more, and both at the next corner]
+var _lanes := PackedVector4Array()
 
 
-# `land`: every corner of the land's outline, metres east and north
-func begin(land: PackedVector2Array, water: ShaderMaterial) -> void:
+# `land` the outlines of the town's land, metres east and north; `far` the far bank (far_shore.gd) if there is one
+func begin(land: Array, water: ShaderMaterial, far: Node) -> void:
 	sea = water
-	var box := Rect2(land[0], Vector2.ZERO)
-	for p in land: box = box.expand(p)
+	_survey(land, far)
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://boat.gdshader")
 	var made := {}
 	var what := PackedVector4Array()
 	for f in FLEET:
-		var off := Vector2.from_angle(f[5] * TAU / 10.0) * float(f[6])
-		var mid := box.get_center() + off
-		var radius := 0.0
-		for p in land: radius = maxf(radius, p.distance_to(mid))
-		radius += f[4]
 		var key := "%s%d" % [f[0], f[1]]
 		if not made.has(key): made[key] = _build(f[0], f[1], f[2])
-		var n := MeshInstance3D.new()
-		n.mesh = made[key]
-		n.material_override = paint
-		add_child(n)
-		_boats.append([n, Vector2(mid.x, -mid.y), radius, f[3] / radius * f[7], f[8] * TAU, 0.2 if f[0] == "sail" else 0.0, f[7]])
+		_boats.append([_afloat(made[key], paint), f, f[6] * LANES, 0.2 if f[0] == "sail" else 0.0])
 		if what.size() < WAKES:
-			what.append(Vector4(f[3] * f[7], f[2] * 0.5, f[1] * 0.5, f[9]))
-			_now.append(Vector4(mid.x, -mid.y, radius, 0.0))
+			what.append(Vector4(f[3] * f[5], f[2] * 0.5, f[1] * 0.5, f[7]))
+			_now.append(Vector4(f[4], 0.0, _run(LANES, f[4]), 0.0))
+	var open := atan2(-cos(far.mouth), sin(far.mouth)) if far else 0.0      # (which way the sea is)
+	var ship := _afloat(_build("ship", SHIP[0], SHIP[1]), paint)
+	var spot := _middle + Vector2.from_angle(open) * (_out(fposmod(open, TAU) / TAU * LANES).x + SHIP[2])
+	ship.transform = Transform3D(Basis(Vector3.UP, 0.7 - open), Vector3(spot.x, SEA, spot.y))
+	sea.set_shader_parameter("lanes_mid", _middle)
+	sea.set_shader_parameter("lanes", _lanes)
 	sea.set_shader_parameter("boat_is", what)
 	_process(0.0)
+
+
+func _afloat(mesh: Mesh, paint: Material) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.material_override = paint
+	add_child(n)
+	return n
 
 
 func _exit_tree() -> void:
@@ -62,16 +76,110 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta if delta < 0.1 else 0.016
+	var gone := delta if delta < 0.1 else 0.016
+	_time += gone
 	for i in _boats.size():
 		var b: Array = _boats[i]
-		var a := fposmod(b[4] + b[3] * _time, TAU)
-		var at: Vector2 = b[1] + Vector2.from_angle(a) * b[2]
-		var ahead: Vector2 = Vector2(-sin(a), cos(a)) * b[6]
+		var f: Array = b[1]
+		var o := _out(b[2])
+		var out := Vector2(o.x + f[4] * o.y, o.z + f[4] * o.w)
+		b[2] = fposmod(b[2] + f[5] * f[3] * gone / out.length() * LANES / TAU, float(LANES))
+		var from := Vector2.from_angle(b[2] * TAU / LANES)
+		var at: Vector2 = _middle + from * out.x
+		var ahead: Vector2 = (Vector2(-from.y, from.x) * out.x + from * out.y) * f[5]
 		var rock := 0.012 * sin(_time * 1.1 + i * 2.0)
-		b[0].transform = Transform3D(Basis(Vector3.UP, atan2(-ahead.y, ahead.x)) * Basis(Vector3.RIGHT, b[5] + rock), Vector3(at.x, SEA, at.y))
-		if i < WAKES: _now[i].w = a
+		b[0].transform = Transform3D(Basis(Vector3.UP, atan2(-ahead.y, ahead.x)) * Basis(Vector3.RIGHT, b[3] + rock), Vector3(at.x, SEA, at.y))
+		if i < WAKES: _now[i].y = _run(b[2], f[4])
 	sea.set_shader_parameter("boat_at", _now)
+
+
+# ------------------------------------------------------------------ the lanes
+
+# The water around the town is between 700 m and 2 km wide, and opens to the sea on one side. So the lanes keep to it: the innermost
+# runs as near the town as its piers let it, the outermost as near the far bank, both evened out, and the rest between them.
+func _survey(land: Array, far: Node) -> void:
+	var box := Rect2(land[0][0], Vector2.ZERO)
+	for ring in land: for p in ring: box = box.expand(p)
+	var mid := box.get_center()
+	_middle = Vector2(mid.x, -mid.y)
+	var own := PackedFloat32Array()
+	own.resize(LANES)
+	for ring: PackedVector2Array in land:
+		for i in ring.size():
+			var a := ring[i] - mid
+			var b := ring[(i + 1) % ring.size()] - mid
+			var n := int(a.distance_to(b) / 8.0) + 1
+			for j in n:
+				var p := a.lerp(b, float(j) / n)
+				var k := roundi(fposmod(atan2(-p.y, p.x), TAU) / TAU * LANES) % LANES
+				own[k] = maxf(own[k], p.length())
+	var bank := PackedFloat32Array()
+	for k in LANES:
+		var to := TAU * k / LANES
+		bank.append(minf(own[k] + OPEN + FAR, far.bank_at(atan2(cos(to), -sin(to))) if far else INF))
+	var coast := own.duplicate()
+	own = _even(own, 1.0)
+	bank = _even(bank, -1.0)
+	# (where that leaves too little between the two, the innermost moves in, as near as the town's real coast lets it)
+	var short := PackedFloat32Array()
+	for k in LANES: short.append(maxf(ROOM + FAR + OWN + own[k] - bank[k], 0.0))
+	short = _even(short, 1.0)
+	var wide := PackedFloat32Array()
+	for k in LANES:
+		var real := maxf(coast[k], maxf(coast[(k + 1) % LANES], coast[(k + LANES - 1) % LANES]))
+		own[k] = maxf(own[k] - short[k], real - 30.0)
+		wide.append(maxf(bank[k] - FAR - OWN - own[k], 60.0))
+	_lanes.resize(2 * LANES)
+	for k in LANES:
+		var next := (k + 1) % LANES
+		var last := (k + LANES - 1) % LANES
+		_lanes[2 * k] = Vector4(own[k] + OWN, 0.5 * (own[next] - own[last]), wide[k], 0.5 * (wide[next] - wide[last]))
+	var run := Vector2.ZERO
+	for k in LANES:
+		var from := run
+		for i in 8:
+			var o := _out(k + (i + 0.5) / 8.0)
+			var near := Vector2(o.x, o.z).length()
+			run += Vector2(near, Vector2(o.x + o.y, o.z + o.w).length() - near) * TAU / LANES / 8.0
+		_lanes[2 * k + 1] = Vector4(from.x, from.y, run.x, run.y)
+
+
+# a list round the town without its corners: never below it (side 1), never above it (-1)
+func _even(list: PackedFloat32Array, side: float) -> PackedFloat32Array:
+	var most := PackedFloat32Array()
+	for k in LANES:
+		var m := -INF
+		for j in range(-4, 5): m = maxf(m, side * list[(k + j + LANES) % LANES])
+		most.append(m * side)
+	for pass_ in 2:
+		var was := most.duplicate()
+		for k in LANES:
+			var sum := 0.0
+			for j in range(-2, 3): sum += was[(k + j + LANES) % LANES]
+			most[k] = sum / 5.0
+	return most
+
+
+# `at` corners round: how far out the innermost lane runs there, how far beyond it the outermost, and how fast both grow (metres a radian)
+func _out(at: float) -> Vector4:
+	var k := mini(int(at), LANES - 1)
+	var t := at - k
+	var u := 1.0 - t
+	var a := _lanes[2 * k]
+	var b := _lanes[2 * ((k + 1) % LANES)]
+	var rise := Vector2(b.x - a.x, b.z - a.z)
+	var va := Vector2(a.y, a.w)
+	var vb := Vector2(b.y, b.w)
+	var o := Vector2(a.x, a.z) + rise * t * t * (3.0 - 2.0 * t) + va * t * u * u - vb * t * t * u
+	var v := (rise * 6.0 * t * u + va * u * (1.0 - 3.0 * t) + vb * t * (3.0 * t - 2.0)) * LANES / TAU
+	return Vector4(o.x, o.y, v.x, v.y)
+
+
+# and metres travelled along `lane` up to there
+func _run(at: float, lane: float) -> float:
+	var k := mini(int(at), LANES - 1)
+	var s := _lanes[2 * k + 1]
+	return lerpf(s.x + lane * s.y, s.z + lane * s.w, at - k)
 
 
 # ------------------------------------------------------------------ building them: x ahead, y up, z to starboard; 0 is the water

@@ -22,7 +22,7 @@ vec3 air_from(vec3 v) {
 // more of those that lean toward the eye, the more so the flatter the look: so far water mirrors a third of the sky, and that
 // from 13 degrees up, where a still pond mirrors nearly all of it from the horizon. Both fits below are to the full sum over the slopes
 // (Fresnel's law for water, 1.5 to 75 degrees down, slopes of 0.002 to 0.05): within 3 parts in a hundred.
-const vec3 SEA_BODY = vec3(0.035, 0.036, 0.021);   // what New York's harbour gives back of the light that goes in: olive (ten air photographs)
+const vec3 SEA_BODY = vec3(0.042, 0.0435, 0.033);   // what New York's harbour gives back of the light that goes in: olive (ten air photographs)
 const float SEA_SLOPES = 0.039;
 
 // how much of the sky waves of mean square slope `spread` mirror, seen at `c`, the cosine to their mean slope's normal
@@ -46,7 +46,7 @@ float sun_on_sea(vec3 v, vec3 sun, vec2 slope, float spread) {
 	vec2 lean = -facet.xz / max(facet.y, 0.1) - slope;
 	float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(facet, sun), 0.0, 1.0), 5.0);
 	float clear = (1.0 - day_sun.w) * (1.0 - day_sun.w);      // (through a closed sky there is no disc to mirror)
-	return clear * mirror * exp(-dot(lean, lean) / spread) / (spread * pow(max(facet.y, 0.1), 4.0) * 4.0 * max(0.1, -v.y));
+	return clear * min(mirror * exp(-dot(lean, lean) / spread) / (spread * pow(max(facet.y, 0.1), 4.0) * 4.0 * max(0.1, -v.y)), 4.0);
 }
 
 // open water too far off for single waves: all of its light

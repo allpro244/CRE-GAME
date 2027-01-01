@@ -17,6 +17,16 @@ void vertex() {
 	centre = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 }
 
+// the slopes of a noise whose cells are 1 long (photographic look)
+vec2 ruffle(vec2 p) {
+	vec2 a = floor(p);
+	vec2 f = p - a;
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	vec4 n = mod(a.x + vec4(0.0, 1.0, 0.0, 1.0), 289.0) * 34.0 + mod(a.y + vec4(0.0, 0.0, 1.0, 1.0), 289.0);
+	vec4 h = fract(sin(mod(n, 9973.0) * 0.61803) * 437.585);
+	return 6.0 * f * (1.0 - f) * vec2(mix(h.y - h.x, h.w - h.z, u.y), mix(h.z - h.x, h.w - h.y, u.x));
+}
+
 void fragment() {
 	vec2 d = wp.xz - centre.xz;
 	float r = length(d);
@@ -34,18 +44,17 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	ALPHA = clamp(1.0 - clarity + fres * 0.6, 0.0, 1.0);
 	if (photo_look.w > 0.5) {
-		// As photographed: dark olive water one hardly sees into, the sky mirrored in small ripples that run out from the jet.
+		// As photographed: dark olive water one hardly sees into, the sky mirrored in small ripples, and rings that run out from
+		// the jet, broken up by them.
 		vec2 wide = pixel_share*fwidth(wp.xz);
 		float own = 1.0 - smoothstep(0.10, 0.45, max(wide.x, wide.y));
-		float bent = 2.5 * sin(wp.x * 1.7 + 0.8 * sin(wp.z * 2.3)) + TIME * 0.6;
-		vec2 s = normalize(d + 1e-4) * sin(r * 11.0 - TIME * 5.0 + bent * 0.5) * 0.10 * exp(-r * 0.30);
-		s += vec2(0.8, 0.6) * cos(dot(wp.xz, vec2(9.1, 6.8)) - TIME * 4.1 + bent) * 0.045;
-		s += vec2(-0.5, 0.87) * cos(dot(wp.xz, vec2(-8.0, 13.9)) - TIME * 4.9 - bent) * 0.045;
-		s += vec2(0.94, -0.34) * cos(dot(wp.xz, vec2(23.0, -8.4)) - TIME * 6.3 + bent * 1.7) * 0.035;
+		vec2 s = 0.085 * ruffle(mat2(vec2(2.2, 1.3), vec2(-1.3, 2.2)) * wp.xz - TIME * vec2(2.1, 1.0));
+		s += 0.095 * ruffle(mat2(vec2(5.1, -1.9), vec2(1.9, 5.1)) * wp.xz + TIME * vec2(1.7, -2.9));
+		s += normalize(d + 1e-4) * sin(r * 11.0 - TIME * 5.0 + 14.0 * (s.x - s.y)) * 0.08 * exp(-r * 0.35);
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-own * s.x, 1.0, -own * s.y)), 0.0)).xyz);
 		ALBEDO = vec3(0.030, 0.036, 0.021);
 		ROUGHNESS = mix(0.10, 0.04, own);
 		SPECULAR = 0.3536;      // (a fiftieth, straight down)
-		ALPHA = 1.0 - 0.12 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0));
+		ALPHA = 1.0 - 0.05 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0));
 	}
 }

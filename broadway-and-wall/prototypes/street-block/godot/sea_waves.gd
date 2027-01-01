@@ -64,14 +64,16 @@ func wear(materials: Array, on: bool, rate: float, sky: Node) -> void:
 func _launch(sky: Node) -> Node3D:
 	var town = sky.get_parent().get("C") if sky.get_parent() else null
 	if typeof(town) != TYPE_DICTIONARY or not town.has("ground"): return null
-	var land := PackedVector2Array()
+	var land := []
 	for p in town["ground"].get("land", []):
-		for i in range(0, p["r"][0].size() - 1, 2): land.append(Vector2(p["r"][0][i], p["r"][0][i + 1]))
+		var ring := PackedVector2Array()
+		for i in range(0, p["r"][0].size() - 1, 2): ring.append(Vector2(p["r"][0][i], p["r"][0][i + 1]))
+		if not ring.is_empty(): land.append(ring)
 	for m in _materials:
 		if land.is_empty() or float(m.get_shader_parameter("shallow")) > 0.5: continue
 		var boats: Node3D = load("res://boats.gd").new()
 		sky.add_child(boats)
-		boats.begin(land, m)
+		boats.begin(land, m, sky.get("far_shore"))
 		return boats
 	return null
 

@@ -315,24 +315,28 @@ fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
     old.filter(|x| x.lender == l.name && x.heldBy.is_none() && l.failedM.is_none()).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0))
 }
 
+/// Each lender's room once `old` is paid off: what comes back is capital to lend again, and none of the year's limit, as a
+/// renewal is a new loan (aptcap.rs).
+fn rooms_after(s: &GameState, rooms: &[f64], old: Option<&CityLoan>) -> Vec<f64> {
+    rooms.iter().zip(s.lenders.as_deref().unwrap_or(&[])).map(|(r, l)| min(r + paid_back(l, old), super::aptcap::left(l))).collect()
+}
+
 /// The most any one lender will lend this borrower on a building, up to `max_ltv` of its value, and what held it there.
 /// It is what the closing can really get (`pick_desk`): every open lender's own quote on this class and condition, no
 /// more than it has left to lend and no less than its smallest loan.
 pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
     let _still = super::lendtape::still(s);
-    let ls = s.lenders.as_deref().unwrap_or(&[]);
     let opening = at_opening(s, o.opening);
     // (the opening's own reading is kept beside a later month's, under the name with a mark no firm's id has)
     let name: std::borrow::Cow<str> = if opening && s.month.0 != 0.0 { format!("{obligor}|opening").into() } else { obligor.into() };
     let rooms = room::desks_seen(s, &name, || desk_rooms(s, obligor, opening));
-    let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
+    let rooms = rooms_after(s, &rooms, old);
     let (most, why, _) = most_lent_in(s, obligor, &rooms, value, noi_yr, max_ltv, o);
     (most, why)
 }
 /// `most_lent` to roll the loan `x` of a firm whose room with each lender is `rooms`, to `max_ltv` of the building.
 pub(super) fn most_rolled(s: &GameState, rooms: &[f64], x: &CityLoan, read: quote::Reading, value: f64, noi_yr: f64, max_ltv: f64) -> f64 {
-    let ls = s.lenders.as_deref().unwrap_or(&[]);
-    let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, Some(x))).collect();
+    let rooms = rooms_after(s, rooms, Some(x));
     most_lent_in(s, &x.obligorId, &rooms, value, noi_yr, max_ltv, Ask { klass: Some(&x.klass), read, uses: Some(super::liquid::payoff(x.balance.0)), ..Default::default() }).0
 }
 /// `most_lent` where each lender's room for the borrower is known, with the lender's place on the list.
@@ -549,7 +553,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
     let old = s.cityLoans.as_ref().unwrap().get(bbl).cloned();
     let credit = s.rivals[i].creditRec.clone();
     let mine = old.as_ref().filter(|x| x.obligorId == id);
-    let rooms: Vec<f64> = desk_rooms(s, &id, o.opening).into_iter().zip(s.lenders.as_deref().unwrap_or(&[])).map(|(r, l)| r + paid_back(l, mine)).collect();
+    let rooms = rooms_after(s, &desk_rooms(s, &id, o.opening), mine);
     let hold_yr = o.hold_yr.or_else(|| Some(hold_left_yr(s, &s.rivals[i], bbl)));
     let Some(d) = pick_desk_in(s, &id, &rooms, total, max(value, total), noi_yr, Ask { opening: o.opening || backdate, record: !o.opening && !backdate, hold_yr, ..o }, credit.as_ref()).filter(|d| d.amount >= least) else { return 0.0 };
     let total = d.amount;

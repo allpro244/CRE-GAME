@@ -197,10 +197,15 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_PLAIN;
 		}
 	}
-	// the brown machines are gray, as they are sold
-	if (plain && abs(kind.x - 0.6) < 0.01 && rg > 1.025 && rg < 1.066 && bg > 0.85 && bg < 0.9 && light > 0.1 && light < 0.27) {
-		c = roof_gray(c, light * 1.5, 0.3);
-		return ROOF_NONE;
+	// Machines. A building has one of four kinds, and all four were near white: the same white box with black fans on every roof.
+	// Sheet metal under the same sun is half as light as a white roof: putty, beige, galvanized (and vents with it), white
+	if (plain && y > 6.0 && abs(kind.x - 0.6) < 0.01 && light > 0.1) {
+		bool putty = rg > 1.025 && rg < 1.066 && bg > 0.85 && bg < 0.9 && light < 0.27;
+		if (putty || (rg > 1.006 && rg < 1.034 && bg > 0.9 && bg < 0.932)) {
+			c = putty ? roof_gray(c, light * 0.7, 0.8) : c * 0.56;
+			return ROOF_NONE;
+		}
+		if (up < 0.985 && light > 0.2 && rg > 0.94 && rg < 1.02 && bg > 0.94) c *= rg < 0.97 ? 0.55 : 0.64;      // (their lids have the paints of roofing, and are toned with it below)
 	}
 	if (up < 0.985) {
 		// sheets painted red, as below

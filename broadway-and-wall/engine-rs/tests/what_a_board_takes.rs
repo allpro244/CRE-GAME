@@ -139,7 +139,7 @@ fn a_competitor_pays_what_the_board_takes() {
         for b in &was(&r.id).bbls {
             let (Some(old), Some(new)) = (owed(&before, b).filter(|x| x.obligorId == r.id), owed(s, b)) else { continue };
             if new.originM != s.month { continue; }
-            fees += engine_rs::month::rivaldebt::product_cost(new.product.as_deref(), new.balance.0, 0.0);
+            fees += engine_rs::month::rivaldebt::product_cost(&s.econ, new.product.as_deref(), new.balance.0, 0.0);
             rest += old.balance.0 - new.balance.0;
         }
         (r.name.clone(), paid, was(&raider).cash.0 + was(&r.id).cash.0 - me.cash.0 - paid, r.id.clone(), fees, rest)

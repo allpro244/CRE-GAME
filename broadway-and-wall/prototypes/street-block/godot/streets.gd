@@ -620,7 +620,12 @@ func _photo_roads() -> void:
 	# and the paving of the walks, the kerbs and the asphalt no street uses
 	var by: Shader = load("res://paving.gdshader" if on else "res://ground.gdshader")
 	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
-	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 1.0, 2.0, 0.0][i])
+	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 0.0, 2.0, 0.0][i])
+	# (the third footway's long pavers read as planks: poured concrete for it too. Of the squares that lie between a footway and the
+	# houses only a strip half a metre wide shows, a joint a metre, a ladder along every wall: cast concrete for that)
+	for k in [[_M.walks[2], "rectangular_paving", 3.0, "concrete_floor_02"], [_M.forecourt, "square_concrete_pavers", 7.0, "concrete_wall_008"]]:
+		for t in ["diff", "nor", "arm"]: k[0].set_shader_parameter("tex_" + t, load("res://tex/%s_%s.jpg" % [k[3] if on else k[1], t]))
+		k[0].set_shader_parameter("tex_m", 3.0 if on else k[2])
 	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
 	_M.kerb.set_shader_parameter("tint", Color(1.42, 1.41, 1.38) if on else Color(0.9, 0.9, 0.88))
 	_M.granite.set_shader_parameter("tint", Color(1.36, 1.34, 1.31) if on else Color(0.8, 0.78, 0.76))

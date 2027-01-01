@@ -1771,3 +1771,21 @@ Part of the photograph's look (City look, New). The reviewers named a veil over 
 **Left out:** thicker air (one reviewer's photo asked for it; in the middle of six, ours is already thicker than theirs), a warmer picture from the air (the photos there are as white as ours), high thin clouds (4 of 16 street photos have them, hardly one from the air), soot and streaks (the owner wants no ageing).
 
 Looks only: no price, floor area, zoning, save or month changes.
+
+## Cars with glass, leaves on planters, and people in their own clothes, 1 January 2027
+
+Part of the photograph's look (City look, New). One reviewer wrote of the cars: "black lozenges without glass, roof or shine". Close up their windows were holes, the planters in front of the houses smooth lumps, and the crowd looked washed out.
+
+- **Car glass** mirrors a twelfth of what it faces, more at a slant. Behind it stand the dashboard and the seats, black in most cars, grey or sand in some; half the cars have dark glass behind the front seats. In three daylight photos most panes give back 0.05 to 0.2 of what the road beside them does, and up to five times as much where they mirror the sky.
+- **What a car mirrors** has a border: sky above the roofs, houses below them. How high the roofs stand on that side comes from the street light grid.
+- **Panels** are swollen, not flat: the upper half of a flank looks up at the sky, the lower half at the road, and roof and bonnet are bent across.
+- **Planters, hedges and small trees** of the building library have leaves with gaps between them, as bright on the whole as before (within 3% from any distance).
+- **People.** The colors of their clothes were handed over as a screen shows them and taken for light, so a black shirt came out mid grey. They are converted now, and black cloth gives back two parts in a hundred.
+
+**What it costs.** Nothing worth the name: by a real card's compiler 4 cycles on a car and 5 on a wall with leaves, out of 19,500. (The look before takes 22,800 for a car.) No new triangles, draws or textures.
+
+**Left out:** real seats behind a real pane (a see-through pass over every car), and more black cars or moving cabs: the shares already match the photos.
+
+**Still fake:** the bodies themselves. Within 15 m one sees smooth shells with few gaps and plain lamps.
+
+Looks only: no price, floor area, zoning, save or month changes.

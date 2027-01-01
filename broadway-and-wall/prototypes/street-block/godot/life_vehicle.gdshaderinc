@@ -80,8 +80,21 @@ float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
 // shows is the sky in that coat: black cars photograph as L* 23 and bluish (b* -13), never black (Herald Square from the air).
 // Each roof, pane and flank mirrors its own piece of sky, or of the houses over the way. `pixel`: metres a pixel covers; `own`: a
 // number of this car's, 0 to 1.
+// Its glass is two sheets glued together and bent: it mirrors a twelfth of what it faces (PANE, for SPECULAR), more at a slant. In
+// three daylight photos most panes give back 0.05 to 0.2 of what the road beside them does, and up to five times as much where
+// they mirror the sky, with a sharp border between the two inside one pane.
 global uniform vec4 photo_look;
 global uniform float pixel_share;
+const float PANE = 0.72;
+bool is_pane(float k) { return k > 0.625 && k < 0.875; }
+
+// the swell of its panels, which the mesh draws flat: for the vertices, `at` and `n` in the car's own metres
+vec3 photo_swell(float k, vec3 at, vec3 n) {
+	if (photo_look.x < 0.5 || k < 0.625) return n;
+	if (abs(n.x) > 0.7) n.y += is_pane(k) ? 0.0 : clamp(0.5 * (at.y - 0.6), -0.16, 0.16);      // (the flanks: the upper half looks up, the lower at the road)
+	else n.x += (is_pane(k) ? 0.30 : 0.20) * at.x;                                             // (panes, bonnet and roof across)
+	return normalize(n);
+}
 
 vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 mn, float pixel, out float rough, out float metal, out vec3 em) {
 	float k = vc.a;
@@ -106,10 +119,15 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 		// dust along the sills
 		base = mix(base, vec3(0.15, 0.14, 0.125), 0.22 * smoothstep(0.75, 0.25, mp.y));
 	} else if (k > 0.625) {
-		// glass: dark inside, the seats just there
+		// behind it the dashboard and the seats, black in most cars, grey or sand in some, lit from the sill up and dark under the
+		// roof; behind the front seats half the cars have dark glass
 		rough = gloss * 0.8;
+		float stuff = fract(own * 7.13);
+		vec3 inside = stuff < 0.6 ? vec3(0.020, 0.021, 0.021) : (stuff < 0.88 ? vec3(0.052, 0.055, 0.053) : vec3(0.080, 0.072, 0.056));
+		if (mp.z > 0.28 && fract(own * 3.7) < 0.5) inside = vec3(0.011, 0.012, 0.013);
+		base = mix(vec3(0.011, 0.012, 0.012), inside, smoothstep(1.45, 0.90, mp.y));
 		float seat = step(0.95, mp.y) * step(mp.y, 1.25) * (step(abs(mp.z + 0.3), 0.18) + step(abs(mp.z - 0.6), 0.18)) * step(abs(mp.x), 0.6);
-		base = mix(vec3(0.013, 0.015, 0.016), vec3(0.035, 0.032, 0.029), clamp(seat, 0.0, 1.0) * (1.0 - smoothstep(0.02, 0.1, pixel)));
+		base = mix(base, inside * 1.5, clamp(seat, 0.0, 1.0) * (1.0 - smoothstep(0.02, 0.1, pixel)));
 	} else if (k > 0.375) {
 		rough = 0.12; base = vec3(0.42, 0.43, 0.44); metal = 0.4;
 	} else if (k > 0.125) {
@@ -124,7 +142,11 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 	return base;
 }
 
-// what it mirrors, looking along `r` from there (in the world): the sky, and the houses and the road where those are in its way
+// what it mirrors, looking along `r` from there (in the world): the sky, and the houses and the road where those are in its way.
+// How high their roofs stand over there shows in the light that comes from that side.
 vec3 car_mirror(vec3 at, vec3 r) {
-	return mix(city_held(city_light(at, r)), sky_from(r), smoothstep(0.30, 0.80, r.y));
+	vec3 from = city_light(at, r);
+	float seen = clamp(dot(from, vec3(0.3, 0.59, 0.11)) / city_light_hold.z, 0.0, 1.0);
+	float roofs = mix(0.80, 0.12, smoothstep(0.15, 0.75, seen));
+	return mix(0.5 * city_held(from), sky_from(r), smoothstep(roofs - 0.07, roofs + 0.07, r.y));
 }

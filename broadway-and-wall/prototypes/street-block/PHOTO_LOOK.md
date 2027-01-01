@@ -37,7 +37,7 @@ They come with "always" and have no switch of their own. Each says in its first 
 - A unit of Godot's light is 25 thousand lux (`photo_look.gd` KLX). A sun of energy E gives a wall square to it albedo x E, shade of strength L gives albedo x L.
 - Map y is north, Godot z = -y. The picture tool's yaw: the camera looks toward bearing 360 - yaw.
 - A shader that should read its street's own shade ends with `mat4 lit = city_lit(...)`, `IRRADIANCE = lit[0]`, `RADIANCE = lit[1]` (`city_light.gdshaderinc`). Both have no weight where the town has no light grid, and the engine's own ambient light stands.
-- The haze of Max up (and High) is drawn over the finished town. What is see-through is drawn after it: seen from afar it must thin out by itself, `ALPHA *= exp(-air_lost * length(VERTEX))`.
+- The haze of Max up (and High) is drawn over the finished town. What is see-through is drawn after it: seen from afar it must thin out by itself, `ALPHA *= exp(-air_lost * max(length(VERTEX) - day_side.w, 0.0))`.
 - Low and Medium have no such pass: the engine's fog has one colour for the whole picture. What is seen to the horizon (sea, far land) writes `FOG = haze_to(look, distance, its own FOG)` (`day_light.gdshaderinc`) and gets each direction's; above Medium that adds nothing.
 - The plain materials of `world.gd` (`_std`, `_flat`, `_own`) are `kit.gdshader` with `#define PLAIN`, shaded as the engine's own plain material was.
 - `photo_look.x` is 1 with the new look and 0.6 on Low and Medium: `> 0.5` asks for its tones, which cost nothing, `> 0.75` for a surface that takes reads, noise or triangles. Don't multiply by it.

@@ -211,6 +211,8 @@ export interface PortfolioSettlement {
      * hiding, and it is charged rather than hidden — see `listPortfolio`.
      */
     facilityDue: number;
+    /** The charge for repaying it early, counted in `facilityDue`. */
+    facilityPen: number;
     /** Paid out of `toSeller` to your own fund, for its part of buildings you own together: the legs' own, added up. 0 when there are none, and on a package that is all the fund's. */
     coFund: number;
     /** Paid out of `toSeller`: investors in the buildings, tenants' deposits (to the buyer), brokers' bills still owed. */

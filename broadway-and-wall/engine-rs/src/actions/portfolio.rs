@@ -832,7 +832,7 @@ fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64, 
     let net = to_seller - co_fund - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due } - if tax_now { st.tax } else { 0.0 };
     serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
         "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
-        "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "coFund": jn(co_fund), "netToYou": jn(net), "toFund": to_fund })
+        "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "facilityPen": jn(st.facility_pen), "coFund": jn(co_fund), "netToYou": jn(net), "toFund": to_fund })
 }
 
 /// portfoliosale.ts streetBookStats(s, parcels, p): what a buyer underwrites opening a street or REO book — each

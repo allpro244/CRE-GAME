@@ -108,8 +108,8 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
   }, [nativeReadsVersion(), game, parcels, r, price]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sum = (f: (v: ReturnType<typeof holdVsSell>) => number) => (hold ?? []).reduce((n, x) => n + f(x.v), 0);
   const shared = !!hold && (book.toFund || book.investors > 0 || s.partner + s.fund > 0 || hold.some((x) => x.v.shared));
-  // the rest of a portfolio loan this sale repays is owed on the buildings you keep: it is paid either way
-  const rest = book.toFund ? 0 : book.facilityDue, kept = sum((v) => v.keepEquity) - rest;
+  // the rest of a portfolio loan this sale repays is owed on the buildings you keep: it is paid either way. The charge for paying early is not
+  const rest = book.toFund ? 0 : book.facilityDue - book.facilityPen, kept = sum((v) => v.keepEquity) - rest;
   const sell = packageNet(book), edge = kept - sell;
   // what comes back of what went in, building by building on its own part of the closing; only where every one has its full record
   const back = useMemo(() => {
@@ -171,8 +171,8 @@ function PackageRows({ row, game, parcels, q, r, book, ask }: { row: Row; game: 
 export function CostLines({ game, book: b }: { game: GameState; book: PortfolioSettlement }) {
   const s = splitOf(b), net = packageNet(b), forgiven = b.legs.reduce((n, l) => n + l.forgiven, 0);
   const rows = ([
-    ["Price", b.price], ["Selling costs", -s.costs], ["Loan payoffs", -b.loanPayoff], ["Prepayment penalties", -b.breakFee], ["Lenders' profit share", -b.kick],
-    ["Portfolio loan release premium", -b.release], ["Portfolio loan repaid in full", -b.facilityDue], ["Tenant deposits", -b.deposits], ["Unpaid leasing bills", -b.bills],
+    ["Price", b.price], ["Selling costs", -s.costs], ["Loan payoffs", -b.loanPayoff], ["Prepayment penalties", -b.breakFee - b.facilityPen], ["Lenders' profit share", -b.kick],
+    ["Portfolio loan release premium", -b.release], ["Portfolio loan repaid in full", b.facilityPen - b.facilityDue], ["Tenant deposits", -b.deposits], ["Unpaid leasing bills", -b.bills],
     ["Investors' share", -b.investors], [`${fundName(game)}'s share`, -s.fund], ["Partner's share", -s.partner], [`Tax on ${usd(s.gain)} gain`, s.deferred || b.toFund ? 0 : -s.tax],
   ] as [string, number][]).filter(([, v]) => Math.abs(v) >= 1);
   return (

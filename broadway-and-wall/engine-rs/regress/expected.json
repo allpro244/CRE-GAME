@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ae0b58c31eac29e8",
+  "fnv": "f6bdb1f892c156e5",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0e3e807a821bfde3",
+  "fnv": "0043b186a94f18ed",
   "month": 61,
   "cash": 1978057.415256112,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d5954dc057d5b5e2",
+  "fnv": "c9d89afd433b80df",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "548ce208c2fddfb8",
+  "fnv": "0fd2810a1bc52c9a",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
  }
 }

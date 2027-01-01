@@ -316,19 +316,22 @@ void fragment() {
 			float behind = 0.5-0.5*dot(to_eye,sun);
 			// Close up it is the pure green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street
 			// trees); a crown from the air, with its sheen, twigs and dust, has 1.2 times as much.
-			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.78,1.03,0.72),leafy);
+			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.84,1.01,0.77),leafy);
 			// (it turns leaf by leaf, from the top and the sunny side down; from afar one clump in ten shines)
 			float when = sun_way.w+0.07*(one-0.5)+0.05*(skin.y+dot(skin.xz,sun.xz));
-			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.30,0.50),behind)*(1.0+vein);
+			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.27,0.58),behind)*(1.0+vein);
 			// (ALBEDO carries the sun's share, so the sky's light is divided by it)
 			sunny = max(sunny,0.03);
 			ALBEDO = mix(its,mix(TWIG,TWIG_SNOW,city_snow)*(0.7+0.6*spray),is_twig)*sunny;
 			NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
-			ROUGHNESS = mix(0.8,0.55,leafy);
-			SPECULAR = 0.36*sqrt(min(sunny,1.0))*mix(0.7,1.0,leafy)*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
-			vec3 sky = light.y/sunny*mix(SKY_THROUGH,vec3(1.0),is_twig);
-			IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+			ROUGHNESS = mix(0.8,0.46,leafy);
+			SPECULAR = mix(0.25,0.48,leafy)*sqrt(min(sunny,1.0))*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
+			vec3 sky = light.y/sunny*mix(mix(vec3(0.97,1.12,0.74),SKY_THROUGH,min(light.y,1.0)),vec3(1.0),is_twig);      // (the deeper in, the more leaves it came through)
+			// (What it mirrors is half other leaves, and no more sky than its street sees: with the open sky in them some leaves were gray blue.)
+			mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
+			IRRADIANCE = lit[0];
+			RADIANCE = vec4(lit[1].rgb*mix(0.35,1.0,min(light.y,1.0))*vec3(1.15,1.00,0.70),lit[0].a);
 			IRRADIANCE.rgb *= sky;
 			if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
 		}

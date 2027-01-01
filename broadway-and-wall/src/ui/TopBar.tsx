@@ -1,5 +1,6 @@
 import SaleTax from "@/ui/vitals/SaleTax";
-import { Icon } from "@/ui/kit/Icon";
+import { DeskMark, Icon } from "@/ui/kit/Icon";
+import { useNewLook } from "@/ui/look";
 import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
@@ -53,6 +54,7 @@ const PAGE_LABEL: Partial<Record<Page, string>> = {
  * a decision rather than a guess.
  */
 function BackButton() {
+  const late = useNewLook();
   const depth = useStore((s) => s.navBack.length);
   const prev = useStore((s) => s.navBack[s.navBack.length - 1] ?? null);
   const goBack = useStore((s) => s.goBack);
@@ -91,6 +93,7 @@ function BackButton() {
       title={where ? `Back to ${where}` : undefined}
       aria-label={where ? `Back to ${where}` : "Back"}
     >
+      {late && <span className="nav-back-to">Back to</span>}
       <span className="nav-back-label">{where ?? "Back"}</span>
     </button>
   );
@@ -185,7 +188,8 @@ export default function TopBar() {
     q.addEventListener("change", on);
     return () => q.removeEventListener("change", on);
   }, []);
-  const railCompact = railPref === "compact" || (railPref === "auto" && slim);
+  const late = useNewLook();   // (its menu has one width)
+  const railCompact = !late && (railPref === "compact" || (railPref === "auto" && slim));
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);
@@ -441,6 +445,12 @@ export default function TopBar() {
     <>
     <div className="topbar" ref={barRef}>
       <div className="topbar-lead">
+        {late && (
+          <div className="bar-name">
+            <span className="bar-name-game">Broadway &amp; Wall</span>
+            {game?.firm && <span className="bar-name-firm">{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
+          </div>
+        )}
         {game && <BackButton />}
       </div>
       {game && (
@@ -709,7 +719,7 @@ export default function TopBar() {
                 aria-current={on ? "page" : undefined}
                 onClick={() => setPage(on && page !== "property" ? "none" : deskLanding(d, counts, game))}
               >
-                <Icon name={d.id} /><span className="rail-label">{d.label}</span>
+                {late ? <DeskMark name={d.id} /> : <Icon name={d.id} />}<span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
                   : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "Loan or cash needs an answer" : "Loans due soon"}>!</span>
                   : null}

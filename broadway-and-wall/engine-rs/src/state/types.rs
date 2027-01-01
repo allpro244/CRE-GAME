@@ -518,6 +518,8 @@ pub struct HouseholdRegisterMk {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pencil: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pencil0: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub homesB0: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fresh: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sold: Option<Vec<HouseholdRegisterMkSoldItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub queue: Option<Vec<HouseholdRegisterMkQueueItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub hB: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub aB: Option<Vec<JsNum>>,
@@ -566,6 +568,14 @@ pub struct FlatRollCqItem {
 pub struct HouseholdRegisterMkPipeItem {
     pub m: JsNum,
     pub n: JsNum,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct HouseholdRegisterMkSoldItem {
+    pub w: JsNum,
+    pub x: JsNum,
+    pub hh: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

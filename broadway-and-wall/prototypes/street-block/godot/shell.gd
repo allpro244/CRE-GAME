@@ -218,8 +218,8 @@ func _say(text: String) -> void:
 	status.visible = text != "" and not photo
 
 
-# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
-# and `GodotPanelsTest.exe -- --ts-engine` both work (the owner's first Windows run passed it without `--`, and it
+# A player-facing switch, given after `--` (Godot's user arguments) or before it: `"Broadway and Wall.exe" --ts-engine`
+# and `"Broadway and Wall.exe" -- --ts-engine` both work (the owner's first Windows run passed it without `--`, and it
 # was ignored). Godot keeps an argument it does not know among its own (OS.get_cmdline_args), so both lists are read.
 func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)

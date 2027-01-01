@@ -26,3 +26,5 @@ assets/life/cars.bin
 assets/life/people_tex/
 out-release
 .stamp-*
+# ...but the icon and the opening picture (tools/brand.mjs) ship: the export copies them
+!godot/brand/*.png

@@ -1,6 +1,6 @@
 # THE PC BENCHMARK (owner, 2026-12-16): the whole lag check, played by the game itself, one results file.
 #
-#   GodotPanelsTest.exe -- --pcbench [--pcbench-town=somewhere] [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
+#   "Broadway and Wall.exe" -- --pcbench [--pcbench-town=somewhere] [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
 #                               [--pcbench-secs=30] [--pcbench-cam=one|full|quick|none|clicks] [--pcbench-years=1,10,20]
 #                               [--pcbench-out=<file.json>] [--ts-engine --ts-page]
 #   (tools/bench.ps1 runs the usual set and also records memory, CPU and GPU use from Windows)

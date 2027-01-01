@@ -522,16 +522,16 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
 /// and is a function of the lot's record, the market and the econ, none written while a lot is in hand.
 pub struct Lot<'a> {
     pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
-    read: std::sync::OnceLock<LotRead>, up: std::sync::OnceLock<Option<Upkeep>>,
+    read: std::sync::OnceLock<std::sync::Arc<LotRead>>, up: std::sync::OnceLock<Option<Upkeep>>,
     /// the shell's conversion (plans.ts reuseScheme)
     pub reuse: std::sync::OnceLock<Option<Reuse>>,
 }
 /// residual_full's read of a lot: `lot.sc` and `lot.picks`.
-pub struct LotRead { pub sc: Option<crate::land::ResidualScheme>, pub picks: Vec<crate::land::Scheme> }
+pub use crate::land::Worked as LotRead;
 impl std::ops::Deref for Lot<'_> {
     type Target = LotRead;
     fn deref(&self) -> &LotRead {
-        self.read.get_or_init(|| { let (sc, picks) = crate::land::residual_full(&self.kr, &crate::land::Ctx::new(self.mk)); LotRead { sc, picks } })
+        self.read.get_or_init(|| crate::land::residual_shared(&self.kr, &crate::land::Ctx::new(self.mk)))
     }
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
@@ -549,7 +549,7 @@ fn lot_upkeep<'l>(s: &GameState, rec: &ParcelRecord, lot: &'l Lot) -> Option<&'l
 /// A lot whose residual_full has been read already.
 pub(super) fn finish_lot<'a>(_: &GameState, _: &ParcelRecord, mk: &'a crate::land::market::Market,
     kr: crate::land::market::Rec, sc: Option<crate::land::ResidualScheme>, picks: Vec<crate::land::Scheme>) -> Lot<'a> {
-    Lot { mk, kr, read: LotRead { sc, picks }.into(), up: Default::default(), reuse: Default::default() }
+    Lot { mk, kr, read: std::sync::Arc::new(LotRead { sc, picks }).into(), up: Default::default(), reuse: Default::default() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────

@@ -523,9 +523,13 @@ pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
 /// process) and every number it reads of the lot (`Rec::residual_bits`): the same two always give the same answer, so it
 /// changes no number. A month asks the same lot for its price, for what clearing it would leave and for the scheme a firm
 /// would build on it. The price is `core`; the scheme needs each use's best height worked through once more and none of the
-/// others (`floors`; 0: a use that was not tried). In parts, so two lanes seldom wait for each other.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Found { core: Core, floors: [u16; 4] }
+/// others (`floors`; 0: a use that was not tried), and is kept too once a firm has read the lot (`worked`: a firm asks what
+/// its own sites still need at each thing it might buy). In parts, so two lanes seldom wait for each other.
+#[derive(Clone, Debug)]
+pub(crate) struct Found { core: Core, floors: [u16; 4], worked: Option<std::sync::Arc<Worked>> }
+/// residual_full's two answers.
+#[derive(Debug)]
+pub struct Worked { pub sc: Option<ResidualScheme>, pub picks: Vec<Scheme> }
 pub(crate) type FoundOn = Vec<(u64, crate::fxhash::FxMap<[u64; market::RESIDUAL_BITS], Found>)>;
 pub(crate) static FOUND: [std::sync::Mutex<FoundOn>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
 /// Where a lot's answer is kept: none for a market with no number, one at other rents, or while `land_explain` listens.
@@ -537,9 +541,9 @@ fn found_at(r: &Rec, cx: &Ctx) -> Option<(&'static std::sync::Mutex<FoundOn>, [u
 }
 fn found(r: &Rec, cx: &Ctx) -> Option<Found> {
     let (part, key) = found_at(r, cx)?;
-    let f = part.lock().unwrap().iter().find(|(g, _)| *g == cx.m.gen).and_then(|(_, m)| m.get(&key).copied())?;
+    let f = part.lock().unwrap().iter().find(|(g, _)| *g == cx.m.gen).and_then(|(_, m)| m.get(&key).cloned())?;
     #[cfg(debug_assertions)]
-    { let (core, floors) = residual_tried(r, cx, None); assert_eq!(format!("{f:?}"), format!("{:?}", Found { core, floors }), "a kept residual is not the lot's"); }
+    { let (core, floors) = residual_tried(r, cx, None); assert_eq!(format!("{:?}", (f.core, f.floors)), format!("{:?}", (core, floors)), "a kept residual is not the lot's"); }
     Some(f)
 }
 
@@ -559,7 +563,7 @@ fn residual_kept(r: &Rec, cx: &Ctx, seen: Option<Seen>) -> Core {
             c.push((cx.m.gen, Default::default()));
             c.len() - 1
         });
-        c[i].1.insert(key, Found { core, floors });
+        c[i].1.insert(key, Found { core, floors, worked: None });
     }
     core
 }
@@ -849,6 +853,19 @@ pub fn residual_full(r: &Rec, cx: &Ctx) -> (Option<ResidualScheme>, Vec<Scheme>)
     let x = residual_worked(r, cx, |seen| residual_again(r, cx, f.floors, seen));
     debug_assert_eq!(format!("{x:?}"), format!("{:?}", residual_worked(r, cx, |seen| { residual_tried(r, cx, Some(seen)); })), "a kept residual's scheme is not the lot's");
     x
+}
+/// `residual_full`, kept beside the lot's answer for whoever reads the lot on the same market again.
+pub fn residual_shared(r: &Rec, cx: &Ctx) -> std::sync::Arc<Worked> {
+    if let Some(w) = found(r, cx).and_then(|f| f.worked) {
+        debug_assert_eq!(format!("{:?}", (&w.sc, &w.picks)), { let (sc, picks) = residual_full(r, cx); format!("{:?}", (&sc, &picks)) }, "a kept scheme is not the lot's");
+        return w;
+    }
+    let (sc, picks) = residual_full(r, cx);
+    let w = std::sync::Arc::new(Worked { sc, picks });
+    if let Some((part, key)) = found_at(r, cx) {
+        if let Some(f) = part.lock().unwrap().iter_mut().find(|(g, _)| *g == cx.m.gen).and_then(|(_, m)| m.get_mut(&key)) { f.worked = Some(w.clone()); }
+    }
+    w
 }
 /// `residual_full` from the schemes `run` tells of.
 fn residual_worked(r: &Rec, cx: &Ctx, run: impl FnOnce(&mut dyn FnMut(&Scheme, Option<&ProForma>))) -> (Option<ResidualScheme>, Vec<Scheme>) {

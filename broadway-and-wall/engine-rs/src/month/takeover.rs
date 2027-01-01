@@ -77,7 +77,7 @@ fn takeover_plan(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listi
     let floors = max(1.0, round(half.floors.0));
     let coverage = max(0.08, min(0.9, half.sf.0 / max(1.0, rec.lotArea.0 * floors)));
     // planDevelopment(..., "gmp", undefined, { vested: true, shell: true, player: None }): devplan.rs reads no use bar to vest past
-    let ask = super::devplan::Ask { use_: half.r#use.clone(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None,
+    let ask = super::devplan::Ask { by: Some(super::devdesk::YOU.into()), use_: half.r#use.clone(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None,
         spec: 0.5, grades: None, mix: None, shell: true, player: None };
     let plan = super::devplan::plan_development(s, p, bbl, &ask)?;
     Some((rec, floors, plan))
@@ -122,7 +122,7 @@ fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listing
         "contingency": contingency, "contingencyUsed": 0, "commitment": commitment, "drawn": 0, "loanBalance": 0,
         "interestReserve": round(commitment * 0.05), "reserveUsed": 0, "leaseUpReserve": plan.lease_up,
         "equityBudget": max(0.0, remaining - commitment), "equitySpent": 0, "equityPrefunded": 0,
-        "ratePct": to_fixed(s.econ.indexRate.0 + 3.2, 2).parse::<f64>().unwrap(),
+        "ratePct": plan.rate_pct, "lender": plan.lender,
         "startM": m, "deliverM": m + months, "baseMonths": months, "builtM": built_m, "piped": true, "signed": [], "events": 0, "setbackLog": [],
         "said": { "startM": m, "cost": round(remaining), "months": months },
     });
@@ -137,6 +137,7 @@ fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listing
         d.signed = Some(j.signed.clone().unwrap_or_default());
     }
     s.developments.set(bbl, d);
+    super::devdesk::sign_yours(s, bbl, plan.spread, plan.open_spread, 0.0);
     sign_contract_player(s, bbl, bid.as_ref());
     super::cityjobs::reschedule_supply_project(s, bbl, m + months);
     let mut cj = s.cityJobs.take().unwrap_or_default();

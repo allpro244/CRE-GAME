@@ -52,7 +52,7 @@ fn try_lot(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Mar
             let need = (rec.bldgArea.0 * 1.08 / max(1.0, rec.lotArea.0 * plate)).ceil();
             tops[ui].map(|t| max(t, need)).filter(|t| *t <= max(1.0, crate::land::max_floors_for(kr, plate, use_ix(use_))))
         };
-        fl.and_then(|fl| super::devplan::underwrite_site(s, p, rec, use_, fl, plate, land, 0.0, None, 0.5, None))
+        fl.and_then(|fl| super::devplan::underwrite_site(s, p, rec, use_, fl, plate, land, 0.0, None, 0.5, None, None))
             .map(|u| Tried { plan: start_plan(&u.plan), clears: u.clears, financeable: u.financeable, appetite: u.appetite })
     })
 }

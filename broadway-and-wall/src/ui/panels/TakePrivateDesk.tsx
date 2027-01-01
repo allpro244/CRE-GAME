@@ -303,7 +303,7 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
   const desks = new Map<string, number>();
   const allCash = asksLoans ? t.legs.filter((l) => l.product === "cash").length : 0;
   // what the closing draws beyond the price, the costs and the tax, net of the loans and the deposits that come with the buildings
-  const fees = t.blocked || t.loans <= 0 ? 0 : Math.round(t.need - t.toBuild + t.deposits - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
+  const fees = t.blocked || t.loans <= 0 ? 0 : Math.round(t.need - t.toBuild + t.deposits - (t.realEstatePrice + t.closingCosts + t.transferTax + t.prepay - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
     <table className="tb">
@@ -312,6 +312,7 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
         <tr><td>Price, plus debt, less cash</td><td className="n">{usd(t.realEstatePrice)}</td></tr>
         <tr><td>Closing costs, 2%</td><td className="n">{usd(t.closingCosts)}</td></tr>
         <tr><td>Transfer tax, paid by buyer</td><td className="n">{usd(t.transferTax)}</td></tr>
+        {t.prepay > 0 && <tr><td>Prepayment penalties on its loans</td><td className="n">{usd(t.prepay)}</td></tr>}
         <tr><td>New mortgages</td><td className="n">{t.loans > 0 ? usd(t.loans) : "None"}</td></tr>
         {[...desks.entries()].map(([id, amt]) => (
           <tr key={id}><td className="i">{productById(id).lender}</td><td className="n">{usd(amt)}</td></tr>

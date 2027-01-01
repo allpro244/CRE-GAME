@@ -113,6 +113,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     job.shell = shell;
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
+    super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, 0.0);
     sign_firm_contract(s, ji, plan.bid.as_ref());
     note_record_plan(s, p, bbl, lead, sf, floors, &rname);
     let programme = super::supply::programme_sf(super::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &plan.mix);
@@ -146,7 +147,7 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
         // (at the height that pays best, or the least that adds 8% to what stands)
         let need = (old_all * 1.08 / max(1.0, site.lotArea.0 * plate)).ceil();
         for fl in tops[ki].map(|t| max(t, need)).filter(|t| *t <= env) {
-            let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
+            let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc), Some(&s.rivals[ri].id)) else { continue };
             if !u.financeable && !super::streetread::builds_without_bank(s, &s.rivals[ri]) { continue; }
             let h = super::streetread::firm_hurdle(s, ri, &super::devfeas::start_plan(&u.plan), k, true, None);
             max_h = max(max_h, h);

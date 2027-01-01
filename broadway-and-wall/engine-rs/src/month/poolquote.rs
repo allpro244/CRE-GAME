@@ -129,7 +129,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         owed.push((f.lender.clone(), f.balance.0));
     }
     let kinds: Vec<Kind> = pool.kinds.iter().map(|k| Kind { klass: Some(k.0.as_str()), condition: Some(k.1), w: k.2 }).collect();
-    let of = Backing { kinds: &kinds, spread: pool.spread };
+    let of = Backing { kinds: &kinds, spread: pool.spread, parts: false };
     let quality = pool.quality();
     let s: &GameState = s;
     let quotes: Vec<(Product, pq::PlayerQuote, f64, Option<String>)> = POOL_SHEETS.iter().filter_map(|id| qt::product_by_id(id)).map(|pr| {

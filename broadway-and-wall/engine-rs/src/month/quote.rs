@@ -706,11 +706,13 @@ pub fn desk_quotes_for(s: &GameState, value: f64, noi_yr: f64, klass: Option<&st
 pub(super) const REACHES: [f64; 4] = [0.2, 0.35, 0.5, 0.65];
 /// The sheets that lend on a building as it stands (Cordage lends on a plan, and where none of these will).
 const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbor", "bowline", "ashford", "pelican", "savings25", "savingsFloat", "harborFloat", "agencyArm"];
-/// What a lender has left to lend one borrower: its capital at its target less its book, and a local bank's legal limit.
+/// What a lender has left to lend one borrower: its capital at its target less its book, and its limit on one
+/// borrower; a local bank sells what is over them (rivaldebt.rs reach).
 /// The opening's books are struck before any lender's are, so month 0 asks for no room.
 pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
     if s.month.0 == 0.0 { return f64::INFINITY; }
-    min(super::rivaldebt::name_limit(s, l), super::rivaldebt::capital_left(l))
+    let (of_name, of_capital) = (super::rivaldebt::name_limit(s, l), super::rivaldebt::capital_left(l));
+    super::rivaldebt::reach(l, of_name, of_capital, min(of_name, of_capital))
 }
 /// Every lender that would write on a building of this class today, with what it has left to lend.
 pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);

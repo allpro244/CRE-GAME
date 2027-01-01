@@ -583,7 +583,7 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
     let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
     let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("building handed back".into()), why: None });
-    if senior_loss > 0.0 && h.loan.val().is_some() { rivaldebt::charge_lender_loss(s, &senior_holder, senior_loss, who(LossClass::Income)); }
+    if senior_loss > 0.0 && h.loan.val().is_some() { rivaldebt::charge_lender_loss(s, &senior_holder, rivaldebt::kept(senior_loss, h.loan.val().and_then(|l| l.share)), who(LossClass::Income)); }
     if mezz_loss > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_loss, who(LossClass::Junior)); }
     if s.holdings.get(bbl).is_some_and(|x| x.loan.val().is_some()) {
         let mut d = s.holdings.get(bbl).unwrap().loan.val().unwrap().dflt;

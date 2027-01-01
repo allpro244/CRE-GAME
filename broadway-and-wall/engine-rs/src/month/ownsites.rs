@@ -203,7 +203,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             let cap = match use_ { "retail" => Some(crate::land::value::RETAIL_FLOORS_MAX), "industrial" => Some(crate::land::value::INDUSTRIAL_FLOORS_MAX), _ => None };
             if let Some(c) = cap { if floors > c { floors = c; } }
             let product = hbu.product.map(|i| crate::land::products::PRODUCTS[i].key);
-            let Some(uw) = super::devplan::underwrite_development(s, p, bbl, use_, floors, hbu.coverage, None, 0.0, product, 0.5, None) else { continue };
+            let Some(uw) = super::devplan::underwrite_development(s, p, bbl, use_, floors, hbu.coverage, None, 0.0, product, 0.5, None, Some(&r.id)) else { continue };
             if !uw.financeable { continue; }
             let eq = uw.plan.equity * super::room::sponsor_share_of(s, r);
             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_, plan: uw.plan, redev: false, reuse: false, rank: (b - max(w, sv)) / max(1.0, eq), alt: w, net: sv, ask: top });
@@ -226,7 +226,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             continue;
         }
         if best.plan == "convert" {
-            let Some(plan) = super::devplan::plan_reuse_at(s, p, bbl, mark, "multifamily", None) else { continue };
+            let Some(plan) = super::devplan::plan_reuse_at(s, p, bbl, mark, "multifamily", None, Some(&r.id)) else { continue };
             let eq = plan.equity * super::room::sponsor_share_of(s, r);
             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
             continue;

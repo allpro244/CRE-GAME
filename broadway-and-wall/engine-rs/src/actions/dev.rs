@@ -177,7 +177,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (mix, costTotal): the mix in its written order
         "constructionQuotes" => {
             let mix = super::ordered_mix(0, &[]).unwrap_or_default();
-            let qs = crate::month::devdesk::construction_quotes(s, &mix, num(args, 1));
+            let qs = crate::month::devdesk::construction_quotes(s, &crate::month::devdesk::asker(s, Some(crate::month::devdesk::YOU)), &mix, num(args, 1));
             ret(Value::Array(qs.iter().map(|q| { let mut o = serde_json::json!({ "lender": q.lender, "ratePct": jnum(q.rate_pct), "ltcMax": jnum(q.ltc_max), "points": jnum(q.points), "open": q.open });
                 if let Some(w) = &q.why { o["why"] = Value::String(w.clone()); } o }).collect()))
         }
@@ -200,7 +200,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 let opp = credit::owned_holding_value(s, &mut dv, p, &mut snap, &h);
                 // the whole plan, as planDevelopment answers it: the study beside it reads its rents, costs and cap rate
                 let of = [Value::String(bbl.clone()), Value::String("mixed".into())];
-                crate::month::devplan::plan_reuse_at(s, p, &bbl, opp, target, mix.as_ref()).map_or(Value::Null, |x| plan_whole_json(s, &of, &x))
+                crate::month::devplan::plan_reuse_at(s, p, &bbl, opp, target, mix.as_ref(), Some(crate::month::devdesk::YOU)).map_or(Value::Null, |x| plan_whole_json(s, &of, &x))
             }))
         }
         // read only: the desk's plan (the fields Rust's plan carries, under DevPlan's names)
@@ -464,7 +464,7 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
         let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl);
         let Some(rec) = rec.filter(|r| r.class == AssetClass::Land && !(r.bldgArea.0 > 0.0)) else { return Outcome::err("Build-to-suit needs a vacant lot.") };
         let _ = rec;
-        let ask = crate::month::devplan::Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
+        let ask = crate::month::devplan::Ask { by: Some(crate::month::devdesk::YOU.into()), use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
         let Some(plan) = crate::month::devplan::plan_development(s, p, bbl, &ask) else { return Outcome::err("That building does not fit this site. Change the floors or the lot coverage.") };
         let m = s.month;
         let h = s.holdings.get_mut(bbl).unwrap();
@@ -627,7 +627,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     let mut dv = streetmonth::DeskViews::new(p);
     let h = s.holdings.get(bbl).unwrap().clone();
     let opportunity = credit::owned_holding_value(s, &mut dv, p, &mut snap, &h);
-    let Some(plan) = crate::month::devplan::plan_reuse_at(s, p, bbl, opportunity, target, mix) else { return Outcome::err("That conversion cannot be planned.") };
+    let Some(plan) = crate::month::devplan::plan_reuse_at(s, p, bbl, opportunity, target, mix, Some(crate::month::devdesk::YOU)) else { return Outcome::err("That conversion cannot be planned.") };
     let (total, fund, closed) = groundbreak_purse(s, &mut dv, p, &mut snap, bbl);
     if let Some(c) = closed { return Outcome::err(c); }
     if let Some(why) = crate::month::fundlimits::job_refusal(s, p, bbl, plan.equity + plan.points_cost) { return Outcome::err(why); }
@@ -675,6 +675,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     d.shell = Some(crate::month::devmonth::standing_shell(s, bbl));
     d.design = crate::month::devmonth::design_of(&d.shell);
     s.developments.set(bbl, d);
+    crate::month::devdesk::sign_yours(s, bbl, plan.spread, plan.open_spread, 0.0);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     let party = crate::month::privatecredit::firm_short(s);
     crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(target.into()),
@@ -693,6 +694,7 @@ fn player_ask(args: &[Value]) -> crate::month::devplan::Ask {
     let c = |k: &str| custom.get(k).cloned().unwrap_or(Value::Null);
     let opt = |v: &Value| v.as_f64();
     crate::month::devplan::Ask {
+        by: Some(crate::month::devdesk::YOU.into()),
         use_: super::text(args, 1), floors: num(args, 2), coverage: opt(arg(args, 3)).unwrap_or(0.6), cost_mult: None,
         // custom.bts, as the pro forma reads it (proposedBts; a product's anchors take its place)
         bts: serde_json::from_value::<BtsCommitment>(c("bts")).ok().map(|b| crate::land::Bts { use_: crate::month::devplan::class_ix(b.r#use.as_str()), credit: b.credit.0, sf: b.sf.0, rent_psf: b.rentPsf.0, term_m: b.termM.0, ti_psf: b.tiPsf.0 }),
@@ -716,7 +718,7 @@ fn plan_json(x: &crate::month::devplan::Plan) -> Value {
         ("leaseUpForgone", x.lease_up_forgone), ("leaseUpTauM", x.lease_up_tau_m), ("marketShare", x.market_share), ("leaseUpCovered", x.lease_up_covered),
         ("costTotal", x.cost_total), ("landBasis", x.land_basis), ("landCarry", x.land_carry), ("basisTotal", x.basis_total), ("stabNoi", x.stab_noi),
         ("exitYield", x.exit_yield), ("taxYr1", x.tax_yr1), ("taxLoadPct", x.tax_load_pct), ("ltc", x.ltc), ("ltcMax", x.ltc_max),
-        ("commitment", x.commitment), ("interestReserve", x.interest_reserve), ("ratePct", x.rate_pct), ("points", x.points), ("pointsCost", x.points_cost),
+        ("commitment", x.commitment), ("interestReserve", x.interest_reserve), ("ratePct", x.rate_pct), ("openSpread", x.open_spread), ("points", x.points), ("pointsCost", x.points_cost),
         ("equity", x.equity), ("equityAtClose", x.equity_at_close), ("months", x.months), ("yieldOnCost", x.yield_on_cost),
         ("yieldOnCostExLand", x.yield_on_cost_ex_land), ("exitCap", x.exit_cap), ("requiredYield", x.required_yield), ("hurdleRatio", x.hurdle_ratio),
         ("spec", x.spec), ("btsShare", x.bts_share)] { o.insert(k.into(), n(v)); }
@@ -894,6 +896,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     };
     let opt = |v: &Value| v.as_f64();
     let ask = devplan::Ask {
+        by: Some(crate::month::devdesk::YOU.into()),
         use_: use_.clone(), floors: num(args, 2), coverage: opt(arg(args, 3)).unwrap_or(0.6), cost_mult: None,
         bts: bts.as_ref().map(|b| crate::land::Bts { use_: devplan::class_ix(b.r#use.as_str()), credit: b.credit.0, sf: b.sf.0, rent_psf: b.rentPsf.0, term_m: b.termM.0, ti_psf: b.tiPsf.0 }),
         land_basis: None, lead_m: 0.0, ltc_wanted: opt(arg(args, 5)), product: c("product").as_str().map(String::from),
@@ -918,7 +921,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let margin = crate::jsnum::round(plan.cost_total * 0.06);
     let whole = plan.equity + plan.points_cost + margin + hedge;
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
-    let (site_due, site_balance, site_penalty, _) = site_debt(s, bbl);
+    let (site_due, site_balance, site_penalty, site_lender) = site_debt(s, bbl);
     let site_file = s.holdings.get(bbl).map_or(0.0, crate::month::facility::file_due_on);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
         return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");
@@ -1011,7 +1014,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     });
     match kind.as_str() {
         "cap" => { j["takeout"] = serde_json::json!({ "kind": "cap", "strike": crate::jsnum::fixed(idx + 1.5, 2), "expiresM": m + plan.months + 60.0 }); }
-        "fixed" => { j["takeout"] = serde_json::json!({ "kind": "fixed", "ratePct": crate::jsnum::fixed(idx + 2.1 + 0.75, 2) }); }
+        "fixed" => { j["takeout"] = serde_json::json!({ "kind": "fixed", "ratePct": crate::jsnum::fixed(idx + plan.open_spread + 0.75, 2) }); }
         _ => {}
     }
     if let Some((pct, years)) = crate::month::takeover::abatement_at_start(&s.econ) { j["taxAbate"] = serde_json::json!({ "pct": pct, "years": years }); }
@@ -1032,6 +1035,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     }
     let bts_held = d.bts.clone();
     s.developments.set(bbl, d);
+    crate::month::devdesk::sign_yours(s, bbl, plan.spread, plan.open_spread, if site_lender.as_deref() == Some(plan.lender) { site_balance } else { 0.0 });
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     devplan::drop_bts_prospect(s, bbl);
     if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }
@@ -1105,7 +1109,8 @@ fn takeout_read(econ: &Value, plan: &Value, kind: &str) -> Value {
     let f = |o: &Value, k: &str| o.get(k).and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     let idx = f(econ, "indexRate");
     let strike = crate::jsnum::fixed(idx + 1.5, 2);
-    let at = |i: f64| if kind == "fixed" { idx + 2.1 + 0.75 } else if kind == "cap" { crate::jsnum::min(i, strike) + 2.1 } else { i + 2.1 };
+    let over = f(plan, "openSpread");
+    let at = |i: f64| over + if kind == "fixed" { idx + 0.75 } else if kind == "cap" { crate::jsnum::min(i, strike) } else { i };
     let rate = crate::jsnum::fixed(at(idx), 2);
     let stress = crate::jsnum::fixed(at(idx + 3.0), 2);
     let (commit, noi, exit) = (f(plan, "commitment"), f(plan, "stabNoi"), f(plan, "exitYield"));

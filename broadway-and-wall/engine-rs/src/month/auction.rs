@@ -268,7 +268,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let recourse = you_pay > 0.0;
     if you_pay > 0.0 { s.cash = JsNum(s.cash.0 - you_pay); fund::log_books_deed(s, "debtSvc", you_pay, bbl, false); }
     let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("auction".into()), why: None });
-    if senior_hole > 0.0 && !loan_rec { rivaldebt::charge_lender_loss(s, &senior_holder, senior_hole, who(LossClass::Income)); }
+    if senior_hole > 0.0 && !loan_rec { rivaldebt::charge_lender_loss(s, &senior_holder, rivaldebt::kept(senior_hole, loan_of(&h).and_then(|l| l.share)), who(LossClass::Income)); }
     if mezz_hole > 0.0 && !mezz_rec { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_hole, who(LossClass::Junior)); }
     if let Some(loan) = loan_of(&h) {
         let mut d = s.holdings.get(bbl).and_then(|x| loan_of(x)).and_then(|l| l.dflt);

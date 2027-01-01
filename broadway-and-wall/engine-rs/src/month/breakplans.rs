@@ -53,7 +53,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     o: &CityGround) -> bool {
     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || !(rec.lotArea.0 > 0.0) { return false; }
     let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
-    let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, floors, plate, o.land_basis, 0.0, o.product, o.spec.unwrap_or(0.5), o.ltc) else { return false };
+    let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, floors, plate, o.land_basis, 0.0, o.product, o.spec.unwrap_or(0.5), o.ltc, o.firm_id) else { return false };
     let plan = u.plan;
     let (sf, floors, prog, months) = (plan.sf, plan.floors, plan.mix.clone(), plan.months);
     let start_m = s.month.0;
@@ -134,7 +134,7 @@ pub fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::m
     let standing = redev && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
     let stretch = super::streetread::equity_stretch(s);
     let s: &GameState = s;
-    let uw = |land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &pl.r#use, pl.floors.0, pl.plate.0, land, 0.0, None, pl.spec.0, Some(pl.ltc.0));
+    let uw = |land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &pl.r#use, pl.floors.0, pl.plate.0, land, 0.0, None, pl.spec.0, Some(pl.ltc.0), Some(&s.rivals[fi].id));
     let now = uw(if standing && land_ov.is_none() { Some(super::devfeas::redevelopment_basis(s, &rec, mk)) } else { land_ov })?;
     let land = now.plan.land_basis;
     let u = match price { Some(px) => uw(Some(px)).unwrap_or(now), None => now };

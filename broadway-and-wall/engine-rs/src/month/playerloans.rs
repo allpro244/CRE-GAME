@@ -42,8 +42,8 @@ pub(super) fn product_row(id: &str) -> (&'static str, bool) {
 pub fn product_lender(id: &str) -> &'static str { product_row(id).0 }
 /// debt.ts loanLender
 pub fn loan_lender(l: &Loan) -> String { l.holder.clone().unwrap_or_else(|| product_row(&l.product).0.to_string()) }
-/// The loan on a building as the lender it is paid off to reads it: (who, how much comes back).
-pub fn owed_on(h: &Holding) -> Option<(String, f64)> { h.loan.val().map(|l| (loan_lender(l), l.balance.0)) }
+/// The loan on a building as the lender it is paid off to reads it: (who, how much of its own comes back).
+pub fn owed_on(h: &Holding) -> Option<(String, f64)> { h.loan.val().map(|l| (loan_lender(l), super::rivaldebt::kept(l.balance.0, l.share))) }
 /// debt.ts ltvTested
 pub fn ltv_tested(l: &Loan) -> bool { product_row(&l.product).1 }
 /// debt.ts covenantTestMonth: Mar, Jun, Sep, Dec
@@ -306,7 +306,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         let h = s.holdings.get(bbl).unwrap();
         if h.loan.val().is_none() {
             let mz = h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0);
-            return if mz { service_mezz(s, dv, p, snap, rec, bbl) } else { 0.0 };
+            return if mz { service_mezz(s, dv, p, snap, rec, bbl, asset_cf, swept) } else { 0.0 };
         }
     }
     let q = s.month.0;
@@ -480,7 +480,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     }
     if loan_of(s, bbl).balance.0 == 0.0 {
         s.holdings.get_mut(bbl).unwrap().loan = Nullable::Null;
-        cash_out += service_mezz(s, dv, p, snap, rec, bbl);
+        cash_out += service_mezz(s, dv, p, snap, rec, bbl, asset_cf - cash_out, swept);
         return cash_out;
     }
     if q >= loan_of(s, bbl).maturityM.0 && first_may_open(s, bbl) {
@@ -498,7 +498,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             });
         }
     }
-    cash_out += service_mezz(s, dv, p, snap, rec, bbl);
+    cash_out += service_mezz(s, dv, p, snap, rec, bbl, asset_cf - cash_out, swept);
     cash_out
 }
 
@@ -569,6 +569,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             // a fee the player cannot pay goes on the new loan, which has room for it
             fresh.balance = JsNum(write + (costs - costs_paid));
             fresh.principal = fresh.balance;
+            super::rivaldebt::lead_yours(s, bbl, &mut fresh);
             // (its coverage test is read on the loan written, which can be less than the most this lender would write)
             let (keeps, test_m) = balloon::coverage_kept(s, &lad.product, Some(cond), fresh.balance.0, fresh.ratePct.0, c.noi);
             fresh.minDSCR = JsNum(keeps);
@@ -604,7 +605,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
 }
 
 /// debt.ts serviceMezz: the junior's coupon, its arrears and file, and its balloon
-pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str) -> f64 {
+pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, spare: f64, swept: &mut f64) -> f64 {
     let addr = rec.address.clone();
     let m = match s.holdings.get(bbl).unwrap().mezz.as_ref() { Some(Nullable::Val(m)) => m.clone(), _ => return 0.0 };
     if m.balance.0 <= 0.0 {
@@ -650,6 +651,17 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
             news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} has missed 3 payments. {holder} opened a default file. First mortgage not affected."));
         }
     }
+    test_mezz(s, rec, bbl, &addr, &holder);
+    if coupon > 0.0 && mezz_mut(s, bbl).sweep {
+        // (what the first mortgage leaves: its own sweep comes first)
+        let mm = mezz_mut(s, bbl);
+        let surplus = min(max(0.0, spare - pmt), mm.balance.0);
+        if surplus > 0.0 {
+            mm.balance = JsNum(mm.balance.0 - surplus);
+            coupon += surplus;
+            *swept += surplus;
+        }
+    }
     if s.month.0 >= m.maturityM.0 && !has_file(s, bbl) {
         let bal = mezz_mut(s, bbl).balance.0;
         let h = holding(s, bbl);
@@ -667,6 +679,35 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
         }
     }
     coupon
+}
+
+/// Income over the year's payments on both loans, as Cordage counts them (actions/debt.rs `MEZZ_MIN_DSCR`).
+pub fn both_loans_dscr(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<f64> {
+    let on = |l: Option<&Loan>| l.map_or(0.0, |l| crate::actions::debt::service_30(l.balance.0, l.ratePct.0));
+    let due = on(h.loan.val()) + on(h.mezz.as_ref().and_then(|m| m.val()));
+    (due > 0.0).then(|| cr::covenant_noi_yr(s, rec, h) / due)
+}
+/// THE SECOND LOAN'S OWN TEST, every quarter once it is a year old: failing it, the income left after both payments goes to
+/// pay it down until it has passed two in a row, as a bond loan's does (`cash_trap`). It is no default. A loan signed before
+/// it was tested is not.
+fn test_mezz(s: &mut GameState, rec: &ParcelRecord, bbl: &str, addr: &str, holder: &str) {
+    let q = s.month.0;
+    let m = mezz_mut(s, bbl).clone();
+    if !cash_trap(&m) || !(m.minDSCR.0 > 0.0) || q < m.originM.0 + 12.0 || !tested_in(&m, q) { return; }
+    let h = holding(s, bbl);
+    let Some(d) = both_loans_dscr(s, rec, &h) else { return };
+    let failed = d < if m.sweep { sweep_ends_at(&m) } else { m.minDSCR.0 };
+    let clean = if failed { 0.0 } else { m.cleanQs.0 + 1.0 };
+    {
+        let mm = mezz_mut(s, bbl);
+        (mm.dscrFail, mm.cleanQs) = (Some(failed), JsNum(clean));
+        if failed { mm.sweep = true; } else if clean >= 2.0 { mm.sweep = false; }
+    }
+    if failed && !m.sweep {
+        news(s, NewsItemKind::Warn, format!("Covenant breach at {addr}: T-12 DSCR on both loans {}x, {} needed. {holder} cash sweep on.", fx(d, 2), fx(m.minDSCR.0, 2)));
+    } else if m.sweep && !failed && clean >= 2.0 {
+        news(s, NewsItemKind::Info, format!("{addr} has met its mezzanine covenant for 2 straight quarters. Cash sweep lifted."));
+    }
 }
 
 #[cfg(test)]

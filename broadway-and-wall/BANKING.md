@@ -167,9 +167,9 @@ through its spread:
 | paper | benchmark | spread | notes |
 |---|---|---|---|
 | Senior desks (`quote`) | loan index (fixed) / short index (floating) | product sheet | unchanged arithmetic |
-| Mezz | loan index | 8.0 | now widens with the window; it was flat |
-| Revolver | **short index** | 4.0 | at the line bank's appetite, plus your standing; it was the loan index + 4, flat |
-| Construction | loan index | desk table | the fund passes none of the window on (`ease: 0`); relationship discount on the same convex curve (`relCurve`) |
+| Mezz | loan index | 8.0 | now widens with the window; it was flat. Sized on the income as well as the value since 2026-12-31 |
+| Revolver | **short index** | 4.0 | at the line bank's appetite, plus your standing; it was the loan index + 4, flat. Until 2026-12-31 it was never charged under the loan index |
+| Construction | loan index until 2026-12-31, then the short index while it builds | desk table | the fund passes none of the window on (`ease: 0`); relationship discount on the same convex curve (`relCurve`) |
 | Private credit | Cordage's floating sheet | + 2.5–5.0 draw | it was index + 6–9, flat; advance moves with underwriting standards |
 
 ## Lender types at the workout table
@@ -446,7 +446,12 @@ meet the same tests at a lender. The code for each is in one place.
 | Most to one borrower, local bank | three quarters of the legal limit: 15% of the whole bank's capital | `rivaldebt.rs name_limit` |
 | Most to one borrower, national bank | its biggest loan | same |
 | Most to one borrower, conduit, agency, insurer, fund | none: it sells the loan on or has a parent behind it | same |
-| Spare capital | capital over its target, less its loans | `rivaldebt.rs room_of`, `playerquote.rs concentration_room_why` |
+| A loan over a local bank's limit | it writes the loan, keeps what its limit and spare capital allow and sells the rest to banks out of town ([12 CFR 32.2](https://www.law.cornell.edu/cfr/text/12/32.2), [OCC 97-21](https://www.occ.gov/news-issuances/bulletins/1997/bulletin-1997-21a.pdf)). It earns and loses on its own part. The credit line, a portfolio loan and a loan in trouble cannot be sold | `rivaldebt.rs reach`, `lead`, the loan's `share` |
+| A credit line | no more than the bank's limit on one borrower, less its other loans to you. What is drawn is never called for that. With nothing drawn it is at the bank with the most room | `pricing.rs line_lender`, `credit.rs line_sizing` |
+| Construction | the one of the four lenders that costs least, what it lends short of the most on offer counted as the builder's own money, on the borrower's own record. Over the short rate while it builds, then the ten-year at that lender's price for a finished building ([one lender's sheet](https://www.capitalimpact.org/download/construction-tenant-improvement-rehab-loans)). What is promised and not yet drawn counts against the bank | `devdesk.rs` |
+| A second loan | income of 1.10 times the payments on both loans, each paid down over 30 years ([Greystone](https://www.greystone.com/wp-content/uploads/2020/06/Fannie-Mae-Greystone-Mezzanine-Loan-Term-Sheet.pdf)), when it is written and every quarter once it is a year old. Failing it, spare cash pays the second loan down | `actions/debt.rs mezz_quote`, `playerloans.rs test_mezz` |
+| A firm bought whole | its loans are paid off, at what each charges for that, and the buyer borrows on its own name | `takeprivate.rs`, `takeovers.rs borrow_again` |
+| Spare capital | capital over its target, less its loans and what it has promised on buildings going up | `rivaldebt.rs room_of`, `playerquote.rs concentration_room_why` |
 | A loan it already has | comes back to it when it is refinanced, and counts as room | `paid_back`, `old` |
 | Too much of one building type | it lends a smaller share on that type | `quote.rs class_cut` |
 | Maturity nobody will refinance | the lender decides (`workout::desk_will_extend`): 12 months at its own terms, then default. The paydown it asks for is paid in cash or there is no extension; a fee the borrower cannot pay goes on the loan. Twice at most (a judgement: no source gives a limit) | `maturities.rs`, `streetloans.rs roll_balloon`, `playerworkout.rs` |
@@ -484,7 +489,7 @@ them.
 
 Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
 
-**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The banks that buy parts of a large loan are out of town and always there: in a bad year they too would hold back. A bank may lead a loan of which it keeps very little; many ask a lead bank to keep more, and no source gives a rule.
 
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 

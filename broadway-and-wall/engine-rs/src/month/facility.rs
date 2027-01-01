@@ -89,7 +89,7 @@ pub(crate) fn note_of(f: &Facility) -> Loan {
         prepay: f.prepay, prepayUntilM: f.prepayUntilM, kicker: None, extensions: None, principal: f.drawn, balance: f.balance, ratePct: f.ratePct, spread: f.spread.unwrap_or(JsNum(0.0)),
         ioUntilM: f.ioUntilM, amortYears: f.amortYears, maturityM: f.maturityM, monthlyPmt: f.monthlyPmt, capPremium: None, minDSCR: f.minDSCR, maxLTV: f.maxLTV,
         sweep: f.sweep == Some(true), cleanQs: f.cleanQs.unwrap_or(JsNum(0.0)), dscrFail: f.dscrFail, trap: f.trap, testM: f.testM, breachMs: None, curedPaid: None,
-        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, cap: f.cap.clone(),
+        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, share: None, cap: f.cap.clone(),
     }
 }
 /// (what is owed, what paying it off early costs on top)

@@ -9,7 +9,7 @@
 //! TypeScript prices it in its own engine, and the reader reports it.
 
 use crate::jsnum::min;
-use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, RentClimb, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, SaleFit, TenderExp, TierCtx, LOT_X, REC_STRIDE, SALE_FIT};
+use crate::land::market::{Abate, Bands, Builder, DeskPx, LandQueue, LocBands, RentClimb, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, SaleFit, TenderExp, TierCtx, LOT_X, REC_STRIDE, SALE_FIT};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
 use crate::state::{JsMap, JsNum};
@@ -39,6 +39,12 @@ fn by_class<V, U>(m: &JsMap<V>, f: impl Fn(&V) -> R<U>) -> R<PerClass<U>> {
     Ok(PerClass { office: row(0)?, retail: row(1)?, multifamily: row(2)?, industrial: row(3)? })
 }
 
+/// The construction loan the land under a building is priced with (devdesk.rs `lender_now`).
+fn builder_of(e: &Econ) -> Builder {
+    let d = super::devdesk::lender_now(e);
+    let (spread, open_spread) = super::devdesk::construction_spreads(e, d.0, 0.0);
+    Builder { spread, open_spread, points: d.2, scale: d.3, cap: d.4 }
+}
 /// landRs.ts landMarketRs: the econ's fields the land kernel reads, picked off it.
 fn econ_fields(e: &Econ) -> R<Market> {
     let one = |x: &Option<JsNum>| may(x.as_ref(), num);
@@ -66,6 +72,7 @@ fn econ_fields(e: &Econ) -> R<Market> {
         tierCtx: may(e.tierCtx.as_ref(), |t| Ok(TierCtx { month: num(&t.month)?, vintage: Some(by_class(&t.vintage, num)?) }))?,
         opexIdx: may(e.opexIdx.as_ref(), |o| Ok(OpexIdx { labour: num(&o.labour)?, energy: num(&o.energy)?, ins: num(&o.ins)? }))?,
         desk: may(desk, |p| Ok(DeskPx { fund: num(&p.fund)?, opex: num(&p.opex)?, el: loss(&p.el)?, cap: loss(&p.cap)? }))?,
+        builder: Some(builder_of(e)), shortIndex: Some(super::pricing::short_index_of(e)),
         // e.gov?.policy.abate ?? undefined
         abate: may(e.gov.as_ref().and_then(|g| g.policy.abate.val()), |a| Ok(Abate { pct: num(&a.pct)?, years: num(&a.years)? }))?,
     })
@@ -155,6 +162,8 @@ fn market_key(e: &Econ, out: &mut Vec<u64>) {
         for d in [&p.el, &p.cap] { for k in ["construction", "land"] { opt(o, d.get(k), n); } }
     });
     opt(o, e.gov.as_ref().and_then(|g| g.policy.abate.val()), |o, a| { n(o, &a.pct); n(o, &a.years); });
+    let b = builder_of(e);
+    o.extend([super::pricing::short_index_of(e), b.spread, b.open_spread, b.points, b.scale, b.cap].map(f64::to_bits));
 }
 /// The markets market_of has made on any thread (Market.gen): the land prices struck on one are kept by its number.
 static MARKET_GEN: AtomicU64 = AtomicU64::new(0);

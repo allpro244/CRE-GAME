@@ -41,7 +41,7 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     if surplus > 0.0 { fund::log_books_deed(s, "sold", surplus, bbl, false); }
     if shortfall > 0.0 {
         let lender = d.lender.clone().unwrap_or_else(|| "the construction lender".into());
-        super::rivaldebt::charge_lender_loss(s, &lender, shortfall, Some(super::rivaldebt::Who {
+        super::rivaldebt::charge_lender_loss(s, &lender, super::rivaldebt::kept(shortfall, d.share), Some(super::rivaldebt::Who {
             borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()), cls: LossClass::Construction, how: Some("forced sale".into()), why: None }));
     }
     // whoever finishes it signs a new fixed price for the work left, so a cost-plus job takes on that contract's premium

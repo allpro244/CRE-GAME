@@ -405,7 +405,14 @@ pub struct MezzQuote { pub available: bool, pub principal: f64, pub ratePct: f64
     #[serde(skip_serializing_if = "Option::is_none")] pub why: Option<String> }
 const MEZZ_SENIOR_OK: [&str; 4] = ["savings", "harbor", "pelican", "conduit"];
 
-/// debt.ts mezzQuote: what Cordage would put behind a clean bank senior, to the top of the stack it writes.
+/// The income a second loan needs, over the payments on both loans with each paid down over 30 years, when it is written and
+/// at every test after: Greystone's sheet for one behind an agency loan asks 1.10 of the two together on a 30-year schedule.
+/// https://www.greystone.com/wp-content/uploads/2020/06/Fannie-Mae-Greystone-Mezzanine-Loan-Term-Sheet.pdf
+pub const MEZZ_MIN_DSCR: f64 = 1.10;
+/// A year's payments on a loan paid down over that time.
+pub fn service_30(balance: f64, rate_pct: f64) -> f64 { 12.0 * crate::month::quote::monthly_payment(balance, rate_pct, 30.0) }
+/// debt.ts mezzQuote: what Cordage would put behind a clean bank senior: the least of what the value, the income and the
+/// yield on both loans leave it.
 pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> MezzQuote {
     use crate::month::{playerquote as pq, quote as qt, pricing};
     let empty = |why: &str| MezzQuote { available: false, principal: 0.0, ratePct: 0.0, points: 0.025, termM: 84.0, ltvCombined: 0.0, why: Some(why.to_string()) };
@@ -420,28 +427,40 @@ pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate:
     let product = qt::product_by_id("mezz").expect("the mezz sheet");
     if let Some(why) = pq::closed_why(s, &product) { return empty(&why); }
     if !qt::window_open(s, &product) { return empty("Cordage is not quoting you mezzanine debt at this time."); }
-    let (value, held) = mezz_value(s, dv, p, snap, &h, &rec);
+    let (value, held, noi) = mezz_value(s, dv, p, snap, &h, &rec);
     let klass = rec.class.as_str();
     let attach0 = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
     let sheet = qt::stated_ltv(s, &product, Some(klass), Some(h.condition.as_str()), attach0, qt::LossAt::default(), 1.0, false);
     let room = max(0.0, value * sheet - loan.balance.0);
-    let principal = (room / 25_000.0).floor() * 25_000.0;
-    if principal < 250_000.0 { return empty(&format!("Cordage caps combined LTV at {}%, which leaves less than its $250K minimum behind your first mortgage.", crate::fmt::to_fixed(sheet * 100.0, 0))); }
-    let stack_top = if value > 0.0 { (loan.balance.0 + principal) / value } else { 0.0 };
-    let attach = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
-    let spread = pricing::mezz_spread(s, &product, qt::loan_el(s, &product, stack_top, Some(klass), attach));
-    let rate_pct = pricing::bank_rate_pct(s.econ.indexRate.0, spread, pricing::sponsor_standing(s).spread_add, 0.0, 0.0);
+    let whole = |x: f64| (x / 25_000.0).floor() * 25_000.0;
+    let rate_at = |s: &GameState, principal: f64| {
+        let stack_top = if value > 0.0 { (loan.balance.0 + principal) / value } else { 0.0 };
+        let spread = pricing::mezz_spread(s, &product, qt::loan_el(s, &product, stack_top, Some(klass), attach0));
+        pricing::bank_rate_pct(s.econ.indexRate.0, spread, pricing::sponsor_standing(s).spread_add, 0.0, 0.0)
+    };
+    // (its payments are worked out at the rate of the most the value allows, the dearest there is: a smaller loan costs no more)
+    let by_income = max(0.0, (max(0.0, noi) / MEZZ_MIN_DSCR - service_30(loan.balance.0, loan.ratePct.0)) / service_30(1.0, rate_at(s, whole(room))));
+    let by_yield = max(0.0, max(0.0, noi) / product.debt_yield - loan.balance.0);
+    let principal = whole(min(room, min(by_income, by_yield)));
+    if principal < 250_000.0 {
+        let left = "which leaves less than its $250K minimum behind your first mortgage";
+        return empty(&if whole(room) < 250_000.0 { format!("Cordage caps combined LTV at {}%, {left}.", crate::fmt::to_fixed(sheet * 100.0, 0)) }
+            else if by_income <= by_yield { format!("Cordage needs income of {}x the payments on both loans, {left}.", crate::fmt::to_fixed(MEZZ_MIN_DSCR, 2)) }
+            else { format!("Cordage needs income of {}% of both loans, {left}.", crate::fmt::to_fixed(product.debt_yield * 100.0, 1)) });
+    }
+    let rate_pct = rate_at(s, principal);
     MezzQuote { available: true, principal, ratePct: rate_pct, points: crate::month::tables::get(crate::month::tables::PRODUCT_POINTS, "mezz").unwrap_or(0.0),
         termM: product.term_m, ltvCombined: (loan.balance.0 + principal) / max(1.0, held), why: None }
 }
-/// What Cordage lends against: (that, the first lender's appraisal, which the page shows both loans against). Today's
+/// What Cordage lends against: (that, the first lender's appraisal, which the page shows both loans against, the income it
+/// counts, less the leases about to end as any lender does). Today's
 /// appraisal, and no more than the building cost while it is newly bought, as for any lender (balloon.rs debt_collateral),
 /// nor than the first lender holds it at: the two loans went to 108% of the price, and the page promised 91% and then
 /// showed 109%.
-fn mezz_value(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holding, rec: &ParcelRecord) -> (f64, f64) {
+fn mezz_value(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holding, rec: &ParcelRecord) -> (f64, f64, f64) {
     let c = crate::month::balloon::debt_collateral(s, dv, p, snap, h, rec);
     let held = crate::month::playerloans::lender_value(s, dv, rec, h);
-    (min(held, c.cost_cap.map_or(c.value, |k| min(c.value, k))), held)
+    (min(held, c.cost_cap.map_or(c.value, |k| min(c.value, k))), held, c.noi * c.hair)
 }
 
 /// debt.ts placeMezz (withinAdvanceCap over placeMezzUncapped): Cordage's mezz closed behind the senior, the points
@@ -474,7 +493,7 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
         "product": "mezz", "holder": "Cordage Debt Partners", "floating": false, "points": q.points, "recourse": false,
         "prepay": "stepdown", "prepayUntilM": month + 48.0, "principal": q.principal, "balance": q.principal, "ratePct": q.ratePct,
         "spread": crate::jsnum::fixed(q.ratePct - s.econ.indexRate.0, 2), "ioUntilM": month + product.io_m, "amortYears": 30,
-        "maturityM": month + q.termM, "monthlyPmt": round((q.principal * q.ratePct) / 100.0 / 12.0), "minDSCR": product.min_dscr,
+        "maturityM": month + q.termM, "monthlyPmt": round((q.principal * q.ratePct) / 100.0 / 12.0), "minDSCR": MEZZ_MIN_DSCR, "trap": true,
         "maxLTV": product.max_ltv, "sweep": false, "cleanQs": 0, "originM": month,
     })).expect("the mezz note");
     // a NaN appraisal is saved as null and the key stays (set as JsNum, not through json!)
@@ -572,9 +591,10 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
         else if release_price > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes {} to release the building from the facility.", money(need), money(release_price)) }
         else { format!("You need {} at closing beyond the new loan, more than your cash and available credit.", money(need)) });
     }
-    let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
+    let Some(mut new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
         return Outcome::err("This lender declined the loan.");
     };
+    crate::month::rivaldebt::lead_yours(s, bbl, &mut new_loan);
     let net_draw = principal - old_bal;
     s.cash = JsNum(s.cash.0 + (net_draw - fee));
     let ps = crate::month::sale::partner_share(s, &h);

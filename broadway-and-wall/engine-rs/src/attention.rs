@@ -807,7 +807,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if crate::month::credit::fund_purse(s, Some(h)) { continue; }
             monthly += loan_pmt(&h.loan) + mezz_pmt(h);
         }
-        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
+        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * crate::month::pricing::loc_rate(s)) / 100.0 / 12.0;
         // (debt service draws the line when cash is out, so what is free on it is cover: a firm that had just paid $324K down on
         // it, with $2.4M free, was stopped for being short)
         let free = match (p, snap.as_mut(), dv.as_mut()) { (Some(p), Some(sn), Some(dv)) => max(0.0, crate::month::credit::loc_available(s, dv, p, sn)), _ => parked_on_line(s) };

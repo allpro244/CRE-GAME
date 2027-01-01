@@ -300,11 +300,11 @@ pub fn leaving(t: &Tenant) -> bool { t.nonRenewM.is_some() || t.leavingFor.as_de
 /// the rest, as it does for a competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month
 /// is struck (lenders.rs parentCall): the closing comes later than the handshake. Ten of twelve loans quoted on a building the
 /// day its price was agreed in the first month were gone a month later, with the deposit paid. A lender another one beats on
-/// both size and cost has no loan to find the money for. A local bank has no parent, and lends what it has.
+/// both size and cost has no loan to find the money for. A local bank has no parent, and sells the part it cannot hold.
 pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
     use super::{quote as qt, rivaldebt};
     let deals: Vec<(String, f64)> = s.talks.iter().flat_map(|t| &t.0).filter(|(_, t)| t.agreed == Some(true)).filter_map(|(b, t)| Some((b.to_string(), t.agreedPrice?.0))).collect();
-    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::capital_left(l)))).collect();
+    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::reach(l, rivaldebt::name_limit(s, l), rivaldebt::capital_left(l), rivaldebt::capital_left(l))))).collect();
     // what your deals want of each lender, all of them together: two that count the same money left one short
     let mut wants: Vec<f64> = vec![0.0; desks.len()];
     if deals.is_empty() { return; }

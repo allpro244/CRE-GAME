@@ -75,7 +75,7 @@ fn year() -> Value {
                 if f(l, "originM") > m - 12.0 { new.push(json!([who, l["lender"], l["product"], l["klass"], b.round(), f(l, "ratePct"), if val > 1.0 { (b / val * 1000.0).round() / 1000.0 } else { 0.0 }, f(l, "maturityM") - f(l, "originM")])); }
             }
         }
-        let player: Vec<Value> = s.holdings.0.iter().filter_map(|(_, h)| h.loan.val()).filter(|l| l.balance.0 > 0.0).map(|l| json!([l.lender, l.product, l.balance.0.round(), l.ratePct.0, l.maturityM.0])).collect();
+        let player: Vec<Value> = s.holdings.0.iter().filter_map(|(_, h)| h.loan.val()).filter(|l| l.balance.0 > 0.0).map(|l| json!([l.product, l.product, l.balance.0.round(), l.ratePct.0, l.maturityM.0])).collect();
         let lenders: Vec<Value> = all["lenders"].as_array().into_iter().flatten().map(|l| json!({ "name": l["name"], "kind": l["kind"], "book": f(l, "book").round(), "capital": f(l, "capital").round(), "px": l["px"], "failedM": l["failedM"], "py": l["incPrevYr"], "chargeOffsTotal": f(l, "chargeOffsTotal").round() })).collect();
         let firms = all["rivals"].as_array().unwrap();
         let alive: Vec<&Value> = firms.iter().filter(|r| r["failedM"].is_null()).collect();

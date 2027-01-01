@@ -27,7 +27,7 @@ const REFI_FEE: f64 = 0.01;
 /// debt.ts CAP_TERM_M
 const CAP_TERM_M: f64 = 36.0;
 /// The smallest first mortgage any lender writes (actions/debt.rs refuses a smaller one in the same words).
-const MIN_NEW_LOAN: f64 = 100_000.0;
+pub(super) const MIN_NEW_LOAN: f64 = 100_000.0;
 /// ... and the least this lender writes (quote.rs loan_min).
 pub fn least_loan(s: &GameState, p: &Product) -> f64 { max(MIN_NEW_LOAN, qt::loan_min(s, p)) }
 
@@ -304,7 +304,7 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
         capPremium: cap.as_ref().map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
         minDSCR: JsNum(keeps), maxLTV: JsNum(product.max_ltv),
         sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month),
-        trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
+        trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None, share: None,
         cap,
     };
     qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);

@@ -101,13 +101,21 @@ fn live_lender<'a>(s: &'a GameState, name: &str) -> Option<&'a Lender> {
     s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name).filter(|l| l.failedM.is_none())
 }
 
-/// streetLoans.ts roomOf: the room a desk has for one more loan to this holder, the lesser of its single-name and capital limits.
+/// streetLoans.ts roomOf: what a desk will write of one more loan to this holder: within the lesser of its single-name and
+/// capital limits, or past it where it sells the rest (rivaldebt.rs reach).
 pub fn room_of(s: &GameState, lender: &str, holder_id: &str, replacing: f64, held: Option<&HashMap<String, f64>>) -> f64 {
     let Some(l) = live_lender(s, lender) else { return 0.0 };
     let book = max(0.0, l.book.0) - replacing;
     let exposure = match held { Some(h) if replacing == 0.0 => h.get(lender).copied().unwrap_or(0.0), _ => holder_exposure(s, lender, holder_id, -replacing) };
-    let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
-    min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book)
+    writes_up_to(s, l, holder_id, book, exposure)
+}
+fn writes_up_to(s: &GameState, l: &Lender, holder_id: &str, book: f64, exposure: f64) -> f64 {
+    let limit = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book);
+    let of_capital = rivaldebt::capital_left(l) + l.book.0 - book;
+    let room = min(limit - exposure, of_capital);
+    if !rivaldebt::sells_shares(l) { return room; }
+    let stuck = s.streetLoans.iter().flat_map(|x| &x.0).filter(|(_, x)| x.holderId == holder_id && x.lender == l.name && x.status != StreetLoanStatus::Current).fold(0.0, |a, (_, x)| a + x.balance.0 * share(x));
+    rivaldebt::reach(l, limit - stuck, of_capital, room)
 }
 
 /// streetLoans.ts deskHasRoom: can this desk carry another `amount` to this holder (`extra`: what it wrote this month).
@@ -119,9 +127,10 @@ pub fn room_left(s: &GameState, lender: &str, holder_id: &str, extra: &HashMap<S
     let Some(l) = live_lender(s, lender) else { return 0.0 };
     let book = max(0.0, l.book.0) + extra.get(lender).copied().unwrap_or(0.0) - replacing;
     let exposure = match held { Some(h) => h.get(lender).copied().unwrap_or(0.0), None => holder_exposure(s, lender, holder_id, 0.0) } - replacing;
-    let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
-    max(0.0, min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book))
+    max(0.0, writes_up_to(s, l, holder_id, book, exposure))
 }
+/// What this lender gets back when its loan `x` to this holder is paid off: its own part.
+pub(super) fn paid_back(x: &StreetLoan, lender: &str) -> f64 { if x.lender == lender { x.balance.0 * share(x) } else { 0.0 } }
 /// The condition a lender reads in a private building; bare land has none.
 pub(super) fn condition_of(s: &GameState, rec: Option<&ParcelRecord>) -> Option<&'static str> {
     rec.filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0).map(|r| flats::grade_of(s, r))
@@ -184,12 +193,13 @@ pub fn write_loan(s: &mut GameState, d: &Deed, amount: f64, into: f64, pick: Opt
     let k = into % max(1.0, term_m);
     let n = max(12.0, p.map_or(25.0, |p| p.amort_years) * 12.0);
     let balance = round(amortised(amount, rate_pct, n, max(0.0, k - p.map_or(0.0, |p| p.io_m))));
+    let kept = rivaldebt::lead(s, q.lender, rivaldebt::Borrower::Owner(&d.h.id), &d.bbl, balance, 0.0);
     Some(StreetLoan {
         dflt: None, bbl: d.bbl.clone(), lender: q.lender.to_string(), holderId: d.h.id.clone(), holder: d.h.name.clone(), balance: JsNum(balance),
         ratePct: JsNum(rate_pct), spread: if p.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate_pct - pricing::short_index_of(&s.econ), 2))) } else { None },
         product: q.product.to_string(), originM: JsNum(s.month.0 - k), maturityM: JsNum(s.month.0 - k + term_m), klass: d.klass.clone(),
         status: StreetLoanStatus::Current, arrearsMs: JsNum(0.0), noiYr: JsNum(round(d.noi)), value: JsNum(round(d.v)),
-        extensions: None, balloonM: None, whyId: None, share: None, leadM: None, gap: None,
+        extensions: None, balloonM: None, whyId: None, share: kept, leadM: None, gap: None,
     })
 }
 
@@ -615,7 +625,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let mut all = shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), cond, None);
         let held = holder_exposures(s, &x.holderId);
         // (a lender short of room writes what it has room for, as it does for you)
-        for q in &mut all { q.principal = min(q.principal, room_left(s, q.lender, &x.holderId, &none, if q.lender == x.lender { x.balance.0 } else { 0.0 }, Some(&held)).floor()); }
+        for q in &mut all { q.principal = min(q.principal, room_left(s, q.lender, &x.holderId, &none, paid_back(&x, q.lender), Some(&held)).floor()); }
         let qs: Vec<usize> = (0..all.len()).filter(|&i| {
             let least = quote::product_by_id(all[i].product).map_or(0.0, |p| quote::loan_min(s, &p));
             all[i].principal > 0.0 && min(all[i].principal, x.balance.0) >= least
@@ -645,16 +655,17 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             // (a national desk this borrower could not use for want of room)
             let shut: Vec<quote::Contest> = (0..all.len()).filter(|i| !qs.contains(i) && T::get(T::LENDER_PARENT, all[*i].lender).is_some()).map(|i| {
                 let q = all[i];
-                quote::Contest { room: Some(room_of(s, q.lender, &x.holderId, if q.lender == x.lender { x.balance.0 } else { 0.0 }, None)), ..q.contest() }
+                quote::Contest { room: Some(room_of(s, q.lender, &x.holderId, paid_back(&x, q.lender), None)), ..q.contest() }
             }).collect();
             quote::note_shut_out(s, &won, &shut, x.balance.0);
             let pr = quote::product_by_id(take.product);
+            let back = paid_back(&x, take.lender);
             x.lender = take.lender.to_string(); x.product = take.product.to_string(); x.ratePct = JsNum(rate);
             if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
             rivaldebt::note_loan_closed(s, None, take.term_m);
             x.originM = JsNum(month); x.maturityM = JsNum(month + take.term_m); x.extensions = Some(JsNum(0.0));
             x.arrearsMs = JsNum(0.0); x.balloonM = None;
-            x.share = None;
+            x.share = rivaldebt::lead(s, take.lender, rivaldebt::Borrower::Owner(&x.holderId), &x.bbl, x.balance.0, back);
             x.spread = if pr.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate - pricing::short_index_of(&s.econ), 2))) } else { None };
             x.status = StreetLoanStatus::Current;
             put(s, &x);
@@ -723,7 +734,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 /// streetLoans.ts cashOutAtRenewal: a holder re-levers at renewal by the firms' rule, when leverage pays for the table.
 pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) {
     let x = s.streetLoans.as_ref().unwrap().get(bbl).unwrap().clone();
-    if x.klass == "land" || !(x.value.0 > 0.0) || x.share.is_some() { return; }
+    if x.klass == "land" || !(x.value.0 > 0.0) { return; }
     let Some(h) = owners::holder_of(s, p, snap, &x.bbl) else { return };
     if h.id != x.holderId || h.kind == SellerKind::Lender || hl::estate_death_m(s, &h).is_some() { return; }
     let aim = hl::holder_mind(s, &h).ltv_target;
@@ -735,11 +746,13 @@ pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
     let spread = x.noiYr.0 / x.value.0 - x.ratePct.0 / 100.0;
     let cost = rivaldebt::product_cost(Some(&x.product), take, x.balance.0 + take);
     if !(spread > 0.0) || spread * take * term_y <= cost { return; }
-    if !desk_has_room(s, &x.lender, &x.holderId, x.balance.0 + take, &HashMap::new(), x.balance.0, None) { return; }
+    if !desk_has_room(s, &x.lender, &x.holderId, x.balance.0 + take, &HashMap::new(), paid_back(&x, &x.lender), None) { return; }
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(&x.holderId).map_or(0.0, |v| v.0);
     cash.set(&x.holderId, JsNum(round(was + take - cost)));
-    s.streetLoans.as_mut().unwrap().get_mut(bbl).unwrap().balance = JsNum(x.balance.0 + take);
+    let share = rivaldebt::lead(s, &x.lender, rivaldebt::Borrower::Owner(&x.holderId), bbl, x.balance.0 + take, paid_back(&x, &x.lender));
+    let loan = s.streetLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+    (loan.balance, loan.share) = (JsNum(x.balance.0 + take), share);
 }
 
 /// streetLoans.ts retireFoldedLoans: a lot folded into a site was sold into it; its owner's note is paid off at its last mark.

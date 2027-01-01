@@ -23,7 +23,6 @@ use super::value::{self, LandPx};
 use super::{fund, land, mark, pricing};
 
 pub const LOC_LTV: f64 = 0.60;
-pub const LOC_SPREAD: f64 = 4.0;
 use super::holdingsmonth::COVENANT_TRAIL_M;
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
@@ -280,7 +279,7 @@ pub fn line_sizing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let (app_fac, failed) = match pricing::line_lender(s) { Some(l) => (min(1.02, 0.55 + 0.45 * l.appetite.0), l.failedM.is_some()), None => (1.0, false) };
     let cut = max(0.35, min(1.15, ci)) * (1.0 - min(0.6, 1.6 * st.advance_cut)) * app_fac;
     let k = min(1.0, cut);
-    let rate = max(1.0, s.econ.indexRate.0 + LOC_SPREAD) / 100.0;
+    let rate = max(1.0, pricing::loc_rate(s)) / 100.0;
     if failed {
         return LineSize { gav: b.gav, debt: b.debt, cut: k, limit: max(0.0, round(s.loc.balance.0)), binding: "receiver", sizes: None, base: b, app_fac, rate };
     }
@@ -291,7 +290,13 @@ pub fn line_sizing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let floor = min(floor_share * (b.equity + b.land), max(0.0, room));
     let tested = min(room, serviceable);
     let limit = max(0.0, round(max(tested, floor)));
-    let binding = if floor > tested { "equity" } else if room <= serviceable { "leverage" } else if by_income >= by_equity { "cash flow" } else { "property equity" };
+    // no bank has more out to one borrower than its own limit. What is drawn already stays: the bank lends no more, and
+    // calls nothing back (12 CFR 32.6: a loan within the limit the day it was made is no violation when the limit falls)
+    // https://www.law.cornell.edu/cfr/text/12/32.6
+    let bank = pricing::line_lender(s).map_or(f64::INFINITY, |l| super::rivaldebt::line_room_yours(s, l, &super::lenders::your_other_loans(s)));
+    let bank = max(bank.floor(), s.loc.balance.0);
+    let (limit, bank_binds) = (min(limit, bank), bank < limit);
+    let binding = if bank_binds { "bank" } else if floor > tested { "equity" } else if room <= serviceable { "leverage" } else if by_income >= by_equity { "cash flow" } else { "property equity" };
     LineSize { gav: b.gav, debt: b.debt, cut: k, limit, binding, sizes: Some((round(room), round(serviceable), round(floor), floor_share)), base: b, app_fac, rate }
 }
 
@@ -316,7 +321,8 @@ pub fn loc_available(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     LOC_MEMO.with(|m| *m.borrow_mut() = Some((key.0, key.1, key.2, avail)));
     avail
 }
-fn draw(s: &mut GameState, amt: f64) {
+fn draw_on_line(s: &mut GameState, amt: f64) {
+    if s.loc.lender.is_none() { s.loc.lender = pricing::line_lender(s).map(|l| l.name.clone()); }
     s.loc.balance = JsNum(s.loc.balance.0 + amt);
     s.loc.drawnTotal = JsNum(s.loc.drawnTotal.0 + amt);
     s.cash = JsNum(s.cash.0 + amt);
@@ -332,7 +338,7 @@ pub fn fund_cash_need(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let mut drawn = 0.0;
     if short > 0.0 && allow_loc {
         let d = min(short, loc_available(s, dv, p, snap));
-        if d > 0.0 { draw(s, d); drawn = d; }
+        if d > 0.0 { draw_on_line(s, d); drawn = d; }
     }
     let pay = min(need, max(0.0, cash0) + drawn);
     if pay > 0.0 { s.cash = JsNum(s.cash.0 - pay); loc_memo_clear(); }
@@ -402,7 +408,7 @@ pub fn fund_and_book(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
 pub fn draw_line_in_place(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64) -> f64 {
     let d = min(max(0.0, amount.ceil()), loc_available(s, dv, p, snap));
     if !(d > 0.0) { return 0.0; }
-    draw(s, d);
+    draw_on_line(s, d);
     d
 }
 /// credit.ts locMoney
@@ -418,7 +424,7 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     let need = (-s.cash.0).ceil();
     let d = min(need, loc_available(s, dv, p, snap));
     if d <= 0.0 { return 0.0; }
-    draw(s, d);
+    draw_on_line(s, d);
     if need >= 25_000.0 {
         let text = format!("Cash shortfall of {}. {} drawn on the line of credit at {}%.", loc_money(need), loc_money(d), crate::fmt::to_fixed(pricing::loc_rate(s), 2));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
@@ -459,13 +465,12 @@ pub fn draw_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
                 lev_pct, loc_money(cov.debt), loc_money(cov.gav),
                 if cov.cut < 0.995 { format!(", and the bank is lending {}% of the room under that cap", crate::fmt::number_to_string(round(100.0 * cov.cut))) } else { String::new() },
                 loc_money(avail))
+        } else if let (true, Some(l)) = (cov.binding == "bank", pricing::line_lender(s)) {
+            format!("Available credit is {}. {} can lend one borrower {}, all loans together.", loc_money(avail), l.name, loc_money(super::rivaldebt::name_limit(s, l)))
         } else { format!("Available credit is {}. The line is sized on income after debt service and equity in real estate.", loc_money(avail)) };
         Err(body + &if st.mark > 0.3 { format!(" Reduced for your credit record: {}.", standing_label(st.mark)) } else { String::new() })
     } else {
-        s.loc.balance = JsNum(s.loc.balance.0 + amt);
-        s.loc.drawnTotal = JsNum(s.loc.drawnTotal.0 + amt);
-        s.cash = JsNum(s.cash.0 + amt);
-        unpark(s, amt);
+        draw_on_line(s, amt);
         let text = format!("Drew {} on the line of credit at {}%. Balance {}.", loc_money(amt), crate::fmt::to_fixed(pricing::loc_rate(s), 2), loc_money(s.loc.balance.0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
         Ok(())

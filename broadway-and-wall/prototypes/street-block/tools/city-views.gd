@@ -47,7 +47,7 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	var tone: Vector3 = TONES.get(file, Vector3(0.3, 0.29, 0.27))
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
-		tone = Vector3(c.r, c.g, c.b)
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.albedo_texture) if m.albedo_texture else Vector3.ONE)
 	var key := file + str(tone)
 	if not _plain.has(key):
 		var p: ShaderMaterial = _plain.solid.duplicate()
@@ -55,6 +55,18 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 		p.set_shader_parameter("painted", 1.0 if file == "mason.gdshader" else 0.0)
 		_plain[key] = p
 	return _plain[key]
+
+# what a picture gives back on average (a curb's tint is made for its picture: without it the tint alone is white)
+var _means := {}
+func _mean(t: Texture2D) -> Vector3:
+	if not _means.has(t):
+		var im := t.get_image()
+		if im.is_compressed(): im.decompress()
+		im.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var c := im.get_pixel(0, 0).srgb_to_linear()
+		_means[t] = Vector3(c.r, c.g, c.b)
+	return _means[t]
+
 
 func only(nodes: Array) -> void:
 	for nd in nodes:

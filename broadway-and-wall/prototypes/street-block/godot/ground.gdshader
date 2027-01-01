@@ -135,28 +135,18 @@ vec3 rough_grass(vec3 col, vec2 at, float px, float season) {
 	return mix(col, vec3(0.125, 0.108, 0.082), 0.55 * bare * (1.0 - brush));
 }
 
-// Past 900 m the trees and the paths of the open land are not drawn any more (streets.gd `_meadow_items`, `_vacant_paths`), and from
-// the air the fields at the edge of town lay bare as a board. There this paints both. The tracks: some 2 m wide and winding, two in
-// five of them grown over. Gives how much of one lies here.
-float tracks(vec2 at, float px) {
-	const vec2 APART = vec2(83.0, 117.0);
-	vec2 q = mat2(vec2(0.77, 0.64), vec2(-0.64, 0.77)) * at;
-	q = vec2(q.x + 15.0 * sin(q.y / 31.0) + 5.0 * sin(q.y / 11.0 + 1.0), q.y + 0.4 * q.x + 12.0 * sin(q.x / 27.0 + 2.0)) / APART;
-	vec2 off = (0.5 - abs(fract(q) - 0.5)) * APART;
-	vec2 which = floor(q + 0.5);
-	vec2 trodden = step(vec2(0.4), vec2(hash(vec2(which.x, 3.0)), hash(vec2(which.y, 8.0))));
-	trodden *= 1.0 - smoothstep(vec2(0.9), vec2(1.3 + 0.8 * px), off);
-	return max(trodden.x, trodden.y) / (1.0 + 0.35 * px);
-}
-
+// Past 1,500 m the trees of the open land are not drawn any more (streets.gd `_batch`), and from the air the fields at the edge of
+// town lay bare as a board. There this paints their crowns.
 // The crowns are looked for along the line of sight: each a ball of leaves in its own square of 9 m, standing up off the grass, with
-// its light side, its dark side and its shade. `toward`: to the eye. Gives what of the ground is left to be seen in w.
+// its light side, its dark side and its shade. Where a pixel is wider than a crown they go over into what they come to in the mean
+// (worked out over 400,000 spots), and none is looked for. `toward`: to the eye. Gives what of the ground is left to be seen in w.
 vec4 copses(vec2 at, vec3 toward, float px, float season) {
 	mat2 turn = mat2(vec2(0.891, 0.454), vec2(-0.454, 0.891));      // (their squares do not lie along the streets)
 	vec2 q = turn * at / 9.0;
 	vec3 sight = vec3(turn * toward.xz, max(toward.y, 0.10));
 	vec3 light = vec3(turn * day_sun.xz, max(day_sun.y, 0.25));
-	float wood = smoothstep(0.42, 0.64, 0.70 * field(at / 58.0 + 23.0) + 0.30 * field(at / 17.0 + 3.0));
+	float whole = smoothstep(3.0, 9.0, px);
+	float wood = smoothstep(0.42, 0.64, 0.70 * field(at / 58.0 + 23.0) + 0.30 * mix(field(at / 17.0 + 3.0), 0.5, whole));
 	vec2 go = sight.xy / (9.0 * sight.z) + 0.00001;      // (squares passed for each meter up)
 	vec2 cell = floor(q);
 	vec2 border = (cell + step(vec2(0.0), go) - q) / go;
@@ -165,7 +155,7 @@ vec4 copses(vec2 at, vec3 toward, float px, float season) {
 	vec2 under = q + light.xy / (9.0 * light.z) * 4.6;
 	vec2 by = floor(under);
 	float shade = step(hash(by + 0.5), 0.92 * wood + 0.03) * (1.0 - smoothstep(0.24, 0.40, length(under - by - 0.5)));
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 6 && whole < 1.0; i++) {
 		float a = hash(cell + 0.5), b = hash(cell.yx + 7.5);
 		float r = (1.7 + 2.6 * fract(b * 17.0)) * smoothstep(0.0, 0.10, 0.92 * wood + 0.06 - a);
 		if (r > 0.6) {
@@ -194,7 +184,11 @@ vec4 copses(vec2 at, vec3 toward, float px, float season) {
 		border += over / abs(go);
 	}
 	seen.w *= 1.0 - 0.60 * shade;
-	return seen;
+	float many = 0.92 * wood + 0.03, lit = dot(sight, light);
+	float cover = 1.0 - exp(-many * (0.30 + 0.18 * many) / max(sight.z, 0.20));
+	vec3 mean_leaf = mix(mix(vec3(0.060, 0.078, 0.026), vec3(0.031, 0.043, 0.017), smoothstep(0.0, 0.22, season)), vec3(0.097, 0.080, 0.038), smoothstep(0.32, 0.82, season));
+	mean_leaf = mix(mean_leaf, vec3(0.094, 0.081, 0.069), smoothstep(0.70, 0.96, season)) * (0.47 + 0.28 * lit + 0.10 * lit * lit) / (0.28 + 0.90 * light.z);
+	return mix(seen, vec4(mean_leaf * cover, (1.0 - cover) * (1.0 - 0.18 * many)), whole);
 }
 
 void fragment() {
@@ -411,9 +405,8 @@ void fragment() {
 		if (photo_tone.x > 0.0) col *= photo_tone/vec3(0.062,0.085,0.030);      // (a meadow is paler than a lawn: photo_look.gd GROUND)
 		if (meadow > 0.5 && photo_look.x > 0.75) {
 			col = rough_grass(col,wp.xz,px,city_season);
-			float far_trees = smoothstep(880.0,1050.0,length(VERTEX));
+			float far_trees = smoothstep(1420.0,1580.0,length(VERTEX));
 			if (far_trees > 0.0) {
-				col = mix(col,vec3(0.128,0.112,0.080),0.8 * far_trees * tracks(wp.xz,px));
 				vec4 trees = copses(wp.xz,eye,px,city_season);
 				col = mix(col,col * trees.w + trees.rgb,far_trees);
 			}

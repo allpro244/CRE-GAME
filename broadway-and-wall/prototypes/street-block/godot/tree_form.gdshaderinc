@@ -118,7 +118,7 @@ float mound(vec3 bough, vec3 d) {
 // of them hangs (none in winter); fine: with boughs and tufts. Gives back x how much of the sun gets there, y how much of the sky,
 // and n the way the leaves around it face.
 vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 sun, float leaves, bool fine, out vec3 n) {
-	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.22, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
+	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.32, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
 	n = normalize(skin + 0.001) * 0.9;
 	if (fine) {
 		float between = smoothstep(0.42, 0.78, length(bough));
@@ -155,7 +155,7 @@ vec3 tree_green(vec4 hue) {
 vec3 tree_spring(float season) {
 	float young = mix(0.25, 1.0, smoothstep(0.0, 0.08, season)) * (1.0 - smoothstep(0.12, 0.20, season));
 	float olive = max(1.0 - smoothstep(0.10, 0.20, season), smoothstep(0.30, 0.45, season));
-	return mix(vec3(1.0), vec3(1.14, 1.28, 0.96), young) * mix(vec3(1.0), vec3(1.00, 0.86, 0.84), olive);
+	return mix(vec3(1.0), vec3(1.14, 1.28, 0.96), young) * mix(vec3(1.0), vec3(1.00, 0.83, 0.82), olive);
 }
 
 // The year as this tree has it: in October one stands brown beside one still green, in November one bare beside one in all its

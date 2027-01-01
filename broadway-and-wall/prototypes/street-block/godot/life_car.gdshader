@@ -32,6 +32,7 @@ void vertex() {
 	VERTEX = pedal(VERTEX, UV, TIME);
 	mp = VERTEX;
 	mn = NORMAL;
+	NORMAL = photo_swell(vc.a, mp, NORMAL);
 	ic = INSTANCE_CUSTOM;
 	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
 }
@@ -47,6 +48,7 @@ void fragment() {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
 		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, pixel, rough, metal, em);
 		coat = 0.0; nudge = vec3(0.0);
+		if (is_pane(vc.a)) SPECULAR = PANE;
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);

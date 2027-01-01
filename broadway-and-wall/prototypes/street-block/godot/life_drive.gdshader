@@ -28,6 +28,7 @@ void vertex() {
 	vc = COLOR;
 	mp = VERTEX;
 	mn = NORMAL;
+	NORMAL = photo_swell(vc.a, mp, NORMAL);
 	float far = abs(VERTEX.x);
 	float rear = abs(VERTEX.z - axles.y) < abs(VERTEX.z - axles.z) ? axles.y : axles.z;
 	bool front = abs(VERTEX.z - axles.x) < abs(VERTEX.z - rear);
@@ -61,6 +62,7 @@ void fragment() {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
 		base = photo_vehicle(vc, paint, own, braking, mp, mn, pixel, rough, metal, em);
 		coat = 0.0; nudge = vec3(0.0);
+		if (is_pane(vc.a)) SPECULAR = PANE;
 	} else base = vehicle(vc, paint, braking, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	float sn = mix(snow_on(mp, mn, city_snow, false), snow_on(mp, mn, city_snow, true), blanket);
 	if (photo) sn = max(sn, blanket * smoothstep(0.5, 0.85, mn.y) * step(0.55, mp.y) * smoothstep(0.35, 0.6, city_snow));

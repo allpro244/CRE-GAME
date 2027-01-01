@@ -21,12 +21,14 @@ render_mode cull_back;
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap, repeat_enable;
 
 varying vec3 w_n;
+varying flat float v_long;      // how many metres it runs on
 
 void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (photo_look.x > 0.5 && COLOR.a * 255.0 < 5.5) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, 0.0), true);
 	// A course drawn from the shared unit box (world.gd _boxes): UV2.x names its face (1), its soffit (2)
 	// or neither, and the instance's own size turns the unit coordinates into the metres above.
+	v_long = UV2.x > 0.5 ? length(MODEL_MATRIX[0].xyz) : 100.0;
 	if (UV2.x > 1.5) UV *= vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
 	else if (UV2.x > 0.5) UV = vec2(UV.x * length(MODEL_MATRIX[0].xyz), MODEL_MATRIX[3].y + UV.y * MODEL_MATRIX[1].y);
 }
@@ -88,6 +90,11 @@ void fragment() {
 		vec3 stone = col * (shade + (1.0 - k) * (mean - mix(1.0, 0.9, float(prof > 0))));
 		float rough = 0.82;
 		vec2 lean = photo_look.x > 0.75 ? wall_face(u, vec2(fw, fy), vec3(0.8, 0.0, 0.0), 0.5, stone, rough) : vec2(0.0);      // (the low settings: as before, no noise)
+		if (face && v_long > 2.0 && photo_look.x > 0.75) {
+			vec2 stones = wall_stones(u.x, fw);
+			stone *= stones.x;
+			lean.x += stones.y;
+		}
 		if (face && prof == 4) lean.y += 0.45 * k * sin(u.y / 0.12 * TAU);
 		vec2 along = normalize(vec2(-w_n.z, w_n.x) + vec2(1e-5, 0.0));
 		if (face) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(along.x * lean.x, lean.y, along.y * lean.x, 0.0)).xyz);

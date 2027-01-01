@@ -27,6 +27,8 @@ var P: Dictionary
 var near_props: Array = []       # small furniture: fixed draw distance
 var ground_mis: Array = []      # the ground, kerbs and markings, a mesh a GROUND_TILE square
 var wear_mis: Array = []        # the wheel tracks and oil down the lanes (see-through), a mesh a square
+var photo_mis: Array = []       # the carriageways of the photographic look, a mesh a square (_photo_roads)
+var plain_roads: Node3D         # what they stand in for, hidden meanwhile: the plain look's bands, lines and wear
 var tree_mmis: Array = []        # the street trees, near and far meshes (the PC benchmark times them apart: bench.gd)
 var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway polygons
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
@@ -64,8 +66,8 @@ static func g3(x: float, y: float, h: float) -> Vector3:
 
 
 static func hsh(x: float, y: float, salt := 0) -> float:
-	# a stable 0..1 from a position
-	var h := int(floor(x * 7.31) * 73856093) ^ int(floor(y * 7.31) * 19349663) ^ (salt * 83492791)
+	# a stable 0..1 from a position (typed throughout, floorf and not floor: two threads may be in it at once, world.gd _aside)
+	var h := int(floorf(x * 7.31) * 73856093.0) ^ int(floorf(y * 7.31) * 19349663.0) ^ (salt * 83492791)
 	h = (h ^ (h >> 13)) * 1274126177
 	h = h ^ (h >> 16)
 	return float(absi(h) % 100000) / 100000.0
@@ -384,6 +386,7 @@ func ground_materials() -> void:
 	M["bikelane"] = _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	M["trench"] = _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	M["pot"] = W._flat(Color(0.05, 0.05, 0.05), 0.9)
+	M["street"] = _shader("res://street.gdshader", {"tex_diff": load("res://tex/asphalt_02_diff.jpg"), "tex_nor": load("res://tex/asphalt_02_nor.jpg"), "noise": _noise_tex(0.004, 7)})
 	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.95, 0.93, 0.88), 0.35, {"desat": 0.5})
 	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5, "wetband": 1.0})
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
@@ -425,7 +428,7 @@ func lay_ground() -> void:
 	for poly in P["ground"].get("sidewalk", []):
 		await W.breathe("ground_polys")
 		var di := int(poly.get("d", 0)) % 5
-		_ground_poly(mb, poly, M["walks"][di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
+		_ground_poly(mb, poly, M["walks"][di], 0.0, KERB_H, M["kerb"], true)
 	W._ground(mb, "park", M["parklawn"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(still, "stream", M["shallow"], -0.2)
@@ -445,7 +448,9 @@ func lay_ground() -> void:
 	await _kerbs(mb, M)
 	_lap("kerbs")
 	await W.breathe("kerbs")
-	await _markings(mb, M)
+	var plain = W.mesh_builder()       # (meshes of their own for what the photographic look draws itself: _photo_roads)
+	plain.tile = GROUND_TILE
+	await _markings(mb, M, plain)
 	_lap("markings")
 	await W.breathe("markings")
 	# the wheel tracks and oil are see-through layers over every lane: their own squares, drawn to WEAR_RANGE
@@ -453,7 +458,7 @@ func lay_ground() -> void:
 	wmb.tile = GROUND_TILE
 	await _wear(wmb)
 	var tracks: Array = wmb.commit_tiles_centred()
-	await _lanes(mb, M)
+	await _lanes(mb, M, plain)
 	edge.shoulders(M)
 	_lap("wear")
 	await W.breathe("wear")
@@ -491,12 +496,15 @@ func lay_ground() -> void:
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
-	_laid = [mb.commit_tiles(), tracks, sea.commit(), still.commit()]
+	_laid = [mb.commit_tiles(), tracks, plain.commit_tiles(), sea.commit(), still.commit()]
+	if PhotoLook.has("tones"): _lay_photo_roads()
 	_lap("ground_mesh")
 
 
 func stand_ground() -> void:
 	set_process(true)     # the snowbanks are built the first time snow lies (_process)
+	plain_roads = Node3D.new()
+	add_child(plain_roads)
 	for mc in _laid[1]:
 		var wmi := MeshInstance3D.new()
 		wmi.mesh = mc[0]
@@ -505,17 +513,84 @@ func stand_ground() -> void:
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wmi.visibility_range_end = WEAR_RANGE
 		wmi.layers = Layers.SMALL
-		add_child(wmi)
+		plain_roads.add_child(wmi)
 		wear_mis.append(wmi)
-	for m in [_laid[2], _laid[3]] + _laid[0]:
-		if m == null or m.get_surface_count() == 0: continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if m == _laid[2]: mi.layers = Layers.WATER
-		add_child(mi)
-		ground_mis.append(mi)
+	var sea := _lie(_laid[3], self)
+	sea.layers = Layers.WATER
+	ground_mis.append(sea)
+	if _laid[4].get_surface_count() > 0: ground_mis.append(_lie(_laid[4], self))
+	for m in _laid[0]: ground_mis.append(_lie(m, self))
+	for m in _laid[2]: ground_mis.append(_lie(m, plain_roads))
 	_laid = []
+	_photo_roads()
+
+
+func _lie(mesh: Mesh, under: Node) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.add_child(mi)
+	return mi
+
+
+# THE PHOTOGRAPHIC LOOK'S CARRIAGEWAYS (photo_streets.gd): laid the first time it is on, with the town where it is on already,
+# else at the switch (once; 0.55 s in the Great City on the cloud machine. On a thread it would read the edge roads while the
+# town grows); from then on the one set shows or the other.
+const PhotoStreets := preload("res://photo_streets.gd")
+var _roads = null                # photo_streets.gd, once it has laid them
+var _sheets: Array = []          # its meshes, not stood up yet
+var _photo_shown := false
+
+# For the moving cars (traffic.gd): where they stop, behind the crossings painted here and in this look behind those it adds
+# too; and the kerbs and parked cars that only this look knows. (Every car, also in a row the plain look has: the moving cars
+# part a street where a side street meets it, and ask each part for a parked car of its own.)
+#   They ask once, as the town is built: after a switch in play they keep the stop lines and parked rows they know until it is
+# loaded again, and a few wait on a crosswalk. Laying them out anew would stop the picture for the sake of a rare moment.
+func stop_walks() -> Array: return crossings + _roads.added if _photo_shown and _roads != null else crossings
+func more_kerbs() -> Array: return _roads.kerbs if _photo_shown and _roads != null else []
+func more_cars() -> Array:
+	var out := []
+	for kind in _spare if _photo_shown else {}:
+		for cell in _spare[kind]:
+			for x in _spare[kind][cell]: out.append([kind, x[0]])
+	return out
+
+
+func _lay_photo_roads() -> void:
+	var roads = PhotoStreets.new(self)
+	roads.plan()
+	var mb = W.mesh_builder()
+	mb.tile = GROUND_TILE
+	roads.lay(mb, _M)
+	_sheets = mb.commit_tiles()
+	_roads = roads
+	print("PHOTO STREETS ", roads.summary())
+
+
+func _photo_roads() -> void:
+	var on := PhotoLook.has("tones")
+	if on and photo_mis.is_empty():
+		if _sheets.is_empty(): _lay_photo_roads()
+		for m in _sheets: photo_mis.append(_lie(m, self))
+		_sheets = []
+	_photo_shown = on
+	for mi in photo_mis: mi.visible = on
+	plain_roads.visible = not on or photo_mis.is_empty()
+	# and the paving of the walks, the kerbs and the asphalt no street uses
+	var by: Shader = load("res://paving.gdshader" if on else "res://ground.gdshader")
+	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
+	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 1.0, 2.0, 0.0][i])
+	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
+	_M.kerb.set_shader_parameter("tint", Color(1.70, 1.69, 1.66) if on else Color(0.9, 0.9, 0.88))
+	_M.granite.set_shader_parameter("tint", Color(1.62, 1.60, 1.56) if on else Color(0.8, 0.78, 0.76))
+	for k in ["kerb", "granite"]: _M[k].set_shader_parameter("photo_tint", Vector3.ONE)      # (not once more by kit.gdshader)
+	if not _car_lots.is_empty(): _show_cars()
+
+
+func _pave(mat: ShaderMaterial, by: Shader, kind: float) -> void:
+	if mat.shader == by: return
+	mat.shader = by
+	mat.set_shader_parameter("kind", kind)
 
 
 func _field(poly: Dictionary) -> bool:
@@ -787,6 +862,11 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 			pts.append(g3(r[li].x, r[li].y, z1))
 			owner.append([ri, li])
 	var t: Array = poly["t"]
+	# (for paving.gdshader: how far round the block each corner of its kerb is, so that the flags run on from edge to edge)
+	var kerb: PackedVector2Array = rings[0]
+	var round_ := PackedFloat32Array([0.0])
+	if aligned:
+		for i in kerb.size(): round_.append(round_[i] + kerb[i].distance_to(kerb[(i + 1) % kerb.size()]))
 	for k in range(0, t.size() - 2, 3):
 		var i0 := int(t[k]); var i1 := int(t[k + 1]); var i2 := int(t[k + 2])
 		if not aligned:
@@ -805,7 +885,29 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 		var uv := func(p: Vector3) -> Vector2:
 			var q := Vector2(p.x, -p.z) - o
 			return Vector2(q.dot(d), q.dot(Vector2(-d.y, d.x)))
-		mb.tri(mat, pts[i0], pts[i1], pts[i2], Vector3.UP, uv.call(pts[i0]), uv.call(pts[i1]), uv.call(pts[i2]))
+		# For paving.gdshader, by the edge of the kerb nearest to this triangle: UV2 metres round the block and in from the kerb,
+		# the colour how wide the footway is here (sixteenths of a metre a step) and the block's own number.
+		var mid := (pts[i0] + pts[i1] + pts[i2]) / 3.0
+		var m := Vector2(mid.x, -mid.z)
+		var best := INF
+		var at := 0
+		var near := []
+		for i in [i0, i1, i2]:
+			if owner[i][0] == 0: near.append_array([owner[i][1], posmod(owner[i][1] - 1, kerb.size())])
+		for all in 2:      # (the edges at its own corners; the whole kerb where those are far off)
+			for e: int in (near if all == 0 else range(kerb.size())):
+				var off := m.distance_squared_to(Geometry2D.get_closest_point_to_segment(m, kerb[e], kerb[(e + 1) % kerb.size()]))
+				if off < best:
+					best = off
+					at = e
+			if best < 12.0: break
+		var way := (kerb[(at + 1) % kerb.size()] - kerb[at]).normalized()
+		var on := func(p: Vector3) -> Vector2:
+			var q := Vector2(p.x, -p.z) - kerb[at]
+			return Vector2(round_[at] + q.dot(way), absf(way.cross(q)))
+		var a0: Vector2 = on.call(pts[i0]); var a1: Vector2 = on.call(pts[i1]); var a2: Vector2 = on.call(pts[i2])
+		mb.tri(mat, pts[i0], pts[i1], pts[i2], Vector3.UP, uv.call(pts[i0]), uv.call(pts[i1]), uv.call(pts[i2]), a0,
+			Color(maxf(a0.y, maxf(a1.y, a2.y)) / 16.0, hsh(kerb[0].x, kerb[0].y, 411), 0.0), a1, a2)
 	for r in rings:
 		for i in r.size():
 			var p: Vector2 = r[i]; var q: Vector2 = r[(i + 1) % r.size()]
@@ -839,6 +941,7 @@ func _process(delta: float) -> void:
 
 
 func _frame_work(dt: float) -> void:
+	if PhotoLook.has("tones") != _photo_shown: _photo_roads()
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
 	elif not LongFrames.landing("streets") and LongFrames.turn(1, not W.cells_due.is_empty()):
@@ -1000,7 +1103,8 @@ func _kerbs(mb, M: Dictionary) -> void:
 # Centre lines by the generator's marking class and carriageway width: side streets
 # unmarked, larger streets double yellow. The face pass adds dividers.
 # Zebras at the gridded corners, and a stop line before each half the traffic meets first.
-func _markings(mb, M: Dictionary) -> void:
+# `plain` gets what the photographic look draws for itself (_photo_roads): the bands of asphalt, the lines and the crossings.
+func _markings(mb, M: Dictionary, plain = mb) -> void:
 	# A grid block supplies only its own half of a crosswalk. The
 	# opposite block may be a park or meet this street diagonally.
 	# Complete that half to a real curb and share it with the ramps,
@@ -1009,9 +1113,9 @@ func _markings(mb, M: Dictionary) -> void:
 	for line in P["lines"].get("zebra", []):
 		var l := _line(line)
 		if l.size()>=2:
-			_grid_crossing(mb,M,seen_crossings,l[0],l[-1])
+			_grid_crossing(plain,M,seen_crossings,l[0],l[-1])
 	if not P["lines"].has("zebra"):
-		_crossings(mb, M)
+		_crossings(plain, M)
 	var keep_clear := _crossing_cells()
 	_lap("crossings")
 	await plan.find_plazas()
@@ -1022,7 +1126,7 @@ func _markings(mb, M: Dictionary) -> void:
 		var l := PackedVector2Array([p.a, p.b])
 		if plan.avenue(p):
 			# an avenue is resurfaced as one, through its junctions: darker than the streets that cross it
-			_band(mb, M["avenue"], p.a, p.b, (p.half - 0.55) * 2.0, 0.048)
+			_band(plain, M["avenue"], p.a, p.b, (p.half - 0.55) * 2.0, 0.048)
 		if p.mk == 0:
 			continue
 		if edge != null and edge.wild.has(p.id):
@@ -1039,11 +1143,11 @@ func _markings(mb, M: Dictionary) -> void:
 				if plan.lies_true(run[0], run[-1]) and _median(mb, M, run[0], run[-1], p.med): green.append([run[0], run[-1]])
 		for run in _street_runs(l, p.w, keep_clear):
 			if green.is_empty():
-				_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, off + 0.12)
-				_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, off - 0.12)
+				_dashes(plain, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, off + 0.12)
+				_dashes(plain, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, off - 0.12)
 			else:
 				for side: float in [-1.0, 1.0]:
-					_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, side * (p.med + 0.3))
+					_dashes(plain, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, side * (p.med + 0.3))
 	_boxes(mb, M)
 	print("STREETS ", plan.summary())
 
@@ -1511,7 +1615,8 @@ func _piers(mb, M: Dictionary) -> void:
 # on the widest avenues a red bus lane beside the parking lane; on a third of the middling
 # streets a green bike lane with a white bicycle every 25 m; and the asphalt's history:
 # trench patches cut across the lanes for a utility, and a pothole now and then.
-func _lanes(mb, M: Dictionary) -> void:
+# `plain` gets what the photographic look draws for itself.
+func _lanes(mb, M: Dictionary, plain = mb) -> void:
 	var red: Material = M["buslane"]
 	var green: Material = M["bikelane"]
 	var trench: Material = M["trench"]
@@ -1548,12 +1653,12 @@ func _lanes(mb, M: Dictionary) -> void:
 			var lane := func(m, o0: float, o1: float, z: float) -> void:
 				var p0: Vector2 = kerb + t * s0 + nrm * o0; var p1: Vector2 = kerb + t * s1 + nrm * o0
 				var q0: Vector2 = kerb + t * s0 + nrm * o1; var q1: Vector2 = kerb + t * s1 + nrm * o1
-				_quad_up(mb, m, p0, p1, q1, q0, z)
+				_quad_up(plain, m, p0, p1, q1, q0, z)
 			var fc = plan.face(a)
 			if plan.in_plaza(kerb + t * L * 0.5 + nrm * 2.0):
 				continue
-			var paint := func(f: Callable) -> void:
-				if later.is_empty(): f.call(mb)
+			var paint := func(f: Callable, into = mb) -> void:
+				if later.is_empty(): f.call(into)
 				else: later.town.append(f)      # (a country road gets it with the town)
 			if wild < 0 and plan.thin_at(mid - nrm * 8.0) and swi >= 2.0 and L > 14.0:
 				# open land: grass between the kerb and the walk
@@ -1571,15 +1676,15 @@ func _lanes(mb, M: Dictionary) -> void:
 				lane.call(M["white"], 3.6, 3.75, 0.065)
 				var ls := 26.0
 				while ls < L - 16.0:
-					_letters(mb, M["white"], from_end.call(ls) + nrm * 1.95, fwd, "BUS")
-					_letters(mb, M["white"], from_end.call(ls) + nrm * 1.95 + fwd * 3.6, fwd, "ONLY")
+					_letters(plain, M["white"], from_end.call(ls) + nrm * 1.95, fwd, "BUS")
+					_letters(plain, M["white"], from_end.call(ls) + nrm * 1.95 + fwd * 3.6, fwd, "ONLY")
 					ls += 52.0
 			elif lk == "bike":
 				lane.call(green, 0.3, 2.0, 0.063)
 				lane.call(M["white"], 2.0, 2.12, 0.065)
 				var gs := s0 + 6.0
 				while gs < s1 - 3.0:
-					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
+					_bike_glyph(plain, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
 			elif road >= 5.25 and s1 - s0 >= 10.0:
 				# A slightly older edge of asphalt outside the resurfaced
@@ -1589,7 +1694,7 @@ func _lanes(mb, M: Dictionary) -> void:
 						_quad_up(m, z[0], kerb + t * s0 + nrm * z[1], kerb + t * s1 + nrm * z[1], kerb + t * s1 + nrm * 2.45, kerb + t * s0 + nrm * 2.45, z[2])
 					for s: float in [s0,s1]:
 						var end := kerb + t * s
-						_band(m, M["white"], end + nrm * 1.6, end + nrm * 2.45, 0.12, 0.062))
+						_band(m, M["white"], end + nrm * 1.6, end + nrm * 2.45, 0.12, 0.062), plain)
 			var reserved := _reserved_width(road,lk)
 			var med: float = fc.med if fc != null else 0.0
 			var clear := road - reserved - med
@@ -1597,24 +1702,24 @@ func _lanes(mb, M: Dictionary) -> void:
 			if ends and road >= 5.0 and L > 40.0:
 				for w in ([[0.25, 1], [0.75, 2]] if clear >= 5.6 else ([[0.5, 1]] if clear >= 2.4 else [])):
 					var at: Vector2 = from_end.call(17.0) + nrm * (reserved + clear * w[0])
-					paint.call(func(m): _arrow(m, M["white"], at, fwd, w[1]))
+					paint.call(func(m): _arrow(m, M["white"], at, fwd, w[1]), plain)
 			# a hump on some of the long side streets, its white teeth to both sides
 			if fc != null and fc.piece.w < 14.0 and fc.side > 0.0 and L > 60.0 and hsh(a.x, a.y, 312) < 0.3:
-				paint.call(func(m): _hump(m, M, fc.piece, kerb + t * L * 0.5))
+				paint.call(func(m): _hump(m, M, fc.piece, kerb + t * L * 0.5), plain)
 			if clear >= 5.6:
 				# Two real travel lanes. w/4 used to put this stripe through
 				# parked cars even on a 13 m kerb-to-kerb two-way street.
 				var start := kerb + nrm * (reserved + clear * 0.5)
-				paint.call(func(m): _dashes(m,M["white"],PackedVector2Array([start+t*s0,start+t*s1]),0.12,0.061,3.0,9.0))
+				paint.call(func(m): _dashes(m,M["white"],PackedVector2Array([start+t*s0,start+t*s1]),0.12,0.061,3.0,9.0), plain)
 			# a trench patch across the lanes for a utility cut, and a pothole now and then
 			if road >= 4.0 and hsh(a.x, a.y, 27) < 0.12:
 				var ts := s0 + (s1 - s0) * hsh(b.x, b.y, 28)
 				var c0 := kerb + t * ts + nrm * 0.2; var c1 := kerb + t * (ts + 0.9) + nrm * 0.2
 				var c2 := kerb + t * (ts + 0.9) + nrm * road; var c3 := kerb + t * ts + nrm * road
 				# cut through the lane paint, its joints sealed in a darker line
-				_quad_up(mb, trench, c0, c1, c2, c3, 0.064)
-				_band(mb, pot, c0, c3, 0.05, 0.0645)
-				_band(mb, pot, c1, c2, 0.05, 0.0645)
+				_quad_up(plain, trench, c0, c1, c2, c3, 0.064)
+				_band(plain, pot, c0, c3, 0.05, 0.0645)
+				_band(plain, pot, c1, c2, 0.05, 0.0645)
 			if road >= 3.0 and hsh(a.x, a.y, 29) < 0.18:
 				var ps := s0 + (s1 - s0) * hsh(a.y, a.x, 30)
 				var pc := kerb + t * ps + nrm * (1.0 + road * 0.6 * hsh(b.y, b.x, 31))
@@ -1624,7 +1729,7 @@ func _lanes(mb, M: Dictionary) -> void:
 					var an := (k + 1) * TAU / 7.0
 					var rr := r * (0.7 + 0.5 * hsh(pc.x + k, pc.y, 33))
 					var nx := pc + Vector2(cos(an), sin(an)) * rr
-					mb.tri(pot, g3(pc.x, pc.y, 0.067), g3(prev.x, prev.y, 0.067), g3(nx.x, nx.y, 0.067), Vector3.UP)
+					plain.tri(pot, g3(pc.x, pc.y, 0.067), g3(prev.x, prev.y, 0.067), g3(nx.x, nx.y, 0.067), Vector3.UP)
 					prev = nx
 
 
@@ -2169,7 +2274,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 	for kind in LIFE_CARS:
 		for dx in [-1, 0, 1]:
 			for dz in [-1, 0, 1]:
-				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
+				for it in parked(kind).get(cell + Vector2i(dx, dz), []):
 					var x: Transform3D = it[0]
 					var c := Vector2(x.origin.x, -x.origin.z)
 					var fwd := Vector2(-x.basis.z.x, x.basis.z.z).normalized()
@@ -2373,6 +2478,12 @@ const TREE_LIT := TREE_FAR       # which of a tree's copies stands in the bounce
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const ONE_ROW := 3.9             # metres from kerb to middle: a street this wide has one parked row (2.2 m) and two ways of 2.7 m
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
+const FULL := 0.94               # the share of the places at a kerb that are taken in the photographic look
+# Its paints, as a screen shows them, and their shares: white 26 of a hundred cars in New York, black 23, grey 23, silver 8
+# (iSeeCars 2023), the rest mostly blue and red.
+const PAINTS := [[Color(0.87, 0.87, 0.86), 0.19], [Color(0.83, 0.82, 0.80), 0.07], [Color(0.155, 0.158, 0.168), 0.23], [Color(0.27, 0.275, 0.285), 0.13],
+	[Color(0.40, 0.405, 0.415), 0.10], [Color(0.64, 0.645, 0.655), 0.08], [Color(0.125, 0.155, 0.25), 0.07], [Color(0.20, 0.28, 0.42), 0.02],
+	[Color(0.50, 0.12, 0.12), 0.04], [Color(0.33, 0.125, 0.125), 0.03], [Color(0.14, 0.205, 0.175), 0.02], [Color(0.56, 0.53, 0.47), 0.02]]
 
 
 # WHAT STANDS ON THE STREETS, IN STEPS TOO: `load_kit` (the pieces), `place` (where each stands, lists only), `_commit` (they are put up),
@@ -2568,6 +2679,7 @@ func dress_yards() -> void:
 # Along every block face: parked cars in the kerb lane, hydrants, bins and signals at the
 # corners, a sign now and then.
 func _faces() -> void:
+	var known := []
 	for f in P.get("faces", []):
 		_later = null
 		await W.breathe("faces")
@@ -2598,6 +2710,7 @@ func _faces() -> void:
 			var s1 := L - (8.0 if c1 else 0.0)
 			var road := hwi - swi             # the carriageway's half, kerb to centre
 			var kerb := a + nrm * swi
+			if _roads != null: known.append([kerb, t, L])
 			# (the bus stops come later, where the buses wait: put_stops)
 			# a hydrant near one corner; its kerb stays clear
 			var hyd := -100.0
@@ -2686,7 +2799,7 @@ func _faces() -> void:
 			if road >= 3.0:
 				for ds: float in ([5.5] if c0 else []) + ([L - 5.5] if c1 else []):
 					var q := kerb + t * ds + nrm * 0.3
-					_put("drain", g3(q.x, q.y, 0.042), _yaw_of(t))
+					_put("drain", g3(q.x, q.y, 0.048), _yaw_of(t))      # (its dark bottom, 6 mm up, over the sheets of photo_streets.gd)
 			# at the back of a wide footway: benches facing the street, planters, a bike rack
 			if swi >= 3.5 and L > 30.0:
 				var fs := 14.0 + 6.0 * hsh(a.x, a.y, 71)
@@ -2755,6 +2868,8 @@ func _faces() -> void:
 			# 4.85) and leaves 1.0-1.6 m to the next, as drivers do; an empty slot now and then
 			var s := s0 + 0.5
 			var slot := 0
+			var parked := false
+			var spare := []
 			while true:
 				var h := hsh(kerb.x + t.x * s, kerb.y + t.y * s, 17)
 				var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
@@ -2772,15 +2887,23 @@ func _faces() -> void:
 				if free and slot % 4 == 2:
 					var mq := _off_trees(kerb + t * s - nrm * 0.45, t, 0.2)
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
-				if free and h < (0.14 if _open_land else (0.66 if road >= 4.2 else 0.55)):
+				if free and h < (0.14 if _open_land else FULL):
 					var q := kerb + t * mid_s + nrm * (1.1 + 0.12 * hsh(kerb.y, kerb.x + s, 21))
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
 					var fwd := Vector2(nrm.y, -nrm.x)
 					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.04
-					_put(kind, g3(q.x, q.y, 0.04), yaw, col)
+					if h < (0.66 if road >= 4.2 else 0.55):
+						_put(kind, g3(q.x, q.y, 0.04), yaw, col)
+						parked = true
+					else: spare.append([kind, Transform3D(Basis(Vector3.UP, yaw), g3(q.x, q.y, 0.04))])
 				s += clen + 1.0 + 0.6 * hsh(kerb.x + s, kerb.y - s, 22)
 				slot += 1
-
+			# (only in a row that is there anyway: a town loaded with the plain look has moving cars that keep clear of those alone)
+			if parked and _later == null:
+				for it in spare:
+					var o: Vector3 = it[1].origin
+					_spare.get_or_add(it[0], {}).get_or_add(Vector2i(floori(o.x / CELL), floori(o.z / CELL)), []).append([it[1], Color.WHITE])
+	if _roads != null: _roads.off_record(known)
 
 
 # Subway entrances: each station gets a stair on the two nearest wide footways of
@@ -3241,15 +3364,101 @@ func _commit_materials() -> void:
 func _commit() -> void:
 	for kind in xf:
 		await W.breathe("street props " + kind)
-		_far_copies = {}
-		for cell in xf[kind]:
-			_cell_now = cell
-			var drawn := _batch(kind, xf[kind][cell])
-			for mmi in drawn:
-				add_child(mmi)
-			if kind in LIFE_CARS: car_lists[[kind, cell]] = drawn.map(func(m): return [m.multimesh, 0, m.position])
-		_cell_now = null
-		_group_far(kind)
+		if not kind in LIFE_CARS: _stand(kind, xf[kind], self)
+	_stand_cars()
+
+
+# one kind, {cell: [[where, paint]]}
+func _stand(kind: String, cells: Dictionary, under: Node) -> void:
+	_far_copies = {}
+	for cell in cells:
+		_cell_now = cell
+		var drawn := _batch(kind, cells[cell])
+		for mmi in drawn:
+			under.add_child(mmi)
+		if kind in LIFE_CARS: car_lists[[_cars_in, kind, cell]] = drawn.map(func(m): return [m.multimesh, 0, m.position])
+	_cell_now = null
+	_group_far(kind, cells, under)
+
+
+# THE PARKED CARS stand in two ways: as ever, and for the photographic look bumper to bumper, in the paints New York drives, and
+# off the crosswalks that it alone draws. Either lot is put up the first time it shows.
+var _spare := {}                 # a car's kind -> cell -> [[where, paint]]: the places the plain look leaves empty
+var _cars_in := false            # which of the two stands: with the look on, or as ever
+var _car_lots := {}              # either -> the node its cars hang under
+var _car_rows := {}              # either -> a car's kind -> cell -> [[where, paint]]
+# As far as the cars being put up are whole, and from where they are simpler still. The look has 70 in a hundred more of them: nearer
+# by, in lighter copies and with the shadow of a simpler shape, they come to no more triangles than the plain look's (measured from
+# 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6).
+var _car_reach := [CAR_SHADE, CAR_MID]
+var _photo_reach := [175.0, 375.0]   # the same for the photographic look's, whose farther copies are finer
+
+# Extreme and Ultra, which draw a pixel from more, have those whole as far as the plain look has its own.
+func fine_cars(on: bool) -> void:
+	var to := CAR_SHADE if on else 175.0
+	if _photo_reach[0] == to: return
+	_photo_reach[0] = to
+	for c in _car_shades:
+		if not is_same(c[3], _photo_reach): continue
+		c[0].visibility_range_end = to
+		c[1][1].visibility_range_begin = to
+
+func _stand_cars() -> void:
+	_cars_in = _photo_shown
+	if not _car_lots.has(_cars_in):
+		var under := Node3D.new()
+		add_child(under)
+		_car_lots[_cars_in] = under
+		_car_rows[_cars_in] = {}
+		var others: int = W.props.size()
+		_car_reach = _photo_reach if _cars_in else [CAR_SHADE, CAR_MID]
+		for kind in LIFE_CARS:
+			_car_rows[_cars_in][kind] = _photo_cars(kind) if _cars_in else xf.get(kind, {})
+			_stand(kind, _car_rows[_cars_in][kind], under)
+		if others > 0 and W.props[0].visibility_range_end > 0.0:
+			# (built during the game: as far as the graphics setting has the others drawn, city.gd apply_tier)
+			var wide := func(mi) -> float: return maxf(CELL * 0.7, float(mi.get_meta("wide", 0.0)))
+			var reach: float = W.props[0].visibility_range_end - wide.call(W.props[0])
+			for i in range(others, W.props.size()): W.props[i].visibility_range_end = reach + wide.call(W.props[i])
+	for k in _car_lots: _car_lots[k].visible = k == _cars_in
+
+
+# The other look's cars, in play. A car that someone drove off in (drive.gd) is missing from its rows too; where they have none of
+# its kind, its place is gone. (Never while the town goes up: threads still write what cars_near reads.)
+func _show_cars() -> void:
+	var away := taken_cars.values().filter(func(c): return c[2] >= 0)
+	for c in away: take_car(c, true)
+	_stand_cars()
+	for c in away:
+		var at: Vector3 = c[4].origin
+		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[0] == c[0] and e[2] >= 0)
+		c.assign(same[0] if same else [])
+		if same: take_car(c)
+
+
+# the parked cars of a kind as they stand now: cell -> [[where, paint]]
+func parked(kind: String) -> Dictionary:
+	return _car_rows[_cars_in][kind] if _car_rows.has(_cars_in) else xf.get(kind, {})
+
+
+func _photo_cars(kind: String) -> Dictionary:
+	var out := {}
+	for lot in [xf.get(kind, {}), _spare.get(kind, {})]:
+		for cell in lot:
+			for x in lot[cell]:
+				var o: Vector3 = x[0].origin
+				if _roads != null and _roads.on_walk(Vector2(o.x, -o.z), _car_len(kind)): continue
+				var paint := Color(0.89, 0.66, 0.20)      # (a cab)
+				var h := hsh(o.x, o.z, 412)
+				if kind == "car_van" and h < 0.5: paint = PAINTS[0][0]      # (a tradesman's)
+				elif kind != "car_taxi":
+					h = hsh(o.z, o.x, 413)
+					for p in PAINTS:
+						paint = p[0]
+						h -= p[1]
+						if h < 0.0: break
+				out.get_or_add(cell, []).append([x[0], paint])
+	return out
 
 
 # FROM AFAR THE STREETS' PROPS ARE DRAWN IN SQUARES OF FAR_GROUP CELLS A SIDE. A skyline has every 150 m cell of the town in it, and
@@ -3269,7 +3478,7 @@ var _far_copies := {}                # cell -> its far copy, while a kind is lai
 var _cell_now = null
 var _coarse := {}                    # a parked car's kind -> its mesh from CAR_GROUP_M
 
-func _group_far(kind: String) -> void:
+func _group_far(kind: String, lot: Dictionary, under: Node) -> void:
 	var groups := {}
 	for cell: Vector2i in _far_copies:
 		var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
@@ -3282,7 +3491,7 @@ func _group_far(kind: String) -> void:
 		var first := []                  # where each cell's own begin in the square's list
 		for cell in cells:
 			first.append(xs.size())
-			xs.append_array(xf[kind][cell])
+			xs.append_array(lot[cell])
 		var c := Vector3.ZERO
 		for x in xs: c += x[0].origin
 		c /= xs.size()
@@ -3294,7 +3503,7 @@ func _group_far(kind: String) -> void:
 		if kind in LIFE_CARS:
 			if not _coarse.has(kind): _coarse[kind] = preload("res://flow.gd").far_mesh(W._near_prop(_merged(kind)), CAR_CELL)
 			W._filled(mm, _coarse[kind], _placed(xs, c, false, true))      # (one list: a car can be taken out of it, take_car)
-			for k in cells.size(): car_lists[[kind, cells[k]]].append([mm, first[k], c])
+			for k in cells.size(): car_lists[[_cars_in, kind, cells[k]]].append([mm, first[k], c])
 		else:
 			W._lean(mm, xs.size())
 			mm.mesh = one.mesh
@@ -3304,7 +3513,7 @@ func _group_far(kind: String) -> void:
 		mmi.position = c
 		mmi.layers = Layers.SMALL
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
+		under.add_child(mmi)
 		stand_for(mmi, cells.map(func(cell): return _far_copies[cell]), CAR_GROUP_M if kind in LIFE_CARS else GROUP_M, false)
 
 
@@ -3322,8 +3531,8 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 # A PARKED CAR SOMEONE DRIVES OFF IN (drive.gd) is emptied out of every list it is drawn from, in the frame the driven one is first
 # drawn: written straight into the lists on the card, for no single instance of a list with one half can be moved (world.gd _filled).
 # `car`: [kind, its cell, its place in the cell's list or -1 on a lot, its entry there]. `back`: it is parked there again.
-var car_lists := {}                  # [kind, cell] -> [[a list it is drawn from, where the cell's begin in it, what it is counted from]]
-var taken_cars := {}                 # [kind, cell, place], or for a lot's [kind, where it stood]: gone
+var car_lists := {}                  # [_cars_in, kind, cell] -> [[a list it is drawn from, where the cell's begin in it, what it is counted from]]
+var taken_cars := {}                 # [kind, cell, place], or for a lot's [kind, where it stood] -> what cars_near said of it: gone
 var yards_laid := {}                 # cell -> how often its lots' things have been put up
 
 static func _car_key(it: Array) -> Array:
@@ -3333,10 +3542,10 @@ static func _car_key(it: Array) -> Array:
 func take_car(car: Array, back := false) -> void:
 	var key: Array = [car[0], car[1], car[2]] if car[2] >= 0 else _car_key(car[3])
 	if back: taken_cars.erase(key)
-	else: taken_cars[key] = true
+	else: taken_cars[key] = car
 	var at: int = car[2]
 	var x: Transform3D = car[3][0] if at >= 0 else car[3][1]
-	var lists: Array = car_lists.get([car[0], car[1]], [])
+	var lists: Array = car_lists.get([_cars_in, car[0], car[1]], [])
 	if at < 0:
 		var lot: Array = car_lists.get(["lots", car[0], car[1]], [[], []])
 		lists = lot[1]
@@ -3364,7 +3573,7 @@ func cars_near(p: Vector2, r: float) -> Array:
 		for z in range(floori((p.y - r) / CELL), floori((p.y + r) / CELL) + 1):
 			var cell := Vector2i(x, z)
 			for kind in LIFE_CARS:
-				var list: Array = xf.get(kind, {}).get(cell, [])
+				var list: Array = parked(kind).get(cell, [])
 				for i in list.size():
 					var o: Vector3 = list[i][0].origin
 					if absf(o.x - p.x) < r and absf(o.z - p.y) < r and not taken_cars.has([kind, cell, i]):
@@ -3388,12 +3597,12 @@ func group_cut(on: bool, late := true) -> void:
 func far_cut(on: bool) -> void:
 	group_cut(on, false)
 	for c in _car_shades:
-		c[0].visibility_range_end = CAR_SHADE if on else TREE_SHADOW
+		c[0].visibility_range_end = c[3][0] if on else TREE_SHADOW
 		c[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		c[1][0].visible = on
-		c[1][1].visibility_range_begin = CAR_SHADE if on else TREE_SHADOW
-		c[1][1].visibility_range_end = CAR_MID if on else CAR_GROUP_M
-		c[2].visibility_range_begin = CAR_MID if on else CAR_GROUP_M
+		c[1][1].visibility_range_begin = c[3][0] if on else TREE_SHADOW
+		c[1][1].visibility_range_end = c[3][1] if on else CAR_GROUP_M
+		c[2].visibility_range_begin = c[3][1] if on else CAR_GROUP_M
 
 
 # instances as a MultiMesh's buffer, about `c`: 12 floats of transform (rows), then the colour, then the custom data (life cars' paint)
@@ -3634,18 +3843,20 @@ func _batch(kind: String, xs: Array) -> Array:
 				# it throws the shadow now (flow.gd shade_mesh). Looked at, it is whole to CAR_SHADE, simplified past it, and simpler still
 				# from CAR_MID: each less than a pixel off.
 				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL), preload("res://flow.gd").shade_mesh(mesh, 700)]
+				var look := 2 if _cars_in else 0
+				if look > 0 and _mid[kind].size() < 3: _mid[kind].append_array([W._slim(mesh, 500), preload("res://flow.gd").shade_mesh(mesh, 400)])
 				var far_mm: MultiMesh = mmi.multimesh
-				near_mmi.visibility_range_end = CAR_SHADE
+				near_mmi.visibility_range_end = _car_reach[0]
 				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mmi.multimesh = W._twin(mm, _mid[kind][0], buf)
-				mmi.visibility_range_begin = CAR_MID
-				var shade := _stand_in(W._twin(mm, _mid[kind][1], buf), c, 0.0, TREE_SHADOW)
+				mmi.multimesh = W._twin(mm, _mid[kind][look], buf)
+				mmi.visibility_range_begin = _car_reach[1]
+				var shade := _stand_in(W._twin(mm, _mid[kind][look + 1], buf), c, 0.0, TREE_SHADOW)
 				shade.material_override = _shade_mat()
-				var seen := _stand_in(far_mm, c, CAR_SHADE, CAR_MID)
+				var seen := _stand_in(far_mm, c, _car_reach[0], _car_reach[1])
 				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var more := [shade, seen]
 				out.append_array(more)
-				if _cell_now != null: _car_shades.append([near_mmi, more, mmi])
+				if _cell_now != null: _car_shades.append([near_mmi, more, mmi, _car_reach])
 		else:
 			if kind in ["manhole", "grassmat", "steam", "lawnedge"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

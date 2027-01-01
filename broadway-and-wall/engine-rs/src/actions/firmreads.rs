@@ -257,7 +257,7 @@ pub fn mandate_line(m: &FirmMind, index_rate: Option<f64>) -> String {
         None => format!("{} points over the base rate", crate::fmt::to_fixed(m.premiumPp.0, 1)),
     };
     let basis = match word(&m.basis).as_str() { "unlevered" => "unlevered", "levered_irr" => "levered IRR", _ => "its cost of space" };
-    let hold = match m.holdYears.val() { None => "no planned exit".to_string(), Some(y) => format!("{}-year holds", crate::fmt::number_to_string(y.0)) };
+    let hold = match m.holdYears.val() { None => m.r#box.keeps.map_or("no planned exit".to_string(), |k| format!("no planned exit, keeps a building about {} years", crate::fmt::number_to_string(k.0))), Some(y) => format!("{}-year holds", crate::fmt::number_to_string(y.0)) };
     format!("{label} · {what} · targets {tgt} {basis} · {}% LTV, {}% at most · {hold}",
         crate::fmt::number_to_string(round(m.ltvTarget.0 * 100.0)), crate::fmt::number_to_string(round(m.ltvMax.0 * 100.0)))
 }

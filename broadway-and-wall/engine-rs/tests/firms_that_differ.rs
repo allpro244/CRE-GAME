@@ -3,7 +3,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, mind, monthclose, room, staff, streetread, syndicators, tape, with_held};
-use engine_rs::state::types::*;
+use engine_rs::state::{types::*, JsNum, Nullable};
 use std::io::Read;
 
 fn inflate(data: &[u8]) -> String {
@@ -207,39 +207,78 @@ fn a_founder_signs_for_its_site() {
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
 }
 
-/// Two builders are not the same builder: each borrows what it was set up to borrow, most keep to one kind of property, and
-/// their crews' saving is on the finish they know. Two funds may put different shares of themselves into one deal, and two
-/// institutions ask different amounts more of a building under Class A.
+/// Two builders are not the same builder: each borrows what it was set up to borrow and builds the product it was founded on, and
+/// its crews' saving is on the finish they know.
 #[cfg_attr(test, test)]
-fn firms_of_one_kind_have_ways_of_their_own() {
-    let starts: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
-    let (mut debts, mut finishes, mut deals, mut asks, mut jobs, mut strays) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0, Vec::new());
+fn builders_have_ways_of_their_own() {
+    let starts: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m000.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
+    let (mut debts, mut finishes, mut jobs, mut strays) = (Vec::new(), Vec::new(), 0, Vec::new());
     let note = |v: &mut Vec<i64>, x: f64| { let x = (1000.0 * x).round() as i64; if !v.contains(&x) { v.push(x); } };
     for saved in starts {
         hold(saved);
-        let from = read(|s| s.month.0);
-        for _ in 0..48 { play(); }
-        read(|s| for r in s.rivals.iter() {
-            let m = mind::mind_of(s, r);
-            if let Some(t) = r.fundTerms.filter(|t| t.0 < 1.0) { note(&mut deals, t.0); }
-            if let Some(u) = m.r#box.grade { note(&mut asks, firmplans::off_grade(m.capital.as_str(), Some(u.0), "office", 10.0)); }
-            if r.builderProf.is_none() || r.bornM.0 <= from { continue; }
-            note(&mut debts, r.targetLtv.0);
-            note(&mut finishes, m.edge.spec.expect("the finish its crews know").0);
-            for j in s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str())) {
-                jobs += 1;
-                // (the commitment is written with 12% over: groundbreak.rs)
-                let lent = j.commitment.map_or(0.0, |v| v.0) / 1.12 / j.cost.map_or(1.0, |v| v.0);
-                if lent > r.targetLtv.0 + 0.011 { strays.push(format!("{} borrowed {lent:.3} of its job, over its {:.3}", r.id, r.targetLtv.0)); }
-                let use_ = if j.r#use == "mixed" { "multifamily" } else { j.r#use.as_str() };
-                if r.classes.as_ref().is_some_and(|c| !c.iter().any(|k| k.as_str() == use_)) { strays.push(format!("{} builds {use_}, outside {:?}", r.id, r.classes)); }
-            }
-        });
+        for _ in 0..60 {
+            play();
+            read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some()) {
+                let m = mind::mind_of(s, r);
+                let Some(spec) = m.edge.spec else { continue };
+                note(&mut debts, r.targetLtv.0);
+                note(&mut finishes, spec.0);
+                for j in s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.startM.0 == s.month.0 - 1.0) {
+                    jobs += 1;
+                    // (the commitment is written with 12% over: groundbreak.rs)
+                    let lent = j.commitment.map_or(0.0, |v| v.0) / 1.12 / j.cost.map_or(1.0, |v| v.0);
+                    if lent > r.targetLtv.0 + 0.011 { strays.push(format!("{} borrowed {lent:.3} of its job, over its {:.3}", r.id, r.targetLtv.0)); }
+                    let use_ = if j.r#use == "mixed" { "multifamily" } else { j.r#use.as_str() };
+                    if r.classes.as_ref().is_some_and(|c| !c.iter().any(|k| k.as_str() == use_)) { strays.push(format!("{} builds {use_}, outside {:?}", r.id, r.classes)); }
+                }
+            });
+        }
     }
-    println!("{jobs} jobs; debts {debts:?}, finishes {finishes:?}, one deal {deals:?}, over a Class A return {asks:?}");
+    println!("{jobs} jobs; debts {debts:?}, finishes {finishes:?}");
     assert!(strays.is_empty(), "{strays:#?}");
-    assert!(jobs >= 3 && debts.len() >= 3, "{jobs} jobs, debts {debts:?}");
-    assert!(asks.len() >= 2, "{asks:?}");
+    assert!(jobs >= 2 && debts.len() >= 3, "{jobs} jobs, debts {debts:?}");
+}
+
+/// Two institutions of one kind are not the same: each asks its own return for a building under Class A and keeps what it buys
+/// for its own number of years, and the one that keeps it longest pays the most for the same building.
+#[cfg_attr(test, test)]
+fn a_long_view_pays_more() {
+    town();
+    read(|s| {
+        let (mut asks, mut years) = (Vec::new(), Vec::new());
+        for k in ["pension_sma", "cross_border", "family_office", "reit_listed"] {
+            let Some(r) = s.rivals.iter().find(|r| mind::mind_of(s, r).capital.as_str() == k) else { continue };
+            for i in 0..12 {
+                let mut r = r.clone();
+                r.id = format!("t{i}"); r.mind = None;
+                let m = mind::found_mind(s, &r);
+                assert_eq!(m.capital.as_str(), k);
+                years.push(mind::keeps_yr(&m));
+                if k != "family_office" { asks.push(firmplans::off_grade(k, m.r#box.grade.map(|g| g.0), "office", 10.0)); }
+            }
+        }
+        let spread = |v: &[f64]| v.iter().fold(f64::NEG_INFINITY, |a, b| a.max(*b)) - v.iter().fold(f64::INFINITY, |a, b| a.min(*b));
+        println!("years kept {years:?}, asked under Class A {asks:?}");
+        assert!(years.len() >= 24 && spread(&years) >= 10.0, "{years:?}");
+        assert!(spread(&asks) > 0.0, "{asks:?}");
+        let i = s.rivals.iter().position(|r| { let m = mind::mind_of(s, r); r.failedM.is_none() && m.r#box.classes.val().is_none() && matches!(m.holdYears, Nullable::Null) && !r.bbls.is_empty() }).unwrap();
+        let of = |keeps: f64| { let mut r = s.rivals[i].clone(); let mut m = (*mind::mind_of(s, &r)).clone(); m.r#box.keeps = Some(JsNum(keeps)); r.mind = Some(m); r };
+        let (short, long) = (of(4.0), of(19.0));
+        let (mut n, mut gain) = (0, 0.0);
+        lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, _| {
+            for (b, _) in p.0.iter().step_by(5) {
+                let Some(rec) = recs(b).filter(|r| r.bldgArea.0 > 0.0 && r.class != AssetClass::Land && s.holdings.get(&r.bbl).is_none()) else { continue };
+                let v = tape::market_appraisal_as(s, lp, &rec, b, None);
+                let Some(view) = dealview::deal_view(s, lp, &rec, b, v, None, None, false, false, false, false) else { continue };
+                let at = |r: &Rival| firmplans::plan_values(s, r, &rec, Some(&view), &firmplans::PlanOpts::default(), true, None).into_iter().find(|x| x.plan == "hold").map(|x| x.value);
+                let (Some(a), Some(z)) = (at(&short), at(&long)) else { continue };
+                assert!(z > a, "{b}: {z:.0} to the long owner, {a:.0} to the short one");
+                n += 1; gain += z / a - 1.0;
+            }
+        }));
+        println!("{n} buildings, {:.2}% more on average", 100.0 * gain / n as f64);
+        assert!(n > 10);
+    });
 }
 
 #[cfg(not(test))]

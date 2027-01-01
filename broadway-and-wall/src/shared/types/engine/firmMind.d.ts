@@ -17,6 +17,8 @@ export interface Box {
     worn: boolean;
     /** Where an institution stands, 0 to 1, between the least and the most investors ask for a building under Class A. */
     grade?: number;
+    /** How many years a firm with no date to sell by keeps what it buys: its own habit. */
+    keeps?: number;
 }
 export type Horizon = {
     kind: "indefinite";

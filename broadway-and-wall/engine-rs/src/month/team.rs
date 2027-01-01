@@ -75,7 +75,7 @@ fn opening_deal(s: &GameState, r: &Rival, m: &crate::state::types::FirmMind, aum
 pub struct Team { pub hold_y: f64, pub equity_yr: f64, pub deal: f64, pub deal_equity: f64, pub sells_yr: f64, pub planned: f64, pub acq: f64, pub n: f64, pub slots: f64, pub l: f64, pub am: f64 }
 pub fn team_of(s: &GameState, r: &Rival) -> Team {
     let m = mind::mind_of(s, r);
-    let hold_y = match &m.holdYears { crate::state::Nullable::Val(v) => v.0, _ => T::DIRECT_HOLD_Y };
+    let hold_y = mind::keeps_yr(&m);
     let aum = r.aum.map_or(0.0, |v| v.0);
     let n = r.bbls.len() as f64;
     let h = &m.horizon;

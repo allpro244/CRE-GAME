@@ -955,7 +955,7 @@ fn closes_of(s: &GameState, r: &Rival) -> f64 {
     let end = if closed { bidder::period_end_m(s, r) } else { None };
     let years = match end {
         Some(e) => max(1.0 / 12.0, (e - s.month.0) / 12.0),
-        None => match &m.holdYears { crate::state::Nullable::Val(v) => v.0, _ => T::DIRECT_HOLD_Y },
+        None => mind::keeps_yr(&m),
     };
     n * years
 }

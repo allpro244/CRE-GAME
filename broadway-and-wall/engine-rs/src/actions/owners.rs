@@ -44,7 +44,7 @@ fn mandate_line(m: &crate::state::types::FirmMind, index_rate: f64) -> String {
     };
     let tgt = format!("{}%", to_fixed(index_rate + m.premiumPp.0, 1));
     let basis = match m.basis.as_str() { "unlevered" => "unlevered", "levered_irr" => "levered IRR", _ => "its cost of space" };
-    let hold = match m.holdYears.val() { None => "no planned exit".to_string(), Some(y) => format!("{}-year holds", number_to_string(y.0)) };
+    let hold = match m.holdYears.val() { None => m.r#box.keeps.map_or("no planned exit".to_string(), |k| format!("no planned exit, keeps a building about {} years", number_to_string(k.0))), Some(y) => format!("{}-year holds", number_to_string(y.0)) };
     format!("{head} \u{b7} {what} \u{b7} targets {tgt} {basis} \u{b7} {}% LTV, {}% at most \u{b7} {hold}", number_to_string(round(m.ltvTarget.0 * 100.0)), number_to_string(round(m.ltvMax.0 * 100.0)))
 }
 

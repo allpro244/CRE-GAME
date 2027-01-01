@@ -226,7 +226,15 @@ fn gap_years(st: &Stream, n: f64) -> f64 {
     min(max(0.0, h).ceil(), 60.0)
 }
 
-enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep }
+/// (`exit`: of what the building is worth then, what selling it will cost one day: keep_exit)
+enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep { exit: f64 } }
+/// A LONG VIEW IS WORTH MONEY. A firm with no date to sell by still sells in the end, and the sale costs it the broker and the
+/// transfer tax, as it costs a fund. One that keeps a building 4 years pays that soon and one that keeps it 19 years hardly
+/// counts it, so the patient owner can pay more for the same building (Amihud and Mendelson, Journal of Financial Economics 17,
+/// 1986: who holds longest holds what costs most to trade, and pays the most for it). None of them counted it before.
+fn keep_exit(s: &GameState, m: &FirmMind, r: f64, g: f64) -> f64 {
+    street_sale_cost(1_000_000.0, s) / 1_000_000.0 * pow((1.0 + g) / (1.0 + max(r, g)), super::mind::keeps_yr(m) - KEEP_YEARS)
+}
 
 /// solve: the price that earns the target.
 fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
@@ -243,7 +251,7 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
         Terminal::Sell { cost, px: Some(px), .. } => max(0.0, *px) * (1.0 - cost),
         Terminal::Sell { cap, cost, px: None } =>
             (st.stab_pre * gi[yi + 1] / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
-        Terminal::Keep => (st.stab_pre + st.own - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
+        Terminal::Keep { exit } => ((st.stab_pre + st.own - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r))) * (1.0 - exit),
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING_SHARE };
     // (the loan's points are in its rate: quote::carried_cost)
@@ -867,7 +875,8 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
         scheme: None, margin: None, build: None, works: None,
     };
-    let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
+    let exit = keep_exit(s, &m, rr.r, g_base);
+    let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep { exit } };
 
     let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) - super::staff::one_building_yr(s, r, o.owner) } else { 0.0 };
 
@@ -958,7 +967,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
         let st = Stream { bill, ..stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0) };
-        let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
+        let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep { exit }, o) - ground;
         if p > 0.0 {
             let inputs = inputs_of(&rr, None, &st, None);
             out.push(PlanValue { plan: "occupy", value: p, label: String::new(), inputs });

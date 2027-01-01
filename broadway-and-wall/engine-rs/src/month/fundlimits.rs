@@ -107,19 +107,6 @@ pub fn unfinished_room(s: &GameState, r: &Rival) -> f64 {
     }
     max(0.0, super::devarm::CORE_UNFINISHED * (r.aum.map_or(0.0, |v| v.0) + to_spend) - cost)
 }
-/// What one more job may cost an open-end core fund, land and all: a quarter of its gross assets in buildings not yet let,
-/// less what its jobs under way will come to. (Its gross assets have the lots and the work done on them in already.)
-/// Anyone else has no such limit.
-pub fn unfinished_room(s: &GameState, r: &Rival) -> f64 {
-    if firm_size(r).is_some() || super::mind::mind_of(s, r).capital != CapitalSource::CoreOpenEnd { return f64::INFINITY; }
-    let (mut cost, mut to_spend) = (0.0, 0.0);
-    for j in s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str())) {
-        let c = j.cost.map_or(0.0, |v| v.0);
-        cost += c;
-        to_spend += max(0.0, c - j.spent.map_or(0.0, |v| v.0));
-    }
-    max(0.0, super::devarm::CORE_UNFINISHED * (r.aum.map_or(0.0, |v| v.0) + to_spend) - cost)
-}
 /// The most more it may draw on its line: what a fund owes itself, past the loans on its buildings, is held to the share of
 /// its commitments your fund's is (`FUND_BORROW_CAP`: ILPA Model LPA, July 2020, "Borrowing and Guarantees").
 pub fn firm_line_room(r: &Rival) -> f64 {

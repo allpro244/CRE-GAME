@@ -234,6 +234,8 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't),
 	// and there are as many of one tone as of another
 	float lot = abs(2.0 * fract(y * 0.46 + 0.21) - 1.0);
+	// (its sheets, patches and seams are a tenth to a third lighter or darker than it: as far apart as on the photographs, where a roof
+	// changes by 6 to 12 in a hundred from patch to patch)
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
 		if (y < 0.5) return light > 0.2 ? ROOF_PAVE : ROOF_NONE;               // (the ground round a house: no house stands higher)
 		if (kind.x < 0.93 || (s.g > 0.375 && s.g < 0.47 && rg > 1.005 && rg < 1.046 && bg > 0.92 && bg < 0.97)) {
@@ -250,18 +252,18 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		if (bg > 1.02 && light < 0.04) return ROOF_NONE;                      // (a pit)
 		if (rg > 1.25) {
 			if (bg < 0.8) return ROOF_NONE;                                   // (earth)
-			c = roof_gray(c, mix(0.085, 0.165, lot) * sqrt(light / 0.11), 0.04);               // red cap sheet: the gray one most roofs have
+			c = roof_gray(c, mix(0.085, 0.165, lot) * (light / 0.11), 0.04);                   // red cap sheet: the gray one most roofs have
 			kind.x = 0.85;
 			return ROOF_COAT;
 		}
 		if (rg < 0.94) {
 			if (bg > 1.0) return ROOF_NONE;
-			c = roof_gray(c, 0.046 * sqrt(light / 0.148), 0.08);              // green cap sheet: dark, and hardly green
+			c = roof_gray(c, 0.046 * (light / 0.148), 0.08);                  // green cap sheet: dark, and hardly green
 			kind.x = 0.9;
 			return ROOF_TAR;
 		}
 		if (rg > 1.09 && bg < (light < 0.11 ? 0.91 : 0.87)) {
-			c = roof_gray(c, 0.105 * sqrt(light / 0.18), 0.55);               // brown gravel, and its dark drifts: gray that leans to tan
+			c = roof_gray(c, 0.105 * (light / 0.18), 0.55);                   // brown gravel, and its dark drifts: gray that leans to tan
 			return ROOF_GRIT;
 		}
 		if (rg < 1.018) {
@@ -270,7 +272,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_COAT;
 		}
 		if (light < 0.135) {
-			c = roof_gray(c, mix(0.031, 0.06, lot) * sqrt(light / 0.082), 0.3);      // tar
+			c = roof_gray(c, mix(0.031, 0.06, lot) * (light / 0.082), 0.3);          // tar
 			kind.x = 0.88;
 			return ROOF_TAR;
 		}
@@ -286,6 +288,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_PLAIN;
 		}
 		if (rg < bg) {
+			if (abs(light - 0.27) < 0.045 && abs(rg - 0.9865) < 0.006 && abs(bg - 0.9865) < 0.006 && lot > 0.35) light = 0.07;      // the band along a black roof's parapet: black as well, on two in three
 			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return light > 0.3 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (black paint stays what it is)
 			light *= mix(0.32, mix(0.5, 0.95, lot) * sqrt(light / 0.367), rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
 		} else if (rg > 1.04 && rg < 1.105 && bg > 0.825 && bg < 0.9 && light > 0.14 && light < 0.5) {
@@ -393,23 +396,28 @@ float roof_skin(vec2 q, float f) {
 	return v;
 }
 
-// No two metres of a roof are quite alike, however well it is kept: sun, rain and the last mending but one. On the photographs a plain
-// stretch of one roof wanders by 4 to 11 of 255 levels from metre to metre. Broad changes, smaller ones, and where a puddle
-// dried its floor a little darker with a fine rim. at: metres in the town, so that sheets and patches share it; pale: 1 on a
-// white or silver coat, where the specks show that grow in the last of the damp.
+// No two metres of a roof are quite alike, however well it is kept: sun, rain and the last mending but one. On photographs from 300 to
+// 700 m a roof has two or three tones, each some metres wide with an edge of its own, and wanders by 14 to 23 of 255 levels: where a
+// coat has worn off or was never renewed, and where a puddle dried, its floor a little darker with a fine rim. at: metres in the
+// town, so that sheets and patches share it; pale: 1 on a white or silver coat, where the specks show that grow in the last of the damp.
 float roof_worn(vec2 at, float f, float pale) {
-	float broad = csn_noise(at * 0.16 + 3.7);
-	float v = 1.0 + 0.22 * (broad - 0.5);
-	float holds = 1.0 - smoothstep(0.4, 1.1, f);
+	float broad = csn_noise(at * 0.13 + 3.7);
+	float v = 1.0 + 0.24 * (broad - 0.5);
+	float holds = 1.0 - smoothstep(1.0, 2.6, f);
 	if (holds <= 0.0) return v;
-	float patch = csn_noise(at * vec2(0.71, 0.83) + 11.3);
-	float fine = csn_noise(at.yx * 1.6 + 5.1);
-	float small = 1.0 - smoothstep(0.25, 0.65, f);
-	v += holds * 0.25 * (patch - 0.5) + small * 0.2 * (fine - 0.5);
-	float pool = 0.72 * broad + 0.28 * patch;
-	v -= holds * (0.05 * smoothstep(0.6, 0.64, pool) + 0.07 * smoothstep(0.02, 0.0, abs(pool - 0.62)));
-	v -= small * pale * 0.32 * smoothstep(0.58, 0.72, fine) * smoothstep(0.45, 0.65, patch);
-	return v;
+	float patch = csn_noise(at * vec2(0.37, 0.43) + 1.3 * broad + 11.3);      // (bent a little round the broad ones, or both lie on one grid)
+	float fine = csn_noise(at.yx * 1.1 + 1.5 * patch + 5.1);
+	float small = 1.0 - smoothstep(0.5, 1.2, f);
+	v += holds * 0.24 * (patch - 0.5) + small * 0.28 * (fine - 0.5);
+	float soft = 0.04 + 0.03 * f;
+	float two = 0.5 * broad + 0.35 * patch + 0.15 * mix(0.5, fine, small);
+	v -= holds * 0.15 * smoothstep(0.5 - soft, 0.5 + soft, two);
+	v -= holds * 0.06 * smoothstep(0.0, 0.006, two - 0.62) * smoothstep(0.09, 0.0, two - 0.62);      // (dark at the rim, paler to the middle)
+	// specks come in swarms: from afar a swarm is a darker stretch
+	float swarm = holds * pale * smoothstep(0.42, 0.66, patch);
+	float near = 1.0 - smoothstep(0.1, 0.25, f);
+	float specks = mix(0.25, smoothstep(0.52, 0.8, csn_noise(at * vec2(5.3, 3.7) + 7.7)), near);
+	return v - 0.38 * swarm * specks + holds * (0.075 + 0.045 * pale);
 }
 
 // A box of straight edges, 1 inside, for a pixel of w metres. lo, hi: its corners.
@@ -432,9 +440,9 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 	bool dark = laid == 2 || laid == 6;
 	// how wide a roll is, and how far one differs from the next
 	float sheet = pale ? 1.95 : (laid == 6 ? 3.05 : 1.0);
-	float odd = pale ? 0.09 : (laid == 6 ? 0.1 : (laid == 2 ? 0.26 : 0.22));
-	float flash = pale ? (laid == 0 ? base * 0.8 : mix(0.4, 0.12, step(0.5, s2)))      // the strip that turns up at the parapet
-		: (laid == 5 ? base * 0.72 : (laid == 2 ? mix(0.19, 0.05, step(0.6, s2)) : mix(0.05, 0.21, step(0.7, s2))));
+	float odd = pale ? 0.2 : (laid == 6 ? 0.2 : 0.36);
+	float flash = pale ? (laid == 0 ? base * 0.8 : mix(base * 1.25, 0.12, step(0.5, s2)))      // the strip that turns up at the parapet
+		: (laid == 5 ? base * 0.72 : (laid == 2 ? mix(0.19, 0.05, step(0.35, s2)) : mix(0.05, 0.21, step(0.7, s2))));
 	float v = 1.0;
 	if (laid == 4) {
 		float holds = 1.0 - smoothstep(0.2, 0.5, f / 0.6);
@@ -466,9 +474,9 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 		vec2 cell = floor((q + off) / bay);
 		float has = csn_hash(cell + 3.1);
 		if (has > 0.5) {
-			vec2 size = vec2(1.0 + 3.0 * csn_hash(cell + 11.7), 0.8 + 1.9 * csn_hash(cell + 23.9));
+			vec2 size = vec2(1.2 + 4.6 * csn_hash(cell + 11.7), 1.0 + 3.0 * csn_hash(cell + 23.9));
 			vec2 lo = (bay - size) * vec2(csn_hash(cell + 5.3), csn_hash(cell + 7.9));
-			float new = pale ? mix(0.5, 0.3, step(0.8, has)) : (laid == 5 ? mix(0.34, 0.06, step(0.8, has)) : mix(0.034, 0.2, step(0.85, has)));
+			float new = pale ? base * mix(1.3, 0.66, step(0.75, has)) : (laid == 5 ? mix(base * 1.35, 0.06, step(0.8, has)) : mix(0.034, 0.17, step(0.85, has)));
 			c = mix(c, vec3(new), 0.9 * roof_box(q + off - cell * bay, lo, lo + size, w));
 		}
 	}
@@ -541,7 +549,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	bool edge = flat_stone && whole && across < 2.4;
 	float whose = fract(what);
 	bool sure = whose < 0.985 && (metal < 0.03 || (across < 0.55 && abs(metal - 0.4) < 0.05));
-	if (edge && across > 0.28 && whose > 0.0 && (sure || max(size.x, size.y) > 5.0)) {      // (a window's sill stays what it is)
+	if (edge && across > 0.26 && whose > 0.0 && (sure || max(size.x, size.y) > 5.0)) {      // (a window's sill stays what it is)
 		c = roof_edge(c, whose < 0.985 ? whose : 0.4);
 		metal = 0.0;
 	}
@@ -588,7 +596,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	bool dark = kind == ROOF_TAR;
 	c *= roof_skin(q, f);
 	if (narrow < 3.9) {
-		c *= 1.0 + (dark ? 0.3 : 0.14) * (own - 0.5);      // one sheet: a tone of its own
+		c *= 1.0 + (dark ? 0.46 : 0.3) * (own - 0.5);      // one sheet: a tone of its own
 		return;
 	}
 	float pitch = size.y / max(1.0, round(size.y / (dark ? 1.0 : 1.95)));
@@ -596,6 +604,6 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	float run = q.x + 11.0 * csn_hash(vec2(row, own * 91.0));
 	float sheet = csn_hash(vec2(floor(run / 11.0) + 31.0 * own, row));
 	float holds = 1.0 - smoothstep(0.3, 0.75, w.y / pitch);
-	c *= 1.0 + holds * (dark ? 0.34 : 0.16) * (sheet - 0.5);
+	c *= 1.0 + holds * (dark ? 0.46 : 0.3) * (sheet - 0.5);
 	c *= 1.0 + (dark ? 0.25 : -0.22) * max(roof_line(q.y, pitch, 0.05, w.y), roof_line(run, 11.0, 0.05, w.x));
 }

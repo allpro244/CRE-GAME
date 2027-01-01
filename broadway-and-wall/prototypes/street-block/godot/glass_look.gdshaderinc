@@ -421,25 +421,24 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	return mix(off_the_map, seen, land.a*smoothstep(0.0, 0.01, min(edge.x, edge.y)));
 }
 
-// Without the map of the town (the lower looks, the Build desk): sky over the houses across a street of 24 m, each as high as
-// it likes, and the street. A desk's building stands in the open.
+// Without the map of the town. On the lower looks: sky over the houses across a street of 24 m, each as high as it likes, and
+// the street. At the Build desk: sky over a pale ground, though only half as pale as the desk's own (desk_preview.gd, 0.70): in
+// the town the same glass mirrors streets.
 vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk) {
 	float one_over = inversesqrt(max(dot(r.xz, r.xz), 0.0001));
 	float slope = r.y*one_over;
-	float line = 0.0, pale = 0.24;
-	if (!desk) {
-		vec2 level = r.xz*one_over;
-		float reach = 24.0/max(dot(level, normal.xz), 0.2);
-		float along = dot(pos.xz + level*reach, vec2(normal.z, -normal.x));
-		float house = mix(hash(vec2(floor(along/12.0), 5.0)), 0.5, smoothstep(2.0, 6.0, pixel));
-		line = clamp((12.0 + 24.0*house - pos.y)/reach, 0.0, 2.5);
-		pale = mix(0.24, 0.14 + 0.20*fract(house*13.0), 1.0 - smoothstep(2.0, 6.0, pixel));
-	}
 	vec3 sky = sky_in_glass(r);
-	vec3 shade = desk ? wall_shade(0.5) : city_held(wall_shade(0.38));
+	if (desk) return mix(0.3*(day_dome.rgb + 2.6*day_beam.rgb), sky, smoothstep(-0.06, 0.06, slope));
+	vec2 level = r.xz*one_over;
+	float reach = 24.0/max(dot(level, normal.xz), 0.2);
+	float along = dot(pos.xz + level*reach, vec2(normal.z, -normal.x));
+	float house = mix(hash(vec2(floor(along/12.0), 5.0)), 0.5, smoothstep(2.0, 6.0, pixel));
+	float line = clamp((12.0 + 24.0*house - pos.y)/reach, 0.0, 2.5);
+	float pale = mix(0.24, 0.14 + 0.20*fract(house*13.0), 1.0 - smoothstep(2.0, 6.0, pixel));
+	vec3 shade = city_held(wall_shade(0.38));
 	float toward = max(-dot(normalize(vec3(r.x, 0.0, r.z)), day_sun.xyz), 0.0);      // (walls that face the sun stand away from it)
 	vec3 walls = pale*(shade + 2.0*day_beam.rgb*toward);
-	vec3 street = 0.13*(shade + (desk ? 3.4 : 1.2)*day_beam.rgb*max(day_sun.y, 0.0));
+	vec3 street = 0.13*(shade + 1.2*day_beam.rgb*max(day_sun.y, 0.0));
 	vec3 below = mix(walls, street, smoothstep(0.1, 0.5, -slope));
 	return mix(below, sky, smoothstep(line - 0.06, line + 0.06, slope));
 }

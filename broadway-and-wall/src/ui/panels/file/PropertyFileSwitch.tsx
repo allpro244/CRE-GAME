@@ -11,6 +11,7 @@ import { useStore } from "@/state/store";
 import { PropertyPage } from "@/ui/panels/PropertyPage";
 import { PropertyFile } from "./PropertyFile";
 import { BuyFile } from "./Buy";
+import { useTownBeside } from "./useTownBeside";
 
 export function PropertyFileSwitch() {
   useNativeReads();
@@ -29,6 +30,7 @@ export function PropertyFileSwitch() {
       if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) { el.scrollTop = 0; break; }
     }
   }, [bbl, mine]);
+  useTownBeside(bbl);
   const body = !bbl || house ? <PropertyPage /> : mine ? <PropertyFile bbl={bbl} /> : <BuyFile bbl={bbl} />;
   return <><span ref={mark} hidden />{body}</>;
 }

@@ -4,16 +4,16 @@
 # (the waters' own names, citygen's "water" labels, say which is where). Nobody can go or build there.
 #
 # One sheet of land, and one box for each row of houses, shed, apartment block and tower, in eight sectors so that what is
-# behind the camera is not drawn. Medium and High draw those nearest the water (NEAR), and the sheet's own picture of a low city
-# goes on behind them. Out of the sun's shadow map: far_shore.gdshader works the shade of the streets out itself.
-# Made once with the town, on a thread of its own, from the town's seed.
+# behind the camera is not drawn. High draws those nearest the water (NEAR), and the sheet's own picture of a low city goes on
+# behind them; Low and Medium have the sheet alone. Out of the sun's shadow map: far_shore.gdshader works the shade of the
+# streets out itself. Made once with the town, on a thread of its own, from the town's seed.
 extends Node3D
 
 const SPOKES := 256
 const LAND := [0.0, 14.0, 90.0, 400.0, 1100.0, 2400.0, 4600.0, 8200.0, 10500.0, 12000.0, 14500.0, 18000.0, 21000.0, 24000.0, 30000.0, 37000.0, 43000.0]
 # (metres inland from the bank: the rings of the land's sheet. It ends past the last hills that stand out against the sky)
 const BUILT := 5200.0          # metres inland that are built up with boxes; the sheet goes on alone
-const NEAR := 1700.0           # ... on Medium and High
+const NEAR := 1700.0           # ... on High
 const GONE := 20000.0          # no land on this spoke
 const BLOCK := Vector2(232.0, 84.0)      # a block of row houses with its streets: 70 by 215 m in Brooklyn and Queens
 
@@ -23,7 +23,7 @@ var mouth := 0.0               # which way the sea lies open, radians from north
 var mouth_wide := 0.0          # and how wide, to each side
 var _seed := 1
 var _task := -1
-var _made := []                # [the land's arrays, [the boxes of a sector, those within NEAR first], [how many those are]]
+var _made := []                # what the thread made: [the land's arrays], or [the boxes of each sector, metres inland they go to]
 var land_mat := ShaderMaterial.new()
 var box_mat := ShaderMaterial.new()
 static var _box: ArrayMesh
@@ -47,13 +47,12 @@ func begin(ring: PackedVector2Array, waters: Array, p_seed: int) -> void:
 	var box := Rect2(ring[0], Vector2.ZERO)
 	for p in ring: box = box.expand(p)
 	centre = box.get_center()
-	land_mat.shader = preload("res://far_shore.gdshader")
-	box_mat.shader = land_mat.shader
-	land_mat.set_shader_parameter("land", 1.0)
-	box_mat.set_shader_parameter("land", 0.0)
+	box_mat.shader = preload("res://far_shore.gdshader")
+	land_mat.shader = Shader.new()
+	land_mat.shader.code = box_mat.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define LAND")
 	land_mat.set_shader_parameter("centre", Vector2(centre.x, -centre.y))
 	_shape(ring, waters)
-	_task = WorkerThreadPool.add_task(_build, false, "the far shore")
+	_task = WorkerThreadPool.add_task(_build_land, false, "the far shore")
 
 
 func _process(_d: float) -> void:
@@ -68,38 +67,36 @@ func _exit_tree() -> void:
 
 # for a picture
 func settle() -> void:
-	if _task >= 0: _stand()
+	while _task >= 0: _stand()
 
 
 func _stand() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
-	set_process(false)
-	var land := ArrayMesh.new()
-	land.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _made[0])
-	var mi := MeshInstance3D.new()
-	mi.name = "Land"
-	mi.mesh = land
-	mi.material_override = land_mat
-	_plain(mi)
-	add_child(mi)
-	for k in _made[1].size():
-		var rows: PackedFloat32Array = _made[1][k]
-		if rows.is_empty(): continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = _cube()
-		mm.instance_count = rows.size() / 16
-		mm.buffer = rows
-		var b := MultiMeshInstance3D.new()
-		b.name = "Houses%d" % k
-		b.multimesh = mm
-		b.material_override = box_mat
-		_plain(b)
-		b.add_to_group("far_houses")
-		b.set_meta("near", _made[2][k])
-		add_child(b)
+	if _made.size() == 1:
+		var land := ArrayMesh.new()
+		land.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _made[0])
+		var mi := MeshInstance3D.new()
+		mi.name = "Land"
+		mi.mesh = land
+		mi.material_override = land_mat
+		_plain(mi)
+		add_child(mi)
+	else:
+		_clear_houses()
+		_to = _made[1]
+		for rows in _made[0]:
+			if rows.is_empty(): continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			load("res://world.gd")._filled(mm, _cube(), rows)      # (once on the card: it never moves)
+			var b := MultiMeshInstance3D.new()
+			b.multimesh = mm
+			b.material_override = box_mat
+			_plain(b)
+			b.add_to_group("far_houses")
+			add_child(b)
 	_made = []
 	set_tier(_tier)
 
@@ -110,15 +107,23 @@ func _plain(g: GeometryInstance3D) -> void:
 	g.layers = preload("res://layers.gd").SMALL      # (left out of the city's reflection)
 
 
-# the houses only where there is time for them (Low has the land alone)
+# the houses only where there is time for them: 0 the land alone, 1 those near the water, 2 all
 var _tier := 2
+var _to := 0.0                 # metres inland to which houses stand now
 func set_tier(t: int) -> void:
 	_tier = t
-	land_mat.set_shader_parameter("built", [0.0, NEAR, BUILT][clampi(t, 0, 2)])
+	var to: float = [0.0, NEAR, BUILT][t]
+	if to != _to and _task < 0:
+		if to > 0.0: _task = WorkerThreadPool.add_task(_build_houses.bind(to), false, "the far shore's houses")
+		else: _clear_houses()
+	land_mat.set_shader_parameter("built", _to)
+	set_process(_task >= 0)
+
+
+func _clear_houses() -> void:
+	_to = 0.0
 	for c in get_children():
-		if not c.is_in_group("far_houses"): continue
-		c.visible = t >= 1
-		c.multimesh.visible_instance_count = -1 if t >= 2 else c.get_meta("near")
+		if c.is_in_group("far_houses"): c.queue_free()
 
 
 # a box a metre each way without a floor: x along, z across, standing on y 0
@@ -209,7 +214,7 @@ func height(p: Vector2, inland: float) -> float:
 	return low + ridge - 6.7e-8 * inland * inland
 
 
-func _build() -> void:
+func _build_land() -> void:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()      # x metres inland
 	var ix := PackedInt32Array()
@@ -234,17 +239,14 @@ func _build() -> void:
 	land[Mesh.ARRAY_VERTEX] = v
 	land[Mesh.ARRAY_TEX_UV] = uv
 	land[Mesh.ARRAY_INDEX] = ix
+	_made = [land]
+
+
+func _build_houses(to: float) -> void:
 	var sectors := []
-	var behind := []
-	for i in 8:
-		sectors.append(PackedFloat32Array())
-		behind.append(PackedFloat32Array())
-	_houses(sectors, behind)
-	var near := []
-	for i in 8:
-		near.append(sectors[i].size() / 16)
-		sectors[i].append_array(behind[i])
-	_made = [land, sectors, near]
+	for i in 8: sectors.append(PackedFloat32Array())
+	_houses(sectors, to)
+	_made = [sectors, to]
 
 
 # kinds of box (far_shore.gdshader): 0 row houses, 1 apartments and offices, 2 sheds, 3 the ground of a block, 4 trees, 5 piers
@@ -255,20 +257,21 @@ func _put(out: Array, p: Vector2, along: Vector2, size: Vector3, z: float, kind:
 	out[int(fposmod(az, TAU) / TAU * 8.0) % 8].append_array([s.x, 0.0, t.x, p.x, 0.0, size.y, 0.0, z, s.z, 0.0, t.z, -p.y, float(kind), tone, across, 0.0])
 
 
-# The built-up land: quarters of a kilometre or so, each with its own turn of the street grid and its own kind of building.
-func _houses(out: Array, behind: Array) -> void:
+# The built-up land as far as `to`: quarters of a kilometre or so, each with its own turn of the street grid and its own kind of
+# building.
+func _houses(out: Array, to: float) -> void:
 	var quarters := []
 	var step := 1250.0
 	var far := 0.0
 	for b in bank: if b < 9000.0: far = maxf(far, b)
-	far += BUILT
+	far += to
 	var n := int(ceilf(far / step))
 	var base := h(_seed, 4.0) * PI
 	for i in range(-n, n + 1):
 		for j in range(-n, n + 1):
 			var p := centre + (Vector2(i, j) + Vector2(h(i, j, 1.0), h(i, j, 2.0)) * 0.7 - Vector2(0.35, 0.35)) * step
 			var inland := _inland(p)
-			if inland < -900.0 or inland > BUILT + 900.0: continue
+			if inland < -900.0 or inland > to + 900.0: continue
 			quarters.append([p, base + (h(i, j, 3.0) - 0.5) * 1.3, h(i, j, 5.0)])
 	# the far side has a middle of its own, on the bank nearest the town, and a few rows of newer towers along the water:
 	# [where, how high, how wide]
@@ -289,7 +292,7 @@ func _houses(out: Array, behind: Array) -> void:
 			for j in range(-13, 14):
 				var p: Vector2 = q[0] + along * i * BLOCK.x + aside * j * BLOCK.y
 				var inland := _inland(p)
-				if inland < 75.0 or inland > BUILT: continue
+				if inland < 75.0 or inland > to: continue
 				var mine := p.distance_squared_to(q[0])
 				var other := false
 				for o in quarters:
@@ -299,7 +302,7 @@ func _houses(out: Array, behind: Array) -> void:
 				if other: continue
 				var middle := 0.0
 				for m in middles: middle = maxf(middle, m[1] * (1.0 - smoothstep(m[2] * 0.3, m[2], p.distance_to(m[0]))))
-				_block(out if inland < NEAR else behind, p, along, aside, inland, q[2], middle)
+				_block(out, p, along, aside, inland, q[2], middle)
 	_piers(out)
 
 

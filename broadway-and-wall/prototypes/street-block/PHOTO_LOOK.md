@@ -6,17 +6,18 @@ Rounds, costs and what was left out: `GRAPHICS_HISTORY.md` ("The city by dayligh
 
 ## Parts
 
-Each has an off switch for pictures (`--photo-off=air,sea`) and for the benchmark (`photoair`, `photosea`, `bench.gd`).
+Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchmark (`photoair`, `photoshore`, `bench.gd`).
 
 | Part | What it does | Code | From |
 |---|---|---|---|
 | always | sun and sky as New York's weather stations measured them, by the sun's height, the month and the haze; what roads, walks and paint give back of the light | `photo_look.gd` AIRS, GROUND; `day_light.gdshaderinc` | Low |
 | `camera` | exposure that follows the light, the curve of 14 real cameras; from Max up a meter that opens in a street | `photo_look.gd` CAMERA, `atmosphere.gd` `_photo_camera`, `_open_up` | Low |
-| `air` | haze from the first metre, bluer and brighter by where one looks (Low: the engine's fog in the same colours) | `city_air.gd` | Low |
-| `shore` | the low city across the water, to the hills (Low: the land alone) | `far_shore.gd` | Low |
+| `air` | haze from the first metre, bluer and brighter by where one looks (Low and Medium: the engine's fog in the same colours) | `city_air.gd` | Low |
+| `shore` | the low city across the water, to the hills (Low and Medium: the land alone; High: houses near the water) | `far_shore.gd` | Low |
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
 | `shadows` | small things keep their shadow from higher up | `atmosphere.gd` `sun_reach` | Max |
-| `glass`, `sea` | what windows and the water mirror | `walls.gdshader`, `water.gdshader` | by setting |
+| `glass` | windows mirror their own street, not one picture of the town taken from above it | `atmosphere.gd` `_street_light` | Max |
+| `sea` | kept for the water's own part: nothing reads it yet | | |
 
 `--photo-off=tones` and `=sun` leave out the two halves of "always" in a picture.
 
@@ -25,6 +26,8 @@ Each has an off switch for pictures (`--photo-off=air,sea`) and for the benchmar
 - A unit of Godot's light is 25 thousand lux (`photo_look.gd` KLX). A sun of energy E gives a wall square to it albedo x E, shade of strength L gives albedo x L.
 - Map y is north, Godot z = -y. The picture tool's yaw: the camera looks toward bearing 360 - yaw.
 - A shader that should read its street's own shade ends with `mat4 lit = city_lit(...)`, `IRRADIANCE = lit[0]`, `RADIANCE = lit[1]` (`city_light.gdshaderinc`). Both have no weight where the town has no light grid, and the engine's own ambient light stands.
+- The haze of Max up (and High) is drawn over the finished town. What is see-through is drawn after it: seen from afar it must thin out by itself, `ALPHA *= exp(-air_lost * length(VERTEX))`.
+- The plain materials of `world.gd` (`_std`, `_flat`, `_own`) are `kit.gdshader` with `#define PLAIN`, shaded as the engine's own plain material was.
 - A new shader global goes into `project.godot` and into one include only: two includes that both declare it can't be used together.
 
 ## Pictures

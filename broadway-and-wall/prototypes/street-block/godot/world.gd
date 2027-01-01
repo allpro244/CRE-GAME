@@ -48,7 +48,17 @@ static func _tex(name: String) -> Dictionary:
 
 
 # A plain material of the town, in the kit's shader (kit.gdshader): a photo of stone or wood laid from all three sides with its
-# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd.)
+# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd. This one shades
+# as that did, and shows a model's leaves and panels from both sides where the model says so.)
+static var _plain := _like_kit("diffuse_burley")
+static var _plain_both := _like_kit("diffuse_burley, cull_disabled")
+static func _like_kit(way: String) -> Shader:
+	var s := Shader.new()
+	s.resource_name = "kit.gdshader"
+	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN")
+	return s
+
+
 static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> ShaderMaterial:
 	var t := _tex(name)
 	var m := _flat(tint, rough if rough >= 0.0 else 1.0)
@@ -60,9 +70,9 @@ static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.
 	return m
 
 
-static func _flat(col: Color, rough: float, metal := 0.0, painted := false) -> ShaderMaterial:
+static func _flat(col: Color, rough: float, metal := 0.0, painted := false, both := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://kit.gdshader")
+	m.shader = _plain_both if both else _plain
 	m.set_shader_parameter("tint", col)
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("metal", metal)
@@ -396,8 +406,9 @@ static var _own_mats := {}
 static func _own(m: Material) -> Material:
 	var s := m as StandardMaterial3D
 	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
-	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo]
-	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo)
+	var both := s.cull_mode == BaseMaterial3D.CULL_DISABLED
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both]
+	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
 	return _own_mats[key]
 
 
@@ -4463,6 +4474,8 @@ class ReflectionField:
 		boxes = Image.create(pixels.x,pixels.y,false,Image.FORMAT_RGBAH)
 		grid = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBA8)
 
+	# What a cell adds: [ring, height, colour, layout], or a whole building, which `drawn` (mason.gd field) makes into such.
+	var drawn := Callable()
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
 			if cells[key].plates == plates: return
@@ -4471,7 +4484,11 @@ class ReflectionField:
 				dirty[tile] = true
 		var tiles := {}
 		var frame := Rect2i(Vector2i.ZERO, image.get_size())
+		var flat := []
 		for plate in plates:
+			if plate is Dictionary: flat.append_array(drawn.call(plate))
+			else: flat.append(plate)
+		for plate in flat:
 			if plate[0].size()<3 or plate[1]<=0.0: continue
 			var ring: PackedVector2Array = plate[0].duplicate()
 			var box := Rect2()
@@ -4510,6 +4527,14 @@ class ReflectionField:
 					tiles[tile] = true
 					dirty[tile] = true
 		cells[key] = {"plates":plates,"tiles":tiles}
+
+	# The whole buildings in it once more: `drawn` sees them another way now.
+	func again() -> void:
+		for key in cells.keys():
+			var plates: Array = cells[key].plates
+			if not plates.any(func(p): return p is Dictionary): continue
+			cells[key].plates = []
+			replace(key,plates)
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
@@ -4698,8 +4723,19 @@ func _start_field() -> void:
 	var size := Vector2(extent[2],extent[3])-origin
 	if not size.is_finite() or size.x<=0 or size.y<=0: return
 	reflection_field = ReflectionField.new(Rect2(origin,size))
+	reflection_field.drawn = mason.field
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
+
+# the light in the streets wants how each building steps back, not its plan alone (mason.gd field)
+func step_field(on: bool) -> void:
+	if mason.stepped == on: return
+	mason.stepped = on
+	if reflection_field == null: return
+	reflection_field.again()
+	_field_due = true
+	_field_painted = false
+
 
 # A landmark's lofts bypass _volume, which its solid parts go through. Sample each section at its own elevation.
 func _field_landmark(lm: Dictionary) -> void:
@@ -6689,7 +6725,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				_field_plates.append_array(mason.field(own))
+				_field_plates.append(own)
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)
@@ -8789,7 +8825,7 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
 		if reflection_field:
-			if budgeted: _field_due = true
+			if budgeted: _field_due = _field_due or not reflection_field.dirty.is_empty()      # (shop windows alone change nothing in it)
 			else: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]

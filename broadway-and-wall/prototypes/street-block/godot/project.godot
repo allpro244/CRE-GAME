@@ -112,3 +112,7 @@ city_light_hold={
 "type": "vec4",
 "value": Vector4(1, 0, 1, 0)
 }
+air_lost={
+"type": "float",
+"value": 0.0
+}

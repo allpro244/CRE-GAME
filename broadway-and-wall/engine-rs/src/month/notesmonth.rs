@@ -39,7 +39,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
             paper::fund_cheque(s, &town, bi, px);
             s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);
             let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
-            paper::hold_paper(s, &o.bbl, &id);
+            paper::hold_paper(s, &o.bbl, &id, px);
             news(s, format!("{name} bought the loan on {} from {} at {} cents on the dollar. The loan is current and {} keeps the building.",
                 o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
             continue;
@@ -50,7 +50,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         let equity = min(max(0.0, s.rivals[bi].cash.0), round(px * 0.35));
         s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);
         let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
-        paper::hold_paper(s, &o.bbl, &id);
+        paper::hold_paper(s, &o.bbl, &id, px);
         rivaldebt::add_to_line(s, bi, px - equity);
         let take_m = s.month.0 + round(FILE_MIN_M + (FILE_MAX_M - FILE_MIN_M) * draw(s, "econ"));
         s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: id, firm: name.clone(), takeM: JsNum(take_m), face: o.face });

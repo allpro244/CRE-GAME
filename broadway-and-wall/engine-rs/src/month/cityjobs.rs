@@ -279,6 +279,11 @@ pub(super) fn lot_owed(s: &GameState, ri: usize, bbl: &str) -> (f64, f64) {
 ///
 /// `first_draw` of it comes out of the new loan, the rest and the early charge out of the firm's purse; `partners` pay
 /// their part of the rest where it is part of the deal they signed.
+/// What this lender gets back when a firm's loan on a lot is paid off: its own part, where the loan is its.
+pub(super) fn lot_loan_at(s: &GameState, ri: usize, bbl: &str, lender: &str) -> f64 {
+    s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[ri].id && x.lender == lender && x.heldBy.is_none())
+        .map_or(0.0, |x| super::rivaldebt::kept(x.balance.0, x.share))
+}
 pub(super) fn retire_lot_loan(s: &mut GameState, ri: usize, bbl: &str, first_draw: f64, lender: &str, partners: bool) {
     let (owed, early) = lot_owed(s, ri, bbl);
     if !(owed > 0.0) { return; }

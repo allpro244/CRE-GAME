@@ -171,6 +171,152 @@ fn a_bank_short_of_capital_keeps_its_old_loans() {
         assert!(rivaldebt::kept(1.0, x.share) > 0.999, "{:?} of the old loan is left", x.share);
     });
 }
+/// Two loans a bank signed the same month were each held to all the capital it had when the month began; and a loan paid off
+/// frees what it took, for a firm and a private owner alike.
+#[cfg_attr(test, test)]
+fn two_loans_the_same_month_share_one_banks_capital() {
+    town();
+    const BANK: &str = "First Harbor Bank";
+    let start = look(|s| { lenders::tick_lenders(s); s.clone() });
+    let (firm, owner) = look(|s| (s.rivals.iter().find(|r| r.failedM.is_none()).unwrap().id.clone(), s.streetLoans.as_ref().unwrap().0.iter().next().unwrap().1.holderId.clone()));
+    let at = |s: &GameState| s.lenders.as_ref().unwrap().iter().position(|l| l.name == BANK).unwrap();
+    for first in [rivaldebt::Borrower::Firm(&firm), rivaldebt::Borrower::Owner(&owner), rivaldebt::Borrower::You] { look(|s| {
+        *s = start.clone();
+        let k = at(s);
+        let limit = rivaldebt::name_limit(s, &s.lenders.as_ref().unwrap()[k]);
+        // room for one loan of a third of its limit, and none of these has anything there yet
+        let loan = (limit / 3.0).round();
+        s.cityLoans.as_mut().unwrap().0.iter_mut().for_each(|(_, x)| x.lender = "Pelican Life Insurance".into());
+        s.streetLoans.as_mut().unwrap().0.iter_mut().for_each(|(_, x)| x.lender = "Pelican Life Insurance".into());
+        for j in s.cityJobs.iter_mut().flatten() { j.lender = None; }
+        for r in s.rivals.iter_mut() { r.lineBal = None; }
+        (s.loc.balance, s.facility) = (JsNum(0.0), None);
+        for (_, h) in s.holdings.0.iter_mut() { h.loan = engine_rs::state::Nullable::Null; }
+        let l = &mut s.lenders.as_mut().unwrap()[k];
+        (l.promised, l.wrote, l.yours, l.youAt) = (None, None, JsNum(0.0), Some(JsNum(0.0)));
+        l.book = JsNum(l.capital.0 / rivaldebt::target_capital(BANK) - loan);
+        assert_eq!(rivaldebt::lead(s, BANK, first, "lot one", loan, 0.0), None, "the first is kept whole");
+        // (yours is on its building the moment it closes)
+        if let rivaldebt::Borrower::You = first {
+            let b = s.holdings.0[0].0.clone();
+            let mut x: engine_rs::state::types::Loan = serde_json::from_value(json!({ "product": "harbor", "balance": loan, "principal": loan, "ratePct": 6, "originM": s.month, "maturityM": s.month.0 + 60.0, "ioUntilM": 0, "amortYears": 25, "monthlyPmt": 1, "minDSCR": 0, "maxLTV": 9, "recourse": true, "sweep": false })).unwrap();
+            x.share = None;
+            s.holdings.get_mut(&b).unwrap().loan = engine_rs::state::Nullable::Val(x);
+        }
+        for next in [rivaldebt::Borrower::Firm(&firm), rivaldebt::Borrower::Owner(&owner), rivaldebt::Borrower::You] {
+            let mut t = s.clone();
+            // (yours comes off what a firm finds at the month's end, when its month is struck)
+            if matches!(first, rivaldebt::Borrower::You) && !matches!(next, rivaldebt::Borrower::You) { continue; }
+            let keeps = rivaldebt::kept(loan, rivaldebt::lead(&mut t, BANK, next, "lot two", loan, 0.0));
+            assert!(keeps < loan * 0.01, "it keeps {keeps:.0} of a second loan of {loan}, with nothing left to lend");
+        }
+        if matches!(first, rivaldebt::Borrower::You) { return; }
+        // paid off by a new one of the same size, the first leaves it where it was
+        assert_eq!(rivaldebt::lead(s, BANK, first, "lot one", loan, loan), None);
+        assert_eq!(s.lenders.as_ref().unwrap()[k].wrote, Some(JsNum(loan)));
+    }); }
+}
+
+/// What a bank could not sell of yours, a portfolio loan as much as a credit line, leaves it that much less of its limit.
+#[cfg_attr(test, test)]
+fn a_portfolio_loan_stays_with_its_bank() {
+    town();
+    look(|s| {
+        const BANK: &str = "First Harbor Bank";
+        lenders::tick_lenders(s);
+        let (limit, m) = (rivaldebt::name_limit(s, s.lenders.as_ref().unwrap().iter().find(|l| l.name == BANK).unwrap()), s.month.0);
+        s.lenders.as_mut().unwrap().iter_mut().find(|l| l.name == BANK).unwrap().book = JsNum(0.0);
+        (s.loc.balance, s.facility) = (JsNum(0.0), None);
+        for (_, h) in s.holdings.0.iter_mut() { h.loan = engine_rs::state::Nullable::Null; }
+        let keeps = |s: &GameState| rivaldebt::kept(limit, rivaldebt::lead(&mut s.clone(), BANK, rivaldebt::Borrower::You, "no such lot", limit, 0.0));
+        assert!(keeps(s) >= limit * 0.99 && rivaldebt::reach_you(s, BANK, 0.0, None) > 0.0);
+        s.facility = Some(serde_json::from_value(json!({ "bbls": [], "balance": limit, "drawn": limit, "ratePct": 7, "lender": BANK, "productId": "x", "originM": m, "maturityM": m + 60.0,
+            "ioUntilM": m, "amortYears": 25, "monthlyPmt": 1, "minDSCR": 0, "maxLTV": 9, "recourse": false })).unwrap());
+        assert!(keeps(s) < limit * 0.01, "it keeps {:.0} more of yours, over its limit of {limit:.0}", keeps(s));
+        assert_eq!(rivaldebt::reach_you(s, BANK, 0.0, None), 0.0);
+    });
+}
+
+/// A loan in trouble stays whole with the bank that made it, so renewing it gives the bank that much of its limit back: for
+/// you, a firm and a private owner alike. (A firm was turned away by its own bank.)
+#[cfg_attr(test, test)]
+fn a_bank_can_renew_the_loan_in_trouble_it_holds() {
+    town();
+    look(|s| {
+        const BANK: &str = "First Harbor Bank";
+        lenders::tick_lenders(s);
+        let k = s.lenders.as_ref().unwrap().iter().position(|l| l.name == BANK).unwrap();
+        s.lenders.as_mut().unwrap()[k].book = JsNum(0.0);
+        let limit = rivaldebt::name_limit(s, &s.lenders.as_ref().unwrap()[k]).round();
+        // an owner's
+        let (b, owner) = { let x = &s.streetLoans.as_ref().unwrap().0.iter().next().unwrap().1; (x.bbl.clone(), x.holderId.clone()) };
+        { let x = s.streetLoans.as_mut().unwrap().get_mut(&b).unwrap(); (x.lender, x.balance, x.share, x.status) = (BANK.into(), JsNum(limit), None, engine_rs::state::types::StreetLoanStatus::Watch); }
+        let old = s.streetLoans.as_ref().unwrap().get(&b).cloned();
+        let room = |s: &GameState, old| engine_rs::month::streetloans::room_of(s, BANK, &owner, old, None);
+        assert_eq!((room(s, None), room(s, old.as_ref())), (0.0, f64::INFINITY));
+        // yours
+        (s.loc.balance, s.facility) = (JsNum(limit), None);
+        s.loc.lender = Some(BANK.into());
+        for (_, h) in s.holdings.0.iter_mut() { h.loan = engine_rs::state::Nullable::Null; }
+        assert_eq!((rivaldebt::reach_you(s, BANK, 0.0, None), rivaldebt::reach_you(s, BANK, 0.0, Some((BANK, limit, limit)))), (0.0, f64::INFINITY));
+        // a firm's, renewed where its bank is the cheapest by far
+        let (i, b) = s.cityLoans.as_ref().unwrap().0.iter().find_map(|(b, x)| s.rivals.iter().position(|r| r.id == x.obligorId && r.failedM.is_none() && r.bbls.iter().any(|d| d == b)).filter(|_| x.klass != "land" && x.heldBy.is_none()).map(|i| (i, b.to_string()))).unwrap();
+        let id = s.rivals[i].id.clone();
+        for (_, x) in s.cityLoans.as_mut().unwrap().0.iter_mut().filter(|(_, x)| x.obligorId == id) { x.lender = "Pelican Life Insurance".into(); }
+        for j in s.cityJobs.iter_mut().flatten() { if j.firmId.as_deref() == Some(&id) { j.lender = None; } }
+        s.rivals[i].lineBal = None;
+        { let x = s.cityLoans.as_mut().unwrap().get_mut(&b).unwrap(); (x.lender, x.balance, x.share, x.status) = (BANK.into(), JsNum(limit), None, CityLoanStatus::Watch); }
+        s.econ.deskPx.as_mut().unwrap().get_mut(BANK).unwrap().fund = JsNum(-5.0);
+        assert!(!rivaldebt::desk_rooms(s, &id, false)[k].is_sign_positive() || rivaldebt::desk_rooms(s, &id, false)[k] == 0.0);
+        rivaldebt::renew_row(s, i, &b, limit, limit * 2.0, limit * 0.17, None, Some("good").into()).expect("somebody renews it");
+        assert_eq!(s.cityLoans.as_ref().unwrap().get(&b).unwrap().lender, BANK);
+    });
+}
+
+/// A job that has stopped, and one whose lender failed and cancelled the rest of its loan, take only what was paid out of what
+/// a bank may lend: nobody will draw the rest.
+#[cfg_attr(test, test)]
+fn a_promise_nobody_will_draw_takes_no_room() {
+    town();
+    look(|s| {
+        const BANK: &str = "First Harbor Bank";
+        lenders::tick_lenders(s);
+        let firm = s.rivals.iter().find(|r| r.failedM.is_none()).unwrap().id.clone();
+        for j in s.cityJobs.iter_mut().flatten() { j.lender = None; }
+        // (its capital is no limit here: its limit on one borrower is)
+        s.lenders.as_mut().unwrap().iter_mut().find(|l| l.name == BANK).unwrap().book = JsNum(-1e9);
+        let m = s.month.0;
+        let job = |over: Value| { let mut j = json!({ "bbl": "no such lot", "use": "office", "sf": 1e4, "floors": 4, "startM": m, "deliverM": m + 12.0, "firmId": firm, "lender": BANK, "commitment": 1e7, "debt": 2e6 });
+            for (k, v) in over.as_object().unwrap() { j[k] = v.clone(); } serde_json::from_value(j).unwrap() };
+        let mut read = |over: Value| {
+            s.cityJobs.get_or_insert_with(Vec::new).push(job(over));
+            let out = (rivaldebt::promised_by(s, BANK), rivaldebt::desk_room(s, s.lenders.as_ref().unwrap().iter().find(|l| l.name == BANK).unwrap(), &firm, false));
+            s.cityJobs.as_mut().unwrap().pop();
+            out
+        };
+        let (runs, stopped, cancelled) = (read(json!({})), read(json!({ "orphaned": true })), read(json!({ "repudiatedM": m })));
+        assert_eq!((runs.0, stopped.0, cancelled.0), (8e6, 0.0, 0.0));
+        assert!((stopped.1 - runs.1 - 8e6).abs() < 1.0 && (cancelled.1 - runs.1 - 8e6).abs() < 1.0);
+    });
+}
+
+/// A firm that buys another is told what its own lenders will lend it on that one's buildings, and pays the rest in cash.
+#[cfg_attr(test, test)]
+fn a_buyer_counts_what_its_own_lenders_will_lend() {
+    town();
+    look(|s| lots::with_parcels(|p| {
+        lenders::tick_lenders(s);
+        let (q, r) = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && !s.rivals[i].bbls.is_empty()).map(|i| engine_rs::month::corporate::quote_of(s, p, i)).filter(|q| q.owing.len() > 1)
+            .map(|q| { let r = s.rivals.iter().find(|r| r.failedM.is_none() && r.id != q.id).unwrap().clone(); (q, r) }).next().unwrap();
+        let owed = q.owing.iter().fold(0.0, |a, x| a + x.owed);
+        let need = |s: &GameState| engine_rs::month::takeovers::bid_need(s, &q, &r, 1e8);
+        let open = need(s);
+        for l in s.lenders.as_mut().unwrap().iter_mut() { l.capital = JsNum(1.0); l.failedM = Some(s.month); }
+        let shut = need(s);
+        assert!(shut - open > owed * 0.3, "{:.0} more with no lender open, on {owed:.0} of loans", shut - open);
+    }));
+}
+
 /// The credit line is charged, sized and counted at one rate, over the short rate.
 #[cfg_attr(test, test)]
 fn the_line_floats_over_the_short_rate() {
@@ -333,6 +479,11 @@ fn buying_a_firm_pays_its_loans_off_on_their_terms() {
 
 #[cfg(not(test))]
 fn main() {
+    two_loans_the_same_month_share_one_banks_capital();
+    a_portfolio_loan_stays_with_its_bank();
+    a_bank_can_renew_the_loan_in_trouble_it_holds();
+    a_promise_nobody_will_draw_takes_no_room();
+    a_buyer_counts_what_its_own_lenders_will_lend();
     a_bank_short_of_capital_keeps_its_old_loans();
     a_firms_construction_loan_is_priced_on_its_own_record();
     a_few_loans_do_not_speak_for_all();

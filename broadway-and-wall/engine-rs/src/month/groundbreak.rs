@@ -84,6 +84,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     }
     let deal = match deal { Some(d) => d, None => { let pitch = super::claimjob::deal_pitch(plan); super::investors::deal_partners(s, ri, super::claimjob::cheque_of(s, plan), pitch) } };
     // (the lot goes into the partnership as the firm's own: what it owes on it is the firm's to pay, not its partners')
+    let back = if plan.commitment > 0.0 { super::cityjobs::lot_loan_at(s, ri, bbl, plan.lender) } else { 0.0 };
     if plan.commitment > 0.0 { super::cityjobs::retire_lot_loan(s, ri, bbl, 0.0, "", false); }
     super::investors::form_jv(s, ri, bbl, plan.land_basis, &deal);
     super::cityjobs::jv_fund(s, ri, bbl, day_one);
@@ -113,7 +114,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     job.shell = shell;
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
-    super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, 0.0);
+    super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, back);
     sign_firm_contract(s, ji, plan.bid.as_ref());
     note_record_plan(s, p, bbl, lead, sf, floors, &rname);
     let programme = super::supply::programme_sf(super::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &plan.mix);

@@ -927,7 +927,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let whole = plan.equity + plan.points_cost + margin + hedge;
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
     let (site_due, site_balance, site_penalty, _) = site_debt(s, bbl);
-    let site_loan = s.holdings.get(bbl).and_then(crate::month::playerloans::owed_on);
+    let site_loan = s.holdings.get(bbl).and_then(|h| crate::month::playerloans::owed_on(s, h));
     let site_file = s.holdings.get(bbl).map_or(0.0, crate::month::facility::file_due_on);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
         return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");

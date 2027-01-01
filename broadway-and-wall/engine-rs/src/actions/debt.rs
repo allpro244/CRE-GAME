@@ -554,8 +554,8 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let cond = Some(h.condition.as_str());
     let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: coll.hair };
     let nw = networth::net_worth(s, dv, p, snap);
-    let owed = playerloans::owed_on(&h);
-    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    let owed = playerloans::owed_on(s, &h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2));
     let full = pq::quote_over(s, &product, value, coll.noi, klass, coll.stab, cond, Some(nw), Some(coll.value), old);
     // (the most it writes, as the card shows it, and then what the loan asked for leaves you: a smaller one takes more of your cash)
     let (held, to_go) = (credit::fundable_on(s, dv, p, snap, true, bbl), release.map_or(0.0, |r| r.total()));
@@ -573,7 +573,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let charges = refi_charges(&h, penalty);
     let cap_premium = crate::month::ratecap::on_new(&s.econ, &product, principal);
     if principal < 100_000.0 { return Outcome::err("Loan sizes under the $100K minimum."); }
-    if principal < qt::loan_min(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
+    if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
     let release_price = release.map_or(0.0, |r| r.total());
     let need = max(0.0, old_bal + release_price + fee - principal);

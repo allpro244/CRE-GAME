@@ -631,13 +631,11 @@ impl Reading<'_> {
     pub fn taken(&self, p: &Product) -> bool { takes_condition(p, self.condition) && !(self.cheap && !p.min_condition.is_empty()) }
 }
 /// loanMin: the smallest loan a sheet writes. It moves with prices in general and in steps, as lenders reset theirs, and
-/// not with what this town's buildings are worth. Nobody, you, a firm or a private owner, is lent less than the smallest
-/// loan there is, by a lender that names no minimum of its own either.
-/// (First Harbor and Cordage wrote firms and owners any amount, so one with $3 left to lend wrote a loan of $3.)
+/// not with what this town's buildings are worth.
 pub fn loan_min(s: &GameState, p: &Product) -> f64 {
-    if p.min_loan == 0.0 { return super::balloon::MIN_NEW_LOAN; }
+    if p.min_loan == 0.0 { return 0.0; }
     let steps = (crate::fmath::log(max(0.01, s.econ.cpi.map_or(1.0, |v| v.0))) / crate::fmath::log(T::LOAN_MIN_STEP) + 1e-9).floor();
-    max(super::balloon::MIN_NEW_LOAN, round(p.min_loan * pow(T::LOAN_MIN_STEP, steps) / 50_000.0) * 50_000.0)
+    max(50_000.0, round(p.min_loan * pow(T::LOAN_MIN_STEP, steps) / 50_000.0) * 50_000.0)
 }
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.

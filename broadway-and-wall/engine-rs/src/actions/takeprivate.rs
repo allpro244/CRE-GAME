@@ -284,7 +284,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         if let Some(&(i, _)) = others.first().filter(|x| x.1 >= over) {
             s.monthReserve = None;
             let (m, by_id, by) = (s.month, s.rivals[i].id.clone(), s.rivals[i].name.clone());
-            let need = crate::month::takeovers::bid_need(s, &q, over);
+            let need = crate::month::takeovers::bid_need(s, &q, &s.rivals[i], over);
             let bid = GameStateTakePrivateBid { firmId: firm_id.to_string(), name: q.name.clone(), byId: by_id, by: by.clone(), price: JsNum(over), m, need: Some(JsNum(need)), why: None };
             crate::month::talklog::note_bid(s, &bid, "outbid", "overbid", Some(struck));
             let t = s.takePrivate.get_or_insert_with(fresh_tp);

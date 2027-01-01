@@ -303,6 +303,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         let town = super::maturities::Town::new(s, p);
         super::transfer::transfer_deed(s, &town, &j.bbl, t, price, true, Some(&rec_j), memo);
     }
+    let back = super::rivaldebt::job_owed(&j) + super::cityjobs::lot_loan_at(s, t, &j.bbl, j.lender.as_deref().unwrap_or(""));
     super::cityjobs::retire_lot_loan(s, t, &j.bbl, 0.0, "", false);
     let was = j.firmId.as_deref().and_then(|id| s.rivals.iter().position(|x| x.id == id));
     let taker_id = s.rivals[t].id.clone();
@@ -327,7 +328,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         jm.idleM = Some(JsNum(max(0.0, month - j.startM.0 - behind)));
         jm.deliverM = JsNum(month + left);
     }
-    super::devdesk::sign_job(s, ji, spread, open_spread, super::rivaldebt::kept(j.debt.map_or(0.0, |v| v.0), j.share));
+    super::devdesk::sign_job(s, ji, spread, open_spread, back);
     s.listings.retain(|l| l.bbl != j.bbl);
     let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &j.bbl).map_or_else(|| j.bbl.clone(), |r| r.address) };
     let name = s.rivals[t].name.clone();

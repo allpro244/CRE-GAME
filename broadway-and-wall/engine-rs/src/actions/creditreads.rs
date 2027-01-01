@@ -27,7 +27,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 let least = mine.iter().fold(f64::INFINITY, |a, p| a.min(max(crate::month::tables::MIN_ACQ_LOAN, crate::month::quote::loan_min(s, p))));
                 if let Some(p) = mine.first() {
                     let (_, room, _, held) = crate::month::playerquote::concentration_room_why(s, p, None, None);
-                    let room = rivaldebt::reach_you(s, p.lender, room, 0.0);
+                    let room = rivaldebt::reach_you(s, p.lender, room, None);
                     if let Some((k, _)) = held.filter(|_| room < least) { m.insert("short".into(), json!(k)); }
                 }
             }
@@ -37,7 +37,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "nameLimit" => { let nm = text(args, 0); ans(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == nm).map_or(Value::Null, |l| { let x = rivaldebt::name_limit(s, l); if x.is_finite() { n(x) } else { Value::Null } })) }
         // what it will lend you: that limit less what you owe it, or its own spare capital, whichever is less (null: a bank with
         // room that sells what it cannot keep, rivaldebt.rs reach)
-        "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = rivaldebt::reach_you(s, p.lender, crate::month::playerquote::concentration_room(s, &p, None).1, 0.0); if x.is_finite() { n(x) } else { Value::Null } })) }
+        "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = rivaldebt::reach_you(s, p.lender, crate::month::playerquote::concentration_room(s, &p, None).1, None); if x.is_finite() { n(x) } else { Value::Null } })) }
         "bestLoanCompare" => { let b = text(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| bestloan::compare(c, p, &b))).map_or(Value::Null, compare_json)) }
         "creditorsNext" => ans(lots::with_parcels(|p| super::on_copy(s, |c| json!(crate::month::insolvency::next_taken(c, p))))),
         "loansDue" => { let within = num(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| loans_due(c, p, within)))) }

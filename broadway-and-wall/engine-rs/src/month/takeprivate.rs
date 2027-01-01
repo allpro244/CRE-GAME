@@ -114,10 +114,9 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
     pub why: Option<String>,
     pub id: String, pub name: String, pub capital: String, pub property_equity: f64,
     /// WHOEVER BUYS THE FIRM PAYS ITS LOANS OFF, AND BORROWS ON THE BUILDINGS ON ITS OWN NAME: what paying them early costs on
-    /// each loan's own terms, as selling its building would (rivaldebt.rs exit_penalty); and for a competitor, whose new loans
-    /// are for what is owed today, their fees, and the part no lender would lend again, which it pays in cash. (You choose your
-    /// own: actions/takeprivate.rs.)
-    pub early: f64, pub new_fees: f64, pub rest: f64,
+    /// each loan's own terms, as selling its building would (rivaldebt.rs exit_penalty); and the loans, which a competitor pays
+    /// off with new ones for what is owed today (rivaldebt.rs borrowed_again). (You choose your own: actions/takeprivate.rs.)
+    pub early: f64, pub owing: Vec<super::rivaldebt::Owing>,
     /// Σ what each deed leaves its owners without this buyer (`without_you`: the keep's sum, before the debt and the cash)
     pub reserve: f64,
     /// what anyone can work out: the deeds sold one by one at their appraisals, less what selling costs, the debt, plus the cash
@@ -196,7 +195,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let mut listed: Vec<(String, f64)> = Vec::new();
     let mut rows: Vec<(String, String, f64, bool)> = Vec::new();
     let mut deposits = 0.0;
-    let (mut early, mut new_fees, mut rest) = (0.0, 0.0, 0.0);
+    let (mut early, mut owing) = (0.0, Vec::new());
     for b in &r.bbls {
         let Some(rec): Option<ParcelRecord> = recs(b) else { continue };
         let grade = mark::asset_grade(s, r, &rec);
@@ -211,8 +210,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         if let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0 && x.heldBy.is_none()) {
             let noi = if land { 0.0 } else { super::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0) };
             early += super::rivaldebt::exit_penalty(s, r, b);
-            new_fees += super::rivaldebt::product_cost(&s.econ, x.product.as_deref(), x.balance.0, 0.0);
-            rest += max(0.0, x.balance.0 - super::dealview::street_refi_proceeds(s, stands, noi, 1.0, None, None).principal);
+            owing.push(super::rivaldebt::Owing { bbl: b.clone(), lender: x.lender.clone(), kept: super::rivaldebt::kept(x.balance.0, x.share), owed: x.balance.0, value: stands, noi, klass: x.klass.clone(), read: super::balloon::read_of(s, &rec, Some(grade)) });
         }
         deeds += 1;
         let sells = job.map_or(value, |j| super::orphans::site_sells_for(s, j, &rec, mk, stands));
@@ -252,7 +250,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     super::firmops::js_sort_by(&mut listed, |a, b| b.1 - a.1);
     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
     let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity)) };
-    Quote { early: round(early), new_fees, rest: round(rest), cool, deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
+    Quote { early: round(early), owing, cool, deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
         deed_rows: rows, deposits, why, id: r.id.clone(), name: r.name.clone(), capital: capital_of(r), property_equity, reserve, on_sale, on_sale_ask, to_build: super::firmbills::committed_equity(s, r), apart: apart - round(early) - debt + cash }
 }
 

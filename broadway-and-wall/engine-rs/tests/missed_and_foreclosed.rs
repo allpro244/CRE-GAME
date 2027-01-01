@@ -249,12 +249,81 @@ fn what_was_missed_goes_with_a_loan_that_is_sold() {
         { let x = row_mut(s, &b); (x.pastDue, x.arrearsMs) = (Some(JsNum(40_000.0)), Some(JsNum(4.0))); }
         rivaldebt::sync_debt(s, i);
         let bal = row(s, &b).balance.0;
-        paper::hold_paper(s, &b, "player");
+        paper::hold_paper(s, &b, "player", bal);
         assert_eq!(rivaldebt::past_due(s, &s.rivals[i].id), 0.0);
         s.rivals[i].cash = JsNum(1e6);
         let by = firmbills::monthly_service(s, &s.rivals[i]).2;
         rivaldebt::mark_payments(s, i, 0.0, &by, &|_| 1e9, &|_| false);
         assert_eq!((s.rivals[i].cash.0, row(s, &b).balance.0), (1e6, bal));
+    });
+}
+
+fn lost(s: &GameState, who: &str) -> f64 { s.lenders.as_ref().unwrap().iter().find(|l| l.name == who).map_or(0.0, |l| l.chargeOffsTotal.0) }
+fn settled(s: &GameState) -> (f64, f64) { s.creditBook.as_ref().map_or((0.0, 0.0), |b| (b.resolved.0, b.loss.0)) }
+fn in_default(s: &mut GameState, b: &str) { let x = row_mut(s, b); (x.dflt, x.arrearsMs, x.share) = (Some(true), Some(JsNum(6.0)), None); }
+
+/// A default sold at 60 cents was put down as cured the month after, and its bank lost nothing by the sale.
+#[cfg_attr(test, test)]
+fn a_default_sold_is_settled_at_what_its_bank_lost() {
+    town(|s| {
+        let (b, i) = sound(s)[0].clone();
+        in_default(s, &b);
+        let (bal, who) = (row(s, &b).balance.0, row(s, &b).lender.clone());
+        let (was, out) = (settled(s), lost(s, &who));
+        // (an offer still open is for what is owed today)
+        let m = s.month.0;
+        s.noteOffers = Some(vec![serde_json::from_value(json!({ "id": "NO1", "bbl": b, "address": "", "lender": who, "obligorId": s.rivals[i].id, "obligor": "", "face": bal - 5e4, "ratePct": 6, "maturityM": m + 40.0,
+            "perf": "nonperforming", "askPct": 0.6, "cure": 0.5, "offeredM": m - 2.0, "expiresM": m + 2.0, "why": "" })).unwrap()]);
+        paper::pull_dead_offers(s);
+        assert_eq!(s.noteOffers.as_ref().unwrap()[0].face.0, bal);
+        paper::hold_paper(s, &b, "player", (bal * 0.6).round());
+        let short = (bal - (bal * 0.6).round()).round();
+        assert_eq!((lost(s, &who) - out, settled(s).0 - was.0, settled(s).1 - was.1), (short, 1.0, short));
+        // and nothing is cured afterwards
+        s.rivals[i].cash = JsNum(1e9);
+        let by = firmbills::monthly_service(s, &s.rivals[i]).2;
+        rivaldebt::mark_payments(s, i, 0.0, &by, &|_| 1e9, &|_| false);
+        assert_eq!(settled(s).0 - was.0, 1.0);
+    });
+}
+
+/// A firm went on paying interest on a loan whose buyer had it in default, to nobody.
+#[cfg_attr(test, test)]
+fn nothing_is_taken_for_a_loan_its_buyer_has_in_default() {
+    town(|s| {
+        let (b, i) = sound(s)[0].clone();
+        let pays = |s: &GameState| firmbills::monthly_service(s, &s.rivals[i]).2.iter().filter(|x| x.0 == b).fold(0.0, |a, x| a + x.1);
+        let bal = row(s, &b).balance.0;
+        paper::hold_paper(s, &b, "somebody", bal);
+        assert!(pays(s) > 0.0, "a loan sold while it pays goes on paying");
+        let m = s.month.0;
+        s.rivalNotes = Some(vec![serde_json::from_value(json!({ "bbl": b, "firmId": "somebody", "firm": "", "takeM": m + 9.0, "face": bal })).unwrap()]);
+        assert_eq!(pays(s), 0.0);
+        engine_rs::month::rivalbook::amortize_rows(s, i);
+        assert_eq!(row(s, &b).balance.0, bal);
+    });
+}
+
+/// A firm that guaranteed a loan and sold the building for less paid nothing, and its bank wrote the rest off. It owes it, as
+/// it does on a building handed back or foreclosed on. A deed that moves for no price is no sale.
+#[cfg_attr(test, test)]
+fn a_short_sale_costs_a_firm_what_it_guaranteed() {
+    town(|s| {
+        let (b, i) = sound(s)[0].clone();
+        s.rivals[i].cash = JsNum(1e9);
+        for (product, price, signed) in [("harbor", 0.7, true), ("conduit", 0.7, false), ("harbor", 0.0, false)] {
+            let mut t = s.clone();
+            in_default(&mut t, &b);
+            row_mut(&mut t, &b).product = Some(product.into());
+            let (bal, who) = (row(&t, &b).balance.0, row(&t, &b).lender.clone());
+            let price = (bal * price).round();
+            let (was, out) = (settled(&t), lost(&t, &who));
+            rivaldebt::settle_sale(&mut t, i, &b, price, 0.0);
+            let (paid, off) = (1e9 - t.rivals[i].cash.0, lost(&t, &who) - out);
+            let short = bal - price;
+            assert_eq!((paid, off), if signed { (short, 0.0) } else { (0.0, short.round()) }, "{product} sold for {price} on {bal}");
+            assert_eq!((settled(&t).0 - was.0, settled(&t).1 - was.1), (1.0, off));
+        }
     });
 }
 

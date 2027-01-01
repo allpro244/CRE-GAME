@@ -144,6 +144,10 @@ export interface Lender {
     yours: number;
     /** What it has promised on buildings going up and not yet paid out, its own part of it. */
     promised?: number;
+    /** What you owed it and it had promised you, the day its month was struck. */
+    youAt?: number;
+    /** What it has lent and promised firms and private owners since then, its own part, less what it got back of the loans those paid off. */
+    wrote?: number;
     /** What the standing book yields — written over years, repricing only as loans roll. */
     bookYield?: number;
     /** What the money costs THIS month. Deposits lag the index; hot money does not. */

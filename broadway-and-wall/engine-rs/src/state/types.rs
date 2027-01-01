@@ -7290,6 +7290,10 @@ pub struct Lender {
     pub yours: JsNum,
     /// what it has promised on buildings going up and not yet paid out, its own part of it
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub promised: Option<JsNum>,
+    /// what you owed it and it had promised you, the day its month was struck
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub youAt: Option<JsNum>,
+    /// what it has lent and promised firms and private owners since then, its own part, less what it got back of the loans those paid off
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wrote: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bookYield: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundCost: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub divYr: Option<JsNum>,

@@ -137,7 +137,9 @@ pub fn strike(s: &mut GameState) {
 pub(super) fn sign_job(s: &mut GameState, ji: usize, spread: f64, open_spread: f64, back: f64) {
     let j = &s.cityJobs.as_ref().unwrap()[ji];
     let (bbl, firm, lender, amount) = (j.bbl.clone(), j.firmId.clone(), j.lender.clone(), j.commitment.map_or(0.0, |v| v.0));
-    let share = match (&firm, &lender) { (Some(f), Some(l)) => super::rivaldebt::lead(s, l, super::rivaldebt::Borrower::Firm(f), &bbl, amount, back), _ => None };
+    // (one that has failed signs nothing: what other banks hold of its loan stays theirs)
+    let open = lender.as_ref().is_none_or(|l| s.lenders.iter().flatten().any(|x| x.name == *l && x.failedM.is_none()));
+    let share = match (&firm, &lender) { _ if !open => j.share, (Some(f), Some(l)) => super::rivaldebt::lead(s, l, super::rivaldebt::Borrower::Firm(f), &bbl, amount, back), _ => None };
     let j = &mut s.cityJobs.as_mut().unwrap()[ji];
     (j.share, j.spread, j.openSpread) = (share, lender.as_ref().map(|_| JsNum(spread)), lender.as_ref().map(|_| JsNum(open_spread)));
 }

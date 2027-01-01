@@ -26,8 +26,8 @@ pub fn fund_cheque(s: &mut GameState, town: &Town, i: usize, need: f64) -> f64 {
 /// which a change of control owes as a deed does (New York's, https://tax.ny.gov/pubs_and_bulls/tg_bulletins/rett/controlling_interest.htm;
 /// you always paid it, a competitor did not).
 pub(super) fn closing_of(s: &GameState, q: &Quote) -> f64 { round(super::closingcost::package(s, q.gross, q.deeds) + q.gross * firmplans::transfer_tax_rate(s)) }
-/// What buying one costs over its price: the closing, paying off its loans early, and the fees on the new ones.
-fn costs_of(s: &GameState, q: &Quote) -> f64 { closing_of(s, q) + q.early + q.new_fees }
+/// What buying one costs over its price, beside the fees on its new loans: the closing, and paying off its loans early.
+fn costs_of(s: &GameState, q: &Quote) -> f64 { closing_of(s, q) + q.early }
 
 /// What the firm's buildings are worth to another: each at the most its own plans would pay. One it has no plan for is worth
 /// what selling it on would leave, to a buyer that would do that (`sells_on`), and rules the company out for any other.
@@ -65,15 +65,23 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
             Some((i, worth - fees - q.debt + q.cash))
         }).into_iter().flatten().collect()
     });
-    // (what each has the money for, asked only of those that want it)
-    out.retain_mut(|(i, most)| { *most = (min(*most, position::deployable(s, &town, &s.rivals[*i]) - fees - q.rest - q.to_build + q.cash) / 1000.0).floor() * 1000.0; *most > 0.0 });
+    // (what each has the money for, asked only of those that want it, and what its own lenders would lend it again)
+    out.retain_mut(|(i, most)| {
+        if !(*most > 0.0) { return false; }
+        let (new_fees, rest) = rivaldebt::borrowed_again(s, &s.rivals[*i], &q.owing);
+        *most = (min(*most - new_fees, position::deployable(s, &town, &s.rivals[*i]) - fees - new_fees - rest - q.to_build + q.cash) / 1000.0).floor() * 1000.0;
+        *most > 0.0
+    });
     firmops::js_sort_by(&mut out, |x, y| if y.1 != x.1 { y.1 - x.1 } else if s.rivals[x.0].id < s.rivals[y.0].id { -1.0 } else { 1.0 });
     out
 }
 
-/// What a bid for the whole company takes to close at `price`, beside the company's own cash: its price, the closing and what its
-/// jobs still ask.
-pub fn bid_need(s: &GameState, q: &Quote, price: f64) -> f64 { max(0.0, price - q.cash + costs_of(s, q) + q.rest + q.to_build) }
+/// What a bid of `r`'s for the whole company takes to close at `price`, beside the company's own cash: its price, the closing,
+/// what its loans cost it to write again and what its jobs still ask.
+pub fn bid_need(s: &GameState, q: &Quote, r: &Rival, price: f64) -> f64 {
+    let (new_fees, rest) = rivaldebt::borrowed_again(s, r, &q.owing);
+    max(0.0, price - q.cash + costs_of(s, q) + new_fees + rest + q.to_build)
+}
 
 /// The bid a firm's board has taken: its buildings go with it, and it signs none of them away on their own meanwhile.
 pub fn sold_to<'a>(s: &'a GameState, firm_id: &str) -> Option<&'a GameStateTakePrivateBid> {
@@ -110,7 +118,7 @@ pub fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             None => Err("it has gone out of business"),
             Some(_) if q.property_equity <= 0.0 => Err("the buildings are worth no more than their debt"),
             Some(ri) if s.rivals[ri].stressMs.is_some_and(|v| v.0 > 0.0) => Err("it is behind on its own loans"),
-            Some(ri) if position::could_pay(s, &Town::new(s, p), &s.rivals[ri]) < bid_need(s, &q, bid.price.0) => Err("it can no longer raise the money"),
+            Some(ri) if position::could_pay(s, &Town::new(s, p), &s.rivals[ri]) < bid_need(s, &q, &s.rivals[ri], bid.price.0) => Err("it can no longer raise the money"),
             Some(ri) => Ok(ri),
         };
         match ready {
@@ -175,12 +183,14 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let aum_after = rm.aum + q.book_mark;
                     if aum_after <= 0.0 || debt_after / aum_after > mind.ltvMax.0 { continue; }
                     let worth = worth_to(s, lp, recs, mk, raider, q, true).unwrap();
+                    let (new_fees, rest) = rivaldebt::borrowed_again(s, raider, &q.owing);
+                    let fees = fees + new_fees;
                     // its one offer, on the most it would pay and on what anyone can work out selling up would leave the owners
                     // (negotiation::posted_opening); never over the ask
                     let of_equity = q.cash - q.debt;
                     let bid = min(q.ask, super::negotiation::posted_opening(worth - fees, q.apart - of_equity, super::tables::VALUATION_SD) + of_equity);
                     let gain = worth - fees + of_equity - bid;
-                    if !(bid > 0.0) || gain < 0.0 || pos.deployable < bid - q.cash + fees + q.rest + q.to_build { continue; }
+                    if !(bid > 0.0) || gain < 0.0 || pos.deployable < bid - q.cash + fees + rest + q.to_build { continue; }
                     if pick.as_ref().is_none_or(|p| gain > p.2) { pick = Some((q, ti, gain, bid)); }
                 }
                 // (the board answers it as it answers you: yes at what its owners would have without the sale, or more)
@@ -221,7 +231,7 @@ fn borrow_again(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, bbls: &[St
     let rel = -super::bidder::record_spread(s, s.rivals[i].creditRec.as_ref());
     for ji in 0..s.cityJobs.as_ref().map_or(0, |j| j.len()) {
         let j = &s.cityJobs.as_ref().unwrap()[ji];
-        if j.firmId.as_deref() != Some(id.as_str()) || !bbls.contains(&j.bbl) || j.orphaned == Some(true) { continue; }
+        if j.firmId.as_deref() != Some(id.as_str()) || !bbls.contains(&j.bbl) || j.orphaned == Some(true) || j.repudiatedM.is_some() { continue; }
         let Some(lender) = j.lender.clone() else { continue };
         let back = rivaldebt::job_owed(j);
         let (spread, open) = super::devdesk::construction_spreads(&s.econ, &lender, rel);
@@ -233,7 +243,7 @@ fn borrow_again(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, bbls: &[St
 /// The company bought: `price` to its owners, its loans paid off and written again on the buyer's name, its jobs taken on, its deeds
 /// as they convey, its record closed.
 fn take_over(s: &mut GameState, p: &JsMap<ParcelRecord>, ti: usize, ri: usize, q: &Quote, price: f64) {
-    let fees = costs_of(s, q) - q.new_fees;
+    let fees = costs_of(s, q);
     let (tid, rid, rname) = (s.rivals[ti].id.clone(), s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
     for li in s.listings.iter_mut() { if li.sellerId.as_deref() == Some(tid.as_str()) { li.sellerId = Some(rid.clone()); } }
     if let Some(ns) = s.rivalNotes.as_mut() { for rn in ns.iter_mut() { if rn.firmId == tid { rn.firmId = rid.clone(); rn.firm = rname.clone(); } } }

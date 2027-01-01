@@ -1929,7 +1929,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // holderFloor.ts: the holder's keep, its floor and its closing's tax (holderAccounts, tapeHazard, streetPrepayPenalty), and the premium a price reveals
         "streetShopAll" => return lots::with_parcels(|p| {
             use streetloans as sl;
-            use std::collections::HashMap;
             let mut snap = lots::TownSnap::new(s, p);
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
             let reg = owners::register(s, p);
@@ -1938,13 +1937,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let (interest, amort) = sl::street_debt_service(s, x);
                 nums.extend([interest, amort]);
                 if i % 4 != 0 { continue; }
-                nums.extend([sl::room_of(s, &x.lender, &x.holderId, 0.0, None), sl::room_of(s, &x.lender, &x.holderId, x.balance.0, None)]);
-                let mut more = HashMap::new(); more.insert(x.lender.clone(), 2e6);
-                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, &HashMap::new(), 0.0, None) { 1.0 } else { 0.0 });
-                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, &more, x.balance.0, None) { 1.0 } else { 0.0 });
+                nums.extend([sl::room_of(s, &x.lender, &x.holderId, None, None), sl::room_of(s, &x.lender, &x.holderId, Some(x), None)]);
+                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, None, None) { 1.0 } else { 0.0 });
+                nums.push(if sl::desk_has_room(s, &x.lender, &x.holderId, x.balance.0 * 0.5, Some(x), None) { 1.0 } else { 0.0 });
             }
             // the shop and the notes it writes (noteCompetition records each contest)
-            let mut extra: HashMap<String, f64> = HashMap::new();
             let out = |nums: &mut Vec<f64>, words: &mut Vec<String>, l: &Option<crate::state::types::StreetLoan>| match l {
                 None => nums.push(-3.0),
                 Some(l) => { nums.extend([l.balance.0, l.ratePct.0, l.spread.map_or(-1.0, |v| v.0), l.originM.0, l.maturityM.0, l.noiYr.0, l.value.0]); words.extend([l.lender.clone(), l.product.clone(), l.klass.clone()]); }
@@ -1959,9 +1956,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let other = |q: &sl::Offer| q.lender != x.lender;
                 let b = sl::write_loan(s, &d, x.value.0 * 0.7, 0.0, Some(&other), true);
                 out(&mut nums, &mut words, &b);
-                let c = sl::buyer_loan(s, &d, x.value.0 * (0.4 + (i % 4) as f64 * 0.1), &extra);
+                let c = sl::buyer_loan(s, &d, x.value.0 * (0.4 + (i % 4) as f64 * 0.1));
                 out(&mut nums, &mut words, &c);
-                if let Some(l) = c { *extra.entry(l.lender.clone()).or_insert(0.0) += l.balance.0; }
             }
             ret(&(nums, words))
         }),

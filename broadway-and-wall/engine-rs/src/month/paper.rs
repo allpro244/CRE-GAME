@@ -25,9 +25,29 @@ pub fn p_cure(s: &GameState, r: Option<&Rival>, face: f64) -> f64 {
 }
 
 /// notes.ts holdPaper: the row stays on the record (the borrower still owes it), but it is no desk's paper now. What was missed
-/// is in the balance its buyer paid for, and the buyer's note counts its own arrears (playernotes.rs).
-pub fn hold_paper(s: &mut GameState, bbl: &str, by: &str) {
-    if let Some(x) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)) { (x.heldBy, x.pastDue) = (Some(by.to_string()), None); }
+/// is in the balance its buyer paid for, and the buyer's note counts its own arrears (playernotes.rs). ITS LENDER IS OUT
+/// WHAT THE PRICE FELL SHORT: a bank charges off what a loan it means to sell has come down by (the Federal Reserve, SR 01-12,
+/// https://www.federalreserve.gov/boarddocs/srletters/2001/sr0112.htm), as it does when it sells yours (sellyourloan.rs), and
+/// a default sold is a default settled at that loss. (A firm's loan cost its bank nothing to sell, and the default went down
+/// as cured the month after.)
+pub fn hold_paper(s: &mut GameState, bbl: &str, by: &str, px: f64) {
+    let Some(x) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)) else { return };
+    let was = x.clone();
+    (x.heldBy, x.pastDue, x.arrearsMs, x.dflt, x.status) = (Some(by.to_string()), None, None, None, CityLoanStatus::Current);
+    let loss = round(rivaldebt::kept(max(0.0, was.balance.0 - px), was.share));
+    let i = obligor_ix(s, &was.obligorId);
+    if s.lenders.iter().flatten().any(|l| l.name == was.lender && l.failedM.is_none()) {
+        rivaldebt::charge_lender_loss(s, &was.lender, loss, Some(rivaldebt::Who { borrower: i.map_or_else(String::new, |i| s.rivals[i].name.clone()), id: Some(was.obligorId.clone()),
+            bbl: Some(bbl.to_string()), cls: if was.klass == "land" { LossClass::Land } else { LossClass::Income }, how: Some("loan sold".into()), why: was.whyId.map(|v| v.0) }));
+    }
+    if was.dflt != Some(true) { return; }
+    let rec = i.and_then(|i| s.rivals[i].creditRec.take());
+    let rec = rivaldebt::note_resolved(s, rec, &mut was.dflt.clone(), rivaldebt::kept(was.balance.0, was.share), loss, false);
+    if let Some(i) = i { s.rivals[i].creditRec = rec; }
+}
+/// Whether a loan its lender sold is one its buyer is paid nothing on: it counts what it misses itself.
+pub(super) fn unpaid_note(s: &GameState, x: &CityLoan) -> bool {
+    x.heldBy.is_some() && (s.notes.iter().flatten().any(|n| n.bbl == x.bbl && n.perf != NotePerf::Performing) || s.rivalNotes.iter().flatten().any(|n| n.bbl == x.bbl))
 }
 
 /// rivals.ts lineDrawFor: what the firm's line would advance toward a cheque of `need` (its marks, else read now).
@@ -131,11 +151,12 @@ pub fn best_paper_buyer(s: &GameState, town: &Town, rec: &ParcelRecord, bbl: &st
 }
 
 /// An offer comes down with what it sells: the loan paid off, foreclosed on, sold or moved to another lender, and a
-/// defaulted loan whose borrower has caught up.
+/// defaulted loan whose borrower has caught up. One still open is for what is owed today.
 pub fn pull_dead_offers(s: &mut GameState) {
     let Some(mut offers) = s.noteOffers.take() else { return };
     offers.retain(|o| s.cityLoans.as_ref().and_then(|c| c.get(&o.bbl))
         .is_some_and(|x| x.lender == o.lender && x.obligorId == o.obligorId && x.heldBy.is_none() && (o.perf == NotePerf::Performing || in_default(x))));
+    for o in &mut offers { if let Some(x) = s.cityLoans.as_ref().and_then(|c| c.get(&o.bbl)) { o.face = x.balance; } }
     s.noteOffers = Some(offers);
 }
 
@@ -157,7 +178,7 @@ pub fn loan_to_own_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.rivals[b].cash = JsNum(s.rivals[b].cash.0 - equity);
         rivaldebt::add_to_line(s, b, px - equity);     // the paper is bought on the line
         let (bid, bname) = (s.rivals[b].id.clone(), s.rivals[b].name.clone());
-        hold_paper(s, &o.bbl, &bid);
+        hold_paper(s, &o.bbl, &bid, px);
         let take_m = s.month.0 + FILE_MIN_M + (super::demand::hash01(&format!("{}:lto-file:{}", n2s(s.seed.0), o.id)) * (FILE_MAX_M - FILE_MIN_M + 1.0)).floor();
         s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: bid, firm: bname.clone(), takeM: JsNum(take_m), face: o.face });
         news(s, NewsItemKind::Event, format!("{} bought the defaulted loan on {} from {} at {} cents on the dollar before anyone else moved. Loan-to-own buyer. {} has about a year to repay.",
@@ -344,7 +365,7 @@ pub fn buy_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
     if px > room { return Err(format!("You can lend only {} more. Loans you make and buy together are limited to half your net worth.", money(room))); }
     cr::fund_and_book(s, dv, p, snap, px, "bought", true, None);
     if let Some(v) = s.noteOffers.as_mut() { v.retain(|x| x.id != o.id); }
-    hold_paper(s, &o.bbl, "player");
+    hold_paper(s, &o.bbl, "player", px);
     let nid = s.nextNoteId.map_or(1.0, |v| v.0) + 1.0;
     s.nextNoteId = Some(JsNum(nid));
     let month = s.month;

@@ -89,7 +89,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
             j.lender = Some(plan.lender.to_string());
         }
     }
-    let back = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.lender == plan.lender && x.heldBy.is_none()).map_or(0.0, |x| super::rivaldebt::kept(lot, x.share));
+    let back = if lot > 0.0 { cityjobs::lot_loan_at(s, i, bbl, plan.lender) } else { 0.0 };
     cityjobs::pay_points(s, i, bbl, points);
     if lot > 0.0 { cityjobs::retire_lot_loan(s, i, bbl, first_draw, plan.lender, true); }
     if let Some(ji) = ji { super::devdesk::sign_job(s, ji, plan.spread, plan.open_spread, back); }

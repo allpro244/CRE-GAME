@@ -105,8 +105,8 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
     let (mut interest, mut amort) = (0.0, 0.0);
     let mut place: crate::fxhash::FxMap<&str, usize> = Default::default();
     for &x in rows {
-        let i = (x.balance.0 * x.ratePct.0) / 100.0 / 12.0;
-        let a = row_principal(x, s.month.0, x.ratePct.0);
+        // (it pays nothing on a loan whose buyer has it in default: that note counts what is missed, playernotes.rs)
+        let (i, a) = if super::paper::unpaid_note(s, x) { (0.0, 0.0) } else { ((x.balance.0 * x.ratePct.0) / 100.0 / 12.0, row_principal(x, s.month.0, x.ratePct.0)) };
         interest += i; amort += a;
         let Some(by) = breakdown.as_deref_mut() else { continue };
         // byRow[x.bbl] = i + a: a second row on the same deed takes the key's place

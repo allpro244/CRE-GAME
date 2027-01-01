@@ -171,14 +171,14 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 /// debt.ts playerRate: the coupon after the other desks' quotes are matched (the sheet's, and the matched).
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64) {
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64) {
     let r = player_rate_offers(s, p, sheet_pct, amount, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old);
     (r.0, r.1)
 }
 /// `player_rate`, and the quotes it was held to.
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate_offers(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64, Vec<super::quote::Contest>) {
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64, Vec<super::quote::Contest>) {
     let offers = super::balloon::player_offers(s, p, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old, amount);
     let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_usual(s, p, sheet_pct, amount, price, klass).all() };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct, offers)

@@ -382,8 +382,9 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     let lost = loss.0 + loss.1;
     let (kind, amount) = if handed_back { (SponsorEventKind::Forced, 0.0) } else if you_pay > 0.0 { (SponsorEventKind::Deficiency, you_pay) } else { (SponsorEventKind::Seized, lost) };
     playerexit::mark_sponsor(s, kind, address, amount);
-    playerexit::lenders_lost(s, &[(&senior_holder, loss.0), (&mezz_holder, loss.1)]);
-    let parts: Vec<String> = [(&senior_holder, loss.0), (&mezz_holder, loss.1)].iter().filter(|x| x.1 > 0.0).map(|x| format!("{} {}", x.0, money(x.1))).collect();
+    let own = rivaldebt::kept(loss.0, shared);
+    playerexit::lenders_lost(s, &[(&senior_holder, own), (&mezz_holder, loss.1)]);
+    let parts: Vec<String> = [(senior_holder.as_str(), own), ("other banks", loss.0 - own), (mezz_holder.as_str(), loss.1)].iter().filter(|x| x.1 > 0.0).map(|x| format!("{} {}", x.0, money(x.1))).collect();
     let mut tail = if you_pay > 0.0 { format!("You guaranteed the loan, so you owe the {} shortfall.{}", money(you_pay), if lost > 0.0 { format!(" Written off: {}.", parts.join(", ")) } else { String::new() }) }
         else if lost > 0.0 { format!("{}, so the {} shortfall is written off: {}.", if signed(loan_of(h)) || signed(mezz_of(h)) { "Your guarantee was not called" } else { "You did not guarantee the loan" }, money(lost), parts.join(", ")) }
         else if surplus > 0.0 { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) }

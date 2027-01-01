@@ -23,8 +23,8 @@ const KEEP_Q: usize = 6;
 /// A building as a lender reads it.
 #[derive(Clone)]
 pub struct Pledge { pub value: f64, pub basis: f64, pub noi: f64, pub hair: f64, pub klass: String, pub cond: String, pub spec: Option<f64>, pub stab: Option<StabView>,
-    /// the loan it already carries, which a new one pays off: (its lender, what is owed)
-    pub owed: Option<(String, f64)> }
+    /// the loan it already carries, which a new one pays off (playerloans.rs `owed_on`)
+    pub owed: Option<(String, f64, f64)> }
 #[derive(Clone)]
 pub struct Best { pub id: &'static str, pub lender: &'static str, pub amount: f64, pub rate: f64, pub floating: bool, pub term_m: f64, pub binding: &'static str }
 
@@ -39,7 +39,7 @@ pub fn binding_word(q: &pq::PlayerQuote) -> &'static str {
 pub fn best_loan(s: &GameState, c: &Pledge, nw: f64) -> Option<Best> {
     let (klass, cond) = (Some(c.klass.as_str()), Some(c.cond.as_str()));
     let read = qt::Reading { condition: cond, cheap: c.spec.is_some_and(|v| pq::build_tier(v) == "value"), kept: c.hair };
-    let old = c.owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    let old = c.owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2));
     let mut top: Option<(qt::Product, f64, pq::PlayerQuote)> = None;
     for pr in qt::products() {
         if pr.mezz || pr.bridge || !qt::on_income(&pr) { continue; }
@@ -60,7 +60,7 @@ pub fn pledge_owned(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let rec = lots::resolve_rec(p, s, snap, bbl)?;
     let c = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
     if c.vacant_dirt { return None; }
-    Some(Pledge { value: c.value, basis: c.cost_cap.map_or(c.value, |k| min(c.value, k)), noi: c.noi, hair: c.hair, klass: c.quote_class, cond: h.condition.as_str().into(), spec: rec.buildSpec.map(|v| v.0), stab: c.stab, owed: super::playerloans::owed_on(&h) })
+    Some(Pledge { value: c.value, basis: c.cost_cap.map_or(c.value, |k| min(c.value, k)), noi: c.noi, hair: c.hair, klass: c.quote_class, cond: h.condition.as_str().into(), spec: rec.buildSpec.map(|v| v.0), stab: c.stab, owed: super::playerloans::owed_on(s, &h) })
 }
 /// The town's middle office building as the buy desk reads one whose owner has not opened the books (planning.rs
 /// street_appraisal, room.rs in_place_noi), its leases as every lender reads them.

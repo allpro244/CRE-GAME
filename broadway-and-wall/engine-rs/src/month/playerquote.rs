@@ -89,16 +89,15 @@ pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f
 /// on one name less what you owe it, or its spare capital, whichever is less. The loan being paid off (`old`: its lender
 /// and what is owed) comes back to that lender and counts in both. Neither is more than its year's limit leaves (aptcap.rs),
 /// and there a loan paid off gives nothing back.
-pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<(&str, f64)>) -> (f64, f64, Option<String>, Option<(&'static str, String)>) {
+pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64, Option<String>, Option<(&'static str, String)>) {
     let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None, None) };
     // (before the first month the lenders' books are still being opened, as rivaldebt.rs room_of has it)
     if s.month.0 == 0.0 && l.book.0 <= 0.0 { return (1.0, f64::INFINITY, None, None); }
     let mut why: Option<String> = None;
     let back = old.filter(|o| o.0 == l.name).map_or(0.0, |o| o.1);
-    // what you owe it now: its own count of that and its book are struck at the month's end
     let yours = super::lenders::owed_by_you(s, &l.name);
     let name_room = rivaldebt::name_limit(s, l) - yours - super::lenders::promised_to_you(s, &l.name);
-    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { rivaldebt::capital_left(l) - (yours - l.yours.0) };
+    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { rivaldebt::capital_for_you(s, l) };
     let year = super::aptcap::left(l);
     let past = max(0.0, min(name_room, spare) + back) > year;
     let room = min(year, max(0.0, min(name_room, spare) + back));
@@ -262,12 +261,12 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
 }
 /// `quote` for a loan that pays off `old` (its lender and what is owed on it), whose money goes back to that lender.
 #[allow(clippy::too_many_arguments)]
-pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
+pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> PlayerQuote {
     quote_on(s, p, price, noi_yr, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0, parts: true }, stab, guarantor, appraisal, old)
 }
 /// `quote_over` on whatever stands behind the loan, one building or several.
 #[allow(clippy::too_many_arguments)]
-pub fn quote_on(s: &GameState, p: &Product, price: f64, noi_yr: f64, of: &Backing, stab: Option<StabView>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
+pub fn quote_on(s: &GameState, p: &Product, price: f64, noi_yr: f64, of: &Backing, stab: Option<StabView>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> PlayerQuote {
     let worth = max(price, appraisal.unwrap_or(0.0));
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let you = yours_at(s, p);
@@ -275,7 +274,7 @@ pub fn quote_on(s: &GameState, p: &Product, price: f64, noi_yr: f64, of: &Backin
     let cmult = by_kind.iter().fold(0.0, |a, (w, x)| a + w * x.0);
     // (what is left to lend you is the same whatever the buildings are)
     let (cap_room, room_why) = by_kind.first().map_or((f64::INFINITY, None), |x| (x.1.1, x.1.3.clone()));
-    let cap_room = if of.parts && cap_room.is_finite() { rivaldebt::reach_you(s, p.lender, cap_room, old.filter(|o| o.0 == p.lender).map_or(0.0, |o| o.1)) } else { cap_room };
+    let cap_room = if of.parts && cap_room.is_finite() { rivaldebt::reach_you(s, p.lender, cap_room, old) } else { cap_room };
     let conc_why = by_kind.into_iter().find_map(|x| x.1.2);
     let own_yield = if qt::on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
     let (sheet, sheet_whys) = stated_on(s, p, of, own_yield, over);

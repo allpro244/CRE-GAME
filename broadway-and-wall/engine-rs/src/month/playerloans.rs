@@ -57,7 +57,12 @@ pub fn product_lender(id: &str) -> &'static str { product_row(id).0 }
 /// debt.ts loanLender
 pub fn loan_lender(l: &Loan) -> String { l.holder.clone().unwrap_or_else(|| product_row(&l.product).0.to_string()) }
 /// The loan on a building as the lender it is paid off to reads it: (who, how much of its own comes back).
-pub fn owed_on(h: &Holding) -> Option<(String, f64)> { h.loan.val().map(|l| (loan_lender(l), super::rivaldebt::kept(l.balance.0, l.share))) }
+pub fn owed_on(s: &GameState, h: &Holding) -> Option<(String, f64, f64)> {
+    let l = h.loan.val()?;
+    let back = super::rivaldebt::kept(l.balance.0, l.share);
+    let trouble = l.sweep || l.arrearsMs.is_some_and(|m| m.0 > 0.0) || s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some());
+    Some((loan_lender(l), back, if trouble { back } else { 0.0 }))
+}
 /// debt.ts ltvTested
 pub fn ltv_tested(l: &Loan) -> bool { product_row(&l.product).1 }
 /// debt.ts covenantTestMonth: Mar, Jun, Sep, Dec
@@ -585,8 +590,8 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         else { None };
     if let Some((write, due)) = plan {
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
-        let (c, owed) = (&lad.coll, owed_on(&h));
-        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, 1.0, lad.read, Some(&klass), c.stab, Some(lad.guarantor), Some(lad.purse), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
+        let (c, owed) = (&lad.coll, owed_on(s, &h));
+        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, 1.0, lad.read, Some(&klass), c.stab, Some(lad.guarantor), Some(lad.purse), None, owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2))) {
             if out > 0.0 {
                 s.cash = JsNum(s.cash.0 + out);
                 log_principal(s, out, bbl);

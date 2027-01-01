@@ -1,4 +1,4 @@
-import { BuildingPicture } from "@/ui/kit/BuildingPicture";
+import { BuildingPicture, hasBuilding } from "@/ui/kit/BuildingPicture";
 import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
@@ -701,7 +701,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const live = liveBids(bidBbl);
     const top = live[0]!;
     const second = live[1];
-    const address = placeName(resolveRec(parcels, game, bidBbl)?.address, bidBbl);
+    const bidRec = resolveRec(parcels, game, bidBbl), address = placeName(bidRec?.address, bidBbl);
     const key = bidsKey(bidBbl);
     // every cost, the closing date and what the buyer may still do are on this card, so its button signs
     const pricedM = pricedBefore(game, top.b);
@@ -709,7 +709,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
-          <BuildingPicture bbl={bidBbl} w={120} h={80} className="card-pic" />
+          {hasBuilding(bidRec) && <BuildingPicture bbl={bidBbl} w={120} h={80} className="card-pic" />}
           <div className="modal-kicker">Bids, {address}{top.b.final ? ", best and final" : ""}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
@@ -952,7 +952,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   return (
     <div className="modal-backdrop modal-layer-decision" data-waiting={waits(offKey)}>
       <div className="modal" role="dialog" aria-modal="true">
-        <BuildingPicture bbl={offerBbl!} w={120} h={80} className="card-pic" />
+        {hasBuilding(rec) && <BuildingPicture bbl={offerBbl!} w={120} h={80} className="card-pic" />}
         {/* WHICH DIRECTION THIS DEAL POINTS, before anything else on the card.
             An offer to buy YOUR building and a letter of intent you sent for
             somebody else's arrive in the same modal shape, and the player has

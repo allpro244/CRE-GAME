@@ -33,7 +33,7 @@ C_WALL = (0.030, 0.030, 0.030, 0.0)        # (photos: a tire in the shade has co
 C_RIM = (0.50, 0.505, 0.515, 0.0)
 C_GRAPHITE = (0.20, 0.203, 0.21, 0.0)
 C_BARREL = (0.11, 0.112, 0.115, 0.0)
-C_DISC = (0.34, 0.345, 0.355, 0.0)
+C_DISC = (0.075, 0.077, 0.080, 0.0)        # (between the spokes it is all but dark)
 C_CHROME = (0.72, 0.725, 0.74, 0.0)
 C_PLATE = (0.80, 0.79, 0.74, 0.0)
 C_AMBER = (0.80, 0.32, 0.03, 0.0)
@@ -665,7 +665,7 @@ def wheel(out, x, y, r, w, rim, lo=False, kind="twin"):
     def ring(rad, dx, n=n): return [(o + dx, y + rad * math.sin(2 * math.pi * k / n), r + rad * math.cos(2 * math.pi * k / n)) for k in range(n)]
     P = Parts()
     grey = (0.33, 0.335, 0.345, 0.0)
-    P.add(ring(r, -w + (0.004 if lo else 0.02)), [tuple(range(n))], C_TYRE, 30)      # its inner side: seen past the bumper, across the car
+    P.add(ring(r, -w + (0.004 if lo else 0.02), n // 2), [tuple(range(n // 2))], C_TYRE, 30)      # its inner side: seen past the bumper, across the car
     if lo:
         P.net([ring(r, -w + 0.004), ring(r, -0.018), ring(r * 0.955, -0.002), ring(rim, -0.006)], [C_TYRE, C_TYRE, C_WALL], True, deg=40, flip=True)
         face = (0.26, 0.265, 0.275, 0.0) if kind != "steel" else grey      # (spokes and the dark between them, in one tone)
@@ -806,7 +806,7 @@ def dressed(K, halves, sk, lo):
         n = np.array(b) - np.array(a); n = np.array([n[1], -n[0]]) / np.linalg.norm(n) * w
         out.patch(sk.sh, SIDE, [np.array(a) - n, np.array(a) + n, np.array(b) + n, np.array(b) - n], (G, G), a[0] > 0.3, C_GLOSS)
     pieces(out, K, sk, lo)
-    ground(out, K["track"] / 2 + K["tire"] / 2, K["rings"][2].r[0] + 0.12, K["rings"][2].f[0] - 0.12)
+    ground(out, K["track"] / 2 + K["tire"] / 2 - 0.27, K["rings"][2].r[0] + 0.42, K["rings"][2].f[0] - 0.42)
     for y in K["axles"]:
         wheel(out, K["track"] / 2, y, K["wheel"], K["tire"], K["rim"], lo, K["wheels"])
         # the lining of its arch: a turned-in lip in the body's color, then the dark
@@ -821,7 +821,7 @@ def dressed(K, halves, sk, lo):
 
 
 def ground(out, half, back, front):
-    """The dark road under a car: one flat face, 22 mm up (tools/check-drive.gd takes what lies under 20 for a tire). Its UV holds
+    """The dark road under a car, from a foot in on every side: one flat face, 22 mm up (tools/check-drive.gd takes what lies under 20 for a tire). Its UV holds
     half its width (+ 50) and half its length (+ 4, as the game has it), from which the shader knows how far in a point lies."""
     out.add([(-half, back, 0.022), (half, back, 0.022), (half, front, 0.022), (-half, front, 0.022)], [(0, 1, 2, 3)], C_GROUND)
     out.rows[-1][:, 10:12] = ground_uv(half, back, front)
@@ -956,9 +956,9 @@ def pipe(out, x, y, z):
 def mirrors(out, x, y, z, lo, size=1.0, color=C_PAINT):
     k = size
     sec = []
-    for dx, w, h, yo, zo in ((0.035, 0.045, 0.040, 0.0, 0.055), (0.075, 0.062, 0.060, 0.0, 0.068), (0.150, 0.064, 0.064, -0.006, 0.072), (0.190, 0.052, 0.054, -0.014, 0.073), (0.208, 0.026, 0.034, -0.022, 0.072)):
+    for dx, w, h, yo, zo in ((0.035, 0.045, 0.043, 0.0, 0.058), (0.070, 0.060, 0.058, 0.0, 0.067), (0.148, 0.064, 0.066, -0.006, 0.071), (0.189, 0.054, 0.056, -0.013, 0.072), (0.210, 0.029, 0.033, -0.021, 0.072)):
         # (its back is flat, its front round)
-        sec.append([(x + dx * k, y + yo + (a * w) * k, z + (zo + b * h) * k) for a, b in ((-1, -0.72), (-1, 0.72), (-0.55, 1), (0.45, 0.85), (1, 0.15), (0.75, -0.65), (-0.45, -1))])
+        sec.append([(x + dx * k, y + yo + (a * w) * k, z + (zo + b * h) * k) for a, b in ((-1, -0.70), (-1, 0.70), (-0.80, 0.95), (-0.25, 1), (0.40, 0.86), (0.86, 0.47), (1, 0.0), (0.84, -0.52), (0.35, -0.90), (-0.60, -1))])
     if lo: sec = [sec[0], sec[2], sec[4]]
     n = len(sec[0])
     out.net(sec, color, True, both=True, deg=50, flip=False)
@@ -1094,10 +1094,13 @@ def rails(out, x, ys, z, lo):
 
 
 def sign(out, y, z, lo):
-    """a cab's light: a white box on a dark foot with the cab's number before and behind, its two ends amber"""
+    """a cab's light: a white box on a dark foot with the cab's number before and behind, its two ends amber. (UV.x 70 says so to the shaders,
+    which fold it away on the same body in any other paint: a family's people carrier)"""
+    first = len(out.rows)
     out.box((0, y, z + 0.012), (0.36, 0.14, 0.05), C_BLACK)
     out.box((0, y, z + 0.100), (0.34, 0.130, 0.130), C_PLATE, chamfer=0.0 if lo else 0.012)
     out.box((0.215, y, z + 0.096), (0.09, 0.120, 0.116), C_AMBER, both=True, chamfer=0.0 if lo else 0.012)
+    for r in out.rows[first:]: r[:, 10] = 70.0
     for s in (1, -1): lettered(out, [(-s * a, y + s * 0.067, z + 0.100 + b) for a, b in ((-0.158, -0.052), (0.158, -0.052), (0.158, 0.052), (-0.158, 0.052))], T_NUMBER, (-s, 0, 0), C_PLATE)
 
 

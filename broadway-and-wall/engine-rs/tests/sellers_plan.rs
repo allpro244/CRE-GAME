@@ -83,12 +83,19 @@ fn a_willing_seller_opens_over_its_read_and_comes_down() {
 fn nobody_lists_what_nobody_would_buy() {
     hold();
     // no firm in town is buying: a broker with nobody to call takes no building on
-    with_held(|s| { let m = s.month; for r in s.rivals.iter_mut() { r.failedM = Some(m); } Ok(()) }).unwrap();
-    let mut listed = Vec::new();
-    for _ in 0..2 {
+    let (mut listed, mut quiet) = (Vec::new(), 0);
+    for _ in 0..4 {
+        with_held(|s| { let m = s.month; for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()) { r.failedM = Some(m); } Ok(()) }).unwrap();
         month();
-        with_held(|s| { listed.extend(s.listings.iter().filter(|l| willing(l) && l.holder.is_some() && l.listedM.0 == s.month.0).map(|l| l.bbl.clone())); Ok(()) }).unwrap();
+        with_held(|s| {
+            // (a fund that opened this very month is somebody to call)
+            if s.rivals.iter().any(|r| r.failedM.is_none() && r.builderProf.is_none()) { return Ok(()); }
+            quiet += 1;
+            listed.extend(s.listings.iter().filter(|l| willing(l) && l.holder.is_some() && l.listedM.0 == s.month.0).map(|l| l.bbl.clone()));
+            Ok(())
+        }).unwrap();
     }
+    assert!(quiet >= 2, "only {quiet} months with nobody to call");
     assert!(listed.is_empty(), "{listed:?}");
 }
 

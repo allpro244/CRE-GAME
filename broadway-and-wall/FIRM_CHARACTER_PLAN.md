@@ -277,6 +277,30 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 - Buyers ask about a point more of income for the price (one Great City town's offices over 30 years: 7.5% before, 9.0% after). Pension and foreign money used to bid small buildings up. Small towns' prices a foot are about 5% lower and Great City's are the same.
 - Small towns start fewer new builders. One saved test town that has stopped growing breaks almost no ground now, where the old rules built two or three projects a year. The big towns build more floor area than before.
 
+**Played again on top of #2260** (new apartments push rents down; six small towns and one Great City, 30 years), the same gains: the top five own 416 → 262 and 1,420 → 416 buildings, and 70.0 → 65.6% and 74.3 → 44.3% of those are under 20,000 square feet.
+
+**What buyers pay against the cost of building new**, on that code: the sale price over the land's value plus a new building of the same size, 30 years of two Great City towns and 12 of a World City. On the 5% of lots with the dearest land, pension, foreign, open-end and REIT money pays over it in 38% of its purchases (median 0.94 of it), and everyone else in 13% (0.69). On the top 1% of lots the median is 0.66: most of what stands there is old and small, and the price is mostly land. Nobody is told to overpay. It comes from the return each kind of money asks.
+
+### 0h. Firms of one kind that differ (2026-12, in the game)
+`month/mind.rs` (`keeps_yr`, `job_ltv`), `firmplans.rs` (`keep_exit`, `off_grade`), `fundlimits.rs` (`firm_deal_share`), `firmentry.rs` (`founded_ltv`); tests in `engine-rs/tests/firms_that_differ.rs`; the table is `tools/firm-traits.mjs` on the lines `firm-years` writes.
+
+Every builder was set up with the same debt and borrowed what the bank would write, every fund could put the same quarter of itself into one deal, every institution asked the survey's average for a building under Class A, and every owner with no date to sell by was taken to keep a building twelve years. Each firm now draws its own at its founding, from the spread real ones show, and its card says so:
+- **A builder's debt**: 55 to 70% of a project's cost, and it keeps to it.
+- **A fund's largest deal**: 10, 20, 25 or 42.5% of the fund.
+- **An institution's taste for lesser buildings**: from the least to the most that investors ask over a Class A return.
+- **A long view**: 3 to 19 years for an owner with no date to sell by. It plans its staff and its loans on it, and counts what its next sale will cost. One that keeps a building 19 years can pay 2% more for it than one that keeps it 4.
+
+| Thirty years, two Great City towns and six small ones, before → after | |
+|---|---|
+| What Great City's builders borrow, % of a project: the most careful quarter and the boldest | 62 for all → 57 and 64 |
+| Projects each, the careful third and the bold third of builders | 0.99 and 1.36 after |
+| Great City firms at the end | 120 → 113 |
+| Small town firms at the end | 16.7 → 15.0 |
+| Firms that closed, a year, Great City and small towns | 8.17 → 7.93 and 1.92 → 1.98 |
+| Top 5's average building, sf, years 21 to 30, the two Great City towns | 40,301 → 35,790 and 25,661 → 27,691 |
+
+**Tried and left out: a builder tied to one product and one finish.** Real sponsors keep to about one kind of property, but they have more than one town to find it in. Here two in three builders tied to their first product and finish had nothing to build in the years it did not pay: Great City ended with 88 firms instead of 120, and builders with three projects or more fell from 102 to 43 in eight towns.
+
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
 - **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.

@@ -349,7 +349,7 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
   const mid = q.sumOfParts, step = nicePriceStep(mid), mode: Mode = live.mode ?? "marketed", inbound = !!live.unsolicited;
   const I = useInstructions(live.instructions, live.ask, mid);
   const [box, setBox] = useState<number | null>(null);
-  const settle = (px: number) => portfolioSettlement(game, parcels, live.bbls, px, mode);
+  const settle = (px: number) => portfolioSettlement(game, parcels, live.bbls, px, live.mode);
   const ask = box ?? live.ask, cap = q.capAtAsk(ask), forMo = game.month - live.listedM, bids = live.bids ?? [];
   const signed1 = bids.find((b) => b.signedM !== undefined);
   const drop = () => { st.pullPortfolio(); clear(); };

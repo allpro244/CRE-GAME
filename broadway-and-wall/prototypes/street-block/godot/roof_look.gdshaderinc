@@ -64,10 +64,13 @@ const int ROOF_MIX[10] = { 0, 5, 1, 1, 4, 6, 6, 2, 2, 2 };
 // comes out at 108 of 255 with the sun behind it and at 189 against the sun, and white has to pass in both. One roof in ten is new.
 float roof_white(float a) { return mix(0.17, 0.28, a) + 0.14 * smoothstep(0.9, 1.0, a); }
 
+// Dust is brown. Of 66 sunlit roofs in two photographs half give back 1.14 times as much red as green and 0.82 times as much blue, the
+// dark ones 1.27 and 0.78 times, as more of what one sees of them is dust. With less red than that a roof is olive.
+vec3 roof_dust(float dusty) { return mix(vec3(1.05, 1.0, 0.94), vec3(1.22, 1.0, 0.78), dusty); }
+
 // Aluminium in tar mirrors the sky, which makes it bluer than all other roofs, in every photograph: there it is gray among brown
-// ones. Painted gray it was blue here (14 of 255 more blue than red, where a tenth of the roofs in photographs have as much of
-// both, and the rest 20 to 26 more red), so its dust takes the sky's blue out again.
-vec3 roof_silver(float dusty) { return mix(vec3(1.05, 1.0, 0.92), vec3(1.12, 1.0, 0.83), dusty); }
+// ones. Painted gray it was blue here (14 of 255 more blue than red), so its dust takes the sky's blue out again.
+vec3 roof_silver(float dusty) { return mix(vec3(1.1, 1.0, 0.91), vec3(1.18, 1.0, 0.82), dusty); }
 
 // Its tone and how rough it is, before anything is drawn on it. seed: 0 to 1, this roof's own.
 void roof_base(int laid, float seed, out vec3 c, out float rough) {
@@ -81,10 +84,7 @@ void roof_base(int laid, float seed, out vec3 c, out float rough) {
 	else if (laid == 6) { light = mix(0.024, 0.042, a); rough = 0.64; }
 	else if (laid == 4) { light = mix(0.1, 0.21, a); rough = 0.8; }
 	else { light = mix(0.07, 0.16, a); rough = 0.93; }
-	c = light * vec3(1.0 + 0.05 * (b - 0.45), 1.0, 1.0 - 0.09 * (b - 0.4));      // a little warm or cool
-	if (laid == 1) c *= mix(vec3(1.03, 1.0, 0.93), vec3(1.1, 1.0, 0.82), b);      // (gravel: from gray to the tan of river stones)
-	else if (laid == 4) c *= vec3(1.03, 1.0, 0.91);
-	else if (laid == 5) c *= roof_silver(b);
+	c = light * (laid == 5 ? roof_silver(b) : roof_dust(b));
 }
 
 // What a parasol is covered with: y, how high it stands, tells one terrace from the next.
@@ -250,9 +250,9 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't),
 	// and there are as many of one tone as of another
 	float lot = abs(2.0 * fract(y * 0.46 + 0.21) - 1.0);
-	// Dust is brown: 66 roofs of two photographs have 20 to 26 levels more red than blue, a tenth of them none. Ours had none at all
 	float dusty = abs(2.0 * fract(y * 0.71 + 0.4) - 1.0);
-	vec3 dust = mix(vec3(1.0, 1.0, 0.995), vec3(1.1, 1.0, 0.8), dusty);
+	vec3 dust = roof_dust(dusty);
+	vec3 dark = dust * vec3(1.1, 1.0, 0.92);
 	// (its sheets, patches and seams are a tenth to a third lighter or darker than it: as far apart as on the photographs, where a roof
 	// changes by 6 to 12 in a hundred from patch to patch)
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
@@ -277,7 +277,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		if (rg < 0.94) {
 			if (bg > 1.0) return ROOF_NONE;
-			c = roof_gray(c, 0.046 * (light / 0.148), 0.08) * dust;                  // green cap sheet: dark, and hardly green
+			c = roof_gray(c, 0.046 * (light / 0.148), 0.08) * dark;                  // green cap sheet: dark, and hardly green
 			kind.x = 0.9;
 			return ROOF_TAR;
 		}
@@ -291,7 +291,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_COAT;
 		}
 		if (light < 0.135) {
-			c = roof_gray(c, mix(0.024, 0.05, lot) * (light / 0.082), 0.3) * dust;          // tar
+			c = roof_gray(c, mix(0.024, 0.05, lot) * (light / 0.082), 0.3) * dark;          // tar
 			kind.x = 0.88;
 			return ROOF_TAR;
 		}

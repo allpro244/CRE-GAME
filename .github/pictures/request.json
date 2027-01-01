@@ -1,12 +1,1 @@
-[
- {
-  "name": "c_one",
-  "town": "giant",
-  "run": "H=$GITHUB_WORKSPACE/.github/pictures; export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2 MALLOC_CONF=background_thread:true,dirty_decay_ms:500,narenas:4 VK_INSTANCE_LAYERS=VK_LAYER_picture_lazy; one() { python3 -I $H/crop_view.py $TOWNS/giant.json /tmp/t_$1.json \"$2\" 30; timeout 900 xvfb-run -a -s '-screen 0 3840x2160x24' godot --fixed-fps 10 --path /tmp/dev --resolution 1280x720 --script $P/tools/city-views.gd -- --city=/tmp/t_$1.json --out=$OUT --graphics=high --settle=8 --views=\"$1:$2\" --reflection-probes --photo --hide=lot_marks > $OUT/$1.log 2>&1; date -u +%T; grep -a '^VIEW' $OUT/$1.log; }; one A6 \"1108,977,4.0,48,-0.070,12.50,9,clear,63\"; one D5 \"1289,256,414.1,226,-1.019,14.50,6,clear,63\"; one H3 \"946,1124,102.9,44,-0.691,9.75,6,clear,72\"; one F1 \"981,13,414.1,142,-1.019,12.50,5,clear,63\"; one J0 \"581,1474,659.0,46,-1.047,14.50,6,clear,63\""
- },
- {
-  "name": "c_two",
-  "town": "giant",
-  "run": "H=$GITHUB_WORKSPACE/.github/pictures; export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2 MALLOC_CONF=background_thread:true,dirty_decay_ms:500,narenas:4 VK_INSTANCE_LAYERS=VK_LAYER_picture_lazy; one() { python3 -I $H/crop_view.py $TOWNS/giant.json /tmp/t_$1.json \"$2\" 30; timeout 900 xvfb-run -a -s '-screen 0 3840x2160x24' godot --fixed-fps 10 --path /tmp/dev --resolution 1280x720 --script $P/tools/city-views.gd -- --city=/tmp/t_$1.json --out=$OUT --graphics=high --settle=8 --views=\"$1:$2\" --reflection-probes --photo --hide=lot_marks > $OUT/$1.log 2>&1; date -u +%T; grep -a '^VIEW' $OUT/$1.log; }; one B6 \"677,-275,4.0,235,-0.070,16.75,6,clear,63\"; one I3 \"467,-597,102.9,234,-0.691,15.25,4,clear,72\"; one E5 \"1184,6,414.1,234,-1.019,14.25,6,clear,63\"; one G1 \"504,-162,414.1,55,-1.019,14.50,6,clear,63\"; one C6 \"691,-641,4.0,324,-0.070,15.50,5,clear,63\""
- }
-]
+[{"name": "r4h_gd01", "town": "giant", "cut": "-13,-108,684,327,-0.593,14.8,10,clear,54", "pad": 100, "asks": ["8|h_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"]}]

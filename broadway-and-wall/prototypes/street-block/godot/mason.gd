@@ -407,6 +407,7 @@ var _kept := {}               # and the look of every tall building it ever had:
 # world.gd set_dyn: the lots the game changed are other ones now. What still stands keeps its look.
 func hand_out(book := "") -> void:
 	if lib == null or designs.is_empty(): return
+	_forget()
 	for bbl in looks.keys():
 		var it = world.dyn.get(bbl)
 		if book == _book and it is Dictionary and float(it.h) > 0.0 and int(it.floors) == looks[bbl].floors and _wish(it) == looks[bbl].asked: continue
@@ -744,32 +745,68 @@ var _rows := PackedVector3Array()
 
 # What lies on the flat roofs of one building (`tops`, the largest first; `pick`: the player's own choice for that one). The look may
 # be switched in a running game, and then every roof is asked for again.
-var _covered := {}            # lot, or lot + "+" for what the game put there -> [what _lay was told, ...]
+var _covered := {}            # lot, or lot + "+" for what the game put there -> [what _choose was told, ...]
 var _photo := false           # the look they are for
 func _cover(lot: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick := "") -> void:
 	var told := [lot.trim_suffix("+"), tops, cls, year, floors, area, at, front, pick]
 	_covered.get_or_add(lot, []).append(told)
-	_lay.callv(told)
+	_lay(tops, _choose.callv(told))
 
 
-func _lay(bbl: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick: String) -> void:
+func _lay(tops: Array, chosen: PackedStringArray) -> void:
+	for i in tops.size(): tops[i]["roof"] = chosen[i]
+
+
+func _choose(bbl: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick: String) -> PackedStringArray:
+	var out := PackedStringArray()
 	for i in tops.size():
 		var b: Dictionary = tops[i]
-		if i == 0 and pick != "": b["roof"] = pick
-		elif not _photo: b["roof"] = rooftop(cls, year, floors, area, bbl, at) if i == 0 else numbered(_ordinary(cls, year, floors, area), bbl)
+		if i == 0 and pick != "": out.append(pick)
+		elif not _photo: out.append(rooftop(cls, year, floors, area, bbl, at) if i == 0 else numbered(_ordinary(cls, year, floors, area), bbl))
 		else:
 			var size := Vector2.ZERO      # (the library puts it on the first roof that the design leaves free)
 			if b.key == "roof": size = Vector2(b.w, b.d)
 			elif not b.trays.is_empty(): size = Vector2(b.trays[0][2] - b.trays[0][0], b.trays[0][3] - b.trays[0][1])
 			var kind := _used(cls, year, floors, area, bbl, at, PLANTED) if i == 0 else ""
-			b["roof"] = _picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, i == 0 and floors > TANKED)
+			out.append(_picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, i == 0 and floors > TANKED))
+	return out
 
 
-func _change_roofs() -> void:
-	_photo = PhotoLook.has("tones")
-	for lot in _covered:
-		for told in _covered[lot]: _lay.callv(told)
+# The look was switched: every roof is chosen again. For the largest town that takes 0.36 s, nearly all of it _picky's drawings, so
+# it goes a few milliseconds a frame. All the new ones are laid at once, when no worker reads the buildings (_draw_block), and then
+# every block is drawn again.
+var _changing := false
+var _to_choose := []          # what _choose was told for the roofs still to come
+var _chosen := []             # [tops, their new roofs]
+func _change_roofs(most := 3000) -> bool:
+	if not world._threads.is_empty(): return false      # (the town is still going up, and its threads read them too)
+	if _photo != PhotoLook.has("tones"):
+		_photo = not _photo
+		_changing = true
+		_to_choose.clear()
+		_chosen.clear()
+		for lot in _covered: _to_choose.append_array(_covered[lot])
+	if not _changing: return false
+	var t := Time.get_ticks_usec()
+	while not _to_choose.is_empty() and Time.get_ticks_usec() - t < most:
+		var told: Array = _to_choose.pop_back()
+		_chosen.append([told[1], _choose.callv(told)])
+	if not _to_choose.is_empty() or not _tasks.is_empty(): return false
+	_changing = false
+	for c in _chosen: _lay(c[0], c[1])
+	_chosen.clear()
 	for key in blocks: _draw_again(key)
+	return true
+
+
+# A building of the game's that is gone is forgotten, and found anew should it come back with an earlier save. Those of the town
+# are kept: that save brings them back as they are.
+func _forget() -> void:
+	for bbl in _found:
+		var it = world.dyn.get(bbl)
+		if it is Dictionary and float(it.get("h", 0.0)) > 0.0 and not it.has("foldedInto"): continue
+		_found[bbl][1] = null
+		_covered.erase(bbl + "+")
 
 
 # `kind` with this lot's own number (its plan, colours, paving, planting); `plan`, from 1, is the player's own choice.
@@ -802,6 +839,9 @@ func lots(rings: Dictionary) -> void:
 	roofs_now.clear()
 	_covered.clear()
 	_photo = PhotoLook.has("tones")
+	_changing = false
+	_to_choose.clear()
+	_chosen.clear()
 	looks.clear()
 	_twins.clear()
 	_book = ""
@@ -1606,12 +1646,12 @@ func _process(delta: float) -> void:
 func _turn(delta: float) -> void:
 	_reap()
 	_stand(3)
+	_change_roofs()
 	_since += delta
 	if _since < 0.12: return
 	_since = 0.0
-	if _photo != PhotoLook.has("tones"): _change_roofs()
 	var cam := get_viewport().get_camera_3d()
-	if cam != null: _want(cam)
+	if cam != null and not (_changing and _to_choose.is_empty()): _want(cam)      # (the workers are to come to an end)
 	var gain = world.wall_mat.get_shader_parameter("room_gain")
 	if gain is float: paint.set_shader_parameter("lamp_gain", gain)
 
@@ -1623,6 +1663,7 @@ func settle(cam: Camera3D = null) -> void:
 		for id in _tasks.keys(): WorkerThreadPool.wait_for_task_completion(id)
 		_tasks.clear()
 		_stand(1 << 20)
+		if _change_roofs(1 << 40): continue
 		if cam == null: return
 		_want(cam)
 		if _tasks.is_empty(): return

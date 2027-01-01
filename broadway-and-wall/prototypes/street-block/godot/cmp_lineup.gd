@@ -22,7 +22,6 @@ func _initialize() -> void:
 	var ground := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(60, 60); ground.mesh = pm
 	root.add_child(ground)
 	RenderingServer.global_shader_parameter_add("city_snow", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
-	RenderingServer.global_shader_parameter_add("city_wet", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	var L := float(args.get("len", "4.8"))
 	# theirs, scaled to the real length, front to -z like ours
 	var th: Node3D = load("res://cc0/%s.glb" % args.get("cc0", "sedan")).instantiate()

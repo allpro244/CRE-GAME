@@ -161,10 +161,13 @@ export function closeDeskCards() {
   cardReplies.clear();
   send({ t: "deskCardsClose" });
 }
-/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one. */
+/** Godot draws them one after another (desk_preview.gd deal). A new hand takes the place of what is left of the last one;
+ *  the picture under way then is finished, and still comes. */
 export function requestDeskCards(cards: DeskCard[]) {
   const game = useStore.getState().game;
+  const [under] = cardReplies;
   cardReplies.clear();
+  if (under) cardReplies.set(...under);
   const sites = assembledSites(game?.merged, lotRings);
   const hand = cards.flatMap(({ scheme, view, done }) => {
     if (!game || !lotRings?.has(scheme.bbl)) { queueMicrotask(() => done(null, undefined)); return []; }
@@ -329,7 +332,7 @@ export function startGodotBridge() {
     if (m.t === "deskCard") {
       const { id, jpeg, as } = m as { id: number; jpeg?: string; as?: Stands };
       const done = cardReplies.get(id);
-      cardReplies.delete(id);
+      for (const k of cardReplies.keys()) if (k <= id) cardReplies.delete(k);     // (in order: one passed over never comes)
       done?.(jpeg || null, as);
       return;
     }
@@ -536,3 +539,4 @@ export function startGodotBridge() {
   phase(useStore.getState());
   runBench(send);   // only with ?bench=1 ("Broadway and Wall.exe" -- --pcbench): bench.ts
 }
+

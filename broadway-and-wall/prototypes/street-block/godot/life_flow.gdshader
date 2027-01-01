@@ -31,7 +31,10 @@ void vertex() {
 	ahead = normalize(c.fwd.xz);
 	vec3 n = NORMAL;
 	vec3 v = no_sign(pedal(VERTEX, n, UV, c.s * 1.2), UV, c.paint) * c.size;      // (a turn of the crank is 5.2 m of road)
-	if (photo_look.x < 0.5 && is_ground(COLOR)) v = vec3(0.0, 0.5, 0.0);
+	if (is_ground(COLOR)) {
+		mp.xz += sign(mp.xz) * WIDE * spread(0.0);
+		v = photo_look.x < 0.5 ? vec3(0.0, 0.5, 0.0) : mp * c.size;
+	}
 	// placed in the world; the node sits at its chunk's centre, so take that off again
 	VERTEX = c.rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - c.fwd * v.z + c.at - MODEL_MATRIX[3].xyz;
 	marks = UV;
@@ -66,7 +69,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, 0.0);
+		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, spread(0.0));
 		else IRRADIANCE.rgb *= day_on(vc, mp, mn, marks, 0.0);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

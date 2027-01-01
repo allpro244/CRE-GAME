@@ -30,7 +30,7 @@ varying flat vec2 ahead;     // the way it points, in the world
 
 void vertex() {
 	vc = COLOR;
-	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
+	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 ? vec3(0.0, 0.5, 0.0) : VERTEX + vec3(sign(VERTEX.x) * WIDE.x, 0.0, sign(VERTEX.z) * WIDE.y) * spread(0.0);
 	VERTEX = no_sign(VERTEX, UV, paint);
 	mp = VERTEX;
 	mn = NORMAL;
@@ -89,7 +89,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, 0.0);
+		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, spread(0.0));
 		else IRRADIANCE.rgb *= day_on(vc, mp, mn, marks, 0.0);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

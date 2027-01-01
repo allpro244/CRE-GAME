@@ -107,6 +107,8 @@ float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
 }
 
 
+global uniform vec4 photo_look;      // (photo_look.gd)
+
 // THE DARK UNDER IT: one face of every model, 2 cm over the road (blender/car_body.py C_GROUND, black without a trace of red). It mirrors nothing
 // (UNDER: the height up to which nothing does), and the plain look folds it away.
 const float UNDER = 0.04;
@@ -116,8 +118,10 @@ bool is_ground(vec4 c) { return c.a < 0.01 && c.r < 0.002 && c.g > 0.002 && c.g 
 // where the sun never comes, and there photographs still have codes 30 to 55, with the asphalt's stones in it: the lit road round the car and its own
 // underside hand on a third (the UV holds the face's half width and length). Where the road's tone is known (`known`: under a parked car)
 // it goes out to the sills by WIDE, begins there as light as the road, or its edge is seen, and is dark half a metre in. (Less than 1: a road
-// that is getting wet or white looks like no tone: the face draws back under the car.)
+// that is getting wet or white looks like no tone: the face draws back under the car.) On Low and Medium, whose roads are all of one tone, it goes out to
+// the sills under every car (`spread`, for the vertex shaders, and what they hand to day_on).
 const vec2 WIDE = vec2(0.27, 0.34);
+float spread(float known) { return photo_look.x > 0.75 ? known : 1.0; }
 float day_on(vec4 vc, vec3 mp, vec3 mn, vec2 uv, float known) {
 	if (!is_ground(vc)) return mix(0.26, mix(0.38, 0.62, clamp(mn.y, 0.0, 1.0)), smoothstep(0.1, 0.75, mp.y));
 	vec2 q = abs(mp.xz) - uv + vec2(50.5, 4.5) - WIDE * known;
@@ -133,7 +137,6 @@ float day_on(vec4 vc, vec3 mp, vec3 mn, vec2 uv, float known) {
 // Its glass is two sheets glued together and bent: it mirrors a twelfth of what it faces (PANE, for SPECULAR), more at a slant. In
 // three daylight photos most panes give back 0.05 to 0.2 of what the road beside them does, and up to five times as much where
 // they mirror the sky, with a sharp border between the two inside one pane.
-global uniform vec4 photo_look;
 global uniform float pixel_share;
 const float PANE = 0.72;
 const float COAT = 0.62;      // (and its lacquer a sixteenth; rubber and grained plastic, which are rough, next to nothing)
@@ -373,7 +376,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 			base = mix(base, u < 25.0 ? vec3(0.015, 0.025, 0.085) : vec3(0.012), letters(uv, own, pixel));
 		}
 		// (street.gdshader's asphalt; how dark it lies there: day_on. Low has no shadow under a car to stop the sun, and a darker road)
-		if (is_ground(vc)) base = photo_look.x > 0.75 ? vec3(0.050, 0.050, 0.051) : vec3(0.012, 0.013, 0.015);
+		if (is_ground(vc)) base = photo_look.x > 0.75 ? vec3(0.050, 0.050, 0.051) : vec3(0.058, 0.062, 0.070) * (day_on(vc, mp, mn, uv, spread(0.0)) - 0.08);
 		// (tires: rubber with the street's dust on it, 30 to 60 in photographs beside a sunlit road of 150; their tread, in the car's own shade, is darker)
 		else if (lum < 0.1 && !shiny) base = max(base * 0.7, vec3(0.015)) * (lum < 0.026 && mp.y < 0.75 && abs(mn.x) < 0.5 ? 0.6 : 1.0);
 	}

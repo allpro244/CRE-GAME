@@ -26,7 +26,7 @@ void vertex() {
 	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
 	// (custom .a up to 0.24: the tone of the road a parked car stands on: streets.gd _tone_of)
 	toned = photo_look.x > 0.75 && INSTANCE_CUSTOM.a > 0.01 && INSTANCE_CUSTOM.a < 0.25 ? 1.0 - smoothstep(0.0, 0.25, max(city_wet, city_snow)) : 0.0;
-	if (is_ground(vc)) VERTEX.xz += sign(VERTEX.xz) * WIDE * toned;
+	if (is_ground(vc)) VERTEX.xz += sign(VERTEX.xz) * WIDE * spread(toned);
 	mp = VERTEX;
 	mn = n;
 	marks = UV;
@@ -69,7 +69,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		float day = day_on(vc, mp, mn, marks, toned);
+		float day = day_on(vc, mp, mn, marks, spread(toned));
 		if (is_ground(vc)) AO = day;
 		else IRRADIANCE.rgb *= mix(day, 1.0, sn);
 		if (road) {

@@ -57,9 +57,11 @@ While a card, the map or another window has the cursor and no key is down, the c
 | X, right stick click | view |
 | up on the pad | reset the car |
 
-It shakes at a knock. The line to press and the first hints name the buttons while the pad is the last thing used (`city.gd pad_last`).
+It shakes at a knock. The line to press and the first hints name the buttons while the pad is the last thing used (`city.gd pad_last`), as
+Sony's on a PlayStation pad. Behind an open card, the map or another window it does nothing, and the car brakes and stands.
 
-The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, the line to press F for, or `ride {on, mph}` in a car.
+The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, the line to press F for, or `ride {on, mph}` in a car, with `pad` while the
+controller is in hand. `walkKeys` says in `desk` whether a card, a page or the map is open.
 
 ## How it stays smooth
 

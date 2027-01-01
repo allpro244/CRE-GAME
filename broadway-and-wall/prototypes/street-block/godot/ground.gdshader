@@ -3,6 +3,7 @@
 // sealed cracks; procedural grass and sand. World-space UVs (x, z), metres.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -66,6 +67,38 @@ float field(vec2 p) {
 	vec2 f = smoothstep(vec2(0.0),vec2(1.0),fract(p));
 	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
 		mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+
+// A LAWN IN THE PHOTOGRAPHIC LOOK. Mown grass gives back 5 to 6 parts in a hundred of red light, 8 to 10 of green and 3 to 4 of blue.
+// From a helicopter a park's lawn is close to one dull green, mottled in patches of 3 to 15 m: lusher here, yellower there, worn
+// thin where people sit; no stripes, those are for ball fields. `blades` is the photograph's light and dark, 1 in the mean, and
+// `px` what a pixel is, metres: each pattern goes to its mean before a pixel can no longer hold it.
+vec3 lawn_green(vec2 at, float px, float wide, float middling, float blades, float season) {
+	vec2 q = mat2(vec2(0.86, 0.51), vec2(-0.51, 0.86)) * at;
+	vec2 bent = q + 1.1 * (vec2(field(q / 1.9), field(q.yx / 2.1 + 7.0)) - 0.5) * (1.0 - smoothstep(0.4, 1.4, px));      // (no patch has a round edge)
+	float patches = 0.30 * wide + 0.25 * middling + 0.25 * field(bent / 8.3 + 1.7) + 0.20 * mix(field(bent.yx / 3.1 + 3.1), 0.5, smoothstep(0.6, 1.9, px));
+	float yellow = smoothstep(0.24, 0.76, patches);
+	vec3 col = mix(vec3(0.040, 0.071, 0.026), vec3(0.077, 0.100, 0.033), yellow);
+	// the tussocks in it, a foot to a metre across
+	float tussock = 0.55 * (field(bent / 0.43) - 0.5) * (1.0 - smoothstep(0.08, 0.32, px)) + 0.45 * (field(bent.yx / 1.07 + 2.0) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px));
+	col *= 1.0 + 0.34 * tussock;
+	// trodden thin: straw and bare earth between the blades
+	float trodden = smoothstep(0.60, 0.95, 0.66 * field(bent / 12.0 + 5.3) + 0.34 * mix(field(bent / 1.3 + 9.1), 0.5, smoothstep(0.35, 1.2, px)));
+	col = mix(col, vec3(0.112, 0.106, 0.060), 0.55 * trodden);
+	// the seasons: fresh in spring, yellowing late in summer, tired in autumn, straw over dull green in winter
+	col *= mix(vec3(1.04, 1.16, 0.90), vec3(1.0), smoothstep(0.0, 0.2, season));
+	col = mix(col, col * vec3(1.14, 1.04, 0.86), smoothstep(0.24, 0.36, season) * yellow);
+	col = mix(col, col * vec3(1.16, 0.98, 0.84), smoothstep(0.42, 0.62, season));
+	col = mix(col, mix(vec3(0.072, 0.074, 0.038), vec3(0.150, 0.126, 0.074), yellow), smoothstep(0.65, 1.0, season));
+	// close to: tufts a hand wide, then the blades
+	float near = 1.0 - smoothstep(0.03, 0.14, px);
+	if (near > 0.0) {
+		float hand = field(q * 6.1 + 7.0 * patches) - 0.5;
+		float finger = (field(vec2(q.x * 31.0, q.y * 13.0)) - 0.5) * (1.0 - smoothstep(0.010, 0.045, px));
+		col *= 1.0 + near * (0.50 * hand + 0.45 * finger + 0.75 * (blades - 1.0));
+		col = mix(col, col * vec3(1.20, 1.12, 0.80), near * clamp(1.6 * (hand + finger), 0.0, 1.0));
+	}
+	return col;
 }
 
 void fragment() {
@@ -273,7 +306,20 @@ void fragment() {
 		col = mix(col,verge,0.73*shoulder);
 		rough = mix(rough,0.94,shoulder);
 	}
-	if (lawn > 0.5) {
+	if (lawn > 0.5 && photo_look.x > 0.5) {
+		float px = length(pixel_share*fwidth(wp.xz))*0.7;
+		float mean_lum = photo_tone.x > 0.0 ? dot(photo_tone,vec3(0.299,0.587,0.114)) : dot(textureLod(tex_diff,vec2(0.5),16.0).rgb*tint.rgb,vec3(0.299,0.587,0.114));
+		float blades = clamp(dot(col,vec3(0.299,0.587,0.114))/max(mean_lum,0.001),0.3,2.2);
+		col = lawn_green(wp.xz,px,n1,n2,blades,city_season);
+		// Seen against the light the sun comes through the blades.
+		vec3 eye = normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
+		float against = pow(clamp(0.5-0.5*dot(eye,day_sun.xyz),0.0,1.0),2.0)*(1.0-abs(eye.y));
+		col *= mix(vec3(1.0),vec3(1.30,1.30,0.75),against);
+		float far_lawn = smoothstep(0.02,0.12,px);
+		NORMAL_MAP = mix(NORMAL_MAP,vec3(0.5,0.5,1.0),0.35+0.65*far_lawn);
+		ao = mix(ao,1.0,0.3+0.7*far_lawn);
+		rough = 0.95;
+	} else if (lawn > 0.5) {
 		// a park lawn is never one green: muted (no photo saturation), darker clover in
 		// drifts, dry tired spots, the mower's stripes, and close up the blades themselves.
 		// Spring fresh and yellow-green, summer deep then yellowing late, autumn tired and

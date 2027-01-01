@@ -3,11 +3,18 @@
 // cells, one leaf per cell, standing off the stem to both sides, thinning out toward the card's rim.
 // Alpha-scissored (no sorting); the instance colour tints the planting.
 shader_type spatial;
+#include "res://day_light.gdshaderinc"
 #include "res://city_light.gdshaderinc"
+#include "res://tree_form.gdshaderinc"
 render_mode cull_disabled;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
+global uniform vec4 photo_look;     // x: the trees as photographs have them
 
 uniform vec4 leaf : source_color = vec4(0.27, 0.42, 0.16, 1.0);
+uniform vec3 photo_leaf = vec3(0.055, 0.088, 0.032);   // the share of the light a leaf of this kind gives back
+uniform vec3 photo_gold = vec3(0.24, 0.17, 0.045);      // ... and once it has turned
+uniform vec3 crown_mid = vec3(0.0, 6.0, 0.0);   // the kit's crown: its middle and half its size, metres
+uniform vec3 crown_half = vec3(4.0, 3.2, 4.0);
 uniform float cells = 7.0;
 uniform bool every_leaf = false;   // work out the leaves and twigs that cannot show too, as before (the benchmark's switch)
 
@@ -20,6 +27,10 @@ varying flat float spray;
 varying flat float grain;
 varying vec3 crown_normal;
 varying float branch_light;
+varying vec4 in_crown;      // metres from the tree's foot, along the town's own axes; and what a pixel is there, metres
+varying vec4 skin;          // the same from the crown's middle, in halves of its size; and the tree's own number
+varying flat vec4 sun_way;  // the way to the sun, in that measure; and the tree's own time of year
+varying flat vec4 gold;     // its leaves' colour once they turn; and how many have fallen
 
 void vertex() {
 	tint = COLOR.rgb;
@@ -50,6 +61,40 @@ void vertex() {
 	vec3 outward = normalize(vec3(VERTEX.x,0.65+2.6*canopy_light,VERTEX.z));
 	crown_normal = mat3(MODELVIEW_MATRIX)*outward;
 	tint *= mix(vec3(0.90,0.92,0.94),vec3(1.07,1.04,0.94),form);
+	if (photo_look.x > 0.5) {
+		// The spray goes where this tree's branches went, and then as a whole toward the middle of its bough: gaps open between.
+		float seed = tree_dice(origin, 0.47);
+		mat3 turned = mat3(MODEL_MATRIX);
+		float big = length(MODEL_MATRIX[0].xyz);
+		vec2 grown = tree_size(origin);
+		vec3 stem = CUSTOM0.xyz;
+		float full = (UV2.x > 1.05 ? 1.45 : 1.2)*sqrt(grown.x);      // (a wider crown has more leaves, not thinner ones)
+		vec3 from_stem = turned*(VERTEX-stem)*full;
+		vec3 at = turned*tree_bend(stem, origin);
+		vec3 mid = turned*tree_bend(crown_mid, origin);
+		vec4 bough = clump_at(at, BOUGH, seed);
+		vec3 pull = bough.xyz*0.34;
+		at -= pull*clamp(0.5+dot(pull,at-mid)/(length(pull)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
+		at += from_stem;
+		float pixel = pixel_share*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)
+			*(IN_SHADOW_PASS ? 0.00107 : 2.0/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
+		in_crown = vec4(at,pixel);
+		tint = COLOR.rgb*tree_green(origin);
+		grain = cells*clamp(big,0.8,2.1)*max(1.0,UV2.x)*full;
+		grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(pixel*grain/(size*full*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
+		// where it is in its crown, in halves of it from its middle
+		vec3 reach = crown_half*vec3(grown.x,grown.y,grown.x)*big;
+		skin = vec4((at-mid)/reach,seed);
+		vec2 year = tree_year(origin, city_season);
+		sun_way = vec4(day_sun.xyz/reach,year.x);
+		gold = vec4(tree_gold(origin, photo_gold)*COLOR.rgb,year.y);
+		// The crown shades itself by the sums in fragment(), which hold at any distance; the shadow map would draw each spray's
+		// hard shadow on the next. So what casts the shadow is pressed flat onto the crown's far side, down the light: what lies
+		// behind the tree gets the same shadow as before.
+		vec3 sun = day_sun.xyz;
+		float ahead = IN_SHADOW_PASS ? max(dot(at-mid,sun)+0.35/length(sun_way.xyz),0.0) : 0.0;
+		VERTEX = inverse(turned)*(at-sun*ahead);
+	}
 }
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -62,13 +107,15 @@ void fragment() {
 	vec2 g = uv * vec2(1.35,1.0) * grain;
 	float span = length(pixel_share*fwidth(g));
 	float cluster = smoothstep(0.52,1.42,span);
-	float fall = smoothstep(0.62,0.95,city_season);
+	bool photo = photo_look.x > 0.5;
+	float fall = photo ? gold.w : smoothstep(0.62,0.95,city_season);
 	vec2 id = floor(g);
 	vec2 own = floor(vec2(spray*61.0,spray*17.0));   // (no two sprays alike)
 	float best = 0.0;
 	float shade = 0.0;
 	float rib = 0.0;
 	float fringe = h1(id*1.3+own);
+	float gaps = photo ? 0.24 : 0.1;
 	// side shoots: the outline goes in and out along the stem, each side in its own turn
 	float shoots = 0.13*sin(uv.x*(15.0+5.0*spray)+step(0.5,uv.y)*2.6+spray*9.0);
 	float keep = step(rim+shoots,0.93-0.26*fringe);
@@ -81,7 +128,7 @@ void fragment() {
 				vec2 away = abs(g - c - 0.5);
 				if (max(away.x, away.y) > 1.095 && !every_leaf) { continue; }
 				float r = h1(c+own);
-				if (r < 0.1) { continue; }   // (a gap here and there)
+				if (r < gaps) { continue; }   // (a gap here and there)
 				vec2 o = c + 0.5 + (vec2(h1(c + 3.7), h1(c + 9.1)) - 0.5) * 0.8;
 				float a = (o.y > 0.5*grain ? 0.85 : -0.85) + (h1(c+own+5.3)-0.5)*1.9;
 				vec2 d = g - o;
@@ -120,7 +167,13 @@ void fragment() {
 		float along = (uv.x-v*0.85)*7.0+step(0.5,uv.y)*0.5;
 		float px = pixel_share*fwidth(along);
 		float shoot = abs(fract(along+0.2*(h1(vec2(floor(along),1.7)+own)-0.5))-0.5);
-		twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
+		if (photo) {
+			// (from the air a bare crown is a haze of twigs: each as wide as a pixel can still hold, until they are too many)
+			float wide = max(0.05*(1.15-rim),0.42*px);
+			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.38*smoothstep(0.25,0.6,px),h1(floor(vec2(along*2.0,uv.x*9.0))+own)));
+		} else {
+			twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
+		}
 	}
 	float wood = stem*(1.0-best*keep)*(1.0-cluster);
 
@@ -146,5 +199,35 @@ void fragment() {
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.16;
 	BACKLIGHT = mix(vec3(0.091,0.114,0.066), vec3(0.128,0.092,0.051),turn)*(1.0-fall);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		vec3 sun = day_sun.xyz;
+		float pixel = in_crown.w;
+		// Each leaf (or the clump of them a pixel holds) is lit as one, by where it hangs: a little off the flat of its spray.
+		float one = mix(shade,fringe,step(0.5,cluster));
+		vec3 loose = fract(one*vec3(17.3,43.7,91.1))-0.5;
+		vec3 n;
+		vec2 light = crown_light(in_crown.xyz+loose*0.55*(1.0-smoothstep(0.3,0.9,pixel/TUFT)), skin.xyz, sun_way.xyz, sun, skin.w, pixel, 1.0-fall, n);
+		float sunny = light.x;
+		// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
+		float leafy = 1.0-smoothstep(0.03,0.12,pixel);
+		float luck = fract(one*57.31+0.13);
+		sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),0.8*leafy);
+		n = normalize(n+loose*0.9*(1.0-cluster));
+		// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
+		float behind = 0.5-0.5*dot(normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz),sun);
+		vec3 own_green = photo_leaf*tint*mix(vec3(1.35,1.30,0.95),vec3(1.0),smoothstep(0.0,0.2,city_season));
+		vec3 its = mix(own_green,gold.rgb,turned_by(sun_way.w+0.07*(one-0.5)))*(0.80+0.40*one)*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind);
+		float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
+		// (ALBEDO carries the sun's share, so the sky's light is divided by it)
+		sunny = max(mix(sunny,0.5+0.5*sunny,is_twig),0.03);
+		ALBEDO = mix(its,vec3(0.155,0.130,0.105)*(0.8+0.4*spray),is_twig)*sunny;
+		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
+		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
+		ROUGHNESS = mix(0.8,0.55,leafy);
+		SPECULAR = 0.36*sqrt(min(sunny,1.0))*mix(0.7,1.0,leafy)*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
+		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+		IRRADIANCE.rgb *= light.y/sunny;
+	} else {
+		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	}
 }

@@ -352,9 +352,9 @@ void fragment() {
 	if (junction && own.y > own.x && photo_look.x > 0.75) {
 		// the box to keep clear (own.x to own.y along the street): a white net, slantwise, in a frame; every wheel that turns wears it
 		vec2 in_ = min(at - vec2(own.x, 1.5 - sheet.z), vec2(own.y, sheet.w - 1.5) - at);
-		float net = max(bars((at.x + at.y) * 0.7071, 1.55, 0.13, pixel), bars((at.x - at.y) * 0.7071, 1.55, 0.13, pixel));
-		coat = within(min(in_.x, in_.y), 0.0, 99.0, pixel) * max(net, within(min(in_.x, in_.y), 0.0, 0.16, pixel));
-		worn = 0.6 + 0.4 * shape.y;
+		float net = max(bars((at.x + at.y) * 0.7071, 1.83, 0.10, pixel), bars((at.x - at.y) * 0.7071, 1.83, 0.10, pixel));
+		coat = within(min(in_.x, in_.y), 0.0, 99.0, pixel) * max(net, within(min(in_.x, in_.y), 0.0, 0.10, pixel));
+		worn = 0.8 + 0.2 * shape.y;
 	}
 	if (junction && own.y < -1.5) {
 		// road left over where streets meet askew: bars 0.4 m wide and 2.4 m apart, a line round them

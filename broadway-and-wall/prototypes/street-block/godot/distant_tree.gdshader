@@ -128,7 +128,7 @@ void fragment() {
 		light *= mix(seen,vec2(1.0),bare);
 		light.x = max(light.x,0.03);
 		float behind = 0.5-0.5*dot(to_eye,sun);
-		ALBEDO = mix(shade*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.27,0.58),behind),mix(TWIG,TWIG_SNOW,city_snow),step(gone,bare))*light.x;
+		ALBEDO = mix(shade*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.30,0.50),behind),mix(TWIG,TWIG_SNOW,city_snow),step(gone,bare))*light.x;
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-bare);
 		ROUGHNESS = 0.8;

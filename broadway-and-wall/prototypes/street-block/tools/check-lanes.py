@@ -26,7 +26,7 @@ def load(f):
         if cur: fn[cur].append((i,l))
     return fn
 F={f:load(f) for f in FILES}
-al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','lmn':'landmarks','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world'}
+al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world'}
 byname={}
 for f in F:
     for n in F[f]: byname.setdefault(n.split('.')[-1],[]).append((f,n))

@@ -105,7 +105,8 @@ float window_fills(float z, float h) { return 0.5*(1.0 - z*inversesqrt(z*z + h*h
 // A room seen through its window: what it gives back of the light that falls on the glass, in the glass's own units. `d` the
 // look, in the wall's axes (along, up, in), `sun` toward the sun in the same (its z out of the wall), `grain` a pixel in metres.
 // `by_sky` is the share of that light the sun has no part in: it alone fills a room, the sun lays a patch on the floor. That is
-// why a window in a sunny wall is black: 2 to 6 parts in 100 of its wall, in photographs taken 20 and 45 degrees down.
+// why a window in a sunny wall is black: 2 to 6 parts in 100 of its wall, in photographs taken 20 and 45 degrees down. Curtains,
+// books and furniture stand before its walls, so these give back half of what their paint does; no two rooms the same.
 vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool office, float seed, float drop, float grain, out float lamp) {
 	float chance = hash(p.room + seed*17.0 + 31.0);
 	float deep = office ? 8.5 : 4.4;
@@ -115,7 +116,7 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 	// the far wall, in the dark, or before it a side wall, paler the nearer the window
 	float back = deep/d.z;
 	float side = max(d.x > 0.0 ? p.wide - p.across : p.across, 0.0)/max(abs(d.x), 0.001);
-	vec3 wall = vec3(0.51, 0.50, 0.48)*(side < back ? 0.7*window_fills(side*d.z + 0.7, max(head - sill, 0.5)) + 0.03 : 0.05);
+	vec3 wall = vec3(0.27, 0.262, 0.245)*(0.55 + 0.9*fract(chance*71.0))*(side < back ? 0.6*window_fills(side*d.z + 0.9, max(head - sill, 0.5)) + 0.03 : 0.05);
 	back = min(back, side);
 	float t = back;
 	lamp = 0.0;
@@ -125,7 +126,7 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 		t = min((high - p.over)/max(d.y, 0.001), back);
 		vec3 q = at + d*t;
 		float by_day = window_fills(q.z, max(head - sill, 0.5));
-		seen = (t < back ? vec3(0.70, 0.69, 0.67)*(0.55*by_day + 0.025) : wall)*by_sky;
+		seen = (t < back ? vec3(0.50, 0.49, 0.47)*(0.38*by_day + 0.025) : wall)*by_sky;
 		if (office && t < back) {
 			// (each floor its own: long boxes, square panels or thin lines)
 			float make = hash(vec2(p.room.y*0.7, seed*31.0 + 5.0));
@@ -158,13 +159,13 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 			vec2 cover = clamp((own - 0.12)/max(grain, 0.02) + 0.5, 0.0, 1.0)*clamp((reach + 0.12 - own)/max(grain, 0.02) + 0.5, 0.0, 1.0);
 			float top = taken*cover.x*cover.y*step(td, back)*(1.0 - smoothstep(0.4, 0.9, grain));
 			if (top > 0.5) { q = k; t = td; level = bench; }
-			vec3 board = mix(vec3(0.34, 0.335, 0.32), vec3(0.20, 0.172, 0.14), step(0.5, fract(laid*7.0 + floor(grid.x)*0.37)));
+			vec3 board = mix(vec3(0.20, 0.196, 0.185), vec3(0.12, 0.103, 0.084), step(0.5, fract(laid*7.0 + floor(grid.x)*0.37)));
 			wood = mix(wood, board, top);
 		}
 		bool level_ground = t < back;
 		float by_day = window_fills(q.z, max(head - level, 0.3));
 		seen = (level_ground ? wood*(by_day + 0.03) : wall)*by_sky;
-		// the sun comes in through the glass the shade leaves free, and lies on the floor (half of it: sashes, screens, sills and
+		// the sun comes in through the glass the shade leaves free, and lies on the floor (a third of it: sashes, screens, sills and
 		// whatever stands by a window take the rest)
 		if (level_ground && sun.z > 0.05 && sun.y > 0.03) {
 			float up = level + q.z*sun.y/sun.z;
@@ -177,7 +178,7 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 				patch_lit *= clamp(x/soft + 0.5, 0.0, 1.0)*clamp((p.size.x - x)/soft + 0.5, 0.0, 1.0);
 				if (p.sash) patch_lit *= 1.0 - min(clamp((0.03 - abs(up - 0.5*(sill + head)))/soft + 0.5, 0.0, 1.0), 0.06/soft);
 			}
-			seen += wood*patch_lit*0.5*min(sun.y/sun.z, 2.0);
+			seen += wood*patch_lit*0.33*min(sun.y/sun.z, 1.5);
 		}
 	}
 	return seen;
@@ -427,15 +428,19 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 	if (calm) return vec4(mix(0.75, 1.0, roof_share)*seen, weight);      // (a quarter of a wall is dark glass)
 	if (roof_share < 1.0) {
 		// its windows: dark rooms and white shades, as on this side of the street
-		float smear = max((pixel + reach*cone)/max(0.28, -dot(along, out_of)), torn);
+		float square_on = max(0.15, -dot(along, out_of));
+		float smear = max((pixel + reach*cone)/max(0.28, square_on), torn);
 		float storey = 3.55;
+		float sheet = smoothstep(0.40, 0.55, glazed);
 		vec2 grid = vec2(from_end/bay, high/storey);
 		vec2 half_open = 0.5*vec2(bay*min(0.93, bays.b), storey*min(0.9, bays.a));
+		// (a window sits a hand's length deep in its wall: looked at along the street the jambs hide most of it, and the front across
+		// the way is wall. With its windows left open all its floors ran through the panes as stripes)
+		half_open.x *= mix(clamp(1.0 - 0.17*sqrt(1.0 - square_on*square_on)/square_on, 0.2, 1.0), 1.0, sheet);
 		vec2 off = (abs(fract(grid) - 0.5))*vec2(bay, storey);
 		vec2 open = clamp((half_open - off)/smear + 0.5, 0.0, 1.0);
 		open = mix(open, 2.0*half_open/vec2(bay, storey), smoothstep(vec2(0.5), vec2(1.1), vec2(smear)/vec2(bay, storey)));
 		float crisp = 1.0 - smoothstep(0.5, 1.4, smear/bay);
-		float sheet = smoothstep(0.40, 0.55, glazed);
 		float keen = mix(0.62, 0.73, sheet), which = hash(floor(grid) + floor(summit)*1.7);
 		float drop = mix(0.31*keen, own_way(which)*step(fract(which*57.0), keen), crisp);
 		float hung = mix(0.31*keen, clamp(((fract(grid.y) - 0.5)*storey + half_open.y - 2.0*half_open.y*(1.0 - drop))/smear + 0.5, 0.0, 1.0)*step(0.01, drop), crisp);
@@ -529,6 +534,7 @@ vec4 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float wide, float pixel, bool
 
 // Which way a pane leans, as the slope of its face along the wall and up: set up to 0.2 degrees off true, and bowed by the air
 // shut in between its sheets, up to half a degree of turn near its edges. What stands across the street runs on from pane to pane.
+// A sash in a wall hangs looser, up to 0.6 degrees, and each has its own piece of the street in it.
 vec2 pane_leans(Pane p, float seed) {
 	vec2 which = p.id + seed*vec2(51.0, 37.0);
 	vec2 at = p.at;
@@ -538,7 +544,9 @@ vec2 pane_leans(Pane p, float seed) {
 	vec2 uv = 2.0*at - 1.0;
 	vec2 edge = 1.0 - uv*uv;
 	float load = mix(-0.005, 0.008, fract(own*131.0));
-	return tilt*0.0065 + uv*edge.yx*vec2(1.0, min(p.size.x/p.size.y, 1.0))*load;
+	// (old rolled glass is never quite flat either: a straight edge in it comes out a little bent. In a wide new pane it stays straight)
+	if (p.sash) uv += 0.16*sin(uv.yx*vec2(5.0, 4.0) + own*vec2(40.0, 90.0));
+	return tilt*(p.hole ? 0.021 : 0.0065) + uv*edge.yx*vec2(1.0, min(p.size.x/p.size.y, 1.0))*load*(p.hole ? 1.6 : 1.0);
 }
 
 // What a ray from the glass meets, and how bright it is. (`desk`: the Build desk's picture, whose building stands by itself.)

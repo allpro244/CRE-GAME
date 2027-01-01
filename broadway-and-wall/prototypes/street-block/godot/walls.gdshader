@@ -3916,11 +3916,11 @@ void fragment() {
 			by_sky /= by_sky+4.0*beam*max(sun.z,0.0);
 			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,by_sky,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
 			// (a shop or a lobby comes laid out and lit in `emi`: by day the light from the street does most of that, its lamps the rest)
-			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
+			if (front) room = (0.012+0.05*min(R.emi,vec3(1.2)))*mix(0.35,1.0,by_sky);
 			// a window in a wall has a pale stool behind its foot, lit over the sill: looked down on, a line of light under the dark
 			if (p.hole && !front && c.d.y<0.0 && photo_look.x>0.75) {
 				float high = min((fam_fixed>=0 ? 0.20 : 0.13)*-c.d.y/c.d.z,0.25*p.size.y);
-				room = mix(room,vec3(0.54,0.53,0.505)*(0.45*by_sky+(1.0-by_sky)*min(0.7*sun.y/max(sun.z,0.1),0.9)),strip_coverage(p.at.y*p.size.y-0.5*high,0.5*high,pixel_y));
+				room = mix(room,vec3(0.36,0.353,0.335)*(0.45*by_sky+(1.0-by_sky)*min(0.7*sun.y/max(sun.z,0.1),0.9)),strip_coverage(p.at.y*p.size.y-0.5*high,0.5*high,pixel_y));
 			}
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
 			if (p.sash && photo_look.x>0.75) {
@@ -3944,8 +3944,9 @@ void fragment() {
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(p.who-0.5));
 			behind += paint*inward*R.panel;
 		}
-		// (the sheet itself scatters a hundredth of the light: in the sun no pane is quite black, the darkest in photographs hold 0.013 of white)
-		R.alb += behind+0.01*panes;
+		// (the sheet and the dust on it scatter a fiftieth of the light: in the sun no pane is quite black, the darkest in photographs
+		// of fronts from the air have the code 45 of 255 where the wall has 200)
+		R.alb += behind+0.02*panes;
 		R.rough = mix(R.rough,mix(0.125,0.07,panes_seen),panes);
 		float whole = smoothstep(0.6,1.0,panes);
 		if (R.glass>0.5 && R.spec<0.01) mirror = 0.0;      // (an open sash)

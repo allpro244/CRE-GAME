@@ -94,7 +94,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            json!([refi::release(&mut g,&mut dv,p,&mut snap,key).map(|r|json!({"price":r.total(),"unwind":r.unwind}))])
+            json!([refi::release(&mut g,&mut dv,p,&mut snap,key).map(|r|json!({"price":r.total(),"principal":r.principal,"unwind":r.unwind}))])
         }),
         _=>return None
     }))

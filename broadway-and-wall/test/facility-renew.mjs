@@ -59,7 +59,7 @@ for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)
 // THE PLAYER'S STANDING INSTRUCTIONS REACH THE FACILITY TOO (2026-12-22): a new loan that is short takes the gap from
 // his cash and not the whole balance; one over his limit on the rate is left to him; a covenant is cured only with the
 // money that cures it, and never when he asked to be asked.
-const month=(s)=>{const n=E.advanceMonth(s,parcels,bbls,adjacency);return {n,said:n.news.filter((x)=>x.q===n.month&&/Facility|facility/.test(x.text)).map((x)=>x.text).join(" // ")};};
+const month=(s)=>{const n=E.advanceMonth(s,parcels,bbls,adjacency);return {n,said:n.news.filter((x)=>x.q===n.month&&/facility|portfolio loan/i.test(x.text)).map((x)=>x.text).join(" // ")};};
 const M=(x)=>`$${(x/1e6).toFixed(2)}M`;
 {
   const s=structuredClone(g); s.facility.balance=Math.round(s.facility.balance*1.15); s.cash=s.facility.balance*2; s.facility.maturityM=s.month+1;
@@ -72,7 +72,8 @@ const M=(x)=>`$${(x/1e6).toFixed(2)}M`;
   ok(n.facility?.noticedM===n.month&&n.facility.balance>was*0.98&&/over your limit of 0.50/.test(said), `over the limit: not renewed and not paid off (${said.slice(0,200)})`);
 }
 {
-  const breach=(cash,ask)=>{const s=structuredClone(g); s.facility.originM=s.month-24; s.facility.maturityM=s.month+36; s.facility.maxLTV=0.2; s.facility.minDSCR=0.1; s.loc={balance:0,drawnTotal:0,interestPaid:0}; s.cash=cash; if(ask)s.noAutoCure=true; const b0=s.facility.balance; const r=month(s); return {...r,down:b0-(r.n.facility?.balance??0)};};
+  // (a bank, whose loan is tested against value: the bond lender's is not)
+  const breach=(cash,ask)=>{const s=structuredClone(g); s.facility.productId="harbor"; s.facility.originM=s.month-24; s.facility.maturityM=s.month+36; s.facility.maxLTV=0.2; s.facility.minDSCR=0.1; s.loc={balance:0,drawnTotal:0,interestPaid:0}; s.cash=cash; if(ask)s.noAutoCure=true; const b0=s.facility.balance; const r=month(s); return {...r,down:b0-(r.n.facility?.balance??0)};};
   const paid=breach(g.facility.balance*2), poor=breach(g.facility.balance*0.1), asked=breach(g.facility.balance*2,true);
   ok(/Cured the portfolio loan.s covenant/.test(paid.said)&&!paid.n.facility.sweep, `a covenant the cash can cure is cured (${M(paid.down)})`);
   ok(/nothing was paid/.test(poor.said)&&poor.n.facility.sweep===true&&poor.down<paid.down*0.1, `one it cannot is not paid at (${M(poor.down)}, the sweep's own month)`);

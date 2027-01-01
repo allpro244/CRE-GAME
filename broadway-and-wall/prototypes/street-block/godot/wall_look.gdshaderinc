@@ -198,28 +198,31 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		}
 		alb *= 1.0 + tone;
 	} else if (grain == 4) {
-		// Hedges, planters, vines. A leaf gives back 5 to 9 parts in a hundred of the light, the paints 9 to 25, and between
-		// the sprays it is nearly dark: clumps of 0.25 m, leaves of 6 cm, each turned its own way.
-		alb *= 0.6;
+		// Hedges, planters, vines. A green leaf gives back 6 to 10 parts in a hundred of the light (the street trees' leaves), and
+		// between the sprays it is nearly dark: 4 to 7 in all. The paints stand at 6 to 21 and are greener. Blossoms keep their
+		// color. Clumps of 0.25 m, leaves of 4 cm, each turned its own way.
+		float green = smoothstep(0.96, 1.12, alb.g / max(alb.r, alb.b));
+		alb.rb = mix(alb.rb, alb.g * vec2(0.66, 0.36), 0.5 * green);
+		alb *= mix(0.6, 0.2 + 0.03 / max(light, 0.03), green);
 		float clumps = wall_holds(f, vec2(0.2));
 		if (clumps > 0.0) {
 			vec3 c = wall_grit(u * 4.1 + 7.0);
 			alb *= 1.0 + clumps * 1.2 * (c.x - 0.5);
 			lean = -0.2 * clumps * c.yz;
 		}
-		float leaves = wall_holds(f, vec2(0.045));
+		float leaves = wall_holds(f, vec2(0.033));
 		if (fine && leaves > 0.0) {
 			// three layers, one leaf to a cell, the deeper the darker, and a third of it open between them
 			float lit = 0.26;
 			vec2 turn = vec2(0.0);
 			for (int i = 2; i >= 0; i--) {
 				float a = float(i) * 1.1 + 0.4;
-				vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u * 17.0 + float(i) * vec2(5.3, 9.7);
+				vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u * 23.0 + float(i) * vec2(5.3, 9.7);
 				vec3 d = wall_dice(floor(q));
 				q = fract(q) - 0.5;
 				a = d.x * TAU;
 				q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
-				float in_it = smoothstep(0.03 + 17.0 * max(f.x, f.y), 0.0, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
+				float in_it = smoothstep(0.03 + 23.0 * max(f.x, f.y), 0.0, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
 				lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
 				turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
 			}
@@ -229,13 +232,14 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 	}
 	float wide = max(f.x, f.y);
 	if (grain == 2 && kind.x < 0.66) {
-		// Honed and polished granite: grains of 4 to 10 mm, pale feldspar and dark mica.
+		// Honed and polished granite: grains of 3 to 8 mm, pale feldspar and dark mica, lying across the stone at no angle of its own.
 		rough *= 0.6;
-		if (fine && wide < 0.016) {
-			float near = 1.0 - smoothstep(0.005, 0.016, wide);
-			float mica = smoothstep(0.66, 0.74, csn_noise(u * 173.0 + 3.0));
-			float spar = smoothstep(0.56, 0.68, csn_noise(u.yx * vec2(97.0, 113.0)));
-			alb *= 1.0 + near * (0.22 * spar - 0.55 * mica * (1.0 - spar));
+		if (fine && wide < 0.012) {
+			float near = 1.0 - smoothstep(0.003, 0.012, wide);
+			vec2 g = mat2(vec2(0.78, 0.63), vec2(-0.63, 0.78)) * u;
+			float mica = smoothstep(0.58, 0.80, csn_noise(g * 229.0 + 3.0));
+			float spar = smoothstep(0.45, 0.75, csn_noise(g.yx * vec2(127.0, 101.0)));
+			alb *= 1.0 + near * (0.018 + 0.20 * spar - 0.55 * mica * (1.0 - 0.8 * spar));
 		}
 	}
 	// Close up: the sand in the face of a brick, the small pits and the tooling of stone.

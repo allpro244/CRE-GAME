@@ -394,7 +394,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	var day := {}      # the photographic look's: one day's light for all (photo_look.gd)
 	if PhotoLook.has("sun"):
-		day = PhotoLook.day(el, sd, dull)
+		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze))
 		PhotoLook.publish(day)
 		beam = day.color
 		zen = PhotoLook.screen(day.sky_top * 0.55 + day.sun * 0.03)
@@ -882,7 +882,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_hdr_threshold = 0.9
 	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
-	_gain = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull)
+	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze)) * lerpf(1.0, 2.6, dull)
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
 	_open_up()
 
@@ -931,12 +931,12 @@ func _open_up() -> void:
 func _photo_sky(day: Dictionary, land: Color, dull: float) -> void:
 	sky_mat.set_shader_parameter("cloud_lit", PhotoLook.screen(day.sun * 0.5 + day.sky_level * 0.6))
 	sky_mat.set_shader_parameter("cloud_shade", PhotoLook.screen(day.sun * 0.1 * (1.0 - dull) + day.sky_level * 0.9))
-	var light: Vector3 = day.sun * maxf(day.dir.y, 0.0) + day.sky_level
+	var light: Vector3 = day.sun * maxf(day.dir.y, 0.0) + day.dome_light
 	var l := land.srgb_to_linear()
 	sky_mat.set_shader_parameter("shore_col", PhotoLook.screen(Vector3(l.r, l.g, l.b) * light * 0.6))
 	sky_mat.set_shader_parameter("ground_col", PhotoLook.screen(light * 0.11))
-	var k := PhotoLook.lost(_haze) * 11000.0
-	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-0.83 * k), exp(-k), exp(-1.35 * k)))
+	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze) * 11000.0
+	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-k.x), exp(-k.y), exp(-k.z)))
 
 
 # THE HAZE (city_air.gd): one pass over the picture of the main camera. The engine's fog and its shafts of light rest meanwhile.

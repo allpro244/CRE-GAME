@@ -46,6 +46,13 @@ float roof_pans(float x, float y, float f) {
 	return v * (1.0 + 0.34 * (1.0 - smoothstep(0.7, 2.5, f)) * (csn_noise(vec2(x * 0.9, y * 0.16) + 7.0) - 0.5));
 }
 
+// A cornice of the same metal, or any face of it that stands upright: long sheets with a soldered joint every 2.4 m. Pans half a
+// metre wide on one look like tiles.
+float cornice_sheet(float x, float y, float f) {
+	float v = 1.0 + 0.1 * (csn_hash(vec2(floor(x / 2.44), 3.0)) - 0.5) - 0.22 * roof_line(x, 2.44, 0.02, f);
+	return v * (1.0 + 0.24 * (1.0 - smoothstep(0.5, 2.0, f)) * (csn_noise(vec2(x * 0.8, y * 2.3) + 11.0) - 0.5) + 0.2 * (1.0 - smoothstep(0.02, 0.1, f)) * (csn_noise(vec2(x * 9.0, y * 17.0)) - 0.5));
+}
+
 // What a flat roof is laid with, about by the share of each in the photographs; the two that look down on the most roofs have more
 // black ones than the rest (0 to 8 are the numbers of roofs.gdshader):
 //   0 white membrane, 9 a pale gray one, 1 gravel, 2 tar, 4 pavers, 5 silver coat over tar, 6 rubber

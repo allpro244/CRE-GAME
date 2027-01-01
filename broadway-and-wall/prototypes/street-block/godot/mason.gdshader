@@ -135,7 +135,7 @@ void fragment() {
 	}
 	if (floor(v_roof) == ROOF_PATINA) {
 		vec2 eave = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
-		if (photo_look.x > 0.75) alb *= roof_pans(dot(w_p.xz, eave), w_p.y, f);
+		if (photo_look.x > 0.75) alb *= abs(n.y) < 0.3 ? cornice_sheet(dot(w_p.xz, eave), w_p.y, f) : roof_pans(dot(w_p.xz, eave), w_p.y, f);
 	} else if (v_roof > 0.5) {
 		vec2 lean = vec2(0.0);
 		float way;

@@ -26,13 +26,13 @@ uniform bool snowy = true;
 uniform vec3 photo_tint = vec3(1.0);  // what it is corrected by in the photographic look (photo_look.gd stone, paint)
 uniform bool stone = false;           // the colors its corners bring are stone's (world.gd _own)
 
+varying flat float v_batch;           // from which mix this piece was cast
 varying vec3 wp;
 varying vec3 wn;
 #ifdef TREE
 global uniform float city_season;
 varying float among_leaves;
 #endif
-varying flat float v_batch;           // from which mix this piece was cast
 
 void vertex() {
 #ifdef TREE

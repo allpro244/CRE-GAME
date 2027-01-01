@@ -12,6 +12,7 @@ import { monthLabel } from "@/shared/types";
 import type { LoanTestAhead } from "@/shared/types/engine/debt";
 import { loanTestAhead } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
+import { nextCovenantTestMonth } from "@/shared/debt";
 import { facilityCureNeed, facilityMetrics } from "@/iface/gen/facility";
 import { withReadStatus } from "@/iface/runtime";
 import { usd } from "@/ui/format";
@@ -66,13 +67,14 @@ export const paidWith = (t: LoanTest): string => t.need <= cashOf(t) ? `${usd(t.
  * The facility's first test, or null. It is tested every month once its first year is over (facility.rs tick_facility), so
  * a pool that fails in that free year loses the cash the month the year ends. Failing already, it has its own row.
  */
-export function poolTestAhead(month: number, f: Facility, r: { dscr: number | null; ltv: number | null; need: number; have: number }): LoanTest | null {
+export function poolTestAhead(month: number, f: Facility, r: { dscr: number | null; ltv: number | null; testsLtv: boolean; need: number; have: number; cash?: number }): LoanTest | null {
   if (f.sweep || f.breachedSince !== undefined || f.accelM !== undefined || (r.dscr !== null && r.dscr <= 0)) return null;
-  const low = r.dscr !== null && r.dscr < f.minDSCR, high = r.ltv !== null && r.ltv > f.maxLTV;
+  const low = r.dscr !== null && r.dscr < f.minDSCR, high = r.testsLtv && r.ltv !== null && r.ltv > f.maxLTV;
   if (!low && !high) return null;
-  const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
+  // (the value is tested every month, the coverage as a single loan's is)
+  const testM = high ? Math.max(month + 1, Math.ceil(f.originM + 12)) : nextCovenantTestMonth(month, { ...f, sweep: !!f.sweep });
   if (!(r.need > 0) || testM - month > AHEAD_M) return null;
-  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(low && high ? { also: { kind: "LTV" as const, at: r.ltv!, limit: f.maxLTV } } : {}), ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
+  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, ...(r.cash === undefined ? {} : { cash: r.cash }), at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(low && high ? { also: { kind: "LTV" as const, at: r.ltv!, limit: f.maxLTV } } : {}), ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
 }
 
 const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
@@ -97,7 +99,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
   }
   if (g.facility && !g.spectator) {
     const m = facilityMetrics(g, parcels);
-    const t = poolTestAhead(g.month, g.facility, { dscr: m.dscr, ltv: m.ltv, need: facilityCureNeed(g, parcels), have: Math.max(0, fundableNow(g, parcels, { allowLoc: false })) });
+    const t = poolTestAhead(g.month, g.facility, { dscr: m.dscr, ltv: m.ltv, testsLtv: m.testsLtv, need: facilityCureNeed(g, parcels), have: Math.max(0, fundableNow(g, parcels, {})), cash: Math.max(0, fundableNow(g, parcels, { allowLoc: false })) });
     if (t) out.push(t);
   }
   return out.sort((a, b) => a.testM - b.testM || b.need - a.need);
@@ -223,10 +225,10 @@ export async function moneyHeld(from: GameState, month: number, parcels: ParcelT
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)
   const f = from.facility;
   if (f && !from.spectator && !from.noAutoCure) {
-    const m = await ask("facilityMetrics", []) as { dscr: number | null; ltv: number | null } | null;
+    const m = await ask("facilityMetrics", []) as { dscr: number | null; ltv: number | null; testsLtv: boolean } | null;
     if (m && poolTestAhead(month, f, { ...m, need: Infinity, have: 0 })) {
-      const [need, have] = await Promise.all([ask("facilityCureNeed", []) as Promise<number | null>, ask("fundableNow", [{ allowLoc: false }]) as Promise<number | null>]);
-      const t = poolTestAhead(month, f, { ...m, need: need ?? 0, have: Math.max(0, have ?? 0) });
+      const [need, have, cash] = await Promise.all([ask("facilityCureNeed", []), ask("fundableNow", [{}]), ask("fundableNow", [{ allowLoc: false }])]) as (number | null)[];
+      const t = poolTestAhead(month, f, { ...m, need: need ?? 0, have: Math.max(0, have ?? 0), cash: Math.max(0, cash ?? 0) });
       if (t) found.push(t);
     }
   }

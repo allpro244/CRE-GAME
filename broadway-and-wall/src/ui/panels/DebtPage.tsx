@@ -4,22 +4,22 @@ import { useClosingCheck } from "@/ui/closingCheck";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useMemo, useRef, useState, Fragment, type ReactNode } from "react";
 import { consentFor } from "@/iface/gen/vehicles";
-import { BankLink, Facts, bps, classWord, recourseWord, termWord, times } from "@/ui/panels/BankProfile";
+import { BankLink, Facts, classWord, recourseWord, termWord, times } from "@/ui/panels/BankProfile";
 import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/iface/gen/value";
-import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, ltv as loanLtv, statedLtv, ltvTested, lenderValue } from "@/iface/gen/debt";
-import { PRODUCTS } from "@/shared/debt";
+import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, ltv as loanLtv, ltvTested, lenderValue } from "@/iface/gen/debt";
+import { prepayWords } from "@/shared/debt";
 import { fundableNow, lineCovenant, locRate, spendable } from "@/iface/gen/credit";
 import type { FacilityQuote, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { dscrNow, lenderTest, uncovered } from "@/ui/dscrNow";
-import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount } from "@/iface/gen/facility";
+import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, facilityCureNeed, pledgeable, pledged, releaseCost, allocatedAmount } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/shared/facility";
 import { mostCash, nearLimits, type NearLimit } from "@/ui/debtAhead";
 import { usd, usdExact } from "@/ui/format";
-import { PrivateOffer, RefiSection } from "@/ui/panels/RefiDesk";
+import { PrivateOffer, RefiSection, limitWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
 import { CreditLine } from "@/ui/panels/CreditLineDesk";
 import { DebtAhead } from "@/ui/panels/DebtAhead";
@@ -75,14 +75,16 @@ export function openPool(bbls: string[]): void {
   wantedPool = bbls;
   useStore.getState().setPage("debt", "Portfolio facility");
 }
-/** What sized the loan, from the engine's own `binding`. */
-const setBy = (qt: FacilityQuote) => qt.binding === "advance rate" ? "LTV" : qt.binding === "coverage" ? "DSCR"
-  : qt.binding === "debt yield" ? "Debt yield" : "Lender's limit for one borrower";
 const amortOf = (qt: FacilityQuote) => `${qt.ioM ? `${termWord(qt.ioM)} IO, then ` : ""}${qt.amortYears} yr`;
 
+/** What a loan of this size costs and covers, and the coverage it would have to keep. */
+const termsOf = (qt: FacilityQuote, draw: number, ioM = qt.ioM) =>
+  facilityDrawTerms(draw, qt.ratePct, ioM, qt.amortYears, qt.quality.noi, qt.quality.value, qt.productId, qt.needDSCR);
 /** The payment and coverage once the interest-only years are over; null for a loan paid down from the start. */
-const afterIo = (qt: FacilityQuote, draw: number) =>
-  qt.ioM > 0 ? facilityDrawTerms(draw, qt.ratePct, 0, qt.amortYears, qt.quality.noi, qt.quality.value) : null;
+const afterIo = (qt: FacilityQuote, draw: number) => (qt.ioM > 0 ? termsOf(qt, draw, 0) : null);
+const feesOn = (qt: FacilityQuote, draw: number) => Math.round(draw * qt.feeShare);
+const poolTest = (l: { minDSCR: number; testM?: number; trap?: boolean }) =>
+  l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}${l.trap ? ", breach sweeps cash, no default" : ""}` : "Not tested";
 
 /** What the lenders offer on these buildings: the one that leaves the most cash, then lowest rate first; a row picks one. */
 function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; picked?: string; pick: (id: string) => void;
@@ -98,8 +100,8 @@ function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; p
             <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
-              {/* the 1% facility fee and the lender's points, both on the amount borrowed */}
-              <td className="n">{(1 + x.points * 100).toFixed(2)}</td>
+              {/* the 1% closing cost, the lender's points and a floating loan's rate cap, all on the amount borrowed */}
+              <td className="n">{(x.feeShare * 100).toFixed(2)}</td>
               <td className="n">{usd(x.base)}</td>
               <td className={"n" + (x.netToYou < 0 ? " neg" : "")}>{x.netToYou < 0 ? `You pay ${usd(-x.netToYou)}` : usd(x.netToYou)}</td>
             </> : <td colSpan={4} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
@@ -110,17 +112,12 @@ function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; p
   );
 }
 
-/** The covenant warning for the slider, from the same terms the rows show. The pool is first tested
- *  a year after it is signed (facility.rs), so a thin one opens clean and is swept later. */
+/** The covenant warning for the slider, from the same terms the rows show: the first test comes a year after signing. */
 function drawHint(qt: FacilityQuote, draw: number): string | undefined {
-  const t = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
-  if (under(t.dscr, qt.minDSCR)) {
-    return `DSCR ${t.dscr.toFixed(2)}x, min ${qt.minDSCR.toFixed(2)}x. Tested from month 12, then cash sweep.`;
-  }
-  const later = afterIo(qt, draw);
-  if (later && under(later.dscr, qt.minDSCR)) {
-    return `DSCR ${later.dscr.toFixed(2)}x after IO, min ${qt.minDSCR.toFixed(2)}x. Cash sweep below the minimum.`;
-  }
+  const t = termsOf(qt, draw), later = afterIo(qt, draw), min = t.keepsDSCR;
+  if (!(min > 0)) return undefined;
+  if (under(t.dscr, min)) return `DSCR ${t.dscr.toFixed(2)}x, min ${min.toFixed(2)}x. Tested from month 12, then cash sweep.`;
+  if (later && under(later.dscr, min)) return `DSCR ${later.dscr.toFixed(2)}x after IO, min ${min.toFixed(2)}x. Cash sweep below the minimum.`;
   return undefined;
 }
 
@@ -363,7 +360,7 @@ export function DebtPage() {
   const lastTwo = !!fac && fac.balance > 0 && fac.bbls.length <= FACILITY_MIN_ASSETS;
   const twoWhy = `Min ${FACILITY_MIN_ASSETS} buildings. Repay in full to release these.`;
   const { err: poolNo } = useClosingCheck(game, parcels, "openFacility", qt?.available && pool.length >= FACILITY_MIN_ASSETS ? [pool, qt.productId, lev] : null);
-  const toYou = qt ? Math.floor(qt.base * lev) - qt.payoff - qt.penalties - Math.round(Math.floor(qt.base * lev) * (0.01 + qt.points)) : 0;
+  const toYou = qt ? Math.floor(qt.base * lev) - qt.payoff - qt.penalties - feesOn(qt, Math.floor(qt.base * lev)) : 0;
 
   const purse = fac || building ? spendable(game, parcels).total : 0;
   const needs = (n: number) => n > purse && <span className="neg">Needs {usd(n)}, cash and line {usd(purse)}</span>;
@@ -529,20 +526,20 @@ export function DebtPage() {
                 }) };
             }),
             ...(fac ? [{ name: "Portfolio facility", lender: fac.lender, bal: fac.balance, rate: fac.ratePct, dscr: facM.dscr, ltv: facM.ltv, due: fac.maturityM, pay: fac.monthlyPmt, value: facM.value, el: (() => {
-              const left = fac.maturityM - game.month, failsD = facM.dscr !== null && under(facM.dscr, fac.minDSCR), failsV = facM.ltv !== null && facM.ltv > fac.maxLTV;
+              const left = fac.maturityM - game.month, failsD = facM.dscr !== null && under(facM.dscr, fac.minDSCR), failsV = facM.testsLtv && facM.ltv !== null && facM.ltv > fac.maxLTV;
               const go = show("facility");
               return line("facility", <><button type="button" className="tb-link" onClick={go}>Portfolio facility</button>{sub(`${fac.bbls.length} buildings`)}</>, {
                 bal: usd(fac.balance), pay: <>{usd(fac.monthlyPmt)}{sub(ioWords(fac, game.month))}</>,
                 rate: <>{fac.ratePct.toFixed(2)}%{fac.floating && sub("Floating")}</>,
-                dscr: <><span className={failsD ? "neg" : ""}>{times(facM.dscr)}</span>{sub(`NOI today, min ${fac.minDSCR.toFixed(2)}x`)}</>,
-                ltv: <><span className={failsV ? "neg" : ""}>{facM.ltv !== null ? pc(facM.ltv) : ""}</span>{sub(`Max ${pc(fac.maxLTV)}`)}</>,
+                dscr: <><span className={failsD ? "neg" : ""}>{times(facM.dscr)}</span>{sub(fac.minDSCR > 0 ? `NOI today, min ${fac.minDSCR.toFixed(2)}x` : "Not tested")}</>,
+                ltv: <><span className={failsV ? "neg" : ""}>{facM.ltv !== null ? pc(facM.ltv) : ""}</span>{sub(facM.testsLtv ? `Max ${pc(fac.maxLTV)}` : "Not tested")}</>,
                 due: <span className={dueTone(left)}>{monthLabel(fac.maturityM)}</span>,
                 status: <OneWarning of={[
-                  ...(fac.accelM !== undefined ? [{ label: "Called", bad: true, act: go }] : fac.sweep ? [{ label: "Cash sweep", bad: true, act: go }] : []),
+                  ...(fac.accelM !== undefined ? [{ label: "Foreclosure filed", bad: true, act: go }] : fac.defaultM !== undefined ? [{ label: "In default", bad: true, act: go }] : fac.noticedM !== undefined ? [{ label: "Past due", bad: true, act: go }] : fac.sweep ? [{ label: "Cash sweep", bad: true, act: go }] : []),
                   ...(failsD || failsV ? [{ label: `Fails ${failsD ? "DSCR" : "LTV"} test`, bad: true, act: go }] : []),
                   ...(left <= 24 ? [{ label: left > 0 ? `Due in ${left} mo` : "Due now", bad: left <= 0, act: go }] : []),
                 ]} />,
-                lender: <><BankLink name={fac.lender} />{sub(recourseWord(fac.recourse))}</>, value: usd(Math.round(facM.value)), prepay: "None",
+                lender: <><BankLink name={fac.lender} />{sub(recourseWord(fac.recourse))}</>, value: usd(Math.round(facM.value)), prepay: facM.penalty > 0 ? usd(Math.round(facM.penalty)) : "None",
               });
             })() }] : []),
             ], (r, k) => r[k as keyof Omit<LoanRow, "el">]).map((r) => r.el)}
@@ -670,7 +667,7 @@ export function DebtPage() {
 
       {/* ---- the facility ---------------------------------------------- */}
       {view === "facility" && <>
-      {(fac || candidates.length >= FACILITY_MIN_ASSETS) && <div className="cap-note">{!fac && "One loan on several buildings. "}Every building secures the whole loan. A covenant breach sweeps cash from all of them. Release price: {Math.round(RELEASE_PREMIUM * 100)}% of the building's share.</div>}
+      {(fac || candidates.length >= FACILITY_MIN_ASSETS) && <div className="cap-note">{!fac && "One loan on several buildings. "}Every building secures the whole loan. A covenant breach sweeps cash from all of them. Release price: {Math.round(RELEASE_PREMIUM * 100)}% of the building's share, or more if it earns more than its share.</div>}
       {fac && !building ? (
         <>
           <div className="cap-cols">
@@ -682,10 +679,13 @@ export function DebtPage() {
               ["Debt service", `${usd(fac.monthlyPmt)}/mo${ioNote(fac)}`],
             ]} />
             <Facts rows={[
-              ["Value", usd(Math.round(facM.value))],
-              [<Gloss term="DSCR" />, `${times(facM.dscr)}${facM.dscr !== null ? ", " : ""}min ${fac.minDSCR.toFixed(2)}x`, facM.dscr !== null && under(facM.dscr, fac.minDSCR) ? "neg" : ""],
-              [<Gloss term="LTV" />, `${facM.ltv !== null ? `${pc(facM.ltv)}, ` : ""}max ${pc(fac.maxLTV)}`, facM.ltv !== null && under(fac.maxLTV, facM.ltv) ? "neg" : ""],
+              ["Lender's appraisal", usd(Math.round(facM.value))],
+              [<Gloss term="DSCR" />, times(facM.dscr), facM.dscr !== null && under(facM.dscr, fac.minDSCR) ? "neg" : ""],
+              ["DSCR covenant", poolTest(fac)],
+              [<Gloss term="LTV" />, `${facM.ltv !== null ? pc(facM.ltv) : ""}${facM.testsLtv ? `${facM.ltv !== null ? ", " : ""}max ${pc(fac.maxLTV)}` : ", not tested"}`, facM.testsLtv && facM.ltv !== null && under(fac.maxLTV, facM.ltv) ? "neg" : ""],
+              (fac.pastDue ?? 0) >= 1 && ["Missed payments", usd(Math.round(fac.pastDue!)), "neg"],
               ["Matures", monthLabel(fac.maturityM)],
+              ["Prepayment penalty today", facM.penalty > 0 ? usd(Math.round(facM.penalty)) : "None"],
               [<Gloss term="recourse">Recourse</Gloss>, fac.recourse ? "Yes" : "No", fac.recourse ? "warn" : ""],
             ]} />
           </div>
@@ -697,36 +697,34 @@ export function DebtPage() {
               // with an open revolver had no buttons that worked.
               const room = spendable(game, parcels);
               const accel = fac.accelM !== undefined;
-              const cureNeed = (() => {
-                if (fac.breachedSince === undefined || accel) return 0;
-                let target = fac.balance;
-                if (facM.dscr !== null && facM.dscr < fac.minDSCR) target = Math.min(target, fac.balance * (facM.dscr / fac.minDSCR));
-                if (facM.ltv !== null && facM.ltv > fac.maxLTV && facM.value > 0) target = Math.min(target, fac.maxLTV * facM.value);
-                return Math.min(fac.balance, Math.ceil(fac.balance - Math.max(0, target)));
-              })();
+              // the lender takes what was missed first, and one that has filed takes nothing less
+              const missed = fac.accelM === undefined || fac.accelWhy === "arrears" ? Math.ceil(fac.pastDue ?? 0) : 0;
+              const cureNeed = missed > 0 ? missed : fac.breachedSince === undefined || accel ? 0 : Math.ceil(facilityCureNeed(game, parcels));
+              const penaltyOn = (x: number) => Math.round(facM.penalty * Math.max(0, x - (fac.pastDue ?? 0)) / Math.max(1, fac.balance - (fac.pastDue ?? 0)));
+              const whole = fac.balance + Math.round(facM.penalty);
               const amt = Math.min(fac.balance, Math.max(0, payAmt));
               const short = (need: number) => need > room.total ? `Cash and line ${usd(room.total)}` : undefined;
               return (
                 <>
                   {cureNeed > 0 && (
-                    <button className="btn btn-buy" disabled={cureNeed > room.total} title={short(cureNeed)}
+                    <button className="btn btn-buy" disabled={cureNeed + penaltyOn(cureNeed) > room.total} title={short(cureNeed + penaltyOn(cureNeed))}
                       onClick={() => payFac(cureNeed, true)}>
-                      Cure breach {usd(cureNeed)}
+                      {missed > 0 ? "Pay missed payments" : "Cure breach"} {usd(cureNeed + penaltyOn(cureNeed))}
                     </button>
                   )}
                   {!accel && (
                     <>
                       <input className="input" type="number" min={0} step={10000} style={{ width: 120 }} value={payAmt || ""} placeholder="Amount" aria-label="Amount to pay down"
                         onChange={(e) => setPayAmt(Math.max(0, Math.floor(+e.target.value || 0)))} />
-                      <button className="btn" disabled={amt <= 0 || amt > room.total} title={amt > 0 ? short(amt) : "No amount set"}
+                      <button className="btn" disabled={amt <= 0 || amt + penaltyOn(amt) > room.total} title={amt > 0 ? short(amt + penaltyOn(amt)) : "No amount set"}
                         onClick={() => payFac(amt, true)}>
-                        Pay down{amt > 0 ? ` ${usd(amt)}` : ""}
+                        Pay down{amt > 0 ? ` ${usd(amt)}${penaltyOn(amt) > 0 ? ` plus ${usd(penaltyOn(amt))} penalty` : ""}` : ""}
                       </button>
                     </>
                   )}
-                  <button className="btn" disabled={fac.balance > room.total} title={short(fac.balance)}
+                  <button className="btn" disabled={whole > room.total} title={short(whole)}
                     onClick={() => payFac(fac.balance, true)}>
-                    Repay {usd(fac.balance)}
+                    Repay {usd(whole)}
                   </button>
                   <span className="dim">Cash {usd(room.cash)}, line {usd(room.line)}</span>
                 </>
@@ -760,7 +758,7 @@ export function DebtPage() {
                   {!facQuotes.some((x) => x.available) && <div className="cap-note neg">Repay from cash and line, or release buildings and refinance each alone.</div>}
                   {rqt && (() => {
                     const draw = Math.floor(rqt.base * refiLev);
-                    const fees = Math.round(draw * 0.01) + Math.round(draw * rqt.points);
+                    const fees = feesOn(rqt, draw) + rqt.penalties;
                     // Fees come out of the proceeds at the table (takeFacilityRoll).
                     const out = Math.max(0, draw - fac.balance - fees);
                     const payIn = Math.max(0, fac.balance + fees - draw);
@@ -768,7 +766,7 @@ export function DebtPage() {
                     // struck on the same pool NOI and value the new quote underwrites.
                     const noi = rqt.quality.noi;
                     const value = rqt.quality.value;
-                    const t = facilityDrawTerms(draw, rqt.ratePct, rqt.ioM, rqt.amortYears, noi, value);
+                    const t = termsOf(rqt, draw), min = t.keepsDSCR;
                     const later = afterIo(rqt, draw);
                     const curDs = fac.monthlyPmt * 12;
                     const cfNow = noi - curDs, cfAfter = noi - t.annualDs;
@@ -781,21 +779,24 @@ export function DebtPage() {
                           <thead><tr><th></th><th className="n">Today</th><th className="n">New loan</th></tr></thead>
                           <tbody>
                             {cell("Loan", usd(fac.balance), usd(draw))}
-                            {cell("Max loan", "", `${usd(rqt.base)}, set by ${setBy(rqt)}`)}
+                            {cell("Max loan", "", `${usd(rqt.base)}, set by ${limitWord(rqt.binding)}`)}
                             {cell("Rate", `${fac.ratePct.toFixed(2)}% ${fac.floating ? "floating" : "fixed"}`,
                               `${rqt.ratePct.toFixed(2)}% ${rqt.floating ? "floating" : "fixed"}`, rqt.ratePct > fac.ratePct)}
                             {cell("Matures", monthLabel(fac.maturityM), monthLabel(game.month + rqt.termM))}
                             {cell(<Gloss term="amortization">Amortization</Gloss>, ioWords(fac, game.month), amortOf(rqt))}
                             {cell(<Gloss term="recourse">Recourse</Gloss>, fac.recourse ? "Yes" : "No", rqt.recourse ? "Yes" : "No", rqt.recourse && !fac.recourse)}
-                            {cell(<Gloss term="LTV" />, value > 0 ? pc(fac.balance / value) : "", `${pc(t.ltv)}, max ${pc(rqt.advance)}`, under(rqt.advance, t.ltv))}
+                            {cell(<Gloss term="LTV" />, value > 0 ? pc(fac.balance / value) : "", `${pc(t.ltv)}${rqt.testsLtv ? `, max ${pc(rqt.maxLTV)}` : ""}`, rqt.testsLtv && under(rqt.maxLTV, t.ltv))}
                             {cell(<Gloss term="DSCR" />, curDs > 0 ? times(noi / curDs) : "",
-                              `${t.annualDs > 0 ? `${times(t.dscr)}, ` : ""}min ${rqt.minDSCR.toFixed(2)}x`, t.annualDs > 0 && under(t.dscr, rqt.minDSCR))}
-                            {later && cell("DSCR after IO", "", times(later.dscr), under(later.dscr, rqt.minDSCR))}
+                              t.annualDs > 0 ? times(t.dscr) : "", t.annualDs > 0 && under(t.dscr, min))}
+                            {later && cell("DSCR after IO", "", times(later.dscr), under(later.dscr, min))}
+                            {cell("DSCR covenant", poolTest(fac), poolTest({ ...rqt, minDSCR: min }))}
+                            {cell("Prepayment", facM.penalty > 0 ? `${usd(Math.round(facM.penalty))} today` : "None", prepayWords(rqt))}
                             {cell(<Gloss term="debt yield">Debt yield</Gloss>, fac.balance > 0 ? pc(noi / fac.balance, 1) : "", draw > 0 ? pc(noi / draw, 1) : "")}
                             {cell("Debt service/mo", usd(Math.round(fac.monthlyPmt)), usd(t.monthlyPmt), t.monthlyPmt > fac.monthlyPmt)}
                             {later && cell("Debt service/mo after IO", "", usd(later.monthlyPmt))}
                             {cell("Cash flow after debt/yr", usd(Math.round(cfNow)), usd(Math.round(cfAfter)), cfAfter < 0)}
-                            {cell("Fees", "", usd(fees))}
+                            {cell("Fees", "", usd(fees - rqt.penalties))}
+                            {rqt.penalties > 0 && cell("Prepayment penalty", "", usd(rqt.penalties), true)}
                           </tbody>
                           <tfoot>{cell(payIn > 0 ? "Cash due" : "Cash to you", "", payIn > 0 ? usd(payIn) : usd(out), payIn > 0)}</tfoot>
                         </table>
@@ -897,21 +898,19 @@ export function DebtPage() {
                 // THE PAYMENT AND THE COVERAGE, AT THE DRAW ON THE SLIDER, from the
                 // same function the close and the monthly covenant test use.
                 const draw = Math.floor(qt.base * lev);
-                const fees = Math.round(draw * 0.01) + Math.round(draw * qt.points);
-                const t = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
-                const later = afterIo(qt, draw);
-                const mix = qt.advance - statedLtv(game, PRODUCTS.find((p) => p.id === qt.productId)!).ltv;
+                const fees = feesOn(qt, draw), t = termsOf(qt, draw), later = afterIo(qt, draw), min = t.keepsDSCR;
                 return (
                   <div className="cap-cols cap-gap">
                     <Facts head="Terms" rows={[
                       ["Buildings", `${pool.length}, worth ${usd(Math.round(qt.quality.value))}`],
-                      ["Portfolio discount", `LTV ${mix < 0 ? "−" : "+"}${Math.abs(mix * 100).toFixed(1)}%, rate −${bps(qt.spreadCut)}`],
-                      ["Max loan", `${usd(qt.base)}, set by ${setBy(qt)}`],
+                      ["Max loan", `${usd(qt.base)}, set by ${limitWord(qt.binding)}`],
                       [<Gloss term="amortization">Amortization</Gloss>, amortOf(qt)],
                       [<Gloss term="recourse">Recourse</Gloss>, qt.recourse ? "Yes" : "No"],
-                      [<Gloss term="LTV" />, `${pc(t.ltv)}, max ${pc(qt.advance)}`, under(qt.advance, t.ltv) ? "neg" : ""],
-                      [<Gloss term="DSCR" />, `${times(t.dscr)}, min ${qt.minDSCR.toFixed(2)}x`, under(t.dscr, qt.minDSCR) ? "neg" : ""],
-                      later && ["DSCR after IO", times(later.dscr), under(later.dscr, qt.minDSCR) ? "neg" : ""],
+                      [<Gloss term="LTV" />, `${pc(t.ltv)}${qt.testsLtv ? `, max ${pc(qt.maxLTV)}` : ""}`, qt.testsLtv && under(qt.maxLTV, t.ltv) ? "neg" : ""],
+                      [<Gloss term="DSCR" />, times(t.dscr), under(t.dscr, min) ? "neg" : ""],
+                      later && ["DSCR after IO", times(later.dscr), under(later.dscr, min) ? "neg" : ""],
+                      ["DSCR covenant", poolTest({ ...qt, minDSCR: min })],
+                      ["Prepayment", prepayWords(qt)],
                       ["Debt service", `${usd(t.monthlyPmt)}/mo`],
                       later && ["Debt service after IO", `${usd(later.monthlyPmt)}/mo`],
                       ["Cash flow after debt/yr", usd(Math.round(qt.quality.noi - t.annualDs)), qt.quality.noi - t.annualDs < 0 ? "neg" : ""],

@@ -731,13 +731,12 @@ export function WorksLever({ f, game, parcels }: P) {
         if (Math.abs(e.rent - e.rentNow) >= 500) bits.push(`Market rent ${yr(e.rent - e.rentNow)}`);
         if (e.opexPct <= -0.005) bits.push(`OpEx −${(-e.opexPct * 100).toFixed(0)}%`);
         const what = isNew ? "Like new" : bits.length ? bits.join(", ") : "Market rent unchanged";
-        const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
           <div className="pf-work" key={p.id}>
             {open && <input type="checkbox" aria-label={`Replace ${p.label.toLowerCase()}`} checked={on} onChange={(ev) => setTicked({ ...ticked, [p.id]: ev.target.checked })} />}
             <div>
-              {h.parts ? <PartLine part={p.part} rec={rec} h={h} game={game} /> : <b>{p.label}</b>}
-              <span>{what}{h.parts ? "" : `, ${due}`}, {p.months} mo to replace</span>
+              <PartLine part={p.part} rec={rec} h={h} game={game} />
+              <span>{what}, {p.months} mo to replace</span>
               {open && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)} against leaving it</span>}
               {open && h.yrApprY !== undefined && <span>Appraisal {usdSigned(e.adds)} once done</span>}
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}

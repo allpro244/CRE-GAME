@@ -25,6 +25,7 @@ pub fn first_building(s: &GameState, p: &JsMap<ParcelRecord>, id: &str, most: f6
     let probe: Rival = serde_json::from_value(serde_json::json!({ "id": id, "name": "founder", "capital": "syndicator", "cash": 0, "debt": 0, "bbls": [],
         "targetLtv": row[0] + (row[1] - row[0]) * mind::founding(s, id, "ltv"), "bornM": s.month.0 })).unwrap();
     let town = Town::new(s, p);
+    let _books = room::scope_on(s);
     town.read(s, |lp, recs, lot_for| {
         let price = |li: &Listing| -> Option<(f64, Found)> {
             let (rec, ask) = (recs(&li.bbl)?, li.ask.0);

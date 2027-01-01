@@ -577,8 +577,11 @@ func apply_tier(t: int) -> void:
 	atmo.set_tier(t, disabled)
 	atmo.sun.shadow_enabled = t > 0 and "shadows" not in disabled
 	# Pick filter cost from the actual draw scale, including custom overrides.
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	# (Only when it changes: the engine throws every compiled shader away on this call, even for the value it has, and a town
+	# sets its graphics right after it has loaded.)
+	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+	if soft != _shadow_filter: RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	_shadow_filter = soft
 	frame_ms.clear()
 
 
@@ -712,6 +715,7 @@ func _nearby_roof(_eye: Vector3) -> float:
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
 # Which small mouldings still cast into the sun's shadow map (world.gd step_thin_shadows).
 var shadow_atlas := 4096
+static var _shadow_filter := int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))      # (one for all cities)
 func _shadow_step() -> void:
 	var w = get("world")
 	if w != null and "sites" in w and w.sites != null: w.sites.sun = sun

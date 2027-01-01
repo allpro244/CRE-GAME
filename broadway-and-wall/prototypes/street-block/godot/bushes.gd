@@ -7,7 +7,8 @@ const PhotoLook := preload("res://photo_look.gd")
 const SHELL := preload("res://bushes.gdshader")
 const LEAF := 4.0             # the grain of a leafy face (mason/src/mats.rs GRAINS)
 const BEND := 0.62            # with so much of the curve its corners' directions ask for, six sides make a circle
-const LEAST := 3.0            # square metres of leaves, about: a smaller shrub, under 1.1 m wide, keeps its plain sides
+const LEAST := 3.0            # square metres of leaves: a smaller shrub keeps its plain sides. (Guessed from its first face, 0.7 to 1.6 times
+                              # the truth: of the shrubs 1.3 to 1.6 m wide every second gets a shell, from 2 m on nearly all.)
 static var kinds := PackedVector3Array()
 static var paint: ShaderMaterial
 

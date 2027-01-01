@@ -38,7 +38,7 @@ import { holderOf } from "@/iface/gen/owners";
 import { LandComps } from "./LandComps";
 import { isCivicLand } from "@/iface/gen/demand";
 import { blockReport } from "@/iface/gen/demand";
-import { usd, sf } from "@/ui/format";
+import { floorsOf, usd, sf } from "@/ui/format";
 import { shortNow } from "@/ui/kit/scheme";
 import { clearBill, clearingOf } from "@/ui/rebuild";
 import { useClosingCheck } from "@/ui/closingCheck";
@@ -649,8 +649,8 @@ function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels
         { k: "Next adjustment", a: "", b: `${monthLabel(gl.lastStepM + gl.stepEveryM)}, ${next}` },
         { k: "Leased fee value", a: "", b: usd(fee) },
         { k: "Expires", a: "", b: monthLabel(gl.endM) },
-        ...(job && !gl.builtM ? [{ k: "Under construction", a: "", b: `${job.floors} floors, ${useWord(job.use)}, delivers ${monthLabel(job.deliverM)}` }] : []),
-        ...(gl.builtM !== undefined ? [{ k: "Building", a: "", b: `${gl.floors ? `${gl.floors} floors, ` : ""}${useWord(gl.use)}, opened ${monthLabel(gl.builtM)}` }] : []),
+        ...(job && !gl.builtM ? [{ k: "Under construction", a: "", b: `${floorsOf(job.floors)}, ${useWord(job.use)}, delivers ${monthLabel(job.deliverM)}` }] : []),
+        ...(gl.builtM !== undefined ? [{ k: "Building", a: "", b: `${gl.floors ? `${floorsOf(gl.floors)}, ` : ""}${useWord(gl.use)}, opened ${monthLabel(gl.builtM)}` }] : []),
       ]} note="Land and building revert to you at expiration or tenant default. A sale transfers the lease." />
     </div>
   );

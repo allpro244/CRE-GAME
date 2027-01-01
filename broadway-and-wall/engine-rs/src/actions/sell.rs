@@ -45,18 +45,22 @@ fn instructions_error(a: Num, d: Num) -> Option<&'static str> {
     None
 }
 
+/// Standing instructions as an action is handed them, each number rounded: none where none is given (null, `{}`), and in words why
+/// a broker could not act on them.
+pub(super) fn read_instructions(ins: &Value) -> Result<Option<SaleInstructions>, &'static str> {
+    let (a, d) = if ins.is_null() { (Num::Absent, Num::Absent) } else { (num_of(ins, "acceptAtOrAbove"), num_of(ins, "declineBelow")) };
+    if let Some(e) = instructions_error(a, d) { return Err(e); }
+    let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
+    Ok(match (clean(a), clean(d)) { (None, None) => None, (ca, cd) => Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) })
+}
+
 /// actions.ts setSaleInstructions(s, bbl, ins): `{}` or null withdraws them.
 fn set_sale_instructions(s: &mut GameState, bbl: &str, ins: &Value) -> Answer {
     let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("That is not on the market.") };
     if sale.unsolicited == Some(true) { return Answer::err("Unsolicited offer. No listing, so no broker to instruct."); }
-    let given = !ins.is_null();
-    let (a, d) = if given { (num_of(ins, "acceptAtOrAbove"), num_of(ins, "declineBelow")) } else { (Num::Absent, Num::Absent) };
-    if given { if let Some(e) = instructions_error(a, d) { return Answer::err(e); } }
+    let instr = match read_instructions(ins) { Ok(x) => x, Err(e) => return Answer::err(e) };
     let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
-    // cleanInstructions: each given number rounded; none given, none kept
-    let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
-    let (ca, cd) = (clean(a), clean(d));
-    sale.instructions = if ca.is_none() && cd.is_none() { None } else { Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) };
+    sale.instructions = instr;
     if let Some(o) = sale.offer.as_mut() { o.held = None; o.heldWhy = None; }
     for b in sale.bids.iter_mut().flatten() { b.held = None; }
     Answer::ok()
@@ -133,12 +137,7 @@ fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: 
 /// actions.ts listForSale(s, parcels, bbl, ask, mode = "quiet", instructions?): on the market quietly at an ask, or with a
 /// broker who puts it to every buyer. It stays there until you sell or withdraw it.
 fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, ask: Option<f64>, marketed: bool, ins: &Value) -> Answer {
-    // `instructions ? ...`: absent or null gives none
-    let given = !ins.is_null();
-    let (a, d) = if given { (num_of(ins, "acceptAtOrAbove"), num_of(ins, "declineBelow")) } else { (Num::Absent, Num::Absent) };
-    if given { if let Some(e) = instructions_error(a, d) { return Answer::err(e); } }
-    let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
-    let instr = match (clean(a), clean(d)) { (None, None) => None, (ca, cd) => Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) };
+    let instr = match read_instructions(ins) { Ok(x) => x, Err(e) => return Answer::err(e) };
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some_and(|v| !v.is_empty())) { return Answer::err("That lot is part of an assemblage. Sell the whole site."); }
     let Some(h) = s.holdings.get(bbl) else { return Answer::err("You don't own that parcel.") };
     if h.renovatingUntilM.is_some_and(|u| s.month.0 < u.0) { return Answer::err("Cannot list during a renovation. Finish the work first."); }
@@ -420,6 +419,7 @@ pub(crate) fn broker_counters_all(s: &mut GameState) {
     if !crate::month::standingorders::counters_bids(s) { return; }
     let on: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.is_some()).map(|(b, _)| b.clone()).collect();
     lots::with_parcels(|p| for b in &on { broker_counters(s, p, b); });
+    super::portfolio::broker_counters(s);
 }
 
 /// actions.ts bestAndFinal(s, parcels, bbl): the list called for its best and final (the top three, on today's books).

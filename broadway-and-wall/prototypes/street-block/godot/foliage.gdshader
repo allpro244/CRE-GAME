@@ -310,7 +310,7 @@ void fragment() {
 			sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),apart);
 			// Its two halves are folded at the rib, each with its own share of the light, and the rib shines.
 			float near_by = (1.0-smoothstep(0.12,0.50,span))*(1.0-is_twig);
-			n = normalize(n+(loose*1.1+near_by*sign(on_leaf.y)*(2.2*fract(one*vec3(31.7,71.3,11.9))-1.1))*(1.0-cluster));
+			n = normalize(n+(loose*1.1+near_by*sign(on_leaf.y)*(2.2*fract(one*vec3(31.7,71.3,11.9))-1.1))*(1.0-cluster)*(1.0-is_twig));
 			float vein = near_by*(0.40*(on_leaf.x-0.5)+0.35*(1.0-smoothstep(0.012,0.045,abs(on_leaf.y)))+0.09*sin(38.0*(on_leaf.x-0.9*abs(on_leaf.y))));
 			// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 			float behind = 0.5-0.5*dot(to_eye,sun);

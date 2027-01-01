@@ -39,11 +39,14 @@ const share=Math.min(1,most/base(g));
 const r=E.openFacility(g,parcels,pool,qt.productId,share); if(r.err) throw r.err; g=r.s;
 console.log(`facility $${(g.facility.balance / 1e6).toFixed(2)}M with ${g.facility.lender}`);
 for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)=>{const line=E.locAvailable(s,parcels);
-  // (a month in which the buildings' income rose leaves the lenders room for the fee: owe the most they would write)
-  s.facility.balance=Math.floor(most);
+  // owe the most they would write in the month it falls due, which the month before reads to about 1%
+  s.facility.balance=Math.floor(most); s.facility.maturityM=s.month+1;
   // enough for the month's payment and the buildings' own bills, and under the fees: a payment missed would be added to
   // the balance, and the balance itself would then be short
-  s.cash=Math.ceil(2*s.facility.balance*s.facility.ratePct/1200); s.loc={balance:line,drawnTotal:line,interestPaid:0,limit:0}; return s;}]]) {
+  s.cash=Math.ceil(2*s.facility.balance*s.facility.ratePct/1200); s.loc={balance:line,drawnTotal:line,interestPaid:0,limit:0};
+  const short=()=>{const n=E.advanceMonth(structuredClone(s),parcels,bbls,adjacency);return n.news.some((x)=>x.q===n.month&&/refinancing proceeds .* short/.test(x.text));};
+  for(let i=0;i<10&&short();i++) s.facility.balance=Math.floor(s.facility.balance*0.998);
+  return s;}]]) {
   let s = structuredClone(g); s = prep(s); s.facility.maturityM = s.month+1;
   const before={cash:s.cash+(s.fund?.cash??0), b:tot(s), loc:s.loc?.balance??0, dep:dep(s), bal:s.facility.balance};
   const n = E.advanceMonth(s,parcels,bbls,adjacency);

@@ -615,13 +615,13 @@ owner's missed interest goes on its loan with no count of what would bring it cu
 price, not at an auction.
 
 **How often loans fail** (four towns, 70 years each, before and after this change and the construction one). Loans late or in default:
-0.42, 0.30, 0.25 and 1.35% in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.19, 0.05, 0.04 and 0.10% after. The worst year
-was 45.6% before and 3.0% after, each in one town. Written off: 0.002 to 0.04% of the
-loans a year before, 0.003 to 0.02% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
+0.45, 0.18, 0.13 and 0.05% in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.34, 0.12, 0.08 and 0.02% after. The worst year
+was 9.6% before and 2.7% after, each in one town. Written off: 0.005 to 0.02% of the
+loans a year before, 0.003 to 0.07% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
 ([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/delallnsa.htm)), and 0.45% a year written off
 ([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/chgallnsa.htm)). Firms and owners still borrow little for a bad year to
-reach their lenders: new loans to private owners are 48 to 51% of value, up from 6 to 38% now that owners count expected growth as firms
-do, and firms' are 51 to 52%.
+reach their lenders: new loans to private owners are 48 to 51% of value, up from 9 to 35% now that owners count expected growth as firms
+do, and firms' are 50%.
 
 ## The portfolio loan is a loan like any other (2069 report)
 

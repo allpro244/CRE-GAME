@@ -93,6 +93,17 @@ vec2 cloud_volume(vec2 uv, vec3 ray, vec3 sun, float bias) {
 	return vec2(1.0 - transmission, light / max(0.001, 1.0 - transmission));
 }
 
+// The sky one looks at, as cameras draw it. In 23 clear photos of New York, from streets and from the air, its red lies twice as far
+// under the green as this air has it and its blue some three times as far over it, in every month and at every height; and against
+// the sunlit road it is darker by a quarter and more. Not all of the way; and haze, cloud and the glow round a low sun stay as they are.
+vec3 sky_drawn(vec3 v) {
+	vec3 c = day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w, day_dome.w);
+	float blue = clamp(2.0 * c.b / max(c.r, 1e-4) - 2.3, 0.0, 1.0) * smoothstep(0.0, 0.25, day_dome.w);
+	c.r += min(c.r - c.g, 0.0) * 0.9 * blue;
+	c.b += max(c.b - c.g, 0.0) * 1.3 * blue;
+	return max(c, vec3(0.0)) * (1.0 - 0.15 * blue);
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
@@ -107,7 +118,7 @@ void sky() {
 	bool measured = photo_look.z > 0.5;
 	if (measured) {
 		// The measured sky. At the horizon it is the haze that stands before the far streets (city_air.gd): they fade into it.
-		col = sky_from(d);
+		col = AT_CUBEMAP_PASS ? sky_from(d) : sky_drawn(d);
 		if (h < 0.07) col = mix(air_from(normalize(vec3(d.x, 0.0, d.z))), col, smoothstep(0.0, 0.07, h));
 	} else {
 		col = mix(horizon_col, zenith_col, t * 0.89);

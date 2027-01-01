@@ -104,7 +104,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     if let Some(pi) = prefer {
         if !signed && s.rivals[pi].builderProf.is_none() && !has_plan_at(s, &town, &s.rivals[pi], rec, price) { return None; }
         if !signed && room::deal_room(s, &s.rivals[pi], Some(&bbl), None) <= 0.0 { return None; }
-        let held = held_of(s, pi, Some(&bbl));
+        let held = loan.held.unwrap_or_else(|| held_of(s, pi, Some(&bbl)));
         let fin0 = draw_for(s, &town, pi, held, true);
         if s.rivals[pi].cash.0 - held + fin0.call + fin0.draw < fin0.need { return None; }
     }

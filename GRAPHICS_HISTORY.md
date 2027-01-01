@@ -1789,3 +1789,220 @@ Part of the photograph's look (City look, New). One reviewer wrote of the cars: 
 **Still fake:** the bodies themselves. Within 15 m one sees smooth shells with few gaps and plain lamps.
 
 Looks only: no price, floor area, zoning, save or month changes.
+
+## Water that is a sea, 1 January 2027
+
+Part of the photograph's look (City look, New). Three fresh judges gave the water the heaviest weight of all (185 points): ridges like corduroy, one blue at every distance, nothing mirrored.
+
+| | Before this | Now | Photos |
+|---|---|---|---|
+| Strongest line against the rest, near | 112.9 | 42.3 | 17 to 34 |
+| The same across the harbor | 255 | 36 | 17 to 34 |
+| Color strength far, middle, near | 17, 15, 13 | 7, 6, 4 | 3, 0, 0 |
+| Change between two frames | 0.41 | 0.24 | |
+
+- From High up the card sums a random sea with a Fourier transform on two tiles (256 m of waves, 24 m of ripples, 130,000 waves each, a breeze of 4.5 m/s) in place of 110 trains of waves side by side. Waves too small for a pixel go into the roughness.
+- The tone is fitted to six photos of known place, lens and sun: olive brown under the eye, grey to pale far out. The far bank's towers and the near shore's trees stand in it.
+- Wakes are churned and break into lace, surf is white at the edge only, shadows on the water are soft and bent.
+
+**What it costs.** `sea.gdshader` 20,659 to 20,712 cycles from High up (its own sums, without the engine's light: 3,935 to 4,044, and 3,741 to 3,451 on Low and Medium). 7.6 MB. No triangles.
+
+**Left out:** ships' swell of 12 to 26 m (broad bands), a browner body (mustard under a June sun), puffs of wind from noise, lanes drawn by the wind, ripples ten times stronger in puffs.
+
+**Still fake:** near water less brown than the Harlem River, far water a little dark (L* 58 for 71 to 80), rows of waves on Low and Medium.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## The far bank and the town's own, 1 January 2027
+
+Part of the photograph's look (City look, New). Across the water stood cubes that faded to navy at the foot, blank, behind one smeared brown band; the town's own edge was a clean tan ribbon with nine docks alike.
+
+Before and now: `shots/daylight-2027-01/shore-2.jpg` in street-block.
+
+- Each stretch of the far bank is a park, yards, a highway, rails, houses or wild ground, with trees, wharfs, barges and old posts. Towers come as slabs, crosses and stepped blocks with windows, balconies and lift houses, as light at the foot as at the top (20.3 and 20.3%, before 11.7 and 3.5, photo 13.5 and 12.9).
+- `photo_shore.gd` lays the town's own shore anew from the map's lines: of 67 stretches round the small town 23 are sand, 21 brush, 10 rock, 9 wall with a yard, 4 reeds. Marsh with creeks and mud that ends at the streets, jetties as heaps of rock, docks that all differ. The ferry lies on the side away from the next dock, launches off the ground.
+- Low, Medium and Before keep the shore and docks they had.
+
+**What it costs.** Far houses are denser, so High draws them only within 1,350 m of the near bank (before 1,700): 11,470 boxes in the Great City for 12,225. Max 47,315 in the small town for 50,933, Extreme and Ultra 6 to 8% more. The near shore adds 60 to 120 calls and 40,000 to 180,000 triangles where it is in view, and 0.2 to 0.5 s once while the town loads; the first change to High or to New in a running game lays it in one frame of 0.3 to 0.66 s. `photo_shore.gdshader` takes 10,939 cycles where it covers a ground of 19,917.
+
+**Left out:** the kit's piles for old docks, round marsh pools, lines of wrack, a marsh edge random every 3 m (a comb), crumbling the bank late in the shader (40,391 cycles), pale ocean sand.
+
+**Still fake:** a beach of about even depth where the plan has one, the promenade's even lozenges.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Windows by floor and tenant, 1 January 2027
+
+Part of the photograph's look (City look, New). Glass towers were powder blue punch cards, or chessboards of teal and brown.
+
+Before and now, with the whole round: `shots/daylight-2027-01/district-2.jpg` in street-block.
+
+- Shades go by floor and tenant: one floor in twelve shut nearly all along, half of them open, on the rest a quarter of the tenants at one height, three, five or eight panes in a row.
+- Shades behind tinted glass keep a quarter of the tint. Strongly colored panes: powder blue tower 25.5 to 0.9%, green tower 17.8 to 0.0%.
+- Far windows sit in their hole and mirror a plain street of 30 m houses, so patches run over several windows and floors. Windows in sunlit brick give back .031 to .037 of the light (before .023 to .127, photos .02 to .045). Shutters, sills, coolers and paired windows are the same near and far.
+- Blue metal and enamel of the library's towers keep a third of their blue; teal, navy and glazed tile keep theirs.
+
+**What it costs.** Nothing: walls 60,761 to 60,728 cycles from High up, and far windows skip a search of about 20 reads.
+
+**Left out:** a grid of ceiling lights in far windows (too light), one mirrored house for a whole wall (every window the same), a stronger coat on mirror glass.
+
+**Still fake:** mirror glass gives back .1 where photos show .16 to .25; the tallest tower is an even grid by design.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Trees of every age, 1 January 2027
+
+Part of the photograph's look (City look, New). Crowns were blue green balls on sticks, all of one size; in fall they went acid yellow.
+
+| | Before this | Now | Photos |
+|---|---|---|---|
+| Hue of 54 crowns | 119 | 87 | 83 |
+| Green over red | 1.40 | 1.18 | 1.17 |
+| Acid yellow in October, share of the picture | 0.67% | 0.003% | 0.007 to 0.10% |
+
+- Sizes after New York's street tree count of 2015: one in twenty just planted, 15% young, the rest grown (0.36 to 1.18 of the kit's tree). A young one carries its crown over people's heads, as the city prunes it.
+- A crown is a heap of boughs with an open outline and dark gaps, from the street to 1,500 m. In October one tree in three has turned; in winter a bare crown throws the shadow of its limbs. New leaves are pale in April, hardly in May.
+- No leaf near the eye is longer than 12 cm: some stood in the air as large as plates.
+
+**What it costs.** No triangle, call, texture or read. Leaves 16,713 to 16,754 cycles, far crowns 16,547 to 16,569 from High up and 19,863 to 16,352 on Low and Medium; the far shadows' hull 7,359 to 8,079, in the shadow pass only.
+
+**Left out:** empty pits (cars would run into a trunk nobody sees), half of the trees turned in October, a fan of straight strokes as a bare tree's shadow, far crowns from smooth tufts (bunches of grapes).
+
+**Still fake:** street trees in even rows, crowns that touch only in parks, no light through the nearest leaves; some designs bring yard trees of their own, with plain faces for leaves.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Roofs of tar, silver, gravel and white, 1 January 2027
+
+Part of the photograph's look (City look, New). Roofs were trays of one flat gray with a pale rim.
+
+| | Before this | Now | Photos |
+|---|---|---|---|
+| Perfectly even patches at 110 m | 33% | 2.2% | 2.9% |
+| Spread within a plain patch at 110 m, levels | 1.8 | 3.6 | 4 to 11 |
+| The same at 260 m | 3.2 | 5.2 | 4 to 11 |
+| Bright rims in the designs' own paint, spots at 450 m | 30,295 | 10,595 | |
+| The same at 894 m | 14,472 | 5,183 | |
+
+- Tones from tar to white by the shares measured at 127 places on seven photos (`roof_look.gdshaderinc`). Sheets have laps and seams, silver has brush marks, gravel a grain; snow covers them like the rest.
+- Copings are lead, zinc, bluestone or the wall's own stone. Old copper is a pale gray green, its cornices long sheets. Tanks have gray brown staves. No two skylights are alike.
+
+**What it costs.** `mason.gdshader` 19,768 to 19,836 cycles, `roofs.gdshader` 19,813 to 19,867, no more reads, no triangles. Low and Medium: the tones alone.
+
+**Left out:** boxes, ducts, coolers and vents painted on by the shader. They were built and measured well, and a reader took them apart: 64% ran into real machines, walls and edges, they vanished as one came closer, and they stood on roofs the player had left bare. Machines are laid by the building library. Also an instance uniform for each block's direction (the engine's limit of 4,096).
+
+**Still fake:** skylights in ruled rows, silver roofs a little too neutral, middle grays far off.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Empty lots, yards and curbs in use, 1 January 2027
+
+Part of the photograph's look (City look, New). Twenty vacant lots were one grey slab each, every yard a lawn with pavers, and half the curbs empty.
+
+| Small town | Before this | Now | Photos |
+|---|---|---|---|
+| Lawns with pavers between houses | 1,911 | 158 | |
+| Parked cars | 1,279 | about 3,900, 1,800 of them on lots | |
+| Asphalt in the sun | 118 to 147 | 104 to 121 | 96 to 135 |
+| Sidewalk in the sun | 178 to 198 | 137 to 175 | 103 to 211 |
+
+- Empty lots: 83 car parks, 32 wild lots, 31 container yards, 28 cleared sites, 20 old building floors, 11 gardens, and meadow at the edge. They still read as empty lots.
+- Cars at both curbs where a lane stays free: new rows keep 3.5 m from the line moving cars follow and 5 m from a hydrant. The number of moving cars stays as it was (small town 1,077 to 1,026, a part of the Great City 1,216 to 1,242).
+- Junctions are one surface with the street; nets and barred corners; stop lines where cars stop; crosswalks where a street runs out on a wide place. Paint wears off stone by stone.
+- What stands on the lots and on the new shore stops a walker and a driven car.
+
+**What it costs.** By itself 16 to 22% more triangles from the air on High and Max in the small town, most of them cars on lots. The whole look with all its parts still draws less than the look before. Great City from 680 m up (`-13,-108,684,327,-0.593`, 640x360):
+
+| Setting | Draw calls, before / now | Million triangles, before / now | Card memory, MB |
+|---|---|---|---|
+| Low | 3,277 / 3,087 | 7.16 / 7.32 | 1,070 / 1,069 |
+| Medium | 5,804 / 5,205 | 14.79 / 12.93 | 1,268 / 1,267 |
+| High | 5,573 / 4,910 | 19.17 / 16.76 | 1,441 / 1,454 |
+| Max | 5,972 / 5,036 | 23.48 / 19.12 | 1,673 / 1,728 |
+| Extreme | 6,008 / 5,075 | 24.64 / 20.36 | 1,746 / 1,794 |
+| Ultra | 6,061 / 5,109 | 25.19 / 20.88 | 1,855 / 1,893 |
+
+Off switch in the benchmark: `photolots`.
+
+**Left out:** wide soft patches in car parks (cloud shadows), guide lines across the wide places, whole cars out to 175 m, four far copies a cell for cars on lots (330 calls, now one).
+
+**Still fake:** every building stands alone with four finished fronts; church and park lawns are one even green; on some building sites trucks stand in parked cars.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Walls from the sidewalk, 1 January 2027
+
+Part of the photograph's look (City look, New). From a street some 15 m up things on our walls looked made, each measured beside close photographs of New York fronts.
+
+| | Before this | Now | Photos |
+|---|---|---|---|
+| Mortar against dark brick, how many times as light | 4.6 | 1.95 | 2.0 to 2.35 |
+| Joints in a cornice, sill or coping | none in 60 m | every 1.4 m | every 1.2 to 1.5 m |
+| Plain wall in the sun, change from pixel to pixel | 0.5% | 3 to 4% | 3.4% |
+
+- **Bands in one piece.** Any band of smooth stone longer than 2 m has a joint every 1.4 m through all its mouldings, and each stone a tone of its own (4%). On the library's houses the shader works out a face's length and height by itself, so no model changes.
+- **Mortar too pale.** On dark brick it was a white grid. It is held at 1.95 times the wall's own tone, and the most speckled brick speckles a little less.
+- **Blotched brick on the older facades** (about 30% of the houses): a photographed brick that came round again every 2 m, with green in its joints. Their brick is laid by the library's rule now, in its real size.
+- **Concrete, render and smooth stone** have a fine grain as small as the picture can hold, out to some 130 m. No stains.
+- The very reddest bricks are calmed to what 43 photos of brick fronts have. Copper on cornices is streaked sheet.
+
+**What it costs.** `mason.gdshader` 19,768 to 19,836 cycles together with the roofs, `walls.gdshader` 60,781 to 60,885 together with the windows, `kit.gdshader` 19,440 to 19,515. The bands first took 12% on the library's walls: they shared two slopes with the roofs far off in the program, and the card had to keep them in hand all the way. They take slopes of their own now. In Before too, a balcony's side wall is drawn in by 3 cm (`world.gd` `_slimmed`), where two faces lay in one plane and flickered.
+
+**Left out:** soot, streaks and stains (the owner wants no ageing), chipped edges.
+
+**Still fake:** window frames stand a little proud of the stone on some ground floors, flower boxes are flat planks.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Cars with real bodies, 1 January 2027
+
+Three fresh judges at street level named the cars first: smooth shells without gaps, plain lamps, light under the floor.
+
+| | Before this | Now |
+|---|---|---|
+| Triangles of a car close by | 8,916 to 10,184 | 4,485 to 4,780 |
+| The same from 45 m on | about 3,850 | 1,704 to 2,026 |
+| `cars.bin` | 14.1 MB | 9.2 MB |
+
+- `blender/car_body.py` builds sedan, hatchback, SUV, van and cab as one smooth skin with arches, lamps, glass, grille, plates and door gaps cut in. Seats show through the glass, wheels have 22 sides and come in five designs, cabs carry TAXI, a medallion number and a lit sign. Box truck, bus and mixer are reworked (`truck_body.py`).
+- Every car has a dark floor. Under each one in the photos lies a strip of codes 3 to 17.
+- **From Max up paint and glass mirror a street with edges** (`life_vehicle.gdshaderinc` `car_mirror`): two rows of houses in lots of 7.5 m, with windows, shops and the sun on them, as high as the light from that side says. They run over a car as it drives. Before, a black car was one soft gray.
+- No two cars of one paint are parked nose to tail.
+- **`tools/check-shaders-built.gd`** builds every shader as a card does, in under a minute, and the release runs it. The mirror's variable had the name of a uniform of the driven car's shader: Godot's own check reads past that, and the game goes down with such a shader.
+- Length, width, driving and everything a car bumps into are the same. Before has the same bodies with its own paint.
+
+**What it costs.** `life_car.gdshader` 19,541 to 19,688 cycles, `life_flow.gdshader` 19,470 to 19,615. With Before moving cars take 20,742 to 22,777, a register step. The Blender step of a build takes 80 s (12).
+
+**Left out:** a second coat by the engine (it would mirror the whole open sky in every street), the models of before for Before (both sets in memory).
+
+**Still fake:** within 4 m mirrors are many-sided and seats flat; the mirrored houses are not the ones that stand there.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Streets exposed for the sun, 1 January 2027
+
+Part of the photograph's look (City look, New). Three fresh judges put our streets beside photos of New York and told them apart partly by the light: road in the shade as light as another city's in the sun, a pale sky, one blue for all shade. What the road, the sky and the walls give in photos with a known sun now says how far the lens opens.
+
+Before this and now: `shots/daylight-2027-01/streets-2.jpg` in street-block. (The second street in a cut of the town, so a few houses differ.)
+
+| Street level | Before this | Now | Photos |
+|---|---|---|---|
+| Asphalt in the sun, codes of 255 | 158 to 190 | 116 to 169 | 119 to 168 |
+| Asphalt in the shade | 41 to 78 | 27 to 56 | 29 to 68 |
+| Sun against shade on the screen | 5 to 12 times | 8 to 17 times | 7 to 26 times |
+| Sky 14 to 20 degrees up, blue against red | 2.0 to 3.1 | 3.8 to 5.3 | 3.6 to 5.0 (middle) |
+| A wall's blue in the shade against its own in the sun | 1.3 to 2.0 times | 1.2 to 1.7 times | 1.1 to 1.9 times |
+
+- `atmosphere.gd` `_open_up`: near the ground the meter aims a fifth lower than from the air and opens by at most 1.3 stops (2.4). Shade there is lifted by 1.5 (1.9).
+- **High and below have no meter.** They open by 1.3 stops times the share of sky the houses hide, and only while the eye is below the roofs: above them a narrow street burnt the sunny roofs out.
+- **The sky one looks at** (`sky.gdshader` `sky_drawn`) is as deep a blue as cameras draw it, in every month. Measured in 23 clear photos from streets and from the air. Its light, the mirrors in glass and water, haze, cloud and the glow round a low sun are untouched.
+- **Shade on a wall** keeps one color from face to face (`city_light.gdshaderinc` `city_even`). A limestone front was slate blue and the sides of its piers warm gray, with a ruled line between them. Level ground keeps the sky's blue.
+- **Seen toward the sun** a town shows its shaded sides, and was blue: 1.12 to 1.22 times as much blue as red in the middle tones, where ten photos have 1.01. The white balance leans that way now as it does in a street, by up to a fifth more (`TOWARD`). With the sun behind, nothing changes.
+
+**What it costs.** Nothing: the same shaders within 20 cycles of 20,000.
+
+**Left out:** a darker road under a brighter camera (asphalt is right as it is), the photos' full blue (three times ours over the green: it looked painted), a warmer balance from the air in every direction.
+
+**Still fake:** streets are narrower than most photographed ones, so less sun and sky come in.
+
+Looks only: no price, floor area, zoning, save or month changes.

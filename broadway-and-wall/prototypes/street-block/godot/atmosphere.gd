@@ -308,7 +308,6 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	env.glow_enabled = "glow" not in disabled
 	for i in 7:
 		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	_sun_layers()
 	if vp:
 		vp.positional_shadow_atlas_size = 0
@@ -1574,14 +1573,32 @@ func _near_light() -> void:
 # the depth of the shadow map's layer, more where the blur is over 1, and more again where two layers are blended
 # (light_storage.cpp, scene_forward_clustered.glsl). From the usual 450 m those layers are a kilometre deep, and with the
 # engine's own 0.1 that came to 1.5 and 3 m: no car, parapet, tank or cornice had a shadow. A seventh of it is still ten steps
-# of a 16-bit map. The layers are cut round the spot one looks at and not the empty air before it, and one is read, not two:
-# half the lookups of today.
-var _sun_focus := 0.0
+# of a 16-bit map. Where there are layers they are cut round the spot one looks at and not the empty air before it, and one is
+# read, not two.
+#   And from above there is one layer, on the whole of the map, that ends where the ground leaves the picture. Four behind each
+# other reached twice as far down as anything can be seen, the first held empty air, and each drew the same towers again: two to
+# three times as much town as one. With the map to itself one is as fine as they were where one looks, and finer beyond.
+var _sun_focus := 0.0        # how far off the spot is that one looks at; 0 on foot
+var _one_layer := false      # (also where the nearest roofs in the picture, 30 m up, are a good part of that way off)
 func sun_reach(focus: float, reach: float) -> void:
-	if _sun_focus == focus and is_equal_approx(sun.directional_shadow_max_distance, reach): return
+	var fine := focus > 0.0 and _fine_shadows()
+	var seen := _comes_down(0.0, -4.0) * 1.02 if fine else INF
+	var one := fine and _comes_down(1.0, 30.0) > focus * (0.35 if _one_layer else 0.42)
+	reach = minf(reach, seen)
+	if _sun_focus == focus and _one_layer == one and is_equal_approx(sun.directional_shadow_max_distance, reach): return
 	sun.directional_shadow_max_distance = reach
+	sun.directional_shadow_fade_start = 0.98 if reach == seen else 0.8      # (at its end there is nothing to fade into)
 	_sun_focus = focus
+	_one_layer = one
 	_sun_layers()
+
+
+# How far off, along the way one looks, the picture's upper edge (0) or lower edge (1) comes down to a height.
+func _comes_down(edge: float, to: float) -> float:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return INF if edge == 0.0 else 0.0
+	var ray := cam.project_ray_normal(cam.get_viewport().get_visible_rect().size * Vector2(0.5, edge))
+	return INF if ray.y > -0.02 else maxf(cam.global_position.y - to, 0.0) / -ray.y * ray.dot(-cam.global_basis.z)
 
 
 func _fine_shadows() -> bool:
@@ -1595,6 +1612,7 @@ func _sun_layers() -> void:
 	sun.directional_shadow_split_1 = minf(0.5 * at, 0.5) if fine else 0.06
 	sun.directional_shadow_split_2 = minf(0.8 * at, 0.75) if fine else 0.18
 	sun.directional_shadow_split_3 = minf(1.25 * at, 0.9) if fine else 0.45
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if tier == 0 else (DirectionalLight3D.SHADOW_ORTHOGONAL if fine and _one_layer else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
 	sun.directional_shadow_blend_splits = not fine
 	# (how far above a layer a tower may stand and still be drawn at its own height: with the engine's 20 m the soft edge of a
 	# tall one came out kilometres wide, and let the sun through on to the street behind it)

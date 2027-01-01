@@ -136,6 +136,7 @@ func run() -> void:
 	await check_presets(scene, bench, walls, water, draw)
 	check_before(scene, bench, walls)
 	await check_photo(scene, bench, walls, water, draw)
+	check_sun_layers(scene)
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)
@@ -444,6 +445,35 @@ func check_photo(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, dra
 		var again := settings_of(scene, walls)
 		for k in whole:
 			if not alike(whole[k], again.get(k)): expect(false, "%s: %s was %s and is %s" % [part, k, whole[k], again.get(k)])
+
+
+# Seen from above the sun's shadow map is one layer that ends just past the last ground in the picture; near a street, on foot
+# and in the look before there are four.
+func check_sun_layers(scene) -> void:
+	var sun: DirectionalLight3D = scene.sun
+	root.size = Vector2i(1280, 720)      # (a window without a screen is square)
+	for q in ["medium", "high", "max", "ultra"]:
+		scene.atmo.set_photo(true)
+		scene.apply_graphics(q)
+		for from in [[1500.0, 62.0, true], [450.0, 61.0, true], [120.0, 47.0, true], [60.0, 40.0, false], [26.0, 5.0, false]]:
+			var label := "%s from %d m" % [q, from[0]]
+			var down := deg_to_rad(from[1])
+			var eye: Vector3 = Vector3(0, sin(down), cos(down)) * from[0]
+			scene.cam.look_at_from_position(eye, Vector3.ZERO)
+			scene._set_map_lighting_range(from[0])
+			expect((sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL) == from[2], label + ": the sun's layers")
+			if not from[2]: continue
+			var reach := sun.directional_shadow_max_distance
+			var full := [600.0, 1500.0, 3000.0][scene.tier] as float
+			var ground := Vector3(0, 0, eye.z - (reach - eye.y * sin(down)) / cos(down))      # (as deep into the picture as the layer goes)
+			expect(reach >= minf(full, from[0] * 2.5) or scene.cam.unproject_position(ground).y < 0.0, label + ": no ground in the picture without shadow")
+			expect(reach < from[0] * 1.75, label + ": and little drawn for nothing (%.0f m)" % reach)
+			scene._set_map_lighting_range(0.0)
+			expect(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, label + ": on foot")
+			scene.atmo.set_photo(false)
+			scene._set_map_lighting_range(from[0])
+			expect(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS and sun.directional_shadow_blend_splits and is_equal_approx(sun.directional_shadow_max_distance, clampf(from[0] * 2.5, 120.0, full)), label + ": the look before")
+			scene.atmo.set_photo(true)
 
 
 # Zoom, time and weather can all change independently. Ultra reaches

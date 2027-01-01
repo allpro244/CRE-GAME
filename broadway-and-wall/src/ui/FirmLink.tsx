@@ -1,4 +1,5 @@
 import { useStore } from "@/state/store";
+import { Mark } from "@/ui/kit/Mark";
 
 /**
  * A buyer's name you can click. Every bidder is a firm on the street, so the
@@ -11,10 +12,11 @@ export function FirmLink({ name, id }: { name: string; id?: string }) {
     return (id ? rivals.find((r) => r.id === id) : rivals.find((r) => r.name === name))?.id;
   });
   if (!firmId) return <>{name}</>;
+  const mark = <Mark kind="firm" name={name} />;
   return (
     <button type="button" className="tb-link"
       onClick={(e) => { e.stopPropagation(); useStore.getState().openFirm(firmId); }}>
-      {name}
+      {mark}{name}
     </button>
   );
 }

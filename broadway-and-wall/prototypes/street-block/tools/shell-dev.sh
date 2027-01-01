@@ -11,6 +11,7 @@ for f in city.gd shell.gd shell.tscn world.gd walls.gdshader city_view.json inte
 for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do [ -e "$f" ] && ln -sfn "$f" "$D/$(basename "$f")"; done
 ln -sfn "$(readlink -f "$HERE/assets/tex")" "$D/tex"
 ln -sfn "$(readlink -f "$HERE/assets/props")" "$D/props"
+ln -sfn "$G/sound" "$D/sound"
 [ -d "$HERE/assets/kit" ] && ln -sfn "$HERE/assets/kit" "$D/kit"
 [ -d "$HERE/assets/hero" ] && ln -sfn "$HERE/assets/hero" "$D/hero"
 [ -d "$HERE/assets/life" ] && ln -sfn "$HERE/assets/life" "$D/life"

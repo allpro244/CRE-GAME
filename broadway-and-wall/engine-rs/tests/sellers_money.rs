@@ -59,8 +59,10 @@ fn a_fund_past_its_buying_years_buys_nothing() {
         // what it signed for before then it still closes on
         let mut t = s.clone();
         let (b, mut n) = (t.listings[0].bbl.clone(), json!({ "id": "x", "bbl": "", "via": "listing", "buyer": { "k": "firm", "id": s.rivals[i].id }, "seller": { "k": "holder", "id": "h" }, "openedM": end, "t0": end, "T": end, "clock": "listing", "A0": 1, "offers": [], "state": "psa" }));
-        n["bbl"] = json!(b);
-        t.negs.get_or_insert_with(engine_rs::state::JsMap::new).set("x", serde_json::from_value(n).unwrap());
+        // (under the name the game gives a firm's talk on a deed)
+        let id = tapetalk::firm_neg_id(&b, &s.rivals[i].id);
+        (n["id"], n["bbl"]) = (json!(id), json!(b));
+        t.negs.get_or_insert_with(engine_rs::state::JsMap::new).set(&id, serde_json::from_value(n).unwrap());
         if room::deal_room(&t, &t.rivals[i], Some(&b), None) > 0.0 { closes += 1; }
     }
     assert!(open > 0, "none could buy the month before either");

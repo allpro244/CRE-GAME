@@ -4,6 +4,8 @@ import { GODOT, siteWatch } from "@/godot/bridge";
 import { Facts } from "@/ui/Facts";
 import { placeName } from "@/ui/placeName";
 import { devUseLabel } from "@/ui/panels/shared";
+import { FrontPage } from "@/ui/FrontPage";
+import { useNewLook } from "@/ui/look";
 
 /**
  * Non-blocking delivery moment — offers to fly to the building on the map.
@@ -16,7 +18,10 @@ export default function DeliveryCeremony() {
   const dismiss = useStore((s) => s.dismissDeliveryCeremony);
   const focus = useStore((s) => s.focus);
 
+  const late = useNewLook();
+
   if (!ceremony) return null;
+  if (late) return <FrontPage key={ceremony.bbl} o={ceremony} as="delivery-ceremony" close={dismiss} />;
 
   const viewBuilding = () => {
     focus(ceremony.bbl, true);

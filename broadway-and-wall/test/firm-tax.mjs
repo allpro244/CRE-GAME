@@ -157,7 +157,8 @@ if (firm) {
   const pick = (st) => deeds.filter((b) => status.get(g.streetDeedHolder[b]) === st);
   const close = (s, b, P) => {
     const id = s.streetDeedHolder[b];
-    const cash0 = s.holderCash?.[id] ?? 0;
+    const has = () => (s.holderCash?.[id] ?? 0) + (s.holderSaved?.[id]?.usd ?? 0);   // (its account and what it has put by)
+    const cash0 = has();
     const loan = s.streetLoans?.[b];
     const costs = E.streetSaleCost(P, s);
     const payoff = loan ? Math.min(loan.balance, P - costs) : 0;
@@ -166,7 +167,7 @@ if (firm) {
     // a loan paid off before its time costs its lender's penalty, booked as such; nothing else is left but tax
     const penalty = all.filter((l) => l.cat === "prepay").reduce((a, l) => a - l.d, 0);
     if (penalty && !(payoff > 0 && penalty > 0 && penalty < 0.1 * payoff)) check(false, `a prepayment penalty of ${usd(penalty)} on a ${usd(payoff)} loan`);
-    return { paid: Math.round(cash0 + P - costs - payoff - penalty) - (s.holderCash[id] ?? 0), legs };
+    return { paid: Math.round(cash0 + P - costs - payoff - penalty) - has(), legs };
   };
 
   // a family, taxed as people, with no exchange open (nothing on the tape)

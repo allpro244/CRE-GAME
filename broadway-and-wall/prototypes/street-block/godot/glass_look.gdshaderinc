@@ -1,8 +1,8 @@
 // GLASS BY DAY (the photographic look, photo_look.y): what a photograph of New York shows in a window. Three things lie over
-// each other there. In front the mirror: seen straight on, clear double glass gives back 13 parts in 100 of the light, tinted
-// glass 7, a coated tower 25, and seen edge on nearly all of it. Behind it the shades, drawn over 59 parts in 100 of the
-// city's glass (Urban Green Council, 55 glass buildings in New York), white in the sun. And where they are up, a room that
-// gives back a few parts in 100 of the daylight: black, with the floor by the window and a row of ceiling lamps in it.
+// each other there. In front the mirror: seen straight on, clear double glass gives back 11 parts in 100 of the light, tinted
+// glass 6, a coated tower 25, and seen edge on nearly all of it. Behind it the shades, half of them or so drawn to some height,
+// white in the sun. And where they are up, a room that gives back a few parts in 100 of the daylight: black, with the sun's
+// patch on the floor by the window and a row of ceiling lamps in it.
 // walls.gdshader works out which pane a pixel is on and how much of the pixel is glass (Surf: glass, panel); what it looks
 // like is here, one answer for every kind of window, near and far. Nothing is added light but the lamps: shades, rooms and
 // backings are colours, so the sun, its shadows and the street's own shade light them as they light the wall around.
@@ -95,10 +95,14 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 	float chance = hash(p.room + seed*17.0 + 31.0);
 	float deep = office ? 8.5 : 4.4;
 	vec3 at = vec3(p.across, p.over, 0.0);
-	float back = deep/d.z;
-	float t = back;
 	float head = p.over + (1.0 - p.at.y)*p.size.y;
 	float sill = p.over - p.at.y*p.size.y;
+	// the far wall, in the dark, or before it a side wall, paler the nearer the window
+	float back = deep/d.z;
+	float side = max(d.x > 0.0 ? p.wide - p.across : p.across, 0.0)/max(abs(d.x), 0.001);
+	vec3 wall = vec3(0.51, 0.50, 0.48)*(side < back ? 0.7*window_fills(side*d.z + 0.7, max(head - sill, 0.5)) + 0.03 : 0.05);
+	back = min(back, side);
+	float t = back;
 	lamp = 0.0;
 	vec3 seen;
 	if (d.y > 0.0) {
@@ -106,14 +110,18 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 		t = min((high - p.over)/max(d.y, 0.001), back);
 		vec3 q = at + d*t;
 		float by_day = window_fills(q.z, max(head - sill, 0.5));
-		seen = (t < back ? vec3(0.70, 0.69, 0.67)*(0.55*by_day + 0.025) : vec3(0.52, 0.51, 0.49)*0.055)*by_sky;
+		seen = (t < back ? vec3(0.70, 0.69, 0.67)*(0.55*by_day + 0.025) : wall)*by_sky;
 		if (office && t < back) {
-			vec2 tile = (fract(q.xz/vec2(2.4, 2.1) + vec2(0.3, 0.2)) - 0.5)*vec2(2.4, 2.1);
+			// (each floor its own: long boxes, square panels or thin lines)
+			float make = hash(vec2(p.room.y*0.7, seed*31.0 + 5.0));
+			vec2 every = make < 0.45 ? vec2(2.4, 2.1) : (make < 0.75 ? vec2(1.8, 2.4) : vec2(3.0, 1.5));
+			vec2 half_lamp = make < 0.45 ? vec2(0.60, 0.15) : (make < 0.75 ? vec2(0.30, 0.30) : vec2(1.20, 0.05));
+			vec2 tile = (fract(q.xz/every + vec2(0.3, 0.2)) - 0.5)*every;
 			vec2 far = max(vec2(grain)*vec2(1.0, d.z/max(d.y, 0.05)), vec2(0.02));
-			vec2 on = clamp((vec2(0.60, 0.15) - abs(tile))/far + 0.5, 0.0, 1.0);
-			lamp = mix(on.x*on.y, 0.071, smoothstep(0.5, 1.6, far.y));
+			vec2 on = clamp((half_lamp - abs(tile))/far + 0.5, 0.0, 1.0)*min(2.0*half_lamp/far, 1.0);
+			lamp = mix(on.x*on.y, 4.0*half_lamp.x*half_lamp.y/(every.x*every.y), smoothstep(0.5, 1.6, far.y));
 		}
-		lamp *= step(chance, 0.72)*step(0.0, high - p.over);
+		lamp *= step(chance, 0.82)*step(0.0, high - p.over);
 	} else {
 		// the floor, or a desk or a table that stands in the way
 		float bench = 0.74;
@@ -131,17 +139,17 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 			float taken = step(hash(floor(grid) + p.room*3.0 + seed), office ? 0.72 : 0.38);
 			vec2 reach = office ? vec2(1.6, 0.8) : vec2(1.1, 0.75);
 			vec2 cover = clamp((own - 0.12)/max(grain, 0.02) + 0.5, 0.0, 1.0)*clamp((reach + 0.12 - own)/max(grain, 0.02) + 0.5, 0.0, 1.0);
-			float top = taken*cover.x*cover.y*step(k.z, deep)*(1.0 - smoothstep(0.5, 1.4, grain));
+			float top = taken*cover.x*cover.y*step(td, back)*(1.0 - smoothstep(0.5, 1.4, grain));
 			if (top > 0.5) { q = k; t = td; level = bench; }
 			vec3 board = mix(vec3(0.36, 0.355, 0.34), vec3(0.24, 0.17, 0.11), step(0.5, fract(chance*7.0 + floor(grid.x)*0.37)));
 			wood = mix(wood, board, top);
 		}
-		bool wall = t >= back;
+		bool level_ground = t < back;
 		float by_day = window_fills(q.z, max(head - level, 0.3));
-		seen = (wall ? vec3(0.50, 0.49, 0.47)*0.05 : wood*(by_day + 0.03))*by_sky;
+		seen = (level_ground ? wood*(by_day + 0.03) : wall)*by_sky;
 		// the sun comes in through the glass the shade leaves free, and lies on the floor (half of it: sashes, screens, sills and
 		// whatever stands by a window take the rest)
-		if (!wall && sun.z > 0.05 && sun.y > 0.03) {
+		if (level_ground && sun.z > 0.05 && sun.y > 0.03) {
 			float up = level + q.z*sun.y/sun.z;
 			float low_edge = max(sill, 0.0), high_edge = head - drop*(head - sill);
 			float soft = max(grain, 0.03);
@@ -193,7 +201,8 @@ vec3 wall_shade(float sky) { return sky*day_dome.rgb + 0.3*day_beam.rgb*max(day_
 vec3 light_there(vec3 at, vec3 n, float sunlit) {
 	float shade = mix(wall_shade(0.38).g, 0.75*day_dome.g, max(n.y, 0.0));
 	if (city_light_grid.w > 0.0) shade = max(dot(textureLod(city_light_g, city_light_spot(at, n), 0.0), vec4(1.0, 2.0*n)), 0.0);
-	return shade*mix(vec3(1.0), day_dome.rgb/max(day_dome.g, 0.01), 0.55) + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
+	vec3 held = city_held(shade*mix(vec3(1.0), day_dome.rgb/max(day_dome.g, 0.01), 0.55));
+	return held + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
 }
 
 // What the far side of a street looks like in a pane: the walls of the town's height map, in their own colours and the light
@@ -374,8 +383,6 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		vec3 pane = mix(0.045*light + 0.06*day_sky_level.rgb, cloth*light, hung);
 		seen = mix(seen, pane, open.x*open.y*(1.0 - roof_share));
 	}
-	// and the air before it: 24 km of visibility
-	seen = mix(seen, day_level.rgb, 1.0 - exp(-0.000163*reach));
 	return vec4(seen, weight);
 }
 
@@ -414,15 +421,24 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	return mix(off_the_map, seen, land.a*smoothstep(0.0, 0.01, min(edge.x, edge.y)));
 }
 
-// Without the map of the town (the lower looks, the Build desk): sky over a skyline of walls in shade, and a street. `high`
-// how high the pane is; a desk's building stands in the open.
-vec3 plain_in_glass(vec3 r, float high, bool desk) {
-	float slope = r.y*inversesqrt(max(dot(r.xz, r.xz), 0.0001));
-	float line = desk ? 0.0 : clamp((24.0 - high)/22.0, 0.0, 2.5);
+// Without the map of the town (the lower looks, the Build desk): sky over the houses across a street of 24 m, each as high as
+// it likes, and the street. A desk's building stands in the open.
+vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk) {
+	float one_over = inversesqrt(max(dot(r.xz, r.xz), 0.0001));
+	float slope = r.y*one_over;
+	float line = 0.0, pale = 0.24;
+	if (!desk) {
+		vec2 level = r.xz*one_over;
+		float reach = 24.0/max(dot(level, normal.xz), 0.2);
+		float along = dot(pos.xz + level*reach, vec2(normal.z, -normal.x));
+		float house = mix(hash(vec2(floor(along/12.0), 5.0)), 0.5, smoothstep(2.0, 6.0, pixel));
+		line = clamp((12.0 + 24.0*house - pos.y)/reach, 0.0, 2.5);
+		pale = mix(0.24, 0.14 + 0.20*fract(house*13.0), 1.0 - smoothstep(2.0, 6.0, pixel));
+	}
 	vec3 sky = sky_in_glass(r);
-	vec3 shade = wall_shade(desk ? 0.5 : 0.38);
+	vec3 shade = desk ? wall_shade(0.5) : city_held(wall_shade(0.38));
 	float toward = max(-dot(normalize(vec3(r.x, 0.0, r.z)), day_sun.xyz), 0.0);      // (walls that face the sun stand away from it)
-	vec3 walls = 0.24*(shade + 2.0*day_beam.rgb*toward);
+	vec3 walls = pale*(shade + 2.0*day_beam.rgb*toward);
 	vec3 street = 0.13*(shade + (desk ? 3.4 : 1.2)*day_beam.rgb*max(day_sun.y, 0.0));
 	vec3 below = mix(walls, street, smoothstep(0.1, 0.5, -slope));
 	return mix(below, sky, smoothstep(line - 0.06, line + 0.06, slope));
@@ -443,7 +459,7 @@ vec2 pane_leans(Pane p, float seed) {
 
 // What a ray from the glass meets, and how bright it is. (`desk`: the Build desk's picture, whose building stands by itself.)
 vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk) {
-	if (desk || district_mix <= 0.0 || field_bounds.z <= 0.0) return plain_in_glass(ray, pos.y, desk);
+	if (desk || district_mix <= 0.0 || field_bounds.z <= 0.0) return plain_in_glass(pos, ray, normal, pixel, desk);
 	vec4 town = town_in_glass(pos, ray, normal, cone, pixel);
 	if (town.a > 0.98) return town.rgb;
 	vec3 behind = ray.y > 0.0 ? sky_in_glass(ray) : ground_in_glass(pos, ray, cone, pixel);

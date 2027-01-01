@@ -2725,7 +2725,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	if (detailed && roof_share<1.0) {
 		vec2 layout_uv = uv+along*(0.65*cell)/extent;
 		bays = textureLod(city_bays,layout_uv,0.0);
-		if (bays.a<0.12) bays = vec4(0.0);      // (a design's outline, for the photographic look: mason.gd field)
+		if (bays.a<0.12) bays = vec4(1.0,1.0,1.0,0.0);      // (a design's outline, for the photographic look alone: mason.gd field)
 		float angle = bays.r*PI;
 		major = vec2(cos(angle),sin(angle));
 		minor = vec2(-major.y,major.x);
@@ -3723,14 +3723,16 @@ void fragment() {
 		float rooms_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.wide,0.6*pixel_y/p.size.y));
 		// what kind of glass: what it lets through, and what its coating throws back. By name, by the building's finish, or clear
 		vec3 through = vec3(0.79,0.83,0.81);
-		float coat = 0.0;
+		float coat = 0.0, green = 0.0;
 		if (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_MIDC || c.kind==K_RIBBON) {
 			vec4 choices = fam_glazing[fid];
 			int finish = named ? coating : int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
 			vec3 tint = glass_filters[finish];
-			// (green glass is blue-green here: a white shade behind that of the MetLife tower on Bryant Park measures 0.15, 0.37, 0.41 in the sun)
-			tint.b = mix(tint.b,max(tint.b,tint.g),0.8*clamp(5.0*(tint.g-tint.r),0.0,1.0));
-			through = mix(vec3(lum(tint)),tint,0.8)*min(0.82*glass_optics[finish].z,0.81);
+			// (green glass is blue-green here: a white shade behind that of the MetLife tower on Bryant Park has 0.36 of its green in
+			// red and 1.09 of it in blue, and a third of the light of a white wall beside it)
+			green = clamp(5.0*(tint.g-tint.r),0.0,1.0)*step(tint.b,tint.g);
+			tint = mix(tint,vec3(tint.r*(1.0-0.35*(tint.g-tint.r)),tint.gg),green);
+			through = mix(vec3(lum(tint)),tint,0.8+0.1*green)*min((0.82-0.08*green)*glass_optics[finish].z,0.81);
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
 		}
 		float clear = lum(through);
@@ -3780,11 +3782,12 @@ void fragment() {
 			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
 			// lamps by day: a ceiling panel is a sixth as bright as a white wall in the sun (2500 candela a square metre)
-			R.emi = front ? R.emi*0.05*through : lamp*(1.0-hung)*0.30*vec3(1.04,1.0,0.92)*through*inward*R.glass;
+			R.emi = front ? R.emi*0.05*through : lamp*float(c.lit_floor)*(1.0-hung)*0.30*vec3(1.04,1.0,0.92)*through*inward*R.glass;
 		}
 		if (R.panel>0.004) {
 			// (before a floor of offices: a grey board behind the same glass, a third as bright as a white shade there)
 			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : twice*mix(vec3(0.30),c.frame,0.25));
+			paint.b = mix(paint.b,max(paint.b,paint.g),green);
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(hash(p.id+77.0)-0.5));
 			behind += paint*inward*R.panel;
 		}
@@ -3795,7 +3798,10 @@ void fragment() {
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
-		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,mix(0.011,0.0035,panes_seen),max(pixel_x,pixel_y),desk);
+		// how fast the mirrored look widens, metres a metre: by a pixel's own angle and the bow of the pane under it; panes too
+		// small to tell apart, each leaning its own way, smear it
+		float widens = mix(0.011,0.001+min(pixel_x,pixel_y)/length(VERTEX)+0.03*max(pixel_x,pixel_y),panes_seen);
+		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,widens,max(pixel_x,pixel_y),desk);
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {
 		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));

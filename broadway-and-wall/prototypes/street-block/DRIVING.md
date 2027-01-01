@@ -10,14 +10,36 @@ nothing here reaches the simulation, and nothing is filed or stepped while nobod
 | `car_kinds.gd` | each kind's real figures, with their sources |
 | `car_walls.gd` | what stands in the way, how high the street is, free ground to stand on |
 | `drive_camera.gd` | the eye: behind, beside, and from the seat |
+| `flow_live.gd` | the traffic that reacts: brakes, waits, goes round, is run into, and finds its way back to the clock |
+| `people.gd` | who leaps clear, who walks round a car that stands in their way, and the driver who gets out |
 | `life_drive.gdshader` | the same look as parked and moving cars, with wheels that turn, steer and ride; `_in` is the cabin, `_under` the dark below |
 
 `city.gd walk_step` hands `drive.gd` every frame first. `streets.gd take_car` empties a parked car out of every list it is
 drawn from (two to four lists a car) in the frame the driven one appears, by writing its row on the card.
 
+## A car in the traffic
+
+A moving car has no memory: where it is comes from the clock (`loops.gd`, `flow.gd`). One that has something in its way comes *off the
+clock*: `flow_live.gd` keeps where it is and hands that to the same shader, in the same row with the same paint. Nothing
+else about it changes, so it cannot be there twice.
+
+- **Taking one.** `F` near a moving car: the driver brakes at up to 7.5 m/s2 and stops. In the frame it stands, the traffic's
+  car goes (`take`) and the driven one is made in its place, with its model and paint. The driver gets out on the left, or
+  on the right if the player stands there, and walks off. Those of its platoon behind close the gap. `F` again or walking off lets it go.
+- **What it does.** It follows what is ahead (Treiber's intelligent driver), stops 2 m behind it, or 5 m behind what will not
+  move, and after 2.5 s goes round if the other side is free: its whole way is tried first against walls, kerbs, cars and who comes. It
+  keeps to the lamps. Later than the clock, it drives a quarter over the street's pace until it is back, or is the clock's again while nobody sees it.
+- **Run into,** it slides with its tires locked at 0.7 g, by its mass, against walls and others. After 2.5 s it drives on. Turned
+  across the road it stays while it is seen. A parked car, and one the player left, do not give way.
+- **People** see a car coming 1.15 s before it is there and leap to the side that is free. A group goes apart. Each stands a moment, and
+  walks back. Nobody can be inside the car: whoever still would be is moved out of it in that step. A cyclist hops aside the same way.
+- **Left about:** a car from the traffic stays where it is left. Past 40 the farthest goes back, out of sight.
+
+While somebody drives, the crowd is laid round the car and the way it goes, 110 m wide, and new ones come only where nobody looks.
+
 ## Keys
 
-`F` get in and out, `W` `S` or the arrows gas and brake (S standing still is reverse), `A` `D` steer, `Space` handbrake,
+`F` get in and out, or stop a car in the traffic, `W` `S` or the arrows gas and brake (S standing still is reverse), `A` `D` steer, `Space` handbrake,
 `V` the seat and back, `R` puts the car back on the nearest free lane, wheel nearer and further. Walking keys are in `HERO.md`.
 While a card, the map or another window has the cursor and no key is down, the car brakes and stands.
 
@@ -36,6 +58,8 @@ The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, t
 
 Work a frame, one thread of the cloud computer, at 60 frames a second: 0.38 ms in the middle and 1.2 ms at most in World
 City (9,996 lots, 12,030 parked cars), the same as in the smallest town. A frame at 60 has 16.7 ms.
+The traffic that reacts adds 0.09 ms in the middle and 0.44 at 99%, with 8 cars off the clock. Car, traffic and people
+together take 1.3 ms in the middle and 1.9 at 99%. With nothing off the clock the traffic's part is one comparison a frame.
 
 ## Why not Godot's own
 
@@ -55,8 +79,8 @@ This model cannot roll over or leave the street, because it has no such motion. 
 
 ## Checks
 
-`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `random`; no arguments runs all of them in about two
-minutes). Run `town` under a card to see what is really drawn:
+`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `random`, `traffic`, `take`, `people`; no arguments runs all
+of them; the last three want the crowd's figures, `tools/bootstrap.sh`). Run `town` under a card to see what is really drawn:
 
     xvfb-run -a godot --path /tmp/godot-dev --rendering-method forward_plus --script "$PWD/tools/check-drive.gd" -- parts=town
 

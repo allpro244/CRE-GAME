@@ -3,7 +3,9 @@
 # city.gd makes one of these when street view begins and hands it every frame (step). On foot it only looks which car the
 # player is facing. Taken, a car leaves the list it was drawn from in the same frame that it becomes a real one: a body
 # of its own (car_body.gd) at a fixed step, the walls and kerbs round it (car_walls.gd), a camera (drive_camera.gd), and a mesh with
-# wheels that turn. It stays where it is left. A look only: nothing here reaches the simulation.
+# wheels that turn. It stays where it is left. One in the traffic is waved down first, and its driver gets out.
+# The traffic and the people are told where the car is, and keep clear of it (flow_live.gd, people.gd).
+# A look only: nothing here reaches the simulation.
 extends Node3D
 
 const Body := preload("res://car_body.gd")
@@ -13,9 +15,11 @@ const Eye := preload("res://drive_camera.gd")
 const LM := preload("res://life_meshes.gd")
 const Layers := preload("res://layers.gd")
 
-enum { FOOT, TO_DOOR, IN, DRIVE, STOPPING, OUT }
+enum { FOOT, TO_DOOR, IN, DRIVE, STOPPING, OUT, HAIL }
 
 const REACH := 2.6               # metres from a car's side that it can be got into
+const WAVE := 5.0                # and from where one in the traffic stops, if its driver brakes now
+const HAIL_S := 6.0              # seconds it has to stop in
 const DOOR := 0.5                # from its side to where a person stands at the door
 const SIT := 0.5                 # seconds from the door to the seat, and back
 const GLIDE := 0.9               # seconds the eye takes from over the shoulder to behind the car
@@ -33,6 +37,7 @@ class Car:
 	var k := {}
 	var body                            # car_body.gd
 	var home := []                      # the place it was parked at (streets.gd cars_near)
+	var flow := -1                      # or which of the traffic's it was (flow.gd)
 	var node: Node3D
 	var mat: ShaderMaterial
 	var drawn := Transform3D()          # where it is drawn this frame
@@ -84,6 +89,17 @@ var _clamp := 1.0                    # how much of its way from the person or th
 var _warm: Car = null
 var _square: PlaneMesh
 var _steps := 0
+var _hailed := -1                    # the car waved down
+var _driver := -1                    # and the one who got out of it (people.gd)
+var _boxes: Array = []               # the traffic near the car, as solids, and as what slides
+var _sleds: Array = []
+var _me                              # what the traffic sees of the player: flow_live.gd Thing
+var _others: Array = []              # and of the cars left about
+var _by_him: Array = []              # (of those, the near ones)
+var _others_t := 0.0
+var _stood := 0.0
+var _heading := Vector2.ZERO         # which way the crowd's circle lies
+var _walked_from := Vector2.INF      # where he last got out
 
 
 func begin(c) -> void:
@@ -133,6 +149,24 @@ func leave() -> void:
 		_show(o, 1.0)
 		hero.drop_circles(o.circles)
 		o.solid = null; o.circles = []
+	_sleds = []; _boxes = []
+	var fl = _flow()
+	if fl:
+		if _hailed >= 0: fl.live.hail(_hailed, false)
+		city.life.people.dangers = []
+		city.life.people.blocks = []
+		city.life.people.wide = false
+		# the traffic still goes round what was left on the road
+		_left_to_the_map()
+	_hailed = -1
+
+
+# with nobody in street view: only the cars left about are in the traffic's way
+func _left_to_the_map() -> void:
+	_others_t = 0.0
+	_traffic(0.0)
+	_me = null; _walker = null
+	_flow().live.things = _others
 
 
 # The same town is about to be built again (shell.gd _apply_city: a lot was split). Whoever drives stands beside the car
@@ -141,6 +175,7 @@ func town_goes() -> void:
 	leave()
 	for o in left: o.settle = 0.0
 	walls.streets = null; walls.world = null
+	_others = []; _by_him = []
 
 
 func town_stands() -> void:
@@ -151,7 +186,17 @@ func town_stands() -> void:
 		o.home = []
 		for e in streets.cars_near(Vector2(was.x, was.z), 0.5):
 			if e[0] == o.model: o.home = e; streets.take_car(e); break
+	# (the traffic is laid out anew, the same as before: these are still out of it)
+	var fl = _flow()
+	if fl:
+		for o in left:
+			if o.flow < 0: continue
+			if fl.total == 0: fl.live.taken[o.flow] = true
+			elif o.flow < fl.total: fl.live.take(o.flow)
 	if city.walking: begin(city)
+	elif fl:
+		walls.begin(city)
+		_left_to_the_map()
 
 
 # the town itself goes: so do the cars
@@ -187,10 +232,15 @@ func step(delta: float) -> bool:
 			_look_about(delta)
 			_rock(delta)
 			_unveil()
+		HAIL:
+			used = false
+			_rock(delta)
+			_wait_for()
 		TO_DOOR: _walk_up(delta)
 		IN: _sit_down(delta)
 		DRIVE, STOPPING: _drive(delta)
 		OUT: _climb_out(delta)
+	_traffic(delta)
 	step_us = Time.get_ticks_usec() - t0
 	return used
 
@@ -199,7 +249,10 @@ func step(delta: float) -> bool:
 func use() -> void:
 	match state:
 		FOOT:
-			if not near.is_empty() and hero.state == hero.GROUND and _there(near): _take(near)
+			if near.is_empty() or hero.state != hero.GROUND or not _there(near): return
+			if near.has("flow"): _hail(near["flow"])
+			else: _take(near)
+		HAIL: _let_go()
 		TO_DOOR:                                   # (changed their mind)
 			_from = city.cam.global_transform
 			_from_fov = city.cam.fov
@@ -233,12 +286,13 @@ func _look_about(delta: float) -> void:
 	if not near.is_empty():
 		walls.want(at, 40.0)
 		walls.work(FILE_US)
-	_tell({} if near.is_empty() else {"ask": "Get in"})
+	_tell({} if near.is_empty() else {"ask": "Take car" if near.has("flow") else "Get in"})
 
 
 # is it still where it was when the player was asked?
 func _there(n: Dictionary) -> bool:
 	if n.has("car"): return n["car"] in left
+	if n.has("flow"): return _flow() != null and _flow().car_state[n["flow"]] > 0
 	for e in walls.streets.cars_near(n["at"], 0.5):
 		if is_same(e[3], n["home"][3]): return true
 	return false
@@ -255,27 +309,195 @@ func _facing(at: Vector2) -> Dictionary:
 		if walls.streets.taken_cars.has([e[0], e[1], e[2]] if e[2] >= 0 else walls.streets._car_key(e[3])): continue
 		all.append({"at": Vector2(x.origin.x, x.origin.z), "yaw": atan2(x.basis.z.x, x.basis.z.z), "model": e[0], "paint": e[5], "home": e})
 	for o in left: all.append({"at": o.body.middle(), "yaw": o.body.yaw, "model": o.model, "car": o})
+	var fl = _flow()
+	if fl:
+		for e in fl.live.cars_by(at, 30.0): all.append({"at": e[1], "yaw": e[2], "model": e[4], "flow": e[0], "v": e[3]})
 	for n in all:
 		var k: Dictionary = Kinds.of(n["model"])
-		var d: Vector2 = at - n["at"]
-		if d.length() > 12.0: continue
 		var f := Vector2(-sin(n["yaw"]), -cos(n["yaw"]))
+		# (one that drives: where it would come to stand, if it sees him now)
+		var v: float = n.get("v", 0.0)
+		var d: Vector2 = at - (n["at"] + f * (v * 0.15 + v * v / 12.0))
+		if d.length() > 12.0: continue
 		var s := Vector2(-f.y, f.x)
 		var on: Vector2 = n["at"] + f * clampf(d.dot(f), -k["long"] * 0.5, k["long"] * 0.5) + s * clampf(d.dot(s), -k["wide"] * 0.5, k["wide"] * 0.5)
-		var far := at.distance_to(on)
-		if far > REACH: continue
+		var far: float = at.distance_to(on + at - d - n["at"])
+		if far > (WAVE if n.has("flow") else REACH): continue
 		var to := ((on.lerp(n["at"], 0.3)) - at).normalized()
 		# at its side it need not be looked at, and the one just left not at all
 		if look.dot(to) < ((-2.0 if n.has("car") else -0.4) if far < 1.0 else 0.35): continue
 		var cost := far + (1.0 - look.dot(to)) * 1.5
+		if n.has("flow") and n["flow"] == near.get("flow", -1): cost -= 1.0      # (the one just asked about, for choice)
 		if cost < least: least = cost; best = n
 	return best
+
+
+# ------------------------------------------------------------------ one in the traffic
+
+func _flow():
+	var life = city.get("life")
+	if life == null or not is_instance_valid(life): return null
+	var fl = life.get("flow")
+	return fl if fl != null and "live" in fl else null
+
+
+# its driver sees him and brakes
+func _hail(c: int) -> void:
+	if not _flow().live.hail(c): return
+	_hailed = c
+	_hailed_from = Vector2(hero.pos.x, hero.pos.z)
+	near = {}
+	_tell({})
+	state = HAIL
+	_t = 0.0
+
+
+func _wait_for() -> void:
+	var fl = _flow()
+	if fl == null or not fl.live.on.has(_hailed) or not fl.live.on[_hailed].halt: _hailed = -1; _on_foot(); return
+	var o = fl.live.on[_hailed].thing
+	var at := Vector2(o.p.x, -o.p.y)
+	walls.want(at, 30.0)
+	walls.work(FILE_US)
+	var here := Vector2(hero.pos.x, hero.pos.z)
+	# (who walks off, and not to the car, no longer wants it)
+	var near_it: float = here.distance_to(at) - o.hl
+	if _t > HAIL_S or near_it > 20.0 or (here.distance_to(_hailed_from) > 3.0 and near_it > 3.0 and here.distance_to(at) > _hailed_from.distance_to(at) - 1.0): _let_go()
+	elif fl.live.stopped(_hailed) and hero.state == hero.GROUND and hero.pos.y < 1.2 and _can_walk(here, at, o):
+		var c := _hailed
+		_hailed = -1
+		_take({"at": at, "yaw": atan2(-o.f.x, o.f.y), "model": fl.MODELS[fl._kind(c)], "paint": fl.car_paint[c], "flow": c})
+
+
+# nothing big between him and the car, either end of it or its middle?
+func _can_walk(here: Vector2, at: Vector2, o) -> bool:
+	var f := Vector2(o.f.x, -o.f.y)
+	for end: float in [0.0, 1.0, -1.0]:
+		if walls.open(here, at + f * o.hl * end): return true
+	return false
+
+
+# the player thinks better of it, or it could not stop: it drives on
+func _let_go() -> void:
+	var fl = _flow()
+	if fl and _hailed >= 0: fl.live.hail(_hailed, false)
+	_hailed = -1
+	_on_foot()
+
+
+# The driver gets out by his own door, or by the other if the player stands at it, and walks off.
+func _turn_out(c: Car) -> void:
+	var here := Vector2(hero.pos.x, hero.pos.z)
+	var b = c.body
+	var side := -1.0 if here.distance_to(_door_at(c, -1.0)) > 1.3 else 1.0
+	var door := _door_at(c, side)
+	var seat: Vector3 = c.k["seat"]
+	var sits: Vector2 = b.middle() - b.fwd() * seat.z + b.right() * absf(seat.x) * side
+	_driver = city.life.people.get_out(Vector2(sits.x, -sits.y), Vector2(door.x, -door.y), Vector2(b.fwd().x, -b.fwd().y))
+
+
+# is the driver still in the player's way, who is about to step to `to`?
+func _in_his_way(to: Vector2) -> bool:
+	if _driver < 0: return false
+	var q: Vector2 = city.life.people.p_at[_driver]
+	if not _driver in city.life.people.extras or _t > 3.0: _driver = -1; return false
+	return to.distance_to(Vector2(q.x, -q.y)) < 0.95
+
+
+# What the traffic and the people have to keep clear of: the player, in a car or on foot on the road, and the cars left about.
+func _traffic(delta: float) -> void:
+	var fl = _flow()
+	if fl == null: return
+	var li = fl.live
+	var crowd = city.life.people
+	_others_t -= delta
+	if _others_t <= 0.0:
+		_others_t = 1.0
+		li.walls = walls; li.people = crowd; crowd.walls = walls
+		_others = []
+		for o in left:
+			var q = _thing_of(o, null)
+			q.stands = true
+			_others.append(q)
+		var here := Vector2(hero.pos.x, -hero.pos.z)
+		_by_him = _others.filter(func(q): return q.p.distance_to(here) < 120.0)
+	var all := _others
+	var on_wheels := car != null and state != OUT
+	if on_wheels:
+		_me = _thing_of(car, _me)
+		_me.stands = _stood > 3.0
+		_stood = _stood + delta if _me.fast < 0.3 else 0.0
+		all = _others + [_me]
+		if state in [TO_DOOR, IN] and hero.visible:
+			if _walker == null: _walker = li.Thing.new(); _walker.off_clock = true
+			_walker.p = Vector2(hero.pos.x, -hero.pos.z)
+			_walker.v = Vector2(hero.vel.x, -hero.vel.z)
+			_walker.fast = _walker.v.length()
+			_walker.t = li.CLOCK.now()
+			all.append(_walker)
+	elif hero.active and hero.state == hero.GROUND and hero.pos.y < 0.1 and (li.busy() or state != FOOT or _on_road()):
+		if _me == null or _me.c != -1: _me = li.Thing.new(); _me.off_clock = true
+		_me.p = Vector2(hero.pos.x, -hero.pos.z)
+		_me.v = Vector2(hero.vel.x, -hero.vel.z)
+		_me.fast = _me.v.length()
+		_me.t = li.CLOCK.now()
+		all = _others + [_me]
+	elif _me != null and _me.c == -2: _me = null
+	li.things = all
+	if not li.on.is_empty() and not on_wheels:
+		walls.want(Vector2(hero.pos.x, hero.pos.z), 50.0)
+		walls.work(FILE_US)
+	# the people: this car, and those it has sent sliding
+	var bad := []
+	if on_wheels: bad.append(_me)
+	for c in li.sleds:
+		if li.on.has(c) and li.on[c].sled != null and li.on[c].thing.fast > 0.3: bad.append(li.on[c].thing)
+	crowd.dangers = bad
+	crowd.blocks = _by_him + ([_me] if on_wheels else [])
+	for c in li.sleds:
+		if li.on.has(c) and li.on[c].sled != null: crowd.blocks.append(li.on[c].thing)
+	if driving() or state == TO_DOOR:
+		var f: Vector2 = _me.v if _me.fast > 2.0 else _me.f * 2.0
+		_heading = f.normalized() if _heading == Vector2.ZERO else _heading.lerp(f.normalized(), 1.0 - exp(-1.5 * delta))
+		crowd.wide = true
+		crowd.ahead = Vector3(_me.p.x + _heading.x * crowd.WIDE_ON, 0.0, -_me.p.y - _heading.y * crowd.WIDE_ON)
+		_walked_from = Vector2(_me.p.x, -_me.p.y)
+	elif crowd.wide and (not hero.active or _walked_from.distance_to(Vector2(hero.pos.x, hero.pos.z)) > 40.0):
+		crowd.wide = false
+		_heading = Vector2.ZERO
+
+
+func _thing_of(c: Car, was):
+	var o = was
+	if o == null or o.c != -2: o = _flow().live.Thing.new()
+	var b = c.body
+	var m: Vector2 = b.middle()
+	var f: Vector2 = b.fwd()
+	o.c = -2 if c == car else -1
+	o.off_clock = true
+	o.p = Vector2(m.x, -m.y); o.f = Vector2(f.x, -f.y)
+	o.hl = float(c.k["long"]) * 0.5; o.hw = float(c.k["wide"]) * 0.5
+	o.v = Vector2(b.v.x, -b.v.y); o.w = b.w
+	o.fast = b.speed()
+	o.t = _flow().live.CLOCK.now()
+	return o
+
+
+# does he stand on the roadway? (asked ten times a second, when he is not up on a kerb)
+func _on_road() -> bool:
+	if _look_t == 0.0: _road = walls.streets != null and walls.height(hero.pos.x, hero.pos.z) < 0.1
+	return _road
+
+var _road := false
+var _walker = null                     # him, on his way to the door of the one he stopped
+var _hailed_from := Vector2.ZERO
 
 
 # ------------------------------------------------------------------ getting in
 
 func _take(n: Dictionary) -> void:
 	_good = []
+	_driver = -1
 	_veiled = null
 	if n.has("car"):
 		car = n["car"]
@@ -287,17 +509,24 @@ func _take(n: Dictionary) -> void:
 	else:
 		# the parked one goes and the real one comes in the same frame, in the same place
 		car = _make(n["model"], n["paint"])
-		car.home = n["home"]
+		car.home = n.get("home", [])
+		car.flow = n.get("flow", -1)
 		car.body.ground_at = Callable()
 		car.body.place(Vector2.ZERO, n["yaw"])
 		car.body.p = n["at"] + car.body.fwd() * car.body.weight_at
 		car.body.ground_at = walls.height
 		car.body.place(car.body.p, n["yaw"])
-		walls.streets.take_car(car.home)
-		hero.drop_circles_at(n["at"])
-		for s in walls.near(n["at"], 1.0):
-			if not s.car.is_empty() and is_same(s.car, car.home[3]): s.off = true
+		if car.flow >= 0:
+			_flow().live.take(car.flow)
+			_turn_out(car)
+		else:
+			walls.streets.take_car(car.home)
+			hero.drop_circles_at(n["at"])
+			for s in walls.near(n["at"], 1.0):
+				if not s.car.is_empty() and is_same(s.car, car.home[3]): s.off = true
 	near = {}
+	_others_t = 0.0
+	_stood = 0.0
 	car.settle = 0.0
 	_draw(car, 1.0)
 	_tell({})
@@ -354,7 +583,7 @@ func _route(a: Vector2, b: Vector2, c: Car) -> Array:
 			var ok := true
 			for q in all:
 				if _crosses(p, q, box): ok = false; break
-				far += p.distance_to(q); p = q
+				far += p.distance_to(q) + (0.0 if walls.open(p, q, c.solid) else 25.0); p = q      # (between the cars beside it, if it can be)
 			if ok and far < least: least = far; best = all
 	return best
 
@@ -374,12 +603,14 @@ func _walk_up(delta: float) -> void:
 	while go > 0.0 and not _way.is_empty():
 		var to: Vector2 = _way[0]
 		var d := at.distance_to(to)
+		if _in_his_way(at.move_toward(to, 0.5)) or _goes_by(at.move_toward(to, 0.6)): break
 		if d <= go: at = to; go -= d; _way.pop_front()
 		else: at += (to - at) / d * go; go = 0.0
 	hero.led(delta, Vector3(at.x, 0.0, at.y), NAN, false)
 	hero.show_body(smoothstep(0.4, 1.0, city.cam.global_position.distance_to(hero.at + Vector3(0, 1.5, 0))))
+	_traffic_round()
 	_frame(delta)
-	if _way.is_empty() or _t > 4.0:
+	if (_way.is_empty() and not _in_his_way(_door)) or _t > 12.0:
 		state = IN
 		_t = 0.0
 		_gather(true)
@@ -391,12 +622,30 @@ func _sit_down(delta: float) -> void:
 	walls.work(4000 if _t > SIT else 2000)
 	var u := clampf(_t / SIT, 0.0, 1.0)
 	_lead(car, delta, u)
+	_traffic_round()
 	_frame(delta)
 	if u >= 1.0 and walls.ready():
 		hero.veil = 0.0
 		hero.visible = false
 		state = DRIVE
 		_t = 0.0
+
+
+# the traffic round the car, which the eye has to keep out of
+func _traffic_round() -> void:
+	var fl = _flow()
+	_sleds = fl.live.sleds_near(car.body.p, 16.0, 0.0) if fl else []
+	_boxes = _sleds.map(func(k): return k.solid)
+
+
+# does a car of the traffic come through q within the next second?
+func _goes_by(q: Vector2) -> bool:
+	for k in _sleds:
+		if k.speed() < 0.5: continue
+		for t in 5:
+			var d: Vector2 = q - k.p - k.v * 0.25 * t
+			if absf(d.dot(k.fwd())) < k.half.x + 0.5 and absf(d.dot(k.right())) < k.half.y + 0.5: return true
+	return false
 
 
 # the person `u` of the way from the door to the seat
@@ -445,7 +694,7 @@ func _glide_eye(from: Vector3, safe: Vector3, delta: float) -> void:
 	var at := from.lerp(to.origin, u)
 	at = safe.lerp(at, lerpf(_clamp, 1.0, smoothstep(0.85, 1.0, _glide)))      # (where it is going is free already)
 	if walls.inside(at, solids): at = safe.lerp(at, walls.clear(safe, at, solids, 0.25, 0.0))
-	at.y += walls.lift(at, solids) * (1.0 - smoothstep(0.85, 1.0, _glide))
+	at.y += walls.lift(at, solids) * smoothstep(0.0, 0.2, _glide) * (1.0 - smoothstep(0.85, 1.0, _glide))
 	city.cam.global_transform = Transform3D(to.basis, at)
 	city.cam.fov = lerpf(_from_fov, city.cam.fov, u)
 
@@ -501,10 +750,19 @@ func _drive(delta: float) -> void:
 # the fixed steps that have come due
 func _advance(delta: float) -> void:
 	acc += minf(delta, 0.1)
+	var fl = _flow()
+	if fl:
+		_sleds = fl.live.sleds_near(car.body.p, 12.0 + float(car.k["long"]) * 0.5 + car.body.speed() * delta, int(acc / Body.STEP) * Body.STEP)
+		# (one that slides well away from this car finds its own way: flow_live.gd _slide, with what is round it)
+		_sleds = _sleds.filter(func(k): return not k.hit_it or k.p.distance_to(car.body.p) < float(car.k["long"]) * 0.5 + k.half.x + 4.0)
+		_boxes = _sleds.map(func(k): return k.solid)
 	while acc >= Body.STEP:
 		acc -= Body.STEP
 		if script_.is_valid(): script_.call(car.body, _steps)
 		one_step()
+	if _sleds.is_empty(): return
+	fl.live.struck(_sleds)
+	for k in _sleds: k.stepped = k.hit_it; k.part = acc / Body.STEP
 
 
 func one_step() -> void:
@@ -513,6 +771,12 @@ func one_step() -> void:
 	b.step()
 	_gather()
 	var hit: float = walls.meet(b, solids, _half(), float(car.k["high"]))
+	if not _sleds.is_empty():
+		var li = _flow().live
+		for k in _sleds:
+			if k.hit_it: li.slide_step(k, Body.STEP, _boxes)
+			else: k.step(Body.STEP); k.box()
+		hit = maxf(hit, walls.meet(b, _boxes, _half(), float(car.k["high"])))
 	if hit > 0.8:
 		knocks += 1
 		hardest = maxf(hardest, hit)
@@ -555,7 +819,7 @@ var rescued := 0
 func _frame(delta: float) -> void:
 	_draw(car, acc / Body.STEP)
 	if car.blanket > 0.0 and car.body.speed() > 1.0: car.blanket = maxf(0.0, car.blanket - delta * 0.4)
-	eye.place(car, solids, delta)
+	eye.place(car, solids if _boxes.is_empty() else solids + _boxes, delta)
 	_glide_on(delta)
 	_show(car, eye.shown)
 	_seat_view(car, eye._first > 0.8 and _glide >= 0.9)
@@ -590,7 +854,7 @@ func _to_road() -> void:
 			walls.work(0)
 			var heading := atan2(-spot[1].x, spot[1].y)
 			var f := Vector2(-sin(heading), -cos(heading))
-			if not _fits(at, f, Vector2(0.6, 0.25)): continue
+			if not _fits(at, f, Vector2(0.6, 0.25)) or not flow.live.free_at(at, float(car.k["long"]) * 0.5 + 6.0): continue
 			b.place(at + f * b.weight_at, heading)
 			_good = [b.p, b.yaw]
 			_draw(car, 1.0)
@@ -712,6 +976,8 @@ func _park() -> void:
 	car.settle = 1.5
 	car.acc = 0.0
 	walls.driven = null
+	_sleds = []; _boxes = []
+	_others_t = 0.0
 	_show(car, 1.0)
 	_seat_view(car, false)
 	left.append(car)
@@ -744,7 +1010,8 @@ func _send_home() -> void:
 	var far := 150.0
 	var who: Car = null
 	for c in left:
-		if c.home.is_empty() or c.body.p.distance_to(at) <= far: continue
+		if c.body.p.distance_to(at) <= far: continue
+		if c.home.is_empty(): far = c.body.p.distance_to(at); who = c; continue      # (one of the traffic's)
 		var h: Vector3 = c.home[4].origin
 		var there := Vector2(h.x, h.z)
 		if there.distance_to(at) < 150.0 or left.any(func(o): return o.body.p.distance_to(there) < 9.0): continue
@@ -753,6 +1020,11 @@ func _send_home() -> void:
 	left.erase(who)
 	if who.solid: who.solid.off = true
 	hero.drop_circles(who.circles)
+	_others_t = 0.0
+	if who.home.is_empty():
+		if who.flow >= 0 and _flow(): _flow().live.give_back(who.flow)
+		who.node.queue_free()
+		return
 	walls.streets.take_car(who.home, true)
 	# and it is in the way there again
 	var t: Transform3D = who.home[4]

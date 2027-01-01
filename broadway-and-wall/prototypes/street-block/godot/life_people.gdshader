@@ -31,6 +31,7 @@ varying flat float winter;     // 1 when coats are out (city_season >= 0.6): no 
 varying flat float seed;
 varying flat float region;
 varying vec4 tuv;              // CUSTOM2: texture u, v, layer, 1 if textured
+varying flat float shown;      // people.gd: a driver comes into sight as he gets out
 varying float rest_y;          // the rest pose's height: the waistband and collar decided per pixel
 varying vec3 rest_p;           // the rest pose's position: the cloth's weave and the hair's strands follow the body
 
@@ -48,6 +49,9 @@ void vertex() {
 	top_col = abs(INSTANCE_CUSTOM.rgb);
 	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
+	bool leaping = a >= 16.0;              // people.gd _jump: out of a car's way
+	if (leaping) a -= 16.0;
+	shown = COLOR.a;
 	bool sitting = a >= 8.0;               // people.gd SIT: on a bench
 	bool talking = a >= 4.0 && !sitting;
 	bool standing = a >= 2.0;
@@ -90,7 +94,7 @@ void vertex() {
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
 	float rate = standing ? (talking ? 0.22 : 0.12) : pace / 1.44;
 	int n = clip_len[clip];
-	float f = fract((debug_time >= 0.0 ? debug_time : TIME) * rate + ph * 5.0) * float(n);
+	float f = leaping ? 0.0 : fract((debug_time >= 0.0 ? debug_time : TIME) * rate + ph * 5.0) * float(n);
 	int f0 = int(floor(f));
 	int f1 = (f0 + 1) % n;
 	float t = fract(f);
@@ -141,6 +145,7 @@ vec3 winter_legs(bool trousers, float sd) {
 }
 
 void fragment() {
+	if (shown < 0.999 && fract(52.9829 * fract(dot(FRAGCOORD.xy, vec2(0.06711, 0.00584)))) > shown) discard;
 	int r = int(region + 0.5);
 	// the trunk's edges run level: the waistband at 0.985 m, the collar at 1.465 m (rest pose)
 	if (r == 0 || r == 1) r = rest_y < 0.985 ? 1 : (rest_y > 1.465 ? 2 : 0);

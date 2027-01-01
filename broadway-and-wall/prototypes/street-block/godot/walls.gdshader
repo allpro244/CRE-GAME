@@ -3976,9 +3976,9 @@ void fragment() {
 		// (far windows in walls mirror a street like any other, without the search and its twenty reads: a floor of them looks alike.
 		// Not where they mirror what is above: there the search finds the real sky, and the roofs before it)
 		float afar = p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.045,0.07,max(pixel_x,pixel_y))*(1.0-smoothstep(-0.05,0.0,ray.y)) : 0.0;
-		// (a sheet of glass goes over to its soft picture between some 50 and 100 m off. Pane by pane at once, the sharp ones left
-		// over stood among the soft like holes)
-		float soft = !p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.035,0.07,max(pixel_x,pixel_y)) : 0.0;
+		// (a sheet of glass goes over to its soft picture some 75 to 100 m off. Pane by pane at once, the sharp ones left over stood
+		// among the soft like holes. In between both are worked out: the shorter that stretch, the better)
+		float soft = !p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.05,0.065,max(pixel_x,pixel_y)) : 0.0;
 		if (afar<1.0 && soft<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card,false);
 		if (soft>0.0) env = mix(env,seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),false,false,true),soft);
 		// (each of them leans its own way, and holds more or less of the light side of that street)

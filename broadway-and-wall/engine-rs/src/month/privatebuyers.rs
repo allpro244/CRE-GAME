@@ -69,10 +69,19 @@ pub fn from_saved(s: &mut GameState, id: &str, usd: f64) -> f64 {
 /// All of it, for an owner whose buildings and money become a firm's (heirfirm.rs).
 pub fn take_all(s: &mut GameState, id: &str) -> f64 { s.holderSaved.as_mut().and_then(|m| m.remove(id)).map_or(0.0, |v| v.usd.0) }
 
-/// What an owner has put by and not promised: less its own money in every bid and contract it has with you, but for the one on
-/// `except`, as a firm's cheques are held back (room.rs contracted_equity). One owner once signed for eight of your buildings
-/// on the same money, and closed on none.
+/// What an owner has put by and not promised: less what its reserve still lacks, and less its own money in every bid and
+/// contract it has with you, but for the one on `except`, as a firm's cheques are held back (room.rs contracted_equity). One
+/// owner once signed for eight of your buildings on the same money, and closed on none.
 pub fn free(s: &GameState, h: &Holder, except: Option<&str>) -> f64 {
+    let gaps = s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.holderId == h.id).fold(0.0, |a, (_, x)| a + gap_of(s, x));
+    free_after(s, h, except, gaps)
+}
+/// What an owner has to find when a loan of its falls due inside the year (listings.rs maturity_reviews). The loan that replaces
+/// one it has paid down keeps the old loan's figure, which is no longer owed.
+fn gap_of(s: &GameState, x: &StreetLoan) -> f64 { sl::falls_due(s, x).and_then(|d| d.gap).map_or(0.0, |g| max(0.0, g)) }
+/// free, on the sum of the `gaps` its loans leave it. They count from the day they are found: its reserve is struck again only
+/// at the next quarterly read (streetloans.rs read_holders), and the money that was to pay a loan off once went on a building.
+fn free_after(s: &GameState, h: &Holder, except: Option<&str>, gaps: f64) -> f64 {
     let (key, mut ltv) = (key(&h.id), None);
     let held = s.holdings.0.iter().filter(|(b, _)| Some(b.as_str()) != except).map(|(_, x)| room::hand_price(x, &key)).filter(|px| *px > 0.0).fold(0.0, |a, px| {
         let ltv = *ltv.get_or_insert_with(|| sl::buyer_advance(s, h, false));
@@ -80,7 +89,9 @@ pub fn free(s: &GameState, h: &Holder, except: Option<&str>) -> f64 {
         let rate = super::quote::product_by_id("harbor").map_or(0.0, |p| super::dealview::street_rate_at(s, &p, ltv, None));
         a + closingcost::all_in(s, px) - loan + super::rivaldebt::product_cost(None, loan, 0.0) + aside(loan, rate)
     });
-    max(0.0, saved(s, &h.id) - held)
+    let reserve = max(gaps, s.holderCfads.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |f| f.cap.0));
+    let has = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |v| v.0));
+    max(0.0, saved(s, &h.id) - max(0.0, reserve - has) - held)
 }
 
 /// An owner's offer on a building for sale: who, what it offers, and the most it would pay.
@@ -88,10 +99,12 @@ pub fn free(s: &GameState, h: &Holder, except: Option<&str>) -> f64 {
 pub struct Offer { pub who: String, pub price: f64, pub limit: f64, pub equity: f64 }
 
 /// Whether an owner is a buyer at all: a household's or partners' money (an institution's is the firms' to place), nobody's
-/// estate being settled, not turned into a firm, and no loan of its own in default.
+/// estate being settled, not turned into a firm, no loan of its own in default, and not selling everything it has. That sale
+/// takes a listing's term: the register gives owners who have sold up buildings again, and they buy as anyone does.
 fn buys(s: &GameState, h: &Holder, late: &HashSet<&str>) -> bool {
     !matches!(h.kind, SellerKind::Institution | SellerKind::Lender) && !late.contains(h.id.as_str())
-        && !s.holderLife.as_ref().and_then(|m| m.get(&h.id)).is_some_and(|l| l.firmId.is_some() || l.dissolvedM.is_some())
+        && !s.holderLife.as_ref().and_then(|m| m.get(&h.id)).is_some_and(|l| l.firmId.is_some())
+        && s.holderExit.as_ref().and_then(|m| m.get(&h.id)).is_none_or(|m| s.month.0 - m.0 >= super::tables::LISTING_TERM_M)
         && hl::estate_death_m(s, h).is_none()
 }
 
@@ -104,13 +117,17 @@ impl Buyers {
         let mut out = Buyers { all: Vec::new(), near: Default::default() };
         let (Some(put), Some(deeds)) = (s.holderSaved.as_ref(), s.streetDeedHolder.as_ref()) else { return out };
         let least = closingcost::bill(s);
-        let late: HashSet<&str> = s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.status == StreetLoanStatus::Default).map(|(_, x)| x.holderId.as_str()).collect();
+        let (mut late, mut gaps): (HashSet<&str>, FxMap<&str, f64>) = Default::default();
+        for (_, x) in s.streetLoans.iter().flat_map(|l| l.0.iter()) {
+            if x.status == StreetLoanStatus::Default { late.insert(&x.holderId); }
+            if x.gap.is_some() { *gaps.entry(&x.holderId).or_default() += gap_of(s, x); }
+        }
         let mut at: FxMap<&str, usize> = Default::default();
         let reg = owners::base_register(s, p);
         for h in reg.holders.iter().chain(s.retiredHolders.iter().flatten()) {
             let Some(v) = put.get(&h.id).filter(|v| v.usd.0 > least) else { continue };
             if at.contains_key(h.id.as_str()) || !buys(s, h, &late) { continue; }
-            let money = free(s, h, yours);
+            let money = free_after(s, h, yours, gaps.get(h.id.as_str()).copied().unwrap_or(0.0));
             if money <= least { continue; }
             let ltv = sl::buyer_advance(s, h, false);
             at.insert(h.id.as_str(), out.all.len());
@@ -127,37 +144,46 @@ impl Buyers {
     pub fn none(&self) -> bool { self.all.is_empty() }
     /// The best offers on a building at its `ask`, from the owners near it that could pay that: each the most the building is
     /// worth to it, less what the `firms` bidding and the other owners leave it room to (bidround.rs shaded_bid), and never over
-    /// the ask. `seller`: the owner selling it.
-    pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, firms: usize) -> Vec<Offer> {
+    /// the ask. `seller`: the owner selling it. `sold`: who sold it to you and for how much, where you are selling: it took that
+    /// price over the building, and is back when the building is worth as much to it (sales.rs room_on, the firms' own rule).
+    pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, sold: Option<&(String, f64)>, firms: usize) -> Vec<Offer> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
         let bare = std::cell::OnceCell::new();
-        let mut would: Vec<(f64, f64, &str)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(b.h.id.as_str()) != seller).filter_map(|b| {
-            let need = equity(s, view, b.ltv, ask);
-            if need > b.money { return None; }
+        let mut would: Vec<(f64, &Buyer)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(b.h.id.as_str()) != seller).filter_map(|b| {
+            if equity(s, view, b.ltv, ask) > b.money { return None; }
             let limit = closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k);
-            (limit > 0.0).then_some((limit, b.ltv, b.h.id.as_str()))
+            if sold.is_some_and(|(who, paid)| *who == b.h.name && limit < *paid) { return None; }
+            (limit > 0.0).then_some((limit, b))
         }).collect();
-        would.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.2.cmp(b.2)));
+        would.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.h.id.cmp(&b.1.h.id)));
         let n = (firms + would.len()) as f64;
-        would.iter().take(IN_FRONT).filter_map(|&(limit, ltv, id)| {
+        would.iter().take(IN_FRONT).filter_map(|&(limit, b)| {
             let price = N::tick_down(min(super::bidround::shaded_bid(limit, n), ask));
             // (an ask that is not a round thousand is met to the dollar)
             let price = if price < ask && ask <= super::bidround::shaded_bid(limit, n) { ask } else { price };
-            (price > 0.0).then(|| Offer { who: id.to_string(), price, limit, equity: equity(s, view, ltv, price) })
+            // (a price too low for a lender can take more of its own money than the ask would)
+            let equity = equity(s, view, b.ltv, price);
+            (price > 0.0 && equity <= b.money).then(|| Offer { who: b.h.id.clone(), price, limit, equity })
         }).collect()
     }
 }
-/// What an owner would pay today for a building you are selling, and the most its money and a loan reach (its lender counts
-/// the payments aside): None once it buys no more.
-pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRecord, view: &DealView) -> Option<(f64, f64)> {
+/// What an owner would pay today for a building you are selling, the most its money and a loan reach (its lender counts the
+/// payments aside), and whether they reach `price`: None once it buys no more.
+pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRecord, view: &DealView, price: f64) -> Option<(f64, f64, bool)> {
     let late: HashSet<&str> = s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.status == StreetLoanStatus::Default && x.holderId == who).map(|(_, x)| x.holderId.as_str()).collect();
     let h = owners::holder_by_id(s, p, who).filter(|h| buys(s, h, &late))?;
     let (money, ltv) = (free(s, &h, Some(&rec.bbl)), sl::buyer_advance(s, &h, false));
     let limit = closingcost::price_for(s, hf::holder_keep(s, &h, rec, view, None, None).k);
-    // (what it needs rises with the price, by no less than the part no lender covers: halved in on)
-    let (mut lo, mut hi) = (0.0, money / max(0.05, 1.0 - min(ltv, view.debt_a)));
-    while hi - lo > 1000.0 { let m = (lo + hi) / 2.0; if equity(s, view, ltv, m) <= money { lo = m; } else { hi = m; } }
-    Some((limit, lo))
+    let (a, pays) = (min(ltv, view.debt_a), |px: f64| equity(s, view, ltv, px) <= money);
+    let (mut lo, mut hi) = (0.0, money / max(0.05, 1.0 - a));
+    // (what it needs rises with the price on each side of the one where its loan reaches the least a lender writes, room.rs
+    // purchase_loan, and falls by that loan there: halved in on, on the side its money reaches)
+    if a > 0.0 && view.debt_cap >= super::tables::MIN_ACQ_LOAN {
+        let lent = (super::tables::MIN_ACQ_LOAN / a).ceil();
+        if pays(lent) { lo = lent; } else { hi = min(hi, lent); }
+    }
+    while hi - lo > 1000.0 { let m = (lo + hi) / 2.0; if pays(m) { lo = m; } else { hi = m; } }
+    Some((limit, lo, pays(price)))
 }
 /// An owner's own money in a purchase at `px`: the price, its closing costs and the loan's, less the loan, and the monthly
 /// payments the lender wants to see put aside (holderbooks.rs LIQUID_M).
@@ -174,7 +200,7 @@ fn aside(loan: f64, rate_pct: f64) -> f64 {
 
 /// What an owner buys on, struck before the deed moves: its lender's sheet on the building as it is let today, and the money
 /// that it pays and puts aside.
-pub struct Terms { h: Holder, sheet: Option<sl::Sheet>, lent: f64, costs: f64, aside: f64, service_yr: f64 }
+pub struct Terms { h: Holder, sheet: Option<sl::Sheet>, lent: f64, costs: f64, aside: f64 }
 /// The terms an owner could close at `price` on. None where it could not: its lender writes less than it counted on, or its
 /// money has gone elsewhere since.
 pub fn terms(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, who: &str, price: f64) -> Option<Terms> {
@@ -190,23 +216,18 @@ pub fn terms(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, who
     let costs = closingcost::paid(s, price) + sheet.as_ref().map_or(0.0, |l| super::rivaldebt::product_cost(Some(&l.loan.product), lent, 0.0));
     let service = sheet.as_ref().map_or(0.0, |l| { let (i, a) = sl::street_debt_service(s, &l.loan); i + a });
     let aside = round(hb::LIQUID_M * service);
-    (free(s, &h, Some(&rec.bbl)) >= price + costs + aside - lent).then_some(Terms { h, sheet, lent, costs, aside, service_yr: 12.0 * service })
+    (free(s, &h, Some(&rec.bbl)) >= price + costs + aside - lent).then_some(Terms { h, sheet, lent, costs, aside })
 }
 
 /// The sale closed on its `terms`: the seller paid, the buyer's loan written and its money paid, the deed in its name
 /// (returned). `yours`: your firm's name where you are the seller, already paid and off the deed (sales.rs accept_sale_offer).
 pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: Terms, price: f64, yours: Option<&str>, memo: &mut super::firmend::StreetMemo) -> String {
-    let Terms { h, sheet, lent, costs, aside, service_yr } = t;
+    let Terms { h, sheet, lent, costs, aside } = t;
     let who = h.id.as_str();
     let bbl = rec.bbl.clone();
     let seller = crate::state::firm_of(&s.rivals, &bbl);
     let concede = super::comps::seller_key_of(s, p, &bbl);
     let grade = super::flats::grade_of(s, rec);
-    let (noi, up) = {
-        let mk = super::land::market_kept(&s.econ);
-        let lp = super::value::LandPx::new(&s.econ, mk.as_deref());
-        (super::dealview::lot_noi_after_tax_yr(s, &lp, rec, grade, price), hb::deed_upkeep(s, rec, price, false, grade))
-    };
     let from = if yours.is_some() { "player".to_string() } else { super::buying::seller_key(s, &bbl, seller) };
     let ask = s.listings.iter().find(|l| l.bbl == bbl).map(|l| (l.ask.0, l.distress == Some(true)));
     let seller_name = match (seller, yours) { (Some(i), _) => s.rivals[i].name.clone(), (_, Some(you)) => you.to_string(), _ => "a private owner".to_string() };
@@ -220,19 +241,16 @@ pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: 
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(who).map_or(0.0, |v| v.0);
     cash.set(who, JsNum(was + aside));
-    // the register has it from today, not from its next quarterly read: the deed, the rent and the loan's payments
+    // the register has it from today, not from its next quarterly read: the deed, the loan, and the rent and its payments
     s.streetDeedHolder.get_or_insert_with(JsMap::new).set(&bbl, h.id.clone());
     s.streetDeedValue.get_or_insert_with(JsMap::new).set(&bbl, JsNum(round(price)));
     if let Some(m) = s.registerBuys.as_mut() { m.remove(&bbl); }
-    let (cfads, _, cap) = hb::holder_cfads(s, &[hb::CfadsDeed { v: price, noi, dirt: false, up: Some(up) }], service_yr, 0.0);
-    let books = s.holderCfads.get_or_insert_with(JsMap::new);
-    let (c0, r0) = books.get(who).map_or((0.0, 0.0), |x| (x.cfads.0, x.cap.0));
-    books.set(who, GameStateHolderCfadsEntry { cfads: JsNum(c0 + cfads), cap: JsNum(r0 + max(cap, aside)) });
     if let Some(l) = sheet.map(|l| l.sign(s)) {
         let term = l.maturityM.0 - l.originM.0;
         s.streetLoans.get_or_insert_with(JsMap::new).set(&bbl, l);
         super::rivaldebt::note_loan_closed(s, None, term);
     }
+    sl::read_again(s, p, who);
     let distress = ask.is_some_and(|x| x.1);
     super::comps::record_comp(s, rec, price, &h.name, &seller_name, distress, Some(grade), false, None);
     if let Some(i) = seller {

@@ -62,11 +62,12 @@ vec3 sea_out(vec3 at) {
 //
 // Its two tones are fitted to the water of six clear photos of New York whose place, lens and sun are known, 1 to 39 degrees down:
 // olive brown under the eye and a pale grey far out, blue over red from 0.6 to 1.5. The harbour gives back 3 to 4 parts in a hundred
-// of the light that goes in, less of the blue (silt, and what the rivers bring from the woods). And the sky in it is far paler than
-// over it: with the sky as it is drawn overhead the sea came out twice as blue as theirs.
-const vec3 SEA_BODY = vec3(0.0395, 0.0362, 0.0245);
+// of the light that goes in, less of the blue (silt, and what the rivers bring from the woods). And looked down on, the sky in it is
+// far paler than over it. Far out on a clear day it is blue: two clear photos from the air have a color 22 and 33 strong there (CIELAB,
+// L* 47 and 52), hazier ones 4 to 11; with three quarters of the blue taken out it came to 6 on the clearest day, a slate grey.
+const vec3 SEA_BODY = vec3(0.0365, 0.0378, 0.0258);
 const float SEA_SLOPES = 0.026;
-const float SEA_PALE = 0.75;      // how far the blue and the red of the sky in it go to its green
+const float SEA_PALE = 0.20;      // how far the blue and the red of the sky in it go to its green; under the eye 0.75 (sea.gdshader)
 
 // how much of the sky waves of mean square slope `spread` mirror, seen at `c`, the cosine to their mean slope's normal
 float sea_mirror(float c, float spread) {

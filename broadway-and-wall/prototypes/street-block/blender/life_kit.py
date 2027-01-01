@@ -110,9 +110,31 @@ class Part:
         self.bm.from_mesh(me)
         bpy.data.meshes.remove(me)
 
+    def ground(self):
+        """the dark road under a bus or a truck, as car_body.py has it under a car: from tire to tire and bumper to bumper less 12 cm"""
+        low = [v.co for v in self.bm.verts if v.co.z < 1.0]
+        half = max(abs(c.x) for c in low if c.z < 0.02); ys = [c.y for c in low if abs(c.x) < 1.0]
+        back, front = min(ys) + 0.12, max(ys) - 0.12
+        f = self.bm.faces.new([self.bm.verts.new((x, y, 0.022)) for x, y in ((-half, back), (half, back), (half, front), (-half, front))])
+        col = self.bm.loops.layers.float_color.get("Col") or self.bm.loops.layers.color.get("Col")
+        for l in f.loops:
+            l[col] = [12.92 * c for c in C_GROUND]      # (this layer is read as a screen's color)
+            l[self.uv].uv = ground_uv(half, back, front)
+        f.normal_update()
+
+    def plate(self, c):
+        """a number plate that looks back; the shader writes on it by its UV (car_body.py lettered)"""
+        n = len(self.bm.faces)
+        self.box(c, (0.305, 0.008, 0.152), (0.906, 0.900, 0.873, 0.0))
+        self.bm.faces.ensure_lookup_table()
+        for f in self.bm.faces[n:]:
+            for l in f.loops: l[self.uv].uv = (T_PLATE + l.vert.co.x - c[0], -1.0 - (l.vert.co.z - c[2]))
+
     def export(self, name):
         me = bpy.data.meshes.new(name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        if name.startswith("car_") and name != "car_bike":
+            self.ground()
         self.bm.to_mesh(me)
         me.color_attributes.active_color_name = "Col"
         me.color_attributes.render_color_index = me.color_attributes.active_color_index
@@ -123,20 +145,24 @@ class Part:
             # smooth across a panel, split at a crease (the shoulder, the deck's edge, the screens)
             me.set_sharp_from_angle(angle=math.radians(32))
         _to_bin(name, me)
-        ob = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(ob)
-        mat = bpy.data.materials.get("life") or bpy.data.materials.new("life")
-        me.materials.append(mat)
-        for o in bpy.context.scene.objects:
-            o.select_set(o == ob)
-        bpy.context.view_layer.objects.active = ob
-        path = os.path.join(OUT, name + ".glb")
-        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
-                                  export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_active_vertex_color_when_no_material=True,
-                                  export_normals=True, export_texcoords=True, export_materials="PLACEHOLDER",
-                                  export_yup=True, export_apply=True)
-        bpy.data.objects.remove(ob)
-        print("LIFE wrote", path, len(me.vertices), "verts", len(me.polygons), "faces")
+        _glb(name, me)
+
+
+def _glb(name, me):
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.get("life") or bpy.data.materials.new("life")
+    me.materials.append(mat)
+    for o in bpy.context.scene.objects:
+        o.select_set(o == ob)
+    bpy.context.view_layer.objects.active = ob
+    path = os.path.join(OUT, name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_active_vertex_color_when_no_material=True,
+                              export_normals=True, export_texcoords=True, export_materials="PLACEHOLDER",
+                              export_yup=True, export_apply=True)
+    bpy.data.objects.remove(ob)
+    print("LIFE wrote", path, len(me.vertices), "verts", len(me.polygons), "faces")
 
 
 PAINT = (1, 1, 1, 1.0)
@@ -285,7 +311,7 @@ def truck(name="car_truck", mixer=False):
     # little, the door's window and a quarter window, a big grille and mirrors on arms
     car3("cab", cab_L, W, 0.0, 0.5, 0.0, 1.55, 2.85, 1.5, 2.75, (-cab_L / 2 + 0.02, -cab_L / 2 + 0.03, cab_L / 2 - 0.35, cab_L / 2 - 0.05),
          inset=0.03, tumble=0.03, sill=0.75, hatch=True, flat_roof=True, kind="cab", p=p, y0=cy, axles=(cab_L / 2 - 1.3 + 0.0,), rake_f=8.0, rake_r=0.0, corner=0.15)
-    for s in (-1, 1):
+    for s in (-1, 1) if mixer else ():
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
     # the steel bumper under the cab's own front (car_body.py wraps the cab's cover above it),
     # flush with the cab's face, on the frame rails
@@ -295,32 +321,30 @@ def truck(name="car_truck", mixer=False):
     body_L = L - cab_L - 0.25
     by = -L / 2 + body_L / 2
     if mixer:
-        # the drum: a tilted cylinder, matte grey with a painted band, on a frame
-        tilt = Matrix.Rotation(0.18, 3, "X")
-        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=1.15, radius2=0.7, depth=body_L * 0.95)
-        rot = Matrix.Rotation(-math.pi / 2, 3, "X")
-        for v in res["verts"]:
-            v.co = tilt @ (rot @ v.co) + Vector((0, by, 2.2))
-        p._paint(list({f for v in res["verts"] for f in v.link_faces}), (0.78, 0.78, 0.76, 0.0), (0, 0))
-        p.box((0, by - body_L / 2 + 0.2, 1.7), (0.5, 0.6, 1.2), BLACK)                    # chute
+        # the drum: widest in its middle, which has the fleet's color, its mouth at the back and higher than its front, on a frame;
+        # over the mouth the funnel it is filled through, under it the chute
+        tilt = Matrix.Rotation(-0.16, 3, "X"); rot = Matrix.Rotation(-math.pi / 2, 3, "X"); l = body_L * 0.95
+        for t0, t1, r0, r1, rgba in ((0.0, 0.40, 0.44, 1.14, (0.78, 0.78, 0.76, 0.0)), (0.40, 0.62, 1.14, 1.14, PAINT), (0.62, 1.0, 1.14, 0.72, (0.78, 0.78, 0.76, 0.0))):
+            res = bmesh.ops.create_cone(p.bm, cap_ends=rgba is not PAINT, segments=20, radius1=r0, radius2=r1, depth=(t1 - t0) * l)
+            for v in res["verts"]:
+                v.co = tilt @ (rot @ v.co + Vector((0, ((t0 + t1) / 2 - 0.5) * l, 0))) + Vector((0, by, 2.2))
+            p._paint(list({f for v in res["verts"] for f in v.link_faces}), rgba, (0, 0))
+        p.box((0, by - l / 2 + 0.12, 3.05), (0.5, 0.44, 0.5), (0.34, 0.34, 0.345, 0.0), taper=1.5)
+        p.bar((0, by - l / 2 + 0.30, 2.25), (0, by - l / 2 - 0.02, 1.25), 0.34, (0.34, 0.34, 0.345, 0.0))
         p.box((0, by, 1.05), (W * 0.8, body_L * 0.8, 0.3), PAINT)
     else:
-        # the box body: white matte (fleet livery), a roll-up door at the back
-        BOX = (0.92, 0.92, 0.9, 0.0)
-        p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), BOX)
-        # ribs along the sides, top and bottom rails
-        # the sides' corrugation: a light rib and a shadowed valley every 0.2 m
-        nr = int((body_L - 0.3) / 0.2)
-        for k in range(nr + 1):
-            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / nr
+        # the box body: white panels (fleet livery), a roll-up door at the back
+        p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), (0.87, 0.87, 0.855, 0.0))
+        # its sides are smooth, with a post every two feet; rails along the top and the bottom
+        n = round(body_L / 0.61)
+        for k in range(1, n):
             for s in (-1, 1):
-                p.box((s * W * 0.513, yy, 2.25), (0.02, 0.05, 2.55), (0.84, 0.84, 0.82, 0.0))
-                p.box((s * W * 0.511, yy + 0.1, 2.25), (0.01, 0.03, 2.55), (0.62, 0.62, 0.61, 0.0))
+                p.box((s * W * 0.511, by - body_L / 2 + k * body_L / n, 2.25), (0.012, 0.045, 2.52), (0.83, 0.83, 0.82, 0.0))
         for zz in (0.97, 3.53):
             p.box((0, by, zz), (W * 1.05, body_L + 0.02, 0.08), (0.75, 0.75, 0.74, 0.0))
-        # the livery: a broad stripe in the fleet colour down each side
+        # the livery: a broad band in the fleet colour low down each side
         for s in (-1, 1):
-            p.box((s * W * 0.512, by, 2.0), (0.02, body_L * 0.98, 0.45), PAINT)
+            p.box((s * W * 0.512, by, 1.27), (0.02, body_L * 0.98, 0.42), PAINT)
         # corner posts up the box's four corners
         ry = -L / 2 - 0.02
         for sx in (-1, 1):
@@ -332,6 +356,17 @@ def truck(name="car_truck", mixer=False):
             p.box((0, ry - 0.02, 1.1 + k * 0.165), (W * 0.9, 0.02, 0.02), (0.6, 0.6, 0.59, 0.0))
         p.box((0, ry - 0.04, 1.2), (0.4, 0.04, 0.05), CHROME)
         p.box((0, ry - 0.15, 0.75), (W * 0.6, 0.3, 0.06), BLACK)
+        # the steel sill under it with the lamps, a plate, the bar that keeps cars from running under, three small lights over the door
+        p.box((0, -L / 2 - 0.02, 0.86), (W, 0.1, 0.17), (0.30, 0.30, 0.305, 0.0))
+        for s in (-1, 1):
+            p.box((s * (W / 2 - 0.16), -L / 2 - 0.075, 0.86), (0.17, 0.02, 0.11), TAIL)
+            p.box((s * (W / 2 - 0.34), -L / 2 - 0.075, 0.86), (0.13, 0.02, 0.11), (0.66, 0.66, 0.68, 0.5))
+            p.box((s * 0.55, -L / 2 + 0.1, 0.65), (0.07, 0.07, 0.28), BLACK)
+        p.box((0, -L / 2 + 0.1, 0.5), (W * 0.86, 0.09, 0.1), (0.30, 0.30, 0.305, 0.0))
+        p.box((-0.93, -L / 2 - 0.03, 0.66), (0.33, 0.015, 0.175), BLACK)
+        p.plate((-0.93, -L / 2 - 0.042, 0.66))
+        for x in (-0.22, 0, 0.22):
+            p.box((x, -L / 2 - 0.02, 3.53), (0.07, 0.05, 0.035), (0.72, 0.05, 0.04, 0.0))
     # mud flaps behind the rear wheels; steel wheels, twin tyres on the rear axle(s)
     for s in (-1, 1):
         p.box((s * (W / 2 - 0.2), -L / 2 + 1.6 - 0.62, 0.55), (0.5, 0.02, 0.55), BLACK)
@@ -341,42 +376,84 @@ def truck(name="car_truck", mixer=False):
     p.export(name)
 
 
-def bike():
-    """A cyclist on a bicycle, facing +y. The rider wears the instance's paint (alpha 1);
-    the legs (UV.y 1, side UV.x) pedal round the crank in life_car/life_flow shaders."""
-    p = Part()
-    FR = (0.08, 0.08, 0.09, 0.0)
-    TY = (0.02, 0.02, 0.02, 0.0)
-    for y in (0.52, -0.52):
-        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=0.34, radius2=0.34, depth=0.04)
-        rot = Matrix.Rotation(math.pi / 2, 3, "Y")
-        for v in res["verts"]:
-            v.co = rot @ v.co + Vector((0, y, 0.34))
-        p._paint(list({f for v in res["verts"] for f in v.link_faces}), TY, (0, 0))
-    crank = Vector((0, 0.0, 0.3))
-    seat = Vector((0, -0.18, 0.88))
-    head = Vector((0, 0.42, 0.95))
-    for a, b in ((Vector((0, -0.52, 0.34)), crank), (crank, seat), (seat, Vector((0, -0.52, 0.34))),
-                 (seat, head), (crank, head), (head, Vector((0, 0.52, 0.34)))):
-        p.bar(a, b, 0.035, FR)
-    p.box((0, 0.42, 1.0), (0.52, 0.03, 0.03), FR)                         # bars
-    p.box((0, -0.18, 0.9), (0.12, 0.24, 0.05), FR)                        # saddle
-    RIDER = (1, 1, 1, 1.0)
-    SK = (0.75, 0.55, 0.42, 0.0)
-    # the rider leaning on the bars: hips on the saddle, torso forward, arms to the bars
-    p.box((0, -0.12, 1.25), (0.38, 0.22, 0.6), RIDER, rot=Matrix.Rotation(-0.55, 3, "X"))
-    p.box((0, 0.12, 1.62), (0.19, 0.21, 0.22), SK)
-    p.box((0, 0.1, 1.74), (0.22, 0.27, 0.1), (0.9, 0.9, 0.9, 0.0))       # helmet
+def limb(out, pts, sizes, rgba, n=8, uv=None, caps=True, up=(0, 1.0, 0)):
+    """a rounded limb: rings round a line of points, each `sizes` (half across, half deep) wide; its ends are closed"""
+    pts = [np.array(p, float) for p in pts]; rings = []
+    for i, p in enumerate(pts):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]; d /= np.linalg.norm(d)
+        e = np.array(up, float); x = np.cross(e, d); x /= np.linalg.norm(x); y = np.cross(d, x)
+        w, h = sizes[i]
+        rings.append([p + x * w * math.cos(2 * math.pi * k / n) + y * h * math.sin(2 * math.pi * k / n) for k in range(n)])
+    if caps:
+        for end, i, j in ((0, 0, 1), (-1, -1, -2)):
+            d = pts[i] - pts[j]; d /= np.linalg.norm(d); r = min(sizes[i])
+            rings.insert(0 if end == 0 else len(rings), [pts[i] + (q - pts[i]) * 0.55 + d * r * 0.6 for q in rings[i]])
+    k0 = len(out.rows)
+    out.net(rings, rgba, True, deg=70)
+    if caps:
+        out.add(rings[0], [tuple(range(n))[::-1]], rgba, 70); out.add(rings[-1], [tuple(range(n))], rgba, 70)
+    if uv is not None:
+        for r in out.rows[k0:]: r[:, 10] = uv[0]; r[:, 11] = uv[1]
+
+
+CLOTH = (60.0, -1.0)      # (the UV of what a rider wears: the shader's sign that it is no lacquer)
+
+
+def bike(lo=False):
+    """A cyclist on a city bicycle, facing +y. The jacket wears the instance's paint (alpha 1). The legs hang straight down from the hip: the
+    shaders (life_vehicle.gdshaderinc pedal) set each shoe on its pedal and bend the knee (UV.x the side, 1 thigh, 2 shin, 3 shoe; UV.y 0 in the game)."""
+    P = Parts(); n = 4 if lo else 8; m = 10 if lo else 20; shut = not lo      # (the light one leaves a limb's ends open where the next hides them)
+    # (the tires have a car tire's color, the shoes one of their own: the shader knows polished black and a car's sills by theirs)
+    FR, TY, RIM_, SK = (0.030, 0.030, 0.034, 0.0), (0.022, 0.022, 0.023, 0.0), (0.42, 0.42, 0.43, 0.0), (0.27, 0.155, 0.105, 0.0)
+    TR, SHOE, HAT, HAIR = (0.030, 0.034, 0.048, 0.0), (0.062, 0.059, 0.055, 0.0), (0.055, 0.056, 0.058, 0.0), (0.020, 0.013, 0.010, 0.0)
+    # wheels: a tire as thick as a thumb, a rim, spokes
+    for y in (0.53, -0.53):
+        ring = lambda r, x: [(x, y + r * math.sin(2 * math.pi * k / m), 0.345 + r * math.cos(2 * math.pi * k / m)) for k in range(m)]
+        if lo: P.net([ring(0.305, -0.008), ring(0.345, 0.0), ring(0.305, 0.008), ring(0.305, -0.008)], TY, True, deg=60, flip=True)
+        else:
+            P.net([ring(0.322, -0.018), ring(0.345, -0.010), ring(0.345, 0.010), ring(0.322, 0.018), ring(0.322, -0.018)], TY, True, deg=60, flip=True)
+            P.net([ring(0.322, -0.012), ring(0.322, 0.012), ring(0.302, 0.008), ring(0.302, -0.008), ring(0.322, -0.012)], RIM_, True, deg=50, flip=True)
+        for k in range(4 if lo else 9):
+            a = math.pi * k / (4 if lo else 9); c = np.array([0, math.sin(a), math.cos(a)]) * 0.305
+            P.rod([(0, y, 0.345) - c, (0, y, 0.345) + c], 0.0035 if lo else 0.0022, RIM_, 3)
+        P.rod([(-0.05, y, 0.345), (0.05, y, 0.345)], 0.020, FR, 5)
+    hub, bb, saddle, head = np.array([0, -0.53, 0.345]), np.array([0, -0.06, 0.30]), np.array([0, -0.20, 0.86]), np.array([0, 0.40, 0.86])
+    r = lambda a, b, t=0.016: P.rod([a, b], t, FR, 3 if lo else 6)
+    r(bb, saddle + (0, -0.02, 0.05)); r(saddle + (0, 0.02, -0.08), head + (0, 0, -0.03)); r(bb, head + (0, 0.02, -0.12), 0.019); r(head + (0, 0.03, -0.16), head + (0, -0.03, 0.14), 0.018)
+    for x in (-0.05, 0.05):
+        side = np.array([x, 0, 0]); r(hub + side, bb + side * 0.5, 0.010); r(hub + side, saddle + (0, 0.01, -0.06) + side * 0.3, 0.008); r(np.array([x, 0.53, 0.345]), head + (x * 0.5, 0.035, -0.18), 0.012)
+    P.rod([(-0.27, 0.34, 1.01), (-0.12, 0.39, 1.02), (0.12, 0.39, 1.02), (0.27, 0.34, 1.01)], 0.013, FR, 5)
+    P.box((0, -0.20, 0.915), (0.13, 0.24, 0.05), FR, chamfer=0.0 if lo else 0.018)
+    limb(P, [(0.03, -0.06, 0.30), (0.045, -0.06, 0.30)], [(0.085, 0.085), (0.085, 0.085)], RIM_, m, caps=False, up=(0, 0, 1.0))
+    # the rider's back, bent over the bars: hips, waist, chest, shoulders, collar
+    back = [(0, -0.225, 0.94), (0, -0.205, 1.02), (0, -0.155, 1.12), (0, -0.075, 1.24), (0, 0.02, 1.35), (0, 0.095, 1.425), (0, 0.135, 1.465)]
+    wide = [(0.150, 0.115), (0.172, 0.125), (0.158, 0.112), (0.178, 0.122), (0.200, 0.118), (0.165, 0.090), (0.070, 0.066)]
+    limb(P, back, wide, (1, 1, 1, 1.0), 8 if lo else 14, CLOTH, up=(0, 1.0, 0.3))
+    limb(P, [(0, 0.125, 1.45), (0, 0.175, 1.535)], [(0.055, 0.058), (0.050, 0.055)], SK, n, caps=False)
     for s in (-1, 1):
-        p.bar((s * 0.2, 0.02, 1.45), (s * 0.24, 0.42, 1.02), 0.08, RIDER)
-        # a leg from the hip to the pedal; pedalled in the shader about the crank (UV 1)
-        p.bar((s * 0.11, -0.16, 0.92), (s * 0.12, 0.0, 0.3), 0.12, (0.08, 0.09, 0.14, 0.0), uv=(s, 1))
-    p.export("car_bike")
+        limb(P, [(s * 0.165, 0.065, 1.405), (s * 0.215, 0.115, 1.345), (s * 0.255, 0.205, 1.195), (s * 0.262, 0.255, 1.120)], [(0.060, 0.062), (0.056, 0.058), (0.047, 0.050), (0.046, 0.048)], (1, 1, 1, 1.0), n, CLOTH, shut)
+        limb(P, [(s * 0.262, 0.250, 1.125), (s * 0.248, 0.305, 1.065), (s * 0.235, 0.345, 1.045)], [(0.045, 0.046), (0.036, 0.038), (0.030, 0.032)], (1, 1, 1, 1.0), n, CLOTH, shut)
+        limb(P, [(s * 0.236, 0.335, 1.048), (s * 0.228, 0.385, 1.035)], [(0.030, 0.030), (0.040, 0.028)], SK, n)
+        # the legs, straight down from the hip: thigh, shin, shoe
+        hip = np.array([s * 0.088, -0.17, 0.95]); q = lambda *p: [hip + (x, y, z) for x, y, z in p]
+        limb(P, q((0, 0, 0.03), (0, 0.0, -0.10), (0, 0.004, -0.28), (0, 0.004, -0.42)), [(0.088, 0.098), (0.083, 0.090), (0.064, 0.068), (0.055, 0.060)], TR, n, (s * 1.0, 1.0), shut)
+        limb(P, q((0, 0.004, -0.42), (0, -0.016, -0.55), (0, -0.010, -0.70), (0, 0.0, -0.80)), [(0.055, 0.060), (0.056, 0.062), (0.044, 0.048), (0.042, 0.046)], TR, n, (s * 2.0, 1.0), shut)
+        limb(P, [hip + (0, -0.05, -0.90), hip + (0, 0.04, -0.89), hip + (0, 0.13, -0.91), hip + (0, 0.19, -0.925)], [(0.034, 0.042), (0.040, 0.050), (0.044, 0.030), (0.034, 0.018)], SHOE, n, (s * 3.0, 1.0), up=(0, 0, 1.0))
+    # the head: jaw, face, a band of dark glasses, hair down to the neck under a helmet
+    H = np.array([0, 0.215, 1.625]); k = 6 if lo else 12
+    limb(P, [H + (0, 0.012, -0.108), H + (0, 0.014, -0.075), H + (0, 0.008, -0.02), H + (0, 0.0, 0.04), H + (0, -0.006, 0.09)], [(0.036, 0.040), (0.058, 0.074), (0.071, 0.090), (0.074, 0.093), (0.060, 0.076)], SK, k, up=(0, 1.0, 0))
+    limb(P, [H + (0, -0.030, -0.085), H + (0, -0.030, -0.02), H + (0, -0.022, 0.05)], [(0.050, 0.052), (0.074, 0.078), (0.077, 0.084)], HAIR, k, up=(0, 1.0, 0))
+    limb(P, [H + (0, 0.0, 0.028), H + (0, -0.002, 0.062), H + (0, -0.006, 0.100), H + (0, -0.010, 0.124)], [(0.088, 0.118), (0.090, 0.122), (0.074, 0.103), (0.040, 0.058)], HAT, k, up=(0, 1.0, 0))
+    if not lo:
+        P.box(H + (0, 0.090, 0.006), (0.126, 0.022, 0.030), (0.016, 0.016, 0.018, 0.0), chamfer=0.006)
+        P.box(H + (0, 0.103, -0.026), (0.024, 0.026, 0.040), SK, chamfer=0.007)
+        for x in (-0.030, 0.0, 0.030):
+            P.rod([H + (x, 0.095, 0.085), H + (x * 1.15, 0.0, 0.1235), H + (x, -0.098, 0.095)], 0.007, (0.012, 0.012, 0.013, 0.0), 3)
+    _car("car_bike" + ("_lo" if lo else ""), np.vstack(P.rows))
 
 
-
-exec(open(os.path.join(HERE, "car_loft.py")).read())
-exec(open(os.path.join(HERE, "car_body.py")).read())        # car_kit(): the hard-surface bodies
+exec(open(os.path.join(HERE, "truck_body.py")).read())      # bus_kit(), and the cab of a truck
+exec(open(os.path.join(HERE, "car_body.py")).read())        # car_kit(): the cars
 BIN = {}
 
 
@@ -401,6 +478,18 @@ def _to_bin(name, me):
     BIN[name] = out
 
 
+def _car(name, rows):
+    """A car of car_body.py: its corners bring their own normals. Into cars.bin as they are, and a glb beside it as of every vehicle."""
+    BIN[name] = rows_to_game(rows).ravel().tolist()
+    n = len(rows); me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(r[:3]) for r in rows], [], [(i, i + 1, i + 2) for i in range(0, n, 3)])
+    me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER").data.foreach_set("color", rows[:, 6:10].ravel())
+    me.uv_layers.new(name="UVMap").data.foreach_set("uv", rows[:, 10:12].ravel())
+    me.color_attributes.active_color_name = "Col"
+    me.normals_split_custom_set([tuple(r[3:6]) for r in rows])
+    _glb(name, me)
+
+
 def _write_bin():
     import struct
     path = os.path.join(OUT, "cars.bin")
@@ -422,9 +511,12 @@ def _write_bin():
     print("LIFE wrote", path, len(BIN), "models")
 
 
-car_kit()
+for lo in (False, True):
+    for name, kind in FLEET.items(): _car(name + ("_lo" if lo else ""), build(kind(), lo))
+bus_kit()
 truck()
 truck("car_mixer", mixer=True)
 bike()
+bike(True)
 _write_bin()
 print("LIFE done")

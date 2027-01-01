@@ -6347,7 +6347,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			# (the flat deck inside its slopes)
 			var m: Array = cp["mansard"]
 			var deck := Geometry2D.offset_polygon(m[0], -float(m[3]))
-			if not deck.is_empty(): mason.top(bbl, _ccw(deck[0]), float(m[1]) + float(m[2]), str(b["cls"]), year, floors)
+			if not deck.is_empty(): mason.top(bbl, _ccw(deck[0]), float(m[1]) + float(m[2]), str(b["cls"]), year, floors, fam)
 			return
 		if cp.has("deck_ring"):
 			_deck_dress(ring,cp.cut,bbl,-1,[cp.tiers[0][0]],true)
@@ -6355,7 +6355,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
 			ring = last[0]
 			top = last[2]
-	if mason.top(bbl, ring, top, str(b["cls"]), year, floors):
+	if mason.top(bbl, ring, top, str(b["cls"]), year, floors, fam):
 		return                           # (its plant, tanks and stairs come with it)
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -6814,7 +6814,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			var left := Geometry2D.clip_polygons(open, square) if not square.is_empty() else []
 			left.sort_custom(func(a, c): return absf(_area(a)) > absf(_area(c)))
 			if not left.is_empty(): open = _ccw(left[0])
-		var rooftop: Array = [] if pitched else mason.crown(it, open, float(spans[highest][2]), plain)
+		var rooftop: Array = [] if pitched else mason.crown(it, open, float(spans[highest][2]), plain, fam)
 		whole.append_array(rooftop)
 		for k in spans.size():
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)

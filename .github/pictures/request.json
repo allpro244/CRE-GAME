@@ -1,7 +1,123 @@
 [
  {
-  "name": "lo_near",
-  "on": "ubuntu-24.04",
-  "run": "export VK_INSTANCE_LAYERS=; sed 's/^\tvar mat := ShaderMaterial.new()/\tRenderingServer.global_shader_parameter_set(\"photo_look\", Vector4(float(args.get(\"photo\", \"1\")), 1, 1, 1)); RenderingServer.global_shader_parameter_set(\"pixel_share\", 1.0)\\n&/' $P/godot/car_lineup.gd > /tmp/dev/lineup2.gd; grep -c photo_look /tmp/dev/lineup2.gd\none() { timeout 200 xvfb-run -a -s '-screen 0 1280x960x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 1000x900 --script res://lineup2.gd -- --out=$OUT/$1.png \"${@:2}\" > $OUT/$1.log 2>&1; grep -h \"ERROR\\|LINEUP\" $OUT/$1.log | head -4; }\none bike_side --only=car_bike --yaw=0 --cam=2.9,1.5,0.4\nsed -i --follow-symlinks 's/ic.rgb, own, brake, false, mp/ic.rgb, own, brake, true, mp/' /tmp/dev/life_car.gdshader; grep -c 'brake, true, mp' /tmp/dev/life_car.gdshader\none car_e --only=car_sedan --yaw=0 --cam=-1.9,1.5,-4.4; one car_f --only=car_sedan --yaw=0 --cam=4.0,1.45,-0.9\none car_g --only=car_hatch --yaw=0 --cam=-2.6,1.6,4.2 --paint=#a8adb0; one car_h --only=car_van --yaw=0 --cam=-2.4,1.5,-4.6; one car_i --only=car_bus --yaw=0 --cam=9.5,2.2,2.0\n"
+  "name": "f_b6",
+  "town": "giant",
+  "cut": "677,-275,4.0,235,-0.070,16.75,6,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_b6:677,-275,4.0,235,-0.070,16.75,6,clear,63"
+  ]
+ },
+ {
+  "name": "f_c6",
+  "town": "giant",
+  "cut": "691,-641,4.0,324,-0.070,15.50,5,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_c6:691,-641,4.0,324,-0.070,15.50,5,clear,63"
+  ]
+ },
+ {
+  "name": "f_g1",
+  "town": "giant",
+  "cut": "504,-162,414.1,55,-1.019,14.50,6,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_g1:504,-162,414.1,55,-1.019,14.50,6,clear,63"
+  ]
+ },
+ {
+  "name": "f_f1",
+  "town": "giant",
+  "cut": "981,13,414.1,142,-1.019,12.50,5,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_f1:981,13,414.1,142,-1.019,12.50,5,clear,63"
+  ]
+ },
+ {
+  "name": "f_i3",
+  "town": "giant",
+  "cut": "467,-597,102.9,234,-0.691,15.25,4,clear,72",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_i3:467,-597,102.9,234,-0.691,15.25,4,clear,72"
+  ]
+ },
+ {
+  "name": "f_e5",
+  "town": "giant",
+  "cut": "1184,6,414.1,234,-1.019,14.25,6,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_e5:1184,6,414.1,234,-1.019,14.25,6,clear,63"
+  ]
+ },
+ {
+  "name": "f_d5",
+  "town": "giant",
+  "cut": "1289,256,414.1,226,-1.019,14.50,6,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_d5:1289,256,414.1,226,-1.019,14.50,6,clear,63"
+  ]
+ },
+ {
+  "name": "f_j0",
+  "town": "giant",
+  "cut": "581,1474,659.0,46,-1.047,14.50,6,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_j0:581,1474,659.0,46,-1.047,14.50,6,clear,63"
+  ]
+ },
+ {
+  "name": "f_a6",
+  "town": "giant",
+  "cut": "1108,977,4.0,48,-0.070,12.50,9,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_a6:1108,977,4.0,48,-0.070,12.50,9,clear,63"
+  ]
+ },
+ {
+  "name": "f_st06",
+  "town": "giant",
+  "cut": "427,167,48.7,56,-0.535,12.25,9,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;f_play:427,167,40,56,0,12.25,9,clear,72"
+  ]
+ },
+ {
+  "name": "f_walk",
+  "town": "giant",
+  "cut": "280,374,49.1,235,-0.537,15.25,4,clear,63",
+  "pad": 120,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|f_walk:280,374,49.1,235,-0.537,15.25,4,clear,63;f_st03:326,343,109.0,235,-0.706,15.25,4,clear,72"
+  ]
  }
 ]

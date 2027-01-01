@@ -524,7 +524,6 @@ func _update() -> void:
 	var share := (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light) * (1.0 - 0.17 * raking_sun)
 	# The hemispheric mean of the positive cosine is one half.
 	env.ambient_light_energy = (lerpf(0.52, 1.2, dull) if indirect else lerpf(1.45, 1.85, dull)) * share + 0.5*scattered
-	_even = 0.0
 	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
 	env.set_meta("fill", [fill.lerp(bounce, bounce_share), lerpf(1.15 if indirect else 1.45, 1.85, dull) * share + 0.5*scattered])
@@ -533,7 +532,6 @@ func _update() -> void:
 		var even := PhotoLook.shade(day, 0.5)
 		env.ambient_light_color = even[0]
 		env.ambient_light_energy = even[1]
-		_even = even[1]
 		env.ambient_light_sky_contribution = 0.0
 		env.set_meta("fill", PhotoLook.shade(day))
 	if probe:
@@ -915,17 +913,28 @@ func _photo_camera(el: float, dull: float) -> void:
 
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
-# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
-# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.0 in a street,
-# no more, or the walls in the sun burn out. Settings without the meter open by up to 1.75, by how much of the sky the houses hide
-# from the place under the camera (0.45 on average in Manhattan, Middel 2018): that is where Ultra's meter stands in the same streets.
+# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6.
+# How far ours may go the road itself says: in four photos from streets it stands at codes 119 to 168 of 255 in the sun and 29 to 68
+# in the shade. With up to 2.4 stops ours came to 190 and 78 and the sky lost its blue. So OPEN stops and no more, at any height:
+# that gives 116 to 169 and 27 to 56.
+# Settings without the meter open by up to that, by how much of the sky the houses hide from the place under the camera (0.45 on
+# average in Manhattan, Middel 2018): that is where Ultra's meter stands in the same streets, give or take 0.4 stops.
+const OPEN := 1.3
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
 var _looked_from := Vector3(INF, 0.0, INF)
+var _toward := 0.0         # how much of what is seen are the town's shaded sides: 1 with the sun ahead, 0 with it behind
 func _look_up(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
+	if cam != null and sun != null:
+		var ahead := cam.global_basis.z      # (both point backward: away from what is seen, and from what is lit)
+		var lit := sun.global_basis.z
+		var toward := smoothstep(-0.55, 0.75, -Vector2(ahead.x, ahead.z).dot(Vector2(lit.x, lit.z).normalized()))
+		if absf(toward - _toward) > 0.05:
+			_toward = toward
+			_open_up()
 	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
 		var off := maxf(cam.global_position.y, 0.0) * 1.6
 		if absf(off - _eye_off) > 0.5 + 0.02 * _eye_off:
@@ -954,7 +963,6 @@ func _nearness() -> float:
 
 
 var _open_dome := 1.0      # the sky's light on an open place
-var _even := 0.0           # the shade's light over the whole town, where no grid says it spot by spot
 var _closed := 0.0         # how far the cloud has closed: under a lid of it all light is shade, and there is none to open up for
 
 func _hold_shade() -> void:
@@ -967,10 +975,7 @@ func _open_up() -> void:
 	_hold_shade()
 	if not PhotoLook.has("camera"): return
 	var near := _nearness()
-	# (With the grid every spot of shade is lifted down here, and the deeper the more: _hold_shade. Without it all of it is, by a third, as
-	# the same shade stands on Ultra. On Low there are no shadows to lift.)
-	if not street_light_on and tier > 0 and _even > 0.0: env.ambient_light_energy = _even * lerpf(1.0, 1.33, near * (1.0 - _closed))
-	var curve := PhotoLook.curve(near * (1.0 - _closed))
+	var curve := PhotoLook.curve(maxf(near, _toward * PhotoLook.TOWARD) * (1.0 - _closed))
 	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
@@ -979,13 +984,13 @@ func _open_up() -> void:
 		# are wide and half full of sky and sunlit walls: with it our narrow ones were opened 1.5 to 2 times too far, by what the same
 		# road, sky and brick are in both. An open place is taken as it is from the air, and no darker.
 		# (100 of its scale is a mean light of 0.125)
-		var aim := lerpf(0.225, 0.21, near) / _gain
+		var aim := lerpf(0.225, 0.185, near) / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.0, near))      # (so many stops more, at most)
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, OPEN)
 		meter.auto_exposure_max_sensitivity = lerpf(950.0, 800.0, near) * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * 1.75 * (1.0 - _sky_seen)) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * OPEN * (1.0 - _sky_seen)) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.

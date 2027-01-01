@@ -176,7 +176,7 @@ Render a5977f .8 0
 RenderG 8f938f .8 0
 Clad 7b8386 .5 .4
 CladD 545a5d .5 .4
-CladW a9aaa5 .6 0
+CladW a9aaa5 .6 0 paint
 Clay 91654e .8 0
 Stone a19a8c .8 0
 Lead 8a9092 .5 .4
@@ -186,25 +186,25 @@ DoorR 7d3f33 .6 0
 Pit 24262a .95 0 gravel
 Pitw 5b4a40 .9 0 brick
 Pane 3f4b52 .3 .1
-# steel, ducts, machines
+# steel, ducts, machines. `paint` is drawn like plain: a row of their own, by which roof_look.gdshaderinc knows the machines
 Steel 4f504e .6 0
 SteelR 6f4535 .8 0
 Wire 8b8f8c .5 .4
 Duct 9aa0a1 .5 .4
 DuctJ 7f8587 .5 .4
-Wrap aba99f .6 0
-UnitA a9a699 .6 0
-UnitB 949a9b .6 0
-UnitC b4b4ae .6 0
-UnitD 857f6e .6 0
-UnitAF 9d9a8e .6 0
-UnitAG 7f7d74 .6 0
-UnitBF 8a8f90 .6 0
-UnitBG 6f7475 .6 0
-UnitCF a7a7a2 .6 0
-UnitCG 868783 .6 0
-UnitDF 7c7667 .6 0
-UnitDG 656156 .6 0
+Wrap aba99f .6 0 paint
+UnitA a9a699 .6 0 paint
+UnitB 949a9b .6 0 paint
+UnitC b4b4ae .6 0 paint
+UnitD 857f6e .6 0 paint
+UnitAF 9d9a8e .6 0 paint
+UnitAG 7f7d74 .6 0 paint
+UnitBF 8a8f90 .6 0 paint
+UnitBG 6f7475 .6 0 paint
+UnitCF a7a7a2 .6 0 paint
+UnitCG 868783 .6 0 paint
+UnitDF 7c7667 .6 0 paint
+UnitDG 656156 .6 0 paint
 Coil 5a6165 .6 0
 Fan 2b2e30 .6 0
 FanM 6a6e6f .5 .4
@@ -215,9 +215,9 @@ LouvM 7e8587 .5 .4
 Lout0 9d9078 .6 0
 LoutG 5d564a .6 0
 LoutM 8c816d .6 0
-Louw0 a9aaa5 .6 0
+Louw0 a9aaa5 .6 0 paint
 LouwG 666764 .6 0
-LouwM 999a95 .6 0
+LouwM 999a95 .6 0 paint
 Orange b5643a .6 0
 Yellow b09a5c .6 0
 Pipe 8a5a48 .6 0
@@ -232,7 +232,7 @@ TankLidR 77503f .8 0
 TankSteel 7d8a86 .6 0
 # glass over rooms; Glo is lit from below after dark
 GlaBar 4c5452 .6 0
-GlaBarW a4a59e .6 0
+GlaBarW a4a59e .6 0 paint
 GlaBarG 55695d .6 0
 GlaA0 7c8d8b .3 .1
 GlaA1 8a9b98 .3 .1
@@ -281,7 +281,7 @@ SedE 8f887b .95 0 gravel
 Cell 26354a .3 .1
 CellF 33425a .3 .1
 Skyl 9fa79a .6 0
-Vent 868885 .6 0
+Vent 868885 .6 0 paint
 VentD 6a6c69 .6 0
 RigRail 55585a .5 .4
 RigPad 8b877d .8 0

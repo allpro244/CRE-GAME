@@ -138,56 +138,120 @@ class Part:
 
 
 def signal():
-    """A signalled corner: a pole with a mast arm out over the street (+y), two three-lamp
-    heads hanging from the arm facing the oncoming traffic (+x: the heads look along -x),
-    a pole-mounted head for the near lane, a pedestrian head facing across the side street
-    (-x), a push-button box, and street-name blades on top (blank green; life may letter
-    them). Lens materials (lamp_red/amber/green, ped_walk/ped_stop) are lit by
-    godot/signal_lamp.gdshader."""
+    """New York's signalled corner (photographs of First and Tenth Avenue): an eight-sided pole of galvanized steel on a cast
+    foot, a bent mast arm out over the street (+y), a short cross arm on the pole's top, and at the arm's tip two heads at right
+    angles. The one looking along -x faces the traffic that comes up to the corner (along +x), the one looking along +y the side
+    street's. A third hangs on the pole for the near lane, and two walk signs below it face those who come over the side street
+    (+x) and over this one (+y). Two street-name blades (blank green), a push-button box.
+    Heads are yellow, paint of many summers, with a deep visor over each lens, black within. The lenses (lamp_red/amber/green,
+    ped_walk/ped_stop) are lit by godot/signal_lamp.gdshader, which reads from a lens' normal what traffic it faces.
+    (The two wires that hold the arm are left out: from 30 m on they are thinner than a pixel, a row of blinking dots.)"""
     reset()
-    pole = mat("pole", (0.03, 0.035, 0.03), 0.5, 0.5)
-    box = mat("signal", (0.02, 0.02, 0.015), 0.5)
-    hood = mat("hood", (0.02, 0.02, 0.02), 0.6)
-    blade = mat("blade", (0.02, 0.18, 0.08), 0.4)
-    btn = mat("button", (0.75, 0.6, 0.05), 0.4)
+    steel = mat("galvanized", (0.255, 0.263, 0.268), 0.6)
+    dark = mat("mastarm", (0.095, 0.098, 0.10), 0.65)
+    yellow = mat("signalyellow", (0.170, 0.112, 0.021), 0.6)
+    black = mat("signalblack", (0.012, 0.012, 0.012), 0.7)
+    blade = mat("blade", (0.012, 0.115, 0.055), 0.45)
     p = Part()
-    p.cyl(pole, (0, 0, 0.25), 0.18, 0.5, 10)
-    p.cyl(pole, (0, 0, 3.5), 0.1, 7.0, 10, r2=0.08)
-    p.cyl(pole, (0, 3.2, 6.3), 0.07, 6.4, 8, "Y")
-    p.cyl(pole, (0, 1.1, 5.7), 0.03, 2.5, 6, "Y")          # the arm's brace
-    # heads face the traffic coming along the street toward the corner: along +x, looking -x
-    for y in (3.0, 5.6):
-        p.cyl(pole, (0, y, 6.05), 0.025, 0.5, 6)
-        signal_head_x(p, box, hood, 0.0, y, 5.25)
-    signal_head_x(p, box, hood, 0.15, 0.0, 3.2)
-    # the pedestrian head, facing across the side street (-y side of the pole: the footway)
-    ped_w = mat("ped_walk", (0.1, 0.1, 0.1), 0.2)
-    ped_s = mat("ped_stop", (0.1, 0.1, 0.1), 0.2)
-    p.box(box, (0.0, -0.22, 2.75), (0.36, 0.26, 0.6))
-    p.box(ped_s, (0.0, -0.36, 2.9), (0.24, 0.01, 0.22))
-    p.box(ped_w, (0.0, -0.36, 2.62), (0.24, 0.01, 0.22))
-    # the push button for the crossing
-    p.box(btn, (-0.13, 0.0, 1.1), (0.08, 0.14, 0.22))
-    # street-name blades, crossed
-    p.box(blade, (0, 0.7, 7.05), (0.03, 1.4, 0.26))
-    p.box(blade, (0.7, 0, 7.35), (1.4, 0.03, 0.26))
-    p.save("signal")
+    # (flat sides face the street: turned by a 16th of a turn)
+    _eight(p, steel, [(0.20, 0.0), (0.20, 0.10), (0.155, 0.16), (0.145, 0.52), (0.105, 0.60), (0.066, 6.45), (0.080, 6.47), (0.080, 6.55), (0.0, 6.62)])
+    # the mast arm: it leaves the pole steeply and lies nearly level over the lanes
+    _eight(p, steel, [(0.125, 4.52), (0.125, 4.94)], True)
+    _tube(p, dark, [(0, 0.05, 4.72), (0, 1.2, 5.32), (0, 2.5, 5.80), (0, 3.9, 6.08), (0, 5.25, 6.16)], 0.062, 0.036, 6)
+    p.cyl(dark, (0, 0, 6.28), 0.026, 1.0, 6, "X")
+    # the pair at its tip, between two short arms round a pipe
+    y = 5.2
+    p.cyl(steel, (0, y, 5.55), 0.024, 1.18, 6)
+    signal_head(p, yellow, black, (-0.10, y - 0.17, 5.48), 0)
+    signal_head(p, yellow, black, (0.17, y + 0.10, 5.48), 1)
+    for z in (5.00, 5.96):
+        p.box(yellow, (0.0, y - 0.085, z), (0.05, 0.22, 0.03))
+        p.box(yellow, (0.085, y, z), (0.22, 0.05, 0.03))
+    # the one on the pole
+    signal_head(p, yellow, black, (-0.05, 0.36, 3.35), 0)
+    for z in (2.87, 3.83):
+        p.box(yellow, (0.0, 0.21, z), (0.05, 0.36, 0.03))
+    # the walk signs: a yellow box, a black face, the hand over the man
+    for turn in (0, 1):
+        def at(out, side, z):      # (out: the way it looks, +x or +y)
+            return (out, side, z) if turn == 0 else (side, out, z)
+        def size(deep, wide, high):
+            return (deep, wide, high) if turn == 0 else (wide, deep, high)
+        z = 2.62 if turn == 0 else 2.36
+        p.box(yellow, at(0.24, 0.0, z), size(0.17, 0.44, 0.42))
+        p.box(black, at(0.327, 0.0, z), size(0.012, 0.37, 0.35))
+        for name, dx in (("ped_stop", -0.085), ("ped_walk", 0.085)):
+            _pane(p, mat(name, (0.1, 0.1, 0.1), 0.2), at(0.335, dx, z), turn, 0.13, 0.22)
+    p.box(mat("button", (0.170, 0.112, 0.021), 0.6), (-0.12, 0.0, 1.1), (0.06, 0.12, 0.2))
+    # the blades, one under the other
+    p.box(blade, (-0.47, 0.0, 4.30), (0.78, 0.02, 0.23))
+    p.box(blade, (0.0, 0.47, 4.05), (0.02, 0.78, 0.23))
+    p.save("signal", recalc=False)
 
 
-def signal_head_x(p, box, hood, x, y, z):
-    """a three-lamp head looking along -x"""
-    back = mat("backplate", (0.02, 0.02, 0.02), 0.6)
-    edge = mat("backedge", (0.8, 0.62, 0.05), 0.5)
-    p.box(edge, (x + 0.12, y, z), (0.015, 0.58, 1.18))
-    p.box(back, (x + 0.115, y, z), (0.02, 0.54, 1.14))
-    p.box(box, (x, y, z), (0.22, 0.34, 1.0))
-    for i, nm in enumerate(("lamp_red", "lamp_amber", "lamp_green")):
-        lz = z + 0.3 - i * 0.3
-        lens = mat(nm, (0.1, 0.1, 0.1), 0.2)
-        p.cyl(lens, (x - 0.115, y, lz), 0.11, 0.02, 12, "X")
-        p.box(hood, (x - 0.2, y, lz + 0.12), (0.16, 0.26, 0.02))
-        p.box(hood, (x - 0.2, y - 0.125, lz + 0.04), (0.16, 0.02, 0.16))
-        p.box(hood, (x - 0.2, y + 0.125, lz + 0.04), (0.16, 0.02, 0.16))
+def _eight(p, m, prof, flat=False):
+    """an eight-sided pole from a profile [(r, z), ...], its flats square to x and y, every side of it lit as the flat it is"""
+    k = p.mi(m)
+    def ring(r, z):
+        return [p.bm.verts.new((math.cos((i + 0.5) / 8 * math.tau) * r, math.sin((i + 0.5) / 8 * math.tau) * r, z)) for i in range(8)]
+    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
+        a = ring(r0, z0)
+        b = ring(r1, z1) if r1 else [p.bm.verts.new((0, 0, z1))] * 8
+        for i in range(8):
+            j = (i + 1) % 8
+            p.bm.faces.new(list(dict.fromkeys([a[i], a[j], b[j], b[i]]))).material_index = k
+    if flat:
+        for (r, z), up in ((prof[0], False), (prof[-1], True)):
+            a = ring(r, z)
+            p.bm.faces.new(a if up else list(reversed(a))).material_index = k
+
+
+def _pane(p, m, c, turn, wide, high):
+    """an upright sheet at c that looks along +x, or along +y (turn 1)"""
+    w, h = wide / 2, high / 2
+    at = [(0, -w, -h), (0, w, -h), (0, w, h), (0, -w, h)] if turn == 0 else [(w, 0, -h), (-w, 0, -h), (-w, 0, h), (w, 0, h)]
+    p.bm.faces.new([p.bm.verts.new((c[0] + q[0], c[1] + q[1], c[2] + q[2])) for q in at]).material_index = p.mi(m)
+
+
+def signal_head(p, yellow, black, c, turn):
+    """a three-lamp head round c, looking along -x, or along +y (turn 1): three boxes with cut edges, and over each lens a visor
+    as deep as the lens is wide, open below"""
+    def q(out, side, up):      # (out: the way it looks; side: to its left)
+        return (c[0] - out, c[1] + side, c[2] + up) if turn == 0 else (c[0] + side, c[1] + out, c[2] + up)
+    W, D, H, E = 0.148, 0.095, 0.148, 0.035      # half a box's width and depth, half its height, its cut edge
+    plan = [(D, -W + E), (D, W - E), (D - E, W), (-D + E, W), (-D, W - E), (-D, -W + E), (-D + E, -W), (D - E, -W)]
+    for i, name in enumerate(("lamp_red", "lamp_amber", "lamp_green")):
+        z = 0.304 * (1 - i)
+        for a, b in zip(plan, plan[1:] + plan[:1]):
+            _outward(p, yellow, [q(*a, z - H), q(*b, z - H), q(*b, z + H), q(*a, z + H)], c, q, z)
+        _outward(p, yellow, [q(*a, z + H) for a in plan], c, q, z)
+        _outward(p, yellow, [q(*a, z - H) for a in plan], c, q, z)
+        R = 0.114
+        ring = [(math.cos(t) * R * 0.97, math.sin(t) * R * 0.97) for t in (math.tau * k / 12 for k in range(12))]
+        _outward(p, mat(name, (0.1, 0.1, 0.1), 0.2), [q(D + 0.006, s, z + u) for s, u in ring], c, q, z)
+        # the visor: longest at the top
+        arc = [math.radians(-38 + 256 * k / 8) for k in range(9)]
+        for t0, t1 in zip(arc, arc[1:]):
+            l0, l1 = (0.10 + 0.115 * (0.5 + 0.5 * math.sin(t)) for t in (t0, t1))
+            for m, r, inside in ((yellow, R + 0.006, False), (black, R, True)):
+                pts = [q(D, math.cos(t0) * r, z + math.sin(t0) * r), q(D + l0, math.cos(t0) * r, z + math.sin(t0) * r), q(D + l1, math.cos(t1) * r, z + math.sin(t1) * r), q(D, math.cos(t1) * r, z + math.sin(t1) * r)]
+                _outward(p, m, pts, c, q, z, inside, True)
+
+
+def _outward(p, m, pts, c, q, z, inside=False, visor=False):
+    """a face of a signal's head that looks away from the middle of its box (a visor's: from the lens' axis; inside: toward it)"""
+    from mathutils import Vector
+    v = [Vector(x) for x in pts]
+    n = (v[1] - v[0]).cross(v[2] - v[0])
+    mid = sum(v, Vector()) / len(v)
+    o = Vector(q(0.0, 0.0, z))
+    way = mid - o
+    if visor:
+        axis = Vector(q(1.0, 0.0, z)) - o
+        way -= axis * way.dot(axis)
+    if (n.dot(way) < 0) != inside:
+        v.reverse()
+    p.bm.faces.new([p.bm.verts.new(x) for x in v]).material_index = p.mi(m)
 
 
 def namepost():
@@ -420,17 +484,14 @@ def drain():
 
 
 def treepit():
-    """a street tree's pit, squared to the kerb (x along it): a granite edge 1.5 m, dark
-    mulch inside, a low iron guard of hoops on three bars"""
+    """a street tree's pit, squared to the kerb (x along it): one flag of 1.5 m left out, dark mulch up to the edge of its
+    neighbours, a low iron guard of hoops on three bars. (A pale granite edge drew a white frame round every tree of a street.)"""
     reset()
-    granite = mat("pitgranite", (0.42, 0.41, 0.4), 0.7)
     mulch = mat("mulch", (0.05, 0.035, 0.025), 1.0)
     iron = mat("guard", (0.02, 0.02, 0.02), 0.5, 0.6)
     p = Part()
-    for x, y, sx, sy in ((0, 0.69, 1.5, 0.12), (0, -0.69, 1.5, 0.12), (0.69, 0, 0.12, 1.26), (-0.69, 0, 0.12, 1.26)):
-        p.box(granite, (x, y, 0.006), (sx, sy, 0.012))
-    p.box(mulch, (0, 0, 0.004), (1.26, 1.26, 0.008))
-    r = 0.66
+    p.box(mulch, (0, 0, 0.004), (1.5, 1.5, 0.008))
+    r = 0.72
     for x, y, sx, sy in ((0, r, 2 * r, 0.025), (0, -r, 2 * r, 0.025), (r, 0, 0.025, 2 * r), (-r, 0, 0.025, 2 * r)):
         p.box(iron, (x, y, 0.3), (sx, sy, 0.025))
     for i in range(4):
@@ -456,11 +517,11 @@ def tactile():
 def kerbramp():
     """A dropped kerb at a crossing: a concrete wedge from the footway (z 0.16 at y = 0,
     the kerb line, carried 0.35 m back over the kerb stone) down to the road at y = 1.1
-    (+y runs out into the road), flared at the sides, with a field of yellow tactile domes
-    on its lower half. 1.6 m wide (x)."""
+    (+y runs out into the road), flared at the sides, with a field of tactile domes on its
+    lower half, in the brick red of New York's corners. 1.6 m wide (x)."""
     reset()
     conc = mat("rampconcrete", (0.2, 0.2, 0.2), 0.85)
-    dome = mat("tactile", (0.75, 0.5, 0.03), 0.6)
+    dome = mat("tactile", (0.25, 0.072, 0.054), 0.75)
     p = Part()
     W2 = 0.8
     H = 0.16

@@ -49,13 +49,13 @@ void fragment() {
 	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
 	bool parked = ic.a < 0.25;
 	float brake = ic.a > 0.75 ? 1.0 : 0.0;
-	vec3 base; float open = 0.0; vec3 bent = vec3(0.0);
+	vec3 base; float open = 0.0;
 	bool photo = photo_look.x > 0.5;
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, ic.rgb, own, brake, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
+		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open);
 		coat = 0.0; nudge = vec3(0.0);
-		SPECULAR = is_pane(vc.a) ? PANE : COAT;
+		if (is_pane(vc.a)) SPECULAR = PANE;
 		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
 		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
@@ -77,9 +77,7 @@ void fragment() {
 		else IRRADIANCE.rgb *= day_on(vc, mp, marks);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			// (the engine dims what is mirrored in deep shade, by a guess: taken back)
-			float dim = clamp(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 0.15, 1.0);
-			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL) + bent), ahead) * (1.0 - sn) * step(UNDER, mp.y) / dim, 1.0);
+			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
 			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW), ahead) * open;
 		}
 	}

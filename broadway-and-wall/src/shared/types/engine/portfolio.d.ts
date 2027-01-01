@@ -1,5 +1,5 @@
 import type { ParcelTable } from "@/data/types";
-import type { GameState, Rival } from "./types";
+import type { GameState, Rival, SaleInstructions } from "./types";
 /** A fund behind its pace rings an owner unprompted once this far through the cycle to its LPs' next review, which it would lose at today's pace (deployRamp, rivals.ts) — past half the time to its deadline ([K]). */
 export declare const RING_RAMP = 0.5;
 /**
@@ -68,12 +68,31 @@ export declare function portfolioQuote(s: GameState, parcels: ParcelTable, bbls:
 export declare function onFundBook(s: GameState, bbl: string): boolean;
 /** A bundle with deeds on both the fund's book and the sponsor's. */
 export declare function mixesVehicles(s: GameState, bbls: string[]): boolean;
-export declare function listPortfolio(s: GameState, parcels: ParcelTable, bbls: string[], ask: number): {
+/** `mode` absent: marketed. `instructions`: your broker's limits from the day it is listed. */
+export declare function listPortfolio(s: GameState, parcels: ParcelTable, bbls: string[], ask: number, mode?: "marketed" | "quiet", instructions?: SaleInstructions): {
     s: GameState;
     err?: string;
     msg?: string;
 };
 export declare function delistPortfolio(s: GameState): GameState;
+/** Your broker's limits on the package for sale; `{}` or null withdraws them. */
+export declare function setPortfolioInstructions(s: GameState, ins: SaleInstructions | null): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** One price to every bidder that can still be countered, each answering as it does to counterPortfolio. */
+export declare function counterAllPortfolio(s: GameState, price: number): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** The bidders asked once for their best and final, by the rule one building's are (bestAndFinal). Not on a quiet package. */
+export declare function portfolioBestAndFinal(s: GameState, parcels: ParcelTable): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
 /** Move the ask. A portfolio that has sat for six months is telling you something. */
 export declare function repricePortfolio(s: GameState, ask: number): {
     s: GameState;
@@ -189,7 +208,8 @@ export interface PortfolioSettlement {
     /** The bundle is the fund's book: `netToYou` is what reaches the vehicle, not the sponsor. */
     toFund: boolean;
 }
-export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, bbls: string[], price: number): PortfolioSettlement;
+/** `mode`: how the package is or would be sold, for its broker's fee. Absent: the package for sale's own. */
+export declare function portfolioSettlement(s: GameState, parcels: ParcelTable, bbls: string[], price: number, mode?: "marketed" | "quiet"): PortfolioSettlement;
 /**
  * CLOSE IT. Every building settles individually, because that is what actually
  * happens at the table: one price for the portfolio, allocated across the

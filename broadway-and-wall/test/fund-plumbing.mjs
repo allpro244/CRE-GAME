@@ -102,7 +102,9 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       // PASS-THROUGH: the vehicle pays no tax; the sponsor pays its co-invest
       // share of the gain, and nothing else, from its own account.
       const share = E.gpCapitalShare(g.fund);
-      const fullTax = book.legs.reduce((a2, leg) => a2 + E.saleTaxQuote(g.holdings[leg.bbl], leg.price, g).tax, 0);
+      // (on what the package leaves after its costs, a listing's broker among them: each quote here is of a building not listed)
+      const alone = book.legs.map((leg) => E.saleTaxQuote(g.holdings[leg.bbl], leg.price, g)), sum = (k) => alone.reduce((a2, q) => a2 + q[k], 0);
+      const fullTax = sum("tax") * (book.toSeller / sum("net"));
       ok("the sponsor's tax is its co-invest share of the vehicle's gain", fullTax>0 && book.tax>0 && share > 0 && share < 0.1 && Math.abs(book.tax - fullTax * share) <= book.legs.length,
         `${M(book.tax)} = ${(share * 100).toFixed(1)}% of ${M(fullTax)}`);
       ok("sponsor cash does not take the fund's proceeds — only its own tax leaves it", Math.abs(dCash + book.tax) < 1, `Δcash ${M(dCash)} vs tax ${M(-book.tax)}`);

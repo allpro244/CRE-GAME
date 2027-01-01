@@ -277,6 +277,14 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 - Buyers ask about a point more of income for the price (one Great City town's offices over 30 years: 7.5% before, 9.0% after). Pension and foreign money used to bid small buildings up. Small towns' prices a foot are about 5% lower and Great City's are the same.
 - Small towns start fewer new builders. One saved test town that has stopped growing breaks almost no ground now, where the old rules built two or three projects a year. The big towns build more floor area than before.
 
+**Fixed after it was in: private owners' money** (`streetloans.rs` `read_again`, `privatebuyers.rs`; tests in `engine-rs/tests/private_owner_money.rs`). A review of the code found:
+- Part of an owner's last sale was held as a reserve for buildings it no longer had, and left the town at the next quarter. An owner also went on being paid the rent of a building it had sold or lost until then. Its book is now read again the day it buys, sells or loses one.
+- What it had put by never paid the running costs of buildings that lose money.
+- An owner selling everything it has could still buy, and partners who had once bought out a late partner never could.
+- It could spend the money it needed for a loan falling due, and its limit near the smallest loan a bank writes came out half of what it could pay.
+- The owner that sold you a building could bid to have it back for less.
+
+`test/money-audit.mjs` now fails where an owner's account closes with money in it.
 **Played again on top of #2260** (new apartments push rents down; six small towns and one Great City, 30 years), the same gains: the top five own 416 → 262 and 1,420 → 416 buildings, and 70.0 → 65.6% and 74.3 → 44.3% of those are under 20,000 square feet.
 
 **What buyers pay against the cost of building new**, on that code: the sale price over the land's value plus a new building of the same size, 30 years of two Great City towns and 12 of a World City. On the 5% of lots with the dearest land, pension, foreign, open-end and REIT money pays over it in 38% of its purchases (median 0.94 of it), and everyone else in 13% (0.69). On the top 1% of lots the median is 0.66: most of what stands there is old and small, and the price is mostly land. Nobody is told to overpay. It comes from the return each kind of money asks.

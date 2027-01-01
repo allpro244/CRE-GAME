@@ -113,10 +113,12 @@ pub fn note_opening(s: &mut GameState, bbl: &str, basis: f64, ltc: f64, land: Op
 }
 
 /// dev.ts depositLeg: a deposit paid at signing (amt > 0), or handed back (amt < 0), between a firm and a holder.
-pub(super) fn deposit_leg(s: &mut GameState, ri: usize, holder: &str, amt: f64) {
+pub fn deposit_leg(s: &mut GameState, ri: usize, holder: &str, amt: f64) {
     let amt = round(amt);
     if amt == 0.0 || amt.is_nan() { return; }
     s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - amt);
+    // (handed back out of all the owner has: it may have put the deposit by since)
+    if amt < 0.0 { return super::privatebuyers::spend(s, holder, -amt); }
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(holder).map_or(0.0, |v| v.0);
     cash.set(holder, JsNum(round(was + amt)));

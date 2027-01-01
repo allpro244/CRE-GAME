@@ -698,7 +698,7 @@ func _place_map_camera() -> void:
 		focus.y += blend * minf(0.32 * dist, 64.0)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(focus + dir * reach, focus, Vector3.UP)
-	_set_map_lighting_range(reach)
+	if not walk_flying: _set_map_lighting_range(reach)      # (on its way out of a street the eye's own height counts)
 
 
 # OpenGL depth quantization grows approximately with distance squared.
@@ -1221,7 +1221,7 @@ func _walk_flight_step(delta: float) -> void:
 	var to := cam.global_transform
 	cam.global_transform = flight(_wf_from, to, _wf_t, _wf_down)
 	cam.fov = lerpf(_wf_fov, cam.fov, smoothstep(0.0, 1.0, _wf_t))
-	if walking: _set_map_lighting_range(maxf(120.0, cam.global_position.y))
+	_set_map_lighting_range(maxf(120.0, cam.global_position.y))      # (down and up alike, or the light would jump on the first step up)
 
 
 # where the eye is, `t` of the way: over the roofs and straight down above the lower end, never across a wall. It looks

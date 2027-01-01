@@ -78,16 +78,23 @@ static func stone(picture: String, tint: Color) -> Vector3:
 # A material of one plain stone: what makes its color the one that wall_look.gdshaderinc wall_paint gives its wall.
 static func plain_stone(stone_color: Color) -> Vector3:
 	var c := stone_color.srgb_to_linear()
-	if c.r < c.g * 0.98 or c.g <= c.b: return Vector3.ONE
+	var red := c.r / maxf(c.g, 0.0001)
+	var blue := c.b / maxf(c.g, 0.0001)
 	var light := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
-	var pale := smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, c.r / c.g))
-	var blue := minf(c.b / c.g + 0.125 * pale, 1.0)
+	var less := (minf(light, 0.16) + 0.34 * maxf(light - 0.16, 0.0) + 0.21 * maxf(light - 0.45, 0.0)) / maxf(light, 0.001)
+	var own := Vector3(maxf(c.r, 0.0001), maxf(c.g, 0.0001), maxf(c.b, 0.0001))
+	var slate := smoothstep(1.04, 1.16, blue / maxf(red, 1.0))
+	var apart := maxf(slate, (1.0 - smoothstep(0.94, 1.0, red)) * (1.0 - smoothstep(0.96, 1.02, blue)))
+	var mine := own.lerp(Vector3.ONE * light, lerpf(0.34, 0.66, slate))
+	var pale := smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, red))
+	blue = minf(blue, lerpf(blue, 0.86, 0.5 * pale)) + 0.03 * pale
 	blue = maxf(blue, lerpf(blue, 0.5, 0.6))
-	var o := Vector3(c.r * (1.0 + 0.02 * pale), c.g, c.g * blue)
+	red = lerpf(red, 1.0, 0.5 * pale) if red < 0.98 else red * (1.0 + 0.05 * pale)
+	var o := Vector3(red, 1.0, blue)
 	o *= light / o.dot(Vector3(0.2126, 0.7152, 0.0722))
-	var red := (o.x - o.z) / maxf(light, 0.001)
+	red = (o.x - o.z) / maxf(light, 0.001)
 	if red > 0.85: o = Vector3.ONE * light + (o - Vector3.ONE * light) * (0.85 + 0.42 * (red - 0.85)) / red
-	return o / Vector3(c.r, c.g, maxf(c.b, 0.0001))
+	return o.lerp(mine, apart) * less / own
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus
@@ -228,10 +235,15 @@ static func expose(el: float, clear := 1.0) -> float:
 
 # A street deep between towers has a tenth of the light of an open square, its walls a twentieth of a wall in the sun. Cameras and
 # developers hold the shade against that: in 22 daylight air photos the same wall is 4.4 to 23 times as bright in the sun as in
-# the shade, where the light alone with a camera's contrast would make it 30 to 100. So the shade is lifted by HOLD.x, and the
-# deeper a spot lies the more: by the power HOLD.y of what it gets against an open place. That is done to the light and not to
-# the picture, so no edge can have a halo (city_light.gdshaderinc).
-static var HOLD := Vector2(1.35, 0.35)
+# the shade, in the middle 6.7, where the light alone with a camera's contrast would make it 30 to 100 down there. So a deep
+# spot is lifted, the deeper the more: by the power HOLD.y of what it gets against an open place, which itself keeps its light
+# (HOLD.x; lifted by a third as well, the same wall stood only 3.8 to 1 and the town looked lit from everywhere). That is done to
+# the light and not to the picture, so no edge can have a halo (city_light.gdshaderinc).
+# Down in a street all of it is lifted, by HOLD_NEAR: whoever takes a picture there opens for the shade they stand in. In the
+# middle of 16 daylight photos from streets the road lies at L* 65 in the sun and 20 in the shade and the darkest quarter ends at
+# the code 57 of 255; with the lift of the air ours came to 70, 14 and 37.
+static var HOLD := Vector2(0.95, 0.35)
+static var HOLD_NEAR := 1.9
 
 # From light to picture as cameras draw it: the middle of what 14 cameras' own pictures do (Nikon, Canon, Sony, Fujifilm, Pentax
 # and Olympus), in half stops from six under the middle grey to four over it. Steep in the middle, a soft toe, white 3.4 stops
@@ -241,7 +253,8 @@ const CAMERA := [3.8, 5.0, 6.6, 8.7, 11.7, 16.2, 22.2, 30.2, 40.0, 53.3, 71.2, 9
 const CLIP := 1.912
 const ALONE := 1.32      # a building by itself, or seen from a roof near by, is taken 0.4 stops more open than a city from the air
 const BLACK := 0.006
-static var _curve: ImageTexture
+static var _curves: Array[ImageTexture] = []      # one for each step of the white balance
+static var _codes := PackedFloat32Array()      # the curve alone
 
 static func developed(light: float) -> float:
 	var x := maxf(light - BLACK, 0.0) * CLIP / (CLIP - BLACK)
@@ -252,13 +265,36 @@ static func developed(light: float) -> float:
 	return cubic_interpolate(CAMERA[i], CAMERA[i + 1], CAMERA[maxi(i - 1, 0)], CAMERA[mini(i + 2, CAMERA.size() - 1)], minf(at - i, 1.0)) / 255.0
 
 
-# as the table the engine reads each color through, in even steps of the screen's own scale
-static func curve() -> ImageTexture:
-	if _curve == null:
-		var n := 1024
-		var a := Image.create(n, 1, false, Image.FORMAT_RGBAH)
-		for i in n:
-			var y := 1.0 if i == n - 1 else clampf(developed(Color((i + 0.5) / n, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0)
-			a.set_pixel(i, 0, Color(y, y, y))
-		_curve = ImageTexture.create_from_image(a)
-	return _curve
+# THE WHITE BALANCE goes with the eye: from the air the sun's light is white. Down in a street, where much of what is seen has only
+# the sky's blue light, a camera sets itself for both: in those 16 photos the road in the sun has b* +3 and in the shade -5, with
+# the sun's light as white ours had -2 and -10. Red and blue are weighed by this much (WARM) down there.
+const WARM := Vector2(1.05, 0.88)
+const WARM_STEPS := 5
+
+# as the table the engine reads each color through, in even steps of the screen's own scale; `warm` from 0 (the air) to 1
+static func curve(warm := 0.0) -> ImageTexture:
+	if _curves.is_empty():
+		for i in 1024: _codes.append(1.0 if i == 1023 else clampf(developed(Color((i + 0.5) / 1024.0, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0))
+		for step in WARM_STEPS + 1: _curves.append(_balanced(float(step) / WARM_STEPS))
+	return _curves[roundi(clampf(warm, 0.0, 1.0) * WARM_STEPS)]
+
+
+static func _balanced(warm: float) -> ImageTexture:
+	# (a color's light times g: on the screen's scale, above its first few steps, a shift of the whole by g to the power 1/2.4)
+	var red := pow(lerpf(1.0, WARM.x, warm), 1.0 / 2.4)
+	var blue := pow(lerpf(1.0, WARM.y, warm), 1.0 / 2.4)
+	var n := _codes.size()
+	var a := Image.create(n, 1, false, Image.FORMAT_RGBAH)
+	for i in n:
+		var c := _codes[i]
+		if warm > 0.0:
+			var x := (i + 0.5) / n + 0.055
+			var burnt := smoothstep(0.94, 1.0, (i + 0.5) / n)      # (what is burnt out is white in any light)
+			a.set_pixel(i, 0, Color(lerpf(_code_at((x * red - 0.055) * n - 0.5), 1.0, burnt * burnt), c, lerpf(_code_at((x * blue - 0.055) * n - 0.5), 1.0, burnt * burnt)))
+		else: a.set_pixel(i, 0, Color(c, c, c))
+	return ImageTexture.create_from_image(a)
+
+
+static func _code_at(at: float) -> float:
+	var i := clampi(int(at), 0, _codes.size() - 2)
+	return lerpf(_codes[i], _codes[i + 1], clampf(at - i, 0.0, 1.0))

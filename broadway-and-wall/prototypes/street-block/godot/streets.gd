@@ -512,7 +512,10 @@ func stand_ground() -> void:
 	var sea := _lie(_laid[3], self)
 	sea.layers = Layers.WATER
 	ground_mis.append(sea)
-	if _laid[4].get_surface_count() > 0: ground_mis.append(_lie(_laid[4], self))
+	if _laid[4].get_surface_count() > 0:      # (the slips, with the harbour: under the city's probe they were bluer than it)
+		var calm := _lie(_laid[4], self)
+		calm.layers = Layers.WATER
+		ground_mis.append(calm)
 	if _laid[5][0].get_surface_count() > 0:
 		ground_mis.append(_lie(_laid[5][0], plain_roads))
 		round_ponds = _lie(_laid[5][1], self)

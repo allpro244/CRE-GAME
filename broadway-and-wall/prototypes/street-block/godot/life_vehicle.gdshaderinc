@@ -66,6 +66,30 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed, f
 }
 
 
+// A cyclist's legs (blender/life_kit.py bike): in the model they hang straight down from the hip, UV.x says which (its sign the side; 1 thigh, 2
+// shin, 3 shoe) and UV.y is 0 on nothing else. The shoe goes round with its pedal, the other half a turn behind, and the knee follows.
+// `turn`: how far the crank has turned. (In the plane they move in: up, back.)
+const vec2 HIP = vec2(0.95, 0.17);
+const float BONE = 0.42;      // (hip to knee, knee to ankle)
+vec3 pedal(vec3 v, inout vec3 n, vec2 uv, float turn) {
+	if (abs(uv.y) > 0.5 || uv.x == 0.0 || abs(uv.x) > 3.5) return v;
+	float a = turn + (uv.x > 0.0 ? 0.0 : 3.14159);
+	vec2 way = vec2(0.39, 0.11) + 0.17 * vec2(cos(a), sin(a)) - HIP;
+	float far = min(length(way), 0.835);
+	way = normalize(way);
+	vec2 knee = HIP + way * 0.5 * far + sqrt(BONE * BONE - 0.25 * far * far) * vec2(-way.y, way.x);
+	vec2 ankle = HIP + way * far;
+	if (abs(uv.x) > 2.5) return vec3(v.x, v.yz + ankle - HIP + vec2(2.0 * BONE, 0.0));
+	bool thigh = abs(uv.x) < 1.5;
+	vec2 down = (thigh ? knee - HIP : ankle - knee) / BONE;
+	vec2 front = vec2(-down.y, down.x);
+	vec2 q = v.yz - HIP + vec2(thigh ? 0.0 : BONE, 0.0);
+	v.yz = (thigh ? HIP : knee) - down * q.x - front * q.y;
+	n.yz = -down * n.y - front * n.z;
+	return v;
+}
+
+
 // snow lying on a vehicle's upper faces (model normal up): above 0.3 of city_snow a parked car
 // carries a blanket on its roof, bonnet and boot, a moving one only a thin film, patchy
 float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {

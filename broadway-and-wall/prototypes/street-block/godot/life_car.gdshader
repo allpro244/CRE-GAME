@@ -17,27 +17,15 @@ varying vec4 ic;
 varying flat float own;      // (drive.gd works out the same for the one that is driven)
 varying flat vec2 ahead;     // the way it points, in the world
 
-// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
-// swing about the hip over the crank, the two legs half a turn apart
-vec3 pedal(vec3 v, vec2 uv, float t) {
-	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
-		float ang = 0.5 * sin(t * 7.0 + (uv.x > 0.0 ? 0.0 : 3.14159));
-		float y = v.y - 0.92;
-		float z = v.z - 0.16;
-		v.y = 0.92 + y * cos(ang) - z * sin(ang);
-		v.z = 0.16 + y * sin(ang) + z * cos(ang);
-	}
-	return v;
-}
-
 void vertex() {
 	vc = COLOR;
-	VERTEX = pedal(VERTEX, UV, TIME);
+	vec3 n = NORMAL;
+	VERTEX = pedal(VERTEX, n, UV, TIME * 5.0);
 	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
 	mp = VERTEX;
-	mn = NORMAL;
+	mn = n;
 	marks = UV;
-	NORMAL = photo_swell(vc.a, mp, NORMAL, UV.x);
+	NORMAL = photo_swell(vc.a, mp, n, UV.x);
 	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
 	ic = INSTANCE_CUSTOM;
 	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));

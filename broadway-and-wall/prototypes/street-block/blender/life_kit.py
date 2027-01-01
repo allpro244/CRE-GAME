@@ -376,38 +376,79 @@ def truck(name="car_truck", mixer=False):
     p.export(name)
 
 
-def bike():
-    """A cyclist on a bicycle, facing +y. The rider wears the instance's paint (alpha 1);
-    the legs (UV.y 1, side UV.x) pedal round the crank in life_car/life_flow shaders."""
-    p = Part()
-    FR = (0.08, 0.08, 0.09, 0.0)
-    TY = (0.02, 0.02, 0.02, 0.0)
-    for y in (0.52, -0.52):
-        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=0.34, radius2=0.34, depth=0.04)
-        rot = Matrix.Rotation(math.pi / 2, 3, "Y")
-        for v in res["verts"]:
-            v.co = rot @ v.co + Vector((0, y, 0.34))
-        p._paint(list({f for v in res["verts"] for f in v.link_faces}), TY, (0, 0))
-    crank = Vector((0, 0.0, 0.3))
-    seat = Vector((0, -0.18, 0.88))
-    head = Vector((0, 0.42, 0.95))
-    for a, b in ((Vector((0, -0.52, 0.34)), crank), (crank, seat), (seat, Vector((0, -0.52, 0.34))),
-                 (seat, head), (crank, head), (head, Vector((0, 0.52, 0.34)))):
-        p.bar(a, b, 0.035, FR)
-    p.box((0, 0.42, 1.0), (0.52, 0.03, 0.03), FR)                         # bars
-    p.box((0, -0.18, 0.9), (0.12, 0.24, 0.05), FR)                        # saddle
-    RIDER = (1, 1, 1, 1.0)
-    SK = (0.75, 0.55, 0.42, 0.0)
-    # the rider leaning on the bars: hips on the saddle, torso forward, arms to the bars
-    p.box((0, -0.12, 1.25), (0.38, 0.22, 0.6), RIDER, rot=Matrix.Rotation(-0.55, 3, "X"))
-    p.box((0, 0.12, 1.62), (0.19, 0.21, 0.22), SK)
-    p.box((0, 0.1, 1.74), (0.22, 0.27, 0.1), (0.9, 0.9, 0.9, 0.0))       # helmet
-    for s in (-1, 1):
-        p.bar((s * 0.2, 0.02, 1.45), (s * 0.24, 0.42, 1.02), 0.08, RIDER)
-        # a leg from the hip to the pedal; pedalled in the shader about the crank (UV 1)
-        p.bar((s * 0.11, -0.16, 0.92), (s * 0.12, 0.0, 0.3), 0.12, (0.08, 0.09, 0.14, 0.0), uv=(s, 1))
-    p.export("car_bike")
+def limb(out, pts, sizes, rgba, n=8, uv=None, caps=True, up=(0, 1.0, 0)):
+    """a rounded limb: rings round a line of points, each `sizes` (half across, half deep) wide; its ends are closed"""
+    pts = [np.array(p, float) for p in pts]; rings = []
+    for i, p in enumerate(pts):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]; d /= np.linalg.norm(d)
+        e = np.array(up, float); x = np.cross(e, d); x /= np.linalg.norm(x); y = np.cross(d, x)
+        w, h = sizes[i]
+        rings.append([p + x * w * math.cos(2 * math.pi * k / n) + y * h * math.sin(2 * math.pi * k / n) for k in range(n)])
+    if caps:
+        for end, i, j in ((0, 0, 1), (-1, -1, -2)):
+            d = pts[i] - pts[j]; d /= np.linalg.norm(d); r = min(sizes[i])
+            rings.insert(0 if end == 0 else len(rings), [pts[i] + (q - pts[i]) * 0.55 + d * r * 0.6 for q in rings[i]])
+    k0 = len(out.rows)
+    out.net(rings, rgba, True, deg=70)
+    if caps:
+        out.add(rings[0], [tuple(range(n))[::-1]], rgba, 70); out.add(rings[-1], [tuple(range(n))], rgba, 70)
+    if uv is not None:
+        for r in out.rows[k0:]: r[:, 10] = uv[0]; r[:, 11] = uv[1]
 
+
+CLOTH = (60.0, -1.0)      # (the UV of what a rider wears: the shader's sign that it is no lacquer)
+
+
+def bike(lo=False):
+    """A cyclist on a city bicycle, facing +y. The jacket wears the instance's paint (alpha 1). The legs hang straight down from the hip: the
+    shaders (life_vehicle.gdshaderinc pedal) set each shoe on its pedal and bend the knee (UV.x the side, 1 thigh, 2 shin, 3 shoe; UV.y 0 in the game)."""
+    P = Parts(); n = 4 if lo else 8; m = 10 if lo else 20; shut = not lo      # (the light one leaves a limb's ends open where the next hides them)
+    FR, TY, RIM_, SK = (0.030, 0.030, 0.034, 0.0), (0.016, 0.016, 0.016, 0.0), (0.42, 0.42, 0.43, 0.0), (0.27, 0.155, 0.105, 0.0)
+    TR, SHOE, HAT, HAIR = (0.030, 0.034, 0.048, 0.0), (0.045, 0.045, 0.047, 0.0), (0.055, 0.056, 0.058, 0.0), (0.020, 0.013, 0.010, 0.0)
+    # wheels: a tire as thick as a thumb, a rim, spokes
+    for y in (0.53, -0.53):
+        ring = lambda r, x: [(x, y + r * math.sin(2 * math.pi * k / m), 0.345 + r * math.cos(2 * math.pi * k / m)) for k in range(m)]
+        if lo: P.net([ring(0.305, -0.008), ring(0.345, 0.0), ring(0.305, 0.008), ring(0.305, -0.008)], TY, True, deg=60, flip=True)
+        else:
+            P.net([ring(0.322, -0.018), ring(0.345, -0.010), ring(0.345, 0.010), ring(0.322, 0.018), ring(0.322, -0.018)], TY, True, deg=60, flip=True)
+            P.net([ring(0.322, -0.012), ring(0.322, 0.012), ring(0.302, 0.008), ring(0.302, -0.008), ring(0.322, -0.012)], RIM_, True, deg=50, flip=True)
+        for k in range(4 if lo else 9):
+            a = math.pi * k / (4 if lo else 9); c = np.array([0, math.sin(a), math.cos(a)]) * 0.305
+            P.rod([(0, y, 0.345) - c, (0, y, 0.345) + c], 0.0035 if lo else 0.0022, RIM_, 3)
+        P.rod([(-0.05, y, 0.345), (0.05, y, 0.345)], 0.020, FR, 5)
+    hub, bb, saddle, head = np.array([0, -0.53, 0.345]), np.array([0, -0.06, 0.30]), np.array([0, -0.20, 0.86]), np.array([0, 0.40, 0.86])
+    r = lambda a, b, t=0.016: P.rod([a, b], t, FR, 3 if lo else 6)
+    r(bb, saddle + (0, -0.02, 0.05)); r(saddle + (0, 0.02, -0.08), head + (0, 0, -0.03)); r(bb, head + (0, 0.02, -0.12), 0.019); r(head + (0, 0.03, -0.16), head + (0, -0.03, 0.14), 0.018)
+    for x in (-0.05, 0.05):
+        side = np.array([x, 0, 0]); r(hub + side, bb + side * 0.5, 0.010); r(hub + side, saddle + (0, 0.01, -0.06) + side * 0.3, 0.008); r(np.array([x, 0.53, 0.345]), head + (x * 0.5, 0.035, -0.18), 0.012)
+    P.rod([(-0.27, 0.34, 1.01), (-0.12, 0.39, 1.02), (0.12, 0.39, 1.02), (0.27, 0.34, 1.01)], 0.013, FR, 5)
+    P.box((0, -0.20, 0.915), (0.13, 0.24, 0.05), FR, chamfer=0.0 if lo else 0.018)
+    limb(P, [(0.03, -0.06, 0.30), (0.045, -0.06, 0.30)], [(0.085, 0.085), (0.085, 0.085)], RIM_, m, caps=False, up=(0, 0, 1.0))
+    # the rider's back, bent over the bars: hips, waist, chest, shoulders, collar
+    back = [(0, -0.225, 0.94), (0, -0.205, 1.02), (0, -0.155, 1.12), (0, -0.075, 1.24), (0, 0.02, 1.35), (0, 0.095, 1.425), (0, 0.135, 1.465)]
+    wide = [(0.150, 0.115), (0.172, 0.125), (0.158, 0.112), (0.178, 0.122), (0.200, 0.118), (0.165, 0.090), (0.070, 0.066)]
+    limb(P, back, wide, (1, 1, 1, 1.0), 8 if lo else 14, CLOTH, up=(0, 1.0, 0.3))
+    limb(P, [(0, 0.125, 1.45), (0, 0.175, 1.535)], [(0.055, 0.058), (0.050, 0.055)], SK, n, caps=False)
+    for s in (-1, 1):
+        limb(P, [(s * 0.165, 0.065, 1.405), (s * 0.215, 0.115, 1.345), (s * 0.255, 0.205, 1.195), (s * 0.262, 0.255, 1.120)], [(0.060, 0.062), (0.056, 0.058), (0.047, 0.050), (0.046, 0.048)], (1, 1, 1, 1.0), n, CLOTH, shut)
+        limb(P, [(s * 0.262, 0.250, 1.125), (s * 0.248, 0.305, 1.065), (s * 0.235, 0.345, 1.045)], [(0.045, 0.046), (0.036, 0.038), (0.030, 0.032)], (1, 1, 1, 1.0), n, CLOTH, shut)
+        limb(P, [(s * 0.236, 0.335, 1.048), (s * 0.228, 0.385, 1.035)], [(0.030, 0.030), (0.040, 0.028)], SK, n)
+        # the legs, straight down from the hip: thigh, shin, shoe
+        hip = np.array([s * 0.088, -0.17, 0.95]); q = lambda *p: [hip + (x, y, z) for x, y, z in p]
+        limb(P, q((0, 0, 0.03), (0, 0.0, -0.10), (0, 0.004, -0.28), (0, 0.004, -0.42)), [(0.088, 0.098), (0.083, 0.090), (0.064, 0.068), (0.055, 0.060)], TR, n, (s * 1.0, 1.0), shut)
+        limb(P, q((0, 0.004, -0.42), (0, -0.016, -0.55), (0, -0.010, -0.70), (0, 0.0, -0.80)), [(0.055, 0.060), (0.056, 0.062), (0.044, 0.048), (0.042, 0.046)], TR, n, (s * 2.0, 1.0), shut)
+        limb(P, [hip + (0, -0.05, -0.90), hip + (0, 0.04, -0.89), hip + (0, 0.13, -0.91), hip + (0, 0.19, -0.925)], [(0.034, 0.042), (0.040, 0.050), (0.044, 0.030), (0.034, 0.018)], SHOE, n, (s * 3.0, 1.0), up=(0, 0, 1.0))
+    # the head: jaw, face, a band of dark glasses, hair down to the neck under a helmet
+    H = np.array([0, 0.215, 1.625]); k = 6 if lo else 12
+    limb(P, [H + (0, 0.012, -0.108), H + (0, 0.014, -0.075), H + (0, 0.008, -0.02), H + (0, 0.0, 0.04), H + (0, -0.006, 0.09)], [(0.036, 0.040), (0.058, 0.074), (0.071, 0.090), (0.074, 0.093), (0.060, 0.076)], SK, k, up=(0, 1.0, 0))
+    limb(P, [H + (0, -0.030, -0.085), H + (0, -0.030, -0.02), H + (0, -0.022, 0.05)], [(0.050, 0.052), (0.074, 0.078), (0.077, 0.084)], HAIR, k, up=(0, 1.0, 0))
+    limb(P, [H + (0, 0.0, 0.028), H + (0, -0.002, 0.062), H + (0, -0.006, 0.100), H + (0, -0.010, 0.124)], [(0.088, 0.118), (0.090, 0.122), (0.074, 0.103), (0.040, 0.058)], HAT, k, up=(0, 1.0, 0))
+    if not lo:
+        P.box(H + (0, 0.090, 0.006), (0.126, 0.022, 0.030), (0.016, 0.016, 0.018, 0.0), chamfer=0.006)
+        P.box(H + (0, 0.103, -0.026), (0.024, 0.026, 0.040), SK, chamfer=0.007)
+        for x in (-0.030, 0.0, 0.030):
+            P.rod([H + (x, 0.095, 0.085), H + (x * 1.15, 0.0, 0.1235), H + (x, -0.098, 0.095)], 0.007, (0.012, 0.012, 0.013, 0.0), 3)
+    _car("car_bike" + ("_lo" if lo else ""), np.vstack(P.rows))
 
 
 exec(open(os.path.join(HERE, "truck_body.py")).read())      # bus_kit(), and the cab of a truck
@@ -475,5 +516,6 @@ bus_kit()
 truck()
 truck("car_mixer", mixer=True)
 bike()
+bike(True)
 _write_bin()
 print("LIFE done")

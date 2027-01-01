@@ -20,19 +20,6 @@ varying float brake;
 varying flat float own;
 varying flat vec2 ahead;     // the way it points, in the world
 
-// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
-// swing about the hip over the crank, the two legs half a turn apart, by the metres ridden
-vec3 pedal(vec3 v, vec2 uv, float s) {
-	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
-		float ang = 0.5 * sin(s * 1.4 + (uv.x > 0.0 ? 0.0 : 3.14159));
-		float y = v.y - 0.92;
-		float z = v.z - 0.16;
-		v.y = 0.92 + y * cos(ang) - z * sin(ang);
-		v.z = 0.16 + y * sin(ang) + z * cos(ang);
-	}
-	return v;
-}
-
 void vertex() {
 	vc = COLOR;
 	mp = VERTEX;
@@ -42,14 +29,15 @@ void vertex() {
 	brake = c.brake;
 	own = c.own;
 	ahead = normalize(c.fwd.xz);
-	vec3 v = pedal(VERTEX, UV, c.s) * c.size;
+	vec3 n = NORMAL;
+	vec3 v = pedal(VERTEX, n, UV, c.s * 1.2) * c.size;      // (a turn of the crank is 5.2 m of road)
 	if (photo_look.x < 0.5 && is_ground(COLOR)) v = vec3(0.0, 0.5, 0.0);
 	// placed in the world; the node sits at its chunk's centre, so take that off again
 	VERTEX = c.rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - c.fwd * v.z + c.at - MODEL_MATRIX[3].xyz;
 	marks = UV;
 	vec3 to = CAMERA_POSITION_WORLD - c.at;
 	eye_in = vec3(dot(to, c.rt), to.y, -dot(to, c.fwd)) / c.size;
-	vec3 n = photo_swell(vc.a, mp, NORMAL, UV.x);
+	n = photo_swell(vc.a, mp, n, UV.x);
 	NORMAL = c.rt * n.x + vec3(0.0, 1.0, 0.0) * n.y - c.fwd * n.z;
 }
 

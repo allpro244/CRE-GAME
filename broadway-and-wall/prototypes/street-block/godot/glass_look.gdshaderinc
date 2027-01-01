@@ -268,6 +268,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	float bay = 3.2;
 	float glazed = 0.0;                // and for a design, how much of its wall is window
 	bool fitted = false;
+	float torn = 0.05;                 // how small a window may be and still be told, metres
 	{
 		// The map's walls are ramps a cell wide: of the four cells around the spot, the tallest is the house the look ran into.
 		ivec2 size = textureSize(city_heights, 0);
@@ -349,7 +350,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 			}
 			from_end = dot(spot, vec2(-out_of.y, out_of.x));
 		}
-		if (bays.a <= 0.0) bays = vec4(0.0, 0.4, 0.5, 0.56);
+		// (a wall the map has no lines of, a landmark's: its windows in the mean, as its slopes would tear them)
+		if (bays.a <= 0.0) { bays = vec4(0.0, 0.4, 0.5, 0.56); torn = 8.0; }
 	}
 	float high = max(0.0, pos.y + ray.y*reach);
 	vec2 uv = (spot - field_bounds.xy)/extent;
@@ -366,7 +368,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	vec3 seen = mix(wall, pale*vec3(1.02, 1.0, 0.96), roof_share)*light;
 	if (roof_share < 1.0) {
 		// its windows: dark rooms and white shades, as on this side of the street
-		float smear = max((pixel + reach*cone)/max(0.28, -dot(along, out_of)), 0.05);
+		float smear = max((pixel + reach*cone)/max(0.28, -dot(along, out_of)), torn);
 		float storey = 3.55;
 		vec2 grid = vec2(from_end/bay, high/storey);
 		vec2 half_open = 0.5*vec2(bay*min(0.93, bays.b), storey*min(0.9, bays.a));

@@ -860,13 +860,12 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 
 
 # What it adds to the reflections' map (world.gd ReflectionField): its plan from above, [ring, height]. The light in the streets
-# (atmosphere.gd, Max and up) wants more: how it steps back, the colour its walls have from afar, which is their paint and the
-# dark of their windows by their share, and the windows themselves.
+# (atmosphere.gd, Max and up) wants more: how it steps back, and the colour its walls have from afar, which is their paint and
+# the dark of their windows by their share. Either way the windows go with it, for the glass across the street.
 static var stepped := false
 func field(b: Dictionary) -> Array:
-	if not stepped: return parts(b)
-	var seen: Dictionary = b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
-	if seen.get("masses", []).is_empty(): return parts(b)
+	var seen: Dictionary = {} if not stepped else b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
+	if seen.get("masses", []).is_empty(): return parts(b).map(func(p): return [p[0], p[1], UNSEEN, _windows(0.4, p[0])])
 	var c: Color = seen.walls
 	var glazed := c.a
 	c = Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
@@ -876,8 +875,10 @@ func field(b: Dictionary) -> Array:
 	return out
 
 
-# Which way its walls run and how its windows lie on them, for the glass across the street (glass_look.gdshaderinc). Their
-# height is given as a tenth of itself: by that the other look knows a design's and leaves it out, as it never had them.
+const UNSEEN := Color(0.25, 0.23, 0.21)      # (the colour world.gd ReflectionField gives a plate that brings none)
+
+# Which way its walls run and how its windows lie on them, for the glass of the photographic look (glass_look.gdshaderinc).
+# Their height is given as a tenth of itself: by that the other look knows a design's and leaves it out, as it never had them.
 static func _windows(glazed: float, ring: PackedVector2Array) -> Color:
 	var share := clampf(glazed, 0.06, 0.88)
 	var wide := clampf(sqrt(share), 0.4, 0.94)

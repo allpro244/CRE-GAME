@@ -302,6 +302,8 @@ pub(super) struct Sheet {
     standards: f64,
     pub(super) minimum: f64,
     open: bool,
+    /// the borrower a quote with nobody in it is weighed for (`Keeper::usual`)
+    usual: Keeper,
 }
 
 impl Sheet {
@@ -309,13 +311,46 @@ impl Sheet {
     fn spread_at(&self, ltv: f64) -> f64 {
         bank_rate_pct(self.benchmark, self.spread.live(self.scale.map(|x| x * tranche_el(&self.product, self.base, max(0.05, ltv), 0.0))), 0.0, 0.0, 0.0) - self.benchmark
     }
-    /// ...and all in, to an owner that keeps the building a typical time (`carried_cost`).
-    fn all_in(&self, spread: f64) -> f64 { spread + carried_cost(&self.product, spread, self.benchmark, self.hedge, T::HOLD_YR) }
+    /// ...and all in, to the usual owner (`carried_cost`).
+    ///
+    /// The guarantee is left out. This is what a building's price is worked out on, and a price takes the loan to be paid in
+    /// full whatever happens, which is all a signer promises. It decides who lends, not what the building is worth.
+    fn all_in(&self, spread: f64) -> f64 { spread + carried_cost(&self.product, spread, self.benchmark, self.hedge, &self.usual).all() }
     fn ladder(&self) -> &[f64; REACHES.len()] { self.ladder.get_or_init(|| REACHES.map(|l| self.all_in(self.spread_at(l)))) }
+    /// What signing for this lender's loan is expected to take from the borrower a year, in points, on a loan of `ltv` of
+    /// the price: nothing where it has no recourse, else the loss the lender itself expects on that loan (a land
+    /// lender's on its land loans: it prices those by the kind, not one by one).
+    ///
+    /// WHY ALL OF IT: a signer pays its lender whatever the building does not bring (auction.rs yours_to_lender, facility.rs),
+    /// and no such loan is larger than the signer's net worth (playerquote.rs guarantor_cap). So what the lender stands to lose is
+    /// what the signer stands to pay. It is the lender's own sum, with no number of its own, and banks' rates bear it
+    /// out: they ask 0.20 to 0.52 less a year where they have recourse, on loans of 57% of value, and this comes to 0.3
+    /// to 0.4 there. It rises with the loan, past what they give up over about 65% of value.
+    /// https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf
+    /// ONE SUM, TWO SIDES: the bank's rate is not cut for it here. It stands on what banks lose after their signers have paid
+    /// (PRIOR_EL is net charge-offs) and comes out near the 2.28 over its benchmark that they ask on offices and shops in the
+    /// same paper, where seven in ten are signed for. Cutting it again would count the guarantee twice.
+    pub(super) fn guarantee(&self, ltv: f64) -> f64 {
+        if !super::playerquote::recourse(&self.product) { return 0.0; }
+        self.scale.map_or_else(|| self.spread.class_loss(), |x| x * self.el_kept(fixed(max(0.05, min(1.0, ltv)), 4)))
+    }
+    /// `el` at a share to the hundredth of a point, remembered: the month asks the same few thousand again and again.
+    fn el_kept(&self, ltv: f64) -> f64 {
+        const N: usize = 2048;
+        thread_local! { static KEPT: std::cell::RefCell<Vec<(u64, u64, f64)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+        let at = ((self.id.rotate_left(29) ^ ltv.to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 53) as usize;
+        KEPT.with(|c| {
+            let mut c = c.borrow_mut();
+            // (a sheet's number is never nought)
+            if c.is_empty() { c.resize(N, (0, 0, 0.0)); }
+            if c[at].0 != self.id || c[at].1 != ltv.to_bits() { c[at] = (self.id, ltv.to_bits(), self.el(ltv)); }
+            c[at].2
+        })
+    }
     /// Whether `o` is this very sheet (sheets are kept by all they were made of, and numbered).
     pub(super) fn same(&self, o: &Sheet) -> bool {
-        self.id == o.id || (self.product == o.product && self.open == o.open && [self.cut, self.coupon, self.cap, self.budget, self.index, self.benchmark, self.hedge, self.standards, self.minimum, self.scale.unwrap_or(-1.0), self.base.v.sigma, self.base.v.mu, self.base.left, self.base.k_over_y]
-            .iter().zip([o.cut, o.coupon, o.cap, o.budget, o.index, o.benchmark, o.hedge, o.standards, o.minimum, o.scale.unwrap_or(-1.0), o.base.v.sigma, o.base.v.mu, o.base.left, o.base.k_over_y]).all(|(a, b)| a.to_bits() == b.to_bits()))
+        self.id == o.id || (self.product == o.product && self.open == o.open && [self.cut, self.coupon, self.cap, self.budget, self.index, self.benchmark, self.hedge, self.standards, self.minimum, self.usual.own, self.scale.unwrap_or(-1.0), self.base.v.sigma, self.base.v.mu, self.base.left, self.base.k_over_y]
+            .iter().zip([o.cut, o.coupon, o.cap, o.budget, o.index, o.benchmark, o.hedge, o.standards, o.minimum, o.usual.own, o.scale.unwrap_or(-1.0), o.base.v.sigma, o.base.v.mu, o.base.left, o.base.k_over_y]).all(|(a, b)| a.to_bits() == b.to_bits()))
     }
     /// The rate a year a loan of `ltv` of the price is expected to lose.
     fn el(&self, ltv: f64) -> f64 {
@@ -342,7 +377,7 @@ impl Sheet {
     pub(super) fn over(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, spread: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
-        type Key = [u64; 19];
+        type Key = [u64; 21];
         thread_local! { static KEPT: std::cell::RefCell<Vec<Vec<(Key, Arc<Sheet>)>>> = const { std::cell::RefCell::new(Vec::new()) }; }
         static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let cls = loss_class_of(p);
@@ -361,7 +396,8 @@ impl Sheet {
         let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
         let n = f64::to_bits;
         let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
-            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut), n(p.max_ltv), n(hedge)];
+            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut), n(p.max_ltv), n(hedge),
+            n(super::dealview::risk_ask(&s.econ)), px.scarce.map_or(0, |v| n(v.0))];
         KEPT.with(|c| {
             let mut c = c.borrow_mut();
             if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
@@ -382,7 +418,7 @@ impl Sheet {
             let least_rate = bank_rate_pct(benchmark, spread.live(scale.map(|_| 0.0)), 0.0, 0.0, 0.0) - 0.01;
             let least_cover = max(1e-6, yearly_cost(p, underwritten(p, least_rate, benchmark, index)) * coverage(standards, p, None)) * (1.0 - 1e-9);
             let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), cut, ladder: Default::default(), product: *p, base, k: yearly_cost(p, coupon), top_el: Default::default(), least_cover, coupon, cap, budget: (ref_el / x) * appetite,
-                spread, scale, index, benchmark, hedge, standards, minimum, open });
+                spread, scale, index, benchmark, hedge, standards, minimum, open, usual: Keeper::usual(&s.econ) });
             if !listed { return d; }
             // the classes' sheets of a month or two, the oldest out first
             if kept.len() >= 16 { kept.remove(0); }
@@ -661,24 +697,74 @@ fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Op
     sized
 }
 
-/// `carried_cost` of a loan at this coupon today.
-pub(super) fn over_of(s: &GameState, p: &Product, rate_pct: f64, hold_yr: f64) -> f64 {
-    carried_cost(p, spread_of(s, p.id, rate_pct), if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, ratecap::hedge(&s.econ, p), hold_yr)
+/// The borrower a loan is weighed for: how many more years it keeps the building, and what its own money has to earn a year.
+#[derive(Clone, Copy, Debug)]
+pub struct Keeper { pub hold_yr: f64, /** in percent */ own: f64, /** `own` by the month */ own_m: f64 }
+impl Keeper {
+    /// `premium_pp` is what this borrower asks over the base every equity buyer starts from (dealview.rs equity_base): the
+    /// firm's own, a private owner's own. Where nobody is named, the middle of what private owner-operators ask
+    /// (CAPITAL_PREMIUM).
+    pub fn of(e: &crate::state::types::Econ, hold_yr: f64, premium_pp: Option<f64>) -> Self {
+        let premium_pp = premium_pp.unwrap_or_else(|| { let r = T::get(T::CAPITAL_PREMIUM, "private_operator").unwrap(); (r[0] + r[1]) / 2.0 });
+        let own = max(0.5, super::dealview::equity_base(e) + premium_pp);
+        Self { hold_yr, own, own_m: pow(1.0 + own / 100.0, 1.0 / 12.0) - 1.0 }
+    }
+    /// You, and a quote with nobody in it, over the usual years. The game holds no return that you ask, so yours is that of
+    /// the kind of owner you are.
+    pub fn usual(e: &crate::state::types::Econ) -> Self { Self::of(e, T::HOLD_YR, None) }
+}
+/// What a loan costs its borrower each year besides its coupon, in points of the loan.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Over {
+    /// its points at closing, a floating loan's rate cap, and what its contract charges to pay it off at the sale
+    pub fees: f64,
+    /// paying it down out of money that earns more at work (under nought for an owner whose money earns less than the coupon)
+    pub principal: f64,
+    /// what signing for it is expected to take (`Sheet::guarantee`)
+    pub guarantee: f64,
+}
+impl Over { pub fn all(&self) -> f64 { self.fees + self.principal + self.guarantee } }
+
+/// What a loan at this coupon costs this borrower besides it, `guarantee` known.
+pub fn over_of(s: &GameState, p: &Product, rate_pct: f64, who: &Keeper, guarantee: f64) -> Over {
+    Over { guarantee, ..carried_cost(p, spread_of(s, p.id, rate_pct), if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, ratecap::hedge(&s.econ, p), who) }
+}
+/// ...for you, or for nobody in particular, on a loan of `amount` on a building worth `value`.
+pub fn over_usual(s: &GameState, p: &Product, rate_pct: f64, amount: f64, value: f64, klass: Option<&str>) -> Over {
+    over_of(s, p, rate_pct, &Keeper::usual(&s.econ), guarantee_of(s, p, amount, value, klass))
+}
+/// `Sheet::guarantee` of a loan of `amount` on a building worth `value`.
+pub fn guarantee_of(s: &GameState, p: &Product, amount: f64, value: f64, klass: Option<&str>) -> f64 {
+    if value > 0.0 && super::playerquote::recourse(p) { Sheet::of(s, p, if on_income(p) { klass } else { None }, 0.0).guarantee(amount / value) } else { 0.0 }
+}
+/// ...on several buildings (`shared_el`).
+pub fn shared_guarantee(s: &GameState, p: &Product, ltv: f64, of: &[(Option<&str>, f64)], spread: f64) -> f64 {
+    if super::playerquote::recourse(p) { shared_el(s, p, max(0.05, min(1.0, ltv)), of, spread).unwrap_or(0.0) } else { 0.0 }
 }
 /// One desk's quote on a building: the sheet, its coupon, its term, the most it writes, and what the borrower pays for it
-/// each year besides the coupon, in points (`carried_cost`).
+/// each year besides the coupon, in points (`over_of`), `signed` of it for the guarantee.
 #[derive(Clone)]
-pub struct DeskQuote { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64, pub over: f64 }
-/// What a loan costs each year besides its coupon to a borrower that keeps the building `hold_yr` more years, in points:
-/// its points at closing, a floating loan's rate cap, and what its contract charges to pay it off at the sale, at
-/// today's rates, spread over the years it is kept. A loan that runs out first is replaced on the same terms, and so is a
-/// cap (`hedge`, the share of the loan it costs), over its own shorter life.
-pub(super) fn carried_cost(p: &Product, spread: f64, index: f64, hedge: f64, hold_yr: f64) -> f64 {
+pub struct DeskQuote { pub lender: &'static str, pub rate_pct: f64, pub term_m: f64, pub product: &'static str, pub principal: f64, pub over: f64, pub signed: f64 }
+/// What a loan costs each year besides its coupon, its guarantee aside: everything its borrower pays at the closing, each
+/// month and at the sale, valued at what the borrower's own money has to earn (`who`) and spread over the years it keeps the loan.
+/// A loan that runs out first is replaced on the same terms, and so is a cap (`hedge`, the share of the loan it costs),
+/// over its own shorter life.
+///
+/// PAYING PRINCIPAL is money put into the loan. It comes back at the sale with the loan's own rate on it, and the
+/// borrower's money has to earn more than that, so the difference is a cost for as long as the money is in. It is the
+/// appraisers' Ellwood formula: a mortgage costs its yearly payment less the share of it paid off by the sale times the
+/// sinking fund factor at the owner's own yield (here month by month, with the interest-only months counted). An
+/// interest-only loan with no fees costs its coupon, and so does any loan to an owner whose money earns no more than that.
+/// https://arxiv.org/pdf/2512.05736 (section 3.8)
+pub(super) fn carried_cost(p: &Product, spread: f64, index: f64, hedge: f64, who: &Keeper) -> Over {
     let term = p.term_m / 12.0;
-    let kept = max(0.5, min(hold_yr, term));
-    let c = max(0.005, (index + spread) / 100.0);
-    let off = pow(1.0 + c, -kept);
-    let fees = 100.0 * T::get(T::PRODUCT_POINTS, p.id).unwrap_or(0.0);
+    let kept = max(0.5, min(who.hold_yr, term));
+    let (c, y) = (max(0.5, index + spread), who.own_m);
+    // a dollar at the sale today, and a dollar a month until then: what a yearly cost is spread over
+    let off = pow(1.0 + y, -12.0 * kept);
+    let months = (1.0 - off) / y;
+    let yearly = 12.0 / months;
+    let points = 100.0 * T::get(T::PRODUCT_POINTS, p.id).unwrap_or(0.0);
     let left = min(T::get(T::PRODUCT_PREPAY_M, p.id).unwrap_or(0.0) / 12.0, term - T::OPEN_BEFORE_MATURITY_M / 12.0) - kept;
     let exit = match T::get(T::PRODUCT_PREPAY, p.id) {
         _ if !(left > 0.0) => 0.0,
@@ -686,8 +772,17 @@ pub(super) fn carried_cost(p: &Product, spread: f64, index: f64, hedge: f64, hol
         Some("yieldmaint") => { let r = max(0.001, index / 100.0); max(100.0 * T::YM_FLOOR, max(0.0, spread) * (1.0 - pow(1.0 + r, -left)) / r) }
         _ => 0.0,
     };
-    let caps = if hedge > 0.0 { 100.0 * hedge * c / (1.0 - pow(1.0 + c, -min(kept, ratecap::runs(p.term_m) / 12.0))) } else { 0.0 };
-    (fees + exit * off) * c / (1.0 - off) + caps
+    let caps = if hedge > 0.0 { 100.0 * hedge * 12.0 * y / (1.0 - pow(1.0 + y, -min(12.0 * kept, ratecap::runs(p.term_m)))) } else { 0.0 };
+    // the months that repay principal, and what each pays over the interest on a dollar of loan
+    let paying = 12.0 * kept - min(12.0 * kept, p.io_m);
+    let principal = if paying > 0.0 && p.term_m > p.io_m {
+        let i = c / 1200.0;
+        let more = monthly_payment(1.0, c, p.amort_years) - i;
+        let paid = (pow(1.0 + y, -p.io_m) - off) / y;
+        let back = off * (pow(1.0 + i, paying) - 1.0) / i;
+        100.0 * more * (paid - back) * yearly
+    } else { 0.0 };
+    Over { fees: (points + exit * off) * yearly + caps, principal, guarantee: 0.0 }
 }
 pub(super) const INCOME_SHEETS: [&str; 12] = ["pelican", "ashford", "agencyFixed", "conduit", "bowline", "savings25", "savings", "harbor", "cordage", "harborFloat", "savingsFloat", "agencyArm"];
 pub(super) const LAND_SHEETS: [&str; 2] = ["land", "tideLand"];
@@ -705,12 +800,13 @@ pub(super) fn writers<'a>(s: &'a GameState, noi_yr: f64, klass: Option<&'a str>)
     })
 }
 /// rivalDebt.ts deskQuotes: every open sheet's quote on this building, the cheapest to a typical owner first (each over its
-/// own benchmark, `spread_of`, with its fees and exit cost, `carried_cost`).
+/// own benchmark, `spread_of`, with what it costs besides, `over_of`).
 pub fn desk_quotes<'a>(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, read: impl Into<Reading<'a>>) -> Vec<DeskQuote> {
-    desk_quotes_for(s, value, noi_yr, klass, stab, read, T::HOLD_YR)
+    desk_quotes_for(s, value, noi_yr, klass, stab, read, &Keeper::usual(&s.econ), f64::INFINITY)
 }
-/// `desk_quotes` for a borrower that keeps the building `hold_yr` more years: the cheapest over those years first.
-pub fn desk_quotes_for<'a>(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, read: impl Into<Reading<'a>>, hold_yr: f64) -> Vec<DeskQuote> {
+/// `desk_quotes` for one borrower (`who`) that wants `amount` (the most each writes, where that is more): the cheapest to it first.
+#[allow(clippy::too_many_arguments)]
+pub fn desk_quotes_for<'a>(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, read: impl Into<Reading<'a>>, who: &Keeper, amount: f64) -> Vec<DeskQuote> {
     let read = read.into();
     let mut out = Vec::new();
     let sheets: &[&str] = if noi_yr > 0.0 { &INCOME_SHEETS } else { &LAND_SHEETS };
@@ -722,10 +818,12 @@ pub fn desk_quotes_for<'a>(s: &GameState, value: f64, noi_yr: f64, klass: Option
         if !read.taken(&p) || !window_open(s, &p) { continue; }
         let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|x| x.name == p.lender) else { continue };
         if l.failedM.is_some() { continue; }
-        let (principal, rate_pct) = street_quote(s, &p, value, max(0.0, noi_yr), klass, if p.bridge { stab } else { None }, read);
+        let d = Sheet::of(s, &p, klass, 0.0);
+        let (principal, rate_pct, _) = quote_on(&d, value, max(0.0, noi_yr), klass, if p.bridge { stab } else { None }, read);
         if !(principal > 0.0) { continue; }
-        let over = over_of(s, &p, rate_pct, hold_yr);
-        out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal, over });
+        let signed = if value > 0.0 { d.guarantee(min(amount, principal) / value) } else { 0.0 };
+        let over = over_of(s, &p, rate_pct, who, signed).all();
+        out.push(DeskQuote { lender: p.lender, rate_pct, term_m: p.term_m, product: p.id, principal, over, signed });
     }
     super::firmops::js_sort_by(&mut out, |a, b| (spread_of(s, a.product, a.rate_pct) + a.over) - (spread_of(s, b.product, b.rate_pct) + b.over));
     out
@@ -737,11 +835,12 @@ pub fn desk_quotes_for<'a>(s: &GameState, value: f64, noi_yr: f64, klass: Option
 pub(super) const REACHES: [f64; 4] = [0.2, 0.35, 0.5, 0.65];
 /// The sheets that lend on a building as it stands (Cordage lends on a plan, and where none of these will).
 const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbor", "bowline", "ashford", "pelican", "savings25", "savingsFloat", "harborFloat", "agencyArm"];
-/// What a lender has left to lend one borrower: its capital at its target less its book, and a local bank's legal limit.
+/// What a lender has left to lend one borrower: its capital at its target less its book, its year's limit, and a local bank's
+/// legal limit.
 /// The opening's books are struck before any lender's are, so month 0 asks for no room.
 pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
     if s.month.0 == 0.0 { return f64::INFINITY; }
-    min(super::rivaldebt::name_limit(s, l), super::rivaldebt::capital_left(l))
+    min(super::rivaldebt::name_limit(s, l), super::rivaldebt::left_to_lend(l))
 }
 /// Every lender that would write on a building of this class today, with what it has left to lend.
 pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);
@@ -835,7 +934,7 @@ pub(super) fn going_rate_on(s: &GameState, shelf: &Shelf, ltv: f64) -> f64 {
     let least = shelf.least(ltv).unwrap_or_else(|| {
         let p = product_by_id("cordage").expect("the debt fund");
         let spread = product_spread(s, &p, Some(max(0.05, ltv)), None);
-        spread + carried_cost(&p, spread, short_index_of(&s.econ), ratecap::hedge(&s.econ, &p), T::HOLD_YR)
+        spread + carried_cost(&p, spread, short_index_of(&s.econ), ratecap::hedge(&s.econ, &p), &Keeper::usual(&s.econ)).all()
     });
     s.econ.indexRate.0 + least
 }
@@ -895,7 +994,8 @@ pub fn note_shut_out(s: &mut GameState, won: &Contest, quotes: &[Contest], amoun
         if q.lender == won.lender || room >= amount { continue; }
         if q.principal < amount * 0.98 || !(q.all_in(s) < won_all) || T::get(T::LENDER_PARENT, q.lender).is_none() { continue; }
         let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|x| x.name == q.lender)) else { continue };
-        if l.failedM.is_some() { continue; }
+        // (more capital does not lend it past its year's limit)
+        if l.failedM.is_some() || super::aptcap::left(l) < amount { continue; }
         l.parentCall = Some(crate::state::JsNum(l.parentCall.map_or(0.0, |v| v.0) + round(amount - max(0.0, room))));
     }
 }

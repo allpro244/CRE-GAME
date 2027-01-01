@@ -16,7 +16,7 @@ import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/i
 import { fundableNow } from "@/iface/gen/credit";
 import { capRuns, takesCap, coverageKept, PRODUCTS, prepayWords, yearsWord } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
-import { loanWords } from "@/ui/panels/purchaseTerms";
+import { loanWords, overWords } from "@/ui/panels/purchaseTerms";
 import { usd, pct, cover } from "@/ui/format";
 import { annualPayment, Row, Verdict } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
@@ -170,7 +170,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   // $0 the desk opened on a lender who will not lend, with the one who would
   // a click away. A desk you can only pick if it writes is picked the same way.
   // (the rate at this amount: the other lenders beat it by more on a smaller loan)
-  const q = { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
+  const q = { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct, over: check.over ?? most.over };
   const picked = q.id;
   const choose = (id: string) => { setProduct(id); setPress((s) => (s === "done" ? "no" : s)); };
   const sign = async () => { setPress("closing"); setPress(await useStore.getState().refi(bbl, picked, lev) ? "done" : "no"); };
@@ -269,6 +269,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   <td className="cap-wrap">
                     {x.lender}, {loanWords(x)}
                     {/* what sized it: on the lender being read, and on one that says no */}
+                    {x.id === picked && px > 0 && overWords(q.over) && <div className="debt-sub">{pct(q.allInPct)} all-in{overWords(q.over)}</div>}
                     {(x.id === picked || !x.available || !(px > 0)) && <>
                     <div className="debt-sub">
                       {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "Declined")}

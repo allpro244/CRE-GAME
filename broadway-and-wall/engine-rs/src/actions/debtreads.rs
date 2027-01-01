@@ -72,7 +72,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let Some(p) = sheet(arg(args, 0)) else { return Some(ans(Value::Null)) };
             let (rate, ltv, record) = pq::sheet_terms(s, &p, arg(args, 1).as_str(), arg(args, 2).as_str());
             let (keeps, test_m) = playerloans::coverage_test(s, &p, p.min_dscr, 0.0);
-            ans(json!({ "ratePct": n(rate), "ltv": n(ltv), "recordPct": n(record), "keepsDSCR": n(keeps), "testM": test_m.map(|v| v.0) }))
+            let all_in = crate::month::buy::all_in_cost_pct(s, &p, rate, ltv, 1.0, arg(args, 1).as_str());
+            ans(json!({ "ratePct": n(rate), "ltv": n(ltv), "recordPct": n(record), "allInPct": n(all_in), "keepsDSCR": n(keeps), "testM": test_m.map(|v| v.0) }))
         }
         "statedLtv" => {
             let Some(p) = sheet(arg(args, 0)) else { return Some(ans(Value::Null)) };

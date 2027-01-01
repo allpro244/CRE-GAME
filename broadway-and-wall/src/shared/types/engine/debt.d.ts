@@ -80,6 +80,8 @@ export declare function allInCostPct(p: LoanProduct, ratePct: number): number;
  * cheapest permanent desk that reaches it — and when the most money on the
  * table is bridge money on a building that is already let, what that costs.
  */
+/** What a loan costs a year besides its rate, in points. `floating`: a floating rate counts at the base rate and its spread. */
+export interface LoanOver { fees: number; principal: number; guarantee: number; floating: number }
 export declare function deskAdvice(quotes: {
     id: string;
     label: string;
@@ -245,14 +247,14 @@ export declare function nameLimit(l: {
     book: number;
     capital: number;
 }): number | null;
-/** What this lender has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less.
+/** What this lender has left to lend you: that limit less what you owe it, its own spare capital or its year's limit, whichever is less.
  * null: neither holds it (the first month). */
 export declare function lenderRoom(l: { name?: string }): number | null;
 /** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
 export declare function lendingDesks(s: GameState): LendingDesk[];
 export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number;
-    /** It has less left for you than its smallest loan: short of capital, or at its limit for one borrower. */
-    short?: "capital" | "borrower" }
+    /** It has less left for you than its smallest loan: short of capital, at its limit for one borrower, or at its limit for the year. */
+    short?: "capital" | "borrower" | "year" }
 /** A long-term loan quoted on a building. `bench` is the ten-year rate, or the short rate for a floating loan. */
 export interface QuotedLoan { id: string; lender: string; amount: number; ratePct: number; ltv: number; floating: boolean; bench: number }
 /**
@@ -354,13 +356,14 @@ export declare function advanceFactor(s: GameState, lender: string): number;
 /**
  * What a table of lenders says of one loan for you (playerquote.rs sheet_terms), as a quote starts from it before the building's
  * own income is read: the rate, the most it lends on the value, the points your credit record adds to the rate (minus where it
- * takes some off), and the coverage the loan must keep once closed (`keepsDSCR` 0 where the lender never tests; the bond
+ * takes some off), what that loan costs you a year all in, and the coverage the loan must keep once closed (`keepsDSCR` 0 where the lender never tests; the bond
  * lender's floor, since its own level follows the coverage it closes at).
  */
 export declare function sheetTerms(s: GameState, product: LoanProduct, klass: string | null, condition: string | null): {
     ratePct: number;
     ltv: number;
     recordPct: number;
+    allInPct: number;
     keepsDSCR: number;
     testM: number | null;
 };
@@ -883,8 +886,9 @@ export interface RefiQuote {
     dscrAtMax: number;
     /** The same during the interest-only period, where there is one. */
     dscrIoAtMax: number;
-    /** Coupon plus points and cap premium spread over the hold — see allInCostPct. */
+    /** The rate and everything else the loan costs you a year (`over`): loans are ranked on it. */
     allInPct: number;
+    over?: LoanOver;
     /** The guarantee sized it: the loan is capped at what your balance sheet will carry. */
     guarantorConstrained?: boolean;
     guarantorWhy?: string;

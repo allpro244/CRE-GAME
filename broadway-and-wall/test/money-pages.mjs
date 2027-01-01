@@ -72,11 +72,11 @@ for (const [name, s] of Object.entries(games)) {
   assert.deepEqual(r.others, { fund: 0, partner: 0 }, `${name}: no fund, so every loan is yours`);
   for (const { h, d } of r.deeds) if (s.developments[h.bbl]) { jobs++; assert.ok(d.cost > h.costBasis, `${name}: the money in a job is in its cost`); }
   for (const l of s.lenders) {
-    const q = R.lenderQuote(s, l), flats = R.lenderQuote(s, l, "multifamily");
+    const q = R.lenderQuote(s, l), offices = R.lenderQuote(s, l, "office");
     if (!q) continue;
     quotes++;
     assert.ok(q.rate > 0 && q.ltv > 0 && q.ltv < 1 && q.words, `${name}: ${l.name}'s loan`);
-    if (flats && !q.land) assert.ok(q.rate <= flats.rate + 1e-9, `${name}: ${l.name} is quoted by its cheapest loan`);
+    if (offices && !q.land) assert.ok(q.allIn <= offices.allIn + 1e-9, `${name}: ${l.name} is quoted by its cheapest loan`);
   }
 }
 assert.ok(rents >= 3 && jobs >= 1 && quotes >= 20, `rents ${rents}, jobs ${jobs}, lenders ${quotes}`);

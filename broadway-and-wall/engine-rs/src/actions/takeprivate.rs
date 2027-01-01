@@ -58,8 +58,7 @@ fn ways(s: &mut GameState, p: &P, bbl: &str, price: f64, land: bool, financing: 
             if if land { crate::month::quote::on_income(&pr) } else { !crate::month::quote::on_income(&pr) } { continue; }
             let q = crate::month::buy::buy_quote(s, p, bbl, price, pr.id, 1.0);
             if !(q.principal > 0.0) { continue; }
-            let all_in = crate::month::buy::all_in_cost_pct(s, &crate::month::quote::product_by_id(pr.id).unwrap(), q.rate_pct);
-            if all_in.is_finite() { loans.push((all_in, pr.id.to_string(), q.equity)); }
+            if q.all_in_pct.is_finite() { loans.push((q.all_in_pct, pr.id.to_string(), q.equity)); }
         }
     }
     loans.sort_by(|a, b| a.0.total_cmp(&b.0));

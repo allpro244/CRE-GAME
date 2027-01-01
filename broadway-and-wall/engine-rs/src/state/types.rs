@@ -1330,6 +1330,8 @@ pub struct DeskPx {
     pub dEl: JsMap<JsNum>,
     pub cap: JsMap<JsNum>,
     pub opex: JsNum,
+    /// what it adds as its year's limit runs short (month/aptcap.rs near)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub scarce: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7275,6 +7277,21 @@ pub struct Lender {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub classBook: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dep: Option<Deposits>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub playerDeposits: Option<JsNum>,
+    /// the most the apartment agency may lend this year (month/aptcap.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearCap: Option<LenderYearCap>,
+}
+/// A year's limit on a lender and what it has used of it, in dollars lent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LenderYearCap {
+    pub cap: JsNum,
+    /// lent since January
+    pub made: JsNum,
+    /// ... and by every lender in town, on apartments
+    pub town: JsNum,
+    /// what the town lent on apartments in each of the last calendar years, six at most, the oldest first, with inflation taken out
+    pub years: Vec<JsNum>,
+    /// what its rates add as the limit runs short, in points
+    pub near: JsNum,
 }
 
 /// What lending did (month/creditnews.rs, month/bestloan.rs): a record for the credit page and the news. Nothing in

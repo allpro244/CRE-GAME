@@ -17,7 +17,7 @@ use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
 use super::demand::money;
-use super::{appraise, bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, ratecap, rivaldebt, value, why, workout};
+use super::{appraise, aptcap, bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, ratecap, rivaldebt, value, why, workout};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -45,7 +45,7 @@ pub struct OpenDeed<'a> { pub bbl: &'a str, pub v: f64, pub noi: f64, pub dirt: 
 pub fn opening_note(s: &GameState, h: &Holder, d: &OpenDeed) -> Option<(f64, f64)> {
     let aim = buyer_advance(s, h, d.dirt);
     if !(aim > 0.0) || !(d.v > 0.0) { return None; }
-    let q = quote::desk_quotes_for(s, d.v, d.noi, Some(d.klass), None, d.read, T::DIRECT_HOLD_Y).into_iter().next()?;
+    let q = quote::desk_quotes_for(s, d.v, d.noi, Some(d.klass), None, d.read, &hl::keeper(s, h), aim * d.v).into_iter().next()?;
     let p = quote::product_by_id(q.product);
     let n = max(12.0, p.map_or(25.0, |p| p.amort_years) * 12.0);
     let term_m = max(1.0, q.term_m);
@@ -107,7 +107,7 @@ pub fn room_of(s: &GameState, lender: &str, holder_id: &str, replacing: f64, hel
     let book = max(0.0, l.book.0) - replacing;
     let exposure = match held { Some(h) if replacing == 0.0 => h.get(lender).copied().unwrap_or(0.0), _ => holder_exposure(s, lender, holder_id, -replacing) };
     let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
-    min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book)
+    min(min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book), aptcap::left(l))
 }
 
 /// streetLoans.ts deskHasRoom: can this desk carry another `amount` to this holder (`extra`: what it wrote this month).
@@ -120,7 +120,8 @@ pub fn room_left(s: &GameState, lender: &str, holder_id: &str, extra: &HashMap<S
     let book = max(0.0, l.book.0) + extra.get(lender).copied().unwrap_or(0.0) - replacing;
     let exposure = match held { Some(h) => h.get(lender).copied().unwrap_or(0.0), None => holder_exposure(s, lender, holder_id, 0.0) } - replacing;
     let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
-    max(0.0, min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book))
+    // (the loan it pays off frees capital, and none of the year's limit: a renewal is a new loan)
+    max(0.0, min(min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book), aptcap::left(l) - extra.get(lender).copied().unwrap_or(0.0)))
 }
 /// What a lender reads of a private building (balloon.rs read_of); bare land has nothing to read.
 pub(super) fn read_of(s: &GameState, rec: Option<&ParcelRecord>) -> quote::Reading<'static> {
@@ -136,10 +137,11 @@ impl Offer {
     fn contest(&self) -> quote::Contest { quote::Contest { lender: self.lender, product: self.product, rate_pct: self.rate_pct, principal: self.principal, room: Some(self.room), over: self.over } }
 }
 
-/// Every lender's quote to this owner on a building, the cheapest over the years it keeps one first: a bank it already
-/// borrows from takes a little off (`rivaldebt::Regular`).
-pub fn quotes_to(s: &GameState, holder_id: &str, value: f64, noi_yr: f64, klass: Option<&str>, read: quote::Reading) -> Vec<quote::DeskQuote> {
-    let mut out = quote::desk_quotes_for(s, value, noi_yr, klass, None, read, T::DIRECT_HOLD_Y);
+/// Every lender's quote to this owner (`who`, holderlife.rs keeper) on a building, the cheapest to it first for the loan it wants: a
+/// bank it already borrows from takes a little off (`rivaldebt::Regular`).
+#[allow(clippy::too_many_arguments)]
+pub fn quotes_to(s: &GameState, holder_id: &str, who: &quote::Keeper, value: f64, noi_yr: f64, amount: f64, klass: Option<&str>, read: quote::Reading) -> Vec<quote::DeskQuote> {
+    let mut out = quote::desk_quotes_for(s, value, noi_yr, klass, None, read, who, amount);
     let regular = super::lenderfile::Regular::owner(s, holder_id);
     for q in &mut out { q.rate_pct = max(0.05, q.rate_pct - regular.off(q.lender)); }
     let cost = |q: &quote::DeskQuote| quote::spread_of(s, q.product, q.rate_pct) + q.over;
@@ -149,9 +151,10 @@ pub fn quotes_to(s: &GameState, holder_id: &str, value: f64, noi_yr: f64, klass:
 
 /// rivalDebt.ts shopLoan for a borrower that takes the sheets' coupons (no `price`): every open sheet's offer, in deskQuotes' order.
 /// The closing takes `amount`, the loan paid off or the part of the price its own people do not bring.
-pub fn shop_offers(s: &GameState, holder_id: &str, value: f64, noi_yr: f64, amount: f64, klass: Option<&str>, read: quote::Reading, room: Option<&dyn Fn(&str) -> f64>) -> Vec<Offer> {
+#[allow(clippy::too_many_arguments)]
+pub fn shop_offers(s: &GameState, holder_id: &str, who: &quote::Keeper, value: f64, noi_yr: f64, amount: f64, klass: Option<&str>, read: quote::Reading, room: Option<&dyn Fn(&str) -> f64>) -> Vec<Offer> {
     let purse = super::liquid::owner(s, holder_id, amount, amount);
-    quotes_to(s, holder_id, value, noi_yr, klass, read).into_iter().map(|c| {
+    quotes_to(s, holder_id, who, value, noi_yr, amount, klass, read).into_iter().map(|c| {
         let room = room.map_or(f64::INFINITY, |f| f(c.lender));
         let principal = quote::product_by_id(c.product).map_or(c.principal, |p| super::liquid::writes(&s.econ, &p, c.principal, c.rate_pct, purse).0);
         Offer { lender: c.lender, rate_pct: c.rate_pct, term_m: c.term_m, product: c.product, principal, room,
@@ -182,7 +185,7 @@ fn loan_sheet(s: &GameState, d: &Deed, amount: f64, into: f64, pick: Option<&dyn
     let klass = Some(d.klass.as_str());
     let qs = {
         let room = |lender: &str| room_of(s, lender, &d.h.id, 0.0, Some(&held));
-        shop_offers(s, &d.h.id, d.v, d.noi, amount, klass, d.read, Some(&room))
+        shop_offers(s, &d.h.id, &hl::keeper(s, &d.h), d.v, d.noi, amount, klass, d.read, Some(&room))
     };
     if qs.is_empty() { return None; }
     let ok = |c: &Offer| pick.is_none_or(|f| f(c));
@@ -216,7 +219,7 @@ pub fn buyer_loan(s: &mut GameState, d: &Deed, want: f64, extra: &HashMap<String
 /// buyer_loan before it is signed.
 pub fn buyer_sheet(st: &GameState, d: &Deed, want: f64, extra: &HashMap<String, f64>) -> Option<Sheet> {
     let (lender, product, amt) = {
-        let offers = shop_offers(st, &d.h.id, d.v, d.noi, want, Some(&d.klass), d.read, None);
+        let offers = shop_offers(st, &d.h.id, &hl::keeper(st, &d.h), d.v, d.noi, want, Some(&d.klass), d.read, None);
         let fits = |q: &Offer| {
             let amt = min(min(want, q.principal), room_left(st, q.lender, &d.h.id, extra, 0.0, None).floor());
             if amt > 0.0 && amt >= quote::product_by_id(q.product).map_or(0.0, |p| quote::loan_min(st, &p)) { amt } else { 0.0 }
@@ -653,10 +656,11 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     let month = s.month.0;
     let cash_of = |s: &GameState, id: &str| super::privatebuyers::purse(s, id);
     let read = read_of(s, lots::resolve_rec(p, s, snap, &x.bbl).as_ref());
+    let who = hl::keeper_by_id(s, p, &x.holderId);
     // a loan in arrears on its coupon is nobody's takeout; one whose only default is the balloon keeps ringing round
     if x.arrearsMs.0 == 0.0 || x.balloonM.is_some() {
         let none: HashMap<String, f64> = HashMap::new();
-        let mut all = shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None);
+        let mut all = shop_offers(s, &x.holderId, &who, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None);
         let held = holder_exposures(s, &x.holderId);
         // (a lender short of room writes what it has room for, as it does for you)
         for q in &mut all { q.principal = min(q.principal, room_left(s, q.lender, &x.holderId, &none, if q.lender == x.lender { x.balance.0 } else { 0.0 }, Some(&held)).floor()); }
@@ -731,7 +735,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     // no takeout, no extension: the balloon is not paid, and the clock starts
     if x.balloonM.is_none() {
         x.balloonM = Some(JsNum(month)); x.arrearsMs = JsNum(max(1.0, x.arrearsMs.0));
-        let most = shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, q| max(a, q.principal));
+        let most = shop_offers(s, &x.holderId, &who, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, q| max(a, q.principal));
         let hc = cash_of(s, &x.holderId);
         let mut n = JsMap::new();
         n.set("balance", JsNum(x.balance.0));

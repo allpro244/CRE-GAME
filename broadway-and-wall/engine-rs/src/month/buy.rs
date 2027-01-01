@@ -179,20 +179,27 @@ pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amo
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate_offers(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
     stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64, Vec<super::quote::Contest>) {
-    let offers = super::balloon::player_offers(s, p, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old);
-    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_of(s, &p, sheet_pct, super::tables::HOLD_YR) };
+    let offers = super::balloon::player_offers(s, p, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old, amount);
+    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_usual(s, p, sheet_pct, amount, price, klass).all() };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct, offers)
 }
 
-/// What the money costs a year, all in: the coupon and what `over_of` adds to it over ten years, by which every offer
-/// in town is weighed.
-pub fn all_in_cost_pct(s: &GameState, p: &super::quote::Product, rate_pct: f64) -> f64 { crate::jsnum::fixed(rate_pct + super::quote::over_of(s, p, rate_pct, super::tables::HOLD_YR), 2) }
+/// What a loan of `amount` on a building worth `value` costs you a year, all in: the coupon and what `over_usual` adds to it
+/// over ten years, by which every offer in town is weighed. Like them (quote.rs spread_of), each loan is weighed over its own
+/// benchmark: a floating coupon counts at the ten-year rate and its spread, not at today's short rate (`floating_for`), or a
+/// floating loan would be the cheapest on the page whenever short rates are low and never the one the town takes.
+pub fn all_in_cost_pct(s: &GameState, p: &super::quote::Product, rate_pct: f64, amount: f64, value: f64, klass: Option<&str>) -> f64 { all_in_of(s, p.id, rate_pct, &super::quote::over_usual(s, p, rate_pct, amount, value, klass)) }
+pub fn all_in_of(s: &GameState, product: &str, rate_pct: f64, over: &super::quote::Over) -> f64 { crate::jsnum::fixed(rate_pct + floating_for(s, product) + over.all(), 2) }
+/// What a floating loan's coupon is short of the same spread over the ten-year rate (under nought when short rates are higher); nothing on a fixed one.
+pub fn floating_for(s: &GameState, product: &str) -> f64 { super::quote::spread_of(s, product, 0.0) + s.econ.indexRate.0 }
 
 /// actions.ts buyQuote: the loan a desk writes you on a purchase, and what the closing asks of you.
 #[derive(Clone, Debug, Default)]
 pub struct BuyQuote {
     pub principal: f64, pub rate_pct: f64, pub sheet_pct: Option<f64>, pub equity: f64, pub deposits: f64, pub cap_premium: f64, pub points_fee: f64,
     pub bind: &'static str, pub ltv_cap: f64, pub uw_dscr: f64, pub appraised: f64, pub uw_basis: f64, pub overpay: f64, pub all_in_pct: f64,
+    /// what it costs a year besides its rate, part by part
+    pub over: super::quote::Over,
     pub uw_noi: f64, pub model_bound: bool, pub req_dscr: f64, pub stab_value: f64, pub stab_noi: f64,
     /// the dollars your cash after closing falls short of what this lender asks (liquid.rs), where that is why it lends nothing
     pub cash_short: f64,
@@ -270,10 +277,11 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let (keeps_dscr, test_m) = super::balloon::coverage_kept(s, &prod, Some(grade), principal, rate, uw_noi);
     let (_, _, prepay, prepay_m, _) = *super::tables::PRODUCT_TERMS.iter().find(|r| r.0 == prod.id).unwrap();
     let prepay_now = super::holderfloor::prepay_penalty(prepay, s.month.0 + prepay_m, principal, rate, prod.floating, s.month.0, &s.econ);
+    let over = qt::over_usual(s, &prod, rate, principal, uw_basis, Some(rec.class.as_str()));
     BuyQuote {
-        keeps_dscr, test_m: test_m.map(|m| m.0), prepay_now, cash_short,
+        over, keeps_dscr, test_m: test_m.map(|m| m.0), prepay_now, cash_short,
         hair, hair_why, principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
-        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(s, &prod, rate),
+        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_of(s, prod.id, rate, &over),
         guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,
         model_bound: q.model_constrained == Some(true),
         req_dscr: qt::required_dscr(s, &prod, Some(grade)), stab_value: stab.map_or(0.0, |v| v.value), stab_noi: stab.map_or(0.0, |v| v.noi_yr), offers,
@@ -329,7 +337,7 @@ pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
         let loans: Vec<(usize, f64, f64)> = qt::products().filter(|pr| !pr.mezz).filter_map(|pr| {
             let k = desks.iter().position(|d| d.0 == pr.lender)?;
             let q = buy_quote(&mut c, p, bbl, *price, pr.id, 1.0);
-            (q.principal > 0.0).then(|| (k, q.principal, qt::spread_of(s, pr.id, q.rate_pct) + qt::over_of(s, &pr, q.rate_pct, super::tables::HOLD_YR)))
+            (q.principal > 0.0).then(|| (k, q.principal, qt::spread_of(s, pr.id, q.rate_pct) + q.over.all()))
         }).collect();
         let mut most: Vec<f64> = vec![0.0; desks.len()];
         for &(k, loan, cost) in loans.iter().filter(|x| national(&desks[x.0].0)) {
@@ -383,6 +391,7 @@ pub fn loan_since_agreed(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
         "cash" => why.push("your cash after closing is too low".into()),
         "capital" => why.push("the lender is short of capital".into()),
         "borrower" => why.push("the lender is at its limit for you".into()),
+        "year" => why.push("the lender is at its limit for the year".into()),
         "closed" => why.push("the lender has stopped lending".into()),
         "condition" => why.push("the building's condition".into()),
         "minloan" if none => why.push("under its smallest loan".into()),

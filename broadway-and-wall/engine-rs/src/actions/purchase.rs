@@ -79,7 +79,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
         // (some months a bank has nothing left to lend on any building: blamed on the building, it sent the player to look for another)
-        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
+        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower" | "year")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
         let why = short.map_or(why, |(_, w)| format!("{w}. "));
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }

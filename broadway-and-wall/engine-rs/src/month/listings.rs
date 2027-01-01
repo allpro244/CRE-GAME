@@ -783,12 +783,13 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
     super::firmops::js_sort_by(&mut deeds, |a, b| b.1 - a.1);
     let (mut raised, mut rate) = (0.0, 0.0);
     let month = s.month.0;
+    let who = super::holderlife::keeper_by_id(s, p, holder_id);
     for d in &deeds {
         if raised >= want { break; }
         let x = s.streetLoans.as_ref().unwrap().get(&d.0).cloned();
         if let Some(x) = &x { if x.status.as_str() == "default" || x.balloonM.is_some() || x.holderId != holder_id || x.share.is_some() { continue; } }
         let bal = x.as_ref().map_or(0.0, |x| x.balance.0);
-        let qs: Vec<super::quote::DeskQuote> = super::streetloans::quotes_to(s, holder_id, d.1, d.2, Some(d.3), d.4).into_iter().filter(|q| s.econ.indexRate.0 + super::quote::spread_of(s, q.product, q.rate_pct) < max_rate_pct).collect();
+        let qs: Vec<super::quote::DeskQuote> = super::streetloans::quotes_to(s, holder_id, &who, d.1, d.2, bal + (want - raised), Some(d.3), d.4).into_iter().filter(|q| s.econ.indexRate.0 + super::quote::spread_of(s, q.product, q.rate_pct) < max_rate_pct).collect();
         for q in qs {
             let Some(pr) = super::quote::product_by_id(q.product) else { continue };
             let head = super::liquid::writes(&s.econ, &pr, crate::jsnum::min(q.principal, ltv_cap * d.1), q.rate_pct, super::liquid::owner(s, holder_id, bal, f64::INFINITY)).0 - bal;
@@ -864,7 +865,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
         }
         let mut takeout = 0.0;
         let read = super::streetloans::read_of(s, lots::resolve_rec(p, s, snap, &bbl).as_ref());
-        for q in super::streetloans::shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None) {
+        for q in super::streetloans::shop_offers(s, &x.holderId, &super::holderlife::keeper_by_id(s, p, &x.holderId), x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None) {
             let replacing = if q.lender == x.lender { x.balance.0 } else { 0.0 };
             let offer = crate::jsnum::min(q.principal, super::streetloans::room_left(s, q.lender, &x.holderId, &none, replacing, Some(&held)).floor());
             if crate::jsnum::min(offer, x.balance.0) >= super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { takeout = max(takeout, offer); }

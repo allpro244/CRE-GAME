@@ -2,6 +2,7 @@
 // (life_vehicle.gdshaderinc), one car a material, and its wheels turn, steer and ride on their springs. A wheel is what lies in
 // the tyre's own cylinder round an axle: nothing else of any model does (tools/check-drive.gd looks).
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
@@ -60,4 +61,5 @@ void fragment() {
 	CLEARCOAT = coat;
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

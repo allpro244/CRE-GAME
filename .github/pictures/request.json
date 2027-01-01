@@ -1,7 +1,10 @@
 [
- {"name": "m_medium", "town": "natural", "graphics": "medium",
-  "asks": ["8|medium_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;medium_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;medium_park:0,10,170,200,-0.1;medium_usual:65,-224,450,331,0.0"]},
- {"name": "m_high", "town": "natural", "graphics": "high",
-  "asks": ["8|high_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;high_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;high_park:0,10,170,200,-0.1;high_usual:65,-224,450,331,0.0"]},
- {"name": "drive4", "run": "for p in town types take; do echo \"== $p\"; timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p > $OUT/$p.txt 2>&1; echo \"exit $?\"; grep -v 'ALSA\\|alsa\\|libpulse\\|status < 0\\|p_font\\|audio\\|RID\\|_free_rids' $OUT/$p.txt | tail -30; done"}
+ {"name": "x_gm", "town": "giant", "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63", "pad": 120, "graphics": "medium",
+  "asks": ["8|gm_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;gm_walk:280,374,49.1,235,-0.537,15.25,4,clear,63"]},
+ {"name": "x_gh", "town": "giant", "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63", "pad": 120, "graphics": "high",
+  "asks": ["8|gh_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;gh_walk:280,374,49.1,235,-0.537,15.25,4,clear,63"]},
+ {"name": "x_sm", "town": "natural", "graphics": "medium",
+  "asks": ["8|sm_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;sm_street:95,-175,70,222,0.02;sm_park:0,10,40,200,-0.45"]},
+ {"name": "x_su", "town": "natural", "graphics": "ultra",
+  "asks": ["8|su_street:95,-175,70,222,0.02;su_park:0,10,40,200,-0.45"]}
 ]

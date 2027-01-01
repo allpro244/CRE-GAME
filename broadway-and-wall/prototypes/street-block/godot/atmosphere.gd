@@ -524,6 +524,7 @@ func _update() -> void:
 	var share := (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light) * (1.0 - 0.17 * raking_sun)
 	# The hemispheric mean of the positive cosine is one half.
 	env.ambient_light_energy = (lerpf(0.52, 1.2, dull) if indirect else lerpf(1.45, 1.85, dull)) * share + 0.5*scattered
+	_even = 0.0
 	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
 	env.set_meta("fill", [fill.lerp(bounce, bounce_share), lerpf(1.15 if indirect else 1.45, 1.85, dull) * share + 0.5*scattered])
@@ -532,6 +533,7 @@ func _update() -> void:
 		var even := PhotoLook.shade(day, 0.5)
 		env.ambient_light_color = even[0]
 		env.ambient_light_energy = even[1]
+		_even = even[1]
 		env.ambient_light_sky_contribution = 0.0
 		env.set_meta("fill", PhotoLook.shade(day))
 	if probe:
@@ -947,6 +949,7 @@ func _nearness() -> float:
 
 
 var _open_dome := 1.0      # the sky's light on an open place
+var _even := 0.0           # the shade's light over the whole town, where no grid says it spot by spot
 var _closed := 0.0         # how far the cloud has closed: under a lid of it all light is shade, and there is none to open up for
 
 func _hold_shade() -> void:
@@ -959,6 +962,9 @@ func _open_up() -> void:
 	_hold_shade()
 	if not PhotoLook.has("camera"): return
 	var near := _nearness()
+	# (With the grid every spot of shade is lifted down here, and the deeper the more: _hold_shade. Without it all of it is, by a third, as
+	# the same shade stands on Ultra. On Low there are no shadows to lift.)
+	if not street_light_on and tier > 0 and _even > 0.0: env.ambient_light_energy = _even * lerpf(1.0, 1.33, near * (1.0 - _closed))
 	var curve := PhotoLook.curve(near * (1.0 - _closed))
 	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -974,7 +980,7 @@ func _open_up() -> void:
 		meter.auto_exposure_max_sensitivity = lerpf(950.0, 800.0, near) * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(0.6, 0.0, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * 1.75 * (1.0 - _sky_seen)) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.

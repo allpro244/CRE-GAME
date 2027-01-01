@@ -503,7 +503,8 @@ fn digits_kept_in_plain_arithmetic() {
         let x = match i % 5 { 0 => (size * 1e3).round() / 1e3, 1 => ((size * 1e4).floor() + 0.5) / 1e4, 2 => -size, _ => size };
         if let Some(v) = prec_plain(x, p) { some += 1; assert_eq!(v.to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits"); }
     }
-    assert!(some > 300_000, "{some} of 400000 in plain arithmetic");
+    // (a fifth of them are put on the halfway mark, and go by their digits)
+    assert!(some > 250_000, "{some} of 400000 in plain arithmetic");
     for e in -9..9 { let ten: f64 = format!("1e{e}").parse().unwrap(); for x in [ten, ten.next_down(), ten.next_up(), 0.0, -0.0] { for p in [4, 6] {
         assert_eq!(prec(x, p).to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits");
     } } }

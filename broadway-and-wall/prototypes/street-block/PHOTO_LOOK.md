@@ -17,7 +17,7 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
 | `shadows` | small things keep their shadow from higher up: seen from above, the whole shadow map is one layer that ends where the ground leaves the picture | `atmosphere.gd` `sun_reach` | Medium |
 | `glass` | windows mirror their own street, not one picture of the town taken from above it | `atmosphere.gd` `_street_light` | Max |
-| `sea` | kept for the water's own part: nothing reads it yet | | |
+| `sea` | waves the card works out, each with the sky and the town it mirrors; boats and their wakes (Low and Medium: waves of the shader's own, no town in them) | `sea.gdshader`, `sea_waves.gd`, `boats.gd` | Low |
 
 `--photo-off=tones` and `=sun` leave out the two halves of "always" in a picture.
 

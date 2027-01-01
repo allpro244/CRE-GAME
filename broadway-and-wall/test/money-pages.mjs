@@ -16,7 +16,8 @@ import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
   stdin: { contents: `export * from "@/ui/deedMarks"; export * from "@/ui/lenderQuote"; export { install, ifaceState } from "@/iface/runtime";
-    export { buildBalanceSheet } from "@/iface/gen/books"; export { readMemo } from "@/ui/panels/PropertyOverview"; export { resolveRec } from "@/iface/gen/value";`, resolveDir: ".", loader: "ts" },
+    export { buildBalanceSheet } from "@/iface/gen/books"; export { readMemo } from "@/ui/panels/PropertyOverview"; export { resolveRec } from "@/iface/gen/value";
+    export { PRODUCTS } from "@/shared/debt"; export { onIncome, sheetTerms, windowOpen } from "@/iface/gen/debt";`, resolveDir: ".", loader: "ts" },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false, loader: { ".css": "empty" },
   define: { "import.meta.env": "{}" }, logLevel: "error",
   // the page's workers and the old map's drawing mean nothing here
@@ -65,21 +66,30 @@ function check(name, s) {
   return { others, deeds, own, rents };
 }
 
-let rents = 0, jobs = 0, quotes = 0;
+/** What a lender asks on each loan it has open, on one kind of building: the page's, else an apartment lender's is apartments and any other's an office. */
+const asks = (s, l, use) => R.PRODUCTS.filter((p) => p.lender === l.name && !p.mezz && R.windowOpen(s, p) && R.onIncome(p) && (!use || !p.classes || p.classes.includes(use)))
+  .map((p) => R.sheetTerms(s, p, use ?? p.classes?.[0] ?? "office", "standard").ratePct);
+
+let rents = 0, jobs = 0, quotes = 0, choices = 0;
 for (const [name, s] of Object.entries(games)) {
   const r = check(name, s);
   rents += r.rents;
   assert.deepEqual(r.others, { fund: 0, partner: 0 }, `${name}: no fund, so every loan is yours`);
   for (const { h, d } of r.deeds) if (s.developments[h.bbl]) { jobs++; assert.ok(d.cost > h.costBasis, `${name}: the money in a job is in its cost`); }
   for (const l of s.lenders) {
-    const q = R.lenderQuote(s, l), flats = R.lenderQuote(s, l, "multifamily");
-    if (!q) continue;
+    if (!R.lenderQuote(s, l)) continue;
     quotes++;
-    assert.ok(q.rate > 0 && q.ltv > 0 && q.ltv < 1 && q.words, `${name}: ${l.name}'s loan`);
-    if (flats && !q.land) assert.ok(q.rate <= flats.rate + 1e-9, `${name}: ${l.name} is quoted by its cheapest loan`);
+    for (const use of [undefined, "office", "retail", "multifamily", "industrial"]) {
+      const q = R.lenderQuote(s, l, use), rates = asks(s, l, use), on = use ?? "any building";
+      if (!q || q.land) { assert.deepEqual(rates, [], `${name}: ${l.name} has a loan open on ${on}, so it is quoted by one`); if (!q) continue; }
+      assert.ok(q.rate > 0 && q.ltv > 0 && q.ltv < 1 && q.words, `${name}: ${l.name}'s loan on ${on}`);
+      if (q.land) continue;
+      assert.equal(q.rate, Math.min(...rates), `${name}: ${l.name} is quoted by its cheapest loan on ${on}`);
+      if (Math.max(...rates) > q.rate) choices++;
+    }
   }
 }
-assert.ok(rents >= 3 && jobs >= 1 && quotes >= 20, `rents ${rents}, jobs ${jobs}, lenders ${quotes}`);
+assert.ok(rents >= 3 && jobs >= 1 && quotes >= 20 && choices >= 20, `rents ${rents}, jobs ${jobs}, lenders ${quotes}, with a dearer loan too ${choices}`);
 
 // a live fund that owns one building whole and half of another: its part is out of your debt and in its own
 const s = structuredClone(games.m012), [whole, half] = Object.values(s.holdings).filter((h) => h.loan);

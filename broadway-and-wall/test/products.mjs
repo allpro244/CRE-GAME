@@ -80,7 +80,10 @@ const vacant = bbls.filter((b) => parcels[b].class === "land" && parcels[b].cent
 // no footfall is a real thing and does not pencil; it is not the sample.
 const commercial = vacant.filter((b) => /^C/.test(parcels[b].zoneDist ?? ""));
 const pool = commercial.length >= 10 ? commercial : vacant;
-const site = pool[Math.floor(pool.length * 0.75)];
+// ...and that can be bought: a firm may be building on it already, and on which lots moves with every change to the firms
+const sells = (b) => !E.executePurchase(g, parcels, b, Math.round(E.landValue(E.resolveRec(parcels, g, b), g.econ)), "cash", false).err;
+const q3 = Math.floor(pool.length * 0.75), site = [...pool.slice(q3), ...pool.slice(0, q3).reverse()].find(sells);
+if (!site) { fail(`none of ${pool.length} empty lots can be bought`); process.exit(1); }
 const orig = { ...parcels[site] };
 const ACRES = { pad: 1.2, strip: 3, neighborhood: 9, grocery: 5, community: 28, power: 45, flex: 3.5, shallowbay: 6, bulk: 25, manufacturing: 12 };
 const putLot = (rec) => { parcels[site] = rec; E.reloadTown(parcels, city.adjacency); };
@@ -175,6 +178,11 @@ putLot(orig);
   ok(best.gap > 0, "no lot in town sits under its trade area (the mechanism cannot be exercised)");
   ok(rent1 > rent0, "the anchor's draw did not raise inline rent");
   ok(occ1 >= occ0, "the anchor's draw lowered inline occupancy");
+  // the same building with no anchor, on a street of that demand
+  const there = E.believedOccupancy(g, { ...r0, demandScore: best.d }, "retail", true);
+  ok(occ0 !== there, "both addresses stand as full as each other (the mechanism cannot be seen)");
+  ok(Math.abs(occ1 - there) < 1e-9, `the anchor's shops are read ${(occ1 * 100).toFixed(1)}% let, the town's shops at such an address ${(there * 100).toFixed(1)}%`);
+  ok(rent1 * occ1 > rent0 * occ0, "the anchor's shops bring less rent than without it");
   // and a strip, unanchored, gets nothing of it
   ok(E.retailDemandOf(r0) === best.own, "an unanchored record read a draw");
 }

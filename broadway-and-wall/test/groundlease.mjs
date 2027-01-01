@@ -340,7 +340,7 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   check(!!demo.err && /leases your land/i.test(demo.err), "demolish refused while ground lease is live");
   const reno = E.startRenovation(g6, parcels, bbl);
   check(!!reno.err && /leases your land/i.test(reno.err), "renovation refused while ground lease is live");
-  const prog = E.startProgram(g6, parcels, bbl, "lobby");
+  const prog = E.startPrograms(g6, parcels, bbl, [{ id: "lobby" }]);
   check(!!prog.err && /leases your land/i.test(prog.err), "capital program refused while ground lease is live");
   const brok = E.setBroker(g6, parcels, bbl, true);
   check(!!brok.err && /ground tenant controls leasing/i.test(brok.err), "leasing exclusive refused on a leased fee");

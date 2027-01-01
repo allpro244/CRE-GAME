@@ -74,3 +74,57 @@ float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
 	float pch = smoothstep(0.25, 0.6, vnoise3(mp * 4.0) + 0.3 * smoothstep(0.3, 1.0, snow));
 	return up * amt * pch;
 }
+
+
+// THE PHOTOGRAPHIC LOOK (photo_look.x). A car is a colour under a smooth coat of lacquer, and from above a good part of what it
+// shows is the sky in that coat: black cars photograph as L* 23 and bluish (b* -13), never black (Herald Square from the air).
+// Each roof, pane and flank mirrors its own piece of sky, or of the houses over the way. `pixel`: metres a pixel covers; `own`: a
+// number of this car's, 0 to 1.
+global uniform vec4 photo_look;
+global uniform float pixel_share;
+
+vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 mn, float pixel, out float rough, out float metal, out vec3 em) {
+	float k = vc.a;
+	vec3 base = vc.rgb;
+	metal = 0.0; em = vec3(0.0);
+	// (smooth up close; far off a pixel holds many ways a car faces, and their mean is no mirror)
+	float gloss = mix(0.06, 0.32, smoothstep(0.015, 0.16, pixel));
+	if (k > 0.875) {
+		base = pow(max(paint, vec3(0.125)), vec3(2.2));      // (no lacquer is blacker than 1 part in 100, or purer)
+		rough = gloss;
+		// the gaps round the doors
+		if (abs(mn.x) > 0.6 && mp.y > 0.35 && mp.y < 1.05) {
+			float gap = min(min(abs(mp.z + 1.0), abs(mp.z - 0.05)), abs(mp.z - 1.1));
+			base *= 1.0 - 0.8 * clamp((0.007 + 0.5 * pixel - gap) / pixel, 0.0, 1.0) * min(1.0, 0.014 / pixel);
+		}
+		// a glass roof over the front seats of two in five (none on a cab or a van: their roofs are higher)
+		if (mn.y > 0.9 && mp.y > 1.40 && mp.y < 1.745 && own < 0.4) {
+			float over = mp.y > 1.6 ? 0.95 : 0.45;
+			float pane = clamp((0.43 - abs(mp.x)) / pixel + 0.5, 0.0, 1.0) * clamp((min(mp.z + 0.16, over - mp.z)) / pixel + 0.5, 0.0, 1.0);
+			base = mix(base, vec3(0.014, 0.015, 0.017), pane);
+		}
+		// dust along the sills
+		base = mix(base, vec3(0.15, 0.14, 0.125), 0.22 * smoothstep(0.75, 0.25, mp.y));
+	} else if (k > 0.625) {
+		// glass: dark inside, the seats just there
+		rough = gloss * 0.8;
+		float seat = step(0.95, mp.y) * step(mp.y, 1.25) * (step(abs(mp.z + 0.3), 0.18) + step(abs(mp.z - 0.6), 0.18)) * step(abs(mp.x), 0.6);
+		base = mix(vec3(0.013, 0.015, 0.016), vec3(0.035, 0.032, 0.029), clamp(seat, 0.0, 1.0) * (1.0 - smoothstep(0.02, 0.1, pixel)));
+	} else if (k > 0.375) {
+		rough = 0.12; base = vec3(0.42, 0.43, 0.44); metal = 0.4;
+	} else if (k > 0.125) {
+		rough = 0.12; base = vec3(0.24, 0.012, 0.010);
+		em = vec3(1.0, 0.04, 0.02) * (braking * 2.0);
+	} else {
+		float lum = dot(vc.rgb, vec3(0.33));
+		rough = lum > 0.6 ? 0.15 : (lum > 0.3 ? 0.3 : (lum < 0.1 ? 0.9 : 0.6));
+		metal = lum > 0.6 ? 0.9 : (lum > 0.3 ? 0.75 : 0.0);
+		if (lum < 0.1) base = max(base, vec3(0.030));      // (tyres: rubber with the street's dust on it)
+	}
+	return base;
+}
+
+// what it mirrors, looking along `r` from there (in the world): the sky, and the houses and the road where those are in its way
+vec3 car_mirror(vec3 at, vec3 r) {
+	return mix(city_held(city_light(at, r)), sky_from(r), smoothstep(0.30, 0.80, r.y));
+}

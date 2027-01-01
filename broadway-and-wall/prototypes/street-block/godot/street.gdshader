@@ -1,0 +1,353 @@
+// A STRETCH OF STREET from one junction to the next, as a photograph shows it (photo_streets.gd lays one flat sheet for each). In
+// pictures of New York from the air no two blocks of road have the same grey: they were paved in different years, dug up for pipes
+// and closed again, and painted over that. All of it is drawn here from a few numbers a sheet carries and its own metres: nothing
+// is laid on the road as geometry, and every line is measured against the pixel, so that it grows faint with distance and never crawls.
+shader_type spatial;
+#include "res://city_light.gdshaderinc"
+#include "res://snow.gdshaderinc"
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
+global uniform float city_wet;
+global uniform vec4 photo_look;     // x: 1, and 0.6 on Low and Medium, which go without the flakes of the paint: no more reads than the plain road
+
+uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+
+// Reflectances, red, green, blue. From seven photographs, each measured against its own sidewalk: weathered road 0.09 to 0.14 and
+// neutral, road closed again a few years ago 0.09, bus lanes brick red, bike lanes hardly green, painted corners tan, cast iron half as
+// bright as the road round it. Paint: 0.7 when new, what the wheels leave of it 0.4 (day_light.gdshaderinc has the units).
+const vec3 WHITE = vec3(0.70, 0.695, 0.67);
+const vec3 YELLOW = vec3(0.60, 0.345, 0.075);
+const vec3 BUS = vec3(0.205, 0.098, 0.082);
+const vec3 BIKE = vec3(0.082, 0.128, 0.090);
+const vec3 TAN = vec3(0.330, 0.275, 0.205);
+const vec3 IRON = vec3(0.060, 0.055, 0.053);
+const vec3 TAR = vec3(0.030, 0.030, 0.032);
+
+varying flat vec4 sheet;    // where it starts and ends along the street, and its kerbs, right and left of the middle, in metres
+varying flat vec4 own;      // the middles of its crosswalks at the start and the end (-1: none, -2: it bends there), its seed, its tone
+varying flat vec2 what;     // what is painted (see below), and how far the line between the two ways lies to the left
+varying flat vec3 shape;    // half the width of its planted middle, how old its paint is, and which of its corners are painted tan
+							// (1 at the start on the right, 2 on the left, 4 and 8 at the end)
+// What was dug up along the whole of it, worked out once a corner: {from, its right edge, till, its left edge}
+varying flat vec4 strip;    // a lane, or from a kerb to the middle, paved again
+varying flat vec4 trench;   // for a pipe
+varying flat vec4 trench2;
+varying flat vec4 grey;     // how bright those three are beside the road; w how old the road is: 0 fresh, 1 old
+varying flat vec4 seams;    // seams along the street, metres off its middle
+varying flat vec4 pipes;    // what lies under its right and left half, metres off its middle, how often it was dug up, how bright that is
+varying vec3 wp;
+
+// a number 0 to 1 for each square of a grid, another for each sheet
+float pick(float a, float b, float seed) { return csn_hash(vec2(a + seed * 211.0, b + seed * 37.0)); }
+
+// UV: metres along the street and off its middle, to the left above zero.
+// what.x counts up: middle line (0 none, 1 double yellow, 2 either side of a planted middle, 3 double at the ends and broken between)
+//   + 4 x the right side + 32 x the left side (0 bare, 1 parked row and its line, 2 bus lane, 3 bike lane, 4 parked row without)
+//   + 256 x the crosswalks (0 bars, 1 bars between two lines, 2 two lines) + 1024 where it is a junction
+float taken(float side) { return side < 0.5 ? 0.3 : (side < 1.5 ? 2.45 : (side < 2.5 ? 3.75 : (side < 3.5 ? 2.12 : 2.3))); }
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	sheet = CUSTOM0;
+	own = CUSTOM1;
+	what = UV2;
+	shape = vec3(COLOR.r * 4.0, COLOR.g, floor(COLOR.b * 255.0 + 0.5));
+	float seed = own.z, len = sheet.y - sheet.x;
+	float age = smoothstep(0.045, 0.095, own.w);
+	float sides = mod(what.x, 256.0);
+	float right = -sheet.z + taken(floor(mod(sides, 32.0) / 4.0)), left = sheet.w - taken(floor(sides / 32.0));
+	// (one lane, a half, or the row along a kerb; older roads have more of it)
+	float h = pick(1.0, 1.0, seed), k = pick(1.0, 4.0, seed);
+	float from = sheet.x + len * (0.6 * pick(1.0, 2.0, seed) - 0.25);
+	vec2 wide = h < 0.5 ? vec2(-sheet.z - 1.0, k < 0.5 ? right : what.y) : vec2(k < 0.5 ? left : what.y, sheet.w + 1.0);
+	strip = vec4(from, wide.x, from + 12.0 + len * (0.25 + 0.9 * pick(1.0, 3.0, seed)), wide.y);
+	grey.x = pick(1.0, 5.0, seed) < 0.72 ? 0.62 + 0.18 * pick(1.0, 6.0, seed) : 1.16 + 0.14 * pick(1.0, 6.0, seed);
+	if (pick(1.0, 7.0, seed) > 0.62 * age) strip = vec4(-1e4);
+	for (int i = 0; i < 2; i++) {
+		float s = 20.0 + float(i) * 10.0;
+		float mid = mix(-sheet.z + 1.5, sheet.w - 1.5, pick(s, 2.0, seed));
+		float half_ = 0.35 + 0.4 * pick(s, 3.0, seed);
+		float a = mix(sheet.x, sheet.y, 0.8 * pick(s, 4.0, seed) - 0.15);
+		vec4 t = vec4(a, mid - half_, a + 9.0 + 60.0 * pick(s, 5.0, seed), mid + half_);
+		if (pick(s, 7.0, seed) > 0.8 * age) t = vec4(-1e4);
+		float g = pick(s, 6.0, seed) < 0.8 ? 0.58 + 0.22 * pick(s, 8.0, seed) : 1.3;
+		if (i == 0) { trench = t; grey.y = g; } else { trench2 = t; grey.z = g; }
+	}
+	grey.w = age;
+	seams = vec4(right, left, mix(right, what.y, 0.5), mix(left, what.y, 0.5)) + 0.12;
+	for (int i = 0; i < 4; i++) if (pick(50.0, float(i), seed) > 0.9 * age) seams[i] = 1e4;
+	h = pick(60.0, 3.0, seed);
+	pipes = vec4(mix(-sheet.z + 1.3, what.y - 1.3, pick(60.0, 1.0, seed)), mix(what.y + 1.3, sheet.w - 1.3, pick(60.0, 2.0, seed)),
+		0.75 * h * h * age, 0.70 + 0.20 * pick(60.0, 4.0, seed));
+}
+
+// how much of a pixel `px` wide round x lies between lo and hi
+float within(float x, float lo, float hi, float px) {
+	return clamp((min(x + 0.5 * px, hi) - max(x - 0.5 * px, lo)) / px, 0.0, 1.0);
+}
+float box(vec2 p, vec2 lo, vec2 hi, vec2 px) { return within(p.x, lo.x, hi.x, px.x) * within(p.y, lo.y, hi.y, px.y); }
+
+// bars `wide` wide, one every `pitch`, the first starting at 0: the share of the pixel they cover, at any distance
+float bars(float x, float pitch, float wide, float px) {
+	float a = (x - 0.5 * px) / pitch, b = (x + 0.5 * px) / pitch, k = wide / pitch;
+	return clamp(((floor(b) + min(fract(b) / k, 1.0)) - (floor(a) + min(fract(a) / k, 1.0))) * wide / px, 0.0, 1.0);
+}
+
+// a slow wandering -0.5 to 0.5 along x
+float wander(float x, float salt, float seed) {
+	float i = floor(x), f = fract(x);
+	return mix(pick(i, salt, seed), pick(i + 1.0, salt, seed), f * f * (3.0 - 2.0 * f)) - 0.5;
+}
+
+// Road dug up between lo and hi and closed again `k` times as bright, with a seam of tar round it, `thick` or not there at all
+void dug(vec2 at, vec2 px, vec2 lo, vec2 hi, float k, float thick, inout float tone, inout float tar) {
+	tone *= mix(1.0, k, box(at, lo, hi, px));
+	if (thick > 0.0) tar = max(tar, thick * (box(at, lo - 0.022, hi + 0.022, px) - box(at, lo + 0.022, hi - 0.022, px)));
+}
+
+void fragment() {
+	vec2 at = UV;
+	vec2 px = max(pixel_share * fwidth(at), vec2(0.004));
+	float pixel = max(px.x, px.y);
+	// (small things are left out where a pixel is too large to show them: lines of tar 5 cm wide, and lids, grates and drips)
+	float fine = 1.0 - smoothstep(0.30, 0.50, pixel);
+	float things = 1.0 - smoothstep(0.50, 0.85, pixel);
+	float seed = own.z;
+	float age = grey.w;
+	float painted = what.x;
+	bool junction = painted > 1023.5;
+	painted = mod(painted, 1024.0);
+	float walks = floor(painted / 256.0);
+	painted = mod(painted, 256.0);
+	float to_left = floor(painted / 32.0), to_right = floor(mod(painted, 32.0) / 4.0), line = mod(painted, 4.0);
+
+	// the half of the street this is, the metres from its kerb, and its lanes, from the kerb in
+	float off = at.y - what.y;
+	bool left = off > 0.0;
+	float side = left ? to_left : to_right;
+	float kerb = left ? sheet.w - what.y : sheet.z + what.y;
+	float in_kerb = junction ? 9.0 : kerb - abs(off);      // (a junction's own kerbs are its corners)
+	float row = taken(side);
+	float room = max(kerb - row - shape.x, 1.0);
+	float lanes = room >= 5.6 ? 2.0 : 1.0;
+	float lane = room / lanes;
+	float in_lane = in_kerb - row;      // metres from the outer edge of the first lane
+	float off_lane = in_lane - (clamp(floor(in_lane / lane), 0.0, lanes - 1.0) + 0.5) * lane;      // from a lane's middle
+	float moving = junction ? 0.0 : step(0.0, in_lane);
+
+	// THE ROAD
+	// (its stains are drawn out along the street, the way the wheels carry them)
+	float n1 = texture(noise, wp.xz / 53.0 + seed).r - 0.5;
+	// (pushed about by the coarse ones and off to the side: straight, a lane went light and dark again every 34 m)
+	float n2 = texture(noise, junction ? wp.xz / 11.0 : vec2(at.x / 34.0 + 0.8 * n1, at.y / 7.0 + at.x / 93.0) + seed * 3.0).r - 0.5;
+	// (the fine ones turned against the street, 4 m a tile: straight and smaller, the same spot came back every two metres down a lane)
+	vec2 turned = vec2(at.x * 0.23 + at.y * 0.10, at.y * 0.23 - at.x * 0.10) + seed;
+	float n3 = texture(noise, turned).r - 0.5;
+	float tone = own.w;
+	float tar = 0.0;
+	dug(at, px, strip.xy, strip.zw, grey.x, fine, tone, tar);
+	dug(at, px, trench.xy, trench.zw, grey.y, 0.8 * fine, tone, tar);
+	dug(at, px, trench2.xy, trench2.zw, grey.z, 0.8 * fine, tone, tar);
+	// a trench across the street
+	float cell = floor(at.x / 17.0);
+	float h = pick(cell, 3.0, seed);
+	if (h < 0.5 * age) {
+		float a = (cell + 0.1 + 0.6 * pick(cell, 3.1, seed)) * 17.0;
+		float reach = pick(cell, 3.2, seed), k = pick(cell, 3.3, seed);
+		float s0 = reach < 0.6 ? -sheet.z - 1.0 : mix(-sheet.z, sheet.w, k * 0.5);
+		float s1 = reach > 0.3 ? sheet.w + 1.0 : mix(-sheet.z, sheet.w, 0.5 + k * 0.3);
+		dug(at, px, vec2(a, s0), vec2(a + 0.5 + 0.9 * pick(cell, 3.4, seed), s1), h < 0.1 ? 1.5 : 0.56 + 0.3 * k, 0.8 * fine, tone, tar);
+	}
+	// and holes down to a pipe, one behind the other along it: a street has many of them or hardly any
+	cell = floor(at.x / 6.3);
+	float half_ = left ? 40.0 : 41.0;
+	float holes = 1.0 - smoothstep(0.9, 1.5, pixel);
+	if (holes > 0.0 && pick(cell, half_, seed) < pipes.z) {
+		float k = pick(cell, half_ + 4.0, seed), m = pick(cell, half_ + 8.0, seed);
+		vec2 size = vec2(0.9 + 4.6 * k * k, 0.8 + 1.4 * m * k);
+		vec2 lo = vec2(cell * 6.3 + (6.3 - size.x) * pick(cell, half_ + 12.0, seed), (left ? pipes.y : pipes.x) - 0.5 * size.y + 0.5 * (m - 0.5));
+		dug(at, px, lo, lo + size, mix(1.0, m > 0.93 ? 1.25 : pipes.w * (0.84 + 0.32 * fract(m * 9.0)), holes), fract(m * 13.0) * fine, tone, tar);
+	}
+	float closed = tone / own.w;      // (below 1 where it was dug up and closed again)
+	// what the years do: a little lighter and darker, tyres that polish two tracks a lane, the oil between them where cars wait
+	tone *= 1.0 + n1 * 0.34 + n2 * 0.40 + n3 * 0.16;
+	float near_end = (own.y < 0.0 ? sheet.y : own.y) - at.x, near_start = at.x - (own.x < 0.0 ? sheet.x : own.x);
+	float stands = moving * (1.0 - smoothstep(0.0, 24.0, left ? near_start - 3.0 : near_end - 3.0)) * step(0.0, left ? own.x : own.y);
+	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.10 + 0.28 * stands) * clamp(1.0 + 2.6 * n2 + 0.5 * n3, 0.15, 2.0) * age;
+	float track = abs(off_lane) - 0.84;
+	track = exp(-track * track / 0.075) * moving;
+	tone *= (1.0 - oil) * (1.0 + 0.06 * track * (1.0 + 2.0 * n2));
+	if (things > 0.0 && (side > 0.5 && side < 1.5 || side > 3.5)) {
+		// (and under the engines of the parked row)
+		float bay = floor(at.x / 5.9);
+		vec2 drip = vec2(at.x - (bay + 0.3 + 0.4 * pick(bay, 5.0, seed)) * 5.9, in_kerb - 1.25);
+		tone *= 1.0 - 0.30 * things * age * pick(bay, 5.1, seed) * exp(-dot(drip, drip) / 0.22) * (1.0 + 1.5 * n3);
+	}
+	// dirt along the kerb, where no wheel goes
+	tone *= 1.0 - 0.22 * smoothstep(0.7, 0.0, in_kerb) * (1.0 + 2.0 * n2);
+	// cracks sealed with tar: across the street, and along it where two lanes meet
+	float lines = 0.0;
+	float bay = floor(at.x / 10.5);
+	if (fine > 0.0 && pick(bay, 6.0, seed) < 0.5 * age) {
+		float run = (bay + 0.3 + 0.4 * pick(bay, 6.1, seed)) * 10.5 + wander(at.y * 0.42, 60.0 + bay, seed) * 1.9 + wander(at.y * 2.3, 90.0 + bay, seed) * 0.3;
+		lines = within(at.x, run - 0.022, run + 0.022, px.x) * smoothstep(-0.1, 0.1, wander(at.y * 0.8, 75.0 + bay, seed) + 0.28);
+	}
+	if (fine > 0.0 && !junction) {
+		vec4 far = abs(vec4(at.y) - seams);
+		float near = min(min(far.x, far.y), min(far.z, far.w));
+		if (near < 0.3 + px.y) {
+			float salt = near == far.x ? 7.0 : (near == far.y ? 7.2 : (near == far.z ? 7.4 : 7.6));
+			float seam = at.y - (near == far.x ? seams.x : (near == far.y ? seams.y : (near == far.z ? seams.z : seams.w))) - wander(at.x * 0.3, salt, seed) * 0.10 - wander(at.x * 1.7, salt + 0.1, seed) * 0.03;
+			lines = max(lines, within(seam, -0.026, 0.026, px.y) * smoothstep(-0.30, -0.12, wander(at.x * 0.06, salt + 0.05, seed)));
+		}
+	}
+	tar = max(tar, lines * fine);
+
+	// Fresh asphalt is black with a breath of blue, old asphalt the grey of its stones, the palest the cream of concrete.
+	vec3 col = tone * mix(vec3(0.985, 1.0, 1.045), mix(vec3(1.02, 1.0, 1.0), vec3(1.07, 1.0, 0.89), smoothstep(0.13, 0.21, tone)), smoothstep(0.05, 0.10, tone));
+	float rough = 0.86;
+
+	// PAINT, and through it what the wheels have worn away
+	float worn = shape.y;
+	float chips = photo_look.x > 0.75 ? 1.0 - smoothstep(0.03, 0.25, pixel) : 0.0;      // (single chips, as long as a pixel can show them)
+	vec3 white = WHITE * (1.0 - 0.28 * worn);
+	float coat = 0.0;
+	vec3 coating = white;
+	if (!junction) {
+		if (side > 1.5 && side < 2.5) {
+			// a bus lane: whole for a few years, then thinned under the wheels and in spots, and gone where the road was dug up
+			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(1.28 - 0.50 * worn - 0.25 * track * worn + n2 * 0.9 + n3 * 0.5, 0.0, 1.0);
+			col = mix(col, BUS * (0.9 + 0.5 * n1 + 0.5 * n2) * clamp(0.55 + 3.2 * tone, 0.7, 1.15), red * smoothstep(0.76, 0.92, closed));
+			coat = within(in_kerb, 3.55, 3.72, px.y);
+		} else if (side > 2.5 && side < 3.5) {
+			float green = within(in_kerb, 0.35, 1.98, px.y) * clamp(0.92 - 0.45 * worn + n2 * 0.9 + n3 * 0.7, 0.0, 1.0);
+			col = mix(col, BIKE * (1.0 + 0.5 * n2), green);
+			coat = within(in_kerb, 1.98, 2.1, px.y);
+		} else if (side > 0.5 && side < 1.5) {
+			coat = within(in_kerb, 2.33, 2.44, px.y);
+		}
+		// these lines and the ones between the lanes stop where the crosswalk's stop line is, and go on round a bend (-2)
+		float body = within(at.x, own.x < -1.5 ? sheet.x - 9.0 : (own.x < 0.0 ? sheet.x + 1.0 : own.x + 3.9), own.y < -1.5 ? sheet.y + 9.0 : (own.y < 0.0 ? sheet.y - 1.0 : own.y - 3.9), px.x);
+		if (lanes > 1.5) coat = max(coat, within(in_lane, lane - 0.065, lane + 0.065, px.y) * bars(at.x - 1.5, 12.0, 3.0, px.x));
+		coat *= body;
+		// the line between the two ways
+		float two = line < 0.5 ? 0.0 : (line < 1.5 || line > 2.5 ? within(off, 0.06, 0.18, px.y) + within(off, -0.18, -0.06, px.y) : within(abs(off), shape.x + 0.24, shape.x + 0.36, px.y));
+		if (line > 2.5) {
+			float mid = clamp(min(near_start, near_end) - 20.0, 0.0, 1.0);
+			two = mix(two, within(off, -0.06, 0.06, px.y) * bars(at.x, 12.0, 3.0, px.x), mid);
+		}
+		two *= body;
+		if (two > coat) { coat = two; coating = YELLOW * (1.0 - 0.25 * worn); }
+		worn *= 0.6;      // (no wheel runs along a line: it lasts longer than a crosswalk)
+		// The crosswalks: bars 0.33 m wide and 0.6 m apart, and behind each the line to stop at, for the half that comes to it.
+		// Each was painted in its own year.
+		for (int e = 0; e < 2; e++) {
+			float mid = e == 0 ? own.x : own.y;
+			float back = (e == 0 ? 1.0 : -1.0) * (at.x - mid);      // metres from the crosswalk's middle, away from the junction
+			if (mid < 0.0 || back > 10.0) continue;
+			// a corner painted tan where the parked row would begin, two white lines round it
+			bool corner = mod(floor(shape.z / (e == 0 ? 1.0 : 4.0) / (left ? 2.0 : 1.0)), 2.0) > 0.5;
+			if (corner) {
+				float in_ = min(2.3 - in_kerb, 0.75 * (9.0 - back));      // (metres inside its edge)
+				if (back > 1.9) {
+					col = mix(col, TAN * (1.0 + 0.5 * n2 + 0.4 * n3), within(in_, 0.0, 9.0, px.y) * (0.95 - 0.25 * worn));
+					coat = max(coat * within(in_, -9.0, 0.0, px.y), within(in_, 0.05, 0.16, px.y) + within(in_, 0.34, 0.45, px.y));
+				}
+			}
+			float wide = within(at.y, -sheet.z + 0.45, sheet.w - 0.45, px.y);
+			float zebra = within(back, -1.55, 1.55, px.x) * bars(at.y + sheet.z - 0.5, 0.93, 0.33, px.y);
+			float rails = within(abs(back), 1.55, 1.85, px.x);
+			zebra = walks < 0.5 ? zebra : (walks < 1.5 ? max(zebra, rails) : rails);
+			float stop = within(back, 3.5, 3.95, px.x) * within((e == 0 ? 1.0 : -1.0) * off, shape.x + 0.1, kerb - (corner ? 2.4 : 0.45), px.y);
+			zebra = max(zebra * wide, stop);
+			if (zebra > coat) {
+				coat = zebra;
+				worn = pick(12.0, float(e), seed);
+				coating = WHITE * (1.0 - 0.28 * worn);
+			}
+		}
+	}
+	if (coat > 0.0) {
+		// what is left of it: least in the wheels' tracks, and lost in flakes, not evenly
+		float stays = clamp(0.98 - worn * (0.16 + 0.34 * track) + (n3 * 0.5 + n2 * 0.4) * (0.1 + worn), 0.0, 1.0);
+		if (chips > 0.0) {
+			vec2 f = turned * 1.7;
+			float lod = max(log2(pixel * 256.0 / 2.35), 0.0);
+			float flake = (textureLod(noise, f, lod).r + textureLod(noise, f * 4.7, lod + 2.2).r) * 0.5 - 0.446;
+			stays = mix(stays, smoothstep(-0.1, 0.1, stays - 0.5 + 1.9 * flake), chips);
+		}
+		coat *= stays;
+	}
+	tar *= (0.35 + 0.65 * age) * (1.0 - 0.6 * coat);
+	col = mix(col, TAR, tar * 0.8);
+	rough = mix(rough, 0.7, tar * 0.8);
+	col = mix(col, coating, coat);
+	rough = mix(rough, 0.6, coat);
+
+	// IRON: covers down the middle of the lanes, some in a collar of concrete or newer asphalt, and valves (the grates at the kerb
+	// are the town's own: streets.gd "drain")
+	cell = floor(at.x / 15.0);
+	for (int k = 0; k < 2 && things > 0.0; k++) {
+		float salt = float(k) * 7.0;
+		h = pick(cell, 8.0 + salt, seed);
+		if (h > 0.66) continue;
+		vec2 c = vec2((cell + 0.15 + 0.7 * pick(cell, 8.1 + salt, seed)) * 15.0, mix(-sheet.z + 1.0, sheet.w - 1.0, k == 0 ? 0.35 + 0.3 * pick(cell, 8.2, seed) : pick(cell, 8.3, seed)));
+		float r = h < 0.17 ? 0.13 : 0.37;
+		vec2 d = abs(at - c);
+		float far = length(d);
+		float soft = max(dot(px, d) / max(far, 0.001), 0.004);
+		float small = min(1.0, 2.0 * r / soft);      // (smaller than the pixel: as faint as its share of it)
+		float lid = within(far, -r, r, soft) * small;
+		float collar = h < 0.40 ? 0.0 : (h < 0.50 ? within(far, -0.6, 0.6, soft) * min(1.0, 1.2 / soft) : within(d.x, -0.7, 0.7, px.x) * within(d.y, -0.65, 0.65, px.y));
+		col = mix(col, h < 0.45 || h > 0.61 ? vec3(0.20, 0.19, 0.172) * (1.0 + n3) : vec3(0.055, 0.055, 0.057), collar * 0.85 * things);
+		float cast = 1.0 + 0.35 * sin(far * 70.0) * sin(atan(at.y - c.y, at.x - c.x) * 12.0) * (1.0 - smoothstep(0.006, 0.03, pixel));
+		cast *= 1.0 - 0.5 * within(far, r - 0.06, r - 0.03, soft);      // (the gap between it and its frame)
+		lid *= things;
+		col = mix(col, IRON * cast * (0.65 + 0.5 * pick(cell, 8.4 + salt, seed)), lid);
+		rough = mix(rough, 0.78, lid);
+	}
+
+	// Close up: the stones in the asphalt, as light and dark and as a rough surface. From a strip of a photograph between two of
+	// its cracks, turned over at either edge.
+	vec3 lay = vec3(0.0, 1.0, 0.0);      // the surface's own up, in the world
+	float close = 1.0 - smoothstep(0.02, 0.07, pixel);
+	if (close > 0.0) {
+		vec2 st = at / 3.6 + vec2(seed * 7.0, floor(seed * 50.0) * 0.37);
+		vec2 stone = vec2(0.19 + 0.27 * abs(fract(st.x * 1.85) * 2.0 - 1.0), st.y);
+		vec2 gx = dFdx(st), gy = dFdy(st);
+		const vec3 even = vec3(0.333);
+		float grain = dot(textureGrad(tex_diff, stone, gx, gy).rgb, even) / max(dot(textureLod(tex_diff, stone, 6.0).rgb, even), 0.001);
+		col *= mix(1.0, clamp(grain, 0.3, 1.9), (0.9 - 0.45 * coat) * close);
+		vec2 tilt = textureGrad(tex_nor, stone, gx, gy).rg * 2.0 - 1.0;
+		lay = normalize(vec3(tilt.x, 1.6 + coat, tilt.y) * vec3(close, 1.0, close));
+	}
+
+	// rain: dark and shining, standing water in the low places and along the kerb (as ground.gdshader has it)
+	if (city_wet > 0.001) {
+		col *= 1.0 - 0.38 * city_wet;
+		rough = mix(rough, mix(0.23, 0.41, n3 + 0.5), city_wet * 0.9);
+		float low = textureLod(noise, wp.xz / 14.0 + 0.19, clamp(log2(pixel * 256.0 / 14.0), 0.0, 8.0)).r * 0.7 + (n3 + 0.5) * 0.3;
+		float pool = smoothstep(1.0 - city_wet * 0.5, 1.04 - city_wet * 0.5, low);
+		pool = max(pool, smoothstep(0.35, 0.0, in_kerb) * smoothstep(0.35, 0.5, low) * city_wet);
+		col = mix(col, col * 0.56, pool);
+		rough = mix(rough, 0.065, pool);
+		lay = normalize(mix(lay, vec3(0.0, 1.0, 0.0), max(city_wet * 0.5, pool * 0.9)));
+	}
+	// snow: ploughed and salted, dark wet asphalt with grey slush in patches, the wheels' tracks clear of it
+	if (city_snow > 0.001) {
+		float drift = csn_drift(wp.xz);
+		float lies = smoothstep(0.1, 0.5, city_snow);
+		float slush = smoothstep(0.52, 0.84, drift) * smoothstep(0.2, 0.7, city_snow) * (1.0 - 0.7 * track);
+		col *= 1.0 - 0.4 * lies;
+		rough = mix(rough, 0.25, lies);
+		col = mix(col, vec3(0.55, 0.56, 0.58) * (0.85 + 0.2 * drift), slush * 0.85);
+		rough = mix(rough, 0.55, slush);
+	}
+	ALBEDO = max(col, vec3(0.004));
+	ROUGHNESS = clamp(rough, 0.045, 1.0);
+	NORMAL = normalize((VIEW_MATRIX * vec4(lay, 0.0)).xyz);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
+}

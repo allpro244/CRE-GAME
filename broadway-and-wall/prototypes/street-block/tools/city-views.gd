@@ -19,7 +19,8 @@ func wait(n: int) -> void:
 
 # what is not asked for, in one plain shader (so that all of it is a handful of pipelines)
 const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
-	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
+	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "street.gdshader": Vector3(0.12, 0.118, 0.112), "paving.gdshader": Vector3(0.22, 0.215, 0.2),
+	"foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
 	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
 const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader",
 	"steam.gdshader", "life_under.gdshader", "sel_line.gdshader", "lot_line.gdshader", "owned_mark.gdshader", "glow.gdshader", "fountain_water.gdshader", "life_flow.gdshader",
@@ -50,7 +51,7 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	var tone: Vector3 = TONES.get(file, Vector3(0.3, 0.29, 0.27))
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
-		tone = Vector3(c.r, c.g, c.b)
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.albedo_texture) if m.albedo_texture else Vector3.ONE)      # (white under a picture is no color)
 	if file == "kit.gdshader":      # (its tint is made for its picture: without that the tint alone is white)
 		var c: Color = m.get_shader_parameter("tint").srgb_to_linear()
 		tone = Vector3(c.r, c.g, c.b) * (_mean(m.get_shader_parameter("diff")) if m.get_shader_parameter("textured") else Vector3.ONE)

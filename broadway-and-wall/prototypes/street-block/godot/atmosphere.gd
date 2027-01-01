@@ -197,6 +197,7 @@ func attach_world(w: Node3D) -> void:
 		seed = float(C["source"].get("seed", 1))
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
+	_take_coast(C)
 	_take_water()
 	var t1 := Time.get_ticks_usec()
 	_update()
@@ -316,6 +317,7 @@ func set_tier(t: int, disabled: Array = []) -> void:
 		probe.visible = t >= 1
 	if street_probe and t == 0:
 		street_probe.visible = false
+	_far_look()
 	_update()
 
 
@@ -834,8 +836,18 @@ func _street_light(on: bool, day: Dictionary) -> void:
 
 # the photographic look on or off, at once
 func set_photo(on: bool) -> void:
+	if on == PhotoLook.on: return
 	PhotoLook.on = on
+	again()
+
+
+# ... or parts of it left out or put back (PhotoLook.without)
+func again() -> void:
 	PhotoLook.apply()
+	_contact = -1.0
+	_contact_shadows()
+	_near_light()
+	_far_look()
 	_update()
 
 
@@ -914,6 +926,7 @@ func _look_fog() -> void:
 
 # all of it at once, for a picture
 func settle_light() -> void:
+	if is_instance_valid(far_shore): far_shore.settle()
 	_street_light_step()
 	if street_light_on: street_light.settle()
 
@@ -1007,6 +1020,41 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
 		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)
 		street_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+
+
+# THE FAR SHORE (far_shore.gd): a low city across the water, with the photographic look alone. The town's own coast and the names of
+# its waters say where; they are kept, for the town lets go of its map once it stands.
+const FarShore := preload("res://far_shore.gd")
+const FAR_REACH := 24000.0       # metres the camera sees with it: what is left of the land there is haze
+var lens: Camera3D               # city.gd's
+var far_shore: Node3D
+var _coast := []                 # [the town's ring, its waters, its seed]
+
+func _take_coast(C) -> void:
+	_coast = []
+	if is_instance_valid(far_shore): far_shore.queue_free()
+	far_shore = null
+	if typeof(C) != TYPE_DICTIONARY or C.get("ground", {}).get("land", []).is_empty(): return
+	var flat: Array = C["ground"]["land"][0]["r"][0]
+	var ring := PackedVector2Array()
+	for i in range(0, flat.size() - 1, 2): ring.append(Vector2(flat[i], flat[i + 1]))
+	var waters := []
+	for l in C.get("labels", []):
+		if l.get("kind", "") == "water": waters.append([l["name"], Vector2(l["at"][0], l["at"][1])])
+	if ring.size() >= 3: _coast = [ring, waters, int(C.get("source", {}).get("seed", 1))]
+	_far_look()
+
+
+func _far_look() -> void:
+	var on := PhotoLook.has("shore") and not _coast.is_empty()
+	if on and far_shore == null:
+		far_shore = FarShore.new()
+		add_child(far_shore)
+		far_shore.begin(_coast[0], _coast[1], _coast[2])
+	if is_instance_valid(far_shore):
+		far_shore.visible = on
+		far_shore.set_tier(tier)
+	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 
 func _take_water() -> void:

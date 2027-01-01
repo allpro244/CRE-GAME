@@ -1,5 +1,5 @@
-# THE PHOTOGRAPHIC LOOK: what makes the city read as a photograph of New York by day. One choice in Settings turns it on and
-# off (city.gd set_photo_look); each part below also has a switch of its own, so that the benchmark can time it alone.
+# THE PHOTOGRAPHIC LOOK: what makes the city read as a photograph of New York by day. Settings, City look: New, or Before for
+# the one there was (city.gd apply_tier). Each part below also has a switch of its own, so that the benchmark can time it alone.
 extends RefCounted
 
 #   light   every spot's own shade (city_light.gd)
@@ -8,9 +8,11 @@ extends RefCounted
 #   camera  exposure and the curve from light to picture
 #   glass   what windows mirror
 #   sea     the water
+#   shore   the low city across it (far_shore.gd)
 # Always with it, and free: the measured sun and sky, and what the ground gives back of them.
-const PARTS := ["light", "shadows", "air", "camera", "glass", "sea"]
-static var on := false
+const PARTS := ["light", "shadows", "air", "camera", "glass", "sea", "shore"]
+static var on := true
+static var told := false      # a flag for pictures decides, not the player's choice
 static var without := {}      # parts left out (bench.gd, pictures)
 
 
@@ -18,10 +20,12 @@ static func has(part: String) -> bool:
 	return on and not without.has(part)
 
 
-# --photo, --photo-off=air,sea: for pictures and for timing a part alone ("tones" and "sun" can be left out here too)
+# --photo, --photo-off, --photo-off=air,sea: for pictures and for timing a part alone ("tones" and "sun" can be left out too)
 static func from_args() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a == "--photo": on = true
+		if a == "--photo" or a == "--photo-off":
+			on = a == "--photo"
+			told = true
 		elif a.begins_with("--photo-off="):
 			for k in a.get_slice("=", 1).split(",", false): without[k] = true
 		elif a.begins_with("--photo-exposure="): exposure = float(a.get_slice("=", 1))

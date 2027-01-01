@@ -2096,7 +2096,8 @@ func _built_at(p: Vector2) -> float:
 		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
 			var m: Dictionary = stood.get(it[3], {})
 			if m.is_empty(): return float(it[2])
-			if Geometry2D.is_point_in_polygon(p, m.quad): return float(m.h)
+			for part in W.mason.parts(m):
+				if Geometry2D.is_point_in_polygon(p, part[0]): return part[1]
 	return 0.0
 
 
@@ -3835,7 +3836,7 @@ var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = game.get(bbl, {})
 	var m: Dictionary = _stands(bbl)
-	if not m.is_empty() and not W._open_site(d): return [m.quad] + m.yards
+	if not m.is_empty() and not W._open_site(d): return W.mason.parts(m).map(func(p): return p[0]) + m.yards
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []

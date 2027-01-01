@@ -26,7 +26,8 @@ fn num(v: &VarDictionary, k: &str, d: f64) -> f64 {
 }
 fn word(v: &VarDictionary, k: &str) -> String { v.get(k).and_then(|x| x.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default() }
 /// {key, w, d, floors, shape, ground, finish, roof, x, y, z, rot, quad: 4 corners (in place of x, y and rot), tone: Color,
-/// upto: metres (a building going up is drawn to here), yards: outlines in the town, planted once it stands,
+/// upto: metres (a building going up is drawn to here), wings: the legs of an odd lot that are built on too, each its four
+/// corners in the town with the number of its front side (mason::fit::Wing), yards: outlines in the town, planted once it stands,
 /// steps: a player's own, from the ground up [[floors to its top, x0, y0, x1, y1 in the design's metres]]}
 fn spec(v: &VarDictionary) -> Spec {
     let t = v.get("tone").and_then(|x| x.try_to::<Color>().ok()).unwrap_or(Color::WHITE);
@@ -44,6 +45,10 @@ fn spec(v: &VarDictionary) -> Spec {
             }),
             upto: num(v, "upto", f64::INFINITY),
         },
+        wings: v.get("wings").and_then(|y| y.try_to::<VarArray>().ok()).map_or(vec![], |y| y.iter_shared().filter_map(|p| p.try_to::<VarDictionary>().ok()).filter_map(|w| {
+            let q = ring(&w.get("quad")?.try_to::<PackedVector2Array>().ok()?);
+            (q.len() == 4).then(|| mason::fit::Wing { quad: [q[0], q[1], q[2], q[3]], front: num(&w, "front", 2.0).clamp(1.0, 3.0) as usize })
+        }).collect()),
         yards: v.get("yards").and_then(|y| y.try_to::<VarArray>().ok()).map_or(vec![], |y| y.iter_shared().filter_map(|p| p.try_to::<PackedVector2Array>().ok()).map(|p| ring(&p)).collect()),
     }
 }
@@ -139,13 +144,18 @@ fn seated(s: &mason::fit::Seat) -> VarDictionary {
 }
 
 impl BwMason {
-    fn on(&self, id: &str, footprint: &PackedVector2Array, site: &PackedVector2Array, seat: impl Fn(&[[f64; 2]], &[mason::fit::Front]) -> Option<mason::fit::Seat>) -> VarDictionary {
+    fn on(&self, id: &str, footprint: &PackedVector2Array, site: &PackedVector2Array, inset: f64, seat: impl Fn(&[[f64; 2]], &[mason::fit::Front]) -> Option<mason::fit::Seat>) -> VarDictionary {
         let own = ring(footprint);
         let r: &[[f64; 2]] = if own.len() >= 3 { &own } else { self.lots.ring(id).unwrap_or(&[]) };
         let fronts = if site.len() >= 3 { self.lots.fronts_of(&ring(site)) } else { self.lots.fronts(id) };
         seat(r, &fronts).map_or_else(VarDictionary::new, |s| {
             let mut v = seated(&s);
-            let rest: VarArray = mason::fit::rest(r, &s.quad, 16.0, 2.6).iter().map(|p| PackedVector2Array::from(p.iter().map(|q| Vector2::new(q[0] as f32, q[1] as f32)).collect::<Vec<_>>()).to_variant()).collect();
+            let town = |q: &[[f64; 2]]| PackedVector2Array::from(q.iter().map(|q| Vector2::new(q[0] as f32, q[1] as f32)).collect::<Vec<_>>());
+            let (wings, rest) = mason::fit::wings(r, &s.quad, &fronts, inset);
+            let rest: VarArray = rest.iter().map(|p| town(p).to_variant()).collect();
+            v.set("legs", wings.iter().map(|w| mason::fit::area(&w.quad).abs()).sum::<f64>() / mason::fit::area(r).abs().max(1.0));
+            let wings: VarArray = wings.iter().map(|w| vdict! { "quad" => &town(&w.quad), "front" => w.front as i64 }.to_variant()).collect();
+            v.set("wings", &wings);
             v.set("rest", &rest);
             v
         })
@@ -190,15 +200,15 @@ impl BwMason {
     /// Where a design stands on lot `id`, whose building may keep to `footprint` (its own ring if empty), `inset`
     /// metres in from its sides; `site` is the outline of a site put together from several lots, else empty. {w, d, x, y,
     /// rot, quad: the four corners it fills, fill: share of the footprint it covers, corner: a second street past its east
-    /// side, rest: outlines of what it leaves free of the footprint}, or {} if none fits.
+    /// side, wings: the legs of the footprint that are built on too, rest: outlines of what is left free of it}, or {} if none fits.
     #[func]
     fn seat(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array) -> VarDictionary {
-        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::seat(r, fronts, inset))
+        self.on(&id.to_string(), &footprint, &site, inset, |r, fronts| mason::fit::seat(r, fronts, inset))
     }
     /// The same for a signature tower, which stands upright and is at most `most` metres long and `ratio` times as long as wide.
     #[func]
     fn tower(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array, most: f64, ratio: f64) -> VarDictionary {
-        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::tower(r, fronts, inset, most, ratio))
+        self.on(&id.to_string(), &footprint, &site, inset, |r, fronts| mason::fit::tower(r, fronts, inset, most, ratio))
     }
     /// The same for the flat roof `footprint` of a building on lot `id`, in up to `most` pieces, the largest first: an L or
     /// a U is taken up by its wings.
@@ -206,29 +216,35 @@ impl BwMason {
     fn seats(&self, id: GString, footprint: PackedVector2Array, inset: f64, most: i64) -> VarArray {
         mason::fit::seats(&ring(&footprint), &self.lots.fronts(&id.to_string()), inset, most as usize, 0.12).iter().map(|s| seated(s).to_variant()).collect()
     }
-    /// A building's plates from the ground up, for the frame of a job: [{from, to: floors, ring: its corners in the town}].
+    /// A building's plates from the ground up, for the frame of a job: [{from, to: floors, ring: its corners in
+    /// the town, leg: whether it is one of a leg's}].
     #[func]
     fn plates(building: VarDictionary, storey: f64) -> VarArray {
         let s = spec(&building);
         let Some((m, _)) = s.made("", 1) else { return VarArray::new() };
-        mason::out::plates(&m, s.lot.floors, storey).into_iter().map(|(a, b, r)| {
-            let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = s.at.stand([p[0], p[1], 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
-            vdict! { "from" => a as i64, "to" => b as i64, "ring" => &PackedVector2Array::from(c) }.to_variant()
-        }).collect()
+        let on = |m: &mason::mesh::Mesh, floors: u32, at: &Place| -> Vec<Variant> { mason::out::plates(m, floors, storey).into_iter().map(|(a, b, r)| {
+            let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = at.stand([p[0], p[1], 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
+            vdict! { "from" => a as i64, "to" => b as i64, "leg" => false, "ring" => &PackedVector2Array::from(c) }.to_variant()
+        }).collect() };
+        let mut out = on(&m, s.lot.floors, &s.at);
+        for l in s.legs(2) {
+            let q = l.place.quad.map_or([[0.0; 2]; 4], |q| q.2).map(|p| Vector2::new(p[0] as f32, p[1] as f32));
+            out.push(vdict! { "from" => 0i64, "to" => l.floors as i64, "leg" => true, "ring" => &PackedVector2Array::from(q) }.to_variant());
+        }
+        out.into_iter().collect()
     }
     /// Its upper edge, in runs of points as Godot has them (east, up, south): where the gold line of a player's own lies.
     #[func]
     fn crest(building: VarDictionary) -> VarArray {
-        let s = spec(&building);
-        let Some((m, _)) = s.made("", 2) else { return VarArray::new() };
-        mason::crest::crest(&m, s.lot.w, s.lot.d).iter().map(|run| {
-            PackedVector3Array::from(run.iter().map(|p| { let q = s.at.stand(*p); Vector3::new(q[0] as f32, q[2] as f32, -q[1] as f32) }).collect::<Vec<_>>()).to_variant()
+        spec(&building).crest().iter().map(|run| {
+            PackedVector3Array::from(run.iter().map(|p| Vector3::new(p[0] as f32, (p[2] + num(&building, "z", 0.0)) as f32, -p[1] as f32)).collect::<Vec<_>>()).to_variant()
         }).collect()
     }
     /// What a building measures: its floor area (m2), its height, how high its own paving lies, and in its own metres its
-    /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, and its boards [x, y, z, the way it looks, w, h];
+    /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, its boards [x, y, z, the way it looks, w, h],
+    /// and how high each of its legs is (0: none can stand there);
     /// `walls`: the mean colour of its painted walls in linear light, and in alpha the share of its walls that is glass;
-    /// `masses`: how it steps back, from the ground up: [the corners of that part in the town, the height it reaches].
+    /// `masses`: how its main block steps back, from the ground up: [the corners of that part in the town, the height it reaches].
     #[func]
     fn measure(building: VarDictionary) -> VarDictionary {
         let s = spec(&building);
@@ -237,6 +253,7 @@ impl BwMason {
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
         let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
         let boards: VarArray = info.boards.iter().map(|b| PackedFloat32Array::from([b.x as f32, b.y as f32, b.z as f32, b.face as f32, b.w as f32, b.h as f32]).to_variant()).collect();
-        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "walls" => walls(&m, &s), "masses" => &masses(&m, &s, top), "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves }
+        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "walls" => walls(&m, &s), "masses" => &masses(&m, &s, top), "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves,
+            "wings" => &{ let mut top = vec![0.0f32; s.wings.len()]; for l in s.legs(2) { top[l.of] = l.top as f32 } PackedFloat32Array::from(top) } }
     }
 }

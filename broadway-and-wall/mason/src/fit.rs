@@ -212,8 +212,10 @@ fn grow(ring: &[V2], taken: &[[V2; 4]], mut q: [V2; 4], lean: f64) -> [V2; 4] {
 }
 
 /// Four corners with every side drawn in by `by`.
-fn shrink(q: [V2; 4], by: f64) -> [V2; 4] {
-    let side = |i: usize| { let (a, b) = (q[i % 4], q[(i + 1) % 4]); let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9); let e = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; ([a[0] - e[1] * by, a[1] + e[0] * by], e) };
+fn shrink(q: [V2; 4], by: f64) -> [V2; 4] { inner(q, [by; 4]) }
+/// The same with a measure for each side.
+fn inner(q: [V2; 4], by: [f64; 4]) -> [V2; 4] {
+    let side = |i: usize| { let (a, b, by) = (q[i % 4], q[(i + 1) % 4], by[i % 4]); let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9); let e = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; ([a[0] - e[1] * by, a[1] + e[0] * by], e) };
     std::array::from_fn(|i| {
         let ((p, u), (r, v)) = (side(i + 3), side(i));
         let k = u[0] * v[1] - u[1] * v[0];
@@ -285,7 +287,9 @@ pub fn tower(ring: &[V2], fronts: &[Front], inset: f64, most: f64, ratio: f64) -
 
 /// What a plot leaves free of its ring, in pieces of `least` m2 and more, each `slim` metres wide or more. The first side
 /// of a piece lies along the plot.
-pub fn rest(ring: &[V2], q: &[V2; 4], least: f64, slim: f64) -> Vec<Vec<V2>> {
+pub fn rest(ring: &[V2], q: &[V2; 4], least: f64, slim: f64) -> Vec<Vec<V2>> { rest_by(ring, q, least, slim, [0, 1, 2, 3]) }
+/// The same with the plot's sides in another order: what lies past two of them goes to the first.
+fn rest_by(ring: &[V2], q: &[V2; 4], least: f64, slim: f64, order: [usize; 4]) -> Vec<Vec<V2>> {
     let mut ring = ring.to_vec();
     if ring.len() < 3 { return vec![] }
     if area(&ring) < 0.0 { ring.reverse() }
@@ -293,9 +297,9 @@ pub fn rest(ring: &[V2], q: &[V2; 4], least: f64, slim: f64) -> Vec<Vec<V2>> {
     let mut out = vec![];
     for i in 0..4 {
         // past side i, and not past the sides before it
-        let (n, c) = side(i);
+        let (n, c) = side(order[i]);
         let mut p = half(&ring, [-n[0], -n[1]], -c);
-        for j in 0..i { let (n, c) = side(j); p = half(&p, n, c) }
+        for j in 0..i { let (n, c) = side(order[j]); p = half(&p, n, c) }
         for mut p in bulging(p, 3) {
             let off = |k: usize| { let (a, b) = (p[k], p[(k + 1) % p.len()]); ((a[0] + b[0]) / 2.0 * n[0] + (a[1] + b[1]) / 2.0 * n[1] - c).abs() };
             if let Some(k) = (0..p.len()).min_by(|a, b| off(*a).total_cmp(&off(*b))) { p.rotate_left(k) }
@@ -303,6 +307,103 @@ pub fn rest(ring: &[V2], q: &[V2; 4], least: f64, slim: f64) -> Vec<Vec<V2>> {
         }
     }
     out
+}
+/// A leg of an L, a T or a U that the design builds on too (wing.rs): its corners in the town, the first two on the side of the
+/// plot it stands against, and which of its other sides is its front.
+#[derive(Clone, Copy, Debug)]
+pub struct Wing { pub quad: [V2; 4], pub front: usize }
+/// The narrowest leg that is built on, along the plot, and the least one stands out of it, in metres; and how much of its piece
+/// of the lot it has to cover: a pointed corner makes no part of a building and is planted.
+const LEG: f64 = 6.8;
+const OUT: f64 = 2.5;
+const WHOLE: f64 = 0.7;
+
+/// What a plot leaves free of its ring: the legs that are built on, each `inset` in from the lot's sides, and the rest of it
+/// in pieces, which is planted (see `rest`).
+pub fn wings(ring: &[V2], q: &[V2; 4], fronts: &[Front], inset: f64) -> (Vec<Wing>, Vec<Vec<V2>>) {
+    let cut = |order: [usize; 4]| {
+        let (mut out, mut yards) = (vec![], vec![]);
+        for p in rest_by(ring, q, 10.0, 1.6, order) {
+            match leg(&p, fronts, inset) {
+                Some(w) => { yards.extend(rest(&p, &w.quad, 16.0, 2.6)); out.push(w) }
+                None => if area(&p) >= 16.0 && width(&p) >= 2.6 { yards.push(p) }
+            }
+        }
+        (out, yards)
+    };
+    let first = cut([0, 1, 2, 3]);
+    if first.0.iter().all(|w| w.along(q) > BESIDE) { return first }
+    // A leg that stands mostly past the end of the plot has little to stand against: the corners go to other sides then, as
+    // leaves the most ground to legs along the plot, or along one of those.
+    let stood = |(legs, _): &(Vec<Wing>, Vec<Vec<V2>>)| {
+        let main: Vec<bool> = legs.iter().map(|w| w.along(q) > BESIDE).collect();
+        (0..legs.len()).filter(|i| main[*i] || (0..legs.len()).any(|k| main[k] && legs[*i].along(&legs[k].quad) > BESIDE - 0.1)).map(|i| area(&legs[i].quad)).sum::<f64>()
+    };
+    let mut best = (stood(&first), first);
+    for n in 1..24usize {
+        let (mut left, mut n) = (vec![0, 1, 2, 3], n);
+        let order: [usize; 4] = std::array::from_fn(|i| { let k = n % (4 - i); n /= 4 - i; left.remove(k) });
+        let other = cut(order);
+        let m2 = stood(&other);
+        if m2 > best.0 + 1.0 { best = (m2, other) }
+    }
+    best.1
+}
+/// How much of its first side a leg has along the plot, so that it is one building with it.
+const BESIDE: f64 = 0.6;
+impl Wing {
+    /// How much of the line it stands on runs along a side of this plot.
+    pub fn along(&self, q: &[V2; 4]) -> f64 {
+        let (a, b) = (self.quad[0], self.quad[1]);
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
+        let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        let on = q.map(|p| { let v = [p[0] - a[0], p[1] - a[1]]; [v[0] * u[0] + v[1] * u[1], v[0] * u[1] - v[1] * u[0]] });
+        (0..4).map(|i| { let (a, b) = (on[i], on[(i + 1) % 4]); if a[1].abs().max(b[1].abs()) < 1.5 { (a[0].max(b[0]).min(l) - a[0].min(b[0]).max(0.0)).max(0.0) / l } else { 0.0 } }).fold(0.0, f64::max)
+    }
+}
+/// The largest plot with four corners in a piece that bulges everywhere and has its first side along the main plot, if there
+/// is room for a leg in it.
+fn leg(p: &[V2], fronts: &[Front], inset: f64) -> Option<Wing> {
+    let (a, b) = (p[0], p[1]);
+    let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+    if l < LEG { return None }
+    let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    let on = |q: V2| [(q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1], (q[1] - a[1]) * u[0] - (q[0] - a[0]) * u[1]];
+    let back = |q: V2| [a[0] + q[0] * u[0] - q[1] * u[1], a[1] + q[0] * u[1] + q[1] * u[0]];
+    let t: Vec<V2> = p.iter().map(|q| on(*q)).collect();
+    // how far it reaches from the plot at `s` metres along it
+    let deep = |s: f64| (0..t.len()).filter_map(|i| { let (a, b) = (t[i], t[(i + 1) % t.len()]); ((a[0] - s) * (b[0] - s) <= 0.0 && (a[0] - b[0]).abs() > 1e-9).then(|| a[1] + (b[1] - a[1]) * (s - a[0]) / (b[0] - a[0])) }).fold(0.0, f64::max);
+    let mut best = (0.0, [[0.0; 2]; 4]);
+    let whole = tidy(t.clone());
+    if whole.len() == 4 {
+        let i = (0..4).min_by(|i, j| (whole[*i][1].abs() + whole[(i + 1) % 4][1].abs()).total_cmp(&(whole[*j][1].abs() + whole[(j + 1) % 4][1].abs()))).unwrap();
+        let q: [V2; 4] = std::array::from_fn(|k| whole[(i + k) % 4]);
+        let lean = |i: usize| { let (a, b, c) = (q[(i + 3) % 4], q[i], q[(i + 1) % 4]); let (u, v) = ([a[0] - b[0], a[1] - b[1]], [c[0] - b[0], c[1] - b[1]]); ((u[0] * v[0] + u[1] * v[1]) / (u[0].hypot(u[1]) * v[0].hypot(v[1])).max(1e-9)).abs() };
+        if (0..4).all(|i| lean(i) <= LEAN) { best = (area(&q), q) }
+    }
+    if best.0 == 0.0 {
+        const N: usize = 40;
+        let at = |k: usize| 0.01 + (l - 0.02) * k as f64 / N as f64;
+        let d: Vec<f64> = (0..=N).map(|k| deep(at(k))).collect();
+        for i in 0..N { for j in i + 1..=N {
+            let w = at(j) - at(i);
+            if w < LEG { continue }
+            // (its far side leans no more than a design does)
+            let (x, y) = (d[i].min(d[j] + 0.5 * w), d[j].min(d[i] + 0.5 * w));
+            let ar = w * (x + y) / 2.0;
+            if ar > best.0 + 0.5 { best = (ar, [[at(i), 0.0], [at(j), 0.0], [at(j), y], [at(i), x]]) }
+        } }
+        let q = best.1;
+        if best.0 > 0.0 && q[2][1].min(q[3][1]) >= 4.0 { let g = grow(&t, &[], q, LEAN); if g[0][1].abs().max(g[1][1].abs()) < 0.3 { best.1 = g } }
+    }
+    let q = best.1;
+    if best.0 < WHOLE * area(p) || (q[2][1] + q[3][1]) / 2.0 < OUT || q[2][1].min(q[3][1]) < 1.5 || q[1][0] - q[0][0] < LEG { return None }
+    let q = inner(q.map(back), [0.0, inset, inset, inset]);
+    if q.iter().any(|p| !p[0].is_finite()) { return None }
+    let sees = |i: usize| { let (p, r) = (q[i % 4], q[(i + 1) % 4]); let ang = (-(r[0] - p[0])).atan2(r[1] - p[1]); if i % 4 == 0 { 0.0 } else { fronts.iter().map(|f| f.l * (f.out - ang).cos().max(0.0).powi(4)).sum::<f64>() } };
+    // (away from the plot where no side of it is a street)
+    let worth = |i: usize| sees(i) + 0.4 * sees(i + 1) + if i == 2 { 0.02 } else { 0.0 };
+    Some(Wing { quad: q, front: (1..4).max_by(|i, j| worth(*i).total_cmp(&worth(*j))).unwrap() })
 }
 /// The part of an outline on the near side of a line: where p . n <= c.
 fn half(p: &[V2], n: V2, c: f64) -> Vec<V2> {

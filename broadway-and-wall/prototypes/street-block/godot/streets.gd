@@ -507,7 +507,7 @@ func stand_ground() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if m == _laid[2]: mi.layers |= Layers.WATER
+		if m == _laid[2]: mi.layers = Layers.WATER
 		add_child(mi)
 		ground_mis.append(mi)
 	_laid = []

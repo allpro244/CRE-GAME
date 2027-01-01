@@ -384,7 +384,7 @@ export function startGodotBridge() {
     cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {
-      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed);
+      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed, new Map(city.buildings.filter((b) => b.was || b.fill).map((b) => [b.bbl, b.fill ?? b.ring])));
     } catch (e) { console.warn("godot: landmarks failed", e); }
     send({ t: "city", city });
     finishKey = ""; dynKey = ""; namesKey = "";

@@ -260,9 +260,12 @@ fn turned(w: f64, d: f64, a: f64, m: V2) -> [V2; 4] {
     [[-w, -d], [w, -d], [w, d], [-w, d]].map(|[x, y]| [m[0] + (c * x - s * y) / 2.0, m[1] + (s * x + c * y) / 2.0])
 }
 
+/// What is left beside a tower on its lot is built on from this many metres on.
+const STRIP: f64 = 2.8;
+
 /// The seat of a signature tower, which stands upright on any lot: its corners are within 8 degrees of square, it is `most`
 /// metres long at the most and `ratio` times as long as it is wide. On a larger lot its front stays on the street, at the
-/// corner where there is one, and the rest is its plaza.
+/// corner where there is one, and low wings of it stand on the rest (`wings`). A strip too thin for one goes to the tower.
 pub fn tower(ring: &[V2], fronts: &[Front], inset: f64, most: f64, ratio: f64) -> Option<Seat> {
     let mut ring = ring.to_vec();
     if ring.len() < 3 { return None }
@@ -274,9 +277,12 @@ pub fn tower(ring: &[V2], fronts: &[Front], inset: f64, most: f64, ratio: f64) -
     })?;
     let mut s = face(g, fronts, inset, area(&g) / area(&ring))?;
     let (w, d) = cut(s.w, s.d);
+    let whole = |cut: f64, all: f64| if all - cut < STRIP { all } else { cut };
+    let (w, d) = (whole(w, s.w), whole(d, s.d));
     if w < s.w || d < s.d {
         let (q, u, v) = (s.quad, w / s.w, d / s.d);
-        let x = if s.street[1] > 4.0 { 1.0 - u } else { (1.0 - u) / 2.0 };
+        // (between two neighbours it stands in the middle where a wing fits on either side of it, else at one end)
+        let x = if s.street[1] > 4.0 { 1.0 - u } else if s.w - w < 2.0 * STRIP { 0.0 } else { (1.0 - u) / 2.0 };
         let at = |x: f64, y: f64| -> V2 { std::array::from_fn(|k| (q[0][k] * (1.0 - x) + q[1][k] * x) * (1.0 - y) + (q[3][k] * (1.0 - x) + q[2][k] * x) * y) };
         s.quad = [at(x, 0.0), at(x + u, 0.0), at(x + u, v), at(x, v)];
         let m = at(x + u / 2.0, v / 2.0);

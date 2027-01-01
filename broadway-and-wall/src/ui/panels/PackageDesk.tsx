@@ -286,6 +286,12 @@ export function PackageCard({ live, q, price, book }: { live: Sale; q: Portfolio
   );
 }
 
+/** Why nobody buys it: a firm buys the types it buys, so a package of several finds few that take every building. */
+const nobody = (game: GameState, parcels: ParcelTable, bbls: string[]) =>
+  new Set(bbls.map((b) => resolveRec(parcels, game, b)?.class)).size > 1
+    ? "No firm buys the whole package today. Most buy one or two types of building, so one type finds more buyers."
+    : "No firm can buy the whole package today. Fewer buildings bring more buyers.";
+
 // ---------------------------------------------------------------- price it and list it
 
 export function PackageList({ bbls, q, barred, notes, onListed }: {
@@ -317,7 +323,7 @@ export function PackageList({ bbls, q, barred, notes, onListed }: {
             <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${fee("marketed")} fee`} blurb="Shown to every buyer." onPick={() => setMode("marketed")} />
             <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${fee("quiet")} fee`} blurb="One buyer at a time." onPick={() => setMode("quiet")} />
           </div>
-          {q.depth <= 0 && <div className="pf-ans-note">No firm can buy the whole package today. It can stay for sale until one can. Fewer buildings bring more buyers.</div>}
+          {q.depth <= 0 && <div className="pf-ans-note">{nobody(game, parcels, bbls)} It can stay for sale until one does.</div>}
           {notes}
           <Acts>
             <button type="button" className="btn btn-buy" disabled={barred || I.bad} onClick={async () => {
@@ -426,7 +432,7 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
         right={<>
           <div className="pf-ans">
             <div className="pf-ans-h"><b>{inbound ? "Bid expired" : "No bids yet"}</b><span>{inbound ? "" : `Asking ${usd(live.ask)}`}</span></div>
-            {!inbound && <div className="pf-ans-note">{q.depth <= 0 ? "No firm can buy the whole package today. " : live.ask > q.indicative * 1.05 ? "Asking price is above what the broker expects. " : ""}Broker expects {usd(q.indicative)}, {against(q.indicative, mid, "appraisals")}.</div>}
+            {!inbound && <div className="pf-ans-note">{q.depth <= 0 ? `${nobody(game, parcels, live.bbls)} ` : live.ask > q.indicative * 1.05 ? "Asking price is above what the broker expects. " : ""}Broker expects {usd(q.indicative)}, {against(q.indicative, mid, "appraisals")}.</div>}
             {inbound ? <Acts><button type="button" className="btn btn-sm" onClick={drop}>Close</button></Acts> : askRead}
           </div>
           <PackageRows row={row} game={game} parcels={parcels} q={q} r={r} book={book} ask={live.ask} />

@@ -23,7 +23,7 @@ import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
-import { capFirst, sf, usd, usdExact } from "@/ui/format";
+import { floorsOf, capFirst, sf, usd, usdExact } from "@/ui/format";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageCard } from "@/ui/panels/PackageDesk";
@@ -410,7 +410,7 @@ function AlertBody() {
             ["Term", `${glYears} yr, to ${monthLabel(gl.endM)}`],
             ["Ground rent", `${usd(gl.rentYr)}/yr`],
             ["Escalation", glReview],
-            ["Building", gl.floors && gl.use ? `${gl.floors} floors, ${devUseLabel(gl.use).toLowerCase()}${gl.sf ? `, ${sf(gl.sf)}` : ""}` : "None"],
+            ["Building", gl.floors && gl.use ? `${floorsOf(gl.floors)}, ${devUseLabel(gl.use).toLowerCase()}${gl.sf ? `, ${sf(gl.sf)}` : ""}` : "None"],
             ["Built and operated by", "Ground tenant"],
             ["At expiration", groundLeaseFreeReversion(gl) ? "Building reverts to you" : "You buy the building or it is demolished"],
           ]} />

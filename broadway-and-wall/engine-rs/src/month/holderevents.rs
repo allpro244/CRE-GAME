@@ -157,7 +157,7 @@ pub fn pay_needs(s: &mut GameState) {
             if n.dueM.0 > month { keep.push(n); continue; }
             let interest = n.usd.0 * n.ratePct.0 / 100.0 * max(0.0, month - n.sinceM.0) / 12.0;
             let have = super::streetloans::purse(s, &id);
-            let pay = min(have, n.usd.0 + interest);
+            let pay = min(have, round(n.usd.0 + interest));
             super::streetloans::spend(s, &id, pay);
             let left = n.usd.0 + interest - pay;
             if left < 1.0 { continue; }
@@ -350,7 +350,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let v = deeds.iter().fold(0.0, |a, d| a + d.1);
     let dd = deeds.iter().fold(0.0, |a, d| a + d.3);
     let cash = super::streetloans::purse(s, &h.id);
-    let owed = max(0.0, (n - k) / n * (v - dd + cash));
+    let owed = round(max(0.0, (n - k) / n * (v - dd + cash)));
     let from_cash = min(cash, owed);
     super::streetloans::spend(s, &h.id, from_cash);
     let gap = owed - from_cash;

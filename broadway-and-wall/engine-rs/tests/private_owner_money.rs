@@ -83,7 +83,7 @@ fn an_older_save_loses_their_bids() {
     town();
     let on: Vec<(String, f64)> = read(|s, _| { s.cash = JsNum(1e9); s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect() });
     let mine: Vec<String> = on.into_iter().filter(|(b, px)| act("executePurchase", serde_json::json!([b, px, "cash", true, 1])).is_ok()
-        && act("listForSale", serde_json::json!([b, px, "marketed"])).is_ok()).map(|x| x.0).take(2).collect();
+        && act("listForSale", serde_json::json!([b, px, "marketed"])).is_ok()).map(|x| x.0).take(3).collect();
     read(|s, _| {
         let (id, _) = owners(s).remove(0);
         let had = sl::purse(s, &id);
@@ -97,12 +97,15 @@ fn an_older_save_loses_their_bids() {
         b.bids = Some(serde_json::from_value(serde_json::json!([
             { "name": "An owner", "firmId": who, "price": 1_000_000, "credibility": 0.9, "note": "" }, { "name": firm.name, "firmId": firm.id, "price": 900_000, "credibility": 0.9, "note": "" }])).unwrap());
         b.offer = Some(serde_json::from_value(serde_json::json!({ "price": 900_000, "expiresM": m + 2.0, "from": firm.name, "firmId": firm.id, "cover": { "from": "An owner", "price": 1_000_000, "id": who } })).unwrap());
+        let c = s.holdings.get_mut(&mine[2]).unwrap().sale.as_mut().unwrap();
+        c.offer = Some(serde_json::from_value(serde_json::json!({ "price": 1_000_000, "expiresM": m + 2.0, "from": "An owner", "firmId": who, "contract": true, "cover": { "from": firm.name, "price": 980_000, "id": firm.id } })).unwrap());
         engine_rs::creation::load::load_save(s).unwrap();
         assert!(s.holderSaved.is_none() && sl::purse(s, &id) == had + 750_000.0, "{} of {}", sl::purse(s, &id), had + 750_000.0);
         let sale = |b: &String| s.holdings.get(b).unwrap().sale.as_ref().unwrap();
         assert!(sale(&mine[0]).offer.is_none(), "its contract still stands");
         assert_eq!(sale(&mine[1]).bids.as_ref().unwrap().iter().map(|b| b.name.clone()).collect::<Vec<_>>(), vec![firm.name.clone()]);
         assert!(sale(&mine[1]).offer.as_ref().is_some_and(|o| o.cover.is_none() && o.firmId.as_ref() == Some(&firm.id)), "a firm's offer went with it");
+        assert!(sale(&mine[2]).offer.as_ref().is_some_and(|o| o.price.0 == 980_000.0 && o.firmId.as_ref() == Some(&firm.id) && o.contract != Some(true)), "the firm behind it is not next in line");
     });
 }
 
@@ -220,7 +223,7 @@ fn heirs_who_start_a_firm_take_the_rent() {
     assert!(firms > 0, "no owner's heirs could start a firm");
 }
 
-/// A building you buy from a private owner is recorded as bought from that owner, so it is not back for it under your price.
+/// A building you buy from a private owner is recorded as bought from that owner.
 #[cfg_attr(test, test)]
 fn you_buy_from_an_owner_by_name() {
     town();

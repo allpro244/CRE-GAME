@@ -837,8 +837,8 @@ pub(crate) fn private_buyers_leave(s: &mut GameState) {
         cash.set(&id, JsNum(was + v.usd.0));
     }
     let theirs = |id: Option<&str>| id.is_some_and(|x| x.starts_with("holder:"));
-    let mut gone = false;
-    for (_, h) in s.holdings.0.iter_mut() {
+    let (mut gone, mut next) = (false, Vec::new());
+    for (bbl, h) in s.holdings.0.iter_mut() {
         if let Some(b) = h.pulled.as_mut().and_then(|x| x.sale.bids.as_mut()) { b.retain(|b| !theirs(b.firmId.as_deref())); }
         let Some(sale) = h.sale.as_mut() else { continue };
         if let Some(o) = sale.offer.as_mut() { o.cover = o.cover.take().filter(|c| !theirs(c.id.as_deref())); }
@@ -846,10 +846,18 @@ pub(crate) fn private_buyers_leave(s: &mut GameState) {
         let bids = sale.bids.iter().flatten().filter(|b| theirs(b.firmId.as_deref())).count();
         if !offered && bids == 0 { continue; }
         gone = true;
-        if offered { sale.offer = None; }
+        // (a firm's backup behind one is next in line, as where any buyer drops out)
+        if let Some(c) = sale.offer.take_if(|_| offered).and_then(|o| o.cover) { next.push((bbl.to_string(), c)); }
         if let Some(b) = sale.bids.as_mut() { b.retain(|b| !theirs(b.firmId.as_deref())); }
         if !sale.bids.iter().flatten().any(|b| b.dropped != Some(true)) { sale.bids = None; sale.round = sale.round.map(|_| JsNum(0.0)); }
         if offered && sale.unsolicited == Some(true) { h.sale = None; }
+    }
+    for (bbl, c) in next {
+        let Some(id) = street_buyer_of(s, c.id.as_deref(), Some(&c.from)).map(|i| s.rivals[i].id.clone()) else { continue };
+        let (m, good) = (s.month, good_until(s.month.0));
+        if let Some(sale) = s.holdings.get_mut(&bbl).and_then(|h| h.sale.as_mut()) {
+            sale.offer = Some(HoldingSaleOffer { atM: Some(m), open: Some(c.price), ..bare_offer(c.price.0, good.0, &c.from, &id) });
+        }
     }
     if gone { news(s, "warn", "Private owners no longer buy. Their bids and contracts on your buildings are gone. The buildings are still for sale.".into()); }
 }

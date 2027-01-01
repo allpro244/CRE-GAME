@@ -889,6 +889,8 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
                 let hm = holderlife::holder_mind(s, &h);
                 let (raised, _) = holder_borrow(s, p, snap, &h.id, &others, gap - fund, s.econ.indexRate.0 + hm.premium_pp, hm.ltv_target);
                 fund += raised;
+                // (kept for this loan from today: until the quarter's read counted the gap, it went home as money nobody needed)
+                if let Some(cf) = s.holderCfads.as_mut().and_then(|c| c.get_mut(&h.id)) { cf.cap = JsNum(cf.cap.0 + round(crate::jsnum::min(raised, gap))); }
             }
         }
         if fund >= gap { review.insert(bbl); } else { duress.push(bbl); }

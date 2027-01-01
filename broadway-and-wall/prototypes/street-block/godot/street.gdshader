@@ -167,6 +167,7 @@ void fragment() {
 		vec2 lo = vec2(cell * 6.3 + (6.3 - size.x) * pick(cell, half_ + 12.0, seed), (left ? pipes.y : pipes.x) - 0.5 * size.y + 0.5 * (m - 0.5));
 		dug(at, px, lo, lo + size, mix(1.0, m > 0.93 ? 1.25 : pipes.w * (0.84 + 0.32 * fract(m * 9.0)), holes), fract(m * 13.0) * fine, tone, tar);
 	}
+	float closed = tone / own.w;      // (below 1 where it was dug up and closed again)
 	// what the years do: a little lighter and darker, tyres that polish two tracks a lane, the oil between them where cars wait
 	tone *= 1.0 + n1 * 0.34 + n2 * 0.40 + n3 * 0.16;
 	float near_end = own.y - at.x, near_start = at.x - own.x;
@@ -214,7 +215,7 @@ void fragment() {
 		if (side > 1.5 && side < 2.5) {
 			// a bus lane: whole for a few years, then thinned under the wheels and in spots, and gone where the road was dug up
 			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(1.28 - 0.50 * worn - 0.25 * track * worn + n2 * 0.9 + n3 * 0.5, 0.0, 1.0);
-			col = mix(col, BUS * (0.9 + 0.5 * n1 + 0.5 * n2) * clamp(0.55 + 3.2 * tone, 0.7, 1.15), red * step(own.w * 0.78, tone));
+			col = mix(col, BUS * (0.9 + 0.5 * n1 + 0.5 * n2) * clamp(0.55 + 3.2 * tone, 0.7, 1.15), red * smoothstep(0.76, 0.92, closed));
 			coat = within(in_kerb, 3.55, 3.72, px.y);
 		} else if (side > 2.5 && side < 3.5) {
 			float green = within(in_kerb, 0.35, 1.98, px.y) * clamp(0.92 - 0.45 * worn + n2 * 0.9 + n3 * 0.7, 0.0, 1.0);

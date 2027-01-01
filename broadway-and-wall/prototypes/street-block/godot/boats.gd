@@ -36,6 +36,8 @@ var _middle := Vector2.ZERO       # of the town, metres east and south
 # corner to the next, how far beyond it the outermost runs, and how much that grows], [metres travelled along the innermost up to
 # here, what the outermost has more, and both at the next corner]
 var _lanes := PackedVector4Array()
+var _fits := true                 # is there water for the lanes all the way round? (A town on a river has land at its back)
+var _apart := INF                 # metres between the innermost lane and the outermost where they come closest
 
 
 # `land` the outlines of the town's land, metres east and north; `far` the far bank (far_shore.gd) if there is one
@@ -46,13 +48,18 @@ func begin(land: Array, water: ShaderMaterial, far: Node) -> void:
 	paint.shader = load("res://boat.gdshader")
 	var made := {}
 	var what := PackedVector4Array()
-	for f in FLEET:
+	for f in FLEET if _fits else []:
+		# (round the largest towns two lanes can come so near that one boat would sail through the other)
+		if _boats.any(func(b): return absf(b[1][4] - f[4]) * _apart < 0.5 * (b[1][2] + f[2]) + 5.0): continue
 		var key := "%s%d" % [f[0], f[1]]
 		if not made.has(key): made[key] = _build(f[0], f[1], f[2])
 		_boats.append([_afloat(made[key], paint), f, f[6] * LANES, 0.2 if f[0] == "sail" else 0.0])
 		if what.size() < WAKES:
 			what.append(Vector4(f[3] * f[5], f[2] * 0.5, f[1] * 0.5, f[7]))
 			_now.append(Vector4(f[4], 0.0, _run(LANES, f[4]), 0.0))
+	while what.size() < WAKES:
+		what.append(Vector4.ZERO)
+		_now.append(Vector4(0.0, 0.0, 1.0, 0.0))
 	var open := atan2(-cos(far.mouth), sin(far.mouth)) if far else 0.0      # (which way the sea is)
 	var ship := _afloat(_build("ship", SHIP[0], SHIP[1]), paint)
 	var spot := _middle + Vector2.from_angle(open) * (_out(fposmod(open, TAU) / TAU * LANES).x + SHIP[2])
@@ -118,6 +125,7 @@ func _survey(land: Array, far: Node) -> void:
 		var to := TAU * k / LANES
 		bank.append(minf(own[k] + OPEN + FAR, far.bank_at(atan2(cos(to), -sin(to))) if far else INF))
 	var coast := own.duplicate()
+	var shore := bank.duplicate()
 	own = _even(own, 1.0)
 	bank = _even(bank, -1.0)
 	# (where that leaves too little between the two, the innermost moves in, as near as the town's real coast lets it)
@@ -129,11 +137,16 @@ func _survey(land: Array, far: Node) -> void:
 		var real := maxf(coast[k], maxf(coast[(k + 1) % LANES], coast[(k + LANES - 1) % LANES]))
 		own[k] = maxf(own[k] - short[k], real - 30.0)
 		wide.append(maxf(bank[k] - FAR - OWN - own[k], 60.0))
+		if own[k] + OWN + wide[k] > shore[k] - 60.0: _fits = false
 	_lanes.resize(2 * LANES)
 	for k in LANES:
 		var next := (k + 1) % LANES
 		var last := (k + LANES - 1) % LANES
 		_lanes[2 * k] = Vector4(own[k] + OWN, 0.5 * (own[next] - own[last]), wide[k], 0.5 * (wide[next] - wide[last]))
+		for lane in [0.0, 0.5, 1.0]:
+			var r: float = own[k] + OWN + lane * wide[k]
+			var grows: float = (_lanes[2 * k].y + lane * _lanes[2 * k].w) * LANES / TAU
+			_apart = minf(_apart, wide[k] * r / Vector2(r, grows).length())
 	var run := Vector2.ZERO
 	for k in LANES:
 		var from := run

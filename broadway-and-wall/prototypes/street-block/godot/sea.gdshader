@@ -143,13 +143,14 @@ void wakes(vec2 at, float deep, inout vec2 slope, inout float much, inout float 
 		if (worked_out && slant < 0.42 && bow < 1200.0) {
 			float in_it = clamp(slant, 0.004, 0.35355);
 			float root = sqrt(max(1.0 - 8.0 * in_it * in_it, 0.0));
-			float fade = 0.15 * pow(40.0 / (bow + 40.0), 0.3333) * b.w * (1.0 - smoothstep(500.0, 1200.0, bow)) * exp(-pow(max(slant - 0.35355, 0.0) * 55.0, 2.0));
+			float fade = 0.15 * pow(40.0 / (bow + 40.0), 0.3333) * b.w * (1.0 - smoothstep(500.0, 1200.0, bow)) * exp(-3025.0 * max(slant - 0.35355, 0.0) * max(slant - 0.35355, 0.0));
 			vec2 beside = (q * way_here.x - vec2(-q.y, q.x) * way_here.y) / r;
 			vec2 back = vec2(beside.y, -beside.x) * way;
 			for (float two = -1.0; two < 2.0; two += 2.0) {
 				float lean = (1.0 + two * root) / (4.0 * in_it);
 				float wave = whole / (1.0 + lean * lean);
-				float own = fade * (two < 0.0 ? 0.4 : 1.0) * exp(-pow(log(wave / most) / 0.75, 2.0)) * (1.0 - smoothstep(0.20, 0.50, deep / wave));
+				float off_most = log(wave / most) / 0.75;
+				float own = fade * (two < 0.0 ? 0.4 : 1.0) * exp(-off_most * off_most) * (1.0 - smoothstep(0.20, 0.50, deep / wave));
 				if (own > 0.002) slope += own * cos(TAU / whole * sqrt(1.0 + lean * lean) * (bow + side * lean)) * inversesqrt(1.0 + lean * lean) * (back + lean * sign(off) * beside);
 			}
 		}

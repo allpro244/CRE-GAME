@@ -793,7 +793,7 @@ func _process(delta: float) -> void:
 
 func _frame_work(delta: float) -> void:
 	_street_light_step()
-	harbour.step(delta)
+	harbour.step(delta, get_parent().get("city_drawn") != false)
 	if _air_day: _look_fog()
 	if not _hid:
 		_hid = true
@@ -845,7 +845,7 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
 		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if PhotoLook.has("sea"): mirrors &= ~Layers.WATER
+		if PhotoLook.has("sea") and not PhotoLook.lean: mirrors &= ~Layers.WATER      # (Medium's sea has no outline)
 		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
 		var wanted := tier >= 1 and mirrors != 0
 		if wanted and not probe.visible: _probe_hours = -100.0
@@ -1089,7 +1089,7 @@ func _street_probe_step(f: Vector3) -> void:
 		add_child(street_probe)
 	street_probe.visible = true
 	street_probe.intensity = seen
-	var mirrors := 0xFFFFF & ~Layers.WATER if PhotoLook.has("sea") else 0xFFFFF      # (the sea's water has its own: _street_light)
+	var mirrors := 0xFFFFF & ~Layers.WATER if PhotoLook.has("sea") and not PhotoLook.lean else 0xFFFFF      # (the sea's water has its own: _street_light)
 	if street_probe.reflection_mask != mirrors: street_probe.reflection_mask = mirrors
 	street_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR
 	street_probe.ambient_color = env.ambient_light_color
@@ -1097,6 +1097,7 @@ func _street_probe_step(f: Vector3) -> void:
 	if f.distance_to(_sprobe_at) > 30.0 and Time.get_ticks_msec() >= _sprobe_ms:
 		_sprobe_at = f
 		_sprobe_ms = Time.get_ticks_msec() + STREET_EVERY
+		if probe == null or not probe.visible: _near_in_reflection(f)      # (else the city's reflection has seen to it)
 		# the box sits on the street; it captures from eye height (2 m)
 		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
 		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)

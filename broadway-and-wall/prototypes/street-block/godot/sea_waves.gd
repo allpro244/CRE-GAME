@@ -70,7 +70,7 @@ func wear(materials: Array, on: bool, rate: float, sky: Node) -> void:
 		_shown = false
 		var shader: Shader = load("res://sea.gdshader" if on else "res://water.gdshader")
 		for m in materials: m.shader = shader
-		if is_instance_valid(_boats): _boats.queue_free()
+		if is_instance_valid(_boats): _boats.free()      # (at once: its last act is to take its wakes off the water)
 		_boats = _launch(sky) if on else null
 	every = 1.0 / rate if rate > 0.0 else 0.0
 	if on and rate > 0.0 and possible(): begin()
@@ -80,18 +80,12 @@ func wear(materials: Array, on: bool, rate: float, sky: Node) -> void:
 
 
 func _launch(sky: Node) -> Node3D:
-	var town = sky.get_parent().get("C") if sky.get_parent() else null
-	if typeof(town) != TYPE_DICTIONARY or not town.has("ground"): return null
-	var land := []
-	for p in town["ground"].get("land", []):
-		var ring := PackedVector2Array()
-		for i in range(0, p["r"][0].size() - 1, 2): ring.append(Vector2(p["r"][0][i], p["r"][0][i + 1]))
-		if not ring.is_empty(): land.append(ring)
+	var coast: Array = sky.get("_coast")      # (the town lets go of its own map once it stands)
 	for m in _materials:
-		if land.is_empty() or float(m.get_shader_parameter("shallow")) > 0.5: continue
+		if coast.is_empty() or float(m.get_shader_parameter("shallow")) > 0.5: continue
 		var boats: Node3D = load("res://boats.gd").new()
 		sky.add_child(boats)
-		boats.begin(land, m, sky.get("far_shore"))
+		boats.begin([coast[0]], m, sky.get("far_shore"))
 		return boats
 	return null
 
@@ -144,14 +138,17 @@ static func _free(rids: Array) -> void:
 		if rids[i].is_valid(): rd.free_rid(rids[i])
 
 
-# one frame further
-func step(delta: float) -> void:
+# one frame further; `drawn` whether anybody sees it
+func step(delta: float, drawn: bool) -> void:
 	if pictures.is_empty(): return
 	_time = fmod(_time + (delta if delta < 0.1 else 0.016), AGAIN)      # (a stall is no time for the waves: they would jump)
 	if ready and not _shown: _show()
+	# (with the window minimized the card would be told wave after wave and do them all in the first picture after)
+	if not drawn or not DisplayServer.window_can_draw() or not RenderingServer.render_loop_enabled: return
 	_since += delta
 	if _shown and _since >= OUTLINE_AGAIN: _look_at_town()
-	if not ready or (_drawn >= 0.0 and absf(_time - _drawn) < every): return
+	# (nearly due is due: a frame a hair early did not count, and the waves came at every second one or every third)
+	if not ready or (_drawn >= 0.0 and absf(_time - _drawn) < every - 0.45 * minf(delta, 0.05)): return
 	_drawn = _time
 	RenderingServer.call_on_render_thread(_draw.bind(_time))
 

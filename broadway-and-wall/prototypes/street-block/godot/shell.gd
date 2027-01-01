@@ -351,18 +351,24 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if walk_flying and str(m.get("k", "")) in ["down", "wheel"]: walk_skip()
 			_page_ptr(m)
 		"walkKeys":
+			walk_paged = true
 			if walking:
 				walk_keys = [] if typing else m.get("keys", [])
 				walk_page = bool(m.get("here", true))
 		"look":
 			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
 		"walkHold":
+			walk_paged = true
 			walk_hold = walking and bool(m.get("on", false))
 			if walk_hold: hover_i = -1
 		"walkUse":
 			if walking: _walk_use()
 		"walkView":
 			if walking: walk_view()
+		"walkRide":
+			if walking: walk_ride()
+		"walkReset":
+			if walking: walk_reset()
 		"typing":
 			typing = bool(m["on"])
 			if typing:
@@ -730,6 +736,10 @@ func _apply_pause() -> void:
 
 
 func _update_paused_city(now_us: int) -> void:
+	if walking and ride and ride.moving():      # (the clock stands still, the car does not)
+		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+		city_draw_due_us = 0
+		return
 	if now_us < city_draw_due_us:
 		return
 	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
@@ -1204,17 +1214,24 @@ func _walk_say(delta: float) -> void:
 	_at_t = 0.0
 	var on: Vector3 = hero.at if hero and hero.active else walk_pos
 	var q := Vector2(on.x, on.z)
-	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > 3.0 or _at_said.is_empty()):
+	var in_car: bool = ride != null and ride.driving()
+	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > (15.0 if in_car else 3.0) or _at_said.is_empty()):
 		_at_named = q
 		var near: String = dropper.name_at(q)
 		if near != "": _at_name = near          # (out in the open: the last address still says where)
-	var now := [snappedf(q.x, 0.1), snappedf(-q.y, 0.1), snappedf(wrapf(yaw, -PI, PI), 0.01), _at_name]
+	var now := [snappedf(q.x, 0.1), snappedf(-q.y, 0.1), snappedf(wrapf(ride.car.body.yaw if in_car else yaw, -PI, PI), 0.01), _at_name]
 	if now == _at_said: return
 	_at_said = now
 	_send({"t": "walkAt", "x": now[0], "y": now[1], "yaw": now[2], "label": now[3]})
 
 
+# drive.gd: the line to press a key for, or how fast the car goes
+func _ride_say(what: Dictionary) -> void:
+	_send(what.merged({"t": "ride"}))
+
+
 func _walk_use() -> void:
+	if ride and ride.driving(): return
 	# the building in the middle of the picture, or one just beside it
 	var size := get_viewport().get_visible_rect().size
 	for off in [Vector2.ZERO, Vector2(0, 0.06), Vector2(-0.06, 0), Vector2(0.06, 0), Vector2(0, 0.14), Vector2(-0.12, 0.06), Vector2(0.12, 0.06)]:
@@ -1570,6 +1587,8 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	same_city = false
 	if stands:
 		return
+	var same_town: bool = not C.is_empty() and C.get("source", {}).get("name") == payload.get("source", {}).get("name") and C.get("source", {}).get("seed") == payload.get("source", {}).get("seed")
+	if ride: ride.town_goes() if same_town else ride.forget()
 	if world:
 		world.queue_free()
 		world = null
@@ -1614,6 +1633,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	for label in place_labels:
 		if label.get_meta("kind") == "station":
 			label.position = transit.label_position(label.position)
+	if ride: ride.town_stands()
 	world.slice_ms = 0.0
 	world.process_mode = Node.PROCESS_MODE_INHERIT
 	rising = null
@@ -1704,6 +1724,7 @@ func _rest_view(on: bool) -> void:
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
 func _clear_city() -> void:
+	if ride: ride.forget()
 	transit.set_network({})
 	_close_desk()
 	atmo._take_coast(null)

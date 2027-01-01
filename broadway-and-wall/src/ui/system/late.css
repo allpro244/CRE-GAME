@@ -356,4 +356,4 @@
 :root[data-look="new"] .app .tbl.mkt-pics td { height: 40px; line-height: 32px; }
 :root[data-look="new"] .app .card-pic { float: right; margin: 0 0 8px 16px; }
 :root[data-look="new"] .app .modal:has(.card-pic) .modal-sub + * { clear: both; }
-:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -12px 12px -12px auto; }
+:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -16px 12px -12px auto; }

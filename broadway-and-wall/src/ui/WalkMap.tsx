@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { showBigMap, walk } from "@/godot/walk";
+import { gauge, showBigMap, walk } from "@/godot/walk";
 import { godotWalk } from "@/godot/bridge";
 import { where, type Town } from "@/godot/walkMap";
 import { ownedMessage } from "@/godot/ownedMessage";
@@ -122,6 +122,7 @@ export default function WalkMap() {
     <>
       {!panel && (
         <div className="walk-map">
+          {s.driving && <Speed />}
           <Corner town={town} />
           {label && <div className="walk-where">{label}</div>}
         </div>
@@ -129,6 +130,10 @@ export default function WalkMap() {
       {s.map && <BigMap town={town} />}
     </>
   );
+}
+
+function Speed() {
+  return <div className="walk-speed">{useSyncExternalStore(gauge.subscribe, gauge.get)} mph</div>;
 }
 
 function Corner({ town }: { town: Town }) {

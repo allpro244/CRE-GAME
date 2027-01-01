@@ -51,7 +51,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { Gloss } from "@/ui/Glossary";
 import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
-import { Neighbourhood, occRead, occLabel, useLabel, apMid, appraisedLabel } from "@/ui/panels/shared";
+import { demandShift, Neighbourhood, occRead, occLabel, useLabel, apMid, appraisedLabel } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
@@ -160,8 +160,8 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
   const capBasis = m.ask !== null ? "ask" : "appraisal";
   const r = m.roll ? occRead(rec, m.roll) : null;
   const mtm = m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
-  const br = parcels ? blockReport(game, parcels, rec.block) : null;
-  const drift = br?.drift ?? 0;
+  const br = parcels ? blockReport(game, parcels, rec.block, bbl) : null;
+  const drift = br ? demandShift(br) : 0;
   const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
   const occFull = r?.fullyLet;
   // THREE READS OF VALUE, NOT ONE (owner, 2026-12-04). The appraiser's (lenders,

@@ -55,14 +55,15 @@ reeled in until the bottom of its arc clears the street by 6 m.
 | still on a roof edge | | perch (turns to face the drop) |
 | V | right stick click | first person and back |
 | M | | the big map; click it to go there |
+| F | | into the car he faces, and out again (`DRIVING.md`) |
 | E | Y | open the building in the middle of the picture |
 | wheel | | nearer, further |
 | Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |
 
 The page has the mouse and the keyboard (`src/godot/walk.ts`): it holds the cursor (pointer lock) and sends `look`,
-`walkKeys`, `walkHold`, `walkUse` and `walkView`. A panel gets the cursor while it is open. Every key is let go when the
+`walkKeys`, `walkHold`, `walkUse`, `walkView`, and for a car `walkRide` and `walkReset` (`DRIVING.md`). A panel gets the cursor while it is open. Every key is let go when the
 window loses the keyboard (`walk.ts` and `city.gd walk_drop_keys`).
-Tests: `test/page-walk.mjs`, `tools/check-walk-move.gd`, `tools/check-walk-look.gd`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk.mjs`.
+Tests: `test/page-walk.mjs`, `tools/check-walk-move.gd`, `tools/check-walk-look.gd`, in a car `tools/check-drive.gd`; the real game: `tools/godot-web.mjs --steps=tools/steps/walk.mjs` and `steps/drive.mjs`.
 
 Keys are ignored while the page is typing (`city._keys_blocked()`).
 

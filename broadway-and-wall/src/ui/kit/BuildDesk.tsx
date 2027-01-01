@@ -37,7 +37,7 @@ import { SIGNATURE_FORMS, standsAs } from "@/godot/signature/signature";
 import { Chip, FormChips, StepsRow, useLotForms } from "./LookPicker";
 import { DesignPicker } from "./DesignPicker";
 import { readWhole, wholeOf, withShops } from "@/godot/masonDesign";
-import { usd, sf } from "@/ui/format";
+import { floorsOf, usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
 import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
 import "./desks.css";
@@ -140,7 +140,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                   return (
                     <Chip key={s.use + s.floors + (s.product ?? "")} on={on} title="Yield on cost / required yield"
                       onClick={() => set(s.product ? { use: s.use, product: s.product } : { use: s.use, product: undefined, floors: s.floors, cov: coverFor(rec, s.use, s.floors) })}>
-                      {s.product ? productName(s.product) : `${devUseLabel(s.use)}, ${s.floors} floors`}<span className="bd-sub"> {ratio(s.hurdle)} required yield</span>
+                      {s.product ? productName(s.product) : `${devUseLabel(s.use)}, ${floorsOf(s.floors)}`}<span className="bd-sub"> {ratio(s.hurdle)} required yield</span>
                     </Chip>
                   );
                 })}
@@ -173,7 +173,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           </Step>
 
           {!d.product && (
-            <Step n={2} title="Size" sum={plan ? `${floors} floors, ${sf(plan.sf)}, ${Math.round(cov * 100)}% of lot` : `${floors} floors`}>
+            <Step n={2} title="Size" sum={plan ? `${floorsOf(floors)}, ${sf(plan.sf)}, ${Math.round(cov * 100)}% of lot` : `${floorsOf(floors)}`}>
               <Row k="Floors">
                 <Slider label="Floors" value={floors} min={1} max={Math.max(1, d.top)} step={1} onChange={setSize}
                   format={() => `${floors} of ${d.top} floors${plan ? `, ${sf(plan.sf)}` : ""}`} />
@@ -443,7 +443,7 @@ function Details({ d }: { d: DeskScheme }) {
     + `Property tax is ${pct2(COMMERCIAL_EFFECTIVE * 100 * levy)} of value. Owner pays 100% on apartments, ${officeShare}% on office, none on retail and industrial`
     + (ab ? `. ${Math.round(ab.pct * 100)}% abatement for ${ab.years} yr` : "") + ".";
   const rows: [string, string, string?][] = [
-    ["Building", `${sf(p.sf)}, ${p.floors} floors, FAR ${p.far}`],
+    ["Building", `${sf(p.sf)}, ${floorsOf(p.floors)}, FAR ${p.far}`],
     ["Building cost", `${usd(p.costTotal)}, $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
     ["Land", usd(p.landBasis)],
     ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),

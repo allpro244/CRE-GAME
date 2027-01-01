@@ -241,11 +241,6 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let (bbl, rec) = worst;
     let month = s.month.0;
     let desk = workout::desk_for(s, &s.rivals[i], &bbl);
-    {
-        let r = &mut s.rivals[i];
-        if surplus != 0.0 { rivaldebt::bump_rival_rel(r, &desk, -10.0); rivaldebt::bump_rival_rel(r, &desk, -20.0); }
-        else { rivaldebt::bump_rival_rel(r, &desk, -12.0); }
-    }
     { let mut r = s.rivals[i].clone(); firmops::note_lost(s, &mut r, &bbl); s.rivals[i] = r; }
     let row0 = s.cityLoans.as_ref().and_then(|l| l.get(&bbl)).cloned();
     let loan_why = row0.as_ref().and_then(|x| x.whyId).map(|v| v.0);
@@ -420,11 +415,10 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         }
         // 3. ask the desk
         let desk = workout::desk_for(s, &s.rivals[i], &bbl);
-        let rel = s.rivals[i].lenderRel.as_ref().and_then(|f| f.get(&desk)).map_or(20.0, |v| v.0);
         let x = row(s).unwrap();
         let selling = s.rivals[i].balloonSale.as_ref().is_some_and(|b| b.get(&bbl).is_some());
         let (fee, bump, down) = workout::ext_due(s, &desk, due);
-        if !selling && workout::may_extend(x.extensions) && workout::desk_will_extend(s, &desk, rel, Some((noi, due * x.ratePct.0 / 100.0)))
+        if !selling && workout::may_extend(x.extensions) && workout::desk_will_extend(s, &desk, Some((noi, due * x.ratePct.0 / 100.0)))
             && s.rivals[i].cash.0 + max(0.0, room) >= down {
             // (its paydown from cash, then the line; its fee from what cash is left, else on the loan)
             let on_line = max(0.0, down - max(0.0, s.rivals[i].cash.0)).ceil();

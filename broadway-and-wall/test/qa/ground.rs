@@ -66,7 +66,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "bank.matchedRate"=>json!(quote::matched_rate(s,&contest(&a[0]),&contests(&a[1]),num(a,2),num(a,3),klass(4))),
         "bank.streetRateAt"=>json!(dealview::street_rate_at(s,&sheet(&json!(key)),num(a,0),klass(1))),
         "bank.relDiscountAt"=>json!(rivaldebt::rel_discount_at(s,&sheet(&json!(key)),get!(Option<CreditRecord>,a[0]).as_ref())),
-        "bank.regularOff"=>json!(rivaldebt::Regular::firm(s,key).off(klass(0).expect("lender"))),
+        "bank.regularOff"=>json!(lenderfile::Regular::firm(s,key).off(klass(0).expect("lender"))),
         "bank.deskRoom"=>json!([rivaldebt::desk_room(s,&get!(Lender,a[0]),key,a[1]==true)]),
         "bank.nameLimit"=>json!([rivaldebt::name_limit(s,&get!(Lender,a[0]))]),
         "bank.hasRoom"=>json!(streetloans::desk_has_room(s,key,klass(0).expect("holder"),num(a,1),&get!(std::collections::HashMap<String,f64>,a[2]),num(a,3),

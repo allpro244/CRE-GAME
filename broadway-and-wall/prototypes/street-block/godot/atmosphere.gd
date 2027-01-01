@@ -913,16 +913,28 @@ func _photo_camera(el: float, dull: float) -> void:
 
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
-# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
-# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.4 in a street,
-# no more, or the walls in the sun burn out (most streets ask for one half to one). Settings without the meter open by up to one,
-# by how much of the sky the place under the camera sees (0.55 on average in Manhattan, Middel 2018).
+# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6.
+# How far ours may go the road itself says: in four photos from streets it stands at codes 119 to 168 of 255 in the sun and 29 to 68
+# in the shade. With up to 2.4 stops ours came to 190 and 78 and the sky lost its blue. So OPEN stops and no more, at any height:
+# that gives 116 to 169 and 27 to 56.
+# Settings without the meter open by up to that, by how much of the sky the houses hide from the place under the camera (0.45 on
+# average in Manhattan, Middel 2018): that is where Ultra's meter stands in the same streets, give or take 0.4 stops.
+const OPEN := 1.3
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
+var _looked_from := Vector3(INF, 0.0, INF)
+var _toward := 0.0         # how much of what is seen are the town's shaded sides: 1 with the sun ahead, 0 with it behind
 func _look_up(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
+	if cam != null and sun != null:
+		var ahead := cam.global_basis.z      # (both point backward: away from what is seen, and from what is lit)
+		var lit := sun.global_basis.z
+		var toward := smoothstep(-0.55, 0.75, -Vector2(ahead.x, ahead.z).dot(Vector2(lit.x, lit.z).normalized()))
+		if absf(toward - _toward) > 0.05:
+			_toward = toward
+			_open_up()
 	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
 		var off := maxf(cam.global_position.y, 0.0) * 1.6
 		if absf(off - _eye_off) > 0.5 + 0.02 * _eye_off:
@@ -931,11 +943,15 @@ func _look_up(delta: float) -> void:
 	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	if cam == null or (meter != null and cam.attributes == meter): return
 	var at := cam.global_position - cam.global_basis.z * minf(view_dist, _eye_off * 2.0)
-	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
+	var eye := cam.global_position
+	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0 or eye.distance_to(_looked_from) > 8.0:
 		var field = world.get("reflection_field")
 		if field == null or field.image == null: return
 		_looked_at = at
-		_sky_to = field.sky_seen(Vector2(at.x, -at.z))
+		_looked_from = eye
+		# (An eye above the roofs looks at roofs in the sun, however narrow the street in the middle of the picture is.)
+		var under := smoothstep(0.0, 0.25, 1.0 - float(field.sky_seen(Vector2(eye.x, -eye.z), maxf(eye.y, 0.0))))
+		_sky_to = lerpf(1.0, field.sky_seen(Vector2(at.x, -at.z)), under)
 	if absf(_sky_to - _sky_seen) < 0.002: return
 	_sky_seen = lerpf(_sky_seen, _sky_to, 1.0 - exp(-1.5 * delta))
 	_open_up()
@@ -959,20 +975,22 @@ func _open_up() -> void:
 	_hold_shade()
 	if not PhotoLook.has("camera"): return
 	var near := _nearness()
-	var curve := PhotoLook.curve(near * (1.0 - _closed))
+	var curve := PhotoLook.curve(maxf(near, _toward * PhotoLook.TOWARD) * (1.0 - _closed))
 	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
-		# The mean light of 17 daylight photos of New York's streets is 0.28 of white, that of 27 from the air 0.22 to 0.25.
+		# The mean light of 27 daylight photos from the air is 0.22 to 0.25 of white. That of 17 in New York's streets is 0.28, but those
+		# are wide and half full of sky and sunlit walls: with it our narrow ones were opened 1.5 to 2 times too far, by what the same
+		# road, sky and brick are in both. An open place is taken as it is from the air, and no darker.
 		# (100 of its scale is a mean light of 0.125)
-		var aim := lerpf(0.225, 0.28, near) / _gain
+		var aim := lerpf(0.225, 0.185, near) / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.4, near))      # (so many stops more, at most)
-		meter.auto_exposure_max_sensitivity = 950.0 * aim
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, OPEN)
+		meter.auto_exposure_max_sensitivity = lerpf(950.0, 800.0, near) * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.0, 0.15, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * OPEN * (1.0 - _sky_seen)) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.

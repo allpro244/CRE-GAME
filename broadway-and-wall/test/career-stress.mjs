@@ -95,14 +95,15 @@ function closingChecks() {
     const before = g;
     assert(!act("openFacility", pool, q.productId, 1).err);
     assert.deepEqual(g.facility.bbls, pool);
-    const { balance } = g.facility;
-    if (g.cash >= balance) {
+    // repaid early, it also takes the prepayment penalty the loan's page shows
+    const { balance } = g.facility, due = balance + E.facilityMetrics(g, P).penalty;
+    if (g.cash >= due) {
       const funded = g;
       history.push([g.month, "repayFacility", balance, false]);
       const paid = E.repayFacility(g, balance, P, false);
       assert(!paid.err && !paid.s.facility);
       g = paid.s;
-      assert(Math.abs(funded.cash - g.cash - balance) < 0.01);
+      assert(Math.abs(funded.cash - g.cash - due) < 0.01, `repaid for ${funded.cash - g.cash}, due ${due}`);
       audit(funded);
     }
     g = before; // independent positive control

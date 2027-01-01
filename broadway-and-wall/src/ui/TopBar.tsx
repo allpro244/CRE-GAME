@@ -770,7 +770,8 @@ export default function TopBar() {
           {/* No window.confirm: the question is a small card over the button. It
               ends this game and goes back to the start screen, where the next
               town is chosen. */}
-          <div className="city-pick" ref={newRunRef}>
+          {late && <button type="button" className="rail-item" onClick={() => useStore.getState().setMenuOpen(true)}><span className="rail-label">Menu</span></button>}
+          {!late && <div className="city-pick" ref={newRunRef}>
             <button
               type="button"
               className={"rail-item rail-danger" + (askEnd !== "no" ? " on" : "")}
@@ -796,7 +797,7 @@ export default function TopBar() {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
           {fpsOn && (
             <span className={"stat mono rail-fps " + (fps >= 55 ? "fps-good" : fps >= 30 ? "fps-ok" : "fps-bad")}>
               {fps} fps

@@ -19,11 +19,10 @@ export { RELEASE_PREMIUM, FACILITY_MIN_ASSETS };
  * the arithmetic of a narrower loss distribution, and this file computes it from
  * the pool the player actually pledges rather than asserting it:
  *
- *   `poolQuality` measures concentration the same way `collateralHaircut`
- *   measures tenant concentration one level down — a Herfindahl index over
- *   value by building, and a second one over class. A pool of one is a
- *   mortgage with extra paperwork and gets nothing. A pool of fifteen across
- *   four classes gets the full premium.
+ *   the part of a building's risk that is its own shrinks with the sum of
+ *   squared shares of value (month/quote.rs shared_vol), and the lender's loss,
+ *   and so its rate and its largest loan, are worked out on what is left. A pool
+ *   of one is priced exactly as that building's own loan.
  *
  * WHAT IT COSTS, and every one of these is a real term in a real facility:
  *
@@ -90,38 +89,23 @@ export declare function facilityPmtPerDollar(ratePct: number, ioMLeft: number, a
  * are the same arithmetic. Anything else and the borrower is being shown a
  * decision that is not the decision they are taking.
  */
-export declare function facilityDrawTerms(draw: number, ratePct: number, ioMLeft: number, amortYears: number, noi: number, value: number): {
+export declare function facilityDrawTerms(draw: number, ratePct: number, ioMLeft: number, amortYears: number, noi: number, value: number, productId?: string, needDSCR?: number): {
+    /** The coverage a loan of this size would have to keep; 0 where the lender tests none. */
+    keepsDSCR: number;
     monthlyPmt: number;
     annualDs: number;
     dscr: number;
     ltv: number;
 };
-/** How long a breach can run before the facility is accelerated. */
-export declare const FACILITY_CURE_M = 12;
-/**
- * HOW CONCENTRATED THE POOL IS, and therefore how much of the pooling benefit
- * the borrower has actually earned.
- *
- * Two Herfindahl indices, because there are two ways a "portfolio" can fail to
- * be one. `hhiValue` over the buildings catches a pool that is one tower and
- * four sheds — sell the tower's tenant and the pool is gone. `hhiClass` over
- * office/retail/industrial/flats catches four office towers, which is one bet
- * spelled four times. Both run 0..1, where 1 is everything in one place.
- *
- * The score is the average of the two complements, so a pool has to be spread
- * BOTH ways to earn the whole premium — which is what a credit committee
- * actually asks and why nobody gets a portfolio advance rate on four identical
- * buildings on the same street.
- */
-export declare function poolQuality(s: GameState, parcels: ParcelTable, bbls: string[]): {
-    score: number;
+/** The buildings a pool loan is written on, as its lender reads them (month/poolquote.rs). */
+export interface PoolRead {
+    /** The sum of squared shares of value: 1 is everything in one building. */
     hhiValue: number;
-    hhiClass: number;
     classes: number;
     value: number;
     noi: number;
     why: string;
-};
+}
 export interface FacilityQuote {
     lender: string;
     /** The product as the single-building desk names it, so two quotes from one bank are told apart. */
@@ -138,22 +122,22 @@ export interface FacilityQuote {
     /** ...and which of the three tests produced it. */
     binding: string;
     maxLTV: number;
+    /** The coverage the product asks, and what this loan was sized to (a building close to its limit asks more). */
     minDSCR: number;
-    advance: number;
-    spreadCut: number;
+    needDSCR: number;
+    /** Tested once every this many months where it is not each quarter; `trap`: a failed test only holds the cash. */
+    testM?: number;
+    trap: boolean;
+    testsLtv: boolean;
+    prepay: "open" | "stepdown" | "yieldmaint";
+    prepayM: number;
+    /** The closing fees over the loan: 1%, the points, and a floating loan's rate cap. */
+    feeShare: number;
     amortYears: number;
     termM: number;
     ioM: number;
     points: number;
-    /**
-     * WHAT IT COSTS TO CARRY, per dollar drawn — the number the coverage test was
-     * solved from, handed to the screen so the debt service and the DSCR a
-     * borrower is shown before signing are the ones the covenant will use after.
-     * They were computed here and thrown away, which is why the pool's payment
-     * and its coverage were the two facts a facility never told you.
-     */
-    pmtPerDollar: number;
-    /** …and the monthly cheque at the full borrowing base, for the card. */
+    /** The monthly payment at the full borrowing base, for the card. */
     monthlyPmtAtBase: number;
     /** Pool coverage at the full base. Below `minDSCR` the loan opens in breach. */
     dscrAtBase: number;
@@ -162,26 +146,13 @@ export interface FacilityQuote {
     penalties: number;
     fees: number;
     netToYou: number;
-    quality: ReturnType<typeof poolQuality>;
+    quality: PoolRead;
     available: boolean;
     why?: string;
 }
 /**
- * THE BORROWING BASE. Three tests on the POOL, and the smallest one binds —
- * exactly the three a single-asset desk runs, one level up:
- *
- *   ADVANCE RATE   the desk's own maxLTV, plus up to six points for a pool
- *                  that is genuinely diversified. Six is the observed spread
- *                  between a one-off mortgage and a pool facility on the same
- *                  collateral, and it is scaled by `poolQuality` so it is
- *                  earned rather than granted.
- *   COVERAGE       pool NOI against the payment the loan would carry, at the
- *                  desk's minimum DSCR. Solved on the actual annuity rather
- *                  than a coupon approximation, because a 25-year amortisation
- *                  costs a great deal more than its interest.
- *   DEBT YIELD     pool NOI over the loan. The test that does not care what
- *                  anybody thinks the buildings are worth, which is why it is
- *                  the one that binds at the top of a cycle.
+ * The loan each lender would write on the pool: every building sized as it is on one loan, less the ones that lender refuses,
+ * then coverage, debt yield, guarantor and the lender's own limits once on the whole (engine-rs month/poolquote.rs).
  */
 export declare function facilityQuotes(s: GameState, parcels: ParcelTable, bbls: string[]): FacilityQuote[];
 /**
@@ -200,12 +171,8 @@ export declare function openFacility(s: GameState, parcels: ParcelTable, bbls: s
 /** A pledged building's share of the balance, allocated by value. */
 export declare function allocatedAmount(s: GameState, parcels: ParcelTable, bbl: string): number;
 /**
- * WHAT IT COSTS TO TAKE A BUILDING BACK OUT. The allocated share at the
- * release premium — and the balance comes down by what you pay, so a release
- * is a paydown and not a fee. The premium is the part that hurts: you are
- * repaying more than the building was carrying, so every release deleverages
- * the pool and leaves you with less debt than you wanted on the buildings you
- * kept. That asymmetry is the clause working as intended.
+ * What taking a building out costs in cash: the greater of its share of the balance at the release premium and the paydown
+ * that keeps the loan's debt yield, plus the prepayment charge on it.
  */
 export declare function releaseCost(s: GameState, parcels: ParcelTable, bbl: string): number;
 /** Take a deed out of the pool by paying the release price in cash. */
@@ -257,6 +224,11 @@ export declare function facilityMetrics(s: GameState, parcels: ParcelTable): {
     ltv: number | null;
     debtYield: number | null;
     annualDs: number;
+    testsLtv: boolean;
+    /** The month its buildings are sold, once the lender has filed. */
+    saleM: number | null;
+    /** The prepayment charge on the whole balance today. */
+    penalty: number;
 };
 /** The paydown that passes both of the pool's tests as they read today; 0 where it passes them. */
 export declare function facilityCureNeed(s: GameState, parcels: ParcelTable): number;

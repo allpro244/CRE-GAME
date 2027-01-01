@@ -3622,8 +3622,77 @@ func _stand_cars() -> void:
 		for kind in LIFE_CARS:
 			_car_rows[_cars_in][kind] = rows.get(kind, {})
 			_stand(kind, _car_rows[_cars_in][kind], under)
+		if _cars_in > 1: _shade_far_cars(under)
 		_reach_as(others)
 	for k in _car_lots: _car_lots[k].visible = k == _cars_in
+
+
+# PARKED CARS FAR OFF THROW A SHADOW TOO, in the photographic look from High up (with the far trees': _trees_wear). Past TREE_SHADOW their
+# own copies throw none, and from a helicopter they lay along the curbs like counters on a board. One plain body with a cabin, 20
+# triangles, throws it for every kind as far as CAR_SHADOW, where it is a pixel wide: a draw call a square of FAR_GROUP cells.
+const CAR_SHADOW := 1100.0
+# half as wide, its waist, its roof, half as long, in metres, a hand's breadth inside the models (blender/car_body.py); and from where to
+# where along it the cabin stands: its foot in front, its roof's two ends, its foot behind
+const CAR_FORMS := {
+	"car_sedan": [Vector4(0.90, 0.92, 1.42, 2.38), Vector4(-1.25, -0.30, 0.95, 2.00)],
+	"car_suv": [Vector4(0.93, 1.02, 1.70, 2.32), Vector4(-1.25, -0.45, 1.90, 2.28)],
+	"car_van": [Vector4(0.98, 1.15, 2.03, 2.68), Vector4(-2.00, -1.60, 2.55, 2.66)],
+	"car_taxi": [Vector4(0.95, 1.00, 1.74, 2.48), Vector4(-1.65, -0.70, 2.10, 2.42)],
+	"car_hatch": [Vector4(0.86, 0.92, 1.47, 2.04), Vector4(-1.10, -0.35, 1.60, 1.95)]}
+var car_hulls := []
+var _car_hull: ArrayMesh
+func _shade_far_cars(under: Node) -> void:
+	if _car_hull == null:
+		var v := PackedVector3Array()      # (a corner: its side; 0 the sill, 1 the waist, 2 the cabin's foot, 3 its roof; and which end)
+		for up in 4:
+			for end: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, 1), Vector2(-1, 1)]: v.append(Vector3(end.x, up, end.y))
+		var idx := PackedInt32Array()
+		for low in [0, 8]:
+			for k in 4: idx.append_array([low + k, low + (k + 1) % 4, low + 4 + k, low + (k + 1) % 4, low + 4 + (k + 1) % 4, low + 4 + k])
+			idx.append_array([low + 4, low + 5, low + 6, low + 4, low + 6, low + 7])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_INDEX] = idx
+		_car_hull = ArrayMesh.new()
+		_car_hull.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var forms := PackedVector4Array()
+		for kind in LIFE_CARS: forms.append_array(PackedVector4Array(CAR_FORMS[kind]))
+		_car_hull.surface_set_material(0, _shader("res://car_hull.gdshader", {"from": TREE_SHADOW, "to": CAR_SHADOW, "forms": forms}))
+	var squares := {}      # a square -> [its cars, [[a kind, a cell, where that one's begin]]]
+	for k in LIFE_CARS.size():
+		var kind: String = LIFE_CARS[k]
+		if not _mid.has(kind): continue      # (no such model)
+		var body: AABB = _mid[kind][-1].get_aabb()
+		for cell: Vector2i in _car_rows[_cars_in][kind]:
+			var cars: Array = _car_rows[_cars_in][kind][cell]
+			if cars.is_empty(): continue
+			var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
+			if not squares.has(g): squares[g] = [[], []]
+			squares[g][1].append([kind, cell, squares[g][0].size()])
+			# (each car carries where the middle of its cell's box is, from which the near copy's reach is counted: _far_shades)
+			var all: AABB = cars[0][0] * body
+			for x in cars: all = all.merge(x[0] * body)
+			for x in cars:
+				var mid: Vector3 = all.get_center() - x[0].origin
+				squares[g][0].append([x[0], Color(mid.x, mid.y, mid.z, k)])
+	for g in squares:
+		var cars: Array = squares[g][0]
+		var box := AABB(cars[0][0].origin, Vector3.ZERO)
+		for x in cars: box = box.expand(x[0].origin)
+		var c := box.get_center()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true      # (not read: its rows are as long as those of the other lists of cars, for take_car)
+		W._filled(mm, _car_hull, _placed(cars, c, true, true))
+		for own in squares[g][1]: car_lists[[_cars_in, own[0], own[1]]].append([mm, own[2], c])
+		var mmi := _stand_in(mm, c, 0.0, CAR_SHADOW + CELL * FAR_GROUP * 0.71)
+		mmi.custom_aabb = AABB(-box.size * 0.5, box.size).grow(3.0)
+		mmi.layers = Layers.SMALL
+		mmi.visible = _tree_look == 2
+		under.add_child(mmi)
+		car_hulls.append(mmi)
 
 
 # What is put up during the game is drawn as far as the graphics setting has the props before it (city.gd apply_tier)
@@ -3794,7 +3863,7 @@ func _trees_wear(look: int) -> void:
 	if on:
 		if _shades.is_empty(): _shades = _far_shades(xf)
 		for cell in yard_nodes: _shade_yards(cell)
-	for n in far_shades(): n.visible = on
+	for n in far_shades() + car_hulls: n.visible = on
 	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
 		if is_instance_valid(n): n.extra_cull_margin = 7.0 if look > 0 else 0.0
 

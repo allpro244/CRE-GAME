@@ -87,6 +87,16 @@ func run() -> void:
 	expect(reach.call(120.0)==INF,"the new look, at street level: every box casts")
 	expect(reach.call(300.0)>100.0,"the new look, over a block: thin boxes cast where the camera looks (%.0f m)" % reach.call(300.0))
 	expect(reach.call(1125.0)==0.0,"the new look, from the air: no thin box is drawn into the map")
+	# where its first three layers end (atmosphere.gd): from above the spot one looks at says that, along a street the nearest
+	# ground in the picture does, or a walker in front of the eye has no shadow
+	var ends := preload("res://atmosphere.gd").layer_ends
+	expect(ends.call(400.0, 0.0) == PackedFloat32Array([200.0, 320.0, 500.0]), "no ground in the picture: by the spot alone")
+	expect(ends.call(400.0, 130.0) == ends.call(400.0, 0.0), "from above nothing changes")
+	for spot: float in [4.0, 40.0, 414.0, 659.0]:
+		for from: float in [2.0, 21.0, 60.0]:
+			var at: PackedFloat32Array = ends.call(spot, from)
+			expect(at[0] < at[1] and at[1] < at[2] and at[2] <= 1.25 * spot, "each layer ends past the last (%s, %s: %s)" % [spot, from, at])
+	expect(ends.call(414.0, 21.0)[0] < 60.0, "along a street the first layer is a short one (%.0f m)" % ends.call(414.0, 21.0)[0])
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 594.0
 	var one: Array = World.shadow_layers(cam,sun,size,8192.0)

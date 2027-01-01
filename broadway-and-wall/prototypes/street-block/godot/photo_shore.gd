@@ -274,7 +274,7 @@ func _dress(chain: Array, from: int, to: int, what: int) -> void:
 			s += 1.7
 
 
-# what stands behind a bulkhead: along a lawn a rail, trees in a row, seats and lamps (the shader paints it by the same number), else
+# what stands behind a bulkhead: along a lawn a rail, trees in rows, seats and lamps (the shader paints it by the same number), else
 # a yard with what lies about in one
 func _walk(c: Dictionary, d: Dictionary, t: Vector2, h: float) -> void:
 	var kept := _hash(floorf(c.run / 92.0), 27.0) >= 0.28
@@ -283,8 +283,12 @@ func _walk(c: Dictionary, d: Dictionary, t: Vector2, h: float) -> void:
 	if roundi(d.run / 3.0) == n: n = -1      # (each number once)
 	if kept:
 		if not c.get("open", false): _put("rail", (c.w + d.w) * 0.5 + c.o * (c.e - 0.3), S._yaw_of(t), 1.0, COPING)
-		# (trees in a row, one missing here and there, each grown its own way)
-		if n % 3 == 0 and lawn and h > 0.16: _put("tree_locust_y" if _hash(floorf(c.run / 138.0), 8.0) < 0.5 else "tree_plane_y", c.w - c.o * (c.deep * 0.5 + 0.4 * h), h * 300.0, 0.72 + 0.55 * h, 0.06, Color(0.92, 0.98, 0.84))
+		# (trees: for three stretches in five two rows of grown ones, whose crowns meet as on photos of such banks; in the others a row
+		# of young ones, one missing here and there, each grown its own way)
+		var kind: String = "tree_locust" if _hash(floorf(c.run / 138.0), 8.0) < 0.5 else "tree_plane"
+		if c.deep > 10.0 and _hash(floorf(c.run / 69.0), 31.0) < 0.6:
+			if n % 3 in [0, 1] and lawn and h > 0.07: _put(kind, c.w - c.o * (c.deep * 0.58 + (5.0 * (n % 3) - 2.5) + 0.9 * (h - 0.5)), h * 300.0, 0.80 + 0.32 * h, 0.06, Color(0.92, 0.98, 0.84))
+		elif n % 3 == 0 and lawn and h > 0.16: _put(kind + "_y", c.w - c.o * (c.deep * 0.5 + 0.4 * h), h * 300.0, 0.72 + 0.55 * h, 0.06, Color(0.92, 0.98, 0.84))
 		if n % 4 == 1: _put("bench", c.w - c.o * 0.9, S._yaw_of(c.o) - PI * 0.5, 1.0, TOP)
 		if n % 8 == 3: _put("lamp", c.w - c.o * 0.6, S._yaw_of(-c.o) + PI * 0.5, 1.0, TOP)
 		return

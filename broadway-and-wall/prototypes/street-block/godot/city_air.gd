@@ -15,7 +15,7 @@ layout(push_constant, std430) uniform P {
 	vec4 sun;        // towards it; w the share of green light lost a metre at the ground
 	vec4 beam;       // the lights of the air; w the picture's width
 	vec4 low;        // w its height
-	vec4 level;
+	vec4 level;      // w how clear the air is
 	vec4 side;
 } p;
 %s
@@ -37,9 +37,9 @@ void main() {
 	float a = exp(-p.ahead.w / %f);
 	float fall = -v.y * far / %f;
 	float thick = p.sun.w * far * (abs(fall) > 0.001 ? a * (exp(fall) - 1.0) / fall : a);
-	vec3 left = exp(-thick * vec3(0.83, 1.0, 1.35));      // (small particles take more blue than red)
+	vec3 left = exp(-thick * air_takes(p.level.w));
 	vec4 c = imageLoad(picture, at);
-	c.rgb = c.rgb * left + air_glow(v, p.sun.xyz, p.beam.rgb, p.low.rgb, p.level.rgb, p.side.rgb) * (1.0 - left);
+	c.rgb = c.rgb * left + air_glow(v, p.sun.xyz, p.beam.rgb, p.low.rgb, p.level.rgb, p.side.rgb, p.level.w) * (1.0 - left);
 	imageStore(picture, at, c);
 }
 """
@@ -84,6 +84,7 @@ func _build() -> void:
 func light(day: Dictionary, lost: float) -> void:
 	var a := PackedFloat32Array([day.dir.x, day.dir.y, day.dir.z, lost])
 	for c: Vector3 in [day.sun * 0.25, day.low, day.level, day.side]: a.append_array([c.x, c.y, c.z, 0.0])
+	a[15] = day.clear
 	RenderingServer.call_on_render_thread(func(): _air = a)
 
 

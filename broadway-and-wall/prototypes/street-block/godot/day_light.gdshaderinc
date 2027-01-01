@@ -7,13 +7,18 @@ global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
 global uniform vec4 day_sky_top;
+global uniform vec4 day_dome;    // what the whole sky gives level ground; w how clear the air is
 
+// Cameras draw a clear sky deeper than it measures. Against eight clear photos of New York whose place and lens are known, its
+// red lies half as far again under the green as this air has it, and its blue half as far again over it.
 vec3 sky_from(vec3 v) {
-	return day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w);
+	vec3 c = day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w, day_dome.w);
+	float deeper = 0.5 * day_dome.w;
+	return vec3(max(c.r + min(c.r - c.g, 0.0) * deeper, 0.0), c.g, c.b + max(c.b - c.g, 0.0) * deeper);
 }
 
 vec3 air_from(vec3 v) {
-	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb);
+	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb, day_dome.w);
 }
 
 // THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square
@@ -46,6 +51,6 @@ vec3 sea_from(vec3 v) {
 	vec3 r = reflect(v, n);
 	r.y = abs(r.y);
 	float m = sea_mirror(v, n);
-	vec3 light = 4.0 * day_beam.rgb * day_sun.y + day_sky_level.rgb;
+	vec3 light = 4.0 * day_beam.rgb * day_sun.y + day_dome.rgb;
 	return mix(SEA_BODY * light, sky_from(normalize(r)), m) + min(sun_on_sea(v, 0.03), vec3(6.0));
 }

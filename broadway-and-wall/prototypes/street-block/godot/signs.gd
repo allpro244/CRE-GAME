@@ -10,6 +10,7 @@ extends Node3D
 
 const POOL := 56
 const TEXT_R := 170.0
+const PhotoLook := preload("res://photo_look.gd")
 const BOARDS := [Color(0.05, 0.12, 0.08), Color(0.04, 0.04, 0.05), Color(0.32, 0.05, 0.06), Color(0.05, 0.09, 0.2), Color(0.85, 0.82, 0.74), Color(0.2, 0.12, 0.07)]
 const INKS := [Color(0.95, 0.85, 0.55), Color(0.97, 0.96, 0.92), Color(0.95, 0.85, 0.55), Color(0.97, 0.96, 0.92), Color(0.1, 0.1, 0.1), Color(0.95, 0.85, 0.55)]
 
@@ -19,7 +20,7 @@ var sign_cells: Dictionary = {}     # Vector2i -> [{pos: Vector3, basis: Basis, 
 const TILE := 240.0
 var boards: Dictionary = {}         # Vector2i -> [the tile's MultiMeshInstance3D, {bbl -> [[transform, colour]]}]
 var board_mesh: BoxMesh
-var board_mat: StandardMaterial3D
+var board_mat: ShaderMaterial
 var labels: Array = []
 var shadows: Array = []
 # bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
@@ -94,9 +95,7 @@ func _board_mmi() -> MultiMeshInstance3D:
 	if board_mesh == null:
 		board_mesh = BoxMesh.new()
 		board_mesh.size = Vector3.ONE
-		board_mat = StandardMaterial3D.new()
-		board_mat.vertex_color_use_as_albedo = true
-		board_mat.roughness = 0.5
+		board_mat = preload("res://world.gd")._flat(Color.WHITE, 0.5, 0.0, true)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -476,6 +475,7 @@ func _show(l: Label3D, s: Dictionary, shadow: Label3D = null) -> void:
 	var text: String = s["text"]
 	l.text = text
 	l.modulate = s["ink"]
+	l.shaded = PhotoLook.has("sun")      # (by the light of its street: unlit white letters glow in the shade)
 	if s.has("font") and not fonts.is_empty():
 		l.font = fonts[s["font"]]
 	# painted letters sit on the band; raised ones carry a thin dark edge and a shadow

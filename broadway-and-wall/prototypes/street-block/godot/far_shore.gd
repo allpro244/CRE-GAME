@@ -4,13 +4,16 @@
 # (the waters' own names, citygen's "water" labels, say which is where). Nobody can go or build there.
 #
 # One sheet of land, and one box for each row of houses, shed, apartment block and tower, in eight sectors so that what is
-# behind the camera is not drawn. Out of the sun's shadow map: far_shore.gdshader works the shade of the streets out itself.
+# behind the camera is not drawn. Medium and High draw those nearest the water (NEAR), and the sheet's own picture of a low city
+# goes on behind them. Out of the sun's shadow map: far_shore.gdshader works the shade of the streets out itself.
 # Made once with the town, on a thread of its own, from the town's seed.
 extends Node3D
 
 const SPOKES := 256
-const LAND := [0.0, 14.0, 90.0, 400.0, 1100.0, 2400.0, 4600.0, 8200.0]   # metres inland from the bank: the rings of the land's sheet
+const LAND := [0.0, 14.0, 90.0, 400.0, 1100.0, 2400.0, 4600.0, 8200.0, 10500.0, 12000.0, 14500.0, 18000.0, 21000.0, 24000.0, 30000.0, 37000.0, 43000.0]
+# (metres inland from the bank: the rings of the land's sheet. It ends past the last hills that stand out against the sky)
 const BUILT := 5200.0          # metres inland that are built up with boxes; the sheet goes on alone
+const NEAR := 1700.0           # ... on Medium and High
 const GONE := 20000.0          # no land on this spoke
 const BLOCK := Vector2(232.0, 84.0)      # a block of row houses with its streets: 70 by 215 m in Brooklyn and Queens
 
@@ -20,7 +23,7 @@ var mouth := 0.0               # which way the sea lies open, radians from north
 var mouth_wide := 0.0          # and how wide, to each side
 var _seed := 1
 var _task := -1
-var _made := []                # [the land's arrays, [the boxes of a sector]]
+var _made := []                # [the land's arrays, [the boxes of a sector, those within NEAR first], [how many those are]]
 var land_mat := ShaderMaterial.new()
 var box_mat := ShaderMaterial.new()
 static var _box: ArrayMesh
@@ -48,6 +51,7 @@ func begin(ring: PackedVector2Array, waters: Array, p_seed: int) -> void:
 	box_mat.shader = land_mat.shader
 	land_mat.set_shader_parameter("land", 1.0)
 	box_mat.set_shader_parameter("land", 0.0)
+	land_mat.set_shader_parameter("centre", Vector2(centre.x, -centre.y))
 	_shape(ring, waters)
 	_task = WorkerThreadPool.add_task(_build, false, "the far shore")
 
@@ -94,9 +98,10 @@ func _stand() -> void:
 		b.material_override = box_mat
 		_plain(b)
 		b.add_to_group("far_houses")
-		b.visible = _tier >= 1
+		b.set_meta("near", _made[2][k])
 		add_child(b)
 	_made = []
+	set_tier(_tier)
 
 
 func _plain(g: GeometryInstance3D) -> void:
@@ -109,8 +114,11 @@ func _plain(g: GeometryInstance3D) -> void:
 var _tier := 2
 func set_tier(t: int) -> void:
 	_tier = t
+	land_mat.set_shader_parameter("built", [0.0, NEAR, BUILT][clampi(t, 0, 2)])
 	for c in get_children():
-		if c.is_in_group("far_houses"): c.visible = t >= 1
+		if not c.is_in_group("far_houses"): continue
+		c.visible = t >= 1
+		c.multimesh.visible_instance_count = -1 if t >= 2 else c.get_meta("near")
 
 
 # a box a metre each way without a floor: x along, z across, standing on y 0
@@ -187,10 +195,18 @@ func bank_at(az: float) -> float:
 	return lerpf(bank[k % SPOKES], bank[(k + 1) % SPOKES], x - k)
 
 
-# how the land lies: a bulkhead at the water, low ground behind it, hills of 20 to 60 m farther off
+# how the land lies: a bulkhead at the water, low ground behind it, hills of 20 to 60 m farther off, and behind those the long
+# wooded ridges that close every view west of New York: the Watchungs at 12 and 20 km, 120 to 180 m high, the Highlands at 40, 350 m.
+# (`_bend`: the earth falls away by 30 m in 20 km and by 110 in 40)
 func height(p: Vector2, inland: float) -> float:
 	var low := 2.4 + 5.0 * smoothstep(60.0, 900.0, inland) * _soft(p.x / 900.0 + 3.0, p.y / 900.0)
-	return low + 62.0 * smoothstep(900.0, 5200.0, inland) * pow(_soft(p.x / 2600.0 + _seed * 0.11, p.y / 2600.0 + 7.0), 2.0)
+	low += 62.0 * smoothstep(900.0, 5200.0, inland) * pow(_soft(p.x / 2600.0 + _seed * 0.11, p.y / 2600.0 + 7.0), 2.0)
+	if inland < 8000.0: return low
+	var even := _soft(p.x / 7000.0 + 2.0, p.y / 7000.0 + _seed * 0.13)
+	var ridge := (1.0 - smoothstep(0.0, 2600.0, absf(inland - 12000.0))) * lerpf(70.0, 150.0, even)
+	ridge = maxf(ridge, (1.0 - smoothstep(0.0, 3200.0, absf(inland - 21000.0))) * lerpf(170.0, 90.0, even))
+	ridge = maxf(ridge, smoothstep(26000.0, 37000.0, inland) * lerpf(190.0, 380.0, _soft(p.x / 9000.0 + 5.0, p.y / 9000.0)))
+	return low + ridge - 6.7e-8 * inland * inland
 
 
 func _build() -> void:
@@ -219,9 +235,16 @@ func _build() -> void:
 	land[Mesh.ARRAY_TEX_UV] = uv
 	land[Mesh.ARRAY_INDEX] = ix
 	var sectors := []
-	for i in 8: sectors.append(PackedFloat32Array())
-	_houses(sectors)
-	_made = [land, sectors]
+	var behind := []
+	for i in 8:
+		sectors.append(PackedFloat32Array())
+		behind.append(PackedFloat32Array())
+	_houses(sectors, behind)
+	var near := []
+	for i in 8:
+		near.append(sectors[i].size() / 16)
+		sectors[i].append_array(behind[i])
+	_made = [land, sectors, near]
 
 
 # kinds of box (far_shore.gdshader): 0 row houses, 1 apartments and offices, 2 sheds, 3 the ground of a block, 4 trees, 5 piers
@@ -233,7 +256,7 @@ func _put(out: Array, p: Vector2, along: Vector2, size: Vector3, z: float, kind:
 
 
 # The built-up land: quarters of a kilometre or so, each with its own turn of the street grid and its own kind of building.
-func _houses(out: Array) -> void:
+func _houses(out: Array, behind: Array) -> void:
 	var quarters := []
 	var step := 1250.0
 	var far := 0.0
@@ -247,13 +270,18 @@ func _houses(out: Array) -> void:
 			var inland := _inland(p)
 			if inland < -900.0 or inland > BUILT + 900.0: continue
 			quarters.append([p, base + (h(i, j, 3.0) - 0.5) * 1.3, h(i, j, 5.0)])
-	# the far side has a middle of its own, on the bank nearest the town
-	var down := centre
+	# the far side has a middle of its own, on the bank nearest the town, and a few rows of newer towers along the water:
+	# [where, how high, how wide]
+	var middles := [[centre, 1.0, 900.0]]
 	var most := INF
 	for k in SPOKES:
 		if bank[k] < most:
 			most = bank[k]
-			down = centre + _toward(TAU * k / SPOKES) * (bank[k] + 420.0)
+			middles[0][0] = centre + _toward(TAU * k / SPOKES) * (bank[k] + 420.0)
+	for i in 7:
+		var k := int(SPOKES * (i + 0.8 * h(_seed, i, 21.0)) / 7.0) % SPOKES
+		if bank[k] > 8000.0: continue
+		middles.append([centre + _toward(TAU * k / SPOKES) * (bank[k] + 190.0), 0.45 + 0.4 * h(_seed, i, 22.0), 330.0 + 260.0 * h(_seed, i, 23.0)])
 	for q in quarters:
 		var along := Vector2.from_angle(q[1])
 		var aside := along.orthogonal()
@@ -269,7 +297,9 @@ func _houses(out: Array) -> void:
 						other = true
 						break
 				if other: continue
-				_block(out, p, along, aside, inland, q[2], p.distance_to(down))
+				var middle := 0.0
+				for m in middles: middle = maxf(middle, m[1] * (1.0 - smoothstep(m[2] * 0.3, m[2], p.distance_to(m[0]))))
+				_block(out if inland < NEAR else behind, p, along, aside, inland, q[2], middle)
 	_piers(out)
 
 
@@ -277,18 +307,18 @@ func _inland(p: Vector2) -> float:
 	return p.distance_to(centre) - bank_at(atan2(p.x - centre.x, p.y - centre.y))
 
 
-func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, inland: float, quarter: float, off_middle: float) -> void:
+func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, inland: float, quarter: float, middle: float) -> void:
 	var a := h(p.x * 0.013, p.y * 0.017, _seed)
 	var b := h(p.x * 0.019, p.y * 0.011, _seed + 3.0)
 	var z := height(p, inland)
 	var far := inland > 3200.0      # (from there on whole rows, no gardens' trees)
 	var works := inland < 420.0 and quarter < 0.72
-	var park := a < 0.045
+	var woods := _soft(p.x / 1300.0 + _seed * 0.31, p.y / 1300.0 + 3.0)
+	var park := a < 0.045 or (woods > 0.80 and inland > 300.0)
 	_put(out, p, along, Vector3(214.0, 0.5, 66.0), z, 3, 0.9 if park else 0.1 if works else 0.3 + 0.3 * b, 0.0)
 	if park:
 		for k in 9: _put(out, p + along * (h(k, a) - 0.5) * 190.0 + aside * (h(k, b, 2.0) - 0.5) * 52.0, along.rotated(k), Vector3(22.0 + 12.0 * h(k, a, 4.0), 10.0 + 4.0 * b, 16.0), z, 4, h(k, a, 7.0))
 		return
-	var middle := 1.0 - smoothstep(260.0, 900.0, off_middle)
 	if middle > 0.0 and a < 0.35 + 0.6 * middle:
 		for k in 3:
 			var tall := 22.0 + 150.0 * middle * pow(h(p.x, k, a), 2.2) + 16.0 * h(k, b)
@@ -300,22 +330,33 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, inland: floa
 			var deep := 34.0 + 26.0 * h(k, b, 1.0)
 			_put(out, p + along * (k - 0.5) * 106.0, along, Vector3(64.0 + 36.0 * h(k, a, 2.0), 7.0 + 9.0 * h(k, b, 8.0), deep), z, 2, h(k, a, 3.0), 24.0)
 		return
-	if quarter > 0.86 and b > 0.45:      # slabs of flats among lawns
-		for k in 3: _put(out, p + along * (k - 1) * 70.0, along.rotated(0.0 if k != 1 else PI * 0.5), Vector3(48.0, 19.0 + 36.0 * h(k, quarter), 14.0), z, 1, 0.08 + 0.1 * a, 60.0)
-		for k in 5: _put(out, p + along * (k - 2) * 43.0 + aside * 24.0, along, Vector3(26.0, 11.0, 11.0), z, 4, h(k, a, 7.0))
+	if _soft(p.x / 420.0 + 17.0, p.y / 420.0 + _seed * 0.17) > 0.76:      # brown brick flats in the form of a cross among lawns and trees
+		var tall := 20.0 + 38.0 * _soft(p.x / 500.0, p.y / 500.0 + 9.0)
+		for k in 2 + int(b * 2.0):
+			var at := p + along * ((k - 1) * 74.0 + 44.0 * (h(k, a) - 0.5)) + aside * 30.0 * (h(k, b) - 0.5)
+			var way := along.rotated(0.5 * (a - 0.5) + (0.0 if k % 2 == 0 else PI * 0.25))
+			_put(out, at, way, Vector3(44.0, tall, 14.0), z, 1, 0.205 + 0.15 * a, 60.0)
+			_put(out, at, way.orthogonal(), Vector3(38.0, tall + 0.4, 13.0), z, 1, 0.205 + 0.15 * a, 60.0)
+		for k in 6: _put(out, p + along * ((k - 2.5) * 36.0 + 14.0 * (h(k, b, 5.0) - 0.5)) + aside * 26.0 * signf(h(k, a, 3.0) - 0.5), along, Vector3(25.0, 11.0 + 3.0 * b, 13.0), z, 4, h(k, a, 7.0))
 		return
 	for side in [-1.0, 1.0]:
 		var s: float = h(a, side, b)
 		var tall := 9.0 + 4.5 * h(quarter, side, a) + (6.0 if s > 0.86 else 0.0)
-		if s < 0.5 or far:
-			_put(out, p + aside * side * 24.0, along, Vector3(206.0, tall, 13.5), z, 0, s * 2.0 if s < 0.5 else s, 30.0 if side > 0.0 else 18.0)
+		if far:      # two lengths of houses, one of them now and then a block of flats
+			var l := 62.0 + 76.0 * h(b, side, 5.0)
+			var flats := h(b, side, 6.0) < 0.34
+			_put(out, p + aside * side * 23.0 - along * (103.0 - l * 0.5), along, Vector3(l - 4.0, 17.0 + 9.0 * s if flats else tall, 17.0 if flats else 13.5), z, 1 if flats else 0, s, 30.0)
+			_put(out, p + aside * side * 24.0 + along * (103.0 - (206.0 - l) * 0.5), along, Vector3(202.0 - l, tall + 3.0 * (h(a, side, 2.0) - 0.4), 13.5), z, 0, h(s, a), 30.0)
+		elif s < 0.5:
+			_put(out, p + aside * side * 24.0, along, Vector3(206.0, tall, 13.5), z, 0, s * 2.0, 30.0 if side > 0.0 else 18.0)
 		else:      # two rows and the lane, the yard or the bigger house between
 			var cut := (h(a, side, 5.0) - 0.5) * 90.0
 			var l := 99.0 + cut
 			_put(out, p + aside * side * 24.0 - along * (103.0 - l * 0.5), along, Vector3(l - 5.0, tall, 13.5), z, 0, s, 30.0)
 			_put(out, p + aside * side * 24.0 + along * (103.0 - (206.0 - l) * 0.5), along, Vector3(201.0 - l, tall + 2.5 * (h(b, side, 2.0) - 0.4), 14.5), z, 0, h(s, a), 30.0)
 			if s > 0.78: _put(out, p + aside * side * 21.0 + along * (cut - 4.0), along, Vector3(24.0, 17.0 + 12.0 * b, 19.0), z, 1, h(s, b), 30.0)
-	if not far:
+	if far: _put(out, p, along, Vector3(196.0, 11.0 + 5.0 * b, 17.0), z, 4, h(a, b, 7.0))
+	else:
 		_put(out, p, along, Vector3(188.0, 7.0 + 3.5 * b, 9.0), z, 4, h(a, b, 7.0))                       # the gardens' trees
 		_put(out, p + aside * (BLOCK.y * 0.5 - 4.5), along, Vector3(200.0, 8.0 + 3.0 * a, 6.5), z, 4, h(b, a, 7.0))      # and the street's
 

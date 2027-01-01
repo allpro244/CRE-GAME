@@ -29,10 +29,8 @@ pub fn hold_max_of(s: &GameState, p: &Product) -> Option<f64> {
     if p.max_loan == 0.0 { return None; }
     Some(round(p.max_loan * size_area_scale(s) * s.econ.cpi.map_or(1.0, |v| v.0)))
 }
-/// debt.ts lenderRelOf
-pub fn lender_rel_of(s: &GameState, lender: &str) -> f64 { s.lenderRel.get(lender).map_or(20.0, |v| v.0) }
-/// What comes off your rate at this lender: your record, and a bank you already borrow from.
-pub fn rate_off(s: &GameState, p: &Product) -> f64 { rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()) + rivaldebt::Regular::you(s).off(p.lender) }
+/// What comes off your rate at this lender: your record, and at a bank what you have borrowed there.
+pub fn rate_off(s: &GameState, p: &Product) -> f64 { rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()) + super::lenderfile::your_off(s, p.lender) }
 /// debt.ts statedLtv for the player (the whole search)
 pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> f64 {
     stated_ltv_why(s, p, klass, condition, at, over).0
@@ -209,6 +207,33 @@ pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_y
     }
 }
 
+/// THE RATE AND THE LOAN TO VALUE BEFORE A BUILDING'S OWN INCOME IS READ: what a quote starts from (`quote_over`), and what
+/// every table of lenders shows as yours. The tables had a formula of their own, which left out the charge for your record
+/// and took off the lender's appetite a second time: a rate 1.4 points too low, a loan 20 points of value too large.
+#[derive(Clone, Copy)]
+struct Yours { bench: f64, record_add: f64, record_cut: f64, off: f64, condition_add: f64 }
+fn yours_at(s: &GameState, p: &Product, condition: Option<&str>) -> Yours {
+    let st = sponsor_standing(s);
+    Yours { bench: if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, record_add: st.spread_add, record_cut: st.advance_cut, off: rate_off(s, p),
+        condition_add: if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 } }
+}
+impl Yours {
+    fn rate(&self, s: &GameState, p: &Product, klass: Option<&str>, ltv: f64, strong: f64) -> f64 {
+        bank_rate_pct(self.bench, qt::product_spread(s, p, Some(ltv), klass), self.record_add, self.off, self.condition_add - strong)
+    }
+    /// The share of the value it asks to lend, of a sheet's: less for your record, for what it already holds of this kind of
+    /// building (`class_kept`) and for a town losing jobs.
+    fn ltv(&self, s: &GameState, p: &Product, sheet: f64, class_kept: f64) -> f64 { sheet * (1.0 - self.record_cut) * class_kept * qt::value_kept(s, p) }
+}
+/// What a lender's table says of a loan of its for you: the rate, the most it lends on the value, and what your credit
+/// record does to the rate, in points.
+pub fn sheet_terms(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, f64) {
+    let you = yours_at(s, p, condition);
+    let sheet = stated_ltv(s, p, klass, condition, LossAt::default(), 1.0);
+    let ltv = you.ltv(s, p, sheet, concentration_room(s, p, klass).0);
+    (you.rate(s, p, klass, sheet, 0.0), ltv, you.record_add - rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()))
+}
+
 /// debt.ts quote for the player (`street` false), its whole Quote. `guarantor` is the sponsor's net worth (debt.ts
 /// Guarantor.nw); `stab` the plan a bridge may size on.
 #[allow(clippy::too_many_arguments)]
@@ -220,24 +245,21 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
 pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
     let worth = max(price, appraisal.unwrap_or(0.0));
     let over = if price > 0.0 { worth / price } else { 1.0 };
-    let st = sponsor_standing(s);
-    let rel = rate_off(s, p);
+    let you = yours_at(s, p, condition);
     let (cmult, cap_room, conc_why, room_why) = concentration_room_why(s, p, klass, old);
-    let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
     let rec = recourse(p);
     let strong_name_at = |ltv: f64| if guarantor.is_some_and(|nw| rec && nw >= 3.0 * ltv * price) { 0.10 } else { 0.0 };
-    let bench = if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
     let own_yield = if qt::on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
     let (sheet, sheet_whys) = stated_ltv_why(s, p, klass, condition, own_yield, over);
-    let price_at = |ltv: f64| bank_rate_pct(bench, qt::product_spread(s, p, Some(ltv), klass), st.spread_add, rel, quality_add - strong_name_at(ltv));
+    let price_at = |ltv: f64| you.rate(s, p, klass, ltv, strong_name_at(ltv));
     let rate_pct = price_at(sheet);
-    let asked = sheet * 1.0 * (1.0 - st.advance_cut) * cmult * qt::value_kept(s, p) * price;
+    let asked = you.ltv(s, p, sheet, cmult) * price;
     let (by_ltv, no_room) = (min(cap_room, asked), cap_room < asked);
     let advance_ltv_today = if price > 0.0 { by_ltv / price } else { 0.0 };
     let sheet_why = Some(sheet_whys.join(", "));
     let advance_why = if price <= 0.0 { None } else {
         let mut parts: Vec<String> = Vec::new();
-        if st.advance_cut > 0.005 { parts.push(format!("{}% less for your credit record", n2s(round(st.advance_cut * 100.0)))); }
+        if you.record_cut > 0.005 { parts.push(format!("{}% less for your credit record", n2s(round(you.record_cut * 100.0)))); }
         let kept = qt::value_kept(s, p);
         if kept < 0.995 { parts.push(format!("{}% less because the town is losing jobs", n2s(round((1.0 - kept) * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }

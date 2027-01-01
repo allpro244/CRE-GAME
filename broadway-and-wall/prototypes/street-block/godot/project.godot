@@ -83,6 +83,10 @@ day_sky_top={
 "type": "vec4",
 "value": Vector4(0.36, 0.45, 0.58, 0)
 }
+day_dome={
+"type": "vec4",
+"value": Vector4(0.31, 0.43, 0.67, 1)
+}
 ; the light in the streets (city_light.gd): how much light each cell of the air over the town has from every side
 city_light_r={
 "type": "sampler3D",

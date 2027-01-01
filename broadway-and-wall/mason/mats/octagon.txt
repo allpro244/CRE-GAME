@@ -1,0 +1,119 @@
+# octagon: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 9d785a 0.8 0
+WallF 8f6c51 0.8 0
+Panel 89654e 0.8 0
+PanelF 8a674f 0.8 0
+Sill 9d785a 0.8 0
+Cap 8b6a54 0.8 0
+Base 9c785d 0.6 0
+Pave 8a7f73 0.8 0
+Louver 342a24 0.6 0
+LouverF 564436 0.6 0
+Slat 48392f 0.6 0
+Bronze 4e3828 0.45 0.5
+Frame 4e3828 0.45 0.5
+Foot 553f33 0.5 0
+Board 342a24 0.6 0
+Roof 6b6862 0.95 0 gravel
+Iron 26282a 0.5 0.4
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass bronze office 4e3828
+Shop glass low_iron shop 4e3828
+Lobby glass low_iron lobby 4e3828
+finish
+Wall c4b797 0.8 0
+WallF b7ab8f 0.8 0
+Panel bbae8e 0.8 0
+PanelF bcb090 0.8 0
+Sill c4b797 0.8 0
+Cap b6a988 0.8 0
+Base c4b797 0.6 0
+Pave 8f8a7e 0.8 0
+Louver 39372f 0.6 0
+LouverF 6a6555 0.6 0
+Slat 4f4b41 0.6 0
+Bronze 4a443a 0.45 0.5
+Frame 4a443a 0.45 0.5
+Foot 6d6350 0.5 0
+Board 39372f 0.6 0
+Glass glass green office 4a443a
+Shop glass low_iron shop 4a443a
+Lobby glass low_iron lobby 4a443a
+finish
+Wall 97744a 0.8 0
+WallF 86663d 0.8 0
+Panel 6c4d31 0.8 0
+PanelF 6e4f31 0.8 0
+Sill 7d5d3b 0.8 0
+Cap 836440 0.8 0
+Base 9c7a50 0.6 0
+Pave 857a69 0.8 0
+Louver 30271e 0.6 0
+LouverF 51402d 0.6 0
+Slat 46382a 0.6 0
+Bronze 5e4329 0.45 0.5
+Frame 5e4329 0.45 0.5
+Foot 4f3f2b 0.5 0
+Board 30271e 0.6 0
+Glass glass bronze office 5e4329
+Shop glass low_iron shop 5e4329
+Lobby glass low_iron lobby 5e4329
+finish
+Wall 7a4736 0.8 0
+WallF 6a3829 0.8 0
+Panel 6c3e30 0.8 0
+PanelF 6b3b2d 0.8 0
+Sill 7a4736 0.8 0
+Cap 6b3d2f 0.8 0
+Base 6d3f31 0.6 0
+Pave 7f756c 0.8 0
+Louver 2f2622 0.6 0
+LouverF 453028 0.6 0
+Slat 443630 0.6 0
+Bronze 40302a 0.45 0.5
+Frame 40302a 0.45 0.5
+Foot 3b2620 0.5 0
+Board 2f2622 0.6 0
+Glass glass bronze office 40302a
+Shop glass low_iron shop 40302a
+Lobby glass low_iron lobby 40302a
+finish
+Wall 67717a 0.8 0
+WallF 5a646e 0.8 0
+Panel 5b656f 0.8 0
+PanelF 5a646f 0.8 0
+Sill 67717a 0.8 0
+Cap 596571 0.8 0
+Base 6f7b87 0.6 0
+Pave 7b7f82 0.8 0
+Louver 2a3138 0.6 0
+LouverF 3d464e 0.6 0
+Slat 3c454e 0.6 0
+Bronze 3a444d 0.45 0.5
+Frame 3a444d 0.45 0.5
+Foot 39424b 0.5 0
+Board 2a3138 0.6 0
+Glass glass blue office 3a444d
+Shop glass low_iron shop 3a444d
+Lobby glass low_iron lobby 3a444d
+finish
+Wall 4b3a2a 0.8 0
+WallF 392b1d 0.8 0
+Panel 40311f 0.8 0
+PanelF 3b2c1c 0.8 0
+Sill 4b3a2a 0.8 0
+Cap 40311f 0.8 0
+Base 44352a 0.6 0
+Pave 6f675d 0.8 0
+Louver 26211c 0.6 0
+LouverF 312820 0.6 0
+Slat 382f27 0.6 0
+Bronze 6a4f33 0.45 0.5
+Frame 6a4f33 0.45 0.5
+Foot 2a211b 0.5 0
+Board 26211c 0.6 0
+Glass glass bronze office 6a4f33
+Shop glass low_iron shop 6a4f33
+Lobby glass low_iron lobby 6a4f33

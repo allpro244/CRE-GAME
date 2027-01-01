@@ -242,7 +242,7 @@ func _slab_step(origin: Vector3i) -> void:
 	var push := PackedByteArray()
 	push.append_array(PackedFloat32Array([box.position.x, box.position.y, box.size.x, box.size.y]).to_byte_array())
 	push.append_array(PackedInt32Array([origin.x, origin.y, 0, 0, cells.x, cells.y, cells.z, 0]).to_byte_array())
-	push.append_array(PackedFloat32Array([L.dir.x, L.dir.y, L.dir.z, top, s.x, s.y, s.z, ROOFS, z.x, z.y, z.z, L.gain, h.x, h.y, h.z, L.deck]).to_byte_array())
+	push.append_array(PackedFloat32Array([L.dir.x, L.dir.y, L.dir.z, top, s.x, s.y, s.z, ROOFS, z.x, z.y, z.z, L.gain, h.x, h.y, h.z, L.deck, L.clear, 0.0, 0.0, 0.0]).to_byte_array())
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, _light_pipe)
 	rd.compute_list_bind_uniform_set(list, _set[_sun_top], 0)
@@ -308,6 +308,7 @@ layout(push_constant, std430) uniform P {
 	vec4 sun_light;  // what a wall square to it gets, as Godot's light energy; w the roofs' own colour
 	vec4 zenith;     // the sky's own light overhead and at the horizon; w as day_sky has them (city_air.gdshaderinc)
 	vec4 horizon;
+	vec4 air;        // x how clear it is
 } p;
 
 const float PI = 3.14159265359;
@@ -325,7 +326,7 @@ float roof_at(vec2 en) { vec2 st = place(en); return on_map(st) ? textureLod(hei
 
 %s
 
-vec3 sky(vec3 d) { return day_sky(d, p.sun.xyz, 0.25 * p.sun_light.rgb, p.horizon.rgb, p.zenith.rgb, p.zenith.w, p.horizon.w); }
+vec3 sky(vec3 d) { return day_sky(d, p.sun.xyz, 0.25 * p.sun_light.rgb, p.horizon.rgb, p.zenith.rgb, p.zenith.w, p.horizon.w, p.air.x); }
 
 // the harbour, and what lies off the island: it gives back the sky as its waves turn it, and a little green-grey of its own
 vec3 sea(vec3 d) {
@@ -415,7 +416,7 @@ void main() {
 					vec2 stand = wall ? at - way * 2.5 : at;         // in the open air before the wall, or over the flat
 					float shade = land ? textureLod(shade_top, place(stand), 0.0).r : 0.0;
 					vec4 paint = vec4(f.gba / max(h, 0.01), 1.0);
-					if (h < 0.3) paint = land ? textureLod(ground, st, 0.0) : vec4(0.0);
+					if (h < 0.3) paint = land ? min(textureLod(ground, st, 0.0), vec4(0.29, 0.277, 0.252, 1.0)) : vec4(0.0);   // (a clean sidewalk, photo_look.gd GROUND: the map's own are lighter than any that was measured)
 					else if (!wall) paint.rgb = mix(paint.rgb, vec3(p.sun_light.w), 0.75);
 					vec3 n = wall ? vec3(-way.x, 0.0, way.y) : vec3(0.0, 1.0, 0.0);
 					vec3 again = light_at(stand, wall ? 0.5 * (before + h) : h + 0.6, n);

@@ -3,6 +3,7 @@
 // down from the top landing; UV2.x the storey height (one landing every storey).
 shader_type spatial;
 render_mode blend_mix, cull_disabled, shadows_disabled, depth_draw_never;
+#include "res://city_light.gdshaderinc"
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -26,4 +27,5 @@ void fragment() {
 	ALBEDO = rust * (0.8 + 0.3 * vnoise(UV * 20.0));
 	ROUGHNESS = 0.9;
 	ALPHA = clamp(st * 0.4, 0.0, 0.3);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

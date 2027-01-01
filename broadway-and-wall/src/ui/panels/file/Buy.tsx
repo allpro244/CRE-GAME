@@ -18,6 +18,10 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { createPortal } from "react-dom";
+import { BuildingPicture } from "@/ui/kit/BuildingPicture";
+import { useNewLook } from "@/ui/look";
+import { useMedia } from "@/ui/useMedia";
 import { askAgain, finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
@@ -225,10 +229,19 @@ export function BuyFile({ bbl }: { bbl: string }) {
   );
 }
 
+/** Room for the building's picture over the offer; narrower, it is a small one beside the title. */
+const WIDE = "(min-width: 1440px)";
+
 function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   rec: ParcelRecord; bbl: string; game: GameState; phase: Phase; listed: boolean; onDrawer: (t: "memo" | "history") => void;
 }) {
   useNativeReads();
+  const late = useNewLook(), wide = useMedia(WIDE);
+  const stands = rec.class !== "land" && rec.bldgArea > 0;
+  // the small picture stands in the page's head, which is not there yet when this draws first
+  const [head, setHead] = useState<HTMLElement | null>(null);
+  useEffect(() => setHead(document.getElementById("page-tools")), []);
+  const small = !wide && stands ? head : null;
   const watching = !!game.watch?.includes(bbl);
   const facts: string[] = [];
   const job = (game.cityJobs ?? []).find((j) => j.bbl === bbl);
@@ -246,14 +259,16 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
         {historicWord(game, bbl) && <span className="pf-fact pf-warn pf-strong">{historicWord(game, bbl)}</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
+      {small && createPortal(<BuildingPicture bbl={bbl} w={96} h={64} />, small)}
       <div className="pf-id-btns">
         <Beside game={game} bbl={bbl} />
+        {late && <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>}
         <button type="button" className={"btn btn-sm" + (watching ? " btn-on" : "")} aria-pressed={watching}
           onClick={() => useStore.getState().toggleWatch(bbl)}>{watching ? "Shortlisted" : "Shortlist"}</button>
         <Menu label="More" items={[
           { label: "Facts", act: () => onDrawer("memo") },
           { label: "History", act: () => onDrawer("history") },
-          { label: "Show on map", act: () => useStore.getState().focus(bbl, true) },
+          ...(late ? [] : [{ label: "Show on map", act: () => useStore.getState().focus(bbl, true) }]),
           ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
         ]} />
       </div>
@@ -349,6 +364,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const half = !built && !!listing?.halfBuilt;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
+  const wide = useMedia(WIDE);
   // beside the offer; under the figures where the closing, with its lenders, already fills that side
   const closing = phase.k === "contract" || phase.k === "named";
   const risks = built && <BuiltTable memo={memo} ip={ip} rec={rec} px={px} resaleAt={ap.mid} contract={phase.k === "contract"} blank={blank} />;
@@ -390,6 +406,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
       </div>
       <div className="pf-side-col">
         <div className="pf-card pf-buy-col">
+          {wide && (built || half) && <BuildingPicture bbl={bbl} w={240} h={160} className="buy-pic" />}
           <Notices bbl={bbl} game={game} parcels={parcels} listing={listing} phase={phase} />
           <div className="pf-buy-act">
             <Act bbl={bbl} game={game} parcels={parcels} phase={phase} px={px} listing={listing} adjacency={adjacency} ap={ap} blank={blank} isFinal={!!mine?.isFinal} setIsFinal={setIsFinal} />

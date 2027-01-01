@@ -455,7 +455,7 @@ func check_sun_layers(scene) -> void:
 	for q in ["medium", "high", "max", "ultra"]:
 		scene.atmo.set_photo(true)
 		scene.apply_graphics(q)
-		for from in [[1500.0, 62.0, true], [450.0, 61.0, true], [120.0, 47.0, true], [26.0, 5.0, false]]:
+		for from in [[1500.0, 62.0, true], [450.0, 61.0, true], [120.0, 47.0, true], [60.0, 40.0, false], [26.0, 5.0, false]]:
 			var label := "%s from %d m" % [q, from[0]]
 			var down := deg_to_rad(from[1])
 			var eye: Vector3 = Vector3(0, sin(down), cos(down)) * from[0]

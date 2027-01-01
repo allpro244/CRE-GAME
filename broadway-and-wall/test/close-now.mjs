@@ -4,7 +4,7 @@ const due = (E, r, mark) => { const s = structuredClone(r.s); mark(s); E.touched
 
 /** The offer on this building, accepted and closed today. */
 export function closeSale(E, s, parcels, bbl) {
-  const r = E.acceptSaleOffer(s, parcels, bbl);
+  const r = s.holdings[bbl]?.sale?.offer?.contract ? { s } : E.acceptSaleOffer(s, parcels, bbl);   // (a bid taken from the list is signed already)
   if (r.err || !r.s.holdings[bbl]?.sale?.offer?.contract) return r;
   return E.acceptSaleOffer(due(E, r, (t) => { t.holdings[bbl].sale.offer.held = true; }), parcels, bbl);
 }

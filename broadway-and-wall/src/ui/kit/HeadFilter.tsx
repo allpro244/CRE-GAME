@@ -78,8 +78,10 @@ function HeadCard({ col, x, y, now, set, close }: { col: HeadCol; x: number; y: 
   const box = useRef<HTMLDivElement>(null);
   const say = (v: number | null) => (v === null ? "" : figure(v, col));
   const [lo, setLo] = useState(() => say(now.lo)), [hi, setHi] = useState(() => say(now.hi)), [has, setHas] = useState(now.has ?? "");
-  const shut = useRef(close); shut.current = close;
+  const shut = useRef(close), gone = useRef(0); shut.current = close;
   useEffect(() => {
+    window.clearTimeout(gone.current);
+    if (box.current) box.current.style.display = "";
     box.current?.querySelector<HTMLElement>("input, button")?.focus();
     const off = (e: Event) => { if (!box.current?.contains(e.target as Node)) shut.current(); };
     // (a right click on another heading opens that one's)
@@ -90,7 +92,13 @@ function HeadCard({ col, x, y, now, set, close }: { col: HeadCol; x: number; y: 
       if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); shut.current(); }
     };
     window.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", sit, true); window.removeEventListener("keydown", key, true); };
+    const el = box.current;
+    return () => {
+      document.removeEventListener("mousedown", off); document.removeEventListener("scroll", sit, true); window.removeEventListener("keydown", key, true);
+      // the page was put away under it (a page out of sight is kept, and draws nothing new): the card goes with it
+      if (el) el.style.display = "none";
+      gone.current = window.setTimeout(() => shut.current());
+    };
   }, []);
   // under its heading, which moves as the filter's tag comes and goes over the table; where the click was if the heading is gone
   const sit = () => {

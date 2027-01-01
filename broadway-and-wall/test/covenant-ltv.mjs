@@ -20,7 +20,7 @@ import { harnessEngine } from "./rs-engine.mjs";
 import { readFileSync } from "node:fs";
 const E = await harnessEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: lots } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
@@ -32,19 +32,19 @@ const adv = (g, parcels) => E.advanceMonth(g, parcels, bbls, adjacency);
 const rec = (g, parcels, b) => E.resolveRec(parcels, g, b);
 const newsNow = (g, re) => g.news.filter((n) => n.q === g.month && re.test(n.text)).map((n) => n.text);
 
-const parcels = structuredClone(P0);
-let g0 = E.firstListings(E.newGame(12007, parcels, 8_000_000), parcels, bbls);
-g0 = adv(g0, parcels);
-// A let apartment building both an agency desk and the hometown bank will write.
-let B = null;
-for (const li of g0.listings) {
-  const r = rec(g0, parcels, li.bbl);
-  if (!r || r.class !== "multifamily" || li.halfBuilt || li.ask > 4_000_000) continue;
-  const a = E.buyListing(g0, parcels, li.bbl, "agencyFixed", 1);
-  const h = E.buyListing(g0, parcels, li.bbl, "harbor", 1);
-  if (a.s.holdings[li.bbl]?.loan && h.s.holdings[li.bbl]?.loan) { B = li.bbl; break; }
+// A let apartment building both an agency desk and the hometown bank will write: looked for over several new games, since
+// what is for sale, and what the bank has left to lend, differ from one to the next.
+let parcels, bbls, g0, B = null, games = 0;
+for (let seed = 12007; !B && games < 12; seed++, games++) {
+  parcels = structuredClone(P0); bbls = [...lots];
+  g0 = adv(E.firstListings(E.newGame(seed, parcels, 8_000_000), parcels, bbls), parcels);
+  for (const li of g0.listings) {
+    const r = rec(g0, parcels, li.bbl);
+    if (!r || r.class !== "multifamily" || li.halfBuilt || li.ask > 4_000_000) continue;
+    if (["agencyFixed", "harbor"].every((p) => E.buyListing(g0, parcels, li.bbl, p, 1).s.holdings[li.bbl]?.loan)) { B = li.bbl; break; }
+  }
 }
-check(!!B, `an apartment building both desks will finance (${B})`);
+check(!!B, `an apartment building both desks will finance (${B}, game ${games})`);
 if (!B) process.exit(1);
 
 /** Bought on `prod`, holiday over, the lender's appraisal 10 points through the LTV covenant. */

@@ -59,36 +59,42 @@ async function run(SEED) {
 
   // A book to mark: built deeds, commercial first (their leases carry the
   // rollover reserve, the read that went stale), cheapest first; and a lot.
-  const listed = g.listings.map((l) => ({ l, r: A.resolveRec(parcels, g, l.bbl) })).filter((x) => x.r);
-  const built = listed.filter((x) => x.r.class !== "land" && x.r.bldgArea > 0)
+  const onTape = () => g.listings.map((l) => ({ l, r: A.resolveRec(parcels, g, l.bbl) })).filter((x) => x.r);
+  const builtOn = (tape) => tape.filter((x) => x.r.class !== "land" && x.r.bldgArea > 0)
     .sort((a, b) => (b.r.class !== "multifamily") - (a.r.class !== "multifamily") || a.l.ask - b.l.ask);
+  const listed = onTape(), built = builtOn(listed);
   let nb = 0;
   for (const { l } of built) {
     if (nb >= NB) break;
     const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
     if (!x.err && !x.refused && x.s.holdings[l.bbl]) { g = x.s; nb++; }
   }
-  // NOT LEFT TO THE SEED: a book with no commercial lease inside twelve months
-  // never marks the rollover reserve, and which deeds the tape offers is the
-  // seed's luck (seed 12007's eight bought none, before and after the firms'
-  // streams were split, step 6 PR 6.03). The cheapest built listing that
-  // carries one then joins the book.
-  const nearRoll = (st, b) => {
-    const h = st.holdings[b], rec = A.resolveRec(parcels, st, b);
-    return !!h && !!rec && (h.tenants ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12)
-      && !!A.valueBridge(st, rec, h, parcels)?.steps.some((x) => x.key === "rollover" && x.v < 0);
-  };
-  if (!Object.keys(g.holdings).some((b) => nearRoll(g, b))) {
-    for (const { l } of built) {
-      if (g.holdings[l.bbl]) continue;
-      const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
-      if (!x.err && !x.refused && x.s.holdings[l.bbl] && nearRoll(x.s, l.bbl)) { g = x.s; nb++; break; }
-    }
-  }
   for (const { l } of listed.filter((x) => x.r.class === "land" || !(x.r.bldgArea > 0)).sort((a, b) => a.l.ask - b.l.ask)) {
     if (l.ask > g.cash * 0.5) break;
     const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
     if (!x.err && !x.refused && x.s.holdings[l.bbl]) { g = x.s; break; }
+  }
+  // NOT LEFT TO THE SEED: a book with no commercial lease inside twelve months
+  // never marks the rollover reserve, and which deeds the tape offers is the
+  // seed's luck (seed 12007's eight bought none, before and after the firms'
+  // streams were split, step 6 PR 6.03, and since #2252 its whole first tape has
+  // none). The cheapest built listing that carries one then joins the book, in the
+  // first month the tape has one, two years at most.
+  const ending = (st, rec, leases) => (leases ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12);
+  const nearRoll = (st, b) => {
+    const h = st.holdings[b], rec = A.resolveRec(parcels, st, b);
+    return !!h && !!rec && ending(st, rec, h.tenants)
+      && !!A.valueBridge(st, rec, h, parcels)?.steps.some((x) => x.key === "rollover" && x.v < 0);
+  };
+  const marked = () => Object.keys(g.holdings).some((b) => nearRoll(g, b));
+  for (let waited = 0; !marked() && waited <= 24; waited++) {
+    if (waited) g = A.advanceQuarter(g, parcels, bbls, adjacency);
+    for (const { l, r } of builtOn(onTape())) {
+      // (a buy takes a sixth of a second: only those whose leases, as the street has them, end in time)
+      if (g.holdings[l.bbl] || !ending(g, r, g.econ.streetRolls?.[l.bbl]?.t)) continue;
+      const x = A.buyListing(g, parcels, l.bbl, "cash", 1);
+      if (!x.err && !x.refused && x.s.holdings[l.bbl] && nearRoll(x.s, l.bbl)) { g = x.s; nb++; break; }
+    }
   }
   const owned = Object.keys(g.holdings);
   ok(nb >= 4, `seed ${SEED}: bought ${nb} built deeds and ${owned.length - nb} lot(s) to mark`);

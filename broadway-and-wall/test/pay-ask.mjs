@@ -42,28 +42,31 @@ const parcels = E.normalizeParcels(makeCity("somewhere", SEED, { size: "city" })
 const bbls = Object.keys(parcels);
 let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
 
-// every live listing whose seller's floor is over its ask: its walk-away
-// max(F, O + tick), F its own reserve and O the best offer a firm in talks on
-// the deed has standing (step 5 PR12b: THE STREET IS THE FIRMS IN TALKS,
-// acquire.ts negotiate reads firmOffersOn). The sample read a fresh bid round
-// instead, which the seller has not heard since PR12b.
+// every live listing a firm has offered the ask or more on, so its seller's
+// floor is over the ask: its walk-away max(F, O + tick), F the least it sells
+// for and O the best offer a firm in talks on the deed has standing (step 5
+// PR12b: THE STREET IS THE FIRMS IN TALKS, acquire.ts negotiate reads
+// firmOffersOn). The sample read a fresh bid round instead, which the seller
+// has not heard since PR12b. (With every offer under the ask, the ask is yours
+// to pay: below.)
 //
 // THE OPENING TAPE IS THIN NOW (step 8, holders decide: an owner lists when
 // its own read says sell, so seed 20261's city opens with no listing at all,
 // on main as on this branch). The sample is the first month of the running
 // town with a listing whose floor is over its ask and another to test the
 // deadline on.
-const overAt = (g) => {
+const bestOn = (g, li) => E.firmOffersOn(g, li.bbl).reduce((m, b) => Math.max(m, b.price), 0);
+const overAt = (g) => E.reading(g, () => {
   const over = [];
   for (const li of g.listings) {
     // (a listing in its last two months answers with its final: THE DEADLINE, below)
     if (li.halfBuilt || li.expiresM - 1 <= g.month + 1) continue;
-    const O = E.firmOffersOn(g, li.bbl).reduce((m, b) => Math.max(m, b.price), 0);
-    const floor = E.sellerWalkAway(E.listingReserve(li), O > 0 ? O : null);
-    if (floor > li.ask) over.push({ li, floor });
+    const O = bestOn(g, li);
+    // (an owner sells at the price it asked, whatever it was rounded from: tapetalk.rs sells_from)
+    if (O >= li.ask) over.push({ li, O, floor: E.sellerWalkAway(Math.min(E.listingReserve(li), li.ask), O) });
   }
   return over;
-};
+});
 let over = overAt(g);
 const others = () => g.listings.some((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1 && !over.some((o) => o.li.bbl === l.bbl));
 for (let m = 0; m < 36 && !(over.length && others()); m++) {
@@ -71,6 +74,9 @@ for (let m = 0; m < 36 && !(over.length && others()); m++) {
   g = { ...g, gameOver: null, cash: Math.max(g.cash, 2_500_000) };
   over = overAt(g);
 }
+// (nobody here has failed to close: what that does to an offer is memory.mjs's)
+g = structuredClone(g);
+delete g.psaTape; delete g.buyerRecord;
 console.log(`month ${g.month}: ${g.listings.length} listings live`);
 ok(`listings whose floor is over the ask (${over.length})`, over.length >= 1);
 // NOTHING IS AN INSULT ANY MORE (step 5 PR5). The seller answers every offer
@@ -79,7 +85,8 @@ ok(`listings whose floor is over the ask (${over.length})`, over.length >= 1);
 // above what it last said to you, and it never walks because an offer is low.
 // One offer a month.
 const shift = (s, dm) => ({ ...s, month: s.month + dm });
-for (const { li, floor } of over) {
+const deal = (r, li) => { const t = r.s.talks?.[li.bbl]; return t?.agreed ? t.agreedPrice : null; };
+for (const { li, O, floor } of over) {
   const at = parcels[li.bbl].address;
   const want = E.tickUp(floor);
   const r = E.negotiate(g, parcels, li.bbl, li.ask);
@@ -91,11 +98,13 @@ for (const { li, floor } of over) {
   // one offer a month: a second in the same month is turned away, nothing written
   const twice = E.negotiate(r.s, parcels, li.bbl, li.ask);
   ok(`${at}: a second offer the same month waits for the next`, !!twice.err && /next month/.test(twice.err) && twice.s === r.s);
-  // five per cent over the ask: short of the floor, the same answer; at or over it, a handshake at the offer
-  const px5 = Math.round(li.ask * 1.05);
-  const r2 = E.negotiate(g, parcels, li.bbl, px5);
-  ok(`${at}: 5% over the ask: ${px5 < want ? "countered at the floor" : "agreed"}`,
-    px5 < want ? r2.s.talks?.[li.bbl]?.theirPrice === want : /agreed/i.test(r2.msg ?? ""));
+  // at the ask or over it, the seller takes the offer that beats every firm's (buy.rs negotiate): as much as the firm
+  // gets the same answer, a dollar more a handshake at the offer, with no thousand to clear
+  for (const [px, said] of [[O, "the firm's own offer"], [O + 1, "a dollar over the firm's offer"], [Math.round(li.ask * 1.05), "5% over the ask"]]) {
+    const r2 = E.negotiate(g, parcels, li.bbl, px);
+    ok(`${at}: ${said}: ${px > O ? "agreed" : "countered at the floor"}`,
+      px > O ? deal(r2, li) === px : deal(r2, li) === null && r2.s.talks?.[li.bbl]?.theirPrice === want);
+  }
   // standing on the ask month after month: the seller's number never rises
   // (it may take the ask, once the street's best bid falls under it), talks
   // stay open, nothing is held against you, nothing is drawn
@@ -134,10 +143,14 @@ for (const { li, floor } of over) {
 {
   const li = g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1 && !over.some((o) => o.li.bbl === l.bbl));
   const T = li.expiresM - 1;
-  const r = E.negotiate(g, parcels, li.bbl, Math.round(li.ask * 0.7));
+  // no firm has offered as much: the ask is yours to pay, and the price is the ask
+  ok(`the ask is taken where no firm has offered as much`, bestOn(g, li) < li.ask && deal(E.negotiate(g, parcels, li.bbl, li.ask), li) === li.ask);
+  // (an offer under the least it sells for, so that it stays an offer)
+  const low = Math.round(Math.min(li.ask * 0.7, (E.listingReserve(li) || li.ask) * 0.9));
+  const r = E.negotiate(g, parcels, li.bbl, low);
   ok(`a talk opens with the listing's last month as the seller's deadline (T ${T})`, r.s.negs?.[E.negId(li.bbl, { k: "player" })]?.T === T);
   let gs = { ...r.s, month: T - 1 };
-  const pen = E.negotiate(gs, parcels, li.bbl, Math.round(li.ask * 0.7));
+  const pen = E.negotiate(gs, parcels, li.bbl, low);
   ok(`the month before its deadline its counter is its final`, !pen.err && pen.s.talks?.[li.bbl]?.final === true);
   const past = structuredClone({ ...pen.s, month: T + 1 });
   E.tickTalks(past, parcels);

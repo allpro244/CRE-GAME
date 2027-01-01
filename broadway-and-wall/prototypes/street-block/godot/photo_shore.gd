@@ -110,6 +110,12 @@ func _run(chain: Array) -> void:
 		c.run = run
 		c.deep = c.w.distance_to(c.in)
 		c.o = (c.w - c.in) / maxf(c.deep, 0.1)
+	# (a marsh that stops short of a street takes its neighbours with it, or its sheet would cut the street's corner)
+	var deeps := chain.map(func(c): return c.deep)
+	for i in chain.size():
+		if chain[i].kind != "marsh": continue
+		chain[i].deep = minf(deeps[i], minf(deeps[maxi(i - 1, 0)], deeps[mini(i + 1, chain.size() - 1)]))
+		chain[i].in = chain[i].w - chain[i].o * chain[i].deep
 	var ways := chain.map(func(c): return c.o)
 	for i in chain.size(): chain[i].o = (ways[maxi(i - 1, 0)] + ways[i] + ways[mini(i + 1, chain.size() - 1)]).normalized()
 
@@ -301,9 +307,13 @@ func docks(piers: Array) -> void:
 		_x = p[0]; _way = p[1]
 		var h: float = S.hsh(_x.x, _x.y, 461); var g: float = S.hsh(_x.y, _x.x, 462); var k: float = S.hsh(_x.x, _x.y, 463)
 		if p[4]:
-			_finger(p[3], 3.5, h, p[3] - 16.0)
+			# (the ferry lies on the side away from the nearest other dock)
+			var near := Vector2.INF
+			for o in piers: if o[0] != p[0] and (near == Vector2.INF or _x.distance_to(o[0]) < _x.distance_to(near)): near = o[0]
+			var berth := -1.0 if near != Vector2.INF and (near - _x).dot(_way.orthogonal()) > 0.0 else 1.0
+			_finger(p[3], 3.5, h, p[3] - 16.0, berth)
 			_put("terminal", _at(p[3] - 6.5), S._yaw_of(_way) - PI * 0.5, 1.0, DECK)
-			_put("ferry", _at(p[3] - 18.0, 9.5), S._yaw_of(_way) - PI * 0.5, 1.0, -0.66)
+			_put("ferry", _at(p[3] - 18.0, 9.5 * berth), S._yaw_of(_way) - PI * 0.5, 1.0, -0.66)
 			was = -1
 			continue
 		var odds := [0.27, 0.27, 0.17, 0.14, 0.15]
@@ -406,14 +416,14 @@ func _fenders() -> void:
 		run += long
 
 
-# a finger of planks, launches along it, a lamp now and then
-func _finger(long: float, half: float, h: float, boats_to: float) -> void:
+# a finger of planks, launches along it (none on the side `kept`, nor over the town's ground), a lamp now and then
+func _finger(long: float, half: float, h: float, boats_to: float, kept := 0.0) -> void:
 	_deck(-2.0, long, half, _wood)
 	var a := 7.0
 	while a < minf(long - 3.0, boats_to):
 		for s: float in [-1.0, 1.0]:
 			var g: float = S.hsh(a + _x.x, s * 7.0 + _x.y, 465)
-			if g < 0.42: _put("boat", _at(a + 3.0 * g, s * (half + 2.1 + g)), S._yaw_of(_way if g < 0.25 else -_way) - PI * 0.5 + (g - 0.2) * 0.25, 0.75 + 0.7 * g, -0.66, S.HULLS[int(g * 97.0) % S.HULLS.size()])
+			if g < 0.42 and s != kept and not S._on_ground(_at(a + 3.0 * g, s * (half + 2.1 + g))): _put("boat", _at(a + 3.0 * g, s * (half + 2.1 + g)), S._yaw_of(_way if g < 0.25 else -_way) - PI * 0.5 + (g - 0.2) * 0.25, 0.75 + 0.7 * g, -0.66, S.HULLS[int(g * 97.0) % S.HULLS.size()])
 		a += 9.0 + 3.0 * h
 	a = 9.0
 	while a < long - 2.0:

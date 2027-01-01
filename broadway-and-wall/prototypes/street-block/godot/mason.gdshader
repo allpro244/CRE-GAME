@@ -63,8 +63,10 @@ vec2 face_size(vec3 eye, vec3 up) {
 	vec2 on = v_at.xy - roof_corner(turn).xy;
 	on = turn == 0 ? on : (turn == 1 ? vec2(on.y, -on.x) : (turn == 2 ? -on : vec2(-on.y, on.x)));
 	float n = v_at.z - v_first.z;
-	vec3 px = pixel_share*dFdx(eye), py = pixel_share*dFdy(eye);
-	vec2 ax = pixel_share*dFdx(on), ay = pixel_share*dFdy(on);
+	// (of twice the points: the roofs ask for the slopes of the points themselves, and a compiler that shares those keeps ten
+	// numbers from here to there, which made every pixel of a wall a tenth dearer)
+	vec3 px = pixel_share*dFdx(2.0 * eye), py = pixel_share*dFdy(2.0 * eye);
+	vec2 ax = pixel_share*dFdx(2.0 * on), ay = pixel_share*dFdy(2.0 * on);
 	float det = ax.x * ay.y - ax.y * ay.x;
 	if (abs(det) < 1e-14 || min(abs(n - on.x - on.y), abs(n - 3.0 * on.y + on.x)) > 0.01) return vec2(0.0);
 	vec3 a = (px * ay.y - py * ax.y) / det;

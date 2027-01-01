@@ -3642,8 +3642,8 @@ func parked(kind: String) -> Dictionary:
 
 
 func _photo_cars(kind: String) -> Dictionary:
-	var out := {}
 	var stood := {}      # a square of 4 m -> which paint the car of this kind has there: no two alike stand nose to tail
+	var out := {}
 	for lot in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {}) if _cars_in == 2 else {}]:
 		for cell in lot:
 			for x in lot[cell]:

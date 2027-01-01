@@ -254,12 +254,39 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 	return base;
 }
 
-// what it mirrors, looking along `r` from there (in the world): the sky, and the houses and the road where those are in its way.
-// How high their roofs stand over there shows in the light that comes from that side.
-vec3 car_mirror(vec3 at, vec3 r) {
+// WHAT IT MIRRORS, looking along `r` from there (both in the world). On photographs one knows a car's coat by the sharp edges in it: the roofs
+// over the way against the sky, a row of dark windows, a wall in the sun. So two rows of houses stand along its street, ROW metres off, in lots
+// of 7.5 m; how high they are shows in the light that comes from that side. `ahead` is the way the car points: as it drives, they run over it.
+const float ROW = 11.0;
+vec3 car_mirror(vec3 at, vec3 r, vec2 ahead) {
 	vec3 from = city_light(at, r);
 	float seen = clamp(dot(from, vec3(0.3, 0.59, 0.11)) / city_light_hold.z, 0.0, 1.0);
-	float roofs = mix(0.80, 0.12, smoothstep(0.15, 0.75, seen));
-	// (the road under the line where the houses stand is darker than they are)
-	return mix(city_held(from) * mix(0.26, 0.5, smoothstep(-0.06, 0.02, r.y)), sky_from(r), smoothstep(roofs - 0.05, roofs + 0.05, r.y));
+	float open = smoothstep(0.15, 0.75, seen);
+	float roofs = mix(0.80, 0.12, open);
+	vec3 walls = city_held(from) * 0.5;
+	vec3 sky = sky_from(r);
+	// where that ray meets the row on its side: how far along the street, and how high
+	vec2 side = vec2(ahead.y, -ahead.x);
+	float over = dot(r.xz, side);
+	float far = ROW / max(abs(over), 0.05);
+	vec2 hit = vec2(dot(at.xz, ahead) + dot(r.xz, ahead) * far, at.y + r.y * far);
+	vec2 soft = pixel_share * fwidth(hit) + 0.05 + 0.004 * far;
+	float lot = floor(hit.x / 7.5) + (over > 0.0 ? 57.0 : 0.0);
+	vec4 own = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
+	float tall = ROW * roofs / sqrt(1.0 - roofs * roofs);
+	// two to four windows a floor, a shop under them; until they are too small to tell apart
+	vec2 bay = vec2(7.5 / floor(2.0 + 2.9 * own.z), 3.2 + 0.9 * own.w);
+	bool shop = hit.y < 4.0;
+	vec2 wide = soft / bay;
+	vec2 off = abs(fract(vec2(hit.x, hit.y - 4.0) / bay) - 0.5);
+	vec2 pane = mix(clamp((vec2(0.24, 0.27) - off) / max(wide, vec2(0.02)) + 0.5, 0.0, 1.0), vec2(0.48, 0.54), smoothstep(vec2(0.35), vec2(0.9), wide));
+	if (shop) pane = vec2(0.8, clamp((hit.y - 0.6) / soft.y + 0.5, 0.0, 1.0));
+	float wall = mix(0.50, 1.60, own.y);
+	// (the sun on it, above the shadow of the row at the car's back)
+	float facing = max(-sign(over) * dot(day_sun.xz, side), 0.0);
+	float lit = facing * clamp((hit.y - mix(3.0, 1.3, open) * tall + 2.0 * ROW * day_sun.y / max(facing, 0.05)) / (soft.y + 0.3) + 0.5, 0.0, 1.0);
+	vec3 house = (walls * 1.10 + 1.1 * day_beam.rgb * lit) * mix(wall, mix(0.25, 0.60, own.w), pane.x * pane.y);
+	// (the road before it is darker than they are)
+	house = mix(walls * 0.52, house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
+	return mix(house, sky, clamp((hit.y - tall * mix(0.72, 1.35, own.x)) / soft.y + 0.5, 0.0, 1.0));
 }

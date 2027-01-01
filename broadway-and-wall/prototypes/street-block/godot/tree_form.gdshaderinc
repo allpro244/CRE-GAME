@@ -146,8 +146,9 @@ vec3 tree_green(vec4 hue) {
 	return c * mix(0.84, 1.46, hue.y);
 }
 
-// new leaves are lighter than summer's, and a shade greener
-vec3 tree_spring(float season) { return mix(vec3(1.34, 1.40, 0.92), vec3(1.0), smoothstep(0.06, 0.20, season)); }
+// new leaves are lighter than summer's, and a shade greener: in April (a season of 0.1). In May (0) New York's trees are in full leaf: on an
+// air photograph of Riverside Park crowns are hardly lighter than in August.
+vec3 tree_spring(float season) { return mix(vec3(1.0), vec3(1.34, 1.40, 0.92), mix(0.30, 1.0, smoothstep(0.0, 0.08, season)) * (1.0 - smoothstep(0.12, 0.20, season))); }
 
 // The year as this tree has it: in October one stands brown beside one still green, in November one bare beside one in all its
 // leaves. `season` is the town's: 0 spring, 0.25 summer, 0.6 autumn, 1 winter. x: when its leaves turn, y: how many have fallen.

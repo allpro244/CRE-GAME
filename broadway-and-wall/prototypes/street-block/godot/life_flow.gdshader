@@ -18,6 +18,7 @@ varying flat vec3 eye_in;    // the eye, in the car's own metres
 varying vec3 paint;
 varying float brake;
 varying flat float own;
+varying flat vec2 ahead;     // the way it points, in the world
 
 // a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
 // swing about the hip over the crank, the two legs half a turn apart, by the metres ridden
@@ -40,6 +41,7 @@ void vertex() {
 	paint = c.paint;
 	brake = c.brake;
 	own = c.own;
+	ahead = normalize(c.fwd.xz);
 	vec3 v = pedal(VERTEX, UV, c.s) * c.size;
 	if (photo_look.x < 0.5 && is_ground(COLOR)) v = vec3(0.0, 0.5, 0.0);
 	// placed in the world; the node sits at its chunk's centre, so take that off again
@@ -79,8 +81,8 @@ void fragment() {
 		else IRRADIANCE.rgb *= day_on(vc, mp, marks);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL))) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
-			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW)) * open;
+			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
+			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW), ahead) * open;
 		}
 	}
 }

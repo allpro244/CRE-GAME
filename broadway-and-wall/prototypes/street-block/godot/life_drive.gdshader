@@ -25,6 +25,7 @@ varying vec3 mp;
 varying vec3 mn;
 varying vec2 marks;          // (the gaps between its panels, and letters: life_vehicle.gdshaderinc)
 varying flat vec3 eye_in;    // the eye, in the car's own metres
+varying flat vec2 ahead;     // the way it points, in the world
 
 void vertex() {
 	vc = COLOR;
@@ -34,6 +35,7 @@ void vertex() {
 	marks = UV;
 	NORMAL = photo_swell(vc.a, mp, NORMAL, UV.x);
 	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
+	ahead = normalize(MODEL_MATRIX[2].xz);
 	float far = abs(VERTEX.x);
 	float rear = abs(VERTEX.z - axles.y) < abs(VERTEX.z - axles.z) ? axles.y : axles.z;
 	bool front = abs(VERTEX.z - axles.x) < abs(VERTEX.z - rear);
@@ -88,8 +90,8 @@ void fragment() {
 		else IRRADIANCE.rgb *= day_on(vc, mp, marks);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL))) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
-			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW)) * open;
+			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
+			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW), ahead) * open;
 		}
 	}
 }

@@ -21,7 +21,9 @@ export interface Landmark { bbl: string; key: string; fam: string; parts: Landma
 
 const ringArea = (r: P2[]) => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
 
-export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number): Landmark[] {
+/** `filled`: the outlines (payload metres) of the towers drawn out to their lots (fillLots.ts). A tower takes its form by the
+ *  ground its plan gave it, as it always did, and stands on all of its lot. */
+export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number, filled?: Map<string, P2[]>): Landmark[] {
   const seed = seed0 >>> 0;
   // the old map's metres (RealCity project: 111,320 m a degree both ways); the payload's use 110,540 north
   const kx = 111320 * Math.cos((origin[1] * Math.PI) / 180);
@@ -72,7 +74,8 @@ export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number):
     const ring = (v.r as P2[]).map(project);
     const k = keyOf(bbl), top = topZ.get(bbl) ?? v.z1;
     const fam0 = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, seed), v.t ?? 4, nbOf(ring));
-    const p = signaturePlan(ring, top, fam0, k, sig.key, { seed });
+    const wide = filled?.get(bbl)?.map(([x, y]): P2 => [x, y / ky]);
+    const p = (wide && signaturePlan(wide, top, fam0, k, sig.key, { seed })) ?? signaturePlan(ring, top, fam0, k, sig.key, { seed });
     if (!p) continue;
     out.push({
       bbl, key: sig.key, fam: p.fam,

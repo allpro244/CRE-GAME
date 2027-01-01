@@ -1,7 +1,7 @@
 // THE GODOT DYN ITEMS CARRY THE PLAYER'S DESIGN (src/godot/dynItems.ts): a delivered building the
 // player designed goes to Godot with the facade, roof and crown they named, shops at grade, the
 // opening bunting for three months, and the form solved with the Build desk's own measure
-// (citygen/forms.mjs schemeFootprint + formTiers): the tiers must be the desk's, stand from the
+// (citygen/forms.mjs formTiers): the tiers must be the desk's, stand from the
 // ground to the building's full height, and the custom stack's steps must step in. A building with
 // no design and a rival's job go as before. A converted building goes as it was before its conversion.
 import { dirname, join } from "node:path";
@@ -79,6 +79,18 @@ else {
   if (!a.fp || a.fp.length < 3) fail("the footprint goes with the tiers");
 }
 if (b.tiers) fail("B names no form: no tiers", b.tiers);
+// every building stands on all of its lot at the widest its use may be built, on less in proportion where the player chose less
+{
+  const area = (r) => Math.abs(r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2);
+  const covers = area(a.fp) / area(lots.get(A));
+  if (!(covers > 0.93 && covers <= 1)) fail("an office at 80% of its lot, the most there is, fills it", covers);
+  const as = (more) => DI.dynItems({ ...g, holdings: {}, developments: {}, cityJobs: [], built: { [B]: { ...g.built[B], ...more } } }, lots)[0].fill;
+  for (const [cls, cov, fill] of [["office", 0.8, undefined], ["office", 0.6, 0.75], ["multifamily", 0.7, undefined], ["multifamily", 0.6, 0.857], ["office", undefined, undefined]]) {
+    const got = as({ class: cls, cov, mix: { [cls]: 1 }, product: undefined });
+    if (got !== fill) fail(`${cls} at ${cov} stands on`, got, "not", fill);
+  }
+  if (as({ class: "retail", cov: 0.3, mix: { retail: 1 }, product: "strip" }) !== undefined) fail("a strip of shops keeps its car park");
+}
 if (c.design || c.tiers || c.fresh || "shops" in c) fail("a building with no design and no mix goes as before", c);
 const own = items.find((i) => i.bbl === G);
 if (own.mason?.key !== "steelskin") fail("a design stays on the player's own steps", own.mason);

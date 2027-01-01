@@ -31,7 +31,7 @@ fn part(args: &[Value], i: usize) -> Option<usize> { let k = text(args, i); part
 fn grade(args: &[Value], i: usize) -> Option<&'static str> { arg(args, i).as_str().and_then(Condition::from_js).map(|c| c.as_str()) }
 
 /// value.ts buildingGrade: the letter a score reads as.
-pub fn building_grade(score: f64) -> &'static str { if score >= 90.0 { "Trophy" } else if score >= 72.0 { "A" } else if score >= 50.0 { "B" } else { "C" } }
+pub fn building_grade(score: f64) -> &'static str { if score >= 90.0 { "Trophy" } else if score >= crate::month::rent::CLASS_A { "A" } else if score >= crate::month::rent::CLASS_B { "B" } else { "C" } }
 /// value.ts condScore100: a condition index on the card's 0-100 scale.
 pub fn cond_score_100(idx: f64) -> f64 { 100.0 * max(0.0, min(1.0, (idx - 0.20) / 0.77)) }
 /// value.ts bonesSpec: the bones' grade, else the building's spec.

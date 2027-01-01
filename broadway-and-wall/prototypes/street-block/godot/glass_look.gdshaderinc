@@ -430,7 +430,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 	if (calm) return vec4(mix(0.75, 1.0, roof_share)*seen, weight);      // (a quarter of a wall is dark glass)
 	if (roof_share < 1.0) {
 		// its windows: dark rooms and white shades, as on this side of the street
-		float square_on = max(0.15, -dot(along, out_of));
+		float square_on = clamp(-dot(along, out_of), 0.15, 1.0);      // (rounding takes it a hair past 1, and the root below is of 1 less its square)
 		float smear = max((pixel + reach*cone)/max(0.28, square_on), torn);
 		float storey = 3.55;
 		float sheet = smoothstep(0.40, 0.55, glazed);

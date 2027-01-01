@@ -863,8 +863,8 @@ func _street_light(on: bool, day: Dictionary) -> void:
 	bounce_light.visible = false
 	sky_light.visible = false
 	street_light.light(day)
-	var hold := PhotoLook.HOLD if PhotoLook.has("camera") else Vector2(1.0, 0.0)
-	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, day.dome_light.dot(Vector3(0.3, 0.59, 0.11)), 0.0))
+	_open_dome = day.dome_light.dot(Vector3(0.3, 0.59, 0.11))
+	_hold_shade()
 	if is_instance_valid(world):
 		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
 		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
@@ -898,7 +898,6 @@ var meter: CameraAttributesPractical      # city.gd's
 
 func _photo_camera(el: float, dull: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.adjustment_color_correction = PhotoLook.curve()
 	env.adjustment_saturation = 1.0
 	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
@@ -936,9 +935,25 @@ func _look_up(delta: float) -> void:
 	_open_up()
 
 
+# how near a street the eye is: 1 from 60 m down, 0 from 250 m up
+func _nearness() -> float:
+	return 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
+
+
+var _open_dome := 1.0      # the sky's light on an open place
+
+func _hold_shade() -> void:
+	if not street_light_on: return
+	var hold := Vector2(lerpf(PhotoLook.HOLD.x, PhotoLook.HOLD_NEAR, _nearness()), PhotoLook.HOLD.y) if PhotoLook.has("camera") else Vector2(1.0, 0.0)
+	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, _open_dome, 0.0))
+
+
 func _open_up() -> void:
+	_hold_shade()
 	if not PhotoLook.has("camera"): return
-	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
+	var near := _nearness()
+	var curve := PhotoLook.curve(near)
+	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP

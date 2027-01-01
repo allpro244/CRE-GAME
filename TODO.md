@@ -11,6 +11,12 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
 - [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
 
+## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
+- [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
+- [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.
+- [ ] `tools/check-sites.gd` fails on the metropolis payload ("luffer in a building going up: 6"). It was there before.
+- [ ] Frame rate on the owner's PC was not measured: script time and draw calls a frame were, in the cloud, and are no higher.
+
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
 - [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).

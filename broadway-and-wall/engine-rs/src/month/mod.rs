@@ -76,7 +76,7 @@ pub mod bestloan;
 pub mod quote;
 pub mod ratecap;
 pub mod liquid;
-mod lendtape;
+pub(crate) mod lendtape;
 pub mod subject;
 pub mod owners;
 pub mod dealview;

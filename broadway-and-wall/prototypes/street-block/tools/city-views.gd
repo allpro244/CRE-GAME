@@ -30,6 +30,8 @@ func _stand_in(m: Material) -> Material:
 	if m == null: return null
 	var keep: PackedStringArray = arg.only.split(",")
 	var file: String = m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else "standard"
+	if file == "" and m.shader.code.contains("#define PLAIN"): file = "kit.gdshader"      # (two that are another's, with a word set in front)
+	if file == "" and m.shader.code.contains("#define LAND"): file = "far_shore.gdshader"
 	if file in keep or m in _plain.values(): return m
 	if not _plain.has("solid"):
 		var solid := Shader.new()

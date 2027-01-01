@@ -31,6 +31,15 @@ vec4 haze_to(vec3 v, float way, vec4 over) {
 	return vec4((over.rgb * over.a * (1.0 - air) + air_from(v) * air) / max(all, 0.0001), all);
 }
 
+// Where a point of the sea's sheet lies. The sheet ends 20 km out, ten pixels under the true horizon from a skyline's height: its outer
+// part is drawn on to 52 km, as far as the camera sees, and falls away with the earth like the far land (far_shore.gd height()).
+vec3 sea_out(vec3 at) {
+	at.xz *= mix(1.0, 2.6, smoothstep(9000.0, 20000.0, max(abs(at.x), abs(at.z))));
+	float off = max(length(at.xz) - 4000.0, 0.0);
+	at.y -= 6.7e-8 * off * off;
+	return at;
+}
+
 // THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square
 // slope is 0.003 + 0.00512 x the wind in m/s, 0.039 in the breeze of a fine day. Where they are smaller than a pixel, one sees
 // more of those that lean toward the eye, the more so the flatter the look: so far water mirrors a third of the sky, and that

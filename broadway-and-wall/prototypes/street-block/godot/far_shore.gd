@@ -435,16 +435,17 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float,
 		_put(out, p + along * all * 0.3 * (b - 0.5), aside, Vector3(50.0, 9.0 + 5.0 * b, 18.0), z, 4, h(a, b, 7.0))
 		return
 	if made < 0.30:      # flats of four to nine floors, each by itself
-		for k in 2 + int(2.99 * a) if half > 60.0 else 2:
+		var n := 2 + int(2.99 * a) if half > 60.0 else 2
+		for k in n:
 			var s := h(k, made, b)
-			_put(out, p + along * (h(k, a, 3.0) * 0.5 + k * 0.5 - 0.7) * half + aside * 17.0 * (1.0 if k % 2 == 0 else -1.0), along, Vector3(26.0 + 30.0 * s, 14.0 + 15.0 * h(s, k), 17.0 + 7.0 * h(k, s)), z, 1, h(s, b) * 0.84, 34.0, 11.0)
+			_put(out, p + along * ((k + 0.3 + 0.4 * h(k, a, 3.0)) / n - 0.5) * all * 0.9 + aside * 17.0 * (1.0 if k % 2 == 0 else -1.0), along, Vector3(26.0 + 30.0 * s, 14.0 + 15.0 * h(s, k), 17.0 + 7.0 * h(k, s)), z, 1, h(s, b) * 0.84, 34.0, 11.0)
 		_put(out, p + along * half * (b - 0.5), along, Vector3(all * (0.3 + 0.3 * b), 10.0 + 4.0 * a, 12.0), z, 4, h(a, b, 7.0))
 		return
 	if made < 0.42:      # one large low roof, a school's or a garage's, and its yard
 		var l := minf(46.0 + 64.0 * a, all * 0.72)
 		var to := signf(b - 0.5)
 		_put(out, p + along * (all - l) * 0.5 * to, along, Vector3(l, 6.5 + 7.5 * b, 34.0 + 22.0 * h(a, made)), z, 2 if a < 0.6 else 1, h(b, made), 44.0, 9.0)
-		_put(out, p - along * (l * 0.5 + 2.0) * to + aside * 23.0 * (1.0 if a < 0.5 else -1.0), along, Vector3(all - l - 9.0, 9.0 + 6.0 * a, 13.5), z, 0, h(made, a), 50.0)
+		if all - l > 20.0: _put(out, p - along * (l * 0.5 + 2.0) * to + aside * 23.0 * (1.0 if a < 0.5 else -1.0), along, Vector3(all - l - 9.0, 9.0 + 6.0 * a, 13.5), z, 0, h(made, a), 50.0)
 		if b < 0.7: _put(out, p - along * (l * 0.5 + 6.0) * to - aside * 20.0 * (1.0 if a < 0.5 else -1.0), along, Vector3((all - l) * 0.7, 9.0 + 4.0 * b, 14.0), z, 4, h(a, b, 7.0))
 		return
 	for side: float in [-1.0, 1.0]:
@@ -452,7 +453,7 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, half: float,
 		var r := h(b, side, 5.0)
 		var tall := 7.5 + 5.5 * h(quarter, side, a) + (6.0 if s > 0.84 else 0.0)
 		# two lengths of houses with a gap between them, now and then a block of flats for one of them or a yard at a corner
-		var gap := 5.0 + (26.0 * h(r, s) if r > 0.62 else 0.0)
+		var gap := 5.0 + (minf(26.0, all * 0.25) * h(r, s) if r > 0.62 else 0.0)
 		var l := (all - gap) * (0.28 + 0.44 * r)
 		var flats := h(b, side, 6.0) < 0.27
 		var back := 2.5 * (r - 0.5)

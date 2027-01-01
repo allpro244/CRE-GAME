@@ -5,6 +5,8 @@ import { headOf, leaseNews, rentWords, type LeaseRow } from "@/state/leaseNews";
 import type { NewsRow } from "@/state/monthNews";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
+import { cue } from "@/ui/Sounds";
 
 const SHOW_MS = { good: 7000, bad: 10_000, news: 7000 };
 /** Cards at once. The last kind waits its turn. */
@@ -44,8 +46,8 @@ export default function LeaseToasts() {
       const join = (fresh: LeaseRow[]) => (rows: LeaseRow[]) => [...fresh, ...rows.filter((r) => r.m === game.month && !fresh.some((x) => x.key === r.key))];
       const paid = leaseNote?.m === game.month ? leaseNote : null;
       const signed = news.signed.map((r) => (r.bbl === paid?.bbl && r.name === paid.name ? { ...r, why: paid.text } : r));
-      if (signed.length) setGood(join(signed));
-      if (news.left.length) setBad(join(news.left));
+      if (signed.length) { setGood(join(signed)); cue("signed"); }
+      if (news.left.length) { setBad(join(news.left)); cue("left"); }
     });
   }, [game]);
   const month = useStore((s) => s.monthNews);
@@ -83,7 +85,7 @@ function Card({ rows, good, close }: { rows: LeaseRow[]; good: boolean; close: (
     <Frame tone={good ? "good" : "bad"} head={headOf(rows, good)} sum={rentWords(rows, good)} close={close} of={rows}>
       {rows.slice(0, ROWS).map((r) => (
         <button key={r.key} type="button" className="lease-toast-row" onClick={() => useStore.getState().focus(r.bbl, true)}>
-          <span className="lease-toast-who">{r.name}</span>
+          <span className="lease-toast-who"><Mark kind={tenantMark(r.use)} name={r.name} />{r.name}</span>
           <span className="lease-toast-where">{r.place}</span>
           {one
             ? <span className="lease-toast-kv">{r.facts.map(([k, v]) => <span key={k}><i>{k}</i><b>{v}</b></span>)}</span>

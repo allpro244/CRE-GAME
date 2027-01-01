@@ -1194,10 +1194,11 @@ static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2,
 		tall = wide
 		wide = tall*size.x/maxf(1.0,size.y)
 	var corner := Vector2(wide,tall).length()
-	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
-	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return []
+	if sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS: return []
+	var one := sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL      # (from above: atmosphere.gd sun_reach)
+	var ends := [0.0, far] if one else [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
 	var out := []
-	for i in 4:
+	for i in ends.size() - 1:
 		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
 		var b: float = ends[i+1]
@@ -1205,7 +1206,7 @@ static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2,
 		# off the wall by so many of the map's pixels, and toward the sun by a share of the layer's depth (atmosphere.gd sun_reach;
 		# the look before never counted that share, and keeps the shadows it had)
 		var toward := 0.0 if not PhotoLook.has("shadows") else sun.shadow_bias*0.01*(2.0*radius+sun.directional_shadow_pancake_size)*maxf(1.0,sun.shadow_blur*(1.0 if sun.light_angular_distance>0.0 else 2.0))
-		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5)+toward, ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
+		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*(1.0 if one else 0.5))+toward, ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
 	return out
 
 # how far what sticks out `deep` metres can still show a shadow

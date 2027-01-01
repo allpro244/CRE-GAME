@@ -26,6 +26,12 @@ add("Lucide (icons)", read(at("src/ui/kit/lucide-LICENSE.txt")));
 add("Phosphor (icons)", read(at("src/ui/kit/phosphor-LICENSE.txt")));
 for (const p of ["react", "react-dom", "zustand", "three", "earcut"]) add(p, read(licenseIn(at(`node_modules/${p}`))));
 add("godot_wry", read(at("tools/licenses/godot_wry.txt")));
+// the music's license asks for the piece, its maker, the license and what was changed; the sounds ask for nothing and are named
+const sounds = JSON.parse(read(at("prototypes/street-block/godot/sound/sources.json")));
+add("Music", sounds.filter((x) => x.license === "CC BY 4.0").map((x) => `"${x.title}" ${x.by}`).join("\n")
+  + "\nLicensed under Creative Commons: By Attribution 4.0 License\nhttps://creativecommons.org/licenses/by/4.0/\nChanged: the level, and the file's format.");
+add("Sounds", sounds.filter((x) => x.license === "CC0 1.0").map((x) => `"${x.title}" by ${x.by}, ${x.page}`).join("\n")
+  + "\nCC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/");
 
 const MPL = "Mozilla Public License 2.0; its text is under Godot Engine below. Used unchanged. Source: https://github.com/godot-rust/gdext";
 const crates = new Set();

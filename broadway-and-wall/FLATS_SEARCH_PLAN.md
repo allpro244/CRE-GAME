@@ -1462,9 +1462,29 @@ starting line as three (`tick_land_comps`).
 **Still open:**
 - Owning fell from 62% to about 32% of the region's households in 56 years:
   fixed in the next section (62% after 25 years).
-- A big tower's first months are still faster than life: 30% of it let in the
-  first. The average lease-up signs 10 to 11 flats a month
-  (https://www.realpage.com/analytics/us-webcast-recap-2q-2024/).
+
+**How fast new buildings fill (measured 2027-01-01, nothing changed).** This
+list used to say that a big tower fills faster than life, against RealPage's 10
+to 11 signings a month. That is a mean over buildings of every size. The Census
+follows new rentals by size (Survey of Market Absorption,
+https://www.census.gov/data-tools/demo/soma/soma.html, completions 2014 to
+2024). Share let, every building of 100 flats or more that opened in five towns
+(20 of them) against the Census's:
+
+| Months after opening | 3 | 6 | 9 | 12 |
+|---|---|---|---|---|
+| Game | 47% | 69% | 80% | 87% |
+| Census | 48% | 69% | 83% | 91% |
+
+The pace plans are made on (`lease_up_months_of`) was checked too. Over the 233
+new buildings followed for 18 months it gave up 3.4 months' rent, and they gave
+up 3.6 to 4.6 (by whether a flat pays from the month it is signed or the next).
+Towers of 511 flats put into two towns (14) did about as planned.
+- Short by half: four towers of 490 to 970 flats that opened in a town whose
+  vacancy went from 8% to 14% in two years. No plan knew of that glut.
+- Tried and left out: counting flats on notice as space a new building lets
+  against. It planned too long in four towns of five, and the mean miss rose
+  from 1.7 months to 2.0.
 
 ## Homes for the households a town gains (built 2026-12-31)
 

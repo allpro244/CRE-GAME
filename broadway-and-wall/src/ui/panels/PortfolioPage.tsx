@@ -16,6 +16,7 @@ import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
 import { keepOrder } from "@/ui/listOrder";
+import { openViewOn } from "@/ui/deskView";
 import { AskRow } from "@/ui/panels/file/Sale";
 import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { useColumns, ColumnsMenu, type Choice } from "@/ui/kit/Columns";
@@ -55,7 +56,7 @@ const FILTER_FROM = 6;
 const COLS: Choice[] = [
   { id: "cls", label: "Type" }, { id: "area", label: "GSF", off: true }, { id: "occ", label: "Occupancy" },
   { id: "rent", label: "Rent/sf", off: true }, { id: "mkt", label: "Market rent/sf", off: true },
-  { id: "noi", label: "NOI/yr" }, { id: "v", label: "Value" }, { id: "debt", label: "Debt", off: true },
+  { id: "noi", label: "NOI/yr" }, { id: "v", label: "Value" }, { id: "cost", label: "Cost", off: true }, { id: "debt", label: "Debt", off: true },
   { id: "dscr", label: "DSCR" }, { id: "cf", label: "Cash flow/mo" }, { id: "walt", label: "WALT", off: true },
   { id: "dmd", label: "Demand", off: true }, { id: "score", label: "Score", off: true }, { id: "trend", label: "24 mo trend lines", off: true },
 ];
@@ -277,6 +278,7 @@ export function PortfolioPage() {
     mkt: <H k="mktPsf" label="Market/sf" num title="Market rent of the leased space, per year." />,
     noi: <H k="noi" label="NOI/yr" num />,
     v: <H k="v" label="Value" num title="Appraised value." />,
+    cost: <H k="cost" label="Cost" num title="Cost basis. Price, closing costs and work since." />,
     debt: <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />,
     dscr: <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Last month's NOI / debt service." />,
     cf: <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />,
@@ -380,7 +382,7 @@ export function PortfolioPage() {
       <KeyFigures items={[
         { label: "Equity", value: usd(totV - totD), exact: usdExact(totV - totD), tone: totV - totD < 0 && "bad", note: shared && `Your part ${usd(mine((x) => x.equity))}` },
         { label: "Unrealized gain", value: usdSigned(gain), exact: usdExact(gain), tone: gain < 0 && "bad", note: cost > 0 && pctSigned(gain / cost, 0) },
-        exposure.roll > 0 && { label: "Leases expiring in 24 mo", value: pc(exposure.rollShare), note: "of rent", onClick: () => setPage("leasing") },
+        exposure.roll > 0 && { label: "Leases expiring in 24 mo", value: pc(exposure.rollShare), note: "of rent", onClick: () => { openViewOn("leasing", "expiring"); setPage("leasing"); } },
         totD > 0 && { label: "Loans due in 36 mo", value: usd(exposure.matWall), exact: usdExact(exposure.matWall), note: `${pc(exposure.wallShare)} of debt`, onClick: () => setPage("debt", "Loans due") },
       ]} />
       {/* ONE LINE OF CONTROLS: find a building; what is rare is in the two menus */}
@@ -485,7 +487,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {listed.map(({ h, rec, v, noi, cf, or, debt, dscr: cover, test, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
+          {listed.map(({ h, rec, v, cost, noi, cf, or, debt, dscr: cover, test, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -564,6 +566,15 @@ export function PortfolioPage() {
                 act: () => setAssembleRow(assembleRow === h.bbl ? null : h.bbl),
               });
             }
+            /* A deed under a crane cannot be conveyed by any route — the
+               job is still drawing its loan and still due to deliver. A
+               deed on its own listing can: the bundle pulls it off the
+               market on the way past, which is what the engine does.
+               One book per bundle: a fund deed cannot join a bundle of
+               the sponsor's, nor the other way round. */
+            const otherBook = bundling && !long && !bundle.includes(h.bbl) && bundle.length > 0 && onFundBook(game, bundle[0]) !== onFundBook(game, h.bbl);
+            const blocked = bundling && (!!dv || otherBook);
+            const pick = () => setBundle(bundle.includes(h.bbl) ? bundle.filter((x) => x !== h.bbl) : [...bundle, h.bbl]);
             const cells: Record<string, ReactElement> = {
               cls: <td className="book-type">{cls}</td>,
               area: <td className="num">{h.groundLeased || !rec || !rec.bldgArea ? "" : Math.round(rec.bldgArea).toLocaleString()}</td>,
@@ -578,6 +589,7 @@ export function PortfolioPage() {
               mkt: <td className="num">{leasedAll > 0 && mktPsf > 0 && !h.groundLeased ? `$${mktPsf.toFixed(2)}` : ""}</td>,
               noi: <td className="num book-trend" title={usdExact(noi)}>{trends && <Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />}{usdShort(noi)}</td>,
               v: <td className="num" title={usdExact(v)}>{usd(v)}</td>,
+              cost: <td className="num" title={usdExact(cost)}>{usd(cost)}</td>,
               debt: <td className="num" title={debt > 0 ? usdExact(debt) : undefined}>{debt > 0 ? usd(debt) : ""}</td>,
               dscr: <td className={"num" + (uncovered(cover) ? " neg" : cover !== null && (cover < 1.2 || tested || fallen) ? " warn" : "")}>
                 {cover === null ? "" : coverFmt(cover, "x")}
@@ -590,38 +602,15 @@ export function PortfolioPage() {
             return (
             <Fragment key={h.bbl}>
             {/* a row opens the building's file; the map card is for clicks on the map (playtest F6) */}
-            <tr onClick={() => open(h.bbl)}>
-              {bundling && (
-                /* A deed under a crane cannot be conveyed by any route — the
-                   job is still drawing its loan and still due to deliver. A
-                   deed on its own listing can: the bundle pulls it off the
-                   market on the way past, which is what the engine does. */
-                (() => {
-                  // One book per bundle: a fund deed cannot join a bundle of
-                  // the sponsor's, nor the other way round.
-                  const fundDeed = onFundBook(game, h.bbl);
-                  const otherBook = !long && !bundle.includes(h.bbl) && bundle.length > 0
-                    && onFundBook(game, bundle[0]) !== fundDeed;
-                  const blocked = !!dv || otherBook;
-                  return (
-                    <td onClick={(ev) => {
-                      ev.stopPropagation();
-                      if (blocked) return;
-                      setBundle(bundle.includes(h.bbl) ? bundle.filter((x) => x !== h.bbl) : [...bundle, h.bbl]);
-                    }} style={{ cursor: blocked ? "default" : "pointer", userSelect: "none" }}
-                      title={dv
-                        ? "Under construction"
-                        : otherBook ? "Fund and owned buildings cannot be sold together" : undefined}>
-                      <input type="checkbox" aria-label={`Select ${rec?.address ?? h.bbl}`} checked={bundle.includes(h.bbl)} disabled={blocked} readOnly />
-                    </td>
-                  );
-                })()
-              )}
+            {/* (while a package is being picked, a press anywhere on the row picks it: owner, 2027-01-01) */}
+            <tr onClick={() => (bundling ? !blocked && pick() : open(h.bbl))} style={blocked ? { cursor: "default" } : undefined}
+              title={!bundling ? undefined : dv ? "Under construction" : otherBook ? "Fund and owned buildings cannot be sold together" : undefined}>
+              {bundling && <td><input type="checkbox" aria-label={`Select ${rec?.address ?? h.bbl}`} checked={bundle.includes(h.bbl)} disabled={blocked} readOnly /></td>}
               {ranked && <td className="num dim">{i + 1}</td>}
               <td className="book-prop">
                 <div className="book-prop-in">
                 <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl} <HistoricChip game={game} bbl={h.bbl} /></span>
-                <span className="book-under"><OneWarning of={said} /></span>
+                <span className="book-under"><OneWarning of={said} flat={bundling} /></span>
                 </div>
               </td>
               {shown.map((c) => <Fragment key={c.id}>{cells[c.id]}</Fragment>)}
@@ -692,7 +681,7 @@ export function PortfolioPage() {
                     : c.id === "occ" ? (occT === null ? "" : `${(occT * 100).toFixed(1)}%`)
                     // leased-feet weighted, flats at the rent they pay
                     : c.id === "rent" && T((r) => r.leasedAll) > 0 ? `$${(T((r) => r.rentYr) / T((r) => r.leasedAll)).toFixed(2)}`
-                    : c.id === "noi" ? usd(T((r) => r.noi)) : c.id === "v" ? usd(T((r) => r.v))
+                    : c.id === "noi" ? usd(T((r) => r.noi)) : c.id === "v" ? usd(T((r) => r.v)) : c.id === "cost" ? usd(T((r) => r.cost))
                     : c.id === "debt" ? usd(T((r) => r.debt)) : c.id === "cf" ? usdShort(T((r) => r.cf)) : ""
                 }</td>)}
                 <td></td>
@@ -862,6 +851,15 @@ export function PortfolioLegList({ book, caption }: { book: PortfolioSettlement;
   );
 }
 
+/** What the package cost you, beside the price it is going for (owner, 2027-01-01). */
+function PackageCost({ bbls, price, at }: { bbls: string[]; price: number; at: string }) {
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const cost = bbls.reduce((a, b) => a + (game.holdings[b] ? deedSheet(game, parcels, b).cost : 0), 0);
+  if (!(cost > 0)) return null;
+  return <Row k="Cost" v={`${usd(cost)}, ${at} ${pctSigned(price / cost - 1, 1)}`} bad={price < cost} />;
+}
+
 /** The waterfall, once, for every surface that quotes it. */
 export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
   // brokerage and transfer tax: what each deed's price loses before any loan is paid
@@ -949,6 +947,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
           <div className="grid">
             <Row k="Buyer" v={bid.name} />
             <Row k="Price" v={usd(bid.price)} strong />
+            <PackageCost bbls={live.bbls} price={bid.price} at="sold at" />
             <Row k={bid.held ? "Closing failed, buyer waits until" : "Closes"} v={monthLabel(bid.signedM)} bad={bid.held} />
             <PortfolioProceeds book={book} />
           </div>
@@ -975,6 +974,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
               <div className="grid">
                 {/* a portfolio is quoted as a yield: the cap the price under study is struck at */}
                 <PortfolioCap q={q} ask={price} bbls={live.bbls} />
+                <PackageCost bbls={live.bbls} price={price} at="bid" />
                 <PortfolioProceeds book={book} />
               </div>
               <PortfolioLegList book={book} />
@@ -990,6 +990,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
         <div className="grid">
           {facts}
           <PortfolioCap q={q} ask={live.ask} bbls={live.bbls} />
+          <PackageCost bbls={live.bbls} price={live.ask} at={inbound ? "bid" : "asking"} />
         </div>
         <PortfolioLegList book={book} caption={`At ${usd(live.ask)}`} />
           <>
@@ -1041,6 +1042,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; c
         <>
           <div className="grid">
             <Row k="Appraised separately" v={usd(q.sumOfParts)} strong />
+            <PackageCost bbls={bundle} price={ask} at="asking" />
             {q.why.map((w, i) => (
               <Row key={i} k={w.label} v={`${w.pct >= 0 ? "+" : ""}${(w.pct * 100).toFixed(1)}%`} bad={w.pct < 0} />
             ))}

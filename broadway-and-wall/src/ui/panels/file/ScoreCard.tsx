@@ -12,6 +12,7 @@ import { uses as usesOf } from "@/iface/gen/mix";
 import { scoreCard, buildTier, condScore100, partDueM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
 import type { PartId } from "@/shared/types/engine/value";
+import type { BuildingParts } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { useNativeReads } from "@/state/nativeReads";

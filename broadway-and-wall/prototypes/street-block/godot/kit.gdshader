@@ -53,7 +53,7 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_batch = stone ? csn_hash(floor(MODEL_MATRIX[3].xz * 4.0) + floor(MODEL_MATRIX[3].y)) - 0.5 : 0.0;
 	// (cornices, courses and copings of the older buildings: the same stone as their walls)
-	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = trim_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0));
+	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0), true);
 }
 
 vec3 tw(vec3 n) {
@@ -90,18 +90,14 @@ void fragment() {
 	if (vcol) a *= COLOR.rgb;
 	if (stone && photo_look.x > 0.75 && abs(wn.y) < 0.72) {
 		// Cast stone in the photographic look: an open joint at every floor, where one piece stands on the next, each piece from
-		// a mix of its own, in it three courses with a fine joint between them, and the grain of the casting. The side screens of
-		// stacked balconies were one bare sheet 23 m high.
+		// a mix of its own, and the grain of the casting. The side screens of stacked balconies were one bare sheet 23 m high.
 		vec2 u = vec2(dot(wp.xz, normalize(vec2(-wn.z, wn.x))), wp.y);
 		float f = max(0.7 * pixel_share * length(fwidth(wp)), 0.0004);
-		float tone = 0.07 * v_batch + 0.07 * (csn_noise(u * vec2(0.17, 0.23) + 3.7) - 0.5) + 0.32 * wall_sand(u, f);
-		if (f < 0.4) {
-			float courses = 1.0 - smoothstep(0.2, 0.4, f);
-			tone += courses * (0.15 * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5) + 0.13 * (csn_hash(vec2(floor(wp.y / 1.18333), 61.0 * v_batch)) - 0.5));
-		}
+		float tone = 0.07 * v_batch + 0.07 * (csn_noise(u * vec2(0.17, 0.23) + 3.7) - 0.5) + 0.19 * wall_sand(u, f);
+		if (f < 0.4) tone += 0.11 * (1.0 - smoothstep(0.2, 0.4, f)) * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
 		a *= 1.0 + tone;
 		float lines = 1.0 - smoothstep(0.05, 0.16, f);
-		if (lines > 0.0) a *= 1.0 - lines * max(0.55 * wall_joint(wp.y, 3.55, 0.014, f).x, 0.40 * wall_joint(wp.y, 1.18333, 0.008, f).x);
+		if (lines > 0.0) a *= 1.0 - 0.55 * lines * wall_joint(wp.y, 3.55, 0.014, f).x;
 	}
 	if (photo_look.x > 0.5) {
 		if (!vcol || COLOR.a > 0.1) a *= photo_tint;      // (world.gd _row_windows: a paint that makes up for its picture itself)

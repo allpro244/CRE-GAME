@@ -1,25 +1,10 @@
 [
  {
-  "name": "w5_a",
-  "town": "giant",
-  "cut": "437,642,707,177,-0.611,11.2,9,clear,63",
-  "pad": 140,
-  "graphics": "ultra",
-  "size": "1600x900",
-  "asks": [
-   "8|n_gl8:829.2,580.6,561.3,206.0,-0.8064,11.2,9,clear,63;n_gd08:437,642,707,177,-0.611,11.2,9,clear,63"
-  ]
+  "name": "r4i_gd01",
+  "run": "set -x; M=../../mason; sed -i -E 's/^((Unit[A-D][FG]?|Louw[0M]|Vent|CladW|Wrap|GlaBarW) [0-9a-f]{6} \\.6 0)$/\\1 paint/' $M/mats/roofplain.txt; git diff --stat -- $M; bash tools/package-mason.sh --linux /tmp/dev 2>&1 | tail -n 3; mkdir -p $OUT; cp /tmp/dev/addons/mason/bin/*.so $OUT/; (cd $M && cargo test --release 2>&1 | grep -E 'test result|FAILED|panicked|error' | head -n 30); JOB='{\"name\": \"r4i_gd01p\", \"town\": \"giant\", \"cut\": \"-13,-108,684,327,-0.593,14.8,10,clear,54\", \"pad\": 100, \"asks\": [\"8|i_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54\", \"8|i_n01:-13,-108,240,327,-0.1,14.8,10,clear,63\"]}' bash $GITHUB_WORKSPACE/.github/pictures/draw.sh"
  },
  {
-  "name": "w5_b",
-  "town": "giant",
-  "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63",
-  "pad": 110,
-  "graphics": "ultra",
-  "size": "1600x900",
-  "asks": [
-   "8|n_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;n_st01:125,374,415.5,56,-1.019,14.75,6,clear,63",
-   "old 8|o_st06:427,167,48.7,56,-0.535,12.25,9,clear,63"
-  ]
+  "name": "r4i_gd08",
+  "run": "set -x; M=../../mason; sed -i -E 's/^((Unit[A-D][FG]?|Louw[0M]|Vent|CladW|Wrap|GlaBarW) [0-9a-f]{6} \\.6 0)$/\\1 paint/' $M/mats/roofplain.txt; git diff --stat -- $M; bash tools/package-mason.sh --linux /tmp/dev 2>&1 | tail -n 3; mkdir -p $OUT; cp /tmp/dev/addons/mason/bin/*.so $OUT/; JOB='{\"name\": \"r4i_gd08p\", \"town\": \"giant\", \"cut\": \"437,642,707,177,-0.611,11.2,9,clear,63\", \"pad\": 100, \"asks\": [\"8|i_gd08:437,642,707,177,-0.611,11.2,9,clear,63\", \"8|i_n08:420,600,260,177,-0.45,11.2,9,clear,55\"]}' bash $GITHUB_WORKSPACE/.github/pictures/draw.sh"
  }
 ]

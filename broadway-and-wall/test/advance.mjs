@@ -229,9 +229,11 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // (what is paid at closing is spread over the loan's years as a level payment at what the owner's own money has to earn,
   // somewhere from 7% to 20%; a loan paid down from the start costs more than its points, and one that is signed for more again)
   const spread = (fee, rate, yrs) => fee * rate / (1 - (1 + rate / 100) ** -yrs);
-  const capShare = E.rateCapCost(pl, { balance: 1e8, maturityM: pl.month + 36 }) / 1e8;
+  const capShare = E.rateCapCost(mid, { balance: 1e8, maturityM: mid.month + 36 }) / 1e8;
   const between = (x, fee, yrs) => x > spread(fee, 7, yrs) && x < spread(fee, 20, yrs);
-  ok(between(E.allInCostPct(cd, 9.0) - 9, 0.02 + capShare, 3), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
+  // (and its rate floats: it is weighed by its spread over the ten-year, as the town weighs it, not by today's short rate)
+  const floats = mid.econ.indexRate - E.shortIndexOf(mid.econ);
+  ok(floats > 1 && between(E.allInCostPct(cd, 9.0) - 9 - floats, 0.02 + capShare, 3), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years, and ${floats.toFixed(2)} for a floating rate)`);
   const bare = E.allInCostPct(sv, 6.0), signed = E.allInCostPct(sv, 6.0, 0.65);
   ok(bare - 6 > spread(0.008, 7, 7) && signed > bare && signed < 7.5, `all-in on the regional: 6.00% reads ${bare.toFixed(2)}% (eight tenths of a point over seven years, and the principal), ${signed.toFixed(2)}% with the guarantee at 65% of value`);
 }

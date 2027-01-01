@@ -187,6 +187,22 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         of_mut(s, AGENCY).yearCap.as_mut().unwrap().made = JsNum(0.0);
         of_mut(s, AGENCY).yearCap.as_mut().unwrap().cap = JsNum(1e9);
         assert_eq!(firm(s), AGENCY);
+        // a loan it already has is no way round it: paid off, that is capital to lend again and none of the year's limit
+        let renewed = |s: &mut GameState| {
+            let (who, bbl) = (s.rivals[0].id.clone(), s.rivals[0].bbls[0].clone());
+            let mut x = s.cityLoans.as_ref().unwrap().0.iter().next().unwrap().1.clone();
+            (x.bbl, x.lender, x.obligorId, x.klass, x.product) = (bbl.clone(), AGENCY.into(), who, "multifamily".into(), Some("agencyFixed".into()));
+            (x.balance, x.share, x.heldBy) = (JsNum(loan), None, None);
+            s.cityLoans.as_mut().unwrap().set(&bbl, x);
+            rivaldebt::renew_row(s, 0, &bbl, loan, 1.2e7, 9e5, None, Some("good").into()).expect("somebody renews it");
+            s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().lender.clone()
+        };
+        assert_eq!(renewed(s), AGENCY);
+        let open = of(s, AGENCY).yearCap.clone();
+        of_mut(s, AGENCY).yearCap.as_mut().unwrap().cap = JsNum(loan);
+        assert!(aptcap::left(of(s, AGENCY)) == 0.0);
+        assert_ne!(renewed(s), AGENCY);
+        of_mut(s, AGENCY).yearCap = open;
         // (a loan that closes is off what is left at once, not at the month's end)
         let was = aptcap::left(of(s, AGENCY));
         lenderfile::note_borrowed(s, AGENCY, 1e7);

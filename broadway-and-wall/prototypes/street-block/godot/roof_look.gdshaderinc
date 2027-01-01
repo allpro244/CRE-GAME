@@ -105,6 +105,10 @@ vec3 roof_canvas(float y) {
 // a corner holds them in 8 bits, so a paint is known by its ratios, red to green and blue to green, and by how light it is, with
 // room for both. Two of them that could be taken for each other end near each other.
 float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
+	// Machines and vents have a row of their own (mason/mats/roofplain.txt, `paint`), and are plain in all else. By their tones alone
+	// the cream and white window frames of six fronts were taken for them.
+	bool machine = kind.z > 6.5 && abs(kind.x - 0.6) < 0.01;
+	if (machine) kind.z = 0.0;
 	if (kind.z > 6.5) {
 		// cloth, and other matt paint: a roof's parasols were striped orange, blue and yellow, its chairs and pots as loud
 		if (y > 6.0) {
@@ -210,7 +214,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	}
 	// Machines. A building has one of four kinds, and all four were near white: the same white box with black fans on every roof.
 	// Sheet metal under the same sun is half as light as a white roof: putty, beige, galvanized (and vents with it), white
-	if (plain && y > 6.0 && abs(kind.x - 0.6) < 0.01 && light > 0.1) {
+	if (machine && light > 0.1) {
 		bool putty = rg > 1.025 && rg < 1.066 && bg > 0.85 && bg < 0.9 && light < 0.27;
 		if (putty || (rg > 1.006 && rg < 1.034 && bg > 0.9 && bg < 0.932)) {
 			c = putty ? roof_gray(c, light * 0.7, 0.8) : c * 0.56;

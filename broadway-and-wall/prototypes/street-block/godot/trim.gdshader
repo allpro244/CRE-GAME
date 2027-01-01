@@ -12,6 +12,8 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://snow.gdshaderinc"
+global uniform vec4 photo_look;
+#include "res://wall_look.gdshaderinc"
 render_mode cull_back;
 
 // Thin cornices have nearly degenerate UV gradients at map distance.
@@ -22,6 +24,7 @@ varying vec3 w_n;
 
 void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (photo_look.x > 0.5 && COLOR.a * 255.0 < 5.5) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, 0.0), true);
 	// A course drawn from the shared unit box (world.gd _boxes): UV2.x names its face (1), its soffit (2)
 	// or neither, and the instance's own size turns the unit coordinates into the metres above.
 	if (UV2.x > 1.5) UV *= vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
@@ -41,7 +44,7 @@ void fragment() {
 	vec2 u = UV;
 	int prof = int(round(COLOR.a * 255.0));
 	vec3 col = COLOR.rgb;
-	float tx = texture(tex_diff, u / 2.5).r;
+	float tx = photo_look.x > 0.5 ? 0.0 : texture(tex_diff, u / 2.5).r;
 	float fw = max(length(vec2(pixel_share*dFdx(u.x), pixel_share*dFdy(u.x))), 0.0005);
 	float fy = max(length(vec2(pixel_share*dFdx(u.y), pixel_share*dFdy(u.y))), 0.0005);
 	float k = 1.0 - smoothstep(0.02, 0.08, fw);   // carving fades when it is a pixel wide
@@ -77,6 +80,20 @@ void fragment() {
 	shade = mix(mix(1.0, 0.9, float(prof > 0)), shade, k);
 	ALBEDO = col * shade * (0.85 + 0.3 * tx);
 	ROUGHNESS = 0.75;
+	if (photo_look.x > 0.5 && prof < 6) {
+		// The photographic look: the stone of the walls below, mouldings that turn to the light and from it, and from afar the
+		// carving as dark as its blocks and gaps are on average (above it faded to a lighter tone).
+		float mean = soffit ? (prof == 1 ? 0.78 : (prof == 2 ? 0.60 : 0.70)) :
+			(!face ? 1.0 : (prof == 1 ? 0.82 : (prof == 3 ? 0.84 : (prof == 4 ? 0.96 : (prof == 5 ? 0.80 : 1.0)))));
+		vec3 stone = col * (shade + (1.0 - k) * (mean - mix(1.0, 0.9, float(prof > 0))));
+		float rough = 0.82;
+		vec2 lean = photo_look.x > 0.75 ? wall_face(u, vec2(fw, fy), vec3(0.8, 0.0, 0.0), 0.5, stone, rough) : vec2(0.0);      // (the low settings: as before, no noise)
+		if (face && prof == 4) lean.y += 0.45 * k * sin(u.y / 0.12 * TAU);
+		vec2 along = normalize(vec2(-w_n.z, w_n.x) + vec2(1e-5, 0.0));
+		if (face) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(along.x * lean.x, lean.y, along.y * lean.x, 0.0)).xyz);
+		ALBEDO = stone;
+		ROUGHNESS = rough;
+	}
 	if (prof == 6 || prof == 7) {
 		// Match the Blender RoofVent and RoofFins sections without
 		// instancing twelve beveled blades per 2 m bay across a city.

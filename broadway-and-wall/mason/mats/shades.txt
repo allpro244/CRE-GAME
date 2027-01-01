@@ -11,9 +11,9 @@ Deck 8f8574 0.9 0
 Frame c9bd9f 0.6 0
 Glass glass low_iron home c9bd9f
 Shop glass low_iron shop c9bd9f
-Glass~ 969182 0.8 0
-Deep~ 76675d 0.8 0
-Dark~ 454648 0.8 0
+Glass~ 969182 0.8 0 paint
+Deep~ 76675d 0.8 0 paint
+Dark~ 454648 0.8 0 paint
 Roof 8a8378 0.9 0 gravel
 Pave a39c90 0.9 0 block
 Leaf 5d763d 0.95 0 leaf
@@ -41,8 +41,8 @@ Canvas 2b3650 0.9 0
 Sign 222a3b 0.6 0
 Copper 565d66 0.8 0
 Grille 55524d 0.8 0
-Glass~ 777672 0.8 0
-Deep~ 6d6e6e 0.8 0
+Glass~ 777672 0.8 0 paint
+Deep~ 6d6e6e 0.8 0 paint
 Panel~ 7e7b74 0.9 0 brick
 finish
 Brick ab9270 0.9 0 brick
@@ -60,8 +60,8 @@ Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
 Copper 64917f 0.8 0
 Grille 5a4d40 0.8 0
-Glass~ 66625d 0.8 0
-Deep~ 797062 0.8 0
+Glass~ 66625d 0.8 0 paint
+Deep~ 797062 0.8 0 paint
 Panel~ a18b6b 0.9 0 brick
 finish
 Brick c5beae 0.9 0 brick
@@ -72,8 +72,8 @@ Trim 4b4b49 0.8 0
 Stone b5afa1 0.85 0 block
 Ceiling b0aa9b 0.85 0
 Frame 333536 0.6 0
-Glass~ 646563 0.8 0
-Deep~ 83827c 0.8 0
+Glass~ 646563 0.8 0 paint
+Deep~ 83827c 0.8 0 paint
 Bronze 2f3032 0.5 0.3
 Copper 53806e 0.8 0
 Grille 555451 0.8 0
@@ -88,8 +88,8 @@ Attic c0b291 0.85 0 block
 Trim c0b291 0.8 0
 Stone b0a284 0.85 0 block
 Frame c2b799 0.6 0
-Glass~ 948f7f 0.8 0
-Deep~ 6c655c 0.8 0
+Glass~ 948f7f 0.8 0 paint
+Deep~ 6c655c 0.8 0 paint
 Bronze 3a302a 0.5 0.3
 Canvas 5b2a2c 0.9 0
 Sign 3b2225 0.6 0
@@ -104,8 +104,8 @@ Trim 8e8b84 0.8 0
 Stone 84817a 0.85 0 block
 Ceiling 9b968c 0.85 0
 Frame 2a2c2e 0.6 0
-Glass~ 6e6e6b 0.8 0
-Deep~ 63615d 0.8 0
+Glass~ 6e6e6b 0.8 0 paint
+Deep~ 63615d 0.8 0 paint
 Bronze 2a2c2e 0.5 0.3
 Canvas 2b3650 0.9 0
 Sign 222a3b 0.6 0

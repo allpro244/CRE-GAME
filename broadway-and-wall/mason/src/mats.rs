@@ -10,8 +10,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 /// What mason.gdshader draws on a painted face, by number: nothing; brick courses; cut stone blocks; boards; leaves;
-/// gravel; and `lamp`, which shines after dark.
-pub const GRAINS: [&str; 7] = ["plain", "brick", "block", "board", "leaf", "gravel", "lamp"];
+/// gravel; `lamp`, which shines after dark; and `paint`, drawn like `plain`, for what is as matt as stone and is none.
+pub const GRAINS: [&str; 8] = ["plain", "brick", "block", "board", "leaf", "gravel", "lamp", "paint"];
+/// A matt color without a grain is `paint` when its name begins so. The photographic look gives stone the colors it has in
+/// daylight (wall_look.gdshaderinc `wall_paint`); an awning, a door or a tennis court keeps its own.
+const PAINTED: [&str; 13] = ["Awn", "Can", "Cloth", "Goods", "Door", "Paint", "Accent", "Court", "Track", "Play", "Hive", "Sign", "Pot"];
 /// Every (roughness, metalness, grain) in use, at most `MOST_KINDS`: the shader's table. A painted corner carries its row
 /// number in its colour's alpha. Roughness goes by twentieths and metalness by tenths, finer than anyone sees.
 pub const MOST_KINDS: usize = 128;
@@ -71,8 +74,11 @@ pub fn parse(text: &str) -> Result<Vec<Table>, String> {
             Mat::Wall("harbor".into(), [(at(&COATS, 2)? + 16 * at(&BEHIND, 3)?) as u8, (metal >> 8) as u8, metal as u8, NAMED])
         } else {
             let f = |i: usize| w.get(i).and_then(|x| x.parse::<f64>().ok()).ok_or_else(bad);
-            let grain = match w.get(4) { None => 0, Some(g) => GRAINS.iter().position(|x| x == g).ok_or_else(bad)? };
-            Mat::Paint(hex(w.get(1).ok_or_else(bad)?).ok_or_else(bad)?, kind(f(2)?.clamp(0.0, 1.0), f(3)?.clamp(0.0, 1.0), grain))
+            let (rough, metal) = (f(2)?.clamp(0.0, 1.0), f(3)?.clamp(0.0, 1.0));
+            let named = |g: &str| GRAINS.iter().position(|x| *x == g);
+            let painted = rough > 0.72 && metal < 0.05 && PAINTED.iter().any(|p| w[0].starts_with(p));
+            let grain = named(w.get(4).copied().unwrap_or(if painted { "paint" } else { "plain" })).ok_or_else(bad)?;
+            Mat::Paint(hex(w.get(1).ok_or_else(bad)?).ok_or_else(bad)?, kind(rough, metal, grain))
         };
         out.last_mut().ok_or("a material before the first `finish`")?.insert(w[0].to_string(), m);
     }

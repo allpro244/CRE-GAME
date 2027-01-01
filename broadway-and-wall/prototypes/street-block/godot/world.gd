@@ -62,6 +62,7 @@ func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> S
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if rough >= 0.0:
 		m.roughness = rough
+	PhotoLook.stone(m, name)
 	return m
 
 
@@ -381,6 +382,7 @@ static func _h(s: String) -> float:
 # Families: the pattern book is godot/facades.gd (the old renderer's familyFor, ported, and one
 # row of numbers per family for walls.gdshader). Every wall in the city uses ONE material.
 const FAC := preload("res://facades.gd")
+const PhotoLook := preload("res://photo_look.gd")
 const ROOFS := ["3b3b3d", "7a756c", "a9aaa8", "57534d", "8c8a86", "c9c7c2", "4a4c4e"]
 const AWNINGS := ["2f5a3c", "7a1f24", "1f2f55", "222222", "b8862b", "a33a2a", "3d6b6b", "5a2f4a", "c8c0a8"]
 const CORNICE_PAINT := ["2f3a33", "3a302a", "8a8478", "c9c0ad", "4a4f55", "5a3a2a"]

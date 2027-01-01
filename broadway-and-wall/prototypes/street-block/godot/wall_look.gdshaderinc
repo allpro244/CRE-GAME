@@ -55,6 +55,37 @@ vec2 wall_joint(float x, float p, float w, float f) {
 	return vec2(fill, -2.0 * s / w * fill * (1.0 - smoothstep(0.4, 1.2, f / w)));
 }
 
+// Where a course's bricks begin, in bricks: every second one is set half a brick over, and no two line up to the centimetre.
+float wall_bond(float row) {
+	return 0.5 * mod(row, 2.0) + 0.1 * fract(row * 0.618);
+}
+
+// One brick's own numbers, -0.5 to 0.5: tone, hue, polish. One in twenty is burnt darker.
+vec3 wall_brick(vec2 cell, float burnt) {
+	vec3 d = wall_dice(cell) - 0.5;
+	d.x += burnt * (d.y < -0.45 ? -0.95 : 0.05);
+	return d;
+}
+
+// The same for a pixel of f metres: the average of the bricks (h by l metres) it lies on, by how much it covers of each, over
+// two courses and two bricks. Exact up to a pixel as large as a brick, so nothing flickers when the camera moves.
+vec3 wall_bricks(vec2 u, vec2 f, float h, float l, bool heads, float burnt) {
+	vec3 sum = vec3(0.0);
+	float top = (u.y + 0.5 * f.y) / h;
+	for (int i = 0; i < 2; i++) {
+		float row = floor(top) - float(i);
+		float share = (min(top, row + 1.0) - max(top - f.y / h, row)) * h / f.y;
+		if (share <= 0.0) break;
+		float len = heads && mod(row, 6.0) < 0.5 ? 0.5 * l : l;
+		float end = (u.x + 0.5 * f.x) / len + wall_bond(row);
+		float k = clamp((end - floor(end)) * len / f.x, 0.0, 1.0);
+		vec3 d = wall_brick(vec2(floor(end), row), burnt);
+		if (k < 1.0) d = mix(wall_brick(vec2(floor(end) - 1.0, row), burnt), d, k);
+		sum += share * d;
+	}
+	return sum;
+}
+
 // A face: u the metres along it and up it, f the metres a pixel covers each way, kind = (roughness, metalness, grain),
 // own a number from 0 to 1 that is this building's. Changes its color and roughness, gives back how far it leans (along, up).
 vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float rough) {
@@ -65,25 +96,27 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 	bool matt = kind.x > 0.72 && kind.y < 0.05;
 	if (grain == 1) {
 		// Courses of 0.0667 m (three to 0.2 m), stretchers of 0.21, in every second building a course of headers each sixth.
-		// Measured: brick differs from brick by 6 to 8% in face brick, by 25% in the speckled kind; patches of 0.5 m by 4 to 5%.
+		// Measured: brick differs from brick by 6 to 8% in face brick, by 25% in the speckled kind; patches of 0.5 m by 3 to 5%.
 		float pale = smoothstep(0.16, 0.40, light);
 		float spread = mix(0.11 + 0.22 * own * own * own, 0.12, pale);
-		float row = floor(u.y / 0.0667);
-		float len = fract(own * 7.0) > 0.5 && mod(row, 6.0) < 0.5 ? 0.105 : 0.21;
-		float x = u.x / len + 0.5 * mod(row, 2.0);
+		bool heads = fract(own * 7.0) > 0.5;
 		float tone = 1.0 + 0.08 * (csn_noise(u * vec2(0.13, 0.31) + 3.7) - 0.5);
-		float patches = wall_holds(f, vec2(1.9, 0.45));
-		if (patches > 0.0) tone += 1.1 * spread * patches * (csn_noise(u * vec2(0.53, 2.2) + 11.0) - 0.5);
-		float rows = wall_holds(f, vec2(0.55, 0.13));
-		if (rows > 0.0) tone += 1.3 * spread * rows * (csn_noise(u * vec2(1.8, 7.5) + 31.0) - 0.5);
+		float patches = wall_holds(f, vec2(1.4, 0.7));
+		if (patches > 0.0) tone += (0.06 + 0.4 * spread) * patches * (csn_noise(u * vec2(0.7, 1.4) + 11.0) - 0.5);
 		vec3 brick = alb * tone;
-		float one = wall_holds(f, vec2(len, 0.0667));
-		if (one > 0.0) {
-			vec3 d = wall_dice(vec2(floor(x), row));
-			float t = spread * (2.0 * d.x - 1.0) - (d.y < 0.05 ? 1.5 * spread : 0.0);      // (a burnt one now and then)
-			brick *= 1.0 + one * t * vec3(0.8, 1.05, 1.05);      // (the darker, the redder)
-			rough += one * 0.06 * (d.z - 0.5);
-			lean = one * 0.03 * (d.zy - 0.5);
+		// What is left of single bricks in a pixel larger than they are: at twice their height still 60% of their contrast, at
+		// five times 30%. Bricks twice as large stand in for them, then four times, each in its turn.
+		float size = max(f.y / 0.0667, f.x / 0.21);
+		if (size < 6.0) {
+			float k = exp2(ceil(log2(max(size, 1.0))));
+			float burnt = mix(0.75, 0.3, pale);
+			vec3 d = wall_bricks(u, f, 0.0667 * k, 0.21 * k, heads && k < 1.5, burnt);
+			float next = smoothstep(0.6, 1.0, size / k);
+			if (next > 0.0) d = ((1.0 - next) * d + next * wall_bricks(u, f, 0.1334 * k, 0.42 * k, false, burnt)) / sqrt(1.0 - 2.0 * next * (1.0 - next));
+			d *= pow(max(size, 1.0), -0.55) * (1.0 - smoothstep(4.0, 6.0, size));
+			brick *= 1.0 + spread * (d.x * vec3(1.6, 2.1, 2.1) + d.y * vec3(0.8, 0.0, -0.8));      // (the darker, the redder)
+			rough += 0.06 * d.z;
+			lean = 0.03 * d.zy;
 		}
 		// The mortar is set back some 4 mm, so it lies in the shade of the brick above for about half its height. Pale lime
 		// mortar, or in more than half of the red and brown walls one dyed to the brick. The paint is the whole wall's color:
@@ -91,7 +124,9 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		float lines = 1.0 - smoothstep(0.27, 0.48, f.y / 0.0667);
 		if (lines > 0.0) {
 			vec2 bed = wall_joint(u.y, 0.0667, 0.011, f.y);
-			vec2 head = wall_joint(x * len, len, 0.009, f.x);
+			float row = floor(u.y / 0.0667);
+			float len = heads && mod(row, 6.0) < 0.5 ? 0.105 : 0.21;
+			vec2 head = wall_joint(u.x + len * wall_bond(row), len, 0.009, f.x);
 			bool dyed = fract(own * 13.0) < 0.6;
 			vec3 mortar = mix(dyed ? alb * 0.7 : mix(alb, vec3(0.36, 0.335, 0.305), 0.75), min(alb * 0.72, vec3(0.38, 0.36, 0.33)), pale);
 			mortar *= mix(0.60, 0.85, 1.0 - smoothstep(0.4, 1.2, f.y / 0.011));

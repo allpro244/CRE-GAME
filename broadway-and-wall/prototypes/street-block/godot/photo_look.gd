@@ -57,6 +57,32 @@ static func tone_ground(M: Dictionary) -> void:
 
 static func apply() -> void:
 	RenderingServer.global_shader_parameter_set("photo_look", Vector4(float(has("tones")), float(has("glass")), float(has("sun")), float(has("sea"))))
+	for s in _stones: _dress(s)
+
+
+# The plain parts of stone and concrete that are StandardMaterial3Ds (world.gd _std): cornices and copings of the older
+# buildings, curbs, quays. The concrete's picture was taken in yellow light (its mean gives back 0.27 red, 0.24 green and 0.16
+# blue) and is made neutral here. The granite's gives back 0.08, which is soot: a clean curb measures about 0.27, so it is
+# raised to that and never past 0.35. Both are matt. (Their own pictures of roughness and hollows, which Godot reads only on
+# another kind of material, are all but flat: 0.74 and 0.54 with a spread of 0.01 to 0.05.)
+static var _stones := []      # [a weak reference to the material, [its tint and roughness, those here]]
+
+static func stone(m: StandardMaterial3D, picture: String) -> void:
+	var c := m.albedo_color.srgb_to_linear()
+	if picture == "concrete_wall_008": c = Color(c.r * 0.895, c.g * 1.004, c.b * 1.475)
+	elif picture == "granite_tile":
+		var k := minf(4.4, 4.5 / maxf(c.g, 0.01))
+		c = Color(c.r * k, c.g * k, c.b * k)
+	else: return
+	_stones = _stones.filter(func(s): return s[0].get_ref() != null)      # (a town that is gone took its own along)
+	_stones.append([weakref(m), [[m.albedo_color, m.roughness], [c.linear_to_srgb(), clampf(m.roughness, 0.6, 0.85)]]])
+	_dress(_stones[-1])
+
+static func _dress(s: Array) -> void:
+	var m: StandardMaterial3D = s[0].get_ref()
+	if m == null: return
+	m.albedo_color = s[1][int(has("tones"))][0]
+	m.roughness = s[1][int(has("tones"))][1]
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus

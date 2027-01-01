@@ -52,6 +52,8 @@ const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.47
 const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
+#include "res://wall_look.gdshaderinc"
+global uniform vec4 photo_look;
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -2873,6 +2875,13 @@ void vertex() {
 	v_c0 = CUSTOM0;
 	v_c1 = CUSTOM1;
 	v_uv2 = UV2;
+	if (photo_look.x > 0.5 && fam_fixed < 0) {      // the photographic look's stone and brick (wall_look.gdshaderinc)
+		int layer = int(fam_f[int(round(CUSTOM0.x))].x);
+		bool brick = layer < 3 || layer == 5;
+		// (planks, metal and painted brick keep their paint)
+		if (layer != 8 && layer != 9 && layer != 11) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, brick ? 1.0 : 2.0), true);
+		v_c1.rgb = wall_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0), true);
+	}
 }
 
 // Fraction of the local sky blocked in one direction. Heights live in
@@ -3928,5 +3937,11 @@ void fragment() {
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao*(1.0-0.57*shelter*diffuse);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	vec3 faces = NORMAL;
+	if (photo_look.x > 0.5 && diffuse > 0.0) {      // the shade falls on the bricks and joints too, not on a flat sheet
+		vec3 grain = vec3(R.nm.xy * 2.0 - 1.0, 0.0);
+		grain.z = sqrt(max(0.0, 1.0 - dot(grain.xy, grain.xy)));
+		faces = normalize(mix(NORMAL, TANGENT * grain.x + BINORMAL * grain.y + NORMAL * grain.z, NORMAL_MAP_DEPTH));
+	}
+	IRRADIANCE = city_shade(VERTEX, faces, INV_VIEW_MATRIX);
 }

@@ -37,6 +37,13 @@ pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Optio
     /// income plans only (plans.ts PlanOpts.income: what a cap-rate survey asks, and windDown's keep)
     pub income: bool }
 
+impl PlanOpts {
+    /// What a buyer whose plan is worth `worth` with the building in hand would pay for it: that less the closing costs and
+    /// its own people's time (staff.rs). An owner has paid both.
+    fn price(&self, s: &GameState, r: &Rival, worth: f64) -> f64 {
+        if self.owner { worth } else { (worth - super::closingcost::bill(s) - super::staff::next_closing(s, r)) / (1.0 + T::BUY_CLOSING_SHARE) }
+    }
+}
 /// PlanInputs.
 #[derive(Clone, Debug)]
 pub struct PlanInputs {
@@ -67,6 +74,7 @@ fn cond_grade(idx: f64) -> &'static str {
 
 // ── the firm's numbers ──────────────────────────────────────────────────
 
+#[derive(Clone, Copy)]
 struct Rates { r: f64, rd: f64, a: f64, debt_cap: f64, target: f64 }
 
 /// Modigliani & Miller II.
@@ -91,9 +99,26 @@ pub fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
     asset_rate_of(s, m.capital.as_str(), m.basis, m.premiumPp.0, &|| spread_adj(s, r))
 }
 
-/// ratesOf.
+/// WHAT AN INSTITUTION ASKS OVER ITS USUAL RETURN ON A BUILDING THAT IS NOT INSTITUTIONAL GRADE, points a year. The
+/// returns these investors are held to here (CAPITAL_PREMIUM) were measured on the buildings institutions own (NCREIF), and
+/// were asked of every building alike, so a pension account priced a worn 6,000 sf shop as it would a new tower, over what
+/// anyone else in town would pay, and kept it for good. The same investors, asked in the PwC Real Estate Investor Survey (4Q
+/// 2017, "Institutional-Grade vs. Noninstitutional-Grade Property Rates"), want this much more a year on the rest
+/// (tables.rs OFF_GRADE_PP), and many would not buy it at all. Institutional grade is read as Class A ("usually considered
+/// 'Class A' product": https://gowercrowd.com/real-estate-investing/the-benefits-of-investing-in-institutional-quality-real-estate),
+/// off the score on the building's card, which you see too. The survey gives a range and an average, not a scale: a building
+/// `short` points under Class A is taken to ask the average at the middle of Class B, in proportion on the way there and past
+/// it, and never more than the survey's highest answer. (A step at the line had an institution buy a building a point over it
+/// as Class A for good, and put it up for sale a year later when it had aged a point.)
+pub fn off_grade(capital: &str, k: &str, short: f64) -> f64 {
+    if !(short > 0.0) || !T::INSTITUTIONAL.contains(&capital) { return 0.0; }
+    let Some(pp) = T::get(T::OFF_GRADE_PP, k) else { return 0.0 };
+    min(pp[1], pp[0] * short / ((rent::CLASS_A - rent::CLASS_B) / 2.0)) / 100.0
+}
+
+/// ratesOf. With no building named, or one it would build, the firm's own rate alone.
 fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rates {
-    let ra = asset_rate(s, r, m);
+    let ra = asset_rate(s, r, m) + v.map_or(0.0, |v| off_grade(m.capital.as_str(), v.k, v.short_a));
     let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
     let Some(v) = v else { return none };
     if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
@@ -113,6 +138,8 @@ struct Stream<'a> {
     /// what it adds to what the firm keeps of its buildings' management fees (manage.rs), a year: the firm's own while it
     /// holds the building, never the next buyer's
     own: f64,
+    /// what a buyer pays at the closing whatever the price: the reports and the lawyer (closingcost.rs), and its people's time
+    bill: f64,
     /// plans.ts Stream.cp: the class, the price of the market's risk, the roll's leases and the ordinary roll's rent (none where no roll is read or the plan does not keep it)
     cp: Option<(&'static str, f64, &'a [(f64, f64)], f64)>,
 }
@@ -150,7 +177,7 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
         lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab_pre / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
         upfront: works + fill, abate: v.abate.unwrap_or(0.0),
-        g_base, b0, own: 0.0,
+        g_base, b0, own: 0.0, bill: 0.0,
         // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
         cp: match &v.roll {
             Some(t) if over.stab_pre.is_some() || over.vac.is_none() =>
@@ -216,13 +243,13 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
             (st.stab_pre * gi[yi + 1] / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
         Terminal::Keep => (st.stab_pre + st.own - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
     };
-    let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
+    let c = if o.owner { 0.0 } else { T::BUY_CLOSING_SHARE };
     // (the loan's points are in its rate: quote::carried_cost)
     // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
     let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
         let up = Powers::of(1.0 + r_disc);
-        let (mut a, mut b, mut k) = (-st.upfront - st.abate + signed, 0.0, 0.0);
+        let (mut a, mut b, mut k) = (-st.upfront - st.abate - st.bill + signed, 0.0, 0.0);
         for t in 1..=yi {
             let tf = t as f64;
             let d = up.at(-tf);
@@ -244,7 +271,7 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
         p = aa / (1.0 + c + b - rr.a * lev);
         let mut l = rr.a * p;
         if l > rr.debt_cap { l = rr.debt_cap; p = (aa + l * lev) / (1.0 + c + b); }
-        let a_eff = max(0.0, min(rr.a, l / max(1.0, p * (1.0 + c) + st.upfront + st.abate)));
+        let a_eff = max(0.0, min(rr.a, l / max(1.0, p * (1.0 + c) + st.upfront + st.abate + st.bill)));
         if (a_eff - a_cur).abs() < 1e-4 { break; }
         a_cur = a_eff;
     }
@@ -395,6 +422,13 @@ pub fn construction_rate_pct(e: &Econ) -> f64 {
 /// buildMargin: the margin on cost its equity needs over the years the money is out.
 pub(super) fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, years: f64) -> f64 {
     let ltc = max(0.0, min(m.ltvTarget.0, 0.9));
+    // Money out on a building not yet up is a builder's risk: a firm that builds only through an arm it opened (devarm.rs)
+    // asks for it, while the works run, what a developer that keeps its buildings asks. Once finished it is kept at the
+    // firm's own rate, which is why such money builds to keep.
+    let ra = if super::devarm::by_an_arm(m.capital) {
+        let p = T::get(T::CAPITAL_PREMIUM, "developer_owner").unwrap();
+        max(ra, asset_rate_of(s, "developer_owner", TargetBasis::Unlevered, (p[0] + p[1]) / 2.0, &|| 0.0))
+    } else { ra };
     let rd_c = (construction_rate_pct(&s.econ) + spread_adj(s, r)) / 100.0;
     let re = if ltc > 0.0 { max(0.0, relever(ra, rd_c, ltc)) } else { ra };
     (1.0 - ltc) * (pow(1.0 + re, max(0.0, years)) - 1.0)
@@ -678,6 +712,13 @@ fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
     max(buyout, income + site / pow(1.0 + ra, tw))
 }
 
+/// What looking after a building it finishes in `years` and keeps will cost a firm in its people's time, today (staff.rs): the
+/// bill a building that stands has too. `had`: it has one there now.
+fn new_building_staff(s: &GameState, r: &Rival, ra: f64, years: f64, had: bool) -> f64 {
+    let g = dealview::underwritten_growth_pct(&s.econ) / 100.0;
+    super::staff::one_building_yr(s, r, had) / max(0.01, ra - g) * pow((1.0 + g) / (1.0 + ra), years)
+}
+
 /// buildPlan: the scheme as a plan, less clearing the building and its demolition, net of what buying costs.
 #[allow(clippy::too_many_arguments)]
 fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
@@ -686,7 +727,8 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
     // would build first (queue_factor): the wait a lot faces with no builder on it, which a firm that waits prices itself
     // (hold_value_for).
     let site = match v { Some(v) => cleared_site(v, rr.r, b.start), None => b.start };
-    let value = (site - demo) / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+    let keeps = if m.build == BuildMode::ToSell { 0.0 } else { new_building_staff(s, r, rr.r, b.years, o.owner && v.is_some()) };
+    let value = o.price(s, r, site - demo - keeps);
     if !(value > 0.0) { return None; }
     let inputs = PlanInputs {
         target: rr.target * 100.0,
@@ -775,7 +817,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
             let id = format!("{}:mind", r.id);
             let bv = BankerView { id: &id, lean: 0.0, eq_prem: m.premiumPp.0, ltv_cap: 0.0, file_spread: spread_adj(s, r),
                 own: Some(OwnView { rate: rr.r, growth: &growth, max_t: n }) };
-            let v = match lot { Some(l) => hold_value_for(s, &bv, rec, l, false), None => f64::NAN } / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+            let v = o.price(s, r, match lot { Some(l) => hold_value_for(s, &bv, rec, l, false), None => f64::NAN });
             if v > 0.0 {
                 let inputs = PlanInputs {
                     target: rr.target * 100.0,
@@ -804,6 +846,9 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let Gate { holds, repos, converts, builds, occupies, empty } = building_gate(s, &m, rec, v, o, income);
     if !holds && !repos && !converts && !builds && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
+    // what it builds, guts to make flats of or brings nearer Class A is priced as what it will be
+    let grade_at = |short: f64| { let d = off_grade(m.capital.as_str(), k, v.short_a) - off_grade(m.capital.as_str(), k, short); Rates { r: rr.r - d, target: rr.target - d, ..rr } };
+    let better = grade_at(0.0);
     // a plan prices the land and the building: on leased land the buyer has the building alone, and the land would cost it this
     let ground = v.ground.pv;
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
@@ -813,7 +858,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let sells = n.is_some();
     let years = n.unwrap_or(KEEP_YEARS);
     let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let inputs_of = |n: Option<f64>, st: &Stream, exit_cap: Option<f64>| PlanInputs {
+    let inputs_of = |rr: &Rates, n: Option<f64>, st: &Stream, exit_cap: Option<f64>| PlanInputs {
         target: rr.target * 100.0,
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: n,
@@ -822,21 +867,23 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     };
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
-    let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) } else { 0.0 };
+    let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) - super::staff::one_building_yr(s, r, o.owner) } else { 0.0 };
+
+    let bill = if o.owner { 0.0 } else { super::closingcost::bill(s) + super::staff::next_closing(s, r) };
 
     let mut seen: Option<ExitSeen> = None;
     // HOLD / LEASE UP
     if holds {
         // It keeps the building as it stands, at the rent it gets so, and spends nothing on the wear it bought: no holding
         // plan does that work. The one that does is the next (REPOSITION), which pays for it and earns the better rent.
-        let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0) };
+        let st = Stream { own, bill, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0) };
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
         let plan = if sells {
             if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
         } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
         if p > 0.0 {
-            let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
+            let inputs = inputs_of(&rr, n, &st, if sells { Some(cap * 100.0) } else { None });
             out.push(PlanValue { plan, value: p, label: String::new(), inputs });
         }
     }
@@ -845,24 +892,25 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // appraisal and its seller count them
     if repos {
         let (sets, all) = v.works(&s.econ);
-        let plan_of = |seen: &mut Option<ExitSeen>, q: f64, stab_new: f64, works: super::dealview::Works| {
+        let plan_of = |seen: &mut Option<ExitSeen>, q: f64, stab_new: f64, works: super::dealview::Works, short: f64| {
+            let rr = &grade_at(short);
             let vac0 = match (v.vac_gap, v.to_let_y) {
                 (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
                 _ => 0.0,
             };
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-            let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0) };
+            let st = Stream { own, bill, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0) };
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
-            let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
-            (p, PlanInputs { works: Some(works), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) })
+            let p = solve(&st, rr, years, &terminal(cap), o) - ground;
+            (p, PlanInputs { works: Some(works), ..inputs_of(rr, n, &st, if sells { Some(cap * 100.0) } else { None }) })
         };
         if !sets.is_empty() {
             // (the building left as it stands is this plan with no work in it, which is no plan of its own)
-            let none = plan_of(&mut seen, v.cond_idx, v.stab_pre, Default::default());
-            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, v.stab_with(&s.econ, &all[k]), *w));
+            let none = plan_of(&mut seen, v.cond_idx, v.stab_pre, Default::default(), v.short_a);
+            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, v.stab_with(&s.econ, &all[k]), *w, v.short_a_with(&s.econ, &all[k])));
             // (money that never just holds a building has this plan or none for it: at the likeliest jobs, whatever they are worth)
             let idle = inputs.works.is_none_or(|w| !(w.cost > 0.0));
-            let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, v.stab_with(&s.econ, &all[0]), sets[0].works) } else { (p, inputs) };
+            let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, v.stab_with(&s.econ, &all[0]), sets[0].works, v.short_a_with(&s.econ, &all[0])) } else { (p, inputs) };
             if p > 0.0 && (!idle || !holds) { out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs }); }
         }
     }
@@ -875,16 +923,17 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         };
         if let Some(p) = p.filter(|p| p.stab_noi > 0.0 && p.exit_yield > 0.0) {
             let yrs = p.months / 12.0;
-            let margin = margin_at(s, r, &m, rr.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
+            let margin = margin_at(s, r, &m, better.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
             let mkt = p.stab_noi / (p.exit_yield / 100.0);
             let cost = p.cost_total + p.interest_reserve + p.points_cost;
             let save = p.hard_cost * (1.0 - m.edge.buildCost.0);
             // the shell is held through the conversion at the land rate, as dirt is through a build
             let shell = (mkt / (1.0 + margin) - (cost - save) - p.lease_up_forgone) / (1.0 + p.carry);
-            let value = shell / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
+            let keeps = if m.build == BuildMode::ToSell || sells { 0.0 } else { new_building_staff(s, r, better.r, yrs, o.owner) };
+            let value = o.price(s, r, shell - keeps);
             if value > 0.0 {
                 let inputs = PlanInputs {
-                    target: rr.target * 100.0,
+                    target: better.target * 100.0,
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
@@ -898,7 +947,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // TEAR DOWN AND BUILD
     if builds {
         let demo = value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
-        if let Some(b) = build_plan(s, r, &m, rec, &rr, Some(v), demo, o, lot) { out.push(b); }
+        if let Some(b) = build_plan(s, r, &m, rec, &better, Some(v), demo, o, lot) { out.push(b); }
     }
 
     // OCCUPY
@@ -906,10 +955,10 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let vac_sf = super::lots::rentable_sf(rec) * max(0.0, value::stabilised_occupancy(rec, &s.econ) - v.occ);
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
-        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0);
+        let st = Stream { bill, ..stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0) };
         let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
         if p > 0.0 {
-            let inputs = inputs_of(None, &st, None);
+            let inputs = inputs_of(&rr, None, &st, None);
             out.push(PlanValue { plan: "occupy", value: p, label: String::new(), inputs });
         }
     }
@@ -965,16 +1014,16 @@ pub fn limit_of(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &
     if !(p.value > 0.0) { return None; }
     let inp = &p.inputs;
     let g = inp.growth / 100.0;
-    let closing = if o.owner { 0.0 } else { T::BUY_CLOSING };
+    let v_in = if o.owner { p.value } else { super::closingcost::all_in(s, p.value) };
     if inp.basis == "levered_irr" && inp.ltv > 0.0 {
         let (w, rd, re) = (inp.ltv, inp.rate / 100.0, inp.target / 100.0);
-        let uw = Underwriting { v: p.value * (1.0 + closing), r: w * rd + (1.0 - w) * re, re, rd, w, g };
+        let uw = Underwriting { v: v_in, r: w * rd + (1.0 - w) * re, re, rd, w, g };
         return Some(Limit { max: p.value, uw, plan: p });
     }
     let tgt = inp.target / 100.0;
     let w = match v { Some(v) if v.debt_a > 0.0 => min(v.debt_a, super::room::deal_ltv_cap(s, r)), _ => 0.0 };
     let rd = match v { Some(v) if w > 0.0 => (dealview::rd_at(v, w) + spread_adj(s, r)) / 100.0, _ => tgt };
-    let uw = Underwriting { v: p.value * (1.0 + closing), r: tgt, re: tgt, rd, w, g };
+    let uw = Underwriting { v: v_in, r: tgt, re: tgt, rd, w, g };
     Some(Limit { max: p.value, uw, plan: p })
 }
 

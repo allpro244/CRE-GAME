@@ -174,6 +174,13 @@ export const POSTINGS=[
    crate::month::transfer::firm_sells(n, &town, i, bbl, price, false, Some(&rec), &mut memo); crate::journal::end_close();`],
  ["../actions/purchase","crate::month::transfer::owner_sells(n, p, bbl, price);",[],"inline",
   `crate::journal::begin_close("player".into(),bbl); let qa_to=crate::month::transfer::owner_sells(n, p, bbl, price); ${post(["player","cash","purchase","&qa_to","-price","bbl"])} crate::journal::end_close();`],
+ // a private owner buys, from a firm, another owner, a receiver or you (privatebuyers.rs)
+ ["privatebuyers",'if from == "x:owner" { transfer::owner_sells(s, p, &bbl, price); }',[],"inline",
+  `let mut qa_payee=from.clone(); crate::journal::begin_close(format!("holder:{who}"),&bbl); if from == "x:owner" { qa_payee=transfer::owner_sells(s, p, &bbl, price); }`],
+ ["privatebuyers","put_by(s, who, lent - price - costs - aside, None);",[[holder("who"),"cash","purchase","&qa_payee","-price","&bbl"]]],
+ ["privatebuyers","put_by(s, who, lent - price - costs - aside, None);",[],"after",
+  `crate::journal::end_close(); { let closing=closingcost::paid(s, price); let fee=costs-closing; let desk=sheet.as_ref().map_or("x:lender".to_string(),|l|format!("bank:{}",l.loan.lender));
+     ${post([holder("who"),"cash","draw","&desk","lent","&bbl"])} ${post([holder("who"),"cash","closing",FEES,"-closing","&bbl"])} ${post([holder("who"),"cash","loanFee","&desk","-fee","&bbl"])} }`],
  // one private owner to another, or to a buyer the register meets for the first time: the new owner's mortgage and its
  // own people's money pay the price (streetLoans.ts, 2026-11-30)
  ["streetloans","(Some(o), _) => owner_closes(s, p, &mut snap, &lp, o, x.clone(), bbl, px),",[],"inline",
@@ -189,8 +196,8 @@ export const POSTINGS=[
      else if s.holdings.get(&bbl).is_some() {"x:unrecorded:player"} else if s.rivals.iter().any(|r|r.bbls.iter().any(|b|*b==bbl)) {"x:unrecorded:firm"} else {"x:unrecorded"},&bbl);`],
  ["streetloans","owner_closes(s, p, &mut snap, &lp, &id, Some(x), &bbl, px);",[],"before",'crate::journal::name_buyer("x:assembly",&bbl);'],
  // more time from the lender: what it wants repaid, and its fee, from the owner's cash or onto the loan
- ["streetloans","s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(round(cash - paid)));",[
-   [holder("x.holderId"),"cash","repay",bank("x.lender"),"-down","&x.bbl"],[holder("x.holderId"),"cash","loanFee",bank("x.lender"),"round(cash-paid)-cash+down","&x.bbl"],
+ ["streetloans","super::privatebuyers::spend(s, &x.holderId, paid);",[
+   [holder("x.holderId"),"cash","repay",bank("x.lender"),"-down","&x.bbl"],[holder("x.holderId"),"cash","loanFee",bank("x.lender"),"down-paid","&x.bbl"],
    [holder("x.holderId"),"debt","feeCapitalised",bank("x.lender"),"round(x.balance.0-down+if paid>down {0.0} else {fee})-x.balance.0+down","&x.bbl"]]],
  ["streetloans","let loss_why = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == x.lender).and_then(|l| l.lossWhy);",[[holder("x.holderId"),"debt","foreclosure",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  ["streetloans","let net = price - firmplans::street_sale_cost(price, s);\n    if net < x.balance.0 {",[[holder("x.holderId"),"debt","retiredUnpaid",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
@@ -198,8 +205,8 @@ export const POSTINGS=[
  ["fundraise","s.fund = Some(crate::state::Nullable::Val(f));",[["fund","cash","call","x:subscribers","lp_called0"],["fund","cash","call","player","gp_called0"],
    ["player","cash","call","fund","-gp_called0"],["fund","uncalled","commit","x:subscribers","lp_commit-lp_called0"]]],
  // ---- private owners
- ["holderevents","if pay > 0.0 { s.holderCash.get_or_insert_with(JsMap::new).set(&id, JsNum(round(have - pay))); }",[[holder("id"),"cash","partnerNote","x:proprietors","round(have-pay)-have"]]],
- ["holderevents","if from_cash > 0.0 { s.holderCash.as_mut().unwrap().set(&h.id, JsNum(round(cash - from_cash))); }",[[holder("h.id"),"cash","buyout","x:proprietors","round(cash-from_cash)-cash"]]],
+ ["holderevents","super::privatebuyers::spend(s, &id, pay);",[[holder("id"),"cash","partnerNote","x:proprietors","-pay"]]],
+ ["holderevents","super::privatebuyers::spend(s, &h.id, from_cash);",[[holder("h.id"),"cash","buyout","x:proprietors","-from_cash"]]],
  ["heirfirm","s.rivals[fi].cash = JsNum(s.rivals[fi].cash.0 + cash);",[[R("fi"),"cash","inheritance",holder("holder_id"),"cash"],[holder("holder_id"),"cash","inheritance",R("fi"),"-cash"]]],
  ["heirfirm","assumed += x.balance.0;",[['&format!("rival:{firm_id}")',"debt","assumed",holder("holder_id"),"x.balance.0","bbl"],[holder("holder_id"),"debt","assumed",'&format!("rival:{firm_id}")',"-x.balance.0","bbl"]]],
  ["talks","if let Some(r) = s.rivals.iter_mut().find(|r| r.bbls.iter().any(|b| b == &t.bbl)) { r.cash = JsNum(r.cash.0 + dep); return; }",[],"before",`if let Some(r) = s.rivals.iter().find(|r| r.bbls.iter().any(|b| b == &t.bbl)) { ${post([r,"cash","forfeit","player","dep","&t.bbl"])} }`],

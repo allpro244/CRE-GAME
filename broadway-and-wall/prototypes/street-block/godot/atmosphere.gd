@@ -197,6 +197,7 @@ func attach_world(w: Node3D) -> void:
 		seed = float(C["source"].get("seed", 1))
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
+	_take_coast(C)
 	_take_water()
 	var t1 := Time.get_ticks_usec()
 	_update()
@@ -316,6 +317,7 @@ func set_tier(t: int, disabled: Array = []) -> void:
 		probe.visible = t >= 1
 	if street_probe and t == 0:
 		street_probe.visible = false
+	_far_look()
 	_update()
 
 
@@ -392,7 +394,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	var day := {}      # the photographic look's: one day's light for all (photo_look.gd)
 	if PhotoLook.has("sun"):
-		day = PhotoLook.day(el, sd, dull)
+		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze))
 		PhotoLook.publish(day)
 		beam = day.color
 		zen = PhotoLook.screen(day.sky_top * 0.55 + day.sun * 0.03)
@@ -523,6 +525,13 @@ func _update() -> void:
 	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
 	env.set_meta("fill", [fill.lerp(bounce, bounce_share), lerpf(1.15 if indirect else 1.45, 1.85, dull) * share + 0.5*scattered])
+	if day:
+		# (what does not read the streets' own light: plain materials in the town, and the desk's building in the open)
+		var even := PhotoLook.shade(day, 0.5)
+		env.ambient_light_color = even[0]
+		env.ambient_light_energy = even[1]
+		env.ambient_light_sky_contribution = 0.0
+		env.set_meta("fill", PhotoLook.shade(day))
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -598,6 +607,7 @@ func _update() -> void:
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
 	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
+	env.glow_hdr_luminance_cap = 12.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	if meter != null:
@@ -625,6 +635,8 @@ func _update() -> void:
 	sun.light_volumetric_fog_energy = (1.0 - 0.6 * low_sun) * (1.0 - 0.95 * dull)
 	_street_light(indirect, day)
 	if PhotoLook.has("camera"): _photo_camera(el, dull)
+	# (half a step of noise, or the sky and the haze show the 256 steps of the screen as bands)
+	if is_inside_tree(): get_viewport().use_debanding = PhotoLook.has("camera")
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -792,6 +804,7 @@ func _frame_work(delta: float) -> void:
 						n += 1
 				print("WORLD hid ", n, " ", want)
 	_cloud_shadow_step(delta)
+	_look_up(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
 	if probe and tier >= 1 and not hold_reflection:
@@ -818,7 +831,10 @@ var street_light_on := false
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and CityLight.possible() and PhotoLook.has("light") and not day.is_empty()
 	street_light_on = on
-	if probe: probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
+	if probe:
+		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
+		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
+		probe.reflection_mask = Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
 	street_light.strength(1.0 if on else 0.0)
 	if not on: return
 	bounce_light.visible = false
@@ -834,8 +850,18 @@ func _street_light(on: bool, day: Dictionary) -> void:
 
 # the photographic look on or off, at once
 func set_photo(on: bool) -> void:
+	if on == PhotoLook.on: return
 	PhotoLook.on = on
+	again()
+
+
+# ... or parts of it left out or put back (PhotoLook.without)
+func again() -> void:
 	PhotoLook.apply()
+	_contact = -1.0
+	_contact_shadows()
+	_near_light()
+	_far_look()
 	_update()
 
 
@@ -847,7 +873,6 @@ var meter: CameraAttributesPractical      # city.gd's
 
 func _photo_camera(el: float, dull: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.tonemap_exposure = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull) / PhotoLook.CLIP
 	env.adjustment_color_correction = PhotoLook.curve()
 	env.adjustment_saturation = 1.0
 	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
@@ -855,26 +880,63 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_intensity = 0.05
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 0.9
+	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
-	if meter != null:
+	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze)) * lerpf(1.0, 2.6, dull)
+	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
+	_open_up()
+
+
+# DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
+# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
+# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: two stops, no more, or the walls in the
+# sun burn out. Settings without the meter open by how much of the sky the place under the camera sees (0.55 on average in
+# Manhattan, Middel 2018).
+var _gain := 1.0
+var _sky_seen := 0.55
+var _sky_to := 0.55
+var _looked_at := Vector3(INF, 0.0, INF)
+func _look_up(delta: float) -> void:
+	if not PhotoLook.has("camera") or view_dist > 250.0 or not is_instance_valid(world): return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or (meter != null and cam.attributes == meter): return
+	var at := cam.global_position - cam.global_basis.z * view_dist
+	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
+		var field = world.get("reflection_field")
+		if field == null or field.image == null: return
+		_looked_at = at
+		_sky_to = field.sky_seen(Vector2(at.x, -at.z))
+	if absf(_sky_to - _sky_seen) < 0.002: return
+	_sky_seen = lerpf(_sky_seen, _sky_to, 1.0 - exp(-1.5 * delta))
+	_open_up()
+
+
+func _open_up() -> void:
+	if not PhotoLook.has("camera"): return
+	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(view_dist, 1.0)))
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if meter != null and cam != null and cam.attributes == meter:
+		env.tonemap_exposure = _gain / PhotoLook.CLIP
 		# (100 of its scale is a mean light of 0.125)
-		var sunny := 0.20 * PhotoLook.exposure / (PhotoLook.expose(el) * lerpf(1.0, 2.6, dull))
-		meter.auto_exposure_max_sensitivity = 800.0 * sunny
-		meter.auto_exposure_min_sensitivity = 500.0 * sunny
-		meter.auto_exposure_scale = sunny
+		var aim := 0.21 / _gain
+		meter.auto_exposure_scale = aim
+		meter.auto_exposure_min_sensitivity = lerpf(500.0, 210.0, near) * aim      # (0.7 of a stop from the air, 1.9 in a street)
+		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
+	else:
+		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.9, 0.2, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.
 func _photo_sky(day: Dictionary, land: Color, dull: float) -> void:
 	sky_mat.set_shader_parameter("cloud_lit", PhotoLook.screen(day.sun * 0.5 + day.sky_level * 0.6))
 	sky_mat.set_shader_parameter("cloud_shade", PhotoLook.screen(day.sun * 0.1 * (1.0 - dull) + day.sky_level * 0.9))
-	var light: Vector3 = day.sun * maxf(day.dir.y, 0.0) + day.sky_level
+	var light: Vector3 = day.sun * maxf(day.dir.y, 0.0) + day.dome_light
 	var l := land.srgb_to_linear()
 	sky_mat.set_shader_parameter("shore_col", PhotoLook.screen(Vector3(l.r, l.g, l.b) * light * 0.6))
 	sky_mat.set_shader_parameter("ground_col", PhotoLook.screen(light * 0.11))
-	var k := PhotoLook.lost(_haze) * 11000.0
-	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-0.83 * k), exp(-k), exp(-1.35 * k)))
+	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze) * 11000.0
+	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-k.x), exp(-k.y), exp(-k.z)))
 
 
 # THE HAZE (city_air.gd): one pass over the picture of the main camera. The engine's fog and its shafts of light rest meanwhile.
@@ -914,6 +976,7 @@ func _look_fog() -> void:
 
 # all of it at once, for a picture
 func settle_light() -> void:
+	if is_instance_valid(far_shore): far_shore.settle()
 	_street_light_step()
 	if street_light_on: street_light.settle()
 
@@ -1009,6 +1072,41 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
 
+# THE FAR SHORE (far_shore.gd): a low city across the water, with the photographic look alone. The town's own coast and the names of
+# its waters say where; they are kept, for the town lets go of its map once it stands.
+const FarShore := preload("res://far_shore.gd")
+const FAR_REACH := 52000.0       # metres the camera sees with it: the last hills are 45 km off
+var lens: Camera3D               # city.gd's
+var far_shore: Node3D
+var _coast := []                 # [the town's ring, its waters, its seed]
+
+func _take_coast(C) -> void:
+	_coast = []
+	if is_instance_valid(far_shore): far_shore.queue_free()
+	far_shore = null
+	if typeof(C) != TYPE_DICTIONARY or C.get("ground", {}).get("land", []).is_empty(): return
+	var flat: Array = C["ground"]["land"][0]["r"][0]
+	var ring := PackedVector2Array()
+	for i in range(0, flat.size() - 1, 2): ring.append(Vector2(flat[i], flat[i + 1]))
+	var waters := []
+	for l in C.get("labels", []):
+		if l.get("kind", "") == "water": waters.append([l["name"], Vector2(l["at"][0], l["at"][1])])
+	if ring.size() >= 3: _coast = [ring, waters, int(C.get("source", {}).get("seed", 1))]
+	_far_look()
+
+
+func _far_look() -> void:
+	var on := PhotoLook.has("shore") and not _coast.is_empty()
+	if on and far_shore == null:
+		far_shore = FarShore.new()
+		add_child(far_shore)
+		far_shore.begin(_coast[0], _coast[1], _coast[2])
+	if is_instance_valid(far_shore):
+		far_shore.visible = on
+		far_shore.set_tier(tier)
+	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
+
+
 func _take_water() -> void:
 	water_mats = []
 	if world == null:
@@ -1019,7 +1117,6 @@ func _take_water() -> void:
 	_shore_field()
 	print("WORLD light shore field %.0f ms" % ((Time.get_ticks_usec() - ts) / 1000.0))
 	_take_leaves()
-	_snow_on_roofs()
 	_make_cloud_shadows()
 	_ensure_city_probe()
 	_refresh_probe()
@@ -1167,12 +1264,15 @@ func _cloud_shadow_look(dull: float) -> void:
 	var cov := clampf(_cover, 0.0, 1.0)
 	var g := nt.color_ramp
 	var edge := lerpf(0.68, 0.3, cov)
-	g.set_offset(0, edge - 0.14)
+	# (the photographic look has the edge of a real one, some 60 m wide, and the sky's measured share of the light)
+	var photo := PhotoLook.has("sun")
+	var soft := 0.05 if photo else 0.14
+	g.set_offset(0, edge - soft)
 	g.set_color(0, Color(1, 1, 1, 0))
-	g.set_offset(1, edge + 0.14)
+	g.set_offset(1, edge + soft)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.52 * smoothstep(0.12, 0.30, cov) * (1.0 - dull)
+	clouds.albedo_mix = (0.68 if photo else 0.52) * smoothstep(0.12, 0.30, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 
@@ -1251,16 +1351,6 @@ func _season_look() -> void:
 		var want: Mesh = e[2] if bare >= 0.5 else e[1]
 		if e[0].mesh != want:
 			e[0].mesh = want
-
-
-# Snow on the roofs: a snow pass over world.gd's roof material (snow_overlay.gdshader,
-# from snow.gdshaderinc, which wall and ground shaders may include for their own tops).
-func _snow_on_roofs() -> void:
-	var rm = world.get("roof_mat")
-	if rm is StandardMaterial3D and rm.next_pass == null:
-		var m := ShaderMaterial.new()
-		m.shader = load("res://snow_overlay.gdshader")
-		rm.next_pass = m
 
 
 const VEIL_SHADER := """
@@ -1439,6 +1529,7 @@ func set_view_dist(d: float) -> void:
 	view_dist = d
 	_view_fog()
 	_near_light()
+	_open_up()
 
 
 # WHAT THE PICTURE ITSELF CAN ADD, WHERE IT CAN ADD IT. The shade that Godot finds for corners in the finished depth (SSAO)

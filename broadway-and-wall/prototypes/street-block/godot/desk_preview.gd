@@ -4,6 +4,7 @@ extends SubViewport
 const World = preload("res://world.gd")
 const Leases := preload("res://lease_skin.gd")
 const Hood := preload("res://desk_hood.gd")
+const PhotoLook := preload("res://photo_look.gd")
 const CELL_KEY = "desk"
 const BACKDROP := Color("bcd9ea")     # a pale sky, so that a pale building still stands out
 # The cards are lit alike whatever the hour and the weather over the city, so that designs can be told by themselves and a
@@ -34,7 +35,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	Hood.lend(model,city)
 	add_child(camera)
 	camera.fov = 32
-	camera.cull_mask = preload("res://layers.gd").CAMERA
+	camera.cull_mask = preload("res://layers.gd").CAMERA | preload("res://layers.gd").DESK
 	city_light = environment
 	camera.environment = environment.duplicate()
 	camera.environment.background_mode = Environment.BG_COLOR
@@ -48,6 +49,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	# were still in it, and left black patches on the next. Its share of the shade is in the fill (frame).
 	camera.environment.sdfgi_enabled = false
 	camera.environment.ssil_enabled = false
+	light.shadow_contact_shadows_allow = false      # (they are set for the town's own distances: atmosphere.gd)
 	add_child(light)
 	add_child(stage)
 	add_child(parcel)
@@ -231,19 +233,7 @@ func _stands() -> Dictionary:
 	var lot: PackedVector2Array = model.lot_ring[bbl]
 	var fam: String = model._family(str(item.cls),int(item.get("year",2000)),int(item.get("floors",1)),0,bbl,"",float(item.h))
 	var out := {"sig":true} if item.get("sig") is Dictionary else model.mason.shown(bbl,model.mason.wall(model._design_fam(item,fam)))
-	out.merge(model.mason.fitting(bbl,_plan(lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array(),item.get("tiers")))
-	return out
-
-# The footprint a design has here: the one the page sends with it, or before one is picked the same by the same rule
-# (src/citygen/forms.mjs schemeFootprint, the lot drawn in about its middle). The street's own choice stands on the town's
-# (world.gd _footing), which is narrower on a long lot and would turn designs away that fit.
-func _plan(lot: PackedVector2Array) -> PackedVector2Array:
-	if item.has("fp"): return model._footing(item,lot)
-	var middle := Vector2.ZERO
-	for p in lot: middle += p/lot.size()
-	var k := minf(0.97,sqrt(clampf(float(item.get("cov",0.78)),0.3,1.0)))
-	var out := PackedVector2Array()
-	for p in lot: out.append(middle+(p-middle)*k)
+	out.merge(model.mason.fitting(bbl,model._footing(item,lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array(),item.get("tiers")))
 	return out
 
 # What a card is about: the whole building, or its street front, a piece of its wall, or its top.
@@ -363,7 +353,10 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.adjustment_saturation = city_light.adjustment_saturation
 	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
 	camera.environment.glow_enabled = city_light.glow_enabled and not read
-	if snug or read:
+	var photo := _take_look(read)
+	if photo and snug:
+		_photo_card()
+	elif snug or read:
 		light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
 		light.light_color = FAIR.sun
 		light.light_energy = FAIR.energy
@@ -385,6 +378,36 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	highlight(view.get("tier",[]))
 	if not model.visible: _stake()
 	return true
+
+# THE TOWN'S PHOTOGRAPHIC LOOK (photo_look.gd) in the desk's pictures: the same curve from light to picture, and for a building
+# that stands alone the whole sky in its shade. Colours that are read against a legend keep the even picture they had.
+var _curved := false
+func _take_look(read: bool) -> bool:
+	var photo := PhotoLook.has("camera") and not read
+	if not photo and not _curved: return false
+	_curved = photo
+	var air := camera.environment
+	air.tonemap_mode = city_light.tonemap_mode if not read else Environment.TONE_MAPPER_AGX
+	air.adjustment_color_correction = city_light.adjustment_color_correction if not read else null
+	for k in ["glow_blend_mode","glow_intensity","glow_bloom","glow_hdr_threshold"]: air.set(k,city_light.get(k))
+	return photo
+
+# A card: the same fair afternoon as FAIR, in measured light.
+func _photo_card() -> void:
+	var high := rad_to_deg(FAIR.height)
+	var day := PhotoLook.day(high,Vector3.UP,0.0)
+	light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
+	light.light_color = day.color
+	light.light_energy = day.energy
+	light.light_angular_distance = 0.0
+	light.shadow_opacity = 1.0
+	light.shadow_blur = 1.0
+	var sky := PhotoLook.shade(day)
+	camera.environment.ambient_light_color = sky[0]
+	camera.environment.ambient_light_energy = sky[1]
+	camera.environment.ambient_light_sky_contribution = 0.0
+	camera.environment.tonemap_exposure = PhotoLook.expose(high)*PhotoLook.ALONE/PhotoLook.CLIP
+	camera.environment.adjustment_saturation = 1.0
 
 # The longer side of a picture may measure as much as the page asks for (NativeSchemeViewer.tsx STANDING): one cut shorter
 # than it asked for has another shape, and the page would squeeze the building into the shape it has room for.

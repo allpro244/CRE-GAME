@@ -109,6 +109,7 @@ fn a_bid_goes_up_at_renewal_where_the_building_is_worth_more_to_the_bidder() {
             let was = q.max.unwrap().0 * 0.9;
             q.price = JsNum((q.price.0 * 0.9 / 1000.0).floor() * 1000.0);
             q.max = Some(JsNum(was));
+            q.open = Some(q.price);
             before.insert((b.clone(), q.name.clone()), (q.price.0, was));
         }
     });
@@ -116,6 +117,8 @@ fn a_bid_goes_up_at_renewal_where_the_building_is_worth_more_to_the_bidder() {
     for _ in 0..3 { month(); }
     look(|s| for ((b, who), (px, was)) in &before {
         let Some(q) = s.holdings.get(b).and_then(|h| h.sale.as_ref()).and_then(|x| x.bids.iter().flatten().find(|q| &q.name == who && q.dropped != Some(true)).cloned()) else { continue };
+        // (one that withdrew and came back opened anew: it did not renew)
+        if q.open.is_none_or(|v| v.0 != *px) { continue; }
         let max = q.max.unwrap().0;
         assert!(q.price.0 <= max + 1.0, "{who} bids {} over its own {max}", q.price.0);
         if max <= was * 1.05 { continue; }

@@ -487,6 +487,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":
 			toggle_fullscreen()
+		"quit":
+			# Quit on the title page and in the menu (Escape). The page has saved by now; the same goodbye as the window's own X
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+			get_tree().quit()
 		"display":
 			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))
@@ -1288,7 +1292,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]

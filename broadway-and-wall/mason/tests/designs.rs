@@ -143,9 +143,9 @@ fn odd_lots_are_filled() {
         let key = &f.key;
         if mason::design(key).is_none() { continue }
         for (name, ring) in lots {
-            // (a signature tower stands upright, once, with its plaza round it)
+            // (a signature tower stands upright, once, with low wings on the rest)
             let s = if f.tower() { fit::tower(ring, &[], 0.15, f.most, f.long) } else { fit::seat(ring, &[], 0.15) }.unwrap();
-            if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd PLAZA asks for more than that)
+            if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd SHAFT asks for more than that)
             let (wings, yards) = fit::wings(ring, &s.quad, &[], 0.15);
             let floors = if f.tower() { f.low.max(f.stout * (s.w * s.d).sqrt()).ceil() } else { f.low.max(f.tall.min(6.0)).min((f.slim * s.w.min(s.d) / 3.6).max(f.low)) } as u32;
             let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1, ..Lot::default() }, yards: yards.clone(), wings: wings.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };

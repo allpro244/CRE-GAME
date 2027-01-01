@@ -347,5 +347,7 @@ void fragment() {
 	ALBEDO = max(col, vec3(0.004));
 	ROUGHNESS = clamp(rough, 0.045, 1.0);
 	NORMAL = normalize((VIEW_MATRIX * vec4(lay, 0.0)).xyz);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

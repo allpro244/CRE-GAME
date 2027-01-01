@@ -2,7 +2,7 @@
 //! equity it counts on and holds back is the cheque it writes (month/closing.rs, month/room.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{bidround, buying, closing, firmend::StreetMemo, firmplans, lots, maturities::Town, offtape, room, tables as T, with_held};
+use engine_rs::month::{bidround, buying, closing, closingcost, firmend::StreetMemo, firmplans, lots, maturities::Town, offtape, room, tables as T, with_held};
 use engine_rs::state::{JsMap, JsNum, types::{AssetClass, GameState, ParcelRecord}};
 use std::io::Read;
 
@@ -32,7 +32,7 @@ fn taken(s: &GameState, b: &str) -> bool {
     s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b)) || s.holdings.get(b).is_some() || s.listings.iter().any(|l| l.bbl == b)
         || s.cityLoans.as_ref().is_some_and(|l| l.get(b).is_some())
 }
-fn cash_price(price: f64) -> f64 { price + (price * T::BUY_CLOSING).round() }
+fn cash_price(s: &GameState, price: f64) -> f64 { price + closingcost::paid(s, price) }
 
 #[cfg_attr(test, test)]
 fn a_firm_closes_without_a_loan_too_small_to_write() {
@@ -57,7 +57,7 @@ fn a_firm_closes_without_a_loan_too_small_to_write() {
                     Some(_) => { assert_eq!(ltv, 0.5, "{name} aims to borrow 2% and borrowed more"); whole += 1; }
                     None => {
                         let paid = was - s.rivals[i].cash.0;
-                        assert_eq!(paid, cash_price(*price), "{name} paid cash for {}", rec.bbl);
+                        assert_eq!(paid, cash_price(&s, *price), "{name} paid cash for {}", rec.bbl);
                         assert!((counted - paid).abs() <= 1.0, "{name} counted on {counted:.0} for {} and paid {paid}", rec.bbl);
                     }
                 }
@@ -86,8 +86,8 @@ fn a_firm_holds_the_whole_price_of_a_bid_it_will_pay_in_cash() {
             after - before
         };
         let half = held(&mut s.clone(), 0.5);
-        assert!(half <= cash_price(price) - T::MIN_ACQ_LOAN, "no desk lends on {bbl}, so the small loan is untested: a firm borrowing half holds {half}");
-        assert_eq!(held(&mut s.clone(), 0.02), cash_price(price), "the cheque a firm that borrows 2% holds for its offer of {price} on {bbl}");
+        assert!(half <= cash_price(s, price) - T::MIN_ACQ_LOAN, "no desk lends on {bbl}, so the small loan is untested: a firm borrowing half holds {half}");
+        assert_eq!(held(&mut s.clone(), 0.02), cash_price(s, price), "the cheque a firm that borrows 2% holds for its offer of {price} on {bbl}");
         Ok(())
     })
     .unwrap();
@@ -121,7 +121,7 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
                 let has = hand(&s, i, rec);
                 let Some(bid) = bids(&s, rec).into_iter().find(|b| b.r == i) else { continue };
                 read += 1;
-                if (bid.afford * (1.0 + T::BUY_CLOSING) - has).abs() > 1.0 { over.push(format!("{} has {has:.0} for {} and bids as if it could pay {:.0}", s.rivals[i].name, rec.bbl, bid.afford)); }
+                if (closingcost::all_in(&s, bid.afford) - has).abs() > 1.0 { over.push(format!("{} has {has:.0} for {} and bids as if it could pay {:.0}", s.rivals[i].name, rec.bbl, bid.afford)); }
                 let price = (bid.afford / 1000.0).round() * 1000.0;
                 assert_eq!(closing::AcqLoan::new(&mut s, &p, rec, price).of(&s, &s.rivals[i]), 0.0, "the closing on {} at {price}", rec.bbl);
             }

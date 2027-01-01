@@ -64,7 +64,7 @@ function buyAndAudit(label, g, pid, deeds, watch) {
   check(deeds.every((b) => s.holdings[b]), `${label}: every deed conveyed to the player`);
   const bought = (x) => (x.books ?? []).reduce((a, y) => a + (y.bought ?? 0), 0);
   const prices = deeds.map((b) => s.holdings[b].assessed);
-  const closing = prices.reduce((a, x) => a + Math.round(x * E.BUY_CLOSING), 0);
+  const closing = prices.reduce((a, x) => a + E.closingCost(x, s), 0);
   const paid = bought(s) - bought(g) - closing;
   const struck = prices.reduce((a, x) => a + x, 0);
   check(prices.every((x) => x > 0) && Math.abs(struck - p.ask) <= deeds.length, `${label}: every deed has its share of the ask (${struck} vs ${p.ask})`);

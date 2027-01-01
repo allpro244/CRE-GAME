@@ -80,9 +80,12 @@ pub fn tape_hazard(comps: &[Comp2], listing_classes: &[&str], k: &str, month: f6
 /// lots with it, as resolving them all read it: the month's first read of a block fixes it (heldviews::cornice).
 pub fn holdings_of(s: &GameState, p: &JsMap<ParcelRecord>, _snap: &mut lots::TownSnap, id: &str) -> Vec<String> {
     let sites: std::collections::HashSet<&str> = s.merged.iter().flat_map(|m| &m.0).filter(|(_, site)| !site.is_empty()).flat_map(|(b, site)| [b.as_str(), site.as_str()]).collect();
+    // (most lots are another holder's on the register's last read, and need no more asked)
+    let others = (!p.0.is_empty()).then(|| owners::Others::than(s, p, id));
     let mut block: Option<&str> = None;
     let out: Vec<String> = p.0.iter().filter(|(b, rec)| {
         if block != Some(rec.block.as_str()) { lots::cornice_datum(s, p, &rec.block); block = Some(&rec.block); }
+        if others.as_ref().is_some_and(|o| o.holds(b)) { return false; }
         let changed = s.built.get(b).is_some() || sites.contains(b.as_str());
         let holder = if owners::firm_owned(s, b) { None } else if changed { lots::resolve_rec_only(p, s, b).and_then(|r| owners::holder_of_unowned(s, p, b, &r)) } else { owners::holder_of_unowned(s, p, b, rec) };
         holder.is_some_and(|h| h.id == id)

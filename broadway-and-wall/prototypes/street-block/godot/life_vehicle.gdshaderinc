@@ -327,6 +327,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 	if (k > 0.875) {
 		if (vc.r < 0.5 && its(own, 83.9) < 0.72) paint = vec3(0.86, 0.86, 0.85);      // (a truck's cab: most are white, whatever the company's color is)
 		base = clamp(pow(max(paint, vec3(0.125)), vec3(2.2)), 0.0, 0.58);      // (no lacquer is blacker than 1 part in 100, or purer, or whiter than 3 in 5)
+		if (is_cab(paint) && paint.g > 0.6) base = vec3(0.58, 0.345, 0.028);    // (its yellow cut there is a lemon's: a cab that drives had another than one that stands)
 		rough = gloss;
 		if (u > 55.0) {                                                       // (a rider's jacket: cloth, with folds across back and sleeves)
 			rough = 0.85; base = base * 0.8 + 0.008;
@@ -461,7 +462,7 @@ vec3 car_mirror(vec3 at, vec3 r, vec2 ahead, bool glass) {
 	float over = dot(r.xz, side);
 	float far = ROW / max(abs(over), 0.05);
 	vec2 hit = vec2(dot(at.xz, ahead) + dot(r.xz, ahead) * far, at.y + r.y * far);
-	vec2 soft = pixel_share * fwidth(hit) + 0.04 + (glass ? 0.002 : 0.014) * far;      // (lacquer is not as smooth as glass)
+	vec2 soft = pixel_share * fwidth(hit) + 0.04 + (glass ? 0.002 : 0.032) * far;      // (lacquer is not as smooth as glass)
 	float lot = floor(hit.x / 7.5) + (over > 0.0 ? 57.0 : 0.0);
 	vec4 one = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
 	// two to four windows a floor, each as dark or as light as it happens to be, a shop under them; until they are too small to tell apart
@@ -478,7 +479,7 @@ vec3 car_mirror(vec3 at, vec3 r, vec2 ahead, bool glass) {
 	// (the sun on it, above the shadow of the row at the car's back)
 	float facing = max(-sign(over) * dot(day_sun.xz, side), 0.0);
 	float lit = facing * clamp((hit.y - tall + 2.0 * ROW * day_sun.y / max(facing, 0.05)) / (soft.y + 0.3) + 0.5, 0.0, 1.0);
-	vec3 house = (walls + 0.42 * day_beam.rgb * lit) * mix(wall, mix(pane_own, 0.55, smoothstep(0.3, 0.8, max(wide.x, wide.y))), pane.x * pane.y * (glass ? 1.0 : 0.6));
+	vec3 house = (walls + 0.42 * day_beam.rgb * lit) * mix(wall, mix(pane_own, 0.55, smoothstep(0.3, 0.8, max(wide.x, wide.y))), pane.x * pane.y * (glass ? 1.0 : 0.45));
 	// (two lots in three have a tree before them, its crown from 3 to 8 m up, full of holes)
 	vec2 crown = vec2(fract(hit.x / 7.5) - 0.5, (hit.y - 5.6) * 0.14) * 2.1;
 	float leaves = 0.0;
@@ -490,8 +491,9 @@ vec3 car_mirror(vec3 at, vec3 r, vec2 ahead, bool glass) {
 	// (before it, in the dark between the cars parked there, their bodies)
 	float car = clamp((1.45 - hit.y) / soft.y + 0.5, 0.0, 1.0);
 	house = mix(house, walls * (fract(hit.x / 5.4) < 0.86 ? 0.9 * one.x : 0.15), car * step(soft.x, 3.0));
-	// (the road, as bright as what comes up from it)
+	// (the road, as bright as what comes up from it, and darker the nearer to the car that ray meets it: there it stands in its own light)
 	vec4 m = vec4(1.0, 2.0 * r);
-	house = mix(city_held(max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0))) * 0.65, house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
+	float away = at.y * length(r.xz) / max(-r.y, 0.05);
+	house = mix(city_held(max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0))) * 0.65 * mix(0.35, 1.0, smoothstep(0.0, 2.5, away)), house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
 	return mix(house, sky, clamp((hit.y - tall * mix(0.45, 1.25, one.x)) / soft.y + 0.5, 0.0, 1.0) * (1.0 - leaves));
 }

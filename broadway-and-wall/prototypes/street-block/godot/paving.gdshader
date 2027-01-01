@@ -13,15 +13,15 @@ uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 photo_tone = vec3(0.28);   // the share of the light it gives back (photo_look.gd)
 uniform float tex_m = 3.0;              // metres the photograph covers
-uniform float kind = 0.0;               // 0 concrete flags, 1 bricks or pavers as photographed, 2 flagstones, 3 kerb stones, 4 open asphalt
+uniform float kind = 0.0;               // 0 concrete flags, 1 bricks or pavers as photographed, 2 bluestone, 3 kerb stones, 4 open asphalt
 
 varying vec3 wp;
 varying flat vec2 walk;     // how wide the footway is here, in metres, and a number of its block's own
 
-// UV: footways metres along the kerb and in from it; kerb stones metres along, and 0 at the road edge to 1
+// Footways: UV2 metres round the block and in from its kerb. Kerb stones: UV metres along, and 0 at the road edge to 1.
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	walk = UV2;
+	walk = COLOR.rg * vec2(16.0, 1.0);
 }
 
 float pick(float a, float b, float seed) { return csn_hash(vec2(a + seed * 211.0, b + seed * 37.0)); }
@@ -38,7 +38,7 @@ float bars(float x, float pitch, float wide, float px) {
 }
 
 void fragment() {
-	vec2 at = UV;
+	vec2 at = kind < 2.5 ? UV2 : UV;
 	vec2 px = max(pixel_share * fwidth(at), vec2(0.004));
 	float pixel = max(pixel_share * length(fwidth(wp.xz)) * 0.7, 0.004);
 	float n1 = texture(noise, wp.xz / 61.0).r - 0.5;
@@ -66,17 +66,24 @@ void fragment() {
 			photo = 0.8;
 		} else {
 			// Flags of five feet, or four, or three by five. One in fourteen was poured again and is still pale, one in
-			// twelve is stained.
+			// twelve is stained. Bluestone was sawn to no one length, and each row of it begins somewhere else.
+			bool blue = kind > 1.5;
 			vec2 flag = h < 0.55 ? vec2(1.52) : (h < 0.8 ? vec2(1.22) : vec2(0.92, 1.52));
-			vec2 id = floor(at / flag);
+			vec2 on = at;
+			if (blue) {
+				flag = vec2(1.35 + 0.5 * h, 1.05);
+				on.x += flag.x * pick(floor(at.y / flag.y), 8.0, seed);
+			}
+			vec2 id = floor(on / flag);
 			float g = pick(id.x, id.y + 9.0, seed);
-			float own = 0.94 + 0.12 * fract(g * 17.0);
-			own *= g > 0.93 ? 1.17 : (g < 0.08 ? 0.84 : 1.0);
+			float own = 0.95 + 0.10 * fract(g * 17.0);
+			own *= blue ? 0.94 + 0.12 * g : (g > 0.93 ? 1.14 : (g < 0.08 ? 0.86 : 1.0));
 			col *= mix(own, 1.0, smoothstep(0.35 * flag.x, 1.1 * flag.x, pixel));
-			vec2 joint = vec2(bars(at.x + 0.009, flag.x, 0.018, px.x), bars(at.y + 0.009, flag.y, 0.018, px.y));
+			vec2 joint = vec2(bars(on.x + 0.009, flag.x, 0.018, px.x), bars(on.y + 0.009, flag.y, 0.018, px.y));
 			col *= 1.0 - 0.55 * max(joint.x, joint.y);
-			// every fourth joint is a wide one, filled with tar
-			col *= 1.0 - 0.6 * bars(at.x + 0.015, flag.x * 4.0, 0.03, px.x);
+			// every fourth joint of the concrete is a wide one, filled with tar
+			if (blue) photo = 0.0;
+			else col *= 1.0 - 0.6 * bars(at.x + 0.015, flag.x * 4.0, 0.03, px.x);
 			rough = 0.9;
 		}
 		// The feet of the houses, the edge of the kerb and the lines people take are darker; old gum, as black spots a thumb wide.

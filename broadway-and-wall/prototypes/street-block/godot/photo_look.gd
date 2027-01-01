@@ -42,7 +42,7 @@ const GROUND := {
 	"vacant": Vector3(0.158, 0.136, 0.104), "shoulder": Vector3(0.15, 0.13, 0.096), "soil": Vector3(0.066, 0.051, 0.036),
 	"playsoft": Vector3(0.165, 0.052, 0.032), "buslane": Vector3(0.26, 0.065, 0.05), "bikelane": Vector3(0.075, 0.19, 0.09),
 }
-const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.215, 0.158, 0.128), Vector3(0.245, 0.238, 0.224), Vector3(0.165, 0.166, 0.168),
+const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.215, 0.158, 0.128), Vector3(0.245, 0.238, 0.224), Vector3(0.198, 0.204, 0.206),
 	Vector3(0.300, 0.280, 0.246)]
 const PAINT := {"white": Vector3(0.58, 0.575, 0.55), "yellow": Vector3(0.56, 0.29, 0.07)}
 

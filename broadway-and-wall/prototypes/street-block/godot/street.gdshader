@@ -13,25 +13,28 @@ uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 
 // Reflectances, red, green, blue. From seven photographs, each measured against its own sidewalk: weathered road 0.09 to 0.14 and
-// neutral, road closed again a few years ago 0.09, bus lanes brick red, bike lanes hardly green, cast iron half as bright as the
-// road round it. Paint: 0.7 when new, what the wheels leave of it 0.4 (day_light.gdshaderinc has the units).
+// neutral, road closed again a few years ago 0.09, bus lanes brick red, bike lanes hardly green, painted corners tan, cast iron half as
+// bright as the road round it. Paint: 0.7 when new, what the wheels leave of it 0.4 (day_light.gdshaderinc has the units).
 const vec3 WHITE = vec3(0.70, 0.695, 0.67);
 const vec3 YELLOW = vec3(0.60, 0.31, 0.075);
 const vec3 BUS = vec3(0.205, 0.098, 0.082);
 const vec3 BIKE = vec3(0.082, 0.128, 0.090);
+const vec3 TAN = vec3(0.330, 0.275, 0.205);
 const vec3 IRON = vec3(0.068, 0.058, 0.054);
 const vec3 TAR = vec3(0.030, 0.030, 0.032);
 
 varying flat vec4 sheet;    // where it starts and ends along the street, and its kerbs, right and left of the middle, in metres
 varying flat vec4 own;      // the middles of its crosswalks at the start and the end (below zero: none), its seed, its tone
 varying flat vec2 what;     // what is painted (see below), and how far the line between the two ways lies to the left
-varying flat vec2 shape;    // half the width of its planted middle, and how old its paint is
+varying flat vec3 shape;    // half the width of its planted middle, how old its paint is, and which of its corners are painted tan
+							// (1 at the start on the right, 2 on the left, 4 and 8 at the end)
 // What was dug up along the whole of it, worked out once a corner: {from, its right edge, till, its left edge}
 varying flat vec4 strip;    // a lane, or from a kerb to the middle, paved again
 varying flat vec4 trench;   // for a pipe
 varying flat vec4 trench2;
 varying flat vec4 grey;     // how bright those three are beside the road; w how old the road is: 0 fresh, 1 old
 varying flat vec4 seams;    // seams along the street, metres off its middle
+varying flat vec4 pipes;    // what lies under its right and left half, metres off its middle, how often it was dug up, how bright that is
 varying vec3 wp;
 
 // a number 0 to 1 for each square of a grid, another for each sheet
@@ -48,7 +51,7 @@ void vertex() {
 	sheet = CUSTOM0;
 	own = CUSTOM1;
 	what = UV2;
-	shape = vec2(COLOR.r * 4.0, COLOR.g);
+	shape = vec3(COLOR.r * 4.0, COLOR.g, floor(COLOR.b * 255.0 + 0.5));
 	float seed = own.z, len = sheet.y - sheet.x;
 	float age = smoothstep(0.045, 0.095, own.w);
 	float sides = mod(what.x, 256.0);
@@ -73,6 +76,9 @@ void vertex() {
 	grey.w = age;
 	seams = vec4(right, left, mix(right, what.y, 0.5), mix(left, what.y, 0.5)) + 0.12;
 	for (int i = 0; i < 4; i++) if (pick(50.0, float(i), seed) > 0.9 * age) seams[i] = 1e4;
+	h = pick(60.0, 3.0, seed);
+	pipes = vec4(mix(-sheet.z + 1.3, what.y - 1.3, pick(60.0, 1.0, seed)), mix(what.y + 1.3, sheet.w - 1.3, pick(60.0, 2.0, seed)),
+		0.75 * h * h * age, 0.70 + 0.20 * pick(60.0, 4.0, seed));
 }
 
 // how much of a pixel `px` wide round x lies between lo and hi
@@ -93,16 +99,19 @@ float wander(float x, float salt, float seed) {
 	return mix(pick(i, salt, seed), pick(i + 1.0, salt, seed), f * f * (3.0 - 2.0 * f)) - 0.5;
 }
 
-// Road dug up between lo and hi and closed again `k` times as bright, with a seam of tar round it
-void dug(vec2 at, vec2 px, vec2 lo, vec2 hi, float k, inout float tone, inout float tar) {
+// Road dug up between lo and hi and closed again `k` times as bright, with a seam of tar round it, `thick` or not there at all
+void dug(vec2 at, vec2 px, vec2 lo, vec2 hi, float k, float thick, inout float tone, inout float tar) {
 	tone *= mix(1.0, k, box(at, lo, hi, px));
-	tar = max(tar, box(at, lo - 0.022, hi + 0.022, px) - box(at, lo + 0.022, hi - 0.022, px));
+	if (thick > 0.0) tar = max(tar, thick * (box(at, lo - 0.022, hi + 0.022, px) - box(at, lo + 0.022, hi - 0.022, px)));
 }
 
 void fragment() {
 	vec2 at = UV;
 	vec2 px = max(pixel_share * fwidth(at), vec2(0.004));
 	float pixel = max(px.x, px.y);
+	// (small things are left out where a pixel is too large to show them: lines of tar 5 cm wide, and lids, grates and drips)
+	float fine = 1.0 - smoothstep(0.30, 0.50, pixel);
+	float things = 1.0 - smoothstep(0.50, 0.85, pixel);
 	float seed = own.z;
 	float age = grey.w;
 	float painted = what.x;
@@ -133,9 +142,9 @@ void fragment() {
 	float n3 = texture(noise, wp.xz / 1.9 + 0.71).r - 0.5;
 	float tone = own.w;
 	float tar = 0.0;
-	dug(at, px, strip.xy, strip.zw, grey.x, tone, tar);
-	dug(at, px, trench.xy, trench.zw, grey.y, tone, tar);
-	dug(at, px, trench2.xy, trench2.zw, grey.z, tone, tar);
+	dug(at, px, strip.xy, strip.zw, grey.x, fine, tone, tar);
+	dug(at, px, trench.xy, trench.zw, grey.y, 0.8 * fine, tone, tar);
+	dug(at, px, trench2.xy, trench2.zw, grey.z, 0.8 * fine, tone, tar);
 	// a trench across the street
 	float cell = floor(at.x / 17.0);
 	float h = pick(cell, 3.0, seed);
@@ -144,17 +153,17 @@ void fragment() {
 		float reach = pick(cell, 3.2, seed), k = pick(cell, 3.3, seed);
 		float s0 = reach < 0.6 ? -sheet.z - 1.0 : mix(-sheet.z, sheet.w, k * 0.5);
 		float s1 = reach > 0.3 ? sheet.w + 1.0 : mix(-sheet.z, sheet.w, 0.5 + k * 0.3);
-		dug(at, px, vec2(a, s0), vec2(a + 0.5 + 0.9 * pick(cell, 3.4, seed), s1), h < 0.1 ? 1.5 : 0.56 + 0.3 * k, tone, tar);
+		dug(at, px, vec2(a, s0), vec2(a + 0.5 + 0.9 * pick(cell, 3.4, seed), s1), h < 0.1 ? 1.5 : 0.56 + 0.3 * k, 0.8 * fine, tone, tar);
 	}
-	// smaller holes, each in its own square of the street
-	vec2 tile = vec2(7.3, 4.1);
-	vec2 id = floor(at / tile);
-	h = pick(id.x, id.y + 40.0, seed);
-	if (h < 0.4 * age) {
-		float k = pick(id.x, id.y + 45.0, seed);
-		vec2 size = vec2(0.8, 0.7) + vec2(3.6, 2.2) * vec2(pick(id.x, id.y + 41.0, seed), k);
-		vec2 lo = id * tile + (tile - size) * vec2(pick(id.x, id.y + 43.0, seed), pick(id.x, id.y + 44.0, seed));
-		dug(at, px, lo, lo + size, h < 0.07 ? 1.28 : 0.58 + 0.26 * fract(k * 7.0), tone, tar);
+	// and holes down to a pipe, one behind the other along it: a street has many of them or hardly any
+	cell = floor(at.x / 6.3);
+	float half_ = left ? 40.0 : 41.0;
+	float holes = 1.0 - smoothstep(0.9, 1.5, pixel);
+	if (holes > 0.0 && pick(cell, half_, seed) < pipes.z) {
+		float k = pick(cell, half_ + 4.0, seed), m = pick(cell, half_ + 8.0, seed);
+		vec2 size = vec2(0.9 + 4.6 * k * k, 0.8 + 1.4 * m * k);
+		vec2 lo = vec2(cell * 6.3 + (6.3 - size.x) * pick(cell, half_ + 12.0, seed), (left ? pipes.y : pipes.x) - 0.5 * size.y + 0.5 * (m - 0.5));
+		dug(at, px, lo, lo + size, mix(1.0, m > 0.93 ? 1.25 : pipes.w * (0.84 + 0.32 * fract(m * 9.0)), holes), fract(m * 13.0) * fine, tone, tar);
 	}
 	// what the years do: a little lighter and darker, tyres that polish two tracks a lane, the oil between them where cars wait
 	tone *= 1.0 + n1 * 0.34 + n2 * 0.40 + n3 * 0.16;
@@ -163,30 +172,31 @@ void fragment() {
 	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.10 + 0.28 * stands) * (1.0 + 1.6 * n3) * age;
 	float track = exp(-pow(abs(off_lane) - 0.84, 2.0) / 0.075) * moving;
 	tone *= (1.0 - oil) * (1.0 + 0.06 * track * (1.0 + 2.0 * n2));
-	if (side > 0.5 && side < 1.5 || side > 3.5) {
+	if (things > 0.0 && (side > 0.5 && side < 1.5 || side > 3.5)) {
 		// (and under the engines of the parked row)
 		float bay = floor(at.x / 5.9);
 		vec2 drip = vec2(at.x - (bay + 0.3 + 0.4 * pick(bay, 5.0, seed)) * 5.9, in_kerb - 1.25);
-		tone *= 1.0 - 0.30 * age * pick(bay, 5.1, seed) * exp(-dot(drip, drip) / 0.22) * (1.0 + 1.5 * n3);
+		tone *= 1.0 - 0.30 * things * age * pick(bay, 5.1, seed) * exp(-dot(drip, drip) / 0.22) * (1.0 + 1.5 * n3);
 	}
 	// dirt along the kerb, where no wheel goes
 	tone *= 1.0 - 0.22 * smoothstep(0.7, 0.0, in_kerb) * (1.0 + 2.0 * n2);
 	// cracks sealed with tar: across the street, and along it where two lanes meet
+	float lines = 0.0;
 	float bay = floor(at.x / 10.5);
-	h = pick(bay, 6.0, seed);
-	if (h < 0.5 * age) {
+	if (fine > 0.0 && pick(bay, 6.0, seed) < 0.5 * age) {
 		float run = (bay + 0.3 + 0.4 * pick(bay, 6.1, seed)) * 10.5 + wander(at.y * 0.42, 60.0 + bay, seed) * 1.9 + wander(at.y * 2.3, 90.0 + bay, seed) * 0.3;
-		tar = max(tar, within(at.x, run - 0.022, run + 0.022, px.x) * smoothstep(-0.1, 0.1, wander(at.y * 0.8, 75.0 + bay, seed) + 0.28));
+		lines = within(at.x, run - 0.022, run + 0.022, px.x) * smoothstep(-0.1, 0.1, wander(at.y * 0.8, 75.0 + bay, seed) + 0.28);
 	}
-	if (!junction) {
+	if (fine > 0.0 && !junction) {
 		vec4 far = abs(vec4(at.y) - seams);
 		float near = min(min(far.x, far.y), min(far.z, far.w));
 		if (near < 0.3 + px.y) {
 			float salt = near == far.x ? 7.0 : (near == far.y ? 7.2 : (near == far.z ? 7.4 : 7.6));
 			float seam = at.y - (near == far.x ? seams.x : (near == far.y ? seams.y : (near == far.z ? seams.z : seams.w))) - wander(at.x * 0.3, salt, seed) * 0.10 - wander(at.x * 1.7, salt + 0.1, seed) * 0.03;
-			tar = max(tar, within(seam, -0.02, 0.02, px.y) * smoothstep(-0.16, 0.0, wander(at.x * 0.06, salt + 0.05, seed)));
+			lines = max(lines, within(seam, -0.026, 0.026, px.y) * smoothstep(-0.30, -0.12, wander(at.x * 0.06, salt + 0.05, seed)));
 		}
 	}
+	tar = max(tar, lines * fine);
 
 	// Fresh asphalt is black with a breath of blue, old asphalt the grey of its stones, the palest the cream of concrete.
 	vec3 col = tone * mix(vec3(0.985, 1.0, 1.045), mix(vec3(1.02, 1.0, 1.0), vec3(1.07, 1.0, 0.89), smoothstep(0.13, 0.21, tone)), smoothstep(0.05, 0.10, tone));
@@ -195,7 +205,7 @@ void fragment() {
 	// PAINT, and through it what the wheels have worn away
 	float worn = shape.y;
 	float chips = 1.0 - smoothstep(0.03, 0.25, pixel);      // (single chips, as long as a pixel can show them)
-	float flake = chips > 0.0 ? (texture(noise, vec2(at.x / 1.7, at.y / 0.55) + seed * 5.0).r - 0.5) * 2.2 : 0.0;
+	float flake = chips > 0.0 ? (texture(noise, vec2(at.x / 1.9, at.y / 0.6 + at.x * 0.043) + seed * 5.0).r - 0.5) * 2.2 : 0.0;
 	vec3 white = WHITE * (1.0 - 0.28 * worn);
 	float coat = 0.0;
 	vec3 coating = white;
@@ -229,12 +239,21 @@ void fragment() {
 		for (int e = 0; e < 2; e++) {
 			float mid = e == 0 ? own.x : own.y;
 			float back = (e == 0 ? 1.0 : -1.0) * (at.x - mid);      // metres from the crosswalk's middle, away from the junction
-			if (mid < 0.0 || back > 6.0) continue;
+			if (mid < 0.0 || back > 10.0) continue;
+			// a corner painted tan where the parked row would begin, two white lines round it
+			bool corner = mod(floor(shape.z / (e == 0 ? 1.0 : 4.0) / (left ? 2.0 : 1.0)), 2.0) > 0.5;
+			if (corner) {
+				float in_ = min(2.3 - in_kerb, 0.75 * (9.0 - back));      // (metres inside its edge)
+				if (back > 1.9) {
+					col = mix(col, TAN * (1.0 + 0.5 * n2 + 0.4 * n3), within(in_, 0.0, 9.0, px.y) * (0.95 - 0.25 * worn));
+					coat = max(coat * within(in_, -9.0, 0.0, px.y), within(in_, 0.05, 0.16, px.y) + within(in_, 0.34, 0.45, px.y));
+				}
+			}
 			float wide = within(at.y, -sheet.z + 0.45, sheet.w - 0.45, px.y);
 			float zebra = within(back, -1.55, 1.55, px.x) * bars(at.y + sheet.z - 0.5, 0.93, 0.33, px.y);
 			float rails = within(abs(back), 1.55, 1.85, px.x);
 			zebra = walks < 0.5 ? zebra : (walks < 1.5 ? max(zebra, rails) : rails);
-			float stop = within(back, 3.5, 3.95, px.x) * within((e == 0 ? 1.0 : -1.0) * off, shape.x + 0.1, kerb - 0.45, px.y);
+			float stop = within(back, 3.5, 3.95, px.x) * within((e == 0 ? 1.0 : -1.0) * off, shape.x + 0.1, kerb - (corner ? 2.4 : 0.45), px.y);
 			zebra = max(zebra * wide, stop);
 			if (zebra > coat) {
 				coat = zebra;
@@ -255,7 +274,7 @@ void fragment() {
 
 	// IRON: covers down the middle of the lanes, some in a collar of concrete or newer asphalt, valves, and grates at the kerb
 	cell = floor(at.x / 15.0);
-	for (int k = 0; k < 2; k++) {
+	for (int k = 0; k < 2 && things > 0.0; k++) {
 		float salt = float(k) * 7.0;
 		h = pick(cell, 8.0 + salt, seed);
 		if (h > 0.66) continue;
@@ -267,17 +286,18 @@ void fragment() {
 		float small = min(1.0, 2.0 * r / soft);      // (smaller than the pixel: as faint as its share of it)
 		float lid = within(far, -r, r, soft) * small;
 		float collar = h < 0.40 ? 0.0 : (h < 0.50 ? within(far, -0.6, 0.6, soft) * min(1.0, 1.2 / soft) : within(d.x, -0.7, 0.7, px.x) * within(d.y, -0.65, 0.65, px.y));
-		col = mix(col, h < 0.45 || h > 0.61 ? vec3(0.20, 0.19, 0.172) * (1.0 + n3) : vec3(0.055, 0.055, 0.057), collar * 0.85);
+		col = mix(col, h < 0.45 || h > 0.61 ? vec3(0.20, 0.19, 0.172) * (1.0 + n3) : vec3(0.055, 0.055, 0.057), collar * 0.85 * things);
 		float cast = 1.0 + 0.35 * sin(far * 70.0) * sin(atan(at.y - c.y, at.x - c.x) * 12.0) * (1.0 - smoothstep(0.006, 0.03, pixel));
+		lid *= things;
 		col = mix(col, IRON * cast * (0.85 + 0.4 * pick(cell, 8.4 + salt, seed)), lid);
 		rough = mix(rough, 0.78, lid);
 	}
-	if (!junction) {
+	if (things > 0.0 && !junction) {
 		for (int e = 0; e < 2; e++) {
 			float mid = e == 0 ? own.x : own.y;
 			if (mid < 0.0 || pick(9.0, float(e) + (left ? 2.0 : 0.0), seed) > 0.7) continue;
 			float back = (e == 0 ? 1.0 : -1.0) * (at.x - mid) - 2.6;
-			float grate = within(back, 0.0, 1.1, px.x) * within(in_kerb, 0.06, 0.62, px.y);
+			float grate = within(back, 0.0, 1.1, px.x) * within(in_kerb, 0.06, 0.62, px.y) * things;
 			col = mix(col, mix(IRON * 1.2, vec3(0.008), bars(back, 0.11, 0.06, px.x) * 0.9), grate);
 		}
 	}

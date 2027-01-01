@@ -16,16 +16,23 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 col = photo_look.x > 0.5 ? photo_tone : paint.rgb;
+	vec3 col = paint.rgb;
 	float rough = 0.55;
 	// worn: a little of the asphalt shows through, more where wheels run
 	float wear = texture(noise, wp.xz / 1.3 + 0.21).r;
 	col *= 0.9 + 0.12 * wear;
+	bool photo = photo_look.x > 0.5;
 	// Only zebra bars and their stop line carry a repaint age in UV2.x.
 	// Reuse the filtered wear field so lost paint averages out at distance.
 	float weathering = UV2.x * (0.24 + 0.49 * (1.0 - smoothstep(0.29,0.62,wear)));
-	col = mix(col, photo_look.x > 0.5 ? vec3(0.13,0.125,0.115) : vec3(0.17,0.17,0.16), weathering);
+	col = mix(col, vec3(0.17,0.17,0.16), weathering);
 	rough += 0.20 * weathering;
+	if (photo) {
+		// (arrows, letters and boxes: chipped and thinned as the lines of street.gdshader are, a tenth gone when new, half when old)
+		float lost = 0.14 + 0.36 * UV2.x + 0.9 * (texture(noise, wp.xz / 7.1 + 0.43).r - 0.5) + 2.6 * (0.5 - wear);
+		col = mix(photo_tone * 1.12, vec3(0.118, 0.116, 0.114), clamp(lost, 0.0, 0.95));
+		rough = 0.62;
+	}
 	rough = mix(rough, 0.12, city_wet * 0.85);
 	col *= 1.0 - city_wet * 0.25;
 	if (city_snow > 0.001) {

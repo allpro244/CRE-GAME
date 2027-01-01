@@ -3,6 +3,7 @@
 // 0 matte. INSTANCE_CUSTOM.rgb = this car's paint, .a = 1 while it is braking.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
@@ -38,7 +39,13 @@ void fragment() {
 	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
 	bool parked = ic.a < 0.25;
 	float brake = ic.a > 0.75 ? 1.0 : 0.0;
-	vec3 base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+	vec3 base;
+	bool photo = photo_look.x > 0.5;
+	if (photo) {
+		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
+		base = photo_vehicle(vc, ic.rgb, brake, mp, mn, pixel, rough, metal, em);
+		coat = 0.0; nudge = vec3(0.0);
+	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
@@ -51,4 +58,8 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
+		if (city_light_grid.w > 0.0) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+	}
 }

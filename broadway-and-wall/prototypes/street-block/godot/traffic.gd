@@ -696,7 +696,7 @@ func _stop_lines() -> void:
 	e_sb.resize(e_a.size() * 2)
 	e_sb.fill(STOP_BACK)
 	var w = get_parent().get_parent() if get_parent() else null
-	var cr: Array = w.streets.crossings if w != null and "streets" in w and w.streets != null and "crossings" in w.streets else []
+	var cr: Array = w.streets.stop_walks() if w != null and "streets" in w and w.streets != null and w.streets.has_method("stop_walks") else []
 	# Both plans paint a stop bar 3.7 m back from each complete
 	# crossing. Raw grid lines are half crossings and may be rejected.
 	var cg := {}

@@ -4,6 +4,7 @@
 // Parts by vertex-colour alpha as in life_car.gdshader (blender/life_kit.py).
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_place.gdshaderinc"
@@ -43,7 +44,13 @@ void vertex() {
 
 void fragment() {
 	float rough; float metal; vec3 em; float coat; vec3 nudge;
-	vec3 base = vehicle(vc, paint, brake, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
+	vec3 base;
+	bool photo = photo_look.x > 0.5;
+	if (photo) {
+		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
+		base = photo_vehicle(vc, paint, brake, mp, mn, pixel, rough, metal, em);
+		coat = 0.0; nudge = vec3(0.0);
+	} else base = vehicle(vc, paint, brake, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	float sn = snow_on(mp, mn, city_snow, false);
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
 	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
@@ -55,4 +62,8 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
+		if (city_light_grid.w > 0.0) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+	}
 }

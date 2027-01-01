@@ -18,6 +18,9 @@ var stretches: Array = []    # {p, a, t, len, n, right, left, cuts, walks, seed,
 var _cells := {}             # MEET cell -> nodes
 var _crossed := {}           # 16 m cell -> the crossings streets.gd knows
 var _drawn := {}             # those of them that lie on a stretch here
+var added: Array = []        # the crosswalks drawn here that it does not know, as its own are kept: [middle, across the street, half]
+const WALK_CELL := 20.0
+var _walk_cells := {}        # cell -> the crosswalks drawn here (see on_walk)
 
 
 func _init(streets) -> void:
@@ -49,20 +52,19 @@ func _node(at: Vector2) -> int:
 func plan() -> void:
 	var at_ := {}             # piece -> [[metres along it, node]]
 	var roads: Array = S.plan.pieces.filter(func(p): return p.half >= NARROW and p.a.distance_to(p.b) > 5.0)
+	for p in roads: at_[p.id] = []
 	for p in roads:
-		at_[p.id] = [[0.0, _node(p.a)], [p.a.distance_to(p.b), _node(p.b)]]
-	for p in roads:
+		var long: float = p.a.distance_to(p.b)
 		for e in 2:
 			var q: Vector2 = p.a if e == 0 else p.b
-			var c := Vector2i((q / S.plan.CELL).floor())
-			for o in S.plan._at.get(c, []):
-				if o.id == p.id or o.half < NARROW or not at_.has(o.id): continue
-				var L: float = o.a.distance_to(o.b)
-				var t: Vector2 = (o.b - o.a) / L
-				var s: float = (q - o.a).dot(t)
-				if s < 9.0 or s > L - 9.0 or absf((q - o.a).cross(t)) > o.half + 2.0: continue
-				if absf(t.dot((p.b - p.a).normalized())) > 0.94: continue
-				at_[o.id].append([s, at_[p.id][e][1]])
+			var way: Vector2 = (q - (p.b if e == 0 else p.a)) / long
+			var on = _runs_into(p, q, way, at_)
+			# (a street that stops short of the one it runs into is led on to its middle)
+			if on == null: at_[p.id].append([0.0 if e == 0 else long, _node(q)])
+			else:
+				var n := _node(on[1])
+				at_[p.id].append([-on[0] if e == 0 else long + on[0], n])
+				at_[on[2].id].append([on[3], n])
 	for cr in S.crossings:
 		var c := Vector2i((cr[0] / 16.0).floor())
 		if not _crossed.has(c): _crossed[c] = []
@@ -76,24 +78,54 @@ func plan() -> void:
 			if cuts[i][1] == from[1] or cuts[i][0] - from[0] < 6.0: continue
 			_stretch(p, t, from, cuts[i])
 			from = cuts[i]
+	_even_out()
 	for n in nodes: _junction(n)
+	# (a few metres between two junctions were paved with the street they belong to, not as a block of their own)
+	for st in stretches:
+		if st.len - st.cuts[0] - st.cuts[1] > 20.0: continue
+		var longest := 20.0
+		for i: int in st.nodes:
+			for l in nodes[i].legs:
+				if l.st.len > longest and l.st != st:
+					longest = l.st.len
+					st.tone = l.st.tone
 	for st in stretches: _walks(st)
+
+
+# The street whose side this end meets, or comes near with nothing but road between: [how far on its middle is, where, the
+# street, metres along that]; null where it ends at other streets' ends, or nowhere.
+func _runs_into(p: Dictionary, q: Vector2, way: Vector2, roads: Dictionary):
+	var best = null
+	for back: float in [0.0, 12.0]:
+		for o in S.plan._at.get(Vector2i(((q + way * back) / S.plan.CELL).floor()), []):
+			if o.id == p.id or not roads.has(o.id): continue
+			var L: float = o.a.distance_to(o.b)
+			var t: Vector2 = (o.b - o.a) / L
+			var k := way.cross(t)
+			if absf(k) < 0.34: continue
+			var on: float = (o.a - q).cross(t) / k
+			var s: float = (q + way * on - o.a).dot(t)
+			if on < -o.half - 2.0 or on > 16.0 or s < 9.0 or s > L - 9.0 or (best != null and absf(best[0]) <= absf(on)): continue
+			var clear := true
+			for i in range(1, 6): clear = clear and not S.on_footway(q + way * on * i / 6.0)
+			if clear: best = [on, q + way * on, o, s]
+	return best
 
 
 func _stretch(p: Dictionary, t: Vector2, from: Array, to: Array) -> void:
 	var a: Vector2 = p.a + t * from[0]
-	var st := {"p": p, "a": a, "t": t, "len": to[0] - from[0], "right": p.half, "left": p.half, "cuts": [0.0, 0.0], "walks": [-1.0, -1.0], "nodes": [from[1], to[1]], "turn": [null, null]}
+	var st := {"p": p, "a": a, "t": t, "len": to[0] - from[0], "right": p.half, "left": p.half, "cuts": [0.0, 0.0], "walks": [-1.0, -1.0], "tan": 0, "nodes": [from[1], to[1]], "turn": [null, null]}
 	var mid: Vector2 = a + t * st.len * 0.5
-	st.left = _kerb(mid, _left(t), p.half)
-	st.right = _kerb(mid, -_left(t), p.half)
+	st.left = _kerb(a, t, st.len, _left(t), p.half)
+	st.right = _kerb(a, t, st.len, -_left(t), p.half)
 	st.seed = S.hsh(mid.x, mid.y, 401)
 	# An avenue is paved a mile at a time, a side street by the block.
 	var whole: Dictionary = S.plan.streets[p.street]
 	var run: bool = p.mk > 0 and S.hsh(mid.x, mid.y, 402) < 0.62
 	st.tone = _tone(S.hsh(p.street * 3.7, whole.len * 0.01, 403), S.hsh(p.street * 1.3, whole.len * 0.01, 404)) if run else _tone(S.hsh(mid.x, mid.y, 405), S.hsh(mid.x, mid.y, 406))
 	stretches.append(st)
-	nodes[from[1]].legs.append({"st": st, "end": 0, "from": a, "out": t, "left": st.left, "right": st.right, "cut": 0.0})
-	nodes[to[1]].legs.append({"st": st, "end": 1, "from": a + t * st.len, "out": -t, "left": st.right, "right": st.left, "cut": 0.0})
+	nodes[from[1]].legs.append({"st": st, "end": 0, "from": a, "out": t, "cut": 0.0})
+	nodes[to[1]].legs.append({"st": st, "end": 1, "from": a + t * st.len, "out": -t, "cut": 0.0})
 
 
 # How much of the light a road gives back. One in ten was paved this year; the most are ten to twenty years old.
@@ -105,26 +137,48 @@ static func _tone(h: float, k: float) -> float:
 	return 0.16 + 0.04 * k
 
 
-# the kerb on this side, looked for round where the plan says it is
-func _kerb(q: Vector2, n: Vector2, half: float) -> float:
-	var lo := maxf(1.0, half - 1.2)
-	if S.on_footway(q + n * lo): return half
-	var hi := lo
-	while hi < half + 2.0:
-		hi += 0.5
-		if S.on_footway(q + n * hi): break
-		lo = hi
-	if hi >= half + 2.0: return half
-	for k in 3:
-		var m := (lo + hi) * 0.5
-		if S.on_footway(q + n * m): hi = m
-		else: lo = m
-	return (lo + hi) * 0.5
+# The kerb on this side of a stretch: where the plan says it is, or (the widest roads lie off their middle, or are wider than the
+# plan has them) where the footway starts at most of five places along it.
+func _kerb(a: Vector2, t: Vector2, long: float, n: Vector2, half: float) -> float:
+	var mid := a + t * long * 0.5
+	if S.on_footway(mid + n * (half + 0.35)) and not S.on_footway(mid + n * (half - 0.35)): return half
+	var found := []
+	for f: float in [0.2, 0.35, 0.5, 0.65, 0.8]:
+		var q := a + t * long * f
+		var far := maxf(1.5, half * 0.55)
+		if S.on_footway(q + n * far): continue
+		while far < half + 7.0 and not S.on_footway(q + n * (far + 0.5)): far += 0.5
+		if far < half + 7.0: found.append(far + 0.25)
+	if found.size() < 3: return half
+	found.sort()
+	var m: float = found[found.size() / 2]
+	return m if found.filter(func(x): return absf(x - m) < 0.8).size() >= 3 else half
+
+
+# A wide road is as wide by the block whose kerb was not found (a mouth of another street in the way) as by its others.
+func _even_out() -> void:
+	var wide := {}
+	for st in stretches:
+		for side: String in ["left", "right"]:
+			if st[side] > st.p.half + 0.9: wide.get_or_add([st.p.id, side], []).append(st[side])
+	for st in stretches:
+		for side: String in ["left", "right"]:
+			var others: Array = wide.get([st.p.id, side], [])
+			if others.is_empty() or st[side] != st.p.half: continue
+			others.sort()
+			var far: float = others[others.size() / 2]
+			var n := _left(st.t) if side == "left" else -_left(st.t)
+			var free := true
+			for f: float in [0.3, 0.5, 0.7]: free = free and not S.on_footway(st.a + st.t * st.len * f + n * (far - 0.4))
+			if free: st[side] = far
 
 
 # Where a junction begins on each street that meets there: where the kerb lines of neighbours cross.
 func _junction(n: Dictionary) -> void:
 	var legs: Array = n.legs
+	for l in legs:
+		l.left = l.st.left if l.end == 0 else l.st.right
+		l.right = l.st.right if l.end == 0 else l.st.left
 	if legs.size() == 2 and legs[0].out.dot(legs[1].out) < -0.8:
 		# (one street that bends: the two sheets meet along the line half way between them)
 		n.bend = true
@@ -143,6 +197,13 @@ func _junction(n: Dictionary) -> void:
 		var x: float = (q - p).cross(o.out) / k; var y: float = (q - p).cross(l.out) / k
 		if x > -6.0 and x < 26.0: l.cut = maxf(l.cut, x)
 		if y > -6.0 and y < 26.0: o.cut = maxf(o.cut, y)
+		# (the corner between them is round, or cut off: the junction's sheet goes on to where the footways start)
+		var c: Vector2 = p + l.out * x
+		for w: Array in [[c, (l.out + o.out).normalized(), 9], [c + _left(l.out) * 0.9, l.out, 16], [c - _left(o.out) * 0.9, o.out, 16]]:
+			for m: int in w[2]:
+				if not S.on_footway(w[0] + w[1] * (m + 0.5)): continue
+				n.get_or_add("corners", []).append(w[0] + w[1] * (m + 1.5))
+				break
 	for l in legs:
 		l.cut = minf(l.cut, l.st.len * 0.42)
 		l.st.cuts[l.end] = l.cut
@@ -166,16 +227,43 @@ func _walks(st: Dictionary) -> void:
 			for cy in range(c.y - 1, c.y + 2):
 				for cr in _crossed.get(Vector2i(cx, cy), []):
 					var to: Vector2 = cr[0] - o
-					if absf(to.cross(d)) < 3.5 and absf(cr[1].dot(d)) < 0.35 and to.dot(d) > -2.0 and to.dot(d) < st.cuts[e] + 10.0:
+					if absf(to.cross(d)) < maxf(3.5, p.half * 0.6) and absf(cr[1].dot(d)) < 0.35 and to.dot(d) > -2.0 and to.dot(d) < st.cuts[e] + 10.0:
 						x = minf(x, to.dot(d))
 						_drawn[cr] = true
 		if x == INF and st.len - st.cuts[0] - st.cuts[1] > 16.0:
-			for back: float in [1.7, 3.3, 4.9]:
+			for back: float in [1.7, 3.3, 4.9, 6.5, 8.1, 11.0, 14.0, 17.0, 20.0, 23.0, 26.0]:
+				# (a wide road's corners are rounder, or cut off by a slip road)
+				if back > 5.0 and (p.half < 5.0 or st.len - st.cuts[0] - st.cuts[1] < 16.0 + 2.0 * back): break
 				var q: Vector2 = o + d * (st.cuts[e] + back)
 				if S.on_footway(q + nl * (st.left + 0.7)) and S.on_footway(q - nl * (st.right + 0.7)) and not S.on_footway(q) and not S.plan.in_plaza(q):
 					x = st.cuts[e] + back
+					added.append([o + d * x, nl, 0.5 * (st.left + st.right)])
 					break
-		if x < INF: st.walks[e] = x if e == 0 else st.len - x
+		if x < INF:
+			st.walks[e] = x if e == 0 else st.len - x
+			var at := o + d * x
+			# (on a wide road a third of the corners are given back to people: painted tan as far as the parked row begins)
+			var first: int = 0 if p.sgn > 0.0 else 1
+			var tan := 0
+			for k in 2:
+				if st.len > 45.0 and _side(p, first if k == 0 else 1 - first, st.right if k == 0 else st.left, false) == 1 and fposmod(st.seed * (59.0 + 12.0 * e + 24.0 * k), 1.0) < 0.35: tan += 1 + k
+			st.tan += tan * (1 if e == 0 else 4)
+			_walk_cells.get_or_add(Vector2i((at / WALK_CELL).floor()), []).append([at, d, st.right if e == 0 else st.left, st.left if e == 0 else st.right, tan if e == 0 or tan % 3 == 0 else 3 - tan])
+
+
+# does a car of this length, at the kerb round q, stand on a crosswalk, before its stop line or on a painted corner?
+func on_walk(q: Vector2, long: float) -> bool:
+	var c := Vector2i((q / WALK_CELL).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for w in _walk_cells.get(Vector2i(x, y), []):
+				# (w: its middle, the way off the junction, the kerbs right and left of that way, which of their corners are painted)
+				var to: Vector2 = q - w[0]
+				var off: float = w[1].cross(to)
+				if off < -w[2] - 1.0 or off > w[3] + 1.0: continue
+				var back: float = to.dot(w[1])
+				if absf(back) < long * 0.5 + 2.1 or (w[4] & (1 if off < 0.0 else 2) and back > 0.0 and back < long * 0.5 + 8.5): return true
+	return false
 
 
 # ------------------------------------------------------------------ the sheets
@@ -191,7 +279,7 @@ func lay(mb, M: Dictionary) -> void:
 		if n.has("bend") or n.legs.size() < 2: continue
 		# the junction belongs to the biggest street that runs through it
 		var of: Dictionary = n.legs[0]
-		var ring := PackedVector2Array()
+		var ring := PackedVector2Array(n.get("corners", []))
 		for l in n.legs:
 			if l.st.p.half + l.st.p.mk * 3.0 > of.st.p.half + of.st.p.mk * 3.0: of = l
 			var o: Vector2 = l.from + l.out * l.cut
@@ -233,10 +321,12 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 		elif p.mk > 0: line = 1
 		elif st.len > 45.0 and st.left + st.right > 7.0 and st.seed < 0.4: line = 3
 	var walks := 0 if fposmod(st.seed * 17.0, 1.0) < 0.66 else (1 if fposmod(st.seed * 17.0, 1.0) < 0.86 else 2)
-	var what := Vector2(line + right * 4 + left * 32 + walks * 256 + (1024 if junction else 0), S.plan.shift(p))
+	# (the line between the two ways: where the plan has it, moved over where the road lies off its middle)
+	var mid: float = S.plan.shift(p) + (0.0 if p.med > 0.0 else 0.5 * (st.left - st.right))
+	var what := Vector2(line + right * 4 + left * 32 + walks * 256 + (1024 if junction else 0), mid)
 	var c0 := Color(lo, hi, st.right, st.left)
 	var c1 := Color(st.walks[0], st.walks[1], st.seed, st.tone)
-	var col := Color(p.med / 4.0, fposmod(st.seed * 41.0, 1.0), 0.0, 1.0)
+	var col := Color(p.med / 4.0, fposmod(st.seed * 41.0, 1.0), st.tan / 255.0, 1.0)
 	var at := func(q: Vector2) -> Vector3:
 		var w: Vector2 = st.a + st.t * q.x + _left(st.t) * q.y
 		return S.g3(w.x, w.y, z)

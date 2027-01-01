@@ -13,8 +13,8 @@
 //! https://www.fhfa.gov/news/news-release/fhfa-announces-2024-multifamily-loan-purchase-caps-for-fannie-mae-and-freddie-mac
 //! https://www.fhfa.gov/news/fact-sheet/2025-multifamily-loan-purchase-caps-for-fannie-mae-and-freddie-mac
 //! https://newslink.mba.org/?p=141720 https://newslink.mba.org/?p=174056 https://newslink.mba.org/?p=207465 https://newslink.mba.org/?p=235039
-//! https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024
-//! https://www.connectcre.com/stories/mba-multifamily-mortgage-volume-rose-32-in-2025/
+//! https://newslink.mba.org/?p=260392
+//! https://www.scotsmanguide.com/news/multifamily-lending-on-pace-to-surpass-2025s-robust-volume/
 //!
 //! IN THE YEAR it is raised when the market turns out larger and never cut: in 2016 it went from 31 to 35 billion each "based
 //! on increased estimates of the overall size of the 2016 multifamily finance market", and a smaller market than was expected

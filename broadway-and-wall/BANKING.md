@@ -462,12 +462,13 @@ every page ranks loans on the sum and calls it the all-in rate.
 
 | Cost | How it is worked out | Size |
 |---|---|---|
-| Signing a guarantee | the loss the lender itself expects on that loan: its loss curve at that loan to value (`Sheet::guarantee`), since a signer pays what the building does not. On land, the lender's own loss rate | about 0.3 to 0.4 points at 57% of value, 0.7 to 1.0 at 65 to 70% |
+| Signing a guarantee | a signer pays what the building does not. No source says how much that is a year, so it is taken to be as much as the lender expects to lose itself: its loss curve at that loan to value (`Sheet::guarantee`), a judgement. On land, the lender's own loss rate | about 0.3 to 0.4 points at 57% of value, 0.7 to 1.0 at 65 to 70% |
 | Paying down principal | money put into the loan earns the loan's rate; the owner's own money has to earn more (`dealview.rs equity_base` plus what that owner asks). The gap, for as long as the money is in, by the loan's own schedule. The appraisers' [Ellwood formula](https://arxiv.org/pdf/2512.05736), month by month | 0.1 to 0.4 points: least on an insurer's loan, paid down slowly, most on ten years of cheap agency money |
 
-The guarantee matches what is measured: recourse lowers a bank loan's rate ["by between 20 and 52 basis
-points"](https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf) at an average 57% of value. The
-banks' rates are not cut for it: they already match real banks', whose loans are mostly signed for.
+That matches the one measure there is: recourse lowers a bank loan's rate ["by between 20 and 52 basis
+points"](https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf) at an average 57% of value. Over about 65%
+the game's is higher than that, and nothing measured says whether it should be. The banks' rates are not
+cut for it: they already match real banks', whose loans are mostly signed for.
 You have no return of your own in the game, so yours is the middle of what private owners ask.
 On your pages the all-in rate of a floating loan is its spread over the ten-year rate, like the town's
 comparison (`buy.rs floating_for`). It was today's short rate, so the page called a floating loan the cheapest

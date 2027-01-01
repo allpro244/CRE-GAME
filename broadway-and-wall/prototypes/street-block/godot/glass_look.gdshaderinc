@@ -418,6 +418,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 	wall = clamp((wall - dark*vec3(0.075, 0.09, 0.10))/(1.0 - dark), vec3(0.025), vec3(0.85));
 	float tone = dot(wall, vec3(0.2126, 0.7152, 0.0722));      // (in the tones the walls are drawn in, wall_look.gdshaderinc wall_paint)
 	wall *= (min(tone, 0.16) + 0.34*max(tone - 0.16, 0.0) + 0.21*max(tone - 0.45, 0.0))/max(tone, 0.001);
+	wall = wall_calm(wall);      // (nor in poster colors, as they stand in the street)
 	// roofs are tar, gravel, membrane and paint: pale or dark, each its own, a fifth of white in the mean (roof_look.gdshaderinc)
 	float pale = hash(vec2(floor(summit*3.0), 3.0));
 	pale = calm ? 0.19 : 0.07 + 0.42*pale*pale;

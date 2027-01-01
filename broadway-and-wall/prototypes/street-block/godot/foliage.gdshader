@@ -332,7 +332,9 @@ void fragment() {
 			// Its two halves are folded at the rib, each with its own share of the light, and the rib shines.
 			float near_by = (1.0-smoothstep(0.12,0.50,span))*(1.0-is_twig);
 			n = normalize(n+(loose*1.1+near_by*sign(on_leaf.y)*(2.2*fract(one*vec3(31.7,71.3,11.9))-1.1))*(1.0-cluster)*(1.0-is_twig));
-			float vein = near_by*(0.40*(on_leaf.x-0.5)+0.35*(1.0-smoothstep(0.012,0.045,abs(on_leaf.y)))+0.09*sin(38.0*(on_leaf.x-0.9*abs(on_leaf.y))));
+			// (rib and veins are gone before a pixel is wider than they are, or they would crawl as one walks)
+			float vein = near_by*(0.40*(on_leaf.x-0.5)+0.35*(1.0-smoothstep(0.012,0.045,abs(on_leaf.y)))*(1.0-smoothstep(0.06,0.16,span))
+				+0.09*sin(38.0*(on_leaf.x-0.9*abs(on_leaf.y)))*(1.0-smoothstep(0.12,0.24,span)));
 			// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 			float behind = 0.5-0.5*dot(to_eye,sun);
 			// Close up it is the green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street trees);

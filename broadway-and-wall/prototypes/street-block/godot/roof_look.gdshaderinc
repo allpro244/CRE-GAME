@@ -54,6 +54,7 @@ void roof_base(int laid, float seed, out vec3 c, out float rough) {
 // room for both. Two of them that could be taken for each other end near each other.
 float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	if (kind.y > 0.01) return ROOF_NONE;
+	if (up < 0.985 && (kind.z > 4.5 || abs(kind.z - 1.5) < 0.6)) return ROOF_NONE;      // (a wall of brick, stone or render: most corners end here)
 	float rg = s.r / max(s.g, 0.004);
 	float bg = s.b / max(s.g, 0.004);
 	float light = dot(c, ROOF_LIGHT);
@@ -340,7 +341,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	vec2 q = on * size;
 	vec2 w = max(share * (abs(ax) + abs(ay)) * size, vec2(0.0001));
 	if (size.x < size.y) { q = q.yx; w = w.yx; size = size.yx; }        // x runs along it, y across
-	if (kind >= ROOF_OWN) {
+	if (fine && kind >= ROOF_OWN) {
 		if (lined < 0.5 || size.y < 1.5) { lined = 0.0; q = near; w = vec2(max(f, 0.0001)); size = vec2(1e5); }
 		int laid = ROOF_MIX[int(kind - ROOF_OWN)];
 		float seed = fract(what);
@@ -362,7 +363,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	}
 	if (lined < 0.5) return;
 	float own = csn_hash(floor(first.xy * 4.0) + 0.5);
-	if (kind == ROOF_PAVE) {
+	if (!fine || kind == ROOF_PAVE) {
 		if (size.y < 2.4) return;                                             // (a ledge, a coping)
 		c = roof_gray(c, 0.16 * sqrt(dot(c, ROOF_LIGHT) / 0.33), 0.5);
 		if (!fine) return;

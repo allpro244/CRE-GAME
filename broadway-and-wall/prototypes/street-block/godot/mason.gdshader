@@ -13,6 +13,7 @@ render_mode cull_back;
 global uniform vec4 photo_look;
 #include "res://wall_look.gdshaderinc"
 global uniform float city_wet;
+global uniform float city_season;    // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform vec3 kinds[128];
@@ -36,6 +37,8 @@ void vertex() {
 	v_roof = 0.0;
 	if (photo_look.x > 0.5) {
 		v_roof = roof_paint(paint, COLOR.rgb, v_kind, w_n.y, w_p.y);
+		// (from November to March the beds and rows on the roofs are straw and bare stems. Box, yew and pine stay green: the paints with least red)
+		if (abs(v_kind.z - 4.0) < 0.5) COLOR.rgb = mix(COLOR.rgb, vec3(0.15, 0.12, 0.075), smoothstep(0.62, 0.86, city_season) * mix(0.25, 0.9, smoothstep(0.73, 0.78, paint.r / max(paint.g, 0.004))));
 		v_at = roof_corner(VERTEX_ID);
 		v_first = vec3(w_p.xz, v_at.z);
 		if (v_roof == 0.0 || floor(v_roof) == ROOF_PAVE || (floor(v_roof) == ROOF_EDGE && fract(v_roof) < 0.985)) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);

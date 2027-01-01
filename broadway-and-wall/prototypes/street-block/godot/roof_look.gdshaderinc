@@ -1,13 +1,15 @@
 // THE ROOFS in the photographic look (photo_look.x). Most of a picture from the air is roof, and New York's are black or white: of
 // 127 places on roofs in seven daylight photographs 39 in a hundred are white or a pale gray, 17 silver, 22 black (tar, cap sheet,
 // rubber), 19 gray or tan (gravel, pavers, cap sheet), 3 tile, copper, wood or metal. Hardly one is beige. mason.gdshader (the
-// library's rooftops) and roofs.gdshader (world.gd _roof) share what is below. Needs snow.gdshaderinc (csn_hash, csn_noise). No
-// texture is read.
+// library's rooftops) and roofs.gdshader (world.gd _roof) share what is below. Needs snow.gdshaderinc (csn_hash, csn_noise) and
+// day_light.gdshaderinc (where the sun stands). No texture is read.
 // photo_look.x from 0.5 to 0.75 gives the tones alone, worked out at the corners of a face, for the low graphics settings.
 
 const vec3 ROOF_LIGHT = vec3(0.2126, 0.7152, 0.0722);
 
 // What a roofing is made of: it decides what the eye finds on it.
+const float ROOF_SHINE = 0.42;    // how far a silver coat, aluminium flakes in tar, is a metal
+
 const float ROOF_NONE = 0.0;
 const float ROOF_COAT = 1.0;      // sheets with a pale or silver coat
 const float ROOF_TAR = 2.0;       // black sheets: tar, cap sheet, rubber
@@ -15,6 +17,8 @@ const float ROOF_GRIT = 3.0;      // gravel
 const float ROOF_PLAIN = 4.0;     // a patch, a pad, the lid of a machine
 const float ROOF_PAVE = 5.0;      // a stone face that lies flat: paving, if it is large enough, else the top of a parapet or a cornice
 const float ROOF_EDGE = 6.0;      // any other matt face that lies flat: the same, if it is narrow
+const float ROOF_PATINA = 7.0;    // old copper, green
+const float ROOF_GLASS = 8.0;     // the panes of a skylight
 const float ROOF_OWN = 10.0;      // a whole flat roof in one face: 10 and more, what it is laid with by ROOF_MIX; the fraction is
                                   // this roof's own number
 
@@ -22,24 +26,53 @@ vec3 roof_gray(vec3 c, float light, float keep) {
 	return light * mix(vec3(1.0), c / max(dot(c, ROOF_LIGHT), 0.0001), keep);
 }
 
-// What a flat roof is laid with, by the share of each in the photographs (0 to 8 are the numbers of roofs.gdshader):
+// A repeating line `width` metres wide every `pitch` metres, as the share of a pixel of `px` metres that it fills.
+float roof_line(float x, float pitch, float width, float px) {
+	float d = abs(fract(x / pitch + 0.5) - 0.5) * pitch;
+	float share = clamp((0.5 * width - d) / px + 0.5, 0.0, 1.0) - clamp((-0.5 * width - d) / px + 0.5, 0.0, 1.0);
+	return mix(share, width / pitch, smoothstep(0.25, 0.5, px / pitch));
+}
+
+// The green skin that copper has after some decades: pale and nearly gray, 0.29 red, 0.41 green, 0.32 blue (ECOSTRESS 0692). Darker
+// here, as it is between rain and soot. light: of the paint that stood for it.
+vec3 roof_patina(float light) { return vec3(0.84, 1.05, 0.91) * clamp(0.39 * sqrt(light), 0.12, 0.21); }
+
+// It lies in pans half a metre wide between standing seams that run up the slope, and no two pans are quite alike. x: metres along
+// the eave; y: up the slope; f: metres a pixel. Gives how light a spot is against the whole.
+float roof_pans(float x, float y, float f) {
+	float pan = floor(x / 0.5);
+	float own = csn_hash(vec2(pan, floor(y / 2.4 + 7.0 * csn_hash(vec2(pan, 3.0)))));
+	float v = 1.0 + 0.3 * (1.0 - smoothstep(0.2, 0.5, f)) * (own - 0.5) - 0.5 * roof_line(x, 0.5, 0.035, f);
+	return v * (1.0 + 0.34 * (1.0 - smoothstep(0.7, 2.5, f)) * (csn_noise(vec2(x * 0.9, y * 0.16) + 7.0) - 0.5));
+}
+
+// What a flat roof is laid with, about by the share of each in the photographs; the two that look down on the most roofs have more
+// black ones than the rest (0 to 8 are the numbers of roofs.gdshader):
 //   0 white membrane, 9 a pale gray one, 1 gravel, 2 tar, 4 pavers, 5 silver coat over tar, 6 rubber
-const int ROOF_MIX[10] = { 0, 0, 0, 9, 5, 5, 1, 4, 6, 2 };
+const int ROOF_MIX[10] = { 0, 0, 0, 5, 5, 1, 4, 6, 2, 2 };
 
 // Its tone and how rough it is, before anything is drawn on it. seed: 0 to 1, this roof's own.
 void roof_base(int laid, float seed, out vec3 c, out float rough) {
 	float a = fract(seed * 17.63);
 	float b = fract(seed * 91.37);
 	float light;
-	if (laid == 0) { light = mix(0.28, 0.6, a * a); rough = 0.5; }                // (most have gone pale gray, a few are new)
-	else if (laid == 9) { light = mix(0.2, 0.3, a); rough = 0.52; }
-	else if (laid == 5) { light = mix(0.16, 0.28, a); rough = 0.5; }
-	else if (laid == 2) { light = mix(0.034, 0.058, a); rough = 0.84; }
-	else if (laid == 6) { light = mix(0.032, 0.048, a); rough = 0.64; }
-	else if (laid == 4) { light = mix(0.11, 0.2, a); rough = 0.8; }
-	else { light = mix(0.08, 0.145, a); rough = 0.93; }
+	if (laid == 0) { light = mix(0.25, 0.76, a * a); rough = 0.5; }                // (most have gone pale gray, a few are new)
+	else if (laid == 9) { light = mix(0.17, 0.32, a); rough = 0.52; }
+	else if (laid == 5) { light = mix(0.14, 0.36, a); rough = 0.42; }
+	else if (laid == 2) { light = mix(0.03, 0.062, a); rough = 0.84; }
+	else if (laid == 6) { light = mix(0.03, 0.05, a); rough = 0.64; }
+	else if (laid == 4) { light = mix(0.1, 0.21, a); rough = 0.8; }
+	else { light = mix(0.07, 0.16, a); rough = 0.93; }
 	c = light * vec3(1.0 + 0.05 * (b - 0.45), 1.0, 1.0 - 0.09 * (b - 0.4));      // a little warm or cool
-	if (laid == 1) c *= vec3(1.04, 1.0, 0.9);
+	if (laid == 1) c *= mix(vec3(1.03, 1.0, 0.93), vec3(1.1, 1.0, 0.82), b);      // (gravel: from gray to the tan of river stones)
+	else if (laid == 4) c *= vec3(1.03, 1.0, 0.91);
+	else if (laid == 5) c *= vec3(0.965, 1.0, 1.05);                             // (aluminium under the sky: bluer than it is gray, in every photograph)
+}
+
+// What a parasol is covered with: y, how high it stands, tells one terrace from the next.
+vec3 roof_canvas(float y) {
+	float h = csn_hash(vec2(floor(y * 0.125), 5.0));
+	return h < 0.5 ? vec3(0.56, 0.54, 0.48) : (h < 0.75 ? vec3(0.4, 0.36, 0.28) : (h < 0.9 ? vec3(0.075, 0.1, 0.075) : vec3(0.2, 0.21, 0.22)));
 }
 
 // The library's paint `s` (as on a screen), `c` (the same as light), `kind` = (roughness, metalness, grain), on a face that
@@ -54,17 +87,79 @@ void roof_base(int laid, float seed, out vec3 c, out float rough) {
 // a corner holds them in 8 bits, so a paint is known by its ratios, red to green and blue to green, and by how light it is, with
 // room for both. Two of them that could be taken for each other end near each other.
 float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
-	if (kind.y > 0.01) return ROOF_NONE;
-	if (up < 0.985 && (kind.z > 4.5 || abs(kind.z - 1.5) < 0.6)) return ROOF_NONE;      // (a wall of brick, stone or render: most corners end here)
+	if (kind.z > 6.5) {
+		// cloth, and other matt paint: a roof's parasols were striped orange, blue and yellow, its chairs and pots as loud
+		if (y > 6.0) {
+			if (up > 0.86 && up < 0.985) c = roof_canvas(y);
+			else if (up > 0.3 || (s.r > s.g * 1.38 && s.b < s.g * 0.8)) c = roof_gray(c, dot(c, ROOF_LIGHT), 0.55);
+		}
+		return ROOF_NONE;
+	}
+	// the lit ceilings of glass over a daylight factory: panes by day like all others up there, and no mint (the lamp stays what it is)
+	if (abs(kind.z - 6.0) < 0.5 && up > 0.25 && y > 6.0) {
+		c = roof_gray(c, 0.17, 0.3);      // (the mean of all panes: the low settings draw them all alike)
+		return ROOF_GLASS;
+	}
+	if (up < 0.985 && (kind.z > 4.5 || abs(kind.z - 1.5) < 0.6)) {
+		if (up > 0.25 && y > 3.0 && kind.y > 0.05) c = roof_gray(c, dot(c, ROOF_LIGHT) * 0.65, 0.55);      // (clay tiles are brown more than orange)
+		return ROOF_NONE;      // (a wall of brick, stone or render: most corners end here)
+	}
 	float rg = s.r / max(s.g, 0.004);
 	float bg = s.b / max(s.g, 0.004);
 	float light = dot(c, ROOF_LIGHT);
-	// shrubs in autumn gold (one of the library's ten garden palettes): green, as all summer
+	// (its building's number: what all its ledges of one paint share; none for the steps and stoops at its foot)
+	float own = y < 3.0 ? 0.0 : 0.02 + 0.96 * csn_hash(vec2(dot(floor(s * 255.0 + 0.5), vec3(1.0, 7.0, 3.0)), 3.0));
+	// Copings of aluminium and of sheet metal: a white line round every glass building from above. (roof_face leaves the lids of
+	// machines, which have the same paint and are short.)
+	if (up > 0.985 && y > 6.0 && kind.y > 0.05 && kind.x > 0.34 && abs(kind.x - 0.7) > 0.01 && light > 0.12 && rg > (kind.y < 0.55 ? 0.85 : 0.9)) return ROOF_EDGE + 0.27 + 0.7 * own;
+	if (kind.y > 0.21) {
+		if (up < 0.2 || y < 3.0) return ROOF_NONE;
+		if (rg > 1.4 && y > 6.0) c = roof_gray(c, light * 0.9, 0.45);                  // (bright metal: vaults in bronze sheet are brown, not orange)
+		if (rg > 0.9 || kind.y < 0.55) return ROOF_NONE;
+		c = roof_gray(c, 0.17, 0.3);                                                  // (the blue panes of a daylight factory's long skylight)
+		return ROOF_GLASS;
+	}
+	// copper roofs, domes, cornices: a dark teal there. The sheds and monitors on flat roofs have a paint of their own, and two in three
+	// of those are of zinc or of copper coated with lead: of 127 places on roofs in seven photographs four at most are green copper
+	if (kind.z < 0.5 && kind.x > 0.54 && kind.x < 0.81 && (kind.x > 0.65 || kind.y > 0.05) && rg > 0.6 && rg < (kind.x > 0.75 ? 0.845 : 0.79) && bg > 0.83 && bg < 0.945 && light > 0.1) {
+		c = kind.x > 0.75 && fract(own * 13.0) < 0.66 ? vec3(0.165, 0.174, 0.186) * sqrt(light * 4.3) : roof_patina(light);
+		kind = vec3(0.75, 0.0, kind.z);
+		return ROOF_PATINA;
+	}
+	// cornices of sheet metal and of cast iron, where they lie flat
+	if (up > 0.985 && y > 6.0 && (abs(kind.x - 0.7) < 0.01 ? kind.y > 0.05 && kind.y < 0.15 :
+			abs(kind.x - 0.6) < 0.01 && kind.y < 0.05 && rg > 1.055 && rg < 1.12 && bg > 0.925 && light > 0.18 && light < 0.5)) {
+		kind = vec3(0.75, 0.0, kind.z);
+		return ROOF_EDGE + own;
+	}
+	// sloping roofs of zinc are hardly blue
+	if (up > 0.25 && up < 0.985 && y > 3.0 && kind.y > 0.05 && kind.y < 0.15 && abs(kind.x - 0.55) < 0.01) {
+		c = roof_gray(c, light * 0.85, 0.5);
+		return ROOF_NONE;
+	}
+	if (kind.y > 0.01) {
+		// greenhouses: one looks through their panes, and they are no mint
+		if (up > 0.2 && up < 0.985 && y > 6.0 && abs(kind.x - 0.1) < 0.01 && light > 0.2) c = roof_gray(c, light * 0.5, 0.4);
+		// the panes of skylights: all one pale blue gray there
+		if (up < 0.2 || y < 3.0 || abs(abs(kind.x - 0.25) - 0.05) > 0.01 || abs(kind.y - 0.1) > 0.01 || light < 0.05 || bg > 1.2) return ROOF_NONE;
+		c = roof_gray(c, 0.17, 0.3);
+		return ROOF_GLASS;
+	}
+	// Beds in autumn gold, mustard and straw (half of the library's ten garden palettes have them) and maples in scarlet are green,
+	// as all summer. (wall_face gives green leaves the tone of real ones, and would take these for blossoms)
 	if (abs(kind.z - 4.0) < 0.5) {
-		if (rg > 1.1 && rg < 1.34 && bg < 0.45 && light < 0.26) c = vec3(0.62, 1.14, 0.4) * light * 0.75;
+		if (rg > 0.86) {
+			if (bg < 0.8) c = mix(c / light, vec3(0.62, 1.14, 0.4), rg < 1.55 ? 0.75 : 0.93) * 0.28 * sqrt(light);
+			else c = mix(c, vec3(0.05, 0.09, 0.03), 0.5);                         // (half of what one sees of a bed in flower is its leaves)
+		}
 		return ROOF_NONE;
 	}
 	bool plain = kind.z < 0.5;
+	// the water of a pool, paler than paint
+	if (plain && kind.x < 0.11 && up > 0.985 && rg < 0.5 && y > 3.0) {
+		c = roof_gray(c, light, 0.45);
+		return ROOF_NONE;
+	}
 	if (plain && abs(kind.x - 0.8) < 0.01) {
 		// red lead on a tank's legs and on a rig's frame: dark steel
 		if (rg > 1.55 && rg < 1.67 && light > 0.064 && light < 0.09) {
@@ -73,9 +168,9 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		// clay: the red lids of tanks are plywood, tile copings and chimney pots lose their orange
 		if (rg > 1.38 && rg < 1.54 && bg > 0.74 && bg < 0.82) {
-			if (light > 0.08 && light < 0.118 && rg > 1.445 && bg > 0.76 && up > 0.45 && up < 0.985) c = vec3(0.34, 0.255, 0.17);
+			if (light > 0.08 && light < 0.118 && rg > 1.445 && bg > 0.76 && up > 0.45 && up < 0.985) c = vec3(0.19, 0.135, 0.09);      // (on photographs 190 145 110 in the sun)
 			else if (s.g > 0.372 && s.g < 0.42 && bg < 0.795) c = roof_gray(c, light * 0.85, 0.6);
-			else return ROOF_NONE;
+			else return up > 0.985 && y > 4.0 ? ROOF_EDGE + own : ROOF_NONE;      // (and a coping of terracotta is flashed like any other)
 			return ROOF_PLAIN;
 		}
 		// the gray lids of tanks: weathered boards
@@ -90,12 +185,36 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		return ROOF_NONE;
 	}
 	if (up < 0.985) {
-		// the staves of a tank: cedar gone gray
-		if (up < 0.5 && kind.x > 0.79 && kind.x < 0.91 && abs(kind.z - 3.0) < 0.5 && rg > 1.14 && rg < 1.27 && bg > 0.71 && bg < 0.87)
-			c = roof_gray(c, light * 0.9 + 0.01, 0.42);
+		// sheets painted red, as below
+		if (plain && up > 0.25 && y > 6.0 && abs(kind.x - 0.6) < 0.01 && rg > 1.45 && rg < 1.9 && bg > 0.78 && bg < 0.9 && light > 0.05 && light < 0.17) c = roof_gray(c, light * 0.8, fract(own * 17.0) < 0.35 ? 0.5 : 0.1);
+		// the sheds of roof gardens, all mint green
+		if (plain && y > 6.0 && abs(kind.x - 0.85) < 0.01 && rg > 0.7 && rg < 0.78 && bg > 0.87 && bg < 0.95 && light > 0.2 && light < 0.33) c = roof_gray(c, light * 0.7, 0.35);
+		if (up < 0.5 && abs(kind.z - 3.0) < 0.5 && kind.x > 0.74 && kind.x < 0.91 && rg > 1.14 && light > 0.075) {
+			// the staves of a tank: cedar gone gray (the row 0.85 has the clapboards of houses, too, all paler than these)
+			bool houses = abs(kind.x - 0.85) < 0.01;
+			if (houses ? y > 6.0 && rg > 1.2 && rg < 1.42 && bg < 0.72 : rg < 1.36 && bg > 0.66 && bg < 0.87) c = roof_gray(c, min(light * 0.6 + 0.01, 0.11), 0.3);
+			else if (y > 6.0 && rg > 1.22 && bg < 0.7) c = roof_gray(c, light * 0.65, 0.4);      // other wood up there: brown, not orange
+		}
 		return ROOF_NONE;
 	}
-	// from here on what lies flat
+	// wooden decks: gone gray, not orange
+	if (abs(kind.z - 3.0) < 0.5 && y > 3.0) {
+		c = roof_gray(c, light * 0.95, 0.42);
+		return ROOF_NONE;
+	}
+	// terraces: terracotta is red brown and not orange, sandstone hardly tan, a planter not teal
+	if (plain && abs(kind.x - 0.85) < 0.01 && y > 3.0 && (rg > 1.12 || (rg < 0.85 && bg > 0.85))) {
+		c = roof_gray(c, light * (rg > 1.3 ? 0.55 : 0.88), 0.5);
+		if (rg > 1.3) return ROOF_NONE;
+	}
+	// sand and paths of stone dust
+	if (kind.x > 0.98 && abs(kind.z - 5.0) < 0.5 && y > 3.0) {
+		c = roof_gray(c, light * 0.75, 0.5);
+		return ROOF_NONE;
+	}
+	// from here on what lies flat. The library has one paint for each roofing; a coat put on last year is twice as light as one of
+	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't)
+	float lot = 0.5 + 0.5 * sin(y * 2.9 + 1.3);
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
 		if (y < 0.5) return light > 0.2 ? ROOF_PAVE : ROOF_NONE;               // (the ground round a house: no house stands higher)
 		if (kind.x < 0.93 || (s.g > 0.375 && s.g < 0.47 && rg > 1.005 && rg < 1.046 && bg > 0.92 && bg < 0.97)) {
@@ -103,14 +222,16 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			// goes by its height and its building's batch of paint. All its faces share both, its neighbours do not, and each level
 			// of a building has its own roof.
 			float h = csn_hash(vec2(floor(y * 20.0 + 0.5), 7.0 + dot(floor(s * 255.0 + 0.5), vec3(1.0, 7.0, 3.0))));
-			float own = 0.02 + 0.96 * fract(h * 137.0);
-			roof_base(ROOF_MIX[int(h * 9.99)], own, c, kind.x);
+			own = 0.02 + 0.96 * fract(h * 137.0);
+			int laid = ROOF_MIX[int(h * 9.99)];
+			roof_base(laid, own, c, kind.x);
+			kind.y = laid == 5 ? ROOF_SHINE : 0.0;
 			return ROOF_OWN + floor(h * 9.99) + own;
 		}
 		if (bg > 1.02 && light < 0.04) return ROOF_NONE;                      // (a pit)
 		if (rg > 1.25) {
 			if (bg < 0.8) return ROOF_NONE;                                   // (earth)
-			c = roof_gray(c, 0.125 * sqrt(light / 0.11), 0.04);               // red cap sheet: the gray one most roofs have
+			c = roof_gray(c, mix(0.085, 0.165, lot) * sqrt(light / 0.11), 0.04);               // red cap sheet: the gray one most roofs have
 			kind.x = 0.85;
 			return ROOF_COAT;
 		}
@@ -125,31 +246,37 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_GRIT;
 		}
 		if (rg < 1.018) {
-			c = roof_gray(c, 0.2 * sqrt(light / 0.18), 0.3);                  // slag: coated silver
-			kind.x = 0.5;
+			c = roof_gray(c, mix(0.14, 0.35, lot) * sqrt(light / 0.18), 0.3) * vec3(0.965, 1.0, 1.05);      // slag: coated silver
+			kind = vec3(0.42, ROOF_SHINE, kind.z);
 			return ROOF_COAT;
 		}
 		if (light < 0.135) {
-			c = roof_gray(c, 0.042 * sqrt(light / 0.082), 0.3);               // tar
+			c = roof_gray(c, mix(0.031, 0.06, lot) * sqrt(light / 0.082), 0.3);      // tar
 			kind.x = 0.88;
 			return ROOF_TAR;
 		}
 		// pale gravel has been coated white, concrete pavers are gray: a hundredth of blue lies between the two
 		float coated = smoothstep(0.944, 0.972, rg * bg);
-		c = roof_gray(c, mix(0.175, 0.29, coated) * sqrt(sqrt(light / 0.31)), 0.25);
+		c = roof_gray(c, mix(0.175, mix(0.2, 0.68, lot * lot), coated) * sqrt(sqrt(light / 0.31)), 0.25);
 		kind.x = mix(0.85, 0.6, coated);
 		return ROOF_COAT;
 	}
 	if (plain && abs(kind.x - 0.6) < 0.01) {
+		if (rg > 1.45 && rg < 1.9 && bg > 0.78 && bg < 0.9 && light > 0.05 && light < 0.17) {
+			c = roof_gray(c, light * 0.8, 0.5);                                   // painted red: an old oxide, not orange
+			return ROOF_PLAIN;
+		}
 		if (rg < bg) {
-			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return ROOF_NONE;      // (black paint stays what it is)
-			light *= mix(0.32, 0.84, rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
+			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return light > 0.3 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (black paint stays what it is)
+			light *= mix(0.32, mix(0.6, 1.3, lot), rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
 		} else if (rg > 1.04 && rg < 1.105 && bg > 0.825 && bg < 0.9 && light > 0.14 && light < 0.5) {
-			light = 0.37 * pow(light / 0.338, 0.6);                               // tan: a white that leans to cream
+			light = mix(0.26, 0.6, lot) * pow(light / 0.338, 0.6);                // tan: a white that leans to cream
 		} else if (rg > 0.965 && rg < 1.036 && bg > 0.925) {
-			light *= mix(1.0, 0.74 * sqrt(max(light, 0.16) / 0.28), smoothstep(0.11, 0.15, light));      // silver, and white
-		} else return ROOF_NONE;
-		light = min(light, 0.58);
+			float white = smoothstep(0.33, 0.39, light);
+			light *= mix(1.0, 0.74 * sqrt(max(light, 0.16) / 0.28) * mix(mix(0.7, 1.6, lot), mix(0.7, 1.85, lot), white), smoothstep(0.11, 0.15, light));
+			kind.y = light > 0.12 ? ROOF_SHINE * (1.0 - white) : 0.0;              // (silver, and white)
+		} else return light > 0.2 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (the tops of fronts painted cream and white)
+		light = min(light, 0.76);
 		c = roof_gray(c, light, 0.32);
 		kind.x = light > 0.15 ? 0.5 : 0.62;
 		return light > 0.15 ? ROOF_COAT : ROOF_TAR;
@@ -164,21 +291,19 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		else if (light > 0.19 && light < 0.32 && rg > 1.055 && rg < 1.1 && bg > 0.84 && bg < 0.878) gain = 1.32;
 		if (gain > 0.0) {
 			c = roof_gray(c, light * gain, 0.4);
-			return ROOF_PLAIN;
+			return y > 6.0 ? ROOF_EDGE + 0.99 : ROOF_PLAIN;      // (pale copings have the same paint, and roof_face knows one by its length)
 		}
 	}
 	// the flashing along a parapet: lead and felt, not olive
 	if (plain && abs(kind.x - 0.8) < 0.01 && light > 0.08 && light < 0.2 && rg > 1.02 && rg < 1.085 && bg > 0.87 && bg < 0.96) {
 		c = roof_gray(c, light, 0.35);
-		return ROOF_NONE;
+		return y < 3.0 ? ROOF_NONE : ROOF_PLAIN;
 	}
 	// a design's stone where it lies flat, for its terraces and the paving round its foot (the gardens of the library have the
 	// row 0.85 and stay as they are)
 	bool stone = plain ? kind.x > 0.69 && abs(kind.x - 0.85) > 0.01 : abs(kind.z - 2.0) < 0.5 && kind.x > 0.84;
-	// (its building's number goes along, which all its ledges of one paint share; none for the steps and stoops at its foot)
-	float own = y < 3.0 ? 0.0 : 0.02 + 0.96 * csn_hash(vec2(dot(floor(s * 255.0 + 0.5), vec3(1.0, 7.0, 3.0)), 3.0));
 	if (stone && light > 0.2 && light < 0.62 && rg > 0.98 && rg < 1.2 && bg > 0.7) return ROOF_PAVE + own;
-	return (stone || plain && kind.x > 0.64 || abs(kind.z - 1.5) < 0.6) && light > 0.12 && own > 0.0 ? ROOF_EDGE + own : ROOF_NONE;
+	return (stone || plain && kind.x > 0.64 || abs(kind.z - 1.5) < 0.6) && light > (rg > 1.2 ? 0.03 : 0.12) && own > 0.0 ? ROOF_EDGE + own : ROOF_NONE;
 }
 
 // The top of a parapet, of a cornice, of a course: nearly every building showed a bright stone rim from above, as if it were drawn
@@ -186,7 +311,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 // bluestone, and where they are of the wall's own stone they are as light as the wall. c: its paint; own: its building's number.
 vec3 roof_edge(vec3 c, float own) {
 	float light = dot(c, ROOF_LIGHT);
-	if (own < 0.3) return roof_gray(c, light * 0.62, 0.9);                     // the wall's own stone
+	if (own < 0.25) return roof_gray(c, min(light * 0.5, 0.19), 0.55);         // the wall's own stone, darker for the rain it lies in
 	if (own < 0.55) return mix(0.12, 0.17, fract(own * 31.0)) * vec3(0.97, 1.0, 1.03);      // lead, zinc
 	if (own < 0.8) return mix(0.085, 0.12, fract(own * 31.0)) * vec3(0.94, 1.0, 1.07);      // bluestone
 	return mix(0.045, 0.07, fract(own * 31.0)) * vec3(1.0);                    // membrane, painted iron
@@ -198,13 +323,6 @@ vec3 roof_edge(vec3 c, float own) {
 vec3 roof_corner(int id) {
 	int k = id & 3;
 	return vec3(k == 1 || k == 2 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0, float(id & 16383));
-}
-
-// A repeating line `width` metres wide every `pitch` metres, as the share of a pixel of `px` metres that it fills.
-float roof_line(float x, float pitch, float width, float px) {
-	float d = abs(fract(x / pitch + 0.5) - 0.5) * pitch;
-	float share = clamp((0.5 * width - d) / px + 0.5, 0.0, 1.0) - clamp((-0.5 * width - d) / px + 0.5, 0.0, 1.0);
-	return mix(share, width / pitch, smoothstep(0.25, 0.5, px / pitch));
 }
 
 // Gravel, for a pixel of f metres: how light it is against its mean, and which way the top of a stone leans (town x and z).
@@ -256,6 +374,25 @@ float roof_skin(vec2 q, float f) {
 	return v;
 }
 
+// No two metres of a roof are quite alike, however well it is kept: sun, rain and the last mending but one. On the photographs a plain
+// stretch of one roof wanders by 4 to 11 of 255 levels from metre to metre. Broad changes, smaller ones, and where a puddle
+// dried its floor a little darker with a fine rim. at: metres in the town, so that sheets and patches share it; pale: 1 on a
+// white or silver coat, where the specks show that grow in the last of the damp.
+float roof_worn(vec2 at, float f, float pale) {
+	float broad = csn_noise(at * 0.16 + 3.7);
+	float v = 1.0 + 0.22 * (broad - 0.5);
+	float holds = 1.0 - smoothstep(0.4, 1.1, f);
+	if (holds <= 0.0) return v;
+	float patch = csn_noise(at * vec2(0.71, 0.83) + 11.3);
+	float fine = csn_noise(at.yx * 1.6 + 5.1);
+	float small = 1.0 - smoothstep(0.25, 0.65, f);
+	v += holds * 0.25 * (patch - 0.5) + small * 0.2 * (fine - 0.5);
+	float pool = 0.72 * broad + 0.28 * patch;
+	v -= holds * (0.05 * smoothstep(0.6, 0.64, pool) + 0.07 * smoothstep(0.02, 0.0, abs(pool - 0.62)));
+	v -= small * pale * 0.32 * smoothstep(0.58, 0.72, fine) * smoothstep(0.45, 0.65, patch);
+	return v;
+}
+
 // A box of straight edges, 1 inside, for a pixel of w metres. lo, hi: its corners.
 float roof_box(vec2 q, vec2 lo, vec2 hi, vec2 w) {
 	vec2 a = clamp((q - lo) / w + 0.5, vec2(0.0), vec2(1.0)) - clamp((q - hi) / w + 0.5, vec2(0.0), vec2(1.0));
@@ -301,6 +438,8 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 		}
 		v *= roof_skin(q, f);
 	}
+	float worn = roof_worn(q + off, f, laid == 1 || laid == 4 ? 0.0 : smoothstep(0.15, 0.4, base));
+	v *= dark ? 1.5 * worn - 0.5 : worn;
 	c *= v;
 	if (laid != 4 && laid != 1 && lined > 0.5) {
 		// a newer coat, rolled on with straight edges where something was mended: one in every other bay
@@ -330,18 +469,198 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 	c = mix(c, flash * tint, clamp((bare - from) / (rim + 0.5 * f - from), 0.0, 1.0));
 }
 
+// WHAT STANDS BETWEEN THE MACHINES: vents, coolers alone and in rows, hatches, skylights, boxes, mats, runs of duct and pipe. The
+// photographs' roofs are full of them, the library's bring a few large ones. None is a shape: each is worked out on the deck it
+// stands on, from where the look meets it (the deck behind it is hidden) and from where the sun does (the deck beyond it has no
+// sun). A small one in a cell of a grid over the town, a long one in a cell of a wide grid. They turn with the roof, each about its
+// own middle, so the faces that a roof is made of need not know of each other. What a cell holds stays far enough from its border
+// that what is seen of it over this spot, and the shadow on it, each come from one cell alone.
+const vec2 ROOF_STREETS = vec2(0.766, -0.643);      // the way most streets of the towns run (town x and z, 40 degrees): so does the grid
+const float ROOF_SLOPE = 1.5;      // how far to the side look and sunlight go in a metre of height, at most: flatter ones see them lower
+vec2 roof_town(vec2 v) { return vec2(dot(v, ROOF_STREETS), dot(v, vec2(-ROOF_STREETS.y, ROOF_STREETS.x))); }
+
+// The way a roof runs, out of one of its sides (town x and z): the sine of its angle to the grid, which is never more than 45
+// degrees, so either side says the same. No side: the grid's way.
+float roof_way(vec2 side) {
+	side = roof_town(side);
+	float l = length(side);
+	if (l < 0.0001) return 0.0;
+	side /= l;
+	if (abs(side.y) > abs(side.x)) side = vec2(side.y, -side.x);
+	return side.x < 0.0 ? -side.y : side.y;
+}
+
+// Metres a pixel, across the look, at this spot before the camera. share: pixel_share.
+float roof_pixel(vec3 eye, mat4 lens, vec2 screen, float share) { return share * -2.0 * eye.z / (abs(lens[1][1]) * screen.y); }
+
+// Out of what is known of a ray to the side and the height it has gone: no flatter than ROOF_SLOPE.
+vec2 roof_slope(vec3 v) { return v.xz / max(v.y, length(v.xz) / ROOF_SLOPE); }
+
+// What the cell holds that lies round this spot. side: half its two sides, in metres; make: how high it is, how light its paint,
+// what it is (0 a box, 1 round, 2 coolers, 3 glass, 4 plants), and a number that says whether it is there at all; own: two more numbers.
+// Gives the way from its middle to the spot, along the roof and across. (Choices and no table, which would be read from memory.)
+vec2 roof_thing(vec2 at, float grid, bool wide, mat2 turn, out vec2 side, out vec4 make, out vec2 own) {
+	vec2 cell = floor(at / grid);
+	// (they stand in groups, and some of them in rows of four of a kind)
+	float group = csn_hash(floor(cell / 4.0) + 7.7);
+	vec2 four = floor(cell / vec2(4.0, 1.0));
+	float h = csn_hash((!wide && csn_hash(four + 3.3) > 0.62 ? four * 7.0 : cell) + (wide ? 41.5 : 0.5));
+	float b = fract(h * 417.31);
+	float d = fract(h * 1733.17);
+	own = vec2(b, d);
+	make = vec4(0.5, 0.5, 2.0, fract(h * 91.73) / (0.15 + 1.45 * group * group));
+	if (wide) {
+		if (h < 0.34) { side = vec2(1.5 + 0.5 * floor(3.0 * b), 0.44); make.x = 0.94; }                                    // a row of coolers
+		else if (h < 0.66) { side = vec2(1.6 + 1.3 * b, 0.2 + 0.16 * d); make.xyz = vec3(0.5 + 0.2 * d, 0.42, 0.0); }      // a duct
+		else { side = vec2(1.8 + 1.1 * b, 0.06 + 0.04 * d); make.xyz = vec3(0.24, h < 0.84 ? 0.06 : 0.42, 0.0); }          // a pipe on its sleepers
+	} else if (h < 0.29) {      // a pipe, or a vent under its hood
+		bool thin = h < 0.17;
+		side = vec2(thin ? 0.07 + 0.09 * b : 0.3 + 0.25 * b);
+		make.xyz = vec3(thin ? 0.5 + 0.45 * d : 0.5 + 0.2 * d, h < 0.07 ? 0.1 : 0.4, 1.0);
+	} else if (h < 0.47) {      // one cooler or two
+		side = vec2(h < 0.38 ? 0.5 : 1.0, 0.44);
+		make.x = 0.92;
+	} else if (h < 0.7) {       // a box, or in one group of four a box of plants
+		side = vec2(0.34 + 0.5 * b, 0.3 + 0.3 * d);
+		make.xyz = vec3(0.3 + 0.6 * fract(b * 7.0), h < 0.55 ? 0.05 : 0.38, fract(group * 57.0) > 0.72 ? 4.0 : 0.0);
+	} else {                    // a skylight, or a mat
+		bool mat = h > 0.86;
+		side = vec2(0.45 + 0.4 * b, 0.45 + 0.4 * d);
+		make.xyz = mat ? vec3(0.07, h < 0.94 ? 0.07 : 0.24, 0.0) : vec3(0.33, 0.35, 3.0);
+	}
+	if (fract(h * 5171.0) > 0.5) side = side.yx;
+	return turn * (at - (cell + 0.5) * grid - (2.0 * own.yx - 1.0) * (0.5 * grid - 0.72 - side));
+}
+
+// How much of a pixel lies in it, drawn out by m. l: from its middle; a: across m, 1 long; w: 1 over the size of a pixel along the
+// roof, across it, and along a.
+float roof_drawn(vec2 l, vec2 side, bool rounded, vec2 m, vec2 a, vec3 w) {
+	if (rounded) return clamp(0.5 - (length(l - m * clamp(dot(l, m) / dot(m, m), 0.0, 1.0)) - side.x) * w.x, 0.0, 1.0) * min(1.0, 2.0 * side.x * w.x);
+	vec3 h = vec3(side + 0.5 * abs(m), dot(side, abs(a)));
+	vec3 x = (h - abs(vec3(l - 0.5 * m, dot(l, a)))) * w;
+	return clamp(min(min(x.x, x.y), x.z) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * min(h.x * w.x, h.y * w.y));
+}
+
+// From near by one would see that they are not there: each goes at its own distance, 18 to 45 m.
+float roof_there(float far, float own) { return clamp((far - 18.0 - 24.0 * own) * 0.33, 0.0, 1.0); }
+
+// What is seen of one cell's. c, n, rough: the deck's tone, the way it faces (town) and how rough it is, where it is not hidden.
+void roof_seen(vec2 at, float grid, bool wide, float busy, mat2 turn, vec2 e, vec3 w, float hold, float far, inout vec3 c, inout vec3 n, inout float rough) {
+	vec2 side;
+	vec4 make;
+	vec2 own;
+	vec2 l = roof_thing(at, grid, wide, turn, side, make, own);
+	if (make.w > busy) return;
+	vec2 m = -e * make.x;
+	vec2 a = vec2(-e.y, e.x) / length(e);
+	bool rounded = make.z == 1.0;
+	float cover = roof_drawn(l, side, rounded, m, a, w) * hold * roof_there(far, own.x);
+	if (cover <= 0.0) return;
+	// beside its lid one of its two sides is seen: the one that the look comes out of
+	vec2 to = vec2(e.x < 0.0 ? -1.0 : 1.0, e.y < 0.0 ? -1.0 : 1.0);
+	vec2 z = (side - l * to) * abs(e.yx);
+	vec2 wall = z.x < z.y ? vec2(to.x, 0.0) : vec2(0.0, to.y);
+	if (rounded) {
+		float s = clamp(dot(l, a) / side.x, -1.0, 1.0);      // (round: from one flank to the other)
+		wall = a.yx * vec2(1.0, -1.0) * sqrt(1.0 - s * s) + a * s;
+	}
+	l -= m;      // (from the middle of its lid)
+	vec2 on = (side - abs(l)) * w.xy;
+	float lid = clamp(0.5 + (rounded ? (side.x - length(l)) * w.x : min(on.x, on.y)), 0.0, 1.0);
+	vec3 tone = make.y * (0.55 + 0.7 * own.y) * mix(vec3(1.0), vec3(1.09, 1.0, 0.87), step(0.8, own.x));
+	float dull = 0.55;
+	if (make.z == 2.0) {
+		// a fan under its guard in the lid of each, the coil in its sides, and a hand's width between one and the next
+		vec2 q = side.x > side.y ? l : l.yx;
+		q.x = fract(q.x + max(side.x, side.y)) - 0.5;
+		tone *= (0.55 + 0.45 * lid) * (1.0 - 0.75 * clamp(0.5 + (abs(q.x) - 0.45) * w.x, 0.0, 1.0) * min(1.0, 0.1 * w.x));
+		tone = mix(tone, vec3(0.045), 0.85 * lid * clamp(0.5 - (length(q) - 0.34) * w.x, 0.0, 1.0));
+	} else if (make.z == 3.0) {
+		// glass in its frame: it shows the sky, or the whitewash on it
+		tone = mix(tone, own.y < 0.4 ? vec3(0.3, 0.31, 0.3) : vec3(0.05, 0.065, 0.075) * (0.6 + 1.6 * own.x), clamp(min(on.x - 0.07 * w.x, on.y - 0.07 * w.y) + 0.5, 0.0, 1.0));
+		dull = 0.3;
+	} else if (make.z == 4.0) {
+		// leaves, darker between the sprays, over the rim of their box
+		tone = mix(vec3(0.07), vec3(0.05, 0.085, 0.028) * (0.4 + 1.2 * csn_noise((l + own * 9.0) * 5.0)), 0.5 + 0.5 * lid);
+		dull = 0.9;
+	}
+	c = mix(c, tone, cover);
+	rough = mix(rough, dull, cover);
+	wall = (wall * (1.0 - lid)) * turn;      // (back into the grid, and from there into the town)
+	n = mix(n, vec3(dot(wall, vec2(ROOF_STREETS.x, -ROOF_STREETS.y)), lid, dot(wall, ROOF_STREETS.yx)), cover);
+}
+
+// How much of the sun one cell's keeps off this spot.
+float roof_shade(vec2 at, float grid, bool wide, float busy, mat2 turn, vec2 s, vec3 w, float far) {
+	vec2 side;
+	vec4 make;
+	vec2 own;
+	vec2 l = roof_thing(at, grid, wide, turn, side, make, own);
+	return make.w > busy ? 0.0 : roof_drawn(l, side, make.z == 1.0, -s * make.x, vec2(-s.y, s.x) / length(s), w) * roof_there(far, own.x);
+}
+
+// On the deck of a flat roof, of tone c, facing n (in the town) and as rough as `rough`. at: metres in the town (Godot's x and z);
+// way: roof_way; look: from here to the eye, 1 long; size: metres a pixel across the look; far: metres from the camera; busy: how
+// full this roof is, 0 to 1.
+// (First the sunlight, then the look: what the one needs is done with before the other begins. A card runs fewer pixels at a time
+// the more numbers each of them holds; so the size of a pixel on the deck comes out of the look, and the way is one number.)
+void roof_stand(vec2 at, float way, vec3 look, float size, float far, float busy, inout vec3 c, inout vec3 n, inout float rough) {
+	float deep = size / max(look.y, 0.1);      // (along the look a pixel covers more of the deck)
+	float gone = smoothstep(0.8, 1.9, deep);
+	c = mix(c, vec3(0.145), 0.135 * busy * gone);                              // (their mean, with their shadows, once a pixel can hold none)
+	float hold = 1.0 - gone;
+	if (hold <= 0.0 || far < 18.0) return;
+	at = roof_town(at);
+	float flat_way = sqrt(1.0 - way * way);
+	mat2 turn = mat2(vec2(flat_way, -way), vec2(way, flat_way));
+	vec2 eye = roof_town(roof_slope(look));
+	vec2 sun = roof_town(roof_slope(day_sun.xyz));
+	// (half a metre up is the middle of what the look and the sunlight can meet)
+	vec2 q = at + 0.48 * sun;
+	eye = turn * eye + 0.0001;
+	sun = turn * sun + 0.0001;
+	vec2 ahead = eye / length(eye);
+	vec2 a = vec2(-sun.y, sun.x) / length(sun);
+	vec2 side = 1.0 / (size * abs(ahead.yx) + deep * abs(ahead));
+	vec3 w = vec3(side, 1.0 / (size * abs(ahead.x * a.y - ahead.y * a.x) + deep * abs(dot(ahead, a))));
+	float shade = max(roof_shade(q, 9.0, true, 0.9 * busy, turn, sun, w, far), roof_shade(q, 3.7, false, busy, turn, sun, w, far));
+	// no sun on the deck beyond them: it is turned out of the sun's way, and keeps the sky's light
+	n = normalize(n - day_sun.xyz * max(dot(n, day_sun.xyz), 0.0) * shade * hold);
+	q = at + 0.48 * (eye * turn);
+	w.z = 1.0 / size;
+	roof_seen(q, 9.0, true, 0.9 * busy, turn, eye, w, hold, far, c, n, rough);
+	roof_seen(q, 3.7, false, busy, turn, eye, w, hold, far, c, n, rough);
+	n = normalize(n);
+}
+
 // The sheets and stones of one of the library's faces. what: roof_paint's answer; p: metres in the town; at: where on its face
 // (roof_corner); first: its first corner, x and z in the town and its number; eye: the same point as the camera has it; f: metres
 // a pixel; share: pixel_share; fine: false on the settings that get the tones alone; lean: how its surface tips (town x and z).
 // The two triangles of a rectangle whose corners are not square each work out their own sides. What is decided here goes by what
 // both of them know: which corner is the first, and the line between them.
-void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float share, bool fine, inout vec3 c, inout float rough, inout vec2 lean) {
+void roof_face(mat4 INV_VIEW, float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float share, bool fine, inout vec3 c, inout float rough, inout float metal,
+		inout vec2 lean, out float way, out float room) {
+	way = 0.0;
+	room = 0.0;
 	float kind = floor(what);
 	bool flat_stone = kind == ROOF_PAVE || kind == ROOF_EDGE;
 	if (!fine && !flat_stone) return;
+	if (kind == ROOF_GLASS) {
+		// No two skylights are the same: one has been whitewashed against the sun, one is clean and shows the dark room under it,
+		// most have a film of dust between the two. Their panes differ a little, each sits a little askew, and one in six is newer.
+		float h = csn_hash(floor(first.xy * 8.0) + 0.5);
+		float d = fract(h * 91.7);
+		float all = csn_hash(floor(first.xy / 13.0) + 3.5);
+		if (h > 0.84) all = d;
+		bool white = all > 0.8;
+		c = (white ? vec3(0.4, 0.41, 0.39) : mix(vec3(0.045, 0.053, 0.056), vec3(0.19, 0.2, 0.2), all * 1.25)) * (0.8 + 0.4 * d);
+		rough = white ? 0.5 : mix(0.08, 0.4, all);
+		metal = 0.0;
+		lean = (vec2(h, d) - 0.5) * 0.1;
+		return;
+	}
 	vec2 near = p - first.xy;                                                 // (small numbers hold the small stones)
-	if (kind == ROOF_GRIT) { vec3 g = roof_grit(near, p, f); c *= g.x; lean = g.yz; return; }
-	if (kind == ROOF_PLAIN) return;
+	room = flat_stone ? 0.0 : 1.0;
 	// Where on its rectangle this is, 0 to 1 from the first corner towards the second and on towards the third.
 	int turn = int(first.z + 0.5) & 3;
 	vec2 on = at.xy - roof_corner(turn).xy;
@@ -365,13 +684,23 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	float turned = at.z - first.z;
 	bool whole = min(abs(turned - (on.x + on.y)), abs(turned - (3.0 * on.y - on.x))) < 0.01;
 	if (!whole) lined = 0.0;
+	if (lined > 0.5) way = roof_way((INV_VIEW * vec4(e1, 0.0)).xz);
 	// (how wide it is across, also where its ends are cut to a mitre)
 	float across = length(cross(e1, e2)) / max(max(size.x, size.y), 0.001);
-	if (flat_stone && whole && across < 2.4) {
-		if (across > 0.28 && fract(what) > 0.0) c = roof_edge(c, fract(what));      // (a window's sill stays what it is)
-		return;
+	bool edge = flat_stone && whole && across < 2.4;
+	float whose = fract(what);
+	bool sure = whose < 0.985 && (metal < 0.03 || across < 0.55);
+	if (edge && across > 0.28 && whose > 0.0 && (sure || max(size.x, size.y) > 5.0)) {      // (a window's sill stays what it is)
+		c = roof_edge(c, whose < 0.985 ? whose : 0.4);
+		metal = 0.0;
 	}
-	if (kind == ROOF_EDGE) return;
+	if (kind == ROOF_PLAIN || (kind == ROOF_EDGE && !edge)) return;
+	if (kind == ROOF_GRIT) { vec3 g = roof_grit(near, p, f); c *= g.x; lean = g.yz; return; }
+	if (fine && (edge || kind == ROOF_COAT || kind == ROOF_TAR)) {
+		float worn = roof_worn(p, f, edge ? 0.0 : smoothstep(0.15, 0.4, c.g));
+		c *= edge ? 1.6 * worn - 0.6 : (kind == ROOF_TAR ? 1.5 * worn - 0.5 : worn);      // (no coping is one even line)
+	}
+	if (edge) return;
 	vec2 q = on * size;
 	vec2 w = max(share * (abs(ax) + abs(ay)) * size, vec2(0.0001));
 	float narrow = min(size.x, size.y);
@@ -389,9 +718,11 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 				laid = laid == 0 ? 9 : (laid == 9 ? 0 : (laid == 5 ? 2 : (laid == 1 ? 4 : (laid == 4 ? 1 : 5))));
 				seed = fract(seed * 7.7);
 				roof_base(laid, seed, c, rough);
+				metal = laid == 5 ? ROOF_SHINE : 0.0;
 			}
 		}
 		roof_deck(laid, q, w, rim, seed, lined, c, lean);
+		room = narrow < 4.0 || laid == 4 ? 0.0 : 0.6 + 0.8 * fract(seed * 29.3);      // (ledges and terraces stay free)
 		return;
 	}
 	if (lined < 0.5) return;
@@ -407,7 +738,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	bool dark = kind == ROOF_TAR;
 	c *= roof_skin(q, f);
 	if (narrow < 3.9) {
-		c *= 1.0 + (dark ? 0.16 : 0.07) * (own - 0.5);      // one sheet: a tone of its own
+		c *= 1.0 + (dark ? 0.3 : 0.14) * (own - 0.5);      // one sheet: a tone of its own
 		return;
 	}
 	float pitch = size.y / max(1.0, round(size.y / (dark ? 1.0 : 1.95)));
@@ -415,6 +746,6 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	float run = q.x + 11.0 * csn_hash(vec2(row, own * 91.0));
 	float sheet = csn_hash(vec2(floor(run / 11.0) + 31.0 * own, row));
 	float holds = 1.0 - smoothstep(0.3, 0.75, w.y / pitch);
-	c *= 1.0 + holds * (dark ? 0.24 : 0.09) * (sheet - 0.5);
+	c *= 1.0 + holds * (dark ? 0.34 : 0.16) * (sheet - 0.5);
 	c *= 1.0 + (dark ? 0.25 : -0.22) * max(roof_line(q.y, pitch, 0.05, w.y), roof_line(run, 11.0, 0.05, w.x));
 }

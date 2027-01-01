@@ -3353,13 +3353,23 @@ func _trees_wear(look: int) -> void:
 	var on := look == 2
 	if on and _shades.is_empty():
 		var squares := {}
+		var crowns := PackedVector4Array()      # (no colours: the engine would take those for screen ones and bend the numbers)
 		for kind in TREES:
-			for part in _merged_leaves(kind):
-				for cell: Vector2i in xf.get(kind, {}):
-					var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
-					if not squares.has(g): squares[g] = []
-					for x in xf[kind][cell]: squares[g].append([x[0], part])
-		var mat := _shader("res://tree_shade.gdshader", {})
+			crowns.append(_crown(kind))
+			if crowns[-1].x == 0.0 or xf.get(kind, {}).is_empty(): continue      # (none of them in this town)
+			var tree := _merged(kind + "_lod").get_aabb()
+			for cell: Vector2i in xf[kind]:
+				var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
+				if not squares.has(g): squares[g] = []
+				# A cell's own copy stops throwing its shadow when the middle of its box is TREE_SHADOW away, all its trees at once. So
+				# each tree carries where that middle is, and this one takes over at the same spot: never both, never neither.
+				var trees: Array = xf[kind][cell]
+				var all: AABB = trees[0][0] * tree if not trees.is_empty() else AABB()
+				for x in trees: all = all.merge(x[0] * tree)
+				for x in trees:
+					var to_mid: Vector3 = all.get_center() - x[0].origin
+					squares[g].append([x[0], Color(to_mid.x, to_mid.y, to_mid.z, crowns.size() - 1)])
+		var mat := _shader("res://tree_shade.gdshader", {"crowns": crowns, "from": TREE_SHADOW})
 		for g in squares:
 			var box := AABB(squares[g][0][0].origin, Vector3.ZERO)
 			for x in squares[g]: box = box.expand(x[0].origin)
@@ -3377,11 +3387,11 @@ func _trees_wear(look: int) -> void:
 		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
 
 # the kit's crown of a kind, as the shade's hull is told it: half its width, half its height, its middle's height, half its depth
-func _merged_leaves(kind: String) -> Array:
-	if not _leaf_mats.has(kind): return []
+func _crown(kind: String) -> Vector4:
+	if not _leaf_mats.has(kind): return Vector4.ZERO
 	var mid: Vector3 = _leaf_mats[kind].get_shader_parameter("crown_mid")
 	var half: Vector3 = _leaf_mats[kind].get_shader_parameter("crown_half")
-	return [Color(half.x, half.y, mid.y, half.z)]
+	return Vector4(half.x, half.y, mid.y, half.z)
 
 # two rings of eight, a top and a bottom, in a ball of 1 m
 var _hull_mesh: ArrayMesh

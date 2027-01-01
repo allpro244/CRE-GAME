@@ -66,14 +66,14 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	bool plain = kind.z < 0.5;
 	if (plain && abs(kind.x - 0.8) < 0.01) {
 		// red lead on a tank's legs and on a rig's frame: dark steel
-		if (rg > 1.55 && rg < 1.67 && light < 0.11) {
+		if (rg > 1.55 && rg < 1.67 && light > 0.064 && light < 0.09) {
 			c = vec3(0.062, 0.058, 0.055);
 			return ROOF_NONE;
 		}
 		// clay: the red lids of tanks are plywood, tile copings and chimney pots lose their orange
 		if (rg > 1.38 && rg < 1.54 && bg > 0.74 && bg < 0.82) {
-			if (light < 0.118 && up > 0.45 && up < 0.985) c = vec3(0.34, 0.255, 0.17);
-			else if (s.g > 0.372 && s.g < 0.42) c = roof_gray(c, light * 0.85, 0.6);
+			if (light > 0.08 && light < 0.118 && rg > 1.445 && bg > 0.76 && up > 0.45 && up < 0.985) c = vec3(0.34, 0.255, 0.17);
+			else if (s.g > 0.372 && s.g < 0.42 && bg < 0.795) c = roof_gray(c, light * 0.85, 0.6);
 			else return ROOF_NONE;
 			return ROOF_PLAIN;
 		}
@@ -90,12 +90,13 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	}
 	if (up < 0.985) {
 		// the staves of a tank: cedar gone gray
-		if (up < 0.5 && abs(kind.x - 0.8) < 0.01 && abs(kind.z - 3.0) < 0.5 && rg > 1.14 && rg < 1.27 && bg > 0.71 && bg < 0.87)
+		if (up < 0.5 && kind.x > 0.79 && kind.x < 0.91 && abs(kind.z - 3.0) < 0.5 && rg > 1.14 && rg < 1.27 && bg > 0.71 && bg < 0.87)
 			c = roof_gray(c, light * 0.9 + 0.01, 0.42);
 		return ROOF_NONE;
 	}
 	// from here on what lies flat
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
+		if (y < 0.5) return light > 0.2 ? ROOF_PAVE : ROOF_NONE;               // (the ground round a house: no house stands higher)
 		if (kind.x < 0.93 || (s.g > 0.375 && s.g < 0.47 && rg > 1.005 && rg < 1.046 && bg > 0.92 && bg < 0.97)) {
 			// A design's own flat roof: nearly all of them have one paint, the rest a row of their own. What this one is laid with
 			// goes by its height and its building's batch of paint. All its faces share both, its neighbours do not, and each level
@@ -105,6 +106,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			roof_base(ROOF_MIX[int(h * 9.99)], own, c, kind.x);
 			return ROOF_OWN + floor(h * 9.99) + own;
 		}
+		if (bg > 1.02 && light < 0.04) return ROOF_NONE;                      // (a pit)
 		if (rg > 1.25) {
 			if (bg < 0.8) return ROOF_NONE;                                   // (earth)
 			c = roof_gray(c, 0.125 * sqrt(light / 0.11), 0.04);               // red cap sheet: the gray one most roofs have
@@ -112,7 +114,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_COAT;
 		}
 		if (rg < 0.94) {
-			if (bg > 1.0) return ROOF_NONE;                                   // (a pit)
+			if (bg > 1.0) return ROOF_NONE;
 			c = roof_gray(c, 0.046 * sqrt(light / 0.148), 0.08);              // green cap sheet: dark, and hardly green
 			kind.x = 0.9;
 			return ROOF_TAR;
@@ -139,7 +141,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	}
 	if (plain && abs(kind.x - 0.6) < 0.01) {
 		if (rg < bg) {
-			if (rg < 0.93 || bg > 1.05 || light > 0.52) return ROOF_NONE;
+			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return ROOF_NONE;      // (black paint stays what it is)
 			light *= mix(0.32, 0.84, rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
 		} else if (rg > 1.04 && rg < 1.105 && bg > 0.825 && bg < 0.9 && light > 0.14 && light < 0.5) {
 			light = 0.37 * pow(light / 0.338, 0.6);                               // tan: a white that leans to cream
@@ -151,10 +153,12 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		kind.x = light > 0.15 ? 0.5 : 0.62;
 		return light > 0.15 ? ROOF_COAT : ROOF_TAR;
 	}
-	if (plain && abs(kind.x - 0.8) < 0.01 && light > 0.12 && light < 0.4) {
+	bool rubber = abs(kind.x - 0.65) < 0.01;                                   // (the row of its marks alone, roofplain.txt RubW)
+	if (plain && (rubber || abs(kind.x - 0.8) < 0.01) && light > 0.12 && light < 0.4) {
 		// the marks that standing water leaves go to the tone of their roof: clean
 		float gain = 0.0;
-		if (rg < 1.008 && bg > 0.95 && bg < 0.995) gain = light < 0.18 ? 0.34 : 1.03;
+		if (rubber) gain = rg < 1.008 && bg > 0.95 && bg < 0.995 ? 0.34 : 0.0;
+		else if (rg < 1.008 && bg > 0.95 && bg < 0.995) gain = light < 0.18 ? 0.0 : 1.03;
 		else if (light > 0.19 && rg > 0.995 && rg < 1.045 && bg > 0.915 && bg < 0.95) gain = light < 0.28 ? 1.02 : 1.2;
 		else if (light > 0.19 && light < 0.32 && rg > 1.055 && rg < 1.1 && bg > 0.84 && bg < 0.878) gain = 1.32;
 		if (gain > 0.0) {
@@ -178,7 +182,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 // z: the number itself, by which a face of more than four corners gives itself away.
 vec3 roof_corner(int id) {
 	int k = id & 3;
-	return vec3(k == 1 || k == 2 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0, float(id & 4095));
+	return vec3(k == 1 || k == 2 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0, float(id & 16383));
 }
 
 // A repeating line `width` metres wide every `pitch` metres, as the share of a pixel of `px` metres that it fills.
@@ -243,7 +247,7 @@ float roof_box(vec2 q, vec2 lo, vec2 hi, vec2 w) {
 	return a.x * a.y;
 }
 
-// What is drawn on a whole flat roof of tone c (roof_base). q: metres along its longest side and across it; w: metres a pixel,
+// What is drawn on a whole flat roof of tone c (roof_base). q: metres along one side and across it; w: metres a pixel,
 // each way; rim: metres in from the parapet; seed: this roof's own number; lined: 0 where its direction is not known, and nothing
 // may run along it. lean: how its surface tips, along q.
 void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, inout vec3 c, inout vec2 lean) {
@@ -307,13 +311,16 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 	}
 	// along the parapet: the flashing that turns up at the wall, and on a graveled roof the bare strip the stones are kept off
 	float bare = laid == 1 ? 0.5 : (laid == 4 ? 0.3 : 0.24);
-	c = mix(c, flash * tint, clamp((bare - rim) / f + 0.5, 0.0, 1.0));
+	float from = max(rim - 0.5 * f, 0.0);      // (as much of it as the pixel has on the roof)
+	c = mix(c, flash * tint, clamp((bare - from) / (rim + 0.5 * f - from), 0.0, 1.0));
 }
 
 // The sheets and stones of one of the library's faces. what: roof_paint's answer; p: metres in the town; at: where on its face
 // (roof_corner); first: its first corner, x and z in the town and its number; eye: the same point as the camera has it; f: metres
 // a pixel; share: pixel_share; fine: false on the settings that get the tones alone; lean: how its surface tips (town x and z).
-void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float share, bool fine, inout vec3 c, inout vec2 lean) {
+// The two triangles of a rectangle whose corners are not square each work out their own sides. What is decided here goes by what
+// both of them know: which corner is the first, and the line between them.
+void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float share, bool fine, inout vec3 c, inout float rough, inout vec2 lean) {
 	float kind = floor(what);
 	if (!fine && kind != ROOF_PAVE) return;
 	vec2 near = p - first.xy;                                                 // (small numbers hold the small stones)
@@ -335,27 +342,29 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 		e2 = (py * ax.x - px * ay.x) / det;
 	}
 	vec2 size = vec2(length(e1), length(e2));
-	float lined = size.x * size.y > 0.0 && abs(dot(e1, e2)) < 0.12 * size.x * size.y ? 1.0 : 0.0;
+	// (lots are bent to corners of 62 to 118 degrees; those of a hexagon or anything rounder are wider)
+	float lined = size.x * size.y > 0.0 && abs(dot(e1, e2)) < 0.48 * size.x * size.y ? 1.0 : 0.0;
 	// the triangles of a rectangle are its corners 0 1 2 and 0 2 3: any other is a slice of a rounder face, where nothing lines up
-	if (abs(at.z - first.z - (on.x > on.y ? on.x + on.y : 3.0 * on.y - on.x)) > 0.01) lined = 0.0;
+	// (either will do anywhere: at the line between them a pixel's middle may lie in the other one)
+	float turned = at.z - first.z;
+	if (min(abs(turned - (on.x + on.y)), abs(turned - (3.0 * on.y - on.x))) > 0.01) lined = 0.0;
 	vec2 q = on * size;
 	vec2 w = max(share * (abs(ax) + abs(ay)) * size, vec2(0.0001));
-	if (size.x < size.y) { q = q.yx; w = w.yx; size = size.yx; }        // x runs along it, y across
+	float narrow = min(size.x, size.y);
 	if (fine && kind >= ROOF_OWN) {
-		if (lined < 0.5 || size.y < 1.5) { lined = 0.0; q = near; w = vec2(max(f, 0.0001)); size = vec2(1e5); }
+		if (lined < 0.5 || narrow < 1.5) { lined = 0.0; q = near; w = vec2(max(f, 0.0001)); size = vec2(1e5); }
 		int laid = ROOF_MIX[int(kind - ROOF_OWN)];
 		float seed = fract(what);
 		vec2 edge = min(q, size - q);
 		float rim = lined > 0.5 ? min(edge.x, edge.y) : 9.0;
 		// one large roof in three was laid in two goes, with a low curb between: silver beside bare tar, gravel beside pavers
 		float from_cut = q.x - size.x * (0.36 + 0.28 * fract(seed * 57.0));
-		if (lined > 0.5 && size.x > 17.0 && size.y > 9.0 && fract(seed * 43.0) < 0.34) {
+		if (lined > 0.5 && length(e1 + e2) > 19.2 && fract(seed * 43.0) < 0.34) {
 			rim = min(rim, abs(from_cut));
 			if (from_cut > 0.0) {
 				laid = laid == 0 ? 9 : (laid == 9 ? 0 : (laid == 5 ? 2 : (laid == 1 ? 4 : (laid == 4 ? 1 : 5))));
 				seed = fract(seed * 7.7);
-				float unused;
-				roof_base(laid, seed, c, unused);
+				roof_base(laid, seed, c, rough);
 			}
 		}
 		roof_deck(laid, q, w, rim, seed, lined, c, lean);
@@ -364,7 +373,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	if (lined < 0.5) return;
 	float own = csn_hash(floor(first.xy * 4.0) + 0.5);
 	if (!fine || kind == ROOF_PAVE) {
-		if (size.y < 2.4) return;                                             // (a ledge, a coping)
+		if (narrow < 2.4) return;                                             // (a ledge, a coping)
 		c = roof_gray(c, 0.16 * sqrt(dot(c, ROOF_LIGHT) / 0.33), 0.5);
 		if (!fine) return;
 		vec2 slab = size / max(vec2(1.0), round(size / 0.6));
@@ -374,7 +383,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	}
 	bool dark = kind == ROOF_TAR;
 	c *= roof_skin(q, f);
-	if (size.y < 3.9) {
+	if (narrow < 3.9) {
 		c *= 1.0 + (dark ? 0.16 : 0.07) * (own - 0.5);      // one sheet: a tone of its own
 		return;
 	}

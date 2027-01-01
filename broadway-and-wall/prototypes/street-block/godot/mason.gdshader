@@ -84,7 +84,7 @@ void fragment() {
 	}
 	if (v_roof > 0.5) {
 		vec2 lean = vec2(0.0);
-		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, lean);   // (the low settings: tones alone)
+		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, lean);   // (the low settings: tones alone)
 		if (lean != vec2(0.0)) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
 	}
 	// rain darkens what faces up and leaves a sheen

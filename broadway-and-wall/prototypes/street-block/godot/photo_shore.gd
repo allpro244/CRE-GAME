@@ -322,6 +322,7 @@ var _way := Vector2.RIGHT
 
 func docks(piers: Array) -> void:
 	_fenders()
+	_lighthouse()
 	var was := -1
 	for p in piers:
 		_x = p[0]; _way = p[1]
@@ -428,7 +429,55 @@ func _yard(c: Dictionary, k: float, g: float) -> void:
 	for s: float in [-1.0, 0.0, 1.0]: for j in 3: _post(_at(1.4 + 0.25 * j, s * 40.0 + 0.4 * (j - 1)), 1.1 + 0.2 * j, (_way * 0.4 + t * 0.3 * (j - 1)) * 0.2)
 
 
-# A flat deck for helicopters, as four stand along Manhattan's rivers: a low house at its root, three circles to land on
+# THE LIGHTHOUSE. The plan has one off the town's point, in stages of a few metres like a stack of boxes, each with its cornice: from
+# the air a pile of orange lampshades in the river. Here it gets a coat of its own, a round tower of grey stone that draws in toward
+# the top, a gallery, a dark lantern and its dome, on a foot of broken stone; of the boxes inside nothing shows.
+func _lighthouse() -> void:
+	var at := Vector2.INF
+	var wide := 0.0
+	var high := 0.0
+	for b in S.P["buildings"]:
+		if not str(b.get("deco", "")).begins_with("light"): continue
+		if at == Vector2.INF:
+			at = Vector2.ZERO
+			for q in b.ring: at += Vector2(q[0], q[1]) / b.ring.size()
+			for q in b.ring: wide = maxf(wide, at.distance_to(Vector2(q[0], q[1])))
+		high = maxf(high, float(b.height))
+	if at == Vector2.INF: return
+	var u := high / 38.2
+	var stone := Color(0.33, 0.315, 0.285); var iron := Color(0.060, 0.063, 0.060); var copper := Color(0.085, 0.080, 0.070)
+	var foot: Array = range(21).map(func(e): return 0.85 + 0.35 * S.hsh(e % 20, 3.0, 484))
+	_turn(at, [[wide + 6.5, -1.3], [wide + 2.6, 0.35], [wide + 1.2, 0.5]], Color(0.125, 0.118, 0.106), foot)
+	var shell := []
+	for k in 9: shell.append([(wide + 1.15) * (1.0 - 0.455 * k / 8.0), 32.0 * u * k / 8.0])
+	_turn(at, shell, stone)
+	var t := (wide + 1.15) * 0.545
+	_turn(at, [[t, 30.6 * u], [6.0 * u, 31.9 * u], [6.0 * u, 34.0 * u], [3.5 * u, 34.05 * u]], stone * 0.9)
+	_turn(at, [[5.9 * u, 34.0 * u], [5.9 * u, 35.0 * u]], iron * 1.5)
+	_turn(at, [[3.5 * u, 34.0 * u], [3.5 * u, 37.0 * u]], iron)
+	_turn(at, [[4.5 * u, 36.8 * u], [4.35 * u, 38.4 * u], [3.5 * u, 39.5 * u], [1.9 * u, 40.5 * u], [0.5 * u, 41.0 * u], [0.45 * u, 41.9 * u], [0.02, 42.3 * u]], copper)
+	for k in 5:      # its windows, one over the other round the stair
+		var w := Vector2.from_angle(1.3 + 1.1 * k); var z := (4.5 + 5.6 * k) * u
+		var r := (wide + 1.15) * (1.0 - 0.455 * z / (32.0 * u)) + 0.04
+		_side(_paint, at + w * r - w.orthogonal() * 0.45, at + w * r + w.orthogonal() * 0.45, z, z + 1.7, at, Color(0.03, 0.032, 0.035))
+
+
+# something round: `shape` [half its width, height] from the foot up, twenty sides
+func _turn(at: Vector2, shape: Array, col: Color, ragged := []) -> void:
+	for k in shape.size() - 1:
+		var lo: Array = shape[k]; var hi: Array = shape[k + 1]
+		var own: Color = col * (0.94 + 0.12 * S.hsh(k, lo[1], 485))
+		for e in 20:
+			var a := Vector2.from_angle(TAU * e / 20.0); var b := Vector2.from_angle(TAU * (e + 1) / 20.0)
+			var ra: float = ragged[e] if not ragged.is_empty() else 1.0
+			var rb: float = ragged[e + 1] if not ragged.is_empty() else 1.0
+			var p := [at + a * lo[0] * ra, at + b * lo[0] * rb, at + b * hi[0] * rb, at + a * hi[0] * ra]
+			var m := (a + b).normalized()
+			var n := Vector3(m.x * (hi[1] - lo[1]), lo[0] - hi[0], -m.y * (hi[1] - lo[1])).normalized()
+			_mb.quad(_paint, Vector3(p[0].x, lo[1], -p[0].y), Vector3(p[1].x, lo[1], -p[1].y), Vector3(p[2].x, hi[1], -p[2].y), Vector3(p[3].x, hi[1], -p[3].y), n, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, own)
+
+
+# A flat deck for helicopters, as three stand along Manhattan's rivers: a low house at its root, three circles to land on
 func _heliport(long: float, half: float) -> void:
 	_deck(-3.0, 15.0, half * 0.55, S._M["land"])
 	_deck(14.5, long, half, S._M["land"])

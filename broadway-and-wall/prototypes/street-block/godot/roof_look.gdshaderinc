@@ -70,12 +70,13 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		if (rg > 1.38 && rg < 1.54 && bg > 0.74 && bg < 0.82) {
 			if (light < 0.118 && up > 0.45 && up < 0.985) c = vec3(0.34, 0.255, 0.17);
 			else if (s.g > 0.372 && s.g < 0.42) c = roof_gray(c, light * 0.85, 0.6);
-			return ROOF_NONE;
+			else return ROOF_NONE;
+			return ROOF_PLAIN;
 		}
 		// the gray lids of tanks: weathered boards
 		if (up > 0.72 && up < 0.985 && rg > 1.02 && rg < 1.08 && bg > 0.89 && bg < 0.95 && light > 0.1 && light < 0.155) {
 			c = roof_gray(c, light * 1.5, 0.4);
-			return ROOF_NONE;
+			return ROOF_PLAIN;
 		}
 	}
 	// the brown machines are gray, as they are sold
@@ -93,8 +94,9 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
 		if (kind.x < 0.93 || (s.g > 0.375 && s.g < 0.47 && rg > 1.005 && rg < 1.046 && bg > 0.92 && bg < 0.97)) {
 			// A design's own flat roof: nearly all of them have one paint, the rest a row of their own. What this one is laid with
-			// goes by its height, which all its faces share and its neighbours rarely do: each level of a building has its own roof.
-			float h = csn_hash(vec2(floor(y * 20.0 + 0.5), 7.0));
+			// goes by its height and its building's batch of paint. All its faces share both, its neighbours do not, and each level
+			// of a building has its own roof.
+			float h = csn_hash(vec2(floor(y * 20.0 + 0.5), 7.0 + dot(floor(s * 255.0 + 0.5), vec3(1.0, 7.0, 3.0))));
 			float own = 0.02 + 0.96 * fract(h * 137.0);
 			roof_base(ROOF_MIX[int(h * 9.99)], own, c, kind.x);
 			return ROOF_OWN + floor(h * 9.99) + own;
@@ -107,7 +109,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		if (rg < 0.94) {
 			if (bg > 1.0) return ROOF_NONE;                                   // (a pit)
-			c = roof_gray(c, 0.062 * sqrt(light / 0.148), 0.18);              // green cap sheet: dark, and hardly green
+			c = roof_gray(c, 0.06 * sqrt(light / 0.148), 0.08);               // green cap sheet: dark, and hardly green
 			kind.x = 0.9;
 			return ROOF_TAR;
 		}
@@ -359,7 +361,7 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 	float own = csn_hash(floor(first.xy * 4.0) + 0.5);
 	if (kind == ROOF_PAVE) {
 		if (size.y < 2.4) return;                                             // (a ledge, a coping)
-		c = roof_gray(c, 0.22 * sqrt(dot(c, ROOF_LIGHT) / 0.33), 0.6);
+		c = roof_gray(c, 0.2 * sqrt(dot(c, ROOF_LIGHT) / 0.33), 0.35);
 		if (!fine) return;
 		vec2 slab = size / max(vec2(1.0), round(size / 0.6));
 		c *= 1.0 + 0.16 * (1.0 - smoothstep(0.12, 0.3, f)) * (csn_hash(floor(q / slab) + own * 91.0) - 0.5);

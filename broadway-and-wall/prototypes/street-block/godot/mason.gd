@@ -138,6 +138,8 @@ const FITS := {
 	"wallst": [10.0, 18, 85, 14.0],
 	"steeple": [9.0, 14, 50, 11.0],
 	"tankhouse": [8.0, 10, 42, 11.0],
+	"bluetile": [10.0, 8, 60, 16.0], "sunpyre": [12.0, 8, 45, 11.0], "telephone": [14.0, 10, 60, 9.0], "clocktower": [12.0, 12, 55, 15.0], "dome": [12.0, 12, 72, 17.0],
+	"sweep": [16.0, 14, 60, 14.0], "pediment": [14.0, 12, 55, 15.0], "cornice": [9.0, 12, 75, 17.0], "octagon": [16.0, 12, 60, 12.0],
 }
 const ANY := [8.5, 1, 90]
 # How narrow a step of a player's own may be, in metres (../../mason fuzz: every design is whole down to it).
@@ -153,7 +155,7 @@ const TOWERS := {
 	"t_lattice": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1990, NOW], "t_bronze": [18.0, 90.0, 3.0, 30, 100, 0.85, 5.0, 2000, NOW],
 	"t_shards": [14.0, 60.0, 2.5, 28, 100, 1.0, 4.0, 2000, NOW], "t_woven": [18.0, 50.0, 2.5, 30, 100, 0.85, 4.0, 2000, NOW],
 	"t_houses": [14.0, 50.0, 2.6, 28, 90, 1.0, 4.0, 2000, NOW], "t_feather": [15.0, 40.0, 1.7, 45, 110, 1.3, 7.0, 2000, NOW],
-	"t_petals": [18.0, 42.0, 2.0, 22, 90, 0.9, 4.0, 1958, 1982],
+	"t_petals": [18.0, 42.0, 2.0, 22, 90, 0.9, 4.0, 1958, 1982], "t_sunburst": [18.0, 55.0, 2.5, 28, 100, 0.85, 3.9, 1928, 1945],
 }
 const LIVED_IN := ["t_petals", "t_houses"]      # (all balconies: the town gives neither to an office)
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
@@ -162,7 +164,8 @@ const SHOPS := {"palazzo": [2], "georgian": [2], "battery": [2, 3], "laureate": 
 	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2], "parkglass": [2], "whiteframe": [2], "clearglass": [2], "bottle": [2], "greyglass": [2], "marbleslab": [2], "fintower": [2], "bronzeglass": [2], "blueglass": [2], "stripeglass": [2],
 	"castiron": [2, 3], "puck": [2], "chelsea": [2, 3], "tudor": [2], "garment": [2], "ribbon": [2, 3], "pyramid": [2], "rosehill": [2, 3], "corinth": [2, 3], "ford": [2],
 	"basket": [2, 3], "squares": [2, 3], "arched": [2, 3], "franklin": [2, 3], "canal": [2, 3], "speckle": [2, 3], "rounded": [2, 3], "deepgrid": [2, 3],
-	"banker": [2], "lantern": [2], "wallst": [2], "steeple": [2], "tankhouse": [2]}
+	"banker": [2], "lantern": [2], "wallst": [2], "steeple": [2], "tankhouse": [2],
+	"bluetile": [2, 3], "sunpyre": [2, 3], "telephone": [2, 3], "clocktower": [2], "dome": [2], "sweep": [2], "pediment": [2], "cornice": [2], "octagon": [2]}
 
 # How often the town has each finish of a design, one share a finish: brick and stone fill a street, the bold ones stay a surprise.
 const COMMON := {
@@ -173,13 +176,15 @@ const COMMON := {
 	"spiral": [3, 3, 3, 2, 2, 1], "blades": [3, 3, 3, 3, 1, 1], "prewar": [5, 3, 2, 3, 2, 2], "tenement": [5, 2, 3, 2, 3, 1], "brown": [4, 4, 2, 4, 2, 1], "palazzo": [5, 3, 2, 3, 2, 1], "whiteloft": [5, 3, 2, 3, 2, 2], "georgian": [5, 3, 2, 2, 3, 2],
 	"flats": [5, 3, 3, 3, 2, 1], "mansard": [4, 3, 2, 2, 2, 2], "bowed": [5, 3, 3, 3, 2, 2], "concourse": [5, 3, 2, 3, 1, 1], "mainst": [5, 3, 2, 2, 2, 3], "bank": [5, 3, 2, 3, 2, 1], "store": [4, 3, 3, 3, 2, 2], "deco": [6, 3, 1, 1, 3, 1],
 	"gothic": [3, 3, 3, 2, 3, 1], "lofts": [5, 3, 3, 3, 2, 2], "ladies": [4, 2, 3, 3, 2, 1], "daylight": [3, 3, 3, 3, 2, 1], "saw": [3, 3, 3, 2, 2, 2], "liner": [5, 2, 3, 3, 1, 1],
-	"t_gilt": [4, 2, 2, 2], "t_spire": [5, 2, 1, 2], "t_lattice": [4, 2, 1, 2], "t_split": [3, 3, 2, 2], "t_granite": [5, 2, 1, 2], "t_bronze": [3, 3, 1, 2], "t_shards": [4, 2, 2, 1], "t_woven": [4, 2, 2, 1], "t_houses": [3, 2, 2, 1], "t_feather": [3, 2, 2, 2], "t_petals": [4, 2, 2, 2],
+	"t_gilt": [4, 2, 2, 2], "t_spire": [5, 2, 1, 2], "t_lattice": [4, 2, 1, 2], "t_split": [3, 3, 2, 2], "t_granite": [5, 2, 1, 2], "t_bronze": [3, 3, 1, 2], "t_shards": [4, 2, 2, 1], "t_woven": [4, 2, 2, 1], "t_houses": [3, 2, 2, 1], "t_feather": [3, 2, 2, 2], "t_petals": [4, 2, 2, 2], "t_sunburst": [4, 2, 1, 2],
 	"parkglass": [4, 3, 2, 2, 2, 2], "whiteframe": [5, 3, 2, 2, 2, 1], "clearglass": [4, 3, 2, 1, 1, 3], "bottle": [3, 3, 3, 2, 2, 2],
 	"greyglass": [4, 2, 2, 3, 2, 2], "marbleslab": [4, 3, 2, 2, 2, 1], "fintower": [4, 3, 2, 2, 2, 1], "bronzeglass": [4, 3, 2, 2, 2, 2], "blueglass": [4, 3, 2, 1, 3, 1], "stripeglass": [4, 2, 2, 3, 2, 1],
 	"castiron": [5, 3, 3, 2, 1, 2], "puck": [5, 3, 3, 3, 1, 1], "chelsea": [5, 3, 3, 2, 2, 1], "tudor": [5, 3, 3, 2, 2, 1], "garment": [5, 3, 3, 2, 2, 1],
 	"ribbon": [5, 3, 3, 3, 2, 1], "pyramid": [5, 3, 3, 2, 2, 1], "rosehill": [4, 3, 3, 2, 2, 2], "corinth": [5, 3, 2, 3, 2, 1], "ford": [4, 3, 3, 2, 2, 2],
 	"basket": [5, 3, 3, 2, 2, 1], "squares": [4, 3, 3, 2, 2, 1], "arched": [5, 3, 3, 2, 2, 1], "franklin": [5, 3, 3, 2, 2, 1], "canal": [5, 3, 3, 2, 2, 1], "speckle": [5, 3, 3, 2, 2, 1], "rounded": [4, 3, 3, 2, 2, 1], "deepgrid": [5, 3, 3, 2, 2, 1],
 	"banker": [5, 3, 3, 2, 2, 1], "lantern": [5, 3, 3, 2, 2, 1], "wallst": [5, 3, 3, 2, 2, 1], "steeple": [5, 3, 3, 2, 2, 1], "tankhouse": [5, 3, 3, 2, 2, 1],
+	"bluetile": [5, 2, 3, 2, 2, 1], "sunpyre": [5, 3, 3, 2, 2, 2], "telephone": [4, 2, 2, 4, 3, 1], "clocktower": [4, 3, 3, 2, 1, 2], "dome": [4, 3, 2, 2, 2, 2],
+	"sweep": [4, 3, 2, 1, 3, 3], "pediment": [3, 2, 3, 3, 3, 1], "cornice": [4, 2, 3, 3, 1, 3], "octagon": [4, 3, 2, 1, 3, 1],
 }
 
 # THE COLOURS OF A SKYLINE (owner, 2026-12-31: first too many red and brown towers, then "worse due to a lack of color"). What
@@ -199,6 +204,8 @@ const TINT := {
 	"pyramid": [2, 2, 0, 3, 2, 1], "rosehill": [3, 2, 3, 0, 2, 1], "corinth": [1, 2, 0, 3, 2, 0], "ford": [2, 0, 3, 2, 0, 1], "basket": [2, 0, 2, 0, 3, 2], "squares": [0, 1, 3, 2, 3, 2], "arched": [1, 0, 2, 2, 3, 2],
 	"franklin": [2, 2, 0, 0, 2, 3], "canal": [2, 2, 0, 0, 0, 0], "speckle": [2, 2, 1, 3, 2, 0], "rounded": [2, 1, 3, 0, 2, 2], "deepgrid": [0, 2, 3, 2, 2, 0], "banker": [3, 0, 3, 0, 1, 2], "lantern": [0, 0, 3, 1, 3, 2],
 	"wallst": [0, 3, 0, 0, 3, 2], "steeple": [0, 3, 0, 3, 0, 2], "tankhouse": [0, 3, 0, 0, 3, 2],
+	"bluetile": [4, 4, 4, 1, 0, 0], "sunpyre": [1, 2, 2, 1, 2, 4], "telephone": [2, 2, 2, 1, 0, 2], "clocktower": [0, 2, 1, 2, 2, 3], "dome": [1, 2, 2, 2, 0, 3],
+	"sweep": [0, 1, 2, 0, 3, 4], "pediment": [2, 2, 1, 4, 1, 0], "cornice": [2, 2, 0, 1, 2, 1], "octagon": [2, 0, 2, 2, 3, 0],
 }
 # From how many floors, how much of its share a finish of each of these colours keeps: a tall tower is seldom red, and seldom
 # grey, and more often buff or glass, so that every part of a skyline has some of each. A low street keeps its red brick.
@@ -262,6 +269,7 @@ const USUAL := {
 		"chelsea": [1880, 1912, 5, 12, 0.8], "tudor": [1922, 1942, 8, 30, 1.0], "corinth": [1980, 2003, 12, 50, 0.8], "rosehill": [2014, NOW, 14, 55, 0.9],
 		"arched": [2018, NOW, 18, 75, 0.5], "franklin": [2012, NOW, 8, 32, 0.9], "canal": [2012, NOW, 6, 26, 0.8], "speckle": [2010, NOW, 14, 50, 0.9], "rounded": [2012, NOW, 12, 48, 0.8], "deepgrid": [2014, NOW, 7, 24, 0.8],
 		"tankhouse": [1922, 1942, 12, 38, 1.5], "steeple": [1922, 1938, 18, 48, 0.5],
+		"sunpyre": [1926, 1940, 9, 28, 0.5], "dome": [1984, 2008, 20, 70, 0.7], "cornice": [1988, NOW, 14, 70, 1.1], "octagon": [1963, 1984, 14, 40, 0.3],
 	},
 	"office": {
 		"lofts": [0, 1915, 3, 6, 1.5], "brown": [0, 1915, 2, 5, 0.1], "bank": [0, 1940, 1, 4, 1.0], "palazzo": [1890, 1940, 7, 26, 3.0],
@@ -278,6 +286,8 @@ const USUAL := {
 		"ford": [1964, 1990, 4, 14, 0.8], "pyramid": [1984, 2005, 20, 60, 0.9],
 		"basket": [2015, NOW, 10, 55, 0.8], "squares": [2012, NOW, 12, 55, 0.7], "arched": [2018, NOW, 20, 75, 0.4], "canal": [2012, NOW, 6, 22, 0.5],
 		"banker": [1906, 1934, 18, 52, 2.2], "lantern": [1913, 1937, 16, 48, 1.8], "wallst": [1924, 1940, 24, 85, 2.6],
+		"bluetile": [1929, 1948, 14, 55, 1.4], "sunpyre": [1924, 1940, 8, 42, 1.6], "telephone": [1924, 1940, 14, 58, 1.9], "clocktower": [1907, 1932, 14, 52, 1.3], "dome": [1984, 2004, 18, 60, 0.5],
+		"sweep": [1970, 1990, 16, 58, 1.2], "pediment": [1982, 2004, 16, 52, 1.2], "cornice": [1988, NOW, 14, 60, 0.7], "octagon": [1962, 1985, 16, 58, 1.2],
 	},
 	"hotel": {
 		"mainst": [0, 1930, 1, 3, 0.4], "mansard": [0, 1932, 4, 18, 1.4], "palazzo": [1895, 1940, 7, 22, 1.2], "prewar": [1905, 1948, 6, 20, 1.2],
@@ -294,6 +304,7 @@ const USUAL := {
 		"pyramid": [1986, 2006, 18, 50, 0.25], "rosehill": [2014, NOW, 12, 45, 0.5],
 		"arched": [2018, NOW, 18, 60, 0.4], "franklin": [2012, NOW, 8, 28, 0.5],
 		"steeple": [1922, 1938, 15, 48, 2], "tankhouse": [1922, 1942, 12, 34, 0.8], "lantern": [1913, 1937, 16, 40, 0.6],
+		"bluetile": [1930, 1948, 14, 45, 0.5], "clocktower": [1924, 1936, 14, 40, 0.6], "dome": [1984, 2008, 16, 60, 0.5], "cornice": [1988, NOW, 14, 60, 0.5], "octagon": [1963, 1985, 14, 44, 0.4],
 	},
 	"industrial": {
 		"lofts": [0, 1925, 3, 7, 4.0], "saw": [0, NOW, 1, 3, 2.4], "daylight": [1903, 1990, 2, 9, 2.2], "whiteloft": [1895, 1930, 4, 10, 0.6],
@@ -319,7 +330,8 @@ const HEIRS := {"strip": "market", "streamline": "liner", "motel": "liner", "fle
 # SHOWY DESIGNS (owner, 2026-12-31). One such building is a sight and ten are wallpaper: how many of each a town has at most,
 # the tallest first. All of them are towers: no block under TALL floors gets one.
 const FEW := {"banded": 2, "pyramid": 2, "stairs": 2, "spiral": 2, "blades": 2, "copper": 2, "ripple": 2, "rods": 2, "arches": 2, "arched": 2, "basket": 2, "corinth": 2,
-	"banker": 4, "lantern": 4, "wallst": 4, "steeple": 4}
+	"banker": 4, "lantern": 4, "wallst": 4, "steeple": 4,
+	"bluetile": 3, "telephone": 4, "clocktower": 3, "dome": 3, "sweep": 2, "pediment": 2, "octagon": 2}
 
 
 # The design of a building nobody gave one, on the plot `s` (_plot), or "" where the walls of its style `fam` stay (never
@@ -382,7 +394,7 @@ func _heir(it: Dictionary, fam: String, bbl: String, ring: PackedVector2Array, f
 const TALL := 12              # floors
 const SEEN := 25.0            # metres for each floor: how far off a building is told from another
 const ALIKE := 0.3            # and of that, how far off the same shape in other colours still looks like a copy
-const TOPPED := ["banker", "lantern", "wallst", "steeple", "gothic", "deco"]            # the designs whose shapes each have a famous top of their own
+const TOPPED := ["banker", "lantern", "wallst", "steeple", "gothic", "deco", "clocktower", "dome", "pediment"]            # the designs whose shapes each have a famous top of their own
 const BOOKS := "user://looks"
 var looks := {}               # bbl -> {key ("" = older walls), shape, finish, floors, asked}: a game's tall buildings
 var _twins := {}              # design -> {bbl: [shape, finish, where it stands, floors]}: every tall one, the town's own too

@@ -37,21 +37,19 @@ static func from_args() -> void:
 # 20 (SLUM, the spectral library of urban materials, Kotthaus et al. 2014, samples A001 to A010), weathered cement and
 # concrete 21 to 38 (C001 to C008), granite 34 to 52 (G001 to G004), brick 13 to 26 (B004 to B013). Paint on the road is what
 # is left of it after some years of wheels.
-# A city's ground lies at the dark end of those: nobody washes it. In twelve photographs of New York from the air sunlit asphalt
-# is drawn at 96 to 135 and sidewalks at 155 to 211, which is 8 to 10 and 18 to 23 in a hundred: two to one.
 const GROUND := {
-	"asphalt": Vector3(0.093, 0.091, 0.089), "avenue": Vector3(0.090, 0.087, 0.082), "alley": Vector3(0.102, 0.099, 0.093),
-	"trench": Vector3(0.050, 0.049, 0.048), "gutter": Vector3(0.130, 0.124, 0.112),
-	"sidewalk": Vector3(0.212, 0.203, 0.186), "kerbstone": Vector3(0.245, 0.240, 0.229), "land": Vector3(0.165, 0.157, 0.142),
-	"forecourt": Vector3(0.150, 0.142, 0.128), "plazapave": Vector3(0.212, 0.197, 0.173), "plazastone": Vector3(0.234, 0.224, 0.208),
-	"esplanade": Vector3(0.168, 0.158, 0.142), "coping": Vector3(0.213, 0.204, 0.189), "court": Vector3(0.200, 0.186, 0.160),
+	"asphalt": Vector3(0.118, 0.116, 0.114), "avenue": Vector3(0.115, 0.111, 0.104), "alley": Vector3(0.128, 0.125, 0.119),
+	"trench": Vector3(0.062, 0.061, 0.059), "gutter": Vector3(0.17, 0.163, 0.147),
+	"sidewalk": Vector3(0.29, 0.277, 0.252), "kerbstone": Vector3(0.30, 0.295, 0.283), "land": Vector3(0.2, 0.19, 0.172),
+	"forecourt": Vector3(0.225, 0.212, 0.19), "plazapave": Vector3(0.27, 0.25, 0.218), "plazastone": Vector3(0.29, 0.278, 0.258),
+	"esplanade": Vector3(0.19, 0.178, 0.16), "coping": Vector3(0.25, 0.24, 0.222), "court": Vector3(0.24, 0.223, 0.19),
 	"grass": Vector3(0.053, 0.071, 0.027), "meadow": Vector3(0.060, 0.075, 0.031),
 	"vacant": Vector3(0.158, 0.136, 0.104), "shoulder": Vector3(0.15, 0.13, 0.096), "soil": Vector3(0.066, 0.051, 0.036),
 	"playsoft": Vector3(0.165, 0.052, 0.032), "buslane": Vector3(0.26, 0.065, 0.05), "bikelane": Vector3(0.075, 0.19, 0.09),
 }
-const WALKS := [Vector3(0.214, 0.205, 0.187), Vector3(0.165, 0.122, 0.099), Vector3(0.190, 0.184, 0.172), Vector3(0.152, 0.157, 0.159),
-	Vector3(0.222, 0.208, 0.184)]
-const PAINT := {"white": Vector3(0.50, 0.495, 0.47), "yellow": Vector3(0.48, 0.275, 0.06)}
+const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.215, 0.158, 0.128), Vector3(0.245, 0.238, 0.224), Vector3(0.198, 0.204, 0.206),
+	Vector3(0.300, 0.280, 0.246)]
+const PAINT := {"white": Vector3(0.58, 0.575, 0.55), "yellow": Vector3(0.56, 0.32, 0.07)}
 
 
 # the measured tones, handed to the paving's materials (streets.gd ground_materials)

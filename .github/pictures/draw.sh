@@ -5,6 +5,7 @@
 #   cut       a view to cut the town to, as crop_view.py takes it; or "x,y,radius"
 #   ref       a commit whose godot folder is drawn in place of this branch's
 #   graphics, size, args, only      as tools/city-views.gd takes them
+#   run       instead of views: commands for bash, in the street-block folder, with the project at /tmp/dev and results for $OUT
 #   asks      requests as its --live takes them: "8|NAME:x,y,dist,yaw,tilt,hour,month,weather,lens;…", "old 8|…", "raw 8|…", "bare 2|…", "at=low 8|…"
 set -uo pipefail
 ROOT=$GITHUB_WORKSPACE; HERE=$ROOT/.github/pictures; P=$ROOT/broadway-and-wall/prototypes/street-block; S=/tmp/pics
@@ -23,6 +24,11 @@ find /tmp/dev -maxdepth 1 -type l \( -name '*.gd' -o -name '*.gdshader' -o -name
 for f in "$P"/godot/*.gd "$P"/godot/*.gdshader "$P"/godot/*.gdshaderinc; do ln -sfn "$f" /tmp/dev/$(basename "$f"); done
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' "$P/godot/project.godot" > /tmp/dev/project.godot
 godot --headless --path /tmp/dev --import > /tmp/import.log 2>&1 || true; say "imported"
+run=$(get run "")
+if [ -n "$run" ]; then
+  cd "$P"; export OUT=$S/out TOWNS=$S/payloads VK_ADD_LAYER_PATH=$S/lazy; say "$run"
+  timeout 3300 bash -c "$run" > $S/out/$name.txt 2>&1; r=$?; say "ended with $r"; tail -40 $S/out/$name.txt | cut -c1-240; exit $r
+fi
 if [ -n "$cut" ]; then
   case $cut in *,*,*,*) python3 -I $HERE/crop_view.py "$town" $S/town.json "$cut" "$(get pad 90)" ;; *) python3 -I $HERE/crop_payload.py "$town" $S/town.json ${cut//,/ } ;; esac || exit 1
   town=$S/town.json

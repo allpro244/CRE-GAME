@@ -23,7 +23,6 @@ var _drawn := {}             # those of them that lie on a stretch here
 var added: Array = []        # the crosswalks drawn here that it does not know, as its own are kept: [middle, across the street, half]
 const WALK_CELL := 20.0
 var _walk_cells := {}        # cell -> the crosswalks drawn here (see on_walk)
-var full := false            # cars at both kerbs of the narrow streets (see _sides)
 
 
 func _init(streets) -> void:
@@ -152,11 +151,11 @@ func _green(st: Dictionary) -> float:
 
 # How much of the light a road gives back. One in ten was paved this year; the most are ten to twenty years old.
 static func _tone(h: float, k: float) -> float:
-	if h < 0.10: return 0.040 + 0.012 * k
-	if h < 0.28: return 0.058 + 0.018 * k
-	if h < 0.74: return 0.078 + 0.024 * k
-	if h < 0.94: return 0.102 + 0.022 * k
-	return 0.128 + 0.026 * k
+	if h < 0.10: return 0.043 + 0.012 * k
+	if h < 0.27: return 0.066 + 0.02 * k
+	if h < 0.72: return 0.095 + 0.03 * k
+	if h < 0.93: return 0.125 + 0.025 * k
+	return 0.16 + 0.04 * k
 
 
 # The kerb on this side of a stretch: where the plan says it is, or (the widest roads lie off their middle, or are wider than the
@@ -245,8 +244,7 @@ func _walks(st: Dictionary) -> void:
 	for e in 2:
 		var node: Dictionary = nodes[st.nodes[e]]
 		if S.plan.in_plaza(node.at): continue
-		# (two streets that end in each other at a corner have them too; round a mere bend only the crossings the town has)
-		var meets: bool = node.legs.size() > 2 or (node.legs.size() == 2 and not node.has("bend"))
+		var meets: bool = node.legs.size() > 2      # (elsewhere only the crossings the town has: people walk there and cars stop)
 		if S.edge != null and S.edge.lonely(node.at, S.edge.country): continue
 		var o: Vector2 = st.a if e == 0 else st.a + st.t * st.len
 		var d: Vector2 = st.t if e == 0 else -st.t
@@ -335,23 +333,20 @@ func off_record(known: Array) -> void:
 			var empty := true
 			for i in int((st.len - st.cuts[0] - st.cuts[1]) / 3.0): empty = empty and not _near(parked, line + st.t * (st.cuts[0] + i * 3.0) - n * 1.15)
 			if not empty: continue
-			var taken: float = 0.14 if S.plan.thin_at(line + st.t * st.len * 0.5 + n * 8.0) else S.FULL
-			var more: bool = st.more[1 - side]
-			var rows: Dictionary = S._more_rows if more else S._spare
-			var at: float = st.cuts[0] + (7.0 if more else 8.5)
+			var full: float = 0.14 if S.plan.thin_at(line + st.t * st.len * 0.5 + n * 8.0) else S.FULL
+			var at: float = st.cuts[0] + 8.5
 			while true:
 				var h := fposmod(st.seed * 97.0 + at * 0.618, 1.0)
-				if more: h = S.hsh(line.x + at, line.y - at, 16)
-				var kind: String = S.CARS[int(h * S.CARS.size())] if h > 0.05 else "car_taxi"
+				var kind: String = S.CARS[int(h * S.CARS.size())] if h > 0.06 else "car_taxi"
 				var long: float = S._car_len(kind)
-				if at + long > st.len - st.cuts[1] - (6.5 if more else 8.0): break
+				if at + long > st.len - st.cuts[1] - 8.0: break
 				var q: Vector2 = line + st.t * (at + long * 0.5) - n * 1.15
-				if S.hsh(q.x, q.y, 17) < taken and S._may_park(q, st.t, -n, long) and not on_walk(q, long):
+				if S.hsh(q.x, q.y, 17) < full and S._may_park(q, st.t, -n, long) and not on_walk(q, long):
 					q += n * (S.hsh(q.y, q.x, 21) - 0.5) * 0.12
 					# (right-hand traffic: the kerb is on a car's right)
 					var x := Transform3D(Basis(Vector3.UP, S._yaw_of(_left(n)) - PI * 0.5 + (S.hsh(q.x, q.y, 22) - 0.5) * 0.04), S.g3(q.x, q.y, 0.04))
-					rows.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
-				at += long + (0.6 if more else 1.0) + 0.6 * fposmod(h * 31.0, 1.0)
+					S._spare.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
+				at += long + 1.0 + 0.6 * fposmod(h * 31.0, 1.0)
 
 
 # ------------------------------------------------------------------ the sheets
@@ -539,21 +534,6 @@ func _signs(mb, M: Dictionary, st: Dictionary) -> void:
 			S._arrow(mb, mat, at.call(held[e] + 7.0, TAKEN[side] + room * w[0]), fwd, way)
 
 
-# does this street, followed round its bends, end in a dead end?
-func _blind(st: Dictionary) -> bool:
-	for e in 2:
-		var on := st
-		var end := e
-		for i in 20:
-			var n: Dictionary = nodes[on.nodes[end]]
-			if n.legs.size() < 2: return true
-			if not n.has("bend"): break
-			var l: Dictionary = n.legs[1 if is_same(n.legs[0].st, on) else 0]
-			on = l.st
-			end = 1 - l.end
-	return false
-
-
 # What runs along its left and its right kerb (_side). A street of 3.9 to 4.2 m a side has room for one row, which stands on the
 # same side of every street that runs this way, before houses only (streets.gd _faces). Nothing stands where the town ends.
 func _sides(st: Dictionary) -> Array:
@@ -571,18 +551,6 @@ func _sides(st: Dictionary) -> Array:
 	var row := 1 if n.x + n.y * 0.13 >= 0.0 else 0
 	if not wild and st.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) >= S.ONE_ROW - 0.01 and p.road[first if row == 1 else 1 - first] < INF:
 		if S.plan.room_beside(ends[row] + st.t * st.cuts[0], ends[row] + st.t * (st.len - st.cuts[1]), n if row == 1 else -n): out[row] = 4
-	# The plan parks no car on a street of 6.8 to 7.2 m and a single row on one of 7.8, so that two can pass: 40 of 100 m of kerb in the
-	# small town and half of the big ones' stood empty. In New York such a street runs one way, past one row or between two. (traffic.gd
-	# lets it run one way by itself where less than 5 m is clear; a dead end has to let them out again and keeps one row.)
-	st["more"] = [false, false]
-	if full and not wild and st.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) > 3.1:
-		var both: bool = st.left + st.right > 7.7 and not _blind(st)
-		# (one row: on the side where more of the road lies, or nothing gets by)
-		var one := row if absf(st.left - st.right) < 0.2 else int(st.right > st.left)
-		for i in 2:
-			if out[i] != 0 or p.road[1 - first if i == 0 else first] == INF or not (both or (i == one and out[1 - i] == 0)): continue
-			out[i] = 4
-			st.more[i] = true
 	st["sides"] = out
 	return out
 

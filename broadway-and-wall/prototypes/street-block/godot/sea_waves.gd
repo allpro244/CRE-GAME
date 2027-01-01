@@ -1,10 +1,8 @@
-# THE HARBOUR'S WAVES. A light breeze of 4.5 m/s over 5 km of harbour raises waves of some 4.5 m from crest to crest and 15 cm high
-# (JONSWAP, Hasselmann et al. 1973), and on them ripples down to a hand's breadth, every one at its own speed; and among them
-# run, from all sides, the long low waves that ships leave. The card works them out on two square pieces of water that repeat
-# without a seam, one of waves and one of ripples: red and green how steep the water is down the wind and across it, blue and
-# alpha the squares of both. Each is the sum of every wave that fits it, 130,000 and more, each as strong as chance has it: a
-# hundred of them, as there were once, ran on side by side and combed the sea from shore to shore. A fast Fourier transform
-# (Cooley and Tukey 1965; for water Tessendorf 2001) sums them in two passes, one along the rows and one down the columns.
+# THE HARBOUR'S WAVES. A breeze of 7 m/s over 5 km of harbour raises waves of some 6 m from crest to crest and 25 cm high
+# (JONSWAP, Hasselmann et al. 1973), short and steep, and on them ripples down to a hand's breadth, every one at its own
+# speed; and among them run, from all sides, the long low waves that ships leave. The card works them out on two square pieces
+# of water that repeat without a seam, one of waves and one of ripples: red and green how steep the water is down the wind and
+# across it, blue and alpha the squares of both.
 #
 # The smaller sizes of each picture hold the means of the larger. So where a pixel is wider than a wave, what is left of the
 # wave is how much its slopes scatter (the mean of the squares less the square of the mean), and that is exactly what the sea
@@ -15,14 +13,15 @@ extends RefCounted
 const SIZE := 512
 const LEVELS := 10
 const TILE := [256.0, 24.0]       # metres a side: waves, ripples
-const LONGEST := [16.0, 1.25]     # and what they hold, metres from crest to crest
+const LONGEST := [14.0, 1.25]     # and what they hold, metres from crest to crest
 const SHORTEST := [1.25, 0.11]
-const PEAK := 4.5                 # the commonest wave for that wind and that much open water
-# The mean square slope each holds. All of the sea's at 4.5 m/s is 0.026 (Cox and Munk 1954: 0.003 + 0.00512 x the wind), half of
+const MANY := [110, 100]          # how many wave trains each is the sum of
+const PEAK := 6.2                 # the commonest wave for that wind and that much open water
+# The mean square slope each holds. All of the sea's at 7 m/s is 0.039 (Cox and Munk 1954: 0.003 + 0.00512 x the wind), half of
 # it in waves longer than 30 cm (their sea under a film of oil, 0.008 + 0.00156 x the wind). sea.gdshader adds the rest.
-const SLOPES := [0.0085, 0.0115]
-const SHIPS := Vector2(12.0, 26.0)      # ships' waves, metres long,
-const SHIPS_SLOPE := 0.0010             # and how steep they are
+const SLOPES := [0.0130, 0.0150]
+const SHIPS := 14                 # trains of ships' waves, 12 to 26 m long,
+const SHIPS_SLOPE := 0.0022       # and how steep they are
 const AGAIN := 600.0              # seconds: then it starts over, with no break
 
 # THE TOWN IN THE WATER. Waves draw what stands on the shore out into long soft columns: the water under a town is dark with its
@@ -32,7 +31,7 @@ const AGAIN := 600.0              # seconds: then it starts over, with no break
 # the town has changed.
 #
 # Ponds and streams lie in the middle of it. They are small, so each of their pixels looks for itself, over the bank, in the maps
-# the windows use (world.gd ReflectionField): the trees' crowns and the houses' heights. So do the harbour's along the shore.
+# the windows use (world.gd ReflectionField): the trees' crowns and the houses' heights.
 const LINES := Vector2i(256, 256)
 const OUTLINE_AGAIN := 3.0        # seconds between two of those at least
 
@@ -50,7 +49,7 @@ var _rids: Array[RID] = []
 var _pipe := RID()
 var _half_pipe := RID()
 var _sets: Array = []             # by tile: [drawing it, then halving it level by level]
-var _push: Array = []             # and what it is told of its waves
+var _many: Array = []             # and of how many wave trains it is
 var _sky: Node
 var outline: Texture2DRD
 var _line_shader := RID()
@@ -123,7 +122,7 @@ func end() -> void:
 	for p in pictures: p.texture_rd_rid = RID()
 	if outline != null: outline.texture_rd_rid = RID()
 	if not _rids.is_empty(): RenderingServer.call_on_render_thread(_free.bind(_rids.duplicate()))
-	_rids.clear(); pictures.clear(); _sets.clear(); _push.clear()
+	_rids.clear(); pictures.clear(); _sets.clear(); _many.clear()
 	outline = null
 	_lines = RID()
 	_field_drawn = null
@@ -176,20 +175,34 @@ func _look_at_town() -> void:
 	RenderingServer.call_on_render_thread(_draw_outline.bind(field.texture.get_rid(), box.size, reach))
 	for m in _materials:
 		m.set_shader_parameter("town", Vector3(box.get_center().x, box.get_center().y, reach))
+		if float(m.get_shader_parameter("shallow")) < 0.5: continue
 		m.set_shader_parameter("heights", field.texture)
 		m.set_shader_parameter("heights_at", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
 
 
-# What the card has to know of one tile's waves. Every octave of waves shorter than the commonest has the same share of the slopes;
-# longer ones soon die out. (A ring of waves that fit the tile n times holds 6.28 n of them.)
-static func told(i: int) -> PackedFloat32Array:
-	var sum := 0.0
-	for n in range(ceili(TILE[i] / LONGEST[i]), floori(TILE[i] / SHORTEST[i]) + 1):
-		var beat: float = PEAK * n / TILE[i]      # how often it comes, against the commonest, squared
-		sum += TAU * exp(-1.25 / (beat * beat)) / n
-	var ships := PI * (pow(TILE[i] / SHIPS.x, 2.0) - pow(TILE[i] / SHIPS.y, 2.0))
-	return PackedFloat32Array([0.0, 0.0, TILE[i], PEAK, LONGEST[i], SHORTEST[i], SLOPES[i] / sum, SHIPS_SLOPE / ships if i == 0 else 0.0,
-			SHIPS.x, SHIPS.y, AGAIN, 71.0 + i])
+# One tile's wave trains: x and y how often each fits the tile down the wind and across, z turns a second, w how steep. Every
+# octave of waves shorter than the commonest has the same share of the slopes; longer ones soon die out. Long ones run with the
+# wind, short ones every which way.
+static func trains(i: int) -> PackedFloat32Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = 71 + i
+	var list := []
+	for n in MANY[i]:
+		var length: float = LONGEST[i] * pow(SHORTEST[i] / LONGEST[i], (n + r.randf()) / MANY[i])
+		var beat := sqrt(PEAK / length)      # how often it comes, against the commonest
+		var share := exp(-1.25 / pow(beat, 4.0)) * pow(3.3, exp(-0.5 * pow((beat - 1.0) / (0.07 if beat < 1.0 else 0.09), 2.0)))
+		list.append([length, r.randfn(0.0, lerpf(0.45, 1.1, clampf(log(beat * beat) / 2.3, 0.0, 1.0))), share, SLOPES[i]])
+	if i == 0:
+		for n in SHIPS: list.append([12.0 * pow(26.0 / 12.0, (n + r.randf()) / SHIPS), r.randf() * TAU, 1.0, SHIPS_SLOPE])
+	var sums := {}
+	for t in list: sums[t[3]] = sums.get(t[3], 0.0) + t[2]
+	var out := PackedFloat32Array()
+	for t in list:
+		var fit: Vector2 = (Vector2.from_angle(t[1]) * TILE[i] / t[0]).round()
+		var k: float = TAU * fit.length() / TILE[i]
+		var speed := sqrt(9.81 * k + 7.4e-5 * k * k * k) / TAU      # turns a second: deep water, and its skin for the smallest
+		out.append_array([fit.x, fit.y, roundf(speed * AGAIN) / AGAIN, sqrt(2.0 * t[3] * t[2] / sums[t[3]])])
+	return out
 
 
 func _keep(r: RID) -> RID:
@@ -218,7 +231,6 @@ func _make() -> void:
 	_half_pipe = _keep(rd.compute_pipeline_create(halving))
 	var plain := _keep(rd.sampler_create(RDSamplerState.new()))
 	_sampler = plain
-	var between := _keep(rd.storage_buffer_create(SIZE * SIZE * 8))      # the rows' sums, for the columns
 	for i in TILE.size():
 		var f := RDTextureFormat.new()
 		f.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
@@ -229,11 +241,13 @@ func _make() -> void:
 		var whole := _keep(rd.texture_create(f, RDTextureView.new()))
 		var levels := []
 		for l in LEVELS: levels.append(_keep(rd.texture_create_shared_from_slice(RDTextureView.new(), whole, 0, l, 1, RenderingDevice.TEXTURE_SLICE_2D)))
-		_push.append(told(i))
+		var data := trains(i).to_byte_array()
+		_many.append(data.size() / 16)
+		var waves := _keep(rd.storage_buffer_create(data.size(), data))
 		var u := RDUniform.new()
 		u.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
 		u.binding = 0
-		u.add_id(between)
+		u.add_id(waves)
 		var sets := [_keep(rd.uniform_set_create([u, _image(1, levels[0])], drawing, 0))]
 		for l in range(1, LEVELS):
 			var s := RDUniform.new()
@@ -292,101 +306,33 @@ func _image(at: int, tex: RID) -> RDUniform:
 func _draw(time: float) -> void:
 	var rd := RenderingServer.get_rendering_device()
 	for i in _sets.size():
-		_push[i][0] = time
-		for l in range(-1, LEVELS):      # (rows, columns, then the smaller sizes)
+		for l in LEVELS:
 			var list := rd.compute_list_begin()
-			rd.compute_list_bind_compute_pipeline(list, _pipe if l < 1 else _half_pipe)
-			rd.compute_list_bind_uniform_set(list, _sets[i][maxi(l, 0)], 0)
-			if l < 1:
-				_push[i][1] = l + 1.0
-				var push: PackedByteArray = _push[i].to_byte_array()
+			rd.compute_list_bind_compute_pipeline(list, _pipe if l == 0 else _half_pipe)
+			rd.compute_list_bind_uniform_set(list, _sets[i][l], 0)
+			if l == 0:
+				var push := PackedFloat32Array([time, SIZE, _many[i], 0.0]).to_byte_array()
 				rd.compute_list_set_push_constant(list, push, push.size())
-				rd.compute_list_dispatch(list, SIZE, 1, 1)
-			else:
-				var groups := maxi(1, (SIZE >> l) / 8)
-				rd.compute_list_dispatch(list, groups, groups, 1)
+			var groups := maxi(1, (SIZE >> l) / 8)
+			rd.compute_list_dispatch(list, groups, groups, 1)
 			rd.compute_list_end()
 
 
-# One group of 128 sums one row (first pass: of all waves that fit the tile so often downwards) or one column.
 const WAVES_GLSL := """
 #version 450
-layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
-layout(set = 0, binding = 0, std430) restrict buffer Between { vec2 row[]; };
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 0, std430) restrict readonly buffer Trains { vec4 train[]; };
 layout(rgba16f, set = 0, binding = 1) uniform restrict writeonly image2D tile;
-layout(push_constant, std430) uniform P { float time; float columns; float size; float peak; float longest; float shortest; float steep; float ships; vec2 ship; float again; float seed; } p;
-const uint SIZE = 512u;
-const float TAU = 6.2831853;
-shared vec2 v[SIZE];
-
-vec2 times(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
-
-// two numbers as chance has them, normally spread about 0 (Jarzynski and Olano 2020; Box and Muller 1958)
-vec2 chance(ivec2 n) {
-	uvec3 h = uvec3(n + 1024, uint(p.seed)) * 1664525u + 1013904223u;
-	h.x += h.y * h.z; h.y += h.z * h.x; h.z += h.x * h.y;
-	h ^= h >> 16u;
-	h.x += h.y * h.z; h.y += h.z * h.x;
-	vec2 u = (vec2(h.xy) + 0.5) / 4294967296.0;
-	return sqrt(-2.0 * log(min(u.x, 1.0))) * vec2(cos(TAU * u.y), sin(TAU * u.y));
-}
-
-// How steep the wave is that fits the tile `n` times down the wind and across. Long ones run with the wind, short ones every which way.
-float steep(vec2 n) {
-	float often = length(n);
-	float wave = p.size / often;
-	float all = 0.0;
-	if (wave <= p.longest && wave >= p.shortest) {
-		float beat = p.peak / wave;
-		float wide = mix(0.55, 1.25, clamp(log(beat) / 2.3, 0.0, 1.0));
-		float off = atan(n.y, n.x) / wide;
-		all += p.steep * exp(-1.25 / (beat * beat)) * 2.5066 / wide * exp(-0.5 * off * off) / (often * often);
-	}
-	if (wave >= p.ship.x && wave <= p.ship.y) all += p.ships;
-	return 0.5 * sqrt(all);
-}
-
-// the slopes of the wave `n` and of the one against it as one number, down the wind real and across imaginary
-vec2 wave(ivec2 n) {
-	vec2 a = vec2(n);
-	float often = length(a);
-	if (often < 1.0 || often * p.shortest > p.size) return vec2(0.0);
-	float k = TAU * often / p.size;
-	float speed = round(sqrt(9.81 * k + 7.4e-5 * k * k * k) / TAU * p.again) / p.again;      // turns a second: deep water, and its skin for the smallest
-	float turn = TAU * fract(speed * p.time);
-	vec2 on = vec2(cos(turn), -sin(turn));
-	vec2 sum = steep(a) * times(chance(n), on) + steep(-a) * times(chance(-n) * vec2(1.0, -1.0), vec2(on.x, -on.y));
-	return times(vec2(-a.y, a.x) / often, sum);
-}
-
+layout(push_constant, std430) uniform P { float time; float size; float many; float none; } p;
 void main() {
-	uint me = gl_LocalInvocationIndex;
-	uint line = gl_WorkGroupID.x;
-	bool columns = p.columns > 0.5;
-	for (uint i = 4u * me; i < 4u * me + 4u; i++) {
-		ivec2 n = ivec2(i, line);
-		n -= ivec2(SIZE) * ivec2(greaterThanEqual(n, ivec2(SIZE / 2u)));
-		v[bitfieldReverse(i) >> 23u] = columns ? row[i * SIZE + line] : wave(n);
+	vec2 at = (vec2(gl_GlobalInvocationID.xy) + 0.5) / p.size;
+	vec2 slope = vec2(0.0);
+	for (int i = 0; i < int(p.many); i++) {
+		vec4 t = train[i];
+		float turn = dot(t.xy, at) - fract(t.z * p.time) + 0.6180340 * float(i);
+		slope += normalize(t.xy) * (t.w * cos(6.2831853 * fract(turn)));
 	}
-	for (uint apart = 1u; apart < SIZE; apart <<= 1u) {
-		memoryBarrierShared();
-		barrier();
-		for (uint b = 2u * me; b < 2u * me + 2u; b++) {
-			uint j = b & (apart - 1u);
-			uint i = ((b - j) << 1u) + j;
-			float turn = 0.5 * TAU * float(j) / float(apart);
-			vec2 far = times(vec2(cos(turn), sin(turn)), v[i + apart]);
-			vec2 near = v[i];
-			v[i] = near + far;
-			v[i + apart] = near - far;
-		}
-	}
-	memoryBarrierShared();
-	barrier();
-	for (uint i = 4u * me; i < 4u * me + 4u; i++) {
-		if (columns) imageStore(tile, ivec2(line, i), vec4(v[i], v[i] * v[i]));
-		else row[line * SIZE + i] = v[i];
-	}
+	imageStore(tile, ivec2(gl_GlobalInvocationID.xy), vec4(slope, slope * slope));
 }
 """
 

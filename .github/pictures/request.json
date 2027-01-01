@@ -1,85 +1,13 @@
-[
- {
-  "name": "light",
-  "ref": "285fb09a5",
-  "town": "natural",
-  "size": "960x540",
-  "asks": [
-   "raw 8|new_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;new_d04:65,-224,577,331,-0.345,11.2,8,clear,20",
-   "bare 2|bare_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;bare_d04:65,-224,577,331,-0.345,11.2,8,clear,20",
-   "raw 8|new_corner:40,-215,120,300,-0.05,11,6,clear,63;new_eye1:39,-94,25,133,-0.7,9.3,6,clear,63"
-  ]
- },
- {
-  "name": "small",
-  "town": "natural",
-  "asks": [
-   "8|new_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-   "8|new_d04:65,-224,577,331,-0.345,11.2,8,clear,20",
-   "8|new_eye1:39,-94,25,133,-0.7,9.3,6,clear,63",
-   "8|new_w04:65,-624,915,141,-0.829,10.1,11,clear,40",
-   "8|new_park:0,10,170,200,-0.1,11,6,clear,63",
-   "8|new_building:70,-294,95,225,-0.05,14,6,clear,63"
-  ]
- },
- {
-  "name": "gd01",
-  "town": "giant",
-  "cut": "-13,-108,684,327,-0.593,14.8,10,clear,54",
-  "pad": 140,
-  "asks": [
-   "8|new_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
-   "old 8|old_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"
-  ]
- },
- {
-  "name": "gd08",
-  "town": "giant",
-  "cut": "437,642,707,177,-0.611,11.2,9,clear,63",
-  "pad": 140,
-  "asks": [
-   "8|new_gd08:437,642,707,177,-0.611,11.2,9,clear,63",
-   "old 8|old_gd08:437,642,707,177,-0.611,11.2,9,clear,63"
-  ]
- },
- {
-  "name": "gs02",
-  "town": "giant",
-  "cut": "537,842,2338,314,-0.813,14.9,10,clear,43",
-  "pad": 140,
-  "asks": [
-   "8|new_gs02:537,842,2338,314,-0.813,14.9,10,clear,43",
-   "old 8|old_gs02:537,842,2338,314,-0.813,14.9,10,clear,43"
-  ]
- },
- {
-  "name": "gw01",
-  "town": "giant",
-  "cut": "-463,342,1743,183,-0.817,10.7,5,clear,55",
-  "pad": 140,
-  "asks": [
-   "8|new_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55",
-   "old 8|old_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55"
-  ]
- },
- {
-  "name": "gst1",
-  "town": "giant",
-  "cut": "-97,-487,332.4,193,-0.983,11.0,6,clear,63",
-  "pad": 140,
-  "asks": [
-   "8|new_gst1:-97,-487,332.4,193,-0.983,11.0,6,clear,63",
-   "old 8|old_gst1:-97,-487,332.4,193,-0.983,11.0,6,clear,63"
-  ]
- },
- {
-  "name": "gst3",
-  "town": "giant",
-  "cut": "-302,368,343.8,193,-0.997,15.75,6,clear,72",
-  "pad": 140,
-  "asks": [
-   "8|new_gst3:-302,368,343.8,193,-0.997,15.75,6,clear,72",
-   "old 8|old_gst3:-302,368,343.8,193,-0.997,15.75,6,clear,72"
-  ]
- }
-]
+[{"name":"cars","town":"natural","size":"1600x900","asks":[
+  "8|new_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;new_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+  "8|new_corner:40,-215,120,300,-0.05,11,6,clear,63;new_street:95,-175,70,222,0.02,14,6,clear,63",
+  "8|new_usual:65,-224,450,331,0.0,14,6,clear,72",
+  "old 8|old_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;old_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+  "old 8|old_corner:40,-215,120,300,-0.05,11,6,clear,63;old_usual:65,-224,450,331,0.0,14,6,clear,72"]},
+ {"name":"settings","town":"natural","size":"1600x900","asks":[
+  "at=low 8|low_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;low_usual:65,-224,450,331,0.0,14,6,clear,72",
+  "at=medium 8|medium_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;medium_usual:65,-224,450,331,0.0,14,6,clear,72",
+  "at=high 8|high_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;high_usual:65,-224,450,331,0.0,14,6,clear,72",
+  "at=max 8|max_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;max_usual:65,-224,450,331,0.0,14,6,clear,72",
+  "at=extreme 8|extreme_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;extreme_usual:65,-224,450,331,0.0,14,6,clear,72"]},
+ {"name":"drive","run":"export VK_INSTANCE_LAYERS=; for p in town car walls; do echo \"== $p\"; timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|status < 0\\|p_font' | tail -25; done"}]

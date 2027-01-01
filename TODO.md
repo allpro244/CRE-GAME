@@ -11,6 +11,8 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
 - [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
 - [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
+- [ ] Selling a package (2027-01-01): the page does not say what the sale does to your investor record (each building's own Sell desk does), and a package whose closing failed can't be ended by hand: it tries once more, then ends.
+- [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)

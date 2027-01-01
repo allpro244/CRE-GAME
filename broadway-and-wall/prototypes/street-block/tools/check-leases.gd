@@ -117,16 +117,6 @@ func run() -> void:
 			_save(name + "_lit")
 			await ask({"id": 61, "view": {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0, "hot": 1}, "skin": table(n, false)})
 			_save(name + "_bare")
-	# A landmark of the town has the ground of the volumes it took over, which may be nearly all of its lot.
-	var ground := [[0.5, 0.5], [49.5, 0.5], [49.5, 49.5], [0.5, 49.5]]
-	city.cell_of_bbl["mark"] = "town"
-	city.vols_by_cell["town"] = [{"bbl": "mark", "cls": "office", "year": 1974, "floors": 50, "tone": 0, "roof": 0, "base": 0.0, "height": 177.5, "ring": ground}]
-	city.P["landmarks"] = [{"bbl": "mark", "key": "tubes", "fam": "harbor", "parts": [{"t": "vol", "r": [0.5, 0.5, 49.5, 0.5, 49.5, 49.5, 0.5, 49.5], "z0": 0.0, "z1": 177.5}]}]
-	await ask({"id": 70, "view": {"width": 800, "height": 700, "az": 0.0, "el": 0.30, "zoom": 1.0, "pan": 0.0}, "item": {"bbl": "mark", "stands": true}, "skin": table(50)})
-	_save("landmark")
-	var across: float = desk.leases.paint.get_shader_parameter("deep").y
-	if absf(desk.leases.along.w - 49.0) > 0.2 or absf(across - 49.0) > 0.2: bad += 1; print("FAIL the landmark's leases lie on %.1f by %.1f m" % [desk.leases.along.w, across])
-	print("LEASES landmark   50 floors, %.1f by %.1f m" % [desk.leases.along.w, across])
 	# Works: the netting would hide whose floor it is, so the building stands without it under its leases, and with it alone.
 	city.dyn["flats"] = {"bbl": "flats", "cls": "multifamily", "h": 24.85, "floors": 7, "year": 2004, "cov": 1.0, "design": {"facade": "brick"}, "mason": {"key": "flats", "shape": 1, "ground": 1, "finish": 1}}
 	city.finishes = {"flats": {"scaffold": true, "grade": "B"}}

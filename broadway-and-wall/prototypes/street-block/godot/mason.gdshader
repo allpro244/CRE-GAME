@@ -6,6 +6,7 @@
 // leaves, grit. Each grain fades to its own average before a pixel can no longer hold it.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
 #include "res://roof_look.gdshaderinc"
@@ -104,12 +105,17 @@ void fragment() {
 		float near = 1.0 - smoothstep(0.02, 0.08, f);
 		alb *= mix(1.0, 0.82 + 0.36 * csn_noise(u * 21.0), near);
 	} else if (grain == 6) {   // a lamp, a lit window
-		EMISSION = COLOR.rgb * lamp_gain;
+		EMISSION = COLOR.rgb * lamp_gain * (v_roof > 0.5 ? 2.0 : 1.0);      // (roof_paint halves the panes' paint)
 	}
-	if (v_roof > 0.5) {
+	if (floor(v_roof) == ROOF_PATINA) {
+		vec2 eave = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
+		// (a dome is shaded round: a metre along its eave is none there, and its seams would be noise)
+		if (photo_look.x > 0.75 && bent.x + bent.y + bent.z < 2e-5) alb *= abs(n.y) < 0.3 ? cornice_sheet(dot(w_p.xz, eave), w_p.y, f) : roof_pans(dot(w_p.xz, eave), w_p.y, f);
+	} else if (v_roof > 0.5) {
 		vec2 lean = vec2(0.0);
-		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, lean);   // (the low settings: tones alone)
+		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, metal, lean);   // (the low settings: tones alone)
 		if (lean != vec2(0.0)) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
+		metal *= 1.0 - city_snow;
 	}
 	// rain darkens what faces up and leaves a sheen
 	float wet = city_wet * smoothstep(0.4, 0.9, n.y);

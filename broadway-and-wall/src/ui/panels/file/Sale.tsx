@@ -225,6 +225,8 @@ export function Ruler({ min, max, step, band, word, est, cheque, marks, others =
   const names = line.map((m) => share(m.v, min, max));
   for (let i = 1; i < names.length; i++) if (lean(i) === "r" && lean(i - 1) === "r") names[i] = Math.max(names[i], names[i - 1] + 15);
   for (let i = names.length - 2; i >= 0; i--) if (lean(i) === "l" && lean(i + 1) === "l") names[i] = Math.min(names[i], names[i + 1] - 15);
+  // (two that lean apart each start a little past their own dot: dots that all but touch need the names moved off each other)
+  for (let i = 1; i < names.length; i++) if (lean(i - 1) === "l" && lean(i) === "r") { const by = Math.max(0, 6 - (names[i] - names[i - 1])) / 2; names[i - 1] -= by; names[i] += by; }
   const sale = marks.find((m) => m.kind === "ask"), onAsk = !!est && est > 0 && !!sale && Math.abs(share(sale.v, min, max) - share(band.mid, min, max)) < 3;
   const under = onAsk ? { v: est!, name: "Broker expects" } : { v: band.mid, name: word as string }, mid = share(under.v, min, max);
   return (

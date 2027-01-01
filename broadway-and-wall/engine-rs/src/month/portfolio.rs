@@ -137,7 +137,8 @@ impl PortfolioQuoteFull {
             let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: h.condIdx.map(|x| x.0), res_rent_psf: h.resRentPsf.map(|v| v.0) };
             // (rent under contract, as one building's sale page reads it: a free month is not a year without rent)
             let x = holding::contract_noi_yr(rec, &s.econ, &holding::as_if_owned(s, bbl, px, &d, rec), s.month.0);
-            a + max(0.0, x)
+            // (a building that loses money takes its loss off the rest, as the package's income under it does)
+            a + x
         })
     }
 }

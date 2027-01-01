@@ -439,7 +439,7 @@ export function PortfolioPage() {
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
           holding the list button off the top of the screen. */}
-      {!long && <PortfolioSaleDesk order bundle={bundle} keep={setBundle} clear={() => { setBundle([]); setBundling(false); }} />}
+      {!long && <PortfolioSaleDesk bundle={bundle} keep={setBundle} clear={() => { setBundle([]); setBundling(false); }} />}
       {long && bundling && (() => {
         const picked = bundle.filter((b) => game.holdings[b]).map((b) => rows.find((r) => r.h.bbl === b)).filter((r) => r !== undefined);
         const free = listed.filter((r) => !game.developments[r.h.bbl]), all = free.length > 0 && free.every((r) => bundle.includes(r.h.bbl));
@@ -472,7 +472,7 @@ export function PortfolioPage() {
           </>
         );
       })()}
-      {long && !(bundling && packaging) && <PortfolioSaleDesk order bundle={NO_ROWS} clear={() => {}} />}
+      {long && !(bundling && packaging) && <PortfolioSaleDesk bundle={NO_ROWS} clear={() => {}} />}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
       <div className="book-wrap">
       <table className={"tbl tbl-book tbl-book-one" + (shown.length > 8 ? " tbl-book-all" : "")}>
@@ -776,7 +776,7 @@ export function PortfolioPage() {
 export function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
   try { return portfolioQuote(game, parcels, bbls); } catch { return null; }
 }
-export function PortfolioSaleDesk({ bundle, clear, keep, order }: { bundle: string[]; clear: () => void; /** The buildings left picked. */ keep?: (bbls: string[]) => void; /** the page has no counter order of its own */ order?: boolean }) {
+export function PortfolioSaleDesk({ bundle, clear, keep }: { bundle: string[]; clear: () => void; /** The buildings left picked. */ keep?: (bbls: string[]) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
@@ -787,7 +787,7 @@ export function PortfolioSaleDesk({ bundle, clear, keep, order }: { bundle: stri
   if (live && !(live.unsolicited && bundle.length)) {
     const q = packageQuote(game, parcels, live.bbls);
     // (its limits and its price box start again when the package does, or when the broker's limits change)
-    return q ? <PackageListed key={`${live.listedM}:${live.bbls.join()}:${JSON.stringify(live.instructions ?? null)}`} live={live} q={q} clear={clear} order={order} /> : <div className="page-section">Loading</div>;
+    return q ? <PackageListed key={`${live.listedM}:${live.bbls.join()}:${JSON.stringify(live.instructions ?? null)}`} live={live} q={q} clear={clear} /> : <div className="page-section">Loading</div>;
   }
 
   // ---- assembling one ------------------------------------------------------

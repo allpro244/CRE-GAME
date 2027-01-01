@@ -22,7 +22,6 @@ import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { nicePriceStep } from "@/ui/priceBounds";
 import { buyerNoiYr, deedMark, deedSheet } from "@/ui/deedMarks";
 import { appraisal, useLabel } from "@/ui/panels/shared";
-import { CounterOrder } from "@/ui/panels/CounterOrder";
 import { appraisalParts, appraisedJan } from "@/ui/panels/PropertyOverview";
 import { fundName } from "@/ui/kit/Owner";
 import { endStop, pctSigned, usd, usdExact, usdSigned } from "@/ui/format";
@@ -360,7 +359,7 @@ export function PackageList({ bbls, q, barred, notes, onListed }: {
 // ---------------------------------------------------------------- listed
 
 /** A package for sale, with its bids if it has any. A buyer's own approach (`unsolicited`) has no asking price and no limits. */
-export function PackageListed({ live, q, clear, order }: { live: Sale; q: PortfolioQuote; clear: () => void; /** show the counter order here: the page has none of its own */ order?: boolean }) {
+export function PackageListed({ live, q, clear }: { live: Sale; q: PortfolioQuote; clear: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!, st = useStore.getState();
   const row = useRows(`package:${live.bbls.join()}`), r = useDeeds(game, parcels, live.bbls);
@@ -402,7 +401,6 @@ export function PackageListed({ live, q, clear, order }: { live: Sale; q: Portfo
     <div className="pf-ans-h pf-ask-cap"><b>{cap > 0 ? `${cap.toFixed(2)}% cap rate` : "No income"}</b><span>At the asking price{r.mkt !== null ? `, market ${r.mkt.toFixed(2)}%` : ""}</span></div>
     <div className="pf-ans-note">{netWords(game, settle(ask))}, after loans, costs and tax</div>
     {!signed1 && price}
-    {!signed1 && order && <CounterOrder />}
   </>;
   // (outside the row: a limit dragged on the ruler is not the broker's until it is saved)
   const limits = !inbound && !signed1 && <>

@@ -2,6 +2,8 @@
 # after. The town is built once and each view is given --settle frames, so the bounced light and the temporal picture are in.
 #   xvfb-run -a -s '-screen 0 1920x1080x24' godot --path <dev project> --resolution 1600x900 --script <this file> -- \
 #       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather]]];...' [--graphics=max] [--settle=40]
+#       [--only=roofs.gdshader,mason.gdshader]   only what these shaders draw as it is, all else in a plain tone of its own: a tenth
+#                      of the shaders to compile, so a picture of one part comes in a minute and 3 GB, not five minutes and 12 GB
 #       [--live=DIR]   stay open: look for DIR/go (a list of views on its first line), read the changed shaders and atmosphere.gd again, shoot, take it away
 # Payload metres: x east, y north. Traffic and people are laid by the clock; they are left standing where they are.
 extends SceneTree
@@ -13,6 +15,65 @@ func _initialize() -> void: run.call_deferred()
 
 func wait(n: int) -> void:
 	for i in n: await process_frame
+
+# what is not asked for, in one plain shader (so that all of it is a handful of pipelines)
+const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
+	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
+	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
+const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader", "snow_overlay.gdshader",
+	"steam.gdshader", "life_under.gdshader", "sel_line.gdshader", "lot_line.gdshader", "owned_mark.gdshader", "glow.gdshader", "fountain_water.gdshader", "life_flow.gdshader",
+	"weeds.gdshader", "snowbank.gdshader"]
+var _plain := {}
+var _added := []
+func _stand_in(m: Material) -> Material:
+	if m == null: return null
+	var keep: PackedStringArray = arg.only.split(",")
+	var file: String = m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else "standard"
+	if file in keep or m in _plain.values(): return m
+	if not _plain.has("solid"):
+		var solid := Shader.new()
+		solid.code = """shader_type spatial;
+#include "res://city_light.gdshaderinc"
+uniform vec3 tone = vec3(0.3);
+uniform float painted = 0.0;
+void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHNESS = 0.9; IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX); }"""
+		var gone := Shader.new()
+		gone.code = "shader_type spatial;\nvoid vertex() { POSITION = vec4(0.0, 0.0, -2.0, 1.0); }\n"
+		_plain.solid = ShaderMaterial.new()
+		_plain.solid.shader = solid
+		_plain.gone = ShaderMaterial.new()
+		_plain.gone.shader = gone
+	if file in GONE or (m is BaseMaterial3D and m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED): return _plain.gone
+	var tone: Vector3 = TONES.get(file, Vector3(0.3, 0.29, 0.27))
+	if m is BaseMaterial3D:
+		var c: Color = m.albedo_color.srgb_to_linear()
+		tone = Vector3(c.r, c.g, c.b)
+	var key := file + str(tone)
+	if not _plain.has(key):
+		var p: ShaderMaterial = _plain.solid.duplicate()
+		p.set_shader_parameter("tone", tone)
+		p.set_shader_parameter("painted", 1.0 if file == "mason.gdshader" else 0.0)
+		_plain[key] = p
+	return _plain[key]
+
+func only(nodes: Array) -> void:
+	for nd in nodes:
+		if not is_instance_valid(nd) or not (nd is GeometryInstance3D): continue
+		if nd is GPUParticles3D or nd is CPUParticles3D or nd is Label3D or nd is Sprite3D:
+			nd.visible = false
+			nd.process_mode = Node.PROCESS_MODE_DISABLED
+			nd.get_parent().remove_child.call_deferred(nd)
+			continue
+		if nd.material_override: nd.material_override = _stand_in(nd.material_override)
+		if nd.material_overlay: nd.material_overlay = null
+		var mesh: Mesh = nd.mesh if nd is MeshInstance3D else (nd.multimesh.mesh if nd is MultiMeshInstance3D and nd.multimesh else null)
+		if mesh == null: continue
+		for i in mesh.get_surface_count():
+			if nd is MeshInstance3D and nd.get_surface_override_material(i): nd.set_surface_override_material(i, _stand_in(nd.get_surface_override_material(i)))
+			var was := mesh.surface_get_material(i)
+			var now := _stand_in(was)
+			if now != was: mesh.surface_set_material(i, now)
+
 
 func shoot(views: String) -> void:
 	for v in views.split(";", false):
@@ -36,6 +97,7 @@ func shoot(views: String) -> void:
 		s.world.streets.settle()
 		await wait(40)
 		if "street_light" in s.atmo: s.atmo.settle_light()
+		if arg.has("only"): only(root.find_children("*", "GeometryInstance3D", true, false))
 		RenderingServer.render_loop_enabled = true
 		var t := Time.get_ticks_msec()
 		for i in int(arg.get("settle", 40)):
@@ -162,6 +224,12 @@ func run() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		arg[kv[0].trim_prefix("--")] = kv[1] if kv.size() > 1 else "1"
+	if arg.has("only"):      # (nothing may be drawn before its stand-in is in place)
+		RenderingServer.render_loop_enabled = false
+		node_added.connect(func(nd: Node) -> void: if nd is GeometryInstance3D: _added.append(nd))
+		RenderingServer.frame_pre_draw.connect(func() -> void:
+			only(_added)
+			_added.clear())
 	s = load("res://shell.tscn").instantiate()
 	root.add_child(s)
 	await wait(2)

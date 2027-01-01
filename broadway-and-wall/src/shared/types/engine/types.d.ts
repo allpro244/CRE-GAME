@@ -579,6 +579,21 @@ export interface Facility {
      */
     noticedM?: number;
 }
+/** Your history with one lender (month/lenderfile.rs). */
+export interface LenderFile {
+    /** The month you first borrowed there. */
+    since: number;
+    /** Loans closed, and the dollars lent on them. */
+    loans: number;
+    lent: number;
+    /** Months with a loan there and every payment made, and months with one missed, past its date or called. */
+    paidM: number;
+    lateM: number;
+    /** What you owed it, averaged over five years. */
+    owed5: number;
+    /** The records began with loans already running (a save from before they were kept): `since` may be earlier. */
+    older?: boolean;
+}
 /** A borrower's credit record (debt.ts recordSpread; competitor rebuild step 9.08b). */
 export interface CreditRecord {
     /** loans closed */
@@ -4575,13 +4590,10 @@ export interface Rival {
     /** The bank that writes this firm's line. */
     lineBank?: string;
     /**
-     * ITS FILE WITH EACH DESK, 0-100 by lender name (20 = a stranger): the
-     * player's `lenderRel`, moved by the same events and read the same way
-     * (rivalDebt.ts rivalRelOf; the price is `creditRec`'s, step 9.08b). Competitor
-     * rebuild step 9.08a. Absent on old saves and on a firm that has not yet
-     * borrowed: every desk reads 20.
+     * WHAT IT OWED EACH LENDER, averaged over five years, dollars by lender name: a bank takes a little off its rate for
+     * the part of a borrower's borrowing it has had (month/lenderfile.rs), as with yours (`lenderFiles`).
      */
-    lenderRel?: Record<string, number>;
+    owed5?: Record<string, number>;
     /**
      * ITS CREDIT RECORD: loans closed and loans that defaulted, the player's
      * `creditRec`, priced the same way (debt.ts recordSpread). Competitor
@@ -4659,7 +4671,7 @@ export interface FounderBid {
             extrapolation: number;
         };
         fc?: import("./forecastRecord").ForecastRecord;
-        lenderRel?: Record<string, number>;
+        owed5?: Record<string, number>;
         creditRec?: CreditRecord;
     };
 }
@@ -5992,7 +6004,10 @@ export interface GameState {
     firm?: FirmIdentity;
     /** Buildings you have put up. Drives the "builder" epithet. */
     delivered?: number;
-    lenderRel: Record<string, number>;
+    /** What you have borrowed from each lender and how you paid it, by name (month/lenderfile.rs). */
+    lenderFiles?: Record<string, LenderFile>;
+    /** The last ten years, a letter a month: p, every loan paid; l, one late; -, nothing owed (month/lenderfile.rs). */
+    payLog?: string;
     /** Your credit record: loans closed, loans that defaulted (debt.ts recordSpread; step 9.08b). Absent until your first loan. */
     creditRec?: CreditRecord;
     /**

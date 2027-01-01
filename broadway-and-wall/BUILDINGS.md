@@ -8,14 +8,16 @@
 > `MAP_VISUAL_AUDIT.md`. The pattern book (painters, families, elevations,
 > paint schemes, `familyFor`, roof tones) is `src/map/real/facades.ts`.
 >
-> **Signature towers (2026-10).** Twenty-four landmark forms (bullet, twin
+> **Signature towers (2026-10).** Twenty-three landmark forms (bullet, twin
 > spires, helix, shard, exoskeleton, Gothic cathedral, deco spire...) are
 > catalogued in `src/godot/signature/signature.ts` and planned by
 > `signature/plan.ts` for Godot (`src/godot/landmarks.ts`) and for
 > `RealCityLayer.signatureTower` (plus `loft`, a skin between rings for
-> faces that lean). Halo and twelve more are retired (2026-12): neither
-> offered nor handed out. `RETIRED_FORMS` names the tower each of the twelve
-> is drawn as in a saved game. Each form carries the year its type was first built:
+> faces that lean). Halo and thirteen more are retired: neither
+> offered nor handed out. In the Godot city these are for the player alone
+> (2027-01): a town starts with whole designs on its tall lots (`mason.gd`).
+> `RETIRED_FORMS` names the tower each of the thirteen is drawn as in a saved
+> game. Each form carries the year its type was first built. In the old map
 > the generated stock (towers from 90 m, `planSignatures`) and rivals'
 > undesigned towers (`autoSignature`) only take forms their own year allows,
 > each form at most once per city; the Build desk offers a form from its

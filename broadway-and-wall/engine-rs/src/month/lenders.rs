@@ -10,7 +10,7 @@
 //! game makes has them.
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round};
-use crate::state::types::{Alert, BankFailure, Deposits, Econ, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
+use crate::state::types::{Alert, BankFailure, Deposits, Econ, Facility, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::demand::money;
 use super::fund::log_books;
@@ -72,7 +72,9 @@ pub fn underwriting_standards(s: &GameState) -> f64 {
 
 #[derive(PartialEq, Clone, Copy)]
 enum St { Current, Watch, Default }
-struct BookLoan { holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64> }
+pub(super) struct BookLoan { pub(super) holder: String, player: bool, senior: bool, pub(super) balance: f64, status: St, cls: &'static str, rate: Option<f64>, pub(super) origin_m: Option<f64>,
+    /// not paid as agreed: a payment missed, past its date unpaid, or called (your loans only)
+    pub(super) late: bool }
 #[derive(Default)]
 pub struct Cls { bal: f64, def: f64, watch: f64, n: f64 }
 #[derive(Default)]
@@ -82,13 +84,15 @@ fn cls_of(klass: &str, product: Option<&str>) -> &'static str {
     if klass == "land" { "land" } else if product == Some("cordage") { "junior" } else { "income" }
 }
 
+/// A loan across several buildings that is past its date, or whose whole balance its lender has asked for.
+pub(super) fn pool_past_date(f: &Facility) -> bool { f.accelM.is_some() || f.noticedM.is_some() }
 /// What you owe a lender today, every kind of loan together.
 pub fn owed_by_you(s: &GameState, lender: &str) -> f64 { your_loans(s).iter().filter(|x| x.holder == lender).fold(0.0, |a, x| a + x.balance) }
-fn your_loans(s: &GameState) -> Vec<BookLoan> {
+pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {
     let mut out = Vec::new();
     let cl = T::CONSTRUCTION_LENDER;
-    let mut push = |holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64>| {
-        out.push(BookLoan { holder, player, senior, balance, status, cls, rate, origin_m });
+    let mut push = |holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64>, late: bool| {
+        out.push(BookLoan { holder, player, senior, balance, status, cls, rate, origin_m, late: late || status == St::Default });
     };
     for (_, h) in s.holdings.0.iter() {
         let w = s.workouts.as_ref().and_then(|ws| ws.get(&h.bbl));
@@ -100,24 +104,24 @@ fn your_loans(s: &GameState) -> Vec<BookLoan> {
                 let status = if defaulted { St::Default } else if ln.sweep || w.is_some() { St::Watch } else { St::Current };
                 let p = ln.product.as_str();
                 let cls = if p == "land" || p == "tideLand" { "land" } else if p == "cordage" { "junior" } else { "income" };
-                push(holder, true, true, ln.balance.0, status, cls, Some(ln.ratePct.0), Some(ln.originM.0));
+                push(holder, true, true, ln.balance.0, status, cls, Some(ln.ratePct.0), Some(ln.originM.0), w.is_some_and(|w| w.cause.as_str() == "balloon"));
             }
         }
         if let Some(mz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
             let status = if oo(mz.arrearsMs, 0.0) >= 1.0 || (w.is_some() && loan.is_none()) { St::Default } else if w.is_some() { St::Watch } else { St::Current };
-            push(mz.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()), true, false, mz.balance.0, status, "junior", Some(mz.ratePct.0), None);
+            push(mz.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()), true, false, mz.balance.0, status, "junior", Some(mz.ratePct.0), Some(mz.originM.0), false);
         }
     }
     if let Some(f) = s.facility.as_ref().filter(|f| f.balance.0 > 0.0) {
         let status = if oo(f.arrearsMs, 0.0) >= 1.0 { St::Default } else if f.sweep == Some(true) { St::Watch } else { St::Current };
-        push(f.lender.clone(), true, false, f.balance.0, status, "income", Some(f.ratePct.0), None);
+        push(f.lender.clone(), true, false, f.balance.0, status, "income", Some(f.ratePct.0), Some(f.originM.0), pool_past_date(f));
     }
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }
-        push(d.lender.clone().unwrap_or_else(|| cl.into()), true, false, d.loanBalance.0, St::Current, "construction", Some(d.ratePct.0), None);
+        push(d.lender.clone().unwrap_or_else(|| cl.into()), true, false, d.loanBalance.0, St::Current, "construction", Some(d.ratePct.0), None, false);
     }
     if let Some(line) = line_lender(s).map(|l| l.name.clone()).filter(|n| !n.is_empty()) {
-        if s.loc.balance.0 > 0.0 { push(line, true, false, s.loc.balance.0, St::Current, "income", None, None); }
+        if s.loc.balance.0 > 0.0 { push(line, true, false, s.loc.balance.0, St::Current, "income", None, None, false); }
     }
     out
 }
@@ -125,7 +129,7 @@ fn city_loan_book(s: &GameState) -> Vec<BookLoan> {
     let mut out = your_loans(s);
     let cl = T::CONSTRUCTION_LENDER;
     let mut push = |holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64>| {
-        out.push(BookLoan { holder, player, senior, balance, status, cls, rate, origin_m });
+        out.push(BookLoan { holder, player, senior, balance, status, cls, rate, origin_m, late: false });
     };
     if let Some(cls) = &s.cityLoans {
         for (_, x) in cls.0.iter() {

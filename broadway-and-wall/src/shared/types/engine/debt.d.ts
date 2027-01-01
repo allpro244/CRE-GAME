@@ -2,8 +2,8 @@ import { PRODUCTS, STAB_LTV } from "@/shared/debt";
 export { PRODUCTS, STAB_LTV };
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Condition, CreditRecord, Econ, GameState, Holding, LenderFile, Loan, StreetLoan } from "./types";
-import { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn } from "./amortize";
-export { monthlyPayment, scheduledPayment, recastPayment, CAP_PREMIUM_PCT, capPremiumOn };
+import { monthlyPayment, scheduledPayment, recastPayment } from "./amortize";
+export { monthlyPayment, scheduledPayment, recastPayment };
 export type PrepayKind = "open" | "stepdown" | "yieldmaint";
 export interface LoanProduct {
     /**
@@ -864,7 +864,8 @@ declare function placeMezzUncapped(s: GameState, parcels: ParcelTable, bbl: stri
  * typically two or three years; 36 months is the three-year case.
  */
 export declare const CAP_TERM_M = 36;
-export declare function rateCapCost(loan: Loan): number;
+/** What the next cap on this loan costs today (ratecap.rs): its price moves with rates. */
+export declare function rateCapCost(s: GameState, loan: Loan): number;
 export declare function buyRateCap(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;
     err?: string;
@@ -907,6 +908,8 @@ export interface RefiQuote {
     minDSCR: number;
     /** The coverage the loan must keep once closed, at the most it lends (shared/debt.ts coverageKept for less). 0: never tested. */
     keepsDSCR: number;
+    /** The most coverage it asks a loan to keep, however small the loan. */
+    agreedDSCR: number;
     /** Months between those tests; absent, every quarter. */
     testM?: number;
     binding: string;
@@ -926,6 +929,8 @@ export interface RefiQuote {
     advanceToday: number;
     /** The rent-roll haircut applied after sizing (concentration, rollover, one trade), 1 when none. */
     haircut: number;
+    /** The share of the loan its rate cap costs today, 0 on a fixed rate. */
+    capShare: number;
     ioM: number;
     termM: number;
     amortYears: number;
@@ -1122,7 +1127,7 @@ export declare function balloonLadder(s: GameState, parcels: ParcelTable, h: Hol
     };
     stab: StabView | undefined;
 };
-/** The strike a cap bought today carries: half a point over the index the loan floats on. */
+/** The strike a cap bought today carries: a point over the index the loan floats on. */
 export declare function capStrikeFor(s: GameState, loan: Loan): number;
 /**
  * A PLEDGED DEED IS REFINANCED OUT OF THE POOL AT THE CLOSING (2026-10-12).

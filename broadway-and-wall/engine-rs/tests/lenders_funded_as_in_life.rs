@@ -141,7 +141,7 @@ fn a_bad_record_costs_wherever_the_second_lender_is() {
         for p in quote::products().filter(|p| p.id != "mezz") {
             assert!(rivaldebt::rel_discount_at(s, &p, Some(&rec(6.0, 4.0))) < -0.1, "{} does not read the record", p.id);
         }
-        let mut rate = |r: &CreditRecord| rivaldebt::pick_desk(s, "nobody", 9e6, 2e7, 1.7e6, rivaldebt::Ask { klass: Some("office"), condition: Some("good"), ..Default::default() }, Some(r)).unwrap();
+        let mut rate = |r: &CreditRecord| rivaldebt::pick_desk(s, "nobody", 9e6, 2e7, 1.7e6, rivaldebt::Ask { klass: Some("office"), read: Some("good").into(), ..Default::default() }, Some(r)).unwrap();
         let (good, bad) = (rate(&rec(6.0, 0.0)), rate(&rec(6.0, 4.0)));
         assert!(bad.rate_pct > good.rate_pct + 0.1, "{} at {} with four defaults, {} at {} with none", bad.lender, bad.rate_pct, good.lender, good.rate_pct);
     });

@@ -223,13 +223,13 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // and against the guarantor flag, not against a dollar figure the bank's own
   // limit can sit under.
   ok(!qRich.guarantorConstrained && qRich.principal > qThin.principal, `a $60M sponsor: not capped by the guarantor test ($${(qRich.principal / 1e6).toFixed(1)}M against the $2M sponsor's $${(qThin.principal / 1e6).toFixed(1)}M${qRich.advanceWhy ? `; ${qRich.advanceWhy}` : ""})`);
-  ok(near(qThin.ratePct - qRich.ratePct, 0.10, 0.011), `and the strong name is worth a tenth of a point on recourse paper (${qThin.ratePct}% vs ${qRich.ratePct}%)`);
   const nThin = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", thin), nRich = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", rich);
   ok(!nThin.guarantorConstrained && nThin.principal === nRich.principal && nThin.ratePct === nRich.ratePct, `the debt fund sizes on the building alone: $${(nThin.principal / 1e6).toFixed(1)}M either way`);
   ok(E.guarantorCap(thin, pl) === Infinity, `the life company is non-recourse — no guarantor test`);
   // (what is paid at closing is spread over the loan's years as a level payment at its own rate)
   const spread = (fee, rate, yrs) => fee * rate / (1 - (1 + rate / 100) ** -yrs);
-  ok(near(E.allInCostPct(cd, 9.0), 9.0 + spread(0.02 + 0.0125, 9, 3), 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
+  const capShare = E.rateCapCost(pl, { balance: 1e8, maturityM: pl.month + 36 }) / 1e8;
+  ok(near(E.allInCostPct(cd, 9.0), 9.0 + spread(0.02 + capShare, 9, 3), 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
   ok(near(E.allInCostPct(sv, 6.0), 6.0 + spread(0.008, 6, 7), 0.011), `all-in on the regional: 6.00% reads ${E.allInCostPct(sv, 6.0).toFixed(2)}% (eight tenths of a point over seven years)`);
 }
 

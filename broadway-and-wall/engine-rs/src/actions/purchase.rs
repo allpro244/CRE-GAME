@@ -73,6 +73,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
+        if bq.cash_short > 0.0 { return Err(format!("{} Pay all cash or try another lender.", crate::month::liquid::words(&prod, bq.cash_short))); }
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))

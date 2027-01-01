@@ -111,6 +111,7 @@ export const REFUSED: Record<string, string> = {
 /** Why this lender will not lend, for its row. Null when it will. */
 export function refusalReason(q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (q.principal > 0) return null;
+  if ("cashShort" in q && q.cashShort) return `Short ${usd(q.cashShort)} of cash after closing`;
   return REFUSED[q.bind as string] ?? (rec?.class === "land" ? "No loan on this lot" : "NOI too low");
 }
 

@@ -166,7 +166,7 @@ function buyCommercial(seed, cash = 80_000_000) {
       const principal = r.s.holdings[bbl].loan.balance;
       const points = Math.round(principal * floatDesk.points);
       const refiFee = Math.round(principal * 0.01);
-      const cap = Math.round(principal * 0.0125);
+      const cap = Math.round(principal * floatDesk.capShare);
       const expected = cash0 + principal - refiFee - points - cap;
       check(Math.abs(r.s.cash - expected) < 2,
         `floating close charges cap (cash $${r.s.cash.toFixed(0)} vs expected $${expected.toFixed(0)}; cap $${cap})`);

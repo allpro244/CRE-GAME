@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsMap;
-use crate::month::{balloon, credit, lots, networth, playerquote as pq, quote as qt, refi, streetmonth};
+use crate::month::{balloon, credit, liquid, lots, networth, playerquote as pq, quote as qt, refi, streetmonth};
 use crate::month::demand::money;
 use crate::month::tables as T;
 
@@ -32,6 +32,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let cond = Some(h.condition.as_str());
     let klass = Some(coll.quote_class.as_str());
     let spec = rec.buildSpec.map(|v| v.0);
+    let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: hair };
+    let held = credit::fundable_on(s, dv, p, snap, true, bbl);
     let owed = crate::month::playerloans::owed_on(&h);
     let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
     let mut quotes = Vec::new();
@@ -39,10 +41,13 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let basis = match coll.cost_cap { Some(cap) if qt::loss_class_of(&pr) != "junior" => min(coll.value, cap), _ => coll.value };
         let raw = pq::quote_over(s, &pr, basis, noi, klass, coll.stab, cond, Some(nw), Some(coll.value), old);
         // (under the least it lends, it lends nothing)
-        let principal = Some(round(raw.principal * hair)).filter(|x| *x >= balloon::least_loan(s, &pr)).unwrap_or(0.0);
         let sheet_pct = raw.rate_pct;
+        let sized = Some(round(raw.principal * hair)).filter(|x| *x >= balloon::least_loan(s, &pr)).unwrap_or(0.0);
+        let purse = Some(refi::purse(s, &h, release.map_or(0.0, |r| r.total()), held, &pr, sized, f64::INFINITY));
+        let (principal, cash_short) = liquid::writes(&s.econ, &pr, sized, sheet_pct, purse);
+        let principal = if principal >= balloon::least_loan(s, &pr) { principal } else { 0.0 };
         let mut rate = sheet_pct;
-        if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old).0; }
+        if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, read, klass, coll.stab, Some(nw), purse, Some(coll.value), old).0; }
         let noop = if principal > 0.0 { refi::no_op_refi_why(s, &h, release.is_some(), &pr, principal, rate) } else { None };
         let amortises = pr.amort_years > 0.0 && pr.io_m < pr.term_m;
         let ds_io = principal * rate / 100.0;
@@ -51,7 +56,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let guar = raw.guarantor_constrained == Some(true);
         let stab_c = raw.stab_constrained == Some(true);
         let model_c = raw.model_constrained == Some(true);
-        let binding = crate::month::bestloan::binding_word(&raw);
+        let binding = if principal < sized { "cash left after closing" } else { crate::month::bestloan::binding_word(&raw) };
         let binding_why = {
             let mut parts: Vec<String> = Vec::new();
             let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;
@@ -71,7 +76,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let closed = pq::closed_why(s, &pr);
         let open = closed.is_none();
         let window = qt::window_open(s, &pr);
-        let cond_ok = pq::condition_ok(&pr, cond, spec);
+        let cond_ok = read.taken(&pr);
         let available = if !open || !window { false } else if !cond_ok { false } else if pr.mezz || noop.is_some() { false }
             else if !qt::on_income(&pr) { dirt } else { !dirt && principal > 0.0 };
         // what the lender lends on comes first: nothing the owner does to this building changes it
@@ -86,6 +91,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         else if let Some(w) = noop.clone() { Some(w) }
         else if let (true, Some(c)) = (principal == 0.0 && raw.room_capped, raw.conc_why.as_ref().filter(|c| !c.is_empty())) { Some(format!("{c}.")) }
         else if principal == 0.0 && raw.none_why == Some("income") && !dirt { Some("NOI does not support a loan.".into()) }
+        else if cash_short > 0.0 { Some(liquid::words(&pr, cash_short)) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
             Some(format!("Loan sizes below {} ${}M minimum.", crate::month::takeprivate::poss(&pr.lender), fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
@@ -122,6 +128,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put_opt(&mut m, "minDSCR", g("minDSCR"));
         let (keeps, test_m) = crate::month::balloon::coverage_kept(s, &pr, cond, principal, rate, noi);
         put(&mut m, "keepsDSCR", n(keeps));
+        // (what it asks of a smaller loan: shared/debt.ts coverageKept)
+        put(&mut m, "agreedDSCR", n(crate::month::balloon::coverage_kept(s, &pr, cond, 0.0, rate, noi).0));
         put_opt(&mut m, "testM", test_m.map(|x| n(x.0)));
         put(&mut m, "binding", json!(binding));
         put_opt(&mut m, "bindingWhy", binding_why.map(Value::String));
@@ -129,6 +137,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put(&mut m, "advanceToday", n(if value > 0.0 { principal / value } else { 0.0 }));
         put(&mut m, "haircut", n(hair));
         for k in ["ioM", "termM", "amortYears", "points", "recourse", "prepay", "prepayM", "kicker", "floating"] { put_opt(&mut m, k, g(k)); }
+        put(&mut m, "capShare", n(crate::month::ratecap::hedge(&s.econ, &pr)));
         put(&mut m, "available", json!(available));
         put_opt(&mut m, "why", why.map(Value::String));
         quotes.push(Value::Object(m));

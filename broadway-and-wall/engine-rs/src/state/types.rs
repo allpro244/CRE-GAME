@@ -7558,6 +7558,7 @@ pub struct StreetLoan {
     pub balance: JsNum,
     pub ratePct: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spread: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<CityLoanCap>,
     pub product: String,
     pub originM: JsNum,
     pub maturityM: JsNum,

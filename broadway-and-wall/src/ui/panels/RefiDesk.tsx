@@ -2,7 +2,7 @@
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
 import { useClosingCheck } from "@/ui/closingCheck";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
-import { lentOn, minDscrToday, opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";
+import { closingDscrWords, lentOn, opensUnder } from "@/ui/panels/loanBasis";
 import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
 import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
-import { capPremiumOn, coverageKept, PRODUCTS, prepayWords, yearsWord } from "@/shared/debt";
+import { capRuns, takesCap, coverageKept, PRODUCTS, prepayWords, yearsWord } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { loanWords } from "@/ui/panels/purchaseTerms";
 import { usd, pct, cover } from "@/ui/format";
@@ -175,7 +175,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const choose = (id: string) => { setProduct(id); setPress((s) => (s === "done" ? "no" : s)); };
   const sign = async () => { setPress("closing"); setPress(await useStore.getState().refi(bbl, picked, lev) ? "done" : "no"); };
   const proceeds = Math.round(q.maxProceeds * lev);
-  const capPremium = q.floating ? capPremiumOn(proceeds) : 0;
+  const capPremium = Math.round(proceeds * q.capShare);
   const fee = Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
   const toYou = proceeds - payoff - fee;
   // what the click must find when the new loan does not cover the old one
@@ -197,15 +197,15 @@ export function RefiSection({ bbl }: { bbl: string }) {
     <div className="refi refi-split">
       <div className="deal-head">Refinance</div>
       <div className="refi-intro">
-      {cur && (cur.floating ?? cur.product === "float") && !cur.cap && (
+      {cur && takesCap(cur, game.month) && (
         <div className="hint" style={{ marginBottom: 8 }}>
-          Floating, uncapped. A cap holds the rate to {(capStrikeFor(game, cur) + cur.spread).toFixed(2)}% for 3 yr.
+          Floating, uncapped. A cap holds the rate to {(capStrikeFor(game, cur) + cur.spread).toFixed(2)}% for {capRuns(cur, game.month)}.
           <button type="button" className="btn-mini" style={{ marginLeft: 8 }}
-            disabled={canPay < rateCapCost(cur)}
+            disabled={canPay < rateCapCost(game, cur)}
             onClick={() => useStore.getState().rateCap(bbl)}>
-            Buy cap, {usd(rateCapCost(cur))}
+            Buy cap, {usd(rateCapCost(game, cur))}
           </button>
-          {canPay < rateCapCost(cur) && <> Cash and credit {usd(canPay)}.</>}
+          {canPay < rateCapCost(game, cur) && <> Cash and credit {usd(canPay)}.</>}
         </div>
       )}
       {quotes.length > fundableQuotes.length && (
@@ -249,7 +249,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
             {[...deskQuotes]
               .map((x) => {
                 const px = Math.round(x.maxProceeds);
-                const cap = x.floating ? capPremiumOn(px) : 0;
+                const cap = Math.round(px * x.capShare);
                 const f = Math.round(px * 0.01) + Math.round(px * x.points) + existing + cap;
                 return { x, px, net: px - payoff - f };
               })
@@ -302,7 +302,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
         {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
-        <Row k="DSCR at closing" v={testsAtClosing(q) ? `min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x` : "Not tested"} />
+        <Row k="DSCR at closing" v={closingDscrWords(game, q, game.holdings[bbl])} />
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />
@@ -418,7 +418,7 @@ export function RefiGlance({ bbl }: { bbl: string }) {
   }
   const net = (x: (typeof live)[number]) => {
     const px = Math.round(x.maxProceeds);
-    const cap = x.floating ? capPremiumOn(px) : 0;
+    const cap = Math.round(px * x.capShare);
     const f = Math.round(px * 0.01) + Math.round(px * x.points) + cap + breakCost(game, holding);
     return px - payoff - f;
   };

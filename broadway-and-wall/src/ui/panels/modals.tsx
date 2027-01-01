@@ -14,6 +14,7 @@ import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
+import { lenderValue } from "@/iface/gen/debt";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { soldAt } from "@/ui/soldAt";
 import { ordinal } from "@/iface/gen/standing";
@@ -121,7 +122,7 @@ function DefaultNoticeBody() {
 
   const filed = open.stage === "foreclosure";
   const due = whenDue(game, open), deadline = due.m ?? game.month + 1;
-  const value = ownedHoldingValue(game, parcels, h);
+  const rec = resolveRec(parcels, game, open.bbl), value = ownedHoldingValue(game, parcels, h);
   const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
   // (what the default adds to the payoff is owed too, as the rule that stops a payment counts it: advisor.ts overWorth)
   const charges = fileDueOn(h);
@@ -139,7 +140,7 @@ function DefaultNoticeBody() {
     .reduce((a, b) => a + ownedMonthlyNoi(game, parcels, game.holdings[b]) - deedDebtService(game, parcels, b).dsMo, 0)
     - ((game.loc?.balance ?? 0) * locRate(game)) / 100 / 12;
   const dismiss = () => markCardSeen(noticeKey(open));
-  const address = placeName(resolveRec(parcels, game, open.bbl)?.address, open.bbl);
+  const address = placeName(rec?.address, open.bbl);
   // a year past its due date the lender extends the loan or files (playerworkout.rs holdover_decision)
   const lateM = Math.max(game.month + 1, loan.maturityM + 12);
   const pastYear = payOff && game.month - loan.maturityM >= 12;
@@ -174,7 +175,8 @@ function DefaultNoticeBody() {
           !canPay && ["Shortfall", usd(open.cure - have), "neg"],
           [h.mezz ? "Mortgage and mezzanine balance" : "Loan balance", usd(owed)],
           charges >= 1 && ["Default charges", usd(charges)],
-          ["Appraised value", usd(value)],
+          rec && ["Lender's appraisal", usd(lenderValue(game, rec, h, parcels))],
+          ["Market value today", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
           ["Payment in default, 15% penalty included", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
           ["Other buildings, after debt service", `${usd(others)}/mo`, others < monthly ? "neg" : ""],

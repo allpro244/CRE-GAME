@@ -60,15 +60,19 @@ const TRAP_UNDER: f64 = 0.25;
 const TRAP_AT: (f64, f64) = (1.10, 1.20);
 pub const TRAP_OPENS_OVER: f64 = 0.05;
 /// The coverage a new loan must keep, and the months between tests (None: every quarter). A bank holds it to its usual
-/// minimum (First Harbor a little under it, KEPT_DSCR), or to the level it was made at where that is lower. An insurer or the agency tests nothing once it has closed:
-/// a judgement with no source of its own (their loans here have no recourse and no reserves to call on).
+/// minimum (First Harbor a little under it, KEPT_DSCR), or to the level it was made at where that is lower. An insurer or the
+/// agency tests nothing once it has closed: a judgement with no source of its own (their loans here have no recourse and no
+/// reserves to call on). No loan is asked for more than it had the day it closed (`at_close`, 0 where there is no loan yet):
+/// 107 of 288 bridge loans were already under the coverage they had to keep, and paid for it at their first test.
 pub fn coverage_test(s: &GameState, product: &super::quote::Product, agreed: f64, at_close: f64) -> (f64, Option<JsNum>) {
     let kind = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == product.lender).map(|l| l.kind);
+    // (rounded down: a level of 0.87x failed a loan that closed at 0.867x)
+    let kept = |x: f64| if at_close > 0.0 { min(fixed(x, 2), (at_close * 100.0).floor() / 100.0) } else { fixed(x, 2) };
     match kind {
         Some(LenderKind::Life | LenderKind::Agency) => (0.0, None),
-        Some(LenderKind::Conduit) => (fixed(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER)), 2), None),
-        Some(LenderKind::Bank) => (fixed(min(agreed, T::get(T::KEPT_DSCR, product.id).unwrap_or(agreed)), 2), Some(JsNum(BANK_TEST_M))),
-        _ => (fixed(agreed, 2), None),
+        Some(LenderKind::Conduit) => (kept(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER))), None),
+        Some(LenderKind::Bank) => (kept(min(agreed, T::get(T::KEPT_DSCR, product.id).unwrap_or(agreed))), Some(JsNum(BANK_TEST_M))),
+        _ => (kept(agreed), None),
     }
 }
 /// A bond loan's coverage test only keeps the building's spare cash, which here pays down the loan: failing it is no
@@ -297,6 +301,22 @@ pub(super) fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
     max(0.0, min(loan.balance.0, loan.monthlyPmt.0 - interest))
 }
 
+/// THE NEXT CAP on a floating loan whose cap has run out, at that day's price (ratecap.rs), from cash and then the line. With
+/// neither the loan floats uncapped, and it is asked again next month.
+fn next_cap(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, addr: &str, ran_out: bool) {
+    loan_mut(s, bbl).cap = None;
+    let Some((cost, cap)) = super::ratecap::next_of(s, &loan_of(s, bbl)) else { return };
+    if cr::fundable_on(s, dv, p, snap, true, bbl) < cost {
+        if ran_out { news(s, NewsItemKind::Warn, format!("Rate cap expired · {addr}. The next one costs {}, more than your cash and available credit. The loan floats uncapped.", money(cost))); }
+        return;
+    }
+    if cost > 0.0 {
+        cr::fund_and_book(s, dv, p, snap, cost, "debtSvc", true, Some(bbl));
+        news(s, NewsItemKind::Info, format!("Rate cap renewed · {addr} · {}% strike until {} · {}.", fx(cap.strike.0, 2), super::econ::month_label(cap.expiresM.0), money(cost)));
+    }
+    loan_mut(s, bbl).cap = Some(cap);
+}
+
 /// debt.ts tickLoan: the cash the loan takes this month; `swept` gains the part that was a sweep's prepayment
 #[allow(clippy::too_many_arguments)]
 pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: Option<&ParcelRecord>, bbl: &str, asset_cf: f64, swept: &mut f64) -> f64 {
@@ -324,10 +344,8 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     {
         let l = loan_of(s, bbl);
         if balloon::floats(&l) {
-            if l.cap.as_ref().is_some_and(|c| q >= c.expiresM.0) {
-                loan_mut(s, bbl).cap = None;
-                news(s, NewsItemKind::Info, format!("Rate cap expired · {addr}. The loan now floats uncapped."));
-            }
+            let ran_out = l.cap.as_ref().is_some_and(|c| q >= c.expiresM.0);
+            if ran_out || l.cap.is_none() { next_cap(s, dv, p, snap, bbl, &addr, ran_out); }
             loan_mut(s, bbl).ratePct = JsNum(floating_rate(s, &loan_of(s, bbl), 0.0));
         }
     }
@@ -554,7 +572,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     if let Some((write, due)) = plan {
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
         let (c, owed) = (&lad.coll, owed_on(&h));
-        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
+        if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, 1.0, lad.read, Some(&klass), c.stab, Some(lad.guarantor), Some(lad.purse), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
             if out > 0.0 {
                 s.cash = JsNum(s.cash.0 + out);
                 log_principal(s, out, bbl);

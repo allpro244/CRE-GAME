@@ -224,7 +224,7 @@ pub(super) fn gaps_struck(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Opt
         let strike = || { let a = mark::mark_asset(s, lp, r, &rec, true); (grade, q, a.v, a.noi) };
         let a = kept.get(&x.bbl).copied().filter(|a| a.0 == grade && a.1 == q).unwrap_or_else(strike);
         debug_assert_eq!((a.2.to_bits(), a.3.to_bits()), { let b = strike(); (b.2.to_bits(), b.3.to_bits()) });
-        let gap = max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, &rooms, x, grade, a.2, a.3, limit));
+        let gap = max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, &rooms, x, super::balloon::read_of(s, &rec, Some(grade)), a.2, a.3, limit));
         debug_assert_eq!(Some(gap.to_bits()), gap_of(s, lp, recs, r, &rooms, x, limit).map(f64::to_bits));
         Some((gap, a))
     });
@@ -297,7 +297,7 @@ pub(super) fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
 pub(super) fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rooms: &[f64], x: &CityLoan, limit: f64) -> Option<f64> {
     let rec = recs(&x.bbl)?;
     let a = mark::mark_asset(s, lp, r, &rec, true);
-    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(s, r, &rec), a.v, a.noi, limit)))
+    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, super::balloon::read_of(s, &rec, Some(mark::asset_grade(s, r, &rec))), a.v, a.noi, limit)))
 }
 
 /// A firm's bills with its balloons' gaps still to add: they come last in the year's uses. `home`: what of the quarter's income

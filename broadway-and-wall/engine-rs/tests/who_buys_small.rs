@@ -180,7 +180,7 @@ fn a_private_owner_can_buy_yours() {
                 assert!(s.holdings.get(b).is_none() && s.streetDeedHolder.as_ref().unwrap().get(b) == Some(&who), "{b} is not {who}'s");
                 assert!(s.cash.0 > cash, "you were not paid for {b}");
                 let (paid, loan) = (had - all(s), s.streetLoans.as_ref().and_then(|l| l.get(b)));
-                let (lent, points) = loan.map_or((0.0, 0.0), |l| (l.balance.0, engine_rs::month::rivaldebt::product_cost(Some(&l.product), l.balance.0, 0.0)));
+                let (lent, points) = loan.map_or((0.0, 0.0), |l| (l.balance.0, engine_rs::month::rivaldebt::product_cost(&s.econ, Some(&l.product), l.balance.0, 0.0)));
                 assert!((paid - (px + closingcost::paid(s, px) + points - lent)).abs() <= 2.0, "{who} paid {paid} of its own for {b} at {px} with {lent} lent");
                 assert!(all(s) >= 0.0, "{who} spent more than it had");
             });

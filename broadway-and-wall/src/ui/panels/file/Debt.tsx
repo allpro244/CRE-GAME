@@ -20,7 +20,7 @@ import type { Holding, Loan } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, paydownDue, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
-import { capPremiumOn, coverageKept, nextCovenantTestMonth } from "@/shared/debt";
+import { capRuns, takesCap, coverageKept, nextCovenantTestMonth } from "@/shared/debt";
 import { balancePath, recastPayment } from "@/shared/amortize";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -29,7 +29,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
-import { lentOn, minDscrToday, opensUnder, REFI_SEASON_M, testsAtClosing } from "@/ui/panels/loanBasis";
+import { closingDscrWords, lentOn, opensUnder, REFI_SEASON_M } from "@/ui/panels/loanBasis";
 import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
@@ -278,7 +278,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const [more, setMore] = useState(false);
   const live = quotes.filter((q) => q.available && q.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct);
   const breakCost = (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0) + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
-  const feesOn = (x: RefiQuote, amt: number) => Math.round(amt * 0.01) + Math.round(amt * x.points) + breakCost + (x.floating ? capPremiumOn(amt) : 0);
+  const feesOn = (x: RefiQuote, amt: number) => Math.round(amt * 0.01) + Math.round(amt * x.points) + breakCost + Math.round(amt * x.capShare);
   // UNTIL YOU PICK, THE CHEAPEST YOUR CASH CAN CLOSE WITH, as on a purchase (afford.ts pickBuyProduct). It opened on the lowest rate, a loan
   // $2.8M short of the old one with its button off, and the lender that could do it was behind "Show 7 more"
   const [picked, setPick] = useState<string | null>(null);
@@ -299,7 +299,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const proceeds = q ? Math.round(q.maxProceeds * lev) : 0;
   // what this loan is sized on: a building bought in the last six months is worth no more than it cost
   const basis = q ? lentOn(game, h, q, value) : value;
-  const capPrem = q?.floating ? capPremiumOn(proceeds) : 0;
+  const capPrem = q ? Math.round(proceeds * q.capShare) : 0;
   const fee = q ? feesOn(q, proceeds) : 0;
   const toYou = proceeds - payoff - fee;
   const amortises = !!q && q.amortYears > 0 && q.ioM < q.termM;
@@ -366,7 +366,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             ["Underwritten NOI", `${usd(q.noiUw)}/yr`],
             [<Gloss term="debt yield">Debt yield</Gloss>, `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
             ["Matures", monthLabel(game.month + q.termM)],
-            ["DSCR at closing", testsAtClosing(q) ? `min ${xt(minDscrToday(game, q, h))}` : "Not tested"],
+            ["DSCR at closing", closingDscrWords(game, q, h)],
             ["DSCR covenant", dscrTest(q, d1)],
             ["LTV covenant", q.ltvMaintenance ? `max ${pc(q.maxLTV)}, a breach sweeps cash` : "None"],
             ["Points", `${(q.points * 100).toFixed(2)}%, ${usd(Math.round(proceeds * q.points))}`],
@@ -394,7 +394,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
 function CapLever({ f, game }: P) {
   useNativeReads();
   const l = f.h.loan!;
-  const strike = capStrikeFor(game, l), cost = rateCapCost(l);
+  const strike = capStrikeFor(game, l), cost = rateCapCost(game, l);
   const base = game.econ.shortIndex ?? game.econ.indexRate;
   return (
     <>
@@ -402,7 +402,7 @@ function CapLever({ f, game }: P) {
         [<Gloss term="SOFR" />, `${base.toFixed(2)}%`],
         ["Strike", `${strike.toFixed(2)}%`],
         ["Max loan rate", `${(l.ratePct - base + strike).toFixed(2)}%`],
-        ["Term", "3 yr"],
+        ["Term", capRuns(l, game.month)],
       ]} />
       <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().rateCap(f.bbl)}>Buy cap, {usd(cost)}</button></Acts>
     </>
@@ -633,7 +633,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     const owing = cure > 0 && !pastDate(game, f.bbl);
     doors.push({ k: "refi", label: `Refinance, ${offer}`, first: !owing, body: <RefiLever {...p} setThen={setThen} /> });
     doors.push({ k: "paydown", label: owing ? `Pay down, ${usd(cure)} to cure` : "Pay down", first: owing, body: <PaydownLever {...p} setThen={setThen} /> });
-    if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `${l.cap.strike.toFixed(2)}%` : "None", l.cap ? <div className="pf-lever-text">SOFR capped at {l.cap.strike.toFixed(2)}% to {monthLabel(l.cap.expiresM)}.</div> : <CapLever {...p} />));
+    if (floating(l)) rows.push(L("cap", "Rate cap", l.cap ? `${l.cap.strike.toFixed(2)}%` : "None", l.cap ? <div className="pf-lever-text">SOFR capped at {l.cap.strike.toFixed(2)}% to {monthLabel(l.cap.expiresM)}.</div> : takesCap(l, game.month) ? <CapLever {...p} /> : <div className="pf-lever-text">Bring the loan current first.</div>));
     rows.push(L("second", "Mezzanine", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "None", <SecondLever {...p} />));
   } else if (f.debt.facility > 0) {
     rows.push(L("loan", "Portfolio facility", `${usd(f.debt.facility)} share`, <FacilityLever {...p} />, { sub: (game.facility?.bbls.length ?? 0) > 2 ? "Release to borrow separately" : "Repay to borrow separately" }));

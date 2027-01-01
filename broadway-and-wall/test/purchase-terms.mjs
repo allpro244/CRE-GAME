@@ -97,7 +97,7 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
         const loan = result.s.holdings[bbl].loan;
         const funding = purchaseFunding(selected, deposit, 0, s.cash, 0);
         assert.equal(funding.remaining, s.cash - result.s.cash);
-        assert.equal(funding.total, price + Math.round(price * 0.02) + selected.pointsFee + selected.capPremium - selected.deposits);
+        assert.equal(funding.total, price + E.closingCosts(s, price, 1) + selected.pointsFee + selected.capPremium - selected.deposits);
         if (loan) {
           financed++;
           assert.equal(selected.principal, loan.balance);

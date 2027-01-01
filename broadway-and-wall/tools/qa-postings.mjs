@@ -176,7 +176,8 @@ export const POSTINGS=[
   `crate::journal::begin_close("player".into(),bbl); let qa_to=crate::month::transfer::owner_sells(n, p, bbl, price); ${post(["player","cash","purchase","&qa_to","-price","bbl"])} crate::journal::end_close();`],
  // a private owner buys, from a firm, another owner, a receiver or you (privatebuyers.rs)
  ["privatebuyers",'if from == "x:owner" { transfer::owner_sells(s, p, &bbl, price); }',[],"inline",
-  `let mut qa_payee=from.clone(); crate::journal::begin_close(format!("holder:{who}"),&bbl); if from == "x:owner" { qa_payee=transfer::owner_sells(s, p, &bbl, price); }`],
+  `let mut qa_payee=from.clone(); crate::journal::begin_close(format!("holder:{who}"),&bbl); if from == "x:owner" { qa_payee=transfer::owner_sells(s, p, &bbl, price); }
+   if from == "player" { ${post(["player","cash","sale","x:unverifiedBuyer","price","&bbl"])} }`],
  ["privatebuyers","put_by(s, who, lent - price - costs - aside, None);",[[holder("who"),"cash","purchase","&qa_payee","-price","&bbl"]]],
  ["privatebuyers","put_by(s, who, lent - price - costs - aside, None);",[],"after",
   `crate::journal::end_close(); { let closing=closingcost::paid(s, price); let fee=costs-closing; let desk=sheet.as_ref().map_or("x:lender".to_string(),|l|format!("bank:{}",l.loan.lender));

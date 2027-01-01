@@ -711,17 +711,11 @@ export function dropStateText(): void {
  * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
  */
 const passed = new WeakMap<GameState, string>();
-/** The last of them: what the page makes of it before any thread has it (a month whose old news is put away as it lands) starts from there. */
-let lastPassed: WeakRef<GameState> | null = null;
 /** `held`: lane 0 lent the very state it holds for this object, which is `state` however the page came by it. */
-export function passedAs(state: GameState, key: string, held = false): void {
-  if (!held && !snapshot.has(state)) return;
-  passed.set(state, key);
-  lastPassed = new WeakRef(state);
-}
+export function passedAs(state: GameState, key: string, held = false): void { if (held || snapshot.has(state)) passed.set(state, key); }
 /**
  * `state` onto an engine thread: taken from where the other thread left it, else what changed from the state the thread
- * holds (`was`; null: nothing known) or from the last one left waiting, else sent as its text. "" or why not.
+ * holds (`was`; null: nothing known), else sent as its text. "" or why not.
  */
 export async function sendState(state: GameState, call: NativeCall, was: GameState | null = null): Promise<string> {
   const key = passed.get(state);
@@ -732,11 +726,6 @@ export async function sendState(state: GameState, call: NativeCall, was: GameSta
   }
   const patch = was ? statePatch(was, state) : null;
   if (patch !== null && await call("state_patch", patch) === "") return "";
-  const from = lastPassed?.deref(), at = from && passed.get(from), step = at ? statePatch(from!, state) : null;
-  if (step !== null) {
-    passed.delete(from!);
-    if (await call("state_take", at!) === "" && await call("state_patch", step) === "") return "";
-  }
   return call("state_hold", nativeStateText(state));
 }
 

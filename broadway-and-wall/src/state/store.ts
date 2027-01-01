@@ -54,7 +54,8 @@ import { firmYear, grew, lastYear, yearsAtRank } from "@/shared/years";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadSave, saveGame, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
+import { newsWaiting, putAway, withoutNewsAway } from "@/state/newsAway";
+import { loadSave, saveGame as writeSave, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
 import { keepOf, keepTown, lotsChanged, sameLots, townOf, type TownKeep } from "@/state/townKeep";
 import { REGION_SAVE_REFUSAL, versionRefusal } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
@@ -217,6 +218,8 @@ interface AppState {
    * the snoozes.
    */
   cardSeen: string[];
+  /** The ids of the alerts put away (state/newsAway.ts). */
+  newsAway: number[];
   markCardSeen: (key: string) => void;
   fps: number;
   /** How long the last month took, start to on-screen, ms (the performance panel). */
@@ -450,15 +453,11 @@ interface AppState {
   /**
    * MARK THE OLDEST INTERRUPTION READ.
    *
-   * The engine pushes onto `game.alerts` and the UI drains it one at a time —
-   * the whole of the contract, from this side. It is a `shift`, not a filter by
-   * id, because the modal shows the oldest and there is exactly one on screen:
-   * anything cleverer would be a second opinion about which alert the player is
-   * looking at, and the two could disagree.
+   * The engine pushes onto `game.alerts` and the modal shows the oldest one not put away: there is exactly one on
+   * screen. What is put away is noted beside the game (state/newsAway.ts), which stays the same game to the engine.
    *
    * It goes through the store rather than `useStore.setState` at the call site
-   * because dismissing has to STICK — an alert read and then reloaded past is a
-   * bank failure the player is never told about again.
+   * because dismissing has to STICK: a save is written without it, so a card read does not come back with a load.
    */
   /** Put away the alert on screen (`id`: the first one, noted at the click). */
   dismissAlert: (id?: number) => void;
@@ -1136,7 +1135,7 @@ async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
   // one change, not two: a save's split lots are drawn into the city before anyone is sent it
   useStore.setState({
     parcels, bbls: Object.keys(parcels), adjacency: built.adjacency as Adjacency, manifest: built.manifest as DataManifest, city: built,
-    game, yearReviewY: null,
+    game, newsAway: [], yearReviewY: null,
   });
   await cityUp();
   useStore.setState({ phase: "playing", building: null });
@@ -1263,6 +1262,8 @@ const saveErrText = (e: unknown): string => {
   if (typeof indexedDB === "undefined") return "storage is unavailable";
   return String((e as { message?: string } | null)?.message ?? e ?? "unknown error");
 };
+/** A save: the game without the news put away. */
+const saveGame: typeof writeSave = (slot, g, ...how) => writeSave(slot, withoutNewsAway(g, useStore.getState().newsAway), ...how);
 function runWriter() {
   if (writing) return;
   writing = true;
@@ -1401,7 +1402,7 @@ const AT_CLICK: Partial<Record<keyof AppState, (g: GameState, a: unknown[]) => u
   autoCaps: (g, [caps]) => [caps, g.autoCaps],
   buildingAutoCaps: (g, [bbl, caps]) => [bbl, caps, g.holdings[bbl as string]?.autoCaps],
   setBuyBox: (g, [b]) => [b, g.buyBox],
-  dismissAlert: (g) => [g.alerts?.[0]?.id],
+  dismissAlert: (g) => [newsWaiting(g, useStore.getState().newsAway)[0]?.id],
 };
 const leaseKey = (t: Tenant | undefined): string | undefined => t && `${t.fid ?? t.name}|${t.sf}|${t.startM}|${t.endM}`;
 const MOVED_MSG = "Those terms just changed. Review them and try again.";
@@ -1586,6 +1587,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   paletteOpen: false,
   docketSnooze: {},
   cardSeen: [],
+  newsAway: [],
   advancing: false,
   ticking: false,
   prevForDigest: null,
@@ -2227,20 +2229,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   dismissAlert: (id) => {
-    const { game } = get();
-    if (!game?.alerts?.some((a) => a.id === id)) return;
-    const next = { ...game, alerts: game.alerts.filter((a) => a.id !== id) };
-    set({ game: next });
-    void persist(next);
+    const { game, newsAway } = get();
+    if (id === undefined || !newsWaiting(game, newsAway).some((a) => a.id === id)) return;
+    set({ newsAway: putAway(newsAway, [id]) });
+    void persist(game!);
   },
 
   passAlerts: (stays, quiet) => {
-    const { game } = get();
-    const pass = (game?.alerts ?? []).filter((a) => !stays(a));
-    if (!game || !pass.length) return;
+    const { game, newsAway } = get();
+    const pass = newsWaiting(game, newsAway).filter((a) => !stays(a));
+    if (!pass.length) return;
     const told = quiet ? pass.filter((a) => !quiet(a)) : pass;
     set({
-      game: { ...game, alerts: game.alerts!.filter(stays) },
+      newsAway: putAway(newsAway, pass.map((a) => a.id)),
       ...(told.length ? { toast: { text: told.map((a) => a.title).join(". "), kind: "ok" as const, at: Date.now() } } : {}),
     });
   },
@@ -3455,7 +3456,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], loiDrafts: {}, ...NOTHING_SAID });
+      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], newsAway: [], loiDrafts: {}, ...NOTHING_SAID });
       unsaid = null;
       saidLines(monthLines());
       tierFlashed.clear();

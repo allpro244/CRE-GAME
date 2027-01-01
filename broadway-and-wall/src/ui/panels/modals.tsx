@@ -10,6 +10,7 @@ import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore, rewindPrefix } from "@/state/store";
+import { newsWaiting } from "@/state/newsAway";
 import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -250,7 +251,7 @@ export function AlertModal() {
   // with the cards off a black swan went by unseen).
   // THE LENDER'S NOTICE COMES FIRST: news waits behind a building you can lose.
   const awake = useStore((s) =>
-    !s.game?.gameOver && !noticesWaiting(s.game, s.cardSeen).length && (s.game?.alerts ?? []).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
+    !s.game?.gameOver && !noticesWaiting(s.game, s.cardSeen).length && newsWaiting(s.game, s.newsAway).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
   // THE WORLD'S NEWS NO LONGER TAKES THE SCREEN (owner, Oct 2026): "a lot of
   // stuff stops the game that shouldn't, like when portfolios are taken back
   // by the bank." A rival's book repossessed, a bank closed, a swan, a buyer
@@ -263,7 +264,7 @@ export function AlertModal() {
   const stray = useStore((s) => {
     const g = s.game;
     if (!g?.alerts?.length || g.gameOver) return 0;
-    return g.alerts.filter((a) => !cardStays(g, a, s.alertsOff, s.mutedAlerts)).length;
+    return newsWaiting(g, s.newsAway).filter((a) => !cardStays(g, a, s.alertsOff, s.mutedAlerts)).length;
   });
   useEffect(() => {
     if (!stray) return;
@@ -323,7 +324,8 @@ function AlertBody() {
   const game = useStore((s) => s.game)!;
   const dismissAlert = useStore((s) => s.dismissAlert);
   const setPage = useStore((s) => s.setPage);
-  const a = game.alerts?.[0];
+  const waiting = newsWaiting(game, useStore((s) => s.newsAway));
+  const a = waiting[0];
   // AN ALERT CAN ALWAYS BE ANSWERED (owner, 2026-11-12: a black swan landed
   // as something else opened and its OK could not be clicked). Enter or
   // Escape dismisses it from anywhere, ahead of every other key handler; a
@@ -365,7 +367,7 @@ function AlertBody() {
   // "Your portfolio" over a call you did not make reads as though the game has
   // put your book on the market. It has not: they chose the deeds and rang.
   if (a.kind === "portfolio" && !bad && game.portfolioSale?.unsolicited) kicker = "Unsolicited package bid";
-  const queued = (game.alerts?.length ?? 1) - 1;
+  const queued = waiting.length - 1;
   // A seized rival book is inventory, not scenery — the package is on Market.
   const streetBooks = (game.portfolios ?? []).filter((p) => !p.player);
   const goBooks = a.kind === "portfolio" && bad && streetBooks.length > 0;

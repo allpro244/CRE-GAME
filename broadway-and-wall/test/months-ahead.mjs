@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, forgetLaneTown} from "@/state/nativeMonth"; export {sendState, passedAs, decodeNativeState} from "@/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, forgetLaneTown} from "@/state/nativeMonth"; export {sendState, decodeNativeState} from "@/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
   plugins: [{ name: "engine", setup(b) { b.onLoad({ filter: /godot.engineClient\.ts$/ }, () => ({ contents: "export const nativeEngine = globalThis.testEngine, engineLog = () => {};" })); } }],
 });
@@ -26,7 +26,6 @@ function month(s, table) {
 }
 const stops = s => s.gameOver ? { key: "over", label: "Over" } : Math.floor(s.path / 100) % 6 === 0 ? { key: `card${s.path}`, label: "A card" } : null;
 
-let holds = 0;   // whole states sent as text
 let halves = 0;   // months asked half their questions after the next was played
 let lanes, waiting, dropped, most, failing, free, answers, late;
 const reset = () => { lanes = [0, 1, 2].map(() => ({ held: null, table: null, tail: Promise.resolve(), runs: 0, towns: 0 })); waiting = new Map(); dropped = 0; most = 0; answers = Promise.resolve(); };
@@ -51,7 +50,7 @@ async function job(lane, name, a, b) {
       L.held = r.s; L.runs++;
       return JSON.stringify({ at: null, cut: r.cut, over: r.over });
     }
-    case "state_hold": holds++; L.held = JSON.parse(a); return "";
+    case "state_hold": L.held = JSON.parse(a); return "";
     case "state_patch": {
       if (!L.held) return "error: no state held";
       const { keys, set } = JSON.parse(a);
@@ -94,7 +93,7 @@ globalThis.testEngine = {
     return new Promise((yes, no) => done.then(r => () => yes(r), e => () => no(e)).then(tell => { answers = answers.then(async () => { await late; await sleep(rand() < 0.2 ? rand() * 4 : 0); tell(); }); }));
   },
 };
-const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, forgetLaneTown, sendState, passedAs, decodeNativeState } =
+const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, forgetLaneTown, sendState, decodeNativeState } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 const lane0 = (c, a, b, n, read) => testEngine.call(c, a, b, n, read);
 
@@ -163,27 +162,6 @@ async function play(first) {
   await inTime(filling);
   assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
   return { ...count, lane0: lanes[0].runs, lane1: lanes[1].runs, towns: lanes[1].towns };
-}
-// A MONTH'S OLD NEWS PUT AWAY AS IT LANDS, before lane 0 has the month: a state of the page's own, one field from one that
-// waits in the engine and all but a few from the one lane 0 holds. It was written out whole, 59 MB twice in a long game.
-{
-  reset(); failing = false; free = ""; forgetLaneTown(0); forgetLaneTown(1);
-  const parcels = { lot: { area: 1 } }, before = decodeNativeState(JSON.stringify(start(4, "news")));
-  const landed = JSON.stringify({ ...start(5, "newer"), cash: 9, a: 5, b: 6, c: 7, d: 8, holdings: {}, alerts: [{ id: 1 }] });
-  const on = decodeNativeState(landed);
-  lanes[0].held = JSON.parse(JSON.stringify(before)); waiting.set("month5", JSON.parse(landed)); passedAs(on, "month5");
-  const quiet = { ...on, alerts: [] };
-  holds = 0;
-  nativeHeld.set(null);                              // (the screens' reads put it on lane 0 ...)
-  const put = sleep(20).then(() => sendState(quiet, lane0, before)).then((r) => { assert.equal(r, ""); nativeHeld.set(quiet); });
-  await nativeLaneTown(parcels, null, 0, lane0);
-  primeAhead(quiet, parcels, null, []);              // (... and the months after it start meanwhile)
-  await put;
-  assert.deepEqual(lanes[0].held, JSON.parse(JSON.stringify(quiet)), "lane 0 holds the month with its news put away");
-  const next = await monthOffThread(quiet, parcels, ["lot"], null, (f) => f());
-  assert.deepEqual(JSON.parse(JSON.stringify(next)), month(JSON.parse(JSON.stringify(quiet)), { lot: { area: 1 } }).s, "and the month after it is its own");
-  assert.equal(holds, 0, "nothing was sent whole");
-  dropNativeGuess();
 }
 const [from = 1, seeds = 24] = process.argv.slice(2).map(Number), all = [];
 for (let s = from; s < from + seeds; s++) all.push(await play(s));

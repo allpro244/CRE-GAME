@@ -83,7 +83,9 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
 // desk says it is worth leased (Build.tsx afterTax: the income, and `siteShare` of the step up to `site`), asked the month it
 // opens, is held to the engine's appraisal of the building that opened, filled as the plan fills it.
 let dearLots = 0; const gaps = [];
-for (const [run, city] of [[7, 9], [7, 11]]) {
+// (a town opens with a lot or two for sale, so openings are tried until two such lots are found)
+for (const [run, city] of [11, 9, 13].flatMap((c) => [7, 8, 9, 10, 11, 12].map((r) => [r, c]))) {
+  if (dearLots >= 2) break;
   const { parcels: P, adjacency: adj } = makeCity("somewhere", city, { size: "city", density: "metropolis", streets: "natural" });
   const bbls = Object.keys(P);
   E.normalizeParcels(P);

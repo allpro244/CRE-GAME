@@ -963,13 +963,9 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     super::fund::log_books_deed(s, "sold", to_seller + kick + break_fee, bbl, into_fund);
     if kick + break_fee > 0.0 { super::fund::log_books_deed(s, "debtSvc", kick + break_fee, bbl, into_fund); }
     if release > 0.0 && s.facility.is_some() {
-        let f = s.facility.as_mut().unwrap();
-        f.balance.0 = crate::jsnum::max(0.0, f.balance.0 - release);
-        f.bbls.retain(|b| b != bbl);
-        let bal = f.balance.0;
-        news(s, "info", format!("Facility release · {} · {} (its share of the loan plus {}%). Balance ${}M.", rec.address, money(release),
-            crate::fmt::number_to_string(crate::jsnum::round((T::RELEASE_PREMIUM - 1.0) * 100.0)), crate::fmt::to_fixed(bal / 1e6, 1)));
-        if bal <= 0.0 { s.facility = None; }
+        super::refi::let_go(s, bbl, release);
+        let bal = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
+        news(s, "info", format!("Facility release · {} · {} off the portfolio loan. Balance ${}M.", rec.address, money(release), crate::fmt::to_fixed(bal / 1e6, 1)));
     }
     if exchange {
         super::sale::open_exchange(s, tax, gain, super::sale::exchange_min_price(&before, &h, price), &rec.address, &[bbl.to_string()]);

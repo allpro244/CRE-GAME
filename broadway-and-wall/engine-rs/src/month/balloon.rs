@@ -67,9 +67,12 @@ fn industry_concentration(tenants: &[Tenant], e: &Econ) -> (f64, f64, Option<Str
 /// debt.ts collateralHaircut(...).mult
 pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(&h.tenants, month, e, rec).0 }
 /// debt.ts collateralHaircut: (mult, why), on the rent roll of a building held or being bought
-pub fn collateral_haircut_why(tenants: &[Tenant], month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
+pub fn collateral_haircut_why(tenants: &[Tenant], month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) { roll_haircut(tenants, leased_share(rec), month, e) }
+/// The share of a building that is let to businesses.
+pub(super) fn leased_share(rec: &ParcelRecord) -> f64 { if rec.bldgArea.0 > 0.0 { max(0.0, min(1.0, lots::commercial_share(rec))) } else { 1.0 } }
+/// ... on any roll, one building's or several (poolquote.rs), `comm_sf` the share of the space on it.
+pub(super) fn roll_haircut(tenants: &[Tenant], comm_sf: f64, month: f64, e: &Econ) -> (f64, Option<String>) {
     if tenants.is_empty() { return (1.0, None); }
-    let comm_sf = if rec.bldgArea.0 > 0.0 { max(0.0, min(1.0, lots::commercial_share(rec))) } else { 1.0 };
     if comm_sf <= 0.02 { return (1.0, None); }
     let conc = concentration(tenants);
     let w = walt_of(tenants, month);
@@ -277,6 +280,8 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
     let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal, old)?;
     Some(write_note(s, product, price, noi_yr, condition, klass, principal, rate, &offers))
 }
+/// The rate cap a floating loan's lender has its borrower buy at the closing: a point over the short rate, for three years.
+pub(super) fn cap_at_closing(s: &GameState, term_m: f64) -> LoanCap { LoanCap { strike: JsNum(fixed(short_index_of(&s.econ) + 1.0, 2)), expiresM: JsNum(s.month.0 + min(term_m, CAP_TERM_M)) } }
 /// The note itself, on terms already quoted: nothing is weighed again, so what was quoted is what is signed. `offers`: the
 /// other lenders' quotes the rate was held to.
 #[allow(clippy::too_many_arguments)]
@@ -284,7 +289,7 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
     let short = short_index_of(&s.econ);
-    let cap_strike = if product.floating { Some(fixed(short + 1.0, 2)) } else { None };
+    let cap = if product.floating { Some(cap_at_closing(s, product.term_m)) } else { None };
     let (_, recourse, prepay, prepay_m, kicker) = *T::PRODUCT_TERMS.iter().find(|r| r.0 == product.id).unwrap();
     let (keeps, test_m) = coverage_kept(s, product, condition, principal, rate, noi_yr);
     let loan = Loan {
@@ -296,11 +301,11 @@ pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64,
         principal: JsNum(principal), balance: JsNum(principal), ratePct: JsNum(rate),
         spread: JsNum(fixed(rate - if product.floating { short } else { s.econ.indexRate.0 }, 2)),
         ioUntilM: JsNum(month + product.io_m), amortYears: JsNum(product.amort_years), maturityM: JsNum(month + product.term_m), monthlyPmt: JsNum(pmt),
-        capPremium: cap_strike.map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
+        capPremium: cap.as_ref().map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
         minDSCR: JsNum(keeps), maxLTV: JsNum(product.max_ltv),
         sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month),
         trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
-        cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
+        cap,
     };
     qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);

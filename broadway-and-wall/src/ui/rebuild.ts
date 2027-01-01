@@ -19,7 +19,7 @@ import { landRead, ownedContractNoiYr, ownedHoldingValue, physicalOcc, resolveRe
 import { demolitionCost, devFundingNeed, planDevelopment } from "@/iface/gen/dev";
 import { buyoutQuote } from "@/iface/gen/leasing";
 import { payOffDue } from "@/iface/gen/debt";
-import { allocatedAmount, releaseCost } from "@/iface/gen/facility";
+import { allocatedAmount, facilityMetrics, releaseCost } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { withReadStatus } from "@/iface/runtime";
 import { buildNow, coverFor, mixFor } from "@/ui/kit/scheme";
@@ -46,7 +46,7 @@ export function rebuildSum(x: { worth: number; build: number; lease: number; tod
 export function releaseOf(g: GameState, parcels: ParcelTable, bbl: string): { cash: number; over: number } {
   const f = g.facility;
   if (!f || !(f.balance > 0) || !f.bbls.includes(bbl)) return { cash: 0, over: 0 };
-  if (f.bbls.length <= FACILITY_MIN_ASSETS) return { cash: f.balance, over: 0 };
+  if (f.bbls.length <= FACILITY_MIN_ASSETS) { const pen = Math.round(facilityMetrics(g, parcels).penalty); return { cash: f.balance + pen, over: pen }; }
   const cash = releaseCost(g, parcels, bbl);
   return { cash, over: Math.max(0, cash - allocatedAmount(g, parcels, bbl)) };
 }

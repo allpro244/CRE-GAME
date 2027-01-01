@@ -13,6 +13,7 @@
 // player's make-ready and showable the month the street took them. Checks, on
 // the real paths: a purchase copies the street's book, clock and make-ready
 // onto the holding; a sale to a firm puts the player's on the street's roll.
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,7 +70,7 @@ function sellTo(bbl) {
   if (idx < 0 && !rivals.includes(sale?.offer?.from)) return null;
   const r = idx >= 0 ? E.acceptBid(g, parcels, bbl, idx) : { s: g };
   if (r.err || !r.s.holdings[bbl]?.sale?.offer) return null;
-  const c = E.acceptSaleOffer(r.s, parcels, bbl, false);
+  const c = closeSale(E, r.s, parcels, bbl);
   if (c.err) return null;
   // the book the street will carry is the one last month's pass left (heldBooks)
   const book = g.econ.heldBooks?.[bbl];

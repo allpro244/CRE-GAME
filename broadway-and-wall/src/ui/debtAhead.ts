@@ -95,7 +95,7 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
     for (const q of facilityQuotes(g, parcels, f.bbls.filter((b) => g.holdings[b]))) {
       const loan = Math.floor(q.base);
       if (!q.available || !(loan > 0)) continue;
-      const net = loan - Math.round(loan * (0.01 + q.points));
+      const net = loan - Math.round(loan * q.feeShare);
       if (!best || net > best.net) best = { loan, net, lender: q.lender, ratePct: q.ratePct, next: paymentOn(loan, q) };
     }
     out.push({ bbl: null, dueM: f.maturityM, owed: f.balance, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.lender ?? "", ratePct: best?.ratePct ?? null, wasPct: f.ratePct, mine: 1, was: f.monthlyPmt, next: best?.next ?? null });
@@ -179,7 +179,7 @@ export function pastDue(g: GameState): PastDue[] {
     if (to === ext) ext.byM = Math.min(ext.byM ?? Infinity, w.decideM);
   }
   const f = g.facility;
-  if (f && f.balance > 0 && f.accelM !== undefined) { now.n++; now.owed += f.balance; now.pay += f.balance; }
+  if (f && f.balance > 0 && (f.accelM !== undefined || (f.pastDue ?? 0) >= 1)) { now.n++; now.owed += f.balance; now.pay += f.accelM === undefined || f.accelWhy === "arrears" ? f.pastDue ?? 0 : f.balance; }
   return [now, ext].filter((x) => x.n > 0);
 }
 

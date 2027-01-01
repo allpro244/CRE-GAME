@@ -54,6 +54,8 @@ const LIMIT: Record<string, string> = {
   value: "LTV", income: "NOI", "value once let": "stabilized value", "advance rate": "LTV", coverage: "DSCR",
   "your guarantee": "firm net worth", "their hold size": "lender's loan limit",
   "stabilised plan": "stabilized NOI", "their risk model": "lender's risk model",
+  "your net worth": "firm net worth", "this lender's limit on one loan": "lender's loan limit", "this lender's risk model": "lender's risk model",
+  "what this lender has left to lend you": "lender's limit for one borrower",
 };
 export const limitWord = (binding: string) => LIMIT[binding] ?? binding;
 /** The DSCR covenant after closing, at the DSCR the loan is written to. */

@@ -45,7 +45,7 @@ func _initialize() -> void:
 	p.parcels[4].product="clinic"
 	p.parcels[5].design={"facade":"harbor"}
 	p.parcels[6].signature="tower"
-	w.landmark_bbls[candidates[7]]=true
+	p.parcels[7].signature="tower"
 	load_city(w,p)
 	w._plan_block_families()
 	for i in range(4,9): assert(not w._block_families.has(candidates[i]))
@@ -142,7 +142,6 @@ func _initialize() -> void:
 
 func load_city(w,p) -> void:
 	w.P=p
-	for lm in p.get("landmarks",[]): w.landmark_bbls[lm.bbl]=true
 	for parcel in p.parcels: w.lot_ring[parcel.bbl]=w._ring2(parcel.ring)
 	for b in p.buildings: w.top_of_bbl[b.bbl]=maxf(w.top_of_bbl.get(b.bbl,0),b.height)
 
@@ -153,7 +152,7 @@ func audit(p:Dictionary) -> void:
 	var ground := {}
 	var uses := {}
 	for b in p.buildings:
-		if b.deco!="" or b.base>0.5 or b.bbl=="" or w.landmark_bbls.has(b.bbl): continue
+		if b.deco!="" or b.base>0.5 or b.bbl=="": continue
 		if ground.has(b.bbl) and w._area(ground[b.bbl])>=w._area(w._ring2(b.ring)): continue
 		ground[b.bbl]=w._ring2(b.ring)
 		uses[b.bbl]=b.cls

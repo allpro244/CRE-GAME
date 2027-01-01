@@ -151,7 +151,7 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
             o["renew"] = if let Some((q, rolled, wire)) = best.as_ref().filter(|b| b.0.base > 0.0) {
                 let pays = *wire <= 0.0 || credit::fundable_now(s, &mut dv, p, &mut snap, true) >= *wire;
                 let covers = q.base >= bal;
-                renewal(q.lender, (q.rate_pct, q.floating, q.term_m), q.base, facility::facility_fees(*rolled, q.points), covers, pays, if covers { 0.0 } else { *wire })
+                renewal(q.lender, (q.rate_pct, q.floating, q.term_m), q.base, q.closing_fees(*rolled), covers, pays, if covers { 0.0 } else { *wire })
             } else { Value::Null };
             if let Some((jump, limit)) = best.as_ref().and_then(|b| facility::over_roll_limit(s, &b.0)) { o["overLimit"] = json!({ "jumpBp": n(jump), "limitBp": n(limit) }); }
         }

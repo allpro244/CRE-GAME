@@ -200,5 +200,6 @@ pub fn load_save(s: &mut GameState) -> Result<(), String> {
     // the player's signs elsewhere is noted after the firms' month, for their next one)
     s.monthReserve = None;
     if s.salesTape.is_none() && s.salesTapeFrom.is_none() && s.month.0 > 0.0 { s.salesTapeFrom = Some(s.month); }
+    crate::month::lenderfile::open_older(s);
     Ok(())
 }

@@ -41,6 +41,7 @@ import { letterRead, loiAskPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
 import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
+import { buyerWaits } from "@/ui/desks";
 import { inTerm, loanTests, paidWith, ratioOf, worthSaying } from "@/state/moneyAhead";
 
 /** What a click on the building can land on. */
@@ -327,8 +328,9 @@ function hash01(s: string): number {
 /** Above this many flats on a floor the windows stop being countable and the floor reads as a share. */
 const MAX_CELLS = 28;
 
-export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string): FileRead | null {
-  const h = game.holdings[bbl];
+/** `deed`: a building that is not yours, as it would come to you (Buy.tsx). It has nothing for you to do yet. */
+export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, deed?: Holding): FileRead | null {
+  const h = deed ?? game.holdings[bbl];
   if (!h) return null;
   const month = game.month;
   const leasedFee = !!h.groundLeased;
@@ -351,7 +353,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
       rentShare: rollRentYr > 0 ? (t.sf * t.rentPsf) / rollRentYr : 0,
       monthsLeft: t.endM - month,
       free: t.freeUntilM !== undefined && month < t.freeUntilM,
-      extend: blendExtendQuote(game, rec, h, idx),
+      extend: deed ? null : blendExtendQuote(game, rec, h, idx),
       floorLo: t.floorLo ?? null, floorHi: t.floorHi ?? null,
     };
   });
@@ -551,7 +553,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     tours12: (h.tourLog ?? []).filter((m) => m > month - 12).length,
     plateSf: built ? plateOf(rec) : 0,
   };
-  return { ...base, moves: movesFor(game, parcels, base) };
+  return { ...base, moves: deed ? [] : movesFor(game, parcels, base) };
 }
 
 /** What the next test does to a loan under its DSCR minimum today, by the engine's forecast of it: passes, takes a paydown, or
@@ -625,7 +627,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     // (a signed sale stood here as "asking, offer, Review bids")
     const signed = h.sale.offer?.contract ? h.sale.offer : null;
     if (signed) out.push({ key: "sale", tone: "watch", verb: "Under contract", line: `${usd(signed.price)}, closes ${monthLabel(signed.expiresM)}`, act: { kind: "bench", mode: "sale", label: "Open sale" } });
-    else out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "For sale", line: `Asking ${usd(h.sale.ask)}, ${h.sale.offer ? `offer ${usd(h.sale.offer.price)}` : bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "no bids"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review bids" : "Open sale" } });
+    else out.push({ key: "sale", tone: buyerWaits(game, h) ? "urgent" : "watch", verb: "For sale", line: `Asking ${usd(h.sale.ask)}, ${h.sale.offer ? `offer ${usd(h.sale.offer.price)}` : bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "no bids"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review bids" : "Open sale" } });
   }
   // letters on the desk for this building
   for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {

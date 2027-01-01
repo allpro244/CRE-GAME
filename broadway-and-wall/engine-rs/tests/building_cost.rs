@@ -169,3 +169,25 @@ fn only_prices_and_pay_move_the_inputs() {
         was = e;
     }
 }
+
+/// City, Markets, Construction: a foot by what it pays for adds up to the figure the Today tab shows, and a taller one costs more.
+#[test]
+fn the_cost_of_a_foot_is_the_sum_of_its_parts() {
+    town("m120");
+    month();
+    let e = econ();
+    let read = |name: &str, k: &str| -> Value {
+        let out = engine_rs::iface_call(name, &serde_json::json!([{ "costIdx": e["costIdx"], "costInputIdx": e["costInputIdx"] }, k]).to_string(), true);
+        serde_json::from_str(out.split('\u{1}').nth(1).unwrap_or_else(|| panic!("{out}"))).unwrap()
+    };
+    for k in ["office", "retail", "multifamily", "industrial"] {
+        let (all, r) = (n(&read("classBuildCostPsf", k)), read("buildCostRead", k));
+        let sum = n(&r["inputs"]) + n(&r["markup"]) + n(&r["soft"]);
+        assert!(all > 0.0 && (sum - all).abs() < 1e-9 && (n(&r["total"]) - all).abs() < 1e-9, "{k}: {r} against {all}");
+        assert!((n(&r["markup"]) / n(&r["inputs"]) - n(&e["gcs"]["idx"])).abs() < 1e-9, "{k}: the markup is the contractors' own");
+        let tall: Vec<f64> = r["heights"].as_array().unwrap().iter().map(|h| n(&h["psf"])).collect();
+        if k == "office" || k == "multifamily" {
+            assert!((tall[0] - all).abs() < 1e-9 && tall.windows(2).all(|w| w[1] > w[0]), "{k}: {tall:?}");
+        } else { assert!(tall.is_empty()); }
+    }
+}

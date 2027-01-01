@@ -3949,6 +3949,10 @@ void fragment() {
 		R.rough = mix(R.rough,mix(0.125,0.07,panes_seen),panes);
 		float whole = smoothstep(0.6,1.0,panes);
 		if (R.glass>0.5 && R.spec<0.01) mirror = 0.0;      // (an open sash)
+		// old panes in a wall are dull with dust and seen past sash and jamb, the more so along the wall: they held the sunny side of the
+		// street so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
+		// And from pane to pane of a sheet the coating differs by a hair
+		float dull = p.hole ? 0.45+0.35*smoothstep(0.15,0.6,slant) : 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
@@ -3959,8 +3963,14 @@ void fragment() {
 		// (far windows in walls mirror a street like any other, without the search and its twenty reads: a floor of them looks alike.
 		// Not where they mirror what is above: there the search finds the real sky, and the roofs before it)
 		float afar = p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.045,0.07,max(pixel_x,pixel_y))*(1.0-smoothstep(-0.05,0.0,ray.y)) : 0.0;
-		if (afar<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card);
-		if (afar>0.0) env = mix(env,seen_from_afar(wp,ray,face_normal),afar);
+		// (a sheet of glass goes over to its soft picture between some 50 and 100 m off. Pane by pane at once, the sharp ones left
+		// over stood among the soft like holes)
+		float soft = !p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.035,0.07,max(pixel_x,pixel_y)) : 0.0;
+		if (afar<1.0 && soft<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card,false);
+		if (soft>0.0) env = mix(env,seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),false,false,true),soft);
+		// (each of them leans its own way, and holds more or less of the light side of that street)
+		if (afar>0.0) env = mix(env,seen_from_afar(wp,ray,face_normal)*mix(1.0,0.45+1.1*fract(p.who*29.0),panes_seen),afar);
+		mirror *= mix(dull,1.0,afar);      // (from the air one looks past no jamb, and the far street is a dull mean already)
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {
 		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));

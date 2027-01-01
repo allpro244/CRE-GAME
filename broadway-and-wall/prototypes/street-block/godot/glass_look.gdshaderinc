@@ -229,8 +229,11 @@ vec3 goes_through(vec2 eye, vec2 axis, vec4 box, float turn) {
 
 // What the far side of a street looks like in a pane: the walls of the town's height map, in their own colours and the light
 // that is on them, with their windows. Colour, and how much of the ray they stop. `cone` how fast the look widens, a metre
-// of width a metre of way; `pixel` how wide it starts.
-vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
+// of width a metre of way; `pixel` how wide it starts. `calm`: a sheet of glass seen from the air. There one pane met a roof, the
+// next a wall, a third the dark street between, and a front fell to crumbs of black, tan and orange. Photographs show one soft
+// picture running on over all of it, for no sheet is flat to a tenth of a degree. So every wall and roof on the way counts by how
+// much of a wide look it stops, in the light of the place they lie round in the mean, and nothing is drawn sharp.
+vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool calm) {
 	vec2 extent = field_bounds.zw;
 	vec2 axis = vec2(ray.x, -ray.z);
 	float level = max(length(axis), 0.001);
@@ -241,6 +244,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	float weight = 0.0, strongest = 0.0, previous = 0.0, previous_roof = 0.0;
 	float from = 0.0, to = 0.0, summit = 0.0, beside = 0.0;
 	vec3 finish = vec3(0.0);
+	vec3 paints = vec3(0.0);
+	vec2 mean = vec2(0.0);             // how far off all of it stands, and how much of it is roof
 	float way = 4.5;
 	// (panes too far off to tell apart take a quarter fewer steps, and longer ones)
 	bool near = cone < 0.009;
@@ -253,9 +258,15 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		vec2 st = (origin + way*axis - field_bounds.xy)/extent;
 		float h = pos.y + ray.y*way;
 		if (h < 0.0 || any(lessThan(st, vec2(0.0))) || any(greaterThan(st, vec2(1.0)))) break;
-		vec4 there = textureLod(city_heights, st, 0.0);
-		float blur = max(0.5, 0.2*cell + 0.44*pixel) + way*cone;
+		vec2 aside = calm ? vec2(-along.y, along.x)*(2.5 + 0.06*way)/extent : vec2(0.0);
+		vec4 there = textureLod(city_heights, st + aside, 0.0);
+		if (calm) there = 0.5*(there + textureLod(city_heights, st - aside, 0.0));
+		float blur = calm ? 3.0 + 0.07*way : max(0.5, 0.2*cell + 0.44*pixel) + way*cone;
 		float hit = smoothstep(-blur, blur, there.r - h)*smoothstep(5.0, 8.0, there.r)*(1.0 - weight);
+		if (calm) {
+			paints += hit*there.gba/max(there.r, 1.0);
+			mean += hit*vec2(way, 1.0 - smoothstep(0.0, 0.35, (there.r - previous_roof)/max(there.r, 1.0)));
+		}
 		if (hit > strongest) {
 			strongest = hit;
 			from = previous;
@@ -275,7 +286,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	if (weight <= 0.0) return vec4(0.0);
 	// the strides are long: halve the last one until it ends at the wall, or on the roof
 	float free = min(0.0, beside - pos.y - ray.y*from), over = max(0.0, summit - pos.y - ray.y*to);
-	int halvings = district_steps < 10 ? 3 : (near ? 5 : 4);
+	int halvings = calm ? 0 : (district_steps < 10 ? 3 : (near ? 5 : 4));
 	for (int j = 0; j < halvings; j++) {
 		float mid = 0.5*(from + to);
 		vec4 there = textureLod(city_heights, (origin + axis*mid - field_bounds.xy)/extent, 0.0);
@@ -283,9 +294,9 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		if (gap > 0.0) { to = mid; over = gap; summit = there.r; finish = there.gba; }
 		else { from = mid; free = gap; beside = there.r; }
 	}
-	float reach = free < 0.0 && over > 0.0 ? mix(from, to, free/(free - over)) : to;
+	float reach = calm ? mean.x/weight : (free < 0.0 && over > 0.0 ? mix(from, to, free/(free - over)) : to);
 	// (the map steps up at a wall, and lies level under a look that lands on the roof)
-	float roof_share = ray.y < -0.01 ? 1.0 - smoothstep(0.04, 0.14, (summit - beside)/max(summit, 1.0)) : 0.0;
+	float roof_share = calm ? mean.y/weight : (ray.y < -0.01 ? 1.0 - smoothstep(0.04, 0.14, (summit - beside)/max(summit, 1.0)) : 0.0);
 	vec2 spot = origin + axis*reach;
 	vec2 out_of = -along;              // the way that wall faces
 	float from_end = 0.0;              // how far along it the look lands
@@ -294,7 +305,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	float glazed = 0.0;                // and for a design, how much of its wall is window
 	bool fitted = false;
 	float torn = 0.05;                 // how small a window may be and still be told, metres
-	{
+	if (!calm) {
 		// The map's walls are ramps a cell wide: of the four cells around the spot, the tallest is the house the look ran into. If it
 		// only brushed that one's ramp, past a corner or over the roof, it is the next tallest: two houses stand wall to wall.
 		ivec2 size = textureSize(city_heights, 0);
@@ -393,7 +404,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	}
 	float high = max(0.0, pos.y + ray.y*reach);
 	vec2 uv = (spot - field_bounds.xy)/extent;
-	vec3 wall = finish/max(summit, 0.01);
+	vec3 wall = calm ? paints/weight : finish/max(summit, 0.01);
 	// (a design's colour is that of its whole wall, its dark windows in it, mason.gd _wall_seen: take them out, they are drawn below)
 	float dark = min(glazed, 0.8);
 	wall = clamp((wall - dark*vec3(0.075, 0.09, 0.10))/(1.0 - dark), vec3(0.025), vec3(0.85));
@@ -401,12 +412,14 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	wall *= (min(tone, 0.16) + 0.34*max(tone - 0.16, 0.0) + 0.21*max(tone - 0.45, 0.0))/max(tone, 0.001);
 	// roofs are tar, gravel, membrane and paint: pale or dark, each its own, a fifth of white in the mean (roof_look.gdshaderinc)
 	float pale = hash(vec2(floor(summit*3.0), 3.0));
-	pale = 0.07 + 0.42*pale*pale;
+	pale = calm ? 0.19 : 0.07 + 0.42*pale*pale;
 	vec3 n = normalize(mix(vec3(out_of.x, 0.0, -out_of.y), vec3(0.0, 1.0, 0.0), roof_share));
 	float facing = dot(n, day_sun.xyz);
 	float sunlit = facing > 0.01 ? sun_reaches(uv, high, district_steps >= 10 ? 3 : 2) : 0.0;
+	if (calm) sunlit = 0.12 + 0.6*sunlit;
 	vec3 light = light_there(vec3(spot.x, high, -spot.y), n, sunlit);
 	vec3 seen = mix(wall, pale*vec3(1.02, 1.0, 0.96), roof_share)*light;
+	if (calm) return vec4(mix(0.75, 1.0, roof_share)*seen, weight);      // (a quarter of a wall is dark glass)
 	if (roof_share < 1.0) {
 		// its windows: dark rooms and white shades, as on this side of the street
 		float smear = max((pixel + reach*cone)/max(0.28, -dot(along, out_of)), torn);
@@ -430,7 +443,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 }
 
 // The ground in the glass: paving, lawn and trees from the map of the town's ground, in the light that is on them.
-vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
+vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel, bool calm) {
 	float way = pos.y/max(-ray.y, 0.002);
 	vec2 spot = vec2(pos.x + way*ray.x, -(pos.z + way*ray.z));
 	vec2 uv = (spot - field_bounds.xy)/field_bounds.zw;
@@ -438,7 +451,11 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	vec3 off_the_map = sea_from(normalize(vec3(ray.x, min(ray.y, -0.02), ray.z)));
 	if (min(edge.x, edge.y) <= 0.0 || !has_city_ground) return off_the_map;
 	vec2 density = vec2(textureSize(city_ground, 0))/field_bounds.zw;
-	float lod = log2(max(1.0, (pixel + way*cone)/max(0.15, -ray.y)*max(density.x, density.y)));
+	// (along the ground one look takes in a long piece of it, the longer the flatter: past 30 m its mean. Shadows, sheds and lots laid
+	// over each other there as sharp as near by were a smear of cream and black stripes in every window of a street)
+	float piece = (pixel + way*cone)/max(0.012, -ray.y);
+	float told = calm ? 0.0 : 1.0 - smoothstep(6.0, 30.0, piece);
+	float lod = log2(max(1.0, piece*max(density.x, density.y)));
 	vec4 land = textureLod(city_ground, uv, lod);
 	// (that map was painted for the other look: paving as light and lawns twice as green as they are, photo_look.gd GROUND)
 	float shine = lum(land.rgb);
@@ -446,9 +463,10 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	land.rgb *= mix(mix(vec3(0.82, 0.76, 0.67), vec3(0.56, 0.55, 0.52), smoothstep(0.14, 0.34, shine)), vec3(0.52, 0.43, 0.38), lawn);
 	// a shed or a low house is too flat for the march to meet: seen from up here it is its roof
 	vec4 low_house = textureLod(city_heights, uv, 0.0);
-	float shed = smoothstep(2.0, 3.0, low_house.r);
+	float shed = smoothstep(2.0, 3.0, low_house.r)*(calm ? 1.0 : told);
 	land = mix(land, vec4(clamp(low_house.gba/max(low_house.r, 0.1), vec3(0.03), vec3(0.6)), 1.0), shed);
-	float sunlit = sun_reaches(uv, low_house.r, district_steps >= 10 ? 3 : 2);
+	float sunlit = 0.45;      // (streets and yards, half in the sun)
+	if (told > 0.0) sunlit = mix(sunlit, sun_reaches(uv, low_house.r, district_steps >= 10 ? 3 : 2), told);
 	vec3 light = light_there(vec3(spot.x, 0.5, -spot.y), vec3(0.0, 1.0, 0.0), sunlit);
 	vec3 seen = land.rgb*light;
 	if (has_city_canopy && way > 7.0) {
@@ -519,16 +537,27 @@ vec2 pane_leans(Pane p, float seed) {
 }
 
 // What a ray from the glass meets, and how bright it is. (`desk`: the Build desk's picture, whose building stands by itself.)
-vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk, bool card) {
+vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk, bool card, bool calm) {
 	bool plain = desk || district_mix <= 0.0 || field_bounds.z <= 0.0;
 	vec4 town;
 	if (plain) town = plain_in_glass(pos, ray, normal, 12.0, pixel, desk, card);
-	else town = town_in_glass(pos, ray, normal, cone, pixel);
-	if (town.a > 0.98) return town.rgb;
-	vec3 behind;
-	if (plain || ray.y > 0.0) behind = sky_in_glass(ray);
-	else behind = ground_in_glass(pos, ray, cone, pixel);
-	return mix(behind, town.rgb, town.a);
+	else town = town_in_glass(pos, ray, normal, cone, pixel, calm);
+	if (town.a < 0.98) {
+		vec3 behind;
+		if (plain || ray.y > 0.0) behind = sky_in_glass(ray);
+		else behind = ground_in_glass(pos, ray, calm ? 0.12 : cone, pixel, calm);
+		// (from afar the land ends in haze, not in a line cut through the panes)
+		if (calm && ray.y <= 0.0) behind = mix(sky_from(normalize(vec3(ray.x, 0.0, ray.z))), behind, smoothstep(0.0, 0.09, -ray.y));
+		town.rgb = mix(behind, town.rgb, town.a);
+	}
+	if (calm && !plain) {
+		// half of it is the whole quarter of the town that way, as the light grid has it (without one, roofs and streets half in the
+		// sun): soft, and never black. And glass from afar has the sky's color: the coating's, and the air's on the way
+		vec3 around = city_light_grid.w > 0.0 ? city_held(city_light(pos, ray)) : 0.2*light_there(pos, vec3(0.0, 1.0, 0.0), 0.35);
+		town.rgb = mix(town.rgb, around, 0.5);
+		town.rgb = mix(vec3(lum(town.rgb)), town.rgb, 0.6)*mix(vec3(1.0), day_dome.rgb/max(day_dome.g, 0.01), 0.35);
+	}
+	return town.rgb;
 }
 
 // The same for a window in a wall too far off to tell what it mirrors: no search through the town, but a street of houses 30 m

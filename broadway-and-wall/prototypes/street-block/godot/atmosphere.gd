@@ -850,7 +850,7 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
 		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if _own_mirror(): mirrors &= ~Layers.WATER
+		if PhotoLook.has("sea"): mirrors &= ~Layers.WATER      # (on Medium too: under the probe the harbour stayed blue up to a straight edge 6 km off)
 		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
 		var wanted := tier >= 1 and mirrors != 0
 		if wanted and not probe.visible: _probe_hours = -100.0
@@ -914,9 +914,9 @@ func _photo_camera(el: float, dull: float) -> void:
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
 # In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
-# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.4 in a street,
-# no more, or the walls in the sun burn out (most streets ask for one half to one). Settings without the meter open by up to one,
-# by how much of the sky the place under the camera sees (0.55 on average in Manhattan, Middel 2018).
+# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.0 in a street,
+# no more, or the walls in the sun burn out. Settings without the meter open by up to 0.6, by how much of the sky the place under
+# the camera sees (0.55 on average in Manhattan, Middel 2018).
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
@@ -964,15 +964,17 @@ func _open_up() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
-		# The mean light of 17 daylight photos of New York's streets is 0.28 of white, that of 27 from the air 0.22 to 0.25.
+		# The mean light of 27 daylight photos from the air is 0.22 to 0.25 of white. That of 17 in New York's streets is 0.28, but those
+		# are wide and half full of sky and sunlit walls: with it our narrow ones were opened 1.5 to 2 times too far, by what the same
+		# road, sky and brick are in both. An open place is taken as it is from the air, and no darker.
 		# (100 of its scale is a mean light of 0.125)
-		var aim := lerpf(0.225, 0.28, near) / _gain
+		var aim := lerpf(0.225, 0.21, near) / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.4, near))      # (so many stops more, at most)
-		meter.auto_exposure_max_sensitivity = 950.0 * aim
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.0, near))      # (so many stops more, at most)
+		meter.auto_exposure_max_sensitivity = lerpf(950.0, 800.0, near) * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.0, 0.15, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(0.6, 0.0, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.
@@ -1185,7 +1187,8 @@ func _far_look() -> void:
 		far_shore.begin(_coast[0], _coast[1], _coast[2])
 	if is_instance_valid(far_shore):
 		far_shore.visible = on
-		if on: far_shore.set_tier(0 if PhotoLook.lean else tier)
+		var full: bool = tier == 2 and is_instance_valid(world) and world.get("finish_quality") in ["extreme", "ultra"]
+		if on: far_shore.set_tier(0 if PhotoLook.lean else 3 if full else tier)
 	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 
@@ -1258,12 +1261,16 @@ func _shore_field() -> void:
 	var far := _blurred(img, 16)      # ~30 m
 	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
 	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
-	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	# the share of land round each spot, a true mean (the others read single points, and along the bank calm water came in blocks)
+	var calm: Image = img.duplicate()
+	for i in 4: calm.shrink_x2()
+	# one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
 	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
-		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight), ImageTexture.create_from_image(calm)]
 	for m in water_mats:
 		m.set_shader_parameter("shore_near", texs[0])
 		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_calm", texs[4])
 		m.set_shader_parameter("shore_soft", texs[2])
 		m.set_shader_parameter("shore_tight", texs[3])
 		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))

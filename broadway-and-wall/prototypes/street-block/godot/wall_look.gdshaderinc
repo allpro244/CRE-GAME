@@ -44,7 +44,9 @@ float wall_holds(vec2 f, vec2 size) {
 // shape from afar mixes its paints, writes its smooth trim as dull, and has to come out the same; and each building warms or cools
 // its own paint a little, so a family must not fall on two sides of a limit.
 // Red brick in the sun holds a chroma of 25 to 33 in the middle of 20 photographs of New York and hardly ever 40. Half of ours
-// stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness.
+// stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness, and
+// what the very reddest have more to an eighth: in the street they still burned (two thirds of their brightest channel was red
+// alone, where 43 photographs of brick fronts have 0.3 to 0.6).
 // Awnings, doors and all that is painted keep their reds (the library's grain `paint`, mats.rs; on the older walls they have as
 // much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings. Brick and cut stone in slate
 // blue (31 of the library's 1,800, half again as much blue as red) are navy under a blue sky: New York's is grey with a breath of
@@ -68,7 +70,7 @@ vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	vec3 o = vec3(red, 1.0, blue);
 	o *= light / dot(o, WALL_LIGHT);
 	red = (o.r - o.b) / max(light, 0.001);
-	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (red - 0.85)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
+	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (min(red, 1.3) - 0.85) + 0.12 * max(red - 1.3, 0.0)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
 	return mix(o, mine, own) * less;
 }
 
@@ -132,6 +134,34 @@ vec3 wall_leaves(vec2 u, float f, float k) {
 	return vec3(lit, turn);
 }
 
+// Stone, concrete and render are never one even tone. In photographs of New York's fronts a plain stretch in the sun changes by 3
+// to 5 parts in a hundred from one pixel to the next and by 2 to 4 in spots some ten times as large, from across the street as
+// well as from close by; ours changed by half a part and read as card. So its grain is always as fine as the pixel, f metres wide,
+// can hold: two noises an octave apart, each in its turn. Gives -0.5 to 0.5, and none past 0.35 m a pixel.
+float wall_sand(vec2 u, float f) {
+	float gone = 1.0 - smoothstep(0.12, 0.35, f);
+	if (gone <= 0.0) return 0.0;
+	float k = log2(2.2 * max(f, 0.002));
+	float i = floor(k);
+	k = smoothstep(0.0, 1.0, k - i);
+	vec2 q = u * exp2(-i);
+	float grain = (1.0 - k) * (csn_noise(q + 7.3 * i) - 0.5) + k * (csn_noise(0.5 * q + 7.3 * i + 7.3) - 0.5);
+	return gone * grain / sqrt(1.0 - 2.0 * k * (1.0 - k));
+}
+
+// A band, a cornice or a coping is laid in stones some 1.4 m long: a joint between them through all its mouldings, and each
+// stone from a bed of its own (4% in tone). In one piece the bands of a long front ran on for 60 m like planks. x: metres along
+// it, f: metres a pixel. Gives its tone, and which way the joint's edges lean.
+vec2 wall_stones(float x, float f) {
+	float one = 1.0 - smoothstep(0.25, 0.7, f);
+	if (one <= 0.0) return vec2(1.0, 0.0);
+	float tone = 1.0 + 0.08 * one * (wall_dice(vec2(floor(x / 1.4), 11.0)).x - 0.5);
+	float lines = 1.0 - smoothstep(0.03, 0.09, f);
+	if (lines <= 0.0) return vec2(tone, 0.0);
+	vec2 head = lines * wall_joint(x, 1.4, 0.008, f);
+	return vec2(tone * (1.0 - 0.45 * head.x), 0.8 * head.y);
+}
+
 // A face: u the metres along it and up it, f the metres a pixel covers each way, kind = (roughness, metalness, grain),
 // own a number from 0 to 1 that is this building's. Changes its color and roughness, gives back how far it leans (along, up).
 vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float rough) {
@@ -148,7 +178,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		// (Far off every wall has the same: a building's simpler shape has other paints, so its brick would change with the shape.)
 		float size = max(f.y / 0.0667, f.x / 0.107);
 		float pale = smoothstep(0.16, 0.40, light);
-		float spread = mix(0.11 + 0.22 * mix(own * own * own, 0.1, smoothstep(0.6, 1.8, size)), 0.12, pale);
+		float spread = mix(0.11 + 0.17 * mix(own * own * own, 0.1, smoothstep(0.6, 1.8, size)), 0.12, pale);
 		bool heads = fract(own * 7.0) > 0.5;
 		float tone = 1.0 + 0.12 * (csn_noise(u * vec2(0.13, 0.31) + 3.7) - 0.5);
 		float patches = fine ? wall_holds(f, vec2(1.4, 0.7)) : 0.0;
@@ -174,13 +204,15 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		}
 		// The mortar is set back some 4 mm, so it lies in the shade of the brick above for about half its height. Pale lime
 		// mortar, or in more than half of the red and brown walls one dyed to the brick. The paint is the whole wall's color:
-		// what the mortar adds or takes, the bricks give back.
+		// what the mortar adds or takes, the bricks give back. In three close photographs of red fronts the joints are 2.0 to
+		// 2.35 times as light as the bricks, on dark brick too (pure lime on it came to five times: a white grid).
 		float lines = 1.0 - smoothstep(0.27, 0.48, f.y / 0.0667);
 		if (lines > 0.0) {
 			vec2 bed = wall_joint(u.y, 0.0667, 0.011, f.y);
 			vec2 head = wall_joint(u.x + len * wall_bond(row), len, 0.009, f.x);
 			bool dyed = fract(own * 13.0) < 0.6;
 			vec3 mortar = mix(dyed ? alb * 0.7 : mix(alb, vec3(0.36, 0.335, 0.305), 0.75), min(alb * 0.72, vec3(0.38, 0.36, 0.33)), pale);
+			mortar *= min(1.0, 1.95 * light / max(dot(mortar, WALL_LIGHT), 0.001));
 			mortar *= mix(0.60, 0.85, 1.0 - smoothstep(0.4, 1.2, f.y / 0.011));
 			alb = mix(max(brick - 0.16 * lines * (mortar - alb), 0.4 * brick), mortar, max(bed.x, 0.8 * head.x) * lines);
 			lean += vec2(head.y, bed.y) * lines;
@@ -192,7 +224,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		float x = u.x / 0.95 + 0.5 * mod(row, 2.0) + 0.22 * wall_dice(vec2(row, 7.0)).x;
 		float tone = 1.0 + 0.07 * (csn_noise(u * vec2(0.17, 0.23) + 3.7) - 0.5);
 		float soft = fine ? wall_holds(f, vec2(0.6, 0.4)) : 0.0;
-		if (soft > 0.0) tone += 0.07 * soft * (csn_noise(u * vec2(1.7, 2.6) + 5.0) - 0.5);
+		if (soft > 0.0) tone += 0.11 * soft * (csn_noise(u * vec2(1.7, 2.6) + 5.0) - 0.5);
 		vec3 stone = vec3(tone);
 		float one = wall_holds(f, vec2(0.95, 0.45));
 		if (one > 0.0) {
@@ -228,7 +260,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		float soft = fine ? wall_holds(f, vec2(0.7, 0.5)) : 0.0;
 		if (soft > 0.0) {
 			if (matt) {      // stone trim, concrete, render: soft clouds
-				tone += 0.08 * soft * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
+				tone += 0.11 * soft * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
 			} else {      // painted iron and sheet metal: smooth, its polish uneven by a few percent, never quite flat
 				vec3 sheet = wall_grit(u * vec2(1.1, 0.9) + 9.0);
 				rough *= 1.0 + 0.14 * soft * (sheet.x - 0.5);
@@ -265,6 +297,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		}
 	}
 	float wide = max(f.x, f.y);
+	if (fine && (grain == 0 && matt || grain == 2 && kind.x >= 0.66)) alb *= 1.0 + 0.19 * smoothstep(0.003, 0.012, wide) * wall_sand(u, wide);
 	if (grain == 2 && kind.x < 0.66) {
 		// Honed and polished granite: grains of 3 to 8 mm, pale feldspar and dark mica, lying across the stone at no angle of its own.
 		rough *= 0.6;

@@ -21,6 +21,8 @@ var S                            # streets.gd
 var pieces: Array = []           # {a, b, w, mk, half, street, sgn, med, road, lanes}: each stretch of street once
 var streets: Array = []          # {w, len, kind, side}: a whole street
 var plazas: Array = []           # {ring, area, centre}
+var spare: Array = []            # and ground like it that is too small for one, as rings (photo_streets.gd paints it off)
+var ways_from := {}              # junction -> how many ways cars go on from it (photo_streets.gd)
 var _at := {}                    # cell -> pieces near it
 var _faces := {}                 # a face segment's start -> {kind, med, piece, side}
 var _plaza_at := {}
@@ -47,6 +49,7 @@ func plan() -> void:
 		var c := Vector2i((net.node_pos[i] / 20.0).floor())
 		if not _junctions.has(c): _junctions[c] = []
 		_junctions[c].append(net.node_pos[i])
+		ways_from[net.node_pos[i]] = es.size()
 
 
 # life.gd builds the traffic on it
@@ -628,6 +631,7 @@ func find_plazas() -> void:
 			if Geometry2D.is_polygon_clockwise(core): continue
 			for ring in Geometry2D.offset_polygon(core, 2.3, Geometry2D.JOIN_ROUND):
 				var area := absf(S.W._area(ring))
+				if area > 14.0 and area < PLAZA_M2 and not Geometry2D.is_polygon_clockwise(ring): spare.append(ring)
 				if area < PLAZA_M2 or Geometry2D.is_polygon_clockwise(ring): continue
 				var slim := PackedVector2Array()
 				for q in ring: if slim.is_empty() or slim[-1].distance_to(q) > 0.25: slim.append(q)

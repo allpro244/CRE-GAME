@@ -607,6 +607,7 @@ func _update() -> void:
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
 	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
+	env.glow_hdr_luminance_cap = 12.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	if meter != null:
@@ -879,6 +880,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_intensity = 0.05
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 0.9
+	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
 	_gain = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull)
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
@@ -887,8 +889,9 @@ func _photo_camera(el: float, dull: float) -> void:
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
 # In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
-# the darkest tenth at 11.3. So the camera's meter aims higher the nearer it comes, and may open further. Settings without the
-# meter open by how much of the sky the place under the camera sees (0.55 on average in Manhattan, Middel 2018).
+# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: two stops, no more, or the walls in the
+# sun burn out. Settings without the meter open by how much of the sky the place under the camera sees (0.55 on average in
+# Manhattan, Middel 2018).
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
@@ -915,13 +918,13 @@ func _open_up() -> void:
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
 		# (100 of its scale is a mean light of 0.125)
-		var aim := lerpf(0.21, 0.30, near) / _gain
+		var aim := 0.21 / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = lerpf(500.0, 115.0, near) * aim
+		meter.auto_exposure_min_sensitivity = lerpf(500.0, 210.0, near) * aim      # (0.7 of a stop from the air, 1.9 in a street)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(2.2, 0.2, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.9, 0.2, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.

@@ -273,13 +273,17 @@ impl<'a> Kit<'a> {
         }
     }
     /// The glass behind a wall from afar: one sheet, its floors and bays laid so that a window is a room.
-    fn sheet(&mut self, s: &Side, glass: &str, u: V2, z: V2, w: f64, pitch: f64, mid: f64) {
+    fn sheet(&mut self, s: &Side, glass: &str, u: V2, z: V2, w: f64, pitch: f64, mid: f64) { self.sheet_of(s, glass, u, z, w, pitch, mid, None) }
+    /// `long`: how long it says it is, if not as many rooms as it has. By that the wall shader tells windows in a wall, which are
+    /// ROOMS long each, from a front of glass.
+    #[allow(clippy::too_many_arguments)]
+    fn sheet_of(&mut self, s: &Side, glass: &str, u: V2, z: V2, w: f64, pitch: f64, mid: f64, long: Option<f64>) {
         let f = |z: f64| if z < self.gh { z / self.gh } else { 1.0 + (z - self.gh) / self.fl };
         let (k, a, b) = (1.6 / pitch, f(z[0]) * ROOM, f(z[1]) * ROOM);
         // (a mullion of the glass falls behind a pier: `mid` is the middle of a window)
         let first = 0.8 + 1.6 * ((mid - u[0]) * k / 1.6).ceil();
         let x = |v: f64| (v - mid) * k + first;
-        self.m.quad_uv(glass, s.at(u[0], w, z[0]), s.at(u[1], w, z[0]), s.at(u[1], w, z[1]), s.at(u[0], w, z[1]), [[x(u[0]), a], [x(u[1]), a], [x(u[1]), b], [x(u[0]), b]], [1.6 * (x(u[1]) / 1.6).ceil(), self.top()]);
+        self.m.quad_uv(glass, s.at(u[0], w, z[0]), s.at(u[1], w, z[0]), s.at(u[1], w, z[1]), s.at(u[0], w, z[1]), [[x(u[0]), a], [x(u[1]), a], [x(u[1]), b], [x(u[0]), b]], [long.unwrap_or(1.6 * (x(u[1]) / 1.6).ceil()), self.top()]);
     }
     fn top(&self) -> f64 { ROOM * (self.n + 5) as f64 }
     pub fn grid(&mut self, s: &Side, g: &Grid) {
@@ -303,7 +307,9 @@ impl<'a> Kit<'a> {
         let n = g.cols.len();
         let pitch = if n > 1 { (g.cols[n - 1][0] - g.cols[0][0]) / (n - 1) as f64 } else { 1.6 };
         let back = [(across[0] - 2.0 * k.deep).max(s.u0(g.w - k.deep)), (across[1] + 2.0 * k.deep).min(s.u1(g.w - k.deep))];
-        self.sheet(s, k.glass, back, [g.rows[0][0] - k.deep * 1.3, g.rows[g.rows.len() - 1][1] + 0.1], g.w - k.deep, pitch, (g.cols[0][0] + g.cols[0][1]) / 2.0);
+        // (glass that lies flush with its wall is a front of glass, near by too: greenglass)
+        let long = (k.deep > 0.05).then_some(ROOMS * 1.6);
+        self.sheet_of(s, k.glass, back, [g.rows[0][0] - k.deep * 1.3, g.rows[g.rows.len() - 1][1] + 0.1], g.w - k.deep, pitch, (g.cols[0][0] + g.cols[0][1]) / 2.0, long);
         // the ledge under each row, which the light catches: seen from above it is a good part of a window
         if self.m.l == 1 { let low = if k.sill.is_empty() { if k.jamb.is_empty() { g.mat } else { k.jamb } } else { k.sill }; for r in g.rows { self.strip(s, low, Some(across), g.w - k.deep, g.w, r[0], true) } }
         // what the frames cover, as one bar a row

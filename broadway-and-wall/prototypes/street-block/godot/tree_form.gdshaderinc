@@ -118,17 +118,17 @@ float mound(vec3 bough, vec3 d) {
 // of them hangs (none in winter); fine: with boughs and tufts. Gives back x how much of the sun gets there, y how much of the sky,
 // and n the way the leaves around it face.
 vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 sun, float leaves, bool fine, out vec3 n) {
-	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.22, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
+	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.32, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
 	n = normalize(skin + 0.001) * 0.9;
 	if (fine) {
 		float between = smoothstep(0.42, 0.78, length(bough));
 		float gap = smoothstep(0.36, 0.74, tuft.w);
-		light.x *= clamp(0.85 + 0.45 * dot(bough, sun), 0.20, 1.10) * (1.0 - 0.40 * between)
+		light.x *= clamp(0.80 + 0.70 * dot(bough, sun), 0.10, 1.20) * (1.0 - 0.60 * between)
 			* mix(0.82, clamp(1.00 + 0.60 * dot(tuft.xyz, sun) / (0.5 * TUFT), 0.10, 1.7) * (1.0 - 0.58 * gap), shown);
 		// (The leaves pass light on to one another, so a crown between houses is as light as the photographs have it: on the screen half
 		// of it is over 82 of 255 and a twentieth under 20, in 17 crowns of eleven of them. And the deeper the shade, the more a camera
 		// holds of it, here as all over the town: photo_look.gd HOLD.)
-		light.y = pow(light.y * 1.55 * (1.0 - 0.58 * between) * mix(0.78, 1.1 - 0.95 * gap, shown), 0.8);
+		light.y = pow(light.y * 1.55 * (1.0 - 0.72 * between) * mix(0.78, 1.1 - 0.95 * gap, shown), 0.8);
 		n += bough * 1.2 + tuft.xyz / (0.5 * TUFT) * 0.5 * shown;
 	} else {
 		light *= vec2(0.53, 0.62);
@@ -136,19 +136,27 @@ vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 s
 	// Thin twigs show the sun as much shade as light from every side, so a bare crown has no light and dark half, and most of the
 	// sky shines in between them.
 	n = normalize(n * leaves + vec3(0.0, 0.35, 0.0) + sun * 0.6);
+	// (What the sun gives the leaves deep inside they get from other leaves, and only where it reaches the tree at all: this used to be
+	// counted with the sky, and crowns in the shade of houses shone lime. On photographs they are as dark as the road there, 25 to 35 of 255.)
+	light.x += 0.07;
 	return mix(vec2(0.30, 0.80), light, leaves);
 }
 
 // its own green, over what its kind has: from a dull green to a yellow olive (on photographs the middle of a crown has a hue of
 // 60 to 100 degrees), and from dark to nearly twice as light
 vec3 tree_green(vec4 hue) {
-	vec3 c = hue.x < 0.5 ? mix(vec3(0.83, 0.96, 1.06), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.05, 1.04, 0.95), hue.x * 2.0 - 1.0);
+	vec3 c = hue.x < 0.5 ? mix(vec3(0.87, 0.97, 1.00), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.05, 1.04, 0.95), hue.x * 2.0 - 1.0);
 	return c * mix(0.84, 1.46, hue.y);
 }
 
-// new leaves are lighter than summer's, and a shade greener: in April (a season of 0.1). In May (0) New York's trees are in full leaf: on an
-// air photograph of Riverside Park crowns are hardly lighter than in August.
-vec3 tree_spring(float season) { return mix(vec3(1.0), vec3(1.34, 1.40, 0.92), mix(0.30, 1.0, smoothstep(0.0, 0.08, season)) * (1.0 - smoothstep(0.12, 0.20, season))); }
+// New leaves are lighter than summer's and yellower: in April (a season of 0.1). In May (0) New York's trees are in full leaf, an olive
+// green (air photograph of Riverside Park), and by September (0.45) they are a dull olive again: hue 64 to 87 degrees on street and air photographs
+// of both months, where June's and July's have 80 to 100.
+vec3 tree_spring(float season) {
+	float young = mix(0.25, 1.0, smoothstep(0.0, 0.08, season)) * (1.0 - smoothstep(0.12, 0.20, season));
+	float olive = max(1.0 - smoothstep(0.10, 0.20, season), smoothstep(0.30, 0.45, season));
+	return mix(vec3(1.0), vec3(1.14, 1.28, 0.96), young) * mix(vec3(1.0), vec3(1.00, 0.83, 0.82), olive);
+}
 
 // The year as this tree has it: in October one stands brown beside one still green, in November one bare beside one in all its
 // leaves. `season` is the town's: 0 spring, 0.25 summer, 0.6 autumn, 1 winter. x: when its leaves turn, y: how many have fallen.
@@ -182,7 +190,7 @@ vec3 tree_tint(vec3 c) { return mix(vec3(dot(c, vec3(0.3333))), c, 0.33); }
 // much as it gives back, and half of the crown hangs the other way up. What gets in has been from leaf to leaf, which take its
 // blue: on photographs the shade in a crown is as yellow a green as its sunlit side (17 crowns in eleven of them: on the screen
 // green is 1.2 times the red in the light and 1.3 in the dark, blue six tenths of the green in both).
-const vec3 SKY_THROUGH = vec3(1.90, 1.60, 1.35);
+const vec3 SKY_THROUGH = vec3(1.34, 1.37, 1.08);
 
 #ifndef TREE      // (the bark's shader is not told the day's light)
 // Below Max there is no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.

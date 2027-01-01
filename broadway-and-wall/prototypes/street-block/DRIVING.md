@@ -43,11 +43,25 @@ While somebody drives, the crowd is laid round the car and the way it goes, 110 
 
 ## Keys
 
-`F` get in and out, or stop a car in the traffic, `W` `S` or the arrows gas and brake (S standing still is reverse), `A` `D` steer, `Space` handbrake,
+`F` gets in and out, or stops a car in the traffic, `W` `S` or the arrows gas and brake (S standing still is reverse), `A` `D` steer, `Space` handbrake,
 `V` the seat and back, `R` puts the car back on the nearest free lane, wheel nearer and further. Walking keys are in `HERO.md`.
 While a card, the map or another window has the cursor and no key is down, the car brakes and stands.
 
-The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, the line to press F for, or `ride {on, mph}` in a car.
+| Gamepad | |
+|---|---|
+| right and left trigger | gas and brake, as far as they are pulled |
+| left stick | steer, fine about the middle |
+| right stick | look around and straight up |
+| A | handbrake |
+| Y | get in and out |
+| X, right stick click | view |
+| up on the pad | reset the car |
+
+It shakes at a knock. The line to press and the first hints name the buttons while the pad is the last thing used (`city.gd pad_last`), as
+Sony's on a PlayStation pad. Behind an open card, the map or another window it does nothing, and the car brakes and stands.
+
+The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, the line to press F for, or `ride {on, mph}` in a car, with `pad` while the
+controller is in hand. `walkKeys` says in `desk` whether a card, a page or the map is open.
 
 ## How it stays smooth
 
@@ -64,6 +78,24 @@ Work a frame, one thread of the cloud computer, at 60 frames a second: 0.41 ms i
 City (9,996 lots, 20,147 parked cars). A frame at 60 has 16.7 ms.
 The traffic that reacts adds 0.14 ms in the middle and 0.53 at 99%, with 7 cars off the clock, and 0.5 to 0.8 ms in a jam of 30.
 Car, traffic and people together take 1.4 ms in the middle, 2.2 at 99% and 2.9 at most. With nothing in the street the traffic's part is one comparison a frame.
+
+## The kinds
+
+Eight: sedan, hatchback, taxi, SUV, van, box truck, concrete mixer, bus. Each has its real mass, engine, gears, grip, springs and
+turning circle in `car_kinds.gd`, with the source beside it, and a (~) where none was found; its wheels stand where the model has them. The mixer's two rear axles drive as one between them,
+and each of their wheels stands on its own bit of street. Behind a high one the eye is higher, so the car ahead is seen over it.
+The stand-alone ones at a building site stay: they are at work.
+
+| | stops from 50 km/h | real | turning circle | 0 to 50 km/h | top |
+|---|---|---|---|---|---|
+| sedan | 10.0 m | 9.1 | 10.6 m | 2.9 s | 216 km/h |
+| hatchback | 10.2 | 9.2 | 10.7 | 3.5 | 193 |
+| taxi | 10.5 | 10.5 | 11.2 | 3.2 | 180 |
+| SUV | 10.5 | 9.7 | 12.0 | 2.6 | 216 |
+| van | 11.3 | 11.5 | 12.8 | 3.9 | 165 |
+| box truck | 17.5 | 17.4 | 15.7 | 7.2 | 113 |
+| mixer | 21.0 | no test found | 16.2 | 7.8 | 97 |
+| bus | 20.9 | 21.9 | 23.1 | 9.3 | 104 |
 
 ## Why not Godot's own
 
@@ -83,8 +115,8 @@ This model cannot roll over or leave the street, because it has no such motion. 
 
 ## Checks
 
-`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `random`, `traffic`, `take`, `people`, `jam`; no arguments runs all
-of them; the last four want the crowd's figures, `tools/bootstrap.sh`). Run `town` under a card to see what is really drawn:
+`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `pad`, `random`, `traffic`, `take`, `types`, `people`, `jam`; no arguments runs all
+of them; the last five want the crowd's figures, `tools/bootstrap.sh`). Run `town` under a card to see what is really drawn:
 
     xvfb-run -a godot --path /tmp/godot-dev --rendering-method forward_plus --script "$PWD/tools/check-drive.gd" -- parts=town
 

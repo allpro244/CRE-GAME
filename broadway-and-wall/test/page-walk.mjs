@@ -149,12 +149,14 @@ try {
   await js("sent.length = 0; openLooked('1000010001')");
   await until(`!${held} && !${locked}`, "a panel did not free the cursor");
   assert.deepEqual((await last("walkKeys")).keys, [], "a key stayed down when a panel opened");
+  await until("sent.filter((m) => m.t === 'walkKeys').at(-1).desk === true", "Godot was not told that a panel is open, and a controller would drive on behind it");
   await js("sent.length = 0");
   await key("KeyW"); await click(60, 60);
   assert.equal((await sent("walkKeys")).length, 0, "the panel's keys walked");
   assert.ok(!await js(held), "a click on the panel took the cursor");
   await js("useStore.getState().select(null)");
   await until(`${held} && ${locked}`, "shutting the panel did not take the cursor back");
+  await until("sent.filter((m) => m.t === 'walkKeys').at(-1)?.desk === false", "Godot was not told that the panel shut");
 
   // asking for the building, and the other view
   await js("sent.length = 0"); await key("KeyE"); await key("KeyV");
@@ -169,6 +171,8 @@ try {
   assert.deepEqual(await js("[walk.get().ask, walk.get().driving, gauge.get(), drawn]"), ["", true, 31, 2]);
   await js("setRide({ on: true, mph: 32 })");
   assert.deepEqual(await js("[gauge.get(), drawn]"), [32, 2], "the speed alone drew everything again");
+  await js("setRide({ on: true, mph: 32, pad: 'sony' })");
+  assert.deepEqual(await js("[walk.get().pad, drawn]"), ["sony", 3], "the controller in hand is not known");
   await js("setRide({})");
   assert.deepEqual(await js("[walk.get().driving, gauge.get()]"), [false, 0]);
 

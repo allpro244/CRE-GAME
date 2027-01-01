@@ -27,6 +27,8 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A jam behind a car left across both lanes stays as long as it is watched: nobody turns round or takes another street.
 - [ ] Two people who leap to the same side can stand in each other until they walk on.
 - [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
+- [ ] A card that opens while driving with a pad is shut with the mouse or Escape, not with a button of the pad.
+- [ ] The concrete mixers at building sites cannot be got into, only those on the road.
 
 ## Found by the nightly tests (2027-01-01)
 

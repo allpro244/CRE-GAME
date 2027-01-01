@@ -1,16 +1,16 @@
 // WALK MODE, the page's half. The web view has the mouse and the keyboard, so it takes the cursor (the browser's
 // pointer lock) and tells Godot how far the player looked and which keys are down. Godot (hero.gd) does the rest.
-//   page -> Godot  {t:"walk",on}  {t:"look",x,y} (radians)  {t:"walkKeys",keys,here}  {t:"walkHold",on}  {t:"walkUse"}  {t:"walkView"}  {t:"walkRide"}  {t:"walkReset"}
-//   Godot -> page  {t:"walk",on}  {t:"open",bbl}  {t:"ride",ask,on,mph}
+//   page -> Godot  {t:"walk",on}  {t:"look",x,y} (radians)  {t:"walkKeys",keys,here,desk}  {t:"walkHold",on}  {t:"walkUse"}  {t:"walkView"}  {t:"walkRide"}  {t:"walkReset"}
+//   Godot -> page  {t:"walk",on}  {t:"open",bbl}  {t:"ride",ask,on,mph,pad}
 import { useStore } from "@/state/store";
 
 type Send = (m: object) => void;
 let send: Send = () => {};
 
 /** What the page shows of it (ui/WalkHud.tsx). `held`: the mouse looks around and there is no cursor. */
-/** `map`: the big map is open. `desk`: that, or a page or a card, has the cursor and the keys. `ask`: what F does here ("Get in"). `driving`: the player is in a car. */
-export interface WalkState { on: boolean; held: boolean; map: boolean; desk: boolean; ask: string; driving: boolean }
-let state: WalkState = { on: false, held: false, map: false, desk: false, ask: "", driving: false };
+/** `map`: the big map is open. `desk`: that, or a page or a card, has the cursor and the keys. `ask`: what F does here ("Get in"). `driving`: the player is in a car. `pad`: and has the controller in hand, and whose. */
+export interface WalkState { on: boolean; held: boolean; map: boolean; desk: boolean; ask: string; driving: boolean; pad: "" | "xbox" | "sony" }
+let state: WalkState = { on: false, held: false, map: false, desk: false, ask: "", driving: false, pad: "" };
 const subs = new Set<() => void>();
 const put = (s: Partial<WalkState>) => {
   state = { ...state, ...s };
@@ -35,7 +35,7 @@ export const lookSettings = {
   setInvert: (v: boolean) => { lookInvert = v; keep("bw:walk-invert", v ? "on" : "off"); },
 };
 /** The keys are shown on the first visit only, and a car's in the first car. */
-const SEEN = { walk: "bw:walk-keys-seen", drive: "bw:drive-keys-seen" };
+const SEEN = { walk: "bw:walk-keys-seen", drive: "bw:drive-keys-seen", pad: "bw:drive-pad-seen" };
 export const keysSeen = (which: keyof typeof SEEN) => read(SEEN[which]) === "yes";
 export const sawKeys = (which: keyof typeof SEEN) => keep(SEEN[which], "yes");
 
@@ -47,8 +47,8 @@ export const gauge = {
   subscribe: (f: () => void) => { gauges.add(f); return () => { gauges.delete(f); }; },
 };
 /** Godot says what the player can get into, or that they drive and how fast. */
-export function setRide(m: { ask?: string; on?: boolean; mph?: number }) {
-  if ((m.ask ?? "") !== state.ask || !!m.on !== state.driving) put({ ask: m.ask ?? "", driving: !!m.on });
+export function setRide(m: { ask?: string; on?: boolean; mph?: number; pad?: WalkState["pad"] }) {
+  if ((m.ask ?? "") !== state.ask || !!m.on !== state.driving || (m.pad ?? "") !== state.pad) put({ ask: m.ask ?? "", driving: !!m.on, pad: m.pad ?? "" });
   if (mph !== (m.mph ?? 0)) { mph = m.mph ?? 0; gauges.forEach((f) => f()); }
 }
 
@@ -72,7 +72,7 @@ let edge: number | undefined;
 let lastX = 0, lastY = 0;
 const keys = new Set<string>();
 
-const sendKeys = () => send({ t: "walkKeys", keys: [...keys], here: document.hasFocus() });
+const sendKeys = () => send({ t: "walkKeys", keys: [...keys], here: document.hasFocus(), desk: state.desk });
 const dropKeys = () => { if (keys.size) keys.clear(); sendKeys(); };
 
 function hold(on: boolean) {
@@ -130,10 +130,12 @@ export function showBigMap(on: boolean) {
   if (on) { release(); deskTakes(true); } else if (!deskOpen()) capture();
 }
 
-/** Something opened or shut over the street. A car does not drive on with a key that was down when a card opened. */
+/** Something opened or shut over the street. A car does not drive on with a key that was down when a card opened, nor with a controller. */
 function deskTakes(on: boolean) {
-  if (on !== state.desk) put({ desk: on });
+  const was = state.desk;
+  if (on !== was) put({ desk: on });
   if (on && state.driving) dropKeys();
+  else if (on !== was && state.on) sendKeys();
 }
 
 export function leaveWalk() { release(); send({ t: "walk", on: false }); }
@@ -268,7 +270,11 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
   // no key stays down, and nothing keeps turning, once another window has the keyboard
   const away = () => { if (state.on) { release(); dropKeys(); } };
   window.addEventListener("blur", away);
-  window.addEventListener("focus", () => { if (state.on && entering && !deskOpen()) capture(); });   // (F2 pressed in Godot's own window)
+  window.addEventListener("focus", () => {
+    if (!state.on) return;
+    sendKeys();
+    if (entering && !deskOpen()) capture();      // (F2 pressed in Godot's own window)
+  });
   document.addEventListener("visibilitychange", () => { if (document.hidden) away(); });
   document.addEventListener("focusin", (e) => { if (typing(e.target)) dropKeys(); });
 }

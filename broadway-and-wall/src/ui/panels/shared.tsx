@@ -308,7 +308,7 @@ export function demandDrivers(r: BlockRead): string {
   const said = parts.filter(([, v]) => Math.abs(v) >= 0.5).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.round(Math.abs(v))}`).join(", ");
   return said ? said[0].toUpperCase() + said.slice(1) : "None";
 }
-// Who is within a walk of the lot, and what that has done to its demand.
+// Who is within five minutes' walk of the lot, and what that has done to its demand.
 export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
   useNativeReads();
   const game = useHeldGame(bbl);

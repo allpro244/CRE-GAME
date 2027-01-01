@@ -3,8 +3,8 @@
 //! the public works (stations, parks, bridges) and the lots the city takes
 //! for them, and each block's drift.
 //!
-//! WHAT MOVES A BLOCK. How many people are on the streets within a walk of it: those who work there, live there and come
-//! to shop there, counted off the leases as they stand, by one rule whoever owns the building (`people`, `footfall`). The
+//! WHAT MOVES A BLOCK. How many people pass it on foot (`passing`): those who work, live and come to shop in each block of
+//! the town, counted off the leases as they stand, by one rule whoever owns the building (`people`, `trips`). The
 //! drift is the log of that against the day the game opened, less the town's own, so a block gains only where its
 //! surroundings outgrow the town. Nothing caps it: a tenth tower adds less than the first because it is a smaller share
 //! of what is there, and the score stays inside 0 to 100 because the drift moves it on a logit (lots.rs live_demand).
@@ -51,10 +51,10 @@ pub struct DemandModel {
     pub of_bbl_ix: HashMap<String, usize>,
     pub base_stock: HashMap<String, Dict>,
     pub e0: HashMap<String, f64>,
+    /// of each person who sets out from a block, how much of them goes by each 100 m of another: a row for each block passed (`passing`)
+    pass: Vec<f32>,
     /// the footfall round each block on the opening table: what a game saved before `blockOpen` was kept measures from
     pub open: Vec<[f64; 3]>,
-    /// the footfall that counts as a busy street in this town: its eighth block in ten
-    pub busy: f64,
     /// each block's building feet on the opening table
     pub feet: Vec<f64>,
     pub sector_share: Dict,
@@ -70,6 +70,22 @@ impl DemandModel {
 const TRIPS_OFFICE_SF: f64 = 18.0 / 1000.0;
 const TRIPS_HOME: f64 = 8.18;
 const TRIPS_SHOP_SF: f64 = 78.2 / 1000.0;
+/// Two places on a right-angled grid are 4/pi as far to walk as they are apart, over every heading. Distances here are the straight ones.
+const AS_THE_CROW: f64 = std::f64::consts::PI / 4.0;
+/// HOW FAR THEY WALK, in metres: 1,720 feet on average in Manhattan (Fruin 1971, as quoted in New York City Planning's
+/// Pedestrian Level of Service Study, 2006, which uses his median), the city the trips above were counted in. They fall away
+/// as exp(-d): of the walks people take in the US that fits with an R2 of 0.98 (Yang and Diez-Roux 2012, American Journal
+/// of Preventive Medicine 43(1)), and it puts half of Fruin's under 1,190 feet, where he found 1,070.
+const WALK_M: f64 = 1720.0 * 0.3048 * AS_THE_CROW;
+/// WHO PASSES: those still walking `m` metres from where they set out are spread round a circle that far out, so this much
+/// of each of them goes by each 100 m of it. Nobody is out of reach, and a place twice as far counts for under half. Until
+/// 2027 it was a straight line down to nothing at 270 m, with no source.
+fn passing(m: f64) -> f64 { 100.0 * fmath::exp(-m / WALK_M) / (2.0 * std::f64::consts::PI * m) }
+/// The same on the block they set out from, over the whole of it (`r`: a round one's radius).
+fn passing_home(r: f64) -> f64 { 100.0 * WALK_M * (1.0 - fmath::exp(-r / WALK_M)) / (std::f64::consts::PI * r * r) }
+/// Five minutes on foot, at the 4.27 feet a second measured on Lower Manhattan's sidewalks (the same study): the walk the
+/// panels count jobs, homes and shops within.
+const FIVE_MIN_M: f64 = 300.0 * 4.27 * 0.3048 * AS_THE_CROW;
 /// WHAT MORE OF THEM ARE WORTH, in points of push (0.04 of log-odds each) for a log unit of footfall. A shop's rent rises
 /// 0.25% for each 1% more people going by (Koster, Pasidis and van Ommeren 2019, Dutch shopping streets: "at least 0.25").
 /// A point here moves a shop's rent by its exponent over DEMAND_GAMMA, times what is left of the score, times 0.04; the
@@ -136,7 +152,7 @@ pub fn demand_model(parcels: &JsMap<ParcelRecord>) -> Arc<DemandModel> {
 fn build_model(parcels: &JsMap<ParcelRecord>) -> DemandModel {
     let n = parcels.len();
     let mut model = DemandModel { blocks: Vec::new(), block_ix: HashMap::new(), of_bbl: Vec::new(), of_bbl_ix: HashMap::new(), base_stock: HashMap::new(),
-        e0: HashMap::new(), open: Vec::new(), busy: 1.0, feet: Vec::new(), sector_share: Vec::new() };
+        e0: HashMap::new(), pass: Vec::new(), open: Vec::new(), feet: Vec::new(), sector_share: Vec::new() };
     if n == 0 { return model; }
     let (mut lat0, mut lon0) = (0.0, 0.0);
     for (_, r) in &parcels.0 { lon0 += r.centroid.0.0; lat0 += r.centroid.1.0; }
@@ -185,23 +201,36 @@ fn build_model(parcels: &JsMap<ParcelRecord>) -> DemandModel {
         model.blocks[b].neighbours = out;
         model.blocks[b].nb_land_area = max(1.0, nb_area);
     }
-    // (jobs, homes, shops) an acre in reach, for the opening's anchor (creation/demand_open.rs), and the footfall they make
+    // who passes each block from every other. A block's people set out from all over it, so none of them pass a neighbour
+    // more thickly than they do its own edge.
+    let round: Vec<f64> = model.blocks.iter().map(|b| (max(1.0, b.land_area) * 0.3048 * 0.3048 / std::f64::consts::PI).sqrt()).collect();
+    model.pass = vec![0.0; nb * nb];
+    for b in 0..nb {
+        model.pass[b * nb + b] = passing_home(round[b]) as f32;
+        for o in b + 1..nb {
+            let d = fmath::hypot(&[model.blocks[b].cx - model.blocks[o].cx, model.blocks[b].cy - model.blocks[o].cy]);
+            let w = passing(max(d, max(round[b], round[o]))) as f32;
+            model.pass[b * nb + o] = w;
+            model.pass[o * nb + b] = w;
+        }
+    }
+    let mut there = vec![Here::default(); nb];
+    for (b, x) in model.blocks.iter().zip(&mut there) { for (k, v) in base_occ.get(&b.id).into_iter().flatten() { x.add(&Here::of(k, nz(*v), nz(*v)), 1.0); } }
+    for bi in 0..nb { let v = model.passers(bi, &there).trips(); model.open.push(v); }
+    // (jobs, homes, shops) an acre near by, for the opening's anchor (creation/demand_open.rs)
     let mut raw: Vec<(f64, f64, f64)> = Vec::new();
     for b in &model.blocks {
         let (mut j, mut r, mut am) = (0.0, 0.0, 0.0);
-        let mut who = Here::default();
         for &(o, w) in &b.neighbours {
             let Some(st) = base_occ.get(&model.blocks[o].id) else { continue };
-            for (k, v) in st { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; am += c.2; who.add(&Here::of(k, nz(*v), nz(*v)), w); }
+            for (k, v) in st { let c = contribution(k, nz(*v) * w); j += c.0; r += c.1; am += c.2; }
         }
         let acres = b.nb_land_area / 43_560.0;
         raw.push((j / acres, r / acres, am / acres));
-        model.open.push(who.footfall(acres));
     }
     fn p80<T>(rows: &[T], leg: impl Fn(&T) -> f64) -> f64 { let mut s: Vec<f64> = rows.iter().map(leg).collect(); s.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)); max(1e-6, *s.get((s.len() as f64 * 0.8).floor() as usize).unwrap_or(&1.0)) }
     let refs = (p80(&raw, |v| v.0), p80(&raw, |v| v.1), p80(&raw, |v| v.2));
     for (b, v) in model.blocks.iter().zip(&raw) { model.e0.insert(b.id.clone(), emergence_of(v.0 / refs.0, v.1 / refs.1, v.2 / refs.2)); }
-    model.busy = p80(&model.open, |v| v.iter().sum());
     // the trades round each block at the opening, for the city's own shares of them below
     let trades: Vec<Dict> = model.blocks.iter().map(|b| {
         let mut sf: Dict = Vec::new();
@@ -242,10 +271,8 @@ impl Here {
     fn add(&mut self, o: &Here, w: f64) {
         self.jobs += o.jobs * w; self.desks += o.desks * w; self.homes += o.homes * w; self.shops += o.shops * w;
     }
-    /// The trips a weekday an acre that its offices and sheds, its homes and its shops put on the street.
-    fn footfall(&self, acres: f64) -> [f64; 3] {
-        [self.desks * tab(T::SF_PER_JOB, "office") * TRIPS_OFFICE_SF / acres, self.homes * TRIPS_HOME / acres, self.shops * TRIPS_SHOP_SF / acres]
-    }
+    /// The trips a weekday that its offices and sheds, its homes and its shops put on the street.
+    fn trips(&self) -> [f64; 3] { [self.desks * tab(T::SF_PER_JOB, "office") * TRIPS_OFFICE_SF, self.homes * TRIPS_HOME, self.shops * TRIPS_SHOP_SF] }
 }
 
 /// WHO IS THERE, block by block in the model's order, counted off the leases as they stand. One rule for every owner: feet
@@ -297,19 +324,27 @@ fn people(s: &GameState, parcels: &JsMap<ParcelRecord>, model: &DemandModel) -> 
     out
 }
 
-/// Who is in reach of a block, nearer blocks counting for more.
-fn in_reach(b: &BlockGeom, who: &[Here]) -> Here {
-    let mut v = Here::default();
-    for &(o, w) in &b.neighbours { v.add(&who[o], w); }
-    v
+impl DemandModel {
+    fn passed_by(&self, bi: usize) -> &[f32] { let nb = self.blocks.len(); &self.pass[bi * nb..(bi + 1) * nb] }
+    /// Who passes a block, of the people in every block of the town.
+    fn passers(&self, bi: usize, who: &[Here]) -> Here {
+        let mut v = Here::default();
+        for (w, x) in self.passed_by(bi).iter().zip(who) { v.add(x, *w as f64); }
+        v
+    }
+    /// The same for every block.
+    fn all_passers(&self, who: &[Here]) -> Vec<Here> { super::lanes::each(self.blocks.len(), 16, |bi| self.passers(bi, who)) }
+    /// The blocks five minutes' walk from one, itself among them.
+    fn five_min(&self, bi: usize) -> impl Iterator<Item = usize> + '_ {
+        let b = &self.blocks[bi];
+        (0..self.blocks.len()).filter(move |&o| fmath::hypot(&[b.cx - self.blocks[o].cx, b.cy - self.blocks[o].cy]) <= FIVE_MIN_M)
+    }
 }
-fn acres_of(b: &BlockGeom) -> f64 { b.nb_land_area / 43_560.0 }
 /// What the people at work, at home and at the shops have each pushed a block since its opening, in points: SLOPE for a log
-/// unit of the three together, shared out as they made it. (LEG_FLOOR of a busy street is taken to pass by anyway, so
-/// that a street with nothing on it is not infinitely far from its first building.)
-fn pushes(now: [f64; 3], open: [f64; 3], busy: f64) -> [f64; 3] {
-    let by = T::LEG_FLOOR * busy;
-    let (a, b) = (now.iter().sum::<f64>() + by, open.iter().sum::<f64>() + by);
+/// unit of the three together, shared out as they made it. (The whole town passes, so no street opens near nobody: the one
+/// trip is for a town with no building in it.)
+fn pushes(now: [f64; 3], open: [f64; 3]) -> [f64; 3] {
+    let (a, b) = (max(1.0, now.iter().sum()), max(1.0, open.iter().sum()));
     let per = if (a - b).abs() < 1e-6 * b { SLOPE / b } else { SLOPE * fmath::log(a / b) / (a - b) };
     [(now[0] - open[0]) * per, (now[1] - open[1]) * per, (now[2] - open[2]) * per]
 }
@@ -321,9 +356,9 @@ fn opened_at(s: &GameState, model: &DemandModel, bi: usize) -> [f64; 3] {
 /// (creation/mod.rs first_listings, once the town's leases are dealt).
 pub fn note_opening(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     let model = demand_model(parcels);
-    let who = people(s, parcels, &model);
+    let near = model.all_passers(&people(s, parcels, &model));
     let mut m = JsMap::new();
-    for b in &model.blocks { let v = in_reach(b, &who).footfall(acres_of(b)); m.set(&b.id, (JsNum(fixed(v[0], 2)), JsNum(fixed(v[1], 2)), JsNum(fixed(v[2], 2)))); }
+    for (b, v) in model.blocks.iter().zip(&near) { let v = v.trips(); m.set(&b.id, (JsNum(fixed(v[0], 2)), JsNum(fixed(v[1], 2)), JsNum(fixed(v[2], 2)))); }
     s.blockOpen = Some(m);
 }
 /// A block's own score today: its lots' average at the opening, moved as theirs are.
@@ -558,7 +593,7 @@ fn tick_transit(s: &mut GameState, model: &DemandModel, parcels: &JsMap<ParcelRe
 /// 5 to 10% off rents across it where nothing had changed. Over the feet that stand today, a new district of towers was
 /// measured mostly against itself.)
 struct Pushes { by: Vec<[f64; 6]>, centre: f64 }
-fn push_all(s: &GameState, model: &DemandModel, who: &[Here]) -> Pushes {
+fn push_all(s: &GameState, model: &DemandModel, near: &[Here]) -> Pushes {
     const SPILL_GAIN: f64 = 1.5;
     let (mut short_sf, mut stock_sf) = (0.0, 0.0);
     for k in BUILT_CLASSES {
@@ -571,13 +606,13 @@ fn push_all(s: &GameState, model: &DemandModel, who: &[Here]) -> Pushes {
     let spill = |bi: usize| -> f64 {
         if scores.is_empty() { return 0.0; }
         let (mut wsum, mut dsum) = (0.0, 0.0);
-        for &(o, w) in &model.blocks[bi].neighbours { wsum += w; dsum += w * scores[o]; }
+        for (o, (w, d)) in model.passed_by(bi).iter().zip(&scores).enumerate() { if o != bi { wsum += *w as f64; dsum += *w as f64 * d; } }
         if wsum > 0.0 { SPILL_GAIN * unhoused * max(0.0, dsum / wsum - scores[bi]) } else { 0.0 }
     };
     // read once for every block: nothing here writes on the state
     let by: Vec<[f64; 6]> = super::lanes::each(model.blocks.len(), 16, |bi| {
         let b = &model.blocks[bi];
-        let [j, h, r] = pushes(in_reach(b, who).footfall(acres_of(b)), opened_at(s, model, bi), model.busy);
+        let [j, h, r] = pushes(near[bi].trips(), opened_at(s, model, bi));
         [j, h, r, spill(bi), pole_lift(s, b), transit_lift(s, b)]
     });
     let (mut centre, mut feet) = (0.0, 0.0);
@@ -590,6 +625,7 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     let model = demand_model(parcels);
     if model.blocks.is_empty() { return; }
     let who = people(s, parcels, &model);
+    let near = model.all_passers(&who);
     let mut ss = JsMap::new();
     for (k, v) in &model.sector_share { ss.set(k, JsNum(*v)); }
     s.econ.sectorShare = Some(ss);
@@ -606,12 +642,21 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         }
     }
 
-    let p = push_all(s, &model, &who);
-    // the shops' catchments: the workers and the homes in reach
+    let p = push_all(s, &model, &near);
+    // the shops' catchments: the workers and the homes within REACH_M, nearer ones counting for more. (Not those that pass:
+    // what a shop can pay is its catchment over its address's rent, each against the town's (streetmonth.rs foot_of), and
+    // rents fall off from corner to corner far faster than the town's walkers do. Read off them, shop leases signed 10%
+    // dearer over 14 towns. TODO.md has it.)
     let mut foot = JsMap::new();
-    for b in &model.blocks { let v = in_reach(b, &who); foot.set(&b.id, JsNum(v.jobs + v.homes)); }
+    for b in &model.blocks {
+        let mut v = Here::default();
+        for &(o, w) in &b.neighbours { v.add(&who[o], w); }
+        foot.set(&b.id, JsNum(v.jobs + v.homes));
+    }
     s.blockFoot = Some(foot);
 
+    // a block that is no longer yours is told of afresh if it is again
+    if let Some(m) = s.blockSaid.as_mut() { m.retain(|k, _| mine.contains_key(k)); }
     for (b, by) in model.blocks.iter().zip(&p.by) {
         let anchor = or(s.blockA.as_ref().and_then(|a| a.get(&b.id)), 0.0);
         let now = or(s.blockD.get(&b.id), 0.0);
@@ -647,11 +692,11 @@ pub fn tick_demand(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
 /// Every block's pushes in points, as `push_all` has them, and the town's average that comes off them (src/bin/demand-read.rs).
 pub fn push_table(s: &GameState, parcels: &JsMap<ParcelRecord>) -> (Vec<[f64; 6]>, f64) {
     let model = demand_model(parcels);
-    let p = push_all(s, &model, &people(s, parcels, &model));
+    let p = push_all(s, &model, &model.all_passers(&people(s, parcels, &model)));
     (p.by, p.centre)
 }
 
-/// blockReport: who is within a walk of a lot, and what has moved its demand, for the panel (the model's numbers, phrased
+/// blockReport: who is within five minutes' walk of a lot, and what has moved its demand, for the panel (the model's numbers, phrased
 /// for a person; actions/city.rs). Every point of it is a point of that lot's own 0 to 100 score, the one the map and the
 /// panels show; for a joined site, its best lot's (lots.rs resolve_only_on). None for a block the model does not know.
 pub fn block_report(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str, bbl: &str) -> Option<serde_json::Value> {
@@ -666,21 +711,22 @@ pub fn block_report(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str, b
     let base = lot.map_or(b.base_d, |r| r.demandScore.0);
     let score = |push: f64| lots::live_demand_at(s, base, &b.id, or(s.blockA.as_ref().and_then(|a| a.get(&b.id)), 0.0) + push);
     let who = people(s, parcels, &model);
-    let v = in_reach(b, &who);
-    let p = push_all(s, &model, &who);
+    let mut v = Here::default();
+    for o in model.five_min(bi) { v.add(&who[o], 1.0); }
+    let p = push_all(s, &model, &model.all_passers(&who));
     let by = p.by[bi];
     let heads = by.iter().sum::<f64>() - p.centre;
     let (open, to) = (score(0.0), score(heads));
     // the points of score a point of push is worth on the way there (nowhere to go: at its opening)
     let k = if heads.abs() > 0.5 { (to - open) / heads } else { score(0.5) - score(-0.5) };
     let pts = |x: f64| num(fixed(x * k, 1));
-    // who works here, by trade: the tenants in reach
+    // who works there, by trade
     let mut trades: Vec<(&str, f64)> = T::SECTORS.iter().map(|k| (*k, 0.0)).collect();
-    for &(o, w) in &b.neighbours { for bbl in &model.blocks[o].bbls {
+    for o in model.five_min(bi) { for bbl in &model.blocks[o].bbls {
         let rents = s.holdings.get(bbl).map(|h| &h.tenants).or_else(|| s.econ.streetRolls.as_ref()?.get(bbl).map(|r| &r.t));
         for t in rents.into_iter().flatten() {
             let n = contribution(t.r#use.map_or("office", |u| u.as_str()), nz(t.sf.0) * super::leasedesk::suite_fit(t)).0;
-            if let Some(x) = trades.iter_mut().find(|x| x.0 == t.sector.as_str()) { x.1 += w * n; }
+            if let Some(x) = trades.iter_mut().find(|x| x.0 == t.sector.as_str()) { x.1 += n; }
         }
     } }
     let all = max(1e-9, trades.iter().map(|x| x.1).sum::<f64>());

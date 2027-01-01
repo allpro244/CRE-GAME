@@ -5603,11 +5603,11 @@ export interface GameState {
     blockD: Record<string, number>;
     /** the day-one reconciliation between what is standing and what gravity said. PERMANENT. */
     blockA?: Record<string, number>;
-    /** the drift since 2000: who works, lives and shops within a walk, against the opening, less what the buildings the town opened with gained on average */
+    /** the drift since 2000: who walks by from work, home and the shops, against the opening, less what the buildings the town opened with gained on average */
     blockE?: Record<string, number>;
-    /** the people within a walk of each block, working or living there (demand.ts) — a shop's catchment (streetRolls.ts) */
+    /** the people working or living near each block, nearer ones counting for more (demand.rs) — a shop's catchment (streetRolls.ts) */
     blockFoot?: Record<string, number>;
-    /** the footfall round each block the day the game opened: trips an acre to its offices and sheds, its homes and its shops. What blockE is measured from */
+    /** the footfall round each block the day the game opened: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops. What blockE is measured from */
     blockOpen?: Record<string, [number, number, number]>;
     /** the last ten points of demand the news told for each block of yours: 2 for 20 up, -1 for 10 down */
     blockSaid?: Record<string, number>;

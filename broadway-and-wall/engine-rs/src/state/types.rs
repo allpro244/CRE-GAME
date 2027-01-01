@@ -178,7 +178,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockE: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockFoot: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockJ: Option<JsMap<JsNum>>,
-    /// the footfall round each block the day the game opened: trips an acre to its offices and sheds, its homes and its shops (month/demand.rs)
+    /// the footfall round each block the day the game opened: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops (month/demand.rs)
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockOpen: Option<JsMap<(JsNum, JsNum, JsNum)>>,
     /// the last ten points of demand the news told for each block of the player's, 2 for 20 up and -1 for 10 down (month/demand.rs)
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockSaid: Option<JsMap<JsNum>>,

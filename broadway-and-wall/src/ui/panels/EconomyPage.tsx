@@ -610,7 +610,7 @@ function TownWorks() {
       a[1] += 1;
       by.set(r.block, a);
     }
-    return [...by.values()].map(([d, n]) => d / n);
+    return [...by.values()].map(([d, n]) => Math.round(d / n));
   }, [parcels, game]);
   if (!moved.length) return null;
   const up = Math.max(0, ...moved), down = Math.max(0, ...moved.map((d) => -d));
@@ -648,8 +648,8 @@ function TownWorks() {
         <tbody>
           <tr><td>Blocks up 5 pts or more</td><td className="n">{moved.filter((d) => d >= 5).length}</td></tr>
           <tr><td>Blocks down 5 pts or more</td><td className="n">{moved.filter((d) => d <= -5).length}</td></tr>
-          <tr><td>Largest gain</td><td className="n">{up >= 0.5 ? `+${up.toFixed(0)} pts` : "None"}</td></tr>
-          <tr><td>Largest loss</td><td className="n">{down >= 0.5 ? `−${down.toFixed(0)} pts` : "None"}</td></tr>
+          <tr><td>Largest gain</td><td className="n">{up > 0 ? `+${up} pts` : "None"}</td></tr>
+          <tr><td>Largest loss</td><td className="n">{down > 0 ? `−${down} pts` : "None"}</td></tr>
         </tbody>
       </table>
     </div>

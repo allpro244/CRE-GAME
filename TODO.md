@@ -4,7 +4,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
 - [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
-- [ ] A new centre lifts demand within 270 m only. Nothing carries it further, so a block ten minutes' walk from a new district gains nothing from it.
+- [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
 

@@ -3650,14 +3650,23 @@ that list are 7 to 11%.
 - *Demand fell when a tower opened.* Building sites carried a flat bonus that
   went the day they finished, 14 to 15 points on a busy corner.
 
-**What moves it now** (`month/demand.rs`): the people on the streets within 270 m,
-nearer ones counting for more: at work, at home and at the shops, off the leases
-as they stand and by one rule for every owner (`people`). They are added up as
-trips a day, at New York City's own planning rates, 18 for 1,000 ft of offices,
-8.18 for an apartment and 78.2 for 1,000 ft of shops (CEQR Technical Manual,
-December 2025, table 16-2). The gain is the log against the same count on
-opening day, less what the buildings the town opened with gained on average,
-which is in the town's rents already.
+**What moves it now** (`month/demand.rs`): the people who pass it on foot, from every
+block in town: at work, at home and at the shops, off the leases as they stand and
+by one rule for every owner (`people`). They are added up as trips a day, at New
+York City's own planning rates, 18 for 1,000 ft of offices, 8.18 for an apartment
+and 78.2 for 1,000 ft of shops (CEQR Technical Manual, December 2025, table 16-2).
+
+How many come by falls with the distance. A walk in Manhattan is 1,720 ft on
+average and 1,070 ft at the median (Fruin 1971, quoted in the city's Pedestrian
+Level of Service Study, 2006), along streets that turn corners, so a place is 4/pi
+as far to walk as it is away. Walks fall away as an exponential (Yang and Diez-Roux
+2012, on the US travel survey, R2 0.98), and those still walking are spread round a
+wider circle. So nobody is out of reach and there is no edge. Until 2027 it was a
+straight line down to nothing at 270 m, a number with no source, over a floor of 6%
+of a busy street, another.
+
+The gain is the log against the same count on opening day, less what the buildings
+the town opened with gained on average, which is in the town's rents already.
 
 How much a log unit is worth comes from one published figure: a shop's rent
 rises 0.25% for each 1% more people going by (Koster, Pasidis and van Ommeren
@@ -3667,21 +3676,30 @@ jobs is 7% more office rent, against 6 to 8% over a US zipcode and about 20% in
 London. The ceiling, the random mix, the site bonus and the one-off bump at
 delivery are gone.
 
-| Measured | Before | After |
+| Measured at year 20 | Before | After |
 |---|---|---|
-| Blocks with two neighbours 20 points or more above them, small town, year 20 (7% at the opening) | 18% | 6% |
-| The same at 30 points or more (none at the opening) | 5.9% | 0% |
-| Usual difference between neighbours' change since 2000, year 30, small town | 9.4 | 0.8 |
-| Points a block gains when towers of 20 times their lots go up on every block within 160 m, ten years on, small town | 7.9 | 9.3 |
-| The least any of the 12 blocks gained | -0.7 | 6.3 |
+| Blocks with two neighbours 20 points or more above them, four small towns | 12.8% | 4.5% |
+| The same at 30 points or more | 1.8% | 0% |
+| Points a block gains, ten years on, from towers of 10 times their lots on every block within 160 m, small towns (48 blocks) | 1.6 | 2.2 |
+| From towers of 20 times their lots | 4.9 | 5.1 |
+| From towers of 40 times their lots | 6.7 | 8.4 |
+| The worst any block did with the towers of 20 | -3.1 | +1.3 |
+| The largest town (834 blocks, 12 of them ringed): towers of 20, of 40 | 4.3, 6.0 | 3.4, 6.6 |
 
-Size counts all the way up. In the saved town of the tests, a block at 51 goes to
-55, 60 and 64 with office towers of 10, 20 and 40 times their lots round it, and
-falls to 40 where the towers of 20 stand empty.
+Size counts all the way up, and building round a block no longer costs it. In the
+saved town of the tests a block at 51 goes to 56, 59 and 63 with office towers of
+10, 20 and 40 times their lots round it, and falls to 46 where the towers of 20
+stand empty. Blocks within 160 m are a third of who walks past in an even town, so
+a block downtown, with thousands going by already, gains less from the same towers.
 
-The town as a whole stays where it was: every rent, vacancy, what is built, the
-people and what property is worth all move by less than luck does, except retail
-rent, 1.5% lower, at the edge of it (four towns, two runs each side, 25 years).
+The town as a whole (14 towns, 15 years): office, shop and apartment rents and every
+vacancy move by less than luck does. Sheds rent 3.6% lower, with 3.2% more of them
+built.
+
+**The shops' own catchment** still weighs the workers and homes within 270 m. What a
+shop can pay is its catchment over its address's rent, each against the town's, and
+the walkers of a whole town are spread far more evenly than its rents. Read off
+them, shop leases signed 10% dearer over 14 towns.
 
 **Tried and dropped.** Jobs, homes and shops each with their own log: office
 towers in place of the houses and shops round a block then cost it two of the

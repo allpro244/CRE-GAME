@@ -1,4 +1,4 @@
-//! What moves a block's demand (month/demand.rs): the people within a walk of it, counted off the leases by one rule
+//! What moves a block's demand (month/demand.rs): the people who pass it on foot, counted off the leases by one rule
 //! whoever owns the building. An owner who had towers on every block round one of theirs saw it hold at 60 with 90s next
 //! door: what they built had met a ceiling, and the rest of the gap was a draw of which trades each block held.
 #![cfg(feature = "typed-state")]
@@ -44,7 +44,8 @@ fn tower(s: &mut GameState, r: &ParcelRecord, far: f64, let_: f64) -> f64 {
     s.cityJobs.iter_mut().for_each(|j| j.retain(|j| j.bbl != r.bbl));
     s.built.set(&r.bbl, serde_json::from_value(json!({ "class": "office", "bldgArea": area, "floors": far.round() * 2.0, "yearBuilt": 2005, "mix": { "office": 1.0 } })).unwrap());
     let mut up = r.clone();
-    up.class = AssetClass::Office; up.bldgArea = JsNum(area); up.floors = JsNum(far.round() * 2.0);
+    (up.class, up.mix) = (AssetClass::Office, None);
+    up.bldgArea = JsNum(area); up.floors = JsNum(far.round() * 2.0);
     let rsf = lots::use_rentable_sf(&up, "office") * let_;
     let roll = if rsf > 0.0 { vec![tenant("office", rsf)] } else { vec![] };
     let rolls = s.econ.streetRolls.get_or_insert_with(JsMap::new);
@@ -207,6 +208,15 @@ fn the_news_tells_each_ten_points_once() {
         assert!(told[0].is_empty(), "the month it became yours is no news: {told:?}");
         assert!(told[1].starts_with("Demand up") && told[2].is_empty() && told[3].is_empty() && told[4].is_empty(), "{told:?}");
         assert!(told[5].starts_with("Demand down") && told[6].starts_with("Demand up"), "{told:?}");
+        // sold, and bought again once the block has moved: no news either
+        let h = s.holdings.remove(&bbl).unwrap();
+        s.blockD.set(&id, JsNum(anchor));
+        demand::tick_demand(&mut s, p);
+        s.holdings.set(&bbl, h);
+        s.blockD.set(&id, JsNum(anchor - 40.0));
+        s.news.clear();
+        demand::tick_demand(&mut s, p);
+        assert!(!s.news.iter().any(|n| n.text.starts_with("Demand ")), "bought again, and told of a move from before");
     });
 }
 

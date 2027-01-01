@@ -32,7 +32,6 @@ export declare const WORK_KINDS: {
 /** demand.ts's constants under one name, read by tools/rs-tables.mjs (several share a name with another module's). */
 export declare const DEMAND_K: {
     REACH_M: number;
-    LEG_FLOOR: number;
     MOMENTUM: number;
     EMP_CONC: number;
     LINE_RATE: number;
@@ -61,10 +60,8 @@ export interface DemandModel {
     baseStock: Map<string, Partial<Record<BuiltClass, number>>>;
     /** emergence at generation, per block — the zero point */
     e0: Map<string, number>;
-    /** the footfall round each block at generation: trips an acre to its offices and sheds, its homes and its shops */
+    /** the footfall round each block at generation: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops */
     open: [number, number, number][];
-    /** the footfall that counts as a busy street in this town */
-    busy: number;
     /** each block's building feet at generation */
     feet: number[];
     /** what share of the city's payroll each trade is */
@@ -121,7 +118,7 @@ export declare function tickDemand(s: GameState, parcels: ParcelTable): void;
  */
 export declare function demandNow(s: GameState, rec: ParcelRecord): number;
 /**
- * Who is within a walk of a lot, and what has moved its demand: the month's own
+ * Who is within five minutes' walk of a lot, and what has moved its demand: the month's own
  * numbers, phrased for a person. Every point is a point of that lot's 0 to 100
  * score; for a joined site, its best lot's.
  */

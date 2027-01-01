@@ -71,7 +71,6 @@ pub const SHOP_DEPTH_FT: &'static [(&'static str, f64)] = &[("pad", 60.0), ("str
 pub const PRODUCT_KEYS: &'static [&'static str] = &["pad", "strip", "neighborhood", "community", "power", "grocery", "flex", "shallowbay", "bulk", "manufacturing"];
 pub const DEMAND_GAMMA: f64 = 1.05;
 pub const REACH_M: f64 = 270.0;
-pub const LEG_FLOOR: f64 = 0.06;
 pub const MOMENTUM: f64 = 0.07;
 pub const EMP_CONC: f64 = 2.2;
 pub const LINE_RATE: f64 = 0.07142857142857142;

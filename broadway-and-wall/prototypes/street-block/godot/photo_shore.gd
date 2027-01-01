@@ -278,7 +278,7 @@ func _dress(chain: Array, from: int, to: int, what: int) -> void:
 # a yard with what lies about in one
 func _walk(c: Dictionary, d: Dictionary, t: Vector2, h: float) -> void:
 	var kept := _hash(floorf(c.run / 92.0), 27.0) >= 0.28
-	var lawn: bool = absf(fposmod(c.run, 23.0) - 1.5) > 2.2
+	var lawn: bool = absf(fposmod(c.run, 23.0) - 1.5) > 2.2 or _hash(floorf((c.run + 10.0) / 23.0), 41.0) < 0.62
 	var n := roundi(c.run / 3.0)
 	if roundi(d.run / 3.0) == n: n = -1      # (each number once)
 	if c.get("open", false): return      # (the way onto a dock stays free)

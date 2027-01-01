@@ -8,8 +8,8 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
-#include "res://wall_look.gdshaderinc"
 global uniform vec4 photo_look;
+#include "res://wall_look.gdshaderinc"
 global uniform float city_wet;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 

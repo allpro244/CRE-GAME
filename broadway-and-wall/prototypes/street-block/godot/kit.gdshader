@@ -5,6 +5,7 @@
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
+global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
 #include "res://wall_look.gdshaderinc"
 
 uniform vec4 tint : source_color = vec4(1.0);
@@ -19,7 +20,6 @@ uniform bool relief = false;
 uniform sampler2D nor : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool snowy = true;
 uniform vec3 photo_tint = vec3(1.0);  // what its picture is corrected by in the photographic look (photo_look.gd stone)
-global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
 
 varying vec3 wp;
 varying vec3 wn;

@@ -1681,7 +1681,6 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 		_apply_detail_range(node)
 
 func set_finish_quality(quality: String, winter: bool) -> void:
-	RenderingServer.global_shader_parameter_set("photo_fine", 0.0 if quality in ["low","medium"] else 1.0)
 	if quality==finish_quality and winter==finish_winter: return
 	var season_only := quality==finish_quality
 	finish_quality=quality

@@ -1,12 +1,11 @@
 // THE WALLS in the photographic look (photo_look.x): what an upright face is made of, from the street up to the usual height.
 // mason.gdshader, trim.gdshader and walls.gdshader draw their brick, stone, concrete and metal with it, so that old and new
 // buildings look alike. No picture is read: every brick, block and joint comes from the metres it stands at, and each gives
-// way to its own average before a pixel is too large to hold it. Needs snow.gdshaderinc (csn_hash, csn_noise).
+// way to its own average before a pixel is too large to hold it. Needs snow.gdshaderinc (csn_hash, csn_noise) and the global
+// photo_look: at 0.6 (Low and Medium) one slow noise, the bricks, blocks and joints, and nothing finer, which is the work a
+// wall took before; at 1 (from High) a wall pixel near the camera takes up to three more noises.
 
 const vec3 WALL_LIGHT = vec3(0.2126, 0.7152, 0.0722);
-// 0 on Low and Medium: one slow noise, the bricks, blocks and joints, and nothing finer. That is the work a wall took before.
-// From High on a wall pixel near the camera takes up to three more noises.
-global uniform float photo_fine;
 
 // three numbers from 0 to 1 for a cell
 vec3 wall_dice(vec2 cell) {
@@ -98,7 +97,7 @@ vec3 wall_bricks(vec2 u, vec2 f, float h, float l, bool heads, float burnt) {
 // own a number from 0 to 1 that is this building's. Changes its color and roughness, gives back how far it leans (along, up).
 vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float rough) {
 	int grain = int(kind.z + 0.5);
-	bool fine = photo_fine > 0.5;
+	bool fine = photo_look.x > 0.75;
 	vec2 lean = vec2(0.0);
 	f = max(f, vec2(0.0004));
 	float light = dot(alb, WALL_LIGHT);

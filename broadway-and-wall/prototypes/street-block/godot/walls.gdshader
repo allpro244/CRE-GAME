@@ -52,11 +52,11 @@ const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.47
 const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
-#include "res://wall_look.gdshaderinc"
 global uniform vec4 photo_look;
+#include "res://wall_look.gdshaderinc"
 // The photographic look's buildings are clean: a third of the stains that every wall has whatever its state. What the facade's
 // own condition adds (wear) stays whole: it tells the player something.
-#define STAINS (1.0 - 0.7 * photo_look.x)
+#define STAINS (1.0 - 0.7 * step(0.5, photo_look.x))
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick

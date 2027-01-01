@@ -54,11 +54,6 @@ photo_look={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
-; 1 from High on, 0 on Low and Medium: may a surface take more work than it did before the look (world.gd set_finish_quality)
-photo_fine={
-"type": "float",
-"value": 1.0
-}
 ; its daylight (photo_look.gd day): sun, haze and sky, the same for every material (day_light.gdshaderinc)
 day_sun={
 "type": "vec4",

@@ -1,13 +1,18 @@
 # Broadway & Wall: open items (owner requests)
 
-Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
 - [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
 - [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
-- [ ] The agency makes 73.5% of new apartment loans, against 41% in 2024; in life a regulator caps the two that exist each year.
-- [ ] The bond lender makes 0.6% of new loans, down from 28%; 13% of what is owed in life. Its price is now behind the insurers', Alden's and First Harbor's, which ask about 0.4 points less than real banks, and nobody pays more for five interest-only years or no guarantee (`rivaldebt.rs pick_desk` takes the cheapest).
-- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). There Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
+- [x] Borrowers weigh a guarantee and the principal they pay, on your pages and in the town alike (`quote.rs Over`).
+- [x] The agency may lend 40% of what the town lends on apartments in an ordinary year (`aptcap.rs`). It makes 39.7% of new apartment loans, down from 76.1%; 41% in 2024.
+- [ ] The agency is still too cheap: it uses nearly all its limit in two years of three, and the real agencies left about a sixth of theirs in 2024.
+- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`), and the cheapest lender always takes the whole loan (`rivaldebt.rs pick_desk`).
+- [ ] The debt fund makes 21.8% of new loans, up from 17.0%.
+- [ ] A firm's or a private owner's guarantee is never called in a default. Yours is.
+- [ ] One failed construction loan can be larger than its lender's capital. Alden lost $701 million in one year and charged builders over 20% for four years, and they still built.
+- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). Measured again on 2027-01-01: 18, 12 of them in `city 21` and none in `town 3`. In the first count Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
 - [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
 - [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
 

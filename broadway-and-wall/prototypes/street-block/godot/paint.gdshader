@@ -31,7 +31,7 @@ void fragment() {
 		// (arrows, letters and boxes: chipped and thinned as the lines of street.gdshader are, a tenth gone when new, half when old)
 		float spots = photo_look.x > 0.75 ? texture(noise, wp.xz / 7.1 + 0.43).r - 0.5 : 0.0;
 		float lost = 0.14 + 0.36 * UV2.x + 0.9 * spots + 2.6 * (0.5 - wear);
-		col = mix(photo_tone * 1.12, vec3(0.093, 0.091, 0.089), clamp(lost, 0.0, 0.95));
+		col = mix(photo_tone * 1.12, vec3(0.118, 0.116, 0.114), clamp(lost, 0.0, 0.95));
 		rough = 0.62;
 	}
 	rough = mix(rough, 0.12, city_wet * 0.85);

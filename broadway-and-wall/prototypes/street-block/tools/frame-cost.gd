@@ -78,7 +78,7 @@ func _say_sites() -> void:
 func parts_of() -> Dictionary:
 	var w = s.world
 	var out := {"blocks (older walls)": w.chunks.values(), "designed buildings": [w.mason], "roof and wall props": w.props,
-		"streets": [w.streets], "  ground": w.streets.ground_mis + w.streets.photo_mis, "  trees": w.streets.tree_mmis + w.streets.far_shades(), "  furniture": w.streets.near_props, "  wear": w.streets.wear_mis,
+		"streets": [w.streets], "  ground": w.streets.ground_mis + w.streets.photo_mis, "  trees": w.streets.tree_mmis, "  furniture": w.streets.near_props, "  wear": w.streets.wear_mis,
 		"building sites": [w.sites], "changed lots' props": w.dyn_prop_mmis.values().reduce(func(a, b): return a + b, []),
 		"cars": [s.life.flow], "people": [s.life.people], "signs": [s.life.signs], "marks": [s.marks]}
 	return out
@@ -109,7 +109,7 @@ func pieces_of() -> Dictionary:
 		for k in ["fine", "bright", "shade"]: put.call("block " + k, b.get(k))
 	var kinds := {}
 	for k in w.prop_mmis: for e in w.prop_mmis[k]: kinds[e[0].get_rid()] = k.get_slice("|", 0) + " "
-	for list in [[w.props, "prop"], [w.streets.near_props, "furniture"], [w.streets.tree_mmis, "tree"], [w.streets.far_shades(), "tree shade"]]:
+	for list in [[w.props, "prop"], [w.streets.near_props, "furniture"], [w.streets.tree_mmis, "tree"]]:
 		for n in list[0]:
 			if is_instance_valid(n) and n is MultiMeshInstance3D and n.multimesh and n.multimesh.mesh: put.call("%s: %s%d surfaces, %d triangles" % [list[1], kinds.get(n.multimesh.get_rid(), ""), n.multimesh.mesh.get_surface_count(), tris(n.multimesh.mesh)], n)
 	return out

@@ -28,7 +28,6 @@ uniform float desat = 0.0;      // paving: pull the photo texture's own hue towa
 uniform float park_lawn = 0.0;
 uniform float park_path = 0.0;
 uniform float lawn = 0.0;
-uniform float meadow = 0.0;     // open land: grass that nobody mows (the photographic look from High up)
 uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
 uniform float apron = 0.0;
 uniform float plaza = 0.0;
@@ -103,30 +102,11 @@ vec3 lawn_green(vec2 at, float px, float steep, float wide, float middling, floa
 	} else if (near > 0.0) {
 		float hand = field(q * 6.1 + 7.0 * patches) - 0.5;
 		float finger = (field(vec2(q.x * 31.0, q.y * 13.0)) - 0.5) * (1.0 - smoothstep(0.010, 0.045, px));
-		float blade = (field(mod(vec2(q.x * 47.0, q.y * 150.0), 1024.0) + 9.0 * finger) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px));
+		float blade = (field(vec2(q.x * 47.0, q.y * 150.0) + 9.0 * finger) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px));
 		col *= 1.0 + near * mix(0.55, 1.0, steep) * (0.34 * hand + 0.55 * finger + 0.75 * blade + 0.75 * (blades - 1.0));
 		col = mix(col, col * vec3(1.20, 1.12, 0.80), near * clamp(1.6 * (hand + finger), 0.0, 1.0));
 	}
 	return col;
-}
-
-// OPEN LAND IS NO LAWN. Nobody mows it: grass gone to straw in sweeps of 5 to 50 m that run into each other, weeds and low brush in
-// darker clumps, bare earth where it is poorest; the tufts fray every edge. On the whole as bright as the meadow was. `px`: what a
-// pixel is, as in lawn_green.
-vec3 rough_grass(vec3 col, vec2 at, float px, float season) {
-	vec2 q = mat2(vec2(0.77, 0.64), vec2(-0.64, 0.77)) * at;
-	float bend = field(q / 19.0 + 2.0) - 0.5;
-	float tuft = mix(field(q / 0.62 + 5.0), 0.5, smoothstep(0.16, 0.5, px)) - 0.5;
-	float small = mix(field(q.yx / 1.9 + 3.0), 0.5, smoothstep(0.5, 1.5, px)) - 0.5;
-	float middle = mix(field((q + bend * vec2(5.0, -7.0)) / 5.1 + 17.0), 0.5, smoothstep(1.4, 4.0, px)) - 0.5;
-	float wide = field((q.yx + bend * vec2(9.0, -6.0)) / 14.0 + 7.0) - 0.5;
-	float sweep = field(q / 47.0 + 4.0) - 0.5;
-	float straw = smoothstep(-0.42, 0.42, 0.75 * sweep + 0.55 * wide + 0.40 * middle + 0.38 * small + 0.30 * tuft);
-	float brush = smoothstep(0.05, 0.55, 0.62 * middle - 0.30 * wide + 0.50 * small + 0.42 * tuft);
-	float bare = smoothstep(0.30, 0.62, 0.62 * (field(q / 8.9 + 31.0) - 0.5) + 0.40 * sweep + 0.34 * small + 0.30 * tuft);
-	col = mix(col * vec3(0.90, 0.96, 0.90), vec3(0.110, 0.097, 0.053), 0.80 * straw) * (1.0 + 0.34 * tuft + 0.22 * small);
-	col = mix(col, mix(vec3(0.030, 0.043, 0.017), vec3(0.060, 0.050, 0.034), smoothstep(0.55, 0.95, season)), 0.78 * brush);
-	return mix(col, vec3(0.125, 0.108, 0.082), 0.55 * bare * (1.0 - brush));
 }
 
 void fragment() {
@@ -341,7 +321,6 @@ void fragment() {
 		vec3 eye = normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
 		col = lawn_green(wp.xz,px,smoothstep(0.05,0.6,eye.y),n1,n2,blades,city_season);
 		if (photo_tone.x > 0.0) col *= photo_tone/vec3(0.062,0.085,0.030);      // (a meadow is paler than a lawn: photo_look.gd GROUND)
-		if (meadow > 0.5 && photo_look.x > 0.75) col = rough_grass(col,wp.xz,px,city_season);
 		// Seen against the light the sun comes through the blades.
 		float against = pow(clamp(0.5-0.5*dot(eye,day_sun.xyz),0.0,1.0),2.0)*(1.0-abs(eye.y));
 		col *= mix(vec3(1.0),vec3(1.30,1.30,0.75),against);

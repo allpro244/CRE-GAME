@@ -1,40 +1,6 @@
-[
- {
-  "name": "e_st03",
-  "town": "giant",
-  "cut": "326,343,109.0,235,-0.706,15.25,4,clear,72",
-  "pad": 120,
-  "asks": [
-   "raw 8|r_st03:326,343,109.0,235,-0.706,15.25,4,clear,72",
-   "bare 2|b_st03:326,343,109.0,235,-0.706,15.25,4,clear,72"
-  ]
- },
- {
-  "name": "e_st01",
-  "town": "giant",
-  "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63",
-  "pad": 120,
-  "asks": [
-   "raw 8|r_st01:125,374,415.5,56,-1.019,14.75,6,clear,63",
-   "bare 2|b_st01:125,374,415.5,56,-1.019,14.75,6,clear,63"
-  ]
- },
- {
-  "name": "e_st06",
-  "town": "giant",
-  "cut": "427,167,48.7,56,-0.535,12.25,9,clear,63",
-  "pad": 120,
-  "asks": [
-   "raw 8|r_st06:427,167,48.7,56,-0.535,12.25,9,clear,63",
-   "bare 2|b_st06:427,167,48.7,56,-0.535,12.25,9,clear,63"
-  ]
- },
- {
-  "name": "e_av1",
-  "town": "natural",
-  "asks": [
-   "raw 8|r_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;r_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;r_corner:40,-215,120,300,-0.05",
-   "bare 2|b_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;b_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;b_corner:40,-215,120,300,-0.05"
-  ]
- }
-]
+[{"name":"c_row","town":"giant","graphics":"ultra","size":"1600x900","cut":"427,167,48.7,56,-0.535,12.25,9,clear,63","pad":100,"asks":[
+  "8|n_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;n_nose:459.56,148.76,4.0,244,0.035,12.25,9,clear,38;n_shade:460.21,140.38,4.0,124,0.017,12.25,9,clear,40"]},
+ {"name":"c_side","town":"giant","graphics":"ultra","size":"1600x900","cut":"427,167,48.7,56,-0.535,12.25,9,clear,63","pad":100,"asks":[
+  "8|n_back:466.32,144.25,4.0,35,0.017,12.25,9,clear,38;n_side:462.40,145.20,4.0,315,0.035,12.25,9,clear,40","old 8|o_back:466.32,144.25,4.0,35,0.017,12.25,9,clear,38"]},
+ {"name":"c_usual","town":"natural","graphics":"ultra","size":"1600x900","asks":["8|n_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;n_cab:50.52,-84.61,4.00,155.0,0.000,9.3,6,clear,50;n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"]},
+ {"name":"c_run","on":"ubuntu-24.04","run":"C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in life_car.gdshader life_flow.gdshader life_drive.gdshader; do bash $C $s 2>&1 | tail -2; done; echo == low; for s in life_car.gdshader life_flow.gdshader life_drive.gdshader; do bash $C $s --low 2>&1 | tail -2; done; for p in town odd types; do echo \"== drive $p\"; timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|alsa\\|libpulse\\|status < 0\\|p_font\\|audio' | tail -25; done; echo == cars; timeout 900 godot --headless --path /tmp/dev --script $P/tools/check-cars.gd --fixed-fps 30 -- --cars-city=$TOWNS/natural.json --cars-runs=street --cars-moves=still,pan --cars-secs=4 --cars-overlap 2>&1 | tail -20; bash $GITHUB_WORKSPACE/.github/pictures/checks.sh shaders pixel-share desk preview street-scale lighting"}]

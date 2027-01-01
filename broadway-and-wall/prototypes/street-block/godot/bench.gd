@@ -467,7 +467,7 @@ func _parts(name: String) -> Array:
 		"props": return w.props if w else []
 		"streets": return [w.streets] if w and w.streets else []
 		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)
-		"trees": return w.streets.tree_mmis if w and w.streets else []
+		"trees": return w.streets.tree_mmis + w.streets.far_shades() if w and w.streets else []
 		"furniture": return w.streets.near_props if w and w.streets else []
 		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
 		"ground": return w.streets.ground_mis + w.streets.photo_mis if w and w.streets else []
@@ -584,9 +584,8 @@ static func cut(on_s, name: String, on: bool) -> void:
 
 
 var shadow_near := false
-const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
 func _every_leaf(on: bool) -> void:
-	for n in LEAF_MATS: s.world.streets._mats[n].set_shader_parameter("every_leaf", on)
+	for m in s.world.streets._leaf_mats.values(): m.set_shader_parameter("every_leaf", on)
 
 # a switch for something this build does not have: skipped at once, and named in the results
 func _absent(name: String) -> bool:
@@ -599,9 +598,8 @@ func _absent(name: String) -> bool:
 		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow
 		"leaves":
 			if not s.world or not s.world.streets: return true
-			for n in LEAF_MATS:
-				var m = s.world.streets._mats.get(n)
-				if not (m is ShaderMaterial) or not ("every_leaf" in m.shader.code): return true
+			for m in s.world.streets._leaf_mats.values():
+				if not ("every_leaf" in m.shader.code): return true
 	return false
 
 var view_was := {}         # the viewport's own settings, before a switch changed them

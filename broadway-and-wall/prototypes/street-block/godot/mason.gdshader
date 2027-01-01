@@ -37,7 +37,7 @@ void vertex() {
 		v_roof = roof_paint(paint, COLOR.rgb, v_kind, w_n.y, w_p.y);
 		v_at = roof_corner(VERTEX_ID);
 		v_first = vec3(w_p.xz, v_at.z);
-		if (v_roof == 0.0 || v_roof == ROOF_PAVE) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
+		if (v_roof == 0.0 || floor(v_roof) == ROOF_PAVE || floor(v_roof) == ROOF_EDGE) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
 	}
 }
 

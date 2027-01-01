@@ -861,8 +861,9 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 
 # What it adds to the reflections' map (world.gd ReflectionField): its plan from above, [ring, height]. The light in the streets
 # (atmosphere.gd, Max and up) wants more: how it steps back, and the colour its walls have from afar, which is their paint and
-# the dark of their windows by their share. Either way the windows go with it, for the glass across the street.
+# the dark of their windows by their share. The windows go with it where the glass across the street shows them (from High up).
 static var stepped := false
+static var windowed := false
 func field(b: Dictionary) -> Array:
 	var seen: Dictionary = {} if not stepped else b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
 	if seen.get("masses", []).is_empty():
@@ -882,6 +883,7 @@ const UNSEEN := Color(0.25, 0.23, 0.21)      # (the colour world.gd ReflectionFi
 # Which way its walls run and how its windows lie on them, for the glass of the photographic look (glass_look.gdshaderinc).
 # Their height is given as a tenth of itself: by that the other look knows a design's and leaves it out, as it never had them.
 static func _windows(glazed: float, ring: PackedVector2Array) -> Color:
+	if not windowed: return Color.TRANSPARENT
 	var share := clampf(glazed, 0.06, 0.88)
 	var wide := clampf(sqrt(share), 0.4, 0.94)
 	return load("res://world.gd").ReflectionField.bay_grid(ring, {"bay": 3.2, "ww": wide, "wh": share / wide * 0.1})

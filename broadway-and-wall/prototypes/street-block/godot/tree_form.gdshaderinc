@@ -42,9 +42,10 @@ vec4 clump_at(vec3 p, float size, float own) {
 // metres between the middles of two boughs, in a crown that reaches so far from its middle: a young tree has small ones
 float bough_size(float reach) { return clamp(0.68 * reach, 1.0, 3.0); }
 
-// how much wider than the kit's crown this one is, and how much taller
+// how much wider than the kit's crown this one is, and how much taller (wider still, and one street tree in thirty stood in the
+// house beside it with a tenth of its leaves)
 vec2 tree_size(vec4 form) {
-	return vec2(mix(0.92, 1.40, form.x), mix(0.86, 1.20, form.y) - 0.08 * (form.x - 0.5));
+	return vec2(mix(0.94, 1.28, form.x), mix(0.86, 1.20, form.y) - 0.08 * (form.x - 0.5));
 }
 
 // A point of the kit's tree (its own metres, the trunk at 0) in this tree: wider or taller, leaning, and fuller on the side it

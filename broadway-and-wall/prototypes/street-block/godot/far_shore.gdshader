@@ -62,6 +62,12 @@ float piece(float along, float px, float seed) {
 	return fract(level) > 0.5 + 0.5 * (one(vec2(a, b) * 91.0) - 0.5) ? b : a;
 }
 
+// bars `broad` wide, one every `pitch`: the share of a pixel `px` wide that they cover, at any distance
+float bars(float x, float pitch, float broad, float px) {
+	float a = (x - 0.5 * px) / pitch, b = (x + 0.5 * px) / pitch, k = broad / pitch;
+	return clamp(((floor(b) + min(fract(b) / k, 1.0)) - (floor(a) + min(fract(a) / k, 1.0))) * broad / max(px, 0.001), 0.0, 1.0);
+}
+
 vec3 front(float t) {
 	// red and brown brick, brownstone, tan brick, limestone and paint, white boards and stucco, grey
 	if (t < 0.34) return mix(vec3(0.192, 0.092, 0.062), vec3(0.135, 0.080, 0.060), t / 0.34);
@@ -98,8 +104,8 @@ vec3 from_above(vec2 p, float px) {
 // Past the last boxes the town goes on, then suburbs among trees, then wooded hills. Seen that flat it is fronts, roofs and crowns
 // standing up out of the land, a few pixels each: here cells of a picture painted round the town's middle, as a look from 420 m
 // over it divides the land (way round, and how far down it is seen), so they keep their place while the camera moves.
-// Gives the tone and, in `up`, how much the cell faces the sky and not the eye.
-vec3 far_off(vec2 p, float inland, out float up) {
+// `roofs` is their share in what is seen of a house. Gives the tone and, in `up`, how much the cell faces the sky and not the eye.
+vec3 far_off(vec2 p, float inland, float roofs, out float up) {
 	vec2 q = p - centre;
 	float r = length(q);
 	vec2 cell = vec2(atan(q.x, q.y) / 0.0021, 420.0 / r / 0.0011);
@@ -118,9 +124,10 @@ vec3 far_off(vec2 p, float inland, out float up) {
 	float trees = clamp(0.26 + 0.80 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.12, 0.97);
 	vec3 wood = leaves(one(id + 7.0)) * 0.9 + 0.006;
 	float k = one(id + 19.0);
-	// (a cell is several houses, so few are all white: toward the middle of them)
-	vec3 house = mix(vec3(0.186, 0.170, 0.152), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
-	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, fine);
+	// (a cell is several houses, so none is all white: toward the middle of them)
+	float flat_roof = smoothstep(k - 0.06, k + 0.06, roofs);
+	vec3 house = mix(vec3(0.186, 0.170, 0.152), min(mix(front(fract(k * 13.0)), roof(fract(k * 13.0)), flat_roof), vec3(0.44, 0.43, 0.41)), 0.55);
+	up = mix(mix(roofs, 0.62, trees), t < trees ? 0.62 : flat_roof, fine);
 	return mix(mix(vec3(0.186, 0.170, 0.152), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, fine);
 }
 
@@ -179,7 +186,9 @@ void fragment() {
 		float streets = smoothstep(40.0, 110.0, inland) * (1.0 - smoothstep(built - 300.0, built + 200.0, inland));
 		vec3 above = from_above(place.xz, px);
 		float up;
-		vec3 distant = far_off(place.xz, inland, up);
+		// (a house is 15 m deep and 8 high: the flatter the look, the less it sees of the roof)
+		float down = 15.0 * max(-look.y, 0.0);
+		vec3 distant = far_off(place.xz, inland, down / (down + 8.0 * length(look.xz)), up);
 		// (well before the last boxes, which stand thinner and thinner there)
 		float beyond = smoothstep(0.52, 0.88, inland / max(built, 1.0) + 0.2 * (csn_noise(place.xz / 260.0) - 0.5));
 		above = mix(above, distant, beyond);
@@ -238,7 +247,7 @@ void fragment() {
 				col *= mix(1.0, 0.82 + 0.3 * step(0.2, ribs), 1.0 - smoothstep(1.5, 4.0, px));
 			} else if (kind < 3.5) {
 				vec3 yard = mix(vec3(0.165, 0.153, 0.132), leaves(0.6) + vec3(0.012, 0.01, 0.004), smoothstep(0.32, 0.62, csn_noise(place.xz / 7.0)));
-				vec3 lawn = mix(vec3(0.062, 0.085, 0.03), vec3(0.135, 0.115, 0.066), smoothstep(0.55, 0.95, city_season));
+				vec3 lawn = mix(vec3(0.053, 0.071, 0.027), vec3(0.135, 0.115, 0.066), smoothstep(0.55, 0.95, city_season));
 				col = tone > 0.8 ? lawn * (0.8 + 0.4 * csn_noise(place.xz / 23.0)) : tone < 0.2 ? vec3(0.175, 0.168, 0.152) : yard;
 				float walk = smoothstep(0.6, 0.0, min(size.x * 0.5 - abs(at.x), size.z * 0.5 - abs(at.z)) - 3.4);
 				col = mix(col, vec3(0.27, 0.258, 0.235), walk);
@@ -267,6 +276,15 @@ void fragment() {
 			holes *= step(0.6, at.y) * step(at.y, size.y - 0.9);
 			vec3 mirrored = reflect(look, n);
 			vec3 glass = vec3(0.045, 0.052, 0.055);
+			if (kind > 0.5 && kind < 1.5 && size.y > 20.0) {      // what a tower still shows from two kilometres: its piers or its bands, its base and its crown
+				float own = fract(tone * 23.0);
+				float wide = bay * (2.0 + floor(own * 3.0));
+				float pier = own < 0.62 ? bars(along + size.x, wide, glassy ? 0.5 : 1.5, px) : bars(at.y, storey * (own < 0.8 ? 1.0 : 4.0), own < 0.8 ? 1.35 : 2.6, px);
+				holes *= 1.0 - 0.9 * pier;
+				float top = smoothstep(-0.5, 0.5, (at.y - size.y + 5.0 + 4.0 * own) / max(px, 0.5));
+				holes *= 1.0 - 0.75 * top;
+				col *= mix(1.0, own < 0.5 ? 1.22 : 0.74, max(top, smoothstep(0.5, -0.5, (at.y - 9.0) / max(px, 0.5))));
+			}
 			col = mix(col, glass, holes);
 			EMISSION = sky_from(normalize(vec3(mirrored.x, max(mirrored.y, 0.12), mirrored.z))) * holes * (glassy ? 0.16 : 0.07) * smoothstep(0.1, 0.9, at.y / size.y);
 			float toward = max(dot(n.xz, day_sun.xz), 0.001);

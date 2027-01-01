@@ -525,6 +525,13 @@ func _update() -> void:
 	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
 	env.set_meta("fill", [fill.lerp(bounce, bounce_share), lerpf(1.15 if indirect else 1.45, 1.85, dull) * share + 0.5*scattered])
+	if day:
+		# (what does not read the streets' own light: plain materials in the town, and the desk's building in the open)
+		var even := PhotoLook.shade(day, 0.5)
+		env.ambient_light_color = even[0]
+		env.ambient_light_energy = even[1]
+		env.ambient_light_sky_contribution = 0.0
+		env.set_meta("fill", PhotoLook.shade(day))
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -627,6 +634,8 @@ func _update() -> void:
 	sun.light_volumetric_fog_energy = (1.0 - 0.6 * low_sun) * (1.0 - 0.95 * dull)
 	_street_light(indirect, day)
 	if PhotoLook.has("camera"): _photo_camera(el, dull)
+	# (half a step of noise, or the sky and the haze show the 256 steps of the screen as bands)
+	if is_inside_tree(): get_viewport().use_debanding = PhotoLook.has("camera")
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -794,6 +803,7 @@ func _frame_work(delta: float) -> void:
 						n += 1
 				print("WORLD hid ", n, " ", want)
 	_cloud_shadow_step(delta)
+	_look_up(delta)
 	_measure()
 	# the reflection probe follows the camera across the city
 	if probe and tier >= 1 and not hold_reflection:
@@ -862,7 +872,6 @@ var meter: CameraAttributesPractical      # city.gd's
 
 func _photo_camera(el: float, dull: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.tonemap_exposure = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull) / PhotoLook.CLIP
 	env.adjustment_color_correction = PhotoLook.curve()
 	env.adjustment_saturation = 1.0
 	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
@@ -871,13 +880,48 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 0.9
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
-	if meter != null:
+	_gain = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull)
+	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
+	_open_up()
+
+
+# DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
+# In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
+# the darkest tenth at 11.3. So the camera's meter aims higher the nearer it comes, and may open further. Settings without the
+# meter open by how much of the sky the place under the camera sees (0.55 on average in Manhattan, Middel 2018).
+var _gain := 1.0
+var _sky_seen := 0.55
+var _sky_to := 0.55
+var _looked_at := Vector3(INF, 0.0, INF)
+func _look_up(delta: float) -> void:
+	if not PhotoLook.has("camera") or view_dist > 250.0 or not is_instance_valid(world): return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or (meter != null and cam.attributes == meter): return
+	var at := cam.global_position - cam.global_basis.z * view_dist
+	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
+		var field = world.get("reflection_field")
+		if field == null or field.image == null: return
+		_looked_at = at
+		_sky_to = field.sky_seen(Vector2(at.x, -at.z))
+	if absf(_sky_to - _sky_seen) < 0.002: return
+	_sky_seen = lerpf(_sky_seen, _sky_to, 1.0 - exp(-1.5 * delta))
+	_open_up()
+
+
+func _open_up() -> void:
+	if not PhotoLook.has("camera"): return
+	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(view_dist, 1.0)))
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if meter != null and cam != null and cam.attributes == meter:
+		env.tonemap_exposure = _gain / PhotoLook.CLIP
 		# (100 of its scale is a mean light of 0.125)
-		var sunny := 0.20 * PhotoLook.exposure / (PhotoLook.expose(el) * lerpf(1.0, 2.6, dull))
-		meter.auto_exposure_max_sensitivity = 800.0 * sunny
-		meter.auto_exposure_min_sensitivity = 500.0 * sunny
-		meter.auto_exposure_scale = sunny
+		var aim := lerpf(0.21, 0.30, near) / _gain
+		meter.auto_exposure_scale = aim
+		meter.auto_exposure_min_sensitivity = lerpf(500.0, 115.0, near) * aim
+		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
+	else:
+		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(2.2, 0.2, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.
@@ -1490,6 +1534,7 @@ func set_view_dist(d: float) -> void:
 	view_dist = d
 	_view_fog()
 	_near_light()
+	_open_up()
 
 
 # WHAT THE PICTURE ITSELF CAN ADD, WHERE IT CAN ADD IT. The shade that Godot finds for corners in the finished depth (SSAO)

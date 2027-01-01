@@ -4426,6 +4426,25 @@ class ReflectionField:
 				top = maxf(top,minf(tile_tops[key],eye.y)*weight)
 		return top
 
+	# The share of the sky that the street about a spot sees, from the roofs round it: 1 in an open field, 0.1 between towers.
+	func sky_seen(at: Vector2) -> float:
+		var size := image.get_size()
+		var sum := 0.0
+		var ways := 0
+		for spot: Vector2 in [at, at+Vector2(20,0), at-Vector2(20,0), at+Vector2(0,20), at-Vector2(0,20)]:
+			var own := Vector2i(((spot-bounds.position)/texel).floor())
+			if not Rect2i(Vector2i.ZERO,size).has_point(own) or image.get_pixelv(own).r>3.0: continue
+			for k in 8:
+				var way := Vector2.from_angle(TAU*(k+0.5)/8.0)
+				var rise := 0.0
+				for far: float in [5.0,9.0,15.0,24.0,38.0,60.0,95.0]:
+					var px := Vector2i(((spot+way*far-bounds.position)/texel).floor())
+					if px.x<0 or px.y<0 or px.x>=size.x or px.y>=size.y: break
+					rise = maxf(rise,image.get_pixelv(px).r/far)
+				sum += 1.0/(1.0+rise*rise)
+				ways += 1
+		return sum/ways if ways>0 else 0.4
+
 	func _init(rect: Rect2) -> void:
 		bounds = rect
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))

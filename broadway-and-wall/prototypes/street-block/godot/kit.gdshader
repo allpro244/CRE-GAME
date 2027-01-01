@@ -44,5 +44,7 @@ void fragment() {
 	METALLIC = metal;
 	AO = ao;
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, AO);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

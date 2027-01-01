@@ -111,6 +111,14 @@ static func day(el: float, dir: Vector3, dull: float) -> Dictionary:
 	return d
 
 
+# The light in the shade of an open place, as one colour and its strength: what the whole sky gives, half of it on a wall, and
+# what the sunlit ground before it hands on. In a street some half of it arrives (`seen`).
+static func shade(d: Dictionary, seen := 1.0) -> Array:
+	var c: Vector3 = (d.sky_level + d.sky_top) * 0.5 * seen * 0.75 + d.sun * maxf(d.dir.y, 0.2) * 0.09
+	var most := maxf(c.x, maxf(c.y, c.z))
+	return [screen(c / most), most]
+
+
 static func screen(c: Vector3) -> Color:
 	return Color(c.x, c.y, c.z).linear_to_srgb()
 
@@ -147,21 +155,32 @@ static func expose(el: float) -> float:
 	return exposure * usual / light
 
 
-# From light to picture as cameras draw it: the default curve of Adobe's raw developer (measured from its DNG code's table),
-# where the middle grey, 0.18, lands on code 118 and white is reached at CLIP, 3.4 stops over it. In even steps of the screen's
-# scale; the engine's own mappers have no such toe and hold the highlights back in grey.
+# From light to picture as cameras draw it: the middle of what 14 cameras' own pictures do (Nikon, Canon, Sony, Fujifilm, Pentax
+# and Olympus), in half stops from six under the middle grey to four over it. Steep in the middle, a soft toe, white 3.4 stops
+# up (CLIP); the engine's own mappers lift the darks and hold the brights back in grey. Cameras and raw developers also take
+# the lens's stray light off again: BLACK, as a share of the light that makes white paper.
+const CAMERA := [3.8, 5.0, 6.6, 8.7, 11.7, 16.2, 22.2, 30.2, 40.0, 53.3, 71.2, 93.2, 117.6, 143.1, 169.4, 194.0, 217.4, 236.3, 248.1, 254.7, 255.0]
 const CLIP := 1.912
-const CURVE := [0.0, 0.0341, 0.0708, 0.119, 0.1785, 0.2439, 0.3113, 0.3804, 0.4513, 0.5237, 0.5913, 0.652, 0.706, 0.7538, 0.7956, 0.8323,
-	0.8644, 0.8925, 0.917, 0.9381, 0.9561, 0.9712, 0.9835, 0.9931, 1.0]
+const ALONE := 1.32      # a building by itself, or seen from a roof near by, is taken 0.4 stops more open than a city from the air
+const BLACK := 0.006
 static var _curve: ImageTexture
 
+static func developed(light: float) -> float:
+	var x := maxf(light - BLACK, 0.0) * CLIP / (CLIP - BLACK)
+	if x <= 0.0: return 0.0
+	var at := 2.0 * (log(x / 0.18) / log(2.0) + 6.0)
+	if at < 0.0: return CAMERA[0] / 255.0 * pow(2.0, 0.5 * at)
+	var i := mini(int(at), CAMERA.size() - 2)
+	return cubic_interpolate(CAMERA[i], CAMERA[i + 1], CAMERA[maxi(i - 1, 0)], CAMERA[mini(i + 2, CAMERA.size() - 1)], minf(at - i, 1.0)) / 255.0
+
+
+# as the table the engine reads each color through, in even steps of the screen's own scale
 static func curve() -> ImageTexture:
 	if _curve == null:
-		var n := 512
-		var a := PackedFloat32Array()
+		var n := 1024
+		var a := Image.create(n, 1, false, Image.FORMAT_RGBAH)
 		for i in n:
-			var x := (i + 0.5) / n * (CURVE.size() - 1)
-			var y := lerpf(CURVE[int(x)], CURVE[mini(int(x) + 1, CURVE.size() - 1)], x - int(x))
-			a.append_array([y, y, y])
-		_curve = ImageTexture.create_from_image(Image.create_from_data(n, 1, false, Image.FORMAT_RGBF, a.to_byte_array()))
+			var y := 1.0 if i == n - 1 else clampf(developed(Color((i + 0.5) / n, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0)
+			a.set_pixel(i, 0, Color(y, y, y))
+		_curve = ImageTexture.create_from_image(a)
 	return _curve

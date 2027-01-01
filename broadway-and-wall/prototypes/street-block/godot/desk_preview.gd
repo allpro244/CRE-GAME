@@ -4,6 +4,7 @@ extends SubViewport
 const World = preload("res://world.gd")
 const Leases := preload("res://lease_skin.gd")
 const Hood := preload("res://desk_hood.gd")
+const PhotoLook := preload("res://photo_look.gd")
 const CELL_KEY = "desk"
 const BACKDROP := Color("bcd9ea")     # a pale sky, so that a pale building still stands out
 # The cards are lit alike whatever the hour and the weather over the city, so that designs can be told by themselves and a
@@ -34,7 +35,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	Hood.lend(model,city)
 	add_child(camera)
 	camera.fov = 32
-	camera.cull_mask = preload("res://layers.gd").CAMERA
+	camera.cull_mask = preload("res://layers.gd").CAMERA | preload("res://layers.gd").DESK
 	city_light = environment
 	camera.environment = environment.duplicate()
 	camera.environment.background_mode = Environment.BG_COLOR
@@ -48,6 +49,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	# were still in it, and left black patches on the next. Its share of the shade is in the fill (frame).
 	camera.environment.sdfgi_enabled = false
 	camera.environment.ssil_enabled = false
+	light.shadow_contact_shadows_allow = false      # (they are set for the town's own distances: atmosphere.gd)
 	add_child(light)
 	add_child(stage)
 	add_child(parcel)
@@ -351,7 +353,10 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.adjustment_saturation = city_light.adjustment_saturation
 	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
 	camera.environment.glow_enabled = city_light.glow_enabled and not read
-	if snug or read:
+	var photo := _take_look(read)
+	if photo and snug:
+		_photo_card()
+	elif snug or read:
 		light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
 		light.light_color = FAIR.sun
 		light.light_energy = FAIR.energy
@@ -373,6 +378,36 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	highlight(view.get("tier",[]))
 	if not model.visible: _stake()
 	return true
+
+# THE TOWN'S PHOTOGRAPHIC LOOK (photo_look.gd) in the desk's pictures: the same curve from light to picture, and for a building
+# that stands alone the whole sky in its shade. Colours that are read against a legend keep the even picture they had.
+var _curved := false
+func _take_look(read: bool) -> bool:
+	var photo := PhotoLook.has("camera") and not read
+	if not photo and not _curved: return false
+	_curved = photo
+	var air := camera.environment
+	air.tonemap_mode = city_light.tonemap_mode if not read else Environment.TONE_MAPPER_AGX
+	air.adjustment_color_correction = city_light.adjustment_color_correction if not read else null
+	for k in ["glow_blend_mode","glow_intensity","glow_bloom","glow_hdr_threshold"]: air.set(k,city_light.get(k))
+	return photo
+
+# A card: the same fair afternoon as FAIR, in measured light.
+func _photo_card() -> void:
+	var high := rad_to_deg(FAIR.height)
+	var day := PhotoLook.day(high,Vector3.UP,0.0)
+	light.basis = Basis(Vector3.UP,facing-SUN_LEFT)*Basis(Vector3.RIGHT,-FAIR.height)
+	light.light_color = day.color
+	light.light_energy = day.energy
+	light.light_angular_distance = 0.0
+	light.shadow_opacity = 1.0
+	light.shadow_blur = 1.0
+	var sky := PhotoLook.shade(day)
+	camera.environment.ambient_light_color = sky[0]
+	camera.environment.ambient_light_energy = sky[1]
+	camera.environment.ambient_light_sky_contribution = 0.0
+	camera.environment.tonemap_exposure = PhotoLook.expose(high)*PhotoLook.ALONE/PhotoLook.CLIP
+	camera.environment.adjustment_saturation = 1.0
 
 # The longer side of a picture may measure as much as the page asks for (NativeSchemeViewer.tsx STANDING): one cut shorter
 # than it asked for has another shape, and the page would squeeze the building into the shape it has room for.

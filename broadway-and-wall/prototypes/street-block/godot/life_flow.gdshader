@@ -9,6 +9,7 @@ render_mode cull_back;
 
 #include "res://life_place.gdshaderinc"
 #include "res://life_vehicle.gdshaderinc"
+#include "res://car_under.gdshaderinc"
 global uniform float city_snow;
 varying vec4 vc;
 varying vec3 mp;
@@ -33,7 +34,7 @@ void vertex() {
 	vec3 v = no_sign(pedal(VERTEX, n, UV, c.s * 1.2), UV, c.paint) * c.size;      // (a turn of the crank is 5.2 m of road)
 	if (is_ground(COLOR)) {
 		mp.xz += sign(mp.xz) * WIDE * spread(0.0);
-		v = photo_look.x < 0.5 ? vec3(0.0, 0.5, 0.0) : mp * c.size;
+		v = photo_look.x < 0.5 || photo_look.x > 0.75 && under_near(CAMERA_POSITION_WORLD, c.at) ? vec3(0.0, 0.5, 0.0) : mp * c.size;
 	}
 	// placed in the world; the node sits at its chunk's centre, so take that off again
 	VERTEX = c.rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - c.fwd * v.z + c.at - MODEL_MATRIX[3].xyz;

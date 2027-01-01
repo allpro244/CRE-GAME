@@ -87,6 +87,13 @@ vec3 wall_calm(vec3 c) {
 	return mix(vec3(dot(c, WALL_LIGHT)), c, keep);
 }
 
+// Trim, cornices and copings take both rules, like the wall they sit on. But the green a player picks for the trim of their own
+// building stays as they picked it (world.gd DESK_TRIM 5a7156, the one color there the rule would touch).
+vec3 trim_paint(vec3 c, vec3 kind) {
+	vec3 painted = wall_paint(c, kind, true);
+	return all(lessThan(abs(c - vec3(0.102, 0.165, 0.094)), vec3(0.004))) ? painted : wall_calm(painted);
+}
+
 // Joints w wide every p metres, for a pixel of f metres. x: how much of the pixel they fill. y: which way they lean: up on
 // the lower half of a joint and down on the upper half, so the one catches the light and the other holds the shade.
 vec2 wall_joint(float x, float p, float w, float f) {

@@ -46,7 +46,7 @@ void vertex() {
 		if (v_roof == 0.0 && v_kind.z < 0.5 && COLOR.g > COLOR.r && COLOR.b - COLOR.g > 0.25 * blue && blue > 0.1 * grey
 			&& (v_kind.x > 0.28 && v_kind.x < 0.7 ? v_kind.y > 0.04 || grey > 0.12 : v_kind.x > 0.09 && v_kind.x < 0.82 && abs(w_n.y) < 0.3))
 			COLOR.rgb = mix(COLOR.rgb, grey * vec3(0.98, 1.0, 1.03), 0.67 * smoothstep(0.1, 0.4, blue / grey) * smoothstep(0.04, 0.08, grey));
-		if (v_roof == 0.0 && v_kind.z < 3.5 && v_kind.x > 0.28) COLOR.rgb = wall_calm(COLOR.rgb);      // (old copper, leaves, pools, awnings and doors keep theirs)
+		if (v_roof == 0.0 && v_kind.z < 3.5 && v_kind.x > 0.28) COLOR.rgb = wall_calm(COLOR.rgb);      // (roofs, leaves, lamps and matt paint, most awnings and doors, keep theirs; a glossy door goes with the wall)
 	}
 }
 

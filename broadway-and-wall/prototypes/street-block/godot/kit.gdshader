@@ -53,7 +53,7 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_batch = stone ? csn_hash(floor(MODEL_MATRIX[3].xz * 4.0) + floor(MODEL_MATRIX[3].y)) - 0.5 : 0.0;
 	// (cornices, courses and copings of the older buildings: the same stone as their walls)
-	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0), true);
+	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = trim_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0));
 }
 
 vec3 tw(vec3 n) {

@@ -2967,7 +2967,7 @@ void vertex() {
 		bool brick = layer < 3 || layer == 5;
 		// (planks, metal and painted brick keep their paint)
 		if (layer != 8 && layer != 9 && layer != 11) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, brick ? 1.0 : 2.0), true);
-		v_c1.rgb = wall_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0), true);
+		v_c1.rgb = trim_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0));
 		COLOR.rgb = wall_calm(COLOR.rgb);
 	}
 }

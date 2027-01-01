@@ -1,8 +1,42 @@
 [
- {"name": "a_gs02", "town": "giant", "cut": "537,842,2338,314,-0.813,14.9,10,clear,43", "pad": 140,
-  "asks": ["8|n_gs02:537,842,2338,314,-0.813,14.9,10,clear,43"]},
- {"name": "a_gd08", "town": "giant", "cut": "437,642,707,177,-0.611,11.2,9,clear,63", "pad": 140,
-  "asks": ["8|n_gd08:437,642,707,177,-0.611,11.2,9,clear,63"]},
- {"name": "a_gd02", "town": "giant", "cut": "737,692,613,139,-0.181,9.6,11,clear,40", "pad": 140,
-  "asks": ["8|n_gd02:737,692,613,139,-0.181,9.6,11,clear,40"]}
+ {
+  "name": "c_n_medium",
+  "town": "natural",
+  "graphics": "medium",
+  "size": "640x360",
+  "asks": [
+   "3|medium_n_usual:65,-224,450,331,0.0;medium_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "old 3|medium_o_usual:65,-224,450,331,0.0;medium_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
+  ]
+ },
+ {
+  "name": "c_n_high",
+  "town": "natural",
+  "graphics": "high",
+  "size": "640x360",
+  "asks": [
+   "3|high_n_usual:65,-224,450,331,0.0;high_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "old 3|high_o_usual:65,-224,450,331,0.0;high_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
+  ]
+ },
+ {
+  "name": "c_n_max",
+  "town": "natural",
+  "graphics": "max",
+  "size": "640x360",
+  "asks": [
+   "3|max_n_usual:65,-224,450,331,0.0;max_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "old 3|max_o_usual:65,-224,450,331,0.0;max_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
+  ]
+ },
+ {
+  "name": "c_n_extreme",
+  "town": "natural",
+  "graphics": "extreme",
+  "size": "640x360",
+  "asks": [
+   "3|extreme_n_usual:65,-224,450,331,0.0;extreme_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "old 3|extreme_o_usual:65,-224,450,331,0.0;extreme_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
+  ]
+ }
 ]

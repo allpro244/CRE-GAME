@@ -11,7 +11,7 @@
 //   - the Marketplace leads with the live tape: "On the market" comes before
 //     every other section, and an empty books desk takes no room;
 //   - a refinance quote whose cheque is smaller than its three legs says why,
-//     and the desk prints that reason under "Binding constraint".
+//     and the desk prints that reason on that lender's row.
 // Same SSR build as leasing-page: esbuild, the @/ alias, css emptied, the
 // browser packages external, window shimmed, and useSyncExternalStore handed
 // the live snapshot so pages render the game rather than the start menu.
@@ -29,6 +29,8 @@ import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
 import { E, show } from "game";
 import { refiQuotes } from "@/iface/gen/debt";
 import { resolveRec } from "@/iface/gen/value";
+import { loanWords } from "@/ui/panels/purchaseTerms";
+import { lentOn } from "@/ui/panels/loanBasis";
 
 const { advanceMonth, executePurchase, firstListings, newGame, normalizeParcels } = E;
 
@@ -85,35 +87,53 @@ if ((g.portfolios ?? []).length === 0) {
   ok("an empty books desk takes no room", !market.includes("mkt-pkg"));
 }
 
-// 4. A REFINANCE QUOTE SAYS WHY. Buy on the tape until a desk's cheque carries
-// a reason (a rent-roll haircut or an advance below the stated rate).
-let h = { ...g, cash: 80e6 };
-let found: { bbl: string; q: any; quotes: any[] } | null = null;
-for (let m = 0; m < 48 && !found; m++) {
-  h = advanceMonth(h, parcels, bbls, adjacency);
-  for (const li of [...h.listings]) {
-    const rec = resolveRec(parcels, h, li.bbl);
-    if (!rec || h.holdings[li.bbl] || rec.class === "land" || !rec.bldgArea) continue;
-    const r = executePurchase(h, parcels, li.bbl, li.ask, "cash", false, 1);
-    if (r.err) continue;
-    h = r.s;
-    const { quotes } = refiQuotes(h, parcels, li.bbl);
-    const q = quotes.find((x) => x.available && x.maxProceeds > 0 && x.bindingWhy);
-    if (q) { found = { bbl: li.bbl, q, quotes }; break; }
+// 4. A REFINANCE QUOTE SAYS WHY. The desk gives the reason of the lender it is open on, so that lender's quote is the one
+// read, off its own row. Buy on the tape until one desk's lender carries a reason (a rent-roll haircut or an advance below
+// the stated rate) and another's cut nothing, in town after town: which buildings are for sale, and which lenders want
+// them, moves with every change to the firms.
+type Read = { bbl: string; q: any; row: string };
+const read = (h: any, bbl: string, quotes: any[]): Read | null => {
+  const desk = render(h, <RefiSection bbl={bbl} />).replace(/<!-- -->/g, "");
+  const row = desk.split("<tr").find((t) => t.includes('aria-selected="true"'))?.split("</tr>")[0] ?? "";
+  const q = quotes.find((x) => x.available && x.maxProceeds > 0 && row.includes(">" + esc(x.lender + ", " + loanWords(x)) + "<"));
+  return q ? { bbl, q, row } : null;
+};
+let found: Read | null = null, at: any = null, desks = 0, unread = 0, uncut = 0, silent = 0;
+for (let seed = 9085; seed < 9085 + 17 * 6 && !(found && uncut); seed += 17) {
+  let h: any = { ...firstListings(newGame(seed, parcels), parcels, bbls), cash: 80e6 };
+  for (let m = 0; m < 24 && !(found && uncut); m++) {
+    h = advanceMonth(h, parcels, bbls, adjacency);
+    for (const li of [...h.listings]) {
+      const rec = resolveRec(parcels, h, li.bbl);
+      if (!rec || h.holdings[li.bbl] || rec.class === "land" || !rec.bldgArea) continue;
+      const r = executePurchase(h, parcels, li.bbl, li.ask, "cash", false, 1);
+      if (r.err) continue;
+      h = r.s;
+      const { quotes } = refiQuotes(h, parcels, li.bbl);
+      if (!quotes.some((x) => x.available && x.maxProceeds > 0)) continue;
+      const d = read(h, li.bbl, quotes);
+      desks++;
+      if (!d) { unread++; continue; }
+      if (!d.q.why) { uncut++; if (!/Limited by \S/.test(d.row)) silent++; }
+      if (!found && d.q.bindingWhy) { found = d; at = h; }
+      if (found && uncut) break;
+    }
   }
 }
+ok("the desk opens on a lender that will lend (" + desks + " desks read)", desks > 0 && unread === 0);
 ok("a bought building drew a quote with a reason on it", !!found);
+ok("a lender that cut nothing off its loan says what limits it (" + uncut + " desks)", uncut > 0 && silent === 0);
 if (found) {
-  const { bbl, q, quotes } = found;
+  const { bbl, q, row } = found;
   ok("every haircut is named: haircut ×" + q.haircut.toFixed(2) + (q.haircut < 0.995 ? " and the reason says so" : " (none this time)"),
     q.haircut >= 0.995 || /% less (because|for)/.test(q.bindingWhy));
-  const desk = render(h, <RefiSection bbl={bbl} />);
-  ok("a lender that cut nothing off its loan says what limits it", quotes.every((x) => x.why || !x.available || !(x.maxProceeds > 0) || desk.includes("Limited by")));
   // a lender's row prints why its loan is cut and, when it also sized below its stated advance, that reason under it;
   // one with no cut prints what limits it
   const reason = q.why ?? q.bindingWhy;
-  ok("the desk prints the reason: " + reason.slice(0, 60) + "…", desk.includes(esc(reason)) && (!q.advanceWhy || desk.includes(esc(q.advanceWhy))));
-  ok("the Advance column shows the sized rate today (" + (q.advanceToday * 100).toFixed(0) + "%)", desk.includes((q.advanceToday * 100).toFixed(0) + "%"));
+  ok("the desk prints the reason: " + reason.slice(0, 60) + "…", row.includes(esc(reason)) && (!q.advanceWhy || row.includes(esc(q.advanceWhy))));
+  // the loan over what this lender lends on: the appraisal, or what you paid if that is less
+  const on = lentOn(at, at.holdings[bbl], q, refiQuotes(at, parcels, bbl).value), share = ((100 * q.maxProceeds) / on).toFixed(0) + "%";
+  ok("the Advance column shows the sized rate today (" + share + ")", row.includes(">" + share + "<"));
 }
 process.exit(fails ? 1 : 0);
 `);

@@ -179,7 +179,10 @@ func want(p: Vector2, reach: float) -> void:
 		if not _done.has(sq):
 			_done[sq] = rev
 			for kind in streets.xf:
-				if FEET.has(kind) and streets.xf[kind].has(sq): _jobs.append([kind, sq, streets.xf[kind][sq], 0])
+				if kind in CARS or not FEET.has(kind): continue
+				if streets.xf[kind].has(sq): _jobs.append([kind, sq, streets.xf[kind][sq], 0])
+			for kind in CARS:
+				if streets.parked(kind).has(sq): _jobs.append([kind, sq, streets.parked(kind)[sq], 0])
 			var key := "%d,%d" % [sq.x, sq.y]
 			for kind in ["lamp", "lamp_tall", "steps", "entry_garden"]:
 				var list: Array = world.prop_xf.get(kind, {}).get(key, [])

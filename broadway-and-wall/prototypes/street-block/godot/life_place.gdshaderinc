@@ -41,7 +41,7 @@ vec2 path(int base, float len, float s) {
 	return mix(texel(route_tex, base + i).rg, texel(route_tex, base + i + 1).rg, f - float(i));
 }
 
-struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; };
+struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; float own; };
 
 // the car of this row, at this instant (time: TIME); size 0: not to be drawn
 Car car_now(vec4 custom, float time) {
@@ -66,6 +66,7 @@ Car car_now(vec4 custom, float time) {
 	}
 	vec4 look = texel(car_tex, int(b.x + 0.5) + car);
 	o.paint = look.rgb;
+	o.own = fract(0.618034 * float(int(b.x + 0.5) + car));
 	int state = int(look.a + 0.5);
 	int live = state >> 2;
 	on = on && (state & 3) == int(b.w + 1.5) && (live == 0 || b.y < 0.0);

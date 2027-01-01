@@ -14,6 +14,13 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Two people who leap to the same side can stand in each other until they walk on.
 - [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
 
+## Found by the nightly tests (2027-01-01)
+
+- [ ] Better shop addresses stand emptier than poor ones, so an anchor can lower what its small shops are read as let (`node test/products.mjs`, red for this). At the opening the poorest addresses are 96 to 99% let and better ones 93 to 97% in 7 of 8 towns; after 60 months, in two towns, the best had 7 to 67% empty and the poor 0 to 5%. Real streets run the other way. The readings are the leases themselves (`month/streetmonth.rs`, `byBand`), so the cause is in where shops choose to go (`worth`, `budget`) and what landlords there ask, not in the reading. Recorded before in `docs/many-players/KNOWN.md`, and red in the full suite since December.
+- [ ] Nobody asks a return for filling an empty building, so an appraisal can go up for standing empty (`node test/unlet-value.mjs`, red for this). A firm's rate (`rates_of`, `firmplans.rs`) and a private owner's (`holder_keep_on`, `holderfloor.rs`) are the same full or empty. Core funds buying nothing under 75% let hid it until #2265.
+- [ ] A growing town opens cheaper since #2265, and with less for sale. Town 23, run 9001: offices priced to earn 8.7% where it was 7.0%, empty lots $0.93 a foot where they were $16.79, 30 listings where there were 54, and 3 in month 8 where there were 57. Town 7, run 404, hardly moved. One lead: the survey behind each class's cap rate asks firms only (`survey_class`), and private owners are about half the buyers now.
+- [ ] A lot with any building on it counts no income from parking until it is rebuilt (`land/value.rs`, `interim_use_psf_yr`), so the land under a small old building can be read as worth nothing where the same lot cleared is worth $750,000 (reference town, run 88117, lot 1002160001).
+
 ## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
 - [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
 - [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.
@@ -603,7 +610,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
   - `node test/ownership.mjs`: private operators owe 35.2% of what they own, private owners with the same money 35.3%, where the test wants the operators over them (37.2% and 37.4% the night before).
   - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back. Read again 2027-01-01: 5 of 18, up to 123%, mostly shops and apartments on cheap lots in the small towns (seed 2, town 5).
   - `pnpm --dir broadway-and-wall run audit --only=7`: new homes lower the rents of the shops beside them. Green on the 27th. One town, whose shops there come to nothing without the homes too, so it may be luck.
-  - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer), the century sign-off items 1, 7 and 8, and the audit's other parts.
+  - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer: better shop addresses stand emptier, at the top), the century sign-off items 1, 7 and 8, and the audit's other parts.
 - [ ] New red in the full suite of 30 December, not traced (#2234 and #2235 cured the rest).
   - `node test/delivery-networth.mjs`: the opening-day appraisal is 2.4% off the desk's in one town where 2% is allowed (three others 0.7% to 1.1%). Its other red line, the as-complete mark, is above.
   - The century sign-off items 2 and 3, beside 1, 6, 7 and 8, red before.

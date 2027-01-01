@@ -515,6 +515,8 @@ func _take(n: Dictionary) -> void:
 		car = _make(n["model"], n["paint"])
 		car.home = n.get("home", [])
 		car.flow = n.get("flow", -1)
+		# (its own among all of them, as it was where it stood or drove: streets.gd, life_place.gdshaderinc)
+		car.mat.set_shader_parameter("own", fposmod(0.618034 * car.flow if car.flow >= 0 else car.home[4].origin.x * 0.317 + car.home[4].origin.z * 0.731, 1.0))
 		car.body.ground_at = Callable()
 		car.body.place(Vector2.ZERO, n["yaw"])
 		car.body.p = n["at"] + car.body.fwd() * car.body.weight_at

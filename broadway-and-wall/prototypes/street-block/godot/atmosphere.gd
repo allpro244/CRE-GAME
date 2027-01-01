@@ -647,6 +647,8 @@ func _update() -> void:
 	# of this range (water.gdshader).
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
+	var plain := tier == 0 or (is_instance_valid(world) and str(world.get("finish_quality")) in ["low", "medium"])
+	harbour.wear(water_mats, PhotoLook.has("sea"), 0.0 if plain else 60.0 if tier == 2 else 30.0, self)
 	for m in water_mats:
 		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.34))
 		m.set_shader_parameter("distant_sea",sea_color)
@@ -790,6 +792,7 @@ func _process(delta: float) -> void:
 
 func _frame_work(delta: float) -> void:
 	_street_light_step()
+	harbour.step(delta, get_parent().get("city_drawn") != false)
 	if _air_day: _look_fog()
 	if not _hid:
 		_hid = true
@@ -832,15 +835,24 @@ var street_light_on := false
 func lights_streets(t: int) -> bool: return t == 2 and CityLight.possible() and PhotoLook.has("light")
 
 
+# Does the water find the town in its mirror by itself (sea_waves.gd)? Not on Medium, nor on a card without compute.
+func _own_mirror() -> bool: return PhotoLook.has("sea") and not PhotoLook.lean and harbour.possible()
+
+
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and lights_streets(tier) and not day.is_empty()
 	street_light_on = on
 	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on)
 	if probe:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
-		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
+		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
+		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+		if _own_mirror(): mirrors &= ~Layers.WATER
+		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+		var wanted := tier >= 1 and mirrors != 0
+		if wanted and not probe.visible: _probe_hours = -100.0
+		probe.visible = wanted
 	if not on:
 		street_light.end()
 		return
@@ -1011,8 +1023,10 @@ func _street_light_step() -> void:
 
 # ------------------------------------------------------------------ reflections and water
 
+var harbour := preload("res://sea_waves.gd").new()      # the water of the photographic look
+
 func _refresh_probe() -> void:
-	if probe == null or tier == 0:
+	if probe == null or tier == 0 or not probe.visible:
 		return
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
@@ -1073,17 +1087,20 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.enable_shadows = false
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
-		street_probe.cull_mask = 1 | Layers.REFLECTION_ONLY
+		street_probe.cull_mask = 1 | Layers.WATER | Layers.REFLECTION_ONLY
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
 	street_probe.intensity = seen
+	var mirrors := 0xFFFFF & ~Layers.WATER if _own_mirror() else 0xFFFFF      # (_street_light)
+	if street_probe.reflection_mask != mirrors: street_probe.reflection_mask = mirrors
 	street_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR
 	street_probe.ambient_color = env.ambient_light_color
 	street_probe.ambient_color_energy = env.ambient_light_energy
 	if f.distance_to(_sprobe_at) > 30.0 and Time.get_ticks_msec() >= _sprobe_ms:
 		_sprobe_at = f
 		_sprobe_ms = Time.get_ticks_msec() + STREET_EVERY
+		if probe == null or not probe.visible: _near_in_reflection(f)      # (else the city's reflection has seen to it)
 		# the box sits on the street; it captures from eye height (2 m)
 		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
 		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)
@@ -1162,7 +1179,7 @@ func _ensure_city_probe() -> void:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR   # (unless every spot has its own: _street_light)
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		probe.cull_mask = 1 | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
+		probe.cull_mask = 1 | Layers.WATER | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
 		add_child(probe)
 		probe.visible = tier >= 1
 
@@ -1270,7 +1287,7 @@ func _make_cloud_shadows() -> void:
 	clouds.upper_fade = 0.0
 	clouds.lower_fade = 0.0
 	clouds.distance_fade_enabled = false
-	clouds.cull_mask = 1 | Layers.SMALL | Layers.REFLECTION_ONLY
+	clouds.cull_mask = 1 | Layers.WATER | Layers.SMALL | Layers.REFLECTION_ONLY
 	add_child(clouds)
 	clouds.position = Vector3(0, 300.0, 0)
 	_cloud_shadow_look(0.0)

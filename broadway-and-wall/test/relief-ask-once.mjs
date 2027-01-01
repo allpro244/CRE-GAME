@@ -21,66 +21,58 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 console.log("\nA RELIEF REQUEST IS ANSWERED ONCE\n");
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
-let g0 = E.firstListings(E.newGame(9001, parcels, 80_000_000), parcels, bbls);
-let bbl = null, small = -1;
-for (const L of g0.listings ?? []) {
-  const rec = E.resolveRec(parcels, g0, L.bbl);
-  if (!rec || rec.class === "land" || rec.class === "multifamily" || L.ask > g0.cash) continue;
-  const r = E.executePurchase(g0, parcels, L.bbl, L.ask, "cash", false, 1);
-  // (a tenant with most of the building, or 10,000 sf, comes to the owner: the last case)
-  small = r.err ? -1 : r.s.holdings[L.bbl].tenants.findIndex((t) => t.sf < 10_000 && t.sf < 0.35 * rec.bldgArea);
-  if (small >= 0) { g0 = r.s; bbl = L.bbl; break; }
-}
-if (!bbl) throw new Error("no let commercial building on the opening tape");
-g0.holdings[bbl].autoLease = true;
-g0.holdings[bbl].stance = 0;
-g0.lois = [];
-const t0 = g0.holdings[bbl].tenants[small];
-const ask = (cut) => ({
-  id: 1, bbl, name: t0.name, tenantStartM: t0.startM, sf: t0.sf,
-  currentPsf: t0.rentPsf, askPsf: +(t0.rentPsf * cut).toFixed(2), addM: 24,
-  arrivedM: g0.month, expiresM: g0.month + 3,
-});
-const said = (g, what) => g.news.filter((n) => n.text.startsWith(what) && n.text.includes(t0.name)).length;
-
-// a deep cut: the desk on Market declines it
-{
-  const g = structuredClone(g0);
-  g.asks = [ask(0.5)];
-  E.autoLeaseDesk(g, parcels);
-  check(!(g.asks?.length), `declined: the request is off the desk (${g.asks?.length ?? 0} left)`);
-  E.autoLeaseDesk(g, parcels);
-  check(said(g, "Relief declined") === 1, `declined once, said once (${said(g, "Relief declined")} news lines after a second month)`);
-}
-// a request at the rent the desk would sign anyway: granted, and the term is added once
-{
-  const g = structuredClone(g0);
-  const rec = E.resolveRec(parcels, g, bbl);
-  const a = ask(1);
-  a.askPsf = +Math.max(t0.rentPsf, E.managedRentPsfYr(rec, g.econ, { ...g.holdings[bbl], stance: 0 }, t0.use ?? rec.class) * 1.01).toFixed(2);
-  g.asks = [a];
-  const end0 = t0.endM;
-  E.autoLeaseDesk(g, parcels);
-  const t = g.holdings[bbl].tenants.find((x) => x.name === t0.name && x.startM === t0.startM);
-  if (said(g, "Relief granted") === 1) {
-    check(!(g.asks?.length), `granted: the request is off the desk (${g.asks?.length ?? 0} left)`);
-    E.autoLeaseDesk(g, parcels);
-    check(t.endM === end0 + 24, `granted once: the lease runs ${t.endM - end0} months longer (24 asked)`);
-  } else {
-    check(!(g.asks?.length), `answered (declined at this rent): the request is off the desk`);
+/** The space let by lease: everything but the flats. */
+const shops = (rec) => E.leasableUses(rec).reduce((a, u) => a + E.useRentableSf(rec, u), 0);
+/** Let commercial buildings on the opening tape, each bought for cash and put on auto-lease, with the tenant that asks:
+ * a small one, since a tenant with most of the space, or 10,000 sf, comes to the owner. */
+function* bought() {
+  for (let seed = 9001; seed < 9005; seed++) {
+    const g = E.firstListings(E.newGame(seed, parcels, 80_000_000), parcels, bbls);
+    for (const L of g.listings ?? []) {
+      const rec = E.resolveRec(parcels, g, L.bbl);
+      if (!rec || rec.class === "land" || rec.class === "multifamily" || L.ask > g.cash) continue;
+      const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1), h = r.s?.holdings[L.bbl];
+      const small = r.err ? -1 : h.tenants.findIndex((t) => t.sf < 10_000 && t.sf < 0.35 * shops(rec));
+      if (small < 0) continue;
+      h.autoLease = true; h.stance = 0; r.s.lois = [];
+      yield { g0: r.s, bbl: L.bbl, rec, small };
+    }
   }
 }
-// a tenant with most of the building: the desk leaves its request to the owner, and says so once
-{
-  const g = structuredClone(g0);
-  const t = g.holdings[bbl].tenants[small];
-  t.sf = Math.round(E.resolveRec(parcels, g, bbl).bldgArea * 0.9);
-  g.holdings[bbl].tenants = [t];
-  g.asks = [{ ...ask(0.5), sf: t.sf }];
-  E.autoLeaseDesk(g, parcels);
-  E.autoLeaseDesk(g, parcels);
-  check(g.asks?.length === 1, `most of the building: the request waits for the owner (${g.asks?.length ?? 0} left)`);
-  check(g.autoLeaseLog?.filter((e) => e.v === "referred").length === 1, "and is counted once as referred");
+const seen = { declined: 0, granted: 0, waits: 0 };
+for (const { g0, bbl, rec, small } of bought()) {
+  const t0 = g0.holdings[bbl].tenants[small];
+  /** The state with the tenant asking for `psf`, and the desk worked on it. */
+  const asked = (psf, sf = t0.sf) => {
+    const g = structuredClone(g0);
+    if (sf !== t0.sf) g.holdings[bbl].tenants = [{ ...g.holdings[bbl].tenants[small], sf }];
+    g.asks = [{ id: 1, bbl, name: t0.name, tenantStartM: t0.startM, sf, currentPsf: t0.rentPsf, askPsf: +psf.toFixed(2), addM: 24,
+      arrivedM: g.month, expiresM: g.month + 3 }];
+    E.autoLeaseDesk(g, parcels);
+    return g;
+  };
+  const said = (g, what) => g.news.filter((n) => n.text.startsWith(what) && n.text.includes(t0.name)).length;
+  const fair = Math.max(t0.rentPsf, E.managedRentPsfYr(rec, g0.econ, g0.holdings[bbl], t0.use ?? rec.class) * 1.01);
+  // half the rent, which the desk on Market mostly declines; then the rent it would sign anyway, which it grants
+  for (const psf of [t0.rentPsf / 2, fair]) {
+    const g = asked(psf), answer = said(g, "Relief granted") ? "granted" : "declined";
+    if (seen[answer]++ && !g.asks?.length) continue;
+    check(!g.asks?.length, `${answer}: the request is off the desk (${g.asks?.length ?? 0} left)`);
+    E.autoLeaseDesk(g, parcels);
+    check(said(g, `Relief ${answer}`) === 1, `${answer} once, said once (${said(g, `Relief ${answer}`)} news lines after a second month)`);
+    const t = g.holdings[bbl].tenants.find((x) => x.name === t0.name && x.startM === t0.startM), add = answer === "granted" ? 24 : 0;
+    check(t.endM === t0.endM + add, `and the lease runs ${t.endM - t0.endM} months longer (${add} due)`);
+  }
+  // a tenant with most of the building: where the desk would decline, its request waits for the owner, and is said so once
+  const g = seen.waits ? null : asked(t0.rentPsf / 2, Math.round(rec.bldgArea * 0.9));
+  if (g && !said(g, "Relief granted")) {
+    seen.waits++;
+    E.autoLeaseDesk(g, parcels);
+    check(g.asks?.length === 1, `most of the building: the request waits for the owner (${g.asks?.length ?? 0} left)`);
+    check(g.autoLeaseLog?.filter((e) => e.v === "referred").length === 1, "and is counted once as referred");
+  }
+  if (Object.values(seen).every(Boolean)) break;
 }
+for (const [what, n] of Object.entries(seen)) check(n, `a request the desk ${{ declined: "declines", granted: "grants", waits: "leaves to the owner" }[what]} was found`);
 console.log(bad ? `\nrelief-ask-once: ${bad} FAILED\n` : "\nrelief-ask-once: ok\n");
 process.exit(bad ? 1 : 0);

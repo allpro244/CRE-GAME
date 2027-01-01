@@ -1301,3 +1301,102 @@ The cost: with Market open the third engine thread answers about 6,700 reads a m
 of it the page drawing itself. Left as it was: about 0.1 s after the month is drawn, when the shop signs are read from every rent roll.
 
 `test/month-chain.mjs` holds what is asked for a listing that came, one that moved up, a price that moved and a condition that changed.
+
+## 42. A quarter less work in every month (2027-01-01)
+
+Great City x Metropolis, map 20261216, economy 777, two months from saves at years 1, 10 and 30. Started from commit `f5b879c`.
+Four economy changes came in on the way (larger buyers #2265, closing times #2272, block demand #2254, private owners' money #2294)
+and gave every month new results, so "before" here is the newest main with this round's changes taken out, and both sides play the
+same saves: #2309, #2308, #2304, #2301, #2298, #2293, #2291, #2289, #2283 to #2278 and #2266 reverted in that order, which they do cleanly.
+**The owner's PC has not been measured yet**: one run of Benchmark.cmd on this will say what it comes to there.
+
+Work a month, counted on one core:
+
+| | Before | After | |
+|---|---|---|---|
+| Year 1 | 9,331 million instructions | 6,464 million | -31% |
+| Year 10 | 7,492 | 5,516 | -26% |
+| Year 30 | 8,067 | 6,166 | -24% |
+
+Time a month in the cloud (4 cores, the two builds in turn, three months, best of five), ms:
+
+| Lanes | Year 1 | Year 10 | Year 30 |
+|---|---|---|---|
+| 1 | 1,013 to 780 (-23%) | 861 to 687 (-20%) | 936 to 785 (-16%) |
+| 2 | 660 to 529 (-20%) | 569 to 472 (-17%) | 627 to 534 (-15%) |
+| 4 | 472 to 404 (-14%) | 424 to 369 (-13%) | 466 to 405 (-13%) |
+| 8, on 4 cores | 615 to 553 (-10%) | 547 to 517 (-5%) | 551 to 494 (-10%) |
+
+Most of what went was shared over the cores already, so the gain shrinks as lanes are added. Peak memory is where it was: 424 MB
+on one lane and 461 on eight, against 425 and 459.
+
+What gave the most, off a month at years 1, 10 and 30: signed deals looked up with the land price rounded in plain arithmetic (8%,
+11%, 6%), private buyers' facts (3%, 5%, 8%) and the broker's price (5% at year 1 only).
+
+What one core still plays alone counts about seven times as much on eight cores as what they share. It went from
+1,085 to 1,049 million at year 1, 1,122 to 1,071 at year 10 and 1,554 to 1,455 at year 30.
+
+What changed, each in a pull request of its own, with every month the same to the byte:
+
+- **A broker's price for a building** (#2266): the second best bid is found with an early stop.
+- **A building's place in the cap rate** (`value.rs` `CapSite`) is read once for all the conditions it is priced in.
+- **A loan sized from two sides** instead of forty halvings.
+- **The year's sales** are listed once for every firm that reads them.
+- **A plan's years** are discounted four at a time, and the plan with no work in it once.
+- **Renters' looks** (`households.rs`): most stop at whether the renter goes at all.
+- **A sale's yearly return** (`deed_irr`) is found with a seventh of the looks.
+- **Who owns a deed** (`firm_of`) is asked without comparing every firm's list each time.
+- **Lists asked in order** are searched from where the last answer stood.
+- **A private buyer's own facts** (`privatebuyers.rs`) are worked out once, not for every building it looks at.
+- **A kept land price** is rounded in plain arithmetic.
+- **Whether a firm has signed for a deed** (`room.rs` `signed_talk`) is looked up under the deed's name and its own. Since the closing
+  times it walked every talk in the city, 16,500 times a month at year 10: 12% of that month, 7% at year 1, 5% at year 30.
+- **What a firm's own sites still need** is read without listing the tape or making a record for each.
+- **What a firm can put to work** is read once for its ticket and its budget (`room.rs` `Purse::on`).
+- **An estate's other buildings** are found without asking who holds every lot in full.
+
+**The wait from the click**, on the real page and the real engine in the cloud, year 30 with a large player:
+
+- **News put away** (`src/state/newsAway.ts`). About one month in ten took several seconds to come up. Closing a news card, or old
+  news passing by, took an alert out of the game, which made it another game to the engine: the months played ahead were dropped
+  and the whole state was written out twice, 59 MB each. The page now notes what was put away beside the game and leaves it out
+  of saves. That click went from 10.3 s to 0.13 s. The test browser is slow with large messages, so the app gains less.
+- **The open items list** is made once for a new month, not once for each part of the page that shows it (#2297). With the news put
+  away, the page's own work in a middle month went from 134 to 138 ms to 110 to 118 at year 10, and from 150 to 158 to 111 to 131 at
+  year 30.
+
+Godot's own part of the click can't be timed in the cloud.
+
+Every shortcut is worked out the long way beside it under debug checks and compared to the bit.
+
+**Checked**: two months at each of the three ages against main on 1, 2, 4 and 8 lanes, for each change; the same with every
+debug check on, at the end; the engine's whole test suite; the money check for each; and, half way through the round, five other towns
+(two hamlets, two small, one medium) dealt from nothing and played 20 years.
+
+Tried and left, or looked at and not built:
+
+- A building's site read in full only where clearing it would pay, and a renter's later looks drawn from a list kept up to date:
+  0.1% to 0.2% each.
+- The street's rent rolls read on the page before the click: 8 MB more between clicks, within the noise, and slower in a month
+  where a screen asks the engine something new.
+- A star, a buying rule or a Build desk step still drops the months played ahead, though no month reads them either. Keeping them
+  means putting the new value on each month as it lands, and carrying it through a year played in one go.
+- The scheme a lot would carry, kept beside its price once a firm has read it (#2306, closed): 0.3% less at year 1, 0.7% at year 10,
+  0.2% more at year 30.
+- The buildings a firm plans to rebuild appraised on every core: one core alone plays 14 to 22 million fewer, under 1% of the wait.
+- The last three changes that went in each took under 2% off a month's work, which is where this round was to stop.
+- A firm's appraisals kept from one step of its turn to the next: 3% to 4% at year 30, but an appraisal reads so much that the
+  key would be as long as the work. Turned down before too.
+- The year's sales kept while the cap tape stands still: about 1% at year 1, half that later.
+- Half the dollars on a list found without sorting it: 0.7%.
+- A fund raise that reads only the savers it reaches: under 2% before block demand (#2254), nothing measurable after it.
+- The firms' log, the cap tape and a closed loan each shift a whole list down by one. It counts as 50 million instructions at year
+  30, but it is a plain copy counted byte by byte, and takes about a millisecond.
+
+What is left is spread thin. At year 30 one core alone plays the household register (349 million), the answers on buildings for sale
+and their closings (250), the firms' turn (225) and the shops' rolls (181).
+
+Two things seen on the way, both older than this round and left alone. With debug checks on, a new town stops at `heldviews.rs`
+"the record of ... moved": the two records differ only in the notes of a kept price (`landKept`, `siteKept`), so the check is too
+strict, not the town wrong. And `brokers_take` and `keenest_two` could pass over a firm that aims to borrow exactly a quarter and owes
+exactly that, where rounding alone decides whether it borrows. Read in the code, not seen in any game played here.

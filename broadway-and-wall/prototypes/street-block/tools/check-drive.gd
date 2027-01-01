@@ -272,8 +272,9 @@ func start_town(payload: String) -> void:
 func parked() -> Array:
 	var out := []
 	for kind in Walls.CARS:
-		for cell in s.world.streets.xf.get(kind, {}):
-			for it in s.world.streets.xf[kind][cell]: out.append([kind, it[0]])
+		var rows: Dictionary = s.world.streets.parked(kind)
+		for cell in rows:
+			for it in rows[cell]: out.append([kind, it[0]])
 	return out
 
 func walk_to(x: Transform3D, side: float, along := 0.0) -> void:
@@ -307,7 +308,8 @@ func all_drawn(near := Vector2.INF) -> Dictionary:
 	var st = s.world.streets
 	var lists := {}
 	for key in st.car_lists:
-		for l in (st.car_lists[key] if key.size() == 2 else st.car_lists[key][1]): lists[l[0]] = l[2]
+		if key[0] is bool and key[0] != st._cars_in: continue      # (the rows of the look that is not on)
+		for l in (st.car_lists[key] if key[0] is bool else st.car_lists[key][1]): lists[l[0]] = l[2]
 	for mm: MultiMesh in lists:
 		if near != Vector2.INF and Vector2(lists[mm].x, lists[mm].z).distance_to(near) > 900.0: continue
 		var rows := card.buffer_get_data(RenderingServer.multimesh_get_buffer_rd_rid(mm.get_rid()), 0, mm.instance_count * 80).to_float32_array()
@@ -318,6 +320,11 @@ func all_drawn(near := Vector2.INF) -> Dictionary:
 			var k := Vector2i((o * 10.0).round())
 			at[k] = at.get(k, 0) + 1
 	return at
+
+# is the car that was taken away really gone: not to be taken, and not drawn
+func drawn_or_not(st, c: Array) -> bool:
+	var at := Vector2(c[4].origin.x, c[4].origin.z)
+	return not st.cars_near(at, 0.5).any(func(e): return e[0] == c[0] and e[2] >= 0)
 
 func drawn_at(at: Vector2) -> int:
 	var n := 0
@@ -341,6 +348,20 @@ func part_town() -> void:
 	print("TOWN %d parked cars, drawn at %d places" % [every.size(), before.size()])
 	if before.is_empty(): print("TOWN (no card: what is drawn was not looked at; run it under xvfb-run with --rendering-method forward_plus)")
 	else: expect(before.size() >= every.size() * 0.97, "%d cars are drawn of %d" % [before.size(), every.size()])
+	# with the other look come other rows: who was driven off in is missing there too, and both are whole once all are back
+	var look = load("res://photo_look.gd")
+	var look_was: bool = look.on
+	var some: Array = every.filter(func(c): return c[2] >= 0).slice(0, 60)
+	for c in some: st.take_car(c)
+	for turn in 2:
+		look.on = not look.on
+		st._photo_roads()
+		expect(st._cars_in == look.on, "the other look's cars do not stand")
+		for c in some: expect(c.is_empty() or drawn_or_not(st, c), "a car driven off in stands there again with the other look")
+	expect(look.on == look_was, "the look is not what it was")
+	for c in some: if not c.is_empty(): st.take_car(c, true)
+	expect(all_drawn() == before, "after the look was switched twice the parked cars are not as before")
+	print("TOWN the look switched twice with %d cars gone, %d of them with no place in the other look" % [some.size(), some.filter(func(c): return c.is_empty()).size()])
 	s.set_walking(false)
 	var all := parked()
 	all.shuffle()

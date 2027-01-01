@@ -500,8 +500,6 @@ func apply_tier(t: int) -> void:
 		mi.visibility_range_begin = hi_end
 		mi.visibility_range_begin_margin = 20.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	var town = get("world")
-	if is_instance_valid(town) and town.streets: town.streets.fine_cars(GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == t and graphics in ["extreme", "ultra"])
 	# (a yard dressed again leaves its old props here freed: the first one stopped all of this, with half the look on)
 	prop_mm.assign(prop_mm.filter(func(mi): return is_instance_valid(mi)))
 	for mi in prop_mm:
@@ -523,6 +521,8 @@ func apply_tier(t: int) -> void:
 	atmo.PhotoLook.lean = t == 0 or (selected and graphics == "medium")
 	atmo.PhotoLook.apply()
 	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
+	var town = get("world")
+	if is_instance_valid(town) and town.streets: town.streets.fine_cars(selected and graphics in ["extreme", "ultra"])
 	var people = get("life")
 	if is_instance_valid(people) and people.signs: people.signs.dirty = true      # (letters take the light of their street in the one look only)
 	var aa := str(overrides.get("aa", "auto"))

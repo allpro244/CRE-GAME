@@ -1,18 +1,2 @@
-[
- {
-  "name": "rb_big",
-  "town": "giant",
-  "cut": "-13,-108,684,327,-0.593,14.8,10,clear,54",
-  "pad": 140,
-  "asks": [
-   "8|rb_near:-13,-108,240,327,-0.1,14.8,10,clear,63;rb_d05:-13,-108,642,327,-0.558,14.8,10,clear,23;rb_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"
-  ]
- },
- {
-  "name": "rb_small",
-  "town": "natural",
-  "asks": [
-   "8|rb_low:65,-224,110,331,-0.1,11.2,8,clear,63;rb_d04:65,-224,577,331,-0.345,11.2,8,clear,20;rb_use:65,-224,450,331,0.0"
-  ]
- }
-]
+[{"name":"e_near","town":"natural","graphics":"ultra","size":"1600x900","asks":["8|n_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;n_cab:4.26,-128.07,4.00,157.2,-0.017,9.3,6,clear,55;n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"]},
+ {"name":"e_run","on":"ubuntu-24.04","run":"C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in life_car.gdshader life_flow.gdshader life_drive.gdshader; do for m in '' --low; do echo \"is $s $m\"; bash $C $s $m 2>&1 | tail -2; done; done; bash $GITHUB_WORKSPACE/.github/pictures/checks.sh shaders pixel-share; for p in car,walls types; do echo \"== drive $p\"; timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|alsa\\|libpulse\\|status < 0\\|p_font\\|audio\\|OpVector' | tail -25; done"}]

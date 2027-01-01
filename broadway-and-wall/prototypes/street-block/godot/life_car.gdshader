@@ -11,6 +11,8 @@ global uniform float city_snow;
 varying vec4 vc;
 varying vec3 mp;
 varying vec3 mn;
+varying vec2 marks;          // (the gaps between its panels, and letters: life_vehicle.gdshaderinc)
+varying flat vec3 eye_in;    // the eye, in the car's own metres
 varying vec4 ic;
 varying flat float own;      // (drive.gd works out the same for the one that is driven)
 
@@ -30,9 +32,12 @@ vec3 pedal(vec3 v, vec2 uv, float t) {
 void vertex() {
 	vc = COLOR;
 	VERTEX = pedal(VERTEX, UV, TIME);
+	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
 	mp = VERTEX;
 	mn = NORMAL;
-	NORMAL = photo_swell(vc.a, mp, NORMAL);
+	marks = UV;
+	NORMAL = photo_swell(vc.a, mp, NORMAL, UV.x);
+	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
 	ic = INSTANCE_CUSTOM;
 	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
 }
@@ -42,14 +47,16 @@ void fragment() {
 	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
 	bool parked = ic.a < 0.25;
 	float brake = ic.a > 0.75 ? 1.0 : 0.0;
-	vec3 base;
+	vec3 base; float open = 0.0;
 	bool photo = photo_look.x > 0.5;
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, pixel, rough, metal, em);
+		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open);
 		coat = 0.0; nudge = vec3(0.0);
 		if (is_pane(vc.a)) SPECULAR = PANE;
-	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
+		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
+	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);
 	if (photo && parked) sn = max(sn, smoothstep(0.5, 0.85, mn.y) * step(0.55, mp.y) * smoothstep(0.35, 0.6, city_snow));      // (whole, where the plain look has it in spots)
@@ -64,7 +71,12 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
-		if (city_light_here(CAMERA_VISIBLE_LAYERS)) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+		if (is_ground(vc)) AO = day_on(vc, mp, marks);
+		else IRRADIANCE.rgb *= day_on(vc, mp, marks);
+		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
+			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL))) * (1.0 - sn) * step(UNDER, mp.y), 1.0);
+			if (open > 0.0) EMISSION += car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * -VIEW)) * open;
+		}
 	}
 }

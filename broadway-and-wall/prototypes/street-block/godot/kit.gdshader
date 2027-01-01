@@ -6,7 +6,6 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
 global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
-global uniform float pixel_share;     // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://wall_look.gdshaderinc"
 #ifdef TREE      // (the trees' bark: streets.gd _bark)
 #include "res://tree_form.gdshaderinc"
@@ -26,32 +25,21 @@ uniform bool snowy = true;
 uniform vec3 photo_tint = vec3(1.0);  // what it is corrected by in the photographic look (photo_look.gd stone, paint)
 uniform bool stone = false;           // the colors its corners bring are stone's (world.gd _own)
 
-varying flat float v_batch;           // from which mix this piece was cast
 varying vec3 wp;
 varying vec3 wn;
-#ifdef TREE
-global uniform float city_season;
-varying float among_leaves;
-#endif
 
 void vertex() {
 #ifdef TREE
-	// the wood bends with its leaves, and they shade it
-	among_leaves = 1.0;
+	// the wood bends with its leaves
 	if (photo_look.x > 0.5) {
 		vec4 form;
 		vec4 hue;
 		tree_dice(MODEL_MATRIX[3].xz, form, hue);
-		among_leaves = tree_wood(VERTEX, hue, city_season);
-		float age = tree_grown(form, hue, COLOR.a);
-		float carried = tree_carried(age, VERTEX.y) / length(MODEL_MATRIX[1].xyz);
-		VERTEX = tree_bend(VERTEX, form, hue) * age;
-		VERTEX.y += carried;
+		VERTEX = tree_bend(VERTEX, form, hue);
 	}
 #endif
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_batch = stone ? csn_hash(floor(MODEL_MATRIX[3].xz * 4.0) + floor(MODEL_MATRIX[3].y)) - 0.5 : 0.0;
 	// (cornices, courses and copings of the older buildings: the same stone as their walls)
 	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0), true);
 }
@@ -84,21 +72,7 @@ void fragment() {
 			r = o.g; ao = o.r;
 		}
 	}
-#ifdef TREE
-	a *= among_leaves;
-#endif
 	if (vcol) a *= COLOR.rgb;
-	if (stone && photo_look.x > 0.75 && abs(wn.y) < 0.72) {
-		// Cast stone in the photographic look: an open joint at every floor, where one piece stands on the next, each piece from
-		// a mix of its own, and the grain of the casting. The side screens of stacked balconies were one bare sheet 23 m high.
-		vec2 u = vec2(dot(wp.xz, normalize(vec2(-wn.z, wn.x))), wp.y);
-		float f = max(0.7 * pixel_share * length(fwidth(wp)), 0.0004);
-		float tone = 0.07 * v_batch + 0.07 * (csn_noise(u * vec2(0.17, 0.23) + 3.7) - 0.5) + 0.19 * wall_sand(u, f);
-		if (f < 0.4) tone += 0.11 * (1.0 - smoothstep(0.2, 0.4, f)) * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
-		a *= 1.0 + tone;
-		float lines = 1.0 - smoothstep(0.05, 0.16, f);
-		if (lines > 0.0) a *= 1.0 - 0.55 * lines * wall_joint(wp.y, 3.55, 0.014, f).x;
-	}
 	if (photo_look.x > 0.5) {
 		if (!vcol || COLOR.a > 0.1) a *= photo_tint;      // (world.gd _row_windows: a paint that makes up for its picture itself)
 		r = min(r, 0.85);      // stone, concrete and brick are matt, not chalk

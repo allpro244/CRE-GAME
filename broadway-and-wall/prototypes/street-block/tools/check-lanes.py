@@ -13,7 +13,7 @@ import os
 import re,sys,itertools
 SHOW='show' in sys.argv
 G=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../godot/')
-FILES=['world','mason','streets','sites','landmarks','street_plan','edge_roads','park','traffic','facades','flow','life_meshes','rowhouse_windows','lease_skin','photo_streets','open_lots']
+FILES=['world','mason','streets','sites','landmarks','street_plan','edge_roads','park','traffic','facades','flow','life_meshes','rowhouse_windows','lease_skin','photo_streets']
 def load(f):
     fn={};cur=None;cls=None;ind=''
     for i,l in enumerate(open(G+f+'.gd'),1):
@@ -26,7 +26,7 @@ def load(f):
         if cur: fn[cur].append((i,l))
     return fn
 F={f:load(f) for f in FILES}
-al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world','roads':'photo_streets','_roads':'photo_streets','_open':'open_lots'}
+al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world','roads':'photo_streets','_roads':'photo_streets'}
 byname={}
 for f in F:
     for n in F[f]: byname.setdefault(n.split('.')[-1],[]).append((f,n))
@@ -148,10 +148,7 @@ READ = {
     'streets.on_footway streets.near_door streets._file_door streets._make_noise streets._noise_tex streets._shader world._flat': 'typed',
     'world.g3 world._area world._ccw world._centroid world._ring2 world._open_site world._loading_faces world._miter': 'typed',
     'world.MB._s world.MB._sp world.MB.quad world.MB.commit world._clock world._since world.at_home': 'typed',
-    'streets.g3 streets._built_at': 'typed throughout; the shore of the photographic look asks them on the main one, the lots on theirs',
     'streets.hsh': 'typed since 1 January 2027 (floorf); the parked cars of the photographic look ask it on the main one',
-    'streets._car_len streets._car_lens': 'measured and written down before the threads part (place)',
-    'streets._opens': 'reads two switches; one set while the yards are listed has every lot looked at again (_reopen)',
     'world.breathe': 'comes back at once on any thread but the main one',
     'world._bidx_build': 'done before the threads part (streets.index_ground)',
     'world._band world._load_finish_meshes world._apron': 'done before the blocks are drawn (_cell_jobs)',
@@ -162,7 +159,7 @@ READ = {
     'streets.P': 'ground_materials reads the town from W.P',
     'streets._doors streets._doors_built streets._filed': 'filed by the first door asked for, while the streets are planned',
     'streets._noise_cache': 'every noise the blocks ask for is there by then (_apron)',
-    'world.finish_meshes world._own world._own_mats world._slimmed': 'loaded before the blocks are drawn (_cell_jobs)',
+    'world.finish_meshes world._own world._own_mats': 'loaded before the blocks are drawn (_cell_jobs)',
     'edge_roads._by_square': 'open() runs once the streets are planned',
     'world.chunks world.props': 'the words, in a comment or as a name of its own',
     'world.prop_xf': 'read for the doors alone, which are filed by then',

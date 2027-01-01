@@ -32,33 +32,23 @@ void vertex() {
 		vec4 form;
 		vec4 hue;
 		tree_dice(origin, form, hue);
-		float age = tree_grown(form, hue, COLOR.a);
-		mat3 turned = mat3(MODEL_MATRIX)*age;
-		float big = length(MODEL_MATRIX[0].xyz)*age;
+		mat3 turned = mat3(MODEL_MATRIX);
+		float big = length(MODEL_MATRIX[0].xyz);
 		vec3 at = turned*tree_bend(VERTEX, form, hue);
 		vec3 mid = turned*tree_mid(crown_mid, form);
-		at.y += tree_carried(age, VERTEX.y);
-		mid.y += tree_carried(age, crown_mid.y);
 		vec3 reach = crown_half*tree_size(form).xyx*big;
 		size_of = vec4(reach,bough_size(crown_half.x*big));
 		vec2 year = tree_year(hue, city_season);
 		if (UV.x > 0.5) {
-			if (FINE) {
-				// Room for the round crown that fragment() draws on it. With its lower ring where the kit has it, a low eye saw the crown
-				// cut off flat, an eighth of it gone at 20 degrees.
-				vec3 out_to = (at-mid)/reach;
-				if (out_to.y < 0.0) out_to.y = -0.7;
-				at = mid+normalize(out_to)*1.22*reach;
-			}
+			if (FINE) { at = mid+normalize((at-mid)/reach)*1.12*reach; }      // (room for the round crown that fragment() draws on it)
 			else { at = mix(at,mid,smoothstep(0.55,0.95,year.y)); }
-			vec3 own_green = photo_leaf*tree_green(hue)*tree_spring(city_season);
-			vec3 side = (at-mid)/reach;      // (it turns from the top and the sunny side down)
-			shade = mix(own_green,tree_gold(hue, photo_gold),turned_by(year.x+0.05*(side.y+dot(side.xz,day_sun.xz))))*tree_tint(COLOR.rgb);
+			vec3 own_green = photo_leaf*tree_green(hue)*mix(vec3(1.70,1.52,0.90),vec3(1.0),smoothstep(0.06,0.20,city_season));
+			shade = mix(own_green,tree_gold(hue, photo_gold),turned_by(year.x))*COLOR.rgb;
 		}
 		in_crown = vec4(at,pixel_share*2.0*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
 		skin = vec4((at-mid)/reach,hue.w);
 		sun_way = vec4(day_sun.xyz/reach,year.y);
-		VERTEX = tree_back(at,mat3(MODEL_MATRIX));
+		VERTEX = at*turned/(big*big);
 	} else if (UV.x > 0.5) {
 		// Same planting-dependent pigment as the card meshes.
 		float form = fract(dot(MODEL_MATRIX[3].xz,vec2(0.3721,0.1277)));
@@ -81,10 +71,10 @@ void fragment() {
 	if (photo_look.x > 0.5 && UV.x > 0.5) {
 		vec3 sun = day_sun.xyz;
 		float bare = sun_way.w;
-		// The leaves end in tufts and not in a line, and a bare crown is a haze of twigs, thinner toward its rim: specks of it are
-		// left out, each a pixel or two wide (by powers of two, so that it does not swim). In leaf its rim alone is ragged.
-		float speck = exp2(ceil(log2(max(in_crown.w,0.05))));
-		float gone = fract(dot(spot(floor(in_crown.xyz/speck)+floor(skin.w*40.0)),vec3(1.0,3.7,7.1)));
+		// The leaves end in tufts and not in a line, and a bare crown is a haze of twigs: specks of it are left out, each as
+		// wide as a pixel (by powers of two, so that it does not swim).
+		float speck = TUFT*0.7*exp2(ceil(log2(max(in_crown.w,0.05)/(TUFT*0.7))));
+		float gone = fract(dot(spot(floor(in_crown.xyz/speck)+skin.w*40.0),vec3(1.0,3.7,7.1)));
 		vec3 to_eye = normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
 		vec3 n;
 		vec3 from_mid = skin.xyz;
@@ -99,26 +89,13 @@ void fragment() {
 			float off = length(from_mid);
 			from_mid += d*sqrt(max(0.77-off*off,0.0));
 			vec3 at = in_crown.xyz+(from_mid-skin.xyz)*size_of.xyz;
-			// Leaves: the tufts and boughs are pulled about by a third of a meter, or they stood there as smooth as a bunch of grapes.
-			// (the noise has 256 texels, here on 8 m, its forms 12 texels wide: gone by itself where a pixel is wider)
-			vec2 leafy = (at.xz+at.y*vec2(0.61,-0.83))/8.0+skin.w;
-			float fine_lod = log2(max(in_crown.w*32.0,1.0));
-			leafy = vec2(textureLod(canopy_noise,leafy,fine_lod).r,textureLod(canopy_noise,leafy+vec2(0.37,0.71),fine_lod).r)-0.5;
-			at += vec3(leafy,leafy.y-leafy.x)*2.2;
 			// Each tuft belongs to one bough, so that no straight line runs between two.
 			tuft = clump_at(at, TUFT, skin.w);
 			bough = (clump_at(at-tuft.xyz*tufts/SQUAT, size_of.w, skin.w).xyz+tuft.xyz*tufts)/size_of.w;
-			// Its outline goes in between the boughs, or every crown from afar was a ball.
-			float between = length(bough);
-			hole = gone < max(bare*(mix(0.30,0.52,smoothstep(0.30,0.75,in_crown.w))+0.42*off),0.55*smoothstep(0.60,0.95,off)) || off+0.90*between+0.28*(tuft.w-0.4)*tufts > 1.26;
+			hole = gone < 0.72*bare || off+0.50*length(bough)+0.16*(tuft.w-0.4)*tufts > 1.09;
 			bough += to_eye*SQUAT*mound(bough,to_eye*SQUAT);
-			// The nearer copies show leaves some way in as well, darker than their skin and darkest between the boughs, and no two tufts
-			// alike: one in ten shines.
-			float shine = fract(dot(floor((at-tuft.xyz/SQUAT)*16.0+0.5),vec3(0.137,0.291,0.713)));
-			shine *= shine;
-			shine = mix(1.12,0.74+1.9*shine*shine,tufts);
-			between = smoothstep(0.50,0.85,between);
-			seen = vec2(0.64*shine*(1.0-0.55*between),0.68*(0.6+0.4*shine)*(1.0-0.45*between))*max(1.0+leafy.x*vec2(2.0,1.2),0.1);
+			// The nearer copies show leaves some way in as well, darker than their skin, and no two tufts alike.
+			seen = vec2(0.64,0.68)*(1.0+0.9*tufts*(fract(dot(floor((at-tuft.xyz/SQUAT)*16.0+0.5),vec3(0.137,0.291,0.713)))-0.5));
 		} else {
 			// (Low and Medium: its boughs from the one picture the other look reads here too)
 			seen = vec2(mix(0.45,1.08,smoothstep(0.34,0.68,textureLod(canopy_noise, canopy_uv*1.3+skin.y*0.11, max(0.0,log2(in_crown.w*9.8))).r)));
@@ -127,7 +104,7 @@ void fragment() {
 		light *= mix(seen,vec2(1.0),bare);
 		light.x = max(light.x,0.03);
 		float behind = 0.5-0.5*dot(to_eye,sun);
-		ALBEDO = mix(shade*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.30,0.50),behind),mix(TWIG,TWIG_SNOW,city_snow),step(gone,bare))*light.x;
+		ALBEDO = mix(shade*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind),mix(TWIG,TWIG_SNOW,city_snow),step(0.5,bare))*light.x;
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-bare);
 		ROUGHNESS = 0.8;
@@ -142,6 +119,5 @@ void fragment() {
 	}
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	IRRADIANCE.rgb *= sky;
-	if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
 	if (hole) discard;      // (last: further up it makes the whole shader several times as dear)
 }

@@ -922,7 +922,12 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     // The loan the buyer was found good for, on the building as you let it, is the one it closes with. It was sized again once
     // the deed had left your books and its leases with it, came out smaller, and a buyer that could pay "could not close".
-    let loan = buyer.map(|_| super::closing::AcqLoan::new(s, p, &rec, price));
+    // So is what it must keep for its other deals: with the contract gone with the deed, every offer it had out came before this one.
+    let loan = buyer.map(|bi| {
+        let mut loan = super::closing::AcqLoan::new(s, p, &rec, price);
+        loan.held = Some(Town::new(s, p).read(s, |_, recs, _| super::room::contracted_equity(s, recs, &s.rivals[bi], Some(bbl))));
+        loan
+    });
     let before = s.clone();
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);

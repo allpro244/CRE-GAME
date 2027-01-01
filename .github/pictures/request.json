@@ -1,2 +1,1 @@
-[{"name":"r_wet","town":"giant","cut":"280,374,49.1,235,-0.537,15.25,4,clear,63","pad":60,"graphics":"ultra","size":"1600x900",
- "asks":["8|w_cross:436.0,265.2,49.1,235,-0.50,12.5,6,rain,63","at=low 8|l_cross:436.0,265.2,49.1,235,-0.50,12.5,6,clear,63"]}]
+[{"name": "count", "run": "for t in natural giant; do timeout 1200 godot --headless --path /tmp/dev --script $P/tools/leaf_count.gd -- $TOWNS/$t.json 's1:65,-224,577,331,-0.345,20,ultra' 's1:65,-224,577,331,-0.345,20,high' 's1:65,-224,577,331,-0.345,20,max' 'walk:280,374,49.1,235,-0.537,63,ultra' 'walk:280,374,49.1,235,-0.537,63,high' 'st03:326,343,109.0,235,-0.706,72,ultra' > $OUT/count_$t.log 2>&1; grep 'COUNT\\|SCRIPT ERROR' $OUT/count_$t.log; done; ls $OUT"}]

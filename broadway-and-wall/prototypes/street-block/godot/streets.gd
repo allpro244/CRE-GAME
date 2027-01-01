@@ -389,7 +389,7 @@ func ground_materials() -> void:
 	M["bikelane"] = _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	M["trench"] = _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	M["pot"] = W._flat(Color(0.05, 0.05, 0.05), 0.9)
-	M["street"] = _shader("res://street.gdshader", {"tex_diff": load("res://tex/asphalt_02_diff.jpg"), "tex_nor": load("res://tex/asphalt_02_nor.jpg"), "noise": _noise_tex(0.004, 7), "chipped": _noise_tex(0.08, 61)})
+	M["street"] = _shader("res://street.gdshader", {"tex_diff": load("res://tex/asphalt_02_diff.jpg"), "tex_nor": load("res://tex/asphalt_02_nor.jpg"), "noise": _noise_tex(0.004, 7)})
 	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.95, 0.93, 0.88), 0.35, {"desat": 0.5})
 	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5, "wetband": 1.0})
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
@@ -620,12 +620,7 @@ func _photo_roads() -> void:
 	# and the paving of the walks, the kerbs and the asphalt no street uses
 	var by: Shader = load("res://paving.gdshader" if on else "res://ground.gdshader")
 	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
-	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 0.0, 2.0, 0.0][i])
-	# (the third footway's long pavers read as planks: poured concrete for it too. Of the squares that lie between a footway and the
-	# houses only a strip half a metre wide shows, a joint a metre, a ladder along every wall: cast concrete for that)
-	for k in [[_M.walks[2], "rectangular_paving", 3.0, "concrete_floor_02"], [_M.forecourt, "square_concrete_pavers", 7.0, "concrete_wall_008"]]:
-		for t in ["diff", "nor", "arm"]: k[0].set_shader_parameter("tex_" + t, load("res://tex/%s_%s.jpg" % [k[3] if on else k[1], t]))
-		k[0].set_shader_parameter("tex_m", 3.0 if on else k[2])
+	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 1.0, 2.0, 0.0][i])
 	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
 	_M.kerb.set_shader_parameter("tint", Color(1.42, 1.41, 1.38) if on else Color(0.9, 0.9, 0.88))
 	_M.granite.set_shader_parameter("tint", Color(1.36, 1.34, 1.31) if on else Color(0.8, 0.78, 0.76))
@@ -3498,9 +3493,9 @@ func _commit_materials() -> void:
 	_mats = {
 		"bark_plane": _bark(wood, "bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": _bark(wood, "bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
-		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.071, 0.088, 0.051), "photo_gold": Vector3(0.150, 0.107, 0.056)}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.086, 0.106, 0.055), "photo_gold": Vector3(0.225, 0.152, 0.052)}),
-		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.053, 0.070, 0.041), "photo_gold": Vector3(0.135, 0.060, 0.038)}),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "leaf_apart": 0.057, "leaf_kind": 0, "photo_leaf": Vector3(0.073, 0.086, 0.049), "photo_gold": Vector3(0.150, 0.107, 0.056)}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "leaf_apart": 0.050, "leaf_kind": 1, "photo_leaf": Vector3(0.088, 0.103, 0.053), "photo_gold": Vector3(0.225, 0.152, 0.052)}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "leaf_apart": 0.046, "leaf_kind": 2, "photo_leaf": Vector3(0.055, 0.068, 0.039), "photo_gold": Vector3(0.135, 0.060, 0.038)}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),

@@ -650,6 +650,11 @@ interface AppState {
   /** From the start menu: open a named save, rebuilding its town (the Continue path, for any slot). */
   openSlot: (slot: string) => Promise<void>;
   newRun: () => void;
+  /** The menu (Escape, ui/GameMenu.tsx). */
+  menuOpen: boolean;
+  setMenuOpen: (v: boolean) => void;
+  /** The automatic save, written now and waited for: before the title page or Quit. False, and the reason said, when it fails. */
+  saveToLeave: () => Promise<boolean>;
   devGrant: () => void;
   /** False when nothing was written (the player has been told why). */
   saveTo: (slot: string) => Promise<boolean>;
@@ -3501,6 +3506,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
    * so this no longer takes them: it ends the campaign and goes back there.
    * Named saves are left alone — erase those on the Saves page if you mean to.
    */
+  menuOpen: false,
+  setMenuOpen: (menuOpen) => set(menuOpen ? { menuOpen, autoplay: 0 } : { menuOpen }),
+  saveToLeave: async () => {
+    if (!get().game) return true;
+    if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
+    pendingGame = queuedGame = null;
+    await writeChain;
+    try { await saveGame(AUTO_SLOT, get().game!, true); return true; }
+    catch (e) { toast(`Not saved: ${saveErrText(e)}. Save under a name, or try again.`, "err"); set({ menuOpen: false }); return false; }
+  },
   newRun: () => {
     // Reload rather than swapping the city under a live map. The map's init
     // effect builds its sources, its skyline and its opening camera from the

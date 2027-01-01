@@ -1128,7 +1128,7 @@ pub(crate) fn backup_steps_up(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &
 }
 
 /// actions.ts vehicleShortAtClose: the close needed the sponsor's money for a vehicle deed.
-fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
+pub(crate) fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
     let (Some(f0), Some(f1)) = (before.fund.as_ref().and_then(|f| f.val()), after.fund.as_ref().and_then(|f| f.val())) else { return false };
     f1.gpAdvance.map_or(0.0, |v| v.0) > f0.gpAdvance.map_or(0.0, |v| v.0) + 1.0 || (f1.cash.0 < 0.0 && f1.cash.0 < f0.cash.0)
 }
@@ -1290,7 +1290,7 @@ fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffe
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: Some(id.into()), retrade: None, held: None, heldWhy: None, contract: None,
         pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, closeM: None, limit: None }
 }
-fn new_sale(ask: f64, m: f64) -> HoldingSale {
+pub(crate) fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
         passed: None, instructions: None, again: None, est: None }
 }

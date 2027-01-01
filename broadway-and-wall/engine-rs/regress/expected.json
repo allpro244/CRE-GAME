@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e7f22f056e60e9c7",
+  "fnv": "806d5da7e96ac88f",
   "month": 1,
   "cash": 2505701,
-  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
+  "why": "#2254: what moves a block's demand"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c5b1bd332194e776",
+  "fnv": "b2dc640450a76634",
   "month": 13,
-  "cash": 1856720.8927327537,
-  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
+  "cash": 1856720.8723672053,
+  "why": "#2254: what moves a block's demand"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ccccbcb4f963f1fc",
+  "fnv": "d582a795cf81dfcf",
   "month": 61,
-  "cash": 1978057.791790948,
-  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
+  "cash": 1978057.415256112,
+  "why": "#2254: what moves a block's demand"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8b0d631c3b5248f1",
+  "fnv": "ade5c89eb2806a91",
   "month": 121,
-  "cash": 988515.9897062395,
-  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
+  "cash": 988518.149067623,
+  "why": "#2254: what moves a block's demand"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3a400c51e62ee73b",
+  "fnv": "d18717760a5e1fd4",
   "month": 240,
-  "cash": 137923.2287069526,
-  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
+  "cash": 137923.10865860787,
+  "why": "#2254: what moves a block's demand"
  }
 }

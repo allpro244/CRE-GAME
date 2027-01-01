@@ -61,6 +61,9 @@ assert.ok(JSON.parse(w.mark).at > 0);   // (and is newer than its save, should t
 is(await dies(() => { w.write("month_run_held", "{}"); }, game(41)), "engine", 41, lost);
 is(await dies(async () => { for (let i = 0; i < 3; i++) { w.held = null; w.write("month_run_held", "{}")(false); await tick(); } }, game(43)), "engine", 43, lost);
 is(await dies(() => { w.write("iface_call", "buyListing"); }, game(40, { bought: 1 })), "engine", 40, lost);
+// news put away is not in the engine's state, which still has it (src/state/newsAway.ts): it stays away
+is(await dies(() => { w.set({ newsAway: [3] }); }, game(40, { alerts: [{ id: 3 }, { id: 4 }] })), "engine", 40, none);
+assert.deepEqual([w.s.game.alerts, w.held], [[{ id: 4 }], null]);
 // a year played ahead, taken in one step (simClient.ts): nobody had seen it yet, and it is the same game's
 is(await dies(() => { w.held = null; w.write("state_take", "s1"); }, game(52)), "engine", 52, lost);
 is(await dies(async () => { w.held = null; w.write("state_take", "s1")(true); await tick(); }, game(52)), "auto", 38, save);

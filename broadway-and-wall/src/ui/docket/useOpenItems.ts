@@ -1,8 +1,16 @@
 import { useMemo, useRef } from "react";
 import { useNativeReads } from "@/state/nativeReads";
-import { withReadStatus } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
+
+/** The last list made and what it was made from: the top bar and the map's panel both show it, and each made its own. */
+let last: { from: readonly unknown[]; made: { value: DocketItem[]; pending: boolean } } | null = null;
+function listed(...of: Parameters<typeof buildDocket>): { value: DocketItem[]; pending: boolean } {
+  const from = [nativeReadsVersion(), ...of];
+  if (!last || from.some((x, i) => !Object.is(x, last!.from[i]))) last = { from, made: withReadStatus(() => buildDocket(...of)) };
+  return last.made;
+}
 
 /**
  * THE LIST OF OPEN ITEMS, one answer for the map's panel and the top bar's button. A month's figures come in a moment
@@ -16,7 +24,7 @@ export function useOpenItems(): DocketItem[] {
   const whole = useRef<{ seed: number; items: DocketItem[] } | null>(null);
   return useMemo(() => {
     if (!game || game.gameOver || game.spectator) { whole.current = null; return []; }
-    const { value, pending } = withReadStatus(() => buildDocket(game, parcels, snooze, notes));
+    const { value, pending } = listed(game, parcels, snooze, notes);
     if (pending && whole.current?.seed === game.seed) return whole.current.items;
     if (!pending) whole.current = { seed: game.seed, items: value };
     return value;

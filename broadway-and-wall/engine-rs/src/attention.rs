@@ -7,7 +7,7 @@ use crate::month::lots::TownSnap;
 use crate::month::streetmonth::DeskViews;
 use crate::month::econ::month_label;
 use crate::month::demand::money;
-use crate::month::standingorders::broker_has;
+use crate::month::standingorders::{broker_has, broker_has_package};
 use crate::state::types::*;
 use crate::state::{JsMap, Nullable};
 use serde::{Deserialize, Serialize};
@@ -329,7 +329,13 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { soft: Some(true), ..item(format!("package-close:{}", ns(b.price.0)), format!("Package sale signed at {}, closes {}", money(b.price.0), month_label(m.0))) });
             continue;
         }
+        if s.portfolioSale.as_ref().is_some_and(|x| broker_has_package(s, x, &b)) { continue; }
         out.push(item(format!("portfolio-bid:{}:{}", b.name, ns(b.price.0)), format!("{} bid {} for your package", b.name, money(b.price.0))));
+    }
+    // (highest first: where the best is still with your broker, they all are. One quiet row, as for one building)
+    if let Some((x, top)) = s.portfolioSale.as_ref().and_then(|x| Some((x, x.bids.first()?))).filter(|(x, _)| x.bids.iter().all(|b| broker_has_package(s, x, b))) {
+        let n = x.bids.len() as f64;
+        out.push(Item { soft: Some(true), ..item(format!("package-for-sale:{}", ns(x.listedM.0)), format!("Package for sale at {}, {} bid{}, best {}, countered at asking by your broker", money(x.ask.0), ns(n), plural(n), money(top.price.0))) });
     }
     // canClose: the purse read once, lazily
     let mut purse: Option<f64> = None;
@@ -953,7 +959,7 @@ fn bids_of(s: &GameState, key: &str) -> Option<(String, Vec<(String, f64, Option
             let x = s.holdings.get(bbl)?.sale.as_ref()?;
             Some((format!("bids:{bbl}:{}|", ns(x.listedM.0)), x.bids.iter().flatten().filter(|b| b.dropped != Some(true) && !broker_has(s, x, b.price.0)).map(|b| (b.name.clone(), b.price.0, b.expiresM.map(|v| v.0))).collect()))
         }
-        "portfolio-bid" => s.portfolioSale.as_ref().map(|x| (format!("portfolio:{}|", ns(x.listedM.0)), x.bids.iter().map(|b| (b.name.clone(), b.price.0, Some(b.expiresM.0))).collect())),
+        "portfolio-bid" => s.portfolioSale.as_ref().map(|x| (format!("portfolio:{}|", ns(x.listedM.0)), x.bids.iter().filter(|b| !broker_has_package(s, x, b)).map(|b| (b.name.clone(), b.price.0, Some(b.expiresM.0))).collect())),
         _ => None,
     }
 }

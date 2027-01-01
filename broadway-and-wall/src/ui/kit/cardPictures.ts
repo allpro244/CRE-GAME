@@ -99,7 +99,10 @@ export function useCardPictures(cards: CardPicture[], hold = false, patient?: As
   const keys = cards.map((c) => keyOf(c, ground));
   const all = keys.join("\n");
   useEffect(() => {
-    if (!GODOT || hold || keys.every((k) => kept.has(k))) return;
+    if (!GODOT || hold) return;
+    // one that came while this was hidden, or between its drawing and now: nobody was told
+    if (cards.some((c, i) => { const k = kept.get(keys[i]); return k && last.current.get(c.id) !== k; })) again();
+    if (keys.every((k) => kept.has(k))) return;
     const me: Asker = { wants: cards.map((card, i) => ({ card, key: keys[i] })), patient, tell: again };
     ask(me);
     return () => leave(me);

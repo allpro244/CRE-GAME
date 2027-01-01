@@ -216,6 +216,7 @@ void fragment() {
 		lid = within(away, -r, r, soft) * small * things;
 		float collar = h < 0.24 ? 0.0 : (h < 0.32 ? within(length(e), -0.62, 0.62, soft) * min(1.0, 1.2 / soft) : within(e.x, -0.72, h > 0.39 ? 1.30 : 0.72, px.x) * within(e.y, -0.66, 0.66, px.y));
 		tone *= mix(1.0, m < 0.5 || fresh ? 1.32 : 0.74, collar * things);
+		bare = max(bare, collar * things);
 		iron = 1.0 + 0.35 * sin(away * 70.0) * sin(atan(d.y, d.x) * 12.0) * (1.0 - smoothstep(0.006, 0.03, pixel));
 		iron *= 1.0 - 0.6 * within(away, r - 0.05, r - 0.02, soft);      // (the gap between it and its frame)
 		// (polished by tyres: brighter than fresh asphalt, darker than old and than its collar)
@@ -260,7 +261,8 @@ void fragment() {
 			kind = bay;
 			gap = step(abs(off_), 0.18) * smoothstep(reach, reach * 0.6, abs(from));
 		}
-		gap *= 1.0 - smoothstep(0.12, 0.3, pixel);
+		// (none in iron, nor where the road was closed again since)
+		gap *= (1.0 - smoothstep(0.12, 0.3, pixel)) * (1.0 - max(bare, lid));
 	}
 
 	// Asphalt is grey, black when fresh; only the palest has some of the warmth of its stones.
@@ -390,7 +392,7 @@ void fragment() {
 	if (close > 0.0) {
 		// (old road has lost the tar between its stones, and the brightest are three times its mean; fresh road and wheel tracks are smooth.
 		// Past 1, to give back what the card's filter takes: grain 0.43 to 0.57 of the mean on First Avenue, 0.30 here without)
-		col *= max(1.0 + (grain - 1.0) * mix(0.75, 1.3, age) * (1.0 - 0.35 * track) * (1.0 - 0.5 * coat) * close, 0.2);
+		col *= max(1.0 + (grain - 1.0) * mix(0.75, 1.3, age) * (1.0 - 0.35 * track) * (1.0 - max(0.5 * coat, 0.8 * lid)) * close, 0.2);
 		lay = normalize(vec3(tilt.x, 1.6 + coat, tilt.y));
 	}
 

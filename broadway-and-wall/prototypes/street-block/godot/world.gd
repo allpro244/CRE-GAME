@@ -415,7 +415,7 @@ static func _own(m: Material) -> Material:
 	if not _own_mats.has(key):
 		var own := _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
 		if stone and s.vertex_color_use_as_albedo: own.set_shader_parameter("stone", true)
-		elif stone: own.set_shader_parameter("photo_tint", PhotoLook.paint(s.albedo_color))
+		elif stone: own.set_shader_parameter("photo_tint", PhotoLook.plain_stone(s.albedo_color))
 		_own_mats[key] = own
 	return _own_mats[key]
 
@@ -7802,7 +7802,7 @@ func _kit_materials() -> Dictionary:
 	var condenser := _kit(Color.WHITE,0.58,0.29)
 	condenser.set_shader_parameter("vcol",true)
 	var stoop := _kit(Color(0.78, 0.74, 0.66), 0.75)
-	stoop.set_shader_parameter("photo_tint", PhotoLook.paint(Color(0.78, 0.74, 0.66)))
+	stoop.set_shader_parameter("photo_tint", PhotoLook.plain_stone(Color(0.78, 0.74, 0.66)))
 	return {
 		"condenser": condenser,
 		"timber": timber,

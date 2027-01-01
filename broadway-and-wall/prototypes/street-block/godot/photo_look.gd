@@ -76,7 +76,7 @@ static func stone(picture: String, tint: Color) -> Vector3:
 
 
 # A material of one plain stone: what makes its color the one that wall_look.gdshaderinc wall_paint gives its wall.
-static func paint(stone_color: Color) -> Vector3:
+static func plain_stone(stone_color: Color) -> Vector3:
 	var c := stone_color.srgb_to_linear()
 	if c.r < c.g * 0.98 or c.g <= c.b: return Vector3.ONE
 	var light := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722

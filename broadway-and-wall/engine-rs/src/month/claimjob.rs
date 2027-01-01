@@ -40,7 +40,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
     let project_cost = cost + land;
-    let best_ltc = if financeable { min(ltc, mind::mind_of(s, &s.rivals[i]).ltvMax.0) } else { 0.0 };
+    let best_ltc = if financeable { min(ltc, mind::job_ltv(&mind::mind_of(s, &s.rivals[i]))) } else { 0.0 };
     // WHAT IS OWED ON THE LOT IS NOT THE FIRM'S MONEY IN IT. The building's lender pays that loan off out of its own first
     // draw, as far as its loan goes, and the firm the rest and the charge for paying early. With no construction loan the
     // lot's mortgage stays where it is and the whole of the works is cash, as it was.

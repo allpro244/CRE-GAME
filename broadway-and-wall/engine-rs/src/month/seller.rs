@@ -220,12 +220,12 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         }
     }
     // Keeping the building puts its sale tax off, it does not end it. The later sale owes it too: at the plan's own exit,
-    // or for a firm with no exit at the register's own rate of sale (holderfloor.rs holder_floor's t_def). What it expects
+    // or for a firm with no exit once it has kept the building as long as it keeps them (mind.rs keeps_yr). What it expects
     // to pay then, at its own rate, comes off the keep, as it does for a private owner. Putting off the tax is worth 10% to
     // 62% of it, by how long the next building is held (Ling and Petrova, https://benny.aeaweb.org/conference/2017/preliminary/paper/Y6B2YAHi).
     let tax = gains_tax_on(s, lp, r, bbl, Some(rec), in_use);
     let rate = max(0.0, kept.1);
-    let later = tax * match kept.0 { Some(y) => crate::fmath::pow(1.0 + rate, -max(0.0, y)), None => { let l = super::holderlife::lambda_sale(); l / (l + rate) } };
+    let later = tax * crate::fmath::pow(1.0 + rate, -max(0.0, kept.0.unwrap_or_else(|| super::mind::keeps_yr(&super::mind::mind_of(s, r)))));
     let worth = max(0.0, in_use - carry_cost - later);
     let keep = worth + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
     let reserve = rnd(max(clear, keep));

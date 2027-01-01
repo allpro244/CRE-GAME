@@ -312,8 +312,11 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			c = roof_gray(c, light * 0.8, 0.5);                                   // painted red: an old oxide, not orange
 			return ROOF_PLAIN;
 		}
-		if (rg < bg) {
-			if (abs(light - 0.27) < 0.045 && abs(rg - 0.9865) < 0.006 && abs(bg - 0.9865) < 0.006 && lot > 0.35) light = 0.07;      // the band along a black roof's parapet: black as well, on two in three
+		// The band along a black roof's parapet is black as well, on three in five: on the rest its batch of paint is too near to other
+		// grays. (A warmer or cooler batch changes red and blue, and not red times blue)
+		bool band = !machine && light > 0.225 && light < 0.3 && abs(rg * bg - 0.972) < 0.006 && abs(rg - bg) < 0.03;
+		if (band) light = 0.07;
+		if (band || rg < bg) {
 			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return light > 0.3 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (black paint stays what it is)
 			light *= mix(0.32, mix(0.5, 0.95, lot) * sqrt(light / 0.367), rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
 		} else if (rg > 1.04 && rg < 1.105 && bg > 0.825 && bg < 0.9 && light > 0.14 && light < 0.5) {

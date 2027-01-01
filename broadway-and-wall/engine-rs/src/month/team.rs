@@ -88,7 +88,7 @@ pub fn team_of(s: &GameState, r: &Rival) -> Team {
         else { 0.0 };
     let keep = 1.0 - m.ltvTarget.0;
     // (nor larger than its agreement lets one deal be: a fund held to a tenth of itself a deal makes more of them)
-    let most = min(max(equity_yr, r.cash.0 + callable) / keep, super::fundlimits::firm_deal_price(s, r, keep));
+    let most = min(max(equity_yr, r.cash.0 + callable) / keep, super::fundlimits::firm_deal_price(s, r));
     let deal = if super::room::played(s) { min(deal_price(s, &m, most), most) } else { opening_deal(s, r, &m, aum, n) };
     let deal_equity = if deal > 0.0 { deal * keep } else { equity_yr / T::CLOSES_PER_PRO };
     let mut sells_yr = n / hold_y;

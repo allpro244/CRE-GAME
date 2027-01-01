@@ -1997,13 +1997,23 @@ export interface PortfolioSale {
         closeM?: number;
         /** You accepted it: the month it closes. */
         signedM?: number;
-        /** Its closing fell through once: it has one month more. */
+        /** Signed: its closing fell through once, and it has one month more. Not signed: it meets your accept price and your broker did not sign it. */
         held?: boolean;
+        /** Why it is held. Signed: what stopped the closing, a sentence. Not signed: why your broker left it for your signature, as words that follow "but". */
+        heldWhy?: string;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
     /** Firms that turned your price down, and that price: each is back only when it would pay it, or your ask where that is now less. */
     passed?: Record<string, number>;
+    /** "marketed": every buyer, at the fee one marketed building pays. "quiet": off market, one buyer at a time, at the quiet rate. Absent: an unsolicited bid, or a package from an older save; shown to every buyer, at the quiet rate. */
+    mode?: "marketed" | "quiet";
+    /** What your broker may sign or turn down without you, as on one building's listing. */
+    instructions?: SaleInstructions;
+    /** 1 once best and final is called, until a new bidder comes. */
+    round?: number;
+    /** Firms whose bid your broker turned down, whose quiet bid you let run out, or that left the best and final round, and the price each stood at: each is back only with more. */
+    declined?: Record<string, number>;
 }
 /** A change in a building's appraisal by where it came from: the market, its leases, its condition, and the price paid against its first appraisal (under 0: paid over it). */
 export interface ApprMove {
@@ -5632,12 +5642,14 @@ export interface GameState {
     blockD: Record<string, number>;
     /** the day-one reconciliation between what is standing and what gravity said. PERMANENT. */
     blockA?: Record<string, number>;
-    /** the emergent drift since 2000: what has been built, who is hiring, what opened. */
+    /** the drift since 2000: who walks by from work, home and the shops, against the opening, less what the buildings the town opened with gained on average */
     blockE?: Record<string, number>;
-    /** the people within a walk of each block, working or living there (demand.ts) — a shop's catchment (streetRolls.ts) */
+    /** the people working or living near each block, nearer ones counting for more (demand.rs) — a shop's catchment (streetRolls.ts) */
     blockFoot?: Record<string, number>;
-    /** a block's employment advantage in demand points — its trades against the city's */
-    blockJ?: Record<string, number>;
+    /** the footfall round each block the day the game opened: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops. What blockE is measured from */
+    blockOpen?: Record<string, [number, number, number]>;
+    /** the last ten points of demand the news told for each block of yours: 2 for 20 up, -1 for 10 down */
+    blockSaid?: Record<string, number>;
     /**
      * Civic works. A station, a park, a bridge — rumoured first, argued over,
      * funded, opened; the ground reprices at each step, and buying on the rumour

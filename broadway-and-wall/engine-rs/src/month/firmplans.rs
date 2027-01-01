@@ -247,8 +247,9 @@ enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep { exit: f64 
 /// transfer tax, as it costs a fund. One that keeps a building 4 years pays that soon and one that keeps it 19 years hardly
 /// counts it, so the patient owner can pay more for the same building (Amihud and Mendelson, Journal of Financial Economics 17,
 /// 1986: who holds longest holds what costs most to trade, and pays the most for it). None of them counted it before.
-fn keep_exit(s: &GameState, m: &FirmMind, r: f64, g: f64) -> f64 {
-    street_sale_cost(1_000_000.0, s) / 1_000_000.0 * pow((1.0 + g) / (1.0 + max(r, g)), super::mind::keeps_yr(m) - KEEP_YEARS)
+/// `from`: the year of the keeping its value is read at.
+fn keep_exit(s: &GameState, m: &FirmMind, r: f64, g: f64, from: f64) -> f64 {
+    street_sale_cost(1_000_000.0, s) / 1_000_000.0 * pow((1.0 + g) / (1.0 + max(r, g)), super::mind::keeps_yr(m) - from)
 }
 
 /// The most years a plan's powers are worked out side by side for; a longer one asks for them on the heap.
@@ -472,13 +473,19 @@ pub(super) fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, year
     // Money out on a building not yet up is a builder's risk: a firm that builds only through an arm it opened (devarm.rs)
     // asks for it, while the works run, what a developer that keeps its buildings asks. Once finished it is kept at the
     // firm's own rate, which is why such money builds to keep.
+    let kept_at = ra;
     let ra = if super::devarm::by_an_arm(m.capital) {
         let p = T::get(T::CAPITAL_PREMIUM, "developer_owner").unwrap();
         max(ra, asset_rate_of(s, "developer_owner", TargetBasis::Unlevered, (p[0] + p[1]) / 2.0, &|| 0.0))
     } else { ra };
     let rd_c = (construction_rate_pct(&s.econ) + spread_adj(s, r)) / 100.0;
     let re = if ltc > 0.0 { max(0.0, relever(ra, rd_c, ltc)) } else { ra };
-    (1.0 - ltc) * (pow(1.0 + re, max(0.0, years)) - 1.0)
+    let margin = (1.0 - ltc) * (pow(1.0 + re, max(0.0, years)) - 1.0);
+    // (margin_from_cost takes the sale of a building put up to sell)
+    if m.build == BuildMode::ToSell { return margin; }
+    // one it keeps is sold in the end too, as the one it bought is: what it puts up is weighed against what stands there
+    let exit = keep_exit(s, m, kept_at, dealview::underwritten_growth_pct(&s.econ) / 100.0, 0.0);
+    (1.0 + margin) / max(0.01, 1.0 - exit) - 1.0
 }
 
 /// What keeping a finished scheme costs (propmarket.ts Upkeep): leaseShare, load, locG.
@@ -912,7 +919,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
         scheme: None, margin: None, build: None, works: None,
     };
-    let exit = keep_exit(s, &m, rr.r, g_base);
+    let exit = keep_exit(s, &m, rr.r, g_base, KEEP_YEARS);
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep { exit } };
 
     let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) - super::staff::one_building_yr(s, r, o.owner) } else { 0.0 };

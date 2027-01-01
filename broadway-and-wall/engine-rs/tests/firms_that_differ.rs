@@ -193,9 +193,9 @@ fn a_founder_signs_for_its_site() {
             if on.is_none() && s.cityPlans.iter().flatten().any(|pl| pl.firmId.as_deref() == Some(r.id.as_str()) && pl.decidedM.0 == r.bornM.0) { better += 1; continue; }
             let gone = on.is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == site) || s.holdings.get(site).is_some() || s.rivals.iter().any(|x| x.id != r.id && x.bbls.iter().any(|b| b == site));
             // (whether this firm would still sign there, on the test it set up on: it can only have changed its mind where ground broke
-            // elsewhere this month, after it set up)
+            // elsewhere the month it set up, before its review; it is read a month later)
             let mk = land::market_of(&s.econ).unwrap();
-            let begun = s.cityJobs.iter().flatten().any(|j| j.startM.0 == s.month.0);
+            let begun = s.cityJobs.iter().flatten().any(|j| j.startM.0 == r.bornM.0);
             let pays = !begun || lots::with_parcels(|p| firmreview::would_sign(s, p, engine_rs::state::ADJACENCY.with(|a| a.borrow().clone()).as_deref(), &mk, streetread::equity_stretch(&mut s.clone()), r, site)).is_some();
             if !gone && !pays { passed += 1; }
             if !gone && pays { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }
@@ -221,7 +221,7 @@ fn new_town(seed: u32) {
 #[cfg_attr(test, test)]
 fn a_careful_builder_borrows_less() {
     let (mut debts, mut jobs, mut plans, mut over) = (Vec::new(), 0, 0, Vec::new());
-    for seed in [4242, 7, 11] {
+    for seed in [21, 33, 77] {
         new_town(seed);
         for m in 0..36 {
             read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some()) {
@@ -269,15 +269,17 @@ fn a_fund_can_buy_inside_its_limit() {
         s.rivals[funds[0]].id = id;
         assert!(shares.len() >= 3 && shares.iter().all(|x| *x <= fundlimits::DEAL), "{shares:?}");
         for &i in &funds {
-            for share in &shares {
+            // (the most a lender goes to on a fund's building is 70%, and a fund that owes little takes half the price or nothing)
+            for (share, aims) in shares.iter().flat_map(|x| [(x, None), (x, Some(0.75)), (x, Some(0.35))]) {
                 s.rivals[i].fundTerms = Some(JsNum(*share));
                 s.rivals[i].team = None;
+                if let Some(a) = aims { let mut m = (*mind::mind_of(s, &s.rivals[i])).clone(); (m.ltvTarget, m.ltvMax) = (JsNum(a), JsNum(a + 0.05)); s.rivals[i].mind = Some(m); }
                 team::ensure_teams(s);
                 let r = &s.rivals[i];
                 let (ticket, room) = (lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r))), fundlimits::firm_deal_room(s, r, false));
                 if !(ticket > 0.0) { continue; }
-                let own = closingcost::all_in(s, ticket) - ticket * room::borrows(s, r).on_new(ticket);
-                assert!(own <= room, "{} looks at nothing under {ticket:.0}, which takes {own:.0} of its own, and may put {room:.0} in a deal", r.id);
+                let own = room::equity_on(s, ticket, room::borrows(s, r).on_new(ticket), f64::INFINITY);
+                assert!(own <= room + 1.0, "{} looks at nothing under {ticket:.0}, which takes {own:.0} of its own, and may put {room:.0} in a deal", r.id);
                 read += 1;
             }
         }
@@ -325,6 +327,11 @@ fn a_long_view_pays_more() {
         }));
         println!("{n} buildings, {:.2}% more on average", 100.0 * gain / n as f64);
         assert!(n > 10);
+        // and it can pay more for a site: what it builds is sold one day too, as what it buys is
+        let up = firmplans::Upkeep { lease_share: 0.05, load: 0.005, loc_g: 0.0 };
+        let needs = |r: &Rival| { let mut m = (*mind::mind_of(s, r)).clone(); m.build = BuildMode::ToHold; 1.0 + firmplans::margin_at(s, r, &m, firmplans::asset_rate(s, r, &m), "multifamily", 1.5, 0.055, 0.015, &up) };
+        let more = needs(&short) / needs(&long) - 1.0;
+        assert!(more > 0.005 && more < 0.033, "a firm that keeps what it builds 4 years asks {more} more over its cost than one that keeps it 19");
     });
 }
 

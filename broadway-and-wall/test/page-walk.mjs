@@ -26,7 +26,7 @@ if (!CHROME) { console.log("page-walk: no Chrome found; set BW_CHROME"); process
 
 const code = (await build({
   stdin: { resolveDir: APP, loader: "ts", contents: `
-    import { startWalk, setWalking, openLooked, lookSettings, showBigMap, walk } from "@/godot/walk";
+    import { startWalk, setWalking, setRide, gauge, openLooked, lookSettings, showBigMap, walk } from "@/godot/walk";
     import { keepTown, streetNames, where, stoodAt } from "@/godot/walkMap";
     import { pickUp, drop, dropSaid } from "@/godot/walkDrop";
     import { useStore } from "@/state/store";
@@ -35,7 +35,7 @@ const code = (await build({
     startWalk((m) => { w.sent.push(m); if ((m as any).t === "walk") setWalking((m as any).on); }, (el) => !!el?.closest("#panel"));
     const over = (el: Element | null) => !!el?.closest("#panel, #man");
     document.getElementById("man")!.addEventListener("pointerdown", (e) => pickUp(e, (m) => w.sent.push(m), over));
-    Object.assign(w, { keepTown, streetNames, where, stoodAt, showBigMap, drop, dropSaid, setWalking, openLooked, lookSettings, walk, useStore });` },
+    Object.assign(w, { keepTown, streetNames, where, stoodAt, showBigMap, drop, dropSaid, setRide, gauge, setWalking, openLooked, lookSettings, walk, useStore });` },
   bundle: true, write: false, format: "iife", platform: "browser", alias: { "@": join(APP, "src") },
   plugins: [{ name: "store", setup(b) {
     b.onResolve({ filter: /^@\/state\/store$/ }, () => ({ path: "store", namespace: "stub" }));
@@ -85,7 +85,7 @@ const until = async (expression, what) => {
   for (let i = 0; i < 80; i++) { if (await js(expression)) return; await sleep(50); }
   assert.fail(what);
 };
-const CODES = { KeyM: ["m", 77], KeyW: ["w", 87], KeyD: ["d", 68], KeyE: ["e", 69], KeyV: ["v", 86], KeyB: ["b", 66], Escape: ["Escape", 27], Space: [" ", 32] };
+const CODES = { KeyM: ["m", 77], KeyW: ["w", 87], KeyD: ["d", 68], KeyE: ["e", 69], KeyV: ["v", 86], KeyF: ["f", 70], KeyR: ["r", 82], KeyB: ["b", 66], Escape: ["Escape", 27], Space: [" ", 32] };
 const key = async (code, up = true) => {
   const p = { code, key: CODES[code][0], windowsVirtualKeyCode: CODES[code][1] };
   await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...p });
@@ -159,6 +159,18 @@ try {
   // asking for the building, and the other view
   await js("sent.length = 0"); await key("KeyE"); await key("KeyV");
   assert.equal((await sent("walkUse")).length, 1); assert.equal((await sent("walkView")).length, 1);
+
+  // into a car and back on the road; what Godot says of it, and the speed by itself
+  await js("sent.length = 0"); await key("KeyF"); await key("KeyR");
+  assert.equal((await sent("walkRide")).length, 1); assert.equal((await sent("walkReset")).length, 1);
+  await js("window.drawn = 0; walk.subscribe(() => window.drawn++); setRide({ ask: 'Get in' })");
+  assert.equal(await js("walk.get().ask"), "Get in");
+  await js("setRide({ on: true, mph: 31 })");
+  assert.deepEqual(await js("[walk.get().ask, walk.get().driving, gauge.get(), drawn]"), ["", true, 31, 2]);
+  await js("setRide({ on: true, mph: 32 })");
+  assert.deepEqual(await js("[gauge.get(), drawn]"), [32, 2], "the speed alone drew everything again");
+  await js("setRide({})");
+  assert.deepEqual(await js("[walk.get().driving, gauge.get()]"), [false, 0]);
 
   // Escape frees it, and the second one leaves
   await key("Escape");

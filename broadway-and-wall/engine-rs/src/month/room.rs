@@ -1038,7 +1038,7 @@ pub(super) fn ticket_with(s: &GameState, r: &Rival, dep: f64) -> f64 { ticket_on
 fn ticket_on(s: &GameState, r: &Rival, e: f64) -> f64 {
     let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
     let price = if e > 0.0 && keep > 0.0 { e / keep } else { e };
-    let most = super::fundlimits::firm_deal_price(s, r, keep);
+    let most = super::fundlimits::firm_deal_price(s, r);
     if most.is_infinite() { return price; }
     min(price, match &r.team { Some(t) => t.deal.map_or(most, |v| min(v.0, most)), None => most })
 }

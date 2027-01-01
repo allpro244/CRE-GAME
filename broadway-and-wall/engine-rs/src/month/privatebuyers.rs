@@ -73,11 +73,12 @@ pub fn take_all(s: &mut GameState, id: &str) -> f64 { s.holderSaved.as_mut().and
 /// contract it has with you, but for the one on `except`, as a firm's cheques are held back (room.rs contracted_equity). One
 /// owner once signed for eight of your buildings on the same money, and closed on none.
 pub fn free(s: &GameState, h: &Holder, except: Option<&str>) -> f64 {
-    let gaps = s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.holderId == h.id).fold(0.0, |a, (_, x)| a + gap_of(x));
+    let gaps = s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.holderId == h.id).fold(0.0, |a, (_, x)| a + gap_of(s, x));
     free_after(s, h, except, gaps)
 }
-/// What an owner has to find when a loan of its falls due (listings.rs maturity_reviews).
-fn gap_of(x: &StreetLoan) -> f64 { x.gap.map_or(0.0, |g| max(0.0, g.0)) }
+/// What an owner has to find when a loan of its falls due inside the year (listings.rs maturity_reviews). The loan that replaces
+/// one it has paid down keeps the old loan's figure, which is no longer owed.
+fn gap_of(s: &GameState, x: &StreetLoan) -> f64 { sl::falls_due(s, x).and_then(|d| d.gap).map_or(0.0, |g| max(0.0, g)) }
 /// free, on the sum of the `gaps` its loans leave it. They count from the day they are found: its reserve is struck again only
 /// at the next quarterly read (streetloans.rs read_holders), and the money that was to pay a loan off once went on a building.
 fn free_after(s: &GameState, h: &Holder, except: Option<&str>, gaps: f64) -> f64 {
@@ -98,11 +99,12 @@ fn free_after(s: &GameState, h: &Holder, except: Option<&str>, gaps: f64) -> f64
 pub struct Offer { pub who: String, pub price: f64, pub limit: f64, pub equity: f64 }
 
 /// Whether an owner is a buyer at all: a household's or partners' money (an institution's is the firms' to place), nobody's
-/// estate being settled, not turned into a firm, not selling everything it has, and no loan of its own in default.
+/// estate being settled, not turned into a firm, no loan of its own in default, and not selling everything it has. That sale
+/// takes a listing's term: the register gives owners who have sold up buildings again, and they buy as anyone does.
 fn buys(s: &GameState, h: &Holder, late: &HashSet<&str>) -> bool {
     !matches!(h.kind, SellerKind::Institution | SellerKind::Lender) && !late.contains(h.id.as_str())
         && !s.holderLife.as_ref().and_then(|m| m.get(&h.id)).is_some_and(|l| l.firmId.is_some())
-        && s.holderExit.as_ref().is_none_or(|m| m.get(&h.id).is_none())
+        && s.holderExit.as_ref().and_then(|m| m.get(&h.id)).is_none_or(|m| s.month.0 - m.0 >= super::tables::LISTING_TERM_M)
         && hl::estate_death_m(s, h).is_none()
 }
 
@@ -118,7 +120,7 @@ impl Buyers {
         let (mut late, mut gaps): (HashSet<&str>, FxMap<&str, f64>) = Default::default();
         for (_, x) in s.streetLoans.iter().flat_map(|l| l.0.iter()) {
             if x.status == StreetLoanStatus::Default { late.insert(&x.holderId); }
-            if x.gap.is_some() { *gaps.entry(&x.holderId).or_default() += gap_of(x); }
+            if x.gap.is_some() { *gaps.entry(&x.holderId).or_default() += gap_of(s, x); }
         }
         let mut at: FxMap<&str, usize> = Default::default();
         let reg = owners::base_register(s, p);

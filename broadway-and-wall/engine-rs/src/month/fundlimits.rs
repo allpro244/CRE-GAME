@@ -87,11 +87,12 @@ pub fn firm_deal_room(s: &GameState, r: &Rival, land: bool) -> f64 {
     let Some(size) = firm_size(r) else { return f64::INFINITY };
     if land && super::mind::mind_of(s, r).capital != CapitalSource::LandFund { max(0.0, crate::jsnum::min(firm_deal_share(r), LAND) * size - r.markLand.map_or(0.0, |v| v.0)) } else { firm_deal_share(r) * size }
 }
-/// The dearest building it may buy under that limit with `keep` of the price its own: the limit has the closing costs to meet too.
-pub fn firm_deal_price(s: &GameState, r: &Rival, keep: f64) -> f64 {
+/// The dearest building it may buy under that limit, closing costs and all, on the loan it would take (room.rs Borrows): a fund
+/// that aims to borrow 75% is lent 70% (firm_ltv), and one that aims at 35% takes half the price or nothing.
+pub fn firm_deal_price(s: &GameState, r: &Rival) -> f64 {
     let room = firm_deal_room(s, r, false);
     if room.is_infinite() { return room; }
-    max(0.0, room - super::closingcost::bill(s)) / (max(0.0, keep) + super::tables::BUY_CLOSING_SHARE)
+    super::room::borrows(s, r).reach(room, 1.0, f64::INFINITY, f64::INFINITY)
 }
 /// The most equity it may put into one more job: a deal's limit, and what is left of its limit for development.
 pub fn firm_job_room(s: &GameState, r: &Rival) -> f64 {

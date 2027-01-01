@@ -17,7 +17,7 @@ import { WalkHere } from "@/ui/WalkDrop";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { jobSite } from "@/shared/cityJobs";
+import { jobSite, workShare } from "@/shared/cityJobs";
 import { buildingScore, cityAppraisal, inPlace, scoreParts } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { dscrNow, dscrNowLabel, lastNoi, lenderTest, uncovered } from "@/ui/dscrNow";
@@ -41,13 +41,17 @@ function Fig({ k, v, bad, warn }: { k: ReactNode; v: string; bad?: boolean; warn
   );
 }
 
+/** The month a full renovation under way is done. */
+const renovatedM = (h: Holding | undefined, m: number) => (h?.renovatingUntilM !== undefined && m < h.renovatingUntilM ? h.renovatingUntilM : undefined);
+
 /** The one thing on this deed that needs the owner, if any — most urgent first. */
 function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build"; tone?: "neg" | "warn" } | null {
   const m = game.month;
   const dev = game.developments[h.bbl];
-  if (dev) return { text: `Under construction, completes ${monthLabel(dev.deliverM)}`, tab: "build" };
+  if (dev) return { text: `Under construction, ${Math.round(workShare(dev, m) * 100)}% built`, tab: "build" };
   if (h.loan?.sweep) return { text: "Covenant breach, cash sweep on", tab: "money", tone: "neg" };
   if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)}, ${usd(h.loan.balance)}`, tab: "money", tone: "warn" };
+  if (renovatedM(h, m)) return { text: "Under renovation", tab: "build" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {
     const feet = soon.reduce((a, t) => a + t.sf, 0);
@@ -121,6 +125,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
     : <button key="o" type="button" className="tb-link" onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>]);
 
   const alert = h ? needsYou(game, rec, h) : null;
+  // WHEN IT OPENS, as large as the land and the appraisal (owner, 2027-01-01), whoever is building it
+  const theirs = game.cityJobs?.find((j) => j.bbl === bbl), reno = renovatedM(h, game.month), opensM = job?.deliverM ?? theirs?.deliverM ?? reno;
+  const opens = opensM !== undefined && <Fig k={!job && !theirs ? "Renovation complete" : "Expected delivery"} v={!job && theirs?.orphaned ? "Work stopped" : monthLabel(opensM)} warn={!job && !!theirs?.orphaned} />;
 
   return (
     <div className="glance">
@@ -131,6 +138,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
             <Fig k="Land" v={`$${appr.land.toFixed(0)}/sf`} />
             <Fig k={appraisedLabel(game, bbl)} v={worth} />
             {listing && !h && <Fig k="Asking price" v={usd(listing.ask)} />}
+            {opens}
           </>
         ) : (
           <>
@@ -149,6 +157,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
                 ? <Fig k={<><Gloss term="DSCR" />{dscrNowLabel(h).slice(4)}</>} v={cover(d)} bad={uncovered(d)} />
                 : <Fig k="Cash flow/yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI/yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
+            {opens}
           </>
         )}
       </div>

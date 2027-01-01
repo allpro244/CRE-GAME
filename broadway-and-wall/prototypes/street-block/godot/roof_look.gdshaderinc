@@ -307,6 +307,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		return ROOF_COAT;
 	}
 	if (plain && abs(kind.x - 0.6) < 0.01) {
+		float paint = light;
 		if (rg > 1.45 && rg < 1.9 && bg > 0.78 && bg < 0.9 && light > 0.05 && light < 0.17) {
 			c = roof_gray(c, light * 0.8, 0.5);                                   // painted red: an old oxide, not orange
 			return ROOF_PLAIN;
@@ -320,12 +321,14 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		} else if (rg > 0.965 && rg < 1.036 && bg > 0.925) {
 			float white = smoothstep(0.33, 0.39, light);
 			light = mix(light, mix(mix(0.11, 0.21, lot) * pow(max(light, 0.16) / 0.3, 1.5), roof_white(lot) * pow(light / 0.445, 1.5), white), smoothstep(0.11, 0.15, light));
-			kind.y = light > 0.12 ? ROOF_SHINE * (1.0 - white) : 0.0;              // (silver, and white)
+			// (silver, and white. By the paint: its tone on this roof would part the sheets of one coat in metal and matt)
+			kind.y = paint > 0.224 ? ROOF_SHINE * (1.0 - white) : 0.0;
 		} else return light > 0.2 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (the tops of fronts painted cream and white)
 		light = min(light, 0.6);
 		c = roof_gray(c, light, 0.32) * mix(vec3(1.0), dust, kind.y > 0.05 ? 0.3 : 0.7);      // (least on silver)
-		kind.x = light > 0.15 ? 0.5 : 0.62;
-		return light > 0.15 ? ROOF_COAT : ROOF_TAR;
+		bool coat = light > 0.15 || kind.y > 0.05;
+		kind.x = coat ? 0.5 : 0.62;
+		return coat ? ROOF_COAT : ROOF_TAR;
 	}
 	bool rubber = abs(kind.x - 0.65) < 0.01;                                   // (the row of its marks alone, roofplain.txt RubW)
 	if (plain && (rubber || abs(kind.x - 0.8) < 0.01) && light > 0.12 && light < 0.4) {

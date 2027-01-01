@@ -14,6 +14,9 @@ import { RETAIL_FLOORS_MAX } from "./value";
  * (a reuse, a takeover) keeps the footprint it has.
  */
 export const MIN_COVERAGE = 0.6;
+/** The most of its lot a new building of each use may take (engine-rs/src/land/value.rs MAX_COVERAGE), here for the drawing:
+ *  the desk's own limits come from the engine (maxCoverageFor). */
+export const MAX_COVERAGE: Record<import("@/shared/engineTypes").BuiltClass, number> = { office: 0.80, retail: 0.85, multifamily: 0.70, industrial: 0.85 };
 
 /**
  * THE SAME CAP, STATED AS A SHARE, so the dial and the planner cannot hold

@@ -1,0 +1,101 @@
+# cornice: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8b6d44 0.85 0 brick
+WallF 8c6d3f 0.85 0 brick
+Red 6a2f22 0.5 0
+Green 2b4a3b 0.5 0
+Duo 59412f 0.5 0
+Stone bcac8a 0.8 0
+Base 5f3226 0.5 0
+Foot 33231f 0.5 0
+Frame 2c4338 0.5 0.2
+Cornice 2f4a3d 0.5 0.4
+Board 24332b 0.6 0
+Awning 2f4d3e 0.85 0
+Roof 6b6862 0.95 0 gravel
+Iron 26282a 0.5 0.4
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 2c4338
+Shop glass low_iron shop 2c4338
+Lobby glass low_iron lobby 2c4338
+finish
+Wall 84402f 0.85 0 brick
+WallF 853a26 0.85 0 brick
+Red 35201d 0.5 0
+Green 283d33 0.5 0
+Duo 353028 0.5 0
+Stone b9a988 0.8 0
+Base 4b2a24 0.5 0
+Foot 2e2220 0.5 0
+Frame 26352e 0.5 0.2
+Cornice 2b3f35 0.5 0.4
+Board 1f2a25 0.6 0
+Awning 2c4438 0.85 0
+Glass glass low_iron home 26352e
+Shop glass low_iron shop 26352e
+Lobby glass low_iron lobby 26352e
+finish
+Wall 5e5a39 0.85 0 brick
+WallF 5d5934 0.85 0 brick
+Red 4c241b 0.5 0
+Green 1f3427 0.5 0
+Duo 3f3022 0.5 0
+Stone a89b78 0.8 0
+Base 3f3a29 0.5 0
+Foot 292619 0.5 0
+Frame 2a3a2c 0.5 0.2
+Cornice 2a3c30 0.5 0.4
+Board 20291f 0.6 0
+Awning 35482f 0.85 0
+Glass glass low_iron home 2a3a2c
+Shop glass low_iron shop 2a3a2c
+Lobby glass low_iron lobby 2a3a2c
+finish
+Wall c1b08c 0.85 0 brick
+WallF c5b38c 0.85 0 brick
+Red 70362a 0.5 0
+Green 355443 0.5 0
+Duo 6d5746 0.5 0
+Stone cdc2a4 0.8 0
+Base 7a4334 0.5 0
+Foot 40302a 0.5 0
+Frame 30503f 0.5 0.2
+Cornice 355846 0.5 0.4
+Board 24382e 0.6 0
+Awning 345744 0.85 0
+Glass glass low_iron home 30503f
+Shop glass low_iron shop 30503f
+Lobby glass low_iron lobby 30503f
+finish
+Wall 673e3f 0.85 0 brick
+WallF 663a3b 0.85 0 brick
+Red 35222a 0.5 0
+Green 37503f 0.5 0
+Duo 393934 0.5 0
+Stone a99c86 0.8 0
+Base 3b292b 0.5 0
+Foot 251d1e 0.5 0
+Frame 2e3f36 0.5 0.2
+Cornice 314a3e 0.5 0.4
+Board 212b26 0.6 0
+Awning 36493d 0.85 0
+Glass glass low_iron home 2e3f36
+Shop glass low_iron shop 2e3f36
+Lobby glass low_iron lobby 2e3f36
+finish
+Wall a08762 0.85 0 brick
+WallF a38962 0.85 0 brick
+Red 7a4a34 0.5 0
+Green 38604f 0.5 0
+Duo 6b5943 0.5 0
+Stone bfb08d 0.8 0
+Base 55594c 0.5 0
+Foot 333630 0.5 0
+Frame 3d6656 0.5 0.2
+Cornice 44695c 0.5 0.4
+Board 2b4a3e 0.6 0
+Awning 38604f 0.85 0
+Glass glass low_iron home 3d6656
+Shop glass low_iron shop 3d6656
+Lobby glass low_iron lobby 3d6656

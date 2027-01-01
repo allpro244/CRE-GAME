@@ -6,7 +6,6 @@ use serde_json::{json, Value};
 use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::JsMap;
-use crate::month::tables as T;
 use crate::month::{credit, firmops, land, lots, value};
 use super::{arg, num, text, Outcome};
 
@@ -23,7 +22,7 @@ fn land_pencils(s: &GameState, rec: &ParcelRecord, ask: f64) -> (bool, f64, f64)
     if !(rec.lotArea.0 > 0.0) || !(ask > 0.0) { return (false, 0.0, 0.0); }
     let builder = build_read(s, rec).map_or(0.0, |b| b.0);
     let ask_psf = ask / rec.lotArea.0;
-    (builder > 0.0 && ask_psf * (1.0 + T::BUY_CLOSING) <= builder, builder, ask_psf)
+    (builder > 0.0 && crate::month::closingcost::all_in(s, ask) <= builder * rec.lotArea.0, builder, ask_psf)
 }
 
 /// buybox.ts buyBoxSet.
@@ -105,7 +104,7 @@ fn sites_that_pencil(s: &GameState, p: &P, limit: f64) -> Value {
         let Some((builder, u, b)) = crate::month::screens::built_now(&kr, mk) else { continue };
         let v = round(lp.value(&rec));
         // the building must carry the price with its closing costs, as the For sale filter asks
-        if !(v > 0.0 && v / rec.lotArea.0 * (1.0 + T::BUY_CLOSING) <= builder) { continue; }
+        if !(v > 0.0 && crate::month::closingcost::all_in(s, v) <= builder * rec.lotArea.0) { continue; }
         out.push((v, json!({ "bbl": bbl, "address": rec.address, "lotArea": rec.lotArea, "use": land::class_of(u), "floors": b.floors, "value": v, "builderPsf": builder })));
     }
     firmops::js_sort_by(&mut out, |a, b| a.0 - b.0);

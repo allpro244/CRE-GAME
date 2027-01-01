@@ -73,9 +73,10 @@ export interface DevTeam {
  *    three commitments; else the town's over 24 months in its box classes;
  *    else the 3 months of a land contract plus the middle of
  *    BUILD_MONTHS, over its box classes.
- *  - E [D]: (cost - the desk's sized loan) x sponsorShareOf. The median of its
- *    own last three jobs; else the town's jobs started in 24 months; else the
- *    opening's jobs.
+ *  - E [D]: (cost - the desk's sized loan) x sponsorShareOf. Of the town's jobs
+ *    started in 24 months (else the opening's) that its money could pay its share
+ *    of, the size half of their dollars are in or above (month/room.rs
+ *    dev_team_of). A town's opening firms: the median of their own last three.
  *  - moneyCap [D]: (deployable + equity returning within D) / E; 0 when no job prices E. A seller
  *    counts net sale proceeds less the loan on jobs delivering within D; a
  *    holder counts the cash-out at its takeout, at its target leverage. Both

@@ -22,8 +22,9 @@ fn an_owner_with_time_left_does_not_ask_less_than_it_owes() {
     for save in [&include_bytes!("../regress/conserve-550991-m000.state.json.gz")[..], include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz"), include_bytes!("../regress/conserve-550991-m120.state.json.gz"),
         include_bytes!("../regress/conserve-550991-m239.state.json.gz")] {
         assert_eq!(engine_rs::state_hold(&inflate(save)), "");
-        // (five years of each, not three: which owners run out of time is few and far between, and one set of 15 town years had none)
-        for _ in 0..60 {
+        // (seven years of each: which owners run out of time is few and far between, and one set of 15 town years had none. Fewer
+        // have to sell at all since an owner puts money by, privatebuyers.rs, and pays a balloon's gap with it)
+        for _ in 0..84 {
             assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
             with_held(|s| {
                 s.gameOver = engine_rs::state::Nullable::Null;
@@ -47,7 +48,7 @@ fn an_owner_with_time_left_does_not_ask_less_than_it_owes() {
     }
     assert!(under.is_empty(), "{under:#?}");
     // (it is a test of something: owners did sell with time to spare, and some ran out of it)
-    assert!(early >= 5 && late >= 1, "{early} sales began in time, {late} listings ran out of it");
+    assert!(early >= 3 && late >= 1, "{early} sales began in time, {late} listings ran out of it");
 }
 
 #[test]

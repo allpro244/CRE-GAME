@@ -1339,7 +1339,7 @@ function figuresOf(d: DeskScheme): Figures | null {
     },
   };
 }
-const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Footprint", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", shape: "Form", steps: "Setbacks", look: "Design", detail: "Materials and details", study: "Your market study", tenant: "Tenant" };
+const WHAT: Record<string, string> = { use: "Use", floors: "Height", cov: "Floorplate", quality: "Quality", lender: "Lender", loan: "Loan", contract: "Contract", rate: "Rate", ground: "Ground floor", mix: "Mix", shape: "Form", steps: "Setbacks", look: "Design", detail: "Materials and details", study: "Your market study", tenant: "Tenant" };
 /** The choices whose before and after read as words (the rest are named, not spelled out). */
 const SPELT = new Set(["use", "floors", "cov", "quality", "lender", "loan", "contract", "rate", "tenant", "shape", "look"]);
 

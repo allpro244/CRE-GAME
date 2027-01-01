@@ -107,7 +107,30 @@ pub(crate) fn next_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) -> ser
     serde_json::Value::Array(out)
 }
 
-fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
+/// `x` to `p` significant digits, half up.
+fn prec(x: f64, p: u32) -> f64 {
+    let quick = prec_plain(x, p);
+    debug_assert!(quick.is_none_or(|v| v.to_bits() == js_num(&to_precision(x, p)).to_bits()), "{x} to {p} digits");
+    quick.unwrap_or_else(|| js_num(&to_precision(x, p)))
+}
+/// prec in plain arithmetic, for a number of an ordinary size that is nowhere near halfway between two answers; None
+/// leaves it to the exact digits. `x` times a power of ten is out by less than one part in 10^15, so the whole number
+/// nearest to it is not in doubt, and that number over the power of ten, both held exactly, is the nearest there is to
+/// the answer's digits: what reading them back gives.
+fn prec_plain(x: f64, p: u32) -> Option<f64> {
+    if x == 0.0 { return Some(0.0); }
+    let a = x.abs();
+    if !(1e-9..1e9).contains(&a) || p > 9 { return None; }
+    const TENS: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+    // (the digits before the point, or less than none for the noughts after it)
+    let whole = if a >= 1.0 { TENS.iter().take_while(|t| a >= **t).count() as i32 } else { 1 - TENS.iter().take_while(|t| a * **t < 1.0).count() as i32 };
+    let ten = *TENS.get(usize::try_from(p as i32 - whole).ok()?)?;
+    let n = a * ten;
+    let down = n.floor();
+    if (n - down - 0.5).abs() < 1e-3 { return None; }
+    let v = (if n - down > 0.5 { down + 1.0 } else { down }) / ten;
+    Some(if x < 0.0 { -v } else { v })
+}
 
 /// value.ts annualAppraisals: each deed's value for the year, and the town's
 /// assessment roll over every building with a street roll.
@@ -466,4 +489,22 @@ fn land_comps_by_district(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         out.set(d, EconLandCompsEntry { r: JsNum(prec(weighted_median(g), 6)), w: JsNum(prec(w, 4)), n: JsNum(g.len() as f64) });
     }
     s.econ.landComps = Some(out);
+}
+
+/// The plain rounding gives the digits' own answer, or none: over sizes, signs, and numbers on and beside the halfway mark.
+#[cfg(test)]
+#[test]
+fn digits_kept_in_plain_arithmetic() {
+    let (mut u, mut some) = (88172645463325252u64, 0);
+    let mut next = || { u ^= u << 13; u ^= u >> 7; u ^= u << 17; (u >> 11) as f64 / (1u64 << 53) as f64 };
+    for i in 0..400_000 {
+        let p = [4, 6][i % 2];
+        let size = crate::fmath::pow(10.0, next() * 14.0 - 5.0);
+        let x = match i % 5 { 0 => (size * 1e3).round() / 1e3, 1 => ((size * 1e4).floor() + 0.5) / 1e4, 2 => -size, _ => size };
+        if let Some(v) = prec_plain(x, p) { some += 1; assert_eq!(v.to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits"); }
+    }
+    assert!(some > 300_000, "{some} of 400000 in plain arithmetic");
+    for e in -9..9 { for x in [10f64.powi(e), 10f64.powi(e).next_down(), 10f64.powi(e).next_up(), 0.0, -0.0] { for p in [4, 6] {
+        assert_eq!(prec(x, p).to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits");
+    } } }
 }

@@ -100,6 +100,7 @@ import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
 import { OwnAppraisal } from "@/ui/panels/PropertyOverview";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
+import { IncomeFall } from "./IncomeFall";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
 
@@ -1285,64 +1286,11 @@ function IncomeCardRaw({ f, game, parcels, theirs }: { f: FileRead; game: GameSt
     </div>
   );
   const { os, inGut } = income;
-  const rec_ = os.recoveredOpex + os.recoveredTax;
-  const scale = Math.max(1, os.egi);
-  type L = { k: string; v: number; from: number; to: number; cls: string; strong?: boolean };
-  const lines: L[] = [];
-  lines.push({ k: "Rent", v: os.baseRent, from: 0, to: os.baseRent, cls: "in" });
-  if (rec_ > 0) lines.push({ k: "Recoveries", v: rec_, from: os.baseRent, to: os.baseRent + rec_, cls: "in" });
-  let run = os.egi;
-  const out = (k: string, v: number) => { if (v > 0) { lines.push({ k, v: -v, from: run - v, to: run, cls: "out" }); run -= v; } };
-  out(inGut ? "OpEx, closed" : "OpEx", os.opex);
-  out("Real estate taxes", os.tax);
-  out("Management", os.mgmt);
-  out("Reserves", os.reserve ?? 0);
-  out("Ground rent", os.groundRent ?? 0);
-  lines.push({ k: "NOI", v: os.noi, from: 0, to: os.noi, cls: "net", strong: true });
-  if (debt.dsYr > 0) lines.push({ k: "Debt service", v: -debt.dsYr, from: os.noi - debt.dsYr, to: os.noi, cls: "out" });
-  const cf = os.noi - debt.dsYr;
-  if (!theirs) lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true });
-  const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
-  // per foot of the building: the same rentable feet the value per foot above is struck on
-  const feet = Math.max(1, m.rentable);
-  const perFt = (v: number) => `${v / feet <= -0.005 ? "−" : ""}$${Math.abs(v / feet).toFixed(2)}`;
-  const costs = os.opex + os.tax + os.mgmt + (os.reserve ?? 0);
-  // what the tenants do not bill back: the same share the statement calls leakage, in dollars
-  const unrecovered = Math.max(0, os.opex + os.tax - rec_);
   return (
     <div className="pf-card">
       <div className="pf-h">Income<span className="pf-h-note">{inGut ? "Under renovation" : theirs ? "In-place rents, taxes at your price" : "In-place rents"}</span></div>
-      <div className="pf-fall">
-        <div className="pf-fall-row pf-fall-head">
-          <span /><span /><span className="pf-fall-v">Per year</span><span className="pf-fall-v">$/RSF</span>
-        </div>
-        {lines.map((l) => {
-          const a = x(Math.min(l.from, l.to)), b = x(Math.max(l.from, l.to));
-          return (
-            <div key={l.k} className={"pf-fall-row" + (l.strong ? " pf-fall-strong" : "")}>
-              <span className="pf-fall-k">{l.k}</span>
-              <span className="pf-fall-track"><i className={`pf-fall-bar pf-fall-${l.cls}`} style={{ left: `${a.toFixed(1)}%`, width: `${Math.max(0.8, b - a).toFixed(1)}%` }} /></span>
-              <span className={"pf-fall-v" + (l.v < 0 && l.strong ? " pf-warn" : "")}>{usd(l.v)}</span>
-              <span className={"pf-fall-v pf-fall-psf" + (l.v < 0 && l.strong ? " pf-warn" : "")}>{perFt(l.v)}</span>
-            </div>
-          );
-        })}
-      </div>
-      {/* the same columns as the statement above: what it is, the dollars, and per rentable foot */}
-      <div className="pf-fall pf-fall-notes">
-        {([
-          { k: "Total expenses", note: os.egi > 0 ? pc0(costs / os.egi) + " of revenue" : "no revenue", v: -costs },
-          { k: "Unrecovered", note: pc0(os.leakage) + " of OpEx and taxes", v: unrecovered >= 1.5 ? -unrecovered : 0, warn: os.leakage > 0.45 },
-          f.abatement > 0 && { k: "Free rent owed", note: "total, credited to a buyer", v: -f.abatement },
-        ] as ({ k: string; note?: string; v: number; warn?: boolean } | false)[]).filter((r): r is { k: string; note?: string; v: number; warn?: boolean } => !!r).map((r) => (
-          <div key={r.k} className="pf-fall-row">
-            <span className="pf-fall-k">{r.k}</span>
-            <span className={"pf-fall-note" + (r.warn ? " pf-warn" : "")}>{r.note ?? ""}</span>
-            <span className={"pf-fall-v" + (r.warn ? " pf-warn" : "")}>{usd(r.v)}</span>
-            <span className={"pf-fall-v pf-fall-psf" + (r.warn ? " pf-warn" : "")}>{perFt(r.v)}</span>
-          </div>
-        ))}
-      </div>
+      {/* per foot of the building: the same rentable feet the value per foot above is struck on */}
+      <IncomeFall os={os} dsYr={debt.dsYr} feet={m.rentable} abatement={f.abatement} theirs={theirs} closed={inGut} />
     </div>
   );
 }

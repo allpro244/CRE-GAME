@@ -136,9 +136,10 @@ void fragment() {
 	} else if (grain == 6) {   // a lamp, a lit window
 		EMISSION = COLOR.rgb * lamp_gain * (v_roof > 0.5 ? 2.0 : 1.0);      // (roof_paint halves the panes' paint)
 		if (photo_look.x > 0.5 && v_roof < 0.5) {      // off by day: grey glass, a little of the ceilings' light left
-			float off = 1.0 - smoothstep(0.15, 0.4, lamp_gain);
+			// (as long as the sun stands over 8 degrees: with the lamps of the rooms they burned until half past ten in December)
+			float off = smoothstep(0.07, 0.14, day_sun.y);
 			alb = mix(alb, vec3(0.145, 0.14, 0.125), off);
-			EMISSION *= 1.0 - 0.8 * off;
+			EMISSION = mix(EMISSION, 0.02 * COLOR.rgb, off);
 		}
 	}
 	if (floor(v_roof) == ROOF_PATINA) {

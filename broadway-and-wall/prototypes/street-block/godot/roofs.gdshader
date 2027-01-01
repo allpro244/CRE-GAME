@@ -79,17 +79,22 @@ void fragment() {
 	float mid = 1.0 - smoothstep(0.4, 2.5, fw);
 	float id = roof_params.x;
 	vec2 offset = vec2(id,fract(id*7.31))*97.0;
-	float blot = fbm(p * 0.12 + offset);
-	// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
-	float runoff = vnoise(p*vec2(0.14,0.036)+offset);
+	bool clean = photo_look.x > 0.5 && (kind < 3 || kind == 4 || kind == 5 || kind == 6);
+	float blot = 0.0;
+	float runoff = 0.0;
+	if (!clean) {
+		blot = fbm(p * 0.12 + offset);
+		// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
+		runoff = vnoise(p*vec2(0.14,0.036)+offset);
+	}
 	float age = mix(0.34,1.0,fract(id*17.63));
 	vec3 c = tone;
 	float rough = 0.85;
 	METALLIC = 0.0;
-	bool clean = photo_look.x > 0.5 && (kind < 3 || kind == 4 || kind == 5 || kind == 6);
 	if (clean) {
 		vec2 lean = vec2(0.0);
-		roof_deck(kind, p, pixel, UV.y * 1.2, roof_params.x, 1.0, c, rough, lean);
+		roof_base(kind, roof_params.x, c, rough);
+		if (photo_look.x > 0.75) roof_deck(kind, p, pixel, UV.y * 1.2, roof_params.x, 1.0, c, lean);      // (the low settings have the tones alone)
 		if (lean != vec2(0.0)) {
 			vec2 along = vec2(cos(roof_params.y * TAU), sin(roof_params.y * TAU));
 			vec2 tip = along * lean.x + vec2(-along.y, along.x) * lean.y;

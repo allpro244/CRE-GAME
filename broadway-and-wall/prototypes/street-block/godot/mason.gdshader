@@ -76,7 +76,7 @@ void fragment() {
 		float near = 1.0 - smoothstep(0.08, 0.35, f);
 		float l = csn_noise(w_p.xz * 5.3 + w_p.y * 3.1) * 0.6 + csn_noise(w_p.xy * 11.0 + w_p.z * 4.0) * 0.4;
 		alb *= mix(1.0, 0.62 + 0.76 * l, near);
-	} else if (grain == 5 && v_roof < 0.5) {   // grit: gravel, asphalt, render
+	} else if (grain == 5 && (v_roof < 0.5 || photo_look.x < 0.75)) {   // grit: gravel, asphalt, render
 		float near = 1.0 - smoothstep(0.02, 0.08, f);
 		alb *= mix(1.0, 0.82 + 0.36 * csn_noise(u * 21.0), near);
 	} else if (grain == 6) {   // a lamp, a lit window
@@ -84,7 +84,7 @@ void fragment() {
 	}
 	if (v_roof > 0.5) {
 		vec2 lean = vec2(0.0);
-		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, alb, rough, lean);
+		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, lean);   // (the low settings: tones alone)
 		if (lean != vec2(0.0)) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
 	}
 	// rain darkens what faces up and leaves a sheen

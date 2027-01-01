@@ -298,7 +298,7 @@ fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> O
 
 /// acquire.ts walkAway: leave the table (a signed contract's deposit is the seller's).
 fn walk_away(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
-    let t = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned()?;
+    let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return super::offmarket::leave_owner(s, p, bbl) };
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
     s.monthReserve = None;
     s.talks.as_mut().unwrap().remove(&t.bbl);

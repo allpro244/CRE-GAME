@@ -974,6 +974,8 @@ var walk_keys: Array = []
 var walk_paged := false       # a page is there at all, and says when the cursor is the player's
 var walk_page := false        # the page has the keyboard: its list is the whole truth, and Godot's own is not read
 var walk_hold := false        # the mouse looks around (the page has taken the cursor)
+var walk_desk := false        # a card, a page or the big map is open over the street
+var walk_away := false        # the page has lost the keyboard (to another window, or to this one: its focus tells)
 var walk_looked := -10.0      # when the player last turned the view (seconds)
 
 # (Godot's own list of what is down can keep a key whose release went to the web view or to another window)
@@ -994,6 +996,7 @@ func walk_look(left: float, up: float) -> void:
 func walk_drop_keys() -> void:
 	walk_keys = []
 	walk_page = false
+	walk_desk = false
 	drag_l = false
 	drag_r = false
 
@@ -1010,10 +1013,17 @@ func _notification(what: int) -> void:
 const PAD_LOOK := 2.6         # radians a second with the stick all the way over
 var _pad_was := {}
 var pad_last := false         # the player's hands are on it, and not on the keys (the page then names its buttons)
-var pad_sure := false         # a check says there is one
+var pad_sure := false         # a check says there is one, and whether the window is in front, and asks for the last knock
+var pad_front := true
+var pad_knock := 0.0
 
-func pads() -> Array:
+func pads_there() -> Array:
 	return [0] if pad_sure else Input.get_connected_joypads()
+
+
+# those that are read: none while another window has the player
+func pads() -> Array:
+	return [] if walk_away and not (pad_front if pad_sure else get_window().has_focus()) else pads_there()
 
 
 func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
@@ -1026,26 +1036,38 @@ func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	return most.normalized() * pow(maxf(0.0, l - 0.16) / 0.84, 1.5) if l > 0.16 else Vector2.ZERO
 
 
-# the car's steering: -1 to the left, 1 to the right, fine about the middle
+# the car's steering: -1 to the left, 1 to the right, fine about the middle. (A stick rests up to 0.24 off it, Microsoft's own figure
+# for an Xbox pad's; most far less.)
 func pad_wheel() -> float:
 	var most := 0.0
 	for d in pads():
 		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
 		if absf(x) > absf(most): most = x
-	return signf(most) * pow(clampf((absf(most) - 0.1) / 0.86, 0.0, 1.0), 1.4)
+	return signf(most) * pow(clampf((absf(most) - 0.17) / 0.79, 0.0, 1.0), 1.3)
 
 
-# how far a trigger is pulled
+# how far a trigger is pulled: past 30 parts of 255, under which Microsoft counts it as at rest
 func pad_pull(a: JoyAxis) -> float:
 	var most := 0.0
 	for d in pads(): most = maxf(most, Input.get_joy_axis(d, a))
-	return clampf((most - 0.06) / 0.9, 0.0, 1.0)
+	return clampf((most - 0.12) / 0.84, 0.0, 1.0)
 
 
 # a knock in the hands, 0 to 1
 func pad_shake(hard: float) -> void:
 	if not pad_last: return
+	pad_knock = hard
 	for d in pads(): Input.start_joy_vibration(d, 0.5 * hard, hard, 0.12 + 0.18 * hard)
+
+
+# whose names its buttons have (the page writes them)
+func pad_make() -> String:
+	for d in pads():
+		var what := Input.get_joy_name(d).to_lower()
+		for s in ["ps3", "ps4", "ps5", "dualshock", "dualsense", "playstation", "sony"]:
+			if s in what: return "sony"
+		if str(Input.get_joy_info(d).get("vendor_id", "")).to_lower() in ["1356", "054c", "0x054c"]: return "sony"      # (one that says only "Wireless Controller")
+	return "xbox"
 
 
 func pad_down(b: JoyButton) -> bool:
@@ -1062,9 +1084,8 @@ func pad_trigger() -> bool:
 
 func _pad_step(delta: float) -> void:
 	if not walk_keys.is_empty(): pad_last = false
-	if pads().is_empty() or _keys_blocked():
-		pad_last = pad_last and not pads().is_empty()
-		return
+	if pads_there().is_empty(): pad_last = false
+	if pads().is_empty() or _keys_blocked(): return
 	var v := pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if v != Vector2.ZERO:
 		walk_look(-v.x * PAD_LOOK * delta, -v.y * PAD_LOOK * 0.7 * delta)
@@ -1075,10 +1096,10 @@ func _pad_step(delta: float) -> void:
 			used = true
 			match b:
 				JOY_BUTTON_Y:
-					if ride and ride.wanted(): walk_ride()
-					else: _walk_use()
-				JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK: walk_view()
-				JOY_BUTTON_DPAD_UP: walk_reset()
+					if not (ride and ride.wanted()): _walk_use()
+					elif not walk_desk: walk_ride()
+				JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK when not walk_desk: walk_view()
+				JOY_BUTTON_DPAD_UP when not walk_desk: walk_reset()
 		_pad_was[b] = on
 	if used and walk_keys.is_empty(): pad_last = true
 

@@ -923,8 +923,8 @@ func sleds_near(g: Vector2, reach: float, span: float) -> Array:
 			k.c = c
 			var model: String = flow.MODELS[flow._kind(c)]
 			k.k = Kinds.of(model)
-			k.half = Vector2(o.hl, o.hw)
-			k.turn_i = float(k.k["mass"]) * (4.0 * o.hl * o.hl + 4.0 * o.hw * o.hw) / 12.0
+			k.half = Vector2(k.k["long"], k.k["wide"]) * 0.5
+			k.turn_i = float(k.k["mass"]) * 4.0 * k.half.length_squared() / 12.0
 			k.solid = Walls.Solid.new()
 			k.solid.kind = Walls.BOX
 			k.solid.hi = float(k.k["high"])

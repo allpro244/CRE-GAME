@@ -360,6 +360,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if walking:
 				walk_keys = [] if typing else m.get("keys", [])
 				walk_page = bool(m.get("here", true))
+				walk_away = not walk_page
+				walk_desk = bool(m.get("desk", false))
 		"look":
 			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
 		"walkHold":

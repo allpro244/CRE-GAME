@@ -17,9 +17,11 @@ const FOV := 70.0                # across the picture, standing and at FAST
 const FOV_FAST := 82.0
 const FAST := 35.0               # m/s
 const SKIN := 0.3
-# metres behind the middle and up, by the kind of car
-const PLACE := {"car_truck": [11.0, 3.4], "car_mixer": [11.8, 3.5], "car_bus": [15.5, 4.2], "car_suv": [6.7, 2.35], "car_van": [7.2, 2.6]}
-const SEDAN := [6.1, 2.15]
+# metres behind the middle and up, by the kind of car, and how far down it looks. Over the roof of a high one it sees the back of a car
+# standing 12 m ahead, about as far as it brakes at 45 km/h.
+const PLACE := {"car_truck": [13.5, 6.1, -0.19], "car_mixer": [14.0, 5.9, -0.19], "car_bus": [17.5, 6.4, -0.17],
+	"car_suv": [6.7, 2.35, LEVEL], "car_taxi": [6.8, 2.6, LEVEL], "car_van": [7.6, 3.1, -0.12]}
+const SEDAN := [6.1, 2.15, LEVEL]
 
 var city
 var walls                        # car_walls.gd
@@ -44,6 +46,9 @@ var _up := 0.0                   # how far down beside the car it is
 var _joined := false             # the player got in and has not turned the view since
 var _since := 0.0
 var _turn := 0.0
+
+
+static func level(model: String) -> float: return PLACE.get(model, SEDAN)[2]
 
 
 static func _soft(rate: float, delta: float) -> float:
@@ -90,6 +95,7 @@ func place(car, solids: Array, delta: float, snap := false) -> void:
 	var body = car.body
 	var pose: Transform3D = car.drawn
 	var yaw_now := atan2(pose.basis.z.x, pose.basis.z.z)
+	var down := level(car.model)
 	var speed: float = body.v.length()
 	# ---- which way
 	var was := _heading
@@ -109,13 +115,13 @@ func place(car, solids: Array, delta: float, snap := false) -> void:
 		_turn = minf(_turn + delta, 1.0)
 		var k := _soft(5.0 * _turn, delta)
 		city.yaw = wrapf(city.yaw + wrapf(_heading - city.yaw, -PI, PI) * k, -PI, PI)
-		city.walk_pitch = lerpf(city.walk_pitch, LEVEL, k)
+		city.walk_pitch = lerpf(city.walk_pitch, down, k)
 		if absf(wrapf(_heading - city.yaw, -PI, PI)) < 0.02: _joined = false
 	var still: float = now() - looked_at()
 	if still > REST and city.walk_pitch < UP and body.forward > 1.5:        # (backing up, the player looks back)
 		var k := _soft(2.6 * smoothstep(REST, REST + 0.5, still), delta)
 		city.yaw = wrapf(city.yaw + wrapf(_heading - city.yaw, -PI, PI) * k, -PI, PI)
-		city.walk_pitch = lerpf(city.walk_pitch, -0.06 if first else LEVEL, k)
+		city.walk_pitch = lerpf(city.walk_pitch, -0.06 if first else down, k)
 	var yaw: float = city.yaw
 	var pitch: float = clampf(city.walk_pitch, -Walk.LOOK_LIMIT, Walk.LOOK_LIMIT)
 	# ---- how far back, how wide
@@ -133,7 +139,7 @@ func place(car, solids: Array, delta: float, snap := false) -> void:
 	var over := middle + Vector3(0, high + 0.25, 0)
 	var rise: float = float(PLACE.get(car.model, SEDAN)[1]) * lerpf(1.0, zoom, 0.5)
 	var low := minf(pitch, 0.0)
-	var orbit := middle + Vector3(0, lerpf(rise, high * 0.5 + 0.6, clampf(-low / 1.2, 0.0, 1.0)), 0) + behind * _back * cos(low - LEVEL) + Vector3.UP * -sin(minf(low - LEVEL, 0.0)) * _back
+	var orbit := middle + Vector3(0, lerpf(rise, high * 0.5 + 0.6, clampf((down - low) / 1.2, 0.0, 1.0)), 0) + behind * _back * cos(low - down) + Vector3.UP * -sin(minf(low - down, 0.0)) * _back
 	var side := Vector3(pose.basis.x.x, 0, pose.basis.x.z).normalized()
 	if _up < 0.08:
 		# the side it will come down on: the one it is over already, else the one with more room

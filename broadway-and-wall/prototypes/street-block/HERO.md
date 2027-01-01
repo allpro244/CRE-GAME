@@ -53,10 +53,10 @@ reeled in until the bottom of its arc clears the street by 6 m.
 | hold right mouse | right trigger | cast a line to the best wall ahead and above and swing; let go to fly |
 | run into a wall | | climb it: forward up, back down, sideways along; no key holds on. At a slant, run along it |
 | still on a roof edge | | perch (turns to face the drop) |
-| V | right stick click | first person and back |
+| V | X, right stick click | first person and back |
 | M | | the big map; click it to go there |
-| F | | into the car he faces, parked or stopped out of the traffic, and out again (`DRIVING.md`) |
-| E | Y | open the building in the middle of the picture |
+| F | Y | into the car he faces, parked or stopped out of the traffic, and out again (`DRIVING.md`) |
+| E | Y, away from cars | open the building in the middle of the picture |
 | wheel | | nearer, further |
 | Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |
 

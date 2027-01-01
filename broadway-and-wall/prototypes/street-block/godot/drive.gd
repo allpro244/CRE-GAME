@@ -142,6 +142,7 @@ func leave() -> void:
 			car.body.v = Vector2.ZERO; car.body.w = 0.0
 			hero.pos = Vector3(car.body.p.x, 0.0, car.body.p.y)
 		_park()
+		hero.let_go = true
 	if hero:
 		hero.veil = 1.0
 		hero.visible = true
@@ -734,7 +735,8 @@ func _glide_eye(from: Vector3, safe: Vector3, delta: float) -> void:
 # ------------------------------------------------------------------ driving
 
 # The keys, as the car's pedals and wheel: W is gas and S the brake, and S standing still is reverse. While the cursor is
-# free (a card or the map is open, or another window) and no key is down, the car brakes and stands: it never drives itself.
+# free (a card or the map is open, or another window) and no key is down, the car brakes and stands: it never drives itself. A
+# controller needs no cursor: with it in hand only a card, the map or another window does that.
 func _hands() -> void:
 	var b = car.body
 	var go := 1.0 if held.has("gas") or city.walk_key(KEY_W, "KeyW") or city.walk_key(KEY_UP, "ArrowUp") else 0.0
@@ -743,14 +745,14 @@ func _hands() -> void:
 	if held.has("left") or city.walk_key(KEY_A, "KeyA") or city.walk_key(KEY_LEFT, "ArrowLeft"): turn += 1.0
 	if held.has("right") or city.walk_key(KEY_D, "KeyD") or city.walk_key(KEY_RIGHT, "ArrowRight"): turn -= 1.0
 	var hand: bool = held.has("hand") or city.walk_key(KEY_SPACE, "Space")
-	if not city._keys_blocked():
+	if not city._keys_blocked() and not city.walk_desk:
 		go = maxf(go, city.pad_pull(JOY_AXIS_TRIGGER_RIGHT))
 		stop = maxf(stop, city.pad_pull(JOY_AXIS_TRIGGER_LEFT))
 		turn = clampf(turn - city.pad_wheel(), -1.0, 1.0)
 		hand = hand or city.pad_down(JOY_BUTTON_A)
 	var mine := state != STOPPING
 	if state == STOPPING: go = 0.0; stop = 1.0; turn = 0.0
-	elif city.walk_paged and not city.walk_hold and go + stop + absf(turn) == 0.0 and not hand:
+	elif city.walk_paged and not city.walk_hold and (city.walk_desk or not city.pad_last or city.pads().is_empty()) and go + stop + absf(turn) == 0.0 and not hand:
 		stop = 0.5
 		mine = false
 	drive_with(b, go, stop, turn, hand, mine)
@@ -763,10 +765,10 @@ static func drive_with(b, go: float, stop: float, turn: float, hand: bool, may_r
 		elif stop <= 0.0 and go <= 0.0 and absf(b.forward) < 0.3: b.back = false
 	elif may_reverse and stop > 0.0 and go <= 0.0 and b.forward < 0.5 and b.speed() < 1.5: b.back = true
 	if b.back:
-		b.gas = stop if may_reverse else 0.0
+		b.gas = stop * (1.0 - go) if may_reverse else 0.0
 		b.brake = go if may_reverse else 1.0
 	else:
-		b.gas = 0.0 if stop > 0.0 else go
+		b.gas = go * (1.0 - stop)
 		b.brake = stop
 		if go <= 0.0 and stop <= 0.0 and b.speed() < 0.4: b.brake = 0.3      # (it stands where it stops)
 	b.steer = turn
@@ -902,7 +904,7 @@ func _to_road() -> void:
 			_draw(car, 1.0)
 			_gather(true)
 			city.yaw = heading
-			city.walk_pitch = Eye.LEVEL
+			city.walk_pitch = Eye.level(car.model)
 			_glide = 1.0
 			eye.begin(car)
 			eye.place(car, solids, 0.0, true)
@@ -927,12 +929,12 @@ func _get_out() -> void:
 	_back_on_foot()
 	_t = 0.0
 	_lead(left[-1], 0.0, 1.0)
-	hero.let_go = true                      # (the handbrake still held is no jump)
 
 
 # the eye begins its way back to the walker's shoulder
 func _back_on_foot() -> void:
 	state = OUT
+	hero.let_go = true                      # (the handbrake still held is no jump, nor the gas a line)
 	_glide = 0.0
 	_clamp = 1.0
 	_clamp_to = 1.0
@@ -1106,7 +1108,7 @@ func _make(model: String, paint: Color) -> Car:
 	c.mat = ShaderMaterial.new()
 	c.mat.shader = preload("res://life_drive.gdshader")
 	c.mat.set_shader_parameter("paint", Vector3(paint.r, paint.g, paint.b))
-	c.mat.set_shader_parameter("axles", axles_of(model, c.k))
+	c.mat.set_shader_parameter("axles", axles_of(c.k))
 	var t: Array = TYRES[model]
 	c.mat.set_shader_parameter("tyre", Vector3(c.k["wheel"], t[0], t[1]))
 	var mesh: Mesh = LM.mesh(model)
@@ -1140,9 +1142,9 @@ func _make(model: String, paint: Color) -> Car:
 
 
 # front and rear, metres back from the middle. The mixer has two at the rear, which the body (car_body.gd) has as one between them.
-static func axles_of(model: String, k: Dictionary) -> Vector3:
+static func axles_of(k: Dictionary) -> Vector3:
 	var rear: float = float(k["wheelbase"]) - float(k["axle"])
-	var twin := 0.65 if model == "car_mixer" else 0.0
+	var twin: float = k.get("twin", 0.0)
 	return Vector3(-float(k["axle"]), rear - twin, rear + twin)
 
 
@@ -1166,6 +1168,7 @@ func _draw(c: Car, part: float) -> void:
 	var low := Vector3(c.drawn.origin.x, (b.ground[0] + b.ground[1] + b.ground[2] + b.ground[3]) * 0.25, c.drawn.origin.z)
 	(c.node.get_child(2) as Node3D).transform = c.drawn.affine_inverse() * Transform3D(flat, low)
 	c.mat.set_shader_parameter("lift", at[1])
+	if c.k.has("twin"): c.mat.set_shader_parameter("tip", at[4])
 	c.mat.set_shader_parameter("turned", at[2])
 	var t := tan(float(at[3]))
 	var wb: float = c.k["wheelbase"]
@@ -1285,7 +1288,7 @@ func _show(c: Car, share: float) -> void:
 
 # {ask}: the line to press the key for; {on, mph}: in a car. Only as it changes.
 func _tell(what: Dictionary) -> void:
-	if city.pad_last and not what.is_empty(): what["pad"] = true
+	if city.pad_last and not what.is_empty(): what["pad"] = city.pad_make()
 	if what == said: return
 	said = what
 	if city.has_method("_ride_say"): city._ride_say(what)

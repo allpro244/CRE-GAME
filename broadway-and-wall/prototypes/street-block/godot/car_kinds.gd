@@ -66,15 +66,16 @@ const KINDS := {
 		"brake": 0.62, "grip": 0.85, "hold": 0.7, "stiff_x": 16.0, "stiff_y": 7.5, "load_loss": 0.1, "bounce": [1.6, 2.0], "damping": 0.28, "lean": 6.0, "bar": 0.55,
 		"hands": 4.6, "travel": 0.11, "tyre_k": 8.0e5, "hub": 260.0, "rim": 130.0, "fly": 4.0, "back_speed": 5.0,
 		"long": 7.5, "wide": 2.44, "high": 3.57, "stop": 17.4, "quick": 0.0, "helm": Vector2(0.33, 0.45), "seat": Vector3(-0.55, 2.05, -2.45), "cowl": Vector2(1.66, -3.48), "brow": Vector3(1.05, 2.84, -3.33)},
-	# A concrete mixer on three axles, its drum empty: 26,000 lb, sanyglobal.com/blog/concrete-truck-weight; engine 235 kW, the Mercedes-Benz
-	# Arocs mixer's (mercedes-benz-trucks.com), pull and revs its OM 936's; gears, Allison 3000 (~). The two rear axles drive as one, in
-	# their middle. Share on the front, the weight's height, and the circle, the box truck's for this wheelbase (~); it stops as the bus does (~).
-	"car_mixer": {"mass": 11800.0, "front": 0.42, "axle": 2.8, "wheelbase": 4.65, "track": 1.96, "wheel": 0.5, "tall": 1.3, "circle": 16.1,
-		"drive": [0.0, 1.0], "power": 235000.0, "torque": 1200.0, "rpm": 2200.0, "redline": 2500.0, "low": 1200.0, "easy": 1300.0, "stall": 1500.0,
+	# A concrete mixer on three axles, its drum empty: 26,000 lb, sanyglobal.com/blog/concrete-truck-weight; engine, the Mercedes-Benz OM 936
+	# of 235 kW, 1,300 Nm and 2,200 rpm in its Arocs (automotiveworld.com, "Arocs: the new force in construction"); gears, Allison 3000 (~). The two
+	# rear axles drive as one, in their middle (twin = how far each is from it). Share on the front, the weight's height, and the circle, the
+	# box truck's for this wheelbase (~); final gear, top speed and track (~). No test of its brakes was found: it is held to the bus's (~).
+	"car_mixer": {"mass": 11800.0, "front": 0.42, "axle": 2.8, "wheelbase": 4.65, "twin": 0.65, "track": 1.96, "wheel": 0.5, "tall": 1.3, "circle": 16.1,
+		"drive": [0.0, 1.0], "power": 235000.0, "torque": 1300.0, "rpm": 2200.0, "redline": 2500.0, "low": 1200.0, "easy": 1300.0, "stall": 1500.0,
 		"gears": [3.49, 1.86, 1.41, 1.0, 0.75, 0.65], "reverse": 5.03, "final": 5.6, "cda": 5.4, "top": 27.0, "shift": 0.5,
 		"brake": 0.5, "grip": 0.8, "hold": 0.7, "stiff_x": 15.0, "stiff_y": 6.6, "load_loss": 0.1, "bounce": [1.5, 1.8], "damping": 0.26, "lean": 7.0, "bar": 0.5,
 		"hands": 4.2, "travel": 0.1, "tyre_k": 1.0e6, "hub": 380.0, "rim": 160.0, "fly": 6.0, "yaw_i": 1.1, "back_speed": 4.5,
-		"long": 8.3, "wide": 2.45, "high": 3.3, "stop": 20.9, "quick": 0.0, "helm": Vector2(0.33, 0.45), "seat": Vector3(-0.55, 2.05, -2.85), "cowl": Vector2(1.66, -3.88), "brow": Vector3(1.05, 2.84, -3.73)},
+		"long": 8.3, "wide": 2.45, "high": 3.3, "stop": 21.9, "quick": 0.0, "helm": Vector2(0.33, 0.45), "seat": Vector3(-0.55, 2.05, -2.85), "cowl": Vector2(1.66, -3.88), "brow": Vector3(1.05, 2.84, -3.73)},
 	# New Flyer Xcelsior XD40, no riders: mass, share, track and brakes, the Altoona bus test 1211-P (altoonabustest.psu.edu); engine, Cummins
 	# ISL9; gears, Allison 3000 (~); how hard it is to turn, a 12 m bus measured at Penn State (2007 Yu PhD); circle 23.0 m, a Mercedes Citaro,
 	# whose wheelbase (5.9) is nearer this model's than the XD40's 7.195. Drag (~).

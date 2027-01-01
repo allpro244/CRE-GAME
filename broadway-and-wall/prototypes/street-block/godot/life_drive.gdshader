@@ -13,6 +13,7 @@ uniform float own = 1.0;      // (life_car.gdshader's, where it was parked)
 uniform vec3 axles = vec3(-1.4, 1.4, 1.4); // front and rear, metres back from the middle; the rear of a mixer is two
 uniform vec3 tyre = vec3(0.33, 0.66, 0.94); // its radius, and how near and far from the middle it stands
 uniform vec4 lift = vec4(0.0);             // each wheel up in its arch: front left, front right, rear left, rear right
+uniform vec4 tip = vec4(0.0);              // and a mixer's rear ones above that: the near axle's left and right, the far one's
 uniform vec4 turned = vec4(0.0);           // and how far it has rolled, radians
 uniform vec2 steer = vec2(0.0);            // the front wheels, left and right
 uniform float braking = 0.0;
@@ -43,12 +44,13 @@ void vertex() {
 			d.xz = vec2(d.x * c + d.z * s, d.z * c - d.x * s);
 			NORMAL.xz = vec2(NORMAL.x * c + NORMAL.z * s, NORMAL.z * c - NORMAL.x * s);
 		}
-		VERTEX = hub + d + vec3(0.0, lift[i], 0.0);
+		VERTEX = hub + d + vec3(0.0, lift[i] + (front ? 0.0 : tip[(rear == axles.y ? 0 : 2) + i - 2]), 0.0);
 		if (seat > 0.0) VERTEX = vec3(0.0);
 	}
 }
 
 void fragment() {
+	if (seat > 0.0 && vc.a > 0.625 && vc.a < 0.875) discard;      // (a pane is looked through)
 	if (seat > 0.0 && vc.a < 0.875 && (mp.y < seat - 0.22 || mp.y > seat + 0.45)) discard;      // (nor a sign on the roof)
 	// (half there: a fine even grain, which the picture's own smoothing makes into glass)
 	if (shown < 0.999 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) >= shown) discard;

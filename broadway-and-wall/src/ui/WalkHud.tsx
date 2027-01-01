@@ -10,8 +10,9 @@ const CAR_KEYS: readonly [string, string][] = [
   ["W", "Gas"], ["S", "Brake"], ["A D", "Steer"], ["Space", "Handbrake"], ["V", "View"], ["R", "Reset car"], ["F", "Get out"],
 ];
 const PAD_KEYS: readonly [string, string][] = [
-  ["Right trigger", "Gas"], ["Left trigger", "Brake"], ["Left stick", "Steer"], ["A", "Handbrake"], ["X", "View"], ["Pad up", "Reset car"], ["Y", "Get out"],
+  ["Right trigger", "Gas"], ["Left trigger", "Brake"], ["Left stick", "Steer"], ["A", "Handbrake"], ["X", "View"], ["D-pad up", "Reset car"], ["Y", "Get out"],
 ];
+const SONY: Record<string, string> = { A: "Cross", X: "Square", Y: "Triangle" };
 const SHOWN = { walk: KEYS, drive: CAR_KEYS, pad: PAD_KEYS };
 const SHOWN_MS = 9000;
 
@@ -22,13 +23,13 @@ export default function WalkHud() {
   return (
     <>
       {held && !driving && <div className="walk-dot" aria-hidden="true" />}
-      {ask && !desk && <div className="walk-ask"><kbd>{pad ? "Y" : "F"}</kbd>{ask}</div>}
-      <WalkKeys key={of} of={of} />
+      {ask && !desk && <div className="walk-ask"><kbd>{pad === "sony" ? SONY.Y : pad ? "Y" : "F"}</kbd>{ask}</div>}
+      <WalkKeys key={of} of={of} sony={pad === "sony"} />
     </>
   );
 }
 
-function WalkKeys({ of }: { of: keyof typeof SHOWN }) {
+function WalkKeys({ of, sony }: { of: keyof typeof SHOWN; sony: boolean }) {
   const [show, setShow] = useState(() => !keysSeen(of));
   useEffect(() => {
     if (!show) return;
@@ -39,7 +40,7 @@ function WalkKeys({ of }: { of: keyof typeof SHOWN }) {
   if (!show) return null;
   return (
     <div className="walk-keys" role="note" aria-label="Keys" style={{ animationDuration: `${SHOWN_MS}ms` }}>
-      {SHOWN[of].map(([k, v]) => <span key={k}><kbd>{k}</kbd>{v}</span>)}
+      {SHOWN[of].map(([k, v]) => <span key={k}><kbd>{(sony && of === "pad" && SONY[k]) || k}</kbd>{v}</span>)}
     </div>
   );
 }

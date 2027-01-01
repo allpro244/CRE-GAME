@@ -1,8 +1,10 @@
 # Run from street-block with a shell-dev project, e.g.
 # godot --headless --path /tmp/gw --script "$PWD/tools/check-lighting.gd"
 # Add -- --draw on a Forward+ desktop (omit --headless) to exercise GPU passes.
+# First the look there was before the photographic one (Settings, City look: Before), then the new one, and back again.
 extends SceneTree
 
+const PhotoLook := preload("res://photo_look.gd")
 var failures := 0
 
 func expect(ok: bool, label: String) -> void:
@@ -93,6 +95,8 @@ func run() -> void:
 	root.add_child(scene)
 	scene.set_process(false)
 	scene.status.visible = false
+	PhotoLook.told = true      # (this check says which look, not a preset)
+	scene.atmo.set_photo(false)
 	var bench = load("res://bench.gd").new(scene)
 	scene.cam.look_at_from_position(Vector3(0, 5, 14), Vector3(0, 3, 0))
 	var args := OS.get_cmdline_user_args()
@@ -129,14 +133,32 @@ func run() -> void:
 			mesh.material_override = water
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		scene.add_child(mesh)
+	await check_presets(scene, bench, walls, water, draw)
+	check_before(scene, bench, walls)
+	await check_photo(scene, bench, walls, water, draw)
+	bench.free()
+	print("LIGHT failures=", failures)
+	quit(1 if failures else 0)
+
+
+# every setting, in the look that is on
+func check_presets(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, draw: bool) -> void:
+	var args := OS.get_cmdline_user_args()
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var photo: bool = PhotoLook.on
+	scene.atmo.set_view_dist(120.0)      # (near enough for the shade of corners and the light spread from walls)
 	for q in ["low", "medium", "high", "max", "extreme", "ultra", "medium", "low"]:
 		scene.apply_graphics(q)
 		var tier: int = scene.tier
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
 		for wall in [walls, scene.world.wall_mats["test"]]:
 			var occlusion: float = wall.get_shader_parameter("canyon_strength")
-			expect((occlusion>0.0)==(q not in ["low","medium"]), q+" skyline occlusion")
-			expect((wall.get_shader_parameter("indirect_fill")<1.0)==(forward and tier==2),q+" indirect energy")
+			# (from Max up every spot of the new look has its own shade, and nothing stands in for it: city_light.gd)
+			var own: bool = scene.atmo.street_light_on
+			expect(own == (photo and tier==2 and scene.atmo.CityLight.possible()), q+" light of the streets")
+			expect((occlusion>0.0)==(q not in ["low","medium"] and not own), q+" skyline occlusion")
+			expect((wall.get_shader_parameter("indirect_fill")<1.0)==((forward and tier==2) or own),q+" indirect energy")
 			var strength: float = wall.get_shader_parameter("district_mix")
 			expect(wall.get_shader_parameter("district_steps")=={"max":10,"extreme":12,"ultra":16}.get(q,8),q+" district reach")
 			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
@@ -155,7 +177,7 @@ func run() -> void:
 		var auto_msaa := tier == 0 or (compatibility and root.scaling_3d_scale <= 1.0)
 		expect(root.msaa_3d == (Viewport.MSAA_2X if auto_msaa else Viewport.MSAA_DISABLED), q+" geometry AA")
 		var post: bool = forward and tier>=1
-		expect(scene.atmo.photo_grade==post,q+" photographic grade")
+		if not photo: expect(scene.atmo.photo_grade==post,q+" photographic grade")
 		expect((scene.atmo.photo_clarity>0)==(post and q!="medium"),q+" no double sharpening")
 		if post:
 			expect(scene.atmo.photo_pass.visible and scene.atmo.photo_pass.get_parent().layer<0,q+" behind HUD")
@@ -166,8 +188,8 @@ func run() -> void:
 		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
 		expect(scene.atmo.shade_lit == top and scene.env.ssil_enabled == top and not scene.env.sdfgi_enabled, q + " GI")
 		var shade_lights: bool = scene.atmo.sky_light != null and scene.atmo.sky_light.visible
-		expect(shade_lights == (top and forward), q + " light in the shade")
-		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
+		expect(shade_lights == (top and forward and not scene.atmo.street_light_on), q + " light in the shade")
+		expect(scene.env.volumetric_fog_enabled == (top and not photo), q + " fog")
 		expect(scene.atmo.sky_mat.get_shader_parameter("cloud_steps") == (10 if q=="ultra" else 6), q+" cloud integration")
 		expect(scene.env.volumetric_fog_length == (420.0 if q=="ultra" else 260.0),q+" shaft reach")
 		expect(scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (top and not args.has("--flat-clouds")), q + " clouds")
@@ -196,6 +218,12 @@ func run() -> void:
 			expect(img != null and not img.is_empty(), q + " readback")
 			if img != null:
 				img.save_png("user://lighting-" + q + ".png")
+
+
+func check_before(scene, bench, walls: ShaderMaterial) -> void:
+	var args := OS.get_cmdline_user_args()
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	# The native override must survive tier reapplication and cannot
 	# leave temporal AA stacked or add a second sharpener.
 	scene._on_ipc('{"t":"graphics","q":"ultra","overrides":{"scale":100,"aa":"fsr2","sharpness":"soft"}}')
@@ -310,9 +338,107 @@ func run() -> void:
 			last_end = scene.env.fog_depth_end
 	scene.atmo.set_view_dist(285.0)
 	expect(scene.env.fog_depth_begin>=505.0,"small zoom tracks focus")
-	bench.free()
-	print("LIGHT failures=", failures)
-	quit(1 if failures else 0)
+
+
+# everything that a look sets: the environment, the sun, the lights of the shade, the sky and the walls
+func settings_of(scene, walls: ShaderMaterial) -> Dictionary:
+	var out := {}
+	var atmo = scene.atmo
+	for part in [["env", scene.env], ["sun", scene.sun], ["probe", atmo.probe], ["sky light", atmo.sky_light], ["bounce", atmo.bounce_light], ["meter", scene.cam.attributes]]:
+		if part[1] == null: continue
+		for p in part[1].get_property_list():
+			if p.usage & PROPERTY_USAGE_STORAGE and not p.name.begins_with("global_") and p.name != "script": out[part[0] + " " + p.name] = part[1].get(p.name)
+	for mat in [["sky", atmo.sky_mat], ["walls", walls]]:
+		for u in mat[1].shader.get_shader_uniform_list():
+			if u.name != "shore_seen": out[mat[0] + " " + u.name] = mat[1].get_shader_parameter(u.name)      # (the new look's sky alone reads that one)
+	return out
+
+
+# (a grade is a table made anew: the same when it hands on the same colours)
+func alike(a, b) -> bool:
+	if a is GradientTexture1D and b is GradientTexture1D:
+		for i in 33:
+			if not a.gradient.sample(i / 32.0).is_equal_approx(b.gradient.sample(i / 32.0)): return false
+		return true
+	if typeof(a) != typeof(b): return false
+	if a is float: return absf(a - b) < 1e-5
+	return a.is_equal_approx(b) if a is Color else a == b
+
+
+func check_photo(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, draw: bool) -> void:
+	var atmo = scene.atmo
+	# its camera: nothing darker comes out lighter, black and white are reached
+	var last := -1.0
+	for i in 400:
+		var code: float = PhotoLook.developed(i / 400.0 * PhotoLook.CLIP)
+		expect(code >= last and code >= 0.0 and code <= 1.0, "the curve of the camera rises")
+		last = code
+	expect(PhotoLook.developed(0.0) == 0.0 and last > 0.995, "black and white")
+	# its day: New York's measured light, whatever the sun's height; the lower the sun the redder
+	var warm := INF
+	for k in PhotoLook.HEIGHT.size():
+		var el: float = PhotoLook.HEIGHT[k]
+		var day: Dictionary = PhotoLook.day(el, Vector3(0, sin(deg_to_rad(el)), cos(deg_to_rad(el))), 0.0)
+		var lux: float = day.sun.dot(Vector3(0.2126, 0.7152, 0.0722)) * PhotoLook.KLX
+		expect(absf(lux / PhotoLook.BEAM[k] - 1.0) < 0.02, "sunlight at %s degrees" % el)
+		var red: float = day.sun.x / day.sun.z
+		expect(red < warm, "a higher sun is whiter")
+		warm = red
+	# Before and back: the same settings to the last figure, from every quality
+	atmo.set_sky({})      # (the weather is told by its name again)
+	scene.apply_graphics("high")
+	atmo.set_photo(true)
+	for q in ["low", "medium", "high", "max", "ultra"]:
+		for hour in [9.0, 13.0, 17.5]:
+			for kind in ["clear", "overcast"]:
+				atmo.set_photo(false)
+				scene.apply_graphics(q)
+				atmo.set_season(7)
+				atmo.set_view_dist(450.0)
+				atmo.set_time_of_day(hour)
+				atmo.set_weather(kind)
+				var was := settings_of(scene, walls)
+				atmo.set_photo(true)
+				expect(atmo.env.tonemap_mode == Environment.TONE_MAPPER_LINEAR, q + " has the camera's curve")
+				atmo.set_photo(false)
+				var now := settings_of(scene, walls)
+				for k in was:
+					if not alike(was[k], now.get(k)): expect(false, "%s at %s, %s: %s was %s and is %s" % [q, hour, kind, k, was[k], now.get(k)])
+	atmo.set_photo(true)
+	await check_presets(scene, bench, walls, water, draw)
+	for q in ["low", "medium", "high", "max", "extreme", "ultra"]:
+		scene.apply_graphics(q)
+		for month in [1, 4, 7, 10]:
+			atmo.set_season(month)
+			for kind in ["clear", "fair", "overcast", "rain", "snow", "fog"]:
+				atmo.set_weather(kind)
+				for hour in [7.0, 13.0, 17.65, 19.0]:
+					atmo.set_time_of_day(hour)
+					var label := "%s, month %s, %s, %s" % [q, month, kind, hour]
+					var e: Environment = scene.env
+					expect(scene.sun.light_energy > 0.0 and is_finite(scene.sun.light_energy), label + " sun")
+					expect(e.ambient_light_energy > 0.0 and is_finite(e.ambient_light_energy), label + " shade")
+					# the haze is one pass over the picture, or the engine's fog where that cannot run; never both, and no cut to it
+					var passes: bool = not atmo.compositor.compositor_effects.is_empty()
+					expect(passes != e.fog_enabled, label + " one haze")
+					if e.fog_enabled: expect(e.fog_mode == Environment.FOG_MODE_EXPONENTIAL and is_equal_approx(e.fog_density, PhotoLook.lost(atmo._haze)), label + " haze from the first metre")
+					for dist in [0.0, 30.0, 120.0, 450.0, 1600.0]:
+						atmo.set_view_dist(dist)
+						expect(e.tonemap_exposure > 0.1 and e.tonemap_exposure < 9.0, label + " exposure from %s m" % dist)
+						var meter = scene.cam.attributes
+						if meter: expect(meter.auto_exposure_min_sensitivity < meter.auto_exposure_max_sensitivity and meter.auto_exposure_scale > 0.0, label + " meter")
+	# each part can be left out alone and comes back (the benchmark times them so)
+	scene.apply_graphics("ultra")
+	atmo.set_view_dist(450.0)
+	var whole := settings_of(scene, walls)
+	for part in PhotoLook.PARTS:
+		bench._switch_off(["photo" + part])
+		expect(not PhotoLook.has(part), part + " left out")
+		bench._switch_on()
+		expect(PhotoLook.has(part), part + " is back")
+		var again := settings_of(scene, walls)
+		for k in whole:
+			if not alike(whole[k], again.get(k)): expect(false, "%s: %s was %s and is %s" % [part, k, whole[k], again.get(k)])
 
 
 # Zoom, time and weather can all change independently. Ultra reaches

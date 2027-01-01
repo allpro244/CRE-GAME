@@ -93,7 +93,8 @@ export default function GamePanels() {
           if (esc) esc.click();
           else nudgeCard(card);
         } else if (page !== "none") setPage("none");
-        else useStore.getState().select(null);
+        else if (st0.selectedBBL) st0.select(null);
+        else st0.setMenuOpen(true);
         return;
       }
       const st = useStore.getState();

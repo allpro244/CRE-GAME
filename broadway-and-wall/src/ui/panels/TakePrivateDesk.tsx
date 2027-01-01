@@ -310,7 +310,7 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
       <thead><tr><th>Terms, {monthLabel(game.month)}</th><th /></tr></thead>
       <tbody>
         <tr><td>Price, plus debt, less cash</td><td className="n">{usd(t.realEstatePrice)}</td></tr>
-        <tr><td>Closing costs, 2%</td><td className="n">{usd(t.closingCosts)}</td></tr>
+        <tr><td>Closing costs</td><td className="n">{usd(t.closingCosts)}</td></tr>
         <tr><td>Transfer tax, paid by buyer</td><td className="n">{usd(t.transferTax)}</td></tr>
         <tr><td>New mortgages</td><td className="n">{t.loans > 0 ? usd(t.loans) : "None"}</td></tr>
         {[...desks.entries()].map(([id, amt]) => (

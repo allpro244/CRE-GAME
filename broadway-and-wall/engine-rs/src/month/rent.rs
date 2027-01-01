@@ -140,6 +140,12 @@ pub fn overall_score(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>, cond_i
     let cls = use_.unwrap_or(rec.class.as_str());
     score_of(rec, cls, building_points(rec, econ, cond_idx))
 }
+/// The score a building reads as Class A from (value.ts buildingGrade).
+pub const CLASS_A: f64 = 72.0;
+/// ... and Class B.
+pub const CLASS_B: f64 = 50.0;
+/// How many points a building is short of Class A, on the score its card grades it by for anyone who looks. 0: it is Class A.
+pub fn short_of_a(rec: &ParcelRecord, econ: &Econ, cond_idx: f64) -> f64 { max(0.0, CLASS_A - building_points(rec, econ, Some(cond_idx))) }
 /// The score's part for the building itself, the same for each of its uses.
 pub(super) fn building_points(rec: &ParcelRecord, econ: &Econ, cond_idx: Option<f64>) -> f64 {
     match &econ.tierCtx {

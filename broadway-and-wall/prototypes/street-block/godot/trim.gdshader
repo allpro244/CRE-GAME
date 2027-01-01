@@ -111,5 +111,7 @@ void fragment() {
 		ROUGHNESS = 0.41;
 	}
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

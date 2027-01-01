@@ -143,6 +143,9 @@ jobs:
       - name: a rooftop or design picked at the desk is what Godot is told, and moves nothing priced (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-mason.mjs
+      - name: a town's buildings take up their lots, and nothing priced moves (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-fill.mjs
       - name: every landmark tower stands, and retired ones stand as the tower that took their place (~5 s)
         working-directory: broadway-and-wall
         run: node test/godot-landmarks.mjs
@@ -265,10 +268,10 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9
+      # (no pnpm cache: nothing is installed here on a push. With none to restore, the step failed the job at its very end, saving a folder that is not there)
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "pnpm"
       - uses: actions/cache@v4
         with:
           path: |
@@ -311,10 +314,10 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9
+      # (no pnpm cache, as in rust above: a job that fails here also skips every rust-only check)
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "pnpm"
       - uses: actions/cache@v4
         with:
           path: |

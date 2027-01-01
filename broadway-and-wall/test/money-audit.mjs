@@ -65,6 +65,8 @@ function accounts(s) {
 function holderBalances(s) {
   const out = new Map();
   for (const [id, v] of Object.entries(s.holderCash ?? {})) out.set(`holder:${id}|cash`, v ?? 0);
+  // what an owner has put by for its next building is its own money too: one balance (privatebuyers.rs)
+  for (const [id, v] of Object.entries(s.holderSaved ?? {})) { const k = `holder:${id}|cash`; out.set(k, (out.get(k) ?? 0) + (v?.usd ?? 0)); }
   return out;
 }
 const classOf = (key) => key.split(":")[0];

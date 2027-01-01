@@ -1,5 +1,5 @@
-# THE PHOTOGRAPHIC LOOK: what makes the city read as a photograph of New York by day. One choice in Settings turns it on and
-# off (city.gd set_photo_look); each part below also has a switch of its own, so that the benchmark can time it alone.
+# THE PHOTOGRAPHIC LOOK: what makes the city read as a photograph of New York by day. Settings, City look: New, or Before for
+# the one there was (city.gd apply_tier). Each part below also has a switch of its own, so that the benchmark can time it alone.
 extends RefCounted
 
 #   light   every spot's own shade (city_light.gd)
@@ -8,9 +8,11 @@ extends RefCounted
 #   camera  exposure and the curve from light to picture
 #   glass   what windows mirror
 #   sea     the water
+#   shore   the low city across it (far_shore.gd)
 # Always with it, and free: the measured sun and sky, and what the ground gives back of them.
-const PARTS := ["light", "shadows", "air", "camera", "glass", "sea"]
-static var on := false
+const PARTS := ["light", "shadows", "air", "camera", "glass", "sea", "shore"]
+static var on := true
+static var told := false      # a flag for pictures decides, not the player's choice
 static var without := {}      # parts left out (bench.gd, pictures)
 
 
@@ -18,10 +20,12 @@ static func has(part: String) -> bool:
 	return on and not without.has(part)
 
 
-# --photo, --photo-off=air,sea: for pictures and for timing a part alone ("tones" and "sun" can be left out here too)
+# --photo, --photo-off, --photo-off=air,sea: for pictures and for timing a part alone ("tones" and "sun" can be left out too)
 static func from_args() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a == "--photo": on = true
+		if a == "--photo" or a == "--photo-off":
+			on = a == "--photo"
+			told = true
 		elif a.begins_with("--photo-off="):
 			for k in a.get_slice("=", 1).split(",", false): without[k] = true
 		elif a.begins_with("--photo-exposure="): exposure = float(a.get_slice("=", 1))
@@ -57,32 +61,16 @@ static func tone_ground(M: Dictionary) -> void:
 
 static func apply() -> void:
 	RenderingServer.global_shader_parameter_set("photo_look", Vector4(float(has("tones")), float(has("glass")), float(has("sun")), float(has("sea"))))
-	for s in _stones: _dress(s)
 
 
-# The plain parts of stone and concrete that are StandardMaterial3Ds (world.gd _std): cornices and copings of the older
-# buildings, curbs, quays. The concrete's picture was taken in yellow light (its mean gives back 0.27 red, 0.24 green and 0.16
-# blue) and is made neutral here. The granite's gives back 0.08, which is soot: a clean curb measures about 0.27, so it is
-# raised to that and never past 0.35. Both are matt. (Their own pictures of roughness and hollows, which Godot reads only on
-# another kind of material, are all but flat: 0.74 and 0.54 with a spread of 0.01 to 0.05.)
-static var _stones := []      # [a weak reference to the material, [its tint and roughness, those here]]
-
-static func stone(m: StandardMaterial3D, picture: String) -> void:
-	var c := m.albedo_color.srgb_to_linear()
-	if picture == "concrete_wall_008": c = Color(c.r * 0.895, c.g * 1.004, c.b * 1.475)
-	elif picture == "granite_tile":
-		var k := minf(4.4, 4.5 / maxf(c.g, 0.01))
-		c = Color(c.r * k, c.g * k, c.b * k)
-	else: return
-	_stones = _stones.filter(func(s): return s[0].get_ref() != null)      # (a town that is gone took its own along)
-	_stones.append([weakref(m), [[m.albedo_color, m.roughness], [c.linear_to_srgb(), clampf(m.roughness, 0.6, 0.85)]]])
-	_dress(_stones[-1])
-
-static func _dress(s: Array) -> void:
-	var m: StandardMaterial3D = s[0].get_ref()
-	if m == null: return
-	m.albedo_color = s[1][int(has("tones"))][0]
-	m.roughness = s[1][int(has("tones"))][1]
+# What the pictures of concrete and granite (world.gd _std: cornices and copings of the older buildings, curbs, quays) are
+# multiplied by in kit.gdshader. The concrete's was taken in yellow light, its mean gives back 0.27 red, 0.24 green and 0.16
+# blue: made neutral here, as bright as it was. The granite's gives back 0.08, which is soot: a clean curb measures about 0.27,
+# so it is raised to that, and no tint of it past 0.35.
+static func stone(picture: String, tint: Color) -> Vector3:
+	if picture == "concrete_wall_008": return Vector3(0.895, 1.004, 1.475)
+	if picture == "granite_tile": return Vector3.ONE * minf(4.4, 4.5 / maxf(tint.srgb_to_linear().g, 0.01))
+	return Vector3.ONE
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus
@@ -133,6 +121,14 @@ static func day(el: float, dir: Vector3, dull: float) -> Dictionary:
 	return d
 
 
+# The light in the shade of an open place, as one colour and its strength: what the whole sky gives, half of it on a wall, and
+# what the sunlit ground before it hands on. In a street some half of it arrives (`seen`).
+static func shade(d: Dictionary, seen := 1.0) -> Array:
+	var c: Vector3 = (d.sky_level + d.sky_top) * 0.5 * seen * 0.75 + d.sun * maxf(d.dir.y, 0.2) * 0.09
+	var most := maxf(c.x, maxf(c.y, c.z))
+	return [screen(c / most), most]
+
+
 static func screen(c: Vector3) -> Color:
 	return Color(c.x, c.y, c.z).linear_to_srgb()
 
@@ -147,10 +143,11 @@ static func publish(d: Dictionary) -> void:
 
 # THE AIR. New York's clear hours have 16 to 32 km of visibility, 24 in the middle: a wall 1 km off keeps 85 parts in a hundred
 # of its own light and gets the rest from the haze (city_air.gd). The share lost a metre, by how hazy the game's weather is:
+# its clearest days (0.6) have the 40 km of a crisp one. (Airports write down 32 km and more as 32.)
 const VISIBILITY := 24000.0
 
 static func lost(haze: float) -> float:
-	return 3.912 / VISIBILITY * maxf(haze, 0.8)
+	return 3.912 / VISIBILITY * maxf(haze, 0.6)
 
 
 # the haze's own light seen along `v` (city_air.gdshaderinc air_glow, for where the engine's fog has to do)
@@ -169,21 +166,32 @@ static func expose(el: float) -> float:
 	return exposure * usual / light
 
 
-# From light to picture as cameras draw it: the default curve of Adobe's raw developer (measured from its DNG code's table),
-# where the middle grey, 0.18, lands on code 118 and white is reached at CLIP, 3.4 stops over it. In even steps of the screen's
-# scale; the engine's own mappers have no such toe and hold the highlights back in grey.
+# From light to picture as cameras draw it: the middle of what 14 cameras' own pictures do (Nikon, Canon, Sony, Fujifilm, Pentax
+# and Olympus), in half stops from six under the middle grey to four over it. Steep in the middle, a soft toe, white 3.4 stops
+# up (CLIP); the engine's own mappers lift the darks and hold the brights back in grey. Cameras and raw developers also take
+# the lens's stray light off again: BLACK, as a share of the light that makes white paper.
+const CAMERA := [3.8, 5.0, 6.6, 8.7, 11.7, 16.2, 22.2, 30.2, 40.0, 53.3, 71.2, 93.2, 117.6, 143.1, 169.4, 194.0, 217.4, 236.3, 248.1, 254.7, 255.0]
 const CLIP := 1.912
-const CURVE := [0.0, 0.0341, 0.0708, 0.119, 0.1785, 0.2439, 0.3113, 0.3804, 0.4513, 0.5237, 0.5913, 0.652, 0.706, 0.7538, 0.7956, 0.8323,
-	0.8644, 0.8925, 0.917, 0.9381, 0.9561, 0.9712, 0.9835, 0.9931, 1.0]
+const ALONE := 1.32      # a building by itself, or seen from a roof near by, is taken 0.4 stops more open than a city from the air
+const BLACK := 0.006
 static var _curve: ImageTexture
 
+static func developed(light: float) -> float:
+	var x := maxf(light - BLACK, 0.0) * CLIP / (CLIP - BLACK)
+	if x <= 0.0: return 0.0
+	var at := 2.0 * (log(x / 0.18) / log(2.0) + 6.0)
+	if at < 0.0: return CAMERA[0] / 255.0 * pow(2.0, 0.5 * at)
+	var i := mini(int(at), CAMERA.size() - 2)
+	return cubic_interpolate(CAMERA[i], CAMERA[i + 1], CAMERA[maxi(i - 1, 0)], CAMERA[mini(i + 2, CAMERA.size() - 1)], minf(at - i, 1.0)) / 255.0
+
+
+# as the table the engine reads each color through, in even steps of the screen's own scale
 static func curve() -> ImageTexture:
 	if _curve == null:
-		var n := 512
-		var a := PackedFloat32Array()
+		var n := 1024
+		var a := Image.create(n, 1, false, Image.FORMAT_RGBAH)
 		for i in n:
-			var x := (i + 0.5) / n * (CURVE.size() - 1)
-			var y := lerpf(CURVE[int(x)], CURVE[mini(int(x) + 1, CURVE.size() - 1)], x - int(x))
-			a.append_array([y, y, y])
-		_curve = ImageTexture.create_from_image(Image.create_from_data(n, 1, false, Image.FORMAT_RGBF, a.to_byte_array()))
+			var y := 1.0 if i == n - 1 else clampf(developed(Color((i + 0.5) / n, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0)
+			a.set_pixel(i, 0, Color(y, y, y))
+		_curve = ImageTexture.create_from_image(a)
 	return _curve

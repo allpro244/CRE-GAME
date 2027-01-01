@@ -36,7 +36,7 @@ func _fam(f: String) -> String:
 	return mapped if W.wall_mats.has(mapped) else W.FAC.DEFAULT_FAMILY
 
 
-func _metal(col) -> StandardMaterial3D:
+func _metal(col) -> ShaderMaterial:
 	var c := Color(0.75, 0.77, 0.8)
 	if col is Array and col.size() >= 3:
 		c = Color(float(col[0]), float(col[1]), float(col[2]))
@@ -44,11 +44,7 @@ func _metal(col) -> StandardMaterial3D:
 			c = Color(c.r / 255.0, c.g / 255.0, c.b / 255.0)
 	var key := c.to_html()
 	if not metal.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.metallic = 0.8
-		m.roughness = 0.3
-		metal[key] = m
+		metal[key] = W._flat(c, 0.3, 0.8)
 	return metal[key]
 
 

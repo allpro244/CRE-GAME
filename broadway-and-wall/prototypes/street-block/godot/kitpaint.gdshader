@@ -25,5 +25,7 @@ void fragment() {
 	ALBEDO = livery;
 	ROUGHNESS = COLOR.a;
 	METALLIC = UV.x;
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

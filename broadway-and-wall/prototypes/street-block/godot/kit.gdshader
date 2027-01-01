@@ -1,6 +1,7 @@
 // The Blender kit's props (world.gd _kit_materials: tanks, bulkheads, RTUs, fire escapes, stoops,
 // chimneys, balconies): a flat colour or a world-triplanar texture, and light's snow on whatever
-// faces up. One shader for every kit material so the MultiMeshes share their pipelines.
+// faces up. One shader for every kit material so the MultiMeshes share their pipelines. The town's plain materials use it too
+// (world.gd _std, _flat: kerbs, copings, cornices, quay walls), with the photo's relief and one roughness.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
@@ -13,6 +14,11 @@ uniform float scale_m = 2.0;
 uniform float rough = 0.8;
 uniform float metal = 0.0;
 uniform bool vcol = false;
+uniform bool relief = false;
+uniform sampler2D nor : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool snowy = true;
+uniform vec3 photo_tint = vec3(1.0);  // what its picture is corrected by in the photographic look (photo_look.gd stone)
+global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
 
 varying vec3 wp;
 varying vec3 wn;
@@ -35,14 +41,28 @@ void fragment() {
 		vec3 b = tw(wn);
 		vec3 p = wp / scale_m;
 		a *= texture(diff, p.zy).rgb * b.x + texture(diff, p.xz).rgb * b.y + texture(diff, p.xy).rgb * b.z;
-		vec3 o = texture(arm, p.zy).rgb * b.x + texture(arm, p.xz).rgb * b.y + texture(arm, p.xy).rgb * b.z;
-		r = o.g; ao = o.r;
+		if (relief) {
+			vec2 x = texture(nor, p.zy).xy * 2.0 - 1.0;
+			vec2 y = texture(nor, p.xz).xy * 2.0 - 1.0;
+			vec2 z = texture(nor, p.xy).xy * 2.0 - 1.0;
+			vec3 up = b.x * vec3(0.0, -x.y, x.x) + b.y * vec3(y.x, 0.0, -y.y) + b.z * vec3(z.x, -z.y, 0.0);
+			NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn) + up, 0.0)).xyz);
+		} else {
+			vec3 o = texture(arm, p.zy).rgb * b.x + texture(arm, p.xz).rgb * b.y + texture(arm, p.xy).rgb * b.z;
+			r = o.g; ao = o.r;
+		}
 	}
 	if (vcol) a *= COLOR.rgb;
+	if (photo_look.x > 0.5) {
+		a *= photo_tint;
+		r = min(r, 0.85);      // stone, concrete and brick are matt, not chalk
+	}
 	ALBEDO = a;
 	ROUGHNESS = r;
 	METALLIC = metal;
 	AO = ao;
-	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (snowy || photo_look.x > 0.5) city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, AO);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

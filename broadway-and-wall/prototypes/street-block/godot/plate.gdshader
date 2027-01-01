@@ -28,5 +28,7 @@ void fragment() {
 	METALLIC = 0.75;
 	ROUGHNESS = mix(0.55, 0.3, loz);
 	NORMAL_MAP = vec3(0.5 + dFdx(loz) * 2.0, 0.5 + dFdy(loz) * 2.0, 1.0);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

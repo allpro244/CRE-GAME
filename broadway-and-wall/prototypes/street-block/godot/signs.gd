@@ -19,7 +19,7 @@ var sign_cells: Dictionary = {}     # Vector2i -> [{pos: Vector3, basis: Basis, 
 const TILE := 240.0
 var boards: Dictionary = {}         # Vector2i -> [the tile's MultiMeshInstance3D, {bbl -> [[transform, colour]]}]
 var board_mesh: BoxMesh
-var board_mat: StandardMaterial3D
+var board_mat: ShaderMaterial
 var labels: Array = []
 var shadows: Array = []
 # bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
@@ -94,9 +94,7 @@ func _board_mmi() -> MultiMeshInstance3D:
 	if board_mesh == null:
 		board_mesh = BoxMesh.new()
 		board_mesh.size = Vector3.ONE
-		board_mat = StandardMaterial3D.new()
-		board_mat.vertex_color_use_as_albedo = true
-		board_mat.roughness = 0.5
+		board_mat = preload("res://world.gd")._flat(Color.WHITE, 0.5, 0.0, true)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true

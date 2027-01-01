@@ -3943,5 +3943,9 @@ void fragment() {
 		grain.z = sqrt(max(0.0, 1.0 - dot(grain.xy, grain.xy)));
 		faces = normalize(mix(NORMAL, TANGENT * grain.x + BINORMAL * grain.y + NORMAL * grain.z, NORMAL_MAP_DEPTH));
 	}
-	IRRADIANCE = city_shade(VERTEX, faces, INV_VIEW_MATRIX);
+	// (the glass has its own mirror, above; what of the wall is stone or brick mirrors what its street holds)
+	mat4 lit = city_lit(VERTEX, faces, VIEW, INV_VIEW_MATRIX, R.rough, R.metal, AO);
+	IRRADIANCE = lit[0];
+	lit[1].a *= 1.0 - RADIANCE.a;
+	RADIANCE = vec4((RADIANCE.rgb * RADIANCE.a + lit[1].rgb * lit[1].a) / max(RADIANCE.a + lit[1].a, 1e-4), RADIANCE.a + lit[1].a);
 }

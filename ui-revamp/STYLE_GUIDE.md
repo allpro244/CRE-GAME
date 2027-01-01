@@ -112,6 +112,9 @@ An icon never stands without its word. Not beside a figure, a heading, a warning
 foot. A new one is added to `SHAPES` from Lucide, never drawn or taken from another set. The new look's six desks are the filled
 shapes of Phosphor (`DeskMark`).
 
+A typeface, icon, package or crate that ships goes on the Credits (`src/ui/TitlePage.tsx`), and `node tools/licenses.mjs`
+collects its license.
+
 ## Spacing, lines and corners
 
 | Step | Use |

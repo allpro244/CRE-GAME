@@ -326,6 +326,8 @@ pub struct DealView {
     pub fee: f64,
     /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
     pub plant: Option<std::sync::Arc<Plant>>,
+    /// the points it is short of Class A, by the score on its card (rent.rs short_of_a)
+    pub short_a: f64,
 }
 impl DealView {
     /// The years its empty space waits, for a firm that lets at `pace` times the market's months: the pace is the firm's own,
@@ -338,7 +340,7 @@ impl DealView {
         let up = if self.stab_pre > 0.0 { stab_pre / self.stab_pre } else { 1.0 };
         let (lease_cap, cx) = *f.upkeep.get_or_init(|| { let p = self.plant.as_ref().unwrap(); upkeep_of(&p.rec, e, cond_grade(q), Some(q), p.month, true) });
         DealView { cond: cond_grade(q), cond_idx: q, stab_pre, lease_cap, cx,
-            vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
+            vac_gap: self.vac_gap.map(|g| g * up), short_a: self.short_a_with(e, f), plant: None, ..self.clone() }
     }
     /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
     /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
@@ -365,6 +367,8 @@ impl DealView {
         let q = f.works.cond_idx;
         *f.stab_pre.get_or_init(|| { let p = self.plant.as_ref().unwrap(); p.income.at(&p.rec, e, cond_grade(q), Some(q)).0 })
     }
+    /// Whether it would be Class A with one of `works`' sets done.
+    pub fn short_a_with(&self, e: &Econ, f: &Improved) -> f64 { self.plant.as_ref().map_or(self.short_a, |p| min(self.short_a, rent::short_of_a(&p.rec, e, f.works.cond_idx))) }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
     /// The owner's income a year at a price, its tax and its ground rent paid.
@@ -529,6 +533,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
         roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
+        short_a: rent::short_of_a(rec, e, q),
     })
 }
 

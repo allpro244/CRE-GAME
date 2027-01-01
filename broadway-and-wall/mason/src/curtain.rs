@@ -67,7 +67,8 @@ pub fn sheet(k: &mut Kit, f: &Front, mat: &str, [i, j]: [usize; 2], z: V2, v: V2
     let (a, b) = (if i == 0 { s.u0(w) } else { f.u(i) }, if j == f.n { s.u1(w) } else { f.u(j) });
     if b - a < 1e-4 || z[1] - z[0] < 1e-4 { return }
     let (x0, x1) = (CELL * (f.first + i + 1) as f64, CELL * (f.first + j + 1) as f64);
-    let long = CELL * (f.first + f.n + 64) as f64;
+    // (100 cells at least: 98 are a single window in a wall, kit.rs ROOMS, and the shader draws it as one)
+    let long = CELL * (f.first + f.n + 99) as f64;
     k.m.quad_uv(mat, s.at(a, w, z[0]), s.at(b, w, z[0]), s.at(b, w, z[1]), s.at(a, w, z[1]), [[x0, v[0]], [x1, v[0]], [x1, v[1]], [x0, v[1]]], [long, ROOM * (k.n + 6) as f64]);
 }
 /// which glass stripe pane `i` of a front has: runs of one to three panes, alike on every floor

@@ -271,8 +271,13 @@ pub(super) fn owner_paid(s: &mut GameState, p: &JsMap<ParcelRecord>, seller_id: 
         }
         if let Some(l) = s.streetLoans.as_mut() { l.remove(&x.bbl); }
     }
+    // (the tax comes out of what the sale leaves, then out of all the owner has, as far as that goes: the gain is on what it
+    // paid, whatever it owes, and one that sold for less than its loan once paid it out of an account with nothing in it)
+    let (left, had) = (px - costs - payoff - penalty, super::privatebuyers::purse(s, seller_id));
+    let tax = min(tax, max(0.0, left) + had);
+    let mut was = s.holderCash.as_ref().and_then(|c| c.get(seller_id)).map_or(0.0, |v| v.0);
+    was += super::privatebuyers::from_saved(s, seller_id, tax - left - max(0.0, was));
     let cash = s.holderCash.as_mut().unwrap();
-    let was = cash.get(seller_id).map_or(0.0, |v| v.0);
     cash.set(seller_id, JsNum(round(was + px - costs - payoff - penalty - tax)));
     if let Some(m) = s.streetDeedHolder.as_mut() { m.remove(bbl); }
     read_again(s, p, seller_id);
@@ -307,7 +312,7 @@ pub fn read_again(s: &mut GameState, p: &JsMap<ParcelRecord>, id: &str) {
     s.holderCfads.as_mut().unwrap().set(id, GameStateHolderCfadsEntry { cfads: JsNum(cfads), cap: JsNum(cap) });
 }
 /// A loan that falls due inside the year, as its owner's dated needs count it.
-fn falls_due(s: &GameState, x: &StreetLoan) -> Option<hl::Maturing> {
+pub(super) fn falls_due(s: &GameState, x: &StreetLoan) -> Option<hl::Maturing> {
     (x.maturityM.0 - s.month.0 <= 12.0).then(|| hl::Maturing { balance: x.balance.0, value: x.value.0, maturity_m: x.maturityM.0, gap: x.gap.map(|g| g.0) })
 }
 

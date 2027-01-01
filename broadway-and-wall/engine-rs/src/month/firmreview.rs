@@ -122,6 +122,8 @@ pub fn deposit_leg(s: &mut GameState, ri: usize, holder: &str, amt: f64) {
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(holder).map_or(0.0, |v| v.0);
     cash.set(holder, JsNum(round(was + amt)));
+    // (part of a price, not of a month's income)
+    super::privatebuyers::bank(s, holder, None);
 }
 fn rival_ix(s: &GameState, id: Option<&str>) -> Option<usize> { id.and_then(|id| s.rivals.iter().position(|r| r.id == id)) }
 /// A plan on file, as the review holds it: its lot, its firm and the month it was decided (the TS object's identity).

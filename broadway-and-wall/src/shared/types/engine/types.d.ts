@@ -4218,7 +4218,7 @@ export interface Rival {
     uncalled?: number;
     /** Commitments of the firm's latest fund (its first close, or its last successor fund). */
     fundSize?: number;
-    /** Its latest fund has the limits yours has (month/fundlimits.rs); a fund raised before them has none. */
+    /** Its latest fund has the limits yours has (month/fundlimits.rs): the most of itself one deal may take, never over yours (1: a save from before managers set their own, held to yours). A fund raised before the limits has none. */
     fundTerms?: number;
     /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
     fundM?: number;

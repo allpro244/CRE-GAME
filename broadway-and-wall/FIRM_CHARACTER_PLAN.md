@@ -286,7 +286,7 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 
 Every builder was set up with the same debt and borrowed what the bank would write, every fund could put the same quarter of itself into one deal, every institution asked the survey's average for a building under Class A, and every owner with no date to sell by was taken to keep a building twelve years. Each firm now draws its own at its founding, from the spread real ones show, and its card says so:
 - **A builder's debt**: 55 to 70% of a project's cost, and it keeps to it.
-- **A fund's largest deal**: 10, 20, 25 or 42.5% of the fund.
+- **A fund's largest deal**: 10, 20 or 25% of the fund. Nobody may go over the 25% your own fund is held to.
 - **An institution's taste for lesser buildings**: from the least to the most that investors ask over a Class A return.
 - **A long view**: 3 to 19 years for an owner with no date to sell by. It plans its staff and its loans on it, and counts what its next sale will cost. One that keeps a building 19 years can pay 2% more for it than one that keeps it 4.
 

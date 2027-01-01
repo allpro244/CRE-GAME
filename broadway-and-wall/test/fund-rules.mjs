@@ -182,7 +182,7 @@ console.log("\ncompetitors");
     if (seed) g = E.firstListings(E.newGame(seed, parcels, 50_000_000), parcels, bbls);
     for (let m = 0; m < 72 && closed < 2; m++) {
       g = E.advanceMonth(g, parcels, bbls, adjacency);
-      for (const x of g.rivals) if (x.fundM === g.month && E.capitalRow(x.mind.capital)?.life) { closed++; if (x.fundTerms === 1) bound++; }
+      for (const x of g.rivals) if (x.fundM === g.month && E.capitalRow(x.mind.capital)?.life) { closed++; if (x.fundTerms > 0) bound++; }
     }
   }
   ok("every fund they close from now on has them", closed > 0 && bound === closed, `${bound} of ${closed}`);

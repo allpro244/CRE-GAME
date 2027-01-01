@@ -370,10 +370,9 @@ pub const CAPITAL_BASIS: &'static [(&'static str, &'static str)] = &[("pension_s
 pub const CAPITAL_PREMIUM: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[2.5, 3.5]), ("core_open_end", &[2.7, 3.7]), ("reit_listed", &[3.0, 4.5]), ("reit_nontraded", &[3.0, 4.5]), ("value_add_fund", &[10.0, 13.0]), ("opportunity_fund", &[14.0, 17.0]), ("family_office", &[4.5, 7.0]), ("syndicator", &[10.0, 14.0]), ("private_operator", &[7.0, 11.0]), ("owner_user", &[4.0, 6.0]), ("merchant_builder", &[14.0, 20.0]), ("developer_owner", &[4.0, 5.5]), ("land_fund", &[12.0, 16.0]), ("cross_border", &[2.0, 3.5])];
 /// The most of its size a fund may put into one deal, as real agreements set it: 10% (an example clause,
 /// https://teel.substack.com/p/one-important-but-commonly-missed), 20% (Washington State Investment Board's policy for its
-/// commitments, https://www.sib.wa.gov/docs/policies/2_10_600.pdf), a quarter (your own fund's, fundlimits.rs DEAL) and 42.5%
-/// (Detroit Real Estate Opportunity Fund I, https://assets.foliowebsites.com/043c3d7e489c69b48737cc0c92d0f3a2/web-959/5da6744f32000474.pdf).
-/// How common each is was not found, so a fund's manager is as likely to have any of them.
-pub const DEAL_LIMITS: [f64; 4] = [0.10, 0.20, 0.25, 0.425];
+/// commitments, https://www.sib.wa.gov/docs/policies/2_10_600.pdf) and a quarter, which is your own fund's limit and the most any
+/// fund here may have (fundlimits.rs DEAL). How common each is was not found, so a fund's manager is as likely to have any of them.
+pub const DEAL_LIMITS: [f64; 3] = [0.10, 0.20, super::fundlimits::DEAL];
 /// The money whose returns above are what institutions earn on the buildings they own (NCREIF's index and its open-end funds).
 pub const INSTITUTIONAL: &'static [&'static str] = &["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "cross_border"];
 /// What the same investors ask over that on a building that is not institutional grade, points a year [S: PwC Real Estate

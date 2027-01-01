@@ -192,27 +192,32 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let lead = crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(use_));
         if lead != o.plan_class { continue; }
         let plate = crate::month::firmreview::city_coverage(use_);
-        let ltv_max = crate::month::mind::mind_of(s, &s.rivals[fi]).ltvMax.0;
+        let borrows = crate::month::mind::job_ltv(&crate::month::mind::mind_of(s, &s.rivals[fi]));
         // (a builder breaks ground the month it closes on the site)
         let lead_m = T::CLOSE_WINDOW_M;
         let prod0 = product0.map(|i| crate::land::products::PRODUCTS[i].key);
-        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(ltv_max)) else { continue };
+        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(borrows)) else { continue };
         // a site counts whole, a plan by the floor of its own class (as econ.startOwed counts it)
         let part = |mix: &JsMap<JsNum>| if o.frame { 1.0 } else { mix.get(lead).map_or(1.0, |v| v.0) };
         let Some(at) = o.place(u0.plan.sf * part(&u0.plan.mix) / TYPICAL_SF) else { continue };
         let ago = if o.frame { (at * max(0.0, u0.plan.months - 1.0)).floor() + lead_m } else { (at * lead_m).floor() };
-        let undo = past_space_market(&mut s.econ, ago);
-        let pass = (|| {
+        let pays_then = |s: &GameState, borrows: f64| {
             let mk = crate::month::land::market_of(&s.econ)?;
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
+            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(borrows))?;
             // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
             let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
             if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
-        })();
-        if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
-        let Some((b_, plan)) = pass else { continue };
+        };
+        // whether it pays on the day it was started or signed for, with `borrows` of its cost lent, and the plan
+        let then = |s: &mut GameState, borrows: f64| {
+            let undo = past_space_market(&mut s.econ, ago);
+            let pass = pays_then(s, borrows);
+            if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
+            pass
+        };
+        let Some((mut b_, mut plan)) = then(s, borrows) else { continue };
         if first {
             let o2 = GameStateBuilderOpeningsItem { bbl: bbl.clone(), basis: JsNum(plan.basis_total), ltc: JsNum(plan.ltc), m: s.month, land: Some(JsNum(plan.land_basis)) };
             let fit = crate::month::land::market_of(&s.econ).and_then(|mk| crate::month::founders::founder_scheme(s, p, &mk, &o2));
@@ -224,6 +229,9 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
                     r.builderProf = Some(crate::month::founders::builder_prof_of(row));
                     r.targetLtv = JsNum(ltv);
                     r.mind = None;
+                    // (a firm that keeps what it builds borrows as it does, not as the one it was taken for)
+                    let Some(x) = then(s, crate::month::mind::job_ltv(&crate::month::mind::mind_of(s, &s.rivals[fi]))) else { continue };
+                    (b_, plan) = x;
                 }
             }
         }

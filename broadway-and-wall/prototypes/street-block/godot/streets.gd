@@ -660,6 +660,7 @@ func _photo_shore() -> void:
 	if photo_shore != null: photo_shore.visible = _shore_shown
 	if plain_shore.visible == _shore_shown and _kit_stands: _plain_in(not _shore_shown)
 	plain_shore.visible = not _shore_shown
+	_shore.tell_sea(W.water_mats, _shore_shown)
 
 
 # what grows, lies and stands on them
@@ -3493,9 +3494,9 @@ func _commit_materials() -> void:
 	_mats = {
 		"bark_plane": _bark(wood, "bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": _bark(wood, "bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
-		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "leaf_apart": 0.066, "leaf_kind": 0, "photo_leaf": Vector3(0.073, 0.086, 0.049), "photo_gold": Vector3(0.150, 0.107, 0.056)}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "leaf_apart": 0.055, "leaf_kind": 1, "photo_leaf": Vector3(0.088, 0.103, 0.053), "photo_gold": Vector3(0.225, 0.152, 0.052)}),
-		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "leaf_apart": 0.050, "leaf_kind": 2, "photo_leaf": Vector3(0.055, 0.068, 0.039), "photo_gold": Vector3(0.135, 0.060, 0.038)}),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.071, 0.088, 0.051), "photo_gold": Vector3(0.150, 0.107, 0.056)}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.086, 0.106, 0.055), "photo_gold": Vector3(0.225, 0.152, 0.052)}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.053, 0.070, 0.041), "photo_gold": Vector3(0.135, 0.060, 0.038)}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),

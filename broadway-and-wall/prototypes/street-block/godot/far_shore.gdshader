@@ -57,11 +57,12 @@ vec3 crown_tone(float t, float k) {
 }
 
 vec3 roof(float t) {
-	// tar, gravel, silver paint, and one in ten a white sheet
-	if (t < 0.38) return vec3(0.064, 0.062, 0.060) * (0.8 + 1.2 * t);
-	if (t < 0.62) return vec3(0.186, 0.178, 0.164) * (0.5 + t);
-	if (t < 0.90) return vec3(0.300, 0.298, 0.288) * (0.15 + t);
-	return vec3(0.64, 0.64, 0.63);
+	// tar, gravel, silver paint, and one in six a white sheet: New York's low roofs are brushed with aluminum or white against the
+	// heat, and it is they that glitter across the river in every photograph
+	if (t < 0.34) return vec3(0.064, 0.062, 0.060) * (0.8 + 1.2 * t);
+	if (t < 0.56) return vec3(0.186, 0.178, 0.164) * (0.5 + t);
+	if (t < 0.84) return vec3(0.400, 0.398, 0.388) * (0.20 + t);
+	return vec3(0.66, 0.66, 0.65);
 }
 
 // The houses of a row by the size a pixel can show: single lots near by, then two together, four, and so on, so that a far row
@@ -132,7 +133,7 @@ vec3 from_above(vec2 p, float px) {
 	float yards = mix(0.5, csn_noise(mat2(vec2(0.83, 0.55), vec2(-0.55, 0.83)) * p / 31.0), 1.0 - smoothstep(0.3, 1.0, px / 31.0));
 	float blocks = csn_noise(p / 130.0 + 7.0);
 	float quarters = csn_noise(p / 840.0 + 31.0);
-	vec3 roofs = mix(vec3(0.085, 0.082, 0.078), vec3(0.265, 0.258, 0.242), smoothstep(0.25, 0.8, lots * 0.7 + 0.3 * blocks));
+	vec3 roofs = mix(vec3(0.085, 0.082, 0.078), vec3(0.330, 0.326, 0.312), smoothstep(0.25, 0.8, lots * 0.7 + 0.3 * blocks));
 	roofs = mix(roofs, vec3(0.17, 0.112, 0.085), 0.35 * (1.0 - lots));
 	float green = smoothstep(0.42, 0.72, 0.45 * yards + 0.25 * blocks + 0.42 * quarters);
 	return mix(roofs, leaves(lots) * 0.8 + 0.01, 0.16 + 0.72 * green);
@@ -165,7 +166,7 @@ vec3 far_off(vec2 p, float inland, float roofs, out float up, out float lit) {
 	float k = one(id + 19.0);
 	// (a cell is a house with its yard and its neighbor's wall, so none is all white and none all in shade: toward the middle of them)
 	float flat_roof = smoothstep(k - 0.06, k + 0.06, roofs);
-	vec3 house = mix(vec3(0.186, 0.170, 0.152), min(mix(front(fract(k * 13.0)), roof(fract(k * 13.0)), flat_roof), vec3(0.25, 0.236, 0.216)), 0.52);
+	vec3 house = mix(vec3(0.186, 0.170, 0.152), mix(min(front(fract(k * 13.0)), vec3(0.25, 0.236, 0.216)), roof(fract(k * 13.0)), flat_roof), 0.52 + 0.14 * flat_roof);
 	up = mix(mix(roofs, 0.62, trees), t < trees ? 0.62 : flat_roof, fine);
 	float mean_lit = mix(0.5 + 0.5 * roofs, 0.72, trees);
 	lit = mix(mean_lit, t < trees ? 0.44 + 0.56 * fract(k * 7.0) : max(flat_roof, mix(0.40, 0.66, step(0.5, fract(k * 29.0)))), fine);
@@ -231,7 +232,7 @@ vec3 by_water(vec2 p, float along, float u, vec2 px) {
 	float kind = strip[clamp(int(along / stretch), 0, 127)];
 	float broad = csn_noise(p / 27.0 + 5.0);
 	float n = mix(0.5, csn_noise(p / 5.0), 1.0 - smoothstep(1.5, 5.0, px.y));
-	vec3 lawn = mix(vec3(0.050, 0.068, 0.026), vec3(0.135, 0.115, 0.066), smoothstep(0.55, 0.95, city_season)) * (0.72 + 0.3 * broad + 0.3 * n);
+	vec3 lawn = mix(vec3(0.040, 0.055, 0.021), vec3(0.108, 0.094, 0.054), smoothstep(0.55, 0.95, city_season)) * (0.72 + 0.3 * broad + 0.3 * n);
 	vec3 walk = mix(vec3(0.136, 0.131, 0.122), vec3(0.262, 0.250, 0.228), step(0.5, one(vec2(floor(along / 73.0), 19.0)))) * (0.92 + 0.16 * n);      // (asphalt here, concrete there)
 	float rock = one(floor(p / 1.4));
 	vec3 stones = vec3(0.150, 0.143, 0.131) * mix(1.0, 0.35 + 1.3 * rock * rock * 1.5, 1.0 - smoothstep(0.5, 1.6, px.x));
@@ -283,7 +284,10 @@ float windows(vec2 p, vec2 bay, vec2 hole, vec2 px, float seed, out float own) {
 	float level = max(ceil(log2(max(px.x / bay.x, px.y / bay.y) / 0.8)), 0.0);
 	float k = exp2(level);
 	own = 0.5 + (one(floor(p / bay / k) + seed * 57.0 + level * 13.0) - 0.5) / k;
-	return bars(p.x, bay.x, hole.x, px.x) * bars(p.y - 0.34 * (bay.y - hole.y) - 0.3, bay.y, hole.y, px.y);
+	// (from two pixels to a bay on both ways go over into their mean: counted pixel by pixel, a grid of windows that fine broke up
+	// into rings and diamonds on the far towers)
+	vec2 k_mean = hole / bay, gone = smoothstep(vec2(0.62), vec2(1.15), px / bay);
+	return mix(bars(p.x, bay.x, hole.x, px.x), k_mean.x, gone.x) * mix(bars(p.y - 0.34 * (bay.y - hole.y) - 0.3, bay.y, hole.y, px.y), k_mean.y, gone.y);
 }
 #endif
 
@@ -300,7 +304,8 @@ void fragment() {
 	through = 0.0;
 #ifdef LAND
 	float inland = UV.x;
-	float streets = smoothstep(40.0, 110.0, inland) * (1.0 - smoothstep(built - 300.0, built + 200.0, inland));
+	float deep = max(inland, length(place.xz - centre) - 9000.0 + built);      // (far_shore.gd `SEEN`: where the coast draws off the boxes end too)
+	float streets = smoothstep(40.0, 110.0, inland) * (1.0 - smoothstep(built - 300.0, built + 200.0, deep));
 	vec3 above = from_above(place.xz, px);
 	float up;
 	float lit;
@@ -308,7 +313,7 @@ void fragment() {
 	float down = 15.0 * max(-look.y, 0.0);
 	vec3 distant = far_off(place.xz, inland, down / (down + 8.0 * length(look.xz)), up, lit);
 	// (well before the last boxes, which stand thinner and thinner there)
-	float beyond = smoothstep(0.52, 0.88, inland / max(built, 1.0) + 0.2 * (csn_noise(place.xz / 260.0) - 0.5));
+	float beyond = smoothstep(0.52, 0.88, deep / max(built, 1.0) + 0.2 * (csn_noise(place.xz / 260.0) - 0.5));
 	above = mix(above, distant, beyond);
 	vec3 street = vec3(0.142, 0.136, 0.125) * (0.85 + 0.3 * csn_noise(place.xz / 9.0));
 	col = mix(above, street, streets * (1.0 - smoothstep(9.0, 30.0, px) * 0.6));
@@ -456,7 +461,7 @@ void fragment() {
 		if (kind == 0.0) {
 			float lot = (at.x + size.x * 0.5) / 6.1;
 			float t = piece(at.x + size.x * 0.5, span.x, tone);
-			col = mix(vec3(0.190, 0.184, 0.174), min(roof(t), vec3(mix(1.0, 0.42, smoothstep(0.4, 1.6, span.x / 6.1)))), 1.0 - 0.4 * smoothstep(0.4, 3.0, span.x / 6.1));
+			col = mix(vec3(0.190, 0.184, 0.174), roof(t), 1.0 - 0.3 * smoothstep(0.6, 4.0, span.x / 6.1));
 			// the parapets and the walls between the houses, and what stands on them
 			float edge = smoothstep(0.42, 0.5, abs(fract(lot) - 0.5)) + smoothstep(size.z * 0.5 - 0.9, size.z * 0.5 - 0.4, abs(at.z));
 			col = mix(col, vec3(0.20, 0.165, 0.135), min(edge, 1.0) * 0.7 * (1.0 - smoothstep(0.3, 1.1, across)));
@@ -483,7 +488,7 @@ void fragment() {
 			} else col = mix(col, vec3(0.60, 0.62, 0.62), 0.6 * bars(at.x + size.x, 6.0, 1.2, span.x) * bars(at.z + size.z, 9.0, 4.0, span.z));
 		} else if (kind == 3.0) {
 			vec3 yard = mix(vec3(0.165, 0.153, 0.132), leaves(0.6) + vec3(0.012, 0.01, 0.004), smoothstep(0.32, 0.62, csn_noise(place.xz / 7.0)));
-			vec3 lawn = mix(vec3(0.053, 0.071, 0.027), vec3(0.135, 0.115, 0.066), smoothstep(0.55, 0.95, city_season));
+			vec3 lawn = mix(vec3(0.040, 0.055, 0.021), vec3(0.108, 0.094, 0.054), smoothstep(0.55, 0.95, city_season));
 			if (tone > 0.8) col = lawn * (0.8 + 0.4 * csn_noise(place.xz / 23.0));
 			else if (tone < 0.2) {
 				col = vec3(0.150, 0.143, 0.130) * (0.75 + 0.5 * csn_noise(place.xz / 9.0));
@@ -537,8 +542,8 @@ void fragment() {
 		holes *= step(0.6, at.y) * clamp((size.y - 1.1 - at.y) / max(fine.y, 0.2) + 0.5, 0.0, 1.0);
 		if (kind == 1.0 && glassy < 0.5 && own > 0.58 && size.y > 26.0) {      // flats with balconies: one bay in three or four is a pale front over a dark recess
 			float every = 3.0 + floor(own * 7.0 - 4.0);
-			float stack = bars(p.x - bay.x, bay.x * every, bay.x * 0.94, fine.x) * step(4.0, at.y);
-			float front_of = bars(p.y, bay.y, 1.15, fine.y);
+			float stack = mix(bars(p.x - bay.x, bay.x * every, bay.x * 0.94, fine.x), 0.94 / every, smoothstep(0.4, 0.8, fine.x / (bay.x * every))) * step(4.0, at.y);
+			float front_of = mix(bars(p.y, bay.y, 1.15, fine.y), 1.15 / bay.y, smoothstep(0.4, 0.8, fine.y / bay.y));
 			col = mix(col, mix(vec3(0.045, 0.043, 0.042), vec3(0.40, 0.385, 0.35), front_of), stack * 0.9);
 			holes *= 1.0 - stack;
 		}
@@ -578,7 +583,8 @@ void fragment() {
 #endif
 #ifndef LAND
 	// toward the last rows the tones draw together, as the painted land's beyond them do: a white wall there stood out as a rim
-	if (kind < 2.5) col = mix(col, min(col, vec3(0.25, 0.236, 0.216)), 0.8 * smoothstep(2600.0, 5000.0, off));
+	// (not the roofs: that far off they are all that still catches the sun)
+	if (kind < 2.5 && side.y < 0.5) col = mix(col, min(col, vec3(0.25, 0.236, 0.216)), 0.8 * smoothstep(2600.0, 5000.0, off));
 #endif
 	float snow = city_snow_amount(n, place);
 	col = mix(col, vec3(0.80, 0.82, 0.86), snow * 0.9);

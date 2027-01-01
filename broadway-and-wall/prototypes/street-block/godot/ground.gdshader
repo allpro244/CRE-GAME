@@ -73,8 +73,9 @@ float field(vec2 p) {
 }
 
 // A LAWN IN THE PHOTOGRAPHIC LOOK. Mown grass gives back 5 to 6 parts in a hundred of red light, 8 to 10 of green and 3 to 4 of blue.
-// From a helicopter a park's lawn is close to one dull green, mottled in patches of 3 to 15 m: lusher here, yellower there, worn
-// thin where people sit; no stripes, those are for ball fields. `blades` is the photograph's light and dark, 1 in the mean, and
+// From a helicopter a park's lawn is a dull dark green, mottled in patches of 3 to 30 m: lusher here, yellower there, worn thin
+// where people sit and along the ways they take; no stripes, those are for ball fields. Beside the Hudson its brightness goes up and
+// down by a third from patch to patch, and it gives back six tenths of what the road beside it does. `blades` is the photograph's light and dark, 1 in the mean, and
 // `px` what a pixel is, metres: each pattern goes to its mean before a pixel can no longer hold it. `steep`: how far down one looks.
 vec3 lawn_green(vec2 at, float px, float steep, float wide, float middling, float blades, float season) {
 	vec2 q = mat2(vec2(0.86, 0.51), vec2(-0.51, 0.86)) * at;
@@ -82,15 +83,20 @@ vec3 lawn_green(vec2 at, float px, float steep, float wide, float middling, floa
 	vec2 bent = q;
 	if (full) bent += 1.1 * (vec2(field(q / 1.9), field(q.yx / 2.1 + 7.0)) - 0.5) * (1.0 - smoothstep(0.4, 1.4, px));      // (no patch has a round edge)
 	float patches = 0.30 * wide + 0.25 * middling + 0.25 * field(bent / 8.3 + 1.7) + 0.20 * mix(field(bent.yx / 3.1 + 3.1), 0.5, smoothstep(0.6, 1.9, px));
-	float yellow = smoothstep(0.24, 0.76, patches);
-	vec3 col = mix(vec3(0.046, 0.074, 0.027), vec3(0.074, 0.097, 0.033), yellow);
+	float yellow = smoothstep(0.32, 0.68, patches);
+	vec3 col = mix(vec3(0.030, 0.048, 0.018), vec3(0.070, 0.084, 0.030), yellow);
 	// the tussocks in it, a foot to a metre across
 	float tussock = 0.0;
 	if (full) tussock = 0.55 * (field(bent / 0.43) - 0.5) * (1.0 - smoothstep(0.08, 0.32, px)) + 0.45 * (field(bent.yx / 1.07 + 2.0) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px));
 	col *= 1.0 + 0.34 * tussock;
 	// trodden thin: straw and bare earth between the blades
-	float trodden = smoothstep(0.60, 0.95, 0.66 * field(bent / 12.0 + 5.3) + 0.34 * (full ? mix(field(bent / 1.3 + 9.1), 0.5, smoothstep(0.35, 1.2, px)) : 0.5));
-	col = mix(col, vec3(0.112, 0.106, 0.060), 0.55 * trodden);
+	float trodden = smoothstep(0.58, 0.88, 0.66 * field(bent / 12.0 + 5.3) + 0.34 * (full ? mix(field(bent / 1.3 + 9.1), 0.5, smoothstep(0.35, 1.2, px)) : 0.5));
+	if (full) {
+		// (the short cuts over the grass: a pace wide, here trodden bare, there grown over again)
+		float way = abs(0.8 * field(q / 43.0 + 11.0) + 0.2 * field(bent / 9.0 + 2.2) - 0.5) * 30.0;
+		trodden = max(trodden, (1.0 - smoothstep(0.35, 0.9 + 0.5 * px, way)) / (1.0 + 0.5 * px) * smoothstep(0.36, 0.56, middling + 0.5 * patches - 0.25));
+	}
+	col = mix(col, vec3(0.108, 0.096, 0.056), 0.65 * trodden);
 	// the seasons: fresh in spring, yellowing late in summer, tired in autumn, straw over dull green in winter
 	col *= mix(vec3(1.04, 1.16, 0.90), vec3(1.0), smoothstep(0.0, 0.2, season));
 	col = mix(col, col * vec3(1.14, 1.04, 0.86), smoothstep(0.24, 0.36, season) * yellow);
@@ -127,6 +133,35 @@ vec3 rough_grass(vec3 col, vec2 at, float px, float season) {
 	col = mix(col * vec3(0.90, 0.96, 0.90), vec3(0.110, 0.097, 0.053), 0.80 * straw) * (1.0 + 0.34 * tuft + 0.22 * small);
 	col = mix(col, mix(vec3(0.030, 0.043, 0.017), vec3(0.060, 0.050, 0.034), smoothstep(0.55, 0.95, season)), 0.78 * brush);
 	return mix(col, vec3(0.125, 0.108, 0.082), 0.55 * bare * (1.0 - brush));
+}
+
+// Past a kilometer the trees of the open land are not drawn any more (streets.gd `_meadow_items` sets them out in copses), and from
+// the air the fields at the edge of town lay bare as a board. There their crowns are laid into the ground, each with its light and
+// its dark side and its shade beside it. Gives what of the ground is left to be seen in w.
+vec4 copses(vec2 at, float px, float season) {
+	float wood = smoothstep(0.40, 0.66, 0.72 * field(at / 58.0 + 23.0) + 0.28 * field(at / 17.0 + 3.0));
+	vec2 from = floor(at / 8.6 - 0.5);
+	vec2 sun = day_sun.xz / max(length(day_sun.xz), 0.01);
+	vec2 fall = sun * min(length(day_sun.xz) / max(day_sun.y, 0.2), 2.2) * 2.8;      // (the shade of a crown 5 m up)
+	vec4 seen = vec4(0.0, 0.0, 0.0, 1.0);
+	float shade = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec2 id = from + vec2(float(i & 1), float(i >> 1));
+		float a = hash(id + 0.5), b = hash(id.yx + 7.5);
+		if (a > 0.85 * wood + 0.05) continue;
+		vec2 c = (id + 0.5 + 0.5 * vec2(b - 0.5, fract(a * 37.0) - 0.5)) * 8.6;
+		float r = 2.5 + 2.1 * fract(b * 17.0);
+		float soft = 0.16 + 0.5 * px / r;
+		float here = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, length(at - c) / r);
+		shade = max(shade, 1.0 - smoothstep(1.0 - soft, 1.0 + soft, length(at + fall - c) / r));
+		vec3 leaf = mix(vec3(0.034, 0.048, 0.018), vec3(0.055, 0.066, 0.024), b);
+		leaf = mix(leaf, mix(vec3(0.105, 0.070, 0.030), vec3(0.075, 0.062, 0.030), fract(a * 91.0)), smoothstep(0.45, 0.72, season + 0.3 * (b - 0.5)));
+		leaf = mix(leaf, vec3(0.066, 0.057, 0.048), smoothstep(0.74, 0.92, season));
+		seen.rgb = mix(seen.rgb, leaf * (0.85 + 0.65 * dot(at - c, sun) / r), here);
+		seen.w *= 1.0 - here;
+	}
+	seen.w *= 1.0 - 0.62 * shade;
+	return seen;
 }
 
 void fragment() {
@@ -341,7 +376,14 @@ void fragment() {
 		vec3 eye = normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
 		col = lawn_green(wp.xz,px,smoothstep(0.05,0.6,eye.y),n1,n2,blades,city_season);
 		if (photo_tone.x > 0.0) col *= photo_tone/vec3(0.062,0.085,0.030);      // (a meadow is paler than a lawn: photo_look.gd GROUND)
-		if (meadow > 0.5 && photo_look.x > 0.75) col = rough_grass(col,wp.xz,px,city_season);
+		if (meadow > 0.5 && photo_look.x > 0.75) {
+			col = rough_grass(col,wp.xz,px,city_season);
+			float far_trees = smoothstep(950.0,1700.0,length(VERTEX));
+			if (far_trees > 0.0) {
+				vec4 trees = copses(wp.xz,px,city_season);
+				col = mix(col,col * trees.w + trees.rgb,far_trees);
+			}
+		}
 		// Seen against the light the sun comes through the blades.
 		float against = pow(clamp(0.5-0.5*dot(eye,day_sun.xyz),0.0,1.0),2.0)*(1.0-abs(eye.y));
 		col *= mix(vec3(1.0),vec3(1.30,1.30,0.75),against);

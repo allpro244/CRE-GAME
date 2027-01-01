@@ -28,6 +28,8 @@ uniform sampler2D shore_calm : hint_default_black, filter_linear, repeat_disable
 uniform sampler2D shore_soft : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D shore_tight : hint_default_black, filter_linear, repeat_disable;
 uniform vec4 shore_rect = vec4(-1000.0, -1000.0, 2000.0, 2000.0);   // payload metres x0, y0 (north), w, h
+uniform sampler2D shore_built : hint_default_black, filter_linear, repeat_disable;     // 1 along walls and broken stone that the plan calls a beach (photo_shore.gd)
+uniform vec4 built_at = vec4(0.0);        // that map's corner and size, as shore_rect; 0: there is none
 uniform float ice = 0.0;          // winter: 0 open water .. 1 ponds frozen hard, shelf ice on soft shores (atmosphere.gd)
 uniform float ice_snow = 0.0;     // snow lying on the ice
 
@@ -202,7 +204,9 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		vec2 way_here = vec2(out_.x + lane * out_.y, grow.x + lane * grow.y);
 		way_here *= inversesqrt(dot(way_here, way_here));      // round the town and away from it
 		float rise = r - out_.x - lane * out_.y;
-		float off = rise * way_here.x;      // beside its way, outward
+		// (it steers a gentle bend now one way, now the other: boats.gd _course)
+		float bends = TAU * max(round(whole_lane / 430.0), 1.0) / whole_lane;
+		float off = (rise - b.w * 13.0 * sin(bends * (run.x + lane * run.y) + 2.1 * float(i))) * way_here.x;      // beside its way, outward
 		float side = abs(off);
 		float v = abs(b.x);
 		if (v < 0.5 || side > 450.0) continue;
@@ -247,7 +251,8 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		float aft = x - b.z;
 		if (aft < -2.0) continue;
 		float age = max(aft, 0.0) / v * (0.6 + 2.2 / b.y);      // (a small boat stirs less air in, and it is gone sooner)
-		float wide = b.y * (1.9 - 1.0 * exp(-aft / (8.0 * v))) + 0.006 * min(aft, 1200.0);
+		// (as wide as its stern at first, 10 m more after half a kilometre)
+		float wide = b.y * (1.8 - 1.0 * exp(-aft / (8.0 * v))) + 0.020 * min(aft, 500.0);
 		// (never narrower than a pixel is long across it, and fainter by as much: else a wake far off is a row of dashes)
 		float least = 0.6 * length(vec2(dot(dx, beside), dot(dy, beside)));
 		float less = wide / max(wide, least);
@@ -296,18 +301,36 @@ void fragment() {
 	float still = step(0.5, shallow);
 	vec4 sh = vec4(0.0);
 	if (max(abs(sp.x - 0.5), abs(sp.y - 0.5)) < 0.5) sh.g = textureLod(shore_calm, sp, 0.0).r;      // (off the map its last shore would go on without end)
-	if (sh.g > 0.002) sh.rba = vec3(textureLod(shore_near, sp, 0.0).r, textureLod(shore_soft, sp, 0.0).r, textureLod(shore_tight, sp, 0.0).r);
+	if (sh.g > 0.002) {
+		sh.rba = vec3(textureLod(shore_near, sp, 0.0).r, textureLod(shore_soft, sp, 0.0).r, textureLod(shore_tight, sp, 0.0).r);
+		if (built_at.z > 0.0) sh.b *= 1.0 - textureLod(shore_built, (vec2(at.x, -at.y) - built_at.xy) / built_at.zw, 0.0).r;
+	}
 	float soft = smoothstep(0.005, 0.06, sh.b);     // (beach strips are thin: any trace of one nearby counts)
 
 	// The wind lies a little lighter here and stronger there, and the rivers' mud drifts in the water: broad shapes that the currents
-	// bend round each other, and not much to see (the photos' water is even to 2 parts in a hundred on a calm river, 13 in the harbour).
-	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.
+	// bend round each other (the photos' water is even to 2 parts in a hundred on a calm river, 13 in the harbour).
 	float drift = patches(at * 0.0021 + 3.0);
 	float swirl = worked_out ? patches(at.yx * 0.0017 + 9.0) : drift;
-	float gust = worked_out ? patches(at * 0.0016 + 1.3 * vec2(drift, swirl) - TIME * vec2(0.0046, -0.0018)) : 1.0 - drift;
-	gust = mix(gust, 0.5, smoothstep(150.0, 450.0, deep));
+	float gust = 1.0 - drift;
+	float slick = 0.0;
+	float mud = drift;
+	if (worked_out && still < 0.5) {
+		// A breeze comes down on a harbor in gusts. Where one touches, the water roughens in a ragged patch 30 to 200 m across and mirrors
+		// a higher, deeper part of the sky; between them it lies smoother and paler. Three sizes, each turned another way and bent by the
+		// currents' shapes, so that none of it runs on as a stripe; each goes over into its mean before a pixel loses it. Where two
+		// currents meet, what floats there smooths the water in a thin crooked seam, in pieces.
+		vec3 own = 1.0 - smoothstep(vec3(150.0, 18.0, 7.0), vec3(450.0, 60.0, 24.0), vec3(deep));
+		vec2 bent = at + 260.0 * vec2(swirl, drift) - TIME * vec2(2.9, -1.1);
+		float large = mix(0.5, patches(mat2(vec2(0.0046, -0.0017), vec2(0.0017, 0.0046)) * bent), own.x);
+		float middling = mix(0.5, patches(mat2(vec2(-0.0052, -0.0112), vec2(0.0112, -0.0052)) * bent + vec2(0.8 * large, 0.0)), own.y);
+		float small = mix(0.5, patches(mat2(vec2(0.0270, -0.0160), vec2(0.0160, 0.0270)) * bent + vec2(0.9 * middling, 0.0)), own.z);
+		gust = smoothstep(0.24, 0.74, 0.46 * large + 0.31 * middling + 0.23 * small);
+		slick = (1.0 - smoothstep(0.0, 0.035, abs(0.6 * large + 0.4 * middling - 0.48))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y;
+		mud = 0.28 * drift + 0.28 * swirl + 0.26 * middling + 0.18 * small;
+	}
+	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.
 	float lee = smoothstep(0.0, 0.5, sh.g * (0.5 + 0.9 * swirl));
-	float blow = chop / 0.55 * (0.68 + 0.64 * gust) * (1.0 - 0.65 * lee);
+	float blow = chop / 0.55 * (worked_out ? (0.50 + 1.05 * gust) * (1.0 - 0.55 * slick) : 0.68 + 0.64 * gust) * (1.0 - 0.65 * lee);
 	blow = mix(blow, park_pond ? 0.105 : 0.24, still);
 
 	vec2 swell = vec2(0.0);
@@ -338,7 +361,7 @@ void fragment() {
 	vec2 slope = vec2(0.0);
 	float rest = (SEA_SLOPES - WAVES - RIPPLES) * blow;
 	if (worked_out) {
-		float much = 0.7071 * sqrt(mix(1.0, blow, 0.6)) * (1.0 - 0.71 * max(still, 0.6 * lee));
+		float much = 0.7071 * sqrt(mix(1.0, blow, 0.85)) * (1.0 - 0.71 * max(still, 0.6 * lee));
 		lay(waves, at, wide_x, wide_y, 256.0, WIND, much, slope, rest);
 		lay(waves, at + 37.0, wide_x, wide_y, 187.0, ACROSS, much, slope, rest);
 		// Ripples stand steeper toward the crest and the lee side of the waves that carry them: radar found 2 to 4 times the slope there
@@ -350,6 +373,9 @@ void fragment() {
 		} else {
 			rest += RIPPLES * blow;
 		}
+		// (From 300 m up and more a pixel holds a few waves, and the mean of their slopes came out half as uneven as photos show them: 1.1
+		// parts in a hundred from one pixel to the next, where New York's water has 1.5 to 2.5.)
+		slope *= 1.0 + 0.8 * smoothstep(0.2, 1.1, deep);
 	} else {
 		rest += (WAVES + RIPPLES - 0.6 * 0.0252) * blow;
 		few(at, pixel, sqrt(0.6 * blow) * (1.0 - 0.75 * still), slope, rest);
@@ -426,11 +452,17 @@ void fragment() {
 	} else if (worked_out && heights_at.z > 0.0 && still > 0.5) {
 		hidden = over_the_bank(at, vec3(mirrored.x, abs(mirrored.y), mirrored.z), 0.05 + sqrt(rest), walls);
 	}
+	// The foot of a quay: two or three metres of wet stone stand mirrored in it, torn by the waves, and keep the sky off.
+	float foot = worked_out ? (1.0 - soft) * (1.0 - still) * smoothstep(0.06, 0.42, mix(sh.r, sh.a, smoothstep(0.25, 0.70, -ray.y)) * (1.0 + 2.5 * dot(slope, level))) : 0.0;
+	walls = mix(walls, vec3(0.085, 0.080, 0.070) * (0.5 * day_dome.rgb + 0.35 * day_beam.rgb), foot * (1.0 - 0.5 * hidden));
+	hidden = max(hidden, 0.85 * foot);
 
 	// What it gives back itself: more where the mud of the rivers drifts in it, and over a beach where one sees the sand.
-	vec3 body = SEA_BODY * (0.84 + 0.18 * drift + 0.14 * swirl);      // (slips and streams too: their mouths lie open on the harbour)
+	// (Clear it is a dark green, with their mud in it olive. Slips and streams too: their mouths lie open on the harbour.)
+	vec3 body = worked_out ? mix(vec3(0.0300, 0.0352, 0.0265), vec3(0.0480, 0.0445, 0.0275), smoothstep(0.28, 0.72, mud)) : SEA_BODY * (0.84 + 0.32 * drift);
 	body = mix(body, vec3(0.060, 0.060, 0.041), 0.75 * (1.0 - still) * soft * smoothstep(0.03, 0.55, sh.g));
 	body = mix(body, vec3(0.13, 0.16, 0.135), 0.8 * green);      // air under the surface
+	body *= 1.0 - 0.35 * foot;
 	if (park_pond) body = vec3(0.026, 0.038, 0.018);      // (green with algae, as the lakes of Central Park are in summer: 2 to 5 parts in 100)
 
 	// Winter. Ponds and the stream freeze from the edges in, in irregular sheets; the harbour grows only shelf ice, over the
@@ -461,7 +493,7 @@ void fragment() {
 	IRRADIANCE = city_shade(VERTEX, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, INV_VIEW_MATRIX);
 	float white = foam * (1.0 - frozen);
 	// (foam mirrors nothing. A lid of cloud is pale as it is)
-	float pale = SEA_PALE * (park_pond ? 0.0 : 1.0) * (1.0 - frozen) * exp(-4.0 * day_sun.w);
+	float pale = mix(SEA_PALE, 0.75, smoothstep(0.2, 0.6, -ray.y)) * (park_pond ? 0.0 : 1.0) * (1.0 - frozen) * exp(-4.0 * day_sun.w);
 	float none = 1.0 - (1.0 - white) * (1.0 - hidden) * (1.0 - pale);
 	RADIANCE = vec4((walls * hidden + sky_green(skyward) * pale * (1.0 - hidden)) * (1.0 - white) / max(none, 1e-4), none);
 	steep = slope;

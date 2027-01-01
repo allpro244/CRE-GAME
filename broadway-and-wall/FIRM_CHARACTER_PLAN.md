@@ -324,10 +324,12 @@ Before and after on the same code, 30 years, nobody playing:
 | Net assets of the top 5, $M | 1,146 → 1,212 | 4,966 → 4,712 |
 | Firms at the end | 18.5 → 15.8 | 124 → 114 |
 | Firms that closed, a year | 1.65 → 1.78 | 7.21 → 7.38 |
+| Empty lots firms bought, a year over the thirty | 9.8 → 10.1 | 66.9 → 56.9 |
+| Projects firms broke ground on, a year over the thirty | 5.5 → 5.8 | 38.4 → 37.0 |
 
 Great City's most careful quarter of builders borrow 56% of a project's cost and the boldest 64%; they were all near 61%. The careful third start 1.07 projects each and the bold third 1.47.
 
-**What got worse:** the top five own more of the town, in four games of six in both sizes, and fewer firms are left at the end. Part of it is the chance of one game or another: a change to loans alone (#2322) took Great City's top five from 677 to 505 buildings in the same three towns.
+**What got worse:** the top five own more of the town, in four games of six in both sizes, and fewer firms are left at the end. Firms buy 15% fewer empty lots in Great City, in all six games, and resell 30% fewer; they break ground on 4% fewer projects, and small towns don't change. Part of the rise in the top five's share is the chance of one game or another: a change to loans alone (#2322) took Great City's top five from 677 to 505 buildings in the same three towns.
 
 **Tried and left out: a builder tied to one product and one finish.** Real sponsors keep to about one kind of property, but they have more than one town to find it in. Here two in three builders tied to their first product and finish had nothing to build in the years it did not pay: Great City ended with 88 firms instead of 120, and builders with three projects or more fell from 102 to 43 in eight towns.
 

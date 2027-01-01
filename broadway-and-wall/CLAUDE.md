@@ -1,6 +1,6 @@
 # Broadway & Wall: the rules of the simulation
 
-1. **Realism outranks preference, including the owner's.** A suggestion is a hypothesis: test it, and if it fails, show the measurement and the mechanism that gives what it was after.
+1. **Realism outranks preference, including the owner's.** A suggestion is a hypothesis: test it, and if it fails, show the measurement and the mechanism that gives what it was after. One thing is settled and not up for testing: private owners only sell (`AGENTS.md`).
 2. **No fake numbers.** No constant picked to get an outcome, no dice, cap or rail where a mechanism belongs. Real numbers go in, with their source in a comment; whatever the agents produce comes out.
 3. **Difficulty is an output, not a dial.** No penalties and no hidden coefficients.
 4. **One quantity, one answer**, everywhere it is shown or used.

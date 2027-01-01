@@ -223,9 +223,9 @@ Yellow b09a5c .6 0
 Pipe 8a5a48 .6 0
 PipeG 7d8a80 .6 0
 # tanks
-TankA 7b634a .8 0 board
-TankB 8d7457 .8 0 board
-TankC 5f5144 .8 0 board
+TankA 7b634a .9 0 board
+TankB 8d7457 .9 0 board
+TankC 5f5144 .9 0 board
 TankHoop 47413a .6 0
 TankLid 6a655d .8 0
 TankLidR 77503f .8 0

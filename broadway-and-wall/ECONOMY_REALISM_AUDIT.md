@@ -9,7 +9,7 @@ How it was measured:
 
 "Feel" means a player would notice the change.
 
-**Decided by the owner (2026-12-22):** fix rows 1, 4, 5, 6, 7, 8, 11, 12, 13 and the funding part of row 3, each merged once measured. Row 2 after row 1, its effect on rents shown to the owner before it merges. Row 9 and the pricing part of row 3 wait for the land study. Row 10 is not built. Rows 14 to 30 are clear faults and need no decision (18 waits for 3).
+**Decided by the owner (2026-12-22):** fix rows 1, 4, 5, 6, 7, 8, 11, 12, 13 and the funding part of row 3, each merged once measured. Row 2 after row 1, its effect on rents shown to the owner before it merges. Row 9 and the pricing part of row 3 wait for the land study. Row 10 is not built (the owner again, 2027-01-01: "Private owners can do nothing but sell. That's a rule"). Rows 14 to 30 are clear faults and need no decision (18 waits for 3).
 
 **Built:** row 6, 2026-12-22, both halves (numbers in the pull request and in `LENDING_REALISM_STUDY.md`, row 1).
 

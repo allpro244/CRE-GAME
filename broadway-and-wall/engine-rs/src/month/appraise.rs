@@ -127,17 +127,24 @@ pub fn property_tax_yr(rec: &ParcelRecord, h: &HoldView, e: &Econ) -> f64 {
     for t in h.tenants { recovered += holding::recovery_for(t, opex_now, tax_psf).1; }
     max(0.0, bill - recovered)
 }
-/// taxAbatementTerms: what an abatement still saves a year, and its present value.
-pub fn tax_abatement_terms(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> Option<(f64, f64)> {
-    let (pct, until) = h.tax_abate?;
-    if month >= until || !(pct > 0.0) { return None; }
+/// What a tax break is worth to the owner until it ends. The owner saves on the tax its leases do not pass on, so on empty space
+/// that will be let on leases that pass it on, it saves only until the space is let.
+/// (It was taken to save as much on that space to the end of the break, so a shop with one could be worth more empty than let.)
+pub fn tax_break_pv(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> f64 {
+    let Some((pct, until)) = h.tax_abate else { return 0.0; };
+    if month >= until || !(pct > 0.0) { return 0.0; }
     let mut full = h.clone();
     full.tax_abate = None;
     let save = max(0.0, property_tax_yr(rec, &full, e) - property_tax_yr(rec, h, e));
-    if !(save > 0.0) { return None; }
+    if !(save > 0.0) { return 0.0; }
     let y = max(0.01, value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec));
-    let yrs = (until - month) / 12.0;
-    Some((save, save * (1.0 - pow(1.0 + y, -yrs)) / y))
+    let (yrs, save_psf) = ((until - month) / 12.0, (holding::gross_tax_yr(rec, &full, e) - holding::gross_tax_yr(rec, h, e)) / max(1.0, lots::rentable_sf(rec)));
+    let all = value::waited_years(yrs, y);
+    let passed_on = holding::empty_by_use(rec, e, h).into_iter().fold(0.0, |a, (u, sf)| {
+        let wait = value::own_to_let_months(rec, e, u, h.cond_idx, h.tenants, h.vac.and_then(|v| v.get(u)).map(|v| v.0)) / 12.0;
+        a + sf * tab(T::RECOVERY_RATE, u).unwrap_or(0.0) * save_psf * (all - value::waited_years(min(wait, yrs), y))
+    });
+    max(0.0, save * all - passed_on)
 }
 
 // ---------------------------------------------------------------- the roll's term and reversion
@@ -295,9 +302,7 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64, gro
         if rate > 1e-9 { (1.0 - pow(1.0 + rate, -years)) / rate } else { years }
     };
     if h.tenants.is_empty() && !h.occ.is_some_and(|v| v > 0.0) { return 0.0; }
-    let mut full = h.clone();
-    full.tax_abate = None; // the bridge prices this separately
-    let bill = holding::operating_statement(rec, e, &full, f64::INFINITY);
+    let bill = holding::operating_statement(rec, e, h, f64::INFINITY);
     let tax_psf = bill.tax / max(1.0, lots::rentable_sf(rec));
     let mut end = 0.0;
     let mut receipts = 0.0;
@@ -342,7 +347,10 @@ fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
     let signed = holding::signed_roll(h0.tenants, month.or(e.m.map(|m| m.0)).unwrap_or(0.0));
     if let Some(roll) = &signed { h.tenants = roll; }
     if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { h.stance = Some(0.0); h.stance_by = None; }
-    let on = shared(lp, rec, e, &h, month, whole);
+    // (everything else is read on the whole tax bill: a break ends, and what is left of it is added on its own)
+    let t_ab_pv = month.map_or(0.0, |m| tax_break_pv(rec, e, &h, m));
+    h.tax_abate = None;
+    let on = shared(lp, rec, e, &h, month, whole, t_ab_pv);
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
     let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
     // a replacement paid for and under way counts as done in all of them
@@ -370,16 +378,15 @@ fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
 /// What every one of those reads shares: the income in place (the leases signed run to their ends), what is owed on it, and
 /// the lot cleared.
 struct Shared { contract_noi: f64, t_ab_pv: f64, abate: f64, new: f64, clearing: f64, whole: bool, unlet: f64, ground_pv: f64, cap_idx: f64, cap: value::CapSite, working: bool, stab_occ: f64 }
-fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, whole: bool) -> Shared {
+fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, whole: bool, t_ab_pv: f64) -> Shared {
     let working = month.is_some_and(|m| h.renovating_until.is_some_and(|r| m < r));
-    let t_ab = month.and_then(|m| tax_abatement_terms(rec, e, h, m));
     let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
     let empty = holding::empty_by_use(rec, e, h);
     let cap = value::CapSite::of(rec, e);
     Shared {
         contract_noi: holding::holding_noi_yr(rec, e, h, if working { month.unwrap() } else { f64::INFINITY })
-            + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0),
-        t_ab_pv: t_ab.map_or(0.0, |t| t.1),
+            + h.ground_rent_out.unwrap_or(0.0),
+        t_ab_pv,
         abate: month.map_or(0.0, |m| holding::remaining_abatement(h, m)),
         new: w,
         clearing: month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)),

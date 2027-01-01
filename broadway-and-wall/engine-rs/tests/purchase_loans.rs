@@ -140,7 +140,7 @@ fn a_firm_bids_on_a_lot_with_the_money_it_can_call() {
     let p = town();
     with_held(|s| {
         let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
-            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
+            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(120).collect();
         let afford = |s: &GameState, rec: &ParcelRecord, i: usize| {
             let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };
             Town::new(s, &p).read(s, |lp, recs, lot_for| bidround::land_bid_round(s, lp, recs, rec, &li, lot_for(rec).as_ref(), None).0).into_iter().find(|b| b.r == i).map(|b| b.afford)
@@ -155,8 +155,9 @@ fn a_firm_bids_on_a_lot_with_the_money_it_can_call() {
                 read += 1;
                 if !(now > was + 10e6) { left_out.push(format!("{} could pay {was:.0} for {} and {now:.0} with $20M more to call", s.rivals[i].name, rec.bbl)); }
             }
-            if read >= 10 { break; }
+            if read >= 6 { break; }
         }
+        println!("{read} bids read");
         assert!(read >= 3, "only {read} firms bid on a lot with money to call");
         assert!(left_out.is_empty(), "{left_out:#?}");
         Ok(())

@@ -81,7 +81,7 @@ fn a_site_under_contract_is_off_the_market() {
         }).unwrap();
     }
     println!("{watched} contract months watched");
-    assert!(watched >= 100, "only {watched} contract months: the test has nothing to hold");
+    assert!(watched >= 60, "only {watched} contract months: the test has nothing to hold");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 

@@ -84,7 +84,8 @@ fn nobody_lists_what_nobody_would_buy() {
     hold();
     // no firm in town is buying: a broker with nobody to call takes no building on
     let (mut listed, mut quiet) = (Vec::new(), 0);
-    for _ in 0..4 {
+    for _ in 0..12 {
+        if quiet == 2 { break; }
         with_held(|s| { let m = s.month; for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()) { r.failedM = Some(m); } Ok(()) }).unwrap();
         month();
         with_held(|s| {

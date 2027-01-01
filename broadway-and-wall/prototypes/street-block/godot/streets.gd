@@ -4210,6 +4210,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var more := [shade, seen]
 				out.append_array(more)
+				if look > 0 and not PhotoLook.lean: out.append(_under_car(kind, mm, buf, c))
 				if _cell_now != null: _car_shades.append([near_mmi, more, mmi, _car_reach])
 		else:
 			if kind in ["manhole", "grassmat", "steam", "lawnedge"]:
@@ -4277,6 +4278,36 @@ var _plain: StandardMaterial3D
 func _shade_mat() -> StandardMaterial3D:
 	if _plain == null: _plain = StandardMaterial3D.new()
 	return _plain
+
+
+# What the parked cars of a cell keep of the sky's light from the road under and beside them: a sheet for each (car_shade.gdshader), for
+# those within UNDER_M of the eye (car_under.gdshaderinc). `mm`, `buf`, `c`: the whole cars', whose list it shares in form, so that one
+# someone drives off in takes its shade along (take_car).
+const UNDER_M := 110.0
+const UNDER_OUT := 1.3
+var _car_sheets := {}      # a car's kind -> its sheet
+func _under_car(kind: String, mm: MultiMesh, buf: PackedFloat32Array, c: Vector3) -> MultiMeshInstance3D:
+	if not _car_sheets.has(kind):
+		var is_: Dictionary = preload("res://car_kinds.gd").KINDS[kind]
+		var middle: float = mm.mesh.get_aabb().get_center().z
+		var half := Vector2(is_.wide / 2.0 - 0.04, is_.long / 2.0 - 0.12)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for s in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var at: Vector2 = s * (half + Vector2(UNDER_OUT, UNDER_OUT))
+			st.set_normal(Vector3.UP)
+			st.set_uv(at)
+			st.set_uv2(half)
+			st.add_vertex(Vector3(at.x, 0.022, middle + at.y))
+		st.set_material(_shader("res://car_shade.gdshader", {}))
+		_car_sheets[kind] = st.commit()
+	var out := MultiMeshInstance3D.new()
+	out.multimesh = W._twin(mm, _car_sheets[kind], buf)
+	out.position = c
+	out.visibility_range_end = UNDER_M + CELL * 0.71
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	out.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return out
 
 
 # a light copy that throws the shadow of the whole one drawn in its place

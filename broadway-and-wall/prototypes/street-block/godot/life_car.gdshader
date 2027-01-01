@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
+#include "res://car_under.gdshaderinc"
 global uniform float city_snow;
 global uniform float city_wet;
 varying vec4 vc;
@@ -23,10 +24,10 @@ void vertex() {
 	vc = COLOR;
 	vec3 n = NORMAL;
 	VERTEX = no_sign(pedal(VERTEX, n, UV, TIME * 5.0), UV, INSTANCE_CUSTOM.rgb);
-	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
+	bool sheet = photo_look.x > 0.75 && under_near(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);      // (the shade under it is car_shade.gdshader's)
 	// (custom .a up to 0.24: the tone of the road a parked car stands on: streets.gd _tone_of)
 	toned = photo_look.x > 0.75 && INSTANCE_CUSTOM.a > 0.01 && INSTANCE_CUSTOM.a < 0.25 ? 1.0 - smoothstep(0.0, 0.25, max(city_wet, city_snow)) : 0.0;
-	if (is_ground(vc)) VERTEX.xz += sign(VERTEX.xz) * WIDE * spread(toned);
+	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 || sheet ? vec3(0.0, 0.5, 0.0) : VERTEX + vec3(sign(VERTEX.x) * WIDE.x, 0.0, sign(VERTEX.z) * WIDE.y) * spread(toned);
 	mp = VERTEX;
 	mn = n;
 	marks = UV;

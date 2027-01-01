@@ -501,7 +501,7 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// (`on_books`); and what each party has seen of the comps, by class (firmplans.rs comps_cap_read), which are written
 /// where the books are, by a sale or a round that closed or failed.
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)>,
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)>, owners: OnceLock<(usize, super::privatebuyers::Buyers)>,
     prints: [OnceLock<(usize, Vec<super::firmplans::SalePrint>)>; 4] }
 /// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
 pub(super) type Lent = Vec<(String, f64)>;
@@ -588,6 +588,14 @@ pub(super) fn lent_out<T>(s: &GameState, sum: impl Fn() -> Lent, f: impl FnOnce(
     let (of, out) = memo.lent.get_or_init(|| (at, sum()));
     debug_assert!(*of != at || *out == sum(), "room memo: a loan was written inside the pass");
     (*of == at).then(|| f(out))
+}
+/// `f` on the private owners that could buy on `s`, listed by `of` once a scope, or for this one call outside a scope.
+pub(super) fn owners_seen<T>(s: &GameState, of: impl Fn() -> super::privatebuyers::Buyers, f: impl FnOnce(&super::privatebuyers::Buyers) -> T) -> T {
+    let (memo, at) = (lend(), s as *const GameState as usize);
+    let Some(memo) = memo.filter(|m| { let mut x = m.nums.lock().unwrap(); if x.at == 0 { x.at = at; } x.at == at }) else { return f(&of()) };
+    let (whose, seen) = memo.owners.get_or_init(|| (at, of()));
+    debug_assert!(*whose != at || *seen == of(), "room memo: a private owner's money moved inside the pass");
+    if *whose == at { f(seen) } else { f(&of()) }
 }
 fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
     let Some(memo) = lend() else { return f() };

@@ -327,6 +327,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
             let lot = lot_for(&rec);
             super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
+        let terms = match &winner { Some(super::bidround::Taker::Owner(id)) => super::privatebuyers::terms(s, p, &rec, id, px), _ => None };
         let credit = round(min(max(0.0, mark), max(0.0, claim)));
         let mut px = if bid { px } else { credit };
         {
@@ -353,11 +354,11 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let (gain, depr, rate) = super::sale::taxed_at(s, &h, round(px * (1.0 - RECEIVER_COST)));
         let kept = ReoSurplusKept { share: JsNum(1.0 - super::sale::partner_share(s, &h)), gain: JsNum(gain), depr: JsNum(depr), rate: JsNum(rate) };
         let r = |px: f64| super::insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: Some(kept.clone()) };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None);
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None, terms);
         if buyer.is_none() {
             // (a bidder that could not close paid nothing: the lender holds it for its claim, and so does the record)
             if bid {
-                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None);
+                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None, None);
                 px = credit;
                 if let Some(e) = s.exits.last_mut() { (e.price, e.gain) = (JsNum(credit), JsNum(credit - e.basis.0)); }
             }

@@ -1014,7 +1014,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     if let Some(t) = terms {
         let you = super::privatecredit::firm_short(s);
-        super::privatebuyers::close(s, p, &rec, t, price, Some(&you), &mut super::firmend::StreetMemo::new());
+        super::privatebuyers::close(s, p, &rec, t, price, Some((&you, "player")), &mut super::firmend::StreetMemo::new());
     } else if took.is_none() {
         let short = super::privatecredit::firm_short(s);
         super::comps::record_comp(s, &rec, price, offer.from.as_deref().unwrap_or("a buyer"), &short, false, Some(h.condition.as_str()), false, None);

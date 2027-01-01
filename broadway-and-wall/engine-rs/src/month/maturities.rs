@@ -63,19 +63,22 @@ pub fn street_refi(s: &GameState, r: &Rival, x: &CityLoan, grade: &str, value: f
     Refi { principal, binding }
 }
 
-/// propmarket.ts courthouseBid: the courthouse room's price (px), the best firm's limit (top) and who.
-fn courthouse_bid(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, floor: f64, lot: Option<&Lot>) -> (f64, f64, Option<usize>) {
+/// propmarket.ts courthouseBid: the courthouse room's price (px), the best bidder's limit (top) and who.
+fn courthouse_bid(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, floor: f64, lot: Option<&Lot>) -> (f64, f64, Option<bidround::Taker>) {
     let li = bidround::RoundListing { bbl: bbl.to_string(), ask: mark_v, distress: true, open: true, floor: Some(floor), ..Default::default() };
-    let (bids, _, _) = bidround::bid_round(s, lp, recs, rec, &li, lot, None);
-    let Some(top) = bids.first() else { return (0.0, 0.0, None) };
-    (round(max(bids.get(1).map_or(0.0, |b| b.bid), min(floor, top.bid))), top.bid, Some(top.r))
+    let _books = super::room::room_memo_scope();
+    let (bids, _, view) = bidround::bid_round(s, lp, recs, rec, &li, lot, None);
+    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, None, false));
+    let bids = bidround::bidders(bids.iter().map(|b| (b.r, b.bid)), owners);
+    let Some((who, top)) = bids.first().cloned() else { return (0.0, 0.0, None) };
+    (round(max(bids.get(1).map_or(0.0, |b| b.1), min(floor, top))), top, Some(who))
 }
 /// propmarket.ts foreclosureSale: the courthouse sale's price, whether a third party bid over the credit bid, and who.
-pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, claim: f64, lot: Option<&Lot>) -> (f64, bool, Option<usize>) {
+pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, claim: f64, lot: Option<&Lot>) -> (f64, bool, Option<bidround::Taker>) {
     let credit = min(max(0.0, mark_v), max(0.0, claim));
     if !built(rec) {
         let (px, r) = bidround::forced_sale_bid(s, lp, recs, rec, bbl, mark_v, lot);
-        if px > credit { return (round(px), true, r); }
+        if px > credit { return (round(px), true, r.map(bidround::Taker::Firm)); }
         return (round(credit), false, None);
     }
     let (px, top, r) = courthouse_bid(s, lp, recs, rec, bbl, mark_v, credit, lot);

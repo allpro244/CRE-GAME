@@ -108,8 +108,10 @@ fn buys(s: &GameState, h: &Holder, late: &HashSet<&str>) -> bool {
         && hl::estate_death_m(s, h).is_none()
 }
 
+#[derive(PartialEq)]
 struct Buyer { h: Holder, money: f64, ltv: f64 }
 /// This month's private buyers, by the districts they own in or last sold in.
+#[derive(PartialEq)]
 pub struct Buyers { all: Vec<Buyer>, near: FxMap<String, Vec<usize>> }
 impl Buyers {
     /// `yours`: the building of yours they are asked about.
@@ -142,6 +144,29 @@ impl Buyers {
         out
     }
     pub fn none(&self) -> bool { self.all.is_empty() }
+    /// The two best bids on a building sold by somebody who must sell, from the owners near it: what the building is worth to
+    /// each, less what the `sealed` firms bidding and the other owners leave it room to (None: the bids are called out), and
+    /// never over what its money reaches, with a loan or, at a sale that takes no loan (`cheque`), by itself.
+    fn forced(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, cheque: bool) -> Vec<(String, f64)> {
+        let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
+        let seller = s.streetDeedHolder.as_ref().and_then(|h| h.get(&rec.bbl));
+        let bare = std::cell::OnceCell::new();
+        let mut would: Vec<(f64, &Buyer)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(&b.h.id) != seller)
+            .map(|b| (closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k), b)).filter(|x| x.0 > 0.0).collect();
+        would.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.h.id.cmp(&b.1.h.id)));
+        let n = sealed.map(|firms| firms + would.len() as f64);
+        let mut out: Vec<(String, f64)> = Vec::new();
+        for (limit, b) in would {
+            let most = n.map_or(limit, |n| super::bidround::shaded_bid(limit, n));
+            if out.len() == 2 && most <= out[1].1 { break; }
+            let bid = min(most, if cheque { closingcost::price_for(s, b.money) } else if equity(s, view, b.ltv, most) <= b.money { most } else { reaches(s, view, b.ltv, b.money) }).floor();
+            if !(bid > 0.0) || (out.len() == 2 && bid <= out[1].1) { continue; }
+            out.truncate(1);
+            let at = if out.first().is_some_and(|x| x.1 >= bid) { 1 } else { 0 };
+            out.insert(at, (b.h.id.clone(), bid));
+        }
+        out
+    }
     /// The best offers on a building at its `ask`, from the owners near it that could pay that: each the most the building is
     /// worth to it, less what the `firms` bidding and the other owners leave it room to (bidround.rs shaded_bid), and never over
     /// the ask. `seller`: the owner selling it. `sold`: who sold it to you and for how much, where you are selling: it took that
@@ -174,6 +199,10 @@ pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRec
     let h = owners::holder_by_id(s, p, who).filter(|h| buys(s, h, &late))?;
     let (money, ltv) = (free(s, &h, Some(&rec.bbl)), sl::buyer_advance(s, &h, false));
     let limit = closingcost::price_for(s, hf::holder_keep(s, &h, rec, view, None, None).k);
+    Some((limit, reaches(s, view, ltv, money), equity(s, view, ltv, price) <= money))
+}
+/// The most `money` of an owner's own and its loan buy.
+fn reaches(s: &GameState, view: &DealView, ltv: f64, money: f64) -> f64 {
     let (a, pays) = (min(ltv, view.debt_a), |px: f64| equity(s, view, ltv, px) <= money);
     let (mut lo, mut hi) = (0.0, money / max(0.05, 1.0 - a));
     // (what it needs rises with the price on each side of the one where its loan reaches the least a lender writes, room.rs
@@ -183,7 +212,17 @@ pub fn number(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRec
         if pays(lent) { lo = lent; } else { hi = min(hi, lent); }
     }
     while hi - lo > 1000.0 { let m = (lo + hi) / 2.0; if pays(m) { lo = m; } else { hi = m; } }
-    Some((limit, lo, pays(price)))
+    lo
+}
+/// WHO IS ASKED WHEN A BUILDING MUST BE SOLD: the owners near it as well as the firms. A court's sale is a public
+/// auction and goes to the highest bidder, whoever that is (New York RPAPL 231(1)), and a receiver or a lender's broker calls
+/// everybody who buys there. Only firms were asked, from when owners did not buy: once they did, and a firm paid less for the
+/// small buildings that owners pay more for, half the auctions drew no bid on buildings a neighbor would have bought.
+/// https://www.nysenate.gov/legislation/laws/RPA/231
+/// The two best of their bids, best first (Buyers::forced). None on land: owners buy buildings.
+pub fn forced_bids(s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, cheque: bool) -> Vec<(String, f64)> {
+    if s.holderSaved.as_ref().is_none_or(|m| m.0.is_empty()) || rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
+    super::lots::with_parcels(|p| room::owners_seen(s, || Buyers::of(s, p, None), |b| b.forced(s, rec, view, sealed, cheque)))
 }
 /// An owner's own money in a purchase at `px`: the price, its closing costs and the loan's, less the loan, and the monthly
 /// payments the lender wants to see put aside (holderbooks.rs LIQUID_M).
@@ -220,42 +259,53 @@ pub fn terms(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, who
 }
 
 /// The sale closed on its `terms`: the seller paid, the buyer's loan written and its money paid, the deed in its name
-/// (returned). `yours`: your firm's name where you are the seller, already paid and off the deed (sales.rs accept_sale_offer).
-pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: Terms, price: f64, yours: Option<&str>, memo: &mut super::firmend::StreetMemo) -> String {
-    let Terms { h, sheet, lent, costs, aside } = t;
-    let who = h.id.as_str();
+/// (returned). `yours`: where the building was yours, already paid for and off the deed, your firm's name and who is paid: you
+/// (sales.rs accept_sale_offer), or whoever sells it for your lenders (insolvency.rs convey_foreclosed).
+pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: Terms, price: f64, yours: Option<(&str, &str)>, memo: &mut super::firmend::StreetMemo) -> String {
     let bbl = rec.bbl.clone();
     let seller = crate::state::firm_of(&s.rivals, &bbl);
     let concede = super::comps::seller_key_of(s, p, &bbl);
     let grade = super::flats::grade_of(s, rec);
-    let from = if yours.is_some() { "player".to_string() } else { super::buying::seller_key(s, &bbl, seller) };
+    let from = match yours { Some((_, paid)) => paid.to_string(), None => super::buying::seller_key(s, &bbl, seller) };
     let ask = s.listings.iter().find(|l| l.bbl == bbl).map(|l| (l.ask.0, l.distress == Some(true)));
-    let seller_name = match (seller, yours) { (Some(i), _) => s.rivals[i].name.clone(), (_, Some(you)) => you.to_string(), _ => "a private owner".to_string() };
+    let seller_name = match (seller, yours) { (Some(i), _) => s.rivals[i].name.clone(), (_, Some((you, _))) => you.to_string(), _ => "a private owner".to_string() };
     if yours.is_none() { super::comps::note_concession(s, &concede, ask.map_or(0.0, |x| x.0), price); }
     if from == "x:owner" { transfer::owner_sells(s, p, &bbl, price); }
     if let Some(i) = seller {
         let town = super::maturities::Town::new(s, p);
         transfer::firm_sells(s, &town, i, &bbl, price, false, Some(rec), memo);
     }
+    let name = take_deed(s, p, &bbl, t, price);
+    let distress = ask.is_some_and(|x| x.1);
+    super::comps::record_comp(s, rec, price, &name, &seller_name, distress, Some(grade), false, None);
+    if let Some(i) = seller {
+        let id = s.rivals[i].id.clone();
+        super::firmops::log_firm(s, &id, FirmMove::Sell, format!("Sold {} to {}", rec.address, name), Some(&bbl), Some(price));
+    }
+    name
+}
+/// The cheque an owner brings to a foreclosure auction that takes no loan: its own money, and the closing costs on top of its bid.
+pub fn cheque(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, price: f64) -> Option<Terms> {
+    let costs = closingcost::paid(s, price);
+    owners::holder_by_id(s, p, who).filter(|h| free(s, h, None) >= price + costs).map(|h| Terms { h, sheet: None, lent: 0.0, costs, aside: 0.0 })
+}
+/// The buyer's half of a closing: its money paid, its loan written and the deed in its name (returned).
+pub fn take_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, t: Terms, price: f64) -> String {
+    let Terms { h, sheet, lent, costs, aside } = t;
+    let who = h.id.as_str();
     put_by(s, who, lent - price - costs - aside, None);
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(who).map_or(0.0, |v| v.0);
     cash.set(who, JsNum(was + aside));
     // the register has it from today, not from its next quarterly read: the deed, the loan, and the rent and its payments
-    s.streetDeedHolder.get_or_insert_with(JsMap::new).set(&bbl, h.id.clone());
-    s.streetDeedValue.get_or_insert_with(JsMap::new).set(&bbl, JsNum(round(price)));
-    if let Some(m) = s.registerBuys.as_mut() { m.remove(&bbl); }
+    s.streetDeedHolder.get_or_insert_with(JsMap::new).set(bbl, h.id.clone());
+    s.streetDeedValue.get_or_insert_with(JsMap::new).set(bbl, JsNum(round(price)));
+    if let Some(m) = s.registerBuys.as_mut() { m.remove(bbl); }
     if let Some(l) = sheet.map(|l| l.sign(s)) {
         let term = l.maturityM.0 - l.originM.0;
-        s.streetLoans.get_or_insert_with(JsMap::new).set(&bbl, l);
+        s.streetLoans.get_or_insert_with(JsMap::new).set(bbl, l);
         super::rivaldebt::note_loan_closed(s, None, term);
     }
     sl::read_again(s, p, who);
-    let distress = ask.is_some_and(|x| x.1);
-    super::comps::record_comp(s, rec, price, &h.name, &seller_name, distress, Some(grade), false, None);
-    if let Some(i) = seller {
-        let id = s.rivals[i].id.clone();
-        super::firmops::log_firm(s, &id, FirmMove::Sell, format!("Sold {} to {}", rec.address, h.name), Some(&bbl), Some(price));
-    }
     h.name
 }

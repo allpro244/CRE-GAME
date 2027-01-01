@@ -157,13 +157,14 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 let town=maturities::Town::new(s,p);
                 let rec=town.rec(s,key).expect("collateral");
                 let claim=a[1].as_f64().unwrap();
+                let taker=|t|match t { bidround::Taker::Firm(j)=>json!(&s.rivals[j]), bidround::Taker::Owner(id)=>json!({"id":privatebuyers::key(&id)}) };
                 town.read(s,|lp,recs,lot|{
                     if name=="court" {
                         let (px,top,i)=maturities::courthouse_bid(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
-                        json!({"px":px,"top":top,"r":i.map(|j|&s.rivals[j])})
+                        json!({"px":px,"top":top,"r":i.map(taker)})
                     } else {
                         let (px,bid,i)=maturities::foreclosure_sale(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
-                        json!({"px":px,"bid":bid,"winner":i.map(|j|&s.rivals[j])})
+                        json!({"px":px,"bid":bid,"winner":i.map(taker)})
                     }
                 })
             }),

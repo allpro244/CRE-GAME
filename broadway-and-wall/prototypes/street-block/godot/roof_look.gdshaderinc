@@ -186,7 +186,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		// clay: the red lids of tanks are plywood, tile copings and chimney pots lose their orange
 		if (rg > 1.38 && rg < 1.54 && bg > 0.74 && bg < 0.82) {
-			if (light > 0.08 && light < 0.118 && rg > 1.445 && bg > 0.76 && up > 0.45 && up < 0.985) c = vec3(0.19, 0.135, 0.09);      // (on photographs 190 145 110 in the sun)
+			if (light > 0.08 && light < 0.118 && rg > 1.445 && bg > 0.76 && up > 0.45 && up < 0.985) c = vec3(0.27, 0.192, 0.108);      // (on photographs 190 145 110 to 215 170 110 in the sun: the tan dots by which one knows a tank from afar)
 			else if (s.g > 0.372 && s.g < 0.42 && bg < 0.795) c = roof_gray(c, light * 0.85, 0.6);
 			else return up > 0.985 && y > 4.0 ? ROOF_EDGE + own : ROOF_NONE;      // (and a coping of terracotta is flashed like any other)
 			return ROOF_PLAIN;

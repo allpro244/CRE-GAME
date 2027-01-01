@@ -237,7 +237,8 @@ async function play(run) {
     const v = val(h), w = want[h.bbl], r = rec(h.bbl), d = { b: h.bbl, price, value: Math.round(v), basis: Math.round(h.costBasis), occ: built(r) ? +occ(h).toFixed(2) : null, use: r.class, sf: r.bldgArea, bids: n,
       loan: Math.round(h.loan?.balance ?? 0), net: Math.round(E.sellerCashAtClose(g, P, now(h), price)), fundPart: h.fundShare ?? (h.fundOwned ? 1 : 0), deliveredM: h.deliveredM, boughtM: h.boughtM, why: w?.why, waited: w ? g.month - w.since : null };
     const nw0 = E.netWorth(g, P), r2 = act("acceptSaleOffer", h.bbl);
-    if (!g.holdings[h.bbl]) { note("sell", { ...d, nwChange: Math.round(E.netWorth(g, P) - nw0) }); delete want[h.bbl]; return true; }
+    // (signed is sold: it closes on its own month)
+    if (!g.holdings[h.bbl] || g.holdings[h.bbl].sale?.offer?.contract) { note("sell", { ...d, nwChange: Math.round(E.netWorth(g, P) - nw0) }); delete want[h.bbl]; return true; }
     return !r2.err && false;
   };
   /** The least share of today's value taken: near it at first, less the longer nobody pays it. Forced sales take what there is. */

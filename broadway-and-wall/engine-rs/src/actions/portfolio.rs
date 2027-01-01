@@ -144,6 +144,7 @@ pub fn portfolio_settlement(s: &mut GameState, p: &P, bbls: &[String], price: f6
 
 /// portfolio.ts listPortfolio(s, parcels, bbls, ask).
 fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcome {
+    if let Some(why) = signed_bar(s) { return Outcome::err(why); }
     if s.portfolioSale.as_ref().is_some_and(|ps| ps.unsolicited != Some(true)) { return Outcome::err("You already have a package for sale. One at a time."); }
     let mut clean: Vec<String> = Vec::new();
     for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
@@ -193,6 +194,7 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
 /// portfolio.ts repricePortfolio(s, ask).
 fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
     let Some(ps) = s.portfolioSale.as_mut() else { return Outcome::err("You have no package for sale.") };
+    if ps.bids.iter().any(|b| b.signedM.is_some()) { return Outcome::err("The package is under contract."); }
     if ps.unsolicited == Some(true) { return Outcome::err("This is an unsolicited bid, so there is no asking price to change. Counter or decline."); }
     if ask <= 0.0 { return Outcome::err("Enter a price."); }
     let old = ps.ask.0;
@@ -204,6 +206,11 @@ fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
         news(s, NewsItemKind::Info, format!("Package repriced to {}.", money(ask)));
     }
     said("Repriced.")
+}
+
+/// A package you have signed away, in words.
+fn signed_bar(s: &GameState) -> Option<String> {
+    crate::month::portfolio::signed(s).map(|(b, m)| format!("Your package is under contract to {}, closing {}.", b.name, crate::month::econ::month_label(m)))
 }
 
 /// The bid a decision is about: the bidder named, or the best one where nobody is.
@@ -218,6 +225,7 @@ fn bid_of(s: &GameState, who: &str) -> Result<(usize, PortfolioSaleBidsItem), St
 /// (its bid stands to its date, final) or, a limit's room again past it, a goodbye. Neither is back at the same number (let_go).
 fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
     let (at, best) = match bid_of(s, who) { Ok(x) => x, Err(e) => return Outcome::err(e) };
+    if let Some(why) = signed_bar(s) { return Outcome::err(why); }
     if best.countered == Some(true) { return Outcome::err("Already countered. One counter per bid."); }
     let stretch = price / max(1.0, best.price.0);
     if stretch <= 1.005 { return Outcome::err("That is their final price. Accept or decline."); }
@@ -255,6 +263,40 @@ fn bid_gone(s: &mut GameState, bid: &PortfolioSaleBidsItem, why: String) -> Outc
     Outcome { keep: true, ..Outcome::err(why) }
 }
 
+/// You take a bid for the package: the contract is signed today and closes when the buyer is ready, as one building's does
+/// (month/sales.rs sign_offer). The other bidders are let go.
+fn sign_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
+    if let Some((_, m)) = crate::month::portfolio::signed(s) {
+        if s.month.0 >= m { return accept_portfolio_bid(s, p, who); }
+        return Outcome::err(format!("The package closes in {}. The buyer cannot close sooner.", crate::month::econ::month_label(m)));
+    }
+    crate::month::portfolio::stamp_closings(s, p);
+    let before = s.clone();
+    // (what would stop the closing stops the signing)
+    let r = accept_portfolio_bid(s, p, who);
+    if r.err.is_some() { return r; }
+    *s = before;
+    let Ok((at, bid)) = bid_of(s, who) else { return Outcome::err("No open bid.") };
+    let m = s.month.0 + bid.closeM.map_or(crate::month::tables::CONTRACT_CLOSE_M, |v| v.0);
+    let ps = s.portfolioSale.as_mut().unwrap();
+    let n = ps.bbls.len();
+    ps.bids = vec![PortfolioSaleBidsItem { signedM: Some(JsNum(m)), expiresM: JsNum(m), ..ps.bids[at].clone() }];
+    news(s, NewsItemKind::Deal, format!("Package under contract · {n} buildings · {} · {}. Closes {}.", bid.name, money(bid.price.0), crate::month::econ::month_label(m)));
+    said(format!("Package under contract with {} at {}. Closes {}.", bid.name, money(bid.price.0), crate::month::econ::month_label(m)))
+}
+/// The month a signed package is due: it closes, or its buyer gets one month more, or the contract ends and the package is
+/// back before every buyer.
+pub fn close_signed(s: &mut GameState, p: &P) {
+    let Some((bid, m)) = crate::month::portfolio::signed(s).map(|(b, m)| (b.clone(), m)) else { return };
+    if s.month.0 < m { return; }
+    let r = accept_portfolio_bid(s, p, &bid.name);
+    let Some(why) = r.err else { return };
+    let month = s.month.0;
+    let Some(b) = s.portfolioSale.as_mut().and_then(|x| x.bids.iter_mut().find(|b| b.name == bid.name)) else { return };
+    if b.held == Some(true) { bid_gone(s, &bid, format!("The package sale to {} is off. {why}", bid.name)); return; }
+    (b.held, b.signedM, b.expiresM) = (Some(true), Some(JsNum(month + 1.0)), JsNum(month + 1.0));
+    news(s, NewsItemKind::Warn, format!("Package closing failed: {why} The buyer waits until {}.", crate::month::econ::month_label(month + 1.0)));
+}
 /// portfolio.ts acceptPortfolioBid(s, parcels, who): the bid named closes (the best, where none is). Every deed settles on its own leg of
 /// the one price (portfolioSettlement): its payoffs, its fees, its deposits, its exit and its comp; the pool repaid
 /// where it falls through its floor; the sponsor's gain into a 1031 (the fund's taxed at the close); and the deeds
@@ -654,10 +696,10 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     Some(match name {
         "listPortfolio" => { let (b, ask) = (bbls(a), num(a, 1)); lots::with_parcels(|p| list_portfolio(s, p, &b, ask)) }
         // portfolio.ts delistPortfolio(s): the process ended, whatever it was
-        "delistPortfolio" => { s.portfolioSale = None; Outcome::ok() }
+        "delistPortfolio" => match signed_bar(s) { Some(why) => Outcome::err(why), None => { s.portfolioSale = None; Outcome::ok() } },
         "repricePortfolio" => reprice_portfolio(s, num(a, 0)),
         "counterPortfolio" => counter_portfolio(s, num(a, 0), &super::text(a, 1)),
-        "acceptPortfolioBid" => { let who = super::text(a, 0); lots::with_parcels(|p| accept_portfolio_bid(s, p, &who)) }
+        "acceptPortfolioBid" => { let who = super::text(a, 0); lots::with_parcels(|p| sign_portfolio_bid(s, p, &who)) }
         "listStreetPortfolio" => { let (b, ask) = (bbls(a), arg(a, 1).as_f64()); in_place(lots::with_parcels(|p| list_street_portfolio(s, p, &b, ask))) }
         "buyPortfolio" => { let id = super::text(a, 0); let px = arg(a, 1).as_f64(); lots::with_parcels(|p| buy_portfolio(s, p, &id, px)) }
         "offerStreetBook" => { let (id, px) = (super::text(a, 0), num(a, 1)); lots::with_parcels(|p| offer_street_book(s, p, &id, px)) }

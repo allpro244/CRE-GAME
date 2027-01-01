@@ -83,6 +83,7 @@ const DESKS: readonly { id: Page; label: string; find?: string; jump?: string }[
 const LENSES: readonly { id: Lens; label: string; find: string }[] = [
   { id: "none", label: "Map: no colors", find: "plain off" },
   { id: "listings", label: "Map: for sale", find: "listings" },
+  { id: "value", label: "Map: property value", find: "appraised worth price" },
   { id: "land", label: "Map: land value", find: "price per sf" },
   { id: "demand", label: "Map: demand", find: "location transit jobs trains" },
   { id: "sites", label: "Map: vacant land", find: "lots sites" },

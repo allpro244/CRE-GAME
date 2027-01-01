@@ -234,3 +234,60 @@ fn one_counter_to_every_bidder_is_answered_as_each_would_alone() {
     act("bestAndFinal", json!([b])).unwrap();
     assert!(act("counterAll", json!([b, was[0].price.0 * 2.0])).unwrap_err().contains("best and final"));
 }
+
+/// Your standing order on bids: every bidder under your asking price hears it from your broker, and only a bid inside the range
+/// you set stops the clock or needs an answer.
+#[cfg_attr(test, test)]
+fn your_broker_counters_every_bid_and_shows_you_the_near_ones() {
+    let order = |v: Value| { let r = engine_rs::iface_call("setStanding", &json!([v]).to_string(), false); assert!(!r.starts_with("error"), "{}", &r[..r.len().min(200)]); };
+    // (asked a little over its appraisal: some bids come in near that, some well under)
+    let town_at = |on: Option<f64>| {
+        let mine: Vec<(String, f64)> = town(None, None).into_iter().map(|(b, v)| { let ask = (v * 1.05).round(); act("repriceListing", json!([b, ask])).unwrap(); (b, ask) }).collect();
+        if let Some(w) = on { order(json!({ "counterWithin": w })); }
+        mine
+    };
+    let rows = || -> Vec<(String, bool)> { look(|s| lots::with_parcels(|p| engine_rs::attention::attention_items(s, Some(p)))).into_iter().filter(|i| i.key.starts_with("sale-bids:") || i.key.starts_with("for-sale:")).map(|i| (i.key, i.soft == Some(true))).collect() };
+    let run = |on: Option<f64>| {
+        let mine = town_at(on);
+        let (mut shown, mut kept, mut walked_near, mut best) = (0, 0, 0, std::collections::BTreeMap::new());
+        let mut took = 0u128;
+        for _ in 0..8 {
+            let was: Vec<Vec<Bid>> = mine.iter().map(|(b, _)| live(b)).collect();
+            let t = std::time::Instant::now();
+            month();
+            took += t.elapsed().as_millis();
+            let rows = rows();
+            for ((b, ask), was) in mine.iter().zip(&was) {
+                let now = live(b);
+                let top = now.iter().map(|x| x.price.0).fold(0.0, f64::max);
+                let e = best.entry(b.clone()).or_insert(0.0f64);
+                *e = e.max(top / ask);
+                let loud = rows.iter().any(|(k, soft)| k.starts_with(&format!("sale-bids:{b}:")) && !soft);
+                if let Some(w) = on {
+                    for x in now.iter().filter(|x| x.price.0 < *ask) { assert!(x.countered == Some(true), "{b}: {} at {} of {ask} was not countered", x.name, x.price.0); }
+                    assert_eq!(loud, top >= (ask * (1.0 - w)).round(), "{b}: best {top} of {ask}, on your desk: {loud}");
+                    assert!(!said(b).iter().any(|t| t.starts_with("card:")), "{:?}", said(b));
+                    walked_near += was.iter().filter(|x| x.price.0 >= (ask * (1.0 - w)).round() && !now.iter().any(|n| n.name == x.name)).count();
+                }
+                if loud { shown += 1 } else if !now.is_empty() { kept += 1 }
+            }
+        }
+        let log = look(|s| s.standingLog.iter().flatten().filter(|x| x.k == "bid").count());
+        println!("{on:?}: bids on the desk in {shown} building months, with the broker in {kept}, {log} came into range on a counter, {walked_near} near bids gone; {took} ms for 8 months; best bid against asking {:?}", best.values().map(|x| (x * 100.0).round()).collect::<Vec<_>>());
+        (shown, kept, log, best)
+    };
+    let (shown0, kept0, log0, best0) = run(None);
+    assert!(kept0 == 0 && log0 == 0);
+    let (shown, kept, log, best1) = run(Some(0.1));
+    assert!(shown < shown0 && kept > 0, "{shown} of {shown0} still reach you, {kept} kept");
+    assert!(log > 0, "no counter brought a bid into range");
+    let (a, b): (f64, f64) = (best0.values().sum(), best1.values().sum());
+    assert!(b >= a, "countering at asking brought lower bids: {b} against {a}");
+    // given in the middle of a month, it is carried out at once, and taken back it leaves every bid with you
+    let mine = town_at(None);
+    month();
+    order(json!({ "counterWithin": 0.1 }));
+    assert!(mine.iter().flat_map(|(b, ask)| live(b).into_iter().filter(move |x| x.price.0 < *ask)).all(|x| x.countered == Some(true)));
+    order(json!({}));
+    for (b, _) in &mine { assert!(live(b).is_empty() || rows().iter().any(|(k, _)| k.starts_with(&format!("sale-bids:{b}:"))), "{b}"); }
+}

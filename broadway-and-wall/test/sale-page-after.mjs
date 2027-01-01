@@ -2,6 +2,7 @@
 // THE SELL PAGE AGAINST THE SALE (FINDINGS_FIRST_TIME_PLAYER.md 14). Buildings bought with a loan, held and sold: the
 // equity multiple the page shows at a price, against the one the sales record writes when it closes at that price; and
 // the broker's estimate of the best bid, against the best bid that came.
+import { closeSale } from "./close-now.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -53,7 +54,7 @@ async function runSeed(seed) {
       if (!o) continue;
       const p = E.saleProceedsToSeller(g, parcels, h, o.price), ret = E.returnsToDate(g, parcels).find((x) => x.bbl === bbl);
       if (ret) est[bbl].page = { m: g.month, px: o.price, mult: multipleSoldAt(ret, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.bills) };
-      const r = E.acceptSaleOffer(g, parcels, bbl);
+      const r = closeSale(E, g, parcels, bbl);
       if (!r.err) g = r.s;
     }
     g = E.advanceMonth(g, parcels, bbls, adjacency);

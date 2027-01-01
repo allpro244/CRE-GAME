@@ -182,7 +182,10 @@ impl LossCurve {
         Self { t, kk, sd, nu_t, pw, owed_k, d1c, rec_e, left }
     }
     /// How likely the income falls short before the balloon, the loss where it does, and the loss at the balloon where not.
-    fn parts(&self, l: f64) -> (f64, f64, f64) {
+    fn parts(&self, l: f64) -> (f64, f64, f64) { self.tails(l).0 }
+    /// `parts`, and what its slope is made of (`look`): the chance's own, and the share of the balloon's loss made good.
+    #[inline]
+    fn tails(&self, l: f64) -> ((f64, f64, f64), (f64, f64, f64)) {
         let Self { t, kk, sd, nu_t, pw, owed_k, d1c, rec_e, left } = *self;
         let bar = l * kk;
         let (lb, inside) = (l * left, bar > 0.0 && bar < 1.0);
@@ -192,34 +195,90 @@ impl LossCurve {
         let d1 = if lb > 0.0 { (log(T::RECOVERY / lb) + d1c) / sd } else { 0.0 };
         let d2 = if lb > 0.0 { d1 - sd } else { 0.0 };
         let [near, far, owed, back] = norm_cdfs([a, b, -d2, -d1]);
-        let hit = if inside {
-            // (not pows::pow: each trial advance is a new number, and would only push out the ones asked for again)
-            min(1.0, near + crate::fmath::pow(bar, pw) * far)
-        } else if bar >= 1.0 { 1.0 } else { 0.0 };
+        // (not pows::pow: each trial advance is a new number, and would only push out the ones asked for again)
+        let again = if inside { crate::fmath::pow(bar, pw) * far } else { 0.0 };
+        let hit = if inside { min(1.0, near + again) } else if bar >= 1.0 { 1.0 } else { 0.0 };
         let owed_mid = l * owed_k / 2.0;
         let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
         let b_el = if lb > 0.0 { max(0.0, (lb * owed - rec_e * back) / (lb * t)) } else { 0.0 };
-        (hit, term_loss, lb * b_el * t)
+        ((hit, term_loss, lb * b_el * t), (a, again, if lb > 0.0 { rec_e * back } else { 0.0 }))
     }
     fn at(&self, l: f64) -> f64 {
         if !(l > 0.0) { return 0.0; }
         let (hit, term_loss, balloon_loss) = self.parts(l);
         hit * term_loss + (1.0 - hit) * balloon_loss
     }
+    /// The loss at `x` in its parts; None outside the advances a search tries.
+    fn look(&self, x: f64) -> Option<Look> {
+        if !(x > 0.0 && x < 0.98) { return None; }
+        let ((hit, term, balloon), tail) = self.tails(x);
+        Some(Look { x, hit, term, balloon, tail })
+    }
+    /// The loss a year at a look, and its slope.
+    fn rise(&self, k: &Look) -> (f64, f64) {
+        let (Look { x, hit, term, balloon, tail: (a, again, back) }, d) = (*k, k.x * self.t);
+        let rise = if hit < 1.0 { (2.0 * PDF_AT_NOUGHT * exp(-a * a / 2.0) / self.sd + self.pw * again) / x } else { 0.0 };
+        ((hit * term + (1.0 - hit) * balloon) / d, rise * (term - balloon) / d + (1.0 - hit) * back / (x * d))
+    }
+    /// Where the search for the advance that spends `budget` turns: every advance up to the first number loses less than the
+    /// budget a year, and every one from the second on loses more, so the search need only work out the trial advances
+    /// between them. The curve rises all the way there (`passes`: below, as long as `balloon` is under the budget; above, as
+    /// long as `term` is over it), so one look on either side of the turning point settles all the rest. `from` is a look
+    /// already taken; the next ones go where a cubic through the last two and their slopes meets the budget, which comes
+    /// within `fine` of it in two or three. (0 and infinity where a side can't be told: then the search asks.)
+    fn around(&self, budget: f64, lo: f64, from: Look, fine: f64) -> (f64, f64) {
+        const NONE: (f64, f64) = (0.0, f64::INFINITY);
+        // [M] limits on the sum's own rounding, as in `passes`, which this reads as it is worked out: a few parts in 1e15
+        let hair = budget * 1e-8 + 1e-10;
+        let over = budget + hair;
+        // (where a market falls so fast that the chance is a small difference of large numbers, `erf`'s error shows in it)
+        if !(budget > 1e-5 && from.term / (from.x * self.t) >= over && self.nu_t > -self.sd) { return NONE; }
+        let side = |k: &Look, el: f64| if el >= over { 1 } else if el < budget - hair && k.balloon / (k.x * self.t) < budget - hair { -1 } else { 0 };
+        let (mut a, mut b) = NONE;
+        let (mut p_x, (mut p_el, mut p_slope)) = (from.x, self.rise(&from));
+        match side(&from, p_el) { 1 => b = from.x, -1 => a = from.x, _ => {} }
+        let mut at = p_x - (p_el - budget) / p_slope;
+        for n in 0..8 {
+            let (under, above) = (max(a, lo), min(b, 0.98));
+            if !(under < above) { break; }
+            let step = max(1.2 * hair / p_slope, fine);
+            let x = if n == 0 { at } else if a == 0.0 || (b < f64::INFINITY && at - a > b - at) { at - step } else { at + step };
+            // (an answer at or under the least advance is told from there)
+            let x = if x > under && x < above { x } else if a == 0.0 && x <= lo && b > lo { lo } else { (under + above) / 2.0 };
+            let Some(k) = self.look(x) else { break };
+            let (el, slope) = self.rise(&k);
+            match side(&k, el) { 1 => b = x, -1 => a = x, _ => if (el - budget).abs() > hair { break } }
+            if a > 0.0 && b - a <= 5.0 * step { break; }
+            let (y0, y1) = (p_el - budget, el - budget);
+            let (h, t) = (y1 - y0, -y0 / (y1 - y0));
+            let (t2, t3) = (t * t, t * t * t);
+            let on = (2.0 * t3 - 3.0 * t2 + 1.0) * p_x + (t3 - 2.0 * t2 + t) * h / p_slope + (3.0 * t2 - 2.0 * t3) * x + (t3 - t2) * h / slope;
+            at = if on > max(a, lo) && on < min(b, 0.98) { on } else { x - y1 / slope };
+            (p_x, p_el, p_slope) = (x, el, slope);
+        }
+        (a, b)
+    }
+}
+/// 1 over the root of 2 pi: the bell curve's height at its middle.
+const PDF_AT_NOUGHT: f64 = 0.3989422804014327;
+/// One look at a `LossCurve`: the advance, how likely the income falls short, the loss where it does, the loss at the balloon
+/// where not, and what the slope is made of.
+#[derive(Clone, Copy)]
+struct Look { x: f64, hit: f64, term: f64, balloon: f64, tail: (f64, f64, f64) }
+impl Look {
     /// Whether the search for the advance that spends `budget` (`advance_until`, nothing ahead of the loan) surely ends at
-    /// `x` or higher, from one look at `x`. The loss a year is an average of two: `term`, the same at every advance, and
+    /// `x` or higher, from this one look at `x`. The loss a year is an average of two: `term`, the same at every advance, and
     /// `balloon`, which rises with it, weighted by `hit`, which rises too. So with the average under the budget at `x`,
     /// it is under it at every smaller advance as well if `balloon` is (both are under it, or `term` is over it and the
     /// average has only risen on the way to `x`). False where that can't be told; the hair's breadth covers the rounding, and a
     /// budget next to nothing is left to the search, where the curve is no smoother than `erf`'s own error (1.5e-7).
-    fn passes(&self, x: f64, budget: f64) -> bool {
+    fn passes(&self, on: &LossCurve, budget: f64) -> bool {
         // [M] limits on this sum's own rounding, not on any loan: a search answers wherever they say no
         const HAIR: f64 = 1e-4;   // [M]
         const LEAST: f64 = 1e-5;  // [M] over 60 times the error of `erf` (Abramowitz & Stegun 7.1.26: 1.5e-7)
-        if !(x > 0.0 && x < 0.98 && budget > LEAST) { return false; }
-        let (hit, term, balloon) = self.parts(x);
-        let most = budget * (1.0 - HAIR) * x * self.t;
-        balloon < most && hit * term + (1.0 - hit) * balloon < most
+        if !(budget > LEAST) { return false; }
+        let most = budget * (1.0 - HAIR) * self.x * on.t;
+        self.balloon < most && self.hit * self.term + (1.0 - self.hit) * self.balloon < most
     }
 }
 
@@ -441,21 +500,27 @@ impl Sheet {
 // consumes a capped or rounded result can prove that result is already
 // fixed. Raw advances still use the original 40 steps and callback order.
 fn advance_until(d: &Sheet, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> bool) -> f64 {
-    let p = &d.product;
-    let budget = d.budget;
-    let t = max(1.0, p.term_m / 12.0);
-    let curve = d.curve(at);
+    search(&d.curve(at), d.budget, attach, (0.0, f64::INFINITY), done)
+}
+/// The search itself. `known`: advances up to the first surely spend less than the budget, and those from the second on
+/// more (`LossCurve::around`), so those needn't be worked out.
+fn search(curve: &LossCurve, budget: f64, attach: f64, known: (f64, f64), done: impl Fn(f64, f64) -> bool) -> f64 {
+    let t = curve.t;
     let loss = |l: f64| curve.at(l);
     let lo0 = if attach > 0.0 { loss(attach) } else { 0.0 };
     let el = |l: f64| if attach > 0.0 && l > attach { (loss(l) - lo0) / ((l - attach) * t) }
         else if l > 0.0 { loss(l) / (l * t) } else { 0.0 };
     let mut lo = max(0.2, attach + 0.01);
     let mut hi = 0.99;
+    let (under, over) = known;
+    debug_assert!(attach == 0.0 || known == (0.0, f64::INFINITY));
     if done(lo, hi) { return lo; }
-    if !(lo >= hi || el(lo) > budget) {
+    let dear = |l: f64| { let v = l >= over || (l > under && el(l) > budget); debug_assert_eq!(v, el(l) > budget); v };
+    let cheap = |l: f64| { let v = l <= under || (l < over && el(l) < budget); debug_assert_eq!(v, el(l) < budget, "at {l}, known {known:?}"); v };
+    if !(lo >= hi || dear(lo)) {
         for _ in 0..40 {
             let m = (lo + hi) / 2.0;
-            if el(m) < budget { lo = m; if done(lo, hi) { return lo; } } else { hi = m; }
+            if cheap(m) { lo = m; if done(lo, hi) { return lo; } } else { hi = m; }
         }
     }
     lo
@@ -472,15 +537,21 @@ fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: 
     let rel = 0.0;
     let adjusted = |l: f64| l * max(1.0, over) + worn + rel;
     let sheet = |l: f64| fixed(max(0.20, min(p.max_ltv - 0.03, adjusted(l))), 4);
-    // most sheets stop at their policy ceiling: where the risk model surely allows that much, there is nothing to search
+    // most sheets stop at their policy ceiling: where the risk model surely allows that much, there is nothing to search,
+    // and where it doesn't, that look says about where the search ends
+    let curve = d.curve(at);
+    let mut known = (0.0, f64::INFINITY);
     if attach == 0.0 {
         let x = (p.max_ltv - 0.03 - worn) / max(1.0, over) + 1e-9;
-        if adjusted(x) >= p.max_ltv - 0.03 && d.curve(at).passes(x, d.budget) {
-            debug_assert!(sheet(x).to_bits() == sheet(advance_until(d, attach, at, |_, _| false)).to_bits());
-            return sheet(x);
+        if let Some(look) = curve.look(x) {
+            if adjusted(x) >= p.max_ltv - 0.03 && look.passes(&curve, d.budget) {
+                debug_assert!(sheet(x).to_bits() == sheet(advance_until(d, attach, at, |_, _| false)).to_bits());
+                return sheet(x);
+            }
+            known = curve.around(d.budget, 0.2, look, if ltv_only { 1e-5 } else { 1e-9 });
         }
     }
-    let model = advance_until(d, attach, at, |lo, hi| {
+    let model = search(&curve, d.budget, attach, known, |lo, hi| {
         // Positive multiplier, monotone clamps and the same decimal rounding
         // as the published sheet. Check only once the bracket is narrow.
         ltv_only && (adjusted(lo) >= p.max_ltv - 0.03
@@ -569,9 +640,14 @@ fn size_on(d: &Sheet, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab:
         let at = LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) };
         // the smallest advance at which another test decides: where the risk model surely allows it, nothing is searched
         let x = min(by_ltv, min(by_debt_yield, by_cover)) / price * (1.0 + 1e-12) + 1e-9;
-        let sure = x > 0.2 && enough(x, x) && LossCurve::of(p, d.base.v, over_yield(p, k_uw, yield_pct), balloon_left(p, uw_rate)).passes(x, d.budget);
+        let curve = LossCurve::of(p, d.base.v, over_yield(p, k_uw, yield_pct), balloon_left(p, uw_rate));
+        let look = if x > 0.2 { curve.look(x) } else { None };
+        let sure = look.is_some_and(|k| enough(x, x) && k.passes(&curve, d.budget));
         debug_assert!(!sure || { let full = advance_until(d, 0.0, at, |_, _| false); full >= x });
-        (if sure { x } else { advance_until(d, 0.0, at, enough) }) * price
+        (if sure { x } else {
+            let known = look.map_or((0.0, f64::INFINITY), |k| curve.around(d.budget, 0.2, k, 0.2 / price));
+            search(&curve, d.budget, 0.0, known, enough)
+        }) * price
     } else { 0.0 };
     let by_dscr = min(by_model, by_cover);
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
@@ -940,7 +1016,7 @@ mod tests {
             if !(el(lo) > budget) { for _ in 0..40 { let m = (lo + hi) / 2.0; if el(m) < budget { lo = m } else { hi = m } } }
             for x in [u(0.2, 0.97), lo - 1e-3, lo - 1e-7, lo + 1e-7, lo + 1e-3] {
                 if x <= 0.2 { continue; }
-                let sure = curve.passes(x, budget);
+                let sure = curve.look(x).is_some_and(|k| k.passes(&curve, budget));
                 assert!(!sure || lo >= x, "{} at {x}: the search stops at {lo} (sigma {}, mu {}, rate {rate}, budget {budget})", p.id, v.sigma, v.mu);
                 if x < lo - 0.01 && budget > 1e-5 { could += 1; said += sure as usize; }
             }

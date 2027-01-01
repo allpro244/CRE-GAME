@@ -166,7 +166,7 @@ fn month_label(m: f64) -> String { crate::month::econ::month_label(m) }
 fn idx_of(a: &[Value], i: usize) -> Option<usize> { arg_num(a, i).filter(|x| *x >= 0.0 && x.fract() == 0.0).map(|x| x as usize) }
 fn empty_offer(price: f64, expires: f64, from: &str, firm_id: Option<String>) -> HoldingSaleOffer {
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: firm_id, retrade: None, held: None, heldWhy: None, contract: None,
-        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, limit: None }
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, closeM: None, limit: None }
 }
 
 /// actions.ts counterSale(s, parcels, bbl, price): your number to the buyer behind the offer on your desk.
@@ -365,6 +365,63 @@ fn counter_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &s
     Answer::msg(format!("{head}: {tail}"))
 }
 
+/// YOUR STANDING ORDER ON BIDS (month/standingorders.rs): your broker puts your asking price to every bidder under it, as you
+/// would with counter_all. One further off than the order shows you is asked each month. One inside that is asked once and is
+/// yours from then on: a buyer near the end of its search walks from a price over its limit, and a bid you want to see is not
+/// put at that risk again without you.
+pub(crate) fn broker_counters(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) {
+    use crate::month::standingorders::{broker_has, counters_bids, did};
+    if !counters_bids(s) { return; }
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()).filter(|x| x.unsolicited != Some(true)) else { return };
+    let px = sale.ask.0;
+    // (each firm is asked on today's money, as when you ask)
+    let noted = s.monthReserve.take();
+    let mut came: Vec<(String, f64, f64)> = Vec::new();
+    if let Some(o) = sale.offer.as_ref() {
+        // the one offer there is: a quiet listing's, or the next in line's once the buyer in front has gone
+        let fresh = o.contract != Some(true) && o.held != Some(true) && o.countered != Some(true) && o.retrade.is_none() && o.counterM.is_none_or(|c| c.0 != s.month.0);
+        if fresh && o.price.0 < px && (o.counterM.is_none() || broker_has(s, &sale, o.price.0)) {
+            let (was, who) = (o.price.0, o.from.clone().unwrap_or_default());
+            let _ = counter_sale(s, p, bbl, Some(px));
+            if let Some(now) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.offer.as_ref()).filter(|n| n.from == o.from).map(|n| n.price.0) { came.push((who, was, now)); }
+        }
+    } else if sale.round.map_or(0.0, |v| v.0) == 0.0 {
+        let bids = sale.bids.clone().unwrap_or_default();
+        let ask = |b: &Bid| b.dropped != Some(true) && b.r#final != Some(true) && b.price.0 < px && b.counterM.is_none_or(|c| c.0 != s.month.0)
+            && (b.countered != Some(true) || broker_has(s, &sale, b.price.0));
+        let to: Vec<usize> = (0..bids.len()).filter(|&i| ask(&bids[i])).collect();
+        let answers: Vec<_> = to.iter().map(|&i| (i, ask_bidder(s, p, bbl, i, px, rivals_of(&bids, i)))).collect();
+        for (i, (mv, read)) in answers {
+            let said = settle_answer(s, bbl, i, px, mv, read);
+            let was = bids[i].price.0;
+            match said {
+                Said::Agreed => came.push((bids[i].name.clone(), was, px)),
+                Said::Raised(now) => came.push((bids[i].name.clone(), was, now)),
+                Said::Walked if !broker_has(s, &sale, was) => {
+                    let at = rec_of(s, p, bbl).map_or_else(|| bbl.to_string(), |r| r.address);
+                    news(s, NewsItemKind::Warn, format!("{} walked · {at} · bid {}, your broker countered at {}.", bids[i].name, money(was), money(px)));
+                }
+                _ => {}
+            }
+        }
+        if !to.is_empty() { crate::month::sales::rank_bids(bids_of(s, bbl)); }
+    }
+    s.monthReserve = noted;
+    for (who, was, now) in came {
+        if now <= was || broker_has(s, &sale, now) { continue; }
+        did(s, "bid", Some(bbl), Some(&who), now);
+        if sale.offer.is_some() { continue; }   // (counter_sale has said it)
+        let at = rec_of(s, p, bbl).map_or_else(|| bbl.to_string(), |r| r.address);
+        news(s, NewsItemKind::Deal, format!("Bid raised · {at} · {who} · {} from {}, after your broker's counter.", money(now), money(was)));
+    }
+}
+/// The order as it is given: the bids already in are countered now, not next month.
+pub(crate) fn broker_counters_all(s: &mut GameState) {
+    if !crate::month::standingorders::counters_bids(s) { return; }
+    let on: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.is_some()).map(|(b, _)| b.clone()).collect();
+    lots::with_parcels(|p| for b in &on { broker_counters(s, p, b); });
+}
+
 /// actions.ts bestAndFinal(s, parcels, bbl): the list called for its best and final (the top three, on today's books).
 pub(crate) fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) -> Answer {
     let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("No bids to go back to.") };
@@ -465,27 +522,27 @@ pub(crate) fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
         return Answer::msg(format!("{} cut its bid to {}: {reason}.", b.name, money(walk)));
     }
     crate::month::sales::note_taken(s, b.firmId.as_deref(), false, false);
-    let close_m = m + T::CONTRACT_CLOSE_M;
+    let close_m = m + b.closeM.map_or(T::CONTRACT_CLOSE_M, |v| v.0);
     let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     let mut o = empty_offer(b.price.0, close_m, &b.name, b.firmId.clone());
     o.contract = Some(true);
+    o.closeM = b.closeM;
     o.cover = next;
     ns.offer = Some(o);
     ns.bids = None;
-    news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}. Early close and 1031 available.", b.name, money(b.price.0), month_label(close_m)));
+    news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}.", b.name, money(b.price.0), month_label(close_m)));
     Answer::msg(format!("Under contract with {} at {}. Closes {}.", b.name, money(b.price.0), month_label(close_m)))
 }
 
 /// The sale actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
     const NAMES: [&str; 10] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "counterAll", "bestAndFinal", "acceptBid"];
-    // actions.ts acceptSaleOffer: its checks read the state as handed, and sales.rs accept_sale_offer settles the
-    // clone's reserves where TypeScript clones (a refusal is the state as it was)
+    // your yes to an offer signs it, to close when its buyer is ready (sales.rs sign_offer); a refusal is the state as it was
     if name == "acceptSaleOffer" {
         let b = arg_str(a, 0).to_string();
         // (on what the buyer keeps back today, as the end of the month asked it, not the figure it noted when its month opened)
         let noted = s.monthReserve.take();
-        return Some(match lots::with_parcels(|p| crate::month::sales::accept_sale_offer(s, p, &b)) { Ok(()) => Answer::ok(), Err(e) => { s.monthReserve = noted; Answer::err(e) } });
+        return Some(match lots::with_parcels(|p| crate::month::sales::sign_offer(s, p, &b, false)) { Ok(()) => Answer::ok(), Err(e) => { s.monthReserve = noted; Answer::err(e) } });
     }
     if !NAMES.contains(&name) { return None; }
     // each answers on a clone (actions.ts clone), which carries none of the month's noted reserves

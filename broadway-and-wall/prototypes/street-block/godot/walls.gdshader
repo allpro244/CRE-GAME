@@ -3969,14 +3969,14 @@ void fragment() {
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(p.who-0.5));
 			behind += paint*inward*R.panel;
 		}
-		// (the sheet and the dust on it scatter a fiftieth of the light: in the sun no pane is quite black, the darkest in photographs
-		// of fronts from the air have the code 45 of 255 where the wall has 200)
+		// (the sheet scatters a fiftieth of the light, what hangs close behind it included: in the sun no pane is quite black, the
+		// darkest in photographs of fronts from the air have the code 45 of 255 where the wall has 200)
 		R.alb += behind+0.02*panes;
 		R.rough = mix(R.rough,mix(0.125,0.07,panes_seen),panes);
 		float whole = smoothstep(0.6,1.0,panes);
 		if (R.glass>0.5 && R.spec<0.01) mirror = 0.0;      // (an open sash)
-		// old panes in a wall are dull with dust and seen past sash and jamb, the more so along the wall: they held the sunny side of the
-		// street so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
+		// panes in a wall are seen past sash and jamb, which hide part of the street they mirror, the more so along the wall: they held
+		// its sunny side so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
 		// And from pane to pane of a sheet the coating differs by a hair
 		float dull = p.hole ? 0.32+0.38*smoothstep(0.15,0.6,slant) : 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);

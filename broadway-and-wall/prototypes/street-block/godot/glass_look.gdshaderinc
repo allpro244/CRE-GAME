@@ -76,9 +76,10 @@ vec3 shade_hangs(Pane p, float seed, bool office, vec2 pixel) {
 	float own = hash(vec2(i, p.room.y*1.7) + seed*53.0);
 	float let = few*(0.45 + 1.1*step(0.5, hash(vec2(floor(i/6.0 + way), p.room.y*2.3) + seed*19.0)));
 	float much = fract(own*57.0);
-	float drop = way < 0.07 ? 0.72 + 0.28*much : (much > 0.86 ? 1.0 : 0.10 + 0.55*much);
-	float high = mix(0.34, clamp((p.at.y - 0.42)/0.48, 0.0, 1.0), floors_seen);
-	return vec3(drop*step(own, let*p.keen), seen, mix(0.22, few, floors_seen)*p.keen*(0.14 + 0.86*high));
+	// (hardly any of them hangs to the floor: one in twenty. One in seven, each a storey high, lay on a black tower like tiles)
+	float drop = way < 0.07 ? 0.72 + 0.28*much : (much > 0.95 ? 1.0 : 0.10 + 0.55*much);
+	float high = mix(0.36, clamp((p.at.y - 0.38)/0.52, 0.0, 1.0), floors_seen);
+	return vec3(drop*step(own, let*p.keen), seen, mix(0.22, few, floors_seen)*p.keen*(0.05 + 0.95*high));
 }
 
 // What the shades are made of: cream, grey and sand cloth, a few white, some dark, blinds whose slats show from near by. A house
@@ -91,7 +92,8 @@ vec3 shade_cloth(Pane p, float seed, bool office, float panes_seen, float fine) 
 	vec3 cloth = office ? (which < 0.45 ? grey : (which < 0.72 ? cream : (which < 0.80 ? white : vec3(0.35, 0.344, 0.326))))
 		: (which < 0.20 ? white : (which < 0.54 ? cream : (which < 0.80 ? grey : vec3(0.33, 0.32, 0.293))));
 	float slats = 1.0 + 0.30*fine*cos(p.over*125.7);
-	cloth *= mix(1.0, 0.72 + 0.56*fract(p.who*131.0), panes_seen);
+	// (no two alike, and from afar less so yet: there the sun, a stain or a crooked slat makes one of them half as light as the next)
+	cloth *= 1.0 + (1.0 - 0.44*fine)*(fract(p.who*131.0) - 0.5)*panes_seen;
 	if (office) return which > 0.92 ? vec3(0.14, 0.142, 0.145) : (which > 0.80 ? cloth*slats : cloth);
 	if (which > 0.80) cloth *= slats;
 	if (which > 0.91) cloth *= vec3(0.44, 0.37, 0.30);      // wooden blinds

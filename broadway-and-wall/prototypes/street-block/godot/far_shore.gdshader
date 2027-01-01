@@ -104,18 +104,24 @@ vec3 far_off(vec2 p, float inland, out float up) {
 	float r = length(q);
 	vec2 cell = vec2(atan(q.x, q.y) / 0.0021, 420.0 / r / 0.0011);
 	vec2 wide = vec2(length(vec2(dFdx(q.x), dFdy(q.x)) * q.y - vec2(dFdx(q.y), dFdy(q.y)) * q.x) / (r * r) / 0.0021, fwidth(420.0 / r) / 0.0011) * pixel_share;
-	float sharp = 1.0 - smoothstep(0.55, 1.6, max(wide.x, wide.y));
+	cell.y += 1.5 * csn_noise(vec2(cell.x * 0.045, cell.y * 0.05));      // (or their rows would lie across the land as ruled lines)
+	// where a cell is smaller than a pixel two, four, eight of them are one, each way by itself: seen from beside, a pixel is long
+	vec2 level = clamp(log2(max(wide, vec2(0.01)) / 0.8), 0.0, 6.0);
+	vec2 two = exp2(floor(level) + 1.0);
+	float pick = one(floor(cell / two) + 41.0);
+	cell /= exp2(floor(level) + step(vec2(pick), fract(level)));
+	float fine = exp2(-0.4 * max(level.x, level.y));
 	float shift = one(vec2(floor(cell.y), 3.0));
 	vec2 id = vec2(floor(cell.x + shift), floor(cell.y));
 	float t = one(id);
 	float town = csn_noise(p / 950.0 + 31.0) * 0.6 + csn_noise(p / 2700.0 + 11.0) * 0.55;
-	float trees = clamp(0.10 + 0.95 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.05, 0.97);
+	float trees = clamp(0.26 + 0.80 * smoothstep(3200.0, 17000.0, inland) + 1.5 * (town - 0.56), 0.12, 0.97);
 	vec3 wood = leaves(one(id + 7.0)) * 0.9 + 0.006;
 	float k = one(id + 19.0);
 	// (a cell is several houses, so few are all white: toward the middle of them)
-	vec3 house = mix(vec3(0.196, 0.172, 0.150), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
-	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, sharp);
-	return mix(mix(vec3(0.196, 0.172, 0.150), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, sharp);
+	vec3 house = mix(vec3(0.186, 0.170, 0.152), k < 0.50 ? front(fract(k * 2.0)) : roof(fract(k * 2.0)), 0.62);
+	up = mix(0.5, t < trees ? 0.62 : k < 0.50 ? 0.0 : 1.0, fine);
+	return mix(mix(vec3(0.186, 0.170, 0.152), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, fine);
 }
 
 // Crowns in a strip of trees, met by the look itself: `from` where it enters the box, `ray` its way, both in the box's metres.
@@ -174,7 +180,8 @@ void fragment() {
 		vec3 above = from_above(place.xz, px);
 		float up;
 		vec3 distant = far_off(place.xz, inland, up);
-		float beyond = smoothstep(built - 900.0, built + 100.0, inland + 500.0 * (csn_noise(place.xz / 260.0) - 0.5));
+		// (well before the last boxes, which stand thinner and thinner there)
+		float beyond = smoothstep(0.52, 0.88, inland / max(built, 1.0) + 0.2 * (csn_noise(place.xz / 260.0) - 0.5));
 		above = mix(above, distant, beyond);
 		vec3 street = vec3(0.142, 0.136, 0.125) * (0.85 + 0.3 * csn_noise(place.xz / 9.0));
 		col = mix(above, street, streets * (1.0 - smoothstep(9.0, 30.0, px) * 0.6));

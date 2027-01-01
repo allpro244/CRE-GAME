@@ -28,12 +28,13 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 - A shader that should read its street's own shade ends with `mat4 lit = city_lit(...)`, `IRRADIANCE = lit[0]`, `RADIANCE = lit[1]` (`city_light.gdshaderinc`). Both have no weight where the town has no light grid, and the engine's own ambient light stands.
 - The haze of Max up (and High) is drawn over the finished town. What is see-through is drawn after it: seen from afar it must thin out by itself, `ALPHA *= exp(-air_lost * length(VERTEX))`.
 - The plain materials of `world.gd` (`_std`, `_flat`, `_own`) are `kit.gdshader` with `#define PLAIN`, shaded as the engine's own plain material was.
+- `photo_look.x` is 1 with the new look and 0.6 on Low and Medium: `> 0.5` asks for its tones, which cost nothing, `> 0.75` for a surface that takes reads, noise or triangles. Don't multiply by it.
 - A new shader global goes into `project.godot` and into one include only: two includes that both declare it can't be used together.
 
 ## Pictures
 
 ```
-xvfb-run -a godot --path PROJECT --resolution 960x540 --script tools/city-views.gd -- --city=PAYLOAD.json --out=DIR \
+xvfb-run -a godot --fixed-fps 10 --path PROJECT --resolution 960x540 --script tools/city-views.gd -- --city=PAYLOAD.json --out=DIR \
     --graphics=ultra --reflection-probes --photo --views='NAME:x,y,dist,yaw,tilt,hour,month,clear,lens'
 ```
 
@@ -41,3 +42,4 @@ xvfb-run -a godot --path PROJECT --resolution 960x540 --script tools/city-views.
 - `--only=walls.gdshader,mason.gdshader` draws the rest in plain tones: a part can be judged in a minute. The light can be judged with `--only=none`.
 - `--live=DIR` keeps the town open: write views to `DIR/go`, and changed shaders and light scripts are read again before each picture.
 - Without `--reflection-probes` a software renderer draws a black harbour.
+- Without `--fixed-fps 10` the camera's meter jumps between its limits when a frame takes longer than the one before.

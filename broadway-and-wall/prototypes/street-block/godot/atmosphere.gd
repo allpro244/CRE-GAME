@@ -900,9 +900,9 @@ func _photo_camera(el: float, dull: float) -> void:
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
 # In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
-# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: two stops, no more, or the walls in the
-# sun burn out. Settings without the meter open by how much of the sky the place under the camera sees (0.55 on average in
-# Manhattan, Middel 2018).
+# the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.4 in a street,
+# no more, or the walls in the sun burn out (most streets ask for one half to one). Settings without the meter open by up to one,
+# by how much of the sky the place under the camera sees (0.55 on average in Manhattan, Middel 2018).
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
@@ -931,11 +931,11 @@ func _open_up() -> void:
 		# (100 of its scale is a mean light of 0.125)
 		var aim := 0.21 / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 3.2, near))      # (so many stops more, at most)
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.4, near))      # (so many stops more, at most)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
 	else:
-		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.9, 0.2, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
+		env.tonemap_exposure = _gain * pow(2.0, near * lerpf(1.0, 0.15, clampf((_sky_seen - 0.1) / 0.65, 0.0, 1.0))) / PhotoLook.CLIP
 
 
 # What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.

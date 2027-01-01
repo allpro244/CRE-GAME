@@ -49,6 +49,7 @@ varying float scatter;    // that of the waves it cannot hold,
 varying float open_water; // and how much of it is open water
 
 void vertex() {
+	VERTEX = sea_out(VERTEX);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

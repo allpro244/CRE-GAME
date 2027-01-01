@@ -202,8 +202,9 @@ Quick wins first. Each one can be merged alone and undone alone, and none touche
 | 9 | **A title page** | The name behind the towers, Continue or New game, Load, Settings, Credits, Quit, and Escape opens the same menu in play | first1, first9, wrapping2, wrapping3, wrapping6 | Medium |
 | 10 | **See what you buy** | The engine's picture of the building on the buy page, then in the Market list and on offers | ui1 | Medium |
 | 11 | **A building's page beside the town** | The camera stands your building in the free part of the window while its page is open. The page leads with what is new, one large figure and a short list; each line still opens its desk | art2, ui5 | Medium |
+| 12 | **The front page for a finished tower** | Your first building, and any of the five largest in town, opens on the front page of the town's paper, and the tower stands in front of the headline. Every other building of yours gets a small card at the side, with the building beside it | moments1, moments2 | Large |
 
-Next after these: the front page for a finished tower, marks for firms and lenders, then music and city sound.
+Next after these: marks for firms and lenders, then music and city sound.
 
 ## What already looks great and must not be touched
 

@@ -45,6 +45,8 @@ import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closin
 import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
+import { BuildingOpened } from "@/ui/FrontPage";
+import { useNewLook } from "@/ui/look";
 
 /** Buildings owned from which a letter mentions auto-lease: letters are the most repeated decision in a large portfolio. */
 const AUTO_LEASE_HINT = 10;
@@ -326,7 +328,7 @@ function AlertBody() {
   const dismissAlert = useStore((s) => s.dismissAlert);
   const setPage = useStore((s) => s.setPage);
   const waiting = newsWaiting(game, useStore((s) => s.newsAway));
-  const a = waiting[0];
+  const a = waiting[0], late = useNewLook();
   // AN ALERT CAN ALWAYS BE ANSWERED (owner, 2026-11-12: a black swan landed
   // as something else opened and its OK could not be clicked). Enter or
   // Escape dismisses it from anywhere, ahead of every other key handler; a
@@ -351,6 +353,7 @@ function AlertBody() {
   // interruption and not the event — which is the condition the paragraph
   // above sets for a card being safe to turn off.
   if (!a || game.gameOver) return null;
+  if (late && a.kind === "delivered" && a.bbl) return <BuildingOpened key={alertKey} bbl={a.bbl} queue={waiting.length} close={dismissAlert} />;
   // (a new central bank chair is news, whichever way it leans: no red screen)
   const bad = a.tone !== "good" && a.kind !== "fed";
   const KICKER: Record<string, [string, string]> = {

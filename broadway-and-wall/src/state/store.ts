@@ -16,6 +16,7 @@ import { letterSigned } from "@/state/leaseNews";
 import { marketTurn, monthLines, newDeliveries, newExits, newsLine, saidLines, type NewsRow } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
+import { newLook } from "@/ui/look";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { routeAttention } from "@/ui/attentionRoute";
@@ -258,7 +259,7 @@ interface AppState {
   dismissMoneyCard: (key: string) => void;
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
-    bbl: string; address: string; use: string; sf: number; value?: number; rival?: boolean;
+    bbl: string; address: string; use: string; sf: number; floors?: number; value?: number; rival?: boolean;
     /** Who built it, when that was not you. */
     builder?: string;
     /** Your own delivery: the all-in basis the holding now carries, and the lease-up read. */
@@ -773,9 +774,13 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
   // it is worth against what it cost, rather than a bare address.
   const candidates = [...player, ...rival].filter((b) => parcels && deliveryWorthCeremony(next, parcels, b));
   const mine = candidates.filter((b) => player.includes(b));
+  // in the new look its own card says all of this (FrontPage.tsx BuildingOpened), and with those off a green line does
+  const { alertsOff, mutedAlerts } = useStore.getState();
+  const told = (b: string) => newLook() && !alertsOff && !mutedAlerts.includes("delivered") && !!next.alerts?.some((a) => a.kind === "delivered" && a.bbl === b);
   // each of yours has a card, one behind the other; of the street's, only the first, and only with none of yours
-  const cards = (mine.length ? mine : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
-  const small = player.filter((b) => !mine.includes(b)).flatMap((own) => {
+  const cards = (mine.length ? (newLook() ? [] : mine) : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
+  const late = newLook();
+  const small = player.filter((b) => (late ? !told(b) : !mine.includes(b))).flatMap((own) => {
     const oh = next.holdings[own];
     if (!oh || !parcels) return [];
     return [{ key: `built:${own}`, built: true, bbl: own, title: resolveRec(parcels, next, own)?.address ?? own, sub: `Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}` }];
@@ -786,12 +791,12 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
     return { deliveryCeremony: all[0], deliveriesWaiting: all.slice(1) };
   }));
   // (one with a card in the middle of the screen is told there and nowhere else)
-  const rows: NewsRow[] = [...small, ...(cardsOpen() ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
+  const rows: NewsRow[] = [...small, ...(cardsOpen() || late ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
   if (rows.length) out.push(() => tellNews(rows));
   return out;
 }
 /** What the card for a finished building says. */
-function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, mine: boolean): NonNullable<AppState["deliveryCeremony"]> {
+export function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, mine: boolean): NonNullable<AppState["deliveryCeremony"]> {
   const rec = parcels ? resolveRec(parcels, next, bbl) : null;
   const built = next.built?.[bbl];
   const h = next.holdings[bbl];
@@ -811,6 +816,7 @@ function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, m
     address: rec?.address ?? bbl,
     use: built?.class ?? rec?.class ?? "building",
     sf: built?.bldgArea ?? rec?.bldgArea ?? 0,
+    floors: built?.floors ?? rec?.floors,
     rival: !mine,
     builder: mine ? undefined : next.rivals.find((r) => r.name === (next.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "delivered").pop()?.party)?.name,
     value, basis, monthsToLet, letPct,

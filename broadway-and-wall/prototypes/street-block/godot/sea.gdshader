@@ -9,7 +9,9 @@ global uniform float pixel_share;   // how much of a drawn pixel the picture res
 
 uniform sampler2D waves : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ripples : hint_default_black, filter_linear_mipmap, repeat_enable;
-uniform bool worked_out = false;  // the two pictures above are there
+uniform sampler2D outline : hint_default_black, filter_linear, repeat_enable;      // the town's, line by line
+uniform vec3 town = vec3(0.0);    // its middle (metres east and north) and how far those lines reach; 0: there is none
+uniform bool worked_out = false;  // these three pictures are there
 uniform bool park_pond = false;
 uniform float shallow = 0.0;      // 1: a stream or a pond
 uniform float chop = 0.55;        // the wind: 0.55 a breeze of 7 m/s
@@ -249,8 +251,27 @@ void fragment() {
 
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	float c = clamp(-dot(ray, n), 0.0, 1.0);
-	vec3 r = sea_sky(ray + 2.0 * c * n, rest);
-	vec3 facing = normalize(r - ray);
+	vec3 mirrored = ray + 2.0 * c * n;
+	vec3 facing = normalize(sea_sky(mirrored, rest) - ray);
+
+	// What of that is no sky but the town: its first row of houses on that line, or what stands highest over them.
+	float hidden = 0.0;
+	vec3 walls = vec3(0.0);
+	if (worked_out && town.z > 0.0 && still < 0.5) {
+		vec2 way = vec2(mirrored.x, -mirrored.z) * inversesqrt(max(dot(mirrored.xz, mirrored.xz), 1e-6));
+		vec2 from = vec2(at.x, -at.y) - town.xy;
+		float beside = dot(from, vec2(-way.y, way.x)) / town.z;
+		float along = dot(from, way);
+		if (abs(beside) < 1.0 && along < town.z) {
+			vec4 line = textureLod(outline, vec2(atan(way.y, way.x) / TAU, 0.5 + 0.5 * beside), 0.0);
+			vec2 rise = line.xz / max(line.yw - along, vec2(4.0)) * step(vec2(along), line.yw);
+			float high = max(rise.x, rise.y);
+			hidden = sea_hidden(high * inversesqrt(1.0 + high * high), abs(mirrored.y), rest);
+			// walls of all kinds with their windows; low ones stand half in each other's shade, a tower's top does not
+			float sunlit = max(0.1 - 0.85 * dot(vec3(way.x, 0.0, -way.y), day_sun.xyz), 0.0) * (0.5 + 0.4 * rise.y / (rise.x + rise.y + 1e-3));
+			walls = vec3(0.25, 0.23, 0.21) * (4.0 * day_beam.rgb * (sunlit + 0.07 * day_sun.y) + 0.6 * day_dome.rgb);
+		}
+	}
 
 	// What it gives back itself: more where the mud of the rivers drifts in it, and over a beach where one sees the sand.
 	vec3 body = SEA_BODY * (0.74 + 0.30 * vnoise(at * 0.0023 + 5.0) + (worked_out ? 0.22 * vnoise(at.yx * 0.0008 + 9.0) : 0.11));
@@ -284,7 +305,9 @@ void fragment() {
 	SPECULAR = 0.3536;      // (a fiftieth, straight down)
 	METALLIC = 0.0;
 	IRRADIANCE = city_shade(VERTEX, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, INV_VIEW_MATRIX);
-	RADIANCE = vec4(vec3(0.0), foam * (1.0 - frozen));
+	float white = foam * (1.0 - frozen);
+	float none = 1.0 - (1.0 - white) * (1.0 - hidden);      // (what is no sky: foam mirrors nothing)
+	RADIANCE = vec4(walls * hidden * (1.0 - white) / max(none, 1e-4), none);
 	steep = slope;
 	scatter = rest + 1e-4;
 

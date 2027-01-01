@@ -845,6 +845,11 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
 		if probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+		# (and with the part "sea" not even water, which knows the town's outline from every spot of its own: nothing mirrors it, so
+		# the town is not drawn for it)
+		var wanted := tier >= 1 and not (on and PhotoLook.has("glass") and PhotoLook.has("sea"))
+		if wanted and not probe.visible: _probe_hours = -100.0
+		probe.visible = wanted
 	if not on:
 		street_light.end()
 		return
@@ -1015,7 +1020,7 @@ func _street_light_step() -> void:
 var harbour := preload("res://sea_waves.gd").new()      # the water of the photographic look
 
 func _refresh_probe() -> void:
-	if probe == null or tier == 0:
+	if probe == null or tier == 0 or not probe.visible:
 		return
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)

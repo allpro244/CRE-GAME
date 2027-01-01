@@ -44,13 +44,23 @@ vec3 sea_sky(vec3 r, float spread) {
 	return vec3(r.xz * sqrt((1.0 - up * up) / max(dot(r.xz, r.xz), 1e-6)), up).xzy;
 }
 
-// the sun on them: every facet that leans the right way flashes, and this is the mean of them. `slope` the pixel's own.
+// How much of what they mirror is not sky but what stands `high` over the water that way, the sine of the angle: houses on the
+// shore are drawn out into long soft columns. `up` how far a mirror there would look up (the full sum again, within 4 parts in
+// a hundred on the whole).
+float sea_hidden(float high, float up, float spread) {
+	float s = sqrt(spread);
+	float sharp = 1.7 / (s * (1.83 - 1.29 * up));
+	float below = exp(-high * sharp);
+	return (1.0 - below) / (1.0 + below * exp((1.04 * up - 0.47 * s) * sharp));
+}
+
+// The sun on them: every facet that leans the right way flashes, and this is the mean of them. `slope` the pixel's own. Of its
+// disc the clouds let exp(-day_sun.w) through: none under a closed sky, which so has nothing to flash with.
 float sun_on_sea(vec3 v, vec3 sun, vec2 slope, float spread) {
 	vec3 facet = normalize(sun - v);
 	vec2 lean = -facet.xz / max(facet.y, 0.1) - slope;
 	float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(facet, sun), 0.0, 1.0), 5.0);
-	float clear = (1.0 - day_sun.w) * (1.0 - day_sun.w);      // (through a closed sky there is no disc to mirror)
-	return clear * min(mirror * exp(-dot(lean, lean) / spread) / (spread * pow(max(facet.y, 0.1), 4.0) * 4.0 * max(0.1, -v.y)), 4.0);
+	return exp(-day_sun.w) * min(mirror * exp(-dot(lean, lean) / spread) / (spread * pow(max(facet.y, 0.1), 4.0) * 4.0 * max(0.1, -v.y)), 4.0);
 }
 
 // open water too far off for single waves: all of its light

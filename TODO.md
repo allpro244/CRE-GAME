@@ -8,7 +8,7 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 - [x] Borrowers weigh a guarantee and the principal they pay, on your pages and in the town alike (`quote.rs Over`).
 - [x] The agency may lend 40% of what the town lends on apartments in an ordinary year (`aptcap.rs`). It makes 39.7% of new apartment loans, down from 76.1%; 41% in 2024.
 - [ ] The agency is still too cheap: it uses nearly all its limit in two years of three, and the real agencies left about a sixth of theirs in 2024.
-- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`), and the cheapest lender always takes the whole loan (`rivaldebt.rs pick_desk`).
+- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`) and hold 24% of what lenders are owed in year 1 and 40% after year 40, against 15 to 16% in life. A yearly budget for them that grows with their own assets would hardly bind: Ashford's book grows about 5% a year. What is missing is that every borrower takes the one cheapest lender (`rivaldebt.rs pick_desk`), where real offers differ loan by loan.
 - [ ] The debt fund makes 21.8% of new loans, up from 17.0%.
 - [ ] A firm's or a private owner's guarantee is never called in a default. Yours is.
 - [ ] One failed construction loan can be larger than its lender's capital. Alden lost $701 million in one year and charged builders over 20% for four years, and they still built.

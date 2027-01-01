@@ -3728,7 +3728,9 @@ void fragment() {
 			vec4 choices = fam_glazing[fid];
 			int finish = named ? coating : int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
 			vec3 tint = glass_filters[finish];
-			through = mix(vec3(lum(tint)),tint,0.7)*0.72*glass_optics[finish].z;
+			// (green glass is blue-green here: a white shade behind that of the MetLife tower on Bryant Park measures 0.15, 0.37, 0.41 in the sun)
+			tint.b = mix(tint.b,max(tint.b,tint.g),0.8*clamp(5.0*(tint.g-tint.r),0.0,1.0));
+			through = mix(vec3(lum(tint)),tint,0.8)*min(0.82*glass_optics[finish].z,0.81);
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
 		}
 		float clear = lum(through);
@@ -3738,13 +3740,14 @@ void fragment() {
 		float straight = pane_gives_back(1.0,clear,coat);
 		float mirror = pane_gives_back(slant,clear,coat);
 		// (the light comes in through the glass and goes out through it again, both at a slant: from the sun, or as from 57 degrees from all the sky)
-		float sunward = dot(day_sun.xyz,face_normal);
-		float enters = mix(0.55,max(sunward,0.05),smoothstep(0.0,0.3,sunward)*clamp(10.0*day_beam.g,0.0,1.0));
+		bool desk = (CAMERA_VISIBLE_LAYERS & 5120u) == 4096u;      // (layers.gd: DESK, and not REFLECTION_ONLY)
+		// (toward the sun, in the wall's axes; the Build desk turns it onto the street front, desk_preview.gd SUN_LEFT)
+		vec3 sun = desk ? vec3(-0.51,0.66,0.55) : vec3(dot(day_sun.xyz,tw),day_sun.y,dot(day_sun.xyz,face_normal));
+		float enters = mix(0.55,max(sun.z,0.05),smoothstep(0.0,0.3,sun.z)*clamp(10.0*day_beam.g,0.0,1.0));
 		float inward = (1.0-mirror)*(1.0-pane_gives_back(enters,clear,coat))/((1.0-straight)*(1.0-straight));
 		vec3 twice = pow(through,vec3(slant_way(slant)+slant_way(enters)));
 		vec3 behind = vec3(0.0);
 		if (R.glass>0.004) {
-			vec3 sun = vec3(dot(day_sun.xyz,tw),day_sun.y,sunward);
 			float grain = pixel_y/p.size.y;
 			vec2 hangs = p.bare ? vec2(0.0,1.0) : shade_hangs(p,c.seed,c.office_use,panes_seen,rooms_seen);
 			// a hand behind the glass: the eye sees a little under its hem from above, and over it from below
@@ -3770,15 +3773,18 @@ void fragment() {
 			}
 			float lamp = 0.0;
 			vec3 room = vec3(0.0);
-			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
+			float by_sky = wall_shade(0.38).g;
+			by_sky /= by_sky+4.0*day_beam.g*max(sun.z,0.0);
+			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,by_sky,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
 			// (a shop or a lobby comes laid out and lit in `emi`: by day the light from the street does most of that, its lamps the rest)
-			if (front) room = 0.02+0.09*R.emi;
+			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
 			// lamps by day: a ceiling panel is a sixth as bright as a white wall in the sun (2500 candela a square metre)
 			R.emi = front ? R.emi*0.05*through : lamp*(1.0-hung)*0.30*vec3(1.04,1.0,0.92)*through*inward*R.glass;
 		}
 		if (R.panel>0.004) {
-			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : mix(twice,c.frame,0.38)*0.5);
+			// (before a floor of offices: a grey board behind the same glass, a third as bright as a white shade there)
+			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : twice*mix(vec3(0.30),c.frame,0.25));
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(hash(p.id+77.0)-0.5));
 			behind += paint*inward*R.panel;
 		}
@@ -3789,7 +3795,6 @@ void fragment() {
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
-		bool desk = (CAMERA_VISIBLE_LAYERS & 5120u) == 4096u;      // (layers.gd: DESK, and not REFLECTION_ONLY)
 		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,mix(0.011,0.0035,panes_seen),max(pixel_x,pixel_y),desk);
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {

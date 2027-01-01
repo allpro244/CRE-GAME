@@ -18,6 +18,7 @@ struct Pane {
 	float back;    // how far behind the wall's face the glass is only drawn to lie (a modelled recess casts its own shade)
 	float drapes;  // curtains drawn to its sides: how far in, as a part of its width
 	float keen;    // how many of the shades a town would draw this house does draw
+	bool hole;     // a window in a wall, not a pane of a sheet: the sun comes in through it alone
 	bool sash;     // two lights, one over the other
 	bool bare;     // nobody hangs a shade here: a workshop, a shop, a stair
 };
@@ -67,17 +68,17 @@ vec2 shade_hangs(Pane p, float seed, bool office, float panes_seen, float rooms_
 	return vec2(alike*step(fract(habit*43.0), p.keen), rooms_seen);
 }
 
-// What the shades are made of. A house manager buys one cloth for all: white, oyster or grey, black mesh, or blinds, whose slats
-// show from near by. At home everybody buys his own. `fine`: how much of a slat 5 cm high a pixel still holds.
+// What the shades are made of. A house manager buys one cloth for all: white more often than not, oyster, grey, blinds, whose
+// slats show from near by, or black mesh. At home everybody buys his own. `fine`: how much of a slat 5 cm high a pixel still holds.
 vec3 shade_cloth(Pane p, float seed, bool office, float panes_seen, float fine) {
 	float which = office ? hash(vec2(seed*43.0, 7.0)) : hash(p.id*vec2(1.3, 2.7) + seed*11.0);
-	vec3 white = vec3(0.73, 0.725, 0.705), oyster = vec3(0.62, 0.60, 0.55), grey = vec3(0.45, 0.455, 0.46);
-	vec3 cloth = which < 0.42 ? white : (which < 0.66 ? oyster : (which < 0.84 ? grey : vec3(0.57, 0.565, 0.545)));
-	if (office && which > 0.90) cloth = vec3(0.17, 0.172, 0.175);
+	vec3 white = vec3(0.74, 0.735, 0.715), oyster = vec3(0.64, 0.62, 0.57), grey = vec3(0.48, 0.485, 0.49);
+	vec3 cloth = which < 0.55 ? white : (which < 0.76 ? oyster : (which < 0.84 ? grey : vec3(0.60, 0.595, 0.575)));
+	if (office && which > 0.94) cloth = vec3(0.17, 0.172, 0.175);
 	else if (which > 0.84) cloth *= 1.0 + 0.30*fine*cos(p.over*125.7);
 	if (!office) {
 		if (which > 0.95) cloth *= vec3(0.42, 0.28, 0.18);      // wooden blinds
-		cloth = mix(vec3(0.63, 0.62, 0.595), cloth, panes_seen);
+		cloth = mix(vec3(0.66, 0.65, 0.625), cloth, panes_seen);
 	}
 	return cloth*(1.0 + 0.20*panes_seen*(hash(p.id + 23.0) - 0.5));
 }
@@ -88,7 +89,9 @@ float window_fills(float z, float h) { return 0.5*(1.0 - z*inversesqrt(z*z + h*h
 
 // A room seen through its window: what it gives back of the light that falls on the glass, in the glass's own units. `d` the
 // look, in the wall's axes (along, up, in), `sun` toward the sun in the same (its z out of the wall), `grain` a pixel in metres.
-vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float high, bool office, float seed, float drop, float grain, out float lamp) {
+// `by_sky` is the share of that light the sun has no part in: it alone fills a room, the sun lays a patch on the floor. That is
+// why a window in a sunny wall is black: 2 to 6 parts in 100 of its wall, in photographs taken 20 and 45 degrees down.
+vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool office, float seed, float drop, float grain, out float lamp) {
 	float chance = hash(p.room + seed*17.0 + 31.0);
 	float deep = office ? 8.5 : 4.4;
 	vec3 at = vec3(p.across, p.over, 0.0);
@@ -103,7 +106,7 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float high, bool office, float se
 		t = min((high - p.over)/max(d.y, 0.001), back);
 		vec3 q = at + d*t;
 		float by_day = window_fills(q.z, max(head - sill, 0.5));
-		seen = t < back ? vec3(0.70, 0.69, 0.67)*(0.55*by_day + 0.025) : vec3(0.52, 0.51, 0.49)*0.055;
+		seen = (t < back ? vec3(0.70, 0.69, 0.67)*(0.55*by_day + 0.025) : vec3(0.52, 0.51, 0.49)*0.055)*by_sky;
 		if (office && t < back) {
 			vec2 tile = (fract(q.xz/vec2(2.4, 2.1) + vec2(0.3, 0.2)) - 0.5)*vec2(2.4, 2.1);
 			vec2 far = max(vec2(grain)*vec2(1.0, d.z/max(d.y, 0.05)), vec2(0.02));
@@ -135,14 +138,21 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float high, bool office, float se
 		}
 		bool wall = t >= back;
 		float by_day = window_fills(q.z, max(head - level, 0.3));
-		seen = wall ? vec3(0.50, 0.49, 0.47)*0.05 : wood*(by_day + 0.03);
-		// the sun comes in through the glass the shade leaves free, and lies on the floor
+		seen = (wall ? vec3(0.50, 0.49, 0.47)*0.05 : wood*(by_day + 0.03))*by_sky;
+		// the sun comes in through the glass the shade leaves free, and lies on the floor (half of it: sashes, screens, sills and
+		// whatever stands by a window take the rest)
 		if (!wall && sun.z > 0.05 && sun.y > 0.03) {
 			float up = level + q.z*sun.y/sun.z;
 			float low_edge = max(sill, 0.0), high_edge = head - drop*(head - sill);
 			float soft = max(grain, 0.03);
 			float patch_lit = clamp((up - low_edge)/soft + 0.5, 0.0, 1.0)*clamp((high_edge - up)/soft + 0.5, 0.0, 1.0)*step(drop, 0.97);
-			seen += wood*patch_lit*min(sun.y/sun.z, 2.0);
+			if (p.hole) {
+				// (as wide as the window, slanted the way the sun shines, and the rail across its middle leaves a line)
+				float x = q.x - p.across + p.at.x*p.size.x + q.z*sun.x/sun.z;
+				patch_lit *= clamp(x/soft + 0.5, 0.0, 1.0)*clamp((p.size.x - x)/soft + 0.5, 0.0, 1.0);
+				if (p.sash) patch_lit *= 1.0 - min(clamp((0.03 - abs(up - 0.5*(sill + head)))/soft + 0.5, 0.0, 1.0), 0.06/soft);
+			}
+			seen += wood*patch_lit*0.5*min(sun.y/sun.z, 2.0);
 		}
 	}
 	return seen;
@@ -154,7 +164,7 @@ vec3 sky_in_glass(vec3 r) {
 	if (district_mix > 0.0 && district_cover > 0.01 && r.y > 0.0) {      // (the lower looks do without: 12 noises)
 		float heaps = 1.0 - smoothstep(0.36, 0.60, district_cover);
 		float bank = cloud_bank(cloud_plane(r, TIME)*mix(1.0, 1.9, heaps));
-		float from = mix(0.535, 0.27, district_cover) + 0.03*heaps;
+		float from = mix(0.535, 0.27, district_cover) + 0.03*heaps + 0.15*(1.0 - smoothstep(0.0, 0.34, district_cover));
 		sky = mix(sky, 2.0*day_beam.rgb + 0.6*day_sky_level.rgb, 0.85*smoothstep(from - 0.03, from + 0.10, bank)*smoothstep(0.0, 0.12, r.y));
 	}
 	return sky;
@@ -175,12 +185,15 @@ float sun_reaches(vec2 uv, float high, int looks) {
 	return open;
 }
 
+// What falls on a wall in the shade: the part of the sky it sees, and light off the sunlit street before it.
+vec3 wall_shade(float sky) { return sky*day_dome.rgb + 0.3*day_beam.rgb*max(day_sun.y, 0.0); }
+
 // The light that falls on a surface out there, facing n: the sun as far as it reaches, and the shade of its own street (read
 // in green alone: a pane gives back a tenth of it, and nobody sees there whether that shade was a little bluer).
 vec3 light_there(vec3 at, vec3 n, float sunlit) {
-	float shade = 0.7*mix(day_low.g, day_sky_level.g, 0.5 + 0.5*n.y);
+	float shade = mix(wall_shade(0.38).g, 0.75*day_dome.g, max(n.y, 0.0));
 	if (city_light_grid.w > 0.0) shade = max(dot(textureLod(city_light_g, city_light_spot(at, n), 0.0), vec4(1.0, 2.0*n)), 0.0);
-	return shade*mix(vec3(1.0), day_level.rgb/max(day_level.g, 0.01), 0.5) + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
+	return shade*mix(vec3(1.0), day_dome.rgb/max(day_dome.g, 0.01), 0.55) + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
 }
 
 // What the far side of a street looks like in a pane: the walls of the town's height map, in their own colours and the light
@@ -405,9 +418,9 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 // how high the pane is; a desk's building stands in the open.
 vec3 plain_in_glass(vec3 r, float high, bool desk) {
 	float slope = r.y*inversesqrt(max(dot(r.xz, r.xz), 0.0001));
-	float line = desk ? 0.0 : clamp((24.0 - high)/22.0, -0.5, 2.5);
+	float line = desk ? 0.0 : clamp((24.0 - high)/22.0, 0.0, 2.5);
 	vec3 sky = sky_in_glass(r);
-	vec3 shade = mix(day_low.rgb, day_level.rgb, 0.5);
+	vec3 shade = wall_shade(desk ? 0.5 : 0.38);
 	float toward = max(-dot(normalize(vec3(r.x, 0.0, r.z)), day_sun.xyz), 0.0);      // (walls that face the sun stand away from it)
 	vec3 walls = 0.24*(shade + 2.0*day_beam.rgb*toward);
 	vec3 street = 0.13*(shade + (desk ? 3.4 : 1.2)*day_beam.rgb*max(day_sun.y, 0.0));
@@ -441,7 +454,7 @@ vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, boo
 Pane pane_of(Ctx c, bool works, float pixel) {
 	Pane p;
 	p.sash = false;
-	bool window = false;      // (a hole in a wall, not a sheet)
+	p.hole = false;
 	p.bare = works || c.unobstructed || c.back >= BACK_SHOP;
 	p.back = 0.05;
 	p.over = c.py;
@@ -457,8 +470,8 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 		p.at = vec2(fract(x), clamp((below ? c.py : c.py - sill)/p.size.y, 0.0, 1.0));
 		p.across = mod(c.m.x, p.wide);
 		// (such a window lies 15 cm deep in its wall. Near by that is modelled; the sun's shadow map has lost it where a pixel is that big)
-		window = fam_fixed >= 0 && abs(c.len - 156.8) < 0.1;      // (mason/src/kit.rs ROOMS: 98 rooms of 1.6 m)
-		if (window) {
+		p.hole = fam_fixed >= 0 && abs(c.len - 156.8) < 0.1;      // (mason/src/kit.rs ROOMS: 98 rooms of 1.6 m)
+		if (p.hole) {
 			// (neighbours lie 7 rooms apart there: three of them are one office again)
 			float which = floor(x/7.0);
 			if (c.office_use) { p.room.x = floor(which/3.0); p.across = (mod(which, 3.0) + fract(x))*0.333*p.wide; }
@@ -488,14 +501,14 @@ Pane pane_of(Ctx c, bool works, float pixel) {
 		p.over = q.y;
 		p.back = c.FB.w;
 		p.sash = !c.office_use && !works;
-		window = true;
+		p.hole = true;
 	}
 	float who = hash(p.id*vec2(3.7, 1.9) + c.seed*23.0);
-	p.drapes = window && !c.office_use && !p.bare && who < 0.34 ? mix(0.13, 0.27, fract(who*31.0)) : 0.0;
+	p.drapes = p.hole && !c.office_use && !p.bare && who < 0.34 ? mix(0.13, 0.27, fract(who*31.0)) : 0.0;
 	// Houses differ. Over sheets of glass a survey found shades before 59 parts in 100, photographs from the air (Midtown, the
 	// Battery) show 10 to 65, a tower each: 42 here. Old office houses there run from a white shade in two to none at all, 35,
 	// and at home it is two windows in five.
 	float house = hash(vec2(c.seed*61.0 + 2.0, 17.0));
-	p.keen = min(1.0, !window ? 0.3 + 0.9*house : (c.office_use ? 0.1 + house : 0.25 + 0.9*house));
+	p.keen = min(1.0, !p.hole ? 0.3 + 0.9*house : (c.office_use ? 0.1 + house : 0.25 + 0.9*house));
 	return p;
 }

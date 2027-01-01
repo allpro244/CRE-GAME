@@ -37,7 +37,14 @@ void vertex() {
 		v_roof = roof_paint(paint, COLOR.rgb, v_kind, w_n.y, w_p.y);
 		v_at = roof_corner(VERTEX_ID);
 		v_first = vec3(w_p.xz, v_at.z);
-		if (v_roof == 0.0 || floor(v_roof) == ROOF_PAVE || floor(v_roof) == ROOF_EDGE) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
+		if (v_roof == 0.0 || floor(v_roof) == ROOF_PAVE || (floor(v_roof) == ROOF_EDGE && fract(v_roof) < 0.985)) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
+		// The metal, enamel and glass between the windows of a tower, picked under a yellower light, came out powder blue in the sun.
+		// On real ones they are grey: a blue one keeps a third of its blue. (Navy, teal, dark glazed tile, pools and slate keep all.)
+		float grey = dot(COLOR.rgb, WALL_LIGHT);
+		float blue = COLOR.b - COLOR.r;
+		if (v_roof == 0.0 && v_kind.z < 0.5 && COLOR.g > COLOR.r && COLOR.b - COLOR.g > 0.25 * blue && blue > 0.1 * grey
+			&& (v_kind.x > 0.28 && v_kind.x < 0.7 ? v_kind.y > 0.04 || grey > 0.12 : v_kind.x > 0.09 && v_kind.x < 0.82 && abs(w_n.y) < 0.3))
+			COLOR.rgb = mix(COLOR.rgb, grey * vec3(0.98, 1.0, 1.03), 0.67 * smoothstep(0.1, 0.4, blue / grey) * smoothstep(0.04, 0.08, grey));
 	}
 }
 

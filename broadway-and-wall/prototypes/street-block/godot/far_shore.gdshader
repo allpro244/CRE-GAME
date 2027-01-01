@@ -48,11 +48,21 @@ vec3 roof(float t) {
 
 vec3 front(float t) {
 	// red and brown brick, brownstone, tan brick, limestone and paint, grey
-	if (t < 0.42) return mix(vec3(0.205, 0.083, 0.052), vec3(0.155, 0.078, 0.055), t / 0.42);
-	if (t < 0.57) return vec3(0.135, 0.088, 0.064);
+	if (t < 0.36) return mix(vec3(0.192, 0.092, 0.062), vec3(0.150, 0.086, 0.063), t / 0.36);
+	if (t < 0.55) return vec3(0.128, 0.090, 0.070);
 	if (t < 0.74) return vec3(0.30, 0.222, 0.145);
 	if (t < 0.90) return vec3(0.42, 0.385, 0.32);
 	return vec3(0.215, 0.215, 0.212);
+}
+
+vec3 tall_front(float t) {
+	// tan and brown brick, limestone, concrete, dark and pale glass
+	if (t < 0.20) return vec3(0.265, 0.198, 0.137);
+	if (t < 0.36) return vec3(0.165, 0.108, 0.082);
+	if (t < 0.56) return vec3(0.36, 0.328, 0.272);
+	if (t < 0.70) return vec3(0.25, 0.246, 0.234);
+	if (t < 0.84) return vec3(0.085, 0.09, 0.093);
+	return vec3(0.19, 0.205, 0.215);
 }
 
 // Low city from straight above where no box stands: its roofs, yards and trees in the sizes that a pixel still shows
@@ -123,7 +133,7 @@ void fragment() {
 		vec3 above = from_above(place.xz, px);
 		vec3 street = vec3(0.142, 0.136, 0.125) * (0.85 + 0.3 * csn_noise(place.xz / 9.0));
 		col = mix(above, street, streets * (1.0 - smoothstep(9.0, 30.0, px) * 0.6));
-		vec3 bank = mix(vec3(0.19, 0.18, 0.162), leaves(0.5) + 0.02, smoothstep(0.45, 0.6, csn_noise(place.xz / 140.0)));
+		vec3 bank = mix(vec3(0.165, 0.157, 0.142), leaves(0.35) + 0.008, smoothstep(0.48, 0.62, csn_noise(place.xz / 140.0)));
 		col = mix(bank, col, smoothstep(18.0, 60.0, inland + 24.0 * (csn_noise(place.xz / 37.0) - 0.5)));
 		if (inland < -0.2) col = vec3(0.13, 0.122, 0.11);       // the bulkhead
 		sunlit = mix(1.0, clamp(1.0 - 0.33 * long_shade, 0.0, 1.0), smoothstep(40.0, 110.0, inland));
@@ -162,9 +172,9 @@ void fragment() {
 			} else if (kind < 1.5) {
 				col = roof(tone * 0.9) * 0.9 + 0.02;
 				vec2 house = abs(at.xz) - size.xz * vec2(0.16, 0.2);        // the lifts' house and the tank
-				col = mix(col, front(tone), 0.6 * step(max(house.x, house.y), 0.0));
+				col = mix(col, tall_front(tone), 0.4 * step(max(house.x, house.y), 0.0) * step(18.0, size.x));
 				float rim = smoothstep(1.2, 0.5, min(size.x * 0.5 - abs(at.x), size.z * 0.5 - abs(at.z)));
-				col = mix(col, front(tone) * 1.1, rim * (1.0 - smoothstep(0.5, 1.6, px)));
+				col = mix(col, tall_front(tone) * 1.1, rim * (1.0 - smoothstep(0.5, 1.6, px)));
 			} else if (kind < 2.5) {
 				col = roof(fract(tone * 7.3) * 0.75 + 0.25);
 				float ribs = abs(fract(at.x / 9.0) - 0.5);
@@ -179,23 +189,24 @@ void fragment() {
 					sunlit = clamp(1.0 - 0.36 * long_shade, 0.0, 1.0);
 					open = 0.62;
 				}
-			} else col = vec3(0.235, 0.222, 0.196) * (0.8 + 0.4 * csn_noise(place.xz / vec2(5.0, 19.0)));
+			} else col = vec3(0.158, 0.150, 0.134) * (0.7 + 0.6 * csn_noise(place.xz / vec2(5.0, 19.0)));
 		} else {                                                  // walls
 			bool gable = abs(side.x) > 0.5;
 			float along = gable ? at.z : at.x;
 			float storey = kind < 0.5 ? 3.15 : kind < 1.5 ? 2.95 : 4.6;
 			float bay = kind < 0.5 ? 2.03 : kind < 1.5 ? 3.1 : 5.2;
 			float t = kind < 0.5 ? one(vec2(floor((at.x + size.x * 0.5) / 6.1) + (side.z > 0.0 ? 400.0 : 0.0), tone * 71.0)) : fract(tone * 3.7);
-			col = front(t);
+			col = kind > 0.5 && kind < 1.5 ? tall_front(tone) : front(t);
 			if (kind < 0.5) col = mix(vec3(0.215, 0.145, 0.105), col, 0.3 + 0.7 * (1.0 - smoothstep(0.25, 0.9, px / 6.1)));
 			if (kind > 1.5 && kind < 2.5) col = mix(col, vec3(0.26, 0.262, 0.255), 0.4);
 			if (kind > 4.5) col = vec3(0.10, 0.092, 0.082);
-			bool glassy = kind > 0.5 && kind < 1.5 && tone > 0.82 && size.y > 50.0;
+			bool glassy = kind > 0.5 && kind < 1.5 && tone > 0.70;
 			vec2 pane = abs(fract(vec2(along / bay, at.y / storey)) - 0.5);
 			float holes = step(pane.x, glassy ? 0.46 : kind > 1.5 ? 0.40 : 0.24) * step(pane.y, glassy ? 0.40 : 0.27);
 			float share = glassy ? 0.74 : kind > 1.5 ? 0.43 : 0.26;
 			holes = mix(holes, share, smoothstep(0.35, 0.95, px / bay));
 			if ((gable && kind < 0.5) || kind > 4.5) holes = 0.0;
+			if (kind > 0.5 && kind < 1.5 && size.y < 9.0) holes = 0.0;       // (the lifts' house on a roof)
 			holes *= step(0.6, at.y) * step(at.y, size.y - 0.9);
 			vec3 mirrored = reflect(look, n);
 			vec3 glass = vec3(0.045, 0.052, 0.055);

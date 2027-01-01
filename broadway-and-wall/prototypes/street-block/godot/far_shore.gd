@@ -292,7 +292,7 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, inland: floa
 	if middle > 0.0 and a < 0.35 + 0.6 * middle:
 		for k in 3:
 			var tall := 22.0 + 150.0 * middle * pow(h(p.x, k, a), 2.2) + 16.0 * h(k, b)
-			_put(out, p + along * (k - 1) * 66.0, along, Vector3(30.0 + 22.0 * h(k, a), tall, 26.0 + 22.0 * h(k, b, 3.0)), z, 1, h(k, a, 9.0), 30.0)
+			_tower(out, p + along * (k - 1) * 68.0, along, Vector3(36.0 + 24.0 * h(k, a), tall, 30.0 + 24.0 * h(k, b, 3.0)), z, h(k, a, 9.0), h(k, p.y, 2.0))
 		return
 	if works:
 		for k in 2:
@@ -318,6 +318,26 @@ func _block(out: Array, p: Vector2, along: Vector2, aside: Vector2, inland: floa
 	if not far:
 		_put(out, p, along, Vector3(188.0, 7.0 + 3.5 * b, 9.0), z, 4, h(a, b, 7.0))                       # the gardens' trees
 		_put(out, p + aside * (BLOCK.y * 0.5 - 4.5), along, Vector3(200.0, 8.0 + 3.0 * a, 6.5), z, 4, h(b, a, 7.0))      # and the street's
+
+
+# One of the far side's own tall buildings, as New York builds them: the older ones step back above the street's height and again
+# near the top, the younger stand straight on a low base, and each carries the house of its lifts and tanks.
+func _tower(out: Array, p: Vector2, along: Vector2, size: Vector3, z: float, tone: float, shape: float) -> void:
+	var off := Vector2(along.x, along.y) * (shape - 0.5) * 9.0
+	if size.y < 42.0:
+		_put(out, p, along, size, z, 1, tone, 30.0)
+		_put(out, p + off, along, Vector3(size.x * 0.34, 5.0, size.z * 0.36), z + size.y, 1, tone, 90.0)
+		return
+	var foot := 20.0 + 14.0 * shape
+	_put(out, p, along, Vector3(size.x * 1.12, foot, size.z * 1.12), z, 1, tone, 30.0)
+	var shaft := Vector3(size.x * (0.60 + 0.22 * tone), size.y - foot, size.z * (0.66 + 0.2 * shape))
+	if shape < 0.55:
+		_put(out, p + off, along, Vector3(shaft.x, shaft.y * 0.74, shaft.z), z + foot, 1, tone, 70.0)
+		_put(out, p + off, along, Vector3(shaft.x * 0.70, shaft.y * 0.2, shaft.z * 0.74), z + foot + shaft.y * 0.74, 1, tone, 90.0)
+		_put(out, p + off, along, Vector3(shaft.x * 0.34, shaft.y * 0.06 + 4.0, shaft.z * 0.4), z + foot + shaft.y * 0.94, 1, tone, 90.0)
+	else:
+		_put(out, p + off, along, shaft, z + foot, 1, tone, 70.0)
+		_put(out, p + off, along, Vector3(shaft.x * 0.6, 7.0, shaft.z * 0.55), z + size.y, 1, tone, 90.0)
 
 
 func _piers(out: Array) -> void:

@@ -133,10 +133,11 @@ static func publish(d: Dictionary) -> void:
 
 # THE AIR. New York's clear hours have 16 to 32 km of visibility, 24 in the middle: a wall 1 km off keeps 85 parts in a hundred
 # of its own light and gets the rest from the haze (city_air.gd). The share lost a metre, by how hazy the game's weather is:
+# its clearest days (0.6) have the 40 km of a crisp one. (Airports write down 32 km and more as 32.)
 const VISIBILITY := 24000.0
 
 static func lost(haze: float) -> float:
-	return 3.912 / VISIBILITY * maxf(haze, 0.8)
+	return 3.912 / VISIBILITY * maxf(haze, 0.6)
 
 
 # the haze's own light seen along `v` (city_air.gdshaderinc air_glow, for where the engine's fog has to do)

@@ -13,8 +13,8 @@ import type { CityPayload } from "./cityPayload";
 type P = [number, number];
 /** A wall this near its line stands on it already and does not move; the others end so far inside it. Metres. */
 const ON_LINE = 0.6, IN = 0.15;
-/** What stays open: the garden of a low house, where there is room for one, and as much of it; the court of a low warehouse
- *  that a truck can turn in. */
+/** What stays open: the garden of a low house, where there is room for one, and as much of it; the court of a shed of one
+ *  floor that a truck can turn in. */
 const GARDEN = 4.5, GARDEN_MOST = 7, COURT = 12;
 /** How far an old wall may stick out of the new outline before the building is better left as it was. */
 const OUT = 0.35;
@@ -79,7 +79,7 @@ export function fillTown(town: Pick<CityPayload, "parcels" | "buildings">): void
     if (!all || p.product) continue;
     const low = all[0].floors <= 3;
     const ring = fillLot(p.ring as P[], all.map((b) => b.ring as P[]), {
-      house: low && p.cls === "multifamily", court: low && p.cls === "industrial",
+      house: low && p.cls === "multifamily", court: all[0].floors === 1 && p.cls === "industrial",
       street: ([x, y], [u, v]) => { const q: P = [x + u * 1.2, y + v * 1.2]; return !(cells.get(`${Math.floor(q[0] / CELL)},${Math.floor(q[1] / CELL)}`) ?? []).some((o) => o.bbl !== p.bbl && inRing(q, o.ring)); },
     });
     if (!ring) continue;

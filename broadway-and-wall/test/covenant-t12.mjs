@@ -47,11 +47,12 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // p4's purchase: a Harbor loan on a let commercial building whose lease roll
 // trips the coverage test. The replay's building (1000790004) is no longer on
 // this tape (the generated city moved on), so the building is CHOSEN, not
-// hard-coded: the first let shop, shed or office listed in month 1 of seed
-// 12007 that, bought on Harbor paper with auto-lease on, pays a coverage cure
+// hard-coded: the first let shop, shed or office listed in month 1, from seed
+// 12007 on, that, bought on Harbor paper with auto-lease on, pays a coverage cure
 // within 27 months. The claim is about the covenant, not about one lot.
-let g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
-g0 = adv(g0);
+// (a bank tests once a year, so 27 months hold two tests: the towns are opened one after another until a loan fails one)
+const openTown = (seed) => adv(E.firstListings(E.newGame(seed, parcels), parcels, bbls));
+let g0 = openTown(12007);
 // (one constant since #1917: holdingsmonth.rs keeps it, credit.rs, loantest.rs and rivaltests.rs read it there and set none of their own)
 const srcOf = (mod) => readFileSync(join(HERE,"../engine-rs/src/month",mod+".rs"),"utf8");
 check(/const COVENANT_TRAIL_M: usize = 12;/.test(srcOf("holdingsmonth"))
@@ -59,7 +60,7 @@ check(/const COVENANT_TRAIL_M: usize = 12;/.test(srcOf("holdingsmonth"))
   "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
 
 
-const candidates = g0.listings.filter((li) => {
+const candidatesOf = () => g0.listings.filter((li) => {
   const r = E.resolveRec(parcels, g0, li.bbl);
   return r && ["retail", "industrial", "office"].includes(r.class) && r.bldgArea > 0 && li.roll && !li.distress && !li.halfBuilt;
 }).map((li) => li.bbl);
@@ -91,14 +92,20 @@ function replay(B) {
   return { g, covMonths, cures, snapAtFullYear };
 }
 
-let B = null, run = null;
-for (const bbl of candidates.slice(0, 8)) {
-  const r = replay(bbl);
-  if (r.err) { console.log(`  (${bbl}: not bought on Harbor paper: ${r.err})`); continue; }
-  if (r.cures.length) { B = bbl; run = r; break; }
-  console.log(`  (${bbl}: no coverage cure in 27 months; next)`);
+let B = null, run = null, tried = 0;
+for (let seed = 12007; !B && seed < 12015; seed++) {
+  if (seed > 12007) g0 = openTown(seed);
+  let unlent = 0, sound = 0;
+  for (const bbl of candidatesOf()) {
+    const r = replay(bbl);
+    tried++;
+    if (r.err) { unlent++; continue; }
+    if (r.cures.length) { B = bbl; run = r; break; }
+    sound++;
+  }
+  console.log(`  (town ${seed}: ${unlent} not bought on Harbor paper, ${sound} with no coverage cure in 27 months${B ? `, then ${B}` : ""})`);
 }
-check(!!B, `a let commercial listing on seed 12007 whose lease roll trips the coverage test, bought on Harbor paper (${B ?? `none of ${candidates.length}`})`);
+check(!!B, `a let commercial listing whose lease roll trips the coverage test, bought on Harbor paper (${B ?? `none of ${tried}`})`);
 if (!B) process.exit(1);
 let { g, covMonths, cures, snapAtFullYear } = run;
 

@@ -53,10 +53,11 @@ float cornice_sheet(float x, float y, float f) {
 	return v * (1.0 + 0.24 * (1.0 - smoothstep(0.5, 2.0, f)) * (csn_noise(vec2(x * 0.8, y * 2.3) + 11.0) - 0.5) + 0.2 * (1.0 - smoothstep(0.02, 0.1, f)) * (csn_noise(vec2(x * 9.0, y * 17.0)) - 0.5));
 }
 
-// What a flat roof is laid with, about by the share of each in the photographs; the two that look down on the most roofs have more
-// black ones than the rest (0 to 8 are the numbers of roofs.gdshader):
+// What a design's own flat roof is laid with (0 to 8 are the numbers of roofs.gdshader):
 //   0 white membrane, 9 a pale gray one, 1 gravel, 2 tar, 4 pavers, 5 silver coat over tar, 6 rubber
-const int ROOF_MIX[10] = { 0, 0, 0, 5, 5, 1, 4, 6, 2, 2 };
+// One of the library's rooftops lies on nearly every roof and leaves a strip of this one along the parapet. Five strips in ten
+// were white or silver, a pale rim round the roof within: now two are, and five are black, as flashing is.
+const int ROOF_MIX[10] = { 0, 5, 1, 1, 4, 6, 6, 2, 2, 2 };
 
 // How much a white roof gives back. New ones give back three quarters, and a picture of a town where they all did was paper white in
 // 23 places of a thousand, photographs in 2 to 5. A year of city air takes half, and the rest goes to the camera: from the air 0.11

@@ -4,6 +4,6 @@ export type * from "@/shared/types/engine/demand";
 import type * as T from "@/shared/types/engine/demand";
 import { via } from "../runtime";
 
-export const blockReport: typeof T.blockReport = via("blockReport", {"ret":"read","args":["state","parcels","json"],"none":null});
+export const blockReport: typeof T.blockReport = via("blockReport", {"ret":"read","args":["state","parcels","json","json"],"none":null});
 export const demandNow: typeof T.demandNow = via("demandNow", {"ret":"read","args":["state","rec"],"none":0});
 export const isCivicLand: typeof T.isCivicLand = via("isCivicLand", {"ret":"read","args":["state","bbl"],"none":false});

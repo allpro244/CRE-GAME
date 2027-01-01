@@ -105,3 +105,6 @@ export const partsPay = (rows: { cost: number; left: number; together: boolean }
   return loseWords(rows.reduce((a, r) => a + (r.left < 0 && !r.together ? r.cost : 0), 0), rows.reduce((a, r) => a + r.cost, 0));
 };
 export const loseWords = (lose: number, cost: number): string => (lose <= 0 ? "all at a gain" : lose >= cost ? "all at a loss" : `${usd(lose)} of it at a loss`);
+
+/** "1 floor", "12 floors". */
+export const floorsOf = (n: number | undefined) => (n === undefined ? "floors not known" : `${n} ${n === 1 ? "floor" : "floors"}`);

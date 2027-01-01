@@ -470,12 +470,42 @@ func clear_to_cross(a: Vector2, b: Vector2, v: float) -> bool:
 
 # the near cars: is one within r metres of p (Godot frame)? (hero.gd)
 func car_near(p: Vector3, r: float) -> bool:
+	# (how far each was from the camera is at most some twenty frames old: those well past p need not be placed)
+	var far := p.distance_to(eye) + 45.0
 	for c in in_pool:
-		if car_state[c] > 0:
-			var q: Vector2 = place(c)[0]
-			if Vector2(q.x - p.x, -q.y - p.z).length_squared() < r * r:
-				return true
+		if in_pool[c] < far and car_state[c] > 0:
+			var q := place(c)
+			var d := Vector2(p.x, -p.z) - (q[0] as Vector2)
+			if d.length_squared() > 64.0: continue
+			var k := _kind(c)
+			if absf(d.dot(q[1])) < HALF[k] + r and absf(d.cross(q[1])) < WIDE[k] + absf(LEFT[k]) + r: return true
 	return false
+
+
+# Places on the lanes within r of p (payload), the nearest first: [the place, the way its cars go]. drive.gd sets a
+# car down on one.
+func lanes_near(p: Vector2, r: float) -> Array:
+	var out := []
+	var seen := {}
+	for x in range(floori((p.x - r) / NEAR_CELL), floori((p.x + r) / NEAR_CELL) + 1):
+		for y in range(floori((p.y - r) / NEAR_CELL), floori((p.y + r) / NEAR_CELL) + 1):
+			var rows: PackedInt32Array = near_rows.get(Vector2i(x, y), PackedInt32Array())
+			for k in rows.size() / 2:
+				var key := Vector2i(rows[k * 2], rows[k * 2 + 1])
+				if seen.has(key): continue
+				seen[key] = true
+				var s: Dictionary = slots[key.x]
+				var a: float = drive[(s["drive"] + key.y * CYCLE) * 2]
+				var b: float = drive[(s["drive"] + (key.y + 1) * CYCLE) * 2]
+				for i in int((b - a) / 5.0) + 1:
+					var q := _path(s, a + i * 5.0)
+					if q.distance_squared_to(p) > r * r: continue
+					var spot := Vector2i((q / 2.5).round())
+					if seen.has(spot): continue
+					seen[spot] = true
+					out.append([q, (_path(s, a + i * 5.0 + 2.0) - _path(s, a + i * 5.0 - 2.0)).normalized()])
+	out.sort_custom(func(a, b): return a[0].distance_squared_to(p) < b[0].distance_squared_to(p))
+	return out
 
 
 # every car drawn now, for tools/check-cars.gd, by the same rules as the shader:

@@ -27,6 +27,7 @@ uniform float ice_snow = 0.0;     // snow lying on the ice
 varying vec3 wpos;
 
 #include "res://harbor_clouds.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 uniform bool local_reflections = false;
 uniform float cloud_cover = 0.15;
 uniform vec3 sun_direction;
@@ -214,5 +215,5 @@ void fragment() {
 	// Hide the map camera's 9 km clip while keeping a defined waterline.
 	// Feather the transition through wind patches before the far clip.
 	float path = dist*(1.0+0.24*(gust-0.5));
-	FOG = vec4(distant,smoothstep(1150.0,7700.0,path));
+	FOG = haze_to(ray,dist,vec4(distant,smoothstep(1150.0,7700.0,path)));
 }

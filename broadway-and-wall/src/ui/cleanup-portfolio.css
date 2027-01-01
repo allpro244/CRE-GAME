@@ -59,6 +59,23 @@
   .pkg-row { grid-template-columns: minmax(0, 1fr) 60px 94px 80px 52px 66px; column-gap: 8px; }
   .pkg-row > .pkg-wide { display: none; }
 }
+.pkg-bids .pkg-why { margin: 0 8px 8px; }
+
+/* The package's Sell desk (panels/PackageDesk.tsx): the price on the left, the answer and the closed rows on the right, as
+   one building's (file/Sale.tsx), and what is in it under both (panels/PackageBook.tsx). */
+.pkg-desk { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 32px; align-items: start; margin-top: 8px; }
+.pkg-price, .pkg-side { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.pkg-side { gap: 0; }
+.pkg-book { margin-top: 24px; }
+.pkg-card { margin-top: 8px; }
+/* lease expirations: a bar a year, its share over it and the year under it */
+.pkg-years { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.pkg-years > div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--text-3); }
+.pkg-years b { font-weight: var(--fw); color: var(--text); min-height: 1.3em; white-space: nowrap; }
+.pkg-years i { display: flex; align-items: flex-end; width: 100%; max-width: 32px; height: 96px; border-bottom: 1px solid var(--pf-line); }
+.pkg-years u { display: block; width: 100%; min-height: 0; background: var(--accent-bright); border-radius: var(--radius); text-decoration: none; }
+.pkg-loans { margin-top: 12px; }
+@container pf (max-width: 760px) { .pkg-desk { grid-template-columns: minmax(0, 1fr); } }
 /* what can be done with the buildings picked, on one line with how many and what they are worth */
 .book-group { align-items: center; margin-top: 8px; }
 .book-group b { font-size: var(--fs-body); }

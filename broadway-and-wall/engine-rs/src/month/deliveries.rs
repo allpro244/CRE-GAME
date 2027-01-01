@@ -1,6 +1,6 @@
 //! THE DELIVERIES (dev.ts tickCityGrowth's first loop, with rivals.ts `jobDelivered` and dev.ts `settleMerchant` and
 //! `settleBuilder`; RUST_PORT_PLAN.md phase 3 item 5). Each city job whose month has come opens: the building is on
-//! the map with its ground floor, the block's demand nudged, the record written, and it goes to whoever built it: a
+//! the map with its ground floor, the record written, and it goes to whoever built it: a
 //! ground lessee, the firm (the deed, its construction loan rolled into a takeout, its team resized), or an old
 //! register's merchant builder (worth marked against the loan; the keys handed back when it is worth less).
 use crate::jsnum::{fixed, max, min, round};
@@ -197,8 +197,6 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: super::devmonth::design_of(&j.shell), mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
             yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None, net: j.net, shell: j.shell.clone() });
         forget_old_building(s, &j.bbl);
-        let block = { let dm = super::demand::demand_model(p); dm.of_bbl_ix.get(&j.bbl).map(|&i| dm.of_bbl[i].1.clone()) };
-        if let Some(b) = block { super::devmonth::nudge_block_demand(s, &b, min(3.0, 0.8 + j.sf.0 / 180_000.0)); }
         let party = if gl {
             s.groundLeases.as_ref().and_then(|g| g.get(&j.bbl)).map(|g| g.tenant.clone())
                 .or_else(|| s.cityGroundLeases.as_ref().and_then(|g| g.get(&j.bbl)).map(|g| g.tenant.clone())).unwrap_or_else(|| "Ground lessee".into())

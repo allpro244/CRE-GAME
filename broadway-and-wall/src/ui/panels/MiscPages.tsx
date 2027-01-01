@@ -1,5 +1,6 @@
 import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
+import { withoutNewsAway } from "@/state/newsAway";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
 import { useEffect, useState, type CSSProperties } from "react";
 import { overPage } from "@/ui/kit/overPage";
@@ -451,7 +452,7 @@ export function SaveSlots() {
         <button className="btn" disabled={!thisRun} title={thisRun ? undefined : "No game open"} onClick={() => {
           const g = useStore.getState().game;
           if (!g) return;
-          const blob = new Blob([exportSaveText(g)], { type: "application/json" });
+          const blob = new Blob([exportSaveText(withoutNewsAway(g, useStore.getState().newsAway))], { type: "application/json" });
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url; a.download = `broadway-and-wall-${monthLabel(g.month).replace(/\s+/g, "-")}.bwsave.json`;

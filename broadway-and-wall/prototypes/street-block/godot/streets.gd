@@ -389,7 +389,7 @@ func ground_materials() -> void:
 	M["bikelane"] = _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	M["trench"] = _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	M["pot"] = W._flat(Color(0.05, 0.05, 0.05), 0.9)
-	M["street"] = _shader("res://street.gdshader", {"tex_diff": load("res://tex/asphalt_02_diff.jpg"), "tex_nor": load("res://tex/asphalt_02_nor.jpg"), "noise": _noise_tex(0.004, 7)})
+	M["street"] = _shader("res://street.gdshader", {"tex_diff": load("res://tex/asphalt_02_diff.jpg"), "tex_nor": load("res://tex/asphalt_02_nor.jpg"), "noise": _noise_tex(0.004, 7), "chipped": _noise_tex(0.08, 61)})
 	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.95, 0.93, 0.88), 0.35, {"desat": 0.5})
 	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5, "wetband": 1.0})
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
@@ -620,7 +620,12 @@ func _photo_roads() -> void:
 	# and the paving of the walks, the kerbs and the asphalt no street uses
 	var by: Shader = load("res://paving.gdshader" if on else "res://ground.gdshader")
 	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
-	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 1.0, 2.0, 0.0][i])
+	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 0.0, 2.0, 0.0][i])
+	# (the third footway's long pavers read as planks: poured concrete for it too. Of the squares that lie between a footway and the
+	# houses only a strip half a metre wide shows, a joint a metre, a ladder along every wall: cast concrete for that)
+	for k in [[_M.walks[2], "rectangular_paving", 3.0, "concrete_floor_02"], [_M.forecourt, "square_concrete_pavers", 7.0, "concrete_wall_008"]]:
+		for t in ["diff", "nor", "arm"]: k[0].set_shader_parameter("tex_" + t, load("res://tex/%s_%s.jpg" % [k[3] if on else k[1], t]))
+		k[0].set_shader_parameter("tex_m", 3.0 if on else k[2])
 	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
 	_M.kerb.set_shader_parameter("tint", Color(1.42, 1.41, 1.38) if on else Color(0.9, 0.9, 0.88))
 	_M.granite.set_shader_parameter("tint", Color(1.36, 1.34, 1.31) if on else Color(0.8, 0.78, 0.76))
@@ -660,6 +665,7 @@ func _photo_shore() -> void:
 	if photo_shore != null: photo_shore.visible = _shore_shown
 	if plain_shore.visible == _shore_shown and _kit_stands: _plain_in(not _shore_shown)
 	plain_shore.visible = not _shore_shown
+	_shore.tell_sea(W.water_mats, _shore_shown)
 
 
 # what grows, lies and stands on them
@@ -2611,7 +2617,7 @@ const TREE_FAR := 700.0          # metres: beyond, a tree draws its coarse far c
 const TREE_LIT := TREE_FAR       # which of a tree's copies stands in the bounced light, by where its range begins (_spare_light)
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const ONE_ROW := 3.9             # metres from kerb to middle: a street this wide has one parked row (2.2 m) and two ways of 2.7 m
-const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
+const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi", "car_hatch"]
 const FULL := 0.94               # the share of the places at a kerb that are taken in the photographic look
 # Its paints, as a screen shows them, and their shares: white 26 of a hundred cars in New York, black 23, grey 23, silver 8
 # (iSeeCars 2023), the rest mostly blue and red.
@@ -3451,7 +3457,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: ShaderMaterial
 var _car_mat: ShaderMaterial
-const FAR := ["park_fir", "park_border", "boulder_a", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
+const FAR := ["park_fir", "park_border", "boulder_a", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "car_hatch", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
 
 static func _pane(tint: Color) -> StandardMaterial3D:
@@ -3608,8 +3614,12 @@ func _stand_cars() -> void:
 		_car_rows[_cars_in] = {}
 		var others: int = W.props.size()
 		_car_reach = _photo_reach if _cars_in else [CAR_SHADE, CAR_MID]
+		var rows := {}
 		for kind in LIFE_CARS:
-			_car_rows[_cars_in][kind] = _photo_cars(kind) if _cars_in else xf.get(kind, {})
+			if _cars_in: _photo_cars(kind, rows)
+			else: rows[kind] = xf.get(kind, {})
+		for kind in LIFE_CARS:
+			_car_rows[_cars_in][kind] = rows.get(kind, {})
 			_stand(kind, _car_rows[_cars_in][kind], under)
 		_reach_as(others)
 	for k in _car_lots: _car_lots[k].visible = k == _cars_in
@@ -3631,7 +3641,7 @@ func _show_cars() -> void:
 	_stand_cars()
 	for c in away:
 		var at: Vector3 = c[4].origin
-		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[0] == c[0] and e[2] >= 0)
+		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[2] >= 0)      # (of whatever kind: _photo_cars)
 		c.assign(same[0] if same else [])
 		if same: take_car(c)
 
@@ -3641,26 +3651,57 @@ func parked(kind: String) -> Dictionary:
 	return _car_rows[_cars_in][kind] if _car_rows.has(_cars_in) else xf.get(kind, {})
 
 
-func _photo_cars(kind: String) -> Dictionary:
-	var stood := {}      # a square of 4 m -> which paint the car of this kind has there: no two alike stand nose to tail
-	var out := {}
+# What stands for the photographic look in the places `kind` has, into `out` (a car's kind -> cell -> [[where, paint]]). From High up a third of them
+# have the other car of that size: for a sedan a hatchback, for an SUV a people carrier (the cab's body in any other paint, its roof light
+# and letters folded away: life_vehicle.gdshaderinc). No two of a body stand nose to tail where the other could, no two of a paint within
+# 12 m, and none quite in line with the next.
+const OTHER_BODY := {"car_sedan": "car_hatch", "car_suv": "car_taxi"}
+func _photo_cars(kind: String, out: Dictionary) -> void:
+	var stood := {}      # a square of 4 m -> what this put there: its paint, and 16 more for the other body
+	var open := _opens()
+	var other: String = OTHER_BODY.get(kind, "") if open else ""
 	for lot in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {}) if _cars_in == 2 else {}]:
 		for cell in lot:
 			for x in lot[cell]:
 				var o: Vector3 = x[0].origin
 				if _roads != null and _roads.on_walk(Vector2(o.x, -o.z), _car_len(kind)): continue
+				var swap := false
 				var paint := Color(0.89, 0.66, 0.20)      # (a cab)
+				var on: Vector3 = x[0].basis.z.normalized()
 				if kind != "car_taxi":
-					var on: Vector3 = x[0].basis.z.normalized()
-					var beside := [-12.0, -9.0, -6.6, -5.2, 5.2, 6.6, 9.0, 12.0].map(func(m): return stood.get(_square(o + on * m), -1))
+					var beside := [-6.6, -5.2, 5.2, 6.6, -12.0, -9.0, 9.0, 12.0].map(func(m): return stood.get(_square(o + on * m), -1))
+					if other != "":
+						var next := beside.slice(0, 4).filter(func(b): return b >= 0).map(func(b): return b > 15)
+						swap = hsh(o.x, o.z, 415) < 0.33
+						if swap in next and not (not swap) in next: swap = not swap
 					var i := 0 if kind == "car_van" and hsh(o.x, o.z, 412) < 0.5 else _a_paint(hsh(o.z, o.x, 413))      # (half the vans are a tradesman's)
 					for go in 4:
-						if not maxi(i, 1) in beside: break      # (the two whites are one)
+						if not (maxi(i, 1) in beside or maxi(i, 1) + 16 in beside): break      # (the two whites are one)
 						i = _a_paint(hsh(o.z, o.x, 414 + go))
 					paint = PAINTS[i][0]
-					stood[_square(o)] = maxi(i, 1)
-				out.get_or_add(cell, []).append([x[0], paint])
-	return out
+					stood[_square(o)] = maxi(i, 1) + (16 if swap else 0)
+				# (up to 13 cm farther from the curb, which is on its right, 15 cm along it, and a degree and a half askew)
+				var at := Transform3D(x[0].basis.rotated(Vector3.UP, 0.05 * (hsh(o.x, o.z, 416) - 0.5)),
+					o - x[0].basis.x.normalized() * 0.13 * hsh(o.z, o.x, 417) + on * 0.3 * (hsh(o.x, o.z, 418) - 0.5))
+				if open: paint.a = _tone_of(o)
+				out.get_or_add(other if swap else kind, {}).get_or_add(cell, []).append([at, paint])
+
+
+# How much light the road gives back where a car parks, 0.04 to 0.15 (photo_streets.gd: every street its own), or 0 where that is not known: the shade
+# under the car begins with it. A car carries it as its paint's alpha.
+var _tones := {}      # a square of 4 m along a curb -> that
+var _tones_of = null
+func _tone_of(at: Vector3) -> float:
+	if _tones_of != _roads:
+		_tones_of = _roads
+		_tones = {}
+		for st in _roads.stretches if _roads != null else []:
+			for off: Vector2 in [_roads._left(st.t) * (st.left - 1.2), _roads._left(st.t) * (1.2 - st.right)]:
+				for i in int(st.len / 4.0) + 1: _tones[Vector2i(((st.a + off + st.t * (i * 4.0)) / 4.0).floor())] = st.tone
+	var c := Vector2i((Vector2(at.x, -at.z) / 4.0).floor())
+	for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if _tones.has(c + d): return minf(_tones[c + d], 0.24)
+	return 0.0
 
 
 func _square(at: Vector3) -> Vector2i: return Vector2i(roundi(at.x / 4.0), roundi(at.z / 4.0))
@@ -3939,7 +3980,7 @@ static func _placed(xs: Array, c: Vector3, colored: bool, life_car: bool) -> Pac
 			o += 4
 		if life_car:
 			var pc: Color = xs[i][1]
-			buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = 0.0
+			buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = pc.a if pc.a < 0.25 else 0.0      # (_tone_of)
 	return buf
 
 
@@ -5684,7 +5725,7 @@ func _flush_yards(limit_us := 0) -> void:
 # Far off the cars on a cell's lots are one list and one shape, stretched to what each kind measures (car_walls.gd): a draw call a
 # cell and not one for each kind (330 of the small town's 4,500 from the air), of half the triangles. `lasts`: [kind, its own
 # farthest copy].
-const LIKE_SUV := {"car_sedan": Vector3(0.96, 0.83, 1.04), "car_suv": Vector3.ONE, "car_van": Vector3(1.05, 1.17, 1.16), "car_taxi": Vector3(1.02, 1.11, 1.08)}
+const LIKE_SUV := {"car_sedan": Vector3(0.96, 0.83, 1.04), "car_suv": Vector3.ONE, "car_van": Vector3(1.05, 1.17, 1.16), "car_taxi": Vector3(1.02, 1.11, 1.08), "car_hatch": Vector3(0.92, 0.85, 0.89)}
 func _one_far(cell: Vector2i, by_kind: Dictionary, lasts: Array) -> MultiMeshInstance3D:
 	var xs := []
 	var first := []

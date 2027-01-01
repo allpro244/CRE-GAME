@@ -16,8 +16,8 @@ varying float lit;
 const float CYCLE = 60.0;
 
 void vertex() {
-	// the head looks along the kit's -x: the traffic it faces comes along +x
-	vec3 ax = (MODEL_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+	// the way the lens looks, and with it the traffic it faces (of the two heads at the mast arm's tip one faces each street)
+	vec3 ax = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float a = atan(ax.z, ax.x);
 	float g = step(1.5708, mod(a + 0.7854, 3.14159));
 	float t = mod(TIME - g * 30.0, CYCLE);

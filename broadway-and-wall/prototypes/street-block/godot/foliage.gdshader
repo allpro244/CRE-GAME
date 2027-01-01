@@ -314,10 +314,9 @@ void fragment() {
 			float vein = near_by*(0.40*(on_leaf.x-0.5)+0.35*(1.0-smoothstep(0.012,0.045,abs(on_leaf.y)))+0.09*sin(38.0*(on_leaf.x-0.9*abs(on_leaf.y))));
 			// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 			float behind = 0.5-0.5*dot(to_eye,sun);
-			// Close up it is the green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street trees);
-			// a crown from the air, with its twigs and dust, has 1.2 times as much. And close up it is paler, by the sky it mirrors here
-			// and there: a saturation of 0.3 to 0.5 on street photographs, where crowns from the air have 0.45 to 0.6.
-			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.88,1.01,1.05),leafy);
+			// Close up it is the pure green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street
+			// trees); a crown from the air, with its sheen, twigs and dust, has 1.2 times as much.
+			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.84,1.01,0.77),leafy);
 			// (it turns leaf by leaf, from the top and the sunny side down; from afar one clump in ten shines)
 			float when = sun_way.w+0.07*(one-0.5)+0.05*(skin.y+dot(skin.xz,sun.xz));
 			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.27,0.58),behind)*(1.0+vein);

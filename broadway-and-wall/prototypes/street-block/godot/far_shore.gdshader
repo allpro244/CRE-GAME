@@ -293,6 +293,9 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+#ifdef LAND
+	FOG = haze_to(look, off, vec4(0.0));      // (Low and Medium have the land alone, and no pass of haze)
+#endif
 }
 
 void light() {

@@ -973,6 +973,8 @@ func _photo_air(day: Dictionary) -> void:
 	env.volumetric_fog_enabled = shafts and not on
 	_air_day = day if on and not pass_on else {}
 	if _air_day:
+		# (the engine's fog has one colour for the whole picture: what is seen to the horizon, sea and far land, brings its own)
+		RenderingServer.global_shader_parameter_set("day_low", Vector4(day.low.x, day.low.y, day.low.z, PhotoLook.lost(_haze, day.clear)))
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 		env.fog_density = PhotoLook.lost(_haze, day.clear)
 		env.fog_aerial_perspective = 0.0
@@ -984,7 +986,8 @@ func _photo_air(day: Dictionary) -> void:
 func _look_fog() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var v := -cam.global_transform.basis.z if cam else Vector3(0, -0.6, -0.8)
-	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day))
+	# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
+	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
 	if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
 
 

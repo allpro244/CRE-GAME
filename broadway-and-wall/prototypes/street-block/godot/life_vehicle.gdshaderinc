@@ -272,21 +272,21 @@ vec3 car_mirror(vec3 at, vec3 r, vec2 ahead) {
 	vec2 hit = vec2(dot(at.xz, ahead) + dot(r.xz, ahead) * far, at.y + r.y * far);
 	vec2 soft = pixel_share * fwidth(hit) + 0.05 + 0.004 * far;
 	float lot = floor(hit.x / 7.5) + (over > 0.0 ? 57.0 : 0.0);
-	vec4 own = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
+	vec4 its = fract(sin(vec4(12.9898, 78.233, 39.425, 24.117) * lot) * 43758.5453);
 	float tall = ROW * roofs / sqrt(1.0 - roofs * roofs);
 	// two to four windows a floor, a shop under them; until they are too small to tell apart
-	vec2 bay = vec2(7.5 / floor(2.0 + 2.9 * own.z), 3.2 + 0.9 * own.w);
+	vec2 bay = vec2(7.5 / floor(2.0 + 2.9 * its.z), 3.2 + 0.9 * its.w);
 	bool shop = hit.y < 4.0;
 	vec2 wide = soft / bay;
 	vec2 off = abs(fract(vec2(hit.x, hit.y - 4.0) / bay) - 0.5);
 	vec2 pane = mix(clamp((vec2(0.24, 0.27) - off) / max(wide, vec2(0.02)) + 0.5, 0.0, 1.0), vec2(0.48, 0.54), smoothstep(vec2(0.35), vec2(0.9), wide));
 	if (shop) pane = vec2(0.8, clamp((hit.y - 0.6) / soft.y + 0.5, 0.0, 1.0));
-	float wall = mix(0.50, 1.60, own.y);
+	float wall = mix(0.50, 1.60, its.y);
 	// (the sun on it, above the shadow of the row at the car's back)
 	float facing = max(-sign(over) * dot(day_sun.xz, side), 0.0);
 	float lit = facing * clamp((hit.y - mix(3.0, 1.3, open) * tall + 2.0 * ROW * day_sun.y / max(facing, 0.05)) / (soft.y + 0.3) + 0.5, 0.0, 1.0);
-	vec3 house = (walls * 1.10 + 1.1 * day_beam.rgb * lit) * mix(wall, mix(0.25, 0.60, own.w), pane.x * pane.y);
+	vec3 house = (walls * 1.10 + 1.1 * day_beam.rgb * lit) * mix(wall, mix(0.25, 0.60, its.w), pane.x * pane.y);
 	// (the road before it is darker than they are)
 	house = mix(walls * 0.52, house, clamp(hit.y / soft.y + 0.5, 0.0, 1.0));
-	return mix(house, sky, clamp((hit.y - tall * mix(0.72, 1.35, own.x)) / soft.y + 0.5, 0.0, 1.0));
+	return mix(house, sky, clamp((hit.y - tall * mix(0.72, 1.35, its.x)) / soft.y + 0.5, 0.0, 1.0));
 }

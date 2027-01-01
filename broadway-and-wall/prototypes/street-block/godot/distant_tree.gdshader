@@ -143,6 +143,6 @@ void fragment() {
 	}
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	IRRADIANCE.rgb *= sky;
-	if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
+	if (IRRADIANCE.a == 0.0 && photo_look.x > 0.5 && UV.x > 0.5) EMISSION = ALBEDO*sky_short(sky);
 	if (hole) discard;      // (last: further up it makes the whole shader several times as dear)
 }

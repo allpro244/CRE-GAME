@@ -185,8 +185,9 @@ vec3 tree_tint(vec3 c) { return mix(vec3(dot(c, vec3(0.3333))), c, 0.33); }
 const vec3 SKY_THROUGH = vec3(1.90, 1.60, 1.35);
 
 #ifndef TREE      // (the bark's shader is not told the day's light)
-// Low and Medium have no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.
-vec3 sky_short(vec3 sky) { return max(sky - 1.0, vec3(-0.4)) * (0.275 * day_dome.rgb + 0.36 * day_beam.rgb * max(day_sun.y, 0.2)); }
+// Below Max there is no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.
+// (1.8 times as much, for what the grid makes of a deep street: with 1 a crown in a street's shade was black, L* 10 to 13 for Ultra's 21.)
+vec3 sky_short(vec3 sky) { return max(sky * 1.8 - 1.0, vec3(-0.4)) * (0.275 * day_dome.rgb + 0.36 * day_beam.rgb * max(day_sun.y, 0.2)); }
 #endif
 
 const vec3 TWIG = vec3(0.122, 0.102, 0.083);       // bare twigs, gray-brown; with snow on them

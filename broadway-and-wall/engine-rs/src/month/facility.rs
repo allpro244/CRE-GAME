@@ -14,7 +14,6 @@ use super::credit as cr;
 use super::demand::money;
 use super::econ::month_label;
 use super::lots::{self, TownSnap};
-use super::playerloans::bump_lender_rel;
 use super::playerquote as pq;
 use super::pricing::{short_index_of, sponsor_standing};
 use super::quote::{self as qt, LossAt};
@@ -223,14 +222,13 @@ pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
 /// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)
 pub fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
     let month = s.month.0;
-    let (old_bal, old_rate, old_lender) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.ratePct.0, f.lender.clone()) };
+    let (old_bal, old_rate) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.ratePct.0) };
     let fees = facility_fees(draw, q.points);
     let net = draw - old_bal - fees;
     let cash_out = max(0.0, net);
     let spent = if net < 0.0 { cr::fund_cash_need(s, dv, p, snap, -net, true) } else { 0.0 };
     if cash_out > 0.0 { s.cash = JsNum(s.cash.0 + cash_out); }
-    bump_lender_rel(s, &old_lender, 0.4);
-    bump_lender_rel(s, q.lender, 2.0);
+    super::lenderfile::note_borrowed(s, q.lender, draw);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), q.term_m);
     s.creditRec = Some(r);
     let held: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();

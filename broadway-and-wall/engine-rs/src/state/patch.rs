@@ -91,7 +91,7 @@ fields! { GameState;
     lifeAnchorM, holderLife, holderPend, facility, notes, noteOffers, nextNoteId, privateAsks, nextPrivateAskId,
     privateBorrowQuotes, privateQuoteCool, brokerStops, clockStops, setup, goal, pastGoals, buyBox, spectator,
     fundsRaised, fundRaise, raiseLost, nextPrivateBorrowId, rivalNotes, firmHeldLoans, bankFcls, portfolioSale, firm, delivered,
-    creditRec, creditBook, exchangeBuys, salesTax, taxLossCarry, depositInterestYr, promoteIncomeYr, autoCaps, autoLeaseNew, brokerAll,
+    lenderFiles, payLog, creditRec, creditBook, exchangeBuys, salesTax, taxLossCarry, depositInterestYr, promoteIncomeYr, autoCaps, autoLeaseNew, brokerAll,
     noUnsolicited, noAutoCure, autoLeaseLog, brokersOff, brokerRel, beliefs, credK, booksMonthly, balanceHistory, pnl,
     prevGav, deedCf, propertyLog, builtRecords, comps, capTape, apprCheck, apprLag, landTape, compsTotal, compsVolume,
     salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks, nwMark, nwMonths, nwYears, standing, standingLog,
@@ -102,7 +102,7 @@ fields! { GameState;
     ;
     always:
     v, seed, rng, month, cash, econ, holdings, listings, lois, nextLoiId, approaches, developments, built, cityBuilt,
-    landAdj, blockD, sponsor, rivals, lenderRel, totalLots, builtAtStart, exchanges, taxesPaid, loc, books, nwHistory,
+    landAdj, blockD, sponsor, rivals, totalLots, builtAtStart, exchanges, taxesPaid, loc, books, nwHistory,
     exits, milestones, news, gameOver, insolventMs,
     ;
     parts:

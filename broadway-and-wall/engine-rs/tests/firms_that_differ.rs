@@ -181,11 +181,11 @@ fn a_founder_signs_for_its_site() {
     let (mut founded, mut signed, mut passed, mut better, mut left) = (0, 0, 0, 0, Vec::new());
     // three years from each of three points in the town's life, while it still grows and founders come
     let starts: [&[u8]; 3] = [include_bytes!("../regress/conserve-550991-m000.state.json.gz"), include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
-    let mut from = 0.0;
     for month in 0..36 * starts.len() {
-        if month % 36 == 0 { hold(starts[month / 36]); from = read(|s| s.month.0); }
+        if month % 36 == 0 { hold(starts[month / 36]); }
         play();
-        read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0 - 1.0 && r.bornM.0 > from) {
+        // (read at the end of the month it opened in: a month later the town's numbers are not those its review read)
+        read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0) {
             let Some(site) = r.foundingSite.as_deref() else { continue };
             founded += 1;
             let on = s.cityPlans.iter().flatten().find(|pl| pl.bbl == site || pl.assemble.iter().flatten().any(|b| b == site));

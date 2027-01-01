@@ -731,7 +731,7 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         if let Some(c) = founder.as_ref().and_then(|f| f.carry.as_ref()) {
             if let Some(fc) = c.fc.clone() { r.fc = Some(fc); }
-            if let Some(l) = c.lenderRel.clone() { r.lenderRel = Some(l); }
+            if let Some(l) = c.owed5.clone() { r.owed5 = Some(l); }
             if let Some(cr) = c.creditRec.clone() { r.creditRec = Some(cr); }
         }
         r.targetLtv = JsNum(founded_ltv(s, &id, &mind::source_of(&r)));

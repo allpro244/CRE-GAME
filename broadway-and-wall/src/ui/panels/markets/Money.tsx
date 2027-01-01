@@ -12,7 +12,7 @@
  *                    amortYears, floating; statedLtv), its quoted rate
  *                    (pricing.ts bankRatePct with productSpread and the
  *                    relationship discount), lenders.ts stayingPower,
- *                    debt.ts lenderRelOf
+ *                    debt.ts lenderFile (what you have borrowed there)
  *   Maturity wall    every term loan in the town's book by the year its balloon
  *                    falls due (BookLoan.maturityM), by borrower: you, firms,
  *                    private owners
@@ -24,7 +24,7 @@ import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import { stayingPower } from "@/iface/gen/lenders";
-import { lenderRelOf } from "@/iface/gen/debt";
+import { lenderFile } from "@/iface/gen/debt";
 import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
@@ -90,9 +90,8 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
     const sp = stayingPower(game, l);
     const open = sp.word !== "closed" && l.failedM === undefined;
     const quote = lenderQuote(game, l);
-    return { l, quote, sp, open, rate: quote?.rate ?? null, ltv: quote?.ltv ?? null, rel: lenderRelOf(game, l.name) };
+    return { l, quote, sp, open, rate: quote?.rate ?? null, ltv: quote?.ltv ?? null, file: lenderFile(game, l.name) };
   }).sort((a, b) => (a.rate ?? 99) - (b.rate ?? 99));
-  const relWord = (r: number) => (r >= 80 ? "Strong" : r >= 55 ? "Good" : r >= 30 ? "Known" : "New");
   const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
 
   const credit = tail.filter((p) => p.creditIdx !== undefined), cost = tail.filter((p) => p.costIdx !== undefined);
@@ -106,7 +105,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
       <KeyFigures items={[
         { label: "Base rate", value: `${e.indexRate.toFixed(2)}%`, note: <>{[ago && `${bps(e.indexRate - ago.indexRate)} in 1 yr`, e.rateRegime !== undefined && `long run ${e.rateRegime.toFixed(2)}%`].filter(Boolean).join(", ")} <WhyButton id={rateWhy(game)} /></> },
         { label: "City loans", value: money(book.bal), note: `${book.n.toLocaleString()} loans` },
-        { label: "In default", value: share(book.dflt), note: `${share(book.watch)} in breach, still paying`, tone: book.bal > 0 && book.dflt / book.bal > 0.03 && "bad" },
+        { label: "In default", value: share(book.dflt), note: `${share(book.watch)} at risk, still paying`, tone: book.bal > 0 && book.dflt / book.bal > 0.03 && "bad" },
         { label: "Forced sales, 12 mo", value: dist.length ? dist.length.toLocaleString() : "None", note: dist.length > 0 && money(distVol) },
       ]} />
 
@@ -166,10 +165,10 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
       <Fold id="markets:money-all" title="All figures">
       <div className="tb-scroll"><table className="tb">
         <thead>
-          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th>Relationship</th><th className="n">You owe</th></tr>
+          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th className="n">Your 5-yr share</th><th className="n">You owe</th></tr>
         </thead>
         <tbody>
-          {rows.map(({ l, quote, sp, open, rate, ltv, rel }) => (
+          {rows.map(({ l, quote, sp, open, rate, ltv, file }) => (
             <tr key={l.id} className={open ? "" : "mn-closed"}>
               <td><BankLink name={l.name} /></td>
               <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
@@ -177,13 +176,13 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
               <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
               <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
               <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
-              <td>{relWord(rel)}</td>
+              <td className="n">{file && file.share >= 0.005 ? `${Math.round(file.share * 100)}%` : ""}</td>
               <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>
             </tr>
           ))}
         </tbody>
       </table></div>
-      <div className="mt-key">For a stabilized building, or a lot where marked land, with your relationship discount. Remaining balance is due at maturity.</div>
+      <div className="mt-key">For a stabilized building, or a lot where marked land, at your own rate. Remaining balance is due at maturity.</div>
         <TheBanks />
       </Fold>
     </div>

@@ -689,27 +689,22 @@ static func _ordinary(cls: String, year: int, floors: int, area: float) -> Strin
 # part of the picture; the same part of a grown town had one. Its towers are young by their deeds and wear the fronts of every age,
 # so above six floors a roof goes by the front. Every front of before the war has the roof of its time: tar or a silver coat, a
 # brick stair house and a tank. So have two in three of the brick and concrete blocks of after it, whose tanks stand in the open as
-# often. Glass and metal have none. There are a third as many gardens as in the other look, and the mats of sedum that the library
-# lays on young roofs, green oblongs from afar, lie on one in eight.
+# often. Glass and metal have none. There are a third as many gardens as in the other look, and none of the mats of sedum that the
+# library lays on one young roof in three: from afar they were lawns on a white floor.
 const MASONRY := ["white", "manor", "kips", "shades", "ribbon", "ford", "battery", "infill", "ludlow", "laureate", "precast", "rosehill",
 	"franklin", "canal", "speckle", "rounded", "corinth", "stone", "sutton", "rivercourt", "kent", "civic", "lincoln", "parksouth"]
 const TANKED := 6             # floors: water from the main gets no higher
 const TANKS := 0.85           # how many of those old roofs have a tank, where the library finds room for one
 const TANK_ROOM := 170.0      # square metres: where it does
 const PLANTED := 0.33
-const MATS := 0.12
 
-func _photo_top(front: String, cls: String, year: int, floors: int, area: float, bbl: String, at: Vector2, size: Vector2) -> String:
-	var kind := _used(cls, year, floors, area, bbl, at, PLANTED)
-	if kind == "": kind = _aged(front, cls, year, floors, area, bbl)
+# The library leaves tanks and mats to chance: another number of this lot's, until one has what is wanted, or has it not.
+func _picky(kind: String, bbl: String, size: Vector2, tank: bool) -> String:
 	var n := int(world._h(bbl + ":roofno") * 999983.0)
-	# (the library leaves both to chance: another number of this lot's, until one has it, or has it not)
-	if kind == "old" and floors > TANKED and size.x * size.y > TANK_ROOM and world._h(bbl + ":tank") < TANKS:
-		for i in 6:
-			if _shows("old:%d" % (n + 7919 * i), size, LIDS): return "old:%d" % (n + 7919 * i)
-	elif kind == "late" and world._h(bbl + ":sedum") > MATS:
-		for i in 6:
-			if not _shows("late:%d" % (n + 7919 * i), size, SEDUM): return "late:%d" % (n + 7919 * i)
+	if kind == "late" or (kind == "old" and tank and size.x * size.y > TANK_ROOM and world._h(bbl + ":tank") < TANKS):
+		for i in 24:      # (a large roof in three parts is without a mat one time in six)
+			var r := "%s:%d" % [kind, n + 7919 * i]
+			if _shows(r, size, LIDS) if kind == "old" else not _shows(r, size, SEDUM): return r
 	return "%s:%d" % [kind, n]
 
 
@@ -760,14 +755,14 @@ func _cover(lot: String, tops: Array, cls: String, year: int, floors: int, area:
 func _lay(bbl: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick: String) -> void:
 	for i in tops.size():
 		var b: Dictionary = tops[i]
-		if i > 0: b["roof"] = numbered(_aged(front, cls, year, floors, area, bbl) if _photo else _ordinary(cls, year, floors, area), bbl)
-		elif pick != "": b["roof"] = pick
-		elif not _photo: b["roof"] = rooftop(cls, year, floors, area, bbl, at)
+		if i == 0 and pick != "": b["roof"] = pick
+		elif not _photo: b["roof"] = rooftop(cls, year, floors, area, bbl, at) if i == 0 else numbered(_ordinary(cls, year, floors, area), bbl)
 		else:
 			var size := Vector2.ZERO      # (the library puts it on the first roof that the design leaves free)
 			if b.key == "roof": size = Vector2(b.w, b.d)
 			elif not b.trays.is_empty(): size = Vector2(b.trays[0][2] - b.trays[0][0], b.trays[0][3] - b.trays[0][1])
-			b["roof"] = _photo_top(front, cls, year, floors, area, bbl, at, size)
+			var kind := _used(cls, year, floors, area, bbl, at, PLANTED) if i == 0 else ""
+			b["roof"] = _picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, i == 0 and floors > TANKED)
 
 
 func _change_roofs() -> void:

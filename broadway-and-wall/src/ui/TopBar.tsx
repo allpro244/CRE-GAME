@@ -1,5 +1,6 @@
 import SaleTax from "@/ui/vitals/SaleTax";
-import { Icon } from "@/ui/kit/Icon";
+import { DeskMark, Icon } from "@/ui/kit/Icon";
+import { useNewLook } from "@/ui/look";
 import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
@@ -53,6 +54,7 @@ const PAGE_LABEL: Partial<Record<Page, string>> = {
  * a decision rather than a guess.
  */
 function BackButton() {
+  const late = useNewLook();
   const depth = useStore((s) => s.navBack.length);
   const prev = useStore((s) => s.navBack[s.navBack.length - 1] ?? null);
   const goBack = useStore((s) => s.goBack);
@@ -91,6 +93,7 @@ function BackButton() {
       title={where ? `Back to ${where}` : undefined}
       aria-label={where ? `Back to ${where}` : "Back"}
     >
+      {late && <span className="nav-back-to">Back to</span>}
       <span className="nav-back-label">{where ?? "Back"}</span>
     </button>
   );
@@ -185,7 +188,8 @@ export default function TopBar() {
     q.addEventListener("change", on);
     return () => q.removeEventListener("change", on);
   }, []);
-  const railCompact = railPref === "compact" || (railPref === "auto" && slim);
+  const late = useNewLook();   // (its menu has one width)
+  const railCompact = !late && (railPref === "compact" || (railPref === "auto" && slim));
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);
@@ -441,6 +445,12 @@ export default function TopBar() {
     <>
     <div className="topbar" ref={barRef}>
       <div className="topbar-lead">
+        {late && (
+          <div className="bar-name">
+            <span className="bar-name-game">Broadway &amp; Wall</span>
+            {game?.firm && <span className="bar-name-firm">{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
+          </div>
+        )}
         {game && <BackButton />}
       </div>
       {game && (
@@ -478,7 +488,7 @@ export default function TopBar() {
                 drawn it said what was OWED, not what was LEFT — the owner asked
                 for the second, in plain sight. Two tiles, one question each:
                 what do I have, and what more can I borrow tonight. */}
-            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep />
+            <Stat label="Cash" value={usd(game.cash)} n={game.cash} bad={game.cash < 0} w={72} keep delta={<CashStep />} />
             {(line > 0 || (game.loc?.balance ?? 0) > 0) && (() => {
               const drawn = game.loc?.balance ?? 0;
               const left = lineLeft;
@@ -709,7 +719,7 @@ export default function TopBar() {
                 aria-current={on ? "page" : undefined}
                 onClick={() => setPage(on && page !== "property" ? "none" : deskLanding(d, counts, game))}
               >
-                <Icon name={d.id} /><span className="rail-label">{d.label}</span>
+                {late ? <DeskMark name={d.id} /> : <Icon name={d.id} />}<span className="rail-label">{d.label}</span>
                 {owed > 0 ? <span className="rail-badge" aria-label={`${owed} waiting`}>{owed}</span>
                   : warn ? <span className="rail-badge rail-badge-warn" aria-label={warn === "now" ? "Loan or cash needs an answer" : "Loans due soon"}>!</span>
                   : null}
@@ -760,7 +770,8 @@ export default function TopBar() {
           {/* No window.confirm: the question is a small card over the button. It
               ends this game and goes back to the start screen, where the next
               town is chosen. */}
-          <div className="city-pick" ref={newRunRef}>
+          {late && <button type="button" className="rail-item" onClick={() => useStore.getState().setMenuOpen(true)}><span className="rail-label">Menu</span></button>}
+          {!late && <div className="city-pick" ref={newRunRef}>
             <button
               type="button"
               className={"rail-item rail-danger" + (askEnd !== "no" ? " on" : "")}
@@ -786,7 +797,7 @@ export default function TopBar() {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
           {fpsOn && (
             <span className={"stat mono rail-fps " + (fps >= 55 ? "fps-good" : fps >= 30 ? "fps-ok" : "fps-bad")}>
               {fps} fps
@@ -814,6 +825,20 @@ const OVER_TIP = "Game over";
 // goes first, then 2, and anything unranked never goes. Every one of these
 // numbers is also on a page — Books, the Economy — so losing one costs a
 // glance, not information. The controls are not rankable: they stay.
+
+/** What the months you just played did to your cash: over the figure for a moment, in place of a message (owner, 2026-12-31). */
+function CashStep() {
+  const step = useStore((s) => s.cashStep);
+  const [gone, setGone] = useState<number | null>(null);
+  useEffect(() => {
+    if (!step) return;
+    const t = setTimeout(() => setGone(step.at), Math.max(0, step.at + CASH_STEP_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [step]);
+  if (!step || gone === step.at) return null;
+  return <span className={"cash-step " + (step.up ? "pos" : "neg")} role="status">{step.text}</span>;
+}
+const CASH_STEP_MS = 3000;
 
 /**
  * A READOUT THAT KEEPS ITS PLACE.

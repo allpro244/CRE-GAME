@@ -89,7 +89,7 @@ fn a_firm_reaches_as_far_as_the_loan_it_takes_at_that_price() {
                     (m.ltvTarget, m.ltvMax) = (JsNum(target), JsNum(0.6));
                     (r.debt, r.aum, r.fundTerms) = (JsNum(owes * 2e7), Some(JsNum(2e7)), None);
                     let book = borrows(s, &s.rivals[i]);
-                    let need = |p: f64| equity_on(p, book.on_new(p).min(0.65), 4e7);
+                    let need = |p: f64| equity_on(s, p, book.on_new(p).min(0.65), 4e7);
                     let most = book.reach(avail, 0.65, 4e7, 0.0);
                     let tried = (1..4000).map(|k| k as f64 * 1e4).filter(|p| need(*p) <= avail).fold(0.0, f64::max);
                     assert!((most - tried).abs() <= 1.1e4, "target {target}, owes {owes}, {avail} in hand: {most} against {tried}");

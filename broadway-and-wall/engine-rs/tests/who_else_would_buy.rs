@@ -102,9 +102,8 @@ fn a_firm_a_month_late_is_no_giveaway() {
 
 #[cfg_attr(test, test)]
 fn a_competitor_that_would_pay_more_goes_over_you() {
-    town(M239);
+    let (q, best) = in_time(|| late().into_iter().filter(|(q, best, _)| *best > n(q, "keep") + 20_000.0 && *best < n(q, "ask") - 5_000.0).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| (x.0, x.1))).expect("a firm another would pay more for");
     let start = look(|s| s.clone());
-    let (q, best, _) = late().into_iter().filter(|(q, best, _)| *best > n(q, "keep") + 20_000.0 && *best < n(q, "ask") - 5_000.0).max_by(|a, b| a.1.total_cmp(&b.1)).expect("a firm another would pay more for");
     let id = q["firmId"].as_str().unwrap().to_string();
     let put = || look(|s| { *s = start.clone(); s.cash = JsNum(1e9); s.rivals.iter_mut().find(|r| r.id == id).unwrap().stressMs = Some(JsNum(1.0)); });
     put();
@@ -226,17 +225,32 @@ fn main() {
 }
 
 fn month() { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "{r}"); }
-/// A low offer for a firm that another would pay more for, on the town as saved: the firm, the bidder, its price.
-fn outbid() -> (String, String, f64) {
-    town(M239);
-    look(|s| s.cash = JsNum(1e9));
-    for id in ids() {
-        let q = ask("takePrivateQuote", json!([id]));
-        if q["available"] != true { continue; }
-        offer(&id, (n(&q, "keep") * 0.95 / 1000.0).floor() * 1000.0);
-        if let Some((by, price)) = bid() { return (id, by, price); }
+/// What `find` finds in the saved towns, looked for each quarter of the three years after each save. (Most firms' buildings
+/// are worth no more to another firm than sold one at a time, so there is not a company to buy every month.)
+fn in_time<T>(find: impl Fn() -> Option<T>) -> Option<T> {
+    for state in [M239, M120, M060] {
+        town(state);
+        for _ in 0..12 {
+            let start = look(|s| s.clone());
+            if let Some(x) = find() { return Some(x); }
+            look(|s| *s = start);
+            for _ in 0..3 { month(); look(|s| s.gameOver = engine_rs::state::Nullable::Null); }
+        }
     }
-    panic!("nobody bid over a low offer");
+    None
+}
+/// A low offer for a firm that another would pay more for: the firm, the bidder, its price.
+fn outbid() -> (String, String, f64) {
+    in_time(|| {
+        look(|s| s.cash = JsNum(1e9));
+        for id in ids() {
+            let q = ask("takePrivateQuote", json!([id]));
+            if q["available"] != true { continue; }
+            offer(&id, (n(&q, "keep") * 0.95 / 1000.0).floor() * 1000.0);
+            if let Some((by, price)) = bid() { return Some((id, by, price)); }
+        }
+        None
+    }).expect("somebody to bid over a low offer")
 }
 fn talks(id: &str) -> Vec<String> { look(|s| s.firmTalks.iter().flatten().filter(|x| x.firmId == id).map(|x| x.k.clone()).collect()) }
 fn open_again(id: &str) -> bool { look(|s| lots::with_parcels(|p| engine_rs::attention::attention_items(s, Some(p)).iter().any(|x| x.key.starts_with(&format!("take-private:{id}:")) && x.key.ends_with(":open")))) }

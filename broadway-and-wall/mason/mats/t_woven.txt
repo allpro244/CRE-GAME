@@ -1,41 +1,63 @@
 # t_woven: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Frame d8d2c4 0.5 0.05
-Cast ccc5b6 0.6 0.05
-Panel 78828a 0.35 0.35
-Louvre 6f7578 0.6 0.3
-Blade a9adad 0.45 0.3
-Vent 999c9c 0.5 0.3
-Metal 596168 0.4 0.4
-Liner c3beb1 0.7 0
-Soffit c9c3b5 0.7 0
-Core d8c8a8 0.6 0
-Light f6e6be 0.5 0 lamp
-Bronze 8c6a45 0.4 0.4
-Stone bdb7aa 0.85 0 block
-Hedge 5f7a42 0.95 0 leaf
-Leaf 6d8a48 0.95 0 leaf
-Lawn 7c9552 0.95 0 leaf
-Trunk 6b5a48 0.9 0
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Rib cbc3b2 0.7 0
+RibM cbc3b2 0.7 0
+RibF cac2b1 0.7 0
+Band a9a294 0.6 0.1
+BandM a39d8f 0.6 0.1
+BandF bcb3a3 0.6 0.1
+Glass glass silver office 757a7a
+Span glass graphite panel 757a7a
+Mull 6f7575 0.5 0.4
+Stone c4bba8 0.85 0 block
+Soffit b9b1a2 0.8 0
+Metal 4b4e4e 0.5 0.4
+Foot 6f6a60 0.8 0
+Board 2b2d2e 0.6 0
+Roof 77756f 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Shop glass low_iron shop 4b4e4e
+Lobby glass low_iron lobby 4b4e4e
 finish
-Frame b58a62 0.42 0.3
-Cast a67d58 0.5 0.3
-Panel 5d544c 0.4 0.35
-Louvre 5f5349 0.6 0.3
-Blade 9c7c5e 0.45 0.3
-Vent 896e56 0.5 0.3
-Metal 4b4138 0.4 0.4
-Liner b9a184 0.7 0
-Soffit b79c7c 0.7 0
-Core dccbab 0.6 0
-Light f6e6be 0.5 0 lamp
-Bronze 6e5138 0.4 0.4
-Stone c3b7a3 0.85 0 block
-Hedge 5f7a42 0.95 0 leaf
-Leaf 6d8a48 0.95 0 leaf
-Lawn 7c9552 0.95 0 leaf
-Trunk 6b5a48 0.9 0
-Glass wall exchange 3a4148
-Lobby wall exchange 3a4148
+Rib 6e7b84 0.5 0.2
+RibM 6e7b84 0.5 0.2
+RibF 6d7a83 0.5 0.2
+Band 56626a 0.5 0.4
+BandM 546068 0.5 0.4
+BandF 5b6870 0.5 0.4
+Glass glass blue office 3c4852
+Span glass graphite panel 3c4852
+Mull 3c4852 0.5 0.4
+Stone bdb6a6 0.85 0 block
+Soffit 8d979f 0.8 0
+Metal 36414a 0.5 0.4
+Shop glass low_iron shop 36414a
+Lobby glass low_iron lobby 36414a
+finish
+Rib 8a5546 0.7 0
+RibM 8a5546 0.7 0
+RibF 895445 0.7 0
+Band 734639 0.7 0
+BandM 704538 0.7 0
+BandF 7c473a 0.7 0
+Glass glass bronze office 4a3d35
+Span glass bronze panel 4a3d35
+Mull 4a3d35 0.5 0.4
+Stone b8ab92 0.85 0 block
+Soffit 9a7768 0.8 0
+Metal 41352e 0.5 0.4
+Shop glass low_iron shop 41352e
+Lobby glass low_iron lobby 41352e
+finish
+Rib 94826a 0.45 0.4
+RibM 94826a 0.45 0.4
+RibF 928069 0.45 0.4
+Band 655a4c 0.45 0.4
+BandM 63584b 0.45 0.4
+BandF 6c5f4e 0.45 0.4
+Glass glass smoke office 5a5146
+Span glass smoke panel 5a5146
+Mull 5a5146 0.5 0.4
+Stone b3a993 0.85 0 block
+Metal 463a30 0.5 0.4

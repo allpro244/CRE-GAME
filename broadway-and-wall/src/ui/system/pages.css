@@ -173,6 +173,7 @@
   padding: 4px 0; margin-bottom: 0;
   border-bottom: 1px solid var(--border);
 }
+.app .setting-row .setting-range { flex: none; width: 180px; margin: 0; }
 .app .primer .tb { max-width: 720px; }
 .app .gloss-entry { border-bottom: 1px solid var(--border); padding: 4px 0; }
 .app .gloss-key { color: var(--text); }

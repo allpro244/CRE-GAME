@@ -28,7 +28,7 @@ use crate::state::whole;
 use crate::state::{Col, Elem, JsMap, JsNum};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
-    HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem,
+    HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem, HouseholdRegisterMkSoldItem,
     HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, HoldingFlatsRenew, ParcelRecord, Tenant, WhyEventA,
 };
 use super::tables as T;
@@ -102,7 +102,18 @@ const MOVE_M: f64 = 0.025 / 12.0;
 const MOVE_ELAST: f64 = 3.0;
 const MOVE_OWN_M: f64 = MOVE_M * 1.0 / (0.65 * 1.0 + 0.35 * 4.3);
 const MOVE_RENT_M: f64 = MOVE_M * 4.3 / (0.65 * 1.0 + 0.35 * 4.3);
-const HOUSING_SUPPLY_ELAST: f64 = 1.75;
+/// WHAT A REGION BUILDS where a new home sells for what it costs, its builder's usual margin in the cost: a home for each household it gains.
+/// The nation's homes grew 0.97% a year from 2000 to 2024, net of those lost (115.90M to 146.77M, Census units2000 and Vintage 2024), and its
+/// households 0.98% (104.7M to 132.2M, Census HH-1).
+const BUILD_YR: f64 = 0.0097;
+/// How much more it builds where the price is higher: 3% more for each 1%, most of it within a year (Topel and Rosen, "Housing Investment in the
+/// United States", Journal of Political Economy 1988, US quarters 1963 to 1983). Theirs is an elasticity about the usual price; a straight line
+/// through that point is this file's own choice, since a power of three has a region at twice the cost add 8% to its homes in a year, and the
+/// large metro that permits most, Austin, does about 4% (18.3 for 1,000 residents in 2022, Apartment List). The 3% is of what the nation
+/// usually builds, not of what the region does.
+const BUILD_ELAST: f64 = 3.0;
+/// The two years before the opening alone (`opening_starts`): Saiz, "The Geographic Determinants of Housing Supply", 2010.
+const OPENING_SUPPLY_ELAST: f64 = 1.75;
 /// WHAT A TOWN'S UNEMPLOYMENT DOES TO WHO MOVES THERE: with a point more of it than usual against the nation, net migration is
 /// 0.26% of the people a year lower (standard error 0.03). House, Proebsting and Tesar, "Quantifying the Benefits of Labor Mobility in a
 /// Currency Union", Review of Economic Studies 2025, section 3.2, the US states; the same with pay beside it, and near it where
@@ -306,7 +317,7 @@ fn draw_ix(R: &mut Rand, n: usize) -> usize { (R.u() * n as f64).floor() as usiz
 // ---------------------------------------------------------------- what the month reads of the economy (constant through it)
 pub struct X {
     wage_idx: f64, cpi: f64, price_level: f64, nat_wage_idx: f64, nat_cpi: f64, fiscal_rel: Option<f64>, unemployment: Option<f64>,
-    index_rate: f64, infl_exp: Option<f64>, hpi_g3: Option<f64>, nat_unemp: Option<f64>, short: f64,
+    index_rate: f64, cost_idx: f64, infl_exp: Option<f64>, hpi_g3: Option<f64>, nat_unemp: Option<f64>, short: f64,
     /// COMMUTE's `perKm` at this month's wage, `vot` and `kmh`: read by name for every earner's crossing and trip otherwise
     per_km: f64, vot: f64, kmh: f64,
 }
@@ -316,7 +327,7 @@ impl X {
         X {
             wage_idx: or(e.wageIdx, 1.0), cpi: or(e.cpi, 1.0), price_level: or(e.priceLevel, 1.0),
             nat_wage_idx: e.natWageIdx.or(e.wageIdx).map_or(1.0, |v| v.0), nat_cpi: e.natCpi.or(e.cpi).map_or(1.0, |v| v.0),
-            fiscal_rel: opt(e.fiscalRel), unemployment: opt(e.unemployment), index_rate: e.indexRate.0,
+            fiscal_rel: opt(e.fiscalRel), unemployment: opt(e.unemployment), index_rate: e.indexRate.0, cost_idx: e.costIdx.0,
             infl_exp: e.nat.as_ref().map(|n| n.inflExp.0), hpi_g3: e.nat.as_ref().and_then(|n| opt(n.hpiG3)),
             nat_unemp: e.nat.as_ref().map(|n| n.unemp.0), short: super::pricing::short_index_of(e) / 100.0,
             per_km: tab(T::COMMUTE, "perKm") * or(e.wageIdx, 1.0), vot: tab(T::COMMUTE, "vot"), kmh: tab(T::COMMUTE, "kmh"),
@@ -1049,7 +1060,9 @@ fn fill_money(R: &mut Rand, a: &mut Cols, i: usize, income: f64, owner: bool, x:
 }
 
 // ---------------------------------------------------------------- owning
-struct HomeMkt { std: f64, starter: f64, rate: f64, amort: f64, uc_mo: f64 }
+/// `std` is what the standard new house sells for and `cost` what it costs to build, land and the builder's margin with it; a starter home is
+/// `STARTER` of either.
+struct HomeMkt { std: f64, starter: f64, cost: f64, rate: f64, amort: f64, uc_mo: f64 }
 fn home_market(x: &X) -> HomeMkt {
     let std = fundamental_home_psf(x) * T::REF_HOME_SF;
     let (starter, rate) = (STARTER * std, mortgage_rate(x));
@@ -1057,7 +1070,7 @@ fn home_market(x: &X) -> HomeMkt {
     let amort = if mo > 0.0 { mo / (1.0 - pow(1.0 + mo, -360.0)) } else { 1.0 / 360.0 };
     let g_exp = x.infl_exp.unwrap_or(0.02) + 0.3 * max(-0.03, min(0.05, x.hpi_g3.unwrap_or(0.0)));
     let uc = max(0.035, rate + T::TAX_INS + MAINT - g_exp);
-    HomeMkt { std, starter, rate, amort, uc_mo: (starter * uc) / 12.0 }
+    HomeMkt { std, starter, cost: T::REF_HOME_PRICE * x.cost_idx, rate, amort, uc_mo: (starter * uc) / 12.0 }
 }
 fn lender_takes(a: &Cols, i: usize, H: &HomeMkt) -> bool {
     if a.age.get(i) >= 75.0 || a.credit.get(i) >= 3.0 || a.owed.get(i) > 0.0 { return false; }
@@ -1088,17 +1101,62 @@ fn plans_to_buy(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt) -> bool {
     if (t != TEN_RENT && t != TEN_MAINLAND) || r.ownMu.is_none() || !lender_takes(a, i, H) { return false; }
     log(H.uc_mo / max(1.0, buy_rent(mo, r, a, i, a.rent.get(i)))) <= r.ownMu.unwrap().0
 }
+/// The most a lender and its savings let a first-time buyer pay.
+fn most_for_a_home(a: &Cols, i: usize, H: &HomeMkt) -> f64 {
+    min(((T::DTI * lend_pay(a, i)) / 12.0) / ((1.0 - DOWN_FIRST) * H.amort + T::TAX_INS / 12.0), a.sav.get(i) / (DOWN_FIRST + CLOSING))
+}
 fn buy_home(r: &mut Reg, a: &mut Cols, i: usize, H: &HomeMkt, m: f64) {
+    let P = max(H.starter, min(H.std, most_for_a_home(a, i, H)));
+    buy_at(r, a, i, H, P, m);
+}
+/// Is there a home for a buyer to buy? (From the day the game opens. Homes were bought with none for sale.)
+fn any_for_sale(r: &Reg, m: f64) -> bool { m < 0.0 || or(r.resale, 0.0) > 0.0 }
+/// One leaves the market at the price it fetched, which the builders read (`tick_mainland`). A row of the register stands for many households, so
+/// a month's last buyer can take a few more than were left: they come off the next month's.
+fn take_home(r: &mut Reg, H: &HomeMkt, w: f64, P: f64, m: f64) {
+    let had = or(r.resale, 0.0);
+    r.resale = Some(JsNum(if m < 0.0 { max(0.0, had - w) } else { had - w }));
+    let Some(mk) = r.mk.as_mut().filter(|_| m >= 0.0) else { return };
+    if let Some(new) = mk.fresh { mk.fresh = Some(JsNum(if had > 0.0 { new.0 * max(0.0, had - w) / had } else { 0.0 })); }
+    if let Some(x) = mk.sold.as_mut().and_then(|v| v.last_mut()) { x.w.0 += w; x.x.0 += w * min(P, H.starter) / (STARTER * H.cost); }
+}
+fn buy_at(r: &mut Reg, a: &mut Cols, i: usize, H: &HomeMkt, P: f64, m: f64) {
     let inc = lend_pay(a, i);
-    let by_pay = ((T::DTI * inc) / 12.0) / ((1.0 - DOWN_FIRST) * H.amort + T::TAX_INS / 12.0);
-    let P = max(H.starter, min(min(H.std, by_pay), a.sav.get(i) / (DOWN_FIRST + CLOSING)));
     r.buyers.get_or_insert_with(Vec::new).push(HomeBuyer { m: JsNum(m), inc: JsNum(inc), w: JsNum(a.wt.get(i)) });
-    r.resale = Some(JsNum(max(0.0, or(r.resale, 0.0) - a.wt.get(i))));
+    take_home(r, H, a.wt.get(i), P, m);
     a.sav.add(i, -((DOWN_FIRST + CLOSING) * P));
+    if a.ten.get(i) == TEN_DOUBLED { a.disp.set(i, 0.0); }
     a.ten.set(i, TEN_OWN); a.rent.set(i, 0.0); a.blk.set(i, -1.0);
     a.mort.set(i, P * (1.0 - DOWN_FIRST)); a.mortRate.set(i, H.rate);
     let pmt = a.mort.get(i) * H.amort;
     a.mortPmt.set(i, pmt); a.hval.set(i, P);
+}
+/// WHO OWNED WHERE IT CAME FROM. The nation's households own by age as the opening's do (`OWN_BY_AGE`), and an owner moves away less often
+/// than a renter (`MOVE_OWN_M`, `MOVE_RENT_M`): of those who come, as of those who go, this share owned.
+fn mover_owned(band: usize) -> f64 { let p = OWN_BY_AGE[band]; p * MOVE_OWN_M / (p * MOVE_OWN_M + (1.0 - p) * MOVE_RENT_M) }
+/// What such a household earns: the opening's rule (`seed_household_register`), which has owners the top of their age by pay and by a taste of
+/// their own, read the other way round.
+fn owner_income(R: &mut Rand, band: usize, x: &X) -> f64 {
+    let all = T::INCOME_SIGMA * T::INCOME_SIGMA + 0.8 * 0.8;
+    let score = -all.sqrt() * norm_inv(OWN_BY_AGE[band] * R.u());
+    median_income(x) * exp(score * T::INCOME_SIGMA * T::INCOME_SIGMA / all + T::INCOME_SIGMA * 0.8 / all.sqrt() * R.n())
+}
+/// AN OWNER WHO MOVES HERE BUYS HERE, with what its last home left it (`equity`) and a loan on the pay it comes for. It was sent to rent until it
+/// had worked here, and then bought as a renter would, if ever: owners left town every month and none came, so owning fell from 62% of
+/// the region's households to a third in sixty years (65.9% in the nation, Census HVS), and the rest wanted flats.
+fn buy_on_arrival(r: &mut Reg, a: &mut Cols, i: usize, H: &HomeMkt, income: f64, equity: f64, m: f64) -> bool {
+    if a.credit.get(i) >= 3.0 { return false; }
+    let most = (T::DTI * income / 12.0 + equity * H.amort) / ((1.0 + CLOSING) * H.amort + T::TAX_INS / 12.0);
+    let P = min(H.std, min(most, equity / (DOWN_FIRST + CLOSING)));
+    if P < H.starter || !any_for_sale(r, m) { return false; }
+    let loan = max(0.0, (1.0 + CLOSING) * P - equity);
+    r.buyers.get_or_insert_with(Vec::new).push(HomeBuyer { m: JsNum(m), inc: JsNum(income), w: JsNum(a.wt.get(i)) });
+    take_home(r, H, a.wt.get(i), P, m);
+    a.sav.add(i, max(0.0, equity - (1.0 + CLOSING) * P));
+    a.ten.set(i, TEN_OWN); a.rent.set(i, 0.0); a.blk.set(i, -1.0); a.disp.set(i, 0.0);
+    a.mort.set(i, loan); a.mortRate.set(i, if loan > 0.0 { H.rate } else { 0.0 });
+    a.mortPmt.set(i, loan * H.amort); a.hval.set(i, P);
+    true
 }
 fn solve_own_mu(mo: &Mo, r: &Reg, a: &Cols) -> f64 {
     let H = home_market(&mo.x);
@@ -1278,8 +1336,8 @@ struct Bid { i: i64, w: f64, wt: f64, renter: bool }
 fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m: f64) {
     let n = n_of(r);
     let mut opening = false;
-    let mut occ = 0.0;
-    for i in 0..n { if a.ten.get(i) == TEN_MAINLAND { occ += a.wt.get(i); } }
+    let (mut occ, mut owned, mut households) = (0.0, 0.0, 0.0);
+    for i in 0..n { let (t, w) = (a.ten.get(i), a.wt.get(i)); if t != TEN_RENT { households += w; } if t == TEN_MAINLAND { occ += w; } else if t == TEN_OWN { owned += w; } }
     if r.mk.is_none() {
         let (mut occ_a, mut occ_b) = (0.0, 0.0);
         let main = r.mainRent.0;
@@ -1310,7 +1368,7 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
             homes: JsNum(occ_a / v), homes0: JsNum(occ_a / v), ask0: JsNum(main), cap0: JsNum(cap), cost0: JsNum(cost), occ: JsNum(occ),
             roll: flat_roll0(), pipe: Vec::new(), cards: Vec::new(), signed: JsNum(0.0), ask12: None, turn: None, idle: None,
             homesB: Some(JsNum(occ_b / v)), askB: Some(JsNum(ab1)), askB0: Some(JsNum(ab1)), homeValue: None, homeCost: None,
-            pencil: None, pencil0: None, homesB0: None, queue: None, hB: Some(js(&hB)), aB: Some(js(&aB)), aB0: Some(js(&aB)),
+            pencil: None, pencil0: None, homesB0: None, fresh: None, sold: None, queue: None, hB: Some(js(&hB)), aB: Some(js(&aB)), aB0: Some(js(&aB)),
         });
         opening = true;
     }
@@ -1326,7 +1384,15 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
             mk.aB = Some(vec![mk.askB.unwrap(); OLDER]);
             mk.aB0 = Some(vec![mk.askB0.unwrap(); OLDER]);
         }
-        while !mk.pipe.is_empty() && mk.pipe[0].m.0 <= m { let p = mk.pipe.remove(0); mk.homes = JsNum(mk.homes.0 + p.n.0); }
+        // A FINISHED HOME GOES UP FOR SALE, and who pays most for it lives in it or lets it (`tick_tenure`). Every one was a rental, in a nation
+        // where three in four are built for their owners (75.5% of those finished 2000 to 2024, Census NRC), so no owner ever had a new
+        // home to buy, and as owners sold up and left the rest had to rent.
+        while !mk.pipe.is_empty() && mk.pipe[0].m.0 <= m {
+            let p = mk.pipe.remove(0);
+            if m < 0.0 { mk.homes = JsNum(mk.homes.0 + p.n.0); continue; }
+            let listed = or(r.resale, 0.0) + p.n.0;
+            r.resale = Some(JsNum(listed)); mk.fresh = Some(JsNum(min(or(mk.fresh, 0.0) + p.n.0, max(0.0, listed))));
+        }
         let hB = mk.hB.as_mut().unwrap();
         for tr in (0..OLDER).rev() {
             let from = if tr == 0 { mk.homes.0 } else { hB[tr - 1].0 };
@@ -1358,7 +1424,7 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
         let price_t: Vec<f64> = mk.hB.as_ref().unwrap().iter().map(|h| max(0.0, h.0 - on_market * h.0 / max(1.0, all))).collect();
         (idle, on_market, room_a, room_b, price_a, price_t)
     };
-    let _ = (idle, on_market);
+    let _ = idle;
     let mut bid: Vec<Bid> = Vec::new();
     for i in 0..n {
         let renter = a.ten.get(i) == TEN_MAINLAND;
@@ -1435,22 +1501,46 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
     let a12 = mk.ask12.get_or_insert_with(Vec::new);
     a12.push(JsNum(main));
     if a12.len() > 12 { a12.remove(0); }
+    // THE REGION'S BUILDERS BUILD FOR THE HOUSEHOLDS IT GAINS off the island, less the homes to let that stand empty beyond those between
+    // tenants (or more, where there are fewer than that), as new homes needed are counted (households gained, the vacant homes a normal turnover
+    // takes, and any shortage there is: Harvard JCHS, McCue 2024), and for more or fewer as a home sells for more or less than one costs to build.
+    // The gain and the price are the past year's. (They built to a level set by the rent of the region's best flats against that rent at the
+    // opening, so a growing town had to see it climb for ever to house anyone: none for ten years, while the 3% of households living
+    // with others became 10%, and each new flat on the island housed the next of them at the going rent.)
+    let H = home_market(&mo.x);
+    let sold = mk.sold.get_or_insert_with(Vec::new);
+    let (w, x) = sold.iter().fold((0.0, 0.0), |t, s| (t.0 + s.w.0, t.1 + s.x.0));
+    let pays = if w > 0.0 { x / w } else { H.std / H.cost };
+    let to_let = mk.homes.0 + or(mk.homesB, 0.0);
+    let homes = owned + or(r.resale, 0.0) + to_let;
+    let gained = if m >= 0.0 && sold.len() >= 12 { households - sold[0].hh.0 } else { homes * BUILD_YR };
+    if sold.len() >= 12 { sold.remove(0); }
+    sold.push(HouseholdRegisterMkSoldItem { w: JsNum(0.0), x: JsNum(0.0), hh: JsNum(households) });
+    mk.homeValue = Some(JsNum(pays * STARTER * H.cost)); mk.homeCost = Some(JsNum(STARTER * H.cost)); mk.pencil = Some(JsNum(pays));
+    // The two years before the game opens are lived the old way, as opening rents are on hold: what is finished in them is what always was, and
+    // a usual year's homes are under way when the game opens.
+    let start = if m + MAIN_BUILD_M <= 0.0 { opening_starts(mk, &bid, price_a, floor_a, cost, cap) } else if m < 0.0 { gained / 12.0 } else {
+        let empty = to_let - occ - on_market;
+        (gained + homes * BUILD_YR * BUILD_ELAST * (pays - 1.0)) / 12.0 - empty / MAIN_BUILD_M
+    };
+    if m >= 0.0 { mk.pencil0 = None; mk.homesB0 = None; }
+    if start > 0.0 { mk.pipe.push(HouseholdRegisterMkPipeItem { m: JsNum(m + MAIN_BUILD_M), n: JsNum(start) }); }
+}
+/// What was started in the first months of the two years before the opening, on the rent of the region's best flats against that rent when its
+/// market was set up. Opening rents were solved with it.
+fn opening_starts(mk: &mut HouseholdRegisterMk, bid: &[Bid], price_a: f64, floor_a: f64, cost: f64, cap: f64) -> f64 {
+    let a12 = mk.ask12.as_deref().unwrap_or(&[]);
     let ask = a12.iter().fold(0.0, |x, y| x + y.0) / a12.len() as f64;
-    let mut piped_now = 0.0;
-    for p in &mk.pipe { piped_now += p.n.0; }
-    let (mut acc_x, mut at_stock, mut last_x) = (0.0, -1.0, 0.0);
-    for b in &bid { acc_x += b.wt; if b.w > 0.0 { last_x = b.w; } if acc_x >= price_a + piped_now { at_stock = if b.w > 0.0 { b.w } else { last_x }; break; } }
-    let let_at = max(floor_a, if at_stock >= 0.0 { at_stock } else { last_x });
-    let home_value = (12.0 * min(ask, let_at) * (1.0 - MAIN_OPEX)) / max(0.01, cap / 100.0);
-    let home_cost = T::SF_PER_HOME * tab(T::HARD_COST_PSF, "multifamily") * tab(T::CONSTRUCTION_TYPE_MULT_3, "multifamily") * cost * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY);
-    let pencil = (home_value * (1.0 - T::LAND_SHARE_TYPICAL)) / max(1.0, home_cost);
-    mk.homeValue = Some(JsNum(home_value)); mk.homeCost = Some(JsNum(home_cost)); mk.pencil = Some(JsNum(pencil));
-    if mk.pencil0.is_none() { mk.pencil0 = Some(JsNum(pencil)); }
-    if mk.homesB0.is_none() { mk.homesB0 = Some(JsNum(or(mk.homesB, 0.0))); }
     let mut piped = 0.0;
     for p in &mk.pipe { piped += p.n.0; }
-    let start = (mk.homes0.0 + mk.homesB0.unwrap().0) * pow(pencil / max(1e-6, mk.pencil0.unwrap().0), HOUSING_SUPPLY_ELAST) - mk.homes.0 - or(mk.homesB, 0.0) - piped;
-    if start > 0.0 { mk.pipe.push(HouseholdRegisterMkPipeItem { m: JsNum(m + MAIN_BUILD_M), n: JsNum(start / MAIN_BUILD_M) }); }
+    let (mut acc_x, mut at_stock, mut last_x) = (0.0, -1.0, 0.0);
+    for b in bid { acc_x += b.wt; if b.w > 0.0 { last_x = b.w; } if acc_x >= price_a + piped { at_stock = if b.w > 0.0 { b.w } else { last_x }; break; } }
+    let let_at = max(floor_a, if at_stock >= 0.0 { at_stock } else { last_x });
+    let value = (12.0 * min(ask, let_at) * (1.0 - MAIN_OPEX)) / max(0.01, cap / 100.0);
+    let build = T::SF_PER_HOME * tab(T::HARD_COST_PSF, "multifamily") * tab(T::CONSTRUCTION_TYPE_MULT_3, "multifamily") * cost * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY);
+    let pencil = (value * (1.0 - T::LAND_SHARE_TYPICAL)) / max(1.0, build);
+    let (pencil0, older) = (mk.pencil0.get_or_insert(JsNum(pencil)).0, mk.homesB0.get_or_insert(JsNum(or(mk.homesB, 0.0))).0);
+    ((mk.homes0.0 + older) * pow(pencil / max(1e-6, pencil0), OPENING_SUPPLY_ELAST) - mk.homes.0 - or(mk.homesB, 0.0) - piped) / MAIN_BUILD_M
 }
 fn flat_roll0() -> FlatRoll { FlatRoll { occ: JsNum(0.0), vac: None, l: None, mkt: None, w: None, lim: None, ask: None, px: None, ld: None, cq: None, fm: None, fw: None, fr: None, frM: None, lx: None, ln: None } }
 
@@ -1587,7 +1677,7 @@ fn to_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usize],
     gone.set(i, 0);
     rent_or_double(mo, r, a, i);
 }
-fn tick_tenure(mo: &mut Mo, r: &mut Reg, a: &mut Cols, gone: &mut Marks, H: &HomeMkt, m: f64) {
+fn tick_tenure(mo: &mut Mo, r: &mut Reg, a: &mut Cols, gone: &mut Marks, H: &HomeMkt, cap: f64, m: f64) {
     let n = gone.len();
     if r.ownMu.is_none() { r.ownMu = Some(JsNum(solve_own_mu(mo, r, a))); }
     let (mut bought, mut sold, mut rebought) = (0.0, 0.0, 0.0);
@@ -1617,7 +1707,7 @@ fn tick_tenure(mo: &mut Mo, r: &mut Reg, a: &mut Cols, gone: &mut Marks, H: &Hom
         let c = buy_check(a, i, H, a.rent.get(i));
         if let Some(c) = c {
             let mu = r.ownMu.unwrap().0;
-            if mu + OWN_SIGMA * own_taste(&mut mo.R, a, i) >= c { buy_home(r, a, i, H, m); bought += a.wt.get(i); continue; }
+            if mu + OWN_SIGMA * own_taste(&mut mo.R, a, i) >= c && any_for_sale(r, m) { buy_home(r, a, i, H, m); bought += a.wt.get(i); continue; }
         }
         let pay = pay_of(a, i);
         if pay > 0.0 && (12.0 * a.rent.get(i)) / pay > SCREEN { let v = sign_mainland(r, a, i); a.rent.set(i, v); }
@@ -1625,22 +1715,55 @@ fn tick_tenure(mo: &mut Mo, r: &mut Reg, a: &mut Cols, gone: &mut Marks, H: &Hom
     let listed = or(r.resale, 0.0);
     if listed > 0.0 {
         let mut to_sell = listed / RESALE_MONTHS;
-        let mut cand: Vec<(usize, f64)> = Vec::new();
+        // who might buy, and the rent owning would spare it: what it pays, or, living with others for want of a home, what it would pay. (One in
+        // five first-time buyers comes straight from the home of a relative or a friend, 19% on average 2005 to 2014, NAR; none did here.)
+        let mut seek: Vec<(usize, f64)> = Vec::new();
         for i in 0..n {
-            if gone.get(i) || a.ten.get(i) != TEN_MAINLAND { continue; }
-            if let Some(c) = buy_check(a, i, H, a.rent.get(i)) { if c <= 0.0 { cand.push((i, c)); } }
+            if gone.get(i) { continue; }
+            match a.ten.get(i) {
+                TEN_MAINLAND => seek.push((i, a.rent.get(i))),
+                TEN_DOUBLED if m >= 0.0 => if let Some(will) = main_will(a, i) { seek.push((i, will)); },
+                _ => {}
+            }
         }
+        let mut cand: Vec<(usize, f64)> = Vec::new();
+        for &(i, rent) in &seek { if let Some(c) = buy_check(a, i, H, rent) { if c <= 0.0 { cand.push((i, c)); } } }
         cand.sort_by(|x, y| js_cmp(x.1 - y.1));
         for (i, _) in cand {
             if to_sell <= 0.0 { break; }
             to_sell -= a.wt.get(i);
             buy_home(r, a, i, H, m); bought += a.wt.get(i);
         }
+        // WHAT NOBODY TAKES AT THE GOING PRICE GOES TO WHO OFFERS MOST FOR IT, and a landlord is one bidder of many: it pays what the rent is
+        // worth, a household what a lender and its savings let it, and no more than makes owning dearer than its rent. All go at the
+        // first offer turned down, or at the landlord's where homes are left for it. (It had every one, at a price no renter was asked.)
+        let worth = r.mk.as_ref().and_then(|k| Some((k.aB.as_ref()?.first()?.0, or(k.fresh, 0.0)))).map(|(older, new)| {
+            let new = min(1.0, new / max(1e-9, or(r.resale, 0.0)));
+            let of = |rent: f64| 12.0 * rent * (1.0 - MAIN_OPEX) / max(0.01, cap / 100.0);
+            (of(older * (1.0 - new) + r.mainRent.0 * new), new, of(r.mainRent.0))
+        });
+        if let Some((floor, ..)) = worth.filter(|_| to_sell > 0.0 && m >= 0.0) {
+            let uc = H.uc_mo / H.starter;
+            let mut bids: Vec<(usize, f64)> = Vec::new();
+            for &(i, rent) in &seek {
+                if a.ten.get(i) == TEN_OWN || a.age.get(i) >= 75.0 || a.credit.get(i) >= 3.0 || a.owed.get(i) > 0.0 { continue; }
+                let bid = min(H.starter, min(most_for_a_home(a, i, H), rent / uc));
+                if bid > floor { bids.push((i, bid)); }
+            }
+            bids.sort_by(|x, y| js_cmp(y.1 - x.1));
+            let mut k = 0;
+            while k < bids.len() && to_sell > 0.0 { to_sell -= a.wt.get(bids[k].0); k += 1; }
+            let price = bids.get(k).map_or(floor, |b| b.1);
+            for &(i, _) in &bids[..k] { buy_at(r, a, i, H, price, m); bought += a.wt.get(i); }
+        }
         if to_sell > 0.0 && r.mk.as_ref().and_then(|k| k.hB.as_ref()).is_some_and(|h| !h.is_empty()) {
             let let_ = min(to_sell, or(r.resale, 0.0));
-            r.resale = Some(JsNum(max(0.0, or(r.resale, 0.0) - let_)));
-            let h = r.mk.as_mut().unwrap().hB.as_mut().unwrap();
-            h[0] = JsNum(h[0].0 + let_);
+            let (_, new, fetches) = worth.unwrap_or((0.0, 0.0, 0.0));
+            take_home(r, H, let_, fetches, m);
+            let mk = r.mk.as_mut().unwrap();
+            mk.homes = JsNum(mk.homes.0 + let_ * new);
+            let h = mk.hB.as_mut().unwrap();
+            h[0] = JsNum(h[0].0 + let_ * (1.0 - new));
         }
     }
     add(&mut r.flow.bought, bought);
@@ -1786,7 +1909,7 @@ fn move_in_with(mo: &mut Mo, r: &mut Reg, a: &mut Cols, j: usize, couple: bool, 
     a.sav.add(j, sav);
     a.yperm.add(j, (wage / 12.0) * (1.0 - tax_rate(wage, &mo.x)));
 }
-fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, list: &[usize], cum: &[f64], gone: &mut Marks) {
+fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, list: &[usize], cum: &[f64], gone: &mut Marks, month: f64) {
     let mut i = i0;
     let mut wi = a.wt.get(i);
     let isl = a.ten.get(i) == TEN_RENT;
@@ -1812,7 +1935,12 @@ fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, l
             r.flow.movedOut = JsNum(r.flow.movedOut.0 + m);
             note_out(mo, s, r, a, j, "other", Some(Box::new(|_| (Vec::new(), "A household moved in with a partner".into(), None))));
         }
-        if a.ten.get(i) == TEN_OWN && a.ten.get(j) == TEN_OWN { let v = 0.94 * max(0.0, a.hval.get(j) - a.mort.get(j)); a.sav.add(i, v); }
+        // (two owners keep one home, and the other goes up for sale, from the day the game opens: it was paid for and then was nowhere, about
+        // one of the region's homes in 250 every year)
+        if a.ten.get(i) == TEN_OWN && a.ten.get(j) == TEN_OWN {
+            let v = 0.94 * max(0.0, a.hval.get(j) - a.mort.get(j)); a.sav.add(i, v);
+            if month >= 0.0 { r.resale = Some(JsNum(or(r.resale, 0.0) + m)); }
+        }
         else if a.ten.get(j) == TEN_OWN || (a.ten.get(i) == TEN_DOUBLED && a.ten.get(j) == TEN_MAINLAND) {
             for c in [&mut a.ten as &mut dyn Column, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.free, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { c.copy_row(i, j); }
         }
@@ -3500,7 +3628,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             if a.partner.get(i) == 0.0 && a.age.get(i) >= 18.0 {
                 if mo.R.u() < UNION_YR[band] / 24.0 {
                     let isl = a.ten.get(i) == TEN_RENT;
-                    unite(&mut mo, s, &mut r, &mut a, i, if isl { &singles_isl } else { &singles_reg }, if isl { &cum_isl } else { &cum_reg }, &mut gone);
+                    unite(&mut mo, s, &mut r, &mut a, i, if isl { &singles_isl } else { &singles_reg }, if isl { &cum_isl } else { &cum_reg }, &mut gone, m);
                 }
             } else if a.partner.get(i) == 1.0 && mo.R.u() < SPLIT_YR[band] / 12.0 {
                 part(&mut mo, &mut r, &mut a, i, &pool, &gone);
@@ -3556,7 +3684,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             }
         }
     }
-    if D.is_some() { tick_tenure(&mut mo, &mut r, &mut a, &mut gone, &H, m); }
+    if D.is_some() { tick_tenure(&mut mo, &mut r, &mut a, &mut gone, &H, s.econ.capRate.get("multifamily").map_or(1.0, |v| v.0), m); }
     let mut want: Vec<usize> = Vec::new();
     for &i in &pool {
         if gone.get(i) || a.ten.get(i) != TEN_MAINLAND { continue; }
@@ -3667,7 +3795,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             a.renew.set(i, 0.0);
             let renew = renewal_offer(b);
             let c = buying(&mo, &r, &a, i, renew);
-            let buys = match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false };
+            let buys = match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c && any_for_sale(&r, m), None => false };
             if buys {
                 let j = owner_like(&mut mo, &r, &a, i, &gone);
                 let (st, rt) = (H.starter, H.rate);
@@ -3677,7 +3805,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 if j >= 0 {
                     r.buyers.get_or_insert_with(Vec::new).push(HomeBuyer { m: JsNum(m), inc: JsNum(lend_pay(&a, i)), w: JsNum(w) });
                     a.wt.add(j as usize, w); gone.set(i, 1);
-                    r.resale = Some(JsNum(max(0.0, or(r.resale, 0.0) - w)));
+                    take_home(&mut r, &H, w, H.starter, m);
                 } else { buy_home(&mut r, &mut a, i, &H, m); }
                 continue;
             }
@@ -3987,22 +4115,37 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let mut k = 0.0;
         while k < agents {
             let i = add_agent(&mut r, &mut a);
-            let income = r.renterInc.0 * median_income(&mo.x) * exp(T::INCOME_SIGMA * mo.R.n());
-            fill_people(&mut mo.R, &mut a, i, &age_p, income, 1.0, 1.0);
+            // (from the day the game opens: the two years before it are lived the old way, as opening rents are on hold)
+            let mover = k >= agents - drawn && m >= 0.0;
+            let band = if mover { pick(&mut mo.R, &age_p) } else { 0 };
+            let owned = mover && mo.R.u() < mover_owned(band);
+            let income = if owned { owner_income(&mut mo.R, band, &mo.x) } else { r.renterInc.0 * median_income(&mo.x) * exp(T::INCOME_SIGMA * mo.R.n()) };
+            let its_age: Vec<f64> = (0..age_p.len()).map(|b| if b == band { 1.0 } else { 0.0 }).collect();
+            fill_people(&mut mo.R, &mut a, i, if mover { &its_age } else { &age_p }, income, 1.0, 1.0);
             if a.emp1.get(i) == EMP_UNEMP { a.un1.set(i, UI_MONTHS + 1.0); }
             if a.emp2.get(i) == EMP_UNEMP { a.un2.set(i, UI_MONTHS + 1.0); }
             if a.emp3.get(i) == EMP_UNEMP { a.un3.set(i, UI_MONTHS + 1.0); }
-            fill_money(&mut mo.R, &mut a, i, income, false, &mo.x);
-            a.wt.set(i, r.wRegion.0); rent_or_double(&mut mo, &mut r, &mut a, i);
+            fill_money(&mut mo.R, &mut a, i, income, owned, &mo.x);
+            a.wt.set(i, r.wRegion.0);
+            if owned {
+                let equity = EQUITY_PAY * income;
+                if buy_on_arrival(&mut r, &mut a, i, &home_market(&mo.x), income, equity, m) {
+                    add(&mut r.flow.arrived, r.wRegion.0); add(&mut r.flow.bought, r.wRegion.0);
+                    k += 1.0;
+                    continue;
+                }
+                a.sav.add(i, equity);
+            }
+            rent_or_double(&mut mo, &mut r, &mut a, i);
             r.fresh.get_or_insert_with(Vec::new).push(JsNum(a.id.get(i)));
             add(&mut r.flow.arrived, r.wRegion.0);
-            if k >= agents - drawn && mo.R.u() < OWN_BY_AGE[age_band(a.age.get(i))] {
+            if !mover && k >= agents - drawn && mo.R.u() < OWN_BY_AGE[age_band(a.age.get(i))] {
                 a.sav.add(i, EQUITY_PAY * income);
                 if let Some(mu) = opt(r.ownMu) {
                     let Hm = home_market(&mo.x);
                     let rent_mo = if a.ten.get(i) == TEN_MAINLAND { a.rent.get(i) } else { main_rent_for(&r, &a, i) };
                     if let Some(c) = buy_check(&a, i, &Hm, rent_mo) {
-                        if mu + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c { buy_home(&mut r, &mut a, i, &Hm, m); add(&mut r.flow.bought, r.wRegion.0); }
+                        if mu + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c && any_for_sale(&r, m) { buy_home(&mut r, &mut a, i, &Hm, m); add(&mut r.flow.bought, r.wRegion.0); }
                     }
                 }
             }
@@ -4202,9 +4345,9 @@ pub(crate) fn mainland_stats(s: &GameState) -> Option<serde_json::Value> {
     put("homesTiers", match &mk.hB { Some(v) => nums(v), None => json!([mk.homesB.map_or(0.0, |v| v.0)]) });
     put("rentYearAgo", json!(match mk.ask12.as_deref() { Some(v) if !v.is_empty() => v[0].0, _ => main_rent }));
     put("rentOpen", json!(mk.ask0.0));
-    put("building", json!(building)); put("due12", json!(due12));
+    put("building", json!(building)); put("due12", json!(due12)); put("forSale", json!(max(0.0, or(r.resale, 0.0))));
     // undefined in TypeScript leaves the key out of the JSON
-    for (k, v) in [("homeValue", mk.homeValue), ("homeCost", mk.homeCost), ("pencil", mk.pencil), ("pencil0", mk.pencil0)] { if let Some(x) = v { put(k, json!(x.0)); } }
+    for (k, v) in [("homeValue", mk.homeValue), ("homeCost", mk.homeCost), ("pencil", mk.pencil)] { if let Some(x) = v.filter(|_| mk.sold.is_some()) { put(k, json!(x.0)); } }
     put("households", json!(island_r + main_r + own + dbl)); put("islandRenters", json!(island_r)); put("mainlandRenters", json!(main_r));
     put("owners", json!(own)); put("doubledUp", json!(dbl)); put("doubledReady", json!(ready));
     put("medianBurden", json!(if burden.is_empty() { f64::NAN } else { wq(&burden, &bw, 0.5) }));

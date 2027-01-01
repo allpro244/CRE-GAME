@@ -1,11 +1,52 @@
 # t_bronze: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Bronze c09f78 0.45 0.25
-Pale d3cabb 0.55 0.1
-Paving c9c0ae 0.9 0 gravel
-Green 5f7a45 0.95 0 leaf
-Leaf 7f9455 0.95 0 leaf
-Hedge 50663b 0.95 0 leaf
-Edge 897c67 0.55 0.1
-Glass wall harbor 3a4148
-Lobby wall exchange 3a4148
+Bronze 77604a 0.45 0.4
+BronzeF 6b5641 0.45 0.4
+Panel 483b2f 0.45 0.4
+PanelF 483a2e 0.45 0.4
+Screen 5f4d3c 0.45 0.4
+Slot 2e2a26 0.5 0.2
+Soffit 8b8274 0.6 0.1
+Foot 77736b 0.8 0
+Roof 7b7872 0.95 0 gravel
+Iron 2c2c2b 0.5 0.4
+Brass 8a7650 0.4 0.6
+Board 36302a 0.6 0
+Glow f0cb86 0.5 0 lamp
+Glass glass smoke office 483b2f
+Shop glass low_iron shop 483b2f
+Lobby glass low_iron lobby 483b2f
+finish
+Bronze 848e93 0.45 0.4
+BronzeF 788289 0.45 0.4
+Panel 45545f 0.45 0.4
+PanelF 4a5863 0.45 0.4
+Screen 6d777d 0.45 0.4
+Slot 343c42 0.5 0.2
+Soffit 9a9d9c 0.6 0.1
+Glass glass blue office 45545f
+Shop glass low_iron shop 45545f
+Lobby glass low_iron lobby 45545f
+finish
+Bronze 5a5d5e 0.45 0.4
+BronzeF 505455 0.45 0.4
+Panel 3a3e40 0.45 0.4
+PanelF 3a3f41 0.45 0.4
+Screen 4a4d4e 0.45 0.4
+Slot 25282a 0.5 0.2
+Soffit 6f7171 0.6 0.1
+Roof 6a6b6a 0.95 0 gravel
+Glass glass graphite office 3a3e40
+Shop glass low_iron shop 3a3e40
+Lobby glass low_iron lobby 3a3e40
+finish
+Bronze 62756a 0.6 0.1
+BronzeF 586b61 0.6 0.1
+Panel 3f4e47 0.6 0.1
+PanelF 405049 0.6 0.1
+Screen 526259 0.6 0.1
+Slot 2c3530 0.5 0.2
+Soffit 8a9389 0.6 0.1
+Glass glass seafoam office 3f4e47
+Shop glass low_iron shop 3f4e47
+Lobby glass low_iron lobby 3f4e47

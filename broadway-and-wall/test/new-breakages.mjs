@@ -32,40 +32,40 @@ Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true, portfolioFreeRent
 
 // WORN PARTS OF SEVERAL BUILDINGS ARE ONE ROW (a takeover of 17 made one each); one building's keeps its own words
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade")];
-const rows = M.buildDocket(g(), parcels, {}, true);
+const rows = M.buildDocket(g(), parcels, {});
 assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts due at 3 buildings, $60K to replace, $10K of it at a loss");
 assert.deepEqual(rows[0].bbls, [a, b, c]);
-assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 0, "put off, it goes");
+assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }).length, 0, "put off, it goes");
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade+mech")];
-assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 1, "and comes back when another part wears out");
+assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }).length, 1, "and comes back when another part wears out");
 w.attentionItems = [worn(a, "roof")];
-assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof due at 1 Anchor Ln/);
+assert.match(M.buildDocket(g(), parcels, {})[0].title, /^Roof due at 1 Anchor Ln/);
 w.attentionItems = [];
 
 // SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's
 Object.assign(w, { resolveRec: (_p, _g, bbl) => ({ bbl, class: "office", bldgArea: 10_000 }), rentableSf: 10_000, useRentableSf: 0 });
 const roll = (...sf) => ({ holdings: Object.fromEntries(sf.map((n, i) => [[a, b, c][i], { bbl: [a, b, c][i], tenants: n ? [{ name: "T", sf: n, endM: 90 }] : [] }])) });
-assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}, true), [], "a fifth empty is not worth a row");
-assert.equal(M.buildDocket(g(roll(3_000)), parcels, {}, true)[0].title, "1 Anchor Ln: 7,000 sf vacant");
-assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {}, true)[0].title, "17,000 sf vacant at 2 buildings");
+assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}), [], "a fifth empty is not worth a row");
+assert.equal(M.buildDocket(g(roll(3_000)), parcels, {})[0].title, "1 Anchor Ln: 7,000 sf vacant");
+assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {})[0].title, "17,000 sf vacant at 2 buildings");
 const town = [1, 2, 3, 4, 5].map((i) => ({ q: 10, kind: "warn", text: `Somebody failed at ${i} Elsewhere St` }));
-assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}, true).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
+assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
 Object.assign(w, { resolveRec: undefined, rentableSf: undefined, useRentableSf: undefined });
 
 // a line kept for two months, on the building it is about
 const lapsed = { key: "lapsed:7", m: 9, stay: true, bbl: a, title: "Battery Laundromat renewal offer lapsed at 1 Anchor Ln" };
-assert.deepEqual(M.buildDocket(g(), parcels, {}, true, [lapsed]).map((r) => r.title), [lapsed.title]);
-assert.equal(M.buildDocket(g({ month: 11 }), parcels, {}, true, [lapsed]).length, 0);
+assert.deepEqual(M.buildDocket(g(), parcels, {}, [lapsed]).map((r) => r.title), [lapsed.title]);
+assert.equal(M.buildDocket(g({ month: 11 }), parcels, {}, [lapsed]).length, 0);
 
 // A SMALL TEST LEAVES THE LIST AND NOT THE FORECAST: with the credit line drawn, $475K went out of both
 const loan = (x = {}) => ({ product: "harbor", balance: 7e6, minDSCR: 1.2, maxLTV: 0.8, originM: 0, monthlyPmt: 5000, maturityM: 90, ratePct: 6, ...x });
 const held = g({ holdings: { [a]: { bbl: a, loan: loan(), tenants: [] } } });
 Object.assign(w, { loansDue: [], loanTestAhead: { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 475_000, at: 1.0, limit: 1.2 } }, dscr: 1.0, ltvTested: false, locAvailable: 0, locRate: 8, refiQuotes: { quotes: [] }, resolveRec: null });
-assert.ok(!M.buildDocket(held, parcels, {}, true).some((r) => r.key.startsWith("loan-test")), "2% of the cash is not worth a row");
+assert.ok(!M.buildDocket(held, parcels, {}).some((r) => r.key.startsWith("loan-test")), "2% of the cash is not worth a row");
 assert.equal(M.debtAhead(held, parcels).years[0].tests, 475_000, "it is still taken");
 assert.equal(M.nextDue(held, parcels), null);
 w.fundableNow = 2e6;
-assert.ok(M.buildDocket(held, parcels, {}, true).some((r) => r.key === `loan-test:${a}`));
+assert.ok(M.buildDocket(held, parcels, {}).some((r) => r.key === `loan-test:${a}`));
 
 // a loan near its limit says when it is tested and what no paydown passes; one over its limit with no test in the year comes last, dated
 assert.deepEqual(M.nearLimits(held, parcels).map((r) => [r.testM, r.cure]), [[14, 475_000]]);

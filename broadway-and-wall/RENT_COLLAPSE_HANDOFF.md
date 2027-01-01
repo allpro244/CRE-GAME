@@ -178,6 +178,7 @@ is a fixed point, and the class cap wanders:
 - metro-0: sheds' cap 1.6-2.3% for years 33-39 (rate ~4%).
 - Cap range across a run: 1.07% to 13.4%.
 
+(Since 2026-12-31 the mainland's builders no longer read the flats' cap: FORMULA_LEDGER.md row 30.)
 And the cap feeds supply. The mainland's builders value a home at
 `rent / flats' cap` (households.ts `tickMainland`) and start homes on
 (value / cost)^elasticity; the island's builders pencil off the class caps

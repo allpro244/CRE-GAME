@@ -73,6 +73,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "streetCondIdx"=>on_town(s,key,|_,_,_,_,rec|json!(stamps::street_cond_idx_at(s,rec))),
         "brokerIdFor"=>json!(beliefs::broker_id_for(s,key)),
         "streetSaleCost"=>json!(firmplans::street_sale_cost(num(&a[0]),s)),
+        "closingCost"=>json!(closingcost::paid(s,num(&a[0]))),
         "realCreLevel"=>json!(holdertax::real_cre_level(num(&a[0]))),
         _=>return None
     }))

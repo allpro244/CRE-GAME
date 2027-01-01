@@ -13,7 +13,7 @@ const stubs = {
   "@/iface/gen/credit": stub(["fundableNow"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/facility": stub(["facilityMetrics", "facilityCureNeed"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/value": stub(["netWorth", "nextAppraisals", "ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
-  "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} };`,
+  "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} }; export const tellNews = () => {};`,
   "@/state/nativeReads": `export const settleReads = async (f) => f();`,
 };
 const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhead"; export * from "@/state/moneyCards"; export * from "@/state/monthNews"; export * from "@/ui/bidsSeen"; export { swapTaxLeft } from "@/shared/tax";`, resolveDir: ".", loader: "ts" },

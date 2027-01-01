@@ -1,518 +1,344 @@
-//! CONCRETE PETALS, after Marina City, Chicago (Bertrand Goldberg, 1968). Stacked half round balconies over an open spiral
-//! of parked cars, a dark gap between the two, a stepped rosette and an opening flower on top. An arcade fills the lot at
-//! the street; a long lot carries two towers, one a little lower.
+//! ROUND BALCONIES, after the brick apartment towers of Manhattan with round corners, from the 1930s to the 1960s: one block of
+//! brick piers that run its whole height, between them on every floor a balcony behind a solid front that goes round the
+//! corners, a foot of three floors of limestone that fills the lot, and a hipped roof of copper with standing seams.
+//! One shape, one street level. `Lot::under`: a wing of it, a plain block of the same floors under a flat roof.
+use crate::curtain::{sheet, Front};
+use crate::kit::*;
 use crate::mesh::*;
-use crate::pyrand::Rand;
-use crate::{Info, Lot};
-use std::f64::consts::PI;
+use crate::{Info, Lot, Tray};
+use std::f64::consts::FRAC_PI_2;
 
-const FL: f64 = 3.55;
-/// one turn of the spiral of cars climbs this much
-const TURN: f64 = 3.05;
-/// the parapet of the arcade
-const PH: f64 = 0.95;
-const CARS: [&str; 9] = ["CarPale", "CarPale", "CarPale", "CarGlass", "CarGlass", "CarBlue", "CarBlue", "CarRed", "CarGold"];
-/// a building of more petals than this draws each with fewer faces, and its cars and ramp too
-const MANY: i64 = 620;
-/// the least half width of one of two towers
-const LEAST: f64 = 7.8;
-/// the materials of round concrete: what of one name meets is shaded round, so neighbours take turns
-const SHELL: [&str; 2] = ["Shell0", "Shell1"];
-const UP: V3 = [0.0, 0.0, 1.0];
+/// the lobby's height and every other floor's: a wing's are the same, so its floors go on in the tower's
+const GH: f64 = 5.9;
+const FL: f64 = 3.4;
+/// floors of stone at the foot, the lobby with them: as many on every lot, so that a wing's cornice meets the tower's
+const BASE: i32 = 3;
+/// how far the foot stands inside its lot
+const EDGE: f64 = 0.3;
+/// the front of a balcony: from how far under its floor to how far over it, and how thick
+const FRONT: V2 = [-0.32, 1.02];
+const THICK: f64 = 0.18;
+/// from one pier to the next, about; half as wide a pier is, and how far it stands out of the fronts
+const BAY: f64 = 4.4;
+const PIER: f64 = 0.55;
+const PROUD: f64 = 0.40;
 
-fn count(x: f64) -> i64 { round_even(x) as i64 }
-fn len(a: V2, b: V2) -> f64 { (b[0] - a[0]).hypot(b[1] - a[1]) }
-fn dir(a: V2, b: V2) -> (f64, V2, V2) { let l = len(a, b); let d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; (l, d, [d[1], -d[0]]) }
-fn flat3(d: V2) -> V3 { [d[0], d[1], 0.0] }
-fn row(p: &[V2], z: f64) -> Vec<V3> { p.iter().map(|p| at(*p, z)).collect() }
-/// a closed ring ends where it starts
-fn round(p: &[V2]) -> Vec<V2> { let mut p = p.to_vec(); p.push(p[0]); p }
-fn shoe(p: &[V2]) -> f64 { let n = p.len(); (0..n).map(|i| p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1]).sum::<f64>().abs() / 2.0 }
-
-/// superellipse with equal steps along its length
-struct Oval { c: V2, p: Vec<V2>, s: Vec<f64> }
-const STEPS: usize = 1440;
-impl Oval {
-    fn new(c: V2, a: f64, b: f64, ex: f64) -> Oval {
-        let e = |x: f64| x.abs().powf(2.0 / ex).copysign(x);
-        let p: Vec<V2> = (0..=STEPS).map(|i| { let t = 2.0 * PI * i as f64 / STEPS as f64 - PI / 2.0; [a * e(t.cos()), b * e(t.sin())] }).collect();
-        let mut s = vec![0.0];
-        for w in p.windows(2) { s.push(s[s.len() - 1] + len(w[0], w[1])) }
-        Oval { c, p, s }
+/// A block with round corners: the points of its corners and the walls between two flats, each with the way it looks. What stands
+/// `w` metres out from it (below 0: in) has the same points.
+struct Ring { v: Vec<[V2; 2]>, bay: Vec<[V2; 2]>, area: f64 }
+fn p([q, o]: [V2; 2], w: f64) -> V2 { [q[0] + o[0] * w, q[1] + o[1] * w] }
+impl Ring {
+    /// `a`, `b`: half its sides; `r`: how round its corners are.
+    fn new(m: &Mesh, a: f64, b: f64, r: f64) -> Ring {
+        let turn = (r * FRAC_PI_2 / BAY).round().max(1.0) as usize;
+        let k = turn * m.pick(if r > 3.4 { 5 } else { 4 }, 2, 1).max(if m.l == 2 && turn < 2 { 2 } else { 1 });
+        let (mut v, mut bay) = (vec![], vec![]);
+        for i in 0..4 {
+            let c = [[-a + r, -b + r], [a - r, -b + r], [a - r, b - r], [-a + r, b - r]][i];
+            let on = |t: f64| { let q = FRAC_PI_2 * (i as f64 + 2.0 + t); let o = [q.cos(), q.sin()]; [[c[0] + o[0] * r, c[1] + o[1] * r], o] };
+            v.extend((0..=k).map(|j| on(j as f64 / k as f64)));
+            bay.extend((0..=turn).map(|j| on(j as f64 / turn as f64)));
+            // the straight wall from this corner to the next
+            let long = 2.0 * if i % 2 == 0 { a - r } else { b - r };
+            let n = (long / BAY).round() as usize;
+            let (from, d) = (on(1.0), [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]][i]);
+            bay.extend((1..n).map(|j| { let u = long * j as f64 / n as f64; [[from[0][0] + d[0] * u, from[0][1] + d[1] * u], from[1]] }));
+            if long < BAY * 0.5 { bay.pop(); }
+        }
+        // (the same at every level, however few points its corners have)
+        Ring { v, bay, area: 4.0 * a * b - (4.0 - std::f64::consts::PI) * r * r }
     }
-    fn len(&self) -> f64 { self.s[STEPS] }
-    /// the point a share f of the way round from the middle of the south front, pushed in by s; and the way out there
-    fn at(&self, f: f64, s: f64) -> (V2, V2) {
-        let x = f.rem_euclid(1.0) * self.len();
-        let i = self.s.partition_point(|q| *q <= x).saturating_sub(1).min(STEPS - 1);
-        let t = (x - self.s[i]) / (self.s[i + 1] - self.s[i]).max(1e-9);
-        let (p, q) = (self.p[i], self.p[i + 1]);
-        let (a, b) = (if i > 5 { self.p[i - 6] } else { self.p[STEPS + 1 + i - 7] }, self.p[(i + 7) % STEPS]);
-        let n = dir(a, b).2;
-        ([self.c[0] + p[0] + (q[0] - p[0]) * t - n[0] * s, self.c[1] + p[1] + (q[1] - p[1]) * t - n[1] * s], n)
+    fn at(&self, w: f64) -> Vec<V2> { let mut q: Vec<V2> = vec![]; for v in &self.v { let n = p(*v, w); if q.last().is_none_or(|l| (l[0] - n[0]).hypot(l[1] - n[1]) > 0.02) { q.push(n) } } q }
+    fn walk(&self) -> impl Iterator<Item = ([V2; 2], [V2; 2])> + '_ { let n = self.v.len(); (0..n).map(move |i| (self.v[i], self.v[(i + 1) % n])).filter(|(a, b)| (a[0][0] - b[0][0]).hypot(a[0][1] - b[0][1]) > 0.05) }
+    /// an upright face round it, `w` out; `inside`: seen from within
+    fn face(&self, m: &mut Mesh, mat: &str, z: V2, w: f64, inside: bool) {
+        for (a, b) in self.walk() { let (a, b) = if inside { (p(b, w), p(a, w)) } else { (p(a, w), p(b, w)) }; m.quad(mat, at(a, z[0]), at(b, z[0]), at(b, z[1]), at(a, z[1])) }
     }
-    fn ring(&self, n: usize, s: f64, off: f64) -> Vec<V2> { (0..n).map(|i| self.at((i as f64 + off) / n as f64, s).0).collect() }
+    /// a level strip round it from `w0` out to `w1`
+    fn strip(&self, m: &mut Mesh, mat: &str, z: f64, w0: f64, w1: f64, up: bool) {
+        for (a, b) in self.walk() { let q = [at(p(a, w1), z), at(p(b, w1), z), at(p(b, w0), z), at(p(a, w0), z)]; if up { m.poly(mat, &q) } else { m.poly(mat, &[q[3], q[2], q[1], q[0]]) } }
+    }
+    fn lid(&self, m: &mut Mesh, mat: &str, z: f64, w: f64, up: bool) { let mut q: Vec<V3> = self.at(w).iter().map(|p| at(*p, z)).collect(); if !up { q.reverse() } m.poly(mat, &q) }
 }
-/// half round outline over the line a to b: the outline, the middle of the line, along, out, length
-fn petal(a: V2, b: V2, n: usize, dep: f64) -> (Vec<V2>, V2, V2, V2, f64) {
-    let (l, d, o) = dir(a, b);
-    let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-    let p = (0..=n).map(|i| { let f = PI - PI * i as f64 / n as f64; [0, 1].map(|k| m[k] + d[k] * f.cos() * l / 2.0 + o[k] * f.sin() * dep) }).collect();
-    (p, m, d, o, l)
-}
-fn shrink(p: &[V2], m: V2, k: f64) -> Vec<V2> { p.iter().map(|p| [m[0] + (p[0] - m[0]) * k, m[1] + (p[1] - m[1]) * k]).collect() }
-
-struct Petals<'a> { m: &'a mut Mesh, r: Rand, h: f64, area: f64 }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
-    for s in ["Leaf", "Shell0", "Shell1"] { m.soft.push(s.into()) }
-    let (w, d) = (lot.w, lot.d);
-    let least = w.min(d);
-    let h = lot.floors as f64 * FL;
-    let mut s = Petals { m, r: Rand::new(7), h, area: w * d * 2.0 };
-    let bz = if least < 44.0 { 2.05 * FL } else { 2.4 * FL };
-    s.podium(w, d, bz);
-    // (a wide lot carries two towers only where each keeps room for its rosette)
-    if !(least > 44.0 || w / d > 1.5 && w / 4.0 - 1.7 >= LEAST) {
-        let (a, b) = (w / 2.0 - 0.55, d / 2.0 - 0.55);
-        let n = 2 * count(Oval::new([0.0; 2], a, b, 2.6).len() / 2.0 / 4.9);
-        s.tower([0.0; 2], a, b, bz, h - 1.1 * FL, true, n as usize, 6);
-    } else {
-        let (b, oy, ox) = if least > 44.0 { (d * 0.355, d / 2.0 - d * 0.355 - 0.6, w / 4.0 + 0.55) } else { (d / 2.0 - 0.7, 0.0, w / 4.0 + 1.1) };
-        let a = w / 2.0 - ox - 0.6;
-        let n = 2 * count(Oval::new([0.0; 2], a, b, 2.6).len() / 2.0 / 5.3);
-        s.tower([-ox, -oy], a, b, bz, h - 1.1 * FL, false, n as usize, 5);
-        s.tower([ox, oy], a, b, bz, h * 0.9 - 1.1 * FL, false, n as usize, 5);
-        if least > 44.0 { // the free corner beside each tower is a garden
-            let y = (d / 2.0 + b - oy) / 2.0 + 0.2;
-            for k in [1.0, -1.0] { s.garden([ox * k, -y * k], a * 0.66, (d / 2.0 - b + oy) * 0.27, bz) }
-        }
+    let mut k = Kit::new(m, lot, GH, FL);
+    for s in ["Band", "BandF"] { k.m.soft.push(s.into()) }
+    let (x, y, n) = (lot.w / 2.0 - EDGE, lot.d / 2.0 - EDGE, (lot.floors as i32).max(1));
+    let slim = lot.w.min(lot.d);
+    // (the fronts of the tower stand `back` inside the foot; its corners turn round the same point, so that their bays meet)
+    let back = if lot.under { PROUD + 0.05 } else { (slim * 0.05).clamp(1.0, 1.9) };
+    let turn = if lot.under { (slim * 0.16).clamp(0.9, 2.6) } else { (slim * 0.09).clamp(2.2, 3.0) };
+    let low = Ring::new(k.m, x, y, turn + back);
+    let floors = BASE.min(n);
+    foot(&mut k, &low, floors);
+    k.info.area += low.area * floors as f64;
+    let deep = (slim * 0.05).clamp(0.8, 1.5);
+    let (a, b) = (x - back, y - back);
+    if lot.under {
+        let ring = Ring::new(k.m, a, b, turn);
+        if n > floors { tier(&mut k, &ring, [floors, n], deep); k.info.area += ring.area * (n - floors) as f64; roof(&mut k, &ring, n) }
+        let i = turn * 0.3 + 0.6;
+        if a > i + 1.0 && b > i + 1.0 { let z = k.z(n) + 0.02; k.info.trays.push(Tray { x0: i - a, y0: i - b, x1: a - i, y1: b - i, z }) }
+        return k.info;
     }
-    Info { area: s.area, ..Info::default() }
+    // the tower, and one or two low parts of it that stand back at the top
+    let step = (slim * 0.075).clamp(1.5, 3.0);
+    let ups: &[i32] = if n < 34 { &[3] } else if n <= 60 || slim < 22.0 { &[4] } else { &[4, 3] };
+    let mut f = floors;
+    let (mut s, mut to) = (0.0, n - ups.iter().sum::<i32>());
+    for u in ups.iter().chain([&0]) {
+        let ring = Ring::new(k.m, a - s, b - s, turn);
+        tier(&mut k, &ring, [f, to], if s > 0.0 { deep.min(0.9) } else { deep });
+        k.info.area += ring.area * (to - f) as f64;
+        roof(&mut k, &ring, to);
+        f = to;
+        to += u;
+        s += step;
+    }
+    // (the drum under the roof: seven tenths as wide as what it stands on, and more)
+    let on = a.min(b) - s + step;
+    let s = s - step + (on * 0.2).clamp(1.3, 2.6);
+    top(&mut k, [a - s, b - s], turn.min(2.4), f, slim);
+    k.info
 }
 
-impl Petals<'_> {
-    /// Wall between two rows of points; a below b and running counter-clockwise seen from outside.
-    fn strip(&mut self, mat: &str, a: &[V3], b: &[V3]) { for i in 1..a.len() { self.m.quad(mat, a[i - 1], a[i], b[i], b[i - 1]) } }
-    fn rows(&mut self, mat: &str, r: &[Vec<V3>]) { for w in r.windows(2) { self.strip(mat, &w[0], &w[1]) } }
-    fn flat(&mut self, mat: &str, p: &[V2], z: f64) { let q = row(p, z); self.m.poly(mat, &q) }
-    fn under(&mut self, mat: &str, p: &[V2], z: f64) { let mut q = row(p, z); q.reverse(); self.m.poly(mat, &q) }
-    /// flat ring between an outer and an inner row of points
-    fn annulus(&mut self, mat: &str, a: &[V2], b: &[V2], z: f64) { self.strip(mat, &row(&round(a), z), &row(&round(b), z)) }
-    fn band(&mut self, mat: &str, p: &[V2], z0: f64, z1: f64) { let p = round(p); self.strip(mat, &row(&p, z0), &row(&p, z1)) }
-    /// a box that stands at p and looks out along o
-    #[allow(clippy::too_many_arguments)]
-    fn post(&mut self, mat: &str, p: V2, o: V2, z: f64, w: f64, d: f64, h: f64, skip: &str) { self.m.obox(mat, at(p, z), [-o[1], o[0], 0.0], [-o[0], -o[1], 0.0], UP, w, d, h, skip) }
-    /// round shrub
-    fn blob(&mut self, mat: &str, x: f64, y: f64, z: f64, r: f64, h: f64) {
-        if self.m.l == 2 { return }
-        let n = self.m.pick(6, 5, 0);
-        let a: Vec<Vec<V3>> = self.m.pick(&[(0.55, 0.0), (1.0, 0.42), (0.62, 0.85)][..], &[(0.95, 0.0), (0.7, 0.85)], &[]).iter().enumerate().map(|(j, (k, t))| (0..=n).map(|i| { let f = 2.0 * PI * i as f64 / n as f64 + j as f64 * 0.5; [x + r * k * f.cos(), y + r * k * f.sin(), z + h * t] }).collect()).collect();
-        self.rows(mat, &a);
-        self.m.poly(mat, &a[a.len() - 1][..n]);
+/// The foot: a limestone wall with the lobby's tall windows and two floors of wide ones over them, a cornice, and in the middle
+/// of the main front an entrance of three bays, two floors high, in a frame of bronze.
+fn foot(k: &mut Kit, r: &Ring, floors: i32) {
+    k.foot(1);
+    let (top, high) = (k.z(floors), GH - 0.95);
+    let deep = k.m.pick(0.34, 0.34, 0.12);
+    let lobby = Win { panes: Panes::Tee(3), deep, frame: "Metal", bar: 0.07, glass: "Lobby", ..WIN };
+    let rooms = Win { panes: Panes::Leaves(3), glass: "Glass", ..lobby };
+    let rows: Vec<V2> = std::iter::once([0.45, high]).chain(k.rows(1, floors, 0.75, 2.85)).collect();
+    // the straight walls: the tower's own bays
+    for s in sides(&r.at(0.0)) {
+        if s.o[0].abs().min(s.o[1].abs()) > 0.01 || s.l < 1.2 { continue }
+        let n = ((s.l / BAY).round() as usize).max(1);
+        let each = s.l / n as f64;
+        let cols: Vec<V2> = (0..n).map(|i| [each * i as f64 + PIER, each * (i + 1) as f64 - PIER]).collect();
+        // (the bays the entrance takes, and how many floors of them)
+        let way = if !s.main() { [0, 0] } else if n % 2 == 0 { [n / 2 - 1, n / 2 + 1] } else if n >= 3 && each * 3.0 < 15.5 { [n / 2 - 1, n / 2 + 2] } else { [n / 2, n / 2 + 1] };
+        for (j, q) in rows.iter().enumerate() {
+            let z = [if j == 0 { 0.0 } else { k.z(j as i32) }, k.z(j as i32 + 1)];
+            let win = if j == 0 { &lobby } else { &rooms };
+            let skip = if j < 2 { way } else { [0, 0] };
+            for part in [[0, skip[0]], [skip[1], n]] {
+                if part[1] <= part[0] { continue }
+                let u = [each * part[0] as f64, each * part[1] as f64];
+                k.windows(&s, &Grid { mat: "Stone", u, z, cols: &cols[part[0]..part[1]], rows: &[*q], win, ..GRID });
+            }
+        }
+        // the course over the lobby stops at the entrance
+        for part in [[0, way[0]], [way[1], n]] { if floors > 1 && part[1] > part[0] { course(k, |z, w| [s.at(each * part[0] as f64, w, z), s.at(each * part[1] as f64, w, z)]) } }
+        if s.main() { entrance(k, &s, [each * way[0] as f64, each * way[1] as f64], floors.min(2)) }
+        // the piers between the bays stand a little out of the wall
+        if k.m.mid() { for i in (0..=n).filter(|i| *i <= way[0] || *i >= way[1]) { let c = each * i as f64; k.bx(&s, "Stone", [c - PIER + 0.08, c + PIER - 0.08], [0.0, 0.14], [0.0, top - 0.5], "kbt") } }
     }
-    /// a raised bed of shrubs on the roof of the arcade
-    fn garden(&mut self, c: V2, a: f64, b: f64, z: f64) {
-        let n = self.m.pick(28, 16, 10);
-        let p = Oval::new(c, a, b, 2.4).ring(n, 0.0, 0.0);
-        let up = if self.m.l == 2 { 1.1 } else { 0.6 }; // (from afar the bed stands for its shrubs)
-        self.band("Concrete", &p, z, z + up);
-        self.flat("Plant", &p, z + up);
-        for i in 0..11 {
-            let (f, s) = (i as f64 * 2.4, (0.1 + i as f64 * 0.062).sqrt());
-            let r = 1.0 + 0.5 * (i as f64 * 1.7).sin().abs();
-            self.blob(if i % 3 == 0 { "Plant" } else { "Leaf" }, c[0] + (a - 1.4) * s * f.cos(), c[1] + (b - 1.4) * s * f.sin(), z + 0.55, r, r * 1.6);
+    // the corners: a bent window on every floor
+    let n = r.v.len() / 4;
+    for v in r.v.chunks(n) {
+        for (i, w) in v.windows(2).enumerate() {
+            let quad = |m: &mut Mesh, mat: &str, z: V2, o: f64| m.quad(mat, at(p(w[0], o), z[0]), at(p(w[1], o), z[0]), at(p(w[1], o), z[1]), at(p(w[0], o), z[1]));
+            let level = |m: &mut Mesh, z: f64, up: bool| { let q = [at(p(w[0], 0.0), z), at(p(w[1], 0.0), z), at(p(w[1], -deep), z), at(p(w[0], -deep), z)]; if up { m.poly("Stone", &q) } else { m.poly("Stone", &[q[3], q[2], q[1], q[0]]) } };
+            let mut y = 0.0;
+            for (j, q) in rows.iter().enumerate() {
+                quad(k.m, "Stone", [y, q[0]], 0.0);
+                quad(k.m, if j == 0 { "Lobby" } else { "Glass" }, *q, -deep);
+                y = q[1];
+                if !k.m.mid() { continue }
+                level(k.m, q[0], true);
+                level(k.m, q[1], false);
+                if !k.m.near() { continue }
+                for z in [[q[0], q[0] + 0.07], [q[1] - 0.07, q[1]]] { quad(k.m, "Metal", z, 0.03 - deep) }
+                if i > 0 { let s = Side { a: p(w[0], -deep), d: [-w[0][1][1], w[0][1][0]], o: w[0][1], l: 1.0, e: [0.0; 2] }; k.bx(&s, "Metal", [-0.035, 0.035], [0.0, 0.06], *q, "kbt") }
+            }
+            quad(k.m, "Stone", [y, top], 0.0);
+            if floors > 1 { course(k, |z, o| [at(p(w[0], o), z), at(p(w[1], o), z)]) }
+        }
+        // (its two ends stand behind the piers of the straight walls)
+        for (e, right) in [(v[0], true), (v[n - 1], false)] {
+            let s = Side { a: p(e, 0.0), d: [-e[1][1], e[1][0]], o: e[1], l: 1.0, e: [0.0; 2] };
+            let u = if right { [0.0, PIER * 0.8] } else { [-PIER * 0.8, 0.0] };
+            if k.m.mid() { k.bx(&s, "Stone", u, [-deep - 0.1, 0.0], [0.0, top], "kbt"); continue }
+            let (a, b) = if right { (p(e, 0.02), p(e, -deep - 0.1)) } else { (p(e, -deep - 0.1), p(e, 0.02)) };
+            k.m.quad("Stone", at(a, 0.0), at(b, 0.0), at(b, top), at(a, top));
         }
     }
-    /// nose to the edge. p = nose, o = outward
-    #[allow(clippy::too_many_arguments)]
-    fn car(&mut self, p: V2, o: V2, z: f64, zp: f64, many: bool, out: f64, room: bool) {
-        let paint = *self.r.choice(&CARS);
-        if !room || z + 1.345 > zp + 0.1 { return } // (none under the end of the ramp, where its roof would come through the terrace)
-        if self.m.l == 2 { // what shows of it over the parapet
-            let (p, t, z) = ([p[0] + o[0] * out, p[1] + o[1] * out], [-o[1] * 0.92, o[0] * 0.92], z + 0.45);
-            let (a, b) = ([p[0] - t[0], p[1] - t[1]], [p[0] + t[0], p[1] + t[1]]);
-            let up = if many { 0.95 } else { 1.7 }; // (its long bonnet and roof as well, where the near level has them)
-            return self.m.quad(paint, at(a, z), at(b, z), at(b, z + up), at(a, z + up));
-        }
-        let c = [p[0] - o[0] * 2.1, p[1] - o[1] * 2.1];
-        let q = [c[0] - o[0] * 0.35, c[1] - o[1] * 0.35];
-        if self.m.l == 1 { self.post(paint, c, o, z + 0.28, 1.8, 4.2, 0.55, "bklr"); if many { return } self.post("CarGlass", q, o, z + 0.83, 1.5, 2.2, 0.45, "bklrt"); return }
-        self.post(paint, c, o, z + 0.28, 1.8, 4.2, 0.55, if many { "bklr" } else { "bk" });
-        self.post("CarGlass", q, o, z + 0.83, 1.5, 2.2, 0.5, "bkt");
-        self.post(paint, q, o, z + 1.335, 1.5, 2.2, 0.01, "bklrf");
+    // the cornice, and the edge of its roof
+    for (z, h, w) in [(top - 0.50, 0.24, 0.20), (top - 0.26, 0.36, 0.42)] {
+        r.face(k.m, "Stone", [z, z + h], w, false);
+        r.strip(k.m, "Stone", z + h, 0.0, w, true);
+        if k.m.mid() { r.strip(k.m, "Stone", z, 0.0, w, false) }
     }
+    r.face(k.m, "Stone", [top, top + 0.95], 0.02, false);
+    r.face(k.m, "Stone", [top, top + 0.95], -0.30, true);
+    r.strip(k.m, "Stone", top + 0.95, -0.30, 0.02, true);
+    r.lid(k.m, "Paving", top, -0.2, true);
+}
+/// The course over the lobby along a piece of wall: `on` gives its two ends at a height and so far out.
+fn course(k: &mut Kit, on: impl Fn(f64, f64) -> [V3; 2]) {
+    let (a, b, w) = (GH - 0.30, GH + 0.02, 0.20);
+    let mut quad = |p: [V3; 2], q: [V3; 2]| k.m.quad("Stone", p[0], p[1], q[1], q[0]);
+    quad(on(a, w), on(b, w));
+    quad(on(b, w), on(b, 0.0));
+    quad(on(a, 0.0), on(a, w));
+}
+/// The way in: `u` along the main front, `floors` high. Three bays of glass between posts of bronze, doors in all three
+/// and a flat hood over them.
+fn entrance(k: &mut Kit, s: &Side, u: V2, floors: i32) {
+    let head = if floors < 2 { GH - 0.95 } else { GH + 2.85 };
+    let top = k.z(floors);
+    let (a, b) = (u[0] + PIER, u[1] - PIER);
+    let far = k.m.l == 2;
+    let back = if far { -0.12 } else { -0.55 };
+    k.panel(s, "Stone", u, [0.0, top], 0.0, &[hole([a, b], 0.0, head)]);
+    k.pane(s, "Lobby", if far { [a - 0.2, b + 0.2] } else { [a, b] }, [-0.02, head], back, 0.0);
+    if !k.m.mid() { let c = s.p((a + b) / 2.0, 0.0); k.info.doors.push(c); k.bx(s, "Bronze", [a, b], [0.0, 0.3], [head - 0.7, head], "k"); return }
+    k.cheeks(s, "Bronze", [a, b], [back, 0.0], [0.0, head]);
+    k.strip(s, "Bronze", Some([a, b]), back, 0.0, head, false);
+    // the frame, that stands out of the stone, and two posts
+    let (t, o) = (0.34, 0.22);
+    for x in [[a - 0.04, a + t], [b - t, b + 0.04]] { k.bx(s, "Bronze", x, [back, o], [0.0, head], "kbt") }
+    k.bx(s, "Bronze", [a - 0.04, b + 0.04], [back, o], [head - 0.55, head + 0.04], "k");
+    let n = if b - a > 5.4 { 3 } else { 1 };
+    let each = (b - a) / n as f64;
+    for i in 1..n { let c = a + each * i as f64; k.bx(s, "Bronze", [c - 0.17, c + 0.17], [back, o - 0.08], [0.0, head - 0.5], "kbt") }
+    let door = 2.75;
+    // (a beam at the floor over the lobby)
+    if floors > 1 { k.bx(s, "Bronze", [a, b], [back, back + 0.16], [GH - 0.35, GH + 0.10], "k") }
+    for i in 0..n {
+        let c = a + each * (i as f64 + 0.5);
+        let half = (each / 2.0 - 0.45).min(1.15);
+        k.bx(s, "Bronze", [c - half - 0.12, c + half + 0.12], [back, back + 0.12], [door, door + 0.18], "k");
+        // the middle one first: it is the house's own
+        if k.m.near() { for x in [-1.0, 1.0] { let x = c + x * (half + 0.06); k.bx(s, "Bronze", [x - 0.05, x + 0.05], [back, back + 0.10], [0.0, head - 0.5], "kbt") } }
+    }
+    for i in if n == 3 { vec![1, 0, 2] } else { vec![0] } { let c = a + each * (i as f64 + 0.5); let half = (each / 2.0 - 0.45).min(1.15); k.door(s, [c - half, c + half], 0.0, door, back + 0.10, "Bronze", "Lobby", 2) }
+    k.marquee(s, [a + t, b - t], 0.0, 3.25, 1.5, 0.36, "Bronze");
+}
 
-    /// z0 = roof the ramp starts from, zr = roof terrace
-    #[allow(clippy::too_many_arguments)]
-    fn tower(&mut self, mid: V2, a: f64, b: f64, z0: f64, zr: f64, rich: bool, npet: usize, seg: usize) {
-        let o = Oval::new(mid, a, b, if (a - b).abs() < 2.0 { 2.35 } else { 2.6 });
-        let np = npet as f64;
-        let dep = 2.3f64.min(0.44 * o.len() / np);
-        let ins = dep + 0.12;
-        let joints = |s: f64| o.ring(npet, ins + s, 0.5);
-        // heights: spiral of cars to about a third, one tall dark floor, then whole floors of petals
-        let lev = 4.max(count((zr * 0.335 - z0) / TURN));
-        let zp = z0 + lev as f64 * TURN;
-        let ns = count((zr - zp - 1.75 * FL) / FL);
-        let zs = zr - ns as f64 * FL;
-        let many = npet as i64 * ns * if rich { 1 } else { 2 } > MANY;
-        // how deep a petal reaches under its floor
-        let under = if !rich { 0.38 } else if many { 0.22 } else { 0.5 };
-        // --- spiral: one long ribbon
-        let turn = if rich { 36 } else { 32 };
-        let ci = (a.min(b) * 0.56).min(7.0);
-        let far = self.m.l == 2;
-        let slim = a.min(b) < 10.3; // (from afar what stands off a slim tower is much of what one sees of it, and shows its missing back: closer in)
-        // (further off the ribbon has fewer corners and one upright face; from afar it and the cars are one drum in their mean colour)
-        if far { // (two towers have plainer petals and fewer cars, which come out a little lighter)
-            // the parapet, and what is seen behind it as a drum far enough back to stand in its shade
-            let k = if o.len() < 100.0 { 12 } else if o.len() < 125.0 { 16 } else { 20 };
-            let edge = |s: f64, up: f64| -> Vec<V3> { (0..=lev * k).map(|i| { let f = i as f64 / k as f64; at(o.at(f, s).0, (z0 + TURN * f + up).min(zp - 0.1)) }).collect() };
-            self.strip("Concrete", &edge(0.3, -0.32), &edge(0.25, 0.64));
-            self.band("Ramp", &o.ring(k as usize, if slim { 0.65 } else { 1.3 }, 0.0), z0, zp);
-        } else {
-            let line = self.m.pick(vec![(0.55, -0.42), (0.25, -0.12), (0.25, 0.62), (0.7, 0.04), (ci, 0.04)], vec![(0.3, -0.42), (0.25, 0.62), (0.7, 0.04), (ci, 0.04)], vec![]);
-            let fine = if self.m.l == 1 { if many { 18 } else { 20 } } else if many { 24 } else { turn };
-            let mut r: Vec<Vec<V3>> = vec![vec![]; line.len()];
-            for i in 0..=lev * fine {
-                let f = i as f64 / fine as f64;
-                let z = (z0 + TURN * f + 0.02).min(zp - 0.1);
-                for (r, (s, up)) in r.iter_mut().zip(&line) { r.push(at(o.at(f, *s).0, z + up)) }
-            }
-            let k = r.len() - 3;
-            self.rows(SHELL[0], &r[..=k]);
-            self.strip("Rim", &r[k], &r[k + 1]);
-            self.strip("Deck", &r[k + 1], &r[k + 2]);
-            if self.m.near() { // (nobody is low enough to see it further off)
-                let low: Vec<V3> = r[k + 2].iter().map(|p| [p[0], p[1], p[2] - 0.46]).collect();
-                self.strip("Soffit", &low, &r[0]);
-            }
-            self.band("Shade", &o.ring(20, ci - 0.05, 0.0), z0, zp);
-        }
-        // cars, most where players can see them
-        let sp = 12.max(count((o.len() - 2.0 * PI * 1.2) / 2.75));
-        let j0 = joints(0.0);
-        for l in 0..lev {
-            for i in 0..sp {
-                // (two side by side between a pair of columns, one where a bend brings the columns together)
-                let k = (2 * i + 1) as usize * npet / sp as usize;
-                let (bay, side) = ((k + 1) / 2, if k % 2 == 0 { 0.92 } else { -0.92 });
-                let tight = len(j0[(bay + npet - 1) % npet], j0[bay % npet]) < 3.7;
-                let side = if tight { 0.0 } else { side };
-                let f = bay as f64 / np + side / o.len();
-                let (p, n) = o.at(bay as f64 / np, 1.05);
-                let p = [p[0] - n[1] * side, p[1] + n[0] * side];
-                let vis = n[0] - n[1];
-                if self.r.random() > (if vis > 0.1 { 0.78 } else if vis > -0.7 { 0.4 } else { 0.2 }) * (if rich { 1.0 } else { 0.8 }) { continue }
-                self.car(p, n, z0 + TURN * (l as f64 + f) + 0.08, zp, many, if slim { 0.5 } else { 0.0 }, !(tight && k % 2 == 1));
-            }
-        }
-        // --- last ramp slab and its terrace in the gap
-        let (nr, ng) = self.m.pick((40, 24), (20, 20), (16, 16));
-        let e = o.ring(nr, 0.1, 0.0);
-        self.band("Concrete", &e, zp - 0.5, zp + 0.75);
-        let gi = o.ring(ng, if a.min(b) > 10.0 { 5.2 } else { 4.4 }, 0.0);
-        if far {
-            let (i0, i1) = (o.ring(nr, 0.5, 0.0), o.ring(nr, 1.35, 0.0));
-            self.annulus("Concrete", &e, &i0, zp + 0.75);
-            self.annulus("Plant", &i0, &i1, zp + 0.75);
-            self.annulus("Paving", &i1, &gi, zp + 0.75);
-        } else {
-            let i1 = o.ring(nr, 0.5, 0.0);
-            self.annulus("Concrete", &e, &i1, zp + 0.75);
-            self.annulus("Plant", &i1, &o.ring(nr, 1.35, 0.0), zp + 0.7);
-            self.annulus("Paving", &o.ring(ng, 1.3, 0.0), &gi, zp + 0.12);
-            let (x, y) = (row(&round(&e), zp - 0.5), row(&round(&o.ring(nr, 1.6, 0.0)), zp - 0.5));
-            self.strip("Soffit", &y, &x);
-        }
-        self.band("Dark", &gi, zp, zs);
-        // --- columns: straight through the cars, then each opens into two arms that carry the petals
-        let out: Vec<V2> = (0..npet).map(|i| o.at((i as f64 + 0.5) / np, 0.0).1).collect();
-        for i in 0..npet {
-            let (p, n) = (j0[i], out[i]);
-            let c = [p[0] - n[0] * 0.1, p[1] - n[1] * 0.1];
-            if !far { self.post("Column", c, n, z0, 0.62, 0.9, zp - z0, "btk") }
-            self.post("Concrete", c, n, zp, 0.8, 1.0, zs - zp, self.m.pick("b", "b", "btk"));
-            // an arch from this column to the next, its crown let into the underside of the lowest petal
-            let e = (i + 1) % npet;
-            let (p2, n2) = (j0[e], out[e]);
-            let h = zs - zp;
-            if far { // the arms and the little they leave open below the petals are flat faces
-                let q = o.at((i as f64 + 1.0) / np, ins - dep * 0.35).0;
-                self.m.poly("Concrete", &[at(p, zp + h * 0.45), at(q, zs), at(p, zs)]);
-                self.m.poly("Concrete", &[at(p2, zp + h * 0.45), at(p2, zs), at(q, zs)]);
-                continue;
-            }
-            let q = o.at((i as f64 + 1.0) / np, ins - dep * 0.35 + 0.45).0;
-            let (foot, top) = (zp + h * 0.34, zs - under - 0.2);
-            let k1 = self.m.pick(4, 2, 1);
-            let (path, outs): (Vec<V3>, Vec<V3>) = (0..=2 * k1).map(|k| {
-                let p = if k <= k1 { p } else { p2 };
-                let u = k.min(2 * k1 - k) as f64 / k1 as f64 * PI / 2.0;
-                (at(lerp2(p, q, 1.0 - u.cos()), foot + (top - foot) * u.sin()), flat3(lerp2(n, n2, k as f64 / (2 * k1) as f64)))
-            }).unzip();
-            self.m.sweep("Concrete", &path, &[[-0.32, -0.35], [0.32, -0.35], [0.32, 0.4], [-0.32, 0.4]], &outs, false, None);
-        }
-        // --- petals. tiers near the top step in, so from above the tower ends as a rosette
-        let st = if a.min(b) < 9.0 { 1.1 } else { 1.75f64.min(a.min(b) * 0.145) };
-        let (t1, t2) = if ns < 26 { (2, 2) } else { (3, 3) };
-        let (k1, k2) = (ns - t1 - t2, ns - t2);
-        for (ti, (f0, f1)) in [(0, k1), (k1, k2), (k2, ns)].into_iter().enumerate() {
-            let s = ti as f64 * st;
-            let (g, jj) = (joints(s + 0.38), joints(s));
-            let (bot, top) = (zs + f0 as f64 * FL, zs + f1 as f64 * FL);
-            if far { // a petal is a sloping floor behind two faces that come to a point below, deep enough to be as much concrete as the round one
-                // (how wide a fin, how deep a petal, how far its point and its two ends lie below its rim: matched to the near level)
-                let (post, deep, low, end) = if many { (0.7, 0.95, 1.6, 0.65) } else if rich { (if slim { 0.4 } else { 0.6 }, 1.0, 1.6, 0.5) } else { (if slim { 0.4 } else { 0.6 }, 1.05, 1.7, 0.45) };
-                let dep = dep * (1.0 - 0.13 * ti as f64) * deep;
-                for i in 0..npet {
-                    let (a, b) = (jj[i], jj[(i + 1) % npet]);
-                    let p = petal(a, b, 2, dep).0;
-                    self.m.glass("Glass", g[i], g[(i + 1) % npet], bot, top, self.h, 0.0, 0.0, None);
-                    self.post("Concrete", lerp2(a, g[i], if slim { 0.6 } else { 0.0 }), out[i], bot - 0.2, post, 0.6, top - bot + 1.35, if slim { "bk" } else { "bklr" });
-                    if !slim { // (its back shows past the edge of the tower)
-                        let (o, h) = (out[i], top - bot + 1.35);
-                        self.post("Concrete", [a[0] + o[0] * 0.6, a[1] + o[1] * 0.6], [-o[0], -o[1]], bot - 0.2, post, 0.6, h, "bklrt");
-                    }
-                    for f in f0..f1 {
-                        let y = zs + f as f64 * FL + 0.72;
-                        let (p0, p1, p2, low) = (at(p[0], y - end), at(p[1], y), at(p[2], y - end), at(p[1], y - low));
-                        self.m.poly("Concrete", &[p0, low, p1]);
-                        self.m.poly("Concrete", &[low, p2, p1]);
-                        self.m.poly(if many { "Soffit" } else { "Stack" }, &[p0, p1, p2]);
-                    }
-                    self.strip("Concrete", &row(&p, top - 0.2), &row(&p, top + 0.9)); // the ring round the terrace above
-                    let m = at(lerp2(a, b, 0.5), top + 0.1);
-                    for k in p.windows(2) { self.m.poly("Paving", &[at(k[0], top + 0.9), at(k[1], top + 0.9), m]) }
-                }
-                continue;
-            }
-            for i in 0..npet { self.m.glass("Glass", g[i], g[(i + 1) % npet], bot, top, self.h, 0.0, 0.0, None) }
-            // valley fins run the whole tier and end above the next terrace
-            for i in 0..npet { let (p, n) = (jj[i], out[i]); self.post("Concrete", [p[0] - n[0] * 0.35, p[1] - n[1] * 0.35], n, bot - 0.2, 0.36, 1.2, top - bot + 1.35, "b") }
-        }
-        // a petal's corners, and whether it is bevelled below
-        let (rich, seg) = if self.m.near() { (rich && !many, if many { 4 } else { seg }) } else { (rich && !many, 3) };
-        // the rings of joints of the three tiers, at the petals' feet and behind them
-        let j: [Vec<V2>; 3] = std::array::from_fn(|t| joints(t as f64 * st));
-        let ju: [Vec<V2>; 3] = std::array::from_fn(|t| joints(t as f64 * st + 0.42));
-        for k in 0..=ns {
-            let ti = if k < k1 { 0 } else if k < k2 { 1 } else { 2 };
-            let z = zs + k as f64 * FL;
-            let f = match k { 0 => 0.42, 1 => 0.72, 2 => 0.92, _ => 1.0 };
-            let lush = if [0, 1, k1 - 1, k2 - 1, ns - 1].contains(&k) { 0.34 } else { 0.05 };
-            // (where a tier stands on the terrace of the one below, its floor lies a little higher than the paving)
-            let floor = if k == k1 || k == k2 { 0.12 } else { 0.04 };
-            let ring = |s: &mut Self, t: usize, roof: bool| s.ring(&j[t], &ju[t], z, dep * (1.0 - 0.13 * t as f64) * f, seg, rich, under, roof, lush, if roof { 0.04 } else { floor });
-            ring(self, ti, false);
-            if k == k1 || k == k2 { // the lower tier's own last ring becomes a planted terrace
-                ring(self, ti - 1, true);
-                self.annulus("Paving", &joints((ti - 1) as f64 * st + 0.3), &joints(ti as f64 * st + 0.6), z + 0.05);
-            }
-        }
-        self.crown(&o, mid, a, b, ins, st, zr, npet);
-        self.area += shoe(&o.ring(40, 0.25, 0.0)) * (zp - z0) / FL;
+/// Floors `f0` to `f1` of a block: piers of brick the whole height, on every floor a solid front between them, and `deep` behind
+/// that the windows.
+fn tier(k: &mut Kit, r: &Ring, [f0, f1]: [i32; 2], deep: f64) {
+    if f1 <= f0 { return }
+    let (z0, z1) = (k.z(f0) - 0.02, k.z(f1) + FRONT[0]);
+    // (from afar the windows stand near the fronts, or one would look past those into the air)
+    let back = if k.m.l == 2 { -0.08 } else { -deep };
+    let (band, wall) = if k.m.l == 2 { ("BandF", "WallF") } else { ("Band", "Wall") };
+    // the windows
+    let ring = r.at(back);
+    let mut first = 0;
+    let fs: Vec<Front> = sides(&ring).iter().map(|s| { let n = (s.l / 1.5).round().max(1.0) as usize; first += n; Front { s: *s, n, first: first - n } }).collect();
+    for f in &fs {
+        if k.m.near() { for i in f0..f1 { let (z, v) = (k.z(i), i as f64 * 3.55); sheet(k, f, "Glass", [0, f.n], [z, z + FL + FRONT[0]], [v + 0.8, v + 3.46], 0.0) } }
+        else { sheet(k, f, "Glass", [0, f.n], [z0, z1], [f0 as f64 * 3.55, f1 as f64 * 3.55], 0.0) }
     }
-
-    /// one floor's petals
-    #[allow(clippy::too_many_arguments)]
-    fn ring(&mut self, j: &[V2], ju: &[V2], z: f64, dep: f64, seg: usize, rich: bool, under: f64, roof: bool, lush: f64, up: f64) {
-        let n = j.len();
-        for i in 0..n {
-            let (q0, q1) = (j[i], j[(i + 1) % n]);
-            let w = 0.04 / len(q0, q1);
-            let (a, b) = (lerp2(q0, q1, w), lerp2(q1, q0, w));
-            let back = [ju[(i + 1) % n], ju[i]];
-            let hh = if roof { 1.0 } else { 0.72 };
-            let green = !roof && self.r.random() < lush;
-            let floor = if roof { "Paving" } else { "Deck" };
-            self.area += len(a, b) * dep * 0.785;
-            if self.m.l == 2 { continue }
-            let (p, m, ..) = petal(a, b, seg, dep);
-            let (lo, inn) = (shrink(&p, m, 0.86), shrink(&p, m, 0.84));
-            if rich { self.rows(SHELL[0], &[row(&lo, z - 0.5), row(&p, z - 0.12), row(&p, z + hh)]) } else { self.rows(SHELL[0], &[row(&p, z - under), row(&p, z + hh)]) }
-            self.strip(if green { "Plant" } else { "Rim" }, &row(&p, z + hh), &row(&inn, z + if green { 0.62 } else { up }));
-            self.flat(floor, &[&inn[..], &back].concat(), z + up);
-            if self.m.near() { self.under("Soffit", &[if rich { &lo[..] } else { &p[..] }, &back].concat(), z - under) }
-        }
-        self.area += shoe(j);
+    // the piers, and behind each the wall between two flats (one at the start of a corner reaches back to where that has turned to)
+    for b in &r.bay {
+        let s = Side { a: p(*b, 0.0), d: [-b[1][1], b[1][0]], o: b[1], l: 1.0, e: [0.0; 2] };
+        k.bx(&s, wall, [-PIER, PIER], [-0.35, PROUD], [z0, z1 + 0.1], if k.m.near() { "bt" } else { "kbt" });
+        if k.m.mid() { k.bx(&s, "Wall", [-0.13, 0.13], [back, -THICK], [z0, z1], "kbt"); k.quad(&s, "Wall", [-PIER, PIER], [z0, z1], back + 0.05); continue }
+        // (from afar what one sees of that wall past the pier; at a corner only on the straight side)
+        let n = r.v.len() / 4;
+        let ends = |i: usize| r.v.chunks(n).any(|v| (v[i][0][0] - b[0][0]).hypot(v[i][0][1] - b[0][1]) < 0.05);
+        for (u, on) in [([-1.05, -PIER], !ends(n - 1)), ([PIER, 1.05], !ends(0))] { if on { k.quad(&s, wall, u, [z0, z1], back + 0.03) } }
     }
-
-    /// The roof terrace, and on it a glazed drum in fins, one more ring of petals and an open crown of shells.
-    #[allow(clippy::too_many_arguments)]
-    fn crown(&mut self, o: &Oval, mid: V2, a: f64, b: f64, ins: f64, st: f64, zr: f64, npet: usize) {
-        let z = zr + 0.06;
-        let s2 = 2.0 * st + 0.3;
-        let far = self.m.l == 2;
-        self.flat("Paving", &o.ring(self.m.pick(npet * 2, npet * 2, npet), ins + s2, 0.0), z);
-        let (hx, hy) = (a - ins - s2, b - ins - s2);
-        let kx = (hx * 0.6).min(5.2);
-        let ky = if b > a * 1.15 { (hy * 0.66).min(kx * 1.5) } else { kx.min(hy * 0.66) }; // (never past the edge of a wide, shallow tower)
-        let c = Oval::new(mid, kx, ky, 2.2);
-        let nc = 8.max(2 * count(c.len() / 2.0 / 2.9)) as usize;
-        let hc = (2.7 * FL).min(0.075 * self.h + 1.5);
-        // planting ring in four parts
-        let g1 = Oval::new(mid, (hx + kx) / 2.0 + 0.5, (hy + ky) / 2.0 + 0.5, 2.4);
-        let w = 1.5f64.min((hx - kx) * 0.38);
-        for q in 0..4 {
-            let f = |i: f64| (q as f64 + 0.13 + 0.74 * i / 8.0) / 4.0;
-            let k = self.m.pick(8, 4, 2);
-            let r: Vec<V2> = (0..=k).map(|i| g1.at(f(i as f64 * 8.0 / k as f64), 0.0).0).collect();
-            let r2: Vec<V2> = (0..=k).rev().map(|i| g1.at(f(i as f64 * 8.0 / k as f64), w).0).collect();
-            let up = if far { 1.1 } else { 0.6 }; // (from afar the bed stands for its shrubs)
-            self.band("Concrete", &[&r[..], &r2].concat(), z, z + up);
-            let mut b = row(&r2, z + up);
-            b.reverse();
-            self.strip("Plant", &row(&r, z + up), &b);
-            for i in [1.0, 3.2, 5.0, 7.0] {
-                let p = g1.at(f(i), w / 2.0).0;
-                let k = self.r.uniform(0.85, 1.2);
-                self.blob(if i > 4.0 { "Leaf" } else { "Plant" }, p[0], p[1], z + 0.55, w * 0.62 * k, 1.5);
-            }
-        }
-        let (z1, zt, n) = (zr + hc * 0.46, zr + hc, nc as f64);
-        let g = c.ring(nc, 0.15, 0.5);
-        for i in 0..nc {
-            let (p, o) = c.at((i as f64 + 0.5) / n, 0.0);
-            self.post("Concrete", p, o, z, 0.42, 0.8, z1 - z, if far { "btk" } else { "bk" });
-            self.m.glass("Glass", g[i], g[(i + 1) % nc], z, z1, self.h, 0.0, 0.0, None);
-        }
-        let jc = c.ring(nc, 0.0, 0.5);
-        for i in 0..nc {
-            let (p, q) = (jc[i], jc[(i + 1) % nc]);
-            let (p, m, ..) = petal(p, q, self.m.pick(6, 3, 3), len(p, q) * 0.42);
-            if far {
-                self.strip("Concrete", &row(&p, z1 - 0.4), &row(&p, z1 + 0.8));
-                self.flat("Paving", &p, z1 + 0.8);
-                continue;
-            }
-            let n6 = shrink(&p, m, 0.8);
-            if self.m.near() { self.rows(SHELL[i % 2], &[row(&n6, z1 - 0.55), row(&p, z1 - 0.1), row(&p, z1 + 0.8)]) } else { self.rows(SHELL[i % 2], &[row(&n6, z1 - 0.55), row(&p, z1 + 0.8)]) }
-            self.strip("Rim", &row(&p, z1 + 0.8), &row(&n6, z1 + 0.05));
-            self.under("Soffit", &n6, z1 - 0.55);
-            self.flat("Paving", &n6, z1 + 0.05);
-        }
-        self.flat("Paving", &jc, z1 + 0.05);
-        let c1 = Oval::new(mid, kx - 0.75, ky - 0.75, 2.2);
-        // (the inside of a shell shows above the floor in the flower: from row `low` of its rows)
-        let (us, vs, low) = self.m.pick((5, 5, 2), (3, 3, 1), (3, 2, 0));
-        let (op, zb) = (0.95f64.min(kx.min(ky) * 0.2), z1 + 0.05);
-        for i in 0..nc {
-            let (mut rr, mut ri): (Vec<Vec<V3>>, Vec<Vec<V3>>) = (vec![], vec![]);
-            for v in 0..vs {
-                let u = v as f64 / (vs - 1) as f64;
-                let s = -op * u * u;
-                let (p, q) = (c1.at((i as f64 + 0.5) / n, s).0, c1.at((i as f64 + 1.5) / n, s).0);
-                let (p, _, _, o, _) = petal(p, q, us, len(p, q) * (0.2 + 0.22 * u));
-                let r: Vec<V3> = p.iter().enumerate().map(|(e, x)| at(*x, zb + (zt - zb) * u + 0.5 * (PI * e as f64 / us as f64).sin() * u * u)).collect();
-                ri.push(r.iter().rev().map(|x| [x[0] - o[0] * 0.3, x[1] - o[1] * 0.3, x[2]]).collect());
-                rr.push(r);
-            }
-            self.rows(SHELL[i % 2], &rr);
-            let lip: Vec<V3> = ri[vs - 1].iter().rev().copied().collect();
-            self.strip("Rim", &rr[vs - 1], &lip);
-            self.rows("Rim", if far { &ri[..] } else { &ri[low..] });
-        }
-        let zi = zb + (zt - zb) * 0.55;
-        let fl: Vec<V2> = (0..nc * 2).map(|i| c1.at(i as f64 / (2.0 * n), if i % 2 == 0 { -0.35 } else { 0.12 - op * 0.3 }).0).collect(); // (where two shells meet it ends behind them)
-        self.flat("Paving", &fl, zi);
-        for (e0, h0, mt) in [(0.62, 0.75, "Column"), (0.36, 1.35, "Concrete")] { // round plant house in two low steps
-            let i = Oval::new(mid, (kx - 0.75) * e0, (ky - 0.75) * e0, 2.1).ring(self.m.pick(16, 10, 6), 0.0, 0.0);
-            self.band(mt, &i, zi, zi + h0);
-            self.flat("Rim", &i, zi + h0);
-        }
+    if k.m.mid() { for f in &fs { for i in 0..f.n { if f.n > 1 && i > 0 || f.n == 1 { let (u, h) = (f.u(i), k.m.pick(0.04, 0.06, 0.0)); k.quad(&f.s, "Metal", [u - h, u + h], [z0, z1], 0.03) } } } }
+    // the fronts
+    for f in f0..f1 {
+        let z = k.z(f);
+        r.face(k.m, band, [if f == f0 { z } else { z + FRONT[0] }, z + FRONT[1]], 0.0, false);
+        if k.m.l == 2 { continue }
+        r.strip(k.m, "Floor", z, back, 0.0, true);
+        r.strip(k.m, "Cap", z + FRONT[1], -THICK, 0.0, true);
+        if k.m.near() { if f > f0 { r.strip(k.m, "Soffit", z + FRONT[0], back, 0.0, false) } r.face(k.m, "Cap", [z + FRONT[1] - 0.14, z + FRONT[1]], 0.02, false) }
     }
-
-    /// The arcade round the foot of the lot, its doors in the middle of each side.
-    fn podium(&mut self, w: f64, d: f64, bz: f64) {
-        let (x, y) = (w / 2.0, d / 2.0);
-        let r = if w.min(d) < 28.0 { 3.4 } else { 4.6 };
-        let narrow = w.min(d) < 21.7;
-        // corner arcs SE, NE, NW, SW
-        let cor: Vec<Vec<V2>> = [(1.0, -1.0, -PI / 2.0), (1.0, 1.0, 0.0), (-1.0, 1.0, PI / 2.0), (-1.0, -1.0, PI)].iter().map(|(sx, sy, a0)| (0..3).map(|i| { let f = a0 + PI / 2.0 * i as f64 / 2.0; [sx * (x - r) + r * f.cos(), sy * (y - r) + r * f.sin()] }).collect()).collect();
-        let mut bays: Vec<(V2, V2, Option<usize>)> = vec![];
-        for s in 0..4 {
-            let (a, b) = (cor[(s + 3) % 4][2], cor[s][0]);
-            let l = len(a, b);
-            let mut nb = 3.max(count(l / 4.1));
-            nb += 1 - nb.rem_euclid(2);
-            let wide = if l < 44.0 { vec![nb / 2] } else { vec![nb / 4, nb - 1 - nb / 4] };
-            let ww = 1.45;
-            let p = l / (nb as f64 + (ww - 1.0) * wide.len() as f64);
-            let mut x = 0.0;
-            for i in 0..nb {
-                let big = wide.contains(&i);
-                let w = p * if big { ww } else { 1.0 };
-                bays.push((lerp2(a, b, x / l), lerp2(a, b, (x + w) / l), big.then_some(s)));
-                x += w;
-            }
-            for i in 0..2 { bays.push((cor[s][i], cor[s][i + 1], None)) }
+}
+/// The roof over floor `f`: the piers end under a course of stone, over it a low wall of brick with a coping, and paving.
+fn roof(k: &mut Kit, r: &Ring, f: i32) {
+    let z = k.z(f);
+    let (a, c, b, w) = (z + FRONT[0], z + 0.30, z + 1.15, PROUD + 0.08);
+    r.face(k.m, "Stone", [a, c], w + 0.10, false);
+    r.strip(k.m, "Stone", c, w - 0.1, w + 0.10, true);
+    r.face(k.m, "Wall", [c, b - 0.18], w - 0.08, false);
+    r.face(k.m, "Stone", [b - 0.18, b], w, false);
+    r.strip(k.m, "Stone", b, -0.05, w, true);
+    r.face(k.m, "Wall", [z, b], -0.05, true);
+    if k.m.mid() { r.strip(k.m, "Soffit", a, -0.8, w + 0.10, false) }
+    r.lid(k.m, "Paving", z, 0.0, true);
+}
+/// The top: a high floor of the same brick with tall louvred openings between its piers, a cornice, and a hipped roof of copper
+/// with standing seams; on a long tower it has a ridge as long as that. `half`: half its sides, `turn`: how round its corners are.
+fn top(k: &mut Kit, half: V2, turn: f64, f: i32, slim: f64) {
+    let r = &Ring::new(k.m, half[0], half[1], turn);
+    let z = k.z(f);
+    k.info.eaves = z;
+    let h = (slim * 0.15).clamp(3.4, 5.6);
+    let (low, high) = (z + 1.3, z + h - 0.7);
+    r.face(k.m, "Slot", [z, z + h], -0.35, false);
+    r.face(k.m, "Wall", [z, low], 0.0, false);
+    r.strip(k.m, "Stone", low, -0.35, 0.0, true);
+    for b in &r.bay {
+        let s = Side { a: p(*b, -0.35), d: [-b[1][1], b[1][0]], o: b[1], l: 1.0, e: [0.0; 2] };
+        k.bx(&s, "Wall", [-PIER, PIER], [0.0, 0.50], [z, high], "kbt");
+    }
+    // (the louvres)
+    if k.m.near() { let n = ((high - low) / 0.4).round() as i32; for i in 0..n { let y = low + (high - low) * (i as f64 + 0.2) / n as f64; r.face(k.m, "Metal", [y, y + 0.2], -0.28, false) } }
+    // the cornice
+    r.face(k.m, "Wall", [high, z + h], 0.12, false);
+    if k.m.mid() { r.strip(k.m, "Soffit", high, -0.35, 0.12, false) }
+    let (e, over) = (z + h, 0.62);
+    r.face(k.m, "Stone", [e - 0.30, e + 0.25], over - 0.12, false);
+    if k.m.mid() { r.strip(k.m, "Stone", e - 0.30, 0.10, over - 0.12, false) }
+    r.face(k.m, "Dome", [e + 0.25, e + 0.55], over, false);
+    if k.m.mid() { r.strip(k.m, "Dome", e + 0.25, 0.4, over, false) }
+    // the roof: every point of its edge climbs to the nearest one of the ridge
+    let (e, least) = (e + 0.55, half[0].min(half[1]));
+    let up = (slim * 0.30).min(k.z(f) * 0.13).max(3.0);
+    let ridge = [half[0] - least, half[1] - least];
+    let tip = |q: V2| [q[0].clamp(-ridge[0], ridge[0]), q[1].clamp(-ridge[1], ridge[1])];
+    for (a, b) in r.walk().collect::<Vec<_>>() {
+        let (a, b) = (p(a, over), p(b, over));
+        let (c, d) = (tip(a), tip(b));
+        let mut q = vec![at(a, e), at(b, e), at(d, e + up), at(c, e + up)];
+        q.dedup_by(|a, b| { let d = sub(*a, *b); dot(d, d) < 1e-6 });
+        if q.len() > 2 { k.m.poly("Dome", &q) }
+    }
+    // its seams, and the rolls along its hips and its ridge
+    let run = least + over;
+    for s in sides(&r.at(over)) {
+        if s.o[0].abs().min(s.o[1].abs()) > 0.01 || s.l < 1.5 { continue }
+        let mid = if s.o[1].abs() > 0.5 { ridge[0] } else { ridge[1] };
+        let c = s.l / 2.0;
+        let n = (s.l / 1.5).round().max(2.0) as usize;
+        let slope = (run * run + up * up).sqrt();
+        let az = norm([-s.o[0] * run, -s.o[1] * run, up]);
+        let ax = [s.d[0], s.d[1], 0.0];
+        for j in 0..=n {
+            let u = s.l * j as f64 / n as f64;
+            let off = (u - c).abs();
+            // (how far up it meets the hip)
+            let t = if off <= mid { 1.0 } else { ((c - off) / (c - mid)).clamp(0.0, 1.0) };
+            if j == 0 || j == n || t < 0.04 { continue }
+            if k.m.near() { k.m.obox("Seam", s.at(u, 0.0, e), ax, cross(az, ax), az, 0.09, 0.22, slope * t, "tb") }
+            else if k.m.l == 1 { let g = |v: f64, t: f64| add(s.at(v, 0.0, e), add(mul(az, slope * t), mul(cross(ax, az), 0.04))); let q = [g(u - 0.09, 0.0), g(u + 0.09, 0.0), g(u + 0.09, t), g(u - 0.09, t)]; k.m.poly("Seam", &q) }
         }
-        let zt = bz + PH;
-        for (a, b, door) in &bays {
-            let (l, d, o) = dir(*a, *b);
-            let dp = 1.0;
-            let p = |u: f64, z: f64, s: f64| -> V3 { [a[0] + d[0] * u - o[0] * s, a[1] + d[1] * u - o[1] * s, z] };
-            let pw = 0.42;
-            let rx = l / 2.0 - pw;
-            let ry = rx.min(2.4);
-            let zs = if door.is_some() { bz - 0.45 } else { bz - 1.0 } - ry;
-            let q = self.m.pick(8, 4, 2);
-            let arc: Vec<V2> = (0..=q).map(|i| { let f = PI * i as f64 / q as f64; [l / 2.0 - rx * f.cos(), zs + ry * f.sin()] }).collect();
-            let c = "Concrete";
-            if self.m.l == 2 { // two piers, what is over the arch, and the glass all the way behind them
-                let zs = zs + ry * 0.55;
-                self.m.quad(c, p(0.0, 0.0, 0.0), p(pw * 1.4, 0.0, 0.0), p(pw * 1.4, zs, 0.0), p(0.0, zs, 0.0));
-                self.m.quad(c, p(l - pw * 1.4, 0.0, 0.0), p(l, 0.0, 0.0), p(l, zs, 0.0), p(l - pw * 1.4, zs, 0.0));
-                self.m.quad(c, p(0.0, zs, 0.0), p(l, zs, 0.0), p(l, zt, 0.0), p(0.0, zt, 0.0));
-                self.m.glass("Lobby", *a, *b, 0.0, zs + 0.5, self.h, if narrow { 0.4 } else { dp }, 0.0, None);
-                continue;
-            }
-            self.m.quad(c, p(0.0, 0.0, 0.0), p(pw, 0.0, 0.0), p(pw, zs, 0.0), p(0.0, zs, 0.0));
-            self.m.quad(c, p(l - pw, 0.0, 0.0), p(l, 0.0, 0.0), p(l, zs, 0.0), p(l - pw, zs, 0.0));
-            self.m.quad(c, p(0.0, zs, 0.0), p(pw, zs, 0.0), p(pw, zt, 0.0), p(0.0, zt, 0.0));
-            self.m.quad(c, p(l - pw, zs, 0.0), p(l, zs, 0.0), p(l, zt, 0.0), p(l - pw, zt, 0.0));
-            for k in arc.windows(2) { self.m.quad(c, p(k[0][0], k[0][1], 0.0), p(k[1][0], k[1][1], 0.0), p(k[1][0], zt, 0.0), p(k[0][0], zt, 0.0)) }
-            let full: Vec<V2> = [&[[pw, 0.0]], &arc[..], &[[l - pw, 0.0]]].concat();
-            let line = |r: &[V2], s: f64| -> Vec<V3> { r.iter().map(|q| p(q[0], q[1], s)).collect() };
-            self.strip("Rim", &line(&full, dp), &line(&full, 0.0));
-            let mut g = vec![p(pw, 0.0, dp), p(l - pw, 0.0, dp)];
-            g.extend(arc.iter().rev().map(|q| p(q[0], q[1], dp)));
-            let uv: Vec<V2> = g.iter().map(|q| [(q[0] - a[0]).hypot(q[1] - a[1]), q[2]]).collect();
-            self.m.poly_uv("Lobby", &g, &uv, [l, self.h]);
-            let Some(side) = *door else { continue };
-            let (ax, ay) = (flat3(d), [-o[0], -o[1], 0.0]);
-            if side < 2 { // the way in: a deep shell hood, bronze doors
-                for u in [l / 2.0 - 1.6, l / 2.0, l / 2.0 + 1.6] { self.m.obox("Bronze", p(u, 0.0, dp - 0.1), ax, ay, UP, 0.14, 0.2, zs + ry * 0.72, "kb") }
-                self.m.obox("Bronze", p(l / 2.0, 2.7, dp - 0.12), ax, ay, UP, 2.0 * rx - 0.1, 0.24, 0.3, "k");
-                let th = 0.55;
-                let nh = self.m.pick(12, 6, 4);
-                let hood = |rx: f64, ry: f64| -> Vec<V2> {
-                    let mut r: Vec<V2> = (0..=nh).map(|i| { let f = PI * i as f64 / nh as f64; [l / 2.0 - rx * f.cos(), zs + ry * f.sin()] }).collect();
-                    r.insert(0, [r[0][0], 0.0]);
-                    r.push([r[r.len() - 1][0], 0.0]);
-                    r
-                };
-                let (o1, i1) = (hood(rx + th, ry + th + 0.35), hood(rx + 0.02, ry - 0.02));
-                let fr = -0.55;
-                let (of, inf) = (line(&o1, fr), line(&i1, fr));
-                for q in 0..o1.len() - 1 { self.m.quad("Rim", of[q], inf[q], inf[q + 1], of[q + 1]) }
-                let back = |mut v: Vec<V3>| { v.reverse(); v };
-                self.strip("Rim", &back(line(&o1, 0.6)), &back(of));
-                self.strip("Rim", &line(&i1, 0.02), &inf);
-            } else {
-                self.m.obox("Dark", p(l / 2.0, 0.0, dp - 0.05), ax, ay, UP, 2.0 * rx - 0.1, 0.08, 3.2, "kb");
-            }
-        }
-        let ring: Vec<V2> = bays.iter().map(|b| b.0).collect();
-        let n = ring.len();
-        let inn: Vec<V2> = (0..n).map(|i| { let o = dir(ring[(i + n - 1) % n], ring[(i + 1) % n]).2; [ring[i][0] - o[0] * 0.45, ring[i][1] - o[1] * 0.45] }).collect();
-        if self.m.l == 2 { return self.flat("Paving", &ring, zt) }
-        self.annulus("Rim", &ring, &inn, zt);
-        let mut back = round(&inn);
-        back.reverse();
-        self.strip("Shade", &row(&back, bz), &row(&back, zt));
-        self.flat("Paving", &inn, bz);
+        // the two hips it ends at
+        if k.m.mid() { for u in [0.0, s.l] {
+            let a = s.at(u, 0.0, e);
+            let b = at(tip([a[0], a[1]]), e + up);
+            k.beam(a, b, 0.26, "Seam");
+        } }
+    }
+    if ridge[0].max(ridge[1]) > 0.5 { k.beam(at([-ridge[0], -ridge[1]], e + up - 0.12), at(ridge, e + up - 0.12), k.m.pick(0.4, 0.4, 0.6), "Seam") }
+    // a small finial in the middle
+    let g = (slim * 0.013).clamp(0.24, 0.5);
+    let n = k.m.pick(10, 6, 4);
+    let y = e + up - 0.25;
+    for (r0, r1, a, b) in [(2.2, 1.5, 0.0, 1.6), (0.9, 0.9, 1.6, 2.6), (1.0, 1.7, 2.6, 3.7), (1.7, 0.7, 3.7, 4.9), (0.55, 0.12, 4.9, 10.0)] {
+        let (lo, hi) = (ngon(0.0, 0.0, g * r0, n, 0.5), ngon(0.0, 0.0, g * r1, n, 0.5));
+        k.m.loft("Brass", &lo, &hi, y + g * a, y + g * b);
     }
 }

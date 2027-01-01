@@ -28,6 +28,15 @@ vec3 city_light(vec3 at, vec3 n) {
 // REFLECTION_ONLY, layers.gd, and there the grid has no say)
 bool city_light_here(uint layers) { return city_light_grid.w > 0.0 && (layers & 5120u) != 4096u; }
 
+// Within a cell the piers, sills and walls of one front throw light at each other, so from face to face the shade differs in strength
+// and much less in color. Without this a limestone front was slate blue toward the street (2.0 times as much blue to red as in the sun)
+// and warm grey on the sides of its own piers (1.3 times), with a ruled line between them; the same wall in photographs: 1.2 to 1.9.
+// What lies flat looks up at the sky alone and keeps its blue (`up` its normal's y).
+vec3 city_even(vec3 shade, vec3 all, float up) {
+	const vec3 Y = vec3(0.3, 0.59, 0.11);
+	return mix(shade, all * (dot(shade, Y) / max(dot(all, Y), 1e-4)), 0.6 - 0.6 * up * up);
+}
+
 vec3 city_held(vec3 shade) {
 	float seen = clamp(dot(shade, vec3(0.3, 0.59, 0.11)) / city_light_hold.z, 0.02, 1.0);
 	return shade * city_light_hold.x * pow(seen, -city_light_hold.y);
@@ -58,7 +67,7 @@ mat4 city_lit_for(vec3 vertex, vec3 normal, vec3 view, mat4 inv_view, float roug
 	vec4 green = textureLod(city_light_g, uvw, 0.0);
 	vec4 blue = textureLod(city_light_b, uvw, 0.0);
 	vec4 m = vec4(1.0, 2.0 * n);
-	vec3 shade = max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0));
+	vec3 shade = city_even(max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0)), vec3(red.x, green.x, blue.x), n.y);
 	vec3 held = city_held(shade);
 	m = vec4(1.0, mix(3.0, 2.0, rough) * r);
 	vec3 mirror = max(vec3(dot(red, m), dot(green, m), dot(blue, m)), vec3(0.0)) * (held.g / max(shade.g, 1e-4));

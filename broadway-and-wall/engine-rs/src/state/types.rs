@@ -7284,8 +7284,10 @@ pub struct Lender {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LenderYearCap {
     pub cap: JsNum,
-    /// lent since January
+    /// lent from January to the last count, at the month's opening
     pub made: JsNum,
+    /// ... and since that count, as each loan closes
+    pub since: JsNum,
     /// ... and by every lender in town, on apartments
     pub town: JsNum,
     /// what the town lent on apartments in each of the last calendar years, six at most, the oldest first, with inflation taken out

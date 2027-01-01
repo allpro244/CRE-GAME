@@ -479,7 +479,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
           <Facts rows={[
             ["Funding spread", `${signedBps(px.fund)}, ${signedBps(px.dFund)} vs normal`, px.dFund > 0.25 ? "neg" : px.dFund < -0.1 ? "pos" : ""],
             ["Operating cost", bps(px.opex)],
-            l.yearCap && [`Apartment loan limit, ${monthLabel(game.month).slice(-4)}`, `${usd(l.yearCap.made)} of ${usd(l.yearCap.cap)}`, l.yearCap.made >= l.yearCap.cap ? "neg" : ""],
+            l.yearCap && [`Apartment loan limit, ${monthLabel(game.month).slice(-4)}`, `${usd(l.yearCap.made + l.yearCap.since)} of ${usd(l.yearCap.cap)}`, l.yearCap.made + l.yearCap.since >= l.yearCap.cap ? "neg" : ""],
             (px.scarce ?? 0) > 0 && ["Added near its limit", bps(px.scarce!)],
             ["Appetite to lend", `${l.appetite.toFixed(2)} of 1.00`, l.appetite < 0.6 ? "warn" : ""],
             l.wonShare !== undefined && ["Share of new loans, 12 mo", pc(l.wonShare, 0)],

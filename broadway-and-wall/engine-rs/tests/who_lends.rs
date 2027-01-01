@@ -3,7 +3,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{aptcap, dealview, heldviews, lenders, pricing, quote, rivaldebt, streetloans, tables as T, with_held};
+use engine_rs::month::{aptcap, dealview, heldviews, lenderfile, lenders, pricing, quote, rivaldebt, streetloans, tables as T, with_held};
 use engine_rs::state::types::{GameState, Lender};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -187,6 +187,10 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         of_mut(s, AGENCY).yearCap.as_mut().unwrap().made = JsNum(0.0);
         of_mut(s, AGENCY).yearCap.as_mut().unwrap().cap = JsNum(1e9);
         assert_eq!(firm(s), AGENCY);
+        // (a loan that closes is off what is left at once, not at the month's end)
+        let was = aptcap::left(of(s, AGENCY));
+        lenderfile::note_borrowed(s, AGENCY, 1e7);
+        assert_eq!(aptcap::left(of(s, AGENCY)), was - 1e7);
         // January: the year just closed joins the record, and the count starts again
         while s.month.0 % 12.0 != 0.0 { month(s); }
         let (was, town_lent) = (of(s, AGENCY).yearCap.as_ref().unwrap().years.clone(), year(s).2);
@@ -198,4 +202,16 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         let text = serde_json::to_string(s).unwrap();
         assert_eq!(serde_json::from_str::<GameState>(&text).unwrap().lenders, s.lenders);
     });
+    // whatever the town asks for, the year's lending stays inside it
+    town();
+    let mut most = 0.0;
+    for m in 0..30 {
+        assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+        let used = look(|s| { let y = of(s, AGENCY).yearCap.as_ref().unwrap(); (y.made.0 + y.since.0) / y.cap.0 });
+        // (the record starts inside a year that had no limit)
+        if m < 12 { continue; }
+        assert!(used <= 1.0 + 1e-6, "{used} of it, month {m}");
+        most = f64::max(most, used);
+    }
+    assert!(most > 0.5, "{most}");
 }

@@ -824,6 +824,7 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
                 })).expect("street loan"),
             };
             s.streetLoans.as_mut().unwrap().set(&d.0, loan);
+            super::aptcap::lent(s, q.lender, bal + add);
             *extra.entry(q.lender.to_string()).or_insert(0.0) += add;
             let cash = s.holderCash.as_mut().unwrap();
             let c0 = cash.get(holder_id).map_or(0.0, |v| v.0);

@@ -436,6 +436,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         row.spread = Some(JsNum(fixed(row.ratePct.0 - idx, 2)));
         row.cap = Some(ratecap::running(s, origin_m, origin_m + d.term_m).into());
     }
+    if origin_m == s.month.0 { super::aptcap::lent(s, &d.lender, total * row.share.map_or(1.0, |v| v.0)); }
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
     let rec = s.rivals[i].creditRec.take();

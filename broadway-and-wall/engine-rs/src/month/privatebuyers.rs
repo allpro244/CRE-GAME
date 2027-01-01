@@ -230,6 +230,7 @@ pub fn close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, t: 
     books.set(who, GameStateHolderCfadsEntry { cfads: JsNum(c0 + cfads), cap: JsNum(r0 + max(cap, aside)) });
     if let Some(l) = sheet.map(|l| l.sign(s)) {
         let term = l.maturityM.0 - l.originM.0;
+        super::aptcap::lent(s, &l.lender, l.balance.0);
         s.streetLoans.get_or_insert_with(JsMap::new).set(&bbl, l);
         super::rivaldebt::note_loan_closed(s, None, term);
     }

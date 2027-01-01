@@ -121,7 +121,7 @@ pub fn room_left(s: &GameState, lender: &str, holder_id: &str, extra: &HashMap<S
     let exposure = match held { Some(h) => h.get(lender).copied().unwrap_or(0.0), None => holder_exposure(s, lender, holder_id, 0.0) } - replacing;
     let name_room = rivaldebt::name_limit_at(s, &l.name, l.kind, l.capital.0, book) - exposure;
     // (the loan it pays off frees capital, and none of the year's limit: a renewal is a new loan)
-    max(0.0, min(min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book), aptcap::left(l) - extra.get(lender).copied().unwrap_or(0.0)))
+    max(0.0, min(min(name_room, l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - book), aptcap::left(l)))
 }
 /// What a lender reads of a private building (balloon.rs read_of); bare land has nothing to read.
 pub(super) fn read_of(s: &GameState, rec: Option<&ParcelRecord>) -> quote::Reading<'static> {
@@ -409,6 +409,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let loan = if want > 0.0 { buyer_loan(s, d, want, &extra) } else { None };
         if let Some(loan) = loan.filter(|l| l.balance.0 > 0.0) {
             *extra.entry(loan.lender.clone()).or_insert(0.0) += loan.balance.0;
+            aptcap::lent(s, &loan.lender, loan.balance.0);
             let term = loan.maturityM.0 - loan.originM.0;
             s.streetLoans.as_mut().unwrap().set(&d.bbl, loan);
             rivaldebt::note_loan_closed(s, None, term);
@@ -699,6 +700,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             x.lender = take.lender.to_string(); x.product = take.product.to_string(); x.ratePct = JsNum(rate);
             if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
             rivaldebt::note_loan_closed(s, None, take.term_m);
+            aptcap::lent(s, &x.lender, x.balance.0);
             x.originM = JsNum(month); x.maturityM = JsNum(month + take.term_m); x.extensions = Some(JsNum(0.0));
             x.arrearsMs = JsNum(0.0); x.balloonM = None;
             x.share = None;

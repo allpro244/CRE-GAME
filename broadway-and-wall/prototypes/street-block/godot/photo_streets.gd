@@ -152,8 +152,8 @@ func _green(st: Dictionary) -> float:
 
 # How much of the light a road gives back. One in ten was paved this year; the most are ten to twenty years old.
 static func _tone(h: float, k: float) -> float:
-	if h < 0.10: return 0.040 + 0.012 * k
-	if h < 0.28: return 0.058 + 0.018 * k
+	if h < 0.10: return 0.050 + 0.010 * k
+	if h < 0.28: return 0.062 + 0.015 * k
 	if h < 0.74: return 0.078 + 0.024 * k
 	if h < 0.94: return 0.102 + 0.022 * k
 	return 0.128 + 0.026 * k

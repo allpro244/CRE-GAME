@@ -1,35 +1,64 @@
 [
  {
-  "name": "f_gs02",
-  "town": "giant",
-  "cut": "537,842,2338,314,-0.813,14.9,10,clear,43",
-  "pad": 140,
-  "asks": [
-   "8|n_gs02:537,842,2338,314,-0.813,14.9,10,clear,43"
-  ]
- },
- {
-  "name": "f_gw01",
-  "town": "giant",
-  "cut": "-463,342,1743,183,-0.817,10.7,5,clear,55",
-  "pad": 140,
-  "asks": [
-   "8|n_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55"
-  ]
- },
- {
-  "name": "f_checks",
-  "run": "bash $GITHUB_WORKSPACE/.github/pictures/checks.sh"
- },
- {
-  "name": "f_back",
+  "name": "num_nat",
   "town": "natural",
-  "size": "960x540",
+  "size": "640x360",
   "asks": [
-   "8|b1_w03:-235,-524,580,281,-0.555,10.2,11,clear,40;b1_usual:65,-224,450,331,0.0",
-   "old 8|b2_w03:-235,-524,580,281,-0.555,10.2,11,clear,40;b2_usual:65,-224,450,331,0.0",
-   "8|b3_w03:-235,-524,580,281,-0.555,10.2,11,clear,40;b3_usual:65,-224,450,331,0.0",
-   "old 8|b4_w03:-235,-524,580,281,-0.555,10.2,11,clear,40;b4_usual:65,-224,450,331,0.0"
+   "at=low 3|low_n_usual:65,-224,450,331,0.0;low_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=low old 3|low_o_usual:65,-224,450,331,0.0;low_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=medium 3|medium_n_usual:65,-224,450,331,0.0;medium_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=medium old 3|medium_o_usual:65,-224,450,331,0.0;medium_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=high 3|high_n_usual:65,-224,450,331,0.0;high_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=high old 3|high_o_usual:65,-224,450,331,0.0;high_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=max 3|max_n_usual:65,-224,450,331,0.0;max_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=max old 3|max_o_usual:65,-224,450,331,0.0;max_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=extreme 3|extreme_n_usual:65,-224,450,331,0.0;extreme_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=extreme old 3|extreme_o_usual:65,-224,450,331,0.0;extreme_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=ultra 3|ultra_n_usual:65,-224,450,331,0.0;ultra_n_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+   "at=ultra old 3|ultra_o_usual:65,-224,450,331,0.0;ultra_o_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
   ]
+ },
+ {
+  "name": "num_gia",
+  "town": "giant",
+  "size": "640x360",
+  "asks": [
+   "at=low 3|low_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=low old 3|low_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=medium 3|medium_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=medium old 3|medium_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=high 3|high_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=high old 3|high_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=max 3|max_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=max old 3|max_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=extreme 3|extreme_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=extreme old 3|extreme_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=ultra 3|ultra_n_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54",
+   "at=ultra old 3|ultra_o_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"
+  ],
+  "cut": "-13,-108,684,327,-0.593,14.8,10,clear,54",
+  "pad": 140
+ },
+ {
+  "name": "cost_a",
+  "on": "ubuntu-24.04",
+  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader kit.gdshader street.gdshader paving.gdshader ground.gdshader open_lot.gdshader sea.gdshader; do [ -f /tmp/dev/$s ] && { echo \"HIGH $s\"; bash $C $s 2>&1 | tail -2; echo \"LOW $s\"; bash $C $s --low 2>&1 | tail -2; }; done"
+ },
+ {
+  "name": "cost_b",
+  "on": "ubuntu-24.04",
+  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in far_shore.gdshader photo_shore.gdshader weeds.gdshader foliage.gdshader distant_tree.gdshader tree_shade.gdshader shrub.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader glass_wall.gdshader; do [ -f /tmp/dev/$s ] && { echo \"HIGH $s\"; bash $C $s 2>&1 | tail -2; echo \"LOW $s\"; bash $C $s --low 2>&1 | tail -2; }; done"
+ },
+ {
+  "name": "cost_ma",
+  "on": "ubuntu-24.04",
+  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader kit.gdshader street.gdshader paving.gdshader ground.gdshader open_lot.gdshader sea.gdshader; do [ -f /tmp/dev/$s ] && { echo \"HIGH $s\"; bash $C $s 2>&1 | tail -2; echo \"LOW $s\"; bash $C $s --low 2>&1 | tail -2; }; done",
+  "ref": "8ebdd301aeebc8629c128a9c1f0138035ee094b8"
+ },
+ {
+  "name": "cost_mb",
+  "on": "ubuntu-24.04",
+  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; for s in far_shore.gdshader photo_shore.gdshader weeds.gdshader foliage.gdshader distant_tree.gdshader tree_shade.gdshader shrub.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader glass_wall.gdshader; do [ -f /tmp/dev/$s ] && { echo \"HIGH $s\"; bash $C $s 2>&1 | tail -2; echo \"LOW $s\"; bash $C $s --low 2>&1 | tail -2; }; done",
+  "ref": "8ebdd301aeebc8629c128a9c1f0138035ee094b8"
  }
 ]

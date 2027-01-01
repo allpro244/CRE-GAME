@@ -212,8 +212,8 @@ void fragment() {
 	vec3 coating = white;
 	if (!junction) {
 		if (side > 1.5 && side < 2.5) {
-			// a bus lane: what is left of the red, gone where the road was dug up
-			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(0.95 - 0.35 * worn - 0.25 * track * worn + n2 * 0.9 + n3 * 0.7, 0.0, 1.0);
+			// a bus lane: whole for a few years, then thinned under the wheels and in spots, and gone where the road was dug up
+			float red = within(in_kerb, 0.35, 3.55, px.y) * clamp(1.28 - 0.50 * worn - 0.25 * track * worn + n2 * 0.9 + n3 * 0.5, 0.0, 1.0);
 			col = mix(col, BUS * (0.9 + 0.5 * n1 + 0.5 * n2) * clamp(0.55 + 3.2 * tone, 0.7, 1.15), red * step(own.w * 0.78, tone));
 			coat = within(in_kerb, 3.55, 3.72, px.y);
 		} else if (side > 2.5 && side < 3.5) {

@@ -1606,7 +1606,7 @@ func _piers(mb, M: Dictionary) -> void:
 # on the widest avenues a red bus lane beside the parking lane; on a third of the middling
 # streets a green bike lane with a white bicycle every 25 m; and the asphalt's history:
 # trench patches cut across the lanes for a utility, and a pothole now and then.
-# `plain` gets what the photographic look draws for itself: all but the letters, the signs and the humps.
+# `plain` gets what the photographic look draws for itself.
 func _lanes(mb, M: Dictionary, plain) -> void:
 	var red: Material = M["buslane"]
 	var green: Material = M["bikelane"]
@@ -1667,15 +1667,15 @@ func _lanes(mb, M: Dictionary, plain) -> void:
 				lane.call(M["white"], 3.6, 3.75, 0.065)
 				var ls := 26.0
 				while ls < L - 16.0:
-					_letters(mb, M["white"], from_end.call(ls) + nrm * 1.95, fwd, "BUS")
-					_letters(mb, M["white"], from_end.call(ls) + nrm * 1.95 + fwd * 3.6, fwd, "ONLY")
+					_letters(plain, M["white"], from_end.call(ls) + nrm * 1.95, fwd, "BUS")
+					_letters(plain, M["white"], from_end.call(ls) + nrm * 1.95 + fwd * 3.6, fwd, "ONLY")
 					ls += 52.0
 			elif lk == "bike":
 				lane.call(green, 0.3, 2.0, 0.063)
 				lane.call(M["white"], 2.0, 2.12, 0.065)
 				var gs := s0 + 6.0
 				while gs < s1 - 3.0:
-					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
+					_bike_glyph(plain, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
 			elif road >= 5.25 and s1 - s0 >= 10.0:
 				# A slightly older edge of asphalt outside the resurfaced
@@ -1693,10 +1693,10 @@ func _lanes(mb, M: Dictionary, plain) -> void:
 			if ends and road >= 5.0 and L > 40.0:
 				for w in ([[0.25, 1], [0.75, 2]] if clear >= 5.6 else ([[0.5, 1]] if clear >= 2.4 else [])):
 					var at: Vector2 = from_end.call(17.0) + nrm * (reserved + clear * w[0])
-					paint.call(func(m): _arrow(m, M["white"], at, fwd, w[1]))
+					paint.call(func(m): _arrow(m, M["white"], at, fwd, w[1]), plain)
 			# a hump on some of the long side streets, its white teeth to both sides
 			if fc != null and fc.piece.w < 14.0 and fc.side > 0.0 and L > 60.0 and hsh(a.x, a.y, 312) < 0.3:
-				paint.call(func(m): _hump(m, M, fc.piece, kerb + t * L * 0.5))
+				paint.call(func(m): _hump(m, M, fc.piece, kerb + t * L * 0.5), plain)
 			if clear >= 5.6:
 				# Two real travel lanes. w/4 used to put this stripe through
 				# parked cars even on a 13 m kerb-to-kerb two-way street.

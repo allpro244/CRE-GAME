@@ -346,9 +346,10 @@ func lay(mb, M: Dictionary) -> void:
 		var pts := []
 		for q: Vector2 in hull: pts.append(Vector2((q - st.a).dot(st.t), (q - st.a).dot(_left(st.t))))
 		_sheet(mb, mat, st, pts, st.cuts[0], st.len - st.cuts[1], true)
-	# (a crossing that lies on no stretch keeps plain bars)
+	for st in stretches: _signs(mb, M, st)
+	# (a crossing that lies on no stretch keeps plain bars, unless there are some beside it)
 	for cr in S.crossings:
-		if _drawn.has(cr) or (S.edge != null and S.edge.lonely(cr[0])): continue
+		if _drawn.has(cr) or on_walk(cr[0], 6.0) or (S.edge != null and S.edge.lonely(cr[0])): continue
 		var n := int(cr[2] * 2.0 / 0.93)
 		for i in n:
 			var q: Vector2 = cr[0] + cr[1] * (i - 0.5 * (n - 1)) * 0.93
@@ -369,20 +370,14 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 	var wild: bool = S.edge != null and S.edge.wild.has(p.id)
 	var z: float = HEIGHT if junction else HEIGHT + 0.0008 + 0.0008 * (p.street % 3)
 	var sides := _sides(st)
-	var left: int = sides[0]; var right: int = sides[1]
 	var line := 0
-	# (with less than 5 m between the parked rows a street runs one way, traffic.gd _settle_ways, and has no line to part two)
-	var clear: float = st.left + st.right - TAKEN[left] - TAKEN[right]
 	if not wild:
 		if p.med > 0.0: line = 2
-		elif clear < 5.15: line = 0
+		elif _one_way(st): line = 0
 		elif p.mk > 0: line = 1
 		elif st.len > 45.0 and st.left + st.right > 7.0 and st.seed < 0.4: line = 3
 	var walks := 0 if fposmod(st.seed * 17.0, 1.0) < 0.66 else (1 if fposmod(st.seed * 17.0, 1.0) < 0.86 else 2)
-	# (the line between the two ways: where the plan has it, moved over where the road lies off its middle or has one parked row)
-	var mid: float = S.plan.shift(p) + (0.0 if p.med > 0.0 else 0.5 * (st.left - st.right))
-	if p.med <= 0.0 and (left == 0) != (right == 0): mid += 0.5 * (TAKEN[right] - TAKEN[left])
-	var what := Vector2(line + right * 4 + left * 32 + walks * 256 + (1024 if junction else 0), mid)
+	var what := Vector2(line + sides[1] * 4 + sides[0] * 32 + walks * 256 + (1024 if junction else 0), _middle(st))
 	var c0 := Color(lo, hi, st.right, st.left)
 	var c1 := Color(st.walks[0], st.walks[1], st.seed, st.tone)
 	var col := Color(p.med / 4.0, fposmod(st.seed * 41.0, 1.0), st.tan / 255.0, 1.0)
@@ -392,6 +387,64 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 	for i in range(1, pts.size() - 1, 2):
 		var d: Vector2 = pts[mini(i + 2, pts.size() - 1)]
 		mb.wquad(mat, at.call(pts[0]), at.call(pts[i]), at.call(pts[i + 1]), at.call(d), Vector3.UP, [pts[0], pts[i], pts[i + 1], d], what, col, c0, c1)
+
+
+# With less than 5 m between the parked rows a street runs one way (traffic.gd _settle_ways) and has no line to part two.
+func _one_way(st: Dictionary) -> bool:
+	var sides := _sides(st)
+	return st.p.med <= 0.0 and st.left + st.right - TAKEN[sides[0]] - TAKEN[sides[1]] < 5.15
+
+
+# How far to the left the line between the two ways lies: where the plan has it, moved over where the road lies off its middle or
+# has one parked row.
+func _middle(st: Dictionary) -> float:
+	var at: float = S.plan.shift(st.p)
+	if st.p.med > 0.0: return at
+	var sides := _sides(st)
+	return at + 0.5 * (st.left - st.right) + (0.5 * (TAKEN[sides[1]] - TAKEN[sides[0]]) if (sides[0] == 0) != (sides[1] == 0) else 0.0)
+
+
+# The words in the bus lanes, a bicycle every 25 m of a bike lane, on the wider streets an arrow in each lane behind the stop lines
+# painted here, and a hump half way along some side streets (streets.gd _lanes lays the plain look's by the crossings that one has).
+func _signs(mb, M: Dictionary, st: Dictionary) -> void:
+	if S.edge != null and S.edge.wild.has(st.p.id): return
+	var mat: Material = M["white"]
+	if st.p.mk == 0 and st.p.w < 14.0 and st.len > 60.0 and fposmod(st.seed * 29.0, 1.0) < 0.08: S._hump(mb, M, st.p, st.a + st.t * st.len * 0.5)
+	var mid := _middle(st)
+	for k in 2:
+		# the left and the right half: the way in from its kerb, the way it drives (its kerb on the right), the end it drives to
+		var n := -_left(st.t) if k == 0 else _left(st.t)
+		var fwd := Vector2(n.y, -n.x)
+		var e := k
+		var side: int = _sides(st)[k]
+		var line: Vector2 = (st.a + st.t * (st.len * e)) - n * (st.left if k == 0 else st.right)
+		var held := [0.0, 0.0]      # metres from either end where its stop line, or the junction, is behind it
+		for i in 2: held[i] = (st.walks[i] if i == 0 else st.len - st.walks[i]) + 3.95 if st.walks[i] >= 0.0 else st.cuts[i] + 3.0
+		var till: float = st.len - held[1 - e] - 2.0
+		var at := func(back: float, in_: float) -> Vector2: return line - fwd * back + n * in_
+		if side == 2:
+			var d: float = held[e] + 9.0
+			while d < till:
+				S._letters(mb, mat, at.call(d, 1.95), fwd, "BUS")
+				S._letters(mb, mat, at.call(d - 3.6, 1.95), fwd, "ONLY")
+				d += 52.0
+		elif side == 3:
+			var d: float = held[e] + 6.0
+			while d < till:
+				S._bike_glyph(mb, mat, at.call(d, 1.16), fwd)
+				d += 25.0
+		var half: float = st.left - mid if k == 0 else st.right + mid
+		if st.walks[e] < 0.0 or half < 5.0 or st.len < 40.0 or _one_way(st): continue
+		# (the lanes as street.gdshader parts them; each goes on or turns left where there is a street to go to)
+		var room: float = half - TAKEN[side] - st.p.med
+		var legs: Array = nodes[st.nodes[e]].legs
+		var on: bool = legs.any(func(l): return l.out.dot(fwd) > 0.7)
+		var turns: bool = legs.any(func(l): return l.out.dot(_left(fwd)) > 0.6)
+		for w in ([[0.25, 1], [0.75, 2]] if room >= 5.6 else ([[0.5, 1]] if room >= 2.4 else [])):
+			var way: int = w[1]
+			if way == 2 and not turns: way = 1
+			if way == 1 and not on: continue
+			S._arrow(mb, mat, at.call(held[e] + 7.0, TAKEN[side] + room * w[0]), fwd, way)
 
 
 # What runs along its left and its right kerb (_side). A street of 3.9 to 4.2 m a side has room for one row, which stands on the

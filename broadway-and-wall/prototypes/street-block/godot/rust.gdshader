@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode blend_mix, cull_disabled, shadows_disabled, depth_draw_never;
 #include "res://city_light.gdshaderinc"
 global uniform float air_lost;         // what the air takes of a light a metre (atmosphere.gd), where a pass draws the haze before these
+global uniform vec4 day_side;          // its last number: how far off that haze begins
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -27,6 +28,6 @@ void fragment() {
 	vec3 rust = vec3(0.2, 0.09, 0.045);
 	ALBEDO = rust * (0.8 + 0.3 * vnoise(UV * 20.0));
 	ROUGHNESS = 0.9;
-	ALPHA = clamp(st * 0.4, 0.0, 0.3) * exp(-air_lost * length(VERTEX));
+	ALPHA = clamp(st * 0.4, 0.0, 0.3) * exp(-air_lost * max(length(VERTEX) - day_side.w, 0.0));
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

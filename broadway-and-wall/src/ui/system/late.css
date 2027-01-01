@@ -406,3 +406,16 @@
 :root[data-look="new"] .app .opened-sums { margin-top: 4px; font-size: var(--fs-body); }
 /* (the building going up again, just asked for: the next card waits behind it) */
 :root[data-look="new"][data-front="film"] .app > :is(.modal-backdrop, .delivery-ceremony) { visibility: hidden; }
+/* ---------- marks before names (ui/kit/Mark.tsx): the shape says who, and only what is yours has a color ---------- */
+:root[data-look="new"] .app .mark { display: inline-block; width: 20px; height: 18px; flex: none; margin-right: 8px; vertical-align: -4px; fill: var(--text-3); }
+:root[data-look="new"] .app .mark-big { width: 40px; height: 36px; margin-right: 12px; vertical-align: -8px; }
+:root[data-look="new"] .app .mark > text { font-family: var(--font-ui); font-size: var(--fs-small); font-weight: var(--fw-strong); text-anchor: middle; fill: var(--surface-1); }
+:root[data-look="new"] .app .mark > circle { fill: none; stroke: var(--surface-1); stroke-width: 0.6; }
+:root[data-look="new"] .app :is(.pf-who-name, .modal-title) > .mark { width: 26px; height: 24px; vertical-align: -5px; }
+:root[data-look="new"] .app .mark-you { fill: #E0A82E; }
+:root[data-look="new"] .app .mark-you > text { fill: #1A2233; }
+:root[data-look="new"] .app .bar-name-firm .mark { width: 16px; height: 14px; margin-right: 4px; vertical-align: -3px; }
+/* a building of yours, where no name stands beside it: your flag without its letters (Owner.tsx) */
+:root[data-look="new"] .app .own-i.own-you { width: 12px; height: 11px; border-radius: 0; background: #E0A82E; clip-path: polygon(0 0, 100% 0, 100% 70%, 16% 70%, 16% 100%, 0 100%); }
+:root[data-look="new"] .app .btn-row:has(> .page-section > .mark-big) { align-items: center !important; }
+:root[data-look="new"] .app :is(.page-section, .page-section-head):has(> .mark-big) { display: inline-flex; align-items: center; font-family: var(--font-head); font-size: var(--fs-large); font-weight: var(--fw-strong); }

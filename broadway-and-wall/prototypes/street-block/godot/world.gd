@@ -4866,6 +4866,7 @@ func _build_cell(key: String) -> void:
 	var job := _job_start(key)
 	while not _job_step(job):
 		pass
+	_sites_follow(key)
 
 
 # The game's own lots by cell, in the order of `dyn`, while a whole town goes up: a cell need not look through all of them.
@@ -4893,6 +4894,7 @@ func _job_drop() -> void:
 	if _job.get("half", false): _job_step(_job, 0)      # (what waits half made is seen to its end, and thrown away)
 	if _job.get("_capture_field", false):
 		reflection_field.changed[_job["key"]] = true
+	sites.lifted.erase(str(_job.get("key", "")).trim_prefix(SITE))      # (its newest floor is not to come down on a later site)
 	_job = {}
 
 
@@ -5007,20 +5009,6 @@ func _cell_stands(job: Dictionary) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
 		chunks.erase(key)
-	if key.begins_with(SITE):
-		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
-	else:
-		# a site that is finished or given up goes as its cell comes up without it
-		for bbl in sites_up.keys():
-			if sites_up[bbl] == key and not _apart(dyn.get(bbl)):
-				sites_up.erase(bbl)
-				if chunks.has(SITE + bbl):
-					chunks[SITE + bbl].queue_free()
-					chunks.erase(SITE + bbl)
-				cell_boxes.erase(SITE + bbl)
-				if reflection_field:
-					reflection_field.replace(SITE + bbl, [])
-				mason.hand_over(SITE + bbl, key)
 	var mi := MeshInstance3D.new()
 	mi.mesh = job["mesh"]
 	add_child(mi)
@@ -5051,6 +5039,39 @@ func _cell_stands(job: Dictionary) -> void:
 		mi.add_child(mmi)
 	for part in mi.get_children():
 		if part is GeometryInstance3D: part.layers = Layers.SMALL
+
+
+# A site stands now, or a cell, and with that a site that is finished or given up goes: at once where the building there is part of
+# the cell's mesh, else when the block that has it is drawn (on a thread: mason.gd). Not in _cell_stands, which has a town going up
+# on another thread beside it.
+func _sites_follow(key: String) -> void:
+	if key.begins_with(SITE):
+		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
+		return
+	for bbl in sites_up.keys():
+		if sites_up[bbl] != key or _apart(dyn.get(bbl)): continue
+		if reflection_field: reflection_field.replace(SITE + bbl, [])
+		if mason.stands(bbl).is_empty(): site_goes(bbl)
+		else: mason.hand_over(bbl, key)
+
+
+# What stands on this lot now is on screen: its site goes, walls, crane and all.
+func site_goes(bbl: String) -> void:
+	if _apart(dyn.get(bbl)): return      # (built on again meanwhile: the new site takes the old one's place)
+	sites_up.erase(bbl)
+	if chunks.has(SITE + bbl):
+		chunks[SITE + bbl].queue_free()
+		chunks.erase(SITE + bbl)
+	cell_boxes.erase(SITE + bbl)
+	mason.place(SITE + bbl, [])
+	sites.drop(bbl)
+
+
+# This lot is a site no longer. What was due of the site is not drawn: there would be nothing in it, and the lot would stand
+# bare until its cell's turn came.
+func site_over(bbl: String) -> void:
+	if _job.get("key", "") == SITE + bbl: _job_drop()
+	if cells_due_set.erase(SITE + bbl): cells_due.erase(SITE + bbl)
 
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
@@ -6529,7 +6550,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	# A save can jump straight from construction to a completed assembly,
 	# bypassing the final fit-out frame that normally retires the crane.
 	var bbl := str(it["bbl"])
-	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
+	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false) and not sites_up.has(bbl):
 		sites.drop(bbl)
 	if streets != null and streets.edge != null and (float(it.get("h", 0.0)) > 0.0 or it.has("foldedInto")): streets.edge.built(bbl)
 	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
@@ -8434,10 +8455,11 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 			moved.append(bbl)
 	_props_follow_dyn(moved)
 	for bbl in dyn: _site_news(bbl, old.get(bbl), dyn[bbl])
+	for bbl in old:
+		if _apart(old[bbl]) and not _apart(dyn.get(bbl)): site_over(bbl)
 	sites.keep(dyn)
 	for bbl in dyn:
-		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]):
-			touched[SITE + bbl] = true   # (before its cell: the site is up when the old building goes)
+		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]): touched[SITE + bbl] = true
 	for bbl in old:
 		if not dyn.has(bbl) or (old[bbl] != dyn[bbl] and not (_apart(old[bbl]) and _apart(dyn[bbl]))):
 			touched[cell_of_bbl.get(bbl, "")] = true
@@ -8448,7 +8470,8 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
-		_queue_cell(key)
+		# (a new site before its cell, which may be due already: the site is up when the old building goes)
+		_queue_cell(key, key.begins_with(SITE) and not _apart(old.get(key.trim_prefix(SITE))))
 
 
 # A site that got on, or a lot whose building is gone, before the player's eyes (sites.gd)
@@ -8486,14 +8509,15 @@ var cells_due_set: Dictionary = {}
 var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst frame ms (printed when it drains)
 
 
-func _queue_cell(key: String) -> void:
+func _queue_cell(key: String, first := false) -> void:
 	if _job.get("key", "") == key:
 		_job_drop()                      # (half built from what was there before: from the start again)
 	cells_later.erase(key)
 	if key == "" or cells_due_set.has(key):
 		return
 	cells_due_set[key] = true
-	cells_due.append(key)
+	if first: cells_due.push_front(key)
+	else: cells_due.append(key)
 
 
 # Only its shopfronts changed (a tenant, an empty unit). A month changes shops in 60 to 100 of a Great City's 386
@@ -8582,13 +8606,14 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	while not cells_due.is_empty():
-		var key: String = cells_due[0]
-		if _job.get("key", "") != key:
+		if not cells_due_set.has(_job.get("key", "")):      # (what is in hand is seen to its end, though a new site went in front)
 			_job_drop()
-			_job = _job_start(key)
+			_job = _job_start(cells_due[0])
+		var key: String = _job["key"]
 		if _job_step(_job, t0 + int(budget * 1000.0) if budgeted else 0):
 			_job = {}
-			cells_due.pop_front()        # (due until it stands: atmosphere.gd waits for the last one)
+			_sites_follow(key)
+			cells_due.erase(key)         # (due until it stands: atmosphere.gd waits for the last one)
 			cells_due_set.erase(key)
 			cells_run[0] += 1
 		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= budget:

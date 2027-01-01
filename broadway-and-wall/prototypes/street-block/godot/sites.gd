@@ -535,12 +535,13 @@ func drop(bbl: String) -> void:
 	_touch(was)
 
 
-# what is no longer a site (world.gd set_dyn)
+# what is no longer a site (world.gd set_dyn). One that stands keeps its crane until it goes itself (world.gd site_goes).
 func keep(dyn: Dictionary) -> void:
 	_early()
 	for bbl in jobs.keys():
-		var it = dyn.get(bbl)
-		if it == null or not bool(it.get("cons", false)): drop(bbl)
+		if W._apart(dyn.get(bbl)): continue
+		steps.erase(bbl)
+		if not W.sites_up.has(bbl): drop(bbl)
 	for bbl in steps.keys():
 		if not jobs.has(bbl): steps.erase(bbl)
 
@@ -1235,7 +1236,7 @@ func _lapse_show() -> void:
 	it.fresh = false
 	it.prog = lapse.prog
 	W.dyn[lapse.bbl] = it
-	W._queue_cell(W.SITE + lapse.bbl)
+	W._queue_cell(W.SITE + lapse.bbl, not W.sites_up.has(lapse.bbl))      # (the hole before the block without the building)
 
 
 func _lapse_step(delta: float) -> void:
@@ -1253,6 +1254,7 @@ func play_end() -> void:
 	var bbl: String = lapse.bbl
 	W.dyn[bbl] = lapse.item
 	lapse = {}
+	W.site_over(bbl)
 	W._queue_cell(W.cell_of_bbl.get(bbl, ""))
-	drop(bbl)
+	if not W.sites_up.has(bbl): drop(bbl)
 	lapsed.emit(bbl)

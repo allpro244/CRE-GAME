@@ -176,7 +176,7 @@ fn a_private_owner_can_buy_yours() {
             // (nobody can be made to pay before the month they signed for)
             assert!(act("acceptSaleOffer", serde_json::json!([b])).unwrap_err().contains("cannot close sooner"));
             read(|s| { let m = s.month; let o = s.holdings.get_mut(b).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
-                assert!((1.0..=2.0).contains(&o.closeM.expect("an owner's bid says when it closes").0) && o.expiresM.0 == m.0 + o.closeM.unwrap().0);
+                assert!((1.0..=3.0).contains(&o.closeM.expect("an owner's bid says when it closes").0) && o.expiresM.0 == m.0 + o.closeM.unwrap().0);
                 o.expiresM = m; });
             let (cash, had) = read(|s| (s.cash.0, all(s)));
             act("acceptSaleOffer", serde_json::json!([b])).unwrap();

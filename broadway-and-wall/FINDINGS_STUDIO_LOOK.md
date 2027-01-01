@@ -185,6 +185,8 @@ The owner asked for this: if the new look disappoints when played, going back mu
 
 ## The first ten pull requests, in order
 
+**All ten are in** (2268 and before it, then the pictures of buildings). The look is the new one unless the player picks Before in Settings. What comes after them is under the table.
+
 Quick wins first. Each one can be merged alone and undone alone, and none touches the economy. Numbers 1 to 7 do not wait for the choice of a direction. From number 8 on the new look sits behind the switch, so today's look is one press away.
 
 | # | Pull request | What changes | Findings | Job |

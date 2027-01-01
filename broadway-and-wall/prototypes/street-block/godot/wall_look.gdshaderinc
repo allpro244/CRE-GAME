@@ -279,10 +279,12 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		float tone = (matt ? 0.07 : 0.025) * (csn_noise(u * vec2(0.19, 0.27) + 3.7) - 0.5);
 		if (fine && !matt) {
 			// (tile, enamel and sheet metal come in lots: each storey a little lighter or darker than the next, and in it each piece
-			// 1.6 m wide. Real panels change by 13 to 46 parts in a hundred from one to the next, a tower of ours by 6 to 9)
+			// 1.6 m wide. Real panels change by 13 to 46 parts in a hundred from one to the next, a tower of ours by 6 to 9. Not close
+			// by: the pieces are cut by the town's own measure, and an edge ran across a door or along a window frame)
 			vec2 piece = floor(u / vec2(1.6, 3.55));
-			tone += 0.16 * (1.0 - smoothstep(1.0, 3.0, f.y)) * (wall_dice(vec2(piece.y, 17.0)).x - 0.5);
-			tone += (kind.y < 0.05 ? 0.24 : 0.16) * wall_holds(f, vec2(1.6, 3.55)) * (wall_dice(piece).y - 0.5);
+			float off = smoothstep(0.01, 0.03, max(f.x, f.y));
+			tone += 0.16 * off * (1.0 - smoothstep(1.0, 3.0, f.y)) * (wall_dice(vec2(piece.y, 17.0)).x - 0.5);
+			tone += (kind.y < 0.05 ? 0.24 : 0.16) * off * wall_holds(f, vec2(1.6, 3.55)) * (wall_dice(piece).y - 0.5);
 		}
 		float soft = fine ? wall_holds(f, vec2(0.7, 0.5)) : 0.0;
 		if (soft > 0.0) {

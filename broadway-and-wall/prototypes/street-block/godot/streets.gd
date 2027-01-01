@@ -950,6 +950,9 @@ func _frame_work(dt: float) -> void:
 		elif not yard_dirty.is_empty(): _flush_yards(2000)
 	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
 		_banks_done()
+	if _atmo != null:
+		var look := 0 if not PhotoLook.has("tones") else 1 if PhotoLook.lean or not _atmo._fine_shadows() else 2
+		if look != _tree_look: _trees_wear(look)
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -3318,15 +3321,37 @@ static func _pane(tint: Color) -> StandardMaterial3D:
 	return m
 
 
+func _bark(tex: String, scale_m: float, tint: Color, rough: float) -> ShaderMaterial:
+	return _shader("res://bark.gdshader", {"texture_albedo": load("res://tex/%s_diff.jpg" % tex), "texture_normal": load("res://tex/%s_nor.jpg" % tex),
+		"albedo": tint, "roughness": rough, "per_metre": 1.0 / scale_m})
+
+
+# Each corner of a spray of leaves is told where its stem is (CUSTOM0), the same for both of the spray's halves, so that the
+# shader can move it whole (foliage.gdshader, the photographic look).
+static func _stems(arr: Array) -> int:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var at := PackedFloat32Array()
+	at.resize(v.size() * 4)
+	for k in range(0, v.size() - 3, 4):      # (street_kit.py: four corners a half)
+		var stem := Vector3.ZERO
+		for i in range(k, k + 4):
+			if absf(uv[i].y - 0.5) < 0.01: stem += v[i] * 0.5
+		for i in range(k, k + 4):
+			at[i * 4] = stem.x; at[i * 4 + 1] = stem.y; at[i * 4 + 2] = stem.z
+	arr[Mesh.ARRAY_CUSTOM0] = at
+	return Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+
+
 func _commit_materials() -> void:
 	_paint = W._flat(Color.WHITE, 0.3, 0.35, true)
 	# each species: its bark texture, its leaf size and green
 	_mats = {
-		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
-		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
-		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0}),
-		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0}),
+		"bark_plane": _bark("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
+		"bark_brown": _bark("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.057, 0.079, 0.045), "photo_gold": Vector3(0.205, 0.150, 0.050)}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.071, 0.098, 0.047), "photo_gold": Vector3(0.330, 0.245, 0.035)}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.041, 0.063, 0.034), "photo_gold": Vector3(0.200, 0.075, 0.030)}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
@@ -3528,6 +3553,82 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 	_far_groups.append([mmi, owns, late])
 
 
+# THE TREES IN THE PHOTOGRAPHIC LOOK: 0 the other look, 1 as Low and Medium have it, 2 from High up, with far trees' shadows.
+# Past TREE_SHADOW a tree threw none, and from the air whole avenues of crowns lay on the roads and lawns like green
+# stones. There one plain hull of 32 triangles throws it for all six kinds, a draw call a square of FAR_GROUP cells; it is laid
+# out when first wanted, and costs nothing without.
+var _shades := []
+var _tree_look := 0
+func _trees_wear(look: int) -> void:
+	_tree_look = look
+	var on := look == 2
+	if on and _shades.is_empty():
+		var squares := {}
+		var crowns := PackedVector4Array()      # (no colours: the engine would take those for screen ones and bend the numbers)
+		for kind in TREES:
+			crowns.append(_crown(kind))
+			if crowns[-1].x == 0.0 or xf.get(kind, {}).is_empty(): continue      # (none of them in this town)
+			var tree := _merged(kind + "_lod").get_aabb()
+			for cell: Vector2i in xf[kind]:
+				var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
+				if not squares.has(g): squares[g] = []
+				# A cell's own copy stops throwing its shadow when the middle of its box is TREE_SHADOW away, all its trees at once. So
+				# each tree carries where that middle is, and this one takes over at the same spot: never both, never neither.
+				var trees: Array = xf[kind][cell]
+				var all: AABB = trees[0][0] * tree if not trees.is_empty() else AABB()
+				for x in trees: all = all.merge(x[0] * tree)
+				for x in trees:
+					var to_mid: Vector3 = all.get_center() - x[0].origin
+					squares[g].append([x[0], Color(to_mid.x, to_mid.y, to_mid.z, crowns.size() - 1)])
+		var mat := _shader("res://tree_shade.gdshader", {"crowns": crowns, "from": TREE_SHADOW})
+		for g in squares:
+			var box := AABB(squares[g][0][0].origin, Vector3.ZERO)
+			for x in squares[g]: box = box.expand(x[0].origin)
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			W._filled(mm, _hull(mat), _placed(squares[g], box.get_center(), true, false))
+			var mmi := _stand_in(mm, box.get_center(), 0.0, 1560.0 + CELL * FAR_GROUP * 0.71)
+			mmi.custom_aabb = AABB(-box.size * 0.5, box.size).grow(14.0)
+			mmi.layers = Layers.SMALL
+			add_child(mmi)
+			_shades.append(mmi)
+	for n in _shades: n.visible = on
+	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
+		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
+
+# the kit's crown of a kind, as the shade's hull is told it: half its width, half its height, its middle's height, half its depth
+func _crown(kind: String) -> Vector4:
+	if not _leaf_mats.has(kind): return Vector4.ZERO
+	var mid: Vector3 = _leaf_mats[kind].get_shader_parameter("crown_mid")
+	var half: Vector3 = _leaf_mats[kind].get_shader_parameter("crown_half")
+	return Vector4(half.x, half.y, mid.y, half.z)
+
+# two rings of eight, a top and a bottom, in a ball of 1 m
+var _hull_mesh: ArrayMesh
+func _hull(mat: Material) -> Mesh:
+	if _hull_mesh != null: return _hull_mesh
+	var v := PackedVector3Array()
+	for ring in [[-0.35, 0.92], [0.45, 0.86]]:
+		for k in 8:
+			var a := TAU * (k + 0.5 * float(ring[0] > 0.0)) / 8.0
+			v.append(Vector3(cos(a) * ring[1], ring[0], sin(a) * ring[1]))
+	v.append(Vector3(0.0, -0.9, 0.0))
+	v.append(Vector3(0.0, 1.0, 0.0))
+	var idx := PackedInt32Array()
+	for k in 8:
+		var n := (k + 1) % 8
+		idx.append_array([k, n, 8 + k, n, 8 + n, 8 + k, 16, n, k, 17, 8 + k, 8 + n])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = idx
+	_hull_mesh = ArrayMesh.new()
+	_hull_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_hull_mesh.surface_set_material(0, mat)
+	return _hull_mesh
+
+
 # A PARKED CAR SOMEONE DRIVES OFF IN (drive.gd) is emptied out of every list it is drawn from, in the frame the driven one is first
 # drawn: written straight into the lists on the card, for no single instance of a list with one half can be moved (world.gd _filled).
 # `car`: [kind, its cell, its place in the cell's list or -1 on a lot, its entry there]. `back`: it is parked there again.
@@ -3674,12 +3775,15 @@ func _far_tree(m: Mesh) -> Mesh:
 	if _far_trees.has(m):
 		return _far_trees[m]
 	var leaf := Color(0.27,0.42,0.16)
+	var photo := {}      # the same tree in the photographic look: its leaf, its crown's middle and size
 	var box := m.get_aabb()
 	var base := box.position.y
 	for si in m.get_surface_count():
 		var mat := m.surface_get_material(si)
 		if mat is ShaderMaterial and mat.shader == preload("res://foliage.gdshader"):
 			leaf = mat.get_shader_parameter("leaf")
+			for k in ["photo_leaf", "photo_gold", "crown_mid", "crown_half"]:
+				if mat.get_shader_parameter(k) != null: photo[k] = mat.get_shader_parameter(k)
 			var verts: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
 			box = AABB(verts[0],Vector3.ZERO)
 			for v in verts: box = box.expand(v)
@@ -3735,7 +3839,8 @@ func _far_tree(m: Mesh) -> Mesh:
 		var b := FIRST+2*((k+1)%9)
 		for idx in [a,b,a+1,b,b+1,a+1,a+1,b+1,FIRST+18]:
 			st.add_index(idx)
-	st.set_material(_shader("res://distant_tree.gdshader",{"leaf":leaf,"crown":c,"canopy_noise":_noise_tex(0.08,61)}))
+	photo.merge({"leaf":leaf,"crown":c,"canopy_noise":_noise_tex(0.08,61)})
+	st.set_material(_shader("res://distant_tree.gdshader",photo))
 	var out := st.commit()
 	_far_trees[m] = out
 	return out
@@ -3808,6 +3913,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.visibility_range_end = st[2]
 			if not st[3]:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if _tree_look > 0: mmi.extra_cull_margin = 5.0
 			tree_mmis.append(mmi)
 		elif kind in FAR:
 			# far props (parked cars, signals, shelters, boats...) are drawn out to the tier's prop range
@@ -3988,7 +4094,7 @@ func _merged(kind: String, only := "") -> Mesh:
 				continue
 			if am == null:
 				am = ArrayMesh.new()
-			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, _stems(arr) if mname.begins_with("leaves_") else 0)
 			am.surface_set_material(am.get_surface_count() - 1, end)
 	if not plain.is_empty() and _kitpaint == null:
 		_kitpaint = _shader("res://kitpaint.gdshader", {})
@@ -4045,6 +4151,7 @@ func _final_mat(kind: String, mname: String, src: Material) -> Material:
 		return _car_mat
 	if mname == "paint" and (kind == "boat" or kind in TREES):
 		return _paint
+	if mname.begins_with("leaves_") and kind.trim_suffix("_lod") in TREES: return _leaves(kind.trim_suffix("_lod"), mname)
 	if _mats.has(mname):
 		return _mats[mname]
 	if mname == "water" and kind == "fountain":
@@ -4052,6 +4159,22 @@ func _final_mat(kind: String, mname: String, src: Material) -> Material:
 	if mname == "spill":
 		return _spill()
 	return src
+
+
+# a kind's leaves: its species' material, told how large the kind's crown is (foliage.gdshader works out from it what light gets in)
+var _leaf_mats := {}
+func _leaves(kind: String, mname: String) -> Material:
+	if _leaf_mats.has(kind): return _leaf_mats[kind]
+	var m: ShaderMaterial = _mats[mname].duplicate()
+	var box := AABB()
+	for part in _kit.get(kind, _kit.get(kind + "_lod", [])):
+		var src: Material = part[2] if part.size() > 2 and part[2] != null else part[0].surface_get_material(0)
+		if src and src.resource_name == mname: box = part[1] * part[0].get_aabb()
+	if box.size.y > 0.0:
+		m.set_shader_parameter("crown_mid", box.get_center())
+		m.set_shader_parameter("crown_half", box.size * 0.5)
+	_leaf_mats[kind] = m
+	return m
 
 
 var _chs: Material

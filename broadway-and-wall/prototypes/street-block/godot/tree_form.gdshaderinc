@@ -1,0 +1,138 @@
+// A TREE OF ITS OWN (the photographic look). The kit has six trees and a town has thousands. On photographs of New York no two
+// crowns are alike: one is half as wide again as the next, one yellow-green beside one of a dull blue-green, and each is a heap
+// of leafy boughs 2 to 4 m wide, lit on top, with nearly black gaps between them. All of that comes from the tree's place here
+// and takes no memory: the leaves, the wood, the copy seen from afar and every shadow call the same lines, so they stay one tree.
+
+const float TUFT = 0.85;    // metres between the middles of two tufts of leaves
+const vec3 SQUAT = vec3(1.0, 1.35, 1.0);      // both are flatter than they are wide
+
+// Boughs and tufts are for High up: on Low and Medium `photo_look`.x is 0.6 (photo_look.gd).
+#define FINE (photo_look.x > 0.75)
+
+// Steady numbers, 0 to 1, from where a tree stands. form: how wide it is, how tall, and which way it leans; hue: how yellow its
+// green, how light, how early its autumn, and how its boughs fall.
+void tree_dice(vec2 place, out vec4 form, out vec4 hue) {
+	vec4 q = fract(floor(place.xyxy * 4.0 + 0.5) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+	q += dot(q, q.wzxy + 33.33);
+	form = fract((q.xxyz + q.yzzw) * q.zywx);
+	hue = fract((q.wxzy + q.zwyx) * q.yxwz + form.wzyx * 7.0);
+}
+
+vec3 spot(vec3 cell) {
+	vec3 q = fract(cell * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.xxy + q.yxx) * q.zyx);
+}
+
+// The nearest of the middles strewn through a crown, one to a cube of `size` metres: xyz from it to p, w how far off in cubes
+// (0 to about 0.85: from 0.5 on one is between two of them).
+vec4 clump_at(vec3 p, float size, float own) {
+	vec3 g = p * SQUAT / size + own * vec3(17.0, 5.0, 11.0);
+	vec3 low = floor(g - 0.5);
+	vec4 near = vec4(0.0, 0.0, 0.0, 9.0);
+	for (int i = 0; i < 8; i++) {
+		vec3 cell = low + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+		vec3 d = g - cell - 0.5 - 0.66 * (spot(cell) - 0.5);
+		float off = dot(d, d);
+		if (off < near.w) near = vec4(d, off);
+	}
+	return vec4(near.xyz * size, sqrt(near.w));
+}
+
+// metres between the middles of two boughs, in a crown that reaches so far from its middle: a young tree has small ones
+float bough_size(float reach) { return clamp(0.68 * reach, 1.0, 3.0); }
+
+// how much wider than the kit's crown this one is, and how much taller
+vec2 tree_size(vec4 form) {
+	return vec2(mix(0.92, 1.40, form.x), mix(0.86, 1.20, form.y) - 0.08 * (form.x - 0.5));
+}
+
+// A point of the kit's tree (its own metres, the trunk at 0) in this tree: wider or taller, leaning, and fuller on the side it
+// leans to, as a street tree grows toward the light.
+vec3 tree_bend(vec3 v, vec4 form, vec4 hue) {
+	vec2 size = tree_size(form);
+	vec2 lean = form.zw - 0.5;
+	vec2 way = v.xz / max(length(v.xz), 0.01);
+	float high = clamp((v.y - 3.0) / 6.0, 0.0, 1.0);
+	float side = 0.34 * dot(way, lean) + 0.24 * dot(vec2(way.x * way.x - way.y * way.y, 2.0 * way.x * way.y), hue.wx - 0.5)
+		+ 0.06 * sin(0.9 * v.y + 3.0 * way.x + 37.0 * hue.y);
+	float wide = size.x * (1.0 + side) * (1.0 + (0.55 * hue.w - 0.30) * (0.5 - high));
+	v.xz *= mix(1.0, wide, smoothstep(1.4, 4.6, v.y));      // (the trunk keeps its girth)
+	v.y += max(v.y - 2.4, 0.0) * (size.y - 1.0);
+	v.xz += lean * 0.13 * max(v.y - 0.4, 0.0);
+	return v;
+}
+
+// Where that puts the crown's middle. It stands over the trunk, so only how tall the tree is and its lean move it.
+vec3 tree_mid(vec3 v, vec4 form) {
+	v.y += max(v.y - 2.4, 0.0) * (tree_size(form).y - 1.0);
+	v.xz += (form.zw - 0.5) * 0.13 * max(v.y - 0.4, 0.0);
+	return v;
+}
+
+// How much of the sun comes through the leaves between a point of the crown and its skin. p is where it is, in halves of the
+// crown from its middle (1 at the skin), sun the way to it in the same measure: two and a half metres in, half of it is left.
+float through_crown(vec3 p, vec3 sun) {
+	float a = dot(sun, sun);
+	float b = dot(p, sun);
+	float c = dot(p, p) - 1.0;
+	return exp(-0.24 * max((-b + sqrt(max(b * b - a * c, 0.0))) / a, 0.0));
+}
+
+// From farther off one does not see how deep in its bough a leaf hangs, one sees a mound of leaves. So it gets the light the mound's
+// skin has in front of it, or the crown would be a heap of light and dark specks (photographs have half as much of those as the
+// leaves each in their own light). d is the way to the eye, in `bough`'s measure: how far along it that skin lies.
+float mound(vec3 bough, vec3 d) {
+	float a = dot(d, d);
+	float b = dot(bough, d);
+	return (sqrt(max(b * b - a * (dot(bough, bough) - 0.27), 0.0)) - b) / a;
+}
+
+// THE LIGHT IN A CROWN, the same sums for every copy of the tree, so that nothing changes where one takes over from the next.
+// bough: where a point is in its bough, in sizes of one; tuft: in its tuft (clump_at), and `shown` how much that counts: once it is
+// too small to draw, its mean; skin: in halves of the crown from its middle; way: toward the sun in that measure; leaves: how much
+// of them hangs (none in winter); fine: with boughs and tufts. Gives back x how much of the sun gets there, y how much of the sky,
+// and n the way the leaves around it face.
+vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 sun, float leaves, bool fine, out vec3 n) {
+	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.22, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
+	n = normalize(skin + 0.001) * 0.9;
+	if (fine) {
+		float between = smoothstep(0.42, 0.78, length(bough));
+		float gap = smoothstep(0.36, 0.74, tuft.w);
+		light.x *= clamp(0.66 + 0.75 * dot(bough, sun), 0.20, 1.10) * (1.0 - 0.45 * between)
+			* mix(0.80, clamp(0.90 + 0.85 * dot(tuft.xyz, sun) / (0.5 * TUFT), 0.10, 1.7) * (1.0 - 0.65 * gap), shown);
+		light.y *= 0.80 * (1.0 - 0.50 * between) * mix(0.80, 1.1 - 0.85 * gap, shown);
+		n += bough * 1.2 + tuft.xyz / (0.5 * TUFT) * 0.5 * shown;
+	} else {
+		light *= vec2(0.53, 0.50);
+	}
+	// Thin twigs show the sun as much shade as light from every side, so a bare crown has no light and dark half.
+	n = normalize(n * leaves + vec3(0.0, 0.35, 0.0) + sun * 0.6);
+	return mix(vec2(0.30, 0.55), light, leaves);
+}
+
+// its own green, over what its kind has: from yellow-green to a dull blue-green, lighter and darker
+vec3 tree_green(vec4 hue) {
+	vec3 c = hue.x < 0.5 ? mix(vec3(0.90, 0.95, 1.08), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.03, 1.03, 0.95), hue.x * 2.0 - 1.0);
+	return c * mix(0.74, 1.22, hue.y);
+}
+
+// The year as this tree has it: in October one stands gold beside one still green, in November one bare beside one still brown.
+// `season` is the town's: 0 spring, 0.25 summer, 0.6 autumn, 1 winter. x: when its leaves turn, y: how many have fallen.
+vec2 tree_year(vec4 hue, float season) {
+	float early = hue.z - 0.5;
+	return vec2(season + 0.16 * early, smoothstep(0.64, 0.92, season + 0.10 * early));
+}
+float turned_by(float year) { return smoothstep(0.50, 0.68, year); }
+
+// its leaves' colour once they have: its kind's, and from gold to russet by the tree
+vec3 tree_gold(vec4 hue, vec3 kind) {
+	return kind * mix(vec3(1.25, 1.35, 1.1), vec3(0.85, 0.62, 0.85), hue.x) * mix(0.8, 1.2, hue.y);
+}
+
+// The sky shines through the leaves as well as on them (Godot's BACKLIGHT is for the sun alone), yellower than it came: a leaf
+// lets through nearly as much as it gives back, and half of the crown hangs the other way up.
+const vec3 SKY_THROUGH = vec3(1.45, 1.50, 1.25);
+
+const vec3 TWIG = vec3(0.108, 0.091, 0.076);       // bare twigs, gray-brown; with snow on them
+const vec3 TWIG_SNOW = vec3(0.38, 0.365, 0.355);

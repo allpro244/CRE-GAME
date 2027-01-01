@@ -1307,7 +1307,8 @@ of it the page drawing itself. Left as it was: about 0.1 s after the month is dr
 Great City x Metropolis, map 20261216, economy 777, two months from saves at years 1, 10 and 30. Started from commit `f5b879c`.
 Four economy changes came in on the way (larger buyers #2265, closing times #2272, block demand #2254, private owners' money #2294)
 and gave every month new results, so "before" here is the newest main with this round's changes taken out, and both sides play the
-same saves. **The owner's PC has not been measured yet**: one run of Benchmark.cmd on this will say what it comes to there.
+same saves: #2309, #2308, #2304, #2301, #2298, #2293, #2291, #2289, #2283 to #2278 and #2266 reverted in that order, which they do cleanly.
+**The owner's PC has not been measured yet**: one run of Benchmark.cmd on this will say what it comes to there.
 
 Work a month, counted on one core:
 

@@ -1,6 +1,6 @@
 # THE LIGHT IN THE STREETS. In a photograph of a city half of what one sees is in shade, and no two pieces of shade are alike:
 # a wall is lit by as much sky as its street leaves open and by the sunlit wall across from it. So the air over the town is
-# cut into cells some four metres wide, and the card works out for each how much light comes from which side (LIGHT_GLSL),
+# cut into cells four to eight metres wide, and the card works out for each how much light comes from which side (LIGHT_GLSL),
 # from the same field of roof heights and wall colours the windows already reflect (world.gd ReflectionField). Every surface
 # reads its own shade from it (city_light.gdshaderinc) in place of one flat fill.
 #
@@ -13,8 +13,8 @@ const LEVELS := 16
 const SLAB := 32               # cells a side worked out at once
 const ROUNDS := 3              # rounds for a town that begins (within 4% of the light it ends at); two after a change of it, one for a new sun
 const ROOFS := 0.3             # what a roof gives back, where the field only has the walls' colour
-const COLUMNS := 336000        # the most columns of cells (the Great City: 5 m apart); a small town has them 4 m apart
-const PITCH := 4.0
+const COLUMNS := 131000        # the most columns of cells, 50 MB (the Great City: 8 m apart; 5 m took 129 MB and looked the same)
+const PITCH := 4.0             # and no nearer than this (a small town)
 
 var ready := false
 var resting := false
@@ -22,7 +22,7 @@ var rd: RenderingDevice
 var cells := Vector3i.ZERO
 var top := 100.0
 var box := Rect2()
-var per_frame := 12            # slabs a frame: the Great City's 340 in half a second
+var per_frame := 6             # slabs a frame: a town's 130 in some 20 frames
 var worked := 0                # slabs worked out since the town began
 var due := 0                   # and those still to do
 

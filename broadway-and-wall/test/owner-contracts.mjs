@@ -8,16 +8,14 @@ process.env.BW_SEED="77";
 const E=await qaEngine();
 const {parcels,bbls,adjacency}=loadCity(0,E.normalizeParcels);
 let g=E.firstListings(E.newGame(77,parcels,20_000_000,{inherit:4}),parcels,bbls);
-const count={owners:0,loans:0,principal:0,closes:0,tax:0,costs:0,saved:0,contractors:0,jobs:0};
+const count={owners:0,loans:0,principal:0,closes:0,tax:0,costs:0,contractors:0,jobs:0};
 function sale(x,price,receipt){
-  const {costs,tax,penalty,cash,saved,loan,deed}=receipt;
-  // what the owner has, in its account and put by for its next building (privatebuyers.rs bank)
-  const balance=(g.holderCash?.[x.holderId]??0)+(g.holderSaved?.[x.holderId]?.usd??0);
+  const {costs,tax,penalty,cash,loan,deed}=receipt;
+  const balance=g.holderCash?.[x.holderId]??0;
   assert(costs>0 && tax>=0 && penalty>=0);
   const payoff=Math.min(x.balance,price-costs);
   const prepay=payoff<x.balance?0:Math.min(penalty,price-costs-payoff);
-  assert(saved>=0);
-  assert.equal(cash+saved,Math.round(balance+price-costs-payoff-prepay-tax),"seller proceeds "+x.bbl);
+  assert.equal(cash,Math.round(balance+price-costs-payoff-prepay-tax),"seller proceeds "+x.bbl);
   assert.equal(loan,null,"unreleased mortgage");
   assert.equal(deed,null,"unreleased title");
 }
@@ -83,8 +81,7 @@ for(let m=1;m<=12;m++){
     sale(x,price,result);
     assert.throws(()=>sale(x,price,{...result,costs:result.costs+1e6}),/seller proceeds/);
     assert.throws(()=>sale(x,price,{...result,loan:x}),/unreleased mortgage/);
-    assert.throws(()=>sale(x,price,{...result,saved:result.saved+1e6}),/seller proceeds/);
-    count.closes++; count.tax+=result.tax; count.costs+=result.costs; count.saved+=result.saved;
+    count.closes++; count.tax+=result.tax; count.costs+=result.costs;
   }
   service();
   work();

@@ -3963,7 +3963,7 @@ pub struct HoldingSaleOffer {
 pub struct HoldingSaleOfferCover {
     pub from: String,
     pub price: JsNum,
-    /// The id it bid under (a private owner has no firm to be found by name).
+    /// The firm's id.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub id: Option<String>,
 }
 

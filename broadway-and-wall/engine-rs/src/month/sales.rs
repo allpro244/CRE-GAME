@@ -672,6 +672,8 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let live: Vec<f64> = x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| b.price.0).collect();
     // (one your broker may take is answered this month, and you hear what came of it: broker_answers)
     if x.instructions.as_ref().and_then(|i| i.acceptAtOrAbove).is_some_and(|a| live[0] >= a.0) { return; }
+    // (and so is every bid where your broker counters them: what comes of it is on your desk, or stays with the broker)
+    if super::standingorders::counters_bids(s) { return; }
     let title = if n == 1 { format!("{} has bid on {}", new.name, rec.address) } else { format!("{n} new bids on {}", rec.address) };
     let top = new.price.0;
     let body = format!("{} from {}{}. {} Good to {}.", money(top), new.name,
@@ -698,7 +700,7 @@ pub fn best_now(h: &Holding) -> f64 {
 }
 fn bid_defaults() -> Bid {
     Bid { name: String::new(), firmId: None, price: crate::state::JsNum(0.0), credibility: crate::state::JsNum(0.0), note: String::new(), dropped: None, plan: None, max: None,
-        countered: None, atM: None, open: None, counterM: None, expiresM: None, read: None, r#final: None, held: None }
+        countered: None, atM: None, open: None, counterM: None, expiresM: None, read: None, r#final: None, closeM: None, held: None }
 }
 
 /// The last month a number put on your deed stands: two months on, the life every offer here has always had ("Good for
@@ -878,6 +880,9 @@ fn no_bids_left(s: &mut GameState, bbl: &str) {
 /// The signed contract a building is being sold on, in words: who is buying it, at what, and when it closes. None: it is
 /// free to be offered.
 pub fn under_contract(s: &GameState, bbl: &str) -> Option<String> {
+    if let Some((b, m)) = super::portfolio::signed(s).filter(|_| s.portfolioSale.iter().any(|x| x.bbls.iter().any(|b| b == bbl))) {
+        return Some(format!("Under contract to {} in a package at {}, closing {}.", b.name, money(b.price.0), super::econ::month_label(m)));
+    }
     let o = s.holdings.get(bbl)?.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true))?;
     Some(format!("Under contract to {} at {}, closing {}.", o.from.as_deref().unwrap_or("a buyer"), money(o.price.0), super::econ::month_label(o.expiresM.0)))
 }
@@ -1034,6 +1039,60 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     Ok(())
 }
 
+/// The months every bid and offer on your deeds needs to close, written on it once: what you compare it by, and what you sign.
+fn stamp_closings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let keys: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.as_ref().is_some_and(|x| x.offer.is_some() || x.bids.iter().flatten().next().is_some())).map(|(k, _)| k.to_string()).collect();
+    for bbl in &keys { stamp_closing(s, p, bbl); }
+}
+fn stamp_closing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
+    let Some(sale) = sale_of(s, bbl).cloned() else { return };
+    let Some(rec) = rec_of(s, p, bbl) else { return };
+    let takes = |s: &mut GameState, id: Option<&str>, name: Option<&str>, price: f64| match id.and_then(super::privatebuyers::of_key) {
+        Some(who) => Some(JsNum(super::closing::owner_closing_months(s, p, who, &rec, price))),
+        None => street_buyer_of(s, id, name).map(|i| JsNum(super::closing::closing_months(s, p, i, &rec, price))),
+    };
+    if let Some(o) = sale.offer.as_ref().filter(|o| o.closeM.is_none() && o.contract != Some(true)) {
+        let k = takes(s, o.firmId.as_deref(), o.from.as_deref(), o.price.0);
+        sale_mut(s, bbl).offer.as_mut().unwrap().closeM = k;
+    }
+    for (i, b) in sale.bids.iter().flatten().enumerate().filter(|(_, b)| b.closeM.is_none() && b.dropped != Some(true)) {
+        let k = takes(s, b.firmId.as_deref(), Some(&b.name), b.price.0);
+        sale_mut(s, bbl).bids.as_mut().unwrap()[i].closeM = k;
+    }
+}
+/// YOU SAY YES TO AN OFFER, AND IT CLOSES WHEN ITS BUYER IS READY (owner, 2026-12-31: "you should not be able to force a seller to
+/// close now, right now you can and you get the money"). The contract is signed today, the money comes on its closing month
+/// (apply_sale_instructions). It is not signed where the sale could not close as things stand, nor, for your broker (`broker`),
+/// where it would leave you short.
+pub(crate) fn sign_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, broker: bool) -> Result<(), String> {
+    let Some(o) = sale_of(s, bbl).and_then(|x| x.offer.clone()) else { return Err("No live offer.".into()) };
+    if o.contract == Some(true) {
+        if o.held == Some(true) || s.month.0 >= o.expiresM.0 { return accept_sale_offer(s, p, bbl); }
+        return Err(format!("The sale closes in {}. The buyer cannot close sooner.", super::econ::month_label(o.expiresM.0)));
+    }
+    if s.month.0 > o.expiresM.0 { return Err("That offer lapsed.".into()); }
+    stamp_closing(s, p, bbl);
+    let before = s.clone();
+    let m = s.month.0;
+    let close_m = {
+        let x = sale_mut(s, bbl).offer.as_mut().unwrap();
+        x.expiresM = JsNum(m + x.closeM.map_or(T::CONTRACT_CLOSE_M, |v| v.0));
+        (x.contract, x.held, x.heldWhy, x.retrade) = (Some(true), None, None, None);
+        x.expiresM.0
+    };
+    let signed = s.clone();
+    let r = accept_sale_offer(s, p, bbl);
+    let short = broker && (vehicle_short_at_close(&before, s) || s.cash.0 < 0.0 && s.cash.0 < before.cash.0);
+    if r.is_err() || short {
+        *s = before;
+        return Err(r.err().unwrap_or_else(|| "after the loan payoff and tax you would be short of cash.".into()));
+    }
+    *s = signed;
+    let addr = rec_of(s, p, bbl).map_or(bbl.to_string(), |r| r.address);
+    news(s, "deal", format!("Under contract · {addr} · {} · {}. Closes {}.", o.from.as_deref().unwrap_or("the buyer"), money(o.price.0), super::econ::month_label(close_m)));
+    Ok(())
+}
+
 /// actions.ts declineSaleOffer: the buyer heard no, and does not ring back with the same number. The backup behind it is
 /// next in line, unless it is under `floor`, your broker's own limit.
 pub(crate) fn decline_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, floor: f64) {
@@ -1066,6 +1125,7 @@ pub(crate) fn backup_steps_up(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &
     let sale = sale_mut(s, bbl);
     let since = sale.firmT0.as_ref().and_then(|t| t.get(&id)).copied().unwrap_or(m);
     sale.offer = Some(HoldingSaleOffer { atM: Some(since), open: Some(c.price), ..bare_offer(c.price.0, good_until(m.0).0, &c.from, &id) });
+    stamp_closing(s, p, bbl);
     news(s, "deal", format!("Next in line · {} · {} still offers {}. Good for two months.", rec.address, c.from, money(c.price.0)));
     true
 }
@@ -1096,6 +1156,7 @@ fn drop_under(s: &mut GameState, bbl: &str, floor: f64) {
 fn broker_answers(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ins: &SaleInstructions, addr: &str) {
     let floor = ins.declineBelow.map_or(0.0, |v| v.0);
     drop_under(s, bbl, floor);
+    crate::actions::sell::broker_counters(s, p, bbl);
     let Some(at) = ins.acceptAtOrAbove.map(|v| v.0) else { return };
     let live = |s: &GameState| -> Vec<(usize, Bid)> { sale_of(s, bbl).and_then(|x| x.bids.as_ref()).into_iter().flatten().cloned().enumerate().filter(|(_, b)| b.dropped != Some(true)).collect() };
     let n = live(s).len();
@@ -1148,9 +1209,9 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let Some(h) = s.holdings.get(bbl) else { continue };
         let Some(sale) = h.sale.as_ref() else { continue };
         let offer = sale.offer.clone();
-        let address = || -> String { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or(bbl.clone(), |r| r.address) };
+        let address = |s: &GameState| -> String { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or(bbl.clone(), |r| r.address) };
         if let Some(o) = offer.as_ref().filter(|o| o.contract == Some(true) && o.held != Some(true) && s.month.0 == o.expiresM.0) {
-            let addr = address();
+            let addr = address(s);
             let before = s.clone();
             // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
             s.monthReserve = None;
@@ -1173,24 +1234,26 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let ins = sale.instructions.clone();
         if sale.unsolicited == Some(true) { continue; }
         if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) {
-            if let Some(ins) = ins.filter(|_| offer.is_none()) { broker_answers(s, p, bbl, &ins, &address()); }
+            if offer.is_none() { let at = address(s); broker_answers(s, p, bbl, &ins.unwrap_or(SaleInstructions { acceptAtOrAbove: None, declineBelow: None }), &at); }
             continue;
         }
+        // (one your limits neither take nor turn down is countered, where your broker counters them)
+        let limits = |o: &HoldingSaleOffer| ins.as_ref().is_some_and(|i| i.acceptAtOrAbove.is_some_and(|a| o.price.0 >= a.0) || i.declineBelow.is_some_and(|d| o.price.0 < d.0));
+        let offer = if offer.as_ref().is_some_and(|o| s.month.0 <= o.expiresM.0 && !limits(o)) {
+            crate::actions::sell::broker_counters(s, p, bbl);
+            sale_of(s, bbl).and_then(|x| x.offer.clone())
+        } else { offer };
         let (Some(o), Some(ins)) = (offer, ins) else { continue };
-        if s.month.0 > o.expiresM.0 { continue; }
-        let addr = address();
+        if s.month.0 > o.expiresM.0 || o.contract == Some(true) { continue; }
+        let addr = address(s);
         let pxs = money(o.price.0);
         if let Some(at) = ins.acceptAtOrAbove.filter(|a| o.price.0 >= a.0) {
             if o.held == Some(true) { continue; }
             let before = s.clone();
             // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
             s.monthReserve = None;
-            let r = accept_sale_offer(s, p, bbl);
-            let fund_short = vehicle_short_at_close(&before, s);
-            let cash_short = s.cash.0 < 0.0 && s.cash.0 < before.cash.0;
-            if r.is_err() || fund_short || cash_short {
+            if let Err(why) = sign_offer(s, p, bbl, true) {
                 *s = before;
-                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the loan payoff and tax you would be short of cash.".into() };
                 let off = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
                 off.held = Some(true);
                 off.heldWhy = Some(why.clone());
@@ -1224,11 +1287,11 @@ fn offer_of(s: &GameState, q: &QuietOffer) -> HoldingSaleOffer {
     let r = &s.rivals[q.top.ri];
     HoldingSaleOffer { price: JsNum(q.price), expiresM: good_until(s.month.0), countered: None, from: Some(r.name.clone()), firmId: Some(r.id.clone()), retrade: None,
         held: None, heldWhy: None, contract: None, pkg: None, max: Some(JsNum(q.top.walk)), cover: q.cover.as_ref().map(|c| HoldingSaleOfferCover { from: s.rivals[c.ri].name.clone(), price: JsNum(c.bid), id: Some(s.rivals[c.ri].id.clone()) }),
-        atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None, limit: None }
+        atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None, closeM: None, limit: None }
 }
 fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffer {
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: Some(id.into()), retrade: None, held: None, heldWhy: None, contract: None,
-        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, limit: None }
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, closeM: None, limit: None }
 }
 fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
@@ -1436,6 +1499,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
         }
     }
+    stamp_closings(s, p);
     apply_sale_instructions(s, p);
 }
 

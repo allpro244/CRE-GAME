@@ -137,7 +137,7 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let a = s.approaches.get(&bbl).unwrap().clone();
         if m > a.q.0 + 12.0 { s.approaches.remove(&bbl); continue; }
         // acquire.ts approachLive: the number is good through (askM ?? q) + CLOSE_WINDOW_M - 1
-        if !a.refused && !(m <= a.askM.unwrap_or(a.q).0 + 3.0 - 1.0) { s.approaches.remove(&bbl); continue; }
+        if (!a.refused || a.left == Some(true)) && !(m <= a.askM.unwrap_or(a.q).0 + 3.0 - 1.0) { s.approaches.remove(&bbl); continue; }
         let ask = a.ask.map_or(0.0, |v| v.0);
         // (an owner's own number stands for as long as it said: it can be low because the owner has a reason to sell)
         if a.refused || ask == 0.0 || ask.is_nan() || a.reserve.is_some() { continue; }

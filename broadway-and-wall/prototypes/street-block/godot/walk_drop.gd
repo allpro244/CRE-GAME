@@ -1,4 +1,4 @@
-# Where a person can be put down (walk mode): the person icon dragged over the map, "Walk here" on a lot, and the corner
+# Where a person can be put down (walk mode): the person icon dragged over the map, "Street view" on a lot, and the corner
 # map all ask this. A street, a pavement or a park takes them where they are let go. A building or a lot puts them on
 # the pavement in front of it, facing it. Water, marsh and rock take nobody. Also the mark on the ground under the icon.
 extends Node3D

@@ -54,6 +54,7 @@ const HAND = {
   "lenders:lenderHealth": { args: ["json", "part:creditIdx,nat.creditNat"] },
   "debt:payOffDue": { args: ["json", "json", "part:indexRate,shortIndex"] },
   "dev:classBuildCostPsf": { args: ["part:costIdx", "json"] },
+  "dev:buildCostRead": { args: ["part:costIdx,costInputIdx", "json"] },
   "dev:takeoutRead": { args: ["part:indexRate", "json", "json"] },
   "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },
   // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)

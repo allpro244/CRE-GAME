@@ -35,9 +35,12 @@ fn a_lots_price_a_foot_is_its_appraisal() {
         .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none() && !s.cityJobs.iter().flatten().any(|j| j.bbl == r.bbl)).map(|r| (r.bbl.clone(), r.lotArea.0)).collect() }));
     assert!(lots.len() > 50, "{}", lots.len());
     let mut priced = 0;
+    // (and the one the map's Value view colours it by)
+    let on_map = ask("lensValues", json!(["value"]));
     for (b, feet) in lots {
         let a = ask("cityAppraisal", json!([b]));
         let mid = ask("appraise", json!([b, a["v"]]))["mid"].as_f64().unwrap();
+        assert_eq!(on_map[&b].as_f64().unwrap().round(), mid.round(), "{b} on the map");
         assert!((a["land"].as_f64().unwrap() * feet - mid).abs() < 2.0 + mid * 1e-5, "{b}: {a} on {feet} sf, {mid}");
         // and the building it was priced on, struck the same day, is the one landRead has (landRead: today, which is that day)
         let now = ask("landRead", json!([b]));

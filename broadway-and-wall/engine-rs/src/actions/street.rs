@@ -97,7 +97,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
             let id = second.as_deref().map_or(f64::NAN, |x| { let x = x.trim(); if x.is_empty() { 0.0 } else if x.bytes().all(|c| c.is_ascii_digit() || c == b'.' || c == b'-' || c == b'+' || c == b'e' || c == b'E') { x.parse::<f64>().unwrap_or(f64::NAN) } else { f64::NAN } });
             match s.asks.as_deref().unwrap_or(&[]).iter().find(|a| a.id.0 == id) { Some(a) => to("deals", Some(a.bbl.clone())), None => to("deals", None) }
         }
-        "portfolio-bid" => to("portfolio", None),
+        "portfolio-bid" | "package-close" => to("portfolio", None),
         "watch" => to("property", second),
         "broker" | "reo" | "early-look" | "firm-offer" => to("market", second),
         "fund-close" | "fund-barred" | "fund-idle" | "fund-review" | "fund-short" | "fund-end" | "fund-advance" | "fund-raised" | "fund-stop" | "fund-over" | "no-fund" => to("investors", None),

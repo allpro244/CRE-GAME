@@ -160,7 +160,7 @@ fn a_private_owner_can_buy_yours() {
     });
     let mine: Vec<(String, f64)> = on.into_iter().filter(|(b, px)| act("executePurchase", serde_json::json!([b, px, "cash", true, 1])).is_ok()).collect();
     for (b, px) in &mine { let _ = act("listForSale", serde_json::json!([b, (px * 0.9).round(), "marketed"])); }
-    // half close the day they are signed, and half on the day the contract names
+    // half are looked at to the dollar, their month brought forward to this one, and half close by themselves on the month they name
     let (mut at_once, mut later) = (0, Vec::<(String, String)>::new());
     for turn in 0..8 {
         play();
@@ -173,6 +173,11 @@ fn a_private_owner_can_buy_yours() {
             assert!(gone.is_none(), "{}", gone.unwrap().label);
             if (at_once + later.len()) % 2 == 1 { later.push((b.clone(), who)); continue; }
             let all = |s: &GameState| engine_rs::month::privatebuyers::purse(s, &who);
+            // (nobody can be made to pay before the month they signed for)
+            assert!(act("acceptSaleOffer", serde_json::json!([b])).unwrap_err().contains("cannot close sooner"));
+            read(|s| { let m = s.month; let o = s.holdings.get_mut(b).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
+                assert!((1.0..=2.0).contains(&o.closeM.expect("an owner's bid says when it closes").0) && o.expiresM.0 == m.0 + o.closeM.unwrap().0);
+                o.expiresM = m; });
             let (cash, had) = read(|s| (s.cash.0, all(s)));
             act("acceptSaleOffer", serde_json::json!([b])).unwrap();
             at_once += 1;
@@ -187,10 +192,10 @@ fn a_private_owner_can_buy_yours() {
         }
     }
     let closed = later.iter().filter(|(b, who)| read(|s| s.streetDeedHolder.as_ref().unwrap().get(b) == Some(who))).count();
-    println!("{} buildings for sale: {at_once} sold to private owners the day they signed, {closed} of {} on the day of the contract", mine.len(), later.len());
+    println!("{} buildings for sale: {at_once} sold to private owners with the money checked, {closed} of {} on the day of the contract", mine.len(), later.len());
     // (an owner's own money is promised to one building at a time, privatebuyers.rs free: when it was not, one signed for eight
     // and closed on none. A few fall through, where so many sales in a month leave its lender short.)
-    assert!(at_once >= 5 && closed * 10 >= later.len() * 8, "{at_once} at once, {closed} of {} later", later.len());
+    assert!(at_once >= 5 && closed * 10 >= later.len() * 8, "{at_once} checked, {closed} of {} later", later.len());
 }
 
 /// An owner with money put by pays its loan out of it before its lender takes a building worth more than is owed, and pays an

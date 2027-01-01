@@ -44,7 +44,8 @@ ok("bought a building", mine.length === 1);
   for (let m = 0; m < 8 && !bids; m++) { g = E.advanceQuarter(g, parcels, bbls, adjacency); bids = g.holdings[bbl]?.sale?.bids ?? null; }
   ok("a bid list came in", !!bids && bids.length > 0, bids ? `${bids.length} bids: ${bids.map((b) => b.name).join(", ")}` : "");
   const rivals = E.livingRivals(g).map((r) => r.name);
-  ok("every bidder is a firm on the street", !!bids && bids.every((b) => rivals.includes(b.name)));
+  // (the city's private owners bid too, by the key of their own book: month/privatebuyers.rs)
+  ok("every bidder is a firm on the street or a private owner", !!bids && bids.every((b) => rivals.includes(b.name) || (b.firmId ?? "").startsWith("holder:")), bids?.map((b) => `${b.name} ${b.firmId}`).join(", "));
   const idx = bids ? bids.findIndex((b) => rivals.includes(b.name) && !b.dropped) : -1;
   if (idx >= 0) {
     const name = bids[idx].name;

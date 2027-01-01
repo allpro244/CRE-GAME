@@ -53,10 +53,11 @@ for (let m = 0; m < 60 && bought < 2; m++) {
   }
 }
 if (bought < 2) { console.log("FAIL  could not buy two office buildings"); process.exit(1); }
-// A sitting tenant rolls seven months out, so a renewal letter is due.
-const h0 = Object.values(g.holdings).find((h) => h.tenants.length);
-if (!h0) { console.log("FAIL  no tenants on the book"); process.exit(1); }
-h0.tenants[0].endM = g.month + 7;
+// The fuller building's tenants roll seven months out, so renewal letters are due. (One alone may be moving out and write
+// none: 2027-01-01, the first of them did.)
+const h0 = Object.values(g.holdings).sort((a, b) => b.tenants.length - a.tenants.length)[0];
+if (!h0.tenants.length) { console.log("FAIL  no tenants on the book"); process.exit(1); }
+for (const t of h0.tenants) t.endM = g.month + 7;
 E.touched(g);
 
 // TWO RENDERS, ONE LETTER EACH. A renewal is engineered (the roll above), so

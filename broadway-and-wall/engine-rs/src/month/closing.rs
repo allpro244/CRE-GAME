@@ -37,18 +37,26 @@ impl AcqLoan {
 /// large one, and none was found that says where one becomes the other.
 const BIG_DEAL_SF: f64 = 50_000.0;
 const MANY_LEASES: usize = 5;
+fn looks_over(s: &GameState, rec: &ParcelRecord) -> f64 {
+    let leases = s.holdings.get(&rec.bbl).map_or(0, |h| h.tenants.len());
+    if !is_land(rec) && (rec.bldgArea.0 >= BIG_DEAL_SF || leases > MANY_LEASES) { 2.0 } else { 1.0 }
+}
 /// HOW LONG A BUYER TAKES TO PAY (owner, 2026-12-31: "you might get an offer at $800k with a 1 month close, and a $1M offer with a
 /// 3 month close"). From the day you say yes it looks the property over, a month for land or a small building and two for a large
 /// one or many leases (30 to 60 days), then a month more for its lender where it borrows (about 30 days); a cash buyer has none.
 /// One whose people are all on other deals that month closes the first month they are free, inside the three a deal keeps them.
 pub fn closing_months(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64) -> f64 {
-    let leases = s.holdings.get(&rec.bbl).map_or(0, |h| h.tenants.len());
-    let looks = if !is_land(rec) && (rec.bldgArea.0 >= BIG_DEAL_SF || leases > MANY_LEASES) { 2.0 } else { 1.0 };
-    let months = looks + if AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]) > 0.0 { 1.0 } else { 0.0 };
+    let months = looks_over(s, rec) + if AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]) > 0.0 { 1.0 } else { 0.0 };
     let free = |k: f64| room::deal_room_at(s, &s.rivals[i], Some(&rec.bbl), None, s.month.0 + k) > 0.0;
     let mut k = months;
     while k < T::DEAL_WORK_M && !free(k) { k += 1.0; }
     if free(k) { k } else { months }
+}
+
+/// The same for a private owner (privatebuyers.rs): the look over, and a month for the loan its lender would write.
+pub fn owner_closing_months(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRecord, price: f64) -> f64 {
+    let borrows = super::owners::holder_by_id(s, p, who).is_some_and(|h| room::purchase_loan(price * super::streetloans::buyer_advance(s, &h, false)) > 0.0);
+    looks_over(s, rec) + if borrows { 1.0 } else { 0.0 }
 }
 
 /// rivals.ts closingCheque: the equity and the closing costs.

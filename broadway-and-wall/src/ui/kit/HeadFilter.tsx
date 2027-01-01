@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { overPage } from "@/ui/kit/overPage";
 import "./plain.css";
 
@@ -59,7 +59,7 @@ export function useHeadFilter(cols: readonly HeadCol[], get: (id: string) => Hea
     const c = cols.find((x) => x.id === id);
     if (!c) return { title: tip };
     return {
-      title: tip ? `${tip}${/[.!?]$/.test(tip) ? "" : "."} ${TELL}` : TELL, "data-filtered": on(c) || undefined,
+      title: tip ? `${tip}${/[.!?]$/.test(tip) ? "" : "."} ${TELL}` : TELL, "data-head": id, "data-filtered": on(c) || undefined,
       onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setAt({ id, x: e.clientX, y: e.clientY }); },
     };
   };
@@ -78,21 +78,36 @@ function HeadCard({ col, x, y, now, set, close }: { col: HeadCol; x: number; y: 
   const box = useRef<HTMLDivElement>(null);
   const say = (v: number | null) => (v === null ? "" : figure(v, col));
   const [lo, setLo] = useState(() => say(now.lo)), [hi, setHi] = useState(() => say(now.hi)), [has, setHas] = useState(now.has ?? "");
-  const shut = useRef(close); shut.current = close;
+  const shut = useRef(close), gone = useRef(0); shut.current = close;
   useEffect(() => {
+    window.clearTimeout(gone.current);
+    if (box.current) box.current.style.display = "";
     box.current?.querySelector<HTMLElement>("input, button")?.focus();
     const off = (e: Event) => { if (!box.current?.contains(e.target as Node)) shut.current(); };
     // (a right click on another heading opens that one's)
     document.addEventListener("mousedown", off);
-    document.addEventListener("scroll", off, true);
+    document.addEventListener("scroll", sit, true);
     const key = (e: KeyboardEvent) => {
       // Escape closes the card, not the page behind it
       if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); shut.current(); }
     };
     window.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", off, true); window.removeEventListener("keydown", key, true); };
+    const el = box.current;
+    return () => {
+      document.removeEventListener("mousedown", off); document.removeEventListener("scroll", sit, true); window.removeEventListener("keydown", key, true);
+      // the page was put away under it (a page out of sight is kept, and draws nothing new): the card goes with it
+      if (el) el.style.display = "none";
+      gone.current = window.setTimeout(() => shut.current());
+    };
   }, []);
-  const place = { left: Math.min(x, window.innerWidth - 230), top: Math.min(y + 4, window.innerHeight - 170) };
+  // under its heading, which moves as the filter's tag comes and goes over the table; where the click was if the heading is gone
+  const sit = () => {
+    const el = box.current, h = [...document.querySelectorAll<HTMLElement>(`th[data-head="${col.id}"]`)].find((e) => e.offsetParent)?.getBoundingClientRect();
+    if (!el) return;
+    el.style.left = `${Math.max(8, Math.min(h ? h.right - el.offsetWidth : x, window.innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(h ? h.bottom + 2 : y + 4, window.innerHeight - el.offsetHeight - 8))}px`;
+  };
+  useLayoutEffect(sit);
   const field = (label: string, v: string, type: (t: string) => void, hint: string) => (
     <label className="head-field"><span>{label}</span>
       <input className={"input" + (col.text ? "" : " mono")} value={v} placeholder={hint} aria-label={`${col.label} ${label.toLowerCase()}`}
@@ -102,7 +117,7 @@ function HeadCard({ col, x, y, now, set, close }: { col: HeadCol; x: number; y: 
   const give = (a: string, b: string) => set({ lo: parseFigure(a), hi: parseFigure(b) });
   const hint = `Any${col.unit === "%" ? " %" : col.unit === "$" ? " $" : ""}`;
   return overPage(
-    <div className="row-menu-list head-card" role="dialog" aria-label={`Filter ${col.label}`} ref={box} style={place}>
+    <div className="row-menu-list head-card" role="dialog" aria-label={`Filter ${col.label}`} ref={box}>
       {col.pick ? [null, ...col.pick.of].map((v) => (
         <button key={v ?? ""} type="button" className={"row-menu-item" + (v === col.pick!.now ? " row-menu-on" : "")} aria-pressed={v === col.pick!.now}
           onClick={() => { col.pick!.set(v); close(); }}>{v ?? col.pick!.all}</button>

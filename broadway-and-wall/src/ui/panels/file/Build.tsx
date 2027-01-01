@@ -1464,7 +1464,7 @@ function Commits({ p, dayOne, margin, extra, staff, game, fund, can, when = "Tod
 }
 
 /** What the total is made of: the land you already own or are buying is in it, and on a dear lot it is most of it (owner, 2027-01-01). */
-const costParts = (p: DevPlan, hedge: number) => { const land = p.landBasis + p.landCarry; return <>Land {usd(land)}<br />Building {usd(p.basisTotal + hedge - land)}</>; };
+const costParts = (p: DevPlan, hedge: number) => { const land = p.landBasis + p.landCarry; return <><span title={`${usd(p.landBasis)} for the land and ${usd(p.landCarry)} to hold it until the building opens.`}>Land {usd(land)}</span><br />Building {usd(p.basisTotal + hedge - land)}</>; };
 
 function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
   useNativeReads();

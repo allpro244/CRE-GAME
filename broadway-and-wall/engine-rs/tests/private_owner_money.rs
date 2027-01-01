@@ -182,3 +182,23 @@ fn an_owners_limit_is_its_own() {
         assert!(asked >= 20 && stepped >= 1 && refused >= 3, "{asked} limits, {stepped} past the step, {refused} sellers");
     });
 }
+
+/// What its lender's sale of a building clears over the debt is the owner's, whether or not it owns another; and a deposit it
+/// has put by goes back out of what it has put by, not out of an account with nothing in it.
+#[cfg_attr(test, test)]
+fn what_a_foreclosure_leaves_is_put_by() {
+    town();
+    read(|s, _| {
+        let (id, bbl) = ("x-gone".to_string(), s.listings[0].bbl.clone());
+        let x: ReoSurplus = serde_json::from_value(serde_json::json!({ "claim": 500_000, "owner": format!("holder:{id}") })).unwrap();
+        engine_rs::month::portfolios::settle_reo_surplus(s, &bbl, Some(&x), 800_000.0);
+        let over = pb::saved(s, &id);
+        assert!(over > 200_000.0 && over == pb::purse(s, &id), "{over} of {} put by", pb::purse(s, &id));
+        let firm = s.rivals[0].cash.0;
+        engine_rs::month::firmreview::deposit_leg(s, 0, &id, 5_000.0);
+        pb::bank(s, &id, None);
+        engine_rs::month::firmreview::deposit_leg(s, 0, &id, -5_000.0);
+        assert_eq!((s.rivals[0].cash.0, pb::purse(s, &id)), (firm, over));
+        assert!(s.holderCash.as_ref().unwrap().get(&id).unwrap().0 >= 0.0, "an owner with money put by has an account in the red");
+    });
+}

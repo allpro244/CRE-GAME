@@ -650,7 +650,11 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if court {
             let rec = lots::resolve_rec(p, s, &mut snap, &x.bbl);
             let addr = rec.as_ref().map_or(x.bbl.clone(), |r| r.address.clone());
+            let who = x.holderId.clone();
             foreclose(s, &lp, x, &addr, rec.as_ref());
+            // (the building's rent is its lender's from today)
+            read_again(s, p, &who);
+            super::privatebuyers::bank(s, &who, rec.as_ref().map(|r| r.district.as_str()));
             continue;
         }
         roll_balloon(s, p, &mut snap, &lp, x);

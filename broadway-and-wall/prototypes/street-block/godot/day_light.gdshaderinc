@@ -3,8 +3,7 @@
 global uniform vec4 day_sun;     // toward it; w how much of a lid the clouds are
 global uniform vec4 day_beam;    // a quarter of the sun's light; w see day_sky's `gain`
 global uniform vec4 day_low;     // what the air hands on: from below, from the horizon, more toward the sun; the sky's own two
-                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium, and 0 above;
-                                 // day_side.w: how far off it begins there, city_air.gd CLEARED)
+                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium; 0 above)
 global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
@@ -27,7 +26,7 @@ vec3 air_from(vec3 v) {
 // Above Medium the haze is a pass over the finished picture (city_air.gd) and this adds nothing.
 vec4 haze_to(vec3 v, float way, vec4 over) {
 	if (day_low.w <= 0.0) return over;
-	vec3 air = 1.0 - exp(-day_low.w * max(way - day_side.w, 0.0) * air_takes(day_dome.w));
+	vec3 air = 1.0 - exp(-day_low.w * way * air_takes(day_dome.w));
 	float all = 1.0 - (1.0 - over.a) * (1.0 - air.g);
 	return vec4((over.rgb * over.a * (1.0 - air) + air_from(v) * air) / max(all, 0.0001), all);
 }

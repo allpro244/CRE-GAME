@@ -1,13 +1,7 @@
 [
  {
-  "name": "cost_fin",
-  "on": "ubuntu-24.04",
-  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; echo \"== high\"; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $C $s 2>&1 | tail -2; done; echo \"== low\"; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $C $s --low 2>&1 | tail -2; done"
- },
- {
-  "name": "cost_main",
-  "on": "ubuntu-24.04",
-  "ref": "128df115e53414c67cbf8016963058b3b714e15f",
-  "run": "C=$GITHUB_WORKSPACE/.github/pictures/radv/cost.sh; echo \"== high\"; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $C $s 2>&1 | tail -2; done; echo \"== low\"; for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $C $s --low 2>&1 | tail -2; done"
+  "name": "gl_price2",
+  "run": "for s in walls.gdshader mason.gdshader; do bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all; bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low; done",
+  "on": "ubuntu-24.04"
  }
 ]

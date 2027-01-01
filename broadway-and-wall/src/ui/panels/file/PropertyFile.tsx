@@ -38,7 +38,7 @@ import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
-import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
@@ -79,6 +79,8 @@ import { ShareBar } from "@/ui/panels/markets/MarketBars";
 import "@/ui/panels/markets/today.css";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
+import { NoiSince } from "./NoiSince";
+import { useNewLook } from "@/ui/look";
 import { GODOT, siteWatch } from "@/godot/bridge";
 import { walkTo } from "@/ui/WalkDrop";
 import { useRows } from "./rows";
@@ -145,6 +147,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
 export function PropertyFile({ bbl }: { bbl: string }) {
   useNativeReads();
   useStore((s) => benchSig(s.game, bbl));
+  const late = useNewLook();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [nativeReadsVersion(), parcels, game, bbl]);
@@ -298,6 +301,12 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const gl = game.groundLeases?.[bbl];
   const lesseeBuilt = f.leasedFee && gl ? (game.built?.[bbl]?.bldgArea ?? gl.sf ?? 0) : 0;
   const room = !!studio && bench === "build" && !pick;
+  // THE NEW LOOK'S FIRST SIGHT OF A BUILDING: its figures as a list with the value over them, what to do under it, and the
+  // building beside it with who rents it. A desk or a tenant opens in the list's place, and the building stays where it is.
+  const front = late && f.built && !!f.memo && bench === "todo" && !pick;
+  const beside = late && f.built;     // (its rent roll under it, whatever is open)
+  const roll = <Roster f={f} lens={lens} pick={pick} onClick={onClick} />;
+  const roster = f.tenants.length > 0 && !(ROLL_SHUT.has(bench) && pick === null) && roll;
   // a job under way keeps the desk's page: the building it will be, its drawing and its figures
   const job = !!dev && !f.built && bench === "build" && !pick;
 
@@ -322,9 +331,9 @@ export function PropertyFile({ bbl }: { bbl: string }) {
       <IdentityM f={f} game={game} bench={bench} onBench={openBench} />
       <HistoricBanner game={game} parcels={parcels} bbl={bbl} />
       <WorkoutDesk bbl={bbl} />
-      <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
+      {!front && !(late && pick) && <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />}
 
-      <div className={"pf-main" + (dev && !f.built && !staged ? " pf-main-studio" : "")}>
+      <div className={"pf-main" + (dev && !f.built && !staged ? " pf-main-studio" : beside ? " pf-main-front" : "")}>
         <div className={"pf-stage" + (staged ? " pf-stage-benched" : "")} onClick={onClick}>
           {/* A STAGED BENCH DRAWS IN THE SLOT, and the building stays mounted
               under it, hidden: coming back to it shows the last frame at once
@@ -354,10 +363,13 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           )}
         </div>
         <div className="pf-side-col">
-          <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
-            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} roll={f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />} />
-          {f.tenants.length > 0 && !(ROLL_SHUT.has(bench) && pick === null) && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
+          {front && <SumsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} />}
+          {!(front && f.moves.length === 0) && <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
+            bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} roll={f.tenants.length > 0 && roll} />}
+          {!beside && roster}
+          {front && <NoiSince f={f} game={game} onOpen={() => openBench("history")} />}
         </div>
+        {beside && roster}
       </div>
 
       {dev && !f.built ? <JobCalendar j={jobRead(game, parcels, dev)} month={game.month} />
@@ -586,6 +598,25 @@ function factsOf(f: FileRead, game: GameState): string[] {
   return facts.filter(Boolean);
 }
 
+/** WHAT IS NEW WITH IT, under its name: two things at most, the worst first, each only where it is plainly so. */
+function newsOf(f: FileRead): string {
+  const m = f.memo;
+  if (!f.built || !m) return "";
+  const due = f.debt.monthsToMaturity;
+  const empty = f.vac.reduce((a, v) => a + Math.max(0, v.vacant - v.dead), 0);
+  const gap = m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : 0;
+  const ends = f.tenants.reduce((a, x) => a + (x.monthsLeft <= 12 ? x.rentShare : 0), 0);
+  const flats = f.flats ? f.flats.total - f.flats.leased : 0;
+  return [
+    f.debt.sweep && "Its loan is in a cash sweep",
+    due !== null && due <= 2 && (due > 0 ? `Its loan is due in ${due} month${due === 1 ? "" : "s"}` : "Its loan is due now"),
+    Math.abs(gap) >= 0.05 && `Rents run ${overUnder(gap)} market`,
+    flats > 0 && `${flats} of ${f.flats!.total} apartments ${flats === 1 ? "is" : "are"} empty`,
+    empty >= 500 && `${sf(Math.round(empty))} is empty`,
+    ends >= 0.25 && !f.flats && `${pc0(ends)} of its rent ends within a year`,
+  ].filter((x) => !!x).slice(0, 2).map((x) => `${x}.`).join(" ");
+}
+
 /** THE BUILD DESK'S BAR, in the page's own head: back to the lot, what the lot is, and what undoes the last change. */
 /** What the player has just set going, or how far along it is. */
 function BrokeGround({ dev, month }: { dev: Development; month: number }) {
@@ -628,8 +659,10 @@ function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState
   useNativeReads();
   const { h, bbl } = f;
   const facts = factsOf(f, game);
+  const says = useNewLook() ? newsOf(f) : "";
   return (
     <div className="pf-id">
+      {says && <p className="pf-says">{says}</p>}
       <div className="pf-id-facts">
         {h.sale && <span className="pf-chip pf-chip-sale">Listed {usd(h.sale.ask)}</span>}
         {h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM && <span className="pf-chip pf-chip-work">Renovating to {monthLabel(h.renovatingUntilM)}</span>}
@@ -676,17 +709,21 @@ interface Answer {
   mode?: BenchMode; lever?: LeverKey; door?: string; more?: KvRow[];
 }
 
+/** A figure that is a button. */
+const pressable = (onClick: (() => void) | undefined, on: boolean) => (onClick ? {
+  onClick, role: "button", tabIndex: 0, "aria-pressed": on,
+  // a defined word in the middle of it (DSCR, on Debt) took the click and opened the glossary page; its hover is enough here
+  onClickCapture: (e: RMouseEvent) => { if ((e.target as Element).closest(".gloss")) { e.stopPropagation(); onClick(); } },
+  onKeyDown: (e: RKeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } },
+} : {});
+
 export function Vital({ q, v, line, bad, lineTone, exact, onClick, door, on }: Omit<Answer, "mode" | "lever" | "more"> & {
   onClick?: () => void;
   /** it is open, beside the building */
   on?: boolean;
 }) {
   return (
-    <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} onClick={onClick}
-      // a defined word in the middle of the tile (DSCR, on Debt) took the click and opened the glossary page; its hover is enough here
-      onClickCapture={onClick ? (e) => { if ((e.target as Element).closest(".gloss")) { e.stopPropagation(); onClick(); } } : undefined}
-      role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
-      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
+    <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} data-answer={q} {...pressable(onClick, !!on)}>
       <div className="pf-vital-q"><span>{q}</span>{door && <em className="pf-vital-door">{door}</em>}</div>
       <div className={"pf-vital-v" + (bad ? " pf-bad" : "")} title={exact}>{v}</div>
       {line && <div className={"pf-vital-k" + (lineTone === "bad" ? " pf-bad" : lineTone === "warn" ? " pf-warn" : "")}>{line}</div>}
@@ -822,6 +859,32 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
     </div>
   );
 }
+
+/** The same answers as a list, the value over them: each still opens its desk. */
+function SumsRaw({ f, game, parcels, onDesk, onBench }: {
+  f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void; onBench: OpenBench;
+}) {
+  useNativeReads();
+  const [value, ...rest] = answersOf(f, game, parcels);
+  const press = (a: Answer) => pressable(a.mode && (a.mode === "debt" && f.leasedFee ? () => onDesk("money") : () => onBench(a.mode!, a.lever)), false);
+  return (
+    <div className="pf-sums">
+      <div className="pf-sum pf-sum-lead" data-answer={value.q} {...press(value)}>
+        <span className="pf-sum-v" title={value.exact}>{value.v}</span>
+        <span className="pf-sum-k">{value.q}{value.line && <>. <span className={lineTone(value)}>{value.line}</span></>}</span>
+        {value.door && <em className="pf-sum-door">{value.door}</em>}
+      </div>
+      {rest.map((a) => (
+        <div key={a.q} className="pf-sum" data-answer={a.q} {...press(a)}>
+          <span className="pf-sum-q">{a.q}{a.line && <i className={lineTone(a)}>{a.line}</i>}</span>
+          <span className={"pf-sum-v" + (a.bad ? " pf-bad" : "")} title={a.exact}>{a.v}</span>
+          <em className="pf-sum-door">{a.door}</em>
+        </div>
+      ))}
+    </div>
+  );
+}
+const lineTone = (a: Answer) => (a.lineTone === "bad" ? "pf-bad" : a.lineTone === "warn" ? "pf-warn" : undefined);
 
 /** The building's space, let and empty; of the empty, what is still being made ready after a move-out. */
 function SpaceBar({ f, occ }: { f: FileRead; occ: number }) {
@@ -1505,6 +1568,7 @@ const figures = <P extends { f: FileRead }>(Card: (p: P) => ReactElement<{ class
 
 const IdentityM = memo(IdentityRaw);
 const VitalsM = figures(VitalsRaw);
+const SumsM = figures(SumsRaw);
 const IncomeCardM = figures(IncomeCardRaw);
 const DebtCardM = figures(DebtCardRaw);
 const PlaceCardM = figures(PlaceCardRaw);

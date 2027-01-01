@@ -768,7 +768,8 @@ func _choose(bbl: String, tops: Array, cls: String, year: int, floors: int, area
 			if b.key == "roof": size = Vector2(b.w, b.d)
 			elif not b.trays.is_empty(): size = Vector2(b.trays[0][2] - b.trays[0][0], b.trays[0][3] - b.trays[0][1])
 			var kind := _used(cls, year, floors, area, bbl, at, PLANTED) if i == 0 else ""
-			out.append(_picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, i == 0 and floors > TANKED))
+			var tank: bool = i == 0 and floors > TANKED and b.key != "chelsea"      # (a chelsea has other ones from afar than close by)
+			out.append(_picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, tank))
 	return out
 
 

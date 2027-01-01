@@ -3852,6 +3852,9 @@ void fragment() {
 	}
 	RADIANCE = vec4(0.0);
 	float panes = clamp(R.glass+R.panel,0.0,1.0);
+	// (a design's window fills its sheet whatever its size: how many metres one metre of the sheet really is)
+	float along_wall = dot(VERTEX,(VIEW_MATRIX*vec4(tw,0.0)).xyz);
+	float real = max(0.001,length(vec2(pixel_share*dFdx(along_wall),pixel_share*dFdy(along_wall))))/pixel_x;
 	if (day_glass && panes>0.004) {
 		// GLASS BY DAY (glass_look.gdshaderinc), and how well a pixel tells one pane from the next
 		Pane p = pane_of(c,factory,fw);
@@ -3924,14 +3927,16 @@ void fragment() {
 			}
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
 			if (p.sash && photo_look.x>0.75) {
-				// insect screens in the lower sashes, a dark mesh that dulls the glass: in half the houses most windows have one, in the
-				// others one in five; and one window in twenty has a cooler there
-				float screened = fract(c.seed*91.0)<0.5 ? 0.85 : 0.2;
+				// insect screens in the lower sashes, a dark mesh of which a third is wire, and seen along the wall nearly all: in half the
+				// houses most windows have one, in the others one in three; and one window in twenty has a cooler there
+				float screened = fract(c.seed*91.0)<0.5 ? 0.90 : 0.35;
 				float mesh = mix(screened,step(fract(p.who*61.0),screened),panes_seen)*clamp((0.5-p.at.y)/max(grain,0.004)+0.5,0.0,1.0);
-				behind = mix(behind,behind*0.5+0.035*R.glass,mesh);
-				mirror *= 1.0-0.6*mesh;
-				float cooler = fam_fixed>=0 && !p.bare ? step(abs(p.who-0.9),0.025)*panes_seen*strip_coverage((p.at.x-0.5)*p.size.x,0.36*p.size.x,pixel_x)*strip_coverage((p.at.y-0.14)*p.size.y,0.14*p.size.y,pixel_y) : 0.0;
-				behind = mix(behind,vec3(0.50,0.50,0.485)*R.glass,cooler);
+				float wire = mesh*min(0.38/slant,0.92);
+				behind = mix(behind,vec3(0.045)*R.glass,wire);
+				mirror *= (1.0-wire)*(1.0-wire);
+				// (0.66 m wide, in windows one can open: over the whole foot of a wide pane it was a white board)
+				float cooler = fam_fixed>=0 && !p.bare && p.size.x*real<1.45 ? step(abs(p.who-0.9),0.025)*panes_seen*strip_coverage((p.at.x-0.5)*p.size.x,0.33/max(real,0.3),pixel_x)*strip_coverage((p.at.y-0.13)*p.size.y,0.12*p.size.y,pixel_y) : 0.0;
+				behind = mix(behind,vec3(0.33,0.33,0.315)*(1.0+0.35*cos(p.over*157.0)*(1.0-smoothstep(0.01,0.025,pixel_y)))*R.glass,cooler);
 				mirror *= 1.0-cooler;
 			}
 			// lamps by day: a ceiling panel is a sixth as bright as a white wall in the sun (2500 candela a square metre)

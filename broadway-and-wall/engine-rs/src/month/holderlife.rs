@@ -425,10 +425,10 @@ pub fn manages_until_m(s: &GameState, h: &Holder) -> Option<f64> {
     }
     if end.is_finite() { Some(end) } else { None }
 }
-/// holderLife.ts selfManagementPV.
-pub fn self_management_pv(s: &GameState, h: &Holder, mgmt_yr: f64, r: f64) -> f64 {
+/// holderLife.ts selfManagementPV, for a holder that manages its own book until `end` (manages_until_m).
+pub fn self_management_to(s: &GameState, end: Option<f64>, mgmt_yr: f64, r: f64) -> f64 {
     if !(mgmt_yr > 0.0) { return 0.0; }
-    let Some(end) = manages_until_m(s, h) else { return 0.0 };
+    let Some(end) = end else { return 0.0 };
     if end <= s.month.0 { return 0.0; }
     let t = (end - s.month.0) / 12.0;
     if r > 1e-9 { mgmt_yr * (1.0 - exp(-r * t)) / r } else { mgmt_yr * t }

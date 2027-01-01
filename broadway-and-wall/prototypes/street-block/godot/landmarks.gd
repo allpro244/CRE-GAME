@@ -38,18 +38,14 @@ func _fam(f: String) -> String:
 
 # A part's metal: its colour comes as a share of the trim's (plan.ts SIG_GOLD), in linear light.
 var _trim := Color8(0xd8, 0xd0, 0xbe).srgb_to_linear()
-func _metal(col) -> StandardMaterial3D:
+func _metal(col) -> ShaderMaterial:
 	var c := Color(0.75, 0.77, 0.8)
 	if col is Color: c = col
 	elif col is Array and col.size() >= 3:
 		c = Color(float(col[0]) * _trim.r, float(col[1]) * _trim.g, float(col[2]) * _trim.b).linear_to_srgb()
 	var key := c.to_html()
 	if not metal.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.metallic = 0.8
-		m.roughness = 0.3
-		metal[key] = m
+		metal[key] = W._flat(c, 0.3, 0.8)
 	return metal[key]
 
 

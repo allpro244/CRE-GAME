@@ -3,6 +3,7 @@
 // cells, one leaf per cell, standing off the stem to both sides, thinning out toward the card's rim.
 // Alpha-scissored (no sorting); the instance colour tints the planting.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
@@ -145,4 +146,5 @@ void fragment() {
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.16;
 	BACKLIGHT = mix(vec3(0.091,0.114,0.066), vec3(0.128,0.092,0.051),turn)*(1.0-fall);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

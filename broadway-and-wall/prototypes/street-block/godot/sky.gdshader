@@ -31,6 +31,9 @@ uniform vec3 shore_col : source_color = vec3(0.32, 0.36, 0.36);   // the near ri
 
 
 #include "res://harbor_clouds.gdshaderinc"
+#include "res://day_light.gdshaderinc"
+global uniform vec4 photo_look;   // z: the measured sun and sky (photo_look.gd)
+uniform vec3 shore_seen = vec3(0.3);   // what 11 km of air leave of the far shore's light
 
 uniform bool volume_enabled = false;
 uniform float aerosol_depth = 0.095;
@@ -99,28 +102,33 @@ void sky() {
 
 	// sky: horizon to zenith, the horizon band thickening as it nears the ground
 	float t = 1.0 - exp(-max(h, 0.0) * 6.4);
-	vec3 col = mix(horizon_col, zenith_col, t * 0.89);
-	// a pale band hugging the horizon (the long path through the air), and a deeper zenith
-	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
-	col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
-	// haze lit by the sun: the warm half of the sky at sunrise and sunset
-	// the warm glow stays near the sun (within ~20 deg) and in the horizon band; the sky
-	// above ~25 deg and away from the sun stays blue (low sun is golden hour, never sunset)
-	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 12.0);
-	float low = exp(-max(h, 0.0) * 8.0);
-	col += glow_col * glow_amt * az_glow * low;
-	col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
-	// Keep the palette at the waterline and in dense overcast. The
-	// cubemap uses the same phase response as the background.
 	float clear_air = 1.0-smoothstep(0.42,0.91,cover);
-	// The authored solar aureole already carries the tight forward peak.
-	// Limit the additional path radiance near the disc and at low sun.
-	float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
-	phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
-	col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
-	// Below the visible waterline the sky continues the sea past the
-	// camera clip. Preserve the ground color deeper in the radiance map.
-	vec3 sea = sea_at_distance(d,sd);
+	vec3 col;
+	bool measured = photo_look.z > 0.5;
+	if (measured) {
+		// The measured sky. At the horizon it is the haze that stands before the far streets (city_air.gd): they fade into it.
+		col = sky_from(d);
+		if (h < 0.07) col = mix(air_from(normalize(vec3(d.x, 0.0, d.z))), col, smoothstep(0.0, 0.07, h));
+	} else {
+		col = mix(horizon_col, zenith_col, t * 0.89);
+		// a pale band hugging the horizon (the long path through the air), and a deeper zenith
+		col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
+		col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
+		// haze lit by the sun: the warm half of the sky at sunrise and sunset
+		// the warm glow stays near the sun (within ~20 deg) and in the horizon band; the sky
+		// above ~25 deg and away from the sun stays blue (low sun is golden hour, never sunset)
+		float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 12.0);
+		float low = exp(-max(h, 0.0) * 8.0);
+		col += glow_col * glow_amt * az_glow * low;
+		col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
+		// Keep the palette at the waterline and in dense overcast. The
+		// cubemap uses the same phase response as the background.
+		// The authored solar aureole already carries the tight forward peak.
+		// Limit the additional path radiance near the disc and at low sun.
+		float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
+		phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
+		col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
+	}
 	col = mix(col,ground_col,smoothstep(0.035,0.16,-h));
 	// The shore is 11 km away, beyond the camera's 9 km far plane.
 	// Project its base downward with altitude so the exposed continuation
@@ -140,13 +148,30 @@ void sky() {
 		float far_r = (0.011+0.036*n1*n1+0.009*detail)*land;
 		float near_r = (0.006+0.020*n2*n2+0.007*detail)*inland;
 		float aa = AT_CUBEMAP_PASS ? 0.004 : 0.00085;
+		if (measured) {
+			// New York lies among low hills: nothing on its horizon stands a degree high, and the towns there end in a ragged line
+			float roofs = AT_CUBEMAP_PASS ? 0.5 : vnoise(ring * 420.0) * vnoise(ring * 1130.0 + 9.0);
+			far_r = (0.0022 + 0.0042 * n1 * n1 + 0.0008 * detail) * land;
+			near_r = (0.0012 + 0.0016 * n2 + 0.0030 * roofs) * inland;
+			aa = AT_CUBEMAP_PASS ? 0.004 : 0.00035;
+		}
 		float haze = smoothstep(0.40,0.95,cover);
 		float far_mask = (1.0-smoothstep(far_r-aa,far_r+aa,coast_h))*smoothstep(0.0,0.004,far_r);
 		float near_mask = (1.0-smoothstep(near_r-aa,near_r+aa,coast_h))*smoothstep(0.0,0.003,near_r);
-		col = mix(col,shore_col,far_mask*mix(0.41,0.20,haze));
-		col = mix(col,shore_col*(0.88+detail*0.24),near_mask*mix(0.69,0.34,haze));
+		if (measured) {
+			col = mix(col, shore_col, far_mask * shore_seen * shore_seen);
+			col = mix(col, shore_col * (0.8 + detail * 0.5), near_mask * shore_seen);
+		} else {
+			col = mix(col,shore_col,far_mask*mix(0.41,0.20,haze));
+			col = mix(col,shore_col*(0.88+detail*0.24),near_mask*mix(0.69,0.34,haze));
+		}
 	}
-	col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
+	// Below the visible waterline the sky continues the sea past the
+	// camera clip. Preserve the ground color deeper in the radiance map.
+	if (coast_h < 0.001) {
+		vec3 sea = measured ? sea_from(normalize(vec3(d.x, min(d.y, -0.002), d.z))) : sea_at_distance(d,sd);
+		col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
+	}
 
 	// Broad banks with finer wisps on the edges. Compress the projection near
 	// the horizon so a low gameplay camera still sees the shape of each bank.
@@ -163,6 +188,9 @@ void sky() {
 		float n = fbm(billow, oct);
 		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
 		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover) - 0.060*heaps;
+		// (a clear day's few heaps: the noise alone covers a third of the sky however little cloud there is)
+		float few = measured ? 0.15 * (1.0 - smoothstep(0.0, 0.34, cover)) : 0.0;
+		dens -= few;
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
 		dens -= 0.016 * clear_air;
@@ -176,7 +204,7 @@ void sky() {
 		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
 		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
 		if (volume_enabled && !AT_CUBEMAP_PASS && h > 0.014) {
-			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps);
+			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps+few);
 			c = mix(c, volume.x, 0.72);
 			lit = mix(lit, volume.y, smoothstep(0.04, 0.55, volume.x) * 0.67);
 			thick = mix(thick, volume.x, 0.65);
@@ -191,7 +219,7 @@ void sky() {
 		vec3 cc = mix(underside,c_lit*1.16,lit);
 		cc += c_lit*rim*(0.12 + 0.32*pow(max(mu,0.0),5.0))*clear_air;
 		cc = mix(cc, c_lit, (1.0 - thick) * 0.36);   // thin edges catch the light
-		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
+		if (!measured) cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
 		// Blend the lower cloud deck into the illuminated air above the shore.
 		float fade = smoothstep(0.008, 0.135, h);
@@ -209,9 +237,11 @@ void sky() {
 		float disc = smoothstep(0.99985, 0.99993, mu);
 		vec3 warm = sun_col * vec3(1.0, 0.9, 0.72);
 		float m = max(mu, 0.0);
-		col += warm * (disc * 60.0 + pow(m, 1800.0) * 4.0 + pow(m, 64.0) * 0.9 + pow(m, 8.0) * 0.12) * sun_up * clear * smoothstep(-0.02, 0.02, h);
+		// (the measured sky has its own brightness round the sun)
+		float glare = measured ? pow(m, 1800.0) * 4.0 : pow(m, 1800.0) * 4.0 + pow(m, 64.0) * 0.9 + pow(m, 8.0) * 0.12;
+		col += warm * (disc * 60.0 + glare) * sun_up * clear * smoothstep(-0.02, 0.02, h);
 	}
-	if (AT_CUBEMAP_PASS) {
+	if (AT_CUBEMAP_PASS && !measured) {
 		col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, radiance_sat);
 	}
 	COLOR = col * intensity;

@@ -81,7 +81,8 @@ export type Lens = "none" | "value" | "land" | "demand" | "owners" | "sites" | "
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 export const renderScales = [0, 85, 100, 125, 150, 200] as const;
-export const graphicsEffects = ["shadows", "ao", "ssr", "gi", "fog", "exposure", "glow", "grade"] as const;
+/** "photo" is the city's look (New or Before, godot/photo_look.gd), the rest are effects that cost frame rate. */
+export const graphicsEffects = ["photo", "shadows", "ao", "ssr", "gi", "fog", "exposure", "glow", "grade"] as const;
 export type GraphicsOverrides = {
   scale: typeof renderScales[number]; // 0 follows the preset
   aa: "auto" | "fsr2" | "fxaa" | "off";
@@ -89,6 +90,9 @@ export type GraphicsOverrides = {
   disabled: (typeof graphicsEffects[number])[];
 };
 const presetDefaults: GraphicsOverrides = { scale: 0, aa: "auto", sharpness: "auto", disabled: [] };
+/** What choosing a preset puts back: everything but the city's look, which is a taste and not a speed. */
+const presetKeepsLook = (v: GraphicsOverrides): GraphicsOverrides =>
+  v.disabled.includes("photo") ? { ...presetDefaults, disabled: ["photo"] } : presetDefaults;
 function readGraphicsOverrides(): GraphicsOverrides {
   try {
     const v = JSON.parse(localStorage.getItem("bw:graphics-overrides") ?? "{}");
@@ -1456,6 +1460,8 @@ async function settled(): Promise<void> {
 }
 /** A save is being opened (loadFrom): the campaign on screen is about to go, so nothing is decided or played on it. */
 let opening = false;
+/** A saved game is being put in place: nothing in it has just happened. */
+export const openingSave = () => opening;
 const OPENING_MSG = "A save is opening. Try again once it loads.";
 
 // Stopped before the engine is asked: a month it is playing would be lost with
@@ -2171,11 +2177,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ preferFps: v });
   },
   setGraphics: (q) => {
+    const graphicsOverrides = presetKeepsLook(get().graphicsOverrides);
     try {
-      localStorage.removeItem("bw:graphics-overrides");
+      localStorage.setItem("bw:graphics-overrides", JSON.stringify(graphicsOverrides));
       localStorage.setItem("bw:graphics", q);
     } catch { /* private mode */ }
-    set({ graphics: q, graphicsOverrides: presetDefaults, preferFps: q === "low" || q === "medium" });
+    set({ graphics: q, graphicsOverrides, preferFps: q === "low" || q === "medium" });
   },
   setGraphicsOverrides: (graphicsOverrides) => {
     try { localStorage.setItem("bw:graphics-overrides", JSON.stringify(graphicsOverrides)); } catch { /* private mode */ }

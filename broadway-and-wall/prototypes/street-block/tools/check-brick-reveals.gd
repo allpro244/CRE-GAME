@@ -3,7 +3,7 @@ const World = preload("res://world.gd")
 
 func _initialize() -> void:
 	var world := World.new()
-	world.band_mat=StandardMaterial3D.new()
+	world.band_mat=ShaderMaterial.new()
 	world.cornice_mat=ShaderMaterial.new()
 	var empty := World.MB.new()
 	for size in [Vector2(7,19),Vector2(16,10),Vector2(18,60)]:

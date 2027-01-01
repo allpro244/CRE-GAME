@@ -911,7 +911,15 @@ pub fn buys_no_more(s: &GameState, r: &Rival) -> bool {
 /// Whether the firm has signed for this deed and not closed: yours under contract to it, or another owner's.
 fn signed_on(s: &GameState, r: &Rival, bbl: &str) -> bool {
     s.holdings.get(bbl).and_then(|h| h.sale.as_ref()?.offer.as_ref()).is_some_and(|o| o.contract == Some(true) && o.firmId.as_deref() == Some(r.id.as_str()))
-        || s.negs.iter().flat_map(|n| &n.0).any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str()))
+        || signed_talk(s, r, bbl)
+}
+/// Whether the firm's talk on this deed is a signed contract. A firm has one talk a deed, under the deed's name and its own, so it is
+/// looked up and not looked for among the town's.
+fn signed_talk(s: &GameState, r: &Rival, bbl: &str) -> bool {
+    let Some(negs) = s.negs.as_ref() else { return false };
+    let signed = negs.get(&super::tapetalk::firm_neg_id(bbl, &r.id)).is_some_and(|n| n.state == NegotiationState::Psa);
+    debug_assert_eq!(signed, negs.0.iter().any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str())), "{} on {bbl}: a signed talk under another name", r.id);
+    signed
 }
 
 /// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else

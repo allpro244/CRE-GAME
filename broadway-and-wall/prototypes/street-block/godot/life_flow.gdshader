@@ -3,6 +3,7 @@
 // (life_place.gdshaderinc: the textures and the sums).
 // Parts by vertex-colour alpha as in life_car.gdshader (blender/life_kit.py).
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_place.gdshaderinc"
@@ -53,4 +54,5 @@ void fragment() {
 	CLEARCOAT = coat;
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

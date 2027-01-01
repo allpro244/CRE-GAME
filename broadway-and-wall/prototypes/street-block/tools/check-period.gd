@@ -163,7 +163,7 @@ func run() -> void:
 	var cell := MeshInstance3D.new()
 	world._finish_cell(cell)
 	var panel: Mesh = world.finish_meshes[part_name]
-	assert(panel.get_surface_count()==1 and panel.surface_get_material(0).vertex_color_use_as_albedo)
+	assert(panel.get_surface_count()==1 and panel.surface_get_material(0).get_shader_parameter("vcol"))
 	var bounds := panel.get_aabb()
 	assert(bounds.size.is_equal_approx(Vector3(3.6,1.35,1.35)))
 	assert(bounds.position.is_equal_approx(Vector3(-1.8,0,0)))

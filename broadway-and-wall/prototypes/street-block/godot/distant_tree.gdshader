@@ -1,6 +1,7 @@
 // One opaque surface for the distant wood and foliage. Only the crown
 // contracts in autumn. Forks stay open against the winter sky and snow.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 global uniform float city_season;
 global uniform float city_snow;
@@ -36,4 +37,5 @@ void fragment() {
 	ALBEDO = mix(shade,filtered,UV.x);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.18;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

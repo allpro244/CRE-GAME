@@ -12,6 +12,7 @@
  * capRateFor, leaseholdQuote...). Every button is the store's own action.
  */
 import { OffMarket } from "@/ui/panels/file/OffMarket";
+import { CounterOrder } from "@/ui/panels/CounterOrder";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { buyerFailed, cashWords, closesIn, closing, closingFailed, closingFailedWhy, closingWords, taxWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
@@ -414,13 +415,15 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
       {take !== null && <div className="pf-fx-note">Calls for final bids if there are several, then accepts the best. Never signs if you would owe cash.</div>}
       {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
       {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}
+      <CounterOrder />
     </>
   );
   const limits: Limit[] = [
     ...(take !== null ? [{ id: "take", v: take, set: setTake, name: "Accept at or over", kind: "take" as const }] : []),
     ...(pass !== null ? [{ id: "pass", v: pass, set: setPass, name: "Decline under", kind: "pass" as const }] : []),
   ];
-  const says = [take !== null && `Accept ${usd(take)}`, pass !== null && `decline ${usd(pass)}`].filter(Boolean).join(", ");
+  const within = useStore((s) => s.game!.standing?.counterWithin);
+  const says = [take !== null && `Accept ${usd(take)}`, pass !== null && `decline ${usd(pass)}`, within !== undefined && "counter the rest at asking"].filter(Boolean).join(", ");
   const same = (start?.acceptAtOrAbove ?? null) === take && (start?.declineBelow ?? null) === pass;
   return { ins, bad, body, limits, same, says: says ? capFirst(says) : "None" };
 }

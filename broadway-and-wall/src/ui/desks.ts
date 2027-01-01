@@ -2,6 +2,7 @@ import { debtBook } from "@/ui/kit/derive";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
+import { bidsForYou, offerWithBroker } from "@/ui/bidsSeen";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
@@ -141,8 +142,8 @@ export type TabCounts = Partial<Record<Page, number>> & {
 };
 
 /** A buyer waits for your answer on this building: an offer you have not signed, or one reopened, or bids still in. */
-export const buyerWaits = (h: Holding): boolean =>
-  (!!h.sale?.offer && !(h.sale.offer.contract && !h.sale.offer.held)) || !!h.sale?.bids?.some((b) => !b.dropped);
+export const buyerWaits = (g: GameState, h: Holding): boolean =>
+  (!!h.sale?.offer && !(h.sale.offer.contract && !h.sale.offer.held) && !offerWithBroker(g, h.sale)) || bidsForYou(g, h.sale).length > 0;
 
 export function tabCounts(g: GameState, parcels: ParcelTable | null): TabCounts {
   const loisOnDesk = g.lois.filter((l) => loiNeedsPrincipal(g, l)).length;
@@ -153,7 +154,7 @@ export function tabCounts(g: GameState, parcels: ParcelTable | null): TabCounts 
     + asksOnDesk
     + Object.keys(g.talks ?? {}).length
     + (g.portfolioSale?.bids?.filter((b) => b.signedM === undefined).length ?? 0)
-    + Object.values(g.holdings).filter(buyerWaits).length;
+    + Object.values(g.holdings).filter((h) => buyerWaits(g, h)).length;
   // What happened THIS MONTH that was not routine.
   // Off-market files lapse when their number does (approachLastM) whether or not
   // anybody read them, so they are counted like News: what wants an answer.

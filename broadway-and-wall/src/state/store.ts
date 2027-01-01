@@ -2576,6 +2576,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = await gameAfter(setStanding, [game, o]);
     if (!next) return;
     set({ game: next });
+    if (o.counterWithin !== undefined && game.standing?.counterWithin === undefined) toast(`Your broker counters every offer at asking. You see offers within ${Math.round(o.counterWithin * 100)}%.`);
     void persist(next);
   },
 

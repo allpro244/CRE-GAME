@@ -9361,11 +9361,13 @@ pub struct StandingOrders {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub parts: Option<bool>,
     /// ... where it costs this much or less
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub partsMax: Option<JsNum>,
+    /// counter every bid under your asking price at that price, and leave you the ones within this share of it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub counterWithin: Option<JsNum>,
     /// the cash the line of credit's sweep leaves
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keep: Option<JsNum>,
 }
 
-/// One thing an order did: `k` renew (a year's rent), walked (the rent of a tenant its counter lost), parts (its cost) or sweep (paid on the line in a month).
+/// One thing an order did: `k` renew (a year's rent), walked (the rent of a tenant its counter lost), parts (its cost), bid (what a bidder came up to) or sweep (paid on the line in a month).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct StandingDid {

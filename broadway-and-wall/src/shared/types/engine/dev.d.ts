@@ -1015,10 +1015,12 @@ export interface StandingOrders {
     parts?: boolean;
     /** ...where it costs this much or less. */
     partsMax?: number;
+    /** Counter every offer under your asking price at that price, and show you the ones within this share of it. */
+    counterWithin?: number;
     /** The cash the line of credit's sweep leaves. */
     keep?: number;
 }
-export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "sweep"; bbl?: string; name?: string; v: number }
+export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "bid" | "sweep"; bbl?: string; name?: string; v: number }
 export declare function setStanding(s: GameState, orders: StandingOrders): GameState;
 /**
  * THE HOUSE POLICY, and it applies to the book you already own.

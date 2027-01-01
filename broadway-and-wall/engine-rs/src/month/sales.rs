@@ -637,6 +637,8 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let live: Vec<f64> = x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| b.price.0).collect();
     // (one your broker may take is answered this month, and you hear what came of it: broker_answers)
     if x.instructions.as_ref().and_then(|i| i.acceptAtOrAbove).is_some_and(|a| live[0] >= a.0) { return; }
+    // (and so is every bid where your broker counters them: what comes of it is on your desk, or stays with the broker)
+    if super::standingorders::counters_bids(s) { return; }
     let title = if n == 1 { format!("{} has bid on {}", new.name, rec.address) } else { format!("{n} new bids on {}", rec.address) };
     let top = new.price.0;
     let body = format!("{} from {}{}. {} Good to {}.", money(top), new.name,
@@ -1089,6 +1091,7 @@ fn drop_under(s: &mut GameState, bbl: &str, floor: f64) {
 fn broker_answers(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ins: &SaleInstructions, addr: &str) {
     let floor = ins.declineBelow.map_or(0.0, |v| v.0);
     drop_under(s, bbl, floor);
+    crate::actions::sell::broker_counters(s, p, bbl);
     let Some(at) = ins.acceptAtOrAbove.map(|v| v.0) else { return };
     let live = |s: &GameState| -> Vec<(usize, Bid)> { sale_of(s, bbl).and_then(|x| x.bids.as_ref()).into_iter().flatten().cloned().enumerate().filter(|(_, b)| b.dropped != Some(true)).collect() };
     let n = live(s).len();
@@ -1141,9 +1144,9 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let Some(h) = s.holdings.get(bbl) else { continue };
         let Some(sale) = h.sale.as_ref() else { continue };
         let offer = sale.offer.clone();
-        let address = || -> String { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or(bbl.clone(), |r| r.address) };
+        let address = |s: &GameState| -> String { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or(bbl.clone(), |r| r.address) };
         if let Some(o) = offer.as_ref().filter(|o| o.contract == Some(true) && o.held != Some(true) && s.month.0 == o.expiresM.0) {
-            let addr = address();
+            let addr = address(s);
             let before = s.clone();
             // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
             s.monthReserve = None;
@@ -1166,12 +1169,18 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let ins = sale.instructions.clone();
         if sale.unsolicited == Some(true) { continue; }
         if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) {
-            if let Some(ins) = ins.filter(|_| offer.is_none()) { broker_answers(s, p, bbl, &ins, &address()); }
+            if offer.is_none() { let at = address(s); broker_answers(s, p, bbl, &ins.unwrap_or(SaleInstructions { acceptAtOrAbove: None, declineBelow: None }), &at); }
             continue;
         }
+        // (one your limits neither take nor turn down is countered, where your broker counters them)
+        let limits = |o: &HoldingSaleOffer| ins.as_ref().is_some_and(|i| i.acceptAtOrAbove.is_some_and(|a| o.price.0 >= a.0) || i.declineBelow.is_some_and(|d| o.price.0 < d.0));
+        let offer = if offer.as_ref().is_some_and(|o| s.month.0 <= o.expiresM.0 && !limits(o)) {
+            crate::actions::sell::broker_counters(s, p, bbl);
+            sale_of(s, bbl).and_then(|x| x.offer.clone())
+        } else { offer };
         let (Some(o), Some(ins)) = (offer, ins) else { continue };
         if s.month.0 > o.expiresM.0 || o.contract == Some(true) { continue; }
-        let addr = address();
+        let addr = address(s);
         let pxs = money(o.price.0);
         if let Some(at) = ins.acceptAtOrAbove.filter(|a| o.price.0 >= a.0) {
             if o.held == Some(true) { continue; }

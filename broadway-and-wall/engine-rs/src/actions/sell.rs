@@ -365,6 +365,63 @@ fn counter_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &s
     Answer::msg(format!("{head}: {tail}"))
 }
 
+/// YOUR STANDING ORDER ON BIDS (month/standingorders.rs): your broker puts your asking price to every bidder under it, as you
+/// would with counter_all. One further off than the order shows you is asked each month. One inside that is asked once and is
+/// yours from then on: a buyer near the end of its search walks from a price over its limit, and a bid you want to see is not
+/// put at that risk again without you.
+pub(crate) fn broker_counters(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) {
+    use crate::month::standingorders::{broker_has, counters_bids, did};
+    if !counters_bids(s) { return; }
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()).filter(|x| x.unsolicited != Some(true)) else { return };
+    let px = sale.ask.0;
+    // (each firm is asked on today's money, as when you ask)
+    let noted = s.monthReserve.take();
+    let mut came: Vec<(String, f64, f64)> = Vec::new();
+    if let Some(o) = sale.offer.as_ref() {
+        // a quiet listing's one offer. (With a broker the offer is a bid you took, or the next in line: both are yours.)
+        let fresh = o.contract != Some(true) && o.held != Some(true) && o.countered != Some(true) && o.retrade.is_none() && o.counterM.is_none_or(|c| c.0 != s.month.0);
+        if sale.mode != Some(HoldingSaleMode::Marketed) && fresh && o.price.0 < px && (o.counterM.is_none() || broker_has(s, &sale, o.price.0)) {
+            let (was, who) = (o.price.0, o.from.clone().unwrap_or_default());
+            let _ = counter_sale(s, p, bbl, Some(px));
+            if let Some(now) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.offer.as_ref()).filter(|n| n.from == o.from).map(|n| n.price.0) { came.push((who, was, now)); }
+        }
+    } else if sale.round.map_or(0.0, |v| v.0) == 0.0 {
+        let bids = sale.bids.clone().unwrap_or_default();
+        let ask = |b: &Bid| b.dropped != Some(true) && b.r#final != Some(true) && b.price.0 < px && b.counterM.is_none_or(|c| c.0 != s.month.0)
+            && (b.countered != Some(true) || broker_has(s, &sale, b.price.0));
+        let to: Vec<usize> = (0..bids.len()).filter(|&i| ask(&bids[i])).collect();
+        let answers: Vec<_> = to.iter().map(|&i| (i, ask_bidder(s, p, bbl, i, px, rivals_of(&bids, i)))).collect();
+        for (i, (mv, read)) in answers {
+            let said = settle_answer(s, bbl, i, px, mv, read);
+            let was = bids[i].price.0;
+            match said {
+                Said::Agreed => came.push((bids[i].name.clone(), was, px)),
+                Said::Raised(now) => came.push((bids[i].name.clone(), was, now)),
+                Said::Walked if !broker_has(s, &sale, was) => {
+                    let at = rec_of(s, p, bbl).map_or_else(|| bbl.to_string(), |r| r.address);
+                    news(s, NewsItemKind::Warn, format!("{} walked · {at} · bid {}, your broker countered at {}.", bids[i].name, money(was), money(px)));
+                }
+                _ => {}
+            }
+        }
+        if !to.is_empty() { crate::month::sales::rank_bids(bids_of(s, bbl)); }
+    }
+    s.monthReserve = noted;
+    for (who, was, now) in came {
+        if now <= was || broker_has(s, &sale, now) { continue; }
+        did(s, "bid", Some(bbl), Some(&who), now);
+        if sale.offer.is_some() { continue; }   // (counter_sale has said it)
+        let at = rec_of(s, p, bbl).map_or_else(|| bbl.to_string(), |r| r.address);
+        news(s, NewsItemKind::Deal, format!("Bid raised · {at} · {who} · {} from {}, after your broker's counter.", money(now), money(was)));
+    }
+}
+/// The order as it is given: the bids already in are countered now, not next month.
+pub(crate) fn broker_counters_all(s: &mut GameState) {
+    if !crate::month::standingorders::counters_bids(s) { return; }
+    let on: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.is_some()).map(|(b, _)| b.clone()).collect();
+    lots::with_parcels(|p| for b in &on { broker_counters(s, p, b); });
+}
+
 /// actions.ts bestAndFinal(s, parcels, bbl): the list called for its best and final (the top three, on today's books).
 pub(crate) fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) -> Answer {
     let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("No bids to go back to.") };

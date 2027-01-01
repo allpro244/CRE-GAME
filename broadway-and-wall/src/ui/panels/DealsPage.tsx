@@ -38,6 +38,8 @@ import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RES
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
+import { brokerHas } from "@/ui/bidsSeen";
+import { CounterOrder } from "./CounterOrder";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
@@ -468,7 +470,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
                 <td className="n" title={askCap(game, parcels, bbl, sale.ask) ?? undefined}>{usd(sale.ask)}</td>
                 {best && net ? <>
                   <td className="n">{usdExact(best.b.price)}<div><b>{vsAsk(best.b.price, sale.ask)}</b></div></td>
-                  <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
+                  <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}{brokerHas(game, sale, best.b.price) && <div className="dim">Broker countered at asking</div>}</td>
                   <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}<div className="dim">{taxWords(net)}</div></td>
                   <td>{best.b.closeM !== undefined && `${best.b.closeM} mo`}</td>
                   <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
@@ -623,7 +625,7 @@ export function DealsPage() {
   const quietDesk = openCount === 0 && inbound.length === 0;
   const jobCount = Object.keys(game.developments).length;
   // Your sales opens first only when a buyer waits for an answer there, or when there is nothing else.
-  const answers = !!game.portfolioSale?.bids?.some((b) => b.signedM === undefined) || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
+  const answers = !!game.portfolioSale?.bids?.some((b) => b.signedM === undefined) || sales.some(({ bbl }) => buyerWaits(game, game.holdings[bbl]));
   const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
   const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
   // (the page stays up behind the others: it comes back on the tab it was left on, unless a notice asks for another)
@@ -871,6 +873,7 @@ export function DealsPage() {
             sale in progress; it goes with the sales in progress, and the whole
             desk comes with it so the bid can be answered from here. */}
         {saleCount === 0 && <div className="dim">No sales</div>}
+        {sales.some((sl) => !game.holdings[sl.bbl].sale?.unsolicited) && <CounterOrder />}
         {game.portfolioSale && <div style={{ marginBottom: 16 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
         {sales.filter((sl) => onOffer(sl.bbl)).map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
         {sales.some((sl) => !onOffer(sl.bbl)) && <SalesTable bbls={sales.map((sl) => sl.bbl).filter((b) => !onOffer(b))} go={go} />}

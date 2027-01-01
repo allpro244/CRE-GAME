@@ -10,7 +10,11 @@
  *   - right: the talks or the contract with the one action to take now, the
  *     financing once a price is on the table, the seller, and the rent roll.
  *
- * No 3D (owner, 2026-12-03). No IRR: the engine does not compute one for a
+ *   - under both, on a building for sale: the building itself, its leases,
+ *     income and place, as on a page of your own (owner, 2026-12-31). An owner
+ *     you write to has shown nothing, so its page stops at the offer.
+ *
+ * No IRR: the engine does not compute one for a
  * building you do not own, so the page does not invent one.
  *
  * Display only. Every figure is the engine's, every action the store's (the
@@ -42,6 +46,7 @@ import { cityAppraisal, resolveRec, marketValueBridge, capRateFor, capPlanBillMo
 import type { ValueBridge } from "@/shared/types/engine/value";
 import { maxBuildable, planDevelopment, replacementCost, takeoverEquityNeed, tierProfit } from "@/iface/gen/dev";
 import { BuyScore } from "./BuyScore";
+import { ListedBuilding } from "./PropertyFile";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { jobSite, othersAtWork } from "@/shared/cityJobs";
@@ -351,6 +356,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const half = !built && !!listing?.halfBuilt;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
+  // a listed seller's books are every buyer's to read: the whole building is under the offer, at the price the hand let go of
+  const open = built && !!listing && ip.disclosed, settled = useSettled(px);
+  const shown = useMemo(() => (open ? inPlace(rec, game, bbl, settled).h : null), [nativeReadsVersion(), open, rec, game, bbl, settled]);
+  const score = built && <BuyScore rec={rec} game={game} condIdx={memo.condIdx} h={memo.disclosed ? ip.h : null} />;
   // beside the offer; under the figures where the closing, with its lenders, already fills that side
   const closing = phase.k === "contract" || phase.k === "named";
   const risks = built && <BuiltTable memo={memo} ip={ip} rec={rec} px={px} resaleAt={ap.mid} contract={phase.k === "contract"} blank={blank} />;
@@ -358,7 +367,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // offer price on the property open page as we do on the side tab"). The ruler moves with it, and leaves its own box out.
   const dial = only === null && priceReady && (phase.k === "listed" || phase.k === "talks" || phase.k === "blind" || (phase.k === "named" && !phase.a.countered))
     ? <Slider gap={7} label={phase.k === "talks" || phase.k === "named" ? "Your counter" : phase.k === "blind" ? "Your bid" : "Your offer"} editable="price" value={px} onChange={setBid} format={usd}
-        min={Math.ceil(range.lo / step) * step} max={Math.floor(range.hi / step) * step} step={step} typedMin={range.lo} typedMax={range.hi}
+        min={Math.ceil(range.lo / step) * step} max={Math.floor(Math.max(px, builder > 0 ? Math.min(range.hi, anchor * 1.12) : range.hi) / step) * step} step={step} typedMin={range.lo} typedMax={range.hi}
         marks={blindMode ? [{ at: Math.round(ap.mid), label: "appraisal" }] : offerMarks(listing?.ask ?? anchor, talks)}
         hint={blindMode ? undefined : listing ? capFirst(vsAsk(px, listing.ask)) : `${capFirst(overUnder(px, anchor))} the owner's price`} />
     : null;
@@ -371,6 +380,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
             blind={blindMode} blank={blank} lastBid={bidOn?.lastBid} builder={builder}
           />;
   return (
+    <>
     <div className="pf-main">
       <div className="pf-card pf-buy-col">
         {priceReady && <Money game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} ap={ap} mktCap={mktCap} blank={blank}
@@ -407,12 +417,14 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           <div className="folds">
             {!built && !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
             <SellerTable bbl={bbl} game={game} parcels={parcels} rec={rec} seller={seller} listing={listing} />
-            {built && ip.disclosed && <RollBlock bbl={bbl} rec={rec} ip={ip} px={px} />}
+            {built && ip.disclosed && !open && <RollBlock bbl={bbl} rec={rec} ip={ip} px={px} />}
           </div>
         </div>
-        {built && <BuyScore rec={rec} game={game} condIdx={memo.condIdx} h={memo.disclosed ? ip.h : null} />}
+        {!shown && score}
       </div>
     </div>
+    {shown && <ListedBuilding rec={rec} h={shown} game={game} parcels={parcels}>{score}</ListedBuilding>}
+    </>
   );
 }
 

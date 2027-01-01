@@ -33,7 +33,8 @@ import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
 import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
-import { bidsPutOff, bidsSeenKey } from "@/ui/bidsSeen";
+import { bidsForYou, bidsPutOff, bidsSeenKey, offerWithBroker } from "@/ui/bidsSeen";
+import { CounterOrder } from "./CounterOrder";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
@@ -301,7 +302,7 @@ function bidsHaveCard(g: GameState, a: AlertRow): boolean {
   // a package's bid too: its card came up twice, once to say so and once to answer
   if (a.kind === "portfolio" && a.tone === "good" && !popupsOff && g.portfolioSale?.bids?.length) return !g.portfolioSale.unsolicited || opportunitiesStop(g);
   if (a.kind !== "sale" || a.tone !== "good" || popupsOff || !parcels) return false;
-  return Object.values(g.holdings).some((h) => h.sale?.bids?.some((b) => !b.dropped) && namesIt(a, resolveRec(parcels, g, h.bbl)?.address));
+  return Object.values(g.holdings).some((h) => bidsForYou(g, h.sale).length > 0 && namesIt(a, resolveRec(parcels, g, h.bbl)?.address));
 }
 /** What "don't stop me for these" mutes, in the player's words. */
 const MUTE_LABEL: Record<string, string> = {
@@ -508,10 +509,10 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
   for (const h of Object.values(g.holdings)) {
-    if (offerWantsAnswer(g, h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
+    if (offerWantsAnswer(g, h.sale?.offer) && !offerWithBroker(g, h.sale) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length
     // > 0 with every row dropped, so the modal still woke and Take errored.
-    if ((h.sale?.bids ?? []).some((b) => !b.dropped)) return true;
+    if (bidsForYou(g, h.sale).length) return true;
   }
   return false;
 }
@@ -649,8 +650,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
 
   // THE BIDS ON YOUR LISTINGS: one building with bids not yet put off has its own card, two or more share one.
   const liveBids = (b: string) => (game.holdings[b].sale?.bids ?? []).map((x, i) => ({ b: x, i })).filter(({ b: x }) => !x.dropped);
-  const bidsKey = (b: string) => bidsSeenKey(`bids:${b}:${game.holdings[b].sale!.listedM}`, liveBids(b).map((x) => x.b), game.month);
-  const onBid = cardsOff ? [] : Object.keys(game.holdings).filter((b) => liveBids(b).length > 0 && !bidsPutOff(bidsKey(b), seen));
+  const bidsKey = (b: string) => bidsSeenKey(`bids:${b}:${game.holdings[b].sale!.listedM}`, bidsForYou(game, game.holdings[b].sale), game.month);
+  const onBid = cardsOff ? [] : Object.keys(game.holdings).filter((b) => bidsForYou(game, game.holdings[b].sale).length > 0 && !bidsPutOff(bidsKey(b), seen));
   if (onBid.length > 1) {
     const taking = onBid.find((b) => bidsKey(b) === saleAcceptConfirm);
     if (taking) {
@@ -686,6 +687,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               })}
             </tbody>
           </table>
+          <CounterOrder />
           <div className="modal-actions">
             <button className="btn" onClick={() => { later(); setPage("deals"); }}>Open Deals</button>
             <button className="btn" data-esc onClick={later}>Decide later</button>
@@ -720,6 +722,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           ]} />
           {(top.b.note || buyerRecord(game, top.b.firmId)) && <div className="modal-note">Buyer: {[top.b.note, buyerRecord(game, top.b.firmId)].filter(Boolean).join(" ")}</div>}
           <div className="modal-note">{capFirst(closesIn({ closeM: top.b.closeM ?? 2 }))} once you sign.{pricedM !== undefined && ` The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`}{counter > top.b.price && ` If you counter: ${COUNTER_RULE}`}</div>
+          {top.b.price < sale.ask && <CounterOrder />}
           <div className="modal-actions">
             <button className="btn btn-buy" onClick={() => void takeBid(bidBbl, top.i, top.b.name)}>
               Sign contract at {usd(top.b.price)}
@@ -749,7 +752,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   const loi = game.lois.find(loiOnDesk);
   const offerKey = (b: string) => `offer:${b}:${game.holdings[b].sale?.offer?.from ?? ""}=${game.holdings[b].sale?.offer?.price}`;
   const offerBbl = cardsOff ? undefined
-    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game, game.holdings[b].sale?.offer) && !seen.includes(offerKey(b)));
+    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game, game.holdings[b].sale?.offer) && !offerWithBroker(game, game.holdings[b].sale) && !seen.includes(offerKey(b)));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.

@@ -43,7 +43,7 @@ import { shortNow } from "@/ui/kit/scheme";
 import { clearBill, clearingOf } from "@/ui/rebuild";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { whyNoRaze } from "./read";
-import { devUseLabel, useLabel } from "@/ui/panels/shared";
+import { demandDrivers, demandMove, demandShift, devUseLabel, useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";
 import type { FileRead, LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx } from "./Bench";
@@ -658,20 +658,18 @@ function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels
 
 function HoodLever({ game, parcels, rec, open, onToggle }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; open: boolean; onToggle: () => void }) {
   useNativeReads();
-  const r = rec.block ? blockReport(game, parcels, rec.block) : null;
+  const r = rec.block ? blockReport(game, parcels, rec.block, rec.bbl) : null;
   if (!r) return null;
   const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));
-  const pts = (v: number) => `${v > 0 ? "+" : "−"}${Math.round(Math.abs(v))} pts`;
   const tone = (v: number) => (v > 0.5 ? "good" as const : v < -0.5 ? "bad" as const : undefined);
   return (
     <Lever label="Neighborhood" open={open} onToggle={onToggle} value={`${n(r.jobs)} jobs in 5 min walk`}>
       <Effect rows={[
         { k: "Residents", a: "", b: n(r.residents) },
         { k: "Retail", a: "", b: sf(r.amenitySf) },
-        { k: "Demand since 2000", a: "", b: Math.abs(r.drift) >= 0.5 ? pts(r.drift) : "Flat", tone: tone(r.drift) },
-        { k: "Hiring vs city", a: "", b: Math.abs(r.hiring) < 0.5 ? "In line" : `Demand ${pts(r.hiring)}`, tone: tone(r.hiring) },
+        { k: "Demand since 2000", a: "", b: demandMove(r), tone: tone(demandShift(r)) },
         ...(r.line ? [{ k: "Transit", a: "", b: `${r.line.name} ${r.line.kind ?? "station"}, ${r.line.monthsOut > 0 ? `opens in about ${Math.max(1, Math.round(r.line.monthsOut / 12))} yr` : "open"}, demand +${r.line.pts} pts` }] : []),
-      ]} />
+      ]} note={`Demand drivers: ${demandDrivers(r)}`} />
       <div className="pf-site-mix" aria-hidden>
         {r.trades.map((t, i) => <i key={t.label} style={{ width: `${t.share * 100}%`, background: RAMP[4 - Math.min(4, i)] }} />)}
       </div>

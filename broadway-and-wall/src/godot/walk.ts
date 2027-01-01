@@ -1,16 +1,16 @@
 // WALK MODE, the page's half. The web view has the mouse and the keyboard, so it takes the cursor (the browser's
 // pointer lock) and tells Godot how far the player looked and which keys are down. Godot (hero.gd) does the rest.
-//   page -> Godot  {t:"walk",on}  {t:"look",x,y} (radians)  {t:"walkKeys",keys,here}  {t:"walkHold",on}  {t:"walkUse"}  {t:"walkView"}
-//   Godot -> page  {t:"walk",on}  {t:"open",bbl}
+//   page -> Godot  {t:"walk",on}  {t:"look",x,y} (radians)  {t:"walkKeys",keys,here}  {t:"walkHold",on}  {t:"walkUse"}  {t:"walkView"}  {t:"walkRide"}  {t:"walkReset"}
+//   Godot -> page  {t:"walk",on}  {t:"open",bbl}  {t:"ride",ask,on,mph}
 import { useStore } from "@/state/store";
 
 type Send = (m: object) => void;
 let send: Send = () => {};
 
 /** What the page shows of it (ui/WalkHud.tsx). `held`: the mouse looks around and there is no cursor. */
-/** `map`: the big map is open. */
-export interface WalkState { on: boolean; held: boolean; map: boolean }
-let state: WalkState = { on: false, held: false, map: false };
+/** `map`: the big map is open. `desk`: that, or a page or a card, has the cursor and the keys. `ask`: what F does here ("Get in"). `driving`: the player is in a car. */
+export interface WalkState { on: boolean; held: boolean; map: boolean; desk: boolean; ask: string; driving: boolean }
+let state: WalkState = { on: false, held: false, map: false, desk: false, ask: "", driving: false };
 const subs = new Set<() => void>();
 const put = (s: Partial<WalkState>) => {
   state = { ...state, ...s };
@@ -34,9 +34,23 @@ export const lookSettings = {
   setSpeed: (v: number) => { lookSpeed = Math.min(LOOK_MAX, Math.max(LOOK_MIN, v)); keep("bw:walk-look", String(lookSpeed)); },
   setInvert: (v: boolean) => { lookInvert = v; keep("bw:walk-invert", v ? "on" : "off"); },
 };
-/** The keys are shown on the first visit only. */
-export const keysSeen = () => read("bw:walk-keys-seen") === "yes";
-export const sawKeys = () => keep("bw:walk-keys-seen", "yes");
+/** The keys are shown on the first visit only, and a car's in the first car. */
+const SEEN = { walk: "bw:walk-keys-seen", drive: "bw:drive-keys-seen" };
+export const keysSeen = (which: keyof typeof SEEN) => read(SEEN[which]) === "yes";
+export const sawKeys = (which: keyof typeof SEEN) => keep(SEEN[which], "yes");
+
+/** How fast the car goes. Apart from the rest, so that only the figure on the screen is drawn again as it changes. */
+let mph = 0;
+const gauges = new Set<() => void>();
+export const gauge = {
+  get: () => mph,
+  subscribe: (f: () => void) => { gauges.add(f); return () => { gauges.delete(f); }; },
+};
+/** Godot says what the player can get into, or that they drive and how fast. */
+export function setRide(m: { ask?: string; on?: boolean; mph?: number }) {
+  if ((m.ask ?? "") !== state.ask || !!m.on !== state.driving) put({ ask: m.ask ?? "", driving: !!m.on });
+  if (mph !== (m.mph ?? 0)) { mph = m.mph ?? 0; gauges.forEach((f) => f()); }
+}
 
 const RADIANS = 0.0022;   // a mouse count, at speed 1
 const MOVES = /^(Key[WASD]|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/;
@@ -113,7 +127,13 @@ export function release() {
 export function showBigMap(on: boolean) {
   if (on === state.map || (on && !state.on)) return;
   put({ map: on });
-  if (on) release(); else if (!deskOpen()) capture();
+  if (on) { release(); deskTakes(true); } else if (!deskOpen()) capture();
+}
+
+/** Something opened or shut over the street. A car does not drive on with a key that was down when a card opened. */
+function deskTakes(on: boolean) {
+  if (on !== state.desk) put({ desk: on });
+  if (on && state.driving) dropKeys();
 }
 
 export function leaveWalk() { release(); send({ t: "walk", on: false }); }
@@ -127,6 +147,7 @@ function turn(dx: number, dy: number) {
 export function setWalking(on: boolean) {
   if (on === state.on) return;
   put({ on, map: false });
+  setRide({});
   dropKeys();
   entering = on;
   if (on) {
@@ -164,14 +185,15 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
   // (a panel opened or shut: a card can open by itself when a month closes, so the page is looked at, not the click)
   let desk = false;
   window.setInterval(() => {
-    if (!state.on) { desk = false; return; }
+    if (!state.on) { desk = false; deskTakes(false); return; }
     const now = deskOpen();
     if (now === desk) return;
     desk = now;
+    deskTakes(now);
     if (now) release(); else capture();
   }, 100);
   useStore.subscribe((s, p) => {
-    if (state.held && (s.selectedBBL !== p.selectedBBL || s.page !== p.page) && deskOpen()) { desk = true; release(); }
+    if (state.held && (s.selectedBBL !== p.selectedBBL || s.page !== p.page) && deskOpen()) { desk = true; release(); deskTakes(true); }
   });
 
   window.addEventListener("pointermove", (e) => {
@@ -237,7 +259,7 @@ export function startWalk(to: Send, overUi: (el: Element | null) => boolean) {
       return;
     }
     if (e.ctrlKey && !keys.has("ControlLeft") && !keys.has("ControlRight")) return;
-    const act = { KeyE: "walkUse", KeyV: "walkView" }[e.code];
+    const act = { KeyE: "walkUse", KeyV: "walkView", KeyF: "walkRide", KeyR: "walkReset" }[e.code];
     if (act) { eat(e); if (!e.repeat) send({ t: act }); return; }
     // the clock's keys still work; the desks' letters would open a page by accident
     if (state.held && /^(Key[A-Z]|Digit[0-9])$/.test(e.code) && !/^Key[GYN]$/.test(e.code)) eat(e);

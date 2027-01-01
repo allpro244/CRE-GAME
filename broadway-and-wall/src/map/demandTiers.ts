@@ -18,14 +18,19 @@ const landmarks = [
   { rank: 1, color: "#d62ba5", label: "High" },
 ];
 
-/** Every lot's live demand (the parcel's score plus its block's drift); an assembled site's deeds read the site's. */
+/** Every lot's live demand (the parcel's score plus its block's drift); an assembled site's deeds all read the best of them, as the site itself does (engine-rs month/lots.rs). */
 export function demandValues(game: GameState | null | undefined, parcels: ParcelTable): Map<string, number> {
   const vals = new Map<string, number>();
   for (const bbl of Object.keys(parcels)) {
     const r = parcels[bbl];
     vals.set(bbl, liveDemand(game ?? null, r.demandScore, r.block));
   }
-  if (game) for (const [child, site] of Object.entries(game.merged ?? {})) {
+  const joined = Object.entries(game?.merged ?? {});
+  for (const [child, site] of joined) {
+    const v = vals.get(site), c = vals.get(child);
+    if (v !== undefined && c !== undefined && c > v) vals.set(site, c);
+  }
+  for (const [child, site] of joined) {
     const v = vals.get(site);
     if (v === undefined) vals.delete(child); else vals.set(child, v);
   }

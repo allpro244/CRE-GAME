@@ -242,14 +242,18 @@ fn room_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: 
 /// What the first six firms in the room put in writing on a broker's listing: each and its price, one that finds
 /// no letter worth writing left out.
 fn written_bids<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, room: &'a [StreetBid]) -> Vec<(&'a StreetBid, f64)> {
+    letters(s, rec, ask, floor, room).into_iter().filter(|x| x.2).map(|(b, px, _)| (b, px)).collect()
+}
+/// The same with the letters not worth writing in it: each firm, its price, and whether it writes.
+fn letters<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, room: &'a [StreetBid]) -> Vec<(&'a StreetBid, f64, bool)> {
     let mk = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, mk.as_ref());
     let forced = forced_share(s);
-    room.iter().take(6).filter_map(|b| {
+    room.iter().take(6).map(|b| {
         let read = own_read_on_listing(s, &lp, rec, ask, &s.rivals[b.ri]);
         let opening = opening_on_listing(ask, b.walk, read);
         let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
-        worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD).then_some((b, price))
+        (b, price, worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD))
     }).collect()
 }
 /// Two buyers who would both pay the asking price bid each other up: the keener one to what the next would bid, as far as it
@@ -267,8 +271,11 @@ pub(crate) const MARKETING_M: f64 = 2.0;
 /// A BROKER'S ESTIMATE OF THE BEST BID: the month's bids at this ask (take_bids), asked today on the same purses and
 /// letters, with every firm in town reading it, and nothing kept. On a deed already listed, your limits count, and so does
 /// what the firms that let it go had offered.
-pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 {
-    if s.holdings.get(bbl).is_none() { return 0.0; }
+pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 { bid_or_near(s, p, rec, bbl, ask).0 }
+/// That estimate, and beside it, where no firm would write today, the most any would offer: with only firms buying the
+/// keenest is often a third under the asking price, and sends its letter one month and not the last.
+pub fn bid_or_near(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> (f64, f64) {
+    if s.holdings.get(bbl).is_none() { return (0.0, 0.0); }
     let due = s.month.0 + 1.0;
     // a firm's offer on another building of yours that runs out before the month's end leaves its money and people free
     let gone = |e: Option<JsNum>| e.is_some_and(|e| e.0 < due);
@@ -286,10 +293,12 @@ pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRe
     let instructions = was.as_ref().and_then(|x| x.instructions.clone());
     let floor = instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
     h.sale = Some(HoldingSale { mode: Some(HoldingSaleMode::Marketed), unsolicited: None, instructions, ..new_sale(ask, s.month.0) });
-    let best = room_on(s, p, rec, bbl, true, None).map_or(0.0, |room| {
+    let best = room_on(s, p, rec, bbl, true, None).map_or((0.0, 0.0), |room| {
         let mut written = written_bids(s, rec, ask, floor, &room);
         over_ask(s, p, rec, ask, &mut written);
-        written.iter().filter(|(b, px)| was.as_ref().is_none_or(|w| ask < w.ask.0 || may_return(w, &s.rivals[b.ri].id, *px))).fold(0.0, |a, x| max(a, x.1))
+        let most = |x: &[(&StreetBid, f64)]| x.iter().filter(|(b, px)| was.as_ref().is_none_or(|w| ask < w.ask.0 || may_return(w, &s.rivals[b.ri].id, *px))).fold(0.0, |a, x| max(a, x.1));
+        let best = most(&written);
+        (best, if best > 0.0 { best } else { most(&letters(s, rec, ask, floor, &room).iter().map(|x| (x.0, x.1)).collect::<Vec<_>>()) })
     });
     s.holdings.get_mut(bbl).unwrap().sale = was;
     for (b, x) in others { s.holdings.get_mut(&b).unwrap().sale = Some(x); }
@@ -299,7 +308,7 @@ pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRe
 
 /// The same estimate for a building you do not own, as if it were yours on the rent roll its seller shows: what you could
 /// sell it for, before you buy. None where no roll is shown.
-pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> Option<f64> {
+pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> Option<(f64, f64)> {
     if !is_built(rec) || s.holdings.get(bbl).is_some() { return None; }
     let mut h: Holding = {
         let d = super::holding::disclosure_for(s, bbl)?;
@@ -307,7 +316,7 @@ pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parcel
     };
     super::playernotes::take_street_listing_of(s, rec, &mut h);
     s.holdings.set(bbl, h);
-    let best = best_bid_today(s, p, rec, bbl, ask);
+    let best = bid_or_near(s, p, rec, bbl, ask);
     s.holdings.remove(bbl);
     Some(best)
 }
@@ -624,6 +633,7 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let (n, new) = (bids.len(), bids[0].clone());
     let x = sale_mut(s, bbl);
     x.est = None;
+    x.near = None;
     let t0 = x.firmT0.get_or_insert_with(JsMap::new);
     for b in &bids { if let (Some(id), Some(at)) = (b.firmId.as_ref(), b.atM) { t0.set(id, at); } }
     let mut all = x.bids.take().unwrap_or_default();
@@ -1260,7 +1270,7 @@ fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffe
 }
 pub(crate) fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
-        passed: None, instructions: None, again: None, est: None }
+        passed: None, instructions: None, again: None, est: None, near: None }
 }
 /// The room's answer to your ask: the best offer whose firm could close on it (the number it answers with can be over
 /// the bid it came in on, and past what its money or its loan covers).
@@ -1432,8 +1442,13 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             continue;
         }
         if sale.mode == Some(HoldingSaleMode::Marketed) {
-            let est = if s.holdings.get(bbl).is_some_and(|h| h.groundLeased == Some(true)) { None } else { Some(JsNum(best_bid_today(s, p, &rec, bbl, sale.ask.0))) };
-            sale_mut(s, bbl).est = est;
+            let (est, near) = if s.holdings.get(bbl).is_some_and(|h| h.groundLeased == Some(true)) { (None, None) } else {
+                let (best, near) = bid_or_near(s, p, &rec, bbl, sale.ask.0);
+                (Some(JsNum(best)), (near > best).then_some(JsNum(near)))
+            };
+            let x = sale_mut(s, bbl);
+            x.est = est;
+            x.near = near;
             continue;
         }
         if let Some(room) = room.as_ref() {

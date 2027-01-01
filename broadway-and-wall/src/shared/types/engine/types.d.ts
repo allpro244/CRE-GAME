@@ -1112,6 +1112,8 @@ export interface Holding {
         again?: boolean;
         /** Marketed with no bid on it: the best bid the broker expected at the month's end. */
         est?: number;
+        /** Where it expected none (`est` 0): the most any firm would offer, too little for it to send a bid. */
+        near?: number;
     /** What it said of the last offer it turned down: roughly what it would take. */
     wants?: string;
         bids?: Bid[];

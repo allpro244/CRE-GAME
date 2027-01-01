@@ -225,6 +225,8 @@ export declare function streetBestBid(s: GameState, parcels: ParcelTable, rec: P
     ask: number;
     cond?: Condition;
     condIdx?: number;
+    /** Where no firm would send a bid today, the most any would offer (your building, or one with its rent roll shown). */
+    near?: boolean;
 }): number;
 /** What that estimate is good to either side: the spread of buyers' own values (bidround.rs shade). About half of best bids land inside it (test/sale-page-after.mjs). */
 export declare function bestBidRange(best: number): {

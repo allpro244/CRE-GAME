@@ -64,6 +64,11 @@ const int ROOF_MIX[10] = { 0, 5, 1, 1, 4, 6, 6, 2, 2, 2 };
 // comes out at 108 of 255 with the sun behind it and at 189 against the sun, and white has to pass in both. One roof in ten is new.
 float roof_white(float a) { return mix(0.17, 0.28, a) + 0.14 * smoothstep(0.9, 1.0, a); }
 
+// Aluminium in tar mirrors the sky, which makes it bluer than all other roofs, in every photograph: there it is gray among brown
+// ones. Painted gray it was blue here (14 of 255 more blue than red, where a tenth of the roofs in photographs have as much of
+// both, and the rest 20 to 26 more red), so its dust takes the sky's blue out again.
+vec3 roof_silver(float dusty) { return mix(vec3(1.05, 1.0, 0.92), vec3(1.12, 1.0, 0.83), dusty); }
+
 // Its tone and how rough it is, before anything is drawn on it. seed: 0 to 1, this roof's own.
 void roof_base(int laid, float seed, out vec3 c, out float rough) {
 	float a = fract(seed * 17.63);
@@ -79,7 +84,7 @@ void roof_base(int laid, float seed, out vec3 c, out float rough) {
 	c = light * vec3(1.0 + 0.05 * (b - 0.45), 1.0, 1.0 - 0.09 * (b - 0.4));      // a little warm or cool
 	if (laid == 1) c *= mix(vec3(1.03, 1.0, 0.93), vec3(1.1, 1.0, 0.82), b);      // (gravel: from gray to the tan of river stones)
 	else if (laid == 4) c *= vec3(1.03, 1.0, 0.91);
-	else if (laid == 5) c *= vec3(0.965, 1.0, 1.05);                             // (aluminium under the sky: bluer than it is gray, in every photograph)
+	else if (laid == 5) c *= roof_silver(b);
 }
 
 // What a parasol is covered with: y, how high it stands, tells one terrace from the next.
@@ -281,7 +286,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_GRIT;
 		}
 		if (rg < 1.018) {
-			c = roof_gray(c, mix(0.11, 0.21, lot) * pow(light / 0.18, 1.3), 0.3) * vec3(0.965, 1.0, 1.05);      // slag: coated silver
+			c = roof_gray(c, mix(0.11, 0.21, lot) * pow(light / 0.18, 1.3), 0.3) * roof_silver(dusty);      // slag: coated silver
 			kind = vec3(0.42, ROOF_SHINE, kind.z);
 			return ROOF_COAT;
 		}
@@ -349,8 +354,8 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 vec3 roof_edge(vec3 c, float own) {
 	float light = dot(c, ROOF_LIGHT);
 	if (own < 0.25) return roof_gray(c, min(light * 0.5, 0.19), 0.55);         // the wall's own stone, darker for the rain it lies in
-	if (own < 0.55) return mix(0.12, 0.17, fract(own * 31.0)) * vec3(0.97, 1.0, 1.03);      // lead, zinc
-	if (own < 0.8) return mix(0.085, 0.12, fract(own * 31.0)) * vec3(0.94, 1.0, 1.07);      // bluestone
+	if (own < 0.55) return mix(0.12, 0.17, fract(own * 31.0)) * vec3(1.02, 1.0, 0.95);      // lead, zinc
+	if (own < 0.8) return mix(0.085, 0.12, fract(own * 31.0)) * vec3(0.98, 1.0, 1.01);      // bluestone
 	return mix(0.045, 0.07, fract(own * 31.0)) * vec3(1.0);                    // membrane, painted iron
 }
 

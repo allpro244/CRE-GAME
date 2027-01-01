@@ -1555,3 +1555,60 @@ The owner sent a picture of a stepped tower with blank walls and a dark hipped t
 - `landmarks.gd` read a metal above 1 as a share of 255, so gold and steel came out black. Copper came out bright turquoise, because its color is a share of the trim's and was used as it stood.
 
 Nine landmarks of a generated town were drawn as they were and again with the town's own pick for the lot (`mason.gd`). The town's pick looked better on all nine, so a town no longer begins with an older form and the code that placed them is gone. A player can still build them: their metals now have the colors they were given, and their steps have windows. The Ziggurat is retired, and a saved one is drawn as the Sunburst.
+
+## The city by daylight, as a photograph has it, 1 January 2027
+
+The owner: "Make the city in Broadway & Wall look like a photograph." The test: our picture beside a real daylight photo of New York from the same height and angle, and a fresh reviewer has to look twice. This is the first part, the light, the camera and the air. Windows, streets, roofs, walls, trees and water follow, each as a change of its own. Settings, **City look** has New and Before; how the new one is built: `PHOTO_LOOK.md` in street-block.
+
+Ours were measured beside 38 photos from the air and 25 from the street, each with its lens, its place and the height of its sun worked out.
+
+| What gave ours away, worst first | Now | From |
+|---|---|---|
+| One even shade in every street, a third to a half as bright as the sun | Every spot has its own: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | Max |
+| No real darks, whites held back in grey, a bright picture whatever the light | The middle curve of 14 real cameras; an exposure that follows the light and opens in a street | Low |
+| A sun and a sky set by eye: too warm, too much fill | Both as New York's weather stations measured them, by the sun's height, the month and the haze | Low |
+| Haze that starts behind the town, thick and cream | Haze from the first metre, blue-grey, 40 to 80 km of sight | Low |
+| Nothing but sea to the horizon | Low city across the water, suburbs among trees, hills | Low (the land), High (its houses) |
+| Every window mirrored one picture of the town taken from above it | Each window mirrors its own street | Max |
+| Only large things had a shadow from higher up | Cars, parapets, tanks and cornices keep theirs | Medium |
+
+**How it was judged.** One sunlit wall against the same wall in shade is 4 to 23 times brighter on those photos; ours was 2 to 3 times. Asphalt in the sun reads .118 to .243 there, .017 to .060 in shade, with two and a half times as much blue as red. The new shade was held against those figures in the raw light, before the camera, at 430, 250, 120, 55 and 26 m.
+
+Before and now, Ultra: `shots/daylight-2027-01/` in street-block. (The white lamp posts and hydrants in them are the picture tool's doing, mended since.)
+
+**What it costs**, one neighborhood of the Great City (1,288 lots), 960 x 540, before and now:
+
+| | From 450 m up: draw calls | triangles, millions | In a street: draw calls | triangles, millions | Video memory, MB |
+|---|---|---|---|---|---|
+| Low | 1,320 → 1,321 | 3.8 → 3.8 | 820 → 816 | 3.9 → 3.9 | 765 → 765 |
+| Medium | 2,557 → 1,980 | 8.2 → 6.2 | 1,367 → 1,392 | 9.2 → 9.3 | 929 → 929 |
+| High | 2,680 → 2,061 | 8.6 → 6.4 | 1,388 → 1,415 | 9.8 → 10.0 | 1,001 → 1,001 |
+| Max | 2,738 → 2,094 | 9.8 → 7.1 | 1,390 → 1,424 | 9.9 → 10.3 | 1,164 → 1,162 |
+| Extreme | 2,761 → 2,113 | 10.5 → 7.8 | 1,385 → 1,424 | 10.0 → 10.3 | 1,226 → 1,225 |
+| Ultra | 2,788 → 2,131 | 11.2 → 8.5 | 1,391 → 1,425 | 10.0 → 10.4 | 1,312 → 1,311 |
+
+- The sun's shadows pay for the rest. Four layers lay behind each other, reached twice as far down as anything can be seen and drew most towers two or three times. From above there is now one, on the whole of the map, that ends where the ground leaves the picture: as fine as they were where one looks, finer beyond. Near a street there are four as before, and each pixel reads one of them, not two.
+- The light in the streets lives on the graphics card alone: 50 MB, worked out again within half a second of a change of sun or building, nothing in between. Advancing a month does not wait for it.
+- Every surface reads that light twice. Counted by a real card's compiler (Mesa's, RX 7900 XTX) that is 0.03 to 0.08 ms at Ultra for a material that filled the whole picture.
+- One haze pass over the finished picture replaces the fog volumes of Max and above.
+- Low and Medium take what is free: the measured light, the camera, the haze in the engine's own fog (sea and far land write theirs by direction), the land across the water without houses.
+- In the benchmark each part has its own off switch (`photolight`, `photoair`, `photoshore` and so on, `BENCH.md`); `photo` is all of it.
+
+**Tried and left out**
+
+- Lifting shade by a local tone map, as the photographs' own cameras partly do: halos round every tower. The light itself is held instead: a place that gets a tenth of an open place's light is drawn with three tenths of it.
+- Keeping four shadow layers from above and cutting them closer: as sharp, and a fifth more to draw than the look before.
+- Cells of 5 m for the light in the Great City, in place of 8: two and a half times the memory and the work, no closer to the traced light, and nobody can tell the pictures apart, not even in a passage 6 m wide between walls of 60 m.
+- A warmer white balance down in the streets: too little to see.
+- The engine's own ways to a bounced light (SDFGI, VoxelGI, baked lightmaps, a grid of probes): each needs static light, or redraws the town, or has been tried and dropped here (see above).
+- Shadow maps of 16,384 (+403 MB) and ray traced sun shadows: the soft edge of a real shadow is wider than what they would sharpen.
+- FSR 2 at native size as Ultra's finish: it waits for a benchmark run.
+
+**Found on the way, for both looks**
+
+- Setting a town's graphics threw away every shader the engine had compiled: `directional_soft_shadow_filter_set_quality` does that even for the value already set. It is now called only for a new one.
+- A City look saved as Before reaches the first town before it is built.
+
+**What still looks fake**: windows, roofs, roads, walls, trees and water are today's in this change. Each gets its own.
+
+Looks only: no price, floor area, zoning, save or month changes. Not judged: frame rate, and Ultra in motion, on a graphics card.

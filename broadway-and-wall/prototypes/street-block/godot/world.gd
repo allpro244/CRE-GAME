@@ -4831,6 +4831,7 @@ func _build_cell(key: String) -> void:
 	var job := _job_start(key)
 	while not _job_step(job):
 		pass
+	_sites_follow(key)
 
 
 # The game's own lots by cell, in the order of `dyn`, while a whole town goes up: a cell need not look through all of them.
@@ -4973,8 +4974,6 @@ func _cell_stands(job: Dictionary) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
 		chunks.erase(key)
-	if key.begins_with(SITE):
-		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
 	var mi := MeshInstance3D.new()
 	mi.mesh = job["mesh"]
 	add_child(mi)
@@ -4985,14 +4984,6 @@ func _cell_stands(job: Dictionary) -> void:
 	_boxes(mb, mi)
 	_cell_occluder(key, mi)
 	mason.place(key, job["whole"])
-	if not key.begins_with(SITE):
-		# a site that is finished or given up goes as its cell comes up without it: at once where the building there is part of
-		# the cell's mesh, else when the block that has it is drawn (on a thread: mason.gd)
-		for bbl in sites_up.keys():
-			if sites_up[bbl] != key or _apart(dyn.get(bbl)): continue
-			if reflection_field: reflection_field.replace(SITE + bbl, [])
-			if mason.stands(bbl).is_empty(): site_goes(bbl)
-			else: mason.hand_over(bbl, key)
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
 	for kind in job["cur_corbels"]:
@@ -5013,6 +5004,20 @@ func _cell_stands(job: Dictionary) -> void:
 		mi.add_child(mmi)
 	for part in mi.get_children():
 		if part is GeometryInstance3D: part.layers = Layers.SMALL
+
+
+# A site stands now, or a cell, and with that a site that is finished or given up goes: at once where the building there is part of
+# the cell's mesh, else when the block that has it is drawn (on a thread: mason.gd). Not in _cell_stands, which has a town going up
+# on another thread beside it.
+func _sites_follow(key: String) -> void:
+	if key.begins_with(SITE):
+		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
+		return
+	for bbl in sites_up.keys():
+		if sites_up[bbl] != key or _apart(dyn.get(bbl)): continue
+		if reflection_field: reflection_field.replace(SITE + bbl, [])
+		if mason.stands(bbl).is_empty(): site_goes(bbl)
+		else: mason.hand_over(bbl, key)
 
 
 # What stands on this lot now is on screen: its site goes, walls, crane and all.
@@ -8569,6 +8574,7 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 		var key: String = _job["key"]
 		if _job_step(_job, t0 + int(budget * 1000.0) if budgeted else 0):
 			_job = {}
+			_sites_follow(key)
 			cells_due.erase(key)         # (due until it stands: atmosphere.gd waits for the last one)
 			cells_due_set.erase(key)
 			cells_run[0] += 1

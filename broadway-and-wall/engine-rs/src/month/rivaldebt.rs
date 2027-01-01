@@ -687,32 +687,32 @@ pub struct Owing { pub bbl: String, pub lender: String, pub kept: f64, pub sound
 pub(super) fn borrowed_again(s: &GameState, r: &Rival, of: &str, owing: &[Owing]) -> (f64, f64) {
     if owing.is_empty() { return (0.0, 0.0); }
     /// What a lender holds of the two that it could sell and could not, and what it has left to lend: its capital and its year.
-    struct At<'a> { l: &'a Lender, limit: f64, loose: f64, stuck: f64, capital: f64, year: f64 }
+    struct At<'a> { l: &'a Lender, limit: f64, loose: f64, stuck: f64, free: f64, year: f64 }
     impl At<'_> {
         fn room(&self) -> f64 {
             if self.l.failedM.is_some() { return 0.0; }
-            min(reach(self.l, self.limit - self.stuck, self.capital, min(self.limit - self.loose - self.stuck, self.capital)), self.year)
+            min(reach(self.l, self.limit - self.stuck, self.free, min(self.limit - self.loose - self.stuck, self.free)), self.year)
         }
-        fn back(&mut self, x: &Owing) { self.capital += x.kept; if x.sound { self.loose -= x.kept; } else { self.stuck -= x.kept; } }
+        fn back(&mut self, x: &Owing) { self.free += x.kept; if x.sound { self.loose -= x.kept; } else { self.stuck -= x.kept; } }
         fn writes(&mut self, amount: f64) {
-            let (part, others) = if sells_shares(self.l) { split(self.limit, amount, self.loose, self.stuck, self.capital) } else { (None, 1.0) };
+            let (part, others) = if sells_shares(self.l) { split(self.limit, amount, self.loose, self.stuck, self.free) } else { (None, 1.0) };
             let new = kept(amount, part);
-            (self.capital, self.loose, self.year) = (self.capital + self.loose * (1.0 - others) - new, self.loose * others + new, self.year - new);
+            (self.free, self.loose, self.year) = (self.free + self.loose * (1.0 - others) - new, self.loose * others + new, self.year - new);
         }
     }
     let (ours, theirs) = (desk_sums(s, &r.id, false, false), desk_sums(s, of, false, false));
     let mut at: Vec<At> = s.lenders.iter().flatten().map(|l| {
         let (mut loose, mut stuck) = (0.0, 0.0);
         for a in ours.iter().chain(&theirs).filter(|a| a.0 == l.name) { loose += a.2 - a.3; stuck += a.3; }
-        At { l, limit: name_limit(s, l), loose, stuck, capital: capital_left(l), year: super::aptcap::left(l) }
+        At { l, limit: name_limit(s, l), loose, stuck, free: capital_left(l), year: super::aptcap::left(l) }
     }).collect();
     // (the company's credit line goes on its buyer's, at its buyer's bank)
     if let Some(t) = s.rivals.iter().find(|t| t.id == of) {
         let line = t.lineBal.map_or(0.0, |v| v.0);
         if let (true, Some(from), Some(to)) = (line > 0.0, t.lineBank.as_deref(), firmbills::line_bank_of(s, r).map(|l| l.name.as_str())) {
             for a in &mut at {
-                if a.l.name == from { a.stuck -= line; a.capital += line; }
-                if a.l.name == to { a.stuck += line; a.capital -= line; }
+                if a.l.name == from { a.stuck -= line; a.free += line; }
+                if a.l.name == to { a.stuck += line; a.free -= line; }
             }
         }
     }

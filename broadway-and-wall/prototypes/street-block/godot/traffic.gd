@@ -535,6 +535,11 @@ func _kerbs(P: Dictionary) -> void:
 				if not segs.has(key):
 					segs[key] = []
 				segs[key].append(item)
+	for it in st.more_kerbs():
+		var n2 := int(ceil(it[0].distance_to(it[1]) / 20.0)) + 1
+		for u in n2 + 1:
+			var q: Vector2 = it[0].lerp(it[1], float(u) / n2)
+			segs.get_or_add(Vector2i(floori(q.x / 30.0), floori(q.y / 30.0)), []).append(it)
 	for e in e_a.size():
 		var pa := node_pos[e_a[e]]; var pb := node_pos[e_b[e]]
 		var m := (pa + pb) * 0.5
@@ -629,7 +634,7 @@ func _read_parked() -> void:
 					var fwd := x.basis * Vector3(0, 0, -1)
 					_parked.append([Vector2(x.origin.x, -x.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
 			# (and those that park here once the town gets this far: edge_roads.gd)
-			for it in w.streets.edge.cars():
+			for it in w.streets.edge.cars() + w.streets.more_cars():
 				if it[0] == kind:
 					var fwd: Vector3 = it[1].basis * Vector3(0, 0, -1)
 					_parked.append([Vector2(it[1].origin.x, -it[1].origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
@@ -696,7 +701,7 @@ func _stop_lines() -> void:
 	e_sb.resize(e_a.size() * 2)
 	e_sb.fill(STOP_BACK)
 	var w = get_parent().get_parent() if get_parent() else null
-	var cr: Array = w.streets.crossings if w != null and "streets" in w and w.streets != null and "crossings" in w.streets else []
+	var cr: Array = w.streets.stop_walks() if w != null and "streets" in w and w.streets != null and w.streets.has_method("stop_walks") else []
 	# Both plans paint a stop bar 3.7 m back from each complete
 	# crossing. Raw grid lines are half crossings and may be rejected.
 	var cg := {}

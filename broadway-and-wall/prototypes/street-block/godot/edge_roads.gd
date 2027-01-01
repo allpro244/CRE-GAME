@@ -12,6 +12,7 @@ const SQUARE := 300.0       # what is painted on these roads is one mesh a squar
 
 var S                       # streets.gd
 var wild := {}              # a piece of street (street_plan.gd) that is a country road -> the piece
+var country := {}           # those that were country roads when the town was laid out (photo_streets.gd: what the town has reached since is painted here)
 var fronts := {}            # lot -> the ids of the pieces it stands on
 var groups: Array = []      # {at, pid (-1: a junction's), on, items, town, edge, edge_items}
 var _about := {}            # 60 m cells with thin streets in or beside them
@@ -49,6 +50,7 @@ func _init(streets_node) -> void:
 					if str(q["cls"]) != "land": stands[p.id] = true
 					break
 	for id in stands: wild.erase(id)
+	country = wild.duplicate()
 
 
 # the country road this side of a block lies on (from a to b; the short ones round a corner find the nearest), or -1
@@ -98,15 +100,15 @@ func shoulders(M: Dictionary) -> void:
 
 
 # does no street of the junction here belong to the town?
-func lonely(q: Vector2) -> bool:
-	if wild.is_empty(): return false
+func lonely(q: Vector2, among := wild) -> bool:
+	if among.is_empty(): return false
 	var c := Vector2i((q / S.plan.CELL).floor())
 	var any := false
 	for x in range(c.x - 1, c.x + 2):
 		for y in range(c.y - 1, c.y + 2):
 			for p in S.plan._at.get(Vector2i(x, y), []):
 				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, p.a, p.b)) < JUNCTION:
-					if not wild.has(p.id): return false
+					if not among.has(p.id): return false
 					any = true
 	return any
 

@@ -322,13 +322,17 @@ static func deck_of(m: Dictionary) -> float:
 	return float(m.get("z", 0.0)) + z
 
 
+var cars_in := false      # which rows of parked cars those are (streets.gd)
+
 func _build_props() -> void:
 	props.clear()
 	crowns.clear()
 	var w = city.get("world")
 	if w == null or w.get("streets") == null:
 		return
-	var xf: Dictionary = w.streets.xf
+	var xf: Dictionary = w.streets.xf.duplicate()
+	for kind in w.streets.LIFE_CARS: xf[kind] = w.streets.parked(kind)
+	cars_in = w.streets._cars_in
 	for kind in xf:
 		var size = PROP_SIZE.get(kind)
 		if size == null and str(kind).begins_with("car_"):

@@ -1,0 +1,69 @@
+name: city while months run fast
+
+# Real months of the Great City, played fast into the Godot city: every site goes up with the months, no lot with something
+# on it is drawn bare (tools/check-fast-months.gd says what fails). A few minutes, beside smoke, which stays the gate. It needs
+# no engine and no downloaded art: the months are in the repo. Runners are slow, so sites may be four months behind here, not two.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/city-months.yml"
+      - "broadway-and-wall/mason/**"
+      - "broadway-and-wall/prototypes/street-block/godot/**.gd"
+      - "broadway-and-wall/prototypes/street-block/tools/check-fast-months.gd"
+      - "broadway-and-wall/prototypes/street-block/tools/fast-months.json.gz"
+
+concurrency:
+  group: city-months-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  city-months:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - uses: actions/cache@v4
+        with:
+          path: ~/tools
+          key: godot-4.8-linux
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.rustup/toolchains
+            broadway-and-wall/mason/gd/target
+            broadway-and-wall/mason/gd/built
+          key: city-months-mason-${{ hashFiles('broadway-and-wall/mason/**', 'broadway-and-wall/prototypes/street-block/tools/package-mason.sh') }}
+          restore-keys: city-months-mason-
+      - run: pnpm install
+      - name: Godot, the building library and the town
+        working-directory: broadway-and-wall/prototypes/street-block
+        run: |
+          mkdir -p ~/tools assets/tex assets/props
+          if [ ! -x ~/tools/Godot_v4.8-stable_linux.x86_64 ]; then
+            curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/g.zip
+            unzip -qo /tmp/g.zip -d ~/tools
+          fi
+          sudo install ~/tools/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          bash tools/shell-dev.sh /tmp/dev
+          bash tools/package-mason.sh --linux /tmp/dev
+          bash tools/payload.sh 20261216 natural giant metropolis /tmp/payload.json
+      - name: every site goes up with the months, and no lot is bare
+        working-directory: broadway-and-wall/prototypes/street-block
+        run: |
+          ok=0
+          timeout 400 godot --headless --path /tmp/dev --script "$PWD/tools/check-fast-months.gd" -- \
+            --city=/tmp/payload.json --paces=330,0 --frames=12 --behind=4 > /tmp/run.log 2>&1 || ok=$?
+          # (the art is not here: a line for each piece of it is left out)
+          grep -E "PASS|FAIL|failures=|BARE|SCRIPT ERROR|months, " /tmp/run.log || tail -40 /tmp/run.log
+          exit $ok

@@ -46,6 +46,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
 - More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.
 - Moving the engine to Rust (WebAssembly; the phases, the parity traps, the trial and its gate): `broadway-and-wall/RUST_PORT_PLAN.md` (phases 0–1 approved 2026-12-12; the desktop app is the destination).
+- Driving a car in street view (getting in and out, the car's motion and why it is not Godot's own, the walls, the camera, the checks): `broadway-and-wall/prototypes/street-block/DRIVING.md`; walking: `HERO.md` beside it.
 - Retiring the TypeScript engine (inventory of its users, order, estimates, risks): `broadway-and-wall/TS_RETIRE_PLAN.md`.
 - Firms underwrite every listing / buyer screen and team reads / the listing-pricing share of a month: `broadway-and-wall/BUYER_SCREEN_PLAN.md` (approved and landed 2026-12-11).
 - What the late game is like and what is fixed (2026-12-24): `broadway-and-wall/FINDINGS_LATE_GAME.md`; its bot, which also makes late-game saves: `broadway-and-wall/tools/late/rich.mjs`.

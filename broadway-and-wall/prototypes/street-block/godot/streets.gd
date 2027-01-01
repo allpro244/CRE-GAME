@@ -843,7 +843,9 @@ func _frame_work(dt: float) -> void:
 		elif not yard_dirty.is_empty(): _flush_yards(2000)
 	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
 		_banks_done()
-	if _atmo != null and _atmo._fine_shadows() != _shades_on: _tree_shades(not _shades_on)
+	if _atmo != null:
+		var look := 0 if not PhotoLook.has("tones") else 2 if _atmo._fine_shadows() and get_viewport().scaling_3d_scale >= 1.0 else 1
+		if look != _tree_look: _trees_wear(look)
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -3334,13 +3336,16 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 	_far_groups.append([mmi, owns, late])
 
 
-# FAR TREES' SHADOWS, in the photographic look. Past TREE_SHADOW a tree threw none, and from the air whole avenues of crowns lay on
-# the roads and lawns like green stones. There one plain hull of 32 triangles throws it for all six kinds, a draw call a square
-# of FAR_GROUP cells; it is laid out when the look is first turned on, and costs nothing without it.
+# THE TREES IN THE PHOTOGRAPHIC LOOK: 0 the other look, 1 as Low and Medium have it (they draw less than the screen's own pixels,
+# city.gd GRAPHICS), 2 from High up: boughs and tufts in their light, fuller sprays (foliage.gdshader `fine`), and far trees'
+# shadows. Past TREE_SHADOW a tree threw none, and from the air whole avenues of crowns lay on the roads and lawns like green
+# stones. There one plain hull of 32 triangles throws it for all six kinds, a draw call a square of FAR_GROUP cells; it is laid
+# out when first wanted, and costs nothing without.
 var _shades := []
-var _shades_on := false
-func _tree_shades(on: bool) -> void:
-	_shades_on = on
+var _tree_look := 0
+func _trees_wear(look: int) -> void:
+	_tree_look = look
+	var on := look == 2
 	if on and _shades.is_empty():
 		var squares := {}
 		for kind in TREES:
@@ -3363,8 +3368,11 @@ func _tree_shades(on: bool) -> void:
 			add_child(mmi)
 			_shades.append(mmi)
 	for n in _shades: n.visible = on
-	for n in tree_mmis:      # (the look's crowns reach past the kit's)
-		if is_instance_valid(n): n.extra_cull_margin = 5.0 if on else 0.0
+	var worn: Array = _leaf_mats.values()
+	for m in _far_trees.values(): worn.append(m.surface_get_material(0))
+	for m in worn: m.set_shader_parameter("fine", on)
+	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
+		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
 
 # the kit's crown of a kind, as the shade's hull is told it: half its width, half its height, its middle's height, half its depth
 func _merged_leaves(kind: String) -> Array:
@@ -3551,7 +3559,7 @@ func _far_tree(m: Mesh) -> Mesh:
 		var b := FIRST+2*((k+1)%9)
 		for idx in [a,b,a+1,b,b+1,a+1,a+1,b+1,FIRST+18]:
 			st.add_index(idx)
-	photo.merge({"leaf":leaf,"crown":c,"canopy_noise":_noise_tex(0.08,61)})
+	photo.merge({"leaf":leaf,"crown":c,"canopy_noise":_noise_tex(0.08,61),"fine":_tree_look == 2})
 	st.set_material(_shader("res://distant_tree.gdshader",photo))
 	var out := st.commit()
 	_far_trees[m] = out
@@ -3625,6 +3633,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.visibility_range_end = st[2]
 			if not st[3]:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if _tree_look > 0: mmi.extra_cull_margin = 5.0
 			tree_mmis.append(mmi)
 		elif kind in FAR:
 			# far props (parked cars, signals, shelters, boats...) are drawn out to the tier's prop range
@@ -3875,6 +3884,7 @@ var _leaf_mats := {}
 func _leaves(kind: String, mname: String) -> Material:
 	if _leaf_mats.has(kind): return _leaf_mats[kind]
 	var m: ShaderMaterial = _mats[mname].duplicate()
+	m.set_shader_parameter("fine", _tree_look == 2)
 	var box := AABB()
 	for part in _kit.get(kind, _kit.get(kind + "_lod", [])):
 		var src: Material = part[2] if part.size() > 2 and part[2] != null else part[0].surface_get_material(0)

@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 #include "res://city_light.gdshaderinc"
+#include "res://snow.gdshaderinc"
 #include "res://tree_form.gdshaderinc"
 global uniform vec4 photo_look;
 
@@ -17,7 +18,12 @@ varying vec3 pos;
 varying vec3 side;
 
 void vertex() {
-	if (photo_look.x > 0.5) { VERTEX = tree_bend(VERTEX, MODEL_MATRIX[3].xz); }
+	if (photo_look.x > 0.5) {
+		vec4 form;
+		vec4 hue;
+		tree_dice(MODEL_MATRIX[3].xz, form, hue);
+		VERTEX = tree_bend(VERTEX, form, hue);
+	}
 	vec3 normal = MODEL_NORMAL_MATRIX * NORMAL;
 	TANGENT = vec3(0.0, 0.0, -1.0) * abs(normal.x);
 	TANGENT += vec3(1.0, 0.0, 0.0) * abs(normal.y);
@@ -48,6 +54,10 @@ void fragment() {
 	ROUGHNESS = roughness;
 	NORMAL_MAP = three_sides(texture_normal).rgb;
 	NORMAL_MAP_DEPTH = 1.0;
-	// (the shade of its own spot, where the look has it; else the engine's fill, as before)
-	IRRADIANCE = photo_look.x > 0.5 ? city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX) : vec4(0.0);
+	// (the shade of its own spot, where the look has it, and snow along the limbs; else the engine's fill, as before)
+	IRRADIANCE = vec4(0.0);
+	if (photo_look.x > 0.5) {
+		city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
+		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	}
 }

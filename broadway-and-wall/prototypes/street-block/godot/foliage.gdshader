@@ -17,7 +17,9 @@ uniform vec3 crown_mid = vec3(0.0, 6.0, 0.0);   // the kit's crown: its middle a
 uniform vec3 crown_half = vec3(4.0, 3.2, 4.0);
 uniform float cells = 7.0;
 uniform bool every_leaf = false;   // work out the leaves and twigs that cannot show too, as before (the benchmark's switch)
+uniform bool fine = true;          // the photographic look with boughs and tufts, and fuller sprays: from High up (streets.gd _tree_look)
 
+global uniform float city_snow;     // 0 none .. 1 deep
 global uniform float city_season;   // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 
 varying vec3 tint;
@@ -25,7 +27,7 @@ varying flat float turn_offset;
 varying float canopy_light;
 varying flat float spray;
 varying flat float grain;
-varying vec3 crown_normal;
+varying vec3 crown_normal;  // (in the photographic look: where it is in its bough, in sizes of one)
 varying float branch_light;
 varying vec4 in_crown;      // metres from the tree's foot, along the town's own axes; and what a pixel is there, metres
 varying vec4 skin;          // the same from the crown's middle, in halves of its size; and the tree's own number
@@ -63,37 +65,43 @@ void vertex() {
 	tint *= mix(vec3(0.90,0.92,0.94),vec3(1.07,1.04,0.94),form);
 	if (photo_look.x > 0.5) {
 		// The spray goes where this tree's branches went, and then as a whole toward the middle of its bough: gaps open between.
-		float seed = tree_dice(origin, 0.47);
+		vec4 form;
+		vec4 hue;
+		tree_dice(origin, form, hue);
 		mat3 turned = mat3(MODEL_MATRIX);
 		float big = length(MODEL_MATRIX[0].xyz);
-		vec2 grown = tree_size(origin);
-		vec3 stem = CUSTOM0.xyz;
-		float full = (UV2.x > 1.05 ? 1.45 : 1.2)*sqrt(grown.x);      // (a wider crown has more leaves, not thinner ones)
-		vec3 from_stem = turned*(VERTEX-stem)*full;
-		vec3 at = turned*tree_bend(stem, origin);
-		vec3 mid = turned*tree_bend(crown_mid, origin);
-		vec4 bough = clump_at(at, BOUGH, seed);
-		vec3 pull = bough.xyz*0.34;
-		at -= pull*clamp(0.5+dot(pull,at-mid)/(length(pull)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
+		vec2 grown = tree_size(form);
+		float full = fine ? (UV2.x > 1.05 ? 1.45 : 1.2)*sqrt(grown.x) : 1.1;      // (a wider crown has more leaves, not thinner ones)
+		vec3 from_stem = turned*(VERTEX-CUSTOM0.xyz)*full;
+		vec3 at = turned*tree_bend(CUSTOM0.xyz, form, hue);
+		vec3 mid = turned*tree_bend(crown_mid, form, hue);
+		vec3 reach = crown_half*grown.xyx*big;
+		crown_normal = vec3(0.0);
+		if (fine) {
+			float size_of = bough_size(crown_half.x*big);
+			vec3 off = clump_at(at, size_of, hue.w).xyz/SQUAT;
+			crown_normal = (off+from_stem)*SQUAT/size_of;
+			off *= 0.34;
+			at -= off*clamp(0.5+dot(off,at-mid)/(length(off)*length(at-mid)+0.01),0.0,1.0);      // (never outward: a bough's middle can lie outside the crown)
+		}
 		at += from_stem;
 		float pixel = pixel_share*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)
 			*(IN_SHADOW_PASS ? 0.00107 : 2.0/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
 		in_crown = vec4(at,pixel);
-		tint = COLOR.rgb*tree_green(origin);
+		tint = COLOR.rgb*tree_green(hue);
 		grain = cells*clamp(big,0.8,2.1)*max(1.0,UV2.x)*full;
 		grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(pixel*grain/(size*full*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
 		// where it is in its crown, in halves of it from its middle
-		vec3 reach = crown_half*vec3(grown.x,grown.y,grown.x)*big;
-		skin = vec4((at-mid)/reach,seed);
-		vec2 year = tree_year(origin, city_season);
+		skin = vec4((at-mid)/reach,hue.w);
+		vec2 year = tree_year(hue, city_season);
 		sun_way = vec4(day_sun.xyz/reach,year.x);
-		gold = vec4(tree_gold(origin, photo_gold)*COLOR.rgb,year.y);
+		gold = vec4(tree_gold(hue, photo_gold)*COLOR.rgb,year.y);
 		// The crown shades itself by the sums in fragment(), which hold at any distance; the shadow map would draw each spray's
 		// hard shadow on the next. So what casts the shadow is pressed flat onto the crown's far side, down the light: what lies
 		// behind the tree gets the same shadow as before.
 		vec3 sun = day_sun.xyz;
 		float ahead = IN_SHADOW_PASS ? max(dot(at-mid,sun)+0.35/length(sun_way.xyz),0.0) : 0.0;
-		VERTEX = inverse(turned)*(at-sun*ahead);
+		VERTEX = (at-sun*ahead)*turned/(big*big);      // (back into the tree's own metres: it is turned and scaled, never stretched)
 	}
 }
 
@@ -157,6 +165,7 @@ void fragment() {
 	float bound = rim+0.18*(spray-0.5)+edge+shape/max(1.0,rim*rim);
 	float clump = (1.0-smoothstep(0.59,1.0,bound))*(1.0-smoothstep(0.87,1.03,rim));
 	float leafa = mix(leaves,clump*step(fall*1.05,spray),cluster);
+	if (photo) leafa *= step(0.05+0.13*fringe,abs(dot(normalize(NORMAL),VIEW)));      // (a spray seen from its edge is a line, and no leaf is)
 	// and the card shows its twig: the stem, and side shoots off it, forward and alternate, thinner toward the rim
 	float v = abs(uv.y-0.5);
 	float thin = pixel_share*fwidth(uv.y);
@@ -180,26 +189,6 @@ void fragment() {
 
 	ALPHA = max(max(leafa, twig * fall), wood);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);
-	vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core) * (1.0 + 0.09*rib*(1.0-cluster));
-	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
-	col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
-	float turn = smoothstep(0.38, 0.63, city_season + turn_offset + (sunlit - 0.5) * 0.10);
-	vec3 autumn = mix(vec3(0.51, 0.35, 0.092), vec3(0.40, 0.16, 0.065), mix(h1(id * 2.1 + shade), 0.46, cluster));
-	col = mix(col, autumn * tint * (0.73 + 0.25 * sunlit) * (1.0 - 0.2 * core), turn);
-	// the lower, inner side of the crown is in its own shade
-	// Orient the lighting to the foliage volume on both sides. Some
-	// card normal remains to model small, directional highlights.
-	NORMAL = normalize(mix(NORMAL,normalize(crown_normal),mix(0.56,0.77,cluster)));
-	float up = (INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y;
-	col = mix(col,vec3(dot(col,vec3(0.25,0.62,0.13))),0.26);
-	col *= branch_light;
-	col *= (0.77+0.23*canopy_light)*(0.85+0.15*up);
-	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * max(fall, step(0.5, wood)));   // bare wood, grey-brown
-	ALBEDO = col;
-	ROUGHNESS = 0.75;
-	SPECULAR = 0.16;
-	BACKLIGHT = mix(vec3(0.091,0.114,0.066), vec3(0.128,0.092,0.051),turn)*(1.0-fall);
 	if (photo) {
 		vec3 sun = day_sun.xyz;
 		float pixel = in_crown.w;
@@ -207,7 +196,8 @@ void fragment() {
 		float one = mix(shade,fringe,step(0.5,cluster));
 		vec3 loose = fract(one*vec3(17.3,43.7,91.1))-0.5;
 		vec3 n;
-		vec2 light = crown_light(in_crown.xyz+loose*0.55*(1.0-smoothstep(0.3,0.9,pixel/TUFT)), skin.xyz, sun_way.xyz, sun, skin.w, pixel, 1.0-fall, n);
+		vec2 light = crown_light(in_crown.xyz+loose*0.55*(1.0-smoothstep(0.3,0.9,pixel/TUFT)), crown_normal, skin.xyz, sun_way.xyz, sun, skin.w, pixel, 1.0-fall, fine, n);
+		if (!fine) light *= mix(1.0,clamp(1.0+2.8*(branch_light-0.90),0.3,1.7),1.0-fall);      // (boughs by the other look's two waves, worked out above for it anyway)
 		float sunny = light.x;
 		// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
 		float leafy = 1.0-smoothstep(0.03,0.12,pixel);
@@ -216,12 +206,12 @@ void fragment() {
 		n = normalize(n+loose*0.9*(1.0-cluster));
 		// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 		float behind = 0.5-0.5*dot(normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz),sun);
-		vec3 own_green = photo_leaf*tint*mix(vec3(1.35,1.30,0.95),vec3(1.0),smoothstep(0.0,0.2,city_season));
+		vec3 own_green = photo_leaf*tint*mix(vec3(1.75,1.55,0.90),vec3(1.0),smoothstep(0.0,0.2,city_season));
 		vec3 its = mix(own_green,gold.rgb,turned_by(sun_way.w+0.07*(one-0.5)))*(0.80+0.40*one)*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind);
 		float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 		// (ALBEDO carries the sun's share, so the sky's light is divided by it)
 		sunny = max(mix(sunny,0.5+0.5*sunny,is_twig),0.03);
-		ALBEDO = mix(its,vec3(0.112,0.096,0.082)*(0.7+0.6*spray),is_twig)*sunny;
+		ALBEDO = mix(its,mix(TWIG,TWIG_SNOW,city_snow)*(0.7+0.6*spray),is_twig)*sunny;
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
 		ROUGHNESS = mix(0.8,0.55,leafy);
@@ -229,6 +219,26 @@ void fragment() {
 		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 		IRRADIANCE.rgb *= light.y/sunny;
 	} else {
+		float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);
+		vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core) * (1.0 + 0.09*rib*(1.0-cluster));
+		// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
+		col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
+		float turn = smoothstep(0.38, 0.63, city_season + turn_offset + (sunlit - 0.5) * 0.10);
+		vec3 autumn = mix(vec3(0.51, 0.35, 0.092), vec3(0.40, 0.16, 0.065), mix(h1(id * 2.1 + shade), 0.46, cluster));
+		col = mix(col, autumn * tint * (0.73 + 0.25 * sunlit) * (1.0 - 0.2 * core), turn);
+		// the lower, inner side of the crown is in its own shade
+		// Orient the lighting to the foliage volume on both sides. Some
+		// card normal remains to model small, directional highlights.
+		NORMAL = normalize(mix(NORMAL,normalize(crown_normal),mix(0.56,0.77,cluster)));
+		float up = (INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y;
+		col = mix(col,vec3(dot(col,vec3(0.25,0.62,0.13))),0.26);
+		col *= branch_light;
+		col *= (0.77+0.23*canopy_light)*(0.85+0.15*up);
+		col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * max(fall, step(0.5, wood)));   // bare wood, grey-brown
+		ALBEDO = col;
+		ROUGHNESS = 0.75;
+		SPECULAR = 0.16;
+		BACKLIGHT = mix(vec3(0.091,0.114,0.066), vec3(0.128,0.092,0.051),turn)*(1.0-fall);
 		IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	}
 }

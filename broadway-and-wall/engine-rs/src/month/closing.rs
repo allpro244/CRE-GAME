@@ -4,11 +4,10 @@
 // (closingFee), and whether its mandate has a plan worth the price (hasPlanAt).
 // Read only: the same test a bid list asks of every firm before anybody bids.
 
-use crate::jsnum::{max, min, round};
+use crate::jsnum::{max, min};
 use crate::state::types::*;
 use crate::state::JsMap;
 use super::maturities::Town;
-use super::tables as T;
 use super::{dealview, firmplans, holding, mark, rivaldebt, room, workout};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
@@ -52,7 +51,7 @@ pub fn closing_months(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec:
 }
 
 /// rivals.ts closingCheque: the equity and the closing costs.
-pub fn closing_cheque(price: f64, debt: f64) -> f64 { price - debt + round(price * T::BUY_CLOSING) }
+pub fn closing_cheque(s: &GameState, price: f64, debt: f64) -> f64 { price - debt + super::closingcost::paid(s, price) }
 
 /// rivals.ts closingFinance's answer.
 #[derive(Clone, Debug)]
@@ -66,7 +65,7 @@ pub fn closing_finance(s: &GameState, town: &Town, r: &Rival, price: f64, debt: 
 /// closing_finance on a town being read.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, r: &Rival, price: f64, debt: f64, held: f64, fee: f64) -> Fin {
-    let closing = round(price * T::BUY_CLOSING);
+    let closing = super::closingcost::paid(s, price);
     let equity = price - debt;
     let reserve = room::reserve_of(s, lp, recs, r);
     let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {
@@ -74,7 +73,7 @@ pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs:
         _ => { let m = mark::mark_rival(s, lp, recs, r); (m.aum, m.noi, m.land_v) }
     };
     let room_ = max(0.0, workout::line_room(s, r, aum, noi, land));
-    let need = closing_cheque(price, debt) + fee + reserve;
+    let need = closing_cheque(s, price, debt) + fee + reserve;
     let free = r.cash.0 - held;
     let short = max(0.0, need - free);
     let call = room::call_for_short(s, r, short);

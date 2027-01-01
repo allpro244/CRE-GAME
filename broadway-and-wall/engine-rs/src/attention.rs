@@ -78,11 +78,11 @@ fn loi_needs_principal(s: &GameState, l: &LOI) -> bool {
     true
 }
 /// buybox.ts landPencils(...).pencils.
-fn land_pencils(rec: &ParcelRecord, e: &Econ, ask: f64) -> bool {
+fn land_pencils(s: &GameState, rec: &ParcelRecord, e: &Econ, ask: f64) -> bool {
     if !(rec.lotArea.0 > 0.0) || !(ask > 0.0) { return false; }
     let (Some(m), Some(kr)) = (crate::month::land::market_of(e), crate::month::land::rec_of(rec, e)) else { return false };
     let builder = crate::month::screens::built_now(&kr, &m).map_or(0.0, |b| b.0);
-    builder > 0.0 && (ask / rec.lotArea.0) * (1.0 + crate::month::tables::BUY_CLOSING) <= builder
+    builder > 0.0 && crate::month::closingcost::all_in(s, ask) <= builder * rec.lotArea.0
 }
 /// buybox.ts inBuyBox.
 fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) -> bool {
@@ -94,7 +94,7 @@ fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) ->
     if !(uses > 0 || min_cap > 0.0 || max_ask > 0.0 || land) { return true; }
     let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, bbl) else { return false };
     if max_ask > 0.0 && ask > max_ask { return false; }
-    if rec.class == AssetClass::Land { return land && land_pencils(&rec, &s.econ, ask); }
+    if rec.class == AssetClass::Land { return land && land_pencils(s, &rec, &s.econ, ask); }
     if land && uses == 0 && min_cap == 0.0 { return false; }
     if uses > 0 && !b.uses.as_ref().unwrap().iter().any(|u| u.as_str() == rec.class.as_str()) { return false; }
     if min_cap > 0.0 {
@@ -111,9 +111,9 @@ fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
         || h.groundRentOut.is_some() || h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) || s.merged.as_ref().is_some_and(|m| m.get(&h.bbl).is_some())
 }
 /// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
-/// is checked where the package is sold.
+/// is checked where the package is sold, and a private owner does not fail.
 fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
-    if o.pkg == Some(true) { return false; }
+    if o.pkg == Some(true) || o.firmId.as_deref().and_then(crate::month::privatebuyers::of_key).is_some() { return false; }
     match (o.firmId.as_deref().filter(|x| !x.is_empty()), o.from.as_deref().filter(|x| !x.is_empty())) {
         (Some(id), _) => !s.rivals.iter().any(|r| r.id == id && r.failedM.is_none()),
         (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),

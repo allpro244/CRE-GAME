@@ -8,9 +8,10 @@ import { fundName, fundPart } from "@/ui/kit/Owner";
 import { usd } from "@/ui/format";
 
 /** The firm behind an offer has gone out of business, so the sale cannot close (engine-rs month/sales.rs street_buyer_of).
- *  A package's bid is checked where the package is sold. */
+ *  A private owner does not (its offer goes by "holder:", month/privatebuyers.rs). A package's bid is checked where the package
+ *  is sold. */
 export function buyerFailed(game: Pick<GameState, "rivals">, offer: { firmId?: string; from?: string; pkg?: boolean }): boolean {
-  if (offer.pkg) return false;
+  if (offer.pkg || offer.firmId?.startsWith("holder:")) return false;
   return !(game.rivals ?? []).some((r) => r.failedM === undefined && (offer.firmId ? r.id === offer.firmId : r.name === offer.from));
 }
 

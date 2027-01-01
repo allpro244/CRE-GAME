@@ -17,6 +17,7 @@ import { PRODUCTS } from "@/shared/debt";
 import { resolveRec, inPlace } from "@/iface/gen/value";
 import { locDrawFor, spendable } from "@/iface/gen/credit";
 import { fundSplitOf } from "@/iface/gen/fund";
+import { closingCosts } from "@/iface/gen/sim";
 import { depositAt } from "@/ui/panels/purchaseTerms";
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { usd } from "@/ui/format";
@@ -124,7 +125,7 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
     const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;
     const allNegLev = goingInPct > 0 && least(quotes, (x) => x.q.allInPct)!.q.allInPct > goingInPct;
     // (not on the credit line: it costs more than the loans turned down)
-    if (allNegLev && (split > 0 ? spendable(game, parcels).total : game.cash) >= Math.round(price * 1.02)) usual = null;
+    if (allNegLev && (split > 0 ? spendable(game, parcels).total : game.cash) >= price + closingCosts(game, price, 1)) usual = null;
   }
   const bank = least(quotes.filter((x) => !x.p.bridge), (x) => x.q.equity);
   return { best, bank, usual, why, cheap, offers: real.length, noneReal: most <= SMALL_LOAN * price };

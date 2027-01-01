@@ -41,6 +41,8 @@ export default (E,{read,sync,step})=>{
     creditBrokerFee:(g,bbl)=>{step(g,"creditBrokerFee",bbl);},
 
     streetSaleCost:(price,g)=>ask(g,"streetSaleCost","",price),
+    /** what closing a purchase at this price costs its buyer (closingcost.rs) */
+    closingCost:(price,g)=>ask(g,"closingCost","",price),
     realCreLevel:y=>read("realCreLevel","",y),
     noteRegisterBuy:(g,bbl,price,from)=>{step(g,"noteRegisterBuy",bbl,price,from);},
     revealPremium:(g,h,bbl,view,px)=>E.revealPremiums(g,[{h,bbl,view,px}])[0],

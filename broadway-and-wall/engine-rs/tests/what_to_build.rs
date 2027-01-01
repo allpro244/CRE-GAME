@@ -4,7 +4,7 @@
 
 use engine_rs::actions::{dev, valuereads};
 use engine_rs::land;
-use engine_rs::month::{self, lots, with_held};
+use engine_rs::month::{closingcost, self, lots, with_held};
 use engine_rs::state::types::GameState;
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -78,7 +78,9 @@ fn what_a_lot_pays_is_what_its_building_leaves() {
             let at = |psf: f64| desk("landPencils", json!([b, psf * lot]));
             let Some(pays) = best["psf"].as_f64() else { assert_eq!(at(1.0)["pencils"], false, "{b}"); continue };
             assert_eq!(at(pays)["builderPsf"].as_f64(), Some(pays), "{b}");
-            assert!(at(pays * 0.9)["pencils"] == true && at(pays)["pencils"] == false, "{b}: its closing costs count too");
+            // (the closing's bill is the same on a cheap lot as on a dear one, and can be all that a small lot would pay)
+            let least = look(|s| closingcost::price_for(s, pays * lot)) / lot * 0.99;
+            assert!((least <= 0.0 || at(least)["pencils"] == true) && at(pays)["pencils"] == false, "{b}: its closing costs count too");
             seen += 1;
         }
         for x in desk("sitesThatPencil", json!([999])).as_array().unwrap() {

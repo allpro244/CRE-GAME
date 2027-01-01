@@ -61,7 +61,9 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
     let rows: Vec<String> = firmbills::held_rows(s, &s.rivals[i]).iter().filter(|x| x.test.is_some() && x.heldBy.is_none()).map(|x| x.bbl.clone()).collect();
     if rows.is_empty() { return; }
     // what the firm keeps back for its bills, noted as its month began (rivalsmonth.rs)
-    let reserve = s.monthReserve.as_ref().filter(|x| x.m.0 == m).and_then(|x| x.by.get(&id)).map_or(0.0, |v| v.0);
+    let kept = s.monthReserve.as_ref().filter(|x| x.m.0 == m).and_then(|x| x.by.get(&id)).map_or(0.0, |v| v.0);
+    // (its lender comes before its investors: the income it would send home is there to put a loan right)
+    let reserve = max(0.0, kept - firmbills::Owing::of(s, &s.rivals[i], &firmbills::rows_of(s, &id)).home);
     let mut back: Vec<(String, String)> = Vec::new();
     for bbl in rows {
         let (Some(&(_, v, _, cash_yr)), Some(x)) = (mo.by.iter().find(|b| b.0 == bbl), workout::row_on(s, &id, &bbl).cloned()) else { continue };

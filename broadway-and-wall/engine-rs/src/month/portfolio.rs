@@ -15,7 +15,6 @@ use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::firmplans::{self, PlanOpts};
 use super::{bidder, dealview, econ, firmops, holding, land, lots, room, tape, value};
-use super::tables as T;
 
 type P = JsMap<ParcelRecord>;
 /// market.ts rrange on its default stream (econ).
@@ -270,7 +269,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
         let debt = bid * (lent_on.iter().fold(0.0, |a, &(most, m)| a + min(most, share) * m) / mx);
         let reserve = room::reserve_of(s, &lp, &rs, r);
         let line = max(0.0, room::room_of(s, r));
-        if bid * (1.0 + T::BUY_CLOSING) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }
+        if bid + super::closingcost::package(s, bid, bbls.len()) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }
         out.push(PackageBid { r: i, max: mx, bid });
     }
     firmops::js_sort_by(&mut out, |a, b| b.bid - a.bid);

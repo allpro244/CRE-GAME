@@ -102,7 +102,7 @@ pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let ripe = lp.read(&rec).is_some_and(|x| x.1 == 0);
             if !ripe {
                 let reservation = max(lp.value(&rec), owner_ask_psf(lp, &rec, st) * rec.lotArea.0);
-                if !(reservation > 0.0) || land_fund_bid(st, recs, m, &rec) < reservation * (1.0 + T::BUY_CLOSING) { return None; }
+                if !(reservation > 0.0) || land_fund_bid(st, recs, m, &rec) < super::closingcost::all_in(st, reservation) { return None; }
             }
             // put
             let belief = owner_ask_psf(lp, &rec, st) * rec.lotArea.0;
@@ -867,14 +867,14 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
             if crate::jsnum::min(offer, x.balance.0) >= super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { takeout = max(takeout, offer); }
         }
         let gap = round(x.balance.0 - takeout);
-        let cash = s.holderCash.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |v| v.0);
+        let cash = super::privatebuyers::purse(s, &x.holderId);
         // (what no new lender covers, its own gives it time for: workout.rs)
         if gap <= 0.0 || x.arrearsMs.0 == 0.0 && super::workout::counts_on_time(s, &x.lender, T::FILE_OPENS_AT, x.noiYr.0, x.balance.0, x.ratePct.0, x.extensions, cash) { s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = None; review.insert(bbl); continue; }
         s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = Some(JsNum(gap));
         let service = svc.get(&x.holderId).copied().unwrap_or_else(|| s.streetLoans.as_ref().unwrap().0.iter().filter(|(_, y)| y.holderId == x.holderId)
             .fold(0.0, |t, (_, y)| { let (i, a) = super::streetloans::street_debt_service(s, y); t + i + a }));
         let net = s.holderCfads.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |c| c.cfads.0) / 12.0 - service;
-        let mut fund = max(0.0, s.holderCash.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |v| v.0)) + left * max(0.0, net);
+        let mut fund = cash + left * max(0.0, net);
         if fund < gap {
             let h = owners::holder_by_id(s, p, &x.holderId);
             if let Some(h) = h.filter(|h| h.kind != crate::state::types::SellerKind::Lender && holderlife::estate_death_m(s, h).is_none()) {

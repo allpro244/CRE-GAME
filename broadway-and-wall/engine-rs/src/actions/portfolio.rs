@@ -379,7 +379,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         crate::month::fund::log_books(s, "taxes", tax_total);
     }
     {
-        let closing = round(price * crate::month::tables::BUY_CLOSING);
+        let closing = round(crate::month::closingcost::package(s, price, live.len()));
         s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));
         crate::month::cityjobs::note_deployed(&mut s.rivals[wi], fin_equity + closing);
         let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|x| (x.0.as_str(), x.1, x.2, x.3, x.4)).collect();
@@ -467,7 +467,7 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
     if pf.player == Some(true) { return Outcome::err("That package is no longer available."); }
     let struck = round(price.unwrap_or(pf.ask.0));
     if struck <= 0.0 { return Outcome::err("Enter a price."); }
-    let closing = round(struck * crate::month::tables::BUY_CLOSING);
+    let closing = round(crate::month::closingcost::package(s, struck, pf.bbls.len()));
     let purse = { let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(s, &mut dv, p, &mut snap, true) };
     if purse < struck + closing {
         return Outcome::err(format!("You are {} short, including your line of credit. Packages sell for cash only.", book_money(struck + closing - purse)));

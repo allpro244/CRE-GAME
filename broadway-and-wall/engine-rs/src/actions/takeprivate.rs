@@ -179,7 +179,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     let rate = crate::month::firmplans::transfer_tax_rate(s);
     let taxes: Vec<f64> = q.deed_rows.iter().map(|d| round(d.2 * rate)).collect();
     let tt = taxes.iter().fold(0.0, |a, x| a + x);
-    let closing = shares.iter().fold(0.0, |a, x| a + round(x * crate::month::tables::BUY_CLOSING));
+    let closing = shares.iter().fold(0.0, |a, x| a + crate::month::closingcost::paid(&cur, *x));
     let before = cur.clone();
     let mut run = close_deeds(cur, p, q, &shares, &taxes, &jobs, financing, false);
     let mut short = 0.0;

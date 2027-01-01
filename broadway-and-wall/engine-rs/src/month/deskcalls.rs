@@ -177,15 +177,15 @@ pub struct DeskCall { pub r: usize, pub rec: ParcelRecord, pub held: Holder, pub
 
 /// A deed as every desk reads it (offmarket.ts readOf): no firm's money, mandate or name is in it.
 struct DeedRead { rec: ParcelRecord, held: Holder, grade: &'static str, ask: f64, land: bool, viewed: bool,
-    /// a building's deal at the owner's ask, and its going-in yields: as it stands, and let up with its repairs caught up
-    view: Option<(dealview::DealView, f64, f64)> }
+    /// a building's deal at the owner's ask, and its settled income with each set of parts replaced, with the bill for them
+    view: Option<(dealview::DealView, Vec<(f64, f64, f64)>)> }
 /// The deeds read so far this month, by their lots' places in the table (None: not read; Some(None): not to be called on).
 type Deeds = Vec<Option<Option<std::boxed::Box<DeedRead>>>>;
 /// One firm's desk: its place in s.rivals, its places for a deal, its looks, its deeds by district, their lots, and the
 /// lots it knows of itself (beside its dirt, named, a door open again).
 struct Desk { r: usize, room: f64, l: f64, present: Vec<f64>, own: Vec<usize>, first: Vec<usize> }
 /// What a desk can spend and what it asks of a deed.
-struct Purse { deployable: f64, deal: f64, land: f64, lev: room::Borrows, ticket: f64, rate: f64, let_up: bool }
+struct Purse { deployable: f64, deal: f64, land: f64, lev: room::Borrows, ticket: f64, nap: super::napkin::Napkin, let_up: bool }
 
 /// The owner's door is shut to the firm, and it holds no number of the owner's.
 fn shut(r: &Rival, bbl: &str, t: f64) -> bool {
@@ -225,7 +225,7 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
             let me = negotiation::party_key("firm", Some(&s.rivals[desks[i].r].id));
             asked[i].iter().copied().filter(|&x| {
                 let Some(Some(d)) = &deeds[x] else { return false };
-                if d.ask < c.ticket || d.ask * (1.0 + T::BUY_CLOSING - c.lev.on_new(d.ask)) > min(c.deployable, if d.land { c.land } else { c.deal }) { return false; }
+                if d.ask < c.ticket || super::closingcost::all_in(s, d.ask) - d.ask * c.lev.on_new(d.ask) > min(c.deployable, if d.land { c.land } else { c.deal }) { return false; }
                 !s.negs.as_ref().and_then(|n| n.get(&negotiation::neg_id(&p.0[x].0, &me))).is_some_and(|n| n.state == NegotiationState::Open)
             }).collect()
         })
@@ -237,24 +237,23 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, want.len(), 2, |lp, _, k| {
             let Some(Some(d)) = &deeds[want[k]] else { return None };
             let v = dealview::deal_view(s, lp, &d.rec, &p.0[want[k]].0, d.ask, Some(d.grade), None, false, false, true, false)?;
-            // let up as it stands, or with parts replaced, the bill on top of the price, at the rent that earns
-            let left = value::noi_yr(&d.rec, &s.econ, d.grade, true, None) / d.ask;
-            let up = v.works(&s.econ).1.iter().fold(left, |up, f| max(up, v.stab_with(&s.econ, f) / (d.ask + f.works.cost)));
-            Some((v, value::noi_yr(&d.rec, &s.econ, d.grade, false, None) / d.ask, up))
+            let up = v.works(&s.econ).1.iter().map(|f| (v.stab_with(&s.econ, f), f.works.cost, v.short_a_with(&s.econ, f))).collect();
+            Some((v, up))
         }))
     };
     for (&x, v) in want.iter().zip(views) { if let Some(Some(d)) = &mut deeds[x] { d.view = v; } }
     let deeds = &*deeds;
-    town.read(s, |lp, recs, _| lanes::read(s, lp, recs, desks.len(), 4, |_, _, i| {
+    town.read(s, |lp, recs, _| lanes::read(s, lp, recs, desks.len(), 4, |lp, _, i| {
         let (r, c, o) = (&s.rivals[desks[i].r], &purses[i], firmplans::PlanOpts::default());
         pays[i].iter().filter_map(|&x| {
             let Some(Some(d)) = &deeds[x] else { return None };
-            let nap = if d.land { if firmplans::box_admits(s, r, &d.rec, None, &o) { 1.0 } else { return None } } else {
-                let (v, now, up) = d.view.as_ref()?;
+            let worth = if d.land { if firmplans::box_admits(s, r, &d.rec, None, &o) { super::napkin::lot_worth(lp, &d.rec) } else { return None } } else {
+                let (v, up) = d.view.as_ref()?;
                 if !firmplans::box_admits(s, r, &d.rec, Some(v), &o) { return None; }
-                (if c.let_up { *up } else { *now }) - c.rate
+                let left = c.nap.worth(v);
+                if c.let_up { up.iter().fold(left, |a, &(stab, bill, short)| max(a, c.nap.worth_with(v, stab, bill, short))) } else { left }
             };
-            if nap > 0.0 { Some((x, nap)) } else { None }
+            if d.land || worth > d.ask { Some((x, super::napkin::gain(worth, d.ask))) } else { None }
         }).collect()
     }))
 }
@@ -345,7 +344,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, desks.len(), 1, |lp, recs, i| {
             let (d, r) = (&desks[i], &s.rivals[desks[i].r]);
             let deployable = room::deployable(s, lp, recs, r);
-            let purse = Purse { deployable, deal: super::fundlimits::firm_deal_room(s, r, false), land: super::fundlimits::firm_deal_room(s, r, true), lev: room::borrows(s, r), ticket: room::ticket_with(s, r, deployable), rate: firmplans::firm_asset_rate(s, r),
+            let purse = Purse { deployable, deal: super::fundlimits::firm_deal_room(s, r, false), land: super::fundlimits::firm_deal_room(s, r, true), lev: room::borrows(s, r), ticket: room::ticket_with(s, r, deployable), nap: super::napkin::Napkin::of(s, r, deployable),
                 let_up: mind::mind_of(s, r).r#box.plans.iter().any(|x| matches!(x, PlanKind::LeaseUpHold | PlanKind::LeaseUpSell)) };
             let (mut seen, mut asked) = (vec![false; p.len()], Vec::new());
             for &x in &d.own { seen[x] = true; }
@@ -427,7 +426,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let (mut free, mut room_left) = (c.deployable, desk.room);
         for (x, max_, keep, ask) in valued {
             if !(room_left > 0.0) { break; }
-            let eq = ask * (1.0 + T::BUY_CLOSING - c.lev.on_new(ask));
+            let eq = super::closingcost::all_in(s, ask) - ask * c.lev.on_new(ask);
             if eq > free { continue; }
             out.push(DeskCall { r: desk.r, rec: deed(x).rec.clone(), held: deed(x).held.clone(), max: max_, keep });
             free -= eq;

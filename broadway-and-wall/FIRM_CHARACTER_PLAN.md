@@ -221,6 +221,62 @@ Six maps cannot show luck under 3%.
 - Your deals pay you a development and a management fee once you have a record; a competitor's pay it none.
 - Giving a pension account or a pooled fund a circle of its own to raise from was tried: the largest firm's share went to 26.2%. Don't.
 
+### 0g. A firm that grows buys fewer, larger buildings and builds more (2026-12, in the game)
+`month/staff.rs`, `closingcost.rs`, `napkin.rs`, `privatebuyers.rs`, `devarm.rs`, `team.rs` (`deal_price`), `room.rs` (`dev_team_of`), `payout.rs`, `firmplans.rs` (`off_grade`); tests in `engine-rs/tests/who_buys_small.rs`; the table is `tools/firm-sizes.mjs` on the lines `firm-years` writes.
+
+**Why the richest firms owned the small buildings**
+1. Buying and running a building cost a percentage of it, whatever its size, so 8,000 square feet were as good a use of a big firm's day as 80,000.
+2. A firm sized its deal team on its own last purchases. One that had bought small hired for more small ones.
+3. It took its deals in order of yield, and small buildings yield more.
+4. Private owners sold and never bought. Every building one sold was gone to a firm for good.
+5. Investor firms never built, however rich, and what their buildings sold for stayed in the bank.
+
+**What does the work now.** Nothing reads a firm's size, caps what it owns or names a smallest building.
+- **People and closings cost money.** Past the first few, which the owner does alone, each building takes a sixteenth of an asset manager and each closing part of a buyer's year, and every closing has a bill that does not move with the price. You pay both by the same sums, and your offer shows them.
+- **A firm ranks deals and projects by the dollars they would earn it**, since each takes the same weeks of its people. It plans on the sales and jobs its money could reach.
+- **It sells what it has outgrown** through the review it always had: a small building now costs a big firm more of its rent than it costs a neighbor, so the neighbor pays more than it is worth to the firm.
+- **Private owners buy**, with money put by from rents and sales and a bank's loan, at what a building is worth to them.
+- **Institutions ask more of a building the further it is under Class A**, by the difference their own survey answers give.
+- **A firm that could keep a development manager busy opens a development arm**, and one short of money for a project sells buildings toward it.
+- **Money that has lain idle for a year goes home** to the firm's owners.
+
+**Measured**, before → after, with nobody playing, thirty years a town:
+
+| Years 26 to 30 | Small towns (12) | Great City (2) | World City (1) |
+|---|---|---|---|
+| Top 5 firms: buildings owned | 434 → 290 | 1,326 → 511 | 1,907 → 600 |
+| Top 5 firms: share of the town's buildings, % | 63.8 → 43.0 | 27.2 → 10.5 | 21.5 → 6.80 |
+| Most buildings one firm owns | 187 → 127 | 413 → 284 | 561 → 377 |
+| Top 5 firms: median building, sf | 27,451 → 32,155 | 20,139 → 26,945 | 15,662 → 41,143 |
+| Small firms: median building, sf | 9,940 → 9,023 | 15,000 → 11,200 | 9,042 → 4,900 |
+| Top 5 firms: median purchase, sf | 8,732 → 11,083 | 10,111 → 12,710 | 7,342 → 23,228 |
+| Top 5 firms: median purchase, $M | 2.85 → 3.46 | 2.80 → 3.39 | 1.82 → 6.02 |
+| Small firms: median purchase, sf | 8,198 → 7,429 | 7,453 → 8,596 | 7,299 → 9,747 |
+| Top 5 firms: share of buildings under 20,000 sf, % | 69.3 → 63.8 | 64.8 → 45.5 | 66.4 → 32.5 |
+| Town: share of buildings under 20,000 sf, % | 78.7 → 78.6 | 72.3 → 69.1 | 72.9 → 71.1 |
+| Buildings private owners hold, % | 22.8 → 47.1 | 26.6 → 50.5 | 25.4 → 61.9 |
+| Sales a year, under 5,000 sf | 6.57 → 5.40 | 40.8 → 36.5 | 153 → 68.6 |
+| Sales a year, 5,000 to 20,000 sf | 20.3 → 20.5 | 185 → 150 | 449 → 276 |
+| Sales a year, 20,000 to 100,000 sf | 4.53 → 4.73 | 49.6 → 76.1 | 114 → 125 |
+| Sales a year, over 100,000 sf | 0.28 → 0.18 | 3.50 → 5.80 | 2.00 → 14.4 |
+| Sales a year to private owners | 0.00 → 8.68 | 0.00 → 74.9 | 0.00 → 195 |
+| Top 5 firms: cash, % of what they own | 11.3 → 4.04 | 5.57 → 2.39 | 8.82 → 2.12 |
+| Net assets of the largest firm, $M | 600 → 399 | 1,405 → 752 | 1,548 → 1,762 |
+| Net assets of the fifth, $M | 220 → 150 | 797 → 611 | 809 → 724 |
+| Top 5 firms: projects under way | 0.55 → 4.05 | 1.80 → 6.20 | 0.00 → 4.40 |
+| Firms at the end | 17.2 → 15.6 | 121 → 137 | 246 → 276 |
+| Firms that closed, a year | 2.26 → 2.17 | 6.37 → 7.73 | 10.6 → 13.1 |
+| Firms merged or bought, a year | 0.70 → 0.40 | 1.00 → 1.00 | 1.00 → 1.00 |
+
+Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two Great City towns, 101 → 315 in World City, more of them in the first twenty years than the last ten.
+
+**What got worse**
+- More firms close in the big towns: 7.7 a year against 6.4 in Great City, 13.1 against 10.6 in World City. More are founded too, so there are more firms at the end.
+- In World City the largest firm ends with more net assets (one town, $1,762M against $1,548M).
+- Fewer buildings under 20,000 square feet sell each year in the big towns. The richest firms buy fewer of them.
+- Buyers ask about a point more of income for the price (one Great City town's offices over 30 years: 7.5% before, 9.0% after). Pension and foreign money used to bid small buildings up. Small towns' prices a foot are about 5% lower and Great City's are the same.
+- Small towns start fewer new builders. One saved test town that has stopped growing breaks almost no ground now, where the old rules built two or three projects a year. The big towns build more floor area than before.
+
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
 - **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.

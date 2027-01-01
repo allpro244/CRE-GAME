@@ -80,8 +80,12 @@ static func plain_stone(stone_color: Color) -> Vector3:
 	var c := stone_color.srgb_to_linear()
 	var red := c.r / maxf(c.g, 0.0001)
 	var blue := c.b / maxf(c.g, 0.0001)
-	if (red < 0.98 and blue < 1.0) or blue > 1.12 * maxf(red, 1.0): return Vector3.ONE
 	var light := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+	var less := (minf(light, 0.16) + 0.34 * maxf(light - 0.16, 0.0) + 0.21 * maxf(light - 0.45, 0.0)) / maxf(light, 0.001)
+	var own := Vector3(maxf(c.r, 0.0001), maxf(c.g, 0.0001), maxf(c.b, 0.0001))
+	var slate := smoothstep(1.04, 1.16, blue / maxf(red, 1.0))
+	var apart := maxf(slate, (1.0 - smoothstep(0.94, 1.0, red)) * (1.0 - smoothstep(0.96, 1.02, blue)))
+	var mine := own.lerp(Vector3.ONE * light, lerpf(0.34, 0.66, slate))
 	var pale := smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, red))
 	blue = minf(blue, lerpf(blue, 0.86, 0.5 * pale)) + 0.03 * pale
 	blue = maxf(blue, lerpf(blue, 0.5, 0.6))
@@ -90,8 +94,7 @@ static func plain_stone(stone_color: Color) -> Vector3:
 	o *= light / o.dot(Vector3(0.2126, 0.7152, 0.0722))
 	red = (o.x - o.z) / maxf(light, 0.001)
 	if red > 0.85: o = Vector3.ONE * light + (o - Vector3.ONE * light) * (0.85 + 0.42 * (red - 0.85)) / red
-	o *= (minf(light, 0.16) + 0.34 * maxf(light - 0.16, 0.0) + 0.21 * maxf(light - 0.45, 0.0)) / maxf(light, 0.001)
-	return o / Vector3(maxf(c.r, 0.0001), maxf(c.g, 0.0001), maxf(c.b, 0.0001))
+	return o.lerp(mine, apart) * less / own
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus

@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_opaque;
 #include "res://city_light.gdshaderinc"
 global uniform float air_lost;         // what the air takes of a light a metre (atmosphere.gd), where a pass draws the haze before these
+global uniform vec4 day_side;          // its last number: how far off that haze begins
 
 varying vec2 lq;
 
@@ -21,7 +22,7 @@ void fragment() {
 	float fw = max(fwidth(q.x), fwidth(q.y)) * 1.4;
 	float wire = 1.0 - smoothstep(0.05 - fw, 0.05 + fw, d);   // 3 mm wire in 6 cm diamonds: about a fifth covered
 	float far = smoothstep(0.15, 0.45, fw);
-	ALPHA = mix(wire, 0.22, far) * exp(-air_lost * length(VERTEX));
+	ALPHA = mix(wire, 0.22, far) * exp(-air_lost * max(length(VERTEX) - day_side.w, 0.0));
 	ALBEDO = vec3(0.46, 0.47, 0.47);
 	METALLIC = 0.6;
 	ROUGHNESS = 0.45;

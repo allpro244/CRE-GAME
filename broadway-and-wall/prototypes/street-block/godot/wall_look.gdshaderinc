@@ -40,18 +40,27 @@ float wall_holds(vec2 f, vec2 size) {
 // what is painted white 235 and more; trim stands in the tone of its wall, 130 to 190. Ours had 0.37 (walls) and 0.44 (trim) of
 // all light given back, codes 230 to 240: every sill, course and cornice was the whitest thing in its street. So what is over
 // 0.16 is brought together: limestone comes to 0.24, trim to 0.25, white paint of 0.80 to 0.45. Cream is still paler than buff.
-// A paint is changed by what it is alone: a building's simpler shape from afar mixes its paints, and has to come out the same.
+// A paint is changed by what it is alone, and all of them in their lightness by one rule, whatever their hue: a building's simpler
+// shape from afar mixes its paints, writes its smooth trim as dull, and has to come out the same; and each building warms or cools
+// its own paint a little, so a family must not fall on two sides of a limit.
 // Red brick in the sun holds a chroma of 25 to 33 in the middle of 20 photographs of New York and hardly ever 40. Half of ours
 // stood over 44, up to 60: what a red or orange wall has over a muted one is cut to four tenths, at the same lightness.
 // Awnings, doors and all that is painted keep their reds (the library's grain `paint`, mats.rs; on the older walls they have as
-// much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings.
+// much blue as green), and all that is glazed or metal, greens, true blues, and the roofs' pavings. Brick and cut stone in slate
+// blue (31 of the library's 1,800, half again as much blue as red) are navy under a blue sky: New York's is grey with a breath of
+// it. They keep a third of their hue, green ones two thirds.
 vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	bool clay = kind.z > 0.5 && kind.z < 1.5;
 	bool stone = (kind.z > 1.5 && kind.z < 2.5) || (kind.z < 0.5 && kind.x > 0.72 && kind.x < (upright ? 0.93 : 0.88) && kind.y < 0.05);
+	bool smooth_paint = kind.z < 0.5 && kind.x > 0.55 && kind.x <= 0.72 && kind.y < 0.05;      // (a shade only: its hue is its own)
+	if (!(clay || stone || smooth_paint)) return c;
 	float red = c.r / max(c.g, 0.0001);
 	float blue = c.b / max(c.g, 0.0001);
-	if (!(clay || stone) || (red < 0.98 && blue < 1.0) || blue > 1.12 * max(red, 1.0)) return c;
 	float light = dot(c, WALL_LIGHT);
+	float less = (min(light, 0.16) + 0.34 * max(light - 0.16, 0.0) + 0.21 * max(light - 0.45, 0.0)) / max(light, 0.001);
+	float slate = smoothstep(1.04, 1.16, blue / max(red, 1.0));
+	float own = smooth_paint ? 1.0 : max(slate, (1.0 - smoothstep(0.94, 1.0, red)) * (1.0 - smoothstep(0.96, 1.02, blue)));
+	vec3 mine = mix(c, vec3(light), kind.z < 0.5 ? 0.0 : mix(0.34, 0.66, slate));
 	float pale = smoothstep(0.12, 0.28, light) * (1.0 - smoothstep(1.5, 2.2, red));
 	blue = min(blue, mix(blue, 0.86, 0.5 * pale)) + (clay ? 0.02 : 0.03) * pale;
 	blue = max(blue, mix(blue, clay ? 0.62 : 0.5, 0.6));
@@ -60,7 +69,7 @@ vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	o *= light / dot(o, WALL_LIGHT);
 	red = (o.r - o.b) / max(light, 0.001);
 	if (red > 0.85) o = light + (o - light) * mix((0.85 + 0.42 * (red - 0.85)) / red, 1.0, kind.z < 0.5 ? smoothstep(0.76, 0.84, c.b / c.g) : 0.0);
-	return o * (min(light, 0.16) + 0.34 * max(light - 0.16, 0.0) + 0.21 * max(light - 0.45, 0.0)) / max(light, 0.001);
+	return mix(o, mine, own) * less;
 }
 
 // Joints w wide every p metres, for a pixel of f metres. x: how much of the pixel they fill. y: which way they lean: up on

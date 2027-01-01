@@ -25,7 +25,7 @@ func setup(c) -> void:
 	_of = c.C
 	_polys = {}; _lots = {}; _names = []
 	var ground: Dictionary = c.C.get("ground", {})
-	for kind in DRY + WET + ["park"]:
+	for kind in DRY + WET + ["park", "seawall"]:      # (the sea wall is for a driven car: car_walls.gd)
 		_polys[kind] = {}
 		for poly in ground.get(kind, []):
 			var rings := []

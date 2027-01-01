@@ -78,7 +78,7 @@ void vertex() {
 			*(IN_SHADOW_PASS ? 0.00107 : 2.0/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
 		in_crown = vec4(at,pixel);
 		tint = tree_tint(COLOR.rgb)*tree_green(hue);
-		grain = cells*clamp(big,0.4,2.1)*max(1.0,UV2.x)*full;      // (as below)
+		grain = max(cells,10.0)*clamp(big,0.4,2.1)*max(1.0,UV2.x)*full;      // (as below; no leaf longer than 12 cm: a plane's went to 20, and from the sidewalk its crown was all large ovals)
 		grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(pixel*grain/(size*full*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
 		// where it is in its crown, in halves of it from its middle
 		skin = vec4((at-mid)/reach,hue.w);

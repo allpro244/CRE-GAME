@@ -490,7 +490,8 @@ and promised the second in
 As its lending runs ahead of the calendar its rates go up, by 0.35 points with the limit used: the two came
 down ["30 to 40 basis points"](https://www.wealthmanagement.com/financial-planning/freddie-fannie-offer-more-competitive-loan-terms-after-re-set-lending-caps)
 when their limits were reset in 2019. The straight line between is a judgement. Past the limit it lends no
-more until January. Each loan counts as it closes, whoever borrows, and a renewal counts as a new loan. Every source is in `aptcap.rs`.
+more until January. Each loan counts as it closes, whoever borrows, and a renewal counts as a new loan: the old one paid off is
+capital to lend again and none of the year's limit. Every source is in `aptcap.rs`.
 
 **One rulebook for every borrower.** You, the firms and the private owners
 meet the same tests at a lender. The code for each is in one place.
@@ -507,7 +508,7 @@ meet the same tests at a lender. The code for each is in one place.
 | A firm bought whole | its loans are paid off, at what each charges for that, and the buyer borrows on its own name | `takeprivate.rs`, `takeovers.rs borrow_again` |
 | Spare capital | capital over its target, less its loans and what it has promised on buildings going up | `rivaldebt.rs room_of`, `playerquote.rs concentration_room_why` |
 | Most in a year, the agency | 40% of what the town lends on apartments in an ordinary year | `aptcap.rs left` |
-| A loan it already has | comes back to it when it is refinanced, and counts as room | `paid_back`, `old` |
+| A loan it already has | comes back to it when it is refinanced, and counts as room, though never past the agency's year | `rooms_after`, `old` |
 | Too much of one building type | it lends a smaller share on that type | `quote.rs class_cut` |
 | Maturity nobody will refinance | the lender decides (`workout::desk_will_extend`): 12 months at its own terms, then default. The paydown it asks for is paid in cash or there is no extension; a fee the borrower cannot pay goes on the loan. Twice at most (a judgement: no source gives a limit) | `maturities.rs`, `streetloans.rs roll_balloon`, `playerworkout.rs` |
 | The building's leases | up to 20% less where one tenant pays most of the rent, many leases end soon or a trade is shrinking. Read whether or not the seller has shown them to the buyer | `balloon.rs read_of` |

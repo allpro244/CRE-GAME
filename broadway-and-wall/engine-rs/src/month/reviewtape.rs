@@ -628,10 +628,10 @@ fn weigh(s: &GameState, rm: &Room, out: &HashSet<String>, talks: Vec<String>, yo
         ls.push(li_w);
         let Some(n) = neg(s, &x.0) else {
             // a private owner's: offered afresh each month, with no talk kept between
-            return N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)), ..Default::default() };
+            return N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), ..Default::default() };
         };
         let said = standing(n, by_seller()).map(|o| o.price.0);
-        N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)),
+        N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2),
             counter: Some(min(said.unwrap_or(f64::INFINITY), N::tick_up(max(ask, li_w)))), line: Some((max(n.A0.0, li_w), n.t0.0)), ..Default::default() }
     }).collect();
     let (mut moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building), wait: TT::holds_out_for(li, rm.building, t) }, t, &bids);

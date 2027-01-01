@@ -12,6 +12,7 @@ global uniform vec4 photo_look;     // x: 1, and 0.6 on Low and Medium, which go
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D chipped : filter_linear_mipmap, repeat_enable;      // (a finer one: lumps a tenth to a thirtieth of it across)
 
 // Reflectances, red, green, blue. From nineteen photographs, each measured against its own sidewalk: weathered road 0.07 to 0.12 and
 // neutral, road closed again a few years ago 0.07, bus lanes brick red, bike lanes hardly green, painted corners tan, cast iron half as
@@ -330,8 +331,8 @@ void fragment() {
 				if (back > 1.9) {
 					bool tan_ = photo_look.x < 0.75 || pick(13.0, float(e) + (left ? 2.0 : 0.0), seed) < 0.4;
 					col = mix(col, TAN * (1.0 + 0.5 * n2 + 0.4 * n3), (tan_ ? 1.0 : 0.0) * within(in_, 0.0, 9.0, px.y) * (0.95 - 0.25 * worn));
-					float second = tan_ ? within(in_, 0.34, 0.45, px.y) : within(in_, 0.0, 9.0, px.y) * bars((back + in_kerb) * 0.7071, 1.5, 0.28, pixel);
-					coat = max(coat * within(in_, -9.0, 0.0, px.y), within(in_, 0.05, 0.16, px.y) + second);
+					float second = tan_ ? within(in_, 0.16, 0.27, px.y) : within(in_, -0.05, 9.0, px.y) * bars((back + in_kerb) * 0.7071, 1.5, 0.28, pixel);
+					coat = max(coat, max(within(in_, -0.14, -0.03, px.y), second));
 				}
 			}
 			float wide = within(at.y, -sheet.z + 0.45, sheet.w - 0.45, px.y);
@@ -343,7 +344,7 @@ void fragment() {
 			zebra = max(zebra * wide, stop);
 			if (zebra > coat) {
 				coat = zebra;
-				worn = pick(12.0, float(e), seed);
+				worn = 0.3 + 0.7 * pick(12.0, float(e), seed);
 				coating = WHITE * (1.0 - 0.28 * worn);
 			}
 		}
@@ -361,15 +362,15 @@ void fragment() {
 		worn = 0.3 + 0.5 * shape.y;
 	}
 	if (coat > 0.0) {
-		// What is left of it: least in the wheels' tracks, and in patches, not evenly. Tyres grind it off the stones first, so it thins
-		// out to white specks between them, 1 cm and less (First Avenue from the sidewalk: most of a worn bar is such specks); in flakes
-		// with a clean edge alone the bars looked like a cow's hide. Where a pixel holds many stones it takes the share of them.
-		float stays = clamp(0.98 - worn * (0.16 + 0.34 * track) + (n3 * 0.5 + n2 * 0.4) * (0.1 + worn), 0.0, 1.0);
+		// What is left of it. It lies on the road like a skin and comes off in whole pieces with ragged edges, most of them where the
+		// wheels run, and what stays there is thinned: tyres grind it off the stones first, down to white specks between them, 1 cm and
+		// less (First Avenue from the sidewalk). Where a pixel holds many stones it takes the share of them.
+		float thin = 1.0 - worn * (0.10 + 0.50 * track) * clamp(1.0 + 3.0 * n3, 0.1, 1.7);
+		float stays = thin * (0.96 - worn * (0.05 + 0.24 * track));
 		if (chips > 0.0) {
-			vec2 f = turned * 1.7;
-			float lod = max(log2(pixel * 256.0 / 2.35), 0.0);
-			float flake = (textureLod(noise, f, lod).r + textureLod(noise, f * 4.7, lod + 2.2).r) * 0.5 - 0.446;
-			stays = mix(stays, smoothstep(-0.34, 0.34, stays - 0.5 + 1.9 * flake), chips);
+			float lump = textureLod(chipped, turned * 0.7, max(log2(pixel * 256.0 / 5.7), 0.0)).r - 0.5;
+			float piece = smoothstep(-0.05, 0.05, 0.34 - worn * (0.06 + 0.26 * track) + 0.35 * n3 + lump + 0.10 * (min(grain, 2.0) - 1.0));
+			stays = mix(stays, thin * piece, chips);
 			float by_stone = 1.0 - smoothstep(0.006, 0.03, pixel);
 			float soft = mix(0.5, 0.14, by_stone);
 			float low = mix(0.5, clamp(0.5 + 0.75 * (grain - 0.93), 0.0, 1.0), by_stone);

@@ -339,6 +339,7 @@ void fragment() {
 			if (IRRADIANCE.a == 0.0) {
 				EMISSION = ALBEDO*sky_short(sky);
 				mirrored = 0.14*day_dome.rgb+0.18*day_beam.rgb*max(day_sun.y,0.2);      // (half of Godot's even light from the sky, as there)
+				SPECULAR *= 0.6;      // (on Medium and High the city's reflection probe, open sky for the most part, takes the place of six sevenths of it)
 			}
 			RADIANCE = vec4(mirrored*mix(0.35,1.0,min(light.y,1.0))*vec3(1.15,1.00,0.70),1.0);
 		}

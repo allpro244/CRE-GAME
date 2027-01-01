@@ -11,6 +11,12 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
 - [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
 
+## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
+- [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
+- [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
+- [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
+- [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
+
 ## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
 - [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
 - [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.
@@ -26,6 +32,9 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
 - [x] The portfolio loan is sized, priced, tested and defaulted on like a loan on one building (`poolquote.rs`, `facility.rs`): its test is paid from cash, then the credit line, a missed payment stays owed, repaying early costs what the loan says, and a default takes six months of notice and 14 to a sale.
 - [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
+- [ ] Selling a package (2027-01-01): the page does not say what the sale does to your investor record (each building's own Sell desk does), and a package whose closing failed can't be ended by hand: it tries once more, then ends.
+- [ ] `test/standing-orders.mjs` fails one line, "with a counter at market it signs more and leaves fewer": three towns answer about 30 letters, so it comes out a tie (main of 2027-01-01 too). It needs more towns or a fixed set of letters.
+- [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
 ## What a lender checks before it lends (2026-12-31, `broadway-and-wall/BANKING.md`)

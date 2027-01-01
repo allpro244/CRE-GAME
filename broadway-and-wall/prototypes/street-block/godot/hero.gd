@@ -9,6 +9,7 @@
 # Buildings are the city's own volumes (city.B: footprint ring, y0, y1); no physics engine.
 extends Node3D
 
+const Kinds := preload("res://car_kinds.gd")
 const GLB := "res://hero/hero.glb"
 const LOOPS := ["idle", "walk", "run", "sprint", "wall_run", "fall", "perch", "dive"]
 const STATES := ["move", "jump", "fall", "land", "cast_R", "cast_L", "swing_R", "swing_L", "release_flip",
@@ -337,7 +338,8 @@ func _build_props() -> void:
 		if size == null:
 			continue
 		for cell in xf[kind]:
-			for it in xf[kind][cell]:
+			for i in xf[kind][cell].size():
+				var it: Array = xf[kind][cell][i]
 				var t: Transform3D = it[0]
 				var sc: float = t.basis.get_scale().y
 				var c := Vector2(t.origin.x, t.origin.z)
@@ -347,16 +349,35 @@ func _build_props() -> void:
 					if not crowns.has(k): crowns[k] = []
 					crowns[k].append([t.origin + Vector3(0, leaf[0] * sc, 0), leaf[1] * sc, leaf[2] * sc])
 				var entry := [c, float(size[0]) * max(sc, 0.5), t.origin.y, float(size[1]) * max(sc, 0.5)]
-				if str(kind).begins_with("car_"):   # a car is long: three circles along its length
-					var ax := Vector2(t.basis.x.x, t.basis.x.z).normalized()
-					var az := Vector2(t.basis.z.x, t.basis.z.z).normalized()
-					var long := ax if abs(t.basis.x.length()) >= abs(t.basis.z.length()) else az
-					for k in [-1.4, 0.0, 1.4]:
-						_add_prop([c + long * k, 1.05, t.origin.y, 1.5])
-					_add_prop([c + az * 1.4, 1.05, t.origin.y, 1.5])
-					_add_prop([c - az * 1.4, 1.05, t.origin.y, 1.5])
+				if str(kind).begins_with("car_"):
+					if not w.streets.taken_cars.has([kind, cell, i]):
+						car_circles(c, Vector2(t.basis.z.x, t.basis.z.z).normalized(), 2.45, 0.93, t.origin.y, Kinds.of(kind)["high"])
 				else:
 					_add_prop(entry)
+
+
+# A car is long: circles along it (`way`), which go with it when it is driven off (drive.gd). The fifth entry says the eye
+# looks over it (walk_camera.gd): a car or a van is hardly taller than a person, a truck or a bus is a wall.
+func car_circles(c: Vector2, way: Vector2, half: float, wide: float, y: float, high: float) -> Array:
+	var out := []
+	var n := ceili(half / wide) + 1
+	for i in n:
+		out.append([c + way * (half - wide) * (2.0 * i / (n - 1) - 1.0), wide, y, high, high < 2.2])
+		_add_prop(out[-1])
+	return out
+
+
+func drop_circles(list: Array) -> void:
+	for e in list:
+		props.get(Vector2i(floori(e[0].x / CELL), floori(e[0].y / CELL)), []).erase(e)
+
+
+# those of the car parked at c
+func drop_circles_at(c: Vector2) -> void:
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var k := Vector2i(floori(c.x / CELL) + dx, floori(c.y / CELL) + dz)
+			if props.has(k): props[k] = props[k].filter(func(e): return e[1] != 0.93 or e[0].distance_to(c) > 1.6)
 
 
 func _add_prop(e: Array) -> void:
@@ -404,7 +425,7 @@ func _in_vehicle(p: Vector3) -> bool:
 	var lf = city.get("life")
 	if lf == null or lf.get("flow") == null:
 		return false
-	if lf.flow.car_near(p, 2.6):
+	if lf.flow.car_near(p, 0.5):
 		return true
 	# and not inside a passer-by (people.gd: p_at, payload frame)
 	if p.y < 2.3 and lf.get("people") != null:
@@ -564,7 +585,7 @@ func _lip(q: Vector2, r: PackedVector2Array, deck: float) -> float:
 
 
 # nearest wall or roof the segment o -> o + d*len meets: {t, p, n, top} or {}
-func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Dictionary:
+func _ray(o: Vector3, d: Vector3, length: float, with_props := false, over_cars := false) -> Dictionary:
 	var best := {}
 	var bt := length
 	if with_props:
@@ -574,6 +595,7 @@ func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Diction
 		if dl > 1e-5:
 			var dn := d2p / dl
 			for e in _props_near(o + d * length * 0.5, length * 0.5 + 3.0):
+				if over_cars and e.size() > 4 and e[4]: continue
 				var c: Vector2 = e[0]
 				var r: float = float(e[1]) + 0.2
 				var proj := (c - o2p).dot(dn)
@@ -654,11 +676,6 @@ func _swing_held() -> bool:
 	return held.has("swing") or bool(city.drag_r) or "MouseRight" in city.walk_keys or (city.has_method("pad_trigger") and city.pad_trigger())
 
 
-# the wheel, from city.gd: nearer or further
-func wheel(nearer: bool) -> void:
-	eye.zoom = clampf(eye.zoom * (0.9 if nearer else 1.0 / 0.9), 0.5, 3.0)
-
-
 # ------------------------------------------------------------------ the step
 
 func step(delta: float) -> void:
@@ -692,12 +709,17 @@ func step(delta: float) -> void:
 
 
 var _jump_was := false
+var let_go := false               # what was held as the player got out of a car does nothing until it is let go (drive.gd)
 
 func _physics(dt: float, jump_key: bool) -> void:
 	var wish := _wish()
+	var swing_key := _swing_held()
+	if let_go:
+		let_go = jump_key or swing_key
+		_jump_was = true
+		swing_key = false
 	var jump_edge := jump_key and not _jump_was
 	_jump_was = jump_key
-	var swing_key := _swing_held()
 	release_t += dt
 	land_t += dt
 	cast_t += dt
@@ -1213,6 +1235,34 @@ func _place_camera(delta: float, snap: bool) -> void:
 	eye.place(delta, snap)
 
 
+# Led by a car (drive.gd): at `to` this frame, walking there, or facing `face`. Not his own legs: nothing he meets stops him.
+func led(delta: float, to: Vector3, face := NAN, look := true) -> void:
+	var d := Vector3(to.x - pos.x, 0.0, to.z - pos.z)
+	vel = d / delta if delta > 1e-5 and is_nan(face) else Vector3.ZERO
+	pos = Vector3(to.x, (_ground(to) if is_nan(face) else lerpf(pos.y, _ground(to) + to.y, 0.5)), to.z)
+	_was = pos
+	at = pos
+	acc = 0.0
+	state = GROUND
+	perched = false
+	_drop_line()
+	if not is_nan(face): facing = lerp_angle(facing, face, 1.0 - exp(-delta * 9.0))
+	_orient(delta)
+	_animate(delta)
+	if tree: tree.advance(minf(delta, 0.1))
+	if look: _place_camera(delta, false)
+	else: show_body(1.0)
+	_update_fx(delta)
+
+
+# in a car: where he is for the map and for everything that asks
+func carry(to: Vector3) -> void:
+	pos = to
+	_was = to
+	at = to
+	vel = Vector3.ZERO
+
+
 # the floor or roof under p, and nothing that stands on it (the eye goes round a kiosk, not over it)
 func _floor(p: Vector3) -> float:
 	var best := _ground(p)
@@ -1224,7 +1274,9 @@ func _floor(p: Vector3) -> float:
 
 
 # how much of the body is drawn: 1 all, 0 none. Its shadow stays on the ground either way.
+var veil := 1.0           # (1 but for the moment he gets into a car)
 func show_body(share: float) -> void:
+	share *= veil
 	if RenderingServer.get_current_rendering_method() != "forward_plus":
 		share = roundf(share)      # (the other renderers cannot draw a mesh half through)
 	if is_equal_approx(share, _shown):

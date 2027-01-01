@@ -640,7 +640,8 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
 pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
     let id = s.rivals[i].id.clone();
     let keys: Vec<String> = room::loans_of(s, &id).into_iter().map(|(k, _)| k.clone()).collect();
-    let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
+    let along = super::firmbills::Along::default();
+    let svc_of = |b: &str| along.find(by_row, |x| &x.0, b).map(|x| x.1);
     let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
     let mut missed: Vec<String> = Vec::new();
     if shortfall > 0.0 {

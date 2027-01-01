@@ -12,6 +12,20 @@ use super::value::LandPx;
 use super::{mark, mind, pricing, quote};
 use super::tables as T;
 
+/// The entry of this name in a list, looked for from where the last was found on: at once where the same one is asked for
+/// again, a step where the list is asked in its own order, and else about the walk from the start. A name is there once.
+#[derive(Default)]
+pub(super) struct Along(std::cell::Cell<usize>);
+impl Along {
+    pub(super) fn find<'a, T>(&self, list: &'a [T], name: impl Fn(&T) -> &str, want: &str) -> Option<&'a T> {
+        let from = self.0.get().min(list.len());
+        let at = (from..list.len()).chain(0..from).find(|&k| crate::state::same(name(&list[k]), want));
+        debug_assert_eq!(at, list.iter().position(|x| name(x) == want));
+        if let Some(k) = at { self.0.set(k); }
+        at.map(|k| &list[k])
+    }
+}
+
 /// rowsOf: the firm's loans on the city's book, in the record's order.
 pub fn rows_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a CityLoan> {
     super::room::loans_of(s, id).into_iter().map(|(_, x)| x).collect()
@@ -87,13 +101,14 @@ pub(super) fn monthly_service_on(s: &GameState, r: &Rival, rows: &[&CityLoan]) -
 // Bills need totals only. Keep the original addition order even for multiple rows on a deed.
 fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&mut Vec<(String, f64)>>) -> (f64, f64) {
     let (mut interest, mut amort) = (0.0, 0.0);
+    let mut place: crate::fxhash::FxMap<&str, usize> = Default::default();
     for &x in rows {
         let i = (x.balance.0 * x.ratePct.0) / 100.0 / 12.0;
         let a = row_principal(x, s.month.0, x.ratePct.0);
         interest += i; amort += a;
         let Some(by) = breakdown.as_deref_mut() else { continue };
         // byRow[x.bbl] = i + a: a second row on the same deed takes the key's place
-        match by.iter_mut().find(|(b, _)| *b == x.bbl) { Some(e) => e.1 = i + a, None => by.push((x.bbl.clone(), i + a)) }
+        match place.entry(&x.bbl) { std::collections::hash_map::Entry::Occupied(e) => by[*e.get()].1 = i + a, std::collections::hash_map::Entry::Vacant(e) => { e.insert(by.len()); by.push((x.bbl.clone(), i + a)); } }
     }
     let lb = r.lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }

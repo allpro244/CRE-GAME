@@ -1,5 +1,5 @@
 //! THE STANDING ORDERS: the chores a firm does by itself once the player has said so, within the limits the player set
-//! (renewals: autolease.rs renew_desk; parts: devmonth.rs tick_auto_replace; bids: sell.rs broker_counters; the line's sweep: loc.rs, sale.rs), and what
+//! (renewals: autolease.rs renew_desk; parts: devmonth.rs tick_auto_replace; bids: sell.rs and portfolio.rs broker_counters; the line's sweep: loc.rs, sale.rs), and what
 //! each has done. With none on, nothing here runs and no save has these fields.
 use crate::jsnum::max;
 use crate::state::types::*;
@@ -18,9 +18,13 @@ pub(super) fn replaces(s: &GameState, cost: f64) -> bool {
 /// Whether your broker counters the bids on your listings.
 pub(crate) fn counters_bids(s: &GameState) -> bool { s.standing.as_ref().is_some_and(|o| o.counterWithin.is_some()) }
 /// A bid your broker still has: further under your asking price than the order shows you (src/ui/bidsSeen.ts brokerHas, the same rule).
-pub(crate) fn broker_has(s: &GameState, sale: &HoldingSale, price: f64) -> bool {
-    let within = s.standing.as_ref().and_then(|o| o.counterWithin);
-    sale.unsolicited != Some(true) && within.is_some_and(|w| price < crate::jsnum::round(sale.ask.0 * (1.0 - w.0)))
+pub(crate) fn broker_has(s: &GameState, sale: &HoldingSale, price: f64) -> bool { sale.unsolicited != Some(true) && too_far(s, sale.ask.0, price) }
+/// The same for a bid on your package. One your broker would have signed, and left for you, is yours to see whatever it is.
+pub(crate) fn broker_has_package(s: &GameState, ps: &PortfolioSale, b: &PortfolioSaleBidsItem) -> bool {
+    ps.unsolicited != Some(true) && b.signedM.is_none() && b.held != Some(true) && too_far(s, ps.ask.0, b.price.0)
+}
+fn too_far(s: &GameState, ask: f64, price: f64) -> bool {
+    s.standing.as_ref().and_then(|o| o.counterWithin).is_some_and(|w| price < crate::jsnum::round(ask * (1.0 - w.0)))
 }
 /// The cash the sweep leaves: next month's debt service, or what the player keeps where that is more.
 pub(super) fn cash_kept(s: &GameState, service: f64) -> f64 { max(service, s.standing.as_ref().and_then(|o| o.keep).map_or(0.0, |v| v.0)) }

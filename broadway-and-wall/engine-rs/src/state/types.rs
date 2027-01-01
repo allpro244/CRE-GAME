@@ -178,6 +178,10 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockE: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockFoot: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockJ: Option<JsMap<JsNum>>,
+    /// the footfall round each block the day the game opened: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops (month/demand.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockOpen: Option<JsMap<(JsNum, JsNum, JsNum)>>,
+    /// the last ten points of demand the news told for each block of the player's, 2 for 20 up and -1 for 10 down (month/demand.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub blockSaid: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lines: Option<Vec<GameStateLinesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub civicLand: Option<JsMap<GameStateCivicLandEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub poles: Option<Vec<GameStatePolesItem>>,
@@ -8603,6 +8607,14 @@ pub struct PortfolioSale {
     pub bids: Vec<PortfolioSaleBidsItem>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub unsolicited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub passed: Option<JsMap<JsNum>>,
+    /// Quiet: one buyer at a time. None: shown to every buyer, at the quiet rate (listed before packages had a mode, or a bid nobody asked for).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mode: Option<HoldingSaleMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub instructions: Option<SaleInstructions>,
+    /// 1 once best and final is called, until a new bidder comes.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub round: Option<JsNum>,
+    /// Firms whose bid your broker turned down, whose quiet bid ran out unanswered, or that left the best and final round, and the
+    /// price each stood at: each is back only with more.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub declined: Option<JsMap<JsNum>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -8619,8 +8631,10 @@ pub struct PortfolioSaleBidsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub closeM: Option<JsNum>,
     /// You accepted it: the month it closes.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signedM: Option<JsNum>,
-    /// Its closing fell through once: it has one month more.
+    /// Signed: its closing fell through once, and it has one month more. Not signed: it meets your limit and your broker did not
+    /// sign it. `heldWhy` is the reason in both: what stopped the closing, or why your broker left it for your signature.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heldWhy: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

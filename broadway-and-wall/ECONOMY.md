@@ -2712,6 +2712,9 @@ block down by the mean. Three changes:
    blocks no longer set it. (Measured alone this moved little; kept because
    an acre that did not change should not be marked down.)
 
+(Superseded 2026-12-31 for 1 and 3: works come off the average again, and
+it is taken over the feet the town opened with. See the last section.)
+
 After: fixed vacant lots' median demand 28 -> 21 (was -> 13); lots on the
 floor 22-32% (was 38-45%); blocks on the drift cap 2%; median block drift
 +2.8.
@@ -3624,3 +3627,89 @@ counts in what the space is worth to it, at what that service costs to give
 (`service_worth_psf`); condition was already in the space's rent and score. The
 desk's renewal read (`renewalIntent`) is that comparison in expectation
 (`stay_odds`) and draws nothing.
+
+# WHAT MOVES A BLOCK'S DEMAND: the people on its streets, and nothing drawn (2026-12-31)
+
+An owner put towers on every block round one of theirs. The block read about 60
+with two of its neighbours over 90. Rents go as demand to the 1.22, so 60 beside
+90 is 39% less rent across a street, about the sharpest step Manhattan has (Park
+to Lexington Avenue, 38%, Colliers, first quarter of 2019); the other steps in
+that list are 7 to 11%.
+
+**What was wrong**, read on generated towns (`src/bin/demand-read.rs`):
+
+- *Building stopped counting.* A block's gain was cut off at 1.86 times its
+  opening people. By year 40, 157 of 834 blocks of the Great City town sat on
+  that ceiling.
+- *Much of the gap between neighbours was luck.* Each block held a random mix of
+  trades, and its "hiring" added or took up to 16 points.
+- *Owners were counted differently.* Your towers counted on leases signed over
+  gross feet, 15 to 28% short of a competitor's, which counted as full from the
+  day it opened.
+- *A building pulled down still counted as standing.*
+- *Demand fell when a tower opened.* Building sites carried a flat bonus that
+  went the day they finished, 14 to 15 points on a busy corner.
+
+**What moves it now** (`month/demand.rs`): the people who pass it on foot, from every
+block in town: at work, at home and at the shops, off the leases as they stand and
+by one rule for every owner (`people`). They are added up as trips a day, at New
+York City's own planning rates, 18 for 1,000 ft of offices, 8.18 for an apartment
+and 78.2 for 1,000 ft of shops (CEQR Technical Manual, December 2025, table 16-2).
+
+How many come by falls with the distance. A walk in Manhattan is 1,720 ft on
+average and 1,070 ft at the median (Fruin 1971, quoted in the city's Pedestrian
+Level of Service Study, 2006), along streets that turn corners, so a place is 4/pi
+as far to walk as it is away. Walks fall away as an exponential (Yang and Diez-Roux
+2012, on the US travel survey, R2 0.98), and those still walking are spread round a
+wider circle. So nobody is out of reach and there is no edge. Until 2027 it was a
+straight line down to nothing at 270 m, a number with no source, over a floor of 6%
+of a busy street, another.
+
+The gain is the log against the same count on opening day, less what the buildings
+the town opened with gained on average, which is in the town's rents already.
+
+How much a log unit is worth comes from one published figure: a shop's rent
+rises 0.25% for each 1% more people going by (Koster, Pasidis and van Ommeren
+2019, "at least 0.25"). That is 9.4 points. Offices were not fitted, and come out
+near what is published for them: where they are half of the footfall, twice the
+jobs is 7% more office rent, against 6 to 8% over a US zipcode and about 20% in
+London. The ceiling, the random mix, the site bonus and the one-off bump at
+delivery are gone.
+
+| Measured at year 20 | Before | After |
+|---|---|---|
+| Blocks with two neighbours 20 points or more above them, four small towns | 12.8% | 4.5% |
+| The same at 30 points or more | 1.8% | 0% |
+| Points a block gains, ten years on, from towers of 10 times their lots on every block within 160 m, small towns (48 blocks) | 1.6 | 2.2 |
+| From towers of 20 times their lots | 4.9 | 5.1 |
+| From towers of 40 times their lots | 6.7 | 8.4 |
+| The worst any block did with the towers of 20 | -3.1 | +1.3 |
+| The largest town (834 blocks, 12 of them ringed): towers of 20, of 40 | 4.3, 6.0 | 3.4, 6.6 |
+
+Size counts all the way up, and building round a block no longer costs it. In the
+saved town of the tests a block at 51 goes to 56, 59 and 63 with office towers of
+10, 20 and 40 times their lots round it, and falls to 46 where the towers of 20
+stand empty. Blocks within 160 m are a third of who walks past in an even town, so
+a block downtown, with thousands going by already, gains less from the same towers.
+
+The town as a whole (14 towns, 15 years): office, shop and apartment rents and every
+vacancy move by less than luck does. Sheds rent 3.6% lower, with 3.2% more of them
+built.
+
+**The shops' own catchment** still weighs the workers and homes within 270 m. What a
+shop can pay is its catchment over its address's rent, each against the town's, and
+the walkers of a whole town are spread far more evenly than its rents. Read off
+them, shop leases signed 10% dearer over 14 towns.
+
+**Tried and dropped.** Jobs, homes and shops each with their own log: office
+towers in place of the houses and shops round a block then cost it two of the
+three, and towers of ten times their lots were worth under a point to it. The town's average by
+land: houses on the empty edge took 5 to 10% off rents across the small town.
+By the feet that stand today: a new district of towers was measured mostly
+against itself, and lost up to half its gain. A tower going up counted before it opened:
+its people left again the day it did, until its leases signed.
+
+**What to know.** A block round which nothing is built slips a point or two
+over decades. Old saves keep their scores and walk to the new ones at 7% of the way a
+month, which has no source and is a judgement. A building on land you have leased
+out has no rent roll in the game, so it counts at its market's occupancy.

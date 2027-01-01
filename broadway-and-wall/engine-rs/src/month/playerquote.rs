@@ -31,6 +31,17 @@ pub fn hold_max_of(s: &GameState, p: &Product) -> Option<f64> {
 }
 /// What comes off your rate at this lender: your record, and at a bank what you have borrowed there.
 pub fn rate_off(s: &GameState, p: &Product) -> f64 { rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()) + super::lenderfile::your_off(s, p.lender) }
+/// One kind of building behind a loan: its class, its condition, and its share of what is lent on.
+#[derive(Clone, Copy, Debug)]
+pub struct Kind<'a> { pub klass: Option<&'a str>, pub condition: Option<&'a str>, pub w: f64 }
+/// WHAT STANDS BEHIND A LOAN: the kinds of building, and how the value is spread over them (`quote.rs shared_vol`: 1 on one
+/// building). One building is a pool of one, so a loan on ten is weighed by the same rules as a loan on one.
+#[derive(Clone, Copy, Debug)]
+pub struct Backing<'a> { pub kinds: &'a [Kind<'a>], pub spread: f64 }
+impl Backing<'_> {
+    /// A figure of each kind's, by its share.
+    pub fn mix(&self, f: impl Fn(&Kind) -> f64) -> f64 { self.kinds.iter().fold(0.0, |a, k| a + k.w * f(k)) }
+}
 /// debt.ts statedLtv for the player (the whole search)
 pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> f64 {
     stated_ltv_why(s, p, klass, condition, at, over).0
@@ -38,11 +49,14 @@ pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Op
 fn n2s(x: f64) -> String { crate::fmt::number_to_string(x) }
 /// debt.ts statedLtv with its `why`: how today's sheet was built from the desk's own model, in order.
 pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> (f64, Vec<String>) {
-    let worn = if qt::on_income(p) && matches!(condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 };
-    let model = qt::desk_advance(s, p, klass, 0.0, at, None);
+    stated_on(s, p, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 }, at, over)
+}
+fn stated_on(s: &GameState, p: &Product, of: &Backing, at: LossAt, over: f64) -> (f64, Vec<String>) {
+    let worn = of.mix(|k| if qt::on_income(p) && matches!(k.condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 });
+    let model = of.mix(|k| qt::shared_advance(s, p, k.klass, of.spread, 0.0, at, None));
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn));
-    let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
+    let on = if qt::loss_class_of(p) == "land" { "land" } else if let [k] = of.kinds { k.klass.map_or("property", kind_word) } else { "these buildings" };
     // (where the loan's own maximum decides, that is the limit named: "lends up to 99% of value" stood beside a max LTV of 89%.
     // A new purchase worth more than it cost is held to its cost, and says so below)
     let capped = own + worn > p.max_ltv - 0.03;
@@ -171,19 +185,20 @@ pub struct PlayerQuote {
 /// debt.ts sizeRest, whole: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the
 /// plan's value, with the flag of the test that bound and each leg.
 #[allow(clippy::too_many_arguments)]
-pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<StabView>, klass: Option<&str>, condition: Option<&str>) -> PlayerQuote {
+fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<StabView>, of: &Backing) -> PlayerQuote {
     let st = super::lenders::underwriting_standards(s);
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
     let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };
     let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
     let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * qt::monthly_payment(1.0, uw_rate, p.amort_years) };
-    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * qt::required_dscr(s, p, condition));
+    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * of.mix(|k| qt::required_dscr(s, p, k.condition)));
     let enough = |lo: f64| lo * price >= by_cover;
     let by_model = if noi_yr > 0.0 && price > 0.0 {
-        qt::desk_advance(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, if p.bridge { None } else { Some(&enough) }) * price
+        // (one kind's answer may stop where coverage decides; several are averaged, so each is worked out whole)
+        of.mix(|k| qt::shared_advance(s, p, k.klass, of.spread, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, if p.bridge || of.kinds.len() > 1 { None } else { Some(&enough) })) * price
     } else { 0.0 };
     let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
-    let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
+    let dy_floor = p.debt_yield * of.mix(|k| if k.klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
     let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
     let by_stab = match stab { Some(v) if v.value > 0.0 => max(0.0, round(min(by_ltv, T::STAB_LTV * v.value))), _ => 0.0 };
@@ -212,14 +227,14 @@ pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_y
 /// and took off the lender's appetite a second time: a rate 1.4 points too low, a loan 20 points of value too large.
 #[derive(Clone, Copy)]
 struct Yours { bench: f64, record_add: f64, record_cut: f64, off: f64, condition_add: f64 }
-fn yours_at(s: &GameState, p: &Product, condition: Option<&str>) -> Yours {
+fn yours_at(s: &GameState, p: &Product, of: &Backing) -> Yours {
     let st = sponsor_standing(s);
     Yours { bench: if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 }, record_add: st.spread_add, record_cut: st.advance_cut, off: rate_off(s, p),
-        condition_add: if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 } }
+        condition_add: of.mix(|k| if p.min_condition == "standard" && k.condition == Some("standard") { 0.25 } else { 0.0 }) }
 }
 impl Yours {
-    fn rate(&self, s: &GameState, p: &Product, klass: Option<&str>, ltv: f64, strong: f64) -> f64 {
-        bank_rate_pct(self.bench, qt::product_spread(s, p, Some(ltv), klass), self.record_add, self.off, self.condition_add - strong)
+    fn rate(&self, s: &GameState, p: &Product, of: &Backing, ltv: f64, strong: f64) -> f64 {
+        bank_rate_pct(self.bench, of.mix(|k| qt::shared_product_spread(s, p, ltv, k.klass, of.spread)), self.record_add, self.off, self.condition_add - strong)
     }
     /// The share of the value it asks to lend, of a sheet's: less for your record, for what it already holds of this kind of
     /// building (`class_kept`) and for a town losing jobs.
@@ -228,10 +243,11 @@ impl Yours {
 /// What a lender's table says of a loan of its for you: the rate, the most it lends on the value, and what your credit
 /// record does to the rate, in points.
 pub fn sheet_terms(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, f64) {
-    let you = yours_at(s, p, condition);
+    let of = Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 };
+    let you = yours_at(s, p, &of);
     let sheet = stated_ltv(s, p, klass, condition, LossAt::default(), 1.0);
     let ltv = you.ltv(s, p, sheet, concentration_room(s, p, klass).0);
-    (you.rate(s, p, klass, sheet, 0.0), ltv, you.record_add - rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()))
+    (you.rate(s, p, &of, sheet, 0.0), ltv, you.record_add - rivaldebt::rel_discount_at(s, p, s.creditRec.as_ref()))
 }
 
 /// debt.ts quote for the player (`street` false), its whole Quote. `guarantor` is the sponsor's net worth (debt.ts
@@ -243,15 +259,24 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
 /// `quote` for a loan that pays off `old` (its lender and what is owed on it), whose money goes back to that lender.
 #[allow(clippy::too_many_arguments)]
 pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
+    quote_on(s, p, price, noi_yr, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 }, stab, guarantor, appraisal, old)
+}
+/// `quote_over` on whatever stands behind the loan, one building or several.
+#[allow(clippy::too_many_arguments)]
+pub fn quote_on(s: &GameState, p: &Product, price: f64, noi_yr: f64, of: &Backing, stab: Option<StabView>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
     let worth = max(price, appraisal.unwrap_or(0.0));
     let over = if price > 0.0 { worth / price } else { 1.0 };
-    let you = yours_at(s, p, condition);
-    let (cmult, cap_room, conc_why, room_why) = concentration_room_why(s, p, klass, old);
+    let you = yours_at(s, p, of);
+    let by_kind: Vec<_> = of.kinds.iter().map(|k| (k.w, concentration_room_why(s, p, k.klass, old))).collect();
+    let cmult = by_kind.iter().fold(0.0, |a, (w, x)| a + w * x.0);
+    // (what is left to lend you is the same whatever the buildings are)
+    let (cap_room, room_why) = by_kind.first().map_or((f64::INFINITY, None), |x| (x.1.1, x.1.3.clone()));
+    let conc_why = by_kind.into_iter().find_map(|x| x.1.2);
     let rec = recourse(p);
     let strong_name_at = |ltv: f64| if guarantor.is_some_and(|nw| rec && nw >= 3.0 * ltv * price) { 0.10 } else { 0.0 };
     let own_yield = if qt::on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
-    let (sheet, sheet_whys) = stated_ltv_why(s, p, klass, condition, own_yield, over);
-    let price_at = |ltv: f64| you.rate(s, p, klass, ltv, strong_name_at(ltv));
+    let (sheet, sheet_whys) = stated_on(s, p, of, own_yield, over);
+    let price_at = |ltv: f64| you.rate(s, p, of, ltv, strong_name_at(ltv));
     let rate_pct = price_at(sheet);
     let asked = you.ltv(s, p, sheet, cmult) * price;
     let (by_ltv, no_room) = (min(cap_room, asked), cap_room < asked);
@@ -268,7 +293,7 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
     };
     let none = |why: &'static str, conc_why: Option<String>| PlayerQuote { principal: 0.0, rate_pct, conc_why, none_why: Some(why), ..Default::default() };
     if !qt::window_open(s, p) { return none("closed", conc_why); }
-    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) {
+    if !p.classes.is_empty() && !of.kinds.iter().all(|x| x.klass.is_some_and(|k| p.classes.split(',').any(|c| c == k))) {
         let label = T::get(T::PRODUCT_LABELS, p.id).unwrap_or(p.id);
         return none("classes", Some(format!("{} lends on {} only", label, p.classes.split(',').map(|c| if c == "multifamily" { "apartments" } else { c }).collect::<Vec<_>>().join(", "))));
     }
@@ -290,7 +315,7 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
     };
     if let Some(hm) = hold_max_of(s, p) {
         if by_ltv > hm {
-            let mut q = dress(size_rest_full(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, klass, condition));
+            let mut q = dress(size_rest_full(s, p, min(by_ltv, hm), worth, noi_yr, rate_pct, stab, of));
             q.hold_capped = Some(true);
             return with_guarantor(q);
         }
@@ -302,7 +327,7 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
     if !qt::on_income(p) {
         return with_guarantor(dress(PlayerQuote { principal: max(0.0, round(by_ltv)), rate_pct, ..Default::default() }));
     }
-    let sz = |by: f64, r: f64| size_rest_full(s, p, by, worth, noi_yr, r, stab, klass, condition);
+    let sz = |by: f64, r: f64| size_rest_full(s, p, by, worth, noi_yr, r, stab, of);
     let mut sized = sz(by_ltv, rate_pct);
     let mut pass = 0;
     while pass < 2 && price > 0.0 {

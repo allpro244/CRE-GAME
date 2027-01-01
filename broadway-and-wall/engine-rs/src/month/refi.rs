@@ -5,7 +5,7 @@
 //! (facility.ts `allocatedAmount`, `releaseCost`). The card's words are not ported.
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
-use crate::state::JsMap;
+use crate::state::{JsMap, JsNum};
 use super::balloon::{self, Collateral};
 use super::facility::prepay_penalty;
 use super::lots::{self, TownSnap};
@@ -36,17 +36,48 @@ pub(crate) fn allocated_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     }
     if tot > 0.0 { round(bal * (mine / tot)) } else { 0.0 }
 }
-/// facility.ts releaseCost: what a pledged deed's release costs (its allocated share and the premium, never over the balance)
-pub fn release_cost(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> f64 {
-    let bal = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
-    min(bal, round(allocated_amount(s, dv, p, snap, bbl) * RELEASE_PREMIUM))
+/// What it takes to have a building out of the portfolio loan: what comes off the balance, what paying that early costs on
+/// top, and whether the whole loan goes with it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Release { pub principal: f64, pub penalty: f64, pub unwind: bool }
+impl Release { pub fn total(&self) -> f64 { self.principal + self.penalty } }
+/// facility.ts releaseCost: the greater of its share of the loan with a premium and the paydown that leaves the loan's debt
+/// yield where it was, so the building that earns the most cannot go and leave the lender the empty ones; never over the
+/// balance. The prepayment charge is on what is paid. A loan agreement with both tests, and the charge on a release:
+/// https://www.sec.gov/Archives/edgar/data/1526113/000152611317000017/gnlexhibit105-loanagreement.htm
+pub fn release_cost(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Release {
+    let Some(f) = s.facility.clone().filter(|f| f.bbls.iter().any(|b| b == bbl)) else { return Release::default() };
+    let share = round(allocated_amount(s, dv, p, snap, bbl) * RELEASE_PREMIUM);
+    let (mut all, mut mine) = (0.0, 0.0);
+    for b in &f.bbls {
+        let (Some(rec), Some(h)) = (lots::resolve_rec(p, s, snap, b), s.holdings.get(b)) else { continue };
+        let noi = cr::covenant_noi_yr(s, &rec, h);
+        all += noi;
+        if b == bbl { mine = noi; }
+    }
+    let yields = if all > 0.0 { round(f.balance.0 * mine / all) } else { 0.0 };
+    let principal = min(f.balance.0, max(share, yields));
+    Release { principal, penalty: super::facility::pool_penalty(&f, principal, s.month.0, &s.econ), unwind: false }
 }
-/// debt.ts refiFacilityRelease: (price, unwind)
-pub fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<(f64, bool)> {
+/// debt.ts refiFacilityRelease: the same where the building is to have a loan of its own, or the whole loan where too few
+/// buildings would be left behind it
+pub fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<Release> {
     let f = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl))?;
-    let unwind = f.bbls.len() <= FACILITY_MIN_ASSETS;
-    let bal = f.balance.0;
-    Some((if unwind { max(0.0, bal) } else { release_cost(s, dv, p, snap, bbl) }, unwind))
+    if f.bbls.len() > FACILITY_MIN_ASSETS { return Some(release_cost(s, dv, p, snap, bbl)); }
+    let (principal, penalty) = super::facility::pool_due(f, s.month.0, &s.econ);
+    Some(Release { principal, penalty, unwind: true })
+}
+/// The building leaves the pool: its release comes off the balance (what was missed first), and the loan goes with the last dollar.
+pub fn let_go(s: &mut GameState, bbl: &str, paid: f64) {
+    let Some(f) = s.facility.as_mut() else { return };
+    let late = min(paid, super::facility::behind(f));
+    super::facility::pay_behind(f, late);
+    f.balance = JsNum(max(0.0, f.balance.0 - (paid - late)));
+    f.bbls.retain(|b| b != bbl);
+    let caught_up = late > 0.0 && !(super::facility::behind(f) > 0.0);
+    if f.balance.0 <= 0.0 { super::facility::cured(s); s.facility = None; return; }
+    if caught_up { super::facility::current_again(s); }
+    super::facility::recast(s);
 }
 /// debt.ts refiCost: (every cost, of which what the old loans charge to be paid off). The 1% is what closing the new loan
 /// costs, so it is on what that lender writes, as it is on a competitor's loan (rivaldebt.rs product_cost).
@@ -123,6 +154,6 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
             else { !coll.vacant_dirt && principal > 0.0 };
         out.push(RefiQuote { id: pr.id, max_proceeds: principal, rate_pct: rate, sheet_pct: sheet, available });
     }
-    let payoff = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + rel.map_or(0.0, |r| r.0);
+    let payoff = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + rel.map_or(0.0, |r| r.total());
     (out, coll.value, payoff)
 }

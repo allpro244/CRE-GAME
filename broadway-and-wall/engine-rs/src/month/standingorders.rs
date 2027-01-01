@@ -1,5 +1,5 @@
 //! THE STANDING ORDERS: the chores a firm does by itself once the player has said so, within the limits the player set
-//! (renewals: autolease.rs renew_desk; parts: devmonth.rs tick_auto_replace; the line's sweep: loc.rs, sale.rs), and what
+//! (renewals: autolease.rs renew_desk; parts: devmonth.rs tick_auto_replace; bids: sell.rs broker_counters; the line's sweep: loc.rs, sale.rs), and what
 //! each has done. With none on, nothing here runs and no save has these fields.
 use crate::jsnum::max;
 use crate::state::types::*;
@@ -15,10 +15,17 @@ pub(super) fn renewals(s: &GameState) -> Option<(f64, f64, bool)> {
 pub(super) fn replaces(s: &GameState, cost: f64) -> bool {
     s.standing.as_ref().is_some_and(|o| o.parts == Some(true) && o.partsMax.is_none_or(|m| cost <= m.0))
 }
+/// Whether your broker counters the bids on your listings.
+pub(crate) fn counters_bids(s: &GameState) -> bool { s.standing.as_ref().is_some_and(|o| o.counterWithin.is_some()) }
+/// A bid your broker still has: further under your asking price than the order shows you (src/ui/bidsSeen.ts brokerHas, the same rule).
+pub(crate) fn broker_has(s: &GameState, sale: &HoldingSale, price: f64) -> bool {
+    let within = s.standing.as_ref().and_then(|o| o.counterWithin);
+    sale.unsolicited != Some(true) && within.is_some_and(|w| price < crate::jsnum::round(sale.ask.0 * (1.0 - w.0)))
+}
 /// The cash the sweep leaves: next month's debt service, or what the player keeps where that is more.
 pub(super) fn cash_kept(s: &GameState, service: f64) -> f64 { max(service, s.standing.as_ref().and_then(|o| o.keep).map_or(0.0, |v| v.0)) }
 
-pub(super) fn did(s: &mut GameState, k: &str, bbl: Option<&str>, name: Option<&str>, v: f64) {
+pub(crate) fn did(s: &mut GameState, k: &str, bbl: Option<&str>, name: Option<&str>, v: f64) {
     let (m, kept) = (s.month, super::nwwhy::books_from(s));
     let log = s.standingLog.get_or_insert_with(Vec::new);
     // a month's sweeps are one line
@@ -35,6 +42,7 @@ pub fn set(s: &mut GameState, v: &serde_json::Value) {
     let renew = n("renewAt").filter(|x| x.0 > 0.0);
     let counter = renew.and_then(|_| v.get("renewCounter").and_then(serde_json::Value::as_bool)).filter(|x| *x);
     let parts = v.get("parts").and_then(serde_json::Value::as_bool).filter(|x| *x);
-    let o = StandingOrders { renewAt: renew, renewMaxSf: renew.and_then(|_| n("renewMaxSf")), renewCounter: counter, parts, partsMax: parts.and_then(|_| n("partsMax")), keep: n("keep").filter(|x| x.0 > 0.0) };
-    s.standing = if o.renewAt.is_none() && o.parts.is_none() && o.keep.is_none() { None } else { Some(o) };
+    let o = StandingOrders { renewAt: renew, renewMaxSf: renew.and_then(|_| n("renewMaxSf")), renewCounter: counter, parts, partsMax: parts.and_then(|_| n("partsMax")),
+        counterWithin: n("counterWithin").filter(|x| x.0 < 1.0), keep: n("keep").filter(|x| x.0 > 0.0) };
+    s.standing = if o.renewAt.is_none() && o.parts.is_none() && o.counterWithin.is_none() && o.keep.is_none() { None } else { Some(o) };
 }

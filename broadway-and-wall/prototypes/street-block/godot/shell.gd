@@ -446,7 +446,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
-		"walkTo":      # "Walk here" on a building or a lot, or a place on the corner map (metres east, north)
+		"walkTo":      # "Street view" on a building or a lot, or a place on the corner map (metres east, north)
 			_walk_there(str(m.get("bbl", "")), Vector2(m["x"], -m["y"]) if m.has("x") else Vector2.INF)
 		"walkSkip":
 			walk_skip()
@@ -1134,12 +1134,12 @@ func _build_owned(bbls: Array) -> void:
 				for c in [Vector2(t[0], t[1]), Vector2(t[2], t[1]), Vector2(t[2], t[3]), Vector2(t[0], t[3])]:
 					var q: Vector2 = world.mason.spot(m, c)
 					r.append(Vector2(q.x, -q.y))
-				vols.append([r, float(t[4]) + float(m.z), false])
-			if vols.is_empty() and not m.is_empty(): edges = world.mason.edge(m, str(b))     # (it finishes its own roof)
+				vols.append([r, float(t[4]) + float(m.z) + _rim(true), false])
+			if vols.is_empty() and not m.is_empty(): edges = _raised(world.mason.edge(m, str(b)), _rim(true))     # (it finishes its own roof)
 			if m.is_empty():
 				for j in by_bbl.get(str(b), []):
 					var top := float(B[j]["b"]["height"])
-					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
+					vols.append([B[j]["ring"], top + _rim(false), not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
 		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
@@ -1161,16 +1161,26 @@ func _roof_edge(bbl: String) -> Array:
 		if str(it["bbl"]) == bbl and (bool(it.get("cons", false)) or float(it.get("h", 0.0)) <= 0.0): return []
 	var m: Dictionary = world.mason.stands(bbl) if world else {}
 	if not m.is_empty():
-		return world.mason.edge(m, bbl).map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, 0.8, 0.0)))
+		return _raised(world.mason.edge(m, bbl), 0.8 + _rim(true))
 	var runs := []
 	for j in by_bbl.get(bbl, []):
-		var top := float(B[j]["b"]["height"]) + 1.25
+		var top := float(B[j]["b"]["height"]) + 1.25 + _rim(false)
 		var run := []
 		for p in B[j]["ring"]: run.append(Vector3(p.x, top, p.y))
 		if run.size() > 2:
 			run.append(run[0])
 			runs.append(run)
 	return runs
+
+
+func _raised(runs: Array, by: float) -> Array:
+	return runs.map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, by, 0.0)))
+
+
+# A lens put its lids over the roofs, or took them off (city.gd): the gold, the chosen roof's edge, the pins and the filter.
+func _lens_lids() -> void:
+	_build_owned(owned_list)
+	_build_marks()
 # --- end buildings
 
 
@@ -1897,11 +1907,11 @@ func _build_marks() -> void:
 		for e in marks_msg.get("sale", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
+				pin_list.append([at + Vector3(0, 4.5 if lens_lids or (world and world.mason.topped(str(e[0]))) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
 		for e in marks_msg.get("firm", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.8, 0), Color("#f07a12"), str(e[1])])
+				pin_list.append([at + Vector3(0, 4.5 if lens_lids or (world and world.mason.topped(str(e[0]))) else 1.8, 0), Color("#f07a12"), str(e[1])])
 	pin_zoom = -99.0
 	_size_pins()
 	# the filter: kept lots stay, the rest go dim; one firm lit orange, your book gold

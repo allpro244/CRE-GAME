@@ -56,6 +56,7 @@ import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { afterCost, cover, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
+import { LeaveTalks } from "@/ui/panels/SaleConfirm";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
@@ -1046,6 +1047,7 @@ function ParcelPanelInner({
                   : `${appr.named ? "Near the owner's floor. " : ""}One counter only. Too low can end talks for 6 months or more.`}
               </div>
               <BuyButtons bbl={selectedBBL} price={appr.ask} off closeLabel={`Buy at ${usd(appr.ask)}`} />
+              <div className="btn-row"><LeaveTalks bbl={selectedBBL} /></div>
             </>
           ) : appr && !appr.refused ? (
             /* THE THIRD STATE, WHICH THIS PANEL DID NOT HAVE.
@@ -1067,7 +1069,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `Owner ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `${appr.left ? "You" : "Owner"} ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
               </div>
               <HistoricHere bbl={selectedBBL} />
               <div className="btn-row">

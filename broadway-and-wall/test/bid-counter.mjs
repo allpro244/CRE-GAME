@@ -25,6 +25,7 @@
 //      is final.
 //
 //   pnpm engine && node test/bid-counter.mjs
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -194,7 +195,7 @@ check(tested > 0, "found a bidder who came up past the field and a sale of their
     const c = E.counterSale(g, parcels, bbl, Math.round(offer.price * 1.02));
     const o2 = c.s.holdings[bbl]?.sale?.offer;
     if (c.err || !o2 || o2.price <= offer.price) continue;
-    const a = E.acceptSaleOffer(c.s, parcels, bbl);
+    const a = closeSale(E, c.s, parcels, bbl);
     check(!a.err, `accept the countered offer${a.err ? `: ${a.err}` : ""}`);
     const exit = a.s.exits.filter((x) => x.bbl === bbl).at(-1);
     check(!!exit && exit.price === o2.price,

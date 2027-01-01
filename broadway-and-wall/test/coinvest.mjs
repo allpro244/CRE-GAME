@@ -21,6 +21,7 @@
 //   7. a 60/40 build: the fund takes 60% of the site at the mark, the day-one
 //      cheque, every equity draw and any overrun call split by share through
 //      delivery, and the delivered deed is co-owned and splits its cash.
+import { closeSale } from "./close-now.mjs";
 import { creditEngine } from "./credit-engine.mjs";
 import { loadCity } from "./city.mjs";
 import { throughRoad } from "./fund-road.mjs";
@@ -200,7 +201,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
   const dep = E.depositsOn(t.holdings[bbl]);
   const fc0 = t.fund.cash, sc0 = t.cash, adv0 = t.fund.gpAdvance ?? 0;
   const mine = E.sellerCashAtClose(t, parcels, t.holdings[bbl], price);
-  const a = E.acceptSaleOffer(t, parcels, bbl);
+  const a = closeSale(E, t, parcels, bbl);
   ok(!a.err && !a.s.holdings[bbl], `sold at ${K(price)} (${a.err ?? "closed"})`);
   if (!a.err) {
     const dFund = a.s.fund.cash - fc0 + Math.max(0, adv0 - (a.s.fund.gpAdvance ?? 0));

@@ -234,7 +234,7 @@ console.log("\nTHE FACILITY'S RECEIVER — sells what covers the balance, releas
       s.facility = {
         bbls: [...got], balance, drawn: balance, ratePct: 7, lender, productId: "pool", originM: 0, maturityM: s.month + 60,
         ioUntilM: s.month + 60, amortYears: 30, monthlyPmt: Math.round(balance * 0.07 / 12), minDSCR: 1.25, maxLTV: 0.65,
-        recourse, accelM: s.month - 3, accelWhy: "arrears",
+        recourse, accelM: s.month - 30, accelWhy: "arrears",   // (filed long enough ago for a July sale to have come)
       };
       return s;
     };
@@ -258,7 +258,7 @@ console.log("\nTHE FACILITY'S RECEIVER — sells what covers the balance, releas
     {
       const balance = Math.round((marks[0] + marks[1] + marks[2]) * 1.3);
       const s = pool(balance, false);
-      const cash0 = s.cash;
+      const cash0 = s.cash, tax0 = s.taxesPaid ?? 0;
       const off0 = E.lenderByName(s, lender).chargeOffsTotal ?? 0;
       E.tickFacility(s, parcels);
       const all = got.every((b) => !s.holdings[b] && s.listings.some((l) => l.bbl === b && l.receiverFor === lender));
@@ -270,7 +270,9 @@ console.log("\nTHE FACILITY'S RECEIVER — sells what covers the balance, releas
       check(Math.abs(off - short) <= 3 && !!logged, `non-recourse: the lender charges off the shortfall (${K(off)} of ${K(short)}; it was booked nowhere before)`);
       const reoLoss = s.listings.filter((l) => got.includes(l.bbl)).reduce((a, l) => a + (l.reoLoss ?? 0), 0);
       check(Math.abs(reoLoss - short) <= 3, `...and its REO listings carry that loss, for settleReoSale to true up (${K(reoLoss)})`);
-      check(Math.abs(s.cash - cash0 + deps[0] + deps[1] + deps[2]) <= 2, `...and the borrower pays nothing beyond the deposits that go with the deeds (${Math.round(s.cash - cash0)})`);
+      // (given up for the debt is sold for it, and taxed so: month/sale.rs surrender_tax)
+      const tax = (s.taxesPaid ?? 0) - tax0;
+      check(Math.abs(s.cash - cash0 + deps[0] + deps[1] + deps[2] + tax) <= 2, `...and the borrower pays nothing beyond the deposits that go with the deeds and the tax on the sale (${Math.round(s.cash - cash0)}, tax ${Math.round(tax)})`);
     }
   }
 }

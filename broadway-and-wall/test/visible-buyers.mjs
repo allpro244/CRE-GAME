@@ -19,6 +19,7 @@
 //      portfolio indication the player ever sees names a roster firm.
 //
 //   node test/visible-buyers.mjs
+import { closePackage, closeSale } from "./close-now.mjs";
 import {creditEngine} from "./credit-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,7 +85,7 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
           const offer = took.s.holdings[bbl].sale.offer;
           const buyerId = offer.firmId;
           check(!!buyerId && ros.has(buyerId), `the contract names a roster firm (${offer.from})`);
-          const closed = E.acceptSaleOffer(took.s, parcels, bbl, false);
+          const closed = closeSale(E, took.s, parcels, bbl);
           check(!closed.err, `the sale closes${closed.err ? ` — ${closed.err}` : ""}`);
           if (!closed.err) {
             check(!closed.s.holdings[bbl], "the deed left your book");
@@ -127,7 +128,7 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
   const cashBefore = firmOf(h, winnerId).cash;
   check(!!E.acceptPortfolioBid(h, parcels, "Nobody & Co").err, "a bid is accepted from the bidder named, or not at all");
   const card = E.portfolioSettlement(h, parcels, live, bids[0].price);
-  const r = E.acceptPortfolioBid(h, parcels, bids[0].name);
+  const r = closePackage(E, h, parcels, bids[0].name);
   check(!r.err, `accepting the portfolio bid closes${r.err ? ` — ${r.err}` : ""}`);
   if (!r.err) {
     const w = firmOf(r.s, winnerId);

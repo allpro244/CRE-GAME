@@ -293,6 +293,13 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
 
 /// What a resolved record's class is, without resolving it.
 pub(super) fn class_now(s: &GameState, rec: &ParcelRecord) -> AssetClass { s.built.get(&rec.bbl).map_or(rec.class, |b| asset(b.class.as_str())) }
+/// Whether a building stands on a lot of the loaded table, without resolving its record; None with no table loaded, or no such lot.
+pub(super) fn built_on(s: &GameState, bbl: &str) -> Option<bool> {
+    let on = |p: &JsMap<ParcelRecord>| p.get(bbl).map(|r| class_now(s, r) != AssetClass::Land && s.built.get(bbl).map_or(r.bldgArea.0, |b| b.bldgArea.0) > 0.0);
+    // SAFETY: as in with_parcels
+    if let Some(p) = LOANED.get() { return on(unsafe { p.as_ref() }); }
+    PARCELS.with(|p| p.borrow().as_ref().and_then(on))
+}
 /// resolveRecOnly (resolveRecBare): the record without its stamps, a merged site assembled.
 pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> { resolve_only_on(parcels, s, s.merged.as_ref(), bbl) }
 /// resolve_rec_only with the lots merged as `merged` has them.

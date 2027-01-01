@@ -4,6 +4,7 @@
 // Parts by vertex-colour alpha as in life_car.gdshader (blender/life_kit.py).
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_place.gdshaderinc"
@@ -14,6 +15,7 @@ varying vec3 mp;
 varying vec3 mn;
 varying vec3 paint;
 varying float brake;
+varying flat float own;
 
 // a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
 // swing about the hip over the crank, the two legs half a turn apart, by the metres ridden
@@ -35,6 +37,7 @@ void vertex() {
 	Car c = car_now(INSTANCE_CUSTOM, TIME);
 	paint = c.paint;
 	brake = c.brake;
+	own = c.own;
 	vec3 v = pedal(VERTEX, UV, c.s) * c.size;
 	// placed in the world; the node sits at its chunk's centre, so take that off again
 	VERTEX = c.rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - c.fwd * v.z + c.at - MODEL_MATRIX[3].xyz;
@@ -43,7 +46,13 @@ void vertex() {
 
 void fragment() {
 	float rough; float metal; vec3 em; float coat; vec3 nudge;
-	vec3 base = vehicle(vc, paint, brake, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
+	vec3 base;
+	bool photo = photo_look.x > 0.5;
+	if (photo) {
+		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
+		base = photo_vehicle(vc, paint, own, brake, mp, mn, pixel, rough, metal, em);
+		coat = 0.0; nudge = vec3(0.0);
+	} else base = vehicle(vc, paint, brake, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	float sn = snow_on(mp, mn, city_snow, false);
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
 	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
@@ -55,4 +64,8 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
+		if (city_light_here(CAMERA_VISIBLE_LAYERS)) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+	}
 }

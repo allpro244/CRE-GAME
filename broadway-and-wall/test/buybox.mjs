@@ -81,17 +81,22 @@ if (found) {
   if (yes) check(E.inBuyBox({ ...yes.g, buyBox: box }, parcels, yes.li.bbl, yes.li.ask), "a lot that pencils is inside a land box");
   if (no) check(!E.inBuyBox({ ...no.g, buyBox: box }, parcels, no.li.bbl, no.li.ask), "a lot that does not pencil is outside it");
   if (yes) {
-    // Hand-check the residual test: at exactly the residual less closing it
-    // pencils; a dollar a foot over and it does not. The residual is what a
+    // Hand-check the residual test: at the residual less closing it pencils;
+    // two dollars over and it does not. The residual is what a
     // building started this month leaves for the lot (screens.rs built_now):
     // you don't wait behind the lots built before it, which is all the
     // land's own price takes off, so that one is never the higher.
     const rec = E.resolveRec(parcels, yes.g, yes.li.bbl);
     const lr = E.landRead(rec, yes.g.econ), now = E.landPencils(rec, yes.g.econ, yes.li.ask).builderPsf;
     check(now > 0 && now >= lr.builder * (1 - 1e-9), `building now leaves the lot no less than the land's price counts on ($${now.toFixed(2)} and $${lr.builder.toFixed(2)} a foot)`);
-    const at = Math.floor((now / 1.02) * rec.lotArea);
-    check(E.landPencils(rec, yes.g.econ, at).pencils && !E.landPencils(rec, yes.g.econ, (now / 1.02 + 1) * rec.lotArea).pencils,
-      "the line is the builder's residual less 2% closing");
+    // Closing is a bill for the reports and the lawyer plus a share of the
+    // price (closingcost.rs, #2265; it was a flat 2%). closingCosts answers in
+    // whole dollars, so the line is known to a dollar or two.
+    const pays = now * rec.lotArea, closing = (px) => E.closingCosts(yes.g, px, 1);
+    let at = pays;
+    for (let i = 0; i < 20; i++) at = pays - closing(at);
+    check(closing(at) > 0 && E.landPencils(rec, yes.g.econ, at - 2).pencils && !E.landPencils(rec, yes.g.econ, at + 2).pencils,
+      `the line is the builder's residual less its closing costs (${Math.round(at)} of ${Math.round(pays)}, ${closing(at)} to close)`);
     check(!E.inBuyBox({ ...yes.g, buyBox: { uses: ["office"] } }, parcels, yes.li.bbl, yes.li.ask), "a product box without land leaves the dirt out");
     const built = yes.g.listings.find((l) => E.resolveRec(parcels, yes.g, l.bbl)?.class !== "land");
     if (built) check(!E.inBuyBox({ ...yes.g, buyBox: box }, parcels, built.bbl, built.ask), "a land-only box leaves standing buildings out");

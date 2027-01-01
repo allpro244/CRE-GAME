@@ -12,26 +12,34 @@ const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
-const g = E.firstListings(E.newGame(88117, parcels), parcels, bbls);
-const owned = new Set(Object.keys(g.holdings ?? {}));
-const site = bbls.map((b) => parcels[b])
-  .filter((r) => r && !owned.has(r.bbl) && (r.lotArea ?? 0) > 12_000)
-  .sort((a, b) => b.lotArea - a.lotArea)[0];
-if (!site) {
-  console.error("no large lot");
-  process.exit(1);
-}
 // THE BUILDING THAT TRIPPED THE LINE. The plat's biggest office is ~72k sf.
 // The fault was a 400k sf empty tower: TI-on-gross ate 15–25% extra fill
 // and the 0.92 floor printed below residual dirt. Build that building on
 // a real lot so the harness is the case, not the stock that happens to ship.
-const rec = {
-  ...site,
-  class: "office",
-  bldgArea: 400_000,
-  floors: 32,
-  mix: undefined,
-};
+const tower = (r) => ({ ...r, class: "office", bldgArea: 400_000, floors: 32, mix: undefined });
+// ON A SITE A BUILDER WOULD PAY THE LOT'S PRICE FOR. Under a building the land is worth the lesser of the two
+// (value.rs land_floor_over), and how many builders can pay turns on the opening's rents and cap rates: looked for, not
+// taken to be the largest lot. What a builder would pay is read off the same lots cleared.
+let g, site;
+for (const run of [88117, 12007, 550991, 4242]) {
+  g = E.firstListings(E.newGame(run, parcels), parcels, bbls);
+  const owned = new Set(Object.keys(g.holdings ?? {}));
+  const large = bbls.map((b) => parcels[b])
+    .filter((r) => r && !owned.has(r.bbl) && (r.lotArea ?? 0) > 12_000)
+    .sort((a, b) => b.lotArea - a.lotArea);
+  const cleared = { ...parcels };
+  for (const r of large) cleared[r.bbl] = { ...r, class: "land", bldgArea: 0, floors: 0, unitsRes: 0, mix: undefined };
+  E.reloadTown(cleared, null);
+  const builder = new Map(large.map((r) => [r.bbl, r.lotArea * E.landRead(cleared[r.bbl], g.econ).builder]));
+  E.reloadTown(parcels, null);
+  site = large.find((r) => { const own = E.landValueOf(tower(r), g.econ); return own > 500_000 && builder.get(r.bbl) >= own; });
+  if (site) { console.log(`  run ${run}: ${site.bbl}, ${site.lotArea.toLocaleString()} sf, a builder would pay $${(builder.get(site.bbl) / 1e6).toFixed(2)}M`); break; }
+}
+if (!site) {
+  console.error("no large lot that a builder would pay the lot's own price for, in four openings of the town");
+  process.exit(1);
+}
+const rec = tower(site);
 
 let bad = 0;
 const check = (ok, msg) => {

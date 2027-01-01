@@ -117,7 +117,7 @@ Rub2 585b5d .6 0
 RubS 777a7b .6 0
 RubP 484b4d .6 0
 RubQ 838583 .6 0
-RubW 686a67 .8 0
+RubW 686a67 .65 0
 RubE 8b8d8b .6 0
 RubM 5f6264 .6 0
 RubF 5d6062 .6 0

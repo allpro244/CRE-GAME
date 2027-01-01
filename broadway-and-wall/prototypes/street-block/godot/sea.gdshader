@@ -6,12 +6,17 @@
 shader_type spatial;
 render_mode cull_back, specular_occlusion_disabled;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
+global uniform float city_season;   // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 
 uniform sampler2D waves : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ripples : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform sampler2D outline : hint_default_black, filter_linear, repeat_enable;      // the town's, line by line
 uniform vec3 town = vec3(0.0);    // its middle (metres east and north) and how far those lines reach; 0: there is none
 uniform bool worked_out = false;  // these three pictures are there
+// For ponds and streams: how high the town stands in red (the rest its walls' colour times that), and where its trees are
+uniform sampler2D heights : hint_default_black, filter_linear, repeat_disable;
+uniform vec4 heights_at = vec4(0.0);      // that map's corner, metres east and north, and its size
+uniform sampler2D crowns : hint_default_black, filter_linear_mipmap, repeat_disable;
 uniform bool park_pond = false;
 uniform float shallow = 0.0;      // 1: a stream or a pond
 uniform float chop = 0.55;        // the wind: 0.55 a breeze of 7 m/s
@@ -84,6 +89,45 @@ void few(vec2 at, float pixel, float much, inout vec2 slope, inout float rest) {
 		}
 		rest += much * much * (1.0 - own * own) * 0.0063;
 	}
+}
+
+// A pond lies in the middle of the town. Its look goes up over the bank, through the crowns there, until it meets a house: how much of
+// the sky that hides, and the light that comes from it.
+float over_the_bank(vec2 at, vec3 up, float spread, out vec3 seen) {
+	vec2 axis = vec2(up.x, -up.z) / heights_at.zw;
+	vec2 from = (vec2(at.x, -at.y) - heights_at.xy) / heights_at.zw;
+	float fine = float(textureSize(crowns, 0).x) / heights_at.z;
+	vec2 ahead = up.xz * inversesqrt(max(dot(up.xz, up.xz), 1e-6));
+	// (what stands over there faces the water: in the sun when that stands behind the eye)
+	vec3 light = 4.0 * day_beam.rgb * (max(-dot(ahead, day_sun.xz), 0.0) + 0.07 * day_sun.y) + 0.6 * day_dome.rgb;
+	vec3 leaf = mix(vec3(0.05, 0.09, 0.03), vec3(0.18, 0.092, 0.023), smoothstep(0.38, 0.63, city_season)) * (0.5 * light + 1.2 * day_beam.rgb * day_sun.y);
+	float bare = smoothstep(0.62, 0.95, city_season);
+	float open = 1.0;
+	float way = 3.0;
+	seen = vec3(0.0);
+	for (int i = 0; i < 18; i++) {
+		float stride = min(3.0 + 1.9 * float(i), 34.0);
+		vec2 uv = from + way * axis;
+		float high = way * up.y;
+		if (high < 15.0) {
+			vec4 c = textureLod(crowns, uv, log2(max(fine * stride * 0.6, 1.0)));      // (leaf trees low and tall in red and blue, firs in green and alpha)
+			c.rb *= 1.0 - 0.75 * bare;
+			float low = max(c.r, c.g) * smoothstep(0.5, 2.5, high) * (1.0 - smoothstep(7.0, 10.0, high));
+			float tall = max(c.b, c.a) * smoothstep(2.0, 5.0, high) * (1.0 - smoothstep(11.0, 15.0, high));
+			float hit = max(low, tall) * open;
+			seen += hit * leaf;
+			open -= hit;
+		}
+		vec4 house = textureLod(heights, uv, 0.0);
+		float soft = 1.0 + way * spread;
+		float hit = smoothstep(-soft, soft, house.r - high) * smoothstep(3.0, 6.0, house.r) * open;
+		seen += hit * 0.85 * house.gba / max(house.r, 1.0) * light;
+		open -= hit;
+		if (open < 0.02) break;
+		way += stride;
+	}
+	seen /= max(1.0 - open, 1e-3);
+	return 1.0 - open;
 }
 
 float ridge(vec2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
@@ -283,6 +327,8 @@ void fragment() {
 			float sunlit = max(0.1 - 0.85 * dot(vec3(way.x, 0.0, -way.y), day_sun.xyz), 0.0) * (0.5 + 0.4 * rise.y / (rise.x + rise.y + 1e-3));
 			walls = vec3(0.25, 0.23, 0.21) * (4.0 * day_beam.rgb * (sunlit + 0.07 * day_sun.y) + 0.6 * day_dome.rgb);
 		}
+	} else if (worked_out && heights_at.z > 0.0 && still > 0.5) {
+		hidden = over_the_bank(at, vec3(mirrored.x, abs(mirrored.y), mirrored.z), 0.05 + sqrt(rest), walls);
 	}
 
 	// What it gives back itself: more where the mud of the rivers drifts in it, and over a beach where one sees the sand.

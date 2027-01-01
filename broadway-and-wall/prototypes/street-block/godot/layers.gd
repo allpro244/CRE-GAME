@@ -9,6 +9,6 @@ extends RefCounted
 
 const SMALL := 1 << 2            # seen as ever, left out of the city's reflection: trims, props, furniture, cars, people
 const REFLECTION_ONLY := 1 << 10 # for the reflection alone: no camera sees it
-const WATER := 1 << 11          # sea, ponds and streams, on no other layer, so that a reflection can leave them out (atmosphere.gd _street_light)
+const WATER := 1 << 11          # the sea, on no other layer, so that a reflection can leave it out (atmosphere.gd _street_light)
 const DESK := 1 << 12            # on in the Build desk's camera alone: there the town's street light does not reach (city_light.gdshaderinc)
 const CAMERA := 0xFFFFF & ~REFLECTION_ONLY & ~DESK

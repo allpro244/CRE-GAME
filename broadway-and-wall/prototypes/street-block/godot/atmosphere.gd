@@ -835,6 +835,10 @@ var street_light_on := false
 func lights_streets(t: int) -> bool: return t == 2 and CityLight.possible() and PhotoLook.has("light")
 
 
+# Does the water find the town in its mirror by itself (sea_waves.gd)? Not on Medium, nor on a card without compute.
+func _own_mirror() -> bool: return PhotoLook.has("sea") and not PhotoLook.lean and harbour.possible()
+
+
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and lights_streets(tier) and not day.is_empty()
 	street_light_on = on
@@ -844,7 +848,7 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
 		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if PhotoLook.has("sea") and not PhotoLook.lean: mirrors &= ~Layers.WATER      # (Medium's sea has no outline)
+		if _own_mirror(): mirrors &= ~Layers.WATER
 		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
 		var wanted := tier >= 1 and mirrors != 0
 		if wanted and not probe.visible: _probe_hours = -100.0
@@ -1088,7 +1092,7 @@ func _street_probe_step(f: Vector3) -> void:
 		add_child(street_probe)
 	street_probe.visible = true
 	street_probe.intensity = seen
-	var mirrors := 0xFFFFF & ~Layers.WATER if PhotoLook.has("sea") and not PhotoLook.lean else 0xFFFFF      # (the sea's water has its own: _street_light)
+	var mirrors := 0xFFFFF & ~Layers.WATER if _own_mirror() else 0xFFFFF      # (_street_light)
 	if street_probe.reflection_mask != mirrors: street_probe.reflection_mask = mirrors
 	street_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR
 	street_probe.ambient_color = env.ambient_light_color

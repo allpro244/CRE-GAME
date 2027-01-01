@@ -6,11 +6,11 @@
 extends Node3D
 
 # What it is, metres long and wide, metres a second, its lane (0 the one nearest the town, 1 the one nearest the far bank), which
-# way round, where it starts (turns), and how much white water it makes.
+# way round, where it starts (turns), and how much white water it makes. The widest first (_rows).
 const FLEET := [
 	["ferry", 82.0, 20.0, 7.6, 0.36, 1.0, 0.16, 0.85],
-	["fast", 27.0, 8.6, 12.5, 0.18, -1.0, 0.46, 1.0],
 	["tow", 104.0, 17.0, 3.9, 0.88, 1.0, 0.70, 0.5],
+	["fast", 27.0, 8.6, 12.5, 0.18, -1.0, 0.46, 1.0],
 	["fast", 27.0, 8.6, 11.0, 0.70, 1.0, 0.94, 1.0],
 	["launch", 11.5, 3.7, 9.5, 0.0, -1.0, 0.74, 0.9],
 	["launch", 9.0, 3.1, 8.0, 0.58, -1.0, 0.30, 0.8],
@@ -19,6 +19,7 @@ const FLEET := [
 	["sail", 14.0, 4.0, 3.0, 1.0, 1.0, 0.84, 0.0],
 ]
 const WAKES := 6                  # the first so many leave one (sea.gdshader BOATS)
+const SLOW := 3.9                 # metres a second: how fast those go that share a lane, at least
 const SHIP := [185.0, 29.0, 2300.0]      # the one at anchor: long, wide, and how far off the town
 const SEA := -0.7                 # the water's height (streets.gd)
 const LANES := 128                # corners of a lane (sea.gdshader)
@@ -48,9 +49,7 @@ func begin(land: Array, water: ShaderMaterial, far: Node) -> void:
 	paint.shader = load("res://boat.gdshader")
 	var made := {}
 	var what := PackedVector4Array()
-	for f in FLEET if _fits else []:
-		# (round the largest towns two lanes can come so near that one boat would sail through the other)
-		if _boats.any(func(b): return absf(b[1][4] - f[4]) * _apart < 0.5 * (b[1][2] + f[2]) + 5.0): continue
+	for f in _rows() if _fits else []:
 		var key := "%s%d" % [f[0], f[1]]
 		if not made.has(key): made[key] = _build(f[0], f[1], f[2])
 		_boats.append([_afloat(made[key], paint), f, f[6] * LANES, 0.2 if f[0] == "sail" else 0.0])
@@ -68,6 +67,25 @@ func begin(land: Array, water: ShaderMaterial, far: Node) -> void:
 	sea.set_shader_parameter("lanes", _lanes)
 	sea.set_shader_parameter("boat_is", what)
 	_process(0.0)
+
+
+# Round the largest towns two lanes can come so near that one boat would sail through the other. There it takes the other's lane, and
+# all in that lane go the same way at the pace of the slowest, so they never meet.
+func _rows() -> Array:
+	var rows := []
+	for row in FLEET:
+		var f: Array = row.duplicate()
+		for b in rows:
+			if absf(b[4] - f[4]) * _apart >= 0.5 * (b[2] + f[2]) + 5.0: continue
+			var pace := maxf(minf(b[3], f[3]), SLOW)
+			f[4] = b[4]
+			f[5] = b[5]
+			f[3] = pace
+			for other in rows:
+				if other[4] == f[4]: other[3] = pace
+			break
+		rows.append(f)
+	return rows
 
 
 func _afloat(mesh: Mesh, paint: Material) -> MeshInstance3D:

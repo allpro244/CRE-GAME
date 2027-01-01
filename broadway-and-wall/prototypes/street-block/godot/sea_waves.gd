@@ -29,6 +29,9 @@ const AGAIN := 600.0              # seconds: then it starts over, with no break
 # across the town, by its direction (256 a turn) and by how far it passes from the town's middle, how high the first row of houses
 # stands and where, and the same of what stands highest over it from far off. sea.gdshader reads it once. The card draws it anew when
 # the town has changed.
+#
+# Ponds and streams lie in the middle of it. They are small, so each of their pixels looks for itself, over the bank, in the maps
+# the windows use (world.gd ReflectionField): the trees' crowns and the houses' heights.
 const LINES := Vector2i(256, 256)
 const OUTLINE_AGAIN := 3.0        # seconds between two of those at least
 
@@ -55,6 +58,7 @@ var _lines := RID()
 var _sampler := RID()
 var _field_drawn = null           # the heights it was last drawn from (world.gd ReflectionField)
 var _uploads := -1
+var _crowns: Texture2D
 var _since := OUTLINE_AGAIN
 
 
@@ -156,14 +160,24 @@ func step(delta: float, drawn: bool) -> void:
 func _look_at_town() -> void:
 	var world = _sky.get("world") if is_instance_valid(_sky) else null
 	var field = world.get("reflection_field") if is_instance_valid(world) else null
-	if field == null or field.texture == null or (field == _field_drawn and field.uploads == _uploads): return
+	if field == null or field.texture == null: return
+	var walls = world.get("wall_mat")
+	var crowns = walls.get_shader_parameter("city_canopy") if walls is ShaderMaterial else null
+	if crowns != _crowns:
+		_crowns = crowns
+		for m in _materials: m.set_shader_parameter("crowns", crowns)
+	if field == _field_drawn and field.uploads == _uploads: return
 	_field_drawn = field
 	_uploads = field.uploads
 	_since = 0.0
 	var box: Rect2 = field.bounds
 	var reach := 0.5 * box.size.length()
 	RenderingServer.call_on_render_thread(_draw_outline.bind(field.texture.get_rid(), box.size, reach))
-	for m in _materials: m.set_shader_parameter("town", Vector3(box.get_center().x, box.get_center().y, reach))
+	for m in _materials:
+		m.set_shader_parameter("town", Vector3(box.get_center().x, box.get_center().y, reach))
+		if float(m.get_shader_parameter("shallow")) < 0.5: continue
+		m.set_shader_parameter("heights", field.texture)
+		m.set_shader_parameter("heights_at", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
 
 
 # One tile's wave trains: x and y how often each fits the tile down the wind and across, z turns a second, w how steep. Every

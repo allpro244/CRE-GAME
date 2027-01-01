@@ -49,7 +49,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
         <tbody>
           {a.past.map((x) => (
             <tr key={x.byM ?? "now"}>
-              <td className="neg">{x.byM === undefined ? "In default, due now" : `Extended, due by ${monthLabel(x.byM)}`}</td>
+              <td className="neg">{x.byM === undefined ? "Due now" : `Extended, due by ${monthLabel(x.byM)}`}</td>
               <td className="n">{x.n}</td>
               {cols.has("owed") && <td className="n">{usd(x.owed)}</td>}{cols.has("loans") && <td />}
               <td className="n neg">{usd(x.pay)}</td>

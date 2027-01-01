@@ -1,12 +1,32 @@
 # Broadway & Wall: open items (owner requests)
 
-Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+
+## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
+- [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
+- [x] Borrowers weigh a guarantee and the principal they pay, on your pages and in the town alike (`quote.rs Over`).
+- [x] The agency may lend 40% of what the town lends on apartments in an ordinary year (`aptcap.rs`). It makes 39.7% of new apartment loans, down from 76.1%; 41% in 2024.
+- [ ] The agency is still too cheap: it uses nearly all its limit in two years of three, and the real agencies left about a sixth of theirs in 2024.
+- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`) and hold 24% of what lenders are owed in year 1 and 40% after year 40, against 15 to 16% in life. A yearly budget for them that grows with their own assets would hardly bind: Ashford's book grows about 5% a year. What is missing is that every borrower takes the one cheapest lender (`rivaldebt.rs pick_desk`), where real offers differ loan by loan.
+- [ ] The debt fund makes 21.8% of new loans, up from 17.0%.
+- [ ] A firm's or a private owner's guarantee is never called in a default. Yours is.
+- [ ] One failed construction loan can be larger than its lender's capital. Alden lost $701 million in one year and charged builders over 20% for four years, and they still built.
+- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). Measured again on 2027-01-01: 18, 12 of them in `city 21` and none in `town 3`. In the first count Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
+- [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
+- [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
 
 ## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
 - [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
 - [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
+
+## Driving (2027-01-01, `broadway-and-wall/prototypes/street-block/DRIVING.md`)
+- [ ] Past 200 m from the eye the traffic keeps to the clock, so it drives through a car the player left in a lane there.
+- [ ] A jam behind a car left across both lanes stays as long as it is watched: nobody turns round or takes another street.
+- [ ] Two people who leap to the same side can stand in each other until they walk on.
+- [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
 
 ## Found by the nightly tests (2027-01-01)
 
@@ -34,6 +54,16 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] `test/standing-orders.mjs` fails one line, "with a counter at market it signs more and leaves fewer": three towns answer about 30 letters, so it comes out a tie (main of 2027-01-01 too). It needs more towns or a fixed set of letters.
 - [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
+
+## What a lender checks before it lends (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] Leases and condition are read for every borrower, whether or not the seller has shown the rent roll.
+- [x] A bridge loan counts the plan's income only where the plan earns more, and no loan is asked for more coverage than it closed with.
+- [x] Keystone wants 9 months of payments left in cash and credit after closing, from everyone.
+- [x] A rate cap is priced from rates, and the next one is bought when it runs out.
+- [ ] Meridian and the insurers do not ask for cash left after closing: no loan document or guide with a figure was found.
+- [ ] The portfolio loan is not tested for cash left after closing.
+- [ ] The 20% most that leases take off a loan, and the portfolio loan's 8.5% income to debt minimum, have no source.
+- [ ] A private owner pays no 1% closing cost when its loan is renewed.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
 - [x] All 174 fixed by 2026-12-29; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.

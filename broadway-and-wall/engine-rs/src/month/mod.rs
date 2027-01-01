@@ -5,6 +5,7 @@
 //! (test/rs-step.mjs): on real states, the TypeScript step and this one must
 //! leave every value the same.
 pub mod heldviews;
+pub mod aptcap;
 pub mod appr;
 pub mod contractors;
 pub mod cityjobs;
@@ -74,6 +75,8 @@ pub mod lenderfile;
 pub mod creditnews;
 pub mod bestloan;
 pub mod quote;
+pub mod ratecap;
+pub mod liquid;
 pub(crate) mod lendtape;
 pub mod subject;
 pub mod owners;
@@ -371,8 +374,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             words.extend([buy::describe_firm(s, true), buy::describe_firm(s, false)]);
             let hs: Vec<(f64, String)> = s.holdings.0.iter().take(3).map(|(_, h)| (h.costBasis.0, h.condition.as_str().to_string())).collect();
             for (cb, cond) in &hs { for pr in quote::products() {
-                let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond), Some("office"), None, None, None, None, None);
-                nums.extend([r.0, r.1, buy::all_in_cost_pct(s, &pr, r.0)]);
+                let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond.as_str()).into(), Some("office"), None, None, None, None, None);
+                nums.extend([r.0, r.1, buy::all_in_cost_pct(s, &pr, r.0, 0.0, 0.0, None)]);
             } }
             let lis: Vec<String> = s.listings.iter().take(6).map(|l| l.bbl.clone()).collect();
             for b in &lis {
@@ -1067,14 +1070,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let noi = r.markNoi.map_or(0.0, |x| x.0) / crate::jsnum::max(1.0, n as f64);
                 let klass = ["office", "retail", "multifamily", "industrial", "land"][k % 5];
                 let cond = ["standard", "good", "worn"][k % 3];
-                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, ..Default::default() };
+                let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(playerquote::StabView { noi_yr: noi * 1.2, value: v * 1.2 }) } else { None }, read: Some(cond).into(), opening: k % 4 == 1, ..Default::default() };
                 if let Some(b) = b0.as_deref() {
                     out.push(D::origination_cost(s, i, b, v * 0.3, v, noi, ask));
                     out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) > 0.0 { 1.0 } else { 0.0 });
                 }
                 if let Some(b) = b1.as_deref() {
                     let owed = s.cityLoans.as_ref().and_then(|l| l.get(b)).map_or(0.0, |x| x.balance.0);
-                    out.push(D::renew_row(s, i, b, owed, v, noi, None, Some(cond)).unwrap_or(0.0));
+                    out.push(D::renew_row(s, i, b, owed, v, noi, None, Some(cond).into()).unwrap_or(0.0));
                 }
                 out.push(D::sale_relief(s, &s.rivals[i], b0.as_deref().unwrap_or("x"), v, v * 0.05));
                 let c = s.rivals[i].cash.0;
@@ -1950,7 +1953,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let Some(h) = reg.iter().find(|c| c.id == x.holderId) else { nums.push(-1.0); continue };
                 let Some(rec) = lots::resolve_rec(p, s, &mut snap, &x.bbl) else { nums.push(-2.0); continue };
                 let dirt = x.klass == "land";
-                let d = sl::Deed { bbl: x.bbl.clone(), h: h.clone(), v: x.value.0, noi: x.noiYr.0, dirt, klass: x.klass.clone(), condition: if dirt { None } else { Some(flats::grade_of(s, &rec)) }, up: None };
+                let d = sl::Deed { bbl: x.bbl.clone(), h: h.clone(), v: x.value.0, noi: x.noiYr.0, dirt, klass: x.klass.clone(), read: sl::read_of(s, Some(&rec)), up: None };
                 let a = sl::write_loan(s, &d, x.value.0 * 0.55, (i % 40) as f64, None, false);
                 out(&mut nums, &mut words, &a);
                 let other = |q: &sl::Offer| q.lender != x.lender;
@@ -2725,8 +2728,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let town = maturities::Town::new(s, p);
                 let debt = price * 0.55;
                 let classes: Vec<Option<String>> = bbls.iter().map(|b| town.rec(s, b).map(|r| r.class.as_str().to_string())).collect();
-                let marks: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = bbls.iter().enumerate().map(|(j, b)| (b.as_str(), price * (j as f64 + 1.0) / 10.0,
-                    price * 0.05 / (j as f64 + 1.0), classes[j].as_deref(), if j % 2 == 1 { Some("fair") } else { None })).collect();
+                let marks: Vec<(&str, f64, f64, Option<&str>, quote::Reading)> = bbls.iter().enumerate().map(|(j, b)| (b.as_str(), price * (j as f64 + 1.0) / 10.0,
+                    price * 0.05 / (j as f64 + 1.0), classes[j].as_deref(), (if j % 2 == 1 { Some("fair") } else { None }).into())).collect();
                 package::finance_package(s, i, if k == 5 { 0.0 } else { debt }, &marks);
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
@@ -2908,7 +2911,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let klasses = [None, Some("office"), Some("retail"), Some("multifamily"), Some("industrial"), Some("land")];
             let conds = [Some("standard"), Some("worn"), None];
             for value in QUOTE_VALUES { for y in QUOTE_YIELDS { for (ki, k) in klasses.iter().enumerate() { for (ci, c) in conds.iter().enumerate() {
-                let stab = if (ki + ci) % 2 == 1 { Some(value * 1.25) } else { None };
+                let stab = if (ki + ci) % 2 == 1 { Some(playerquote::StabView { noi_yr: value * y * 1.25, value: value * 1.25 }) } else { None };
                 let qs = quote::desk_quotes(s, value, value * y, *k, stab, *c);
                 v.push(qs.len() as f64);
                 for q in &qs { v.extend([q.principal, q.rate_pct, q.term_m, quote::products().position(|p| p.id == q.product).unwrap() as f64]); }
@@ -2927,7 +2930,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for k in klasses {
                     v.extend([quote::product_spread(s, &p, None, k), quote::product_spread(s, &p, Some(0.6), k),
                         quote::stated_ltv(s, &p, k, Some("worn"), 0.0, quote::LossAt::default(), 1.0, false),
-                        quote::street_quote(s, &p, 1.5e7, 1.5e7 * 0.065, k, Some(2e7), Some("standard")).0]);
+                        quote::street_quote(s, &p, 1.5e7, 1.5e7 * 0.065, k, Some(playerquote::StabView { noi_yr: 2e7 * 0.065, value: 2e7 }), Some("standard")).0]);
                 }
                 v.extend([quote::required_dscr(s, &p, Some("worn")), quote::loan_min(s, &p), if quote::window_open(s, &p) { 1.0 } else { 0.0 }]);
             }

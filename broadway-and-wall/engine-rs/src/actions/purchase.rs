@@ -73,12 +73,13 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
+        if bq.cash_short > 0.0 { return Err(format!("{} Pay all cash or try another lender.", crate::month::liquid::words(&prod, bq.cash_short))); }
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
         // (some months a bank has nothing left to lend on any building: blamed on the building, it sent the player to look for another)
-        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
+        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower" | "year")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
         let why = short.map_or(why, |(_, w)| format!("{w}. "));
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }

@@ -406,11 +406,12 @@ func _leaves(o: Vector3, d: Vector3, length: float) -> float:
 	var best := length
 	var mid := o + d * length * 0.5
 	var r := length * 0.5 + 6.0
+	var grown := Vector2(1.2, 1.1) if preload("res://photo_look.gd").has("tones") else Vector2.ONE      # (tree_form.gdshaderinc: each tree its own size, leaning)
 	for cx in range(floori((mid.x - r) / CELL), floori((mid.x + r) / CELL) + 1):
 		for cz in range(floori((mid.z - r) / CELL), floori((mid.z + r) / CELL) + 1):
 			for e in crowns.get(Vector2i(cx, cz), []):
 				# (the ball it would be if it were as tall as it is wide)
-				var k := Vector3(1.0 / e[1], 1.0 / e[2], 1.0 / e[1])
+				var k := Vector3(1.0 / (e[1] * grown.x), 1.0 / (e[2] * grown.y), 1.0 / (e[1] * grown.x))
 				var a: Vector3 = (o - e[0]) * k
 				var b := d * k
 				var c := a.length_squared() - 1.0

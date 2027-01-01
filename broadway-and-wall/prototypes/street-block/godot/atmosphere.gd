@@ -67,6 +67,7 @@ var _snow := 0.0
 var _cover := 0.35
 var _haze := 1.0
 var view_dist := 0.0            # the map camera's distance (city.gd); 0 at street level and walking
+var _eye_off := 0.0             # the same, but 1.6 times the eye's height where it looks along a street from just above it
 var _fog_street: Array = []     # the weather's haze as seen from the street: begin, end, density, height density
 var _sat := 1.0
 var _captured_revision := -1
@@ -833,6 +834,7 @@ var street_light := CityLight.new()
 var street_light_on := false
 
 func lights_streets(t: int) -> bool: return t == 2 and CityLight.possible() and PhotoLook.has("light")
+func mirrors_windows(t: int) -> bool: return t >= 1 and not PhotoLook.lean and PhotoLook.has("glass")
 
 
 # Does the water find the town in its mirror by itself (sea_waves.gd)? Not on Medium, nor on a card without compute.
@@ -842,7 +844,7 @@ func _own_mirror() -> bool: return PhotoLook.has("sea") and not PhotoLook.lean a
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and lights_streets(tier) and not day.is_empty()
 	street_light_on = on
-	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on)
+	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on, mirrors_windows(tier))
 	if probe:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
@@ -855,6 +857,7 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		probe.visible = wanted
 	if not on:
 		street_light.end()
+		RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(1.0, 0.0, 1.0, 0.0))      # (glass reads it at every setting)
 		return
 	street_light.strength(1.0)
 	bounce_light.visible = false
@@ -919,10 +922,10 @@ var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
 func _look_up(delta: float) -> void:
-	if not PhotoLook.has("camera") or view_dist > 250.0 or not is_instance_valid(world): return
+	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or (meter != null and cam.attributes == meter): return
-	var at := cam.global_position - cam.global_basis.z * view_dist
+	var at := cam.global_position - cam.global_basis.z * minf(view_dist, _eye_off * 2.0)
 	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
 		var field = world.get("reflection_field")
 		if field == null or field.image == null: return
@@ -935,12 +938,13 @@ func _look_up(delta: float) -> void:
 
 func _open_up() -> void:
 	if not PhotoLook.has("camera"): return
-	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(view_dist, 1.0)))
+	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
+		# The mean light of 17 daylight photos of New York's streets is 0.28 of white, that of 27 from the air 0.22 to 0.25.
 		# (100 of its scale is a mean light of 0.125)
-		var aim := 0.21 / _gain
+		var aim := lerpf(0.225, 0.28, near) / _gain
 		meter.auto_exposure_scale = aim
 		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.4, near))      # (so many stops more, at most)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
@@ -1561,11 +1565,16 @@ func _physics_process(_d: float) -> void:
 # The camera can be hundreds of metres from the selected property.
 # Measure the clear foreground from the focus as the player zooms out.
 func set_view_dist(d: float) -> void:
-	if is_equal_approx(d,view_dist):
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var off := minf(d, maxf(cam.global_position.y, 0.0) * 1.6) if cam != null else d
+	var moved := not is_equal_approx(d,view_dist)
+	if not moved and absf(off - _eye_off) <= 0.02 * _eye_off:
 		return
 	view_dist = d
-	_view_fog()
-	_near_light()
+	_eye_off = off
+	if moved:
+		_view_fog()
+		_near_light()
 	_open_up()
 
 

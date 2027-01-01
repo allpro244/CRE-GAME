@@ -103,6 +103,8 @@ export const POSTINGS=[
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - due);",[[R("i"),"cash","repay",bank("x.lender"),"-due","&bbl"]],"all"],
  ["maturities","rivaldebt::add_to_line(s, i, gap);",[[R("i"),"debt","movedToLine",bank("x.lender"),"-gap","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[[R("i"),"cash","repay",bank("desk"),"-down","&bbl"],[R("i"),"cash","loanFee",bank("desk"),"down-paid","&bbl"]]],
+ // the next rate cap, bought when the last one runs out
+ ["ratecap","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - cost);",[[R("i"),"cash","rateCap","x:hedge","-cost","&bbl"]]],
  ["maturities","let until = month + T::EXTENSION_M;",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0+down","&bbl"]]],
  ["auction","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - cure);",[[R("ri"),"cash","cure","x:lender","-cure","&f.bbl"]]],
  ["auction","if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }",[],"before",`if let Some(i)=ri { ${post([R("i"),"cash","foreclosureSurplus","player","excess","&n.bbl"])} }`],
@@ -192,6 +194,8 @@ export const POSTINGS=[
  ["streetloans","            spend(s, &x.holderId, paid);",[
    [holder("x.holderId"),"cash","repay",bank("x.lender"),"-down","&x.bbl"],[holder("x.holderId"),"cash","loanFee",bank("x.lender"),"down-paid","&x.bbl"],
    [holder("x.holderId"),"debt","feeCapitalised",bank("x.lender"),"round(x.balance.0-down+if paid>down {0.0} else {fee})-x.balance.0+down","&x.bbl"]]],
+ ["streetloans","s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(left));",[[holder("x.holderId"),"cash","rateCap","x:hedge","left-cash_of(s, &x.holderId)","&x.bbl"]]],
+ ["streetloans","x.balance = JsNum(x.balance.0 + cap_cost);",[[holder("x.holderId"),"debt","feeCapitalised",bank("x.lender"),"cap_cost","&x.bbl"]]],
  ["streetloans","let loss_why = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == x.lender).and_then(|l| l.lossWhy);",[[holder("x.holderId"),"debt","foreclosure",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  ["streetloans","let net = price - firmplans::street_sale_cost(price, s);\n    if net < x.balance.0 {",[[holder("x.holderId"),"debt","retiredUnpaid",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  // your fund closes: its investors' first cheque and yours, and what they still owe it

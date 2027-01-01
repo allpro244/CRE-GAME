@@ -19,7 +19,7 @@ func wait(n: int) -> void:
 # what is not asked for, in one plain shader (so that all of it is a handful of pipelines)
 const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
 	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
-	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "sea.gdshader": Vector3(0.035, 0.036, 0.021), "boat.gdshader": Vector3(0.4, 0.38, 0.35), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
+	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "sea.gdshader": Vector3(0.042, 0.0435, 0.033), "boat.gdshader": Vector3(0.4, 0.38, 0.35), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
 const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader",
 	"steam.gdshader", "life_under.gdshader", "sel_line.gdshader", "lot_line.gdshader", "owned_mark.gdshader", "glow.gdshader", "fountain_water.gdshader", "life_flow.gdshader",
 	"weeds.gdshader", "snowbank.gdshader"]

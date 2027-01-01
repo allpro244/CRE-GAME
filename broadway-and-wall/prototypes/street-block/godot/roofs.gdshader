@@ -107,7 +107,7 @@ void fragment() {
 			vec2 along = vec2(cos(roof_params.y * TAU), sin(roof_params.y * TAU));
 			vec2 tip = along * lean.x + vec2(-along.y, along.x) * lean.y;
 			vec3 up = normalize(vec3(tip.x, 1.0, tip.y));
-			if (kind != 4) {
+			if (kind > 90) {
 				roof_stand((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, roof_way(along), (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz, roof_pixel(VERTEX, PROJECTION_MATRIX, VIEWPORT_SIZE, pixel_share),
 					length(VERTEX), 0.5 + 0.5 * fract(roof_params.x * 29.3), c, up, rough, METALLIC);
 			}

@@ -673,7 +673,7 @@ void roof_face(mat4 INV_VIEW, float what, vec2 p, vec3 at, vec3 first, vec3 eye,
 		return;
 	}
 	vec2 near = p - first.xy;                                                 // (small numbers hold the small stones)
-	room = flat_stone ? 0.0 : 1.0;
+	room = 0.0;
 	// Where on its rectangle this is, 0 to 1 from the first corner towards the second and on towards the third.
 	int turn = int(first.z + 0.5) & 3;
 	vec2 on = at.xy - roof_corner(turn).xy;
@@ -735,7 +735,6 @@ void roof_face(mat4 INV_VIEW, float what, vec2 p, vec3 at, vec3 first, vec3 eye,
 			}
 		}
 		roof_deck(laid, q, w, rim, seed, lined, c, lean);
-		room = narrow < 4.0 || laid == 4 ? 0.0 : 0.6 + 0.8 * fract(seed * 29.3);      // (ledges and terraces stay free)
 		return;
 	}
 	if (lined < 0.5) return;

@@ -32,15 +32,24 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let ring = block(q, 0.0);
     let ss = sides(&ring);
     let z = foot(&mut k, &ss, cw, lot.ground, base);
-    if lot.under || n < 9 {
+    // (the top of a player's own steps keeps its clocks, in the low roof)
+    let short = lot.step() && n >= base + 4;
+    if lot.under || (n < 9 && !short) {
         // a leg of a larger building, or a low one: the shaft and a cornice
         for s in &ss { shaft(&mut k, s, cw, [z, k_z(n)], base..n) }
         let top = cornice(&mut k, &ss, k_z(n), 0.62);
+        if lot.raised && !lot.under && slim > 4.0 {
+            // (the last few floors of a player's own steps: no room for clocks, but the roof and its cupola)
+            k.m.poly("Roof", &ring.iter().map(|p| at(*p, k_z(n))).collect::<Vec<_>>());
+            pyramid(&mut k, q, top, 0.50, slim / 2.0 - cl(slim * 0.12, 0.8, 1.6), 1.45, 1, 0.0);
+            k.area(&ring, n);
+            return k.info;
+        }
         k.roof(&ring, k_z(n), top - k_z(n) + 0.7, "Stone", "Stone", "Roof", false);
         k.area(&ring, n);
         return k.info;
     }
-    match lot.shape {
+    match if n < 9 { 3 } else { lot.shape } {
         2 => stepped(&mut k, q, cw, z, base, n),
         3 => hipped(&mut k, q, cw, z, base, n),
         _ => campanile(&mut k, q, cw, z, base, n),
@@ -84,7 +93,10 @@ fn campanile(k: &mut Kit, q: [f64; 4], cw: f64, z0: f64, base: i32, n: i32) {
     if attic > 0 { k.area(&ring, attic) }
     let e = k.ledge(&ss, "Stone", e - 0.05, 0.0, &[[0.18, 0.20], [0.20, 0.42]]);
     let half = (r[2] - r[0]).min(r[3] - r[1]) / 2.0;
-    pyramid(k, r, e, 0.30, half - cl(half * 0.17, 0.55, 2.8), cl(2.45 - slim * 0.02, 1.45, 1.95), if slim > 34.0 { 3 } else { 2 }, 0.0);
+    let run = half - cl(half * 0.17, 0.55, 2.8);
+    // (no higher than a quarter of a low tower)
+    let steep = cl(2.45 - slim * 0.02, 1.45, 1.95).min((k_z(n) * 0.22 / (run + 0.30)).max(0.85));
+    pyramid(k, r, e, 0.30, run, steep, if slim > 34.0 { 3 } else { 2 }, 0.0);
 }
 /// The clocks high in a top that goes up in even steps, a gilded globe over all.
 fn stepped(k: &mut Kit, q: [f64; 4], cw: f64, z0: f64, base: i32, n: i32) {

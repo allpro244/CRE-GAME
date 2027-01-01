@@ -63,7 +63,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     // the walls stand a little inside the lot, the great cornice hangs over it
     let back = 0.30 + OUT + cl((slim - 12.0) * 0.05, 0.0, 0.80);
     let q = [back - lot.w / 2.0, back - lot.d / 2.0, lot.w / 2.0 - back, lot.d / 2.0 - back];
-    let out = cl(slim * 0.115, 1.05, 2.7).min(back + 1.54);
+    let out = cl(slim * 0.115, 1.05, 2.7).min(back + 1.0);
     let base = if n >= 22 { 3 } else if n >= 7 { 2 } else { 1 };
     k.foot(base);
     let cut = if lot.shape == 3 { cl(slim * 0.15, 1.25, 3.4) } else { 0.0 };

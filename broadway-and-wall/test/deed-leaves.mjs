@@ -77,7 +77,7 @@ const g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
   (g.retiredHolders ??= []).push({ id: "xr1", name: "Test Family Holdings", kind: "local", tier: "middle", since: 2000, note: "" });
   (g.deedHolder ??= {})[l.bbl] = { id: "xr1", m: g.month };
   const r = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1);
-  const got = r.err ? 0 : (r.s.holderCash?.xr1 ?? 0) + (r.s.holderSaved?.xr1?.usd ?? 0);   // (what it puts by for its next building is its money too)
+  const got = r.err ? 0 : r.s.holderCash?.xr1 ?? 0;
   check(!r.err && got > 0.5 * l.ask && got <= l.ask, `the family gets the price less its costs and tax (${r.err ?? `$${Math.round(got).toLocaleString()} of $${l.ask.toLocaleString()}`})`);
 }
 

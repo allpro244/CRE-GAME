@@ -222,20 +222,18 @@ Six maps cannot show luck under 3%.
 - Giving a pension account or a pooled fund a circle of its own to raise from was tried: the largest firm's share went to 26.2%. Don't.
 
 ### 0g. A firm that grows buys fewer, larger buildings and builds more (2026-12, in the game)
-`month/staff.rs`, `closingcost.rs`, `napkin.rs`, `privatebuyers.rs`, `devarm.rs`, `team.rs` (`deal_price`), `room.rs` (`dev_team_of`), `payout.rs`, `firmplans.rs` (`off_grade`); tests in `engine-rs/tests/who_buys_small.rs`; the table is `tools/firm-sizes.mjs` on the lines `firm-years` writes.
+`month/staff.rs`, `closingcost.rs`, `napkin.rs`, `devarm.rs`, `team.rs` (`deal_price`), `room.rs` (`dev_team_of`), `payout.rs`, `firmplans.rs` (`off_grade`); tests in `engine-rs/tests/who_buys_small.rs`; the table is `tools/firm-sizes.mjs` on the lines `firm-years` writes.
 
 **Why the richest firms owned the small buildings**
 1. Buying and running a building cost a percentage of it, whatever its size, so 8,000 square feet were as good a use of a big firm's day as 80,000.
 2. A firm sized its deal team on its own last purchases. One that had bought small hired for more small ones.
 3. It took its deals in order of yield, and small buildings yield more.
-4. Private owners sold and never bought. Every building one sold was gone to a firm for good.
-5. Investor firms never built, however rich, and what their buildings sold for stayed in the bank.
+4. Investor firms never built, however rich, and what their buildings sold for stayed in the bank.
 
 **What does the work now.** Nothing reads a firm's size, caps what it owns or names a smallest building.
 - **People and closings cost money.** Past the first few, which the owner does alone, each building takes a sixteenth of an asset manager and each closing part of a buyer's year, and every closing has a bill that does not move with the price. You pay both by the same sums, and your offer shows them.
 - **A firm ranks deals and projects by the dollars they would earn it**, since each takes the same weeks of its people. It plans on the sales and jobs its money could reach.
 - **It sells what it has outgrown** through the review it always had: a small building now costs a big firm more of its rent than it costs a neighbor, so the neighbor pays more than it is worth to the firm.
-- **Private owners buy**, with money put by from rents and sales and a bank's loan, at what a building is worth to them.
 - **Institutions ask more of a building the further it is under Class A**, by the difference their own survey answers give.
 - **A firm that could keep a development manager busy opens a development arm**, and one short of money for a project sells buildings toward it.
 - **Money that has lain idle for a year goes home** to the firm's owners.
@@ -277,14 +275,29 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 - Buyers ask about a point more of income for the price (one Great City town's offices over 30 years: 7.5% before, 9.0% after). Pension and foreign money used to bid small buildings up. Small towns' prices a foot are about 5% lower and Great City's are the same.
 - Small towns start fewer new builders. One saved test town that has stopped growing breaks almost no ground now, where the old rules built two or three projects a year. The big towns build more floor area than before.
 
-**Fixed after it was in: private owners' money** (`streetloans.rs` `read_again`, `privatebuyers.rs`; tests in `engine-rs/tests/private_owner_money.rs`). A review of the code found:
-- Part of an owner's last sale was held as a reserve for buildings it no longer had, and left the town at the next quarter. An owner also went on being paid the rent of a building it had sold or lost until then. Its book is now read again the day it buys, sells or loses one.
-- What it had put by never paid the running costs of buildings that lose money.
-- An owner selling everything it has could still buy, and partners who had once bought out a late partner never could.
-- It could spend the money it needed for a loan falling due, and its limit near the smallest loan a bank writes came out half of what it could pay.
-- The owner that sold you a building could bid to have it back for less.
+**Private owners only sell (owner's rule, 2027-01-01).** As first built they also bought: with money put by from rents and sales and a bank's loan, they made a third of all purchases, and the table above has them in it. That is taken out (`tests/private_owner_money.rs` fails if one ever buys or bids). What the rest of 0g does without them, nobody playing, thirty years a town:
 
-`test/money-audit.mjs` now fails where an owner's account closes with money in it.
+| Years 26 to 30 | Small towns (6): before 0g | with private buyers | now | Great City (3): before 0g | with private buyers | now |
+|---|---|---|---|---|---|---|
+| Top 5 firms: buildings owned | 441 | 259 | 314 | 1,397 | 382 | 677 |
+| Top 5 firms: share of the town's buildings, % | 64.8 | 40.2 | 49.4 | 27.1 | 8.50 | 14.7 |
+| Top 5 firms: share of the town's floor area, % | 62.6 | 48.0 | 51.5 | 24.9 | 14.3 | 18.2 |
+| Most buildings one firm owns | 183 | 127 | 133 | 410 | 193 | 406 |
+| Top 5 firms: median building, sf | 34,163 | 31,728 | 30,885 | 17,163 | 29,413 | 18,019 |
+| Top 5 firms: median purchase, sf | 8,452 | 10,484 | 10,083 | 8,923 | 12,388 | 9,239 |
+| Small firms: median purchase, sf | 8,359 | 7,071 | 6,045 | 7,135 | 7,564 | 6,184 |
+| Top 5 firms: share of buildings under 20,000 sf, % | 68.3 | 68.8 | 70.5 | 68.9 | 45.0 | 57.8 |
+| Buildings private owners hold, % | 23.4 | 52.1 | 23.4 | 25.4 | 60.8 | 30.8 |
+| Sales a year, under 20,000 sf | 27.7 | 28.3 | 29.1 | 258 | 233 | 254 |
+| Net assets of the largest firm, $M | 627 | 343 | 333 | 1,241 | 987 | 1,272 |
+| Net assets of the fifth, $M | 209 | 91.4 | 129 | 786 | 601 | 608 |
+| Firms at the end | 17.8 | 15.2 | 17.8 | 111 | 114 | 115 |
+| Firms that closed, a year | 2.26 | 1.77 | 1.52 | 6.21 | 7.02 | 7.21 |
+
+- About six tenths of the fall in the top five's share stays in small towns and two thirds in Great City. It comes from what people and closings cost, ranking by dollars and the development arms.
+- What private buyers alone did: they held the largest holding in Great City to about 190 buildings. It is back at about 400, but the firm that has it is now a local operator of small buildings, and in none of the three towns one of the five richest. Before 0g three or four of the five richest each had 300 to 416.
+
+**An owner's money** (`streetloans.rs`, same test file). Its book is read again the day it sells or loses a building, so it is not paid the rent of one it has sold; it owes a sale's tax only as far as its money goes; and what its buildings don't need goes home each month.
 
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).

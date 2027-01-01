@@ -109,9 +109,9 @@ fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
         || h.groundRentOut.is_some() || h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) || s.merged.as_ref().is_some_and(|m| m.get(&h.bbl).is_some())
 }
 /// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
-/// is checked where the package is sold, and a private owner does not fail.
+/// is checked where the package is sold.
 fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
-    if o.pkg == Some(true) || o.firmId.as_deref().and_then(crate::month::privatebuyers::of_key).is_some() { return false; }
+    if o.pkg == Some(true) { return false; }
     match (o.firmId.as_deref().filter(|x| !x.is_empty()), o.from.as_deref().filter(|x| !x.is_empty())) {
         (Some(id), _) => !s.rivals.iter().any(|r| r.id == id && r.failedM.is_none()),
         (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),

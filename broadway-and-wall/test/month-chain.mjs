@@ -164,9 +164,19 @@ assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
 // a month that cuts a lot: the page's table takes the new lot, and so does the save opened again on the town as it was
 {
   const town = JSON.parse(load("town0.parcels-6a0d2a4c.json.gz")), held = new Set([...game.listings.map(l => l.bbl), ...Object.keys(game.cityLoans ?? {}), ...Object.keys(game.developments)]);
-  const firm = game.rivals.find(r => r.bbls.some(b => town[b] && !held.has(b))), parent = firm.bbls.find(b => town[b] && !held.has(b)), p = town[parent];
-  const piece = bbl => ({ bbl, a: p.lotArea / 2, f: p.lotFront / 2, d: p.lotDepth, c: p.centroid });
-  await show({ ...game, splits: [{ id: 1, parent, cuts: [[[0, 0], [0, 1]]], pieces: [piece(parent), piece(`${parent}-b`)], kind: "minor", filedM: game.month, doneM: game.month, cost: 0, odds: 1, by: firm.id }] });
+  const cut = (firm, parent) => {
+    const p = town[parent], piece = bbl => ({ bbl, a: p.lotArea / 2, f: p.lotFront / 2, d: p.lotDepth, c: p.centroid });
+    return { ...game, splits: [{ id: 1, parent, cuts: [[[0, 0], [0, 1]]], pieces: [piece(parent), piece(`${parent}-b`)], kind: "minor", filedM: game.month, doneM: game.month, cost: 0, odds: 1, by: firm.id }] };
+  };
+  // (a lot its firm still holds a month on: a cut lapses when the lot is sold. The month this is reached in depends on the threads)
+  let parent, next;
+  for (const r of game.rivals) for (const b of r.bbls) {
+    if (parent || !town[b] || held.has(b)) continue;
+    const then = cut(r, b);
+    if (JSON.parse(played(then, 1)[0]).rivals.find(x => x.id === r.id)?.bbls.includes(b)) [parent, next] = [b, then];
+  }
+  const p = town[parent];
+  await show(next);
   await click();
   assert.deepEqual([game.cutOrder, parcels[`${parent}-b`]?.lotArea, parcels[parent].lotArea, bbls.at(-1)], [["s:1"], p.lotArea / 2, p.lotArea / 2, `${parent}-b`]);
   const lots = Object.keys(town);

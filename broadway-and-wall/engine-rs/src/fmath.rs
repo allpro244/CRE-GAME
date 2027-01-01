@@ -785,6 +785,90 @@ impl Powers {
         debug_assert_eq!(v.to_bits(), pow(self.x, y).to_bits());
         v
     }
+    /// `at` of 1, 2, 3 and so on, or of -1, -2, -3 and so on where `down`: the years of a plan, four at a time.
+    pub fn years(&self, down: bool, out: &mut [f64]) {
+        let sign = if down { -1.0 } else { 1.0 };
+        #[cfg(target_arch = "x86_64")]
+        if let Some((t1, t2)) = self.log {
+            // (none of them past what 2 can be raised to, or under)
+            if out.len() > 2 && (out.len() as f64 + 4.0) * (t1.abs() + t2.abs()) < 1000.0 && std::arch::is_x86_feature_detected!("avx2") {
+                unsafe { raised_wide(sign, t1, t2, out) };
+                // (1, -1 and 2 have branches of their own in `pow`)
+                out[0] = self.at(sign);
+                if !down { out[1] = self.at(2.0); }
+                #[cfg(debug_assertions)]
+                for (i, v) in out.iter().enumerate() { assert_eq!(v.to_bits(), self.at(sign * (i as f64 + 1.0)).to_bits()); }
+                return;
+            }
+        }
+        for (i, v) in out.iter_mut().enumerate() { *v = self.at(sign * (i as f64 + 1.0)); }
+    }
+}
+/// `raised(1.0, y, t1, t2)` at y = `sign` times 1, 2, 3 and so on, four at a time: its own steps in its own order, and no
+/// fused multiply-add, so the same bits as one by one and on every PC. Its rounding of z to the nearest whole number works
+/// on z's high word: as here, z cut to that word, a half added and cut to a whole number, for a z that word says is past a half.
+/// SAFETY: only on a processor with AVX2; |y * (t1 + t2)| under 1000 for every y up to the next four.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn raised_wide(sign: f64, t1: f64, t2: f64, out: &mut [f64]) {
+    use std::arch::x86_64::*;
+    const LG2: f64 = 6.93147180559945286227e-01;
+    const LG2_H: f64 = 6.93147182464599609375e-01;
+    const LG2_L: f64 = -1.90465429995776804525e-09;
+    let all = _mm256_set1_pd;
+    let (one, two, minus) = (all(1.0), all(2.0), all(-0.0));
+    let high = _mm256_castsi256_pd(_mm256_set1_epi64x(0xffff_ffff_0000_0000u64 as i64));
+    let (t1, t2) = (all(t1), all(t2));
+    let four = |y: __m256d| {
+        // (y is a small whole number: its low word is nought already, so y1 is y and the first term nothing, but for its sign)
+        let p_l = _mm256_add_pd(_mm256_mul_pd(_mm256_sub_pd(y, y), t1), _mm256_mul_pd(y, t2));
+        let p_h = _mm256_mul_pd(y, t1);
+        let z = _mm256_add_pd(p_l, p_h);
+        let cut = _mm256_and_pd(_mm256_andnot_pd(minus, z), high);
+        let whole = _mm256_floor_pd(_mm256_add_pd(cut, all(0.5)));
+        let n = _mm256_and_pd(whole, _mm256_cmp_pd::<_CMP_GT_OQ>(cut, all(0.5)));
+        let n = _mm256_or_pd(n, _mm256_and_pd(z, minus));
+        let p_h = _mm256_sub_pd(p_h, n);
+        let t = _mm256_and_pd(_mm256_add_pd(p_l, p_h), high);
+        let u = _mm256_mul_pd(t, all(LG2_H));
+        let v = _mm256_add_pd(_mm256_mul_pd(_mm256_sub_pd(p_l, _mm256_sub_pd(t, p_h)), all(LG2)), _mm256_mul_pd(t, all(LG2_L)));
+        let z = _mm256_add_pd(u, v);
+        let w = _mm256_sub_pd(v, _mm256_sub_pd(z, u));
+        let t = _mm256_mul_pd(z, z);
+        let mut c = _mm256_add_pd(all(P4), _mm256_mul_pd(t, all(P5)));
+        for p in [P3, P2, P1] { c = _mm256_add_pd(all(p), _mm256_mul_pd(t, c)); }
+        let t1 = _mm256_sub_pd(z, _mm256_mul_pd(t, c));
+        let r = _mm256_div_pd(_mm256_mul_pd(z, t1), _mm256_sub_pd(_mm256_sub_pd(t1, two), _mm256_add_pd(w, _mm256_mul_pd(z, w))));
+        let z = _mm256_sub_pd(one, _mm256_sub_pd(r, z));
+        // (n added to the exponent)
+        let up = _mm256_slli_epi64::<52>(_mm256_castpd_si256(_mm256_add_pd(n, all(6755399441055744.0))));
+        _mm256_castsi256_pd(_mm256_add_epi64(_mm256_castpd_si256(z), up))
+    };
+    let (n, at) = (out.len(), out.as_mut_ptr());
+    let mut y = _mm256_mul_pd(all(sign), _mm256_setr_pd(1.0, 2.0, 3.0, 4.0));
+    let step = all(4.0 * sign);
+    let mut i = 0;
+    while i + 4 <= n { _mm256_storeu_pd(at.add(i), four(y)); y = _mm256_add_pd(y, step); i += 4; }
+    if i < n {
+        let mut last = [0.0; 4];
+        _mm256_storeu_pd(last.as_mut_ptr(), four(y));
+        out[i..].copy_from_slice(&last[..n - i]);
+    }
+}
+#[test]
+fn years_are_powers() {
+    let mut r = 5u64;
+    let mut next = || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; r };
+    let mut out = [0.0; 64];
+    for i in 0..60_000 {
+        let x = match i % 5 { 0 => f64::from_bits(next()), 1 => 1.0 + (next() % 4000) as f64 / 1e4, 2 => (next() % 1_000_000) as f64 / 7e5, 3 => 1.0 + (next() >> 11) as f64 / 9e16, _ => [0.0, -0.0, 1.0, -1.0, 2.0, 0.5, 4.0, 0.25, f64::MAX, f64::INFINITY, f64::NAN][next() as usize % 11] };
+        let (p, n, down) = (Powers::of(x), next() as usize % 65, next() % 2 == 0);
+        p.years(down, &mut out[..n]);
+        for (k, v) in out[..n].iter().enumerate() {
+            let want = p.at(if down { -1.0 } else { 1.0 } * (k as f64 + 1.0));
+            assert!(v.to_bits() == want.to_bits() || (v.is_nan() && want.is_nan()), "{x} {down} {k}: {v} {want}");
+        }
+    }
 }
 #[test]
 fn powers_are_pow() {

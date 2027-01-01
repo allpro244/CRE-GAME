@@ -165,7 +165,7 @@
 .pf-who-name { font-family: var(--font-ui); font-size: var(--fs-title); font-weight: var(--fw-strong); line-height: 1.2; }
 .pf-who-name .biz-link { font: inherit; }
 .pf-who-sub { font-size: var(--fs-small); color: var(--text-3); margin: 2px 0 8px; text-transform: none; }
-.pf-credit { font-family: var(--font-ui); font-weight: var(--fw-strong); font-size: var(--fs-body); width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.pf-credit { font-family: var(--font-ui); font-weight: var(--fw-strong); font-size: var(--fs-small); height: 24px; padding: 0 8px; border-radius: var(--radius); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .pf-credit-0 { background: #cfe0dc; color: #2b251a; }
 .pf-credit-1 { background: #7fb0a6; color: #2b251a; }
 .pf-credit-2 { background: #2f7a72; color: #fff; }

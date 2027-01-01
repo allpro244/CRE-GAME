@@ -139,6 +139,7 @@ func shoot(views: String) -> void:
 # then four half floats a pixel, red, green, blue and the distance in metres. A curve can be tried on that in a second.
 func raw(name: String) -> void:
 	var env: Environment = s.atmo.env
+	s.process_mode = Node.PROCESS_MODE_DISABLED      # (or the game sets its own exposure again each frame)
 	var look := {"tonemap_mode": Environment.TONE_MAPPER_LINEAR, "tonemap_exposure": 1.0, "glow_enabled": false, "adjustment_enabled": false}
 	var was := {}
 	for k in look:
@@ -183,6 +184,7 @@ void fragment() {
 	root.use_hdr_2d = false
 	if shown: finish.visible = true
 	for k in was: env.set(k, was[k])
+	s.process_mode = Node.PROCESS_MODE_INHERIT
 	light.convert(Image.FORMAT_RGBAH)
 	far.convert(Image.FORMAT_RGBAH)
 	var a := light.get_data()
@@ -263,6 +265,7 @@ func run() -> void:
 	s.life.flow.process_mode = Node.PROCESS_MODE_DISABLED
 	s.life.people.process_mode = Node.PROCESS_MODE_DISABLED
 	if arg.has("views"): await shoot(arg.views)
+	s.atmo.PhotoLook.told = true      # (from here on the look is this tool's word, whatever the setting says)
 	if arg.has("both"):      # (--both: the same views again in the city's look before, as NAME-before.png)
 		s.atmo.set_photo(false)
 		s.apply_graphics(arg.get("graphics", "max"))

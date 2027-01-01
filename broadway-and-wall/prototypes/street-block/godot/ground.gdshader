@@ -41,9 +41,11 @@ global uniform float city_wet;
 global uniform float city_season;
 
 varying vec3 wp;
+varying flat vec3 photo_mean;         // what the photo gives back on the whole: its smallest level
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	photo_mean = photo_look.x > 0.5 && photo_tone.x > 0.0 ? max(textureLod(tex_diff, vec2(0.5), 16.0).rgb, vec3(0.001)) : vec3(1.0);
 	// At district zoom Compatibility can quantize the lawn, pond and gravel
 	// to the same depth. Bias only the lawn away from the camera along its
 	// view ray, preserving the projected outline and the world texture frame.
@@ -100,7 +102,7 @@ void fragment() {
 		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k);
 		if (photo_look.x > 0.5 && photo_tone.x > 0.0) {
 			// the photograph gives the grain, the measurement the tone
-			vec3 grain = col / max(textureLod(tex_diff, vec2(0.5), 16.0).rgb, vec3(0.001));
+			vec3 grain = col / photo_mean;
 			col = mix(grain, vec3(dot(grain, vec3(0.299, 0.587, 0.114))), 0.5 + 0.5 * desat) * photo_tone;
 		} else {
 			col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), desat) * tint.rgb;

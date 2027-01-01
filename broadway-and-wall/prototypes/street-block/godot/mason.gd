@@ -704,6 +704,7 @@ func lots(rings: Dictionary) -> void:
 	of.clear()
 	roofs.clear()
 	mine.clear()
+	_found.clear()
 	roofs_now.clear()
 	looks.clear()
 	_twins.clear()
@@ -843,6 +844,7 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 		else: out[part] = int(picks[part]) if picks.has(part) else _finish(key, bbl) if part == "finish" else 1 + int(world._h(bbl + ":" + part) * 3.0)
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
 	if not steps.is_empty(): out["steps"] = steps
+	if stepped: out["stepped"] = 1
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
 	out["h"] = float(size.get("top", float(out.floors) * 3.6))   # its highest point
@@ -851,22 +853,25 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	out["eaves"] = float(size.get("eaves", 0.0))                 # or the height of the one it finishes itself
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
 	out["boards"] = size.get("boards", [])                       # and the boards over its shops [x, y, z, face, w, h]
-	out["masses"] = size.get("masses", [])                       # how it steps back [corners in the town, height],
-	out["wall"] = _wall_seen(size.get("walls", Color(0.25, 0.23, 0.21, 0.0)))      # and the colour its walls have from afar
+	if size.has("masses"):
+		out["masses"] = size.masses                              # how it steps back [corners in the town, height],
+		out["walls"] = size.walls                                # and the colour of its walls, with the share of them that is glass
 	return out
 
 
-# its paint, and the dark of its windows by their share
-static func _wall_seen(c: Color) -> Color:
-	return Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
-
-
-# What it adds to the reflections' map (world.gd ReflectionField): [ring, height, colour] a step, and one a leg.
-static func field(b: Dictionary) -> Array:
+# What it adds to the reflections' map (world.gd ReflectionField): its plan from above, [ring, height]. The light in the streets
+# (atmosphere.gd, Max and up) wants more: how it steps back, and the colour its walls have from afar, which is their paint and
+# the dark of their windows by their share.
+static var stepped := false
+func field(b: Dictionary) -> Array:
+	if not stepped: return parts(b)
+	var seen: Dictionary = b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
+	if seen.get("masses", []).is_empty(): return parts(b)
+	var c: Color = seen.walls
+	c = Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
 	var out := []
-	for m in b.get("masses", []): out.append([m[0], float(m[1]), b.wall])
-	if out.is_empty(): return parts(b)
-	for w in b.get("wings", []): out.append([w.quad, float(w.h), b.wall])
+	for m in seen.masses: out.append([m[0], float(m[1]), c])
+	for w in b.get("wings", []): out.append([w.quad, float(w.h), c])
 	return out
 
 
@@ -987,7 +992,7 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 	if of.has(bbl):
 		if float(b.base) < 0.5 and not whole.has(of[bbl]):
 			whole.append(of[bbl])
-			if plates is Array: plates.append_array(field(of[bbl]))
+			if plates is Array: plates.append(of[bbl])
 		return true
 	for r in roofs.get(bbl, []):
 		var off := absf(float(r.z) - float(b.height))
@@ -1003,6 +1008,32 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	mine.erase(bbl)
 	roofs_now.erase(bbl)
 	if lib == null: return {}
+	var asked := it.duplicate()
+	for k in PROGRESS: asked.erase(k)
+	var had: Array = _found.get(bbl, [])
+	if town != null or had.is_empty() or had[1] != asked or had[2] != ring or had[3] != fam or had[4] != looks.get(bbl):
+		had = [_building(it, ring, fam), asked, ring, fam, looks.get(bbl), INF, []]
+		_found[bbl] = had
+	if not had[0].is_empty(): mine[bbl] = had[0]
+	return had[0]
+
+
+# What `built` found for a lot and what it was told, kept until it is told something else: every site asks each month, and every
+# lot of the game when its block is drawn again, and only how far the work is has changed.
+const PROGRESS := ["cons", "prog", "stopped", "fresh"]
+var _found := {}              # lot -> [its building, the item, its ring, the wall style, its look, the height of its floors, its floors]
+
+# the floors (`tiers`) of the building `built` last found for a lot
+func floors_of(bbl: String, h: float) -> Array:
+	var had: Array = _found[bbl]
+	if had[5] != h:
+		had[5] = h
+		had[6] = tiers(had[0], h)
+	return had[6]
+
+
+func _building(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
+	var bbl := str(it.bbl)
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
 	var floors := int(it.get("floors", 1))
 	var key := str(own.get("key", ""))
@@ -1026,12 +1057,11 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(plain), bbl, world._centroid(plain))
 	var b := _seat_mine(key, it, ring, picks, site)
 	if b.is_empty(): b = _seat_mine(key, it, plain, picks, site)
-	if not b.is_empty(): mine[bbl] = b
-	elif str(own.get("key", "")) != "":
+	if b.is_empty() and str(own.get("key", "")) != "":
 		# (the player's design has no room here: the street's choice stands, as the Build desk says)
 		var street_s := it.duplicate()
 		street_s["mason"] = {"roof": own.get("roof", "")}
-		return built(street_s, ring, fam)
+		return _building(street_s, ring, fam)
 	return b
 
 
@@ -1219,16 +1249,8 @@ func decks(vols: Dictionary) -> void:
 			if world._area(open[0]) > 120.0: top(bbl, open[0], float(v.height), str(v.cls), int(v.year), int(v.floors))
 
 
-# A site whose lot has a building of ours now stays, whole, until the block it is in shows that: the lot is never bare.
-var _leaving := {}            # lot -> the block
-
-func hand_over(bbl: String, to: String) -> void:
-	_leaving[bbl] = to
-
-
 # The buildings of a block: dictionaries for BwMason.draw. An empty list clears it.
 func place(key: String, list: Array) -> void:
-	_leaving.erase(key.trim_prefix(world.SITE))      # (a site drawn again is one that stays)
 	if list.is_empty():
 		if blocks.has(key):
 			if is_instance_valid(blocks[key].node): blocks[key].node.queue_free()
@@ -1262,11 +1284,22 @@ func place(key: String, list: Array) -> void:
 		if l == FAR or b.m[l] != null: _ask(key, l)
 
 
+# Does this block still show what it was, at a distance the camera is at or may soon be?
+func drawing(key: String) -> bool:
+	if not blocks.has(key): return false
+	var b: Dictionary = blocks[key]
+	if b.m[FAR] == null or b.old[FAR]: return true
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null: return false
+	var d: float = cam.global_position.distance_to(b.mid)
+	return [NEAR, MIDDLE].any(func(l): return d < _reach()[l] * _lens + AHEAD and b.m[l] != null and b.old[l])
+
+
 func _ask(key: String, level: int) -> void:
 	var b: Dictionary = blocks[key]
 	if b.busy[level] == b.gen: return
 	b.busy[level] = b.gen
-	var id := WorkerThreadPool.add_task(_draw_block.bind(key, level, b.gen, b.list), level == FAR, "a block's designed buildings")
+	var id := WorkerThreadPool.add_task(_draw_block.bind(key, level, b.gen, b.list), level == FAR or key.begins_with(world.SITE), "a block's designed buildings")
 	_tasks[id] = true
 
 
@@ -1291,11 +1324,16 @@ func _node(b: Dictionary, mesh: Mesh) -> MeshInstance3D:
 	return mi
 
 
-# what the workers finished takes its place; at most `most` blocks a frame, so none is felt
+# what the workers finished takes its place; at most `most` blocks a frame, so none is felt (a site is a quarter of one)
 func _stand(most: int) -> void:
 	_lock.lock()
-	var got := _done.slice(0, most)
-	_done = _done.slice(most)
+	var n := 0
+	var sum := 0.0
+	while n < _done.size() and sum < most:
+		sum += 0.25 if _done[n][0].begins_with(world.SITE) else 1.0
+		n += 1
+	var got := _done.slice(0, n)
+	_done = _done.slice(n)
 	_lock.unlock()
 	for d in got:
 		var b: Dictionary = blocks.get(d[0], {})
@@ -1411,26 +1449,18 @@ func _want(cam: Camera3D) -> void:
 	for key in blocks:
 		var b: Dictionary = blocks[key]
 		var d: float = eye.distance_to(b.mid)
-		b.due = b.m[FAR] == null or b.old[FAR]
 		for l in [NEAR, MIDDLE]:
 			var end: float = r[l] * _lens
 			if d < end + AHEAD:
-				if b.m[l] == null or b.old[l]:
-					b.due = true
-					if b.busy[l] != b.gen: asks.append([d + 500.0 * l, key, l])
+				if (b.m[l] == null or b.old[l]) and b.busy[l] != b.gen: asks.append([d + 500.0 * l, key, l])
 			elif d > end + KEEP and b.m[l] != null:
 				_drop(b, l)
 				_range(b)
-	for bbl in _leaving.keys():
-		if blocks.has(_leaving[bbl]) and blocks[_leaving[bbl]].due: continue
-		_leaving.erase(bbl)
-		world.site_goes(bbl)
 	if asks.is_empty(): return
 	asks.sort_custom(func(a, c): return a[0] < c[0])
 	var room := maxi(2, OS.get_processor_count() - 2) * 2 - _tasks.size()
 	for a in asks:
 		if room <= 0: break
-		if not blocks.has(a[1]): continue      # (a site that has just gone)
 		_ask(a[1], a[2])
 		room -= 1
 
@@ -1446,6 +1476,9 @@ func _reap() -> void:
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_tasks.erase(id)
+
+
+func _init() -> void: process_priority = -1      # (before world.gd _frame_work: what it has drawn is shown in the same frame)
 
 
 func _process(delta: float) -> void:

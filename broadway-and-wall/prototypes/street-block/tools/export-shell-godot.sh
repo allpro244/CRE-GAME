@@ -70,8 +70,8 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 # a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
 godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 # a shader that does not compile leaves no other trace than a part of the city drawn flat grey: no build with one
-godot --headless --path . --script "$HERE/tools/check-shaders.gd" > ../shaders.log 2>&1 || true
-if grep -q "SHADER ERROR" ../shaders.log || ! grep -q "^SHADERS " ../shaders.log; then echo "export-shell-godot: FAIL: a shader does not compile (see shaders.log)"; exit 1; fi
+godot --headless --path . --script "$HERE/tools/check-shaders.gd" > ../export-shaders.log 2>&1 || true
+if grep -q "SHADER ERROR" ../export-shaders.log || ! grep -q "^SHADERS " ../export-shaders.log; then echo "export-shell-godot: FAIL: a shader does not compile (see export-shaders.log)"; exit 1; fi
 godot --headless --path . --export-release "Windows" "../windows/$NAME.exe" > ../export-win.log 2>&1 || true
 [ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/BroadwayAndWall.x86_64 > ../export-linux.log 2>&1 || true
 # Godot copies both Rust libraries beside the program. Without one the game still opens (no months, or only the old

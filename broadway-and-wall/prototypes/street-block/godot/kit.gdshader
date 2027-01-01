@@ -32,7 +32,11 @@ void vertex() {
 }
 
 vec3 tw(vec3 n) {
+#ifdef PLAIN
+	vec3 b = abs(n);
+#else
 	vec3 b = pow(abs(n), vec3(4.0));
+#endif
 	return b / (b.x + b.y + b.z);
 }
 

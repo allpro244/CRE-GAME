@@ -11,7 +11,7 @@ extends RefCounted
 
 const LEVELS := 16
 const SLAB := 32               # cells a side worked out at once
-const ROUNDS := 3              # rounds for a town that begins, one less after a change (within 4% of the light it ends at)
+const ROUNDS := 3              # rounds for a town that begins (within 4% of the light it ends at); two after a change of it, one for a new sun
 const ROOFS := 0.3             # what a roof gives back, where the field only has the walls' colour
 const COLUMNS := 336000        # the most columns of cells (the Great City: 5 m apart); a small town has them 4 m apart
 const PITCH := 4.0
@@ -23,10 +23,12 @@ var cells := Vector3i.ZERO
 var top := 100.0
 var box := Rect2()
 var per_frame := 12            # slabs a frame: the Great City's 340 in half a second
-var rounds_done := 0
-var spent_slabs := 0
+var worked := 0                # slabs worked out since the town began
+var due := 0                   # and those still to do
 
 var _field                     # world.gd ReflectionField
+var _turn := 0                 # which grid of this session it is
+var _strength := 0.0
 var _uploads := -1
 var _next := 0
 var _light := {}               # what the light is now
@@ -47,32 +49,50 @@ var _sun_sets := {}
 var _sampler := RID()
 
 
+static var broken := false     # this card's driver would not take it: the town's light stands as it was before
 static func possible() -> bool:
-	return RenderingServer.get_rendering_device() != null and RenderingServer.get_current_rendering_method() == "forward_plus"
+	return not broken and RenderingServer.get_rendering_device() != null and RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
 # a town begins (its field of heights is painted)
 func begin(field) -> void:
 	end()
-	if field == null or field.texture == null or field.ground_texture == null or not possible(): return
 	_field = field
+	if field == null or field.texture == null or field.ground_texture == null or not possible(): return
 	box = field.bounds
 	var pitch := maxf(PITCH, sqrt(box.size.x * box.size.y / COLUMNS))
 	cells = Vector3i(ceili(box.size.x / pitch), ceili(box.size.y / pitch), LEVELS)
 	top = 40.0
-	for t in field.tile_tops.values(): top = maxf(top, float(t) + 12.0)
-	RenderingServer.call_on_render_thread(_make)
+	_raise()
+	RenderingServer.call_on_render_thread(_make.bind(_turn))
 
 
+# as high as the town's tallest roof and a little more; true when it had to grow
+func _raise() -> bool:
+	var was := top
+	for t in _field.tile_tops.values(): top = maxf(top, float(t) + 12.0)
+	return top > was
+
+
+# nothing of it is kept: it was 130 MB on the card in the Great City
 func end() -> void:
+	if _field == null: return
+	_turn += 1
+	_show(0.0)
+	for of in ["city_light_r", "city_light_g", "city_light_b"]: RenderingServer.global_shader_parameter_set(of, null)
 	if rd != null and not _rids.is_empty():
 		for t in _shown: t.texture_rd_rid = RID()
 		RenderingServer.call_on_render_thread(_free.bind(rd, _rids.duplicate()))
 	_rids.clear(); _vol.clear(); _slab.clear(); _sun_tex.clear(); _shown.clear(); _sun_sets.clear()
 	_set = [RID(), RID()]
+	_field = null
 	ready = false
+	resting = false
+	worked = 0
+	due = 0
+	_next = 0
 	_uploads = -1
-	RenderingServer.global_shader_parameter_set("city_light_grid", Vector4.ZERO)
+	_light_drawn = {}
 
 
 static func _free(dev: RenderingDevice, rids: Array) -> void:
@@ -85,12 +105,15 @@ func _keep(r: RID) -> RID:
 	return r
 
 
-# Compiled here and not when the game is packed: the packing machine has no graphics driver to do it with.
+# Compiled here and not when the game is packed: the packing machine has no graphics driver to do it with. Once a session.
+static var _compiled := {}
 func _shader(what: String, code: String) -> RID:
-	var src := RDShaderSource.new()
-	src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
-	src.source_compute = code.strip_edges()
-	var spirv := rd.shader_compile_spirv_from_source(src)
+	if not _compiled.has(what):
+		var src := RDShaderSource.new()
+		src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
+		src.source_compute = code.strip_edges()
+		_compiled[what] = rd.shader_compile_spirv_from_source(src)
+	var spirv: RDShaderSPIRV = _compiled[what]
 	if spirv.compile_error_compute != "":
 		push_error("%s: %s" % [what, spirv.compile_error_compute])
 		return RID()
@@ -108,7 +131,9 @@ func _texture(size: Vector3i, format: int, usage: int) -> RID:
 	return _keep(rd.texture_create(f, RDTextureView.new()))
 
 
-func _make() -> void:
+func _make(turn: int) -> void:
+	if turn != _turn: return      # (another town has begun, or the grid is off again)
+	broken = true                 # (until all of it is made)
 	rd = RenderingServer.get_rendering_device()
 	var F := RenderingDevice
 	var ss := RDSamplerState.new()
@@ -129,6 +154,7 @@ func _make() -> void:
 	if not _light_shader.is_valid() or not _sun_shader.is_valid(): return
 	_light_pipe = _keep(rd.compute_pipeline_create(_light_shader))
 	_sun_pipe = _keep(rd.compute_pipeline_create(_sun_shader))
+	if not _light_pipe.is_valid() or not _sun_pipe.is_valid(): return
 	_heights = RenderingServer.texture_get_rd_texture(_field.texture.get_rid())
 	var paving := RenderingServer.texture_get_rd_texture(_field.ground_texture.get_rid())
 	for s in 2:
@@ -145,6 +171,7 @@ func _make() -> void:
 		_shown.append(t)
 		RenderingServer.global_shader_parameter_set(["city_light_r", "city_light_g", "city_light_b"][i], t)
 	RenderingServer.global_shader_parameter_set("city_light_box", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
+	broken = false
 	ready = true
 
 
@@ -170,12 +197,22 @@ func light(day: Dictionary) -> void:
 	_light = day
 
 
+# how much of it counts. Before the first round is through it is empty, and the sky's even light stands.
 func strength(s: float) -> void:
-	if ready: RenderingServer.global_shader_parameter_set("city_light_grid", Vector4(top, LEVELS, 0.62 * box.size.x / cells.x, s))
+	_strength = s
+	if ready and worked >= _round(): _show(s)
+
+
+func _show(s: float) -> void:
+	RenderingServer.global_shader_parameter_set("city_light_grid", Vector4(top, LEVELS, 0.62 * box.size.x / maxi(cells.x, 1), s))
 
 
 func town():
-	return _field if ready else null
+	return _field
+
+
+func _slabs() -> Vector2i: return Vector2i(ceili(float(cells.x) / SLAB), ceili(float(cells.y) / SLAB))
+func _round() -> int: return _slabs().x * _slabs().y
 
 
 # all of it at once: a picture must not be taken half way
@@ -185,28 +222,25 @@ func settle() -> void:
 		step(true)
 
 
-# a frame's share of it; `all` works through a whole round at once (a town that begins, a picture)
+# a frame's share of it, four times that for a town that begins; `all` works through a whole round at once (a picture)
 func step(all := false) -> void:
 	if not ready or _light.is_empty(): return
+	var slabs := _slabs()
+	var count := _round()
 	if _light != _light_drawn or _field.uploads != _uploads:
+		if _field.uploads != _uploads and _raise(): worked = 0      # (a tower has gone up over its top: all levels lie higher, and until they are worked out the old ones are read)
+		# (from where it is, round and round: months that come faster than a round must not leave the last of the town behind)
+		due = maxi(due, count * (ROUNDS if worked == 0 else 1 if _field.uploads == _uploads else 2))
 		_light_drawn = _light.duplicate()
 		_uploads = _field.uploads
-		rounds_done = mini(rounds_done, 1)
-		resting = false
 		RenderingServer.call_on_render_thread(_shade)
-	if resting: return
-	var slabs := Vector2i(ceili(float(cells.x) / SLAB), ceili(float(cells.y) / SLAB))
-	var count := slabs.x * slabs.y
-	for i in (count if all else per_frame):
+	for i in mini(due, count if all else per_frame if worked >= count else 4 * per_frame):
 		RenderingServer.call_on_render_thread(_slab_step.bind(Vector3i((_next % slabs.x) * SLAB, (_next / slabs.x) * SLAB, 0)))
-		spent_slabs += 1
-		_next += 1
-		if _next >= count:
-			_next = 0
-			rounds_done += 1
-			if rounds_done >= ROUNDS:
-				resting = true
-				return
+		_next = (_next + 1) % count
+		worked += 1
+		due -= 1
+		if worked == count: _show(_strength)
+	resting = due <= 0
 
 
 # the height of the shade over every spot, for this sun

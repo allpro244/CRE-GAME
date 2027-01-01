@@ -8,7 +8,11 @@ render_mode cull_back, specular_disabled;
 global uniform float city_season;     // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 global uniform float pixel_share;     // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
-uniform float land = 0.0;             // 1: the sheet of land
+#ifdef LAND                           // (far_shore.gd: the sheet of land. Nothing in it is see-through, so it goes into the depth first)
+const float land = 1.0;
+#else
+const float land = 0.0;
+#endif
 uniform vec2 centre;                  // the town's middle, metres (x, z)
 uniform float built = 5200.0;         // metres inland to which houses stand as boxes
 
@@ -36,7 +40,7 @@ vec3 leaves(float t) {
 	// plane, oak and locust in leaf, the turn of the year, and the bare crowns' grey-brown
 	vec3 green = mix(vec3(0.052, 0.068, 0.023), vec3(0.029, 0.040, 0.016), smoothstep(0.0, 0.22, city_season)) * (0.72 + 0.56 * t);
 	vec3 turned = mix(vec3(0.10, 0.050, 0.018), vec3(0.13, 0.092, 0.028), t);
-	green = mix(green, turned, smoothstep(0.36, 0.60, city_season + 0.12 * (t - 0.5)));
+	green = mix(green, turned, smoothstep(0.48, 0.80, city_season + 0.20 * (t - 0.5)));
 	return mix(green, vec3(0.082, 0.071, 0.060) * (0.8 + 0.4 * t), smoothstep(0.66, 0.92, city_season + 0.1 * (t - 0.5)));
 }
 
@@ -185,6 +189,7 @@ void fragment() {
 	} else {
 		float kind = floor(what.x + 0.5);
 		float tone = what.y;
+#ifndef LAND
 		if (kind > 3.5 && kind < 4.5) {                          // trees
 			vec3 right = normalize(MODEL_MATRIX[0].xyz);
 			vec3 back = normalize(MODEL_MATRIX[2].xyz);
@@ -202,7 +207,9 @@ void fragment() {
 			col = leaves(t) * (0.62 + 0.76 * clumps);
 			open = mix(0.30, 0.95, up) * (0.7 + 0.3 * clumps);
 			sunlit = smoothstep(0.05, 0.75, up + 0.5 * (clumps - 0.5)) * 0.92;
-		} else if (side.y > 0.5) {                                // roofs, yards, decks
+		} else
+#endif
+		if (side.y > 0.5) {                                       // roofs, yards, decks
 			if (kind < 0.5) {
 				float lot = (at.x + size.x * 0.5) / 6.1;
 				float t = piece(at.x + size.x * 0.5, px, tone);

@@ -131,7 +131,13 @@ jobs:
           TITLE: ${{ github.ref_name == 'main' && 'Windows build (latest main)' || 'Windows trial build (a branch, not main)' }}
         run: |
           cp "$RUNNER_TEMP/out/BroadwayAndWall-windows.zip" "$RUNNER_TEMP/BroadwayAndWall-windows.zip"
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" "$RUNNER_TEMP/BroadwayAndWall-windows.zip" --prerelease --target "$GITHUB_SHA" \
-            --title "$TITLE" \
-            --notes "Built from ${GITHUB_SHA::9} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download BroadwayAndWall-windows.zip, unzip it and run Broadway and Wall.exe."
+          # (the old release goes before the new one is made, so an error from GitHub in between left the owner's download link dead,
+          # 2027-01-01: try again for about ten minutes)
+          for wait in 15 30 60 120 300 0; do
+            gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$TAG" "$RUNNER_TEMP/BroadwayAndWall-windows.zip" --prerelease --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "Built from ${GITHUB_SHA::9} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download BroadwayAndWall-windows.zip, unzip it and run Broadway and Wall.exe." && exit 0
+            echo "::warning::GitHub did not take the release, trying again in $wait s"; sleep "$wait"
+          done
+          exit 1

@@ -3,6 +3,7 @@ import { ceremonyOf, useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { START_YEAR } from "@/shared/types";
+import type { GameState } from "@/shared/engineTypes";
 import { GODOT, frontView, siteWatch } from "@/godot/bridge";
 import { usd, sf } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
@@ -20,11 +21,12 @@ function useOnScreen(box: React.RefObject<HTMLElement | null>): boolean {
   const [on, setOn] = useState(false);
   useLayoutEffect(() => {
     const app = document.querySelector(".app");
-    const look = () => setOn(!!box.current && box.current.getClientRects().length > 0);
+    const look = () => setOn(!!box.current && box.current.getClientRects().length > 0 && document.documentElement.dataset.front !== "film");
     look();
     if (!app) return;
     const mo = new MutationObserver(look);
     mo.observe(app, { childList: true });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-front"] });
     return () => mo.disconnect();
   }, []);
   return on;
@@ -51,7 +53,10 @@ export function BuildingOpened({ bbl, queue, close }: { bbl: string; queue: numb
   const wait = useCardWait()(bbl), box = useRef<HTMLDivElement>(null), on = useOnScreen(box);
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const o = ceremonyOf(game, parcels, bbl, true);
-  const first = !Object.values(game.holdings).some((h) => h.bbl !== bbl && h.deliveredM !== undefined)
+  // (of two that open in one month the first card is the first building: the other's is still waiting behind it)
+  const at = game.holdings[bbl]?.deliveredM ?? game.month;
+  const before = (b: string, m?: number) => b !== bbl && m !== undefined && m <= at && !game.alerts?.some((a) => a.kind === "delivered" && a.bbl === b);
+  const first = !Object.values(game.holdings).some((h) => before(h.bbl, h.deliveredM))
     && !game.exits.some((e) => game.propertyLog?.[e.bbl]?.some((x) => x.kind === "delivered" && x.m >= e.boughtM && x.m <= e.soldM));
   const big = (!!parcels && deliveryWorthCeremony(game, parcels, bbl)) || first;
   useShown(on && !wait && !big, bbl, "card", () => {
@@ -68,13 +73,15 @@ export function BuildingOpened({ bbl, queue, close }: { bbl: string; queue: numb
         <div className="opened-sums">Cost {usd(o.basis ?? 0)}, value {usd(o.value ?? 0)}, {Math.round((o.letPct ?? 0) * 100)}% leased</div>
         <div className="modal-actions">
           <button type="button" className="btn btn-primary" onClick={() => { close(); useStore.getState().openProperty(bbl, "leasing"); }}>Leasing</button>
-          {GODOT && <button type="button" className="btn" onClick={() => { close(); watch(bbl); }}>Watch it go up</button>}
+          {filmed(game, bbl) && <button type="button" className="btn" onClick={() => { close(); watch(bbl); }}>Watch it go up</button>}
           <button type="button" className="btn" data-esc onClick={close}>Close</button>
         </div>
       </div>
     </div>
   );
 }
+/** A building converted from one that stood there has no site to play again. */
+const filmed = (game: GameState | null, bbl: string) => GODOT && !!game?.built?.[bbl] && game.built[bbl].shell === undefined;
 /** Press and it goes up again on the map. The next card waits until it stands, or until anything is pressed. */
 function watch(bbl: string) {
   useStore.getState().setPage("none");
@@ -82,7 +89,7 @@ function watch(bbl: string) {
   document.documentElement.dataset.front = "film";
   const over = (e?: Event) => {
     if (!e && siteWatch.filming()) return;
-    if (e instanceof KeyboardEvent && e.key === "Escape") e.stopImmediatePropagation();     // (it would answer the card nobody has seen)
+    if (e instanceof KeyboardEvent && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); e.stopImmediatePropagation(); }     // (it would answer the card nobody has seen)
     unmark("film");
     off();
     for (const k of ["pointerdown", "keydown"]) window.removeEventListener(k, over, true);
@@ -109,8 +116,8 @@ export function FrontPage({ o, as, queue, close }: { o: Opened; /** the card it 
     const late = window.setTimeout(() => setReady(true), 4000);     // (no outline: the page comes without one)
     return () => window.clearTimeout(late);
   }, [on]);
-  const tower = cut?.bbl === o.bbl ? cut : null;
-  useEffect(() => { if (tower) setReady(true); }, [tower]);
+  const said = cut?.bbl === o.bbl ? cut : null, tower = said?.mask ? said : null;
+  useEffect(() => { if (said) setReady(true); }, [said]);
   const parted = !!tower && tower.top < LINE;
   const l = tower?.l ?? 0.5, r = tower?.r ?? 0.5;
   // the headline as large as its narrower side lets it be
@@ -150,7 +157,7 @@ export function FrontPage({ o, as, queue, close }: { o: Opened; /** the card it 
         </div>
       )}
       <div className="front-tools modal" onClick={(e) => e.stopPropagation()}>
-        {GODOT && <button type="button" className="btn btn-primary" onClick={end(() => watch(o.bbl))}>Watch it go up</button>}
+        {filmed(game, o.bbl) && <button type="button" className="btn btn-primary" onClick={end(() => watch(o.bbl))}>Watch it go up</button>}
         {!o.rival && <button type="button" className="btn" onClick={end(() => useStore.getState().openProperty(o.bbl, "leasing"))}>Leasing</button>}
         <button type="button" className="btn" data-esc onClick={end(() => {})}>Close</button>
       </div>

@@ -358,8 +358,8 @@
 :root[data-look="new"] .app .modal:has(.card-pic) .modal-sub + * { clear: both; }
 :root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -12px 12px -12px auto; }
 /* ---------- the front page (FrontPage.tsx): a finished tower in the town's paper, and the tower stands in front of it ---------- */
-:root[data-look="new"][data-front="page"] .app > :not(.front-page) { visibility: hidden; }
-:root[data-look="new"] .app .front-page { left: 0; padding: 0; display: block; background: transparent; cursor: default; }
+:root[data-look="new"][data-front="page"] .app > :not(.front-page, .toast-stack, .palette-backdrop, .delivery-ceremony:has(.kbd-card)) { visibility: hidden; }
+:root[data-look="new"] .app .front-page { left: 0; padding: 0; background: transparent; cursor: default; }
 :root[data-look="new"] .app .front-paper {
   position: absolute; inset: 0 0 auto 0; background: var(--surface-1); color: var(--text); animation: late-front-drop 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -397,7 +397,8 @@
 }
 :root[data-look="new"] .app .front-tools .btn { font-size: var(--fs-body); min-height: 36px; padding: 0 16px; }
 /* any other building of yours that opened: a small card at the side, the building beside it */
-:root[data-look="new"][data-front="card"] .app > :not(.opened-back, .topbar, .siderail) { visibility: hidden; }
+:root[data-look="new"][data-front="card"] .app > :not(.opened-back, .topbar, .siderail, .toast-stack, .palette-backdrop, .delivery-ceremony:has(.kbd-card)) { visibility: hidden; }
+:root[data-look="new"][data-front] .app .toast-stack { z-index: 1001; }
 :root[data-look="new"] .app .opened-back { background: transparent; align-items: flex-end; justify-content: flex-start; padding: 24px 24px 72px 124px; }
 :root[data-look="new"] .app .opened-card { width: min(420px, 100%); margin: 0; }
 :root[data-look="new"] .app .opened-gain { margin-top: 12px; font-size: var(--fs-head); color: var(--text-3); }

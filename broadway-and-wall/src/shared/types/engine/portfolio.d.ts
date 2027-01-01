@@ -163,7 +163,7 @@ export interface PortfolioLeg {
     partner: number;
     /** What the building's lender writes off, already out of `loanPayoff`. */
     forgiven: number;
-    /** Paid out of `toSeller` to your own fund, for the part of the building it owns (0 on a building that is all yours or all the fund's). */
+    /** Paid out of `toSeller` to your own fund, for the part of the building it owns: net of its part of `bills` and of an advance it repays you, which stays with you. Under 0 where it pays in. 0 on a building that is all yours or all the fund's. */
     coFund: number;
     /** Paid out of `toSeller`: the building's investors, its tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
@@ -211,13 +211,13 @@ export interface PortfolioSettlement {
      * hiding, and it is charged rather than hidden — see `listPortfolio`.
      */
     facilityDue: number;
-    /** Paid out of `toSeller` to your own fund, for its part of buildings you own together. 0 when there are none, and on a package that is all the fund's. */
+    /** Paid out of `toSeller` to your own fund, for its part of buildings you own together: the legs' own, added up. 0 when there are none, and on a package that is all the fund's. */
     coFund: number;
     /** Paid out of `toSeller`: investors in the buildings, tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
     deposits: number;
     bills: number;
-    /** Cash that reaches you once all of that, and any facility payoff, is paid. The tax is not in it: yours goes into a 1031, and on a fund's sale your share is paid from your own account. */
+    /** What your cash changes by at closing, once all of that and any facility payoff is paid. The tax is in it only where the package sells at no gain: otherwise yours goes into a 1031, and on a fund's sale your share is paid from your own account. */
     netToYou: number;
     /** The bundle is the fund's book: `netToYou` is what reaches the vehicle, not the sponsor. */
     toFund: boolean;

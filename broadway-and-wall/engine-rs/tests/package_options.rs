@@ -269,9 +269,210 @@ fn best_and_final_is_called_once_and_is_their_last_word() {
     assert!(act("counterAllPortfolio", json!([ask])).is_err() && act("counterPortfolio", json!([ask * 2.0, now[0].name])).is_err());
 }
 
+/// A package of two listed this way, a month at a time until `done` says so (two years at the most).
+fn listed(bbls: &[String], ask: f64, mode: &str, ins: Value, done: impl Fn(&[PortfolioSaleBidsItem]) -> bool) -> Vec<PortfolioSaleBidsItem> {
+    act("listPortfolio", json!([bbls, ask.round(), mode, ins])).unwrap();
+    for _ in 0..24 { month(); if done(&bids()) { break; } }
+    bids()
+}
+fn settlement(bbls: &[String], px: f64) -> Value { let out = actions::act_held("portfolioSettlement", &json!([bbls, px]).to_string()).unwrap(); serde_json::from_str(out.split('\u{1}').nth(1).unwrap()).unwrap() }
+
+#[cfg_attr(test, test)]
+fn a_buyer_that_would_pay_your_lower_limit_bids_it_and_stands_by_what_it_says() {
+    // 3% over what the package would bring, which no firm opens at and several would go to
+    let (bbls, likely) = two();
+    let floor = (likely * 1.03).round();
+    let was = listed(&bbls, likely * 1.12, "marketed", json!({ "declineBelow": floor }), |b| b.len() == 3);
+    assert!(was.len() > 1 && was.iter().all(|b| b.price.0 == floor), "{floor}: {was:?}");
+    // as far as each can be countered is what it would pay: the best and final that follows turns none of them out
+    for b in &was[1..] { let _ = act("counterPortfolio", json!([(b.price.0 * b.limit.unwrap().0 * 0.995).floor(), b.name])); }
+    let raised = bids();
+    assert!(raised.iter().any(|b| b.price.0 > floor), "nobody could be countered: {was:?}");
+    act("portfolioBestAndFinal", json!([])).unwrap();
+    for b in &raised { assert!(bids().iter().any(|x| x.name == b.name && x.price.0 >= b.price.0), "{b:?} is gone from {:?}", bids()); }
+}
+
+#[cfg_attr(test, test)]
+fn two_buyers_at_the_asking_price_bid_each_other_up() {
+    let (bbls, likely) = two();
+    let ask = (likely * 0.85).round();
+    let b = listed(&bbls, ask, "marketed", Value::Null, |b| b.len() > 1);
+    println!("{:?} at {ask}", b.iter().map(|b| b.price.0).collect::<Vec<_>>());
+    assert!(b[0].price.0 > ask && b[0].price.0 <= likely * 1.03 && b[1].price.0 == ask, "{b:?}");
+    assert!(said().iter().any(|t| t.contains(&b[0].name) && (t.contains("raised its package bid") || t.contains(" bid $"))), "{:?}", said());
+    // so an accept price over the asking price can be met
+    let (bbls, _) = two();
+    let take = (ask * 1.01).round();
+    let b = listed(&bbls, ask, "marketed", json!({ "acceptAtOrAbove": take }), |b| b.iter().any(|b| b.signedM.is_some()));
+    assert!(b.len() == 1 && b[0].signedM.is_some() && b[0].price.0 >= take, "{b:?}");
+    // one buyer has nobody to beat
+    let (bbls, _) = two();
+    assert_eq!(listed(&bbls, ask, "quiet", Value::Null, |b| !b.is_empty())[0].price.0, ask);
+}
+
+#[cfg_attr(test, test)]
+fn an_off_market_bid_can_be_declined() {
+    let (bbls, likely) = two();
+    let first = listed(&bbls, likely * 1.12, "quiet", Value::Null, |b| !b.is_empty())[0].clone();
+    assert!(act("declinePortfolioBid", json!(["Nobody & Co"])).is_err());
+    act("declinePortfolioBid", json!([first.name])).unwrap();
+    assert!(bids().is_empty());
+    for _ in 0..3 { month(); if !bids().is_empty() { break; } }
+    let next = bids()[0].clone();
+    assert!(next.name != first.name, "the next buyer waits: {next:?}");
+    // one that had refused a price of yours comes back to that price, not to more than it bid
+    let px = (next.price.0 * (next.limit.unwrap().0 * 1.5 - 0.5)).round();
+    act("counterPortfolio", json!([px, next.name])).unwrap();
+    assert_eq!(bids()[0].refused.map(|x| x.0), Some(px));
+    act("declinePortfolioBid", json!([next.name])).unwrap();
+    let ps = sale();
+    let (f, n) = (first.firmId.as_deref().unwrap(), next.firmId.as_deref().unwrap());
+    assert_eq!(ps.passed.as_ref().unwrap().get(n).map(|v| v.0), Some(px));
+    assert!(ps.declined.as_ref().unwrap().get(f).map(|v| v.0) == Some(first.price.0) && ps.declined.as_ref().unwrap().get(n).is_none());
+    // only the one buyer of a quiet package, not yet signed
+    let (_, _, was) = three_bids(1.12);
+    assert!(act("declinePortfolioBid", json!([was[0].name])).unwrap_err().contains("decline price"));
+    look(|s| s.portfolioSale.as_mut().unwrap().mode = engine_rs::state::types::HoldingSaleMode::from_js("quiet"));
+    let kept = look(|s| s.clone());
+    look(|s| s.portfolioSale.as_mut().unwrap().unsolicited = Some(true));
+    assert!(act("declinePortfolioBid", json!([was[0].name])).is_err());
+    look(|s| *s = kept);
+    act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+    assert!(act("declinePortfolioBid", json!([was[0].name])).unwrap_err().contains("under contract"));
+    assert_eq!(bids().len(), 1);
+}
+
+#[cfg_attr(test, test)]
+fn a_buyer_turned_away_returns_once_the_package_is_worth_more() {
+    let (bbls, likely) = two();
+    let b = listed(&bbls, likely * 1.12, "quiet", Value::Null, |b| !b.is_empty())[0].clone();
+    let id = b.firmId.clone().unwrap();
+    // it had refused a price of yours when the package was worth a third less, came back at it, and is turned away now
+    let low = (likely * 0.7).round();
+    look(|s| {
+        for r in s.rivals.iter_mut().filter(|r| r.id != id) { r.cash = JsNum(0.0); }
+        let ps = s.portfolioSale.as_mut().unwrap();
+        ps.bids[0].price = JsNum(low);
+        ps.passed.get_or_insert_with(engine_rs::state::JsMap::new).set(&id, JsNum(low));
+    });
+    act("declinePortfolioBid", json!([b.name])).unwrap();
+    for _ in 0..3 { month(); if !bids().is_empty() { break; } }
+    assert!(bids().first().is_some_and(|x| x.name == b.name && x.price.0 > likely * 0.87), "{:?}", bids());
+}
+
+#[cfg_attr(test, test)]
+fn a_building_a_lender_takes_leaves_the_package_and_so_do_the_bids_for_it() {
+    // three of yours for sale, a bid on them, your limits, and a firm that had refused a price for all three
+    let three = || {
+        two();
+        let bbls: Vec<String> = look(|s| s.holdings.0.iter().map(|(b, _)| b.to_string()).take(3).collect());
+        assert_eq!(bbls.len(), 3);
+        let likely = look(|s| lots::with_parcels(|p| engine_rs::month::portfolio::portfolio_quote(s, p, &bbls).1));
+        let ask = (likely * 1.1).round();
+        let b = listed(&bbls, ask, "marketed", json!({ "acceptAtOrAbove": ask * 2.0, "declineBelow": (likely * 0.5).round() }), |b| !b.is_empty());
+        look(|s| s.portfolioSale.as_mut().unwrap().passed.get_or_insert_with(engine_rs::state::JsMap::new).set("someone", JsNum(ask)));
+        (bbls, ask, b[0].clone())
+    };
+    let cut = |bbls: &[String], ask: f64| {
+        let ps = sale();
+        assert_eq!(ps.bbls, bbls[1..]);
+        let (share, i) = (ps.ask.0 / ask, ps.instructions.unwrap());
+        assert!(share < 0.97, "two buildings are asked at the price of three");
+        assert!((i.acceptAtOrAbove.unwrap().0 / (ask * 2.0) - share).abs() < 1e-3 && i.declineBelow.unwrap().0 < ask * 0.5, "{i:?}");
+        assert!(ps.passed.is_none() && ps.declined.is_none(), "{:?} {:?}", ps.passed, ps.declined);
+    };
+    // the month's own steps: taken by a lender, and no bid for three is left for you to sign on two
+    let (bbls, ask, bid) = three();
+    look(|s| { s.holdings.remove(&bbls[0]); });
+    engine_rs::month::step_held("insolvencyMonth").unwrap();
+    cut(&bbls, ask);
+    assert!(act("acceptPortfolioBid", json!([bid.name])).is_err());
+    // handed back by you
+    let (bbls, ask, bid) = three();
+    let b = &bbls[0];
+    look(|s| {
+        let m = s.month;
+        let mut h = serde_json::to_value(s.holdings.get(b).unwrap()).unwrap();
+        h["loan"] = json!({ "product": "harbor", "principal": 3e6, "balance": 3e6, "ratePct": 6, "spread": 2, "ioUntilM": m.0 + 36.0, "amortYears": 30, "maturityM": m.0 + 60.0, "recourse": false,
+            "monthlyPmt": 500, "minDSCR": 0.0, "maxLTV": 100.0, "sweep": false, "cleanQs": 0, "originM": m.0 - 12.0, "origValue": 3e6, "prepay": "open", "prepayUntilM": m.0 - 1.0 });
+        *s.holdings.get_mut(b).unwrap() = serde_json::from_value(h).unwrap();
+        s.workouts.get_or_insert_with(engine_rs::state::JsMap::new).set(b, serde_json::from_value(json!({ "bbl": b, "lender": "First Harbor Bank", "startM": m, "stage": "notice", "cause": "arrears",
+            "cure": 50_000, "decideM": m.0 + 6.0, "asks": 0, "missedMs": 3 })).unwrap());
+    });
+    act("deedInLieu", json!([b])).unwrap();
+    cut(&bbls, ask);
+    assert!(act("acceptPortfolioBid", json!([bid.name])).is_err());
+    // signed for: the contract is over, and the rest are back for sale
+    let (bbls, ask, bid) = three();
+    act("acceptPortfolioBid", json!([bid.name])).unwrap();
+    look(|s| { s.holdings.remove(&bbls[0]); });
+    month();
+    assert!(said().iter().any(|t| t.starts_with("Package contract ended")), "{:?}", said());
+    cut(&bbls, ask);
+    // a bid you never asked for was for them all
+    let (bbls, _, _) = three();
+    look(|s| { s.noUnsolicited = Some(true); s.portfolioSale.as_mut().unwrap().unsolicited = Some(true); s.holdings.remove(&bbls[0]); });
+    month();
+    assert!(look(|s| s.portfolioSale.is_none()) && said().iter().any(|t| t.starts_with("Unsolicited package bid ended")), "{:?}", said());
+}
+
+#[cfg_attr(test, test)]
+fn what_a_package_nets_you_leaves_out_your_funds_part() {
+    // a building owned with your fund, with a broker still to pay on it; then the same with an advance the fund owes you
+    for advance in [0.0, 250_000.0] {
+        let (bbls, _, was) = three_bids(1.12);
+        look(|s| {
+            let m = s.month.0;
+            s.fund = Some(serde_json::from_value(json!({ "raisedM": m - 12.0, "size": 10_000_000, "called": 5_000_000, "cash": 2_000_000, "uncalled": 0, "gpCommit": 300_000, "ffCommit": 0, "gpAdvance": advance,
+                "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + 40.0, "lifeEndM": m + 100.0, "pref": 0.08, "promote": 0.20 })).unwrap());
+            s.holdings.get_mut(&bbls[0]).unwrap().fundShare = Some(JsNum(0.55));
+            s.leasingPayables = Some(vec![serde_json::from_value(json!({ "bbl": bbls[0], "amount": 20_000, "m": m })).unwrap()]);
+            s.loc.balance = JsNum(0.0);
+        });
+        act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+        look(|s| { let m = s.month; s.portfolioSale.as_mut().unwrap().bids[0].signedM = Some(m); });
+        let st = settlement(&bbls, was[0].price.0);
+        let n = |v: &Value, k: &str| v[k].as_f64().unwrap_or_else(|| panic!("no {k}"));
+        let legs = st["legs"].as_array().unwrap();
+        let (leg, mine) = (&legs[0], &legs[1]);
+        // 55% of what the building brings, less 55% of its broker's bill and the advance it pays you back
+        assert!((n(leg, "coFund") - (n(leg, "toSeller") * 0.55 - 11_000.0 - advance)).abs() < 2.0, "{leg}");
+        assert!(n(mine, "coFund") == 0.0 && n(leg, "coFund") > 0.0 && n(leg, "partner") == 0.0 && n(leg, "forgiven") == 0.0);
+        assert_eq!(n(&st, "coFund"), n(leg, "coFund"));
+        let cash = look(|s| s.cash.0);
+        act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+        let got = look(|s| s.cash.0) - cash;
+        println!("${} to you, ${} to the fund", n(&st, "netToYou"), n(&st, "coFund"));
+        assert!((got - n(&st, "netToYou")).abs() < 0.01, "{got} reached you, and the page said {}", n(&st, "netToYou"));
+        assert!(said().iter().any(|t| t.contains(" to your fund after loan payoffs")), "{:?}", said());
+    }
+    let (bbls, likely) = two();
+    assert_eq!(settlement(&bbls, likely)["coFund"], json!(0.0), "nothing is owned with a fund");
+}
+
+#[cfg_attr(test, test)]
+fn a_closing_that_fails_says_why_on_the_bid() {
+    let (bbls, _, was) = three_bids(1.12);
+    act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+    look(|s| {
+        let (m, px) = (s.month.0, was[0].price.0);
+        s.cash = JsNum(1e5);
+        let mut h = serde_json::to_value(s.holdings.get(&bbls[0]).unwrap()).unwrap();
+        h["loan"] = json!({ "product": "harbor", "principal": px * 3.0 + 1e9, "balance": px * 3.0 + 1e9, "ratePct": 0.01, "spread": 2, "ioUntilM": m + 36.0, "amortYears": 30, "maturityM": m + 60.0,
+            "monthlyPmt": 500, "minDSCR": 0.0, "maxLTV": 100.0, "sweep": false, "cleanQs": 0, "originM": m - 12.0, "origValue": px, "prepay": "open", "prepayUntilM": m - 1.0 });
+        *s.holdings.get_mut(&bbls[0]).unwrap() = serde_json::from_value(h).unwrap();
+    });
+    for _ in 0..4 { month(); if bids().first().is_some_and(|b| b.held == Some(true)) { break; } }
+    let b = bids()[0].clone();
+    assert!(b.held == Some(true) && b.signedM.is_some() && b.heldWhy.as_ref().is_some_and(|w| w.contains("short")), "{b:?}");
+}
+
 #[cfg(not(test))]
 fn main() {
     the_best_bid_at_or_over_your_limit_is_signed(); a_bid_under_your_lower_limit_goes_and_stays_away(); a_package_sale_that_leaves_you_short_waits_for_you();
     your_broker_counters_each_package_bid_once_and_shows_you_the_near_ones(); off_market_has_one_buyer_at_a_time(); a_package_pays_the_fee_one_building_does();
     one_counter_to_every_bidder_for_the_package(); best_and_final_is_called_once_and_is_their_last_word();
+    a_buyer_that_would_pay_your_lower_limit_bids_it_and_stands_by_what_it_says(); two_buyers_at_the_asking_price_bid_each_other_up(); an_off_market_bid_can_be_declined();
+    a_buyer_turned_away_returns_once_the_package_is_worth_more(); a_building_a_lender_takes_leaves_the_package_and_so_do_the_bids_for_it();
+    what_a_package_nets_you_leaves_out_your_funds_part(); a_closing_that_fails_says_why_on_the_bid();
 }

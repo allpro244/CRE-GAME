@@ -68,7 +68,12 @@ fn a_buyer_that_walked_from_a_package_stays_away() {
     look(|s| s.portfolioSale.as_mut().unwrap().bids.clear()); // (the raised bids still there would fill all three seats)
     act("repricePortfolio", json!([now]));
     let mut back = 0;
-    for _ in 0..12 { month(); for b in bids() { if told.contains_key(&b.name) { back += 1; assert_eq!(b.price.0, now, "{}", b.name); } } }
+    for _ in 0..12 {
+        month();
+        // (the first of them at your price to the dollar; once two are there they bid each other over it: package_options.rs)
+        let alone = bids().iter().filter(|b| b.price.0 >= now).count() == 1;
+        for b in bids() { if told.contains_key(&b.name) { back += 1; assert!(b.price.0 == now || !alone && b.price.0 > now, "{} at {}, not {now}", b.name, b.price.0); } }
+    }
     assert!(back > 0, "nobody came back at a price they would pay");
 }
 

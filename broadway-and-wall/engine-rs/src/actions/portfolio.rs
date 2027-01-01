@@ -35,6 +35,8 @@ pub fn mixes_vehicles(s: &GameState, bbls: &[String]) -> bool {
 /// gone through, so one that is refused leaves the listing and its bids as they were. Only a signed contract stops one
 /// (month/sales.rs under_contract). An offer you never asked for is turned down by it.
 pub fn off_market(s: &mut GameState, action: &str, args: &[Value]) {
+    // (a building handed back, or under a crane, is no longer a package's to sell)
+    if matches!(action, "deedInLieu" | "clearAndBuild" | "clearAndConvert") && s.portfolioSale.is_some() { return lots::with_parcels(|p| crate::month::portfolio::drop_gone(s, p)); }
     let bbls: Vec<String> = match action {
         "startDevelopment" | "startAdaptiveReuse" | "startRenovation" | "demolish" | "proposeBuildToSuit" | "offerGroundLease" | "sellLandLeaseBack" => vec![super::text(args, 0)],
         "assembleLots" => arg(args, 0).as_array().map_or(Vec::new(), |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()),
@@ -80,7 +82,7 @@ pub fn leave_packages(s: &mut GameState, p: &P, bbl: &str) {
             ps.ask = JsNum(round(ps.ask.0 * share));
             ps.sumOfParts = JsNum(sum);
             ps.bids.clear();
-            (ps.round, ps.declined) = (None, None);
+            (ps.round, ps.declined, ps.passed) = (None, None, None);
             // (your broker's limits were for all of them too: each at its share, as the price is)
             if let Some(i) = ps.instructions.as_mut() { for v in [&mut i.acceptAtOrAbove, &mut i.declineBelow].into_iter().flatten() { v.0 = round(v.0 * share); } }
             s.portfolioSale = Some(ps);
@@ -479,7 +481,7 @@ pub fn close_signed(s: &mut GameState, p: &P) {
     let month = s.month.0;
     let Some(b) = s.portfolioSale.as_mut().and_then(|x| x.bids.iter_mut().find(|b| b.name == bid.name)) else { return };
     if b.held == Some(true) { bid_gone(s, &bid, format!("The package sale to {} is off. {why}", bid.name)); return; }
-    (b.held, b.signedM, b.expiresM) = (Some(true), Some(JsNum(month + 1.0)), JsNum(month + 1.0));
+    (b.held, b.heldWhy, b.signedM, b.expiresM) = (Some(true), Some(why.clone()), Some(JsNum(month + 1.0)), JsNum(month + 1.0));
     news(s, NewsItemKind::Warn, format!("Package closing failed: {why} The buyer waits until {}.", crate::month::econ::month_label(month + 1.0)));
 }
 /// portfolio.ts acceptPortfolioBid(s, parcels, who): the bid named closes (the best, where none is). Every deed settles on its own leg of
@@ -538,7 +540,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     let exchange = !into_fund && book.legs.iter().map(|l| l.p.gain).sum::<f64>() > 0.0;
     let taxed: f64 = book.legs.iter().map(|l| l.p.tax).sum();
     let lost: f64 = book.legs.iter().map(|l| max(0.0, -l.p.gain)).sum();
-    let (mut cash_to_you, mut tax_total, mut gain_total, mut to_fund) = (0.0, 0.0, 0.0, 0.0);
+    let (mut cash_to_you, mut tax_total, mut gain_total, mut to_fund, mut co_fund) = (0.0, 0.0, 0.0, 0.0, 0.0);
     if into_fund && s.fund.as_ref().and_then(|f| f.val()).is_some() {
         let net = book.legs.iter().fold(0.0, |a, l| a + l.p.to_seller);
         if net >= 0.0 { crate::month::fund::move_fund_cash(s.fund.as_mut().unwrap().val_mut().unwrap(), net, "sale"); }
@@ -559,8 +561,11 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         // (losses closing into an exchange wait with the gains: 26 USC 1031(c))
         if !(exchange && taxed > 0.0) { let g = crate::month::sale::sponsors_gain(s, &by_mode(&h, ps.mode), leg.price); crate::month::sale::note_sale_tax(s, g, leg.p.tax); }
         tax_total += leg.p.tax;
+        let before = s.cash.0;
         crate::month::fund::log_books_deed(s, "sold", leg.p.to_seller + leg.p.kick + leg.p.break_fee, bbl, into_fund);
         if leg.p.kick + leg.p.break_fee > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", leg.p.kick + leg.p.break_fee, bbl, into_fund); }
+        // (your fund's part of a building you own together went to it from your cash)
+        co_fund += before - s.cash.0;
         {
             let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(leg.price), basis: h.costBasis,
                 gain: JsNum(leg.p.gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
@@ -635,7 +640,8 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     let text = format!("Package sold: {} buildings to {} at {}, {}{}", live.len(), bid.name, money(price),
         if into_fund {
             format!("{} to the fund after loan payoffs. {}", money(to_fund), if cash_to_you < 0.0 { format!("{} of your cash went to the facility. ", money(-cash_to_you)) } else { String::new() })
-        } else { format!("{} to you after loan payoffs. ", money(cash_to_you)) },
+        } else if co_fund >= 1.0 { format!("{} to you and {} to your fund after loan payoffs. ", money(cash_to_you - co_fund), money(co_fund)) }
+        else { format!("{} to you after loan payoffs. ", money(cash_to_you)) },
         if exchange && tax_total > 0.0 {
             format!("1031 exchange open: buy {} of property by {} to defer all the tax. Any shortfall is taxed, up to {}.", money(price),
                 crate::month::econ::month_label(s.month.0 + crate::month::tables::EXCHANGE_WINDOW_M), money(tax_total))
@@ -785,6 +791,17 @@ fn portfolio_quote_json(s: &GameState, p: &P, bbls: &[String], ask: Option<f64>)
     v
 }
 
+/// What your own fund takes of a building you own together as it closes: its part of what is left after the loans, less its part of the brokers'
+/// bills and what it still owes you on an advance, which stays with you. The closing's own lines (accept_portfolio_bid), run on `w`, a copy.
+fn fund_part(w: &mut GameState, l: &Leg) -> f64 {
+    if !(w.holdings.get(&l.bbl).map_or(0.0, |h| crate::month::fund::co_share_on(w, h)) > 0.0) { return 0.0; }
+    let (cash, charges) = (w.cash.0, l.p.kick + l.p.break_fee);
+    let bills: Vec<f64> = w.leasingPayables.iter().flatten().filter(|x| x.bbl == l.bbl && x.accrued != Some(true)).map(|x| x.amount.0).collect();
+    crate::month::fund::log_books_deed(w, "sold", l.p.to_seller + charges, &l.bbl, false);
+    if charges > 0.0 { crate::month::fund::log_books_deed(w, "debtSvc", charges, &l.bbl, false); }
+    for b in bills { crate::month::fund::log_books_deed(w, "leasing", b, &l.bbl, false); }
+    cash - w.cash.0
+}
 /// portfolio.ts portfolioSettlement(s, parcels, bbls, price), whole (each leg as the desk lists it), on a copy.
 fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64, mode: Option<HoldingSaleMode>) -> Value {
     let mut w = s.clone();
@@ -792,15 +809,17 @@ fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64, 
     let to_fund = st.legs.first().is_some_and(|l| on_fund_book(s, &l.bbl));
     // the fund hands its own tenants' deposits over; the brokers' bills on its deeds are yours (Proceeds leaves both out)
     let deposits = |l: &Leg| if to_fund { s.holdings.get(&l.bbl).map_or(0.0, |h| crate::month::sale::deposits_handed(s, h)) } else { l.p.deposits };
+    let parts: Vec<f64> = st.legs.iter().map(|l| fund_part(&mut w, l)).collect();
+    let co_fund = parts.iter().fold(0.0, |a, x| a + x);
     let mut snap = TownSnap::new(s, p);
-    let legs: Vec<Value> = st.legs.iter().map(|l| {
+    let legs: Vec<Value> = st.legs.iter().zip(&parts).map(|(l, part)| {
         let rec = lots::resolve_rec(p, s, &mut snap, &l.bbl);
         let x = &l.p;
         serde_json::json!({ "bbl": l.bbl, "address": rec.as_ref().map_or_else(|| l.bbl.clone(), |r| r.address.clone()),
             "cls": rec.as_ref().map_or_else(|| Value::from("—"), |r| serde_json::to_value(r.class).unwrap_or(Value::Null)),
             "mark": jn(l.mark), "price": jn(l.price), "net": jn(x.net), "gain": jn(x.gain), "tax": jn(x.tax), "kick": jn(x.kick),
             "breakFee": jn(x.break_fee), "release": jn(x.release), "loanPayoff": jn(x.loan_payoff), "toSeller": jn(x.to_seller),
-            "partner": jn(x.partner), "investors": jn(x.investors), "forgiven": jn(x.forgiven), "deposits": jn(deposits(l)), "bills": jn(x.bills) })
+            "partner": jn(x.partner), "coFund": jn(*part), "investors": jn(x.investors), "forgiven": jn(x.forgiven), "deposits": jn(deposits(l)), "bills": jn(x.bills) })
     }).collect();
     let sum = |f: &dyn Fn(&Proceeds) -> f64| st.legs.iter().fold(0.0, |a, l| a + f(&l.p));
     let (to_seller, investors, bills) = (sum(&|x| x.to_seller), sum(&|x| x.investors), sum(&|x| x.bills));
@@ -809,10 +828,10 @@ fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64, 
     // The tax on a fund's gain and what is left of your facility are paid from your own account, not the fund's
     // (nor is it paid at the closing where a 1031 opens: accept_portfolio_bid)
     let tax_now = !to_fund && sum(&|x| x.gain) <= 0.0;
-    let net = to_seller - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due } - if tax_now { st.tax } else { 0.0 };
+    let net = to_seller - co_fund - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due } - if tax_now { st.tax } else { 0.0 };
     serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
         "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
-        "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "netToYou": jn(net), "toFund": to_fund })
+        "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "coFund": jn(co_fund), "netToYou": jn(net), "toFund": to_fund })
 }
 
 /// portfoliosale.ts streetBookStats(s, parcels, p): what a buyer underwrites opening a street or REO book — each

@@ -8608,7 +8608,7 @@ pub struct PortfolioSaleBidsItem {
     /// You accepted it: the month it closes.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub signedM: Option<JsNum>,
     /// Signed: its closing fell through once, and it has one month more. Not signed: it meets your limit and your broker did not
-    /// sign it (`heldWhy`).
+    /// sign it. `heldWhy` is the reason in both: what stopped the closing, or why your broker left it for your signature.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heldWhy: Option<String>,
 }

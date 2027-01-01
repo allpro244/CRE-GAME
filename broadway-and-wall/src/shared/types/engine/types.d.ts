@@ -1980,9 +1980,9 @@ export interface PortfolioSale {
         closeM?: number;
         /** You accepted it: the month it closes. */
         signedM?: number;
-        /** Signed: its closing fell through once, and it has one month more. Not signed: it meets your accept price and your broker did not sign it (`heldWhy`). */
+        /** Signed: its closing fell through once, and it has one month more. Not signed: it meets your accept price and your broker did not sign it. */
         held?: boolean;
-        /** Why your broker left it for your signature, as words that follow "but". */
+        /** Why it is held. Signed: what stopped the closing, a sentence. Not signed: why your broker left it for your signature, as words that follow "but". */
         heldWhy?: string;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */

@@ -74,6 +74,19 @@ vec3 wall_paint(vec3 c, vec3 kind, bool upright) {
 	return mix(o, mine, own) * less;
 }
 
+// NO POSTER COLORS. Glazed brick, tile, enamel and panels in teal, green, blue, violet or pink stood in the town like painted blocks:
+// one tower held a saturation of 0.41 on the screen from foot to crown, where the strongest wall in eight air photographs of New
+// York has 0.2. Such a color keeps two thirds of its strength, and a loud one half, at the same lightness. What lies between red,
+// brown and yellow stays as it is: there blue is least and red is most.
+vec3 wall_calm(vec3 c) {
+	float top = max(c.r, max(c.g, c.b));
+	float spread = top - min(c.r, min(c.g, c.b));
+	float strong = spread / max(top, 0.0001);
+	float cool = clamp(1.6 * max(c.g - c.r, c.b - c.g) / max(spread, 0.0001), 0.0, 1.0);
+	float keep = mix(1.0, (0.22 + 0.26 * (strong - 0.22)) / max(strong, 0.22), cool * step(0.22, strong));
+	return mix(vec3(dot(c, WALL_LIGHT)), c, keep);
+}
+
 // Joints w wide every p metres, for a pixel of f metres. x: how much of the pixel they fill. y: which way they lean: up on
 // the lower half of a joint and down on the upper half, so the one catches the light and the other holds the shade.
 vec2 wall_joint(float x, float p, float w, float f) {
@@ -257,6 +270,13 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		if (!staves) lean.y = 0.05 * one;
 	} else if (grain == 0 && kind.x > 0.28) {
 		float tone = (matt ? 0.07 : 0.025) * (csn_noise(u * vec2(0.19, 0.27) + 3.7) - 0.5);
+		if (fine && !matt) {
+			// (tile, enamel and sheet metal come in lots: each storey a little lighter or darker than the next, and in it each piece
+			// 1.6 m wide. Real panels change by 13 to 46 parts in a hundred from one to the next, a tower of ours by 6 to 9)
+			vec2 piece = floor(u / vec2(1.6, 3.55));
+			tone += 0.16 * (1.0 - smoothstep(1.0, 3.0, f.y)) * (wall_dice(vec2(piece.y, 17.0)).x - 0.5);
+			tone += (kind.y < 0.05 ? 0.24 : 0.16) * wall_holds(f, vec2(1.6, 3.55)) * (wall_dice(piece).y - 0.5);
+		}
 		float soft = fine ? wall_holds(f, vec2(0.7, 0.5)) : 0.0;
 		if (soft > 0.0) {
 			if (matt) {      // stone trim, concrete, render: soft clouds

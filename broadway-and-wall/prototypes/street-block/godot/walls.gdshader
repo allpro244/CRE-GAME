@@ -2968,6 +2968,7 @@ void vertex() {
 		// (planks, metal and painted brick keep their paint)
 		if (layer != 8 && layer != 9 && layer != 11) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, brick ? 1.0 : 2.0), true);
 		v_c1.rgb = wall_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0), true);
+		COLOR.rgb = wall_calm(COLOR.rgb);
 	}
 }
 
@@ -3047,6 +3048,7 @@ void fragment() {
 	float layer = FF.x;
 	// (an accent of the same stone as the trim: vertex() gives that its color by daylight)
 	if (photo_look.x > 0.5 && fam_fixed < 0 && layer != 8.0 && layer != 9.0 && layer != 11.0) c.accent = wall_paint(c.accent, vec3(0.8, 0.0, 0.0), true);
+	if (photo_look.x > 0.5) { c.accent = wall_calm(c.accent); c.frame = wall_calm(c.frame); }
 	// (and no sheet of glass is framed in sky blue: aluminum, bronze or black. A blue frame keeps a quarter of its blue; navy,
 	// teal and blue-green keep all, as in mason.gdshader)
 	if (photo_look.y > 0.5 && (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_RIBBON || c.kind==K_MIDC)) {

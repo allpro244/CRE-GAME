@@ -292,6 +292,9 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     // talks: read once a room, shared out.
     let late = |s: &GameState, n: &Negotiation, fi: usize| t >= min(super::firmdeals::chase_ends(s, &s.rivals[fi], n.openedM.0), n.T.0);
     let mut walks: HashMap<usize, f64> = HashMap::new();
+    // (each firm's place by its number: a walk of the firms for every talk; none comes or goes here)
+    let firm_at: crate::fxhash::FxMap<String, usize> = s.rivals.iter().enumerate().rev().map(|(i, r)| (r.id.clone(), i)).collect();
+    let firm_ix = |s: &GameState, id: &str| { let at = firm_at.get(id).copied(); debug_assert_eq!(at, rival_ix(s, id)); at };
     if !own_deeds {
         let st: &GameState = s;
         // the talks the walk below reads a price for: (the room, the firm, the talk)
@@ -302,7 +305,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
                 if replaced.contains(&nid) || dropped.contains(&nid) { continue; }
                 let n = talk_at(st, nid);
                 if n.state != NegotiationState::Open || n.r#priv.is_none() { continue; }
-                let Some(fi) = rival_ix(st, party_id(&n.buyer).unwrap_or("")) else { continue };
+                let Some(fi) = firm_ix(st, party_id(&n.buyer).unwrap_or("")) else { continue };
                 if rooms.all[*ri].bids.iter().any(|b| b.r == fi) || !late(st, n, fi) || super::room::deal_room(st, &st.rivals[fi], Some(bbl), None) <= 0.0 { continue; }
                 if due.last() != Some(ri) { due.push(*ri); }
                 late_talks.push((due.len() - 1, fi, nid));
@@ -329,7 +332,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             let bid = room.bids.iter().position(|b| s.rivals[b.r].id == id).map(|k| kept[room.first_ask + k]);
             if bid == Some(true) { continue; }
             if bid.is_some() || dropped.contains(&nid) { end_talk_at(s, nid, NegotiationState::Walked, NegotiationWhy::Pursuit); continue; }
-            let Some(fi) = rival_ix(s, id) else { end_talk_at(s, nid, NegotiationState::Expired, NegotiationWhy::Situation); continue };
+            let Some(fi) = firm_ix(s, id) else { end_talk_at(s, nid, NegotiationState::Expired, NegotiationWhy::Situation); continue };
             // (a firm that buys nothing new any more leaves the table; it would have stood there with no way to close)
             if super::room::buys_no_more(s, &s.rivals[fi]) { end_talk_at(s, nid, NegotiationState::Walked, NegotiationWhy::Pursuit); continue; }
             if late(s, n, fi) {

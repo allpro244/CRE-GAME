@@ -68,7 +68,12 @@ fn a_buyer_that_walked_from_a_package_stays_away() {
     look(|s| s.portfolioSale.as_mut().unwrap().bids.clear()); // (the raised bids still there would fill all three seats)
     act("repricePortfolio", json!([now]));
     let mut back = 0;
-    for _ in 0..12 { month(); for b in bids() { if told.contains_key(&b.name) { back += 1; assert_eq!(b.price.0, now, "{}", b.name); } } }
+    for _ in 0..12 {
+        month();
+        // (the first of them at your price to the dollar; once two are there they bid each other over it: package_options.rs)
+        let alone = bids().iter().filter(|b| b.price.0 >= now).count() == 1;
+        for b in bids() { if told.contains_key(&b.name) { back += 1; assert!(b.price.0 == now || !alone && b.price.0 > now, "{} at {}, not {now}", b.name, b.price.0); } }
+    }
     assert!(back > 0, "nobody came back at a price they would pay");
 }
 
@@ -84,12 +89,12 @@ fn a_package_bid_that_cannot_close_goes() {
         let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).take(2).collect();
         let bids = live.iter().map(|&i| {
             s.rivals[i].cash = JsNum(0.0);
-            PortfolioSaleBidsItem { name: s.rivals[i].name.clone(), price: JsNum(18_860_000.0), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(s.rivals[i].id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None }
+            PortfolioSaleBidsItem { name: s.rivals[i].name.clone(), price: JsNum(18_860_000.0), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(s.rivals[i].id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None, heldWhy: None }
         }).collect::<Vec<_>>();
         let names: Vec<String> = bids.iter().map(|b| b.name.clone()).collect();
         let bbls: Vec<String> = s.holdings.0.iter().map(|(b, _)| b.to_string()).take(2).collect();
         assert_eq!((names.len(), bbls.len()), (2, 2), "two firms and two buildings of yours");
-        s.portfolioSale = Some(PortfolioSale { bbls, ask: JsNum(18_860_000.0), listedM: s.month, sumOfParts: JsNum(18_860_000.0), unsolicited: Some(true), passed: None, bids });
+        s.portfolioSale = Some(PortfolioSale { bbls, ask: JsNum(18_860_000.0), listedM: s.month, sumOfParts: JsNum(18_860_000.0), unsolicited: Some(true), passed: None, mode: None, instructions: None, round: None, declined: None, bids });
         names
     });
     let (cash, owned) = look(|s| (s.cash.0, s.holdings.0.len()));
@@ -106,8 +111,8 @@ fn a_package_bid_that_cannot_close_goes() {
     look(|s| {
         let bbls: Vec<String> = s.holdings.0.iter().map(|(b, _)| b.to_string()).take(2).collect();
         let r = s.rivals.iter().find(|r| r.name == names[0]).unwrap();
-        let bid = PortfolioSaleBidsItem { name: r.name.clone(), price: JsNum(1e7), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(r.id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None };
-        s.portfolioSale = Some(PortfolioSale { bbls, ask: JsNum(1.2e7), listedM: s.month, sumOfParts: JsNum(1.2e7), unsolicited: None, passed: None, bids: vec![bid] });
+        let bid = PortfolioSaleBidsItem { name: r.name.clone(), price: JsNum(1e7), expiresM: JsNum(s.month.0 + 4.0), countered: None, firmId: Some(r.id.clone()), limit: None, refused: None, closeM: None, signedM: None, held: None, heldWhy: None };
+        s.portfolioSale = Some(PortfolioSale { bbls, ask: JsNum(1.2e7), listedM: s.month, sumOfParts: JsNum(1.2e7), unsolicited: None, passed: None, mode: None, instructions: None, round: None, declined: None, bids: vec![bid] });
     });
     assert!(!accept(&names[0]).is_empty());
     assert!(look(|s| s.portfolioSale.as_ref().is_some_and(|x| x.bids.is_empty())), "your package stays listed");

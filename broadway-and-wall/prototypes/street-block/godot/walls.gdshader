@@ -2968,6 +2968,7 @@ void vertex() {
 		// (planks, metal and painted brick keep their paint)
 		if (layer != 8 && layer != 9 && layer != 11) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, brick ? 1.0 : 2.0), true);
 		v_c1.rgb = wall_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0), true);
+		COLOR.rgb = wall_calm(COLOR.rgb);
 	}
 }
 
@@ -3047,6 +3048,7 @@ void fragment() {
 	float layer = FF.x;
 	// (an accent of the same stone as the trim: vertex() gives that its color by daylight)
 	if (photo_look.x > 0.5 && fam_fixed < 0 && layer != 8.0 && layer != 9.0 && layer != 11.0) c.accent = wall_paint(c.accent, vec3(0.8, 0.0, 0.0), true);
+	if (photo_look.x > 0.5) { c.accent = wall_calm(c.accent); c.frame = wall_calm(c.frame); }
 	// (and no sheet of glass is framed in sky blue: aluminum, bronze or black. A blue frame keeps a quarter of its blue; navy,
 	// teal and blue-green keep all, as in mason.gdshader)
 	if (photo_look.y > 0.5 && (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_RIBBON || c.kind==K_MIDC)) {
@@ -3916,20 +3918,21 @@ void fragment() {
 			by_sky /= by_sky+4.0*beam*max(sun.z,0.0);
 			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,by_sky,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
 			// (a shop or a lobby comes laid out and lit in `emi`: by day the light from the street does most of that, its lamps the rest)
-			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
+			if (front) room = (0.012+0.05*min(R.emi,vec3(1.2)))*mix(0.35,1.0,by_sky);
 			// a window in a wall has a pale stool behind its foot, lit over the sill: looked down on, a line of light under the dark
 			if (p.hole && !front && c.d.y<0.0 && photo_look.x>0.75) {
 				float high = min((fam_fixed>=0 ? 0.20 : 0.13)*-c.d.y/c.d.z,0.25*p.size.y);
-				room = mix(room,vec3(0.54,0.53,0.505)*(0.45*by_sky+(1.0-by_sky)*min(0.7*sun.y/max(sun.z,0.1),0.9)),strip_coverage(p.at.y*p.size.y-0.5*high,0.5*high,pixel_y));
+				room = mix(room,vec3(0.36,0.353,0.335)*(0.45*by_sky+(1.0-by_sky)*min(0.7*sun.y/max(sun.z,0.1),0.9)),strip_coverage(p.at.y*p.size.y-0.5*high,0.5*high,pixel_y));
 			}
 			behind = mix(room,cloth,hung)*twice*inward*R.glass;
 			if (p.sash && photo_look.x>0.75) {
-				// insect screens in the lower sashes, a dark mesh that dulls the glass: in half the houses most windows have one, in the
-				// others one in five; and one window in twenty has a cooler there
-				float screened = fract(c.seed*91.0)<0.5 ? 0.85 : 0.2;
+				// insect screens in the lower sashes, a dark mesh of which a third is wire, and seen along the wall nearly all: in half the
+				// houses most windows have one, in the others one in three; and one window in twenty has a cooler there
+				float screened = fract(c.seed*91.0)<0.5 ? 0.90 : 0.35;
 				float mesh = mix(screened,step(fract(p.who*61.0),screened),panes_seen)*clamp((0.5-p.at.y)/max(grain,0.004)+0.5,0.0,1.0);
-				behind = mix(behind,behind*0.5+0.035*R.glass,mesh);
-				mirror *= 1.0-0.6*mesh;
+				float wire = mesh*min(0.38/slant,0.92);
+				behind = mix(behind,vec3(0.045)*R.glass,wire);
+				mirror *= (1.0-wire)*(1.0-wire);
 				float cooler = fam_fixed>=0 && !p.bare ? step(abs(p.who-0.9),0.025)*panes_seen*strip_coverage((p.at.x-0.5)*p.size.x,0.36*p.size.x,pixel_x)*strip_coverage((p.at.y-0.14)*p.size.y,0.14*p.size.y,pixel_y) : 0.0;
 				behind = mix(behind,vec3(0.50,0.50,0.485)*R.glass,cooler);
 				mirror *= 1.0-cooler;
@@ -3944,11 +3947,17 @@ void fragment() {
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(p.who-0.5));
 			behind += paint*inward*R.panel;
 		}
-		// (the sheet itself scatters a hundredth of the light: in the sun no pane is quite black, the darkest in photographs hold 0.013 of white)
-		R.alb += behind+0.01*panes;
+		// (the sheet and the dust on it scatter a seventieth of the light: in the sun no pane is quite black, the darkest in photographs
+		// of fronts from the air have the code 45 of 255 where the wall has 200)
+		R.alb += behind+0.014*panes;
 		R.rough = mix(R.rough,mix(0.125,0.07,panes_seen),panes);
 		float whole = smoothstep(0.6,1.0,panes);
 		if (R.glass>0.5 && R.spec<0.01) mirror = 0.0;      // (an open sash)
+		// old panes in a wall are dull with dust and seen past sash and jamb, the more so along the wall: they held the sunny side of the
+		// street so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
+		// And from pane to pane of a sheet the coating differs by a hair
+		if (p.hole) mirror *= 0.45+0.35*smoothstep(0.15,0.6,slant);
+		else mirror *= 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
@@ -3959,7 +3968,9 @@ void fragment() {
 		// (far windows in walls mirror a street like any other, without the search and its twenty reads: a floor of them looks alike.
 		// Not where they mirror what is above: there the search finds the real sky, and the roofs before it)
 		float afar = p.hole && !desk && photo_look.x>0.75 ? smoothstep(0.045,0.07,max(pixel_x,pixel_y))*(1.0-smoothstep(-0.05,0.0,ray.y)) : 0.0;
-		if (afar<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card);
+		// (a sheet of glass goes over to its soft picture where a pixel is a hand wide, one pane a little before the next)
+		bool calm = !p.hole && !desk && photo_look.x>0.75 && max(pixel_x,pixel_y)>0.07+0.05*fract(p.who*37.0);
+		if (afar<1.0) env = seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),desk,card,calm);
 		if (afar>0.0) env = mix(env,seen_from_afar(wp,ray,face_normal),afar);
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {

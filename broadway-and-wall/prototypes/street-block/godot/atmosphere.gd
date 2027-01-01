@@ -924,16 +924,8 @@ var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
 var _looked_from := Vector3(INF, 0.0, INF)
-var _toward := 0.0         # how much of what is seen are the town's shaded sides: 1 with the sun ahead, 0 with it behind
 func _look_up(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam != null and sun != null:
-		var ahead := cam.global_basis.z      # (both point backward: away from what is seen, and from what is lit)
-		var lit := sun.global_basis.z
-		var toward := smoothstep(-0.55, 0.75, -Vector2(ahead.x, ahead.z).dot(Vector2(lit.x, lit.z).normalized()))
-		if absf(toward - _toward) > 0.05:
-			_toward = toward
-			_open_up()
 	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
 		var off := maxf(cam.global_position.y, 0.0) * 1.6
 		if absf(off - _eye_off) > 0.5 + 0.02 * _eye_off:
@@ -978,7 +970,7 @@ func _open_up() -> void:
 	# (With the grid every spot of shade is lifted down here, and the deeper the more: _hold_shade. Without it all of it is, by a third, as
 	# the same shade stands on Ultra. On Low there are no shadows to lift.)
 	if not street_light_on and tier > 0 and _even > 0.0: env.ambient_light_energy = _even * lerpf(1.0, 1.33, near * (1.0 - _closed))
-	var curve := PhotoLook.curve(maxf(near, _toward * PhotoLook.TOWARD) * (1.0 - _closed))
+	var curve := PhotoLook.curve(near * (1.0 - _closed))
 	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:

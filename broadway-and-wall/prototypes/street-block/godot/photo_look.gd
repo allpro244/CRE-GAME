@@ -271,20 +271,15 @@ static func developed(light: float) -> float:
 # THE WHITE BALANCE goes with the eye: from the air the sun's light is white. Down in a street, where much of what is seen has only
 # the sky's blue light, a camera sets itself for both: in those 16 photos the road in the sun has b* +3 and in the shade -5, with
 # the sun's light as white ours had -2 and -10. Red and blue are weighed by this much (WARM) down there.
-#   From the air the same goes for a look toward the sun, which shows the town its shaded sides. In ten photos with the sun ahead or to
-# the side the middle tones have as much blue as red (1.01), and in those with the sun behind it is the same; ours stood at 0.88 with
-# the sun behind and at 1.12 to 1.22 toward it. So there it goes a fifth further than in a street (TOWARD).
 const WARM := Vector2(1.05, 0.88)
 const WARM_STEPS := 5
-const TOWARD := 1.2
 
-# as the table the engine reads each color through, in even steps of the screen's own scale; `warm` from 0 (the air) to 1 (a street)
-# and TOWARD
+# as the table the engine reads each color through, in even steps of the screen's own scale; `warm` from 0 (the air) to 1
 static func curve(warm := 0.0) -> ImageTexture:
 	if _curves.is_empty():
 		for i in 1024: _codes.append(1.0 if i == 1023 else clampf(developed(Color((i + 0.5) / 1024.0, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0))
-		for step in ceili(WARM_STEPS * TOWARD) + 1: _curves.append(_balanced(float(step) / WARM_STEPS))
-	return _curves[roundi(clampf(warm, 0.0, TOWARD) * WARM_STEPS)]
+		for step in WARM_STEPS + 1: _curves.append(_balanced(float(step) / WARM_STEPS))
+	return _curves[roundi(clampf(warm, 0.0, 1.0) * WARM_STEPS)]
 
 
 static func _balanced(warm: float) -> ImageTexture:

@@ -1,6 +1,6 @@
 //! THE FIRM'S DEVELOPMENT REVIEW (dev.ts `firmDevReviews` / `firmDevReview`, step 7 PR 7.10; RUST_PORT_PLAN.md
 //! phase 3 item 5): each living building firm works its team's looks over its passive leads and its canvass,
-//! prices its own scheme on each site, and commits the best surplus per dollar of its own equity while its team
+//! prices its own scheme on each site, and commits the most dollars of surplus first while its team
 //! has places and its money reaches (`commitPlan`). A site it would build but cannot take is an opening a new shop
 //! sets up for (`noteOpening`). With the helpers it needs: teamFor's looks, worthClearing, assembledLandBasis,
 //! tierProfit (with reserveGap), retailWantsMixed, cityCoverage, the land contract's deposit legs (depositLeg,
@@ -497,23 +497,27 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
     }
     if cands.is_empty() { return false; }
     super::firmops::js_sort_by(&mut cands, |a, b| {
-        let d = b.surplus / max(1.0, a.eq) - a.surplus / max(1.0, b.eq);
+        let d = b.surplus - a.surplus; // (the most dollars first: one job takes one place on the team whatever its size, ownsites.rs Start)
         if d != 0.0 && !d.is_nan() { d } else if a.c.bbl.encode_utf16().lt(b.c.bbl.encode_utf16()) { -1.0 } else { 1.0 }
     });
     let mut jobs = super::fundlimits::firm_job_room(s, &s.rivals[ri]);
+    let mut unfinished = super::fundlimits::unfinished_room(s, &s.rivals[ri]);
     let deal_most = super::fundlimits::firm_deal_room(s, &s.rivals[ri], false);
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri])
         - town.read(s, |lp, recs, _| super::room::sites_equity(s, lp, recs, &s.rivals[ri], None)) - super::firmbills::hire_yr(s, &s.rivals[ri]) };
     let mut signed = false;
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;
-        let no_money = c.eq > min(deployable, min(jobs, deal_most)) || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
+        let cost = c.plan.basis_total * c.deal.g;
+        let too_big = c.eq > min(jobs, deal_most) || cost > unfinished;
+        let no_money = c.eq > deployable || too_big || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
         if no_room || no_money {
             if c.deal.short && !no_room && !(c.plan.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
+            if !no_room && !too_big && c.eq > deployable { super::seller::note_wanted(s, ri, &c.c.bbl, c.eq - deployable, c.surplus * c.deal.g); }
             note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc, Some(c.c.land));
             continue;
         }
-        if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; jobs -= c.eq; signed = true; }
+        if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; jobs -= c.eq; unfinished -= cost; signed = true; }
     }
     signed
 }

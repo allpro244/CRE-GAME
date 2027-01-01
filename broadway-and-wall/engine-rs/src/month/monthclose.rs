@@ -70,8 +70,10 @@ pub fn job_staff_yr(s: &GameState) -> f64 {
 pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
     let pms = job_managers(s.developments.len());
-    round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p)))) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
+    round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p))) + your_payroll_yr(s, p)) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
 }
+/// Your asset managers and acquisitions staff a year (staff.rs).
+pub fn your_payroll_yr(s: &GameState, p: &JsMap<ParcelRecord>) -> f64 { let (n, c) = super::staff::your_counts(s, p); super::staff::payroll_yr(s, n, c) }
 /// What a building takes off your G&A a year by standing beside others you run (manage.rs): one you have, or would buy.
 pub fn ga_saved_yr(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
     let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { return 0.0 };

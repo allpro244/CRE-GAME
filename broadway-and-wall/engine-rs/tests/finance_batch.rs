@@ -47,7 +47,7 @@ fn finance_batch() {
                         .map(|(i, r)| {
                             let bills = firmbills::bills_of(s, lp, recs, r);
                             count += bills.gaps.len();
-                            (i, bills.reserve.to_bits())
+                            (i, bills.kept().to_bits())
                         })
                         .collect::<Vec<_>>()
                 });

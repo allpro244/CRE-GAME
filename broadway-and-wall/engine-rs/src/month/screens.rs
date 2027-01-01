@@ -69,8 +69,7 @@ pub fn in_place(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> Val
     }
 }
 
-/// value.ts buildingGrade
-fn building_grade(score: f64) -> &'static str { if score >= 90.0 { "Trophy" } else if score >= 72.0 { "A" } else if score >= 50.0 { "B" } else { "C" } }
+use crate::actions::valuereads::building_grade;
 
 /// value.ts scoreParts: the score tenants shop on, and its parts (the address, the building's card, the address's weight).
 pub fn score_parts(rec: &ParcelRecord, e: &Econ, use_: Option<&str>, cond_idx: Option<f64>) -> Value {

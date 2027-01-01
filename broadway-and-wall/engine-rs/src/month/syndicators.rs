@@ -30,10 +30,10 @@ pub fn first_building(s: &GameState, p: &JsMap<ParcelRecord>, id: &str, most: f6
             let (rec, ask) = (recs(&li.bbl)?, li.ask.0);
             if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(ask > 0.0) || li.halfBuilt.is_some() { return None; }
             // (nothing it buys can cost less than its closing costs, so most of a big city's list is past it unread)
-            if ask * T::BUY_CLOSING + office > most || !bidround::hears_of_listing(s, id, &li.bbl, Some(li.listedM.0)) { return None; }
+            if super::closingcost::cost(s, ask) + office > most || !bidround::hears_of_listing(s, id, &li.bbl, Some(li.listedM.0)) { return None; }
             let v = dealview::deal_view(s, lp, &rec, &li.bbl, ask, None, None, false, false, false, false)?;
             let a = min(v.debt_a, room::borrows(s, &probe).on_new(ask));
-            let cheque = room::equity_on(ask, a, v.debt_cap);
+            let cheque = room::equity_on(s, ask, a, v.debt_cap);
             if cheque + office > most || !firmplans::box_admits(s, &probe, &rec, Some(&v), &PlanOpts::default()) { return None; }
             let lim = firmplans::firm_limit(s, lp, recs, &probe, &rec, Some(&v), &PlanOpts::default(), lot_for(&rec).as_ref())?;
             let need = round(cheque + max(0.0, lim.plan.inputs.capex) + office);

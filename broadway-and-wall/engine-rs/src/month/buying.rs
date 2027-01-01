@@ -91,7 +91,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     let concede_key = comps::seller_key_of(s, p, &bbl);
     let known = sized.as_ref().map(|l| (l.noi, l.stab));
     let loan = sized.unwrap_or_else(|| AcqLoan::new(s, p, rec, price));
-    let closing = round(price * T::BUY_CLOSING);
+    let closing = super::closingcost::paid(s, price);
     if prefer.is_some_and(|pi| Some(pi) == seller || stressed(&s.rivals[pi])) { return None; }
     // one town for every read down to the sale: nothing is written before it (closing_fee asks the desks, no record kept)
     let town = Town::new(s, p);
@@ -167,7 +167,8 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
             let surplus = (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price;
             // positionOf's deployable, read where the bid clears the price; the restart's equity too: a frame bought with
             // the last of the money stands, and what it borrowed on the lot is paid off when the works are lent on
-            if surplus >= 0.0 && fin.equity + fin.closing + fin.debt + super::orphans::restart_equity(&job) > min(super::fundlimits::firm_job_room(st, r), room::deployable(st, lp, recs, r)) { return f64::NAN; }
+            if surplus >= 0.0 && fin.equity + fin.closing + fin.debt + super::orphans::restart_equity(&job) > min(super::fundlimits::firm_job_room(st, r), room::deployable(st, lp, recs, r))
+                || surplus >= 0.0 && price + max(0.0, job.cost.map_or(0.0, |v| v.0) - job.spent.map_or(0.0, |v| v.0)) > super::fundlimits::unfinished_room(st, r) { return f64::NAN; }
             surplus
         }));
         for (&ci, surplus) in candidates.iter().zip(surpluses) {

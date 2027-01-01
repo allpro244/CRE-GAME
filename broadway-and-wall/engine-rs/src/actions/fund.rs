@@ -188,7 +188,7 @@ fn from_fund(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<Parce
     let price = round(credit::owned_holding_value(s, dv, p, snap, &h));
     let debt = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
     let equity = round(price - debt);
-    let cost = round(price * (crate::month::tables::BUY_CLOSING + crate::month::firmplans::transfer_tax_rate(s)));
+    let cost = round(crate::month::closingcost::cost(s, price) + price * crate::month::firmplans::transfer_tax_rate(s));
     let tax = max(0.0, crate::month::sale::sponsors_sale_tax(s, &h, price));
     let best = h.offered.as_ref().map_or(0.0, |o| max(o.best.0, crate::month::sales::best_now(&h)));
     let unshown = !h.offered.as_ref().is_some_and(|o| s.month.0 - o.m.0 <= OFFERED_M);

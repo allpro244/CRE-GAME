@@ -7,7 +7,7 @@
 //! deposit (lenders.ts cashInterestMonthly).
 use crate::fmath::pow;
 use crate::jsnum::{max, min, round};
-use crate::state::types::{CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
+use crate::state::types::{CapitalSource, CityLoan, GameState, Lender, LenderKind, ParcelRecord, Rival};
 use super::value::LandPx;
 use super::{mark, mind, pricing, quote};
 use super::tables as T;
@@ -99,15 +99,19 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
     if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }
     (interest, amort)
 }
-/// The asset managers, a year, for property worth this much: what a purchase adds to the firm's own G&A (the buying page
-/// says it before the offer).
+/// What the office takes a year past its fixed base, for property worth this much: the people who run the firm, its books, its
+/// audit and the reports its investors get. What a purchase adds to the firm's own G&A (the buying page says it before the
+/// offer), beside the asset managers and the buyers, who are paid by the building and by the deal (staff.rs). It stood for
+/// them too until they were on the payroll. All of it together is still less than real firms pay: the median listed property
+/// company's G&A was 0.89% of its assets in 2017, nearly 1.20% of those with under $1 billion and 0.72% over $5 billion
+/// (Nareit, https://www.reit.com/news/blog/market-commentary/what-are-the-structural-factors-that-boost-long-term-reit-performance).
 pub fn ga_added_yr(price: f64) -> f64 { 0.0028 * price }
-/// firmOverheadAnnual (types.ts): the office and the asset managers.
+/// firmOverheadAnnual (types.ts): the office.
 pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + ga_added_yr(gav) }
 /// A competitor's office a month: the overhead on `aum`, less what running many feet in one district saves it (manage.rs), and
 /// its development managers.
 pub fn office_cost_monthly(s: &GameState, r: &Rival, aum: f64) -> f64 {
-    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r)) / 12.0) + dev_team_cost_monthly(s, managers(s, r))
+    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r) + super::staff::firm_payroll_yr(s, r)) / 12.0) + dev_team_cost_monthly(s, managers(s, r))
 }
 /// A firm's jobs under way.
 fn jobs_under_way(s: &GameState, r: &Rival) -> usize { super::room::jobs_of(s, &r.id).iter().filter(|j| j.orphaned != Some(true)).count() }
@@ -181,7 +185,7 @@ pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
     owed
 }
 /// billsOf
-pub struct Bills { pub noi12: f64, pub uses12: f64, pub reserve: f64, pub taxable: f64, pub income_mo: f64, pub gaps: Vec<f64> }
+pub struct Bills { pub noi12: f64, pub uses12: f64, pub reserve: f64, pub taxable: f64, pub income_mo: f64, pub home: f64, pub gaps: Vec<f64> }
 pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
     bills_for_rows(s, lp, recs, r, &rows_of(s, &r.id))
 }
@@ -260,8 +264,27 @@ pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Optio
         let n = of[at..].iter().take_while(|&&f| f == k).count();
         let mine = gaps[at..at + n].iter().copied().flatten().collect();
         at += n;
-        (i, Owing::of(s, r, rows).with(mine).reserve)
+        (i, Owing::of(s, r, rows).with(mine).kept())
     }).collect()
+}
+
+/// What of a firm's income a month goes home to its investors: a trust's nine tenths of what it is taxed on (26 USC
+/// 857(a)(1)), all of a client's, a core fund's or a syndicate's, and none where the firm's owners run it.
+pub(super) fn home_a_month(c: CapitalSource, taxable: f64, income_mo: f64) -> f64 {
+    match c {
+        CapitalSource::ReitListed | CapitalSource::ReitNontraded => 0.90 * max(0.0, taxable) / 12.0,
+        CapitalSource::CoreOpenEnd | CapitalSource::PensionSma | CapitalSource::CrossBorder | CapitalSource::Syndicator => max(0.0, income_mo),
+        _ => 0.0,
+    }
+}
+
+/// THE QUARTER'S INCOME IS ITS INVESTORS', and goes home at the quarter's end (payout.rs): what has come in of it since the
+/// last is not the firm's to buy with. It was: a pension's account and an investor's from abroad spent each month's rents on
+/// one more small building before the quarter was out, sent home nothing, and grew past every firm in town.
+fn home_by_now(s: &GameState, r: &Rival, taxable: f64, income_mo: f64) -> f64 {
+    let months = (s.month.0 + 1.0) % 3.0;
+    if months == 0.0 || !super::room::played(s) || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || super::payout::swept_now(r) { return 0.0; }
+    months * home_a_month(super::mind::mind_of(s, r).capital, taxable, income_mo)
 }
 
 /// Whether a row's gap is on the firm's bills: money owed on a deed it holds, inside the refinancing lead.
@@ -277,8 +300,13 @@ pub(super) fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<P
     Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(s, r, &rec), a.v, a.noi, limit)))
 }
 
-/// A firm's bills with its balloons' gaps still to add: they come last in the year's uses.
-pub(super) struct Owing { pub noi12: f64, pub taxable: f64, pub income_mo: f64, pub uses: f64 }
+/// A firm's bills with its balloons' gaps still to add: they come last in the year's uses. `home`: what of the quarter's income
+/// so far is its investors' (home_by_now).
+pub(super) struct Owing { pub noi12: f64, pub taxable: f64, pub income_mo: f64, pub uses: f64, pub home: f64 }
+impl Bills {
+    /// What a firm does not buy with: the money it keeps for its bills, and the income so far that is its investors'.
+    pub fn kept(&self) -> f64 { self.reserve + self.home }
+}
 impl Owing {
     pub fn of(s: &GameState, r: &Rival, rows: &[&CityLoan]) -> Owing {
         let aum = r.aum.map_or(0.0, |v| v.0);
@@ -289,13 +317,14 @@ impl Owing {
         let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r)
             // rent its lenders are sweeping is no money of the firm's
             + 12.0 * rows.iter().filter_map(|x| x.test.as_ref()?.swept).fold(0.0, |a, v| a + v.0);
-        Owing { noi12, taxable, income_mo: noi12 / 12.0 - interest - ga_mo, uses }
+        let income_mo = noi12 / 12.0 - interest - ga_mo;
+        Owing { noi12, taxable, income_mo, uses, home: home_by_now(s, r, taxable, income_mo) }
     }
     /// What the firm keeps back with its balloons' gaps coming to `gaps`.
     pub fn reserve(&self, gaps: f64) -> f64 { max(0.0, self.uses + gaps - self.noi12) }
     pub fn with(self, gap_rows: Vec<f64>) -> Bills {
         let gaps = total(&gap_rows);
-        Bills { noi12: self.noi12, uses12: self.uses + gaps, reserve: self.reserve(gaps), taxable: self.taxable, income_mo: self.income_mo, gaps: gap_rows }
+        Bills { noi12: self.noi12, uses12: self.uses + gaps, reserve: self.reserve(gaps), taxable: self.taxable, income_mo: self.income_mo, home: self.home, gaps: gap_rows }
     }
 }
 pub(super) fn total(gaps: &[f64]) -> f64 { gaps.iter().fold(0.0, |sum, gap| sum + gap) }

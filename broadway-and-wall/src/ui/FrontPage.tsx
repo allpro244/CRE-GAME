@@ -7,6 +7,7 @@ import { GODOT, frontView, siteWatch } from "@/godot/bridge";
 import { usd, sf } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { devUseLabel } from "@/ui/panels/shared";
+import { Mark } from "@/ui/kit/Mark";
 
 /** A building that opened, yours or a rival's (store.ts ceremonyOf). */
 type Opened = NonNullable<ReturnType<typeof useStore.getState>["deliveryCeremony"]>;
@@ -127,7 +128,7 @@ export function FrontPage({ o, as, queue, close }: { o: Opened; /** the card it 
     void document.fonts?.ready.then(fit);
     return () => window.removeEventListener("resize", fit);
   }, [parted, l, r, ready]);
-  const m = game?.month ?? 0;
+  const m = game?.month ?? 0, builder = o.rival ? o.builder : game?.firm?.name ?? "you";
   const gain = o.value !== undefined && o.basis !== undefined ? o.value - o.basis : null;
   const end = (then: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); close(); then(); };
   return (
@@ -141,7 +142,7 @@ export function FrontPage({ o, as, queue, close }: { o: Opened; /** the card it 
             <span ref={head}>{placeName(o.address, o.bbl)}</span> <span ref={word}>opens</span>
           </h1>
           <div className="front-by">
-            <b>Built by {o.rival ? o.builder ?? "another firm" : game?.firm?.name ?? "you"}</b>
+            <b>Built by {builder && <Mark kind={o.rival ? "firm" : "you"} name={builder} />}{builder ?? "another firm"}</b>
             <span>{[devUseLabel(o.use) ?? o.use, o.floors && `${o.floors} floor${o.floors === 1 ? "" : "s"}`, sf(o.sf)].filter(Boolean).join(", ")}</span>
           </div>
           {gain !== null && (

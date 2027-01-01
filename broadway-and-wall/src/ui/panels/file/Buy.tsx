@@ -118,6 +118,7 @@ import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { Mark } from "@/ui/kit/Mark";
 
 const pc = (x: number, d = 2) => `${fixed(x * 100, d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
@@ -295,7 +296,7 @@ function anchorOf(phase: Phase, listingAsk: number | undefined, apMidV: number):
 function OwnerName({ seller, game, bbl, privateId }: { seller: Seller; game: GameState; bbl: string; privateId?: boolean }) {
   useNativeReads();
   const firm = ownerOf(game, bbl);
-  if (firm && firm.failedM === undefined) return <button type="button" className="pf-owner-link" onClick={() => useStore.getState().openFirm(firm.id)}>{seller.name}</button>;
+  if (firm && firm.failedM === undefined) return <button type="button" className="pf-owner-link" onClick={() => useStore.getState().openFirm(firm.id)}><Mark kind="firm" name={seller.name} />{seller.name}</button>;
   if (privateId) return <button type="button" className="pf-owner-link" onClick={() => { openViewOn("players", "owners"); useStore.getState().setPage("players"); }}>{capFirst(seller.name)}</button>;
   return <>{capFirst(seller.name)}</>;
 }
@@ -1406,7 +1407,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
             const no = refusalReason(q, rec);
             return (
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
-                <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
+                <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} /><Mark kind="lender" name={p.lender} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</span>}</label></td>
                 <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
                 {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}

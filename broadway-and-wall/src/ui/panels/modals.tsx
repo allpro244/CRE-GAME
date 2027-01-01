@@ -45,6 +45,7 @@ import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 import { BuildingOpened } from "@/ui/FrontPage";
 import { useNewLook } from "@/ui/look";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
 
 /** Buildings owned from which a letter mentions auto-lease: letters are the most repeated decision in a large portfolio. */
 const AUTO_LEASE_HINT = 10;
@@ -833,7 +834,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                   : "LOI"}
             {isFinal ? ", best and final" : ""}{loiKey(loi).endsWith(":last") ? ", last month to answer" : ""}{loi.referred ? ", referred by your leasing team" : ""}
           </div>
-          <div className="modal-title">{loi.name} at <button type="button" className="tb-link" title="Open this building" onClick={() => {
+          <div className="modal-title"><Mark kind={tenantMark(loi.use ?? rec.class)} name={loi.name} />{loi.name} at <button type="button" className="tb-link" title="Open this building" onClick={() => {
             markCardSeen(loiKey(loi));
             useStore.getState().openProperty(loi.bbl, "leasing");
           }}>{placeName(rec.address, loi.bbl)}</button></div>

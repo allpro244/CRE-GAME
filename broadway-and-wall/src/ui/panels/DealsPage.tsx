@@ -42,6 +42,7 @@ import { brokerHas, offerWithBroker } from "@/ui/bidsSeen";
 import { CounterOrder } from "./CounterOrder";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
@@ -179,7 +180,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       )}
       <LoiHero loi={loi} />
       <div className="loi-line loi-who">
-        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}</span>
+        <b title={loi.name}><Mark kind={tenantMark(loi.use ?? rec?.class)} name={loi.name} />{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}</span>
         {loi.kind === "renewal" && <span className="chip">Renewal</span>}
         {loi.kind === "expansion" && <span className="chip">Expansion</span>}
         {loi.referred && <span className="chip" title="Outside your auto-lease limits">Referred</span>}

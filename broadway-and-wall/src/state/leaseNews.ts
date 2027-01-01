@@ -18,6 +18,8 @@ export interface LeaseRow {
   /** Who: a tenant, or "1 of 4 apartments". */
   name: string;
   place: string;
+  /** The kind of space, for the mark before the name (ui/kit/Mark.tsx). Apartments have none. */
+  use?: string;
   /** What a card headed by this row alone is called. */
   head: string;
   /** Leases this row stands for: an apartment is one each. */
@@ -53,13 +55,13 @@ export function letterSigned(a: GameState, b: GameState, l: LOI): boolean {
   return !!leaseOf(a, b, l);
 }
 
-type Terms = { kind: LOI["kind"]; name: string; bbl: string; sf: number; rentPsf: number; termM: number; freeM: number; tiPsf?: number; opensM?: number };
+type Terms = { kind: LOI["kind"]; name: string; bbl: string; use?: string; sf: number; rentPsf: number; termM: number; freeM: number; tiPsf?: number; opensM?: number };
 
 /** The terms a letter was signed on: the lease itself where it has them, and what was agreed over a counter for the rest. */
 function termsOf(a: GameState, b: GameState, l: LOI): Terms {
   const took = [...(b.leaseReplies ?? [])].reverse().find((r) => r.bbl === l.bbl && r.name === l.name && r.outcome === "took");
   const t = leaseOf(a, b, l);
-  const out: Terms = { kind: l.kind, name: l.name, bbl: l.bbl, sf: l.sf, rentPsf: took?.askedRentPsf ?? l.rentPsf, termM: l.termM, freeM: took?.askedFreeM ?? l.freeM, tiPsf: took?.askedTiPsf ?? l.tiPsf };
+  const out: Terms = { kind: l.kind, name: l.name, bbl: l.bbl, use: l.use, sf: l.sf, rentPsf: took?.askedRentPsf ?? l.rentPsf, termM: l.termM, freeM: took?.askedFreeM ?? l.freeM, tiPsf: took?.askedTiPsf ?? l.tiPsf };
   if (l.kind === "prelease") return { ...out, opensM: l.deliverM };
   if (!t || l.kind === "expansion") return out;
   // (a renewal starts when the lease it follows ends: until then its terms stand beside the old ones)
@@ -117,8 +119,9 @@ export function leaseNews(a: GameState, b: GameState, parcels: ParcelTable): Lea
   const signed: LeaseRow[] = [], left: LeaseRow[] = [], ran = b.month > a.month;
   const place = (bbl: string) => placeName(resolveRec(parcels, b, bbl)?.address ?? parcels[bbl]?.address, bbl);
   const told = new Set<string>();
+  const use = (bbl: string, own?: string) => own ?? resolveRec(parcels, b, bbl)?.class;
   let rents: number | undefined;
-  const add = (x: Terms) => { told.add(`${x.bbl}:${x.name}:${x.kind}`); signed.push(signedRow(x, place(x.bbl), b.month)); };
+  const add = (x: Terms) => { told.add(`${x.bbl}:${x.name}:${x.kind}`); signed.push({ ...signedRow(x, place(x.bbl), b.month), use: use(x.bbl, x.use) }); };
 
   // what your leasing team signed says its own terms
   if (ran) for (const n of b.news ?? []) {
@@ -143,7 +146,7 @@ export function leaseNews(a: GameState, b: GameState, parcels: ParcelTable): Lea
       if ((b.alerts ?? []).some((x) => x.q > a.month && x.bbl === bbl && x.title.startsWith(name))) continue;
       const sf = e.sf ?? 0, rentYr = sf * (e.amount ?? 0), now = shareNow(bbl), why = whyLeft(e.outcome && declinedBy(b, bbl, e.outcome));
       left.push({
-        key: `out:${bbl}:${name}:${e.m}`, m: b.month, bbl, name, place: place(bbl), head: "Tenant left", n: 1, rentYr,
+        key: `out:${bbl}:${name}:${e.m}`, m: b.month, bbl, name, place: place(bbl), use: use(bbl, e.use), head: "Tenant left", n: 1, rentYr,
         facts: [["Size", sfOf(sf)], ...(e.amount ? [["Rent", psf(e.amount)] as [string, string]] : []), ...(now ? [["Building", now] as [string, string]] : [])],
         line: `${sfOf(sf)}${now ? `, building now ${now}` : ""}`, why,
       });

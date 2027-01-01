@@ -104,6 +104,7 @@ import { OwnAppraisal } from "@/ui/panels/PropertyOverview";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
@@ -1088,7 +1089,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
     <div className="pf-card">
       {back}
       <div className="pf-who">
-        <div className="pf-who-name"><BizLink t={t} /></div>
+        <div className="pf-who-name"><Mark kind={tenantMark(t.use ?? f.rec.class)} name={t.name} /><BizLink t={t} /></div>
         <span className={`pf-credit pf-credit-${t.credit}`}>Credit {CREDIT_LABEL[t.credit]}</span>
       </div>
       <div className="pf-who-sub">{tenantTrade(game, t)}, since {START_YEAR + Math.floor(t.startM / 12)}{floors ? `, ${floors}` : ""}</div>

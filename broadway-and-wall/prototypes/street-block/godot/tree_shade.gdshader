@@ -34,13 +34,13 @@ void vertex() {
 void fragment() {
 	float out_from = length(skin - sun_way.xyz * dot(skin, sun_way.xyz));
 	if (city_season > 0.85) {
-		// Out of leaf it holds back a quarter of the sun, most of it in the middle where the limbs are: so many squares of every
+		// Out of leaf it holds back a fifth of the sun, most of it in the middle where the limbs are: so many squares of every
 		// nine, each as large as a texel of the shadow map, whose own soft edge runs them into a haze. (They lie fixed to the tree,
 		// so that the haze does not crawl when the camera moves.)
 		vec2 at = (VIEW_MATRIX * vec4(at_crown, 0.0)).xy;
 		float texel = exp2(round(log2(max(length(dFdx(at)), 0.01))));
 		float turn = fract(52.983 * fract(dot(floor(at / texel), vec2(0.06711, 0.00584))));
-		if (turn > 0.62 - 0.50 * out_from + 0.3 * (spot(floor(at_crown / 0.6)).x - 0.5)) discard;
+		if (turn > 0.50 - 0.40 * out_from + 0.3 * (spot(floor(at_crown / 0.6)).x - 0.5)) discard;
 	} else {
 		// Its rim is ragged: how far out it reaches goes by the bough, and by the spray.
 		if (out_from > 1.28 - 0.62 * clump_at(at_crown, sun_way.w, 0.3).w - 0.22 * spot(floor(at_crown / 0.8)).x) discard;

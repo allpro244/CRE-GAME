@@ -92,7 +92,7 @@ void fragment() {
 			// Each tuft belongs to one bough, so that no straight line runs between two.
 			tuft = clump_at(at, TUFT, skin.w);
 			bough = (clump_at(at-tuft.xyz*tufts/SQUAT, size_of.w, skin.w).xyz+tuft.xyz*tufts)/size_of.w;
-			hole = gone < 0.58*bare || off+0.50*length(bough)+0.16*(tuft.w-0.4)*tufts > 1.09;
+			hole = gone < 0.72*bare || off+0.50*length(bough)+0.16*(tuft.w-0.4)*tufts > 1.09;
 			bough += to_eye*SQUAT*mound(bough,to_eye*SQUAT);
 			// The nearer copies show leaves some way in as well, darker than their skin, and no two tufts alike.
 			seen = vec2(0.64,0.68)*(1.0+0.9*tufts*(fract(dot(floor((at-tuft.xyz/SQUAT)*16.0+0.5),vec3(0.137,0.291,0.713)))-0.5));

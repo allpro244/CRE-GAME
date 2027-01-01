@@ -180,9 +180,9 @@ void fragment() {
 		float shoot = abs(fract(along+0.2*(h1(vec2(floor(along),1.7)+own)-0.5))-0.5);
 		if (photo) {
 			// (from the air a bare crown is a haze of twigs: each as wide as a pixel can still hold, until they are too many)
-			float wide = max(0.032*(1.15-rim),0.30*px);
+			float wide = max(0.032*(1.15-rim),min(0.30*px,0.25));
 			float there = h1(vec2(floor(along),floor(uv.x*7.0))+own);
-			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.30+0.35*smoothstep(0.12,0.5,px),there))*step(0.36,fract(spray*7.7));
+			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.30+0.52*smoothstep(0.05,0.40,px),there))*step(0.36,fract(spray*7.7));
 		} else {
 			twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
 		}
@@ -223,7 +223,7 @@ void fragment() {
 			vec3 its = mix(own_green,gold.rgb,turned_by(sun_way.w+0.07*(one-0.5)))*(0.80+0.40*one)*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind);
 			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 			// (ALBEDO carries the sun's share, so the sky's light is divided by it)
-			sunny = max(mix(sunny,0.5+0.5*sunny,is_twig),0.03);
+			sunny = max(sunny,0.03);
 			ALBEDO = mix(its,mix(TWIG,TWIG_SNOW,city_snow)*(0.7+0.6*spray),is_twig)*sunny;
 			NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);

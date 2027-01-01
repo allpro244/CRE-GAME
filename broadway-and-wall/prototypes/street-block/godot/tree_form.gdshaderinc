@@ -95,7 +95,7 @@ float mound(vec3 bough, vec3 d) {
 // and n the way the leaves around it face.
 vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 sun, float leaves, bool fine, out vec3 n) {
 	vec2 light = vec2(1.28 * through_crown(skin * 0.90, way), mix(0.22, 1.0, smoothstep(-1.0, 0.9, skin.y + 0.45 * (length(skin) - 0.6))));
-	n = normalize(skin + 0.001) * 0.9 + vec3(0.0, 0.35, 0.0) + sun * 0.6;
+	n = normalize(skin + 0.001) * 0.9;
 	if (fine) {
 		float between = smoothstep(0.42, 0.78, length(bough));
 		float gap = smoothstep(0.36, 0.74, tuft.w);
@@ -106,8 +106,9 @@ vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 s
 	} else {
 		light *= vec2(0.53, 0.50);
 	}
-	n = normalize(n);
-	return mix(vec2(0.8), light, leaves);
+	// Thin twigs show the sun as much shade as light from every side, so a bare crown has no light and dark half.
+	n = normalize(n * leaves + vec3(0.0, 0.35, 0.0) + sun * 0.6);
+	return mix(vec2(0.30, 0.55), light, leaves);
 }
 
 // its own green, over what its kind has: from yellow-green to a dull blue-green, lighter and darker
@@ -134,4 +135,4 @@ vec3 tree_gold(vec4 hue, vec3 kind) {
 const vec3 SKY_THROUGH = vec3(1.45, 1.50, 1.25);
 
 const vec3 TWIG = vec3(0.108, 0.091, 0.076);       // bare twigs, gray-brown; with snow on them
-const vec3 TWIG_SNOW = vec3(0.30, 0.29, 0.285);
+const vec3 TWIG_SNOW = vec3(0.38, 0.365, 0.355);

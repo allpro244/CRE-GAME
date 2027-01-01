@@ -18,6 +18,8 @@ G="$HERE/godot"
 cp -L "$G/city_view.json" "$G/shell.tscn" "$G/inter.woff2" "$P/"
 # the icon and the opening picture (tools/brand.mjs)
 mkdir -p "$P/brand" && cp "$G/brand/icon.png" "$G/brand/icon.ico" "$G/brand/splash.png" "$P/brand/"
+# the sounds (tools/make-sounds.py), and the list of who made them
+mkdir -p "$P/sound" && rm -f "$P"/sound/*.ogg && cp "$G"/sound/*.ogg "$G/sound/sources.json" "$P/sound/"
 # every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
 for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac

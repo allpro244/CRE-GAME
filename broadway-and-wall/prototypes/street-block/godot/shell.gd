@@ -52,6 +52,7 @@ var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the chosen site, white, and the lot under the pointer
+var sound: Node                  # the town's sound, the music and the short ones (sound.gd)
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
 var game_mark := ""              # the page's last word on its game
@@ -87,6 +88,10 @@ func _ready() -> void:
 	if _flag("--pcbench"):
 		pcb = preload("res://bench.gd").new(self)
 		add_child(pcb)
+	else:     # (the benchmark times the town, and in silence)
+		sound = preload("res://sound.gd").new()
+		sound.host = self
+		add_child(sound)
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -391,6 +396,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"pause":
 			paused = bool(m.get("on", false))
 			_apply_pause()
+		"sound":
+			if sound: sound.tell(m)
+		"cue":
+			if sound: sound.cue(str(m.get("id", "")))
 		"photo":
 			# photo frame: Godot's own captions go with the game's chrome
 			photo = bool(m.get("on", false))
@@ -1541,7 +1550,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr", "sound"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
@@ -1720,6 +1729,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	_drop_ground()
 	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
 	# the kerbs (sites.gd kerb). streets.gd keeps a copy of its own with the same lists in it.
+	if sound: sound.lay(world)
 	for plan in [C, world.streets.P if world.streets else {}]:
 		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
 	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}

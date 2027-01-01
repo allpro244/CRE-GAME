@@ -1,6 +1,19 @@
 # Sound: what plays, what is silent, and the plan
 
-Nobody here can hear. Everything below is from the code, from counting the notes the page starts while I played, and from license pages I opened.
+Nobody here can hear. Everything under "What the game has today" and after it is from before it was built: from the code, from counting the notes the page starts while I played, and from license pages I opened.
+
+## As built
+Player: `prototypes/street-block/godot/sound.gd`. When each short sound plays: `src/ui/Sounds.tsx`. Files and who made them: `prototypes/street-block/godot/sound/` and its `sources.json`, cut by `tools/make-sounds.py` there. Checks: `test/sounds.mjs`, `tools/check-sound.gd`. New look only: with Settings, Look, Before the six old notes play as they did.
+
+Where it differs from the plan below:
+- **No button clicks, no news note, no sound for breaking ground.** A sound is for something that happened to you, at most one a month turn.
+- **8 pieces of music, not 14**: one for the title page, two or three for each kind of market. A piece never comes again until two others have played. While walking the music is turned down, not off.
+- **One street and one building site at a time**, no ship horn, no phones, no press room. The short notes are two real vibraphone chords tuned to each other, in place of a piano theme.
+- **Files are in the repository**, 21 MB, so a build never waits for another site.
+- **Behind another window** it goes quiet when neither the game's window nor its panels have the keyboard. Seen only in a test here: it needs one try on Windows.
+- Freesound's files are the site's own high quality previews; the originals need an account there.
+
+Nobody has listened to any of it yet. Loudness and pitch were measured, and the recordings were searched for speech.
 
 ## What the game has today
 Zero sound files. Zero sound nodes in Godot. Six cues made of sine and triangle notes in `src/ui/Sounds.tsx`, one On/Off switch in Settings, General.

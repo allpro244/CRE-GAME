@@ -145,7 +145,7 @@ vec4 copses(vec2 at, vec3 toward, float px, float season) {
 	vec2 q = turn * at / 9.0;
 	vec3 sight = vec3(turn * toward.xz, max(toward.y, 0.10));
 	vec3 light = vec3(turn * day_sun.xz, max(day_sun.y, 0.25));
-	float whole = smoothstep(3.0, 9.0, px);
+	float whole = smoothstep(4.0, 12.0, px);
 	float wood = smoothstep(0.42, 0.64, 0.70 * field(at / 58.0 + 23.0) + 0.30 * mix(field(at / 17.0 + 3.0), 0.5, whole));
 	vec2 go = sight.xy / (9.0 * sight.z) + 0.00001;      // (squares passed for each meter up)
 	vec2 cell = floor(q);

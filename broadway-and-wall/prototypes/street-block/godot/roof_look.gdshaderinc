@@ -414,24 +414,28 @@ float roof_skin(vec2 q, float f) {
 // 700 m a roof has two or three tones, each some metres wide with an edge of its own, and wanders by 14 to 23 of 255 levels: where a
 // coat has worn off or was never renewed, and where a puddle dried, its floor a little darker with a fine rim. at: metres in the
 // town, so that sheets and patches share it; pale: 1 on a white or silver coat, where the specks show that grow in the last of the damp.
+// Close by the eye has sheets and seams to go by, and the same wear at its full strength looks like marble: two fifths of it there.
+// (No if round any of these noises: one alone made mason.gdshader three times as dear on a real card's compiler.)
 float roof_worn(vec2 at, float f, float pale) {
+	float deep = mix(0.42, 1.0, smoothstep(0.12, 0.5, f));
 	float broad = csn_noise(at * 0.13 + 3.7);
-	float v = 1.0 + 0.24 * (broad - 0.5);
-	float holds = 1.0 - smoothstep(1.0, 2.6, f);
+	float v = 1.0 + 0.8 * deep * (broad - 0.5);
+	// (the patches are 3 to 8 m wide and are gone when a pixel has 3 m; what is finer goes before)
+	float holds = 1.0 - smoothstep(1.4, 3.2, f);
 	if (holds <= 0.0) return v;
 	float patch = csn_noise(at * vec2(0.37, 0.43) + 1.3 * broad + 11.3);      // (bent a little round the broad ones, or both lie on one grid)
 	float fine = csn_noise(at.yx * 1.1 + 1.5 * patch + 5.1);
 	float small = 1.0 - smoothstep(0.5, 1.2, f);
-	v += holds * 0.24 * (patch - 0.5) + small * 0.28 * (fine - 0.5);
+	v += holds * 0.85 * deep * (patch - 0.5) + small * 0.28 * (fine - 0.5);
 	float soft = 0.04 + 0.03 * f;
 	float two = 0.5 * broad + 0.35 * patch + 0.15 * mix(0.5, fine, small);
-	v -= holds * 0.15 * smoothstep(0.5 - soft, 0.5 + soft, two);
-	v -= holds * 0.06 * smoothstep(0.0, 0.006, two - 0.62) * smoothstep(0.09, 0.0, two - 0.62);      // (dark at the rim, paler to the middle)
+	v -= holds * 0.5 * deep * smoothstep(0.5 - soft, 0.5 + soft, two);
+	v -= small * 0.06 * smoothstep(0.0, 0.006, two - 0.62) * smoothstep(0.09, 0.0, two - 0.62);      // (dark at the rim, paler to the middle)
 	// specks come in swarms: from afar a swarm is a darker stretch
 	float swarm = holds * pale * smoothstep(0.42, 0.66, patch);
 	float near = 1.0 - smoothstep(0.1, 0.25, f);
 	float specks = mix(0.25, smoothstep(0.52, 0.8, csn_noise(at * vec2(5.3, 3.7) + 7.7)), near);
-	return v - 0.38 * swarm * specks + holds * (0.075 + 0.045 * pale);
+	return max(v - 0.38 * swarm * specks + holds * (0.25 * deep + 0.045 * pale), 0.35);
 }
 
 // A box of straight edges, 1 inside, for a pixel of w metres. lo, hi: its corners.
@@ -480,7 +484,7 @@ void roof_deck(int laid, vec2 q, vec2 w, float rim, float seed, float lined, ino
 		v *= roof_skin(q, f);
 	}
 	float worn = roof_worn(q + off, f, laid == 1 || laid == 4 ? 0.0 : smoothstep(0.15, 0.4, base));
-	v *= dark ? 1.5 * worn - 0.5 : worn;
+	v *= dark ? 1.4 * worn - 0.4 : worn;
 	c *= v;
 	if (laid != 4 && laid != 1 && lined > 0.5) {
 		// a newer coat, rolled on with straight edges where something was mended: one in every other bay
@@ -568,11 +572,11 @@ void roof_face(float what, vec2 p, vec3 at, vec3 first, vec3 eye, float f, float
 		metal = 0.0;
 	}
 	if (kind == ROOF_PLAIN || (kind == ROOF_EDGE && !edge)) return;
-	if (kind == ROOF_GRIT) { vec3 g = roof_grit(near, p, f); c *= g.x; lean = g.yz; return; }
-	if (fine && (edge || kind == ROOF_COAT || kind == ROOF_TAR)) {
-		float worn = roof_worn(p, f, edge ? 0.0 : smoothstep(0.15, 0.4, c.g));
-		c *= edge ? 1.6 * worn - 0.6 : (kind == ROOF_TAR ? 1.5 * worn - 0.5 : worn);      // (no coping is one even line)
+	if (fine && (edge || kind == ROOF_COAT || kind == ROOF_TAR || kind == ROOF_GRIT)) {
+		float worn = roof_worn(p, f, edge || kind == ROOF_GRIT ? 0.0 : smoothstep(0.15, 0.4, c.g));
+		c *= kind == ROOF_TAR ? 1.4 * worn - 0.4 : worn;      // (no coping is one even line either)
 	}
+	if (kind == ROOF_GRIT) { vec3 g = roof_grit(near, p, f); c *= g.x; lean = g.yz; return; }
 	if (edge) return;
 	vec2 q = on * size;
 	vec2 w = max(share * (abs(ax) + abs(ay)) * size, vec2(0.0001));

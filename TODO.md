@@ -152,6 +152,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] The portfolio facility keeps no count of what its tests took, so its test month always stops the clock, #2176
 - [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
 - [x] A local bank (First Harbor, Alden, Tidewater) writes a loan over its limit on one borrower and sells other banks the rest (rivaldebt.rs reach, lead), #2178
+- [ ] A credit line is one bank's, and it shrinks in a month that bank lends its money to others: $5M to $9M for a firm of $30M where the line's own tests allow $12M to $17M (town 5021), and $7.3M to $0.5M after the first month (77101). In life a line is a signed promise the bank keeps capital for, and several banks share a large firm's (`rivaldebt.rs` `line_room_yours`, `desk_room_with_rows`; the same for competitors).
 - [ ] The banks that buy parts of a loan never hold back in a bad year (rivaldebt.rs sells_shares).
 - [ ] The mezzanine loan's rate has no source of its own and looks low: 6.7% and 8.4% on the two a played game was offered: it is built from Cordage's cost of money (pricing.rs fund_capital_charge).
 - [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179

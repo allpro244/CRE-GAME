@@ -8,6 +8,7 @@ import { FundClosedCard } from "@/ui/panels/FundDesk";
 import YearReview, { MilestoneFlash, ExitCard, GoalCard } from "@/ui/YearReview";
 import Shortcuts from "@/ui/Shortcuts";
 import AutoPlay from "@/ui/AutoPlay";
+import GameMenu from "@/ui/GameMenu";
 import LeaseToasts from "@/ui/LeaseToasts";
 import PerfPanel from "@/ui/PerfPanel";
 import Sounds from "@/ui/Sounds";
@@ -16,7 +17,7 @@ import DeliveryCeremony from "@/ui/DeliveryCeremony";
 import PrimerOffer from "@/ui/PrimerOffer";
 import { useStore } from "@/state/store";
 import { openPage } from "@/state/pageBack";
-import AtRiskBanner from "@/ui/AtRiskBanner";
+import { onScreen } from "@/ui/onScreen";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
 import "@/ui/kit/kit.css";
@@ -37,6 +38,7 @@ export default function App() {
   // drop the player into it; it now checks for a named save and stops, and the
   // start screen decides what gets built; the Godot window draws the city.
   const playing = useStore((s) => s.phase === "playing");
+  const perfOn = useStore((s) => s.perfOn);
   const photoFrame = useStore((s) => s.photoFrame);
   const [orbit, setOrbit] = useState(72);
   useEffect(() => {
@@ -89,6 +91,8 @@ export default function App() {
   }, [photoFrame]);
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
+      {/* before every card: the first in this order is the one drawn (hud.css) */}
+      {playing && !photoFrame && <GameMenu />}
       {GODOT && playing && !photoFrame && <ReadsBoundary><GodotHoverCard /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotBadges /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotEventPops /></ReadsBoundary>}
@@ -106,7 +110,7 @@ export default function App() {
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
-      {playing && !photoFrame && <PerfPanel />}
+      {playing && !photoFrame && perfOn && <PerfPanel />}
       {playing && <Sounds />}
       {playing && <RunRecorder />}
       {playing && !photoFrame && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
@@ -147,60 +151,48 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
 }
 
 /**
- * THE TOAST LANE. One slot used to mean the month-close line overwrote
- * whatever the same click had just said ("◆ Delivered", "Stopped after…") on
- * the same tick. The store still sets a single `toast`; this keeps the last
- * three on screen, newest at the bottom, each for as long as it takes to read. Why the clock stopped stands first whatever
- * order they come in: a January brings its appraisals and its review a moment later, and they pushed it off.
+ * THE ANSWER TO YOUR OWN PRESS, one line at the top of the map: "Saved", why something was refused, why the clock
+ * stopped. The newest takes the place of the last. What the month brought is not said here (owner, 2026-12-31): news is
+ * on the cards in the corner (LeaseToasts), what wants an answer is at the head of Open items (Docket).
  */
-type ToastItem = { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; stop?: boolean; alone?: boolean; id: number };
-let toastSeq = 0;
 function Toast() {
   const toast = useStore((s) => s.toast);
-  const [items, setItems] = useState<ToastItem[]>([]);
+  const [item, setItem] = useState<NonNullable<typeof toast> | null>(null);
   useEffect(() => {
     if (!toast) return;
-    const id = ++toastSeq;
-    // A line about the same thing replaces the older one: a balloon toasted
-    // in June ("7 months") and again in July ("6 months") used to sit stacked,
-    // the same sentence twice with one number changed.
-    setItems((xs) => {
-      const all = [...xs.filter((x) => !toast.alone && x.text !== toast.text && !(toast.attnKey && x.attnKey === toast.attnKey)), { ...toast, id }];
-      const stop = all.filter((x) => x.stop).slice(-1);
-      return [...stop, ...all.filter((x) => !x.stop).slice(stop.length - 3)];
-    });
-    // ~3s for a short line, longer for a long one; errors linger, and a stop
-    // for something being taken from you lingers longest.
-    const ms = Math.min(9000, 2600 + toast.text.length * 35)
-      + (toast.kind === "err" ? 1500 : toast.kind === "critical" ? 6000 : 0);
-    // Not cleared when the next toast lands — each line keeps its own clock.
-    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), ms);
+    // (the card that is up says what stopped the clock: the line under it leaves that out)
+    const carded = !!toast.bare && !!onScreen(".modal-backdrop");
+    const said = carded ? { ...toast, text: toast.bare!, attnKey: undefined, kind: "ok" as const } : toast;
+    setItem(said);
+    // ~3s for a short line, longer for a long one; a refusal lingers, and a stop for something being taken from you
+    // lingers longest.
+    const ms = Math.min(9000, 2600 + said.text.length * 35)
+      + (said.kind === "err" ? 1500 : said.kind === "critical" ? 6000 : 0);
+    const t = setTimeout(() => setItem((x) => (x === said ? null : x)), ms);
+    return () => clearTimeout(t);
   }, [toast]);
-  const playing = useStore((s) => s.phase === "playing" && !s.photoFrame);
   const report = useCrashReport();
-  if (!items.length && !playing && !report) return null;
+  if (!item && !report) return null;
   return (
     <div className="toast-stack">
       {report}
-      {playing && <AtRiskBanner />}
-      {items.map((t) => (
+      {item && (
         <div
-          key={t.id}
-          className={"toast toast-" + t.kind + (t.attnKey || t.yearReview ? " toast-link" : "")}
-          role={t.kind === "ok" ? "status" : "alert"}
-          aria-live={t.kind === "ok" ? "polite" : "assertive"}
+          key={item.at}
+          className={"toast toast-" + item.kind + (item.attnKey ? " toast-link" : "")}
+          role={item.kind === "ok" ? "status" : "alert"}
+          aria-live={item.kind === "ok" ? "polite" : "assertive"}
           aria-atomic="true"
           onClick={() => {
-            setItems((xs) => xs.filter((x) => x.id !== t.id));
+            setItem(null);
             // A stop names the thing that stopped it; the click takes you there.
-            if (t.attnKey) useStore.getState().openAttention(t.attnKey);
-            if (t.yearReview) useStore.getState().openYearReview();
+            if (item.attnKey) useStore.getState().openAttention(item.attnKey);
           }}
         >
-          {t.text}
-          {(t.attnKey || t.yearReview) && <span className="toast-go" aria-hidden="true"> Open</span>}
+          {item.text}
+          {item.attnKey && <span className="toast-go" aria-hidden="true"> Open</span>}
         </div>
-      ))}
+      )}
     </div>
   );
 }

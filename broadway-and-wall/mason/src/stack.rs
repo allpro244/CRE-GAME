@@ -80,6 +80,25 @@ pub fn stepped(key: &str, lot: Lot, steps: &[Step], roof: &str, level: u8) -> Op
     crate::dress(&mut all, &told, roof);
     Some((all, told))
 }
+/// A plain block of a design `lot.floors` floors high, that ends in a plain parapet or as the design itself does: a leg of a
+/// building (wing.rs). With the height of its roof and what the design says of it, its free roof among it.
+pub fn block(d: &Design, lot: Lot, roof: &str, level: u8) -> (Mesh, Info, f64) {
+    let g = grown(d, Lot { under: true, raised: false, shape: d.step.shape, ..lot }, level);
+    let mut m = part(&g.m, 0.0, if g.edge.is_some() { g.roof - LAST } else { f64::MAX }, 0.0, true);
+    let mut info = g.info;
+    if let Some((wall, cap)) = g.edge {
+        let (mut ring, out) = outline(&g.m, g.roof - LAST - 0.02);
+        if ring.len() < 4 { ring = rect(-lot.w / 2.0, -lot.d / 2.0, lot.w / 2.0, lot.d / 2.0) }
+        edge(&mut m, &ring, &out, g.roof, wall, cap);
+        let (free, b) = (offset(&ring, -THICK), bounds(&ring));
+        m.join(&roofs::terrace(&free, bounds(&free), roof, level), 0.0, 0.0, g.roof, 0.0);
+        // (as large as fits inside its round or cut corners)
+        let holds = |by: f64| [[b[0] + by, b[1] + by], [b[2] - by, b[1] + by], [b[2] - by, b[3] - by], [b[0] + by, b[3] - by]].iter().all(|p| ring.len() == 4 || crate::fit::inside(&free, *p));
+        info.trays = (0..12).map(|i| 0.7 + 0.45 * i as f64).find(|by| holds(*by)).filter(|by| b[2] - b[0] > 2.0 * by + 4.0 && b[3] - b[1] > 2.0 * by + 4.0)
+            .map(|by| Tray { x0: b[0] + by, y0: b[1] + by, x1: b[2] - by, y1: b[3] - by, z: g.roof + 0.02 }).into_iter().collect();
+    }
+    (m, info, g.roof)
+}
 /// A step as its design draws it: what it says of it, how many floors that has, the heights it is seen between, and how it
 /// ends where that is not in the design's own way.
 struct Grown { m: Mesh, info: Info, floors: u32, low: f64, roof: f64, edge: Option<(&'static str, &'static str)> }

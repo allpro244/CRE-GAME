@@ -57,6 +57,8 @@ const FLOORS := {
 	"ford": [5.4, 3.8],
 	"basket": [5.7, 3.85], "squares": [5, 3.85], "arched": [5, 3.45], "franklin": [5, 3.35], "canal": [5.2, 3.5], "speckle": [5.3, 3.3], "rounded": [5.2, 3.2], "deepgrid": [4.8, 3.25],
 	"banker": [5.8, 3.7], "lantern": [5.6, 3.6], "wallst": [5.6, 3.6], "steeple": [5.6, 3.3], "tankhouse": [4.9, 3.3],
+	"t_spire": [5.2, 3.55], "t_gilt": [5.2, 3.55], "t_shards": [5.4, 3.55], "t_granite": [5.6, 3.6], "t_split": [6.2, 3.7], "t_bronze": [8.0, 3.7],
+	"t_lattice": [6.6, 3.7], "t_woven": [5.8, 3.7], "t_feather": [5.8, 3.6], "t_houses": [6.2, 3.55], "t_petals": [5.9, 3.4],
 }
 const CODE := """
 shader_type spatial;

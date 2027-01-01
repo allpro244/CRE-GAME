@@ -1,31 +1,59 @@
 # t_split: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Glass wall harbor 3a4148
-Inner wall exchange 3a4148
-Lobby wall exchange 3a4148
-Line cdc9bd 0.38 0.25
-Steel 92999b 0.4 0.35
-Bronze c08f5c 0.42 0.35
-Lining cfa777 0.5 0.15
-RoofGlass 8fa9b3 0.16 0.2
-RoofShade 6f8994 0.2 0.2
-Stone cfc8ba 0.8 0 block
-Pave b9b1a2 0.85 0
-Dark 33393d 0.5 0.3
-Glow f6d59a 0.45 0 lamp
-Leaf 6b8752 0.9 0 leaf
-Leaf2 90a263 0.9 0 leaf
-# further off: what a part and the gaps in it come to together
-Hedge 6d8450 0.9 0 leaf
-Louvre 9e774d 0.45 0.3
-Garden 747964 0.8 0
-Planter 7e755a 0.8 0
-Riser a89674 0.6 0 lamp
-RoofFar 8a9a9f 0.25 0.2
-LobbyFar 7d6751 0.6 0.1
-Planting 575e40 0.9 0 leaf
-InnerFar 8c6d51 0.45 0.3
-Terrace 94958c 0.8 0 lamp
-FootLow 5f5c53 0.8 0
-FootHigh 635f5a 0.5 0.2
-FootBed 818161 0.8 0
+Metal 7a6450 0.45 0.4
+MetalF 6f5a48 0.45 0.4
+Panel 4d4034 0.45 0.4
+PanelF 5a4a3b 0.45 0.4
+Louvre 5c4c3d 0.5 0.4
+Slot 2a241e 0.5 0.2
+Soffit 6d5c4b 0.6 0.1
+Slope 5f4e3f 0.45 0.4
+Edge 55463a 0.45 0.4
+Foot 77736b 0.8 0
+Roof 7b7872 0.95 0 gravel
+Iron 2c2c2b 0.5 0.4
+Brass 8a7650 0.4 0.6
+Board 2c2622 0.6 0
+Glow f0cb86 0.5 0 lamp
+Glass glass smoke office 4d4034
+Shop glass low_iron shop 4d4034
+Lobby glass low_iron lobby 4d4034
+finish
+Metal 7d868a 0.45 0.4
+MetalF 747e84 0.45 0.4
+Panel 45545f 0.45 0.4
+PanelF 4d5a64 0.45 0.4
+Louvre 5e6a71 0.5 0.4
+Slot 2c343a 0.5 0.2
+Soffit 7f878a 0.6 0.1
+Slope 6d777c 0.45 0.4
+Edge 55606a 0.45 0.4
+Glass glass blue office 45545f
+Shop glass low_iron shop 45545f
+Lobby glass low_iron lobby 45545f
+finish
+Metal a3a7a8 0.45 0.4
+MetalF 989d9f 0.45 0.4
+Panel 83898b 0.45 0.4
+PanelF 868c8f 0.45 0.4
+Louvre 8f9596 0.5 0.4
+Slot 4b5053 0.5 0.2
+Soffit 9a9d9c 0.6 0.1
+Slope 868c8e 0.45 0.4
+Edge 868c8e 0.45 0.4
+Glass glass silver office 83898b
+Shop glass low_iron shop 83898b
+Lobby glass low_iron lobby 83898b
+finish
+Metal 55665d 0.45 0.4
+MetalF 4f6057 0.45 0.4
+Panel 35433d 0.45 0.4
+PanelF 3a4943 0.45 0.4
+Louvre 445149 0.5 0.4
+Slot 1d2421 0.5 0.2
+Soffit 66746b 0.6 0.1
+Slope 566a60 0.6 0.1
+Edge 445149 0.45 0.4
+Glass glass green office 35433d
+Shop glass low_iron shop 35433d
+Lobby glass low_iron lobby 35433d

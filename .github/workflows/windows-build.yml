@@ -1,7 +1,7 @@
 # THE WINDOWS BUILD, MADE ON EVERY MERGE (owner, 2026-12-16: "always" have a fresh build ready to download).
 # After a merge to main that touches the game or the desktop app, this runs the release build
 # (prototypes/street-block/tools/release.sh: assets, the one-file UI, engine-gd for Windows and Linux, the Godot
-# exports, a headless smoke test of the Linux build) and publishes GodotPanelsTest-windows.zip as the release
+# exports, a headless smoke test of the Linux build) and publishes BroadwayAndWall-windows.zip as the release
 # "windows-latest" (Releases on the repository page; the newest build replaces the last). It runs AFTER the merge and
 # beside nothing: no PR waits on it. A newer merge cancels a build still running, so only the latest is built.
 name: windows-build
@@ -130,8 +130,8 @@ jobs:
           TAG: ${{ github.ref_name == 'main' && 'windows-latest' || 'windows-trial' }}
           TITLE: ${{ github.ref_name == 'main' && 'Windows build (latest main)' || 'Windows trial build (a branch, not main)' }}
         run: |
-          cp "$RUNNER_TEMP/out/GodotPanelsTest-windows.zip" "$RUNNER_TEMP/BroadwayAndWall-windows.zip"
+          cp "$RUNNER_TEMP/out/BroadwayAndWall-windows.zip" "$RUNNER_TEMP/BroadwayAndWall-windows.zip"
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" "$RUNNER_TEMP/BroadwayAndWall-windows.zip" --prerelease --target "$GITHUB_SHA" \
             --title "$TITLE" \
-            --notes "Built from ${GITHUB_SHA::9} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download BroadwayAndWall-windows.zip, unzip it and run GodotPanelsTest.exe."
+            --notes "Built from ${GITHUB_SHA::9} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download BroadwayAndWall-windows.zip, unzip it and run Broadway and Wall.exe."

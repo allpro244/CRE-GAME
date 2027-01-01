@@ -1,9 +1,49 @@
 # t_feather: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Terra dcbf92 0.38 0
-Bronze 6e4d30 0.42 0.7
-Glass wall exchange 3a4148
-Lobby wall exchange 3a4148
-Roof a9a296 0.9 0 gravel
-Rail 9fb0b4 0.1 0.2
-Dark 34373a 0.5 0.4
+Terra c8bca4 0.6 0
+TerraM b7ad99 0.6 0
+TerraF b8af9a 0.6 0
+Bronze 5f5445 0.45 0.4
+BronzeM 5e5243 0.45 0.4
+BronzeF 655949 0.45 0.4
+Glass glass smoke home 5f5547
+Stone c2b8a4 0.85 0 block
+Foot 6f6a60 0.8 0
+Board 2b2a28 0.6 0
+Roof 77756f 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Shop glass low_iron shop 4a4238
+Lobby glass low_iron lobby 4a4238
+finish
+Terra d2d0c9 0.6 0
+TerraM c0c0bc 0.6 0
+TerraF c2c2be 0.6 0
+Bronze 7f8688 0.5 0.4
+BronzeM 7e8587 0.5 0.4
+BronzeF 868c8d 0.5 0.4
+Glass glass blue home 7f8688
+Stone b9b8b2 0.85 0 block
+Shop glass low_iron shop 5d6466
+Lobby glass low_iron lobby 5d6466
+finish
+Terra 6b5540 0.45 0.4
+TerraM 65523f 0.45 0.4
+TerraF 64503d 0.45 0.4
+Bronze 4e4032 0.45 0.4
+BronzeM 4d3f31 0.45 0.4
+BronzeF 4d3f31 0.45 0.4
+Glass glass champagne home 4e4032
+Stone b0a288 0.85 0 block
+Foot 4b433a 0.8 0
+Shop glass low_iron shop 463a30
+Lobby glass low_iron lobby 463a30
+finish
+Terra 7d8f86 0.6 0
+TerraM 74857e 0.6 0
+TerraF 74857e 0.6 0
+Bronze 57503f 0.45 0.4
+BronzeM 564f3d 0.45 0.4
+BronzeF 56503f 0.45 0.4
+Glass glass smoke home 57503f
+Stone aaa89c 0.85 0 block

@@ -214,11 +214,12 @@ fn main() {
                 let ring: Vec<mesh::V2> = ring.iter().map(|p| [p[0] - c[0], p[1] - c[1]]).collect();
                 let mut lots = fit::Lots::default();
                 lots.add("a", &ring);
-                let Some(s) = fit::seat(&ring, &lots.fronts("a"), 0.15) else { eprintln!("no room"); std::process::exit(1) };
-                let yards = fit::rest(&ring, &s.quad, 16.0, 2.6);
-                println!("{:.1} x {:.1} m, fills {:.0}%, yards {:.0?}", s.w, s.d, s.fill * 100.0, yards.iter().map(|y| fit::area(y)).collect::<Vec<_>>());
+                let tower = opt("tower", "").split_once(',').and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?)));
+                let Some(s) = (match tower { Some((most, ratio)) => fit::tower(&ring, &lots.fronts("a"), 0.15, most, ratio), None => fit::seat(&ring, &lots.fronts("a"), 0.15) }) else { eprintln!("no room"); std::process::exit(1) };
+                let (wings, yards) = fit::wings(&ring, &s.quad, &lots.fronts("a"), 0.15);
+                println!("{:.1} x {:.1} m, fills {:.0}%, legs {:.0?}, yards {:.0?}", s.w, s.d, s.fill * 100.0, wings.iter().map(|w| fit::area(&w.quad)).collect::<Vec<_>>(), yards.iter().map(|y| fit::area(y)).collect::<Vec<_>>());
                 let lot = Lot { w: s.w, d: s.d, floors: num(2) as u32, shape: num(3).max(1.0) as u8, ground: num(4).max(1.0) as u8, ..Lot::default() };
-                o = draw(&[Spec { key: key.into(), lot, steps: steps(lot), finish: finish as u8, roof: roof.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, yards }], level);
+                o = draw(&[Spec { key: key.into(), lot, steps: steps(lot), finish: finish as u8, roof: roof.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, yards, wings }], level);
             }
             for n in &o.missing { eprintln!("no material: {n}") }
             let f = |k: &str, d: f64| opt(k, "").parse::<f64>().unwrap_or(d);

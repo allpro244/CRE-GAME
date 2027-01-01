@@ -107,12 +107,24 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
-	status = Label.new()
-	status.position = Vector2(240, 70)
-	status.add_theme_font_size_override("font_size", 20)
-	status.add_theme_color_override("font_outline_color", Color.BLACK)
-	status.add_theme_constant_override("outline_size", 6)
-	status.text = "Loading the game's panels…"
+	status = Label.new()   # a line in a white box in the middle, as the panels' own boxes look (gone while it is empty)
+	status.add_theme_font_override("font", name_face())
+	status.add_theme_font_size_override("font_size", 16)
+	status.add_theme_constant_override("line_spacing", 6)
+	status.add_theme_color_override("font_color", Color("1b2129"))
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color.WHITE
+	box.border_color = Color("d9d9d4")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(2)
+	box.content_margin_left = 24.0; box.content_margin_right = 24.0
+	box.content_margin_top = 16.0; box.content_margin_bottom = 16.0
+	status.add_theme_stylebox_override("normal", box)
+	status.set_anchors_preset(Control.PRESET_CENTER)
+	status.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	status.grow_vertical = Control.GROW_DIRECTION_BOTH
+	status.text = "Loading"
 	layer.add_child(status)
 
 	if OS.get_cmdline_user_args().has("--fake-page"):
@@ -132,7 +144,8 @@ func _ready() -> void:
 			return
 	# END DEV BRIDGE
 	if not ClassDB.class_exists("WebView"):
-		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
+		push_error("the web view add-on did not load (godot_wry)")
+		status.text = "The game's panels cannot open: a file is missing.\nExtract the whole zip into one folder, then start the game from there."
 		return
 	# Each part of a long answer reaches the page as a script (_send_raw), and Chrome keeps the scripts it compiled,
 	# text and all, through several collections: the page grew to 4 GB of old states and died. Its cache is off
@@ -151,7 +164,7 @@ func _open_page(layer: Node, back := false) -> void:
 	web.set("full_window_size", true)
 	web.set("transparent", true)
 	web.set("forward_input_events", true)
-	web.set("devtools", true)
+	web.set("devtools", OS.is_debug_build() or _flag("--dev"))
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
 	# the page answers its reads and actions in its own Rust (the interface switch; the typed WebAssembly beside the
@@ -161,6 +174,7 @@ func _open_page(layer: Node, back := false) -> void:
 	if _flag("--ts-page"): query.append("rust=off")
 	if pcb: query.append(pcb.page_query())
 	if back: query.append("back=1")
+	if _flag("--dev"): query.append("dev=1")
 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
@@ -186,8 +200,7 @@ func _page_died(keep: bool) -> void:
 	sel_i = -1
 	sel_site = []
 	if marks: marks.set_selection([])
-	status.visible = true
-	status.text = "The panels stopped. Opening them again…" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save."
+	_say("The panels stopped. Opening them again" if keep else "The panels stopped again and again, so they stay closed.\nClose the game and start it again: Continue opens your last save.")
 	if not keep:
 		return
 	game_back = game_mark
@@ -199,8 +212,14 @@ func _page_died(keep: bool) -> void:
 	_queue_fit()
 
 
-# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
-# and `GodotPanelsTest.exe -- --ts-engine` both work (the owner's first Windows run passed it without `--`, and it
+# What the player is told where there are no panels to tell it.
+func _say(text: String) -> void:
+	status.text = text
+	status.visible = text != "" and not photo
+
+
+# A player-facing switch, given after `--` (Godot's user arguments) or before it: `"Broadway and Wall.exe" --ts-engine`
+# and `"Broadway and Wall.exe" -- --ts-engine` both work (the owner's first Windows run passed it without `--`, and it
 # was ignored). Godot keeps an argument it does not know among its own (OS.get_cmdline_args), so both lists are read.
 func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
@@ -353,7 +372,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if page_phase == "" and world == null: _load_ahead()
 			page_phase = str(m.get("phase", ""))
 			if page_phase == "playing":
-				status.text = ""
+				_say("")
 				if raising: _let_go()   # (the page waited a minute on a town that had stopped)
 				settle_of = 0
 				get_viewport().disable_3d = false
@@ -370,7 +389,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			# photo frame: Godot's own captions go with the game's chrome
 			photo = bool(m.get("on", false))
 			captions_off = photo
-			status.visible = not photo
+			_say(status.text)
 			marks.visible = not photo   # and the lines round lots and the gold on roofs: a picture is of the town
 			if not photo:
 				_photo_lens(false)
@@ -387,7 +406,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			watch = m.get("bbls", [])
 			proj_key = ""
 		"ready":
-			status.text = ""
+			_say("")
 			_send(_engine_ready())
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
@@ -468,6 +487,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":
 			toggle_fullscreen()
+		"quit":
+			# Quit on the title page and in the menu (Escape). The page has saved by now; the same goodbye as the window's own X
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+			get_tree().quit()
 		"display":
 			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))
@@ -1165,7 +1188,7 @@ func _self_test() -> void:
 
 # --fake-page: play the page's side of the conversation without a web view, and save what Godot draws
 func _fake_page() -> void:
-	status.text = ""
+	_say("")
 	var best := -1
 	for i in B.size():
 		if str(B[i]["b"]["bbl"]) != "" and (best < 0 or float(B[i]["y1"]) > float(B[best]["y1"])):
@@ -1269,7 +1292,7 @@ func _ahead_done() -> void:
 # the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
 # split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
 const SLICE_MS := 40.0
-const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "game", "ready", "phase", "ui", "typing", "toggleFullscreen", "quit", "display", "ptr"]
 var raising := false
 var rising: Node3D = null         # the world going up
 var held: Array = []              # [message, parsed]
@@ -1526,7 +1549,7 @@ func _clear_city() -> void:
 		marks.set_parcels([])
 	_select(-1)
 	_build_owned([])
-	status.text = ""
+	_say("")
 
 
 func _attach_life(payload: Dictionary) -> void:
@@ -1565,7 +1588,7 @@ func _rebuild_pick() -> void:
 				by_bbl[bbl].append(i)
 		if world:
 			for bbl in world.mason.of:
-				if by_bbl.has(bbl): _put_volumes(bbl, [_designed(bbl, world.mason.of[bbl])])
+				if by_bbl.has(bbl): _put_volumes(bbl, _designed(bbl, world.mason.of[bbl]))
 	var parents := {}
 	var boundaries := {}
 	var changed := {}
@@ -1604,20 +1627,23 @@ func _rebuild_pick() -> void:
 		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
 		var m: Dictionary = world.mason.stands(bbl) if world and not it.get("cons", false) else {}
-		if not m.is_empty(): _put_volumes(bbl, [_designed(bbl, m)])      # (until the blocks stand again it is the one there was)
+		if not m.is_empty(): _put_volumes(bbl, _designed(bbl, m))      # (until the blocks stand again it is the one there was)
 	marks.set_assemblies(parents, boundaries)
 
 
-# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point.
-func _designed(bbl: String, m: Dictionary) -> Dictionary:
+# A designed building (mason.gd) as clicks, marks, the lens and walkers know it: its plan, up to its highest point, and that
+# of each leg of an odd lot it stands on.
+func _designed(bbl: String, m: Dictionary) -> Array:
 	var was: Dictionary = B[by_bbl[bbl][0]]["b"]
-	var r := PackedVector2Array()
-	for q in m.quad: r.append(Vector2(q.x, -q.y))
-	var box := Rect2(r[0], Vector2.ZERO)
-	for q in r: box = box.expand(q)
-	return {"ring": r, "y0": 0.0, "y1": float(m.h), "m": m, "p": parcel_of.get(bbl, {}),
-		"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, float(m.h), box.size.y)),
-		"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": float(m.h)}}
+	return world.mason.parts(m).map(func(part):
+		var r := PackedVector2Array()
+		for q in part[0]: r.append(Vector2(q.x, -q.y))
+		var h: float = part[1]
+		var box := Rect2(r[0], Vector2.ZERO)
+		for q in r: box = box.expand(q)
+		return {"ring": r, "y0": 0.0, "y1": h, "m": m, "p": parcel_of.get(bbl, {}),
+			"aabb": AABB(Vector3(box.position.x, 0.0, box.position.y), Vector3(box.size.x, h, box.size.y)),
+			"b": {"bbl": bbl, "cls": was.cls, "floors": was.floors, "year": was.year, "height": h}})
 
 
 # The rebuilt blocks stand: a changed lot is clicked and marked as the building it now has.
@@ -1633,7 +1659,7 @@ func _blocks_stand() -> void:
 		var bare: bool = by_bbl.get(bbl, []).is_empty()
 		if (_stood.get(bbl) if bare else B[by_bbl[bbl][0]].get("m")) == m: continue
 		if bare: _stood[bbl] = m
-		else: _put_volumes(bbl, [_designed(bbl, m)])
+		else: _put_volumes(bbl, _designed(bbl, m))
 		if life: life.signs.again(bbl)
 		fresh = true
 	if fresh:
@@ -1646,7 +1672,7 @@ func _blocks_stand() -> void:
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
 	walk_flights = false
-	status.text = ""
+	_say("")
 	var frames := 12
 	var motion := ""
 	var eye_range := -1.0

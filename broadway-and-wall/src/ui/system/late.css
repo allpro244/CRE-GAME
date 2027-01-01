@@ -1,0 +1,303 @@
+/* ==========================================================================
+   LATE EDITION, the new look (docs/studio-look/DIRECTIONS.md). Settings, Look: New or Before (ui/look.ts).
+
+   EVERY RULE HERE BEGINS WITH :root[data-look="new"]. "Before" has no such mark, so nothing in this file can touch it
+   (test/look-switch.mjs). Loaded last.
+
+   Page: what you read, flat and light. Ink: what you steer with (the bar, the menu, what stands over the town), the same
+   in light and dark. The town keeps its own light: nothing is laid over it.
+   Two faces: Source Serif 4 for the game's name, a page's name and headings; Public Sans for every figure and label.
+   Both SIL OFL 1.1 (source-serif-LICENSE.txt, public-sans-LICENSE.txt); digits of one width: tools/public-sans-digits.py.
+   ========================================================================== */
+@font-face {
+  font-family: "Source Serif 4 Variable"; font-style: normal; font-display: swap; font-weight: 200 900;
+  src: url("../../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Public Sans Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("../../../node_modules/@fontsource-variable/public-sans/files/public-sans-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Public Sans Variable"; font-style: normal; font-display: swap; font-weight: 100 900; unicode-range: U+30-39;
+  src: url("./public-sans-digits.woff2") format("woff2-variations");
+}
+
+/* ---------- the tokens ---------- */
+:root[data-look="new"] {
+  --font-ui: "Public Sans Variable", "Public Sans", "Segoe UI Variable", system-ui, "Segoe UI", sans-serif;
+  --font-head: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  --fw: 450;
+  --fs-page: 44px;    /* a page's name */
+  --fs-name: 24px;    /* the game's name on the bar */
+  --fs-masthead: 252px; /* and on the title page, in a picture 1920 wide */
+  --fs-menu: 26px;    /* the title page's choices */
+  --rail-w-full: 100px; --rail-w-compact: 100px;
+
+  --surface-0: #f7f7f5; --surface-1: #f7f7f5; --surface-2: #f0f1f0; --surface-3: #e9ebec; --surface-glass: #f7f7f5;
+  --scrim: rgba(26, 34, 48, 0.45);
+  --border: #dcdedf; --border-strong: #c2c7cc;
+  --text: #1a2230; --text-2: #465060; --text-3: #565f6d;
+  --accent: #1d5a96; --accent-strong: #1a2230; --accent-bright: #1d5a96; --accent-soft: #dde7f1; --accent-line: #a9c4de;
+  --primary: #1a2230; --primary-hover: #2f3a4c; --on-primary: #ffffff;
+  --pos: #157347; --pos-soft: #dfeee6; --neg: #b3261e; --neg-soft: #f6e2e0; --warn: #8a5200; --warn-soft: #f6ead6;
+  --focus: #1d5a96; --ring: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--focus);
+  --shadow-1: none; --shadow-2: none; --shadow-3: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-look="new"]:not([data-theme]) {
+    --surface-0: #1f2733; --surface-1: #1f2733; --surface-2: #252e3b; --surface-3: #2b3543; --surface-glass: #1f2733;
+    --scrim: rgba(8, 11, 16, 0.6);
+    --border: #374151; --border-strong: #4b586a;
+    --text: #f2f3f4; --text-2: #c5cbd4; --text-3: #a9b1bd;
+    --accent: #8dbdec; --accent-strong: #f2f3f4; --accent-bright: #8dbdec; --accent-soft: #2f4259; --accent-line: #4a688a;
+    --primary: #f2f3f4; --primary-hover: #ffffff; --on-primary: #1a2230;
+    --pos: #6fcf9c; --pos-soft: #24423a; --neg: #f28b82; --neg-soft: #46303a; --warn: #eaae5a; --warn-soft: #433a30; --focus: #8dbdec;
+  }
+}
+:root[data-look="new"][data-theme="dark"] {
+  --surface-0: #1f2733; --surface-1: #1f2733; --surface-2: #252e3b; --surface-3: #2b3543; --surface-glass: #1f2733;
+  --scrim: rgba(8, 11, 16, 0.6);
+  --border: #374151; --border-strong: #4b586a;
+  --text: #f2f3f4; --text-2: #c5cbd4; --text-3: #a9b1bd;
+  --accent: #8dbdec; --accent-strong: #f2f3f4; --accent-bright: #8dbdec; --accent-soft: #2f4259; --accent-line: #4a688a;
+  --primary: #f2f3f4; --primary-hover: #ffffff; --on-primary: #1a2230;
+  --pos: #6fcf9c; --pos-soft: #24423a; --neg: #f28b82; --neg-soft: #46303a; --warn: #eaae5a; --warn-soft: #433a30; --focus: #8dbdec;
+}
+/* INK: what you steer with, and what stands over the town. White words in both themes. */
+:root[data-look="new"] .app :is(.topbar, .siderail, .map-rail, .map-controls, .panel, .primer-offer, .toast, .hover-tip) {
+  color-scheme: dark; color: var(--text);
+  --surface-0: #1a2230; --surface-1: #1a2230; --surface-2: #222c3b; --surface-3: #2a3546; --surface-glass: #1a2230;
+  --border: #364152; --border-strong: #4b586a;
+  --text: #ffffff; --text-2: #d6dbe2; --text-3: #b3bbc7;
+  --accent: #8dbdec; --accent-strong: #ffffff; --accent-bright: #8dbdec; --accent-soft: #33475f; --accent-line: #33475f;
+  --primary: #ffffff; --primary-hover: #dfe4ea; --on-primary: #1a2230;
+  --pos: #6fcf9c; --pos-soft: #24423a; --neg: #f28b82; --neg-soft: #46303a; --warn: #eaae5a; --warn-soft: #433a30; --focus: #8dbdec;
+}
+/* in the dark theme the frame is a step under the page, or the two would run together */
+:root[data-look="new"][data-theme="dark"] .app :is(.topbar, .siderail) { --surface-1: #161c26; --surface-glass: #161c26; }
+@media (prefers-color-scheme: dark) {
+  :root[data-look="new"]:not([data-theme]) .app :is(.topbar, .siderail) { --surface-1: #161c26; --surface-glass: #161c26; }
+}
+
+/* ---------- the bar: the game's name, the date, your figures ---------- */
+:root[data-look="new"] .app .topbar { left: 0; padding: 8px 16px 8px 24px; border: 0; }
+/* the name, the date and the figures never move: Back, which comes and goes with a word of any length, stands after them */
+:root[data-look="new"] .app .topbar-lead { display: contents; }
+:root[data-look="new"] .app .topbar-game { order: 1; }
+:root[data-look="new"] .app .nav-back { order: 2; }
+:root[data-look="new"] .app .nav-cluster-time { order: 3; margin-left: 0; }
+:root[data-look="new"] .app .nav-back { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 36px; max-width: 144px; box-shadow: none; line-height: 1.2; }
+:root[data-look="new"] .app .nav-back-to { font: var(--fw) var(--fs-small)/1.2 var(--font-ui); color: var(--text-3); }
+:root[data-look="new"] .app .nav-back-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+:root[data-look="new"] .app .bar-name { display: flex; flex-direction: column; gap: 2px; flex: none; max-width: 256px; white-space: nowrap; }
+:root[data-look="new"] .app .bar-name-game { font: var(--fw-strong) var(--fs-name)/1 var(--font-head); letter-spacing: -0.012em; }
+:root[data-look="new"] .app .bar-name-firm { overflow: hidden; text-overflow: ellipsis; font: var(--fw) var(--fs-small)/1.2 var(--font-ui); color: var(--text-3); }
+:root[data-look="new"] .app .topbar .tstat { border-left: 0; padding: 2px 8px; }
+:root[data-look="new"] .app .topbar .tstat.tstat-wide { border-left: 1px solid var(--border); padding-left: 16px; }
+:root[data-look="new"] .app .tstat-label { font-weight: var(--fw); }
+:root[data-look="new"] .app :is(.nav-back, .advance-btn, .advance-btn.advance-fast) { background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app :is(.nav-back, .advance-btn):hover:not(:disabled) { background: #374459; border-color: transparent; }
+:root[data-look="new"] .app :is(.nav-back, .advance-btn):active:not(:disabled) { background: #43526a; }
+:root[data-look="new"] .app .nav-back:disabled { visibility: hidden; }
+:root[data-look="new"] .app .advance-btn.advance-main { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+:root[data-look="new"] .app .advance-btn.advance-main:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+:root[data-look="new"] .app .advance-btn.advance-play-on { background: #157347; border-color: #157347; color: #ffffff; }
+:root[data-look="new"] .app .advance-btn.advance-play-on:hover:not(:disabled) { background: #1b8955; border-color: #1b8955; }
+:root[data-look="new"] .app .nav-cluster-time { gap: 4px; }
+
+/* ---------- the menu: it ends under its last word, and the town runs on below ---------- */
+:root[data-look="new"] .app .siderail {
+  top: var(--topbar-h, 56px); bottom: auto; max-height: calc(100% - var(--topbar-h, 56px));
+  border: 0; border-radius: 0 0 var(--radius) 0;
+}
+:root[data-look="new"] .app .rail-brand { display: none; }
+:root[data-look="new"] .app .siderail .siderail-scroll { padding: 0; }
+:root[data-look="new"] .app .siderail .siderail-scroll .rail-item {
+  flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 4px;
+  border-radius: 0; color: var(--text); font-size: var(--fs-body);
+}
+:root[data-look="new"] .app .siderail .siderail-scroll .rail-label { flex: none; max-width: 100%; }
+:root[data-look="new"] .app .desk-mark { width: 24px; height: 24px; fill: currentColor; stroke: none; }
+:root[data-look="new"] .app .siderail .siderail-scroll .rail-item:hover { background: var(--surface-3); }
+/* the open desk takes the page's color and joins it */
+:root[data-look="new"] .app .siderail .siderail-scroll .rail-item.on { background: #f7f7f5; color: #1a2230; }
+:root[data-look="new"][data-theme="dark"] .app .siderail .siderail-scroll .rail-item.on { background: #1f2733; color: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root[data-look="new"]:not([data-theme]) .app .siderail .siderail-scroll .rail-item.on { background: #1f2733; color: #ffffff; }
+}
+:root[data-look="new"] .app .siderail .rail-badge {
+  position: absolute; top: 4px; left: 58px; min-width: 18px; height: 18px; padding: 0 4px;
+  background: #ffffff; color: #1a2230; border-radius: var(--radius);
+}
+:root[data-look="new"] .app .siderail .rail-item.on .rail-badge:not(.rail-badge-warn) { background: #1a2230; color: #ffffff; }
+:root[data-look="new"] .app .siderail .rail-badge-warn { background: #c5352b; color: #ffffff; }
+:root[data-look="new"] .app .siderail .rail-foot { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 4px 0; }
+:root[data-look="new"] .app .siderail .rail-foot > :is(.rail-item, .city-pick) { flex: none; }
+:root[data-look="new"] .app .siderail .rail-foot .rail-item { min-height: 24px; padding: 2px 4px; border-radius: 0; color: var(--text-3); }
+:root[data-look="new"] .app .siderail .rail-foot .rail-item:is(:hover, .on) { color: var(--text); background: var(--surface-3); }
+:root[data-look="new"] .app .siderail .rail-foot > .rail-collapse { display: none; }
+
+/* ---------- a page: flat, from the menu to the town ---------- */
+/* the scroll box is only as wide as the page, so what is beside it is the living town and not a veil */
+:root[data-look="new"] .app .page-backdrop {
+  right: auto; width: var(--page-w); padding: var(--topbar-h, 56px) 0 0; background: var(--surface-0);
+}
+:root[data-look="new"] {
+  --page-w: calc(100vw - var(--rail-w, 100px));
+}
+@media (min-width: 1360px) { :root[data-look="new"] { --page-w: calc(100vw - var(--rail-w, 100px) - 200px); } }
+@media (min-width: 1500px) { :root[data-look="new"] { --page-w: min(1260px, calc(100vw - var(--rail-w, 100px) - 320px)); } }
+:root[data-look="new"] .app .page {
+  max-width: none; min-height: 100%; border: 0; box-shadow: none; border-radius: 0; background: none; padding: 0 48px 48px;
+}
+:root[data-look="new"] .app .page-head { margin: 0 -48px 0; padding: 24px 48px 8px; background: none; border: 0; }
+:root[data-look="new"] .app .page-title { font: var(--fw-strong) var(--fs-page)/1.1 var(--font-head); letter-spacing: -0.018em; }
+:root[data-look="new"] .app .page-close { border-color: transparent; background: var(--surface-3); }
+:root[data-look="new"] .app .desk-tabs { margin: 0 -48px 16px; padding: 0 48px; gap: 24px; background: none; border: 0; }
+:root[data-look="new"] .app .desk-tab { padding: 8px 0; font-weight: var(--fw); color: var(--text-3); }
+:root[data-look="new"] .app .desk-tab.on { font-weight: var(--fw-strong); }
+:root[data-look="new"] .app .page-nav { top: 0; margin: 0 -48px 16px; padding: 8px 48px; background: var(--surface-0); }
+:root[data-look="new"] .app :is(.page-section-head, .page-section:not(:has(*))) { font: var(--fw-strong) var(--fs-large)/1.25 var(--font-head); }
+/* the shared page slides in from the menu; it is whole from its first frame */
+@keyframes late-page { from { transform: translateX(-24px); } }
+:root[data-look="new"] .app .page-backdrop { animation: late-page 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { :root[data-look="new"] .app .page-backdrop { animation: none; } }
+/* a desk that takes the whole window (the Build desk) still does */
+:root[data-look="new"] .app .page-backdrop:has(.pf-room) { width: auto; right: 0; }
+
+/* ---------- pieces, flat: a shade in place of a line ----------
+   :where() keeps the mark out of the count, so a rule of a special button (solid, chosen, red) still beats the plain one. */
+:where(:root[data-look="new"]) .app :is(.btn, .year-rail-go, .btn-mini) { background: var(--surface-3); border-color: transparent; }
+:where(:root[data-look="new"]) .app .btn:hover:not(:disabled),
+:where(:root[data-look="new"]) .app :is(.year-rail-go, .btn-mini):hover { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); border-color: transparent; }
+:where(:root[data-look="new"]) .app .btn:active:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 76%, var(--text)); }
+:root[data-look="new"] .app .btn:is(.btn-sell, .btn-danger) { background: var(--surface-3); border-color: transparent; }
+:root[data-look="new"] .app .btn:is(.btn-sell, .btn-danger):hover:not(:disabled) { background: var(--neg-soft); }
+:root[data-look="new"] .app :is(.btn.btn-on, .btn-mini.on, .chip-owned, .chip-watch) { border-color: transparent; box-shadow: none; }
+:root[data-look="new"] .app .seg { background: none; border-color: transparent; padding: 0; }
+:root[data-look="new"] .app .seg-btn { border-radius: var(--radius); font-weight: var(--fw); }
+:root[data-look="new"] .app .seg-btn.on { box-shadow: none; font-weight: var(--fw-strong); }
+:root[data-look="new"] .app .page-nav-chip { font-weight: var(--fw); }
+:root[data-look="new"] .app .page-nav-chip.on { border-color: transparent; font-weight: var(--fw-strong); }
+/* a table: lines between its rows and nothing round it, its words in line with the page's name */
+:root[data-look="new"] .app .page .tbl { border: 0; border-radius: 0; background: none; overflow: visible; }
+:root[data-look="new"] .app .page .tbl th { background: none; font-weight: var(--fw); border-bottom-color: var(--border-strong); }
+:root[data-look="new"] .app .page .tbl :is(th.th-sort-on, th.on) { font-weight: var(--fw-strong); }
+:root[data-look="new"] .app .page .tbl :is(th, td):first-child { padding-left: 0; }
+:root[data-look="new"] .app .page .tbl :is(th, td):last-child { padding-right: 0; }
+:root[data-look="new"] .app .page .tbl:not(.tbl-static) tbody tr:hover :is(td:first-child, td:last-child) { box-shadow: -8px 0 0 var(--surface-2); }
+:root[data-look="new"] .app .page .tbl:not(.tbl-static) tbody tr:hover td:last-child { box-shadow: 8px 0 0 var(--surface-2); }
+
+/* a building's page: its figures stand under one line, not in six boxes */
+:root[data-look="new"] .app .pf-vitals { gap: 0 24px; border-bottom: 1px solid var(--border); }
+:root[data-look="new"] .app .pf-vital { padding-inline: 0; background: none; border-color: transparent; }
+:root[data-look="new"] .app .pf-vital-btn:hover .pf-vital-v { color: var(--accent); }
+
+/* its rooms: a line over each and its name in the paper's face. The Build desk keeps its own frames. */
+:root[data-look="new"] .app .pf:not(.pf-room) :is(.pf-card, .pf-cal) { padding-inline: 0; background: none; border-width: 1px 0 0; border-radius: 0; }
+:root[data-look="new"] .app .pf:not(.pf-room) .pf-stage { padding: 0; background: none; border: 0; }
+:root[data-look="new"] .app .pf:not(.pf-room) .pf-h { font: var(--fw-strong) var(--fs-large)/1.25 var(--font-head); }
+:root[data-look="new"] .app .pf-h-note { font-family: var(--font-ui); }
+:root[data-look="new"] .app .pf:not(.pf-room) .pf-main { column-gap: 32px; }
+:root[data-look="new"] .app .pf-said-t { padding-left: 0; border-left: 0; }
+/* small either or choices: plain words, the chosen one on a shade */
+:root[data-look="new"] .app :is(.view-switch, .pf-seg-ctl) { padding: 0; background: none; border-color: transparent; }
+:root[data-look="new"] .app .view-chip.on { box-shadow: none; font-weight: var(--fw-strong); }
+:root[data-look="new"] .app .pf-seg-btn { padding: 4px 8px; }
+:root[data-look="new"] .app .pf-seg-btn.on { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-strong); }
+:root[data-look="new"] .app :is(.mkt-tab.on, .chip.chip-pressed) { border-color: transparent; }
+:root[data-look="new"] .app .mkt-tab:not(.on) { font-weight: var(--fw); }
+:root[data-look="new"] .app .lz .nx-dt { border: 0; }
+:root[data-look="new"] .app .page .nx-dt-table th { background: none; border-bottom-color: var(--border-strong); }
+:root[data-look="new"] .app .page .nx-dt-table :is(th, td):first-child { padding-left: 0; }
+:root[data-look="new"] .app .page .loi { padding: 16px 0; background: none; border-width: 1px 0 0; border-radius: 0; }
+
+/* ---------- a card that wants an answer ---------- */
+:root[data-look="new"] .app .modal { border: 0; }
+:root[data-look="new"] .app .modal-title { font-family: var(--font-head); }
+:root[data-look="new"] .app .modal-actions { background: none; }
+
+/* ---------- over the town ---------- */
+:root[data-look="new"] .app :is(.panel, .map-controls, .primer-offer, .toast, .map-rail-toggle) { border-color: transparent; }
+:root[data-look="new"] .app .map-rail :is(.year-rail, .map-hud, .cycle-digest) { border-color: transparent; }
+:root[data-look="new"] .app .docket-kicker { font: var(--fw-strong) var(--fs-large)/1.2 var(--font-head); }
+:root[data-look="new"] .app .panel-address { font-family: var(--font-head); }
+:root[data-look="new"] .app .map-controls-btn { font-weight: var(--fw); color: var(--text-2); }
+:root[data-look="new"] .app .map-controls-btn.on { font-weight: var(--fw-strong); }
+/* news of you is a clipping: the page's own color in both themes, its headline in the paper's face */
+:root[data-look="new"] .app .lease-toast {
+  --surface-1: #f7f7f5; --surface-3: #e9ebec; --border: #dcdedf; --text: #1a2230; --text-2: #465060; --text-3: #565f6d;
+  border: 0;
+}
+:root[data-look="new"] .app .lease-toast.is-good .lease-toast-head { background: #157347; }
+:root[data-look="new"] .app .lease-toast.is-bad .lease-toast-head { background: #b3261e; }
+:root[data-look="new"] .app .lease-toast-who { font: var(--fw-strong) var(--fs-head)/1.3 var(--font-head); }
+/* beside a page the town has room for it, with all it says */
+@media (min-width: 1500px) {
+  :root[data-look="new"] .app:has(.page-backdrop) .lease-toasts { top: 72px; bottom: auto; right: 16px; }
+  :root[data-look="new"] .app:has(.page-backdrop) .lease-toast-row > .lease-toast-kv { display: grid; }
+  :root[data-look="new"] .app:has(.page-backdrop) .lease-toast-line { display: block; }
+  :root[data-look="new"] .app:has(.page-backdrop) .toast-stack { left: calc(var(--rail-w, 0px) + var(--page-w) / 2); max-width: calc(var(--page-w) - 96px); }
+}
+
+/* ---------- the title page and the wait (TitlePage.tsx): the town, its name behind the towers, the choices on the sea ---------- */
+@media (max-height: 900px) { :root[data-look="new"] { --fs-menu: 20px; } }
+:root[data-look="new"] .app .title { overflow: hidden; background: #10273a; color: #ffffff; }
+:root[data-look="new"] .app .title-art { position: absolute; left: 50%; top: 0; width: max(100vw, min(177.78vh, 112vw)); aspect-ratio: 16 / 9; transform: translateX(-50%); }
+:root[data-look="new"] .app .title-art > * { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+:root[data-look="new"] .app .title-art text { fill: #1a2230; font: var(--fw-strong) var(--fs-masthead) var(--font-head); letter-spacing: -0.026em; }
+:root[data-look="new"] .app .title-art > .title-towers { left: 26.667%; top: 20.463%; width: 43.958%; height: 11.019%; }
+:root[data-look="new"] .app .title-name { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+:root[data-look="new"] .app :is(.title-menu, .title > .start-wait) { position: absolute; left: 5.8vw; bottom: 3.7vh; }
+:root[data-look="new"] .app .title-menu { display: flex; flex-direction: column; align-items: flex-start; }
+:root[data-look="new"] .app :is(.title-game, .title > .start-wait .start-title) { font: var(--fw-strong) var(--fs-menu)/1.25 var(--font-head); color: #ffffff; text-shadow: none; }
+:root[data-look="new"] .app .title-game { margin-bottom: 16px; }
+:root[data-look="new"] .app .title-game > span { display: block; margin-top: 4px; font: var(--fw) var(--fs-head)/1.25 var(--font-ui); }
+:root[data-look="new"] .app .title-go {
+  min-width: 232px; min-height: 48px; margin-bottom: 12px; padding: 8px 24px; cursor: pointer;
+  background: #ffffff; color: #1a2230; border: 0; border-radius: var(--radius); font: var(--fw-strong) var(--fs-large)/1 var(--font-ui);
+}
+:root[data-look="new"] .app .title-go:hover { background: #dfe4ea; }
+:root[data-look="new"] .app .title-item { padding: 2px 0; background: none; border: 0; color: #ffffff; cursor: pointer; font: var(--fw-strong) var(--fs-menu)/1.4 var(--font-head); }
+:root[data-look="new"] .app .title-item:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+:root[data-look="new"] .app :is(.title-go, .title-item):focus-visible { outline: 2px solid #8dbdec; outline-offset: 4px; }
+:root[data-look="new"] .app .title-err { max-width: 420px; margin-top: 12px; padding: 8px 12px; background: #b3261e; border-radius: var(--radius); font-size: var(--fs-text); }
+:root[data-look="new"] .app .title > .start-wait { margin: 0; padding: 0; text-align: left; }
+:root[data-look="new"] .app .title .start-rise { margin: 0; }
+:root[data-look="new"] .app .title :is(.start-rise-row i, .start-wait-line) { color: #d6dbe2; }
+:root[data-look="new"] .app .title .start-bar { background: rgba(255, 255, 255, 0.28); }
+:root[data-look="new"] .app .title .start-bar span { background: #ffffff; }
+:root[data-look="new"] .app .title-card { width: min(560px, calc(100vw - 48px)); max-width: none; }
+:root[data-look="new"] .app .title-card-wide { width: min(880px, calc(100vw - 48px)); }
+:root[data-look="new"] .app .title-licenses { max-height: 40vh; margin: 8px 0 0; padding: 12px; overflow: auto; background: var(--surface-2); font-size: var(--fs-small); white-space: pre-wrap; }
+
+/* ---------- a new game: the same page as in play ---------- */
+:root[data-look="new"] .app .setup { background: var(--surface-0); color: var(--text); }
+:root[data-look="new"] .app .setup .start-title { font: var(--fw-strong) var(--fs-page)/1.1 var(--font-head); letter-spacing: -0.018em; color: var(--text); text-shadow: none; }
+:root[data-look="new"] .app .setup .setup-back { background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .setup .setup-back:hover { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+:root[data-look="new"] .app .setup :is(.hs-form, .hs-card) { background: none; border: 0; color: var(--text); }
+:root[data-look="new"] .app .setup .hs-card { padding-inline: 0; }
+:root[data-look="new"] .app .setup :is(.hs-row, .hs-sec) { padding-inline: 0; }
+:root[data-look="new"] .app .setup :is(.hs-label, .hs-note, .hs-map-line, .hs-seg-sub, .hs-card-k, .hs-card-note, .hs-town-cap .hs-note) { color: var(--text-3); }
+:root[data-look="new"] .app .setup .hs-label { font-weight: var(--fw); }
+:root[data-look="new"] .app .setup .hs-sec { font: var(--fw-strong) var(--fs-large)/1.25 var(--font-head); color: var(--text); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map, .hs-btn) { background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .setup .hs-seg-btn { margin-left: 0; border-width: 0 1px 0 0; border-right-color: var(--surface-0); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map, .hs-btn):hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+:root[data-look="new"] .app .setup :is(.hs-seg-btn, .hs-map).on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+:root[data-look="new"] .app .setup :is(.hs-map.on .hs-map-line, .hs-seg-btn.on .hs-seg-sub) { color: inherit; }
+:root[data-look="new"] .app .setup .hs-input { background: var(--surface-1); color: var(--text); }
+:root[data-look="new"] .app .setup :is(.hs-slider-val, .hs-town-cap) { color: var(--text); }
+:root[data-look="new"] .app .setup .hs-town-name { font-family: var(--font-head); }
+:root[data-look="new"] .app .setup .start-foot { background: #1a2230; border-top-color: transparent; }
+:root[data-look="new"] .app .setup .start-foot-town { color: #ffffff; }
+:root[data-look="new"] .app .setup .start-foot-note { color: #b3bbc7; }
+:root[data-look="new"] .app .setup .start-go { background: #ffffff; border-color: #ffffff; color: #1a2230; }
+:root[data-look="new"] .app .setup .start-go:hover:not(:disabled) { background: #dfe4ea; }
+/* the saves, on the title page's card */
+:root[data-look="new"] .app .title-card .hm-table :is(th, .hm-setup, .hm-chip) { color: var(--text-3); }
+:root[data-look="new"] .app .title-card .hm-table :is(th, td):first-child { padding-left: 0; }
+:root[data-look="new"] .app .title-card .hm-table :is(th, td):last-child { padding-right: 0; }
+:root[data-look="new"] .app .title-card .hm-load { padding: 4px 12px; background: var(--surface-3); border-color: transparent; color: var(--text); }
+:root[data-look="new"] .app .title-card .hm-load:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }

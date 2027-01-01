@@ -1,235 +1,297 @@
-//! TAPERING SHARDS, after One Vanderbilt, New York (KPF): four leaning volumes of different heights round a core, pale
-//! ceramic floor bands, screened slanted tops, an open lantern and a mast, on a glass hall whose soffit lifts to the corner.
+//! TAPERED GLASS, after One Vanderbilt, East 42nd Street, New York (KPF, 2020): one glass tower whose four sides lean in a
+//! little, a band of pale terracotta at every floor, a top like a wedge with its ridge near the back, and on a tall one the
+//! same slant once more lower down in front. The slants are the wall itself, bent. On the street a high glass hall under a
+//! terracotta soffit that rises to the corner. One shape, one street level; as a wing (`Lot::under`) the same hall and the
+//! same wall, straight up to a flat roof.
+use crate::kit::*;
 use crate::mesh::*;
 use crate::{Info, Lot};
 
+const GH: f64 = 5.4;
 const FL: f64 = 3.55;
-/// the hall under the volumes
-const POD: f64 = 4.0 * FL;
-/// half width of the dark slot between volumes
-const G: f64 = 0.55;
-/// a wall that looks into a slot all the way up (see `volume`)
-const DEEP: f64 = 1e9;
+/// the floors the hall on the street is high: the same in the smallest and the tallest, and in a wing
+const HALL: i32 = 3;
+/// the terracotta band of a floor: from how far under it to how far over it
+const BAND: V2 = [-0.34, 0.34];
+/// how far the hall's glass stands back
+const BACK: f64 = 1.0;
 
-fn count(x: f64) -> usize { round_even(x) as usize }
-
-struct S<'a> { m: &'a mut Mesh, w: f64, d: f64, h: f64, mx: f64, my: f64 }
+/// The body: half its plan at the foot, how far each side leans in from `zb` to `zh`, and its front and its back as seen from
+/// the side: how far north they stand at each height, slants and all. The two meet in the ridge.
+struct Body { x: f64, y: f64, lean: f64, zb: f64, zh: f64, front: Vec<V2>, back: Vec<V2> }
+/// where a line of (height, place) pairs is at this height
+fn along(line: &[V2], z: f64) -> f64 {
+    for q in line.windows(2) { if z <= q[1][0] + 1e-9 { return q[0][1] + (q[1][1] - q[0][1]) * (z - q[0][0]) / (q[1][0] - q[0][0]).max(1e-9) } }
+    line[line.len() - 1][1]
+}
+impl Body {
+    fn inn(&self, z: f64) -> f64 { self.lean * (z - self.zb) / (self.zh - self.zb) }
+    fn x(&self, z: f64) -> f64 { self.x - self.inn(z) }
+    fn y(&self, z: f64) -> f64 { self.y - self.inn(z) }
+    fn south(&self, z: f64) -> f64 { along(&self.front, z) }
+    fn north(&self, z: f64) -> f64 { along(&self.back, z) }
+}
+/// One face: which way it looks (0 south, 1 east, 2 north, 3 west), its panes across, and the number of its first one. The
+/// south and the north one go on over the slants; the other two are cut off along them.
+#[derive(Clone, Copy)]
+struct Face { side: usize, n: usize, first: usize }
+impl Face {
+    /// the line that this face follows, for the south and the north one
+    fn line<'a>(&self, b: &'a Body) -> Option<&'a [V2]> { match self.side { 0 => Some(&b.front), 2 => Some(&b.back), _ => None } }
+    /// its two ends at a height, left and right as seen from outside; `whole`: an east or west one without the slants
+    fn ends(&self, b: &Body, z: f64, whole: bool) -> [V2; 2] {
+        let (x, y, s, n) = (b.x(z), b.y(z), b.south(z), b.north(z));
+        let (s, n) = if whole { (-y, y) } else { (s, n) };
+        match self.side { 0 => [[-x, b.south(z)], [x, b.south(z)]], 1 => [[x, s], [x, n]], 2 => [[x, b.north(z)], [-x, b.north(z)]], _ => [[-x, n], [-x, s]] }
+    }
+    /// which way it looks at a height: out, and up on a slant
+    fn o(&self, b: &Body, z: f64) -> V3 {
+        let o = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]][self.side];
+        let Some(l) = self.line(b) else { return [o[0], o[1], 0.0] };
+        let (i, z) = (l.len() - 2, z + 1e-6);
+        let q = l.windows(2).find(|q| z <= q[1][0]).unwrap_or(&l[i..]);
+        let (up, run) = (q[1][0] - q[0][0], (q[1][1] - q[0][1]).abs());
+        let s = up / up.hypot(run);
+        // (a wall that only leans in a little looks straight out)
+        if s > 0.99 { [o[0], o[1], 0.0] } else { [o[0] * s, o[1] * s, run / up.hypot(run)] }
+    }
+    fn at(&self, b: &Body, t: f64, z: f64, out: f64) -> V3 { self.by(b, t, z, out, self.o(b, z)) }
+    fn by(&self, b: &Body, t: f64, z: f64, out: f64, o: V3) -> V3 { let e = self.ends(b, z, true); let p = lerp2(e[0], e[1], t); [p[0] + o[0] * out, p[1] + o[1] * out, z + o[2] * out] }
+    /// how far along the whole face its two ends are at a height (0 to 1)
+    fn cut(&self, b: &Body, z: f64) -> V2 {
+        let (w, e) = (self.ends(b, z, true), self.ends(b, z, false));
+        let l = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        let f = |p: V2| (p[0] - w[0][0]).hypot(p[1] - w[0][1]) / l;
+        [f(e[0]), f(e[1])]
+    }
+    /// up to where the upright at `t` goes: on an east or west face until it meets a slant
+    fn top(&self, b: &Body, t: f64, hi: f64) -> f64 {
+        if self.line(b).is_some() { return hi }
+        let mut zs: Vec<f64> = b.front.iter().chain(&b.back).map(|q| q[0]).filter(|z| *z < hi - 1e-6).collect();
+        zs.push(hi);
+        zs.sort_by(|a, b| a.total_cmp(b));
+        // (the slant in front and the one at the back each for itself, the lower counts)
+        let mut top = hi;
+        for end in 0..2 {
+            let g = |z: f64| { let c = self.cut(b, z); if end == 0 { t - c[0] } else { c[1] - t } };
+            for q in zs.windows(2) { let (g0, g1) = (g(q[0]), g(q[1])); if g1 < -1e-6 { top = top.min(if g0 <= 0.0 { q[0] } else { q[0] + (q[1] - q[0]) * g0 / (g0 - g1) }); break } }
+        }
+        top
+    }
+}
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
-    let (w, d) = (lot.w, lot.d);
-    let mut s = S { m, w, d, h: lot.floors as f64 * FL, mx: w * 0.02, my: -d * 0.05 };
-    s.tower()
+    let n = (lot.floors as i32).max(HALL.min(lot.floors as i32)).max(2);
+    let mut k = Kit::new(m, lot, GH, FL);
+    k.n = n;
+    let (x, y) = (lot.w / 2.0 - 0.5, lot.d / 2.0 - 0.5);
+    let zb = k.z(HALL.min(n));
+    k.foot(HALL.min(n));
+    k.info.eaves = k.z(n);
+    let ring = rect(-x, -y, x, y);
+    if lot.under {
+        hall(&mut k, &ring, zb, [GH - 0.3; 4], 1.5);
+        let zh = k.z(n) + 1.0;
+        let up = |y: f64| vec![[zb, y], [zh.max(zb + 1.0), y]];
+        let b = Body { x, y, lean: 0.0, zb, zh: zh.max(zb + 1.0), front: up(-y), back: up(y) };
+        faces(&mut k, &b, zh);
+        let top = k.z(n);
+        k.roof(&ring, top, 1.0, "Ceramic", "Ceramic", "Roof", false);
+        k.area(&ring, n);
+        return k.info;
+    }
+    let (w, h) = (2.0 * x.min(y), k.z(n));
+    let slim = h / w;
+    // the wedge on top: it rises to a ridge near the back, two thirds as high as the tower is wide, never much of a low one,
+    // and falls from there in a short steep slope. Both start where a floor does
+    let share = cl(0.06 * slim - 0.02, 0.14, 0.37).min(1.0 - 8.4 / w).max(0.05);
+    let lean = share * w / 2.0;
+    let rise = cl(1.05 * (2.0 * y - 2.0 * lean), 0.45 * w, 0.78 * w).min(0.155 * h);
+    let rows = (rise / FL).round().max(2.0);
+    let zl = h + 0.6;
+    let zh = zl + rows * FL;
+    let mut b = Body { x, y, lean, zb, zh, front: vec![], back: vec![] };
+    let ridge = b.y(zh) - cl(0.16 * w, 2.2, 5.0);
+    let zr = zh - rows.min(3.0) * FL;
+    b.back = vec![[zb, y], [zr, b.y(zr)], [zh, ridge]];
+    // the same cut once more, lower down in front, on a tall one: three floors high
+    b.front = if n >= 50 && w > 17.0 {
+        let step = cl(0.15 * w, 3.5, 6.5).min(0.24 * 2.0 * y);
+        let za = k.z(n - (cl(0.95 * w / FL + 3.0, 9.0, 0.26 * n as f64).round() as i32)) + 0.6;
+        let zc = za + 3.0 * FL;
+        vec![[zb, -y], [za, -b.y(za)], [zc, step - b.y(zc)], [zl, step - b.y(zl)], [zh, ridge]]
+    } else { vec![[zb, -y], [zl, -b.y(zl)], [zh, ridge]] };
+    // the soffit of the hall rises to the street corner
+    let (low, high) = (GH - 0.3, zb - cl(0.05 * w, 1.3, 2.2));
+    hall(&mut k, &ring, zb, [low, high, low + (high - low) * 0.35, low], 3.0);
+    faces(&mut k, &b, zh);
+    // the ridge
+    k.beam([-b.x(zh) - 0.1, ridge, zh], [b.x(zh) + 0.1, ridge, zh], 0.25, "Ceramic");
+    // its floors, a plate each
+    for f in 0..n { let z = k.z(f); let (z, w) = (z.max(zb), f < HALL); k.info.area += if w { 4.0 * x * y } else { 2.0 * b.x(z) * (b.y(z) - b.south(z)) } }
+    k.info
 }
 
-/// One leaning volume: its plan at the foot (`b`, at `z0`) and at its own highest point (`t`), and the height of each corner.
-struct Vol { b: Vec<V2>, t: Vec<V2>, tops: [f64; 4], z0: f64, zt: f64 }
-impl Vol {
-    fn new(b: Vec<V2>, t: Vec<V2>, tops: [f64; 4], z0: f64) -> Vol { let zt = tops.iter().fold(f64::MIN, |a, b| a.max(*b)); Vol { b, t, tops, z0, zt } }
-    /// corner i at height z
-    fn at(&self, i: usize, z: f64) -> V3 { at(lerp2(self.b[i], self.t[i], (z - self.z0) / (self.zt - self.z0)), z) }
-    /// the point a share t along wall i at height z
-    fn on(&self, i: usize, t: f64, z: f64) -> V3 { lerp(self.at(i, z), self.at((i + 1) % 4, z), t) }
+/// The four walls of the body, up to `top`.
+fn faces(k: &mut Kit, b: &Body, top: f64) {
+    let count = |l: f64| 2 * (l / 3.0).round().max(1.0) as usize;
+    let (nx, ny) = (count(2.0 * b.x), count(2.0 * b.y));
+    for (side, n, first) in [(0, nx, 0), (1, ny, nx), (2, nx, nx + ny), (3, ny, 2 * nx + ny)] { skin(k, b, Face { side, n, first }, [b.zb, top]) }
 }
-
-impl S<'_> {
-    /// `seen`: walls to dress; `from`: up to this height a wall looks into a slot a metre wide, or stands inside a neighbour: the
-    /// middle and far levels leave it bare there (DEEP: all of it but the teeth over its roof)
-    fn volume(&mut self, v: &Vol, seen: [bool; 4], from: [f64; 4]) {
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            let (ti, tj) = (v.tops[i], v.tops[j]);
-            let (a0, b0, a1, b1) = (v.at(i, v.z0), v.at(j, v.z0), v.at(i, ti), v.at(j, tj));
-            let l = (b0[0] - a0[0]).hypot(b0[1] - a0[1]);
-            self.m.quad_uv("Glass", a0, b0, b1, a1, [[0.0, v.z0], [l, v.z0], [l, tj], [0.0, ti]], [l, self.h * 1.02]);
-            if !seen[i] { continue }
-            let d = norm(sub(b0, a0));
-            let o = [d[1], -d[0], 0.0];
-            let crown = ti.min(tj) - 2.35 * FL;
-            let from = if self.m.near() { v.z0 } else { from[i].max(v.z0) };
-            let mut f = round_even(v.z0 / FL) + 1.0;
-            while f * FL < crown {
-                let z = f * FL;
-                f += 1.0;
-                if z < from { continue }
-                let (a, b, h, e, k) = (v.at(i, z), v.at(j, z), 0.86, 0.30, 0.10);
-                // a folded ceramic band: the lower edge kicks out, so the face looks up at the sky and stays pale from above
-                let p = |q: V3, e: f64, dz: f64| add(add(q, mul(o, e)), [0.0, 0.0, dz]);
-                let (a2, b2) = (p(a, e, -h * 0.55), p(b, e * 0.45, -h * 0.55));
-                self.m.quad("Ceramic", a2, b2, p(b, 0.03, 0.0), p(a, 0.03, 0.0));
-                if self.m.near() { self.m.quad("Ceramic", p(a, k, -h), p(b, k, -h), b2, a2) }
+/// The glass of one face with a terracotta band a floor and thin uprights, the same on its slants as on its walls.
+fn skin(k: &mut Kit, b: &Body, f: Face, [lo, hi]: V2) {
+    if hi - lo < 0.2 { return }
+    let level = k.m.l;
+    let v = |z: f64| 3.55 * if z < GH { z / GH } else { 1.0 + (z - GH) / FL };
+    // heights at which the glass is cut into pieces: every floor close up, every few further off, and where the face bends
+    let each = k.m.pick(1, 4, 8);
+    let first = ((lo - GH) / FL).floor() as i32 + 2;
+    let mut cuts: Vec<f64> = vec![lo, hi];
+    let mut j = first;
+    while GH + FL * (j - 1) as f64 + 0.05 < hi { let z = GH + FL * (j - 1) as f64; if z > lo + 0.05 && j % each == 0 { cuts.push(z) } j += 1 }
+    // (where it bends)
+    let bends: Vec<f64> = match f.line(b) { Some(l) => l.to_vec(), None => [&b.front[..], &b.back[..]].concat() }.iter().map(|q| q[0]).filter(|z| *z > lo + 0.01 && *z < hi - 0.01).collect();
+    cuts.extend(&bends);
+    cuts.sort_by(|a, b| a.total_cmp(b));
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    let long = 1.6 * (f.first + f.n + 64) as f64;
+    let over = 3.55 * (k.n + 20) as f64;
+    let u = |t: f64| 1.6 * (f.first as f64 + 1.0 + t * f.n as f64);
+    for q in cuts.windows(2) {
+        if q[1] - q[0] < 1e-3 { continue }
+        let (a, c) = (f.cut(b, q[0]), f.cut(b, q[1]));
+        let p = [f.at(b, a[0], q[0], 0.0), f.at(b, a[1], q[0], 0.0), f.at(b, c[1], q[1], 0.0), f.at(b, c[0], q[1], 0.0)];
+        k.m.quad_uv("Glass", p[0], p[1], p[2], p[3], [[u(a[0]), v(q[0])], [u(a[1]), v(q[0])], [u(c[1]), v(q[1])], [u(c[0]), v(q[1])]], [long, over]);
+    }
+    // a band of terracotta at every floor: its lower edge stands out, so that its face catches the sky
+    let mut j = first - 1;
+    loop {
+        let z = GH + FL * (j - 1) as f64;
+        // (as broad on a slant as on a wall)
+        let s = { let o = f.o(b, z); o[0].hypot(o[1]) };
+        let (y0, y1) = ((z + BAND[0] * s).max(lo), (z + BAND[1] * s).min(hi));
+        j += 1;
+        if z + BAND[0] > hi { break }
+        if y1 - y0 < 0.15 * s { continue }
+        let (a, c) = (f.cut(b, y0), f.cut(b, y1));
+        if a[1] - a[0] < 0.01 { continue }
+        let p = |t: f64, z: f64, e: f64| f.at(b, t, z, e);
+        if level > 0 {
+            let (e0, e1, mat) = if level == 1 { (0.20, 0.07, "CeramM") } else { (0.10, 0.10, "CeramF") };
+            k.m.quad(mat, p(a[0], y0, e0), p(a[1], y0, e0), p(c[1], y1, e1), p(c[0], y1, e1));
+            continue;
+        }
+        // (close up it is made of tiles, one or two panes long, each turned a little against the next)
+        let each = if (f.n * k.n as usize) < 2600 { 1 } else { 2 };
+        let out = |i: usize| if (i / each) % 2 == 0 { 0.27 } else { 0.13 };
+        let l = |t: f64| t * f.n as f64;
+        let mut i = (l(a[0]).floor() as usize / each) * each;
+        while (i as f64) < l(a[1]) - 1e-6 {
+            // its two ends below and above, as far as the face goes there
+            let (t0, t1) = (i as f64 / f.n as f64, (i + each) as f64 / f.n as f64);
+            let (q0, q1, r0, r1) = (t0.max(a[0]), t1.min(a[1]), t0.max(c[0]).min(c[1]), t1.min(c[1]).max(c[0]));
+            let e = |t: f64| out(i) + (out(i + each) - out(i)) * cl((t - t0) / (t1 - t0), 0.0, 1.0);
+            let q = [p(q0, y0, e(q0)), p(q1, y0, e(q1)), p(r1, y1, 0.07), p(r0, y1, 0.07)];
+            k.m.poly("Ceramic", &[q[0], q[1], q[2]]);
+            if r1 - r0 > 1e-6 { k.m.poly("Ceramic", &[q[0], q[2], q[3]]) }
+            k.m.quad("Ceramic", p(q0, y0, 0.0), p(q1, y0, 0.0), q[1], q[0]);
+            i += each;
+        }
+        k.m.quad("Ceramic", p(c[0], y1, 0.07), p(c[1], y1, 0.07), p(c[1], y1, 0.0), p(c[0], y1, 0.0));
+    }
+    // the uprights, a stronger one every fourth pane and at the ends, as high as the face is there; one piece a slant
+    let l = if f.side % 2 == 0 { 2.0 * b.x } else { 2.0 * b.y };
+    let mut legs = vec![lo];
+    if f.line(b).is_some() { legs.extend(&bends) }
+    legs.push(hi);
+    for (j, leg) in legs.windows(2).enumerate() {
+        let (z0, o) = (leg[0], f.o(b, leg[0] + 0.01));
+        let slant = o[2] > 0.0;
+        for i in 0..=f.n {
+            let (t, last) = (i as f64 / f.n as f64, i == 0 || i == f.n);
+            let strong = i % 4 == 0 || last;
+            // (from the middle distance the three thin ones between two strong ones are one flat line, as broad as the three)
+            let three = level == 1 && i % 4 == 2 && !last;
+            if level > 0 && !strong && !three || level == 2 && !last { continue }
+            // (along a slant the edge is a thin line)
+            let (h, out) = if last { if slant { (0.05, 0.20) } else { (0.17, 0.27) } } else if strong { (0.07, 0.34) } else { (if three { 0.105 } else { 0.035 }, 0.12) };
+            // (under a slant it ends just below the edge)
+            let z1 = f.top(b, t, leg[1]);
+            let z1 = if z1 < leg[1] - 0.01 { z1 - 0.2 } else { z1 };
+            if z1 - z0 < 0.5 { continue }
+            let (h, side, mat) = (h / l, if slant { 0.20 } else { 0.27 } / l, if last { "Ceramic" } else { "Metal" });
+            let (t0, t1) = if i == 0 { (-side, h) } else if last { (1.0 - h, 1.0 + side) } else { (t - h, t + h) };
+            let p = |t: f64, z: f64, e: f64| f.by(b, t, z, e, o);
+            k.m.quad(mat, p(t0, z0, out), p(t1, z0, out), p(t1, z1, out), p(t0, z1, out));
+            if three { continue }
+            // (its ends, seen from the street and over a parapet)
+            if b.lean == 0.0 || level == 0 && f.line(b).is_none() { k.m.quad(mat, p(t0, z1, out), p(t1, z1, out), p(t1, z1, 0.0), p(t0, z1, 0.0)) }
+            if level == 0 && j == 0 { k.m.quad(mat, p(t0, z0, 0.0), p(t1, z0, 0.0), p(t1, z0, out), p(t0, z0, out)) }
+            // (round a corner the next face's own closes the side; over a step and along a slant there is none)
+            let back = if last && j > 0 { -0.25 } else { 0.0 };
+            if i > 0 || j > 0 { k.m.quad(mat, p(t0, z0, back), p(t0, z0, out), p(t0, z1, out), p(t0, z1, back)) }
+            if i < f.n || j > 0 { k.m.quad(mat, p(t1, z0, out), p(t1, z0, back), p(t1, z1, back), p(t1, z1, out)) }
+        }
+    }
+}
+/// The hall: glass set back under a soffit of terracotta, whose lower edge is `low` high at each corner (south west, south
+/// east, north east, north west), an entrance twice `half` wide in the middle of both street fronts.
+fn hall(k: &mut Kit, ring: &[V2], top: f64, low: [f64; 4], half: f64) {
+    let ss = sides(ring);
+    let r = ring[2];
+    let inner = sides(&rect(BACK - r[0], BACK - r[1], r[0] - BACK, r[1] - BACK));
+    let out = 0.16;
+    for (i, s) in ss.iter().enumerate() {
+        let (g, z0, z1) = (&inner[i], low[i], low[(i + 1) % 4]);
+        let edge = |u: f64| z0 + (z1 - z0) * cl(u / s.l, 0.0, 1.0);
+        // the glass, its bars and its piers
+        let most = z0.max(z1) + 0.02;
+        let half = half.min(g.l * 0.35);
+        let n = (g.l / 1.9).round().max(2.0) as usize;
+        let long = 1.6 * (n + 64) as f64;
+        k.m.quad_uv("Lobby", g.at(0.0, 0.0, 0.0), g.at(g.l, 0.0, 0.0), g.at(g.l, 0.0, most), g.at(0.0, 0.0, most), [[1.6, 0.0], [1.6 * (n + 1) as f64, 0.0], [1.6 * (n + 1) as f64, most * FL / GH], [1.6, most * FL / GH]], [long, 3.55 * (k.n + 6) as f64]);
+        let way = if s.street() { Some(g.l / 2.0) } else { None };
+        for j in 0..=n {
+            let u = g.l * j as f64 / n as f64;
+            let pier = j % 4 == 0 || j == n;
+            if !pier && !k.m.near() || way.is_some_and(|w| (u - w).abs() < half + 0.3) { continue }
+            let h = if pier { 0.26 } else { 0.05 };
+            let y = edge(u + BACK) + 0.02;
+            if k.m.mid() { k.bx(g, if pier { "Pier" } else { "Metal" }, [(u - h).max(0.0), (u + h).min(g.l)], [0.0, if pier { 0.42 } else { 0.14 }], [0.0, y], "kbt") } else { k.quad(g, "Pier", [(u - h).max(0.0), (u + h).min(g.l)], [0.0, y], 0.05) }
+        }
+        if k.m.mid() { k.bx(g, "Metal", [0.0, g.l], [0.0, 0.10], [GH - 1.35, GH - 1.15], "kb"); k.bx(g, "Pier", [0.0, g.l], [0.0, 0.12], [0.0, 0.22], "kb") }
+        if let Some(w) = way { gate(k, g, w, half) }
+        // the terracotta over it: its face, with a joint a row, and its underside
+        let (a, b) = (s.u0(out), s.u1(out));
+        k.m.quad("Ceramic", s.at(a, out, z0), s.at(b, out, z1), s.at(b, out, top), s.at(a, out, top));
+        k.m.quad("Ceramic", g.at(0.0, 0.0, z0), g.at(g.l, 0.0, z1), s.at(b, out, z1), s.at(a, out, z0));
+        k.strip(s, "Ceramic", None, -0.05, out, top, true);
+        if k.m.near() {
+            let row = 0.78;
+            let mut y = top - row;
+            while y > z0.min(z1) + 0.12 {
+                // (only as far as the slanted edge goes)
+                let meet = if (z1 - z0).abs() < 0.01 { None } else { Some(cl((y - 0.06 - z0) / (z1 - z0), 0.0, 1.0) * s.l) };
+                let c = match meet { None => [a, b], Some(u) => if z1 > z0 { [a, if u >= s.l { b } else { u }] } else { [if u <= 0.0 { a } else { u }, b] } };
+                k.quad(s, "Joint", c, [y - 0.035, y + 0.035], out + 0.006);
+                y -= row;
             }
-            // fine metal fins, full height, on every second bay line
-            let top = |t: f64| ti + (tj - ti) * t;
-            let foot = |t: f64, z: f64| if from >= DEEP { top(t) } else { z.max(from) };
-            let fins = count(l / 3.0).max(2) as f64;
-            for q in 0..=fins as usize {
-                let (t, n) = (q as f64 / fins, fins as usize);
-                let end = q == 0 || q == n;
-                let (r, e) = (mul(d, if end { 0.34 } else { 0.13 } / 2.0), mul(o, if end { 0.36 } else { 0.42 }));
-                // (two end fins fill most of a slot's mouth: they stay full height)
-                // (set 3 cm into the wall, so that its back is not in one plane with the back of a crown blade)
-                let p = [if end { v.z0 } else { foot(t, v.z0) }, top(t), top(t) + 1.4].map(|z| sub(v.on(i, t, z), mul(o, 0.03)));
-                self.blade("Metal", p, r, add(e, mul(o, 0.03)));
-            }
-            // crown screen: closely set pale blades over the top floors, following the slant
-            if self.m.mid() {
-                let n = count(l / 1.05).max(4);
-                // (the script's first and last blade stand inside the corner fins with their sides in one plane: left out)
-                for q in 1..n {
-                    let t = q as f64 / n as f64;
-                    // (a blade whose side would lie in one plane with the side of a fin is a little narrower)
-                    let gap = (t - (t * fins).round() / fins).abs() * (b1[0] - a1[0]).hypot(b1[1] - a1[1]);
-                    let half = if (gap - 0.105).abs() < 0.02 { 0.13 } else { 0.17 };
-                    self.blade("Ceramic", [v.on(i, t, foot(t, crown)), v.on(i, t, top(t)), v.on(i, t, top(t) + 1.15)], mul(d, half), mul(o, 0.26));
-                }
-            } else {
-                // from far off the blades and the glass between them are one tone
-                let p = |t: f64, z: f64| add(v.on(i, t, z), mul(o, 0.2));
-                let (a, b, a2, b2) = (p(0.0, foot(0.0, crown)), p(1.0, foot(1.0, crown)), p(0.0, ti + 0.6), p(1.0, tj + 0.6));
-                self.m.quad("Screen", a, b, b2, a2);
-                self.m.quad("Screen", p(1.0, tj), p(0.0, ti), a2, b2);
-            }
-            // coping on the slant
-            let c = |q: V3, e: f64, dz: f64| add(add(q, mul(o, e)), [0.0, 0.0, dz]);
-            self.m.quad("Ceramic", c(a1, 0.4, 0.0), c(b1, 0.4, 0.0), c(b1, -0.5, 0.12), c(a1, -0.5, 0.12));
-        }
-        // sloping glass roof
-        let top: Vec<V3> = (0..4).map(|i| v.at(i, v.tops[i])).collect();
-        let uv: Vec<V2> = top.iter().map(|p| [p[0], p[1]]).collect();
-        self.m.poly_uv("RoofGlass", &top, &uv, [0.0; 2]);
-    }
-    /// An upright blade on a wall: `p` its foot, the roof's edge and its top; r half its width along the wall, e outward. (The
-    /// script draws its front and one or two sides; here it is closed, so that no roof edge shows a row of hollow teeth.)
-    fn blade(&mut self, mat: &str, [p, m, q]: [V3; 3], r: V3, e: V3) {
-        let (pe, qe) = (add(p, e), add(q, e));
-        self.m.quad(mat, sub(pe, r), add(pe, r), add(qe, r), sub(qe, r));
-        self.m.quad(mat, add(pe, r), add(p, r), add(q, r), add(qe, r));
-        self.m.quad(mat, sub(p, r), sub(pe, r), sub(qe, r), sub(q, r));
-        if !self.m.near() { return }
-        self.m.quad(mat, sub(qe, r), add(qe, r), add(q, r), sub(q, r));
-        self.m.quad(mat, sub(p, r), add(p, r), add(pe, r), sub(pe, r)); // its foot, seen from the street
-        self.m.quad(mat, add(m, r), sub(m, r), sub(q, r), add(q, r));
-    }
-    fn bar(&mut self, p: V3, q: V3, w: f64) {
-        let u = norm(sub(q, p));
-        let k = norm(cross(u, if u[2].abs() < 0.9 { [0.31, 0.17, 1.0] } else { [1.0, 0.0, 0.0] }));
-        let e = sub(q, p);
-        let l = self.m.l;
-        self.m.l = l.min(1); // (thin, but it is the outline: it stays at every level)
-        self.m.obox("Ceramic", p, k, norm(cross(u, k)), u, w, w, dot(e, e).sqrt(), if l == 0 { "" } else { "bt" });
-        self.m.l = l;
-    }
-    /// glass between two plans, with the measures the game's wall shader reads (the script's loft gives none)
-    fn walls(&mut self, mat: &str, a: &[V2], b: &[V2], za: f64, zb: f64) {
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            let l = (a[j][0] - a[i][0]).hypot(a[j][1] - a[i][1]);
-            self.m.quad_uv(mat, at(a[i], za), at(a[j], za), at(b[j], zb), at(b[i], zb), [[0.0, za], [l, za], [l, zb], [0.0, zb]], [l, self.h * 1.2]);
+            let n = (s.l / 3.0).round().max(1.0) as usize;
+            for j in 1..n { let u = s.l * j as f64 / n as f64; k.quad(s, "Joint", [u - 0.02, u + 0.02], [edge(u) + 0.02, top], out + 0.006) }
         }
     }
-    /// a plan round the core
-    fn ring(&self, kx: f64, ky: f64, cy: f64) -> Vec<V2> { rect(self.mx - self.w * kx, self.my - self.d * ky + cy, self.mx + self.w * kx, self.my + self.d * ky + cy) }
-
-    fn tower(&mut self) -> Info {
-        let (w, d, h, mx, my) = (self.w, self.d, self.h, self.mx, self.my);
-        let (x, y) = (w / 2.0, d / 2.0);
-        let rise = 3.4 * FL;
-        let low = |k: f64| k * h - rise;
-        let mut vol = 0.0; // m3
-        // south east (nearest the player) is the lowest, north west the highest; every top slants up toward the core
-        for (east, south, k, seen, from) in [
-            (true, true, 0.66, [true; 4], [0.0, 0.0, DEEP, DEEP]),
-            (false, true, 0.80, [true; 4], [0.0, low(0.66), DEEP, 0.0]),
-            (true, false, 0.90, [true, true, true, false], [low(0.66), 0.0, 0.0, DEEP]),
-            (false, false, 1.0, [true; 4], [low(0.80), low(0.90), 0.0, 0.0]),
-        ] {
-            let (x0, x1) = if east { (mx + G, x) } else { (-x, mx - G) };
-            let (y0, y1) = if south { (-y, my - G) } else { (my + G, y) };
-            let b = rect(x0, y0, x1, y1);
-            // how much of the plate is left at the top
-            let t: Vec<V2> = b.iter().map(|p| [p[0] * if p[0].abs() > x - 0.01 { 0.70 } else { 0.9 }, p[1] * if p[1].abs() > y - 0.01 { 0.72 } else { 0.9 }]).collect();
-            let z = k * h;
-            let tops = [0, 1, 2, 3].map(|i| { let p: V2 = b[i]; z - rise + rise * (((p[0] - mx).abs() < G + 0.01) as u8 + ((p[1] - my).abs() < G + 0.01) as u8) as f64 / 2.0 });
-            let plan = |r: &[V2]| ((r[1][0] - r[0][0]) * (r[2][1] - r[1][1])).abs();
-            vol += (plan(&b) + plan(&t)) / 2.0 * (z - rise * 0.5 - POD);
-            self.volume(&Vol::new(b, t, tops, POD), seen, from);
-        }
-        // dark core seen only in the slots; above the low tops the core becomes a fifth banded, tapering volume
-        // (in a tower under 45 floors the lowest roof slants down past 0.60 h: the volume starts lower there, not on a bare dark foot)
-        let (zs, zt, cy) = ((0.60 * h).min(0.66 * h - rise * 0.78), 0.985 * h, d * 0.02);
-        let r1 = self.ring(0.25, 0.235, 0.0);
-        self.walls("SlotGlass", &self.ring(0.27, 0.25, 0.0), &r1, POD, zs);
-        self.m.poly("Dark", &r1.iter().map(|p| at(*p, zs)).collect::<Vec<_>>()); // (the volume on it stands a little further back)
-        // (its north west corner stands inside the tall volume: in a low tower it is let down, or its fins come through that roof)
-        let tops = [zt - 2.6 * FL, zt - 1.3 * FL, zt, zt - 1.3 * FL - (2.4 - 0.015 * h).max(0.0)];
-        self.volume(&Vol::new(self.ring(0.25, 0.235, cy), self.ring(0.165, 0.165, cy), tops, zs), [true; 4], [low(0.66), low(0.66), low(0.90), low(0.80)]);
-        vol += w * 0.42 * d * 0.40 * (zt - zs) * 0.35;
-        self.lantern();
-        self.hall();
-        Info { area: (vol + w * d * POD) / FL, ..Default::default() }
-    }
-    /// open lantern: corner ribs, hoops and a small glass heart, then the mast
-    fn lantern(&mut self) {
-        let (d, h, mx, cy) = (self.d, self.h, self.mx, self.my + self.d * 0.02);
-        let (z0, z1) = (0.955 * h, 1.075 * h);
-        let c0 = self.ring(0.12, 0.115, d * 0.02);
-        let part = |k: f64| -> Vec<V2> { c0.iter().map(|p| [mx + (p[0] - mx) * k, cy + (p[1] - cy) * k]).collect() };
-        let c1 = part(0.22);
-        for (p, q) in c0.iter().zip(&c1) { self.bar(at(*p, z0), at(*q, z1), 0.42) }
-        // the script starts it at a share of the height, up to two floors over the slanted roof of a tower under 75 floors: legs
-        // and glass go down to the roof here
-        let roof = |k: f64, i: usize| {
-            let far = |e: f64, over: bool| 0.5 + 0.5 * k * e / 0.165 * if over { 1.0 } else { -1.0 };
-            0.985 * h - 2.6 * FL + 1.3 * FL * (far(0.12, i == 1 || i == 2) + far(0.115, i > 1)) - 0.4
-        };
-        for (i, p) in c0.iter().enumerate() { let z = roof(1.0, i); if z < z0 { self.bar(at(*p, z), at(*p, z0), 0.42) } }
-        let heart = part(0.8);
-        if roof(0.8, 0) < z0 { self.walls("Glass", &heart, &heart, roof(0.8, 0), z0) }
-        for t in [0.18, 0.36, 0.54, 0.72, 0.9] {
-            let r: Vec<V3> = c0.iter().zip(&c1).map(|(p, q)| lerp(at(*p, z0), at(*q, z1), t)).collect();
-            for i in 0..4 { self.bar(r[i], r[(i + 1) % 4], 0.24) }
-        }
-        let (lid, zl) = (part(0.3), z0 + (z1 - z0) * 0.72);
-        self.walls("Glass", &heart, &lid, z0, zl);
-        self.m.poly("RoofGlass", &lid.iter().map(|p| at(*p, zl)).collect::<Vec<_>>());
-        // the plate the mast stands on (it floats between the ribs' ends in the script)
-        self.m.bx("Metal", c1[0][0] - 0.2, c1[0][1] - 0.2, z1 - 0.35, c1[2][0] + 0.2, c1[2][1] + 0.2, z1 + 0.03, "");
-        if self.m.mid() {
-            for k in 0..4 {
-                let (a, s) = (0.60 - 0.13 * k as f64, h * 0.026);
-                self.m.bx("Metal", mx - a / 2.0, cy - a / 2.0, z1 + k as f64 * s, mx + a / 2.0, cy + a / 2.0, z1 + (k + 1) as f64 * s, "");
-            }
-        } else {
-            let a = |a: f64| rect(mx - a, cy - a, mx + a, cy + a);
-            self.m.loft("Metal", &a(0.3), &a(0.1), z1, z1 + h * 0.104);
-        }
-    }
-    /// podium: a glass hall whose ceramic soffit lifts toward the street corner the player sees
-    fn hall(&mut self) {
-        let (x, y) = (self.w / 2.0, self.d / 2.0);
-        // the floor of the slots
-        self.m.poly("Dark", &rect(1.2 - x, 1.2 - y, x - 1.2, y - 1.2).iter().map(|p| at(*p, POD + 0.5)).collect::<Vec<_>>());
-        let zc = [1.9 * FL, 3.3 * FL, 2.5 * FL, 1.6 * FL]; // soffit height at SW, SE, NE, NW
-        for (i, e) in edges(&rect(-x, -y, x, y)).into_iter().enumerate() {
-            let j = (i + 1) % 4;
-            let (a, b) = (e.a, [e.a[0] + e.d[0] * e.l, e.a[1] + e.d[1] * e.l]);
-            let p = |q: V2, out: f64, z: f64| [q[0] + e.o[0] * out, q[1] + e.o[1] * out, z];
-            // (the script runs the panes through each other at the corners; they meet there here)
-            let inn = |q: V2, k: f64| [q[0] + e.d[0] * k, q[1] + e.d[1] * k];
-            self.m.glass("Lobby", inn(a, 0.9), inn(b, -0.9), 0.0, POD, self.h, 0.9, 0.0, None);
-            self.m.quad("Ceramic", p(a, 0.35, zc[i]), p(b, 0.35, zc[j]), p(b, 0.1, POD + 0.5), p(a, 0.1, POD + 0.5));
-            self.m.quad("Ceramic", p(a, -1.0, zc[i]), p(b, -1.0, zc[j]), p(b, 0.35, zc[j]), p(a, 0.35, zc[i]));
-            self.m.quad("Dark", p(inn(a, -0.1), 0.1, POD + 0.5), p(inn(b, 0.1), 0.1, POD + 0.5), p(b, -1.2, POD + 0.5), p(a, -1.2, POD + 0.5));
-            // the mitre at the end of this front, which the script leaves open at the corner the player sees
-            let c = |along: f64, out: f64, z: f64| p(inn(b, along), out, z);
-            self.m.quad("Ceramic", c(0.0, 0.35, zc[j]), c(0.35, 0.35, zc[j]), c(0.1, 0.1, POD + 0.5), c(0.0, 0.1, POD + 0.5));
-            self.m.quad("Ceramic", c(0.35, 0.35, zc[j]), c(0.35, 0.0, zc[j]), c(0.1, 0.0, POD + 0.5), c(0.1, 0.1, POD + 0.5));
-            self.m.quad("Ceramic", c(0.0, 0.0, zc[j]), c(0.35, 0.0, zc[j]), c(0.35, 0.35, zc[j]), c(0.0, 0.35, zc[j]));
-            let n = count(e.l / 2.6).max(2);
-            for q in 1..n {
-                let u = e.l * q as f64 / n as f64;
-                self.m.obox("Metal", [a[0] + e.d[0] * u - e.o[0] * 0.8, a[1] + e.d[1] * u - e.o[1] * 0.8, 0.0], [e.d[0], e.d[1], 0.0], [-e.o[0], -e.o[1], 0.0], [0.0, 0.0, 1.0], 0.16, 0.3, zc[i] + (zc[j] - zc[i]) * q as f64 / n as f64, "kbt");
-            }
-        }
-    }
+}
+/// The entrance: a metal frame 5 m high in front of the hall's glass, a row of doors under tall panes, and a flat canopy that
+/// reaches over the pavement.
+fn gate(k: &mut Kit, s: &Side, c: f64, half: f64) {
+    let (a, b, top, door, t) = (c - half, c + half, GH - 0.42, 3.0, 0.26);
+    let n = ((half - t) / 0.92).round().max(1.0) as usize;
+    let one = 2.0 * (half - t) / n as f64;
+    for u in [[a, a + t], [b - t, b]] { k.bx(s, "Metal", u, [0.0, 0.55], [0.0, top], "kbt") }
+    k.bx(s, "Metal", [a, b], [0.0, 0.55], [top - 0.42, top], "k");
+    k.door(s, [a + t, b - t], 0.0, door, 0.30, "Metal", "Lobby", 2 * n);
+    k.quad(s, "Metal", [a + t, b - t], [door, top - 0.42], 0.26);
+    for i in 0..n { let u = a + t + one * i as f64; k.pane(s, "Lobby", [u + 0.08, u + one - 0.08], [door + 0.14, top - 0.5], 0.28, 0.0) }
+    let out = if half > 2.0 { 2.4 } else { 1.7 };
+    k.bx(s, "Ceramic", [a - 0.45, b + 0.45], [0.0, out], [top - 0.32, top - 0.06], "k");
 }

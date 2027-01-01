@@ -48,13 +48,28 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
 		tone = Vector3(c.r, c.g, c.b)
+	if file == "kit.gdshader":      # (its tint is made for its picture: without that the tint alone is white)
+		var c: Color = m.get_shader_parameter("tint").srgb_to_linear()
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.get_shader_parameter("diff")) if m.get_shader_parameter("textured") else Vector3.ONE)
 	var key := file + str(tone)
 	if not _plain.has(key):
 		var p: ShaderMaterial = _plain.solid.duplicate()
 		p.set_shader_parameter("tone", tone)
-		p.set_shader_parameter("painted", 1.0 if file == "mason.gdshader" else 0.0)
+		p.set_shader_parameter("painted", float(file == "mason.gdshader"))
 		_plain[key] = p
 	return _plain[key]
+
+# what a picture gives back on average
+var _means := {}
+func _mean(t: Texture2D) -> Vector3:
+	if not _means.has(t):
+		var im := t.get_image()
+		if im.is_compressed(): im.decompress()
+		im.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var c := im.get_pixel(0, 0).srgb_to_linear()
+		_means[t] = Vector3(c.r, c.g, c.b)
+	return _means[t]
+
 
 func only(nodes: Array) -> void:
 	for nd in nodes:
@@ -75,9 +90,10 @@ func only(nodes: Array) -> void:
 			if now != was: mesh.surface_set_material(i, now)
 
 
+var after := ""      # what a picture's name ends in
 func shoot(views: String) -> void:
 	for v in views.split(";", false):
-		var name := v.get_slice(":", 0)
+		var name := v.get_slice(":", 0) + after
 		var n := v.get_slice(":", 1).split(",")
 		s.fly_t = 1.0      # (the flight a town opens with is over)
 		s.focus = Vector3(float(n[0]), 0, -float(n[1]))
@@ -245,6 +261,12 @@ func run() -> void:
 	s.life.flow.process_mode = Node.PROCESS_MODE_DISABLED
 	s.life.people.process_mode = Node.PROCESS_MODE_DISABLED
 	if arg.has("views"): await shoot(arg.views)
+	if arg.has("both"):      # (--both: the same views again in the city's look before, as NAME-before.png)
+		s.atmo.set_photo(false)
+		s.apply_graphics(arg.get("graphics", "max"))
+		after = "-before"
+		await shoot(arg.views)
+		after = ""
 	reread()
 	while arg.has("live"):
 		OS.delay_msec(200)

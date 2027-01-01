@@ -392,6 +392,16 @@ var fam_id: Dictionary = {}         # family -> row in the shader's tables
 var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
+# A model's own plain colour in that same shader. What shines through, glows or brings a photo of its own stays as it is.
+static var _own_mats := {}
+static func _own(m: Material) -> Material:
+	var s := m as StandardMaterial3D
+	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo]
+	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo)
+	return _own_mats[key]
+
+
 var band_mat: ShaderMaterial    # cornices, courses, coping: per-building colour by vertex
 var awning_mat: ShaderMaterial
 var lamp_mat: StandardMaterial3D   # downlights in arcade ceilings
@@ -1775,6 +1785,7 @@ func _load_finish_meshes() -> void:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
+				for surface in child.mesh.get_surface_count(): child.mesh.surface_set_material(surface, _own(child.mesh.surface_get_material(surface)))
 				finish_meshes[str(child.name)]=child.mesh
 			model.free()
 		if finish_meshes.has("HarborTransom"):

@@ -121,8 +121,14 @@ pub fn tick_ledger(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     let mut loans = s.cityLoans.take().unwrap();
     let gone: Vec<String> = loans.0.iter().filter(|(bbl, x)| owner.get(bbl.as_str()).copied() != Some(x.obligorId.as_str())).map(|(b, _)| b.clone()).collect();
     for bbl in &gone { loans.remove(bbl); }
-    let sold: FxSet<&str> = s.notes.iter().flatten().map(|n| n.bbl.as_str()).chain(s.rivalNotes.iter().flatten().map(|x| x.bbl.as_str())).collect();
-    for (bbl, x) in loans.0.iter_mut() { x.heldBy = if sold.contains(bbl.as_str()) { paper_held_by(s, bbl) } else { None }; }
+    // (a firm that bought a loan holds that one, and not the next owner's of the same building. One whose buyer has let it go
+    // is held by investors out of town: it does not come back to the bank that sold it, which has had its money)
+    if let Some(ns) = s.rivalNotes.as_mut() { ns.retain(|n| loans.get(&n.bbl).is_some_and(|x| x.heldBy.is_some())); }
+    for (bbl, x) in loans.0.iter_mut() {
+        if x.heldBy.is_none() { continue; }
+        x.heldBy = paper_held_by(s, bbl);
+        if x.heldBy.is_none() { x.share = Some(JsNum(0.0)); }
+    }
     s.cityLoans = Some(loans);
     // Sum in loan-book order, look up in roster order. A paydown can
     // change or remove mortgage rows, so discard the index on that path.

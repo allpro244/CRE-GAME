@@ -3,7 +3,7 @@
 //! beats it, and the terms say what a closing leaves you.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{lots, takeovers, with_held};
+use engine_rs::month::{corporate, lots, maturities, position, takeovers, with_held};
 use engine_rs::state::types::GameState;
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -124,10 +124,27 @@ fn a_competitor_that_would_pay_more_goes_over_you() {
     let cash = |id: &str| look(|s| s.rivals.iter().find(|r| r.id == id).map(|r| (r.cash.0, r.bbls.len())).unwrap());
     let deeds = cash(&id).1;
     let had = cash(&by).1;
+    let ready = look(|s| s.clone());
     look(|s| lots::with_parcels(|p| takeovers::close_standing_bids(s, p)));
     assert!(look(|s| s.rivals.iter().any(|r| r.id == id && r.takenOverBy.as_deref() == Some(by.as_str()) && r.distributed.is_some_and(|v| v.0 >= price))), "the bid did not close");
     assert_eq!(cash(&by).1, had + deeds);
     assert!(bid().is_none());
+    // a bidder that needs its credit line for it has it: read after the closing on its old buildings and everybody's debt, it
+    // had none, and the account went below zero
+    look(|s| {
+        *s = ready;
+        lots::with_parcels(|p| {
+            let at = |s: &GameState, id: &str| s.rivals.iter().position(|r| r.id == id).unwrap();
+            let (ti, ri) = (at(s, &id), at(s, &by));
+            (s.rivals[ri].cash, s.rivals[ri].uncalled) = (JsNum(0.0), None);
+            let need = takeovers::bid_need(s, &corporate::quote_of(s, p, ti), &s.rivals[ri], price);
+            let line = position::could_pay(s, &maturities::Town::new(s, p), &s.rivals[ri]);
+            s.rivals[ri].cash = JsNum((need - line).max(0.0) + 50_000.0);
+            takeovers::close_standing_bids(s, p);
+            assert_eq!(s.rivals[ti].takenOverBy.as_ref(), Some(&by), "needs {need:.0}, its line {line:.0}");
+            assert!(s.rivals[ri].cash.0 >= 0.0, "{:.0} left, on a line of {line:.0} toward {need:.0}", s.rivals[ri].cash.0);
+        });
+    });
 }
 
 #[cfg_attr(test, test)]

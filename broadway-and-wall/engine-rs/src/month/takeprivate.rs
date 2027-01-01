@@ -210,7 +210,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         if let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0 && x.heldBy.is_none()) {
             let noi = if land { 0.0 } else { super::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0) };
             early += super::rivaldebt::exit_penalty(s, r, b);
-            owing.push(super::rivaldebt::Owing { bbl: b.clone(), lender: x.lender.clone(), kept: super::rivaldebt::kept(x.balance.0, x.share), owed: x.balance.0, value: stands, noi, klass: x.klass.clone(), read: super::balloon::read_of(s, &rec, Some(grade)) });
+            owing.push(super::rivaldebt::Owing { bbl: b.clone(), lender: x.lender.clone(), kept: super::rivaldebt::kept(x.balance.0, x.share), sound: x.status == crate::state::types::CityLoanStatus::Current, owed: x.balance.0, value: stands, noi, klass: x.klass.clone(), read: super::balloon::read_of(s, &rec, Some(grade)) });
         }
         deeds += 1;
         let sells = job.map_or(value, |j| super::orphans::site_sells_for(s, j, &rec, mk, stands));

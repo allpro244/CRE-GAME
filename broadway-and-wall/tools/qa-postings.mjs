@@ -124,7 +124,6 @@ export const POSTINGS=[
  ["paper","s.rivals[b].cash = JsNum(s.rivals[b].cash.0 - equity);",[[R("b"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["paper","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paydown);",[[R("i"),"cash","notePaydown","player","-paydown","&n.bbl"]]],
  ["paper","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - px);",[[R("i"),"cash","notePurchase","player","-px","&n.bbl"]]],
- ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-px","&o.bbl"]]],
  ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["sellyourloan","s.rivals[bi].cash = crate::state::JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("bank"),"-equity","&w.bbl"]]],
  ["fund","{ let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + got); }",[],"inline",
@@ -139,7 +138,9 @@ export const POSTINGS=[
  ["privatecredit","r.cash = JsNum(r.cash.0 + net_to_borrower);",[[r,"cash","draw","player","ask.face.0","&ask.bbl"],[r,"cash","loanFee","player","-points_cost","&ask.bbl"]]],
  ["privatecredit","s.rivals[li].cash = JsNum(s.rivals[li].cash.0 - net_to_you);",[[R("li"),"cash","privateLend","player","-net_to_you","&q.bbl"]]],
  // a loan that leaves the record: the lender has the building, or the loan was one the player wrote
- ["rivaldebt","s.cityLoans.as_mut().unwrap().remove(bbl);\n    sync_debt(s, i);\n    bal",[['&format!("rival:{id}")',"debt","deedLost","x:lender","-bal","bbl"]]],
+ ["rivaldebt","s.cityLoans.as_mut().unwrap().remove(bbl);\n    repaid(s, &x);\n    sync_debt(s, i);\n    x.balance.0",[['&format!("rival:{id}")',"debt","deedLost","x:lender","-x.balance.0","bbl"]]],
+ // a building sold while another firm holds the loan on it: that firm is paid, up to what it is owed
+ ["rivaldebt","s.rivals[k].cash = JsNum(s.rivals[k].cash.0 + paid);",[[R("k"),"cash","noteRepaid",R("i"),"paid","bbl"]]],
  ["ledgerbook","for bbl in &gone { loans.remove(bbl); }",[],"before",
   `for bbl in &gone { let x=loans.get(bbl).unwrap(); ${post(['&format!("rival:{}",x.obligorId)',"debt","deedLost",bank("x.lender"),"-x.balance.0","bbl"])} }`],
 

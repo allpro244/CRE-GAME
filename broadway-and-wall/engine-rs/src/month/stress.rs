@@ -99,7 +99,9 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
         claims.push(Claim { lender: x.lender.clone(), amt: x.balance.0, recourse: super::rivaltests::recourse(x), bbl: Some(x.bbl.clone()), share: x.share.map_or(1.0, |v| v.0), paid: 0.0, on: On::Row(x.bbl.clone()) });
     }
     let live: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), l.book.0)).collect();
-    let residual = r.debt.0 - claims.iter().fold(0.0, |a, c| a + c.amt);
+    // (a loan its lender has sold is its buyer's claim on the building alone: it was shared out over every bank in town)
+    let sold: Vec<(String, f64)> = s.cityLoans.iter().flat_map(|l| &l.0).filter(|(_, x)| x.obligorId == r.id && x.heldBy.is_some()).map(|(_, x)| (x.bbl.clone(), max(0.0, x.balance.0))).collect();
+    let residual = r.debt.0 - claims.iter().fold(0.0, |a, c| a + c.amt) - sold.iter().fold(0.0, |a, x| a + x.1);
     let books = live.iter().fold(0.0, |a, l| a + max(0.0, l.1));
     if residual > 1.0 && books > 0.0 {
         for l in &live { if l.1 > 0.0 { claims.push(Claim { lender: l.0.clone(), amt: residual * l.1 / books, recourse: true, bbl: None, share: 1.0, paid: 0.0, on: On::None }); } }
@@ -109,7 +111,8 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
         let owed_on = claims.iter().filter(|c| c.bbl.as_deref() == Some(bbl)).fold(0.0, |a, c| a + c.amt);
         let paid = min(owed_on, max(0.0, *px));
         for c in claims.iter_mut().filter(|c| c.bbl.as_deref() == Some(bbl)) { c.paid += if owed_on > 0.0 { paid * c.amt / owed_on } else { 0.0 }; }
-        pool += max(0.0, *px) - paid;
+        let to_buyer = sold.iter().filter(|x| x.0 == *bbl).fold(0.0, |a, x| a + x.1);
+        pool += max(0.0, max(0.0, *px) - paid - to_buyer);
     }
     let short_recourse = claims.iter().fold(0.0, |a, c| a + if c.recourse { c.amt - c.paid } else { 0.0 });
     let ratio = if short_recourse > 0.0 { min(1.0, pool / short_recourse) } else { 0.0 };

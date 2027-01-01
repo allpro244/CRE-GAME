@@ -5766,6 +5766,8 @@ pub struct Talks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offMarket: Option<bool>,
     /// what each lender offered on it the day the price was agreed, to say what changed by the closing (closingcheck.rs)
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loans: Option<Vec<LoanWhenAgreed>>,
+    /// what each national lender keeps for your loan on it until you close (month/buy.rs `call_parents`)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub asks: Option<JsMap<JsNum>>,
     /// what the building earned and how full it was the day the price was agreed, and the tenants that mattered to it then
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incomeThen: Option<IncomeWhenAgreed>,
 }

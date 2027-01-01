@@ -26,6 +26,8 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Loans hardly ever fail: 0.04 to 0.13% are late against 3.1% at real banks, and the best real quarter was 0.6% (BANKING.md, "How often loans fail"). Firms and owners borrow too little for a bad year to reach their lenders (`CAPITAL_LTV`, `ltvTarget`).
 - [ ] A lender's income leaves out the default interest and late payments it collects, and its loss counts the unpaid interest with the loan (`lenders.rs`).
 - [ ] A loan you hold on a competitor's building still ends on your own bid, with no other bidder (`auction.rs`, `playernotes.rs`), and a competitor pays that loan's month twice: to you and in its own books (`playernotes.rs` `service_notes`, `rivalbook.rs`).
+- [x] Two loans signed in one month could use the same capital of a bank, and a loan a bank had sold came back to it. Each lender has one running count, and a loan sold stays sold (`rivaldebt.rs` `moved`, `lenders.rs` `recount`, `paper.rs` `hold_paper`).
+- [ ] A competitor that buys a loan you hold, paid on time, earns nothing on it until it is repaid or the building sells (`notesmonth.rs`).
 - [ ] A private owner's missed interest has no count of what would bring its loan current, and its building is sold at the lender's asking price, not at an auction (`streetloans.rs` `foreclose`).
 
 ## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)

@@ -60,11 +60,20 @@ pub fn name_limit_at(s: &GameState, name: &str, kind: LenderKind, capital: f64, 
 }
 pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name).unwrap_or(0.1) }
 /// What a lender's capital, at its target, leaves it to lend anybody: its loans count against it, and so does what it
-/// has promised on buildings going up and not yet paid out, and what it has lent and promised since those were added up.
+/// has promised on buildings going up and not yet paid out, and what it has lent and been repaid since those were added up
+/// (`moved`, and lenders.rs `recount`).
 pub(super) fn capital_left(l: &Lender) -> f64 {
     let n = |v: Option<JsNum>| v.map_or(0.0, |v| v.0);
     l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 - n(l.promised) - n(l.wrote)
 }
+/// A lender has `by` more out than it had: what it can still lend falls by it there and then.
+pub(super) fn moved(s: &mut GameState, lender: &str, by: f64) {
+    if by == 0.0 { return; }
+    let Some(l) = s.lenders.iter_mut().flatten().find(|l| l.name == lender && l.failedM.is_none() && l.namedOnly == Some(true)) else { return };
+    l.wrote = Some(JsNum(round(l.wrote.map_or(0.0, |v| v.0) + by)));
+}
+/// A firm's loan is paid off or gone: its lender's own part of it is no longer out.
+fn repaid(s: &mut GameState, x: &CityLoan) { if x.heldBy.is_none() { moved(s, &x.lender, -kept(x.balance.0, x.share)); } }
 /// ... and what you have borrowed, repaid and been promised there since.
 pub(super) fn capital_for_you(s: &GameState, l: &Lender) -> f64 {
     capital_left(l) + you_at(s, l) - super::lenders::owed_by_you(s, &l.name) - super::lenders::promised_to_you(s, &l.name)
@@ -108,10 +117,10 @@ pub enum Borrower<'a> { You, Firm(&'a str), Owner(&'a str) }
 /// A loan of `amount` by `lender` on `bbl` is being signed: the part it keeps (None: all of it). Where that takes it to its
 /// limit on the borrower it sells down what else it holds of theirs too. `back`: what it gets back of a loan this one pays off
 /// (read for you from what you owe it). What a firm or a private owner signs counts against its capital from today
-/// (`capital_left`), as what you sign does: two loans the same month were each held to all it had at the month's start.
+/// (`moved`), as what you sign does (`capital_for_you`): two loans the same month were each held to all it had at the
+/// month's start.
 pub fn lead(s: &mut GameState, lender: &str, who: Borrower, bbl: &str, amount: f64, back: f64) -> Option<JsNum> {
-    let li = s.lenders.as_deref().unwrap_or(&[]).iter().position(|l| l.name == lender && l.failedM.is_none())?;
-    let l = s.lenders.as_ref().unwrap()[li].clone();
+    let l = s.lenders.iter().flatten().find(|l| l.name == lender && l.failedM.is_none())?.clone();
     let (mut share, mut sold) = (None, 0.0);
     if sells_shares(&l) && amount > 0.0 {
         let (sellable, stuck) = sells_or_stuck(s, lender, who, bbl);
@@ -120,10 +129,7 @@ pub fn lead(s: &mut GameState, lender: &str, who: Borrower, bbl: &str, amount: f
         if others < 1.0 { sell_down(s, lender, who, bbl, others); sold = sellable * (1.0 - others); }
         share = part;
     }
-    if l.namedOnly == Some(true) && !matches!(who, Borrower::You) {
-        let w = l.wrote.map_or(0.0, |v| v.0) + kept(amount, share) - back - sold;
-        s.lenders.as_mut().unwrap()[li].wrote = Some(JsNum(round(w)));
-    }
+    if !matches!(who, Borrower::You) { moved(s, lender, kept(amount, share) - back - sold); }
     share
 }
 /// What a lender has lent a borrower on all but `bbl`: what it could sell, and what stays with it (their line and their
@@ -476,10 +482,12 @@ pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<super::playerq
 #[derive(Clone, Debug)]
 pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String, /** what it lends */ pub amount: f64 }
 
-/// The years a firm means to keep a building from here: its fund's plan less what is gone of it, HOLD_YR where it has none.
+/// The years a firm means to keep a building it buys: its fund's plan, HOLD_YR where it has none.
+pub(super) fn plan_yr(s: &GameState, r: &Rival) -> f64 { hold_from(s, r, 0.0) }
+fn hold_from(s: &GameState, r: &Rival, gone: f64) -> f64 { match super::mind::mind_of(s, r).holdYears { crate::state::Nullable::Val(y) => max(1.0, y.0 - gone), _ => T::HOLD_YR } }
+/// ... and one it has, from here: its plan less what is gone of it.
 pub fn hold_left_yr(s: &GameState, r: &Rival, bbl: &str) -> f64 {
-    let gone = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0);
-    match super::mind::mind_of(s, r).holdYears { crate::state::Nullable::Val(y) => max(1.0, y.0 - gone), _ => T::HOLD_YR }
+    hold_from(s, r, r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0))
 }
 /// What a firm pays to pay off the loan on a building before its time, on the loan's own terms: as you and the private
 /// owners do (holderfloor::prepay_penalty).
@@ -590,7 +598,10 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
 /// owed on the lot is in it, as it is in yours: written over, that loan was gone and nobody had repaid it.
 pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, job: &GameStateCityJobsItem, value: f64, noi_yr: f64, o: Ask) {
     let holder = job.lender.as_deref().filter(|l| !l.is_empty()).unwrap_or(T::CONSTRUCTION_LENDER);
-    let debt = debt + s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
+    // (its construction lender has back what it had out and promised on the job: `job` is as it stood the day it finished)
+    moved(s, holder, -job_owed(job));
+    let lot = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).cloned();
+    let debt = debt + lot.as_ref().map_or(0.0, |x| x.balance.0);
     if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 {
         // (the building is still to be let: its tests wait as long as those of your loan on a new building)
         let until = super::devmonth::mini_perm_tests(s.month.0).2;
@@ -605,6 +616,8 @@ pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, job: &Game
         spread: None, cap: None, whyId: None, covTrip: None, cleanQs: None, share: job.share, extensions: None,
         test: Some(super::rivaltests::on_a_construction_loan(m, debt, value)),
     };
+    if let Some(x) = lot { repaid(s, &x); }
+    moved(s, holder, kept(debt, job.share));
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
 }
@@ -632,6 +645,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
     if !o.opening && !backdate {
         let back = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == d.lender).map_or(0.0, |l| paid_back(l, mine));
         row.share = lead(s, &d.lender, Borrower::Firm(&id), bbl, total, back);
+        if let Some(x) = mine.filter(|x| x.lender != d.lender) { repaid(s, x); }
     }
     if quote::product_by_id(&d.product).is_some_and(|p| p.floating) {
         let idx = pricing::short_index_of(&s.econ);
@@ -653,6 +667,7 @@ pub(super) fn pay_off_and_borrow(s: &mut GameState, i: usize, bbl: &str, value: 
     let old = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).cloned();
     let lent = write_row(s, i, bbl, round(owed), 0.0, value, noi_yr, o, false);
     if let Some(mut x) = old {
+        if !(lent > 0.0) { repaid(s, &x); }
         let rec = s.rivals[i].creditRec.take();
         s.rivals[i].creditRec = note_resolved(s, rec, &mut x.dflt, kept(x.balance.0, x.share), 0.0, true);
     }
@@ -661,30 +676,57 @@ pub(super) fn pay_off_and_borrow(s: &mut GameState, i: usize, bbl: &str, value: 
     (product_cost(&s.econ, product.as_deref(), lent, 0.0), owed - lent)
 }
 
-/// A loan that comes with a company: on which deed and with whom, its lender's part of it and what is owed, and what the
-/// building is worth, pays and is to a lender.
+/// A loan that comes with a company: on which deed and with whom, its lender's part of it and whether it is sound, what is
+/// owed, and what the building is worth, pays and is to a lender.
 #[derive(Clone, Debug)]
-pub struct Owing { pub bbl: String, pub lender: String, pub kept: f64, pub owed: f64, pub value: f64, pub noi: f64, pub klass: String, pub read: quote::Reading<'static> }
-/// What the loans that come with a company cost the firm that buys it, asked before it does: each paid off by a new one as
-/// `pay_off_and_borrow` will, on that firm's own room with each lender and its own record. Returns (the new loans' fees, the
-/// rest, which it pays in cash). (It was asked for nobody in particular, and a buyer that had reached a lender's limit on one
-/// borrower paid in cash what it had not been told of.)
-pub(super) fn borrowed_again(s: &GameState, r: &Rival, owing: &[Owing]) -> (f64, f64) {
+pub struct Owing { pub bbl: String, pub lender: String, pub kept: f64, pub sound: bool, pub owed: f64, pub value: f64, pub noi: f64, pub klass: String, pub read: quote::Reading<'static> }
+/// What the loans that come with the company `of` cost the firm that buys it, asked before it does: each paid off by a new one
+/// in turn as `pay_off_and_borrow` will, on that firm's own record and on what each lender will then hold of the two together,
+/// their jobs and their lines too. Returns (the new loans' fees, the rest, which it pays in cash). (It was asked for nobody in
+/// particular, and a buyer that had reached a lender's limit on one borrower paid in cash what it had not been told of.)
+pub(super) fn borrowed_again(s: &GameState, r: &Rival, of: &str, owing: &[Owing]) -> (f64, f64) {
     if owing.is_empty() { return (0.0, 0.0); }
-    let lenders = s.lenders.as_deref().unwrap_or(&[]);
-    let at = |x: &Owing| lenders.iter().position(|l| l.name == x.lender && l.failedM.is_none());
-    let mut rooms = desk_rooms(s, &r.id, false);
-    for x in owing { if let Some(k) = at(x) { rooms[k] -= x.kept; } }
+    /// What a lender holds of the two that it could sell and could not, and what it has left to lend: its capital and its year.
+    struct At<'a> { l: &'a Lender, limit: f64, loose: f64, stuck: f64, capital: f64, year: f64 }
+    impl At<'_> {
+        fn room(&self) -> f64 {
+            if self.l.failedM.is_some() { return 0.0; }
+            min(reach(self.l, self.limit - self.stuck, self.capital, min(self.limit - self.loose - self.stuck, self.capital)), self.year)
+        }
+        fn back(&mut self, x: &Owing) { self.capital += x.kept; if x.sound { self.loose -= x.kept; } else { self.stuck -= x.kept; } }
+        fn writes(&mut self, amount: f64) {
+            let (part, others) = if sells_shares(self.l) { split(self.limit, amount, self.loose, self.stuck, self.capital) } else { (None, 1.0) };
+            let new = kept(amount, part);
+            (self.capital, self.loose, self.year) = (self.capital + self.loose * (1.0 - others) - new, self.loose * others + new, self.year - new);
+        }
+    }
+    let (ours, theirs) = (desk_sums(s, &r.id, false, false), desk_sums(s, of, false, false));
+    let mut at: Vec<At> = s.lenders.iter().flatten().map(|l| {
+        let (mut loose, mut stuck) = (0.0, 0.0);
+        for a in ours.iter().chain(&theirs).filter(|a| a.0 == l.name) { loose += a.2 - a.3; stuck += a.3; }
+        At { l, limit: name_limit(s, l), loose, stuck, capital: capital_left(l), year: super::aptcap::left(l) }
+    }).collect();
+    // (the company's credit line goes on its buyer's, at its buyer's bank)
+    if let Some(t) = s.rivals.iter().find(|t| t.id == of) {
+        let line = t.lineBal.map_or(0.0, |v| v.0);
+        if let (true, Some(from), Some(to)) = (line > 0.0, t.lineBank.as_deref(), firmbills::line_bank_of(s, r).map(|l| l.name.as_str())) {
+            for a in &mut at {
+                if a.l.name == from { a.stuck -= line; a.capital += line; }
+                if a.l.name == to { a.stuck += line; a.capital -= line; }
+            }
+        }
+    }
     let (mut fees, mut rest) = (0.0, 0.0);
     for x in owing {
         let owed = round(x.owed);
-        if let Some(k) = at(x) { rooms[k] += x.kept; }
-        let o = Ask { klass: Some(&x.klass), read: x.read, uses: Some(super::liquid::payoff(x.owed)), hold_yr: Some(hold_left_yr(s, r, &x.bbl)), ..Default::default() };
+        if let Some(a) = at.iter_mut().find(|a| a.l.name == x.lender && a.l.failedM.is_none()) { a.back(x); }
+        let rooms: Vec<f64> = at.iter().map(At::room).collect();
+        let o = Ask { klass: Some(&x.klass), read: x.read, uses: Some(super::liquid::payoff(x.owed)), hold_yr: Some(plan_yr(s, r)), ..Default::default() };
         let d = picked(s, &r.id, &rooms, owed, max(x.value, owed), x.noi, o, r.creditRec.as_ref()).map(|d| d.0).filter(|d| d.amount > 0.0);
         let lent = d.as_ref().map_or(0.0, |d| min(owed, d.amount));
         if let Some(d) = d {
             fees += product_cost(&s.econ, Some(&d.product), lent, 0.0);
-            if let Some(k) = lenders.iter().position(|l| l.name == d.lender) { rooms[k] -= lent; }
+            if let Some(a) = at.iter_mut().find(|a| a.l.name == d.lender) { a.writes(lent); }
         }
         rest += owed - lent;
     }
@@ -730,11 +772,16 @@ fn pin_line(s: &mut GameState, i: usize) {
         if let Some(n) = name { s.rivals[i].lineBank = Some(n); }
     }
 }
+/// A firm has `by` more drawn on its credit line, or less: so has its bank out.
+pub(super) fn line_moved(s: &mut GameState, i: usize, by: f64) {
+    if let Some(bank) = s.rivals[i].lineBank.clone() { moved(s, &bank, by); }
+}
 /// drawLine: cash in, balance up, at the firm's bank.
 pub fn draw_line(s: &mut GameState, i: usize, draw: f64) {
     let draw = round(draw);
     if !(draw > 0.0) { return; }
     pin_line(s, i);
+    line_moved(s, i, draw);
     let r = &mut s.rivals[i];
     r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + draw));
     r.revolver = Some(JsNum(r.revolver.map_or(0.0, |v| v.0) + draw));
@@ -746,6 +793,7 @@ pub fn add_to_line(s: &mut GameState, i: usize, amt: f64) {
     let amt = round(amt);
     if !(amt > 0.0) { return; }
     pin_line(s, i);
+    line_moved(s, i, amt);
     let r = &mut s.rivals[i];
     r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + amt));
     sync_debt(s, i);
@@ -758,9 +806,10 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
     let lb = r.lineBal.map_or(0.0, |v| v.0);
     let from_line = min(left, lb);
     r.lineBal = Some(JsNum(lb - from_line));
+    line_moved(s, i, -from_line);
     left -= from_line;
     if left > 0.0 {
-        let id = r.id.clone();
+        let id = s.rivals[i].id.clone();
         let mut keys: Vec<(String, f64)> = room::loans_of(s, &id).into_iter().map(|(k, x)| (k.clone(), x.ratePct.0)).collect();
         super::firmops::js_sort_by(&mut keys, |a, b| b.1 - a.1);
         for (k, _) in keys {
@@ -770,7 +819,9 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
             let take = min(left, x.balance.0);
             pay_on(x, take);
             left -= take;
-            if x.balance.0 <= 0.0 { let b = x.bbl.clone(); l.remove(&b); }
+            let (lender, back, gone) = (x.lender.clone(), if x.heldBy.is_none() { kept(take, x.share) } else { 0.0 }, x.balance.0 <= 0.0);
+            if gone { l.remove(&k); }
+            moved(s, &lender, -back);
         }
     }
     sync_debt(s, i);
@@ -779,11 +830,11 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
 /// dropDeed: the deed leaves with its loan; returns what the row was.
 pub fn drop_deed(s: &mut GameState, i: usize, bbl: &str) -> f64 {
     let id = s.rivals[i].id.clone();
-    let x = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map(|x| x.balance.0);
-    let Some(bal) = x else { sync_debt(s, i); return 0.0 };
+    let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned() else { sync_debt(s, i); return 0.0 };
     s.cityLoans.as_mut().unwrap().remove(bbl);
+    repaid(s, &x);
     sync_debt(s, i);
-    bal
+    x.balance.0
 }
 /// saleRelief: what a sale at `price` retires: the row, then the construction loan on its stalled job there, then the
 /// line, the last two from what is left after the seller's costs.
@@ -858,19 +909,28 @@ pub fn charge_lender_loss(s: &mut GameState, lender: &str, loss: f64, who: Optio
 }
 
 /// settleSale: the closing table: the deed's mortgage off the price (a shortfall is the firm's to pay where it guaranteed the
-/// loan, and its lender's loss where it did not), the line from what is left; returns the debt retired.
+/// loan, and its lender's loss where it did not), the line from what is left; returns the debt retired. One its lender has
+/// sold pays the firm that bought it, which bears what the price falls short: its lender took its loss the day it sold
+/// (paper.rs `hold_paper`). (A note of yours is paid as it is serviced, playernotes.rs.)
 pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64) -> f64 {
     let relief = sale_relief(s, &s.rivals[i], bbl, price, keep);
     let id = s.rivals[i].id.clone();
     let row = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).cloned();
     if let Some(mut row) = row.clone() {
         s.cityLoans.as_mut().unwrap().remove(bbl);
+        repaid(s, &row);
         let share = row.share.map_or(1.0, |v| v.0);
-        if row.balance.0 > price {
+        if let Some(by) = row.heldBy.as_deref() {
+            if let Some(k) = s.rivals.iter().position(|r| r.id == by) {
+                let paid = min(price, row.balance.0);
+                s.rivals[k].cash = JsNum(s.rivals[k].cash.0 + paid);
+            }
+            if let Some(ns) = s.rivalNotes.as_mut() { ns.retain(|n| n.bbl != bbl); }
+        } else if row.balance.0 > price {
             // (a firm owes what the price does not cover of a loan it guaranteed, as it does on a building it hands back or
             // loses at foreclosure. A deed that moves with no price is no sale of it.)
-            if price > 0.0 && row.heldBy.is_none() && super::rivaltests::recourse(&row) {
-                pay_shortfall(s, i, &row.lender, bbl, row.balance.0 - price);
+            if price > 0.0 && super::rivaltests::recourse(&row) {
+                pay_shortfall(s, i, &row.lender, bbl, row.balance.0 - price, keep);
                 let rec = s.rivals[i].creditRec.take();
                 s.rivals[i].creditRec = note_resolved(s, rec, &mut row.dflt, row.balance.0 * share, 0.0, true);
             } else if row.klass == "land" { add_to_line(s, i, row.balance.0 - price); }
@@ -890,6 +950,7 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
     let lien = min(max(0.0, price - on_row - max(0.0, keep)), super::orphans::frame_lien(s, &id, bbl));
     super::orphans::release_frame(s, bbl, lien);
     let from_line = relief - on_row - lien;
+    line_moved(s, i, -from_line);
     let r = &mut s.rivals[i];
     r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));
     sync_debt(s, i);
@@ -1003,9 +1064,9 @@ pub fn pay_missed(s: &mut GameState, i: usize, bbl: &str, due: f64) {
     sync_debt(s, i);
 }
 /// What a firm still owes on a loan it guaranteed, with the building gone: from its cash, and the rest on its line of
-/// credit, where the shortfall on a sale of land goes (`settle_sale`).
-pub fn pay_shortfall(s: &mut GameState, i: usize, lender: &str, bbl: &str, short: f64) {
-    let own = min(max(0.0, s.rivals[i].cash.0.floor()), short);
+/// credit, where the shortfall on a sale of land goes (`settle_sale`). `costs` is what closing a sale still takes of its cash.
+pub fn pay_shortfall(s: &mut GameState, i: usize, lender: &str, bbl: &str, short: f64, costs: f64) {
+    let own = min(max(0.0, (s.rivals[i].cash.0 - max(0.0, costs)).floor()), short);
     let r = &mut s.rivals[i];
     r.cash = JsNum(r.cash.0 - own);
     add_to_line(s, i, short - own);

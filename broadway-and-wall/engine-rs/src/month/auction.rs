@@ -218,7 +218,7 @@ fn sell_a_firms(s: &mut GameState, p: &P, rec: &ParcelRecord, ri: usize, row: &C
         li.ask.0
     } else { 0.0 };
     if over > 0.0 { s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + over); }
-    if yours > 0.0 { rivaldebt::pay_shortfall(s, ri, &lender, &bbl, yours); }
+    if yours > 0.0 { rivaldebt::pay_shortfall(s, ri, &lender, &bbl, yours, 0.0); }
     let held = row.share.map_or(1.0, |v| v.0);
     if loss > 0.0 {
         rivaldebt::charge_lender_loss(s, &lender, loss * held, Some(rivaldebt::Who { borrower: rname.clone(), id: Some(rid), bbl: Some(bbl.clone()), cls: LossClass::Income, how: Some("foreclosure".into()), why: row.whyId.map(|v| v.0) }));

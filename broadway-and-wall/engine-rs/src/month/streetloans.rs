@@ -715,12 +715,14 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
             spend(s, &x.holderId, x.balance.0);
             s.streetLoans.as_mut().unwrap().remove(&x.bbl);
+            rivaldebt::moved(s, &x.lender, -x.balance.0 * share(&x));
             return;
         }
         let take = full.or(most.filter(|_| able));
         let regular = x.balloonM.is_none();
         if let Some(t) = take {
             let take = all[t];
+            let (old, back) = (x.lender.clone(), x.balance.0 * share(&x));
             if full.is_none() {
                 spend(s, &x.holderId, gap);
                 x.balance = JsNum(round(x.balance.0 - gap));
@@ -739,14 +741,14 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             }).collect();
             quote::note_shut_out(s, &won, &shut, x.balance.0);
             let pr = quote::product_by_id(take.product);
-            let back = paid_back(&x, take.lender);
             x.lender = take.lender.to_string(); x.product = take.product.to_string(); x.ratePct = JsNum(rate);
             if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
             rivaldebt::note_loan_closed(s, None, take.term_m);
             aptcap::lent(s, &x.lender, x.balance.0);
             x.originM = JsNum(month); x.maturityM = JsNum(month + take.term_m); x.extensions = Some(JsNum(0.0));
             x.arrearsMs = JsNum(0.0); x.balloonM = None;
-            x.share = rivaldebt::lead(s, take.lender, rivaldebt::Borrower::Owner(&x.holderId), &x.bbl, x.balance.0, back);
+            x.share = rivaldebt::lead(s, take.lender, rivaldebt::Borrower::Owner(&x.holderId), &x.bbl, x.balance.0, if old == x.lender { back } else { 0.0 });
+            if old != x.lender { rivaldebt::moved(s, &old, -back); }
             x.spread = if pr.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate - pricing::short_index_of(&s.econ), 2))) } else { None };
             x.cap = pr.filter(|p| p.floating).map(|_| ratecap::bought(s, x.maturityM.0).into());
             // (its cap is paid for in cash, or goes on the loan, as a firm's costs do: maturities.rs)
@@ -874,6 +876,7 @@ pub fn retire_folded_loans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 /// streetLoans.ts tickStreetLoans: lots folded into sites retired, the register read each quarter, the month paid.
 pub fn tick_street_loans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.lenders.as_ref().is_none_or(|l| l.is_empty()) { return; }
+    super::lenders::recount(s);
     retire_folded_loans(s, p);
     if s.streetLoans.is_none() || s.month.0 % 3.0 == 0.0 { read_holders(s, p); }
     pay_month(s, p);

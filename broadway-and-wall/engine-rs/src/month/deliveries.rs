@@ -44,8 +44,8 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
     if let Some(i) = ji { super::cityjobs::release_letting(s, ri, i); }
     let cdebt = ji.map_or(0.0, |i| round(s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0, |v| v.0)));
     if let (Some(i), true) = (ji, cdebt > 0.0) {
-        { let j = &mut s.cityJobs.as_mut().unwrap()[i]; (j.debt, j.commitment) = (Some(JsNum(0.0)), None); }
         let job = s.cityJobs.as_ref().unwrap()[i].clone();
+        { let j = &mut s.cityJobs.as_mut().unwrap()[i]; (j.debt, j.commitment) = (Some(JsNum(0.0)), None); }
         let rec0 = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
         let (v0, noi0, read, klass) = match &rec0 {
             Some(r) => {

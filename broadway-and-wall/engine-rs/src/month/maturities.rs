@@ -308,7 +308,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     super::orphans::release_frame(s, &bbl, 0.0);
     // what the building does not cover is still the firm's to pay on a loan it guaranteed
     let (still, cost) = if guaranteed && !(paid_out > 0.0) { shortfall(s, max(0.0, owed), lenders_bid(deed_v, owed), deed_v) } else { (0.0, 0.0) };
-    if still > 0.0 { rivaldebt::pay_shortfall(s, i, &desk, &bbl, still); }
+    if still > 0.0 { rivaldebt::pay_shortfall(s, i, &desk, &bbl, still, 0.0); }
     let loss = max(0.0, owed + cost - still - ask);
     let reserve = town.read(s, |lp, _, _| holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, owed, deed_v, ask));
     let mut li = listing(&bbl, ask, month, month + firmops::reo_term(s, &desk));

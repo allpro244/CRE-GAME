@@ -37,7 +37,9 @@ struct Test { kind: String, taken: f64, ahead: f64, before: f64, year: Option<f6
     /// loan, income 7% down that month took $3,022 where $2,159 was said
     moved: bool,
     /// a floating rate that moved in the test's own month: the loan the income carries moves with it, by this much. On a loan to
-    /// value test, a value that moved that month: the lender's yearly appraisal goes 40% of the way to it
+    /// value test, a value that moved that month: the lender's yearly appraisal goes 40% of the way to it. Income that moved
+    /// that month is one month of the twelve tested, and a dollar a year carries $12 of loan: $318 less took $12,869 where
+    /// $10,202 was said
     rate: f64 }
 /// What each of these buildings would be appraised at today.
 fn values(of: &[String]) -> HashMap<String, f64> {
@@ -94,11 +96,12 @@ fn play_with(state: &[u8], months: usize, mut each: impl FnMut(&str, &Value)) ->
             if o0 != o || p - p0 < 1.0 { continue; }
             let (kind, at, need, before) = last.get(b).cloned().unwrap_or(("unsaid".into(), 0.0, 0.0, 0.0));
             let year = read.get(b).and_then(|v| v.iter().find(|r| r.1 == now + 1.0 && r.0 <= now - 5.0)).map(|r| r.2);
-            let moved = look(|s| { let n: Vec<f64> = s.holdings.get(b).unwrap().noi12.iter().flatten().map(|v| v.0).collect(); let k = n.len(); k >= 2 && (n[k - 1] - n[k - 2]).abs() > 0.05 * n[k - 2].abs() });
+            let (by, was_noi) = look(|s| { let n: Vec<f64> = s.holdings.get(b).unwrap().noi12.iter().flatten().map(|v| v.0).collect(); let k = n.len(); if k >= 2 { ((n[k - 1] - n[k - 2]).abs(), n[k - 2].abs()) } else { (0.0, 0.0) } });
+            let moved = by > 0.05 * was_noi;
             let said = at == now + 1.0;
             let kind = if said { kind } else { "unsaid".into() };
             let value = worth.get(b).filter(|_| kind == "LTV").map_or(0.0, |v| 0.4 * owed * (look(|s| s.holdings.get(b).unwrap().yrApprV.unwrap().0) / v - 1.0).abs());
-            out.push(Test { kind, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved, rate: owed * (rate / rate0 - 1.0).abs() + value });
+            out.push(Test { kind, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved, rate: owed * (rate / rate0 - 1.0).abs() + value + 12.0 * by });
         }
         was = is;
     }
@@ -108,7 +111,7 @@ fn play_with(state: &[u8], months: usize, mut each: impl FnMut(&str, &Value)) ->
 /// Every paydown was said the month before, on the test's own date, and far closer to it than that month's books were.
 fn close(all: &[Test], at_least: usize) {
     let off = |a: f64, b: f64| (a - b).abs() / b;
-    for t in all { if t.rate > 0.0 { println!("(its rate or value moved that month: ${:.0} on what is owed)", t.rate); } println!("{:6}{} took {:>9.0}  said {:>9.0} ({:>5.1}% off)  that month's books {:>9.0} ({:>5.1}% off)  six months or more before {:?}", t.kind, if t.moved { " (income moved)" } else { "" }, t.taken, t.ahead, 100.0 * off(t.ahead, t.taken), t.before, 100.0 * off(t.before, t.taken), t.year.map(f64::round)); }
+    for t in all { if t.rate > 0.0 { println!("(its rate, value or income moved that month: ${:.0} on what is owed)", t.rate); } println!("{:6}{} took {:>9.0}  said {:>9.0} ({:>5.1}% off)  that month's books {:>9.0} ({:>5.1}% off)  six months or more before {:?}", t.kind, if t.moved { " (income moved)" } else { "" }, t.taken, t.ahead, 100.0 * off(t.ahead, t.taken), t.before, 100.0 * off(t.before, t.taken), t.year.map(f64::round)); }
     assert!(all.len() >= at_least, "{} tests took cash", all.len());
     // (the books are kept in whole dollars a month, and a dollar a month of income carries $144 of loan: a test missed by a few
     // hundred dollars is read a few dollars out, not wrong)

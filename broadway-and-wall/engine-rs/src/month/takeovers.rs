@@ -68,7 +68,7 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
     // (what each has the money for, asked only of those that want it, and what its own lenders would lend it again)
     out.retain_mut(|(i, most)| {
         if !(*most > 0.0) { return false; }
-        let (new_fees, rest) = rivaldebt::borrowed_again(s, &s.rivals[*i], &q.owing);
+        let (new_fees, rest) = rivaldebt::borrowed_again(s, &s.rivals[*i], &q.id, &q.owing);
         *most = (min(*most - new_fees, position::deployable(s, &town, &s.rivals[*i]) - fees - new_fees - rest - q.to_build + q.cash) / 1000.0).floor() * 1000.0;
         *most > 0.0
     });
@@ -79,7 +79,7 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
 /// What a bid of `r`'s for the whole company takes to close at `price`, beside the company's own cash: its price, the closing,
 /// what its loans cost it to write again and what its jobs still ask.
 pub fn bid_need(s: &GameState, q: &Quote, r: &Rival, price: f64) -> f64 {
-    let (new_fees, rest) = rivaldebt::borrowed_again(s, r, &q.owing);
+    let (new_fees, rest) = rivaldebt::borrowed_again(s, r, &q.id, &q.owing);
     max(0.0, price - q.cash + costs_of(s, q) + new_fees + rest + q.to_build)
 }
 
@@ -183,7 +183,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let aum_after = rm.aum + q.book_mark;
                     if aum_after <= 0.0 || debt_after / aum_after > mind.ltvMax.0 { continue; }
                     let worth = worth_to(s, lp, recs, mk, raider, q, true).unwrap();
-                    let (new_fees, rest) = rivaldebt::borrowed_again(s, raider, &q.owing);
+                    let (new_fees, rest) = rivaldebt::borrowed_again(s, raider, &q.id, &q.owing);
                     let fees = fees + new_fees;
                     // its one offer, on the most it would pay and on what anyone can work out selling up would leave the owners
                     // (negotiation::posted_opening); never over the ask
@@ -225,7 +225,9 @@ fn borrow_again(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, bbls: &[St
     };
     for ((b, klass), (value, noi, read)) in owing.iter().zip(reads) {
         let owed = s.cityLoans.as_ref().and_then(|l| l.get(b)).map_or(0.0, |x| x.balance.0);
-        let (f, r) = rivaldebt::pay_off_and_borrow(s, i, b, value, noi, rivaldebt::Ask { klass: Some(klass), read, uses: Some(super::liquid::payoff(owed)), ..Default::default() });
+        // (the years its new owner means to keep it, from today: the ones its old owner had it are not its own)
+        let hold_yr = Some(rivaldebt::plan_yr(s, &s.rivals[i]));
+        let (f, r) = rivaldebt::pay_off_and_borrow(s, i, b, value, noi, rivaldebt::Ask { klass: Some(klass), read, uses: Some(super::liquid::payoff(owed)), hold_yr, ..Default::default() });
         fees += f; rest += r;
     }
     let rel = -super::bidder::record_spread(s, s.rivals[i].creditRec.as_ref());
@@ -264,6 +266,13 @@ fn take_over(s: &mut GameState, p: &JsMap<ParcelRecord>, ti: usize, ri: usize, q
         }
     }
     rivaldebt::sync_debt(s, ri);
+    // (its line of credit is read on all it now has, the buildings with the debt. It was read on its own buildings with the
+    // company's debt already on it: a firm that had counted on its line found nothing there, and its account went below zero)
+    {
+        let m = Town::new(s, p).read(s, |lp, recs, _| mark::mark_rival(s, lp, recs, &s.rivals[ri]));
+        let r = &mut s.rivals[ri];
+        (r.aum, r.markNoi, r.markLand) = (Some(JsNum(round(m.aum))), Some(JsNum(m.noi)), Some(JsNum(round(m.land_v))));
+    }
     let (new_fees, rest) = borrow_again(s, p, ri, &tb_all);
     { let town = Town::new(s, p); fund_cheque(s, &town, ri, price + fees + new_fees + rest - q.cash); }
     s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));

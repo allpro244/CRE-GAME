@@ -195,6 +195,7 @@ pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     if let Some(l) = s.cityLoans.as_mut() { l.rows_moved(); }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
+    rivaldebt::line_moved(s, from, -lb);
     rivaldebt::sync_debt(s, from);
     rivaldebt::sync_debt(s, to);
 }

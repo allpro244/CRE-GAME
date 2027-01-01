@@ -1402,6 +1402,7 @@ fn price_new(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing
 /// sim.ts refreshListings, the month's (the opening's is `refresh_listings_opening`): the
 /// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
 pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    super::lenders::recount(s);
     list_holder_exit(s, p);
     reprice_tape(s, p);
     list_defaults(s, p);

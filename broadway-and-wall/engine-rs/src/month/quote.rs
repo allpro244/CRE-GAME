@@ -913,10 +913,12 @@ const STANDING_SHEETS: [&str; 11] = ["conduit", "agencyFixed", "savings", "harbo
 /// What a lender has left to lend one borrower: its capital at its target less its book, its year's limit, and its limit on
 /// one borrower; a local bank sells what is over its capital or that last one (rivaldebt.rs reach).
 /// The opening's books are struck before any lender's are, so month 0 asks for no room.
-pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 {
+pub(super) fn spare_of(s: &GameState, l: &crate::state::types::Lender) -> f64 { spare_with(s, l, 0.0) }
+/// ... once it is paid back `back` of what it has out.
+pub(super) fn spare_with(s: &GameState, l: &crate::state::types::Lender, back: f64) -> f64 {
     if s.month.0 == 0.0 { return f64::INFINITY; }
-    let of_name = super::rivaldebt::name_limit(s, l);
-    super::rivaldebt::reach(l, of_name, super::rivaldebt::capital_left(l), min(of_name, super::rivaldebt::left_to_lend(l)))
+    let (of_name, capital) = (super::rivaldebt::name_limit(s, l), super::rivaldebt::capital_left(l) + back);
+    min(super::rivaldebt::reach(l, of_name, capital, min(of_name, capital)), super::aptcap::left(l))
 }
 /// Every lender that would write on a building of this class today, with what it has left to lend.
 pub(super) struct Shelf(Vec<(Arc<Sheet>, f64)>);

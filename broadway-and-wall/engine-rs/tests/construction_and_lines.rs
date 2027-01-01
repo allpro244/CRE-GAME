@@ -5,7 +5,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{credit, devdesk, firmbills, heldviews, lenders, loc, lots, playerloans, pricing, rivaldebt, streetmonth::DeskViews, with_held};
+use engine_rs::month::{credit, devdesk, firmbills, heldviews, lenders, loc, lots, playerloans, pricing, quote, rivaldebt, streetmonth::DeskViews, with_held};
 use engine_rs::state::{types::{CityLoanStatus, CreditRecord, GameState}, JsMap, JsNum};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -194,7 +194,10 @@ fn two_loans_the_same_month_share_one_banks_capital() {
         for (_, h) in s.holdings.0.iter_mut() { h.loan = engine_rs::state::Nullable::Null; }
         let l = &mut s.lenders.as_mut().unwrap()[k];
         (l.promised, l.wrote, l.yours, l.youAt) = (None, None, JsNum(0.0), Some(JsNum(0.0)));
-        l.book = JsNum(l.capital.0 / rivaldebt::target_capital(BANK) - loan);
+        let out = (l.capital.0 / rivaldebt::target_capital(BANK) - loan).floor();
+        l.book = JsNum(out);
+        let x = &mut s.streetLoans.as_mut().unwrap().0.iter_mut().rfind(|(_, x)| x.holderId != owner).unwrap().1;
+        (x.lender, x.balance, x.share) = (BANK.into(), JsNum(out), None);
         assert_eq!(rivaldebt::lead(s, BANK, first, "lot one", loan, 0.0), None, "the first is kept whole");
         // (yours is on its building the moment it closes)
         if let rivaldebt::Borrower::You = first {
@@ -203,10 +206,10 @@ fn two_loans_the_same_month_share_one_banks_capital() {
             x.share = None;
             s.holdings.get_mut(&b).unwrap().loan = engine_rs::state::Nullable::Val(x);
         }
+        // (what you sign in your turn is counted for everyone before anybody else borrows)
+        if let rivaldebt::Borrower::You = first { lenders::recount(s); }
         for next in [rivaldebt::Borrower::Firm(&firm), rivaldebt::Borrower::Owner(&owner), rivaldebt::Borrower::You] {
             let mut t = s.clone();
-            // (yours comes off what a firm finds at the month's end, when its month is struck)
-            if matches!(first, rivaldebt::Borrower::You) && !matches!(next, rivaldebt::Borrower::You) { continue; }
             let keeps = rivaldebt::kept(loan, rivaldebt::lead(&mut t, BANK, next, "lot two", loan, 0.0));
             assert!(keeps < loan * 0.01, "it keeps {keeps:.0} of a second loan of {loan}, with nothing left to lend");
         }
@@ -215,6 +218,68 @@ fn two_loans_the_same_month_share_one_banks_capital() {
         assert_eq!(rivaldebt::lead(s, BANK, first, "lot one", loan, loan), None);
         assert_eq!(s.lenders.as_ref().unwrap()[k].wrote, Some(JsNum(loan)));
     }); }
+}
+
+/// The lenders' rates and room are worked out once and kept (month/lendtape.rs) for as long as what they were worked out of
+/// stands. What a lender had lent since its month was struck was not on that list: each core went on with the answers it had,
+/// and one game played twice on a busy computer came apart after nine months.
+#[cfg_attr(test, test)]
+fn what_a_lender_has_lent_is_read_at_once() {
+    town();
+    look(|s| {
+        lenders::tick_lenders(s);
+        let was = quote::going_rate_pct(s, 0.5);
+        for l in s.lenders.iter_mut().flatten() { l.wrote = Some(JsNum(1e12)); }
+        let s: &GameState = s;
+        let afresh = std::thread::scope(|t| t.spawn(|| quote::going_rate_pct(s, 0.5)).join().unwrap());
+        assert!(afresh != was, "every lender is full, and the rate is still {was}");
+        assert_eq!(quote::going_rate_pct(s, 0.5), afresh);
+    });
+}
+
+/// What a firm signs, draws, pays down and pays off moves its bank's count by as much as adding its loans up again does. A
+/// building finished was counted twice, its new loan beside the construction loan it paid off.
+#[cfg_attr(test, test)]
+fn every_loan_signed_or_repaid_moves_its_banks_count() {
+    town();
+    look(|s| {
+        const BANK: &str = "First Harbor Bank";
+        lenders::tick_lenders(s);
+        let m = s.month.0;
+        let (b, i) = s.cityLoans.as_ref().unwrap().0.iter().find_map(|(b, x)| {
+            let i = s.rivals.iter().position(|r| r.id == x.obligorId && r.failedM.is_none() && r.lineBal.is_some_and(|v| v.0 > 2e6))?;
+            (x.klass != "land" && x.heldBy.is_none() && x.status == CityLoanStatus::Current && x.balance.0 > 2e6).then(|| (b.clone(), i))
+        }).expect("a firm with a line drawn and a loan on a building");
+        let (firm, bal) = (s.rivals[i].id.clone(), s.cityLoans.as_ref().unwrap().get(&b).unwrap().balance.0);
+        s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(json!({ "bbl": "a lot", "use": "office", "sf": 1e5, "floors": 9, "startM": m - 12.0, "deliverM": m, "firmId": firm, "lender": BANK, "commitment": 9e6, "debt": 8e6 })).unwrap());
+        lenders::recount(s);
+        let start = s.clone();
+        let did: [(&str, Box<dyn Fn(&mut GameState)>); 8] = [
+            ("drew on its line", Box::new(|s| rivaldebt::draw_line(s, i, 1_500_000.0))),
+            ("owed more on its line", Box::new(|s| rivaldebt::add_to_line(s, i, 700_000.0))),
+            ("paid its line down", Box::new(|s| { rivaldebt::pay_down(s, i, 1_000_000.0); })),
+            ("paid its line and some loans off", Box::new(|s| { rivaldebt::pay_down(s, i, 1e9); })),
+            ("lost a building", Box::new(|s| { rivaldebt::drop_deed(s, i, &b); })),
+            ("sold one", Box::new(|s| { rivaldebt::settle_sale(s, i, &b, bal * 1.3, 0.0); })),
+            ("sold one short", Box::new(|s| { rivaldebt::settle_sale(s, i, &b, (bal * 0.7).round(), 0.0); })),
+            ("finished a building", Box::new(|s| {
+                let j = s.cityJobs.as_mut().unwrap().last_mut().unwrap();
+                let job = j.clone();
+                (j.debt, j.commitment) = (Some(JsNum(0.0)), None);
+                rivaldebt::takeout_row(s, i, "a lot", 8e6, &job, 1.5e7, 1.1e6, rivaldebt::Ask { klass: Some("office"), ..Default::default() });
+                assert!(s.cityLoans.as_ref().unwrap().get("a lot").is_some());
+            })),
+        ];
+        for (what, act) in &did {
+            *s = start.clone();
+            act(s);
+            let read = |s: &GameState| s.lenders.as_ref().unwrap().iter().map(|l| (l.name.clone(), l.wrote.map_or(0.0, |v| v.0))).collect::<Vec<_>>();
+            let (kept, _) = (read(s), lenders::recount(s));
+            assert!(read(s) != read(&start), "{what}: no bank's count moved");
+            for (a, b) in kept.iter().zip(read(s)) { assert!((a.1 - b.1).abs() <= 5.0, "{what}: {} counted {:.0} more out, and has {:.0}", a.0, a.1, b.1); }
+        }
+        *s = start.clone();
+    });
 }
 
 /// What a bank could not sell of yours, a portfolio loan as much as a credit line, leaves it that much less of its limit.

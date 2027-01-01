@@ -3,4 +3,4 @@
 // other. (The same two numbers stand in streets.gd, over _under_car.)
 const float UNDER_M = 110.0;
 const float UNDER_OUT = 1.3;      // metres the sheet reaches out from sills and bumpers
-bool under_near(vec3 eye, vec3 car) { return distance(eye, car) < UNDER_M; }
+bool under_near(vec3 seen_from, vec3 stands_at) { return distance(seen_from, stands_at) < UNDER_M; }

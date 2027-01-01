@@ -5,7 +5,8 @@
 #       [--only=roofs.gdshader,mason.gdshader]   only what these shaders draw as it is, all else in a plain tone of its own: a tenth
 #                      of the shaders to compile, so a picture of one part comes in a minute and 3 GB, not five minutes and 12 GB
 #       [--live=DIR]   stay open: look for DIR/go (a list of views on its first line), read the changed shaders and atmosphere.gd again, shoot, take it away
-#                      in front of the views, in this order: at=low (a setting), bare, raw, old (the look before), 8| (so many frames)
+#                      in front of the views, in this order: hold=0.95,0.35,1.9 (the shade), at=low (a setting), bare, raw, old (the look
+#                      before), 8| (so many frames)
 # Payload metres: x east, y north. Traffic and people are laid by the clock; they are left standing where they are.
 extends SceneTree
 
@@ -297,6 +298,12 @@ func run() -> void:
 		var line := FileAccess.get_file_as_string(go).get_slice("\n", 0)
 		DirAccess.remove_absolute(go)
 		if line == "quit": break
+		if line.begins_with("hold="):      # (hold=0.95,0.35,1.9 8|views: how the shade is held from here on, photo_look.gd HOLD and HOLD_NEAR)
+			var h := line.get_slice(" ", 0).trim_prefix("hold=").split(",")
+			var look = load("res://photo_look.gd")
+			look.HOLD = Vector2(float(h[0]), float(h[1]))
+			look.HOLD_NEAR = float(h[2])
+			line = line.substr(line.find(" ") + 1)
 		if line.begins_with("at="):      # (at=low 8|views: that setting from here on)
 			arg.graphics = line.get_slice(" ", 0).trim_prefix("at=")
 			line = line.substr(line.find(" ") + 1)

@@ -242,11 +242,11 @@ static func expose(el: float, clear := 1.0) -> float:
 # spot is lifted, the deeper the more: by the power HOLD.y of what it gets against an open place, which itself keeps its light
 # (HOLD.x; lifted by a third as well, the same wall stood only 3.8 to 1 and the town looked lit from everywhere). That is done to
 # the light and not to the picture, so no edge can have a halo (city_light.gdshaderinc).
-# Down in a street all of it is lifted, by HOLD_NEAR: whoever takes a picture there opens for the shade they stand in. In the
-# middle of 16 daylight photos from streets the road lies at L* 65 in the sun and 20 in the shade and the darkest quarter ends at
-# the code 57 of 255; with the lift of the air ours came to 70, 14 and 37.
+# Down in a street all of it is lifted, by HOLD_NEAR: whoever takes a picture there opens for the shade they stand in. In four
+# daylight photos from streets the road is 7 to 26 times as bright in the sun as in the shade, on the screen. With the lift of the
+# air ours was 14 to 32 times as bright, with this one it is 8 to 17, and with 1.9 it was 5 to 12.
 static var HOLD := Vector2(0.95, 0.35)
-static var HOLD_NEAR := 1.9
+static var HOLD_NEAR := 1.5
 
 # From light to picture as cameras draw it: the middle of what 14 cameras' own pictures do (Nikon, Canon, Sony, Fujifilm, Pentax
 # and Olympus), in half stops from six under the middle grey to four over it. Steep in the middle, a soft toe, white 3.4 stops
@@ -271,15 +271,20 @@ static func developed(light: float) -> float:
 # THE WHITE BALANCE goes with the eye: from the air the sun's light is white. Down in a street, where much of what is seen has only
 # the sky's blue light, a camera sets itself for both: in those 16 photos the road in the sun has b* +3 and in the shade -5, with
 # the sun's light as white ours had -2 and -10. Red and blue are weighed by this much (WARM) down there.
+#   From the air the same goes for a look toward the sun, which shows the town its shaded sides. In ten photos with the sun ahead or to
+# the side the middle tones have as much blue as red (1.01), and in those with the sun behind it is the same; ours stood at 0.88 with
+# the sun behind and at 1.12 to 1.22 toward it. So there it goes a fifth further than in a street (TOWARD).
 const WARM := Vector2(1.05, 0.88)
 const WARM_STEPS := 5
+const TOWARD := 1.2
 
-# as the table the engine reads each color through, in even steps of the screen's own scale; `warm` from 0 (the air) to 1
+# as the table the engine reads each color through, in even steps of the screen's own scale; `warm` from 0 (the air) to 1 (a street)
+# and TOWARD
 static func curve(warm := 0.0) -> ImageTexture:
 	if _curves.is_empty():
 		for i in 1024: _codes.append(1.0 if i == 1023 else clampf(developed(Color((i + 0.5) / 1024.0, 0.0, 0.0).srgb_to_linear().r * CLIP), 0.0, 1.0))
-		for step in WARM_STEPS + 1: _curves.append(_balanced(float(step) / WARM_STEPS))
-	return _curves[roundi(clampf(warm, 0.0, 1.0) * WARM_STEPS)]
+		for step in ceili(WARM_STEPS * TOWARD) + 1: _curves.append(_balanced(float(step) / WARM_STEPS))
+	return _curves[roundi(clampf(warm, 0.0, TOWARD) * WARM_STEPS)]
 
 
 static func _balanced(warm: float) -> ImageTexture:

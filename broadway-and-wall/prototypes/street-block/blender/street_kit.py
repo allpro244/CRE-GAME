@@ -486,17 +486,14 @@ def drain():
 
 
 def treepit():
-    """a street tree's pit, squared to the kerb (x along it): a granite edge 1.5 m, dark
-    mulch inside, a low iron guard of hoops on three bars"""
+    """a street tree's pit, squared to the kerb (x along it): one flag of 1.5 m left out, dark mulch up to the edge of its
+    neighbours, a low iron guard of hoops on three bars. (A pale granite edge drew a white frame round every tree of a street.)"""
     reset()
-    granite = mat("pitgranite", (0.42, 0.41, 0.4), 0.7)
     mulch = mat("mulch", (0.05, 0.035, 0.025), 1.0)
     iron = mat("guard", (0.02, 0.02, 0.02), 0.5, 0.6)
     p = Part()
-    for x, y, sx, sy in ((0, 0.69, 1.5, 0.12), (0, -0.69, 1.5, 0.12), (0.69, 0, 0.12, 1.26), (-0.69, 0, 0.12, 1.26)):
-        p.box(granite, (x, y, 0.006), (sx, sy, 0.012))
-    p.box(mulch, (0, 0, 0.004), (1.26, 1.26, 0.008))
-    r = 0.66
+    p.box(mulch, (0, 0, 0.004), (1.5, 1.5, 0.008))
+    r = 0.72
     for x, y, sx, sy in ((0, r, 2 * r, 0.025), (0, -r, 2 * r, 0.025), (r, 0, 0.025, 2 * r), (-r, 0, 0.025, 2 * r)):
         p.box(iron, (x, y, 0.3), (sx, sy, 0.025))
     for i in range(4):

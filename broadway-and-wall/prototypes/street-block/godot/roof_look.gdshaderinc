@@ -425,14 +425,15 @@ float roof_skin(vec2 q, float f) {
 float roof_worn(vec2 at, float f, float pale) {
 	float deep = mix(0.42, 1.0, smoothstep(0.12, 0.5, f));
 	float broad = csn_noise(at * 0.13 + 3.7);
-	float v = 1.0 + 0.8 * deep * (broad - 0.5);
-	// (the patches are 3 to 8 m wide and are gone when a pixel has 3 m; what is finer goes before)
-	float holds = 1.0 - smoothstep(1.4, 3.2, f);
-	if (holds <= 0.0) return v;
+	float v = 1.0 + 0.8 * deep * holds * (broad - 0.5);
 	float patch = csn_noise(at * vec2(0.37, 0.43) + 1.3 * broad + 11.3);      // (bent a little round the broad ones, or both lie on one grid)
 	float fine = csn_noise(at.yx * 1.1 + 1.5 * patch + 5.1);
 	float small = 1.0 - smoothstep(0.5, 1.2, f);
 	v += holds * 0.85 * deep * (patch - 0.5) + small * 0.28 * (fine - 0.5);
+	// (all of it goes together, before two pixels cover one of the broad patches: what is finer goes sooner. With the broad ones left
+	// standing a roof had other stains from afar than close by, and far ones glittered as the camera moved)
+	float holds = 1.0 - smoothstep(1.4, 3.2, f);
+	if (holds <= 0.0) return 1.0;
 	float soft = 0.04 + 0.03 * f;
 	float two = 0.5 * broad + 0.35 * patch + 0.15 * mix(0.5, fine, small);
 	v -= holds * 0.5 * deep * smoothstep(0.5 - soft, 0.5 + soft, two);

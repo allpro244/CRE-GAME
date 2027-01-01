@@ -1652,7 +1652,7 @@ var _corners := false        # the setting has them
 var _spread := false
 var left_out := {}           # "ssao", "ssil": held off for a measurement (bench.gd)
 func _near_light() -> void:
-	var d := view_dist if PhotoLook.on else 0.0      # (the look before has them from every height)
+	var d := _near_part() if PhotoLook.on else 0.0      # (the look before has them from every height)
 	env.set_meta("corners", _corners)                # (desk_preview.gd: its own camera stands close by)
 	env.ssao_enabled = _corners and not left_out.has("ssao") and d < CORNERS_TO * (1.1 if env.ssao_enabled else 1.0)
 	env.ssil_enabled = _spread and not left_out.has("ssil") and d < SPREAD_TO * (1.1 if env.ssil_enabled else 1.0)
@@ -1668,19 +1668,28 @@ func _near_light() -> void:
 #   And from above there is one layer, on the whole of the map, that ends where the ground leaves the picture. Four behind each
 # other reached twice as far down as anything can be seen, the first held empty air, and each drew the same towers again: two to
 # three times as much town as one. With the map to itself one is as fine as they were where one looks, and finer beyond.
+#   Who looks along a street from far out has a sidewalk right in front of the eye. Cut round the spot they look at, the finest
+# layer was 200 m long and a step of it as wide as a bollard: no walker, hydrant or sign had a shadow, and the one under a
+# ledge ended in a comb. There the layers begin at the nearest ground in the picture, each so many times as long as the last.
 var _sun_focus := 0.0        # how far off the spot is that one looks at; 0 on foot
+var _sun_from := 0.0         # and the nearest ground in the picture; 0 in the look before
 var _one_layer := false      # (also where the nearest roofs in the picture, 30 m up, are a good part of that way off)
 func sun_reach(focus: float, reach: float) -> void:
 	var fine := focus > 0.0 and _fine_shadows()
 	var seen := _comes_down(0.0, -4.0) * 1.02 if fine else INF
 	var one := fine and _comes_down(1.0, 30.0) > focus * (0.35 if _one_layer else 0.42)
+	var from := _comes_down(1.0, 0.0) if _fine_shadows() else 0.0
+	if from == INF: from = 0.0      # (no ground in the picture: who looks up at the towers)
 	reach = minf(reach, seen)
-	if _sun_focus == focus and _one_layer == one and is_equal_approx(sun.directional_shadow_max_distance, reach): return
+	if absf(from - _sun_from) <= 0.04 * _sun_from: from = _sun_from
+	if _sun_focus == focus and _sun_from == from and _one_layer == one and is_equal_approx(sun.directional_shadow_max_distance, reach): return
 	sun.directional_shadow_max_distance = reach
 	sun.directional_shadow_fade_start = 0.98 if reach == seen else 0.8      # (at its end there is nothing to fade into)
 	_sun_focus = focus
+	_sun_from = from
 	_one_layer = one
 	_sun_layers()
+	_near_light()
 
 
 # How far off, along the way one looks, the picture's upper edge (0) or lower edge (1) comes down to a height.
@@ -1691,6 +1700,21 @@ func _comes_down(edge: float, to: float) -> float:
 	return INF if ray.y > -0.02 else maxf(cam.global_position.y - to, 0.0) / -ray.y * ray.dot(-cam.global_basis.z)
 
 
+# Where the first three layers end, in metres, for a spot so far off and the nearest ground in the picture. From above, where
+# that is over three tenths of the way, only the spot counts.
+static func layer_ends(spot: float, from: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array([0.5 * spot, 0.8 * spot, 1.25 * spot])
+	if from > 0.0:
+		from = maxf(from, 6.0)
+		for i in 3: out[i] = minf(out[i], from * pow(2.5 * spot / from, 0.25 * (i + 1)))
+	return out
+
+
+# How far off the near part of the picture is: the spot one looks at, or nearer (as in layer_ends) for who looks along a street.
+func _near_part() -> float:
+	return minf(view_dist, 3.4 * _sun_from) if _sun_from > 0.0 else view_dist
+
+
 func _fine_shadows() -> bool:
 	return tier >= 1 and PhotoLook.has("shadows")
 
@@ -1698,10 +1722,10 @@ func _fine_shadows() -> bool:
 func _sun_layers() -> void:
 	var fine := _fine_shadows()
 	var far := sun.directional_shadow_max_distance
-	var at := maxf(_sun_focus, far / 2.5) / far
-	sun.directional_shadow_split_1 = minf(0.5 * at, 0.5) if fine else 0.06
-	sun.directional_shadow_split_2 = minf(0.8 * at, 0.75) if fine else 0.18
-	sun.directional_shadow_split_3 = minf(1.25 * at, 0.9) if fine else 0.45
+	var ends := layer_ends(maxf(_sun_focus, far / 2.5), _sun_from)
+	sun.directional_shadow_split_1 = minf(ends[0] / far, 0.5) if fine else 0.06
+	sun.directional_shadow_split_2 = minf(ends[1] / far, 0.75) if fine else 0.18
+	sun.directional_shadow_split_3 = minf(ends[2] / far, 0.9) if fine else 0.45
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if tier == 0 else (DirectionalLight3D.SHADOW_ORTHOGONAL if fine and _one_layer else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
 	sun.directional_shadow_blend_splits = not fine
 	# (how far above a layer a tower may stand and still be drawn at its own height: with the engine's 20 m the soft edge of a
@@ -1717,8 +1741,9 @@ const CONTACT := "rendering/lights_and_shadows/contact_shadow/"
 const CONTACT_TO := 260.0
 var _contact := 0.0
 func _contact_shadows() -> void:
-	var on := tier == 2 and _fine_shadows() and view_dist < CONTACT_TO * (1.1 if _contact > 0.0 else 1.0)
-	var thick := clampf(1.5 / maxf(view_dist, 8.0), 0.001, 0.02) if on else 0.0
+	var near := _near_part()
+	var on := tier == 2 and _fine_shadows() and near < CONTACT_TO * (1.1 if _contact > 0.0 else 1.0)
+	var thick := clampf(1.5 / maxf(near, 8.0), 0.001, 0.02) if on else 0.0
 	if (thick > 0.0) == (_contact > 0.0) and absf(thick - _contact) <= 0.1 * _contact: return
 	_contact = thick
 	ProjectSettings.set_setting(CONTACT + "enabled", on)

@@ -641,19 +641,16 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let least = quote::product_by_id(all[i].product).map_or(0.0, |p| quote::loan_min(s, &p));
             all[i].principal > 0.0 && min(all[i].principal, x.balance.0) >= least
         }).collect();
-        // (a floating one's rate cap is paid for at the closing)
-        let hedge = |s: &GameState, i: usize| quote::product_by_id(all[i].product).map_or(0.0, |p| ratecap::on_new(&s.econ, &p, min(all[i].principal, x.balance.0)));
-        let full = qs.iter().copied().find(|&i| all[i].principal >= x.balance.0 * 0.98 && cash_of(s, &x.holderId) >= hedge(s, i));
+        let full = qs.iter().copied().find(|&i| all[i].principal >= x.balance.0 * 0.98);
         // [...qs].sort((a, b) => b.principal - a.principal)[0]: a stable sort, the most first
         let mut by_most = qs.clone();
         by_most.sort_by(|&a, &b| { let d = all[b].principal - all[a].principal; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
         let most = by_most.first().copied();
         let gap = most.map_or(f64::INFINITY, |i| x.balance.0 - all[i].principal);
-        let take = full.or(most.filter(|&i| cash_of(s, &x.holderId) >= gap + hedge(s, i)));
+        let take = full.or(most.filter(|_| cash_of(s, &x.holderId) >= gap));
         let regular = x.balloonM.is_none();
         if let Some(t) = take {
             let take = all[t];
-            let cap_cost = hedge(s, t);
             if full.is_none() {
                 let c = round(cash_of(s, &x.holderId) - gap);
                 s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(c));
@@ -681,9 +678,11 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             x.share = None;
             x.spread = if pr.is_some_and(|p| p.floating) { Some(JsNum(fixed(rate - pricing::short_index_of(&s.econ), 2))) } else { None };
             x.cap = pr.filter(|p| p.floating).map(|_| ratecap::bought(s, x.maturityM.0).into());
+            // (its cap is paid for in cash, or goes on the loan, as a firm's costs do: maturities.rs)
+            let cap_cost = pr.map_or(0.0, |p| ratecap::on_new(&s.econ, &p, x.balance.0));
             if cap_cost > 0.0 {
                 let left = round(cash_of(s, &x.holderId) - cap_cost);
-                s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(left));
+                if left >= 0.0 { s.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(left)); } else { x.balance = JsNum(x.balance.0 + cap_cost); }
             }
             x.status = StreetLoanStatus::Current;
             put(s, &x);
@@ -710,7 +709,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     // no takeout, no extension: the balloon is not paid, and the clock starts
     if x.balloonM.is_none() {
         x.balloonM = Some(JsNum(month)); x.arrearsMs = JsNum(max(1.0, x.arrearsMs.0));
-        let most = quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, read).iter().fold(0.0, |a, q| max(a, q.principal));
+        let most = shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, q| max(a, q.principal));
         let hc = cash_of(s, &x.holderId);
         let mut n = JsMap::new();
         n.set("balance", JsNum(x.balance.0));

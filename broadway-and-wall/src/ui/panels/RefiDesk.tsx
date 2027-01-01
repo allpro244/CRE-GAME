@@ -2,7 +2,7 @@
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
 import { useClosingCheck } from "@/ui/closingCheck";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
-import { lentOn, minDscrToday, opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";
+import { closingDscrWords, lentOn, opensUnder } from "@/ui/panels/loanBasis";
 import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
@@ -300,7 +300,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
         {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
-        <Row k="DSCR at closing" v={testsAtClosing(q) ? `min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x` : "Not tested"} />
+        <Row k="DSCR at closing" v={closingDscrWords(game, q, game.holdings[bbl])} />
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />

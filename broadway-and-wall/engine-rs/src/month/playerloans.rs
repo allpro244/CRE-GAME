@@ -66,12 +66,13 @@ pub const TRAP_OPENS_OVER: f64 = 0.05;
 /// the coverage they had to keep, and paid for it at their first test.
 pub fn coverage_test(s: &GameState, product: &super::quote::Product, agreed: f64, at_close: f64) -> (f64, Option<JsNum>) {
     let kind = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == product.lender).map(|l| l.kind);
-    let kept = if at_close > 0.0 { min(agreed, at_close) } else { agreed };
+    // (rounded down: a level of 0.87x failed a loan that closed at 0.867x)
+    let kept = |x: f64| if at_close > 0.0 { min(fixed(x, 2), (at_close * 100.0).floor() / 100.0) } else { fixed(x, 2) };
     match kind {
         Some(LenderKind::Life) => (0.0, None), // the agency is kept with the insurers (tables.rs LENDER_KIND)
-        Some(LenderKind::Conduit) => (fixed(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER)), 2), None),
-        Some(LenderKind::Bank) => (fixed(kept, 2), Some(JsNum(BANK_TEST_M))),
-        _ => (fixed(kept, 2), None),
+        Some(LenderKind::Conduit) => (kept(max(TRAP_AT.0, min(TRAP_AT.1, at_close - TRAP_UNDER))), None),
+        Some(LenderKind::Bank) => (kept(agreed), Some(JsNum(BANK_TEST_M))),
+        _ => (kept(agreed), None),
     }
 }
 /// A bond loan's coverage test only keeps the building's spare cash, which here pays down the loan: failing it is no

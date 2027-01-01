@@ -128,6 +128,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put_opt(&mut m, "minDSCR", g("minDSCR"));
         let (keeps, test_m) = crate::month::balloon::coverage_kept(s, &pr, cond, principal, rate, noi);
         put(&mut m, "keepsDSCR", n(keeps));
+        // (what it asks of a smaller loan: shared/debt.ts coverageKept)
+        put(&mut m, "agreedDSCR", n(crate::month::balloon::coverage_kept(s, &pr, cond, 0.0, rate, noi).0));
         put_opt(&mut m, "testM", test_m.map(|x| n(x.0)));
         put(&mut m, "binding", json!(binding));
         put_opt(&mut m, "bindingWhy", binding_why.map(Value::String));

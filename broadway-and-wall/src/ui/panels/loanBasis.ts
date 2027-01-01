@@ -21,10 +21,8 @@ export function lentOn(game: GameState, h: Holding, q: { id: string }, value: nu
   return Math.min(value, costPaid(h));
 }
 
-/** A bridge lender sizes on its own model and the rent once leased, and holds the building to no DSCR at closing (playerquote.rs size_rest_full). */
-export const testsAtClosing = (q: { id: string }): boolean => !PRODUCTS.find((x) => x.id === q.id)?.bridge;
 /** A new loan that opens under its own DSCR covenant: what it reads, and when that is first tested. "" where it opens above it. */
-export function opensUnder(game: GameState, q: { id: string; keepsDSCR: number; testM?: number; ioM: number }, noiYr: number, dsYr: number, dsIo: number): string {
+export function opensUnder(game: GameState, q: { id: string; keepsDSCR: number; agreedDSCR?: number; testM?: number; ioM: number }, noiYr: number, dsYr: number, dsIo: number): string {
   if (!(dsYr > 0)) return "";
   const first = nextCovenantTestMonth(game.month, { testM: q.testM, sweep: false, originM: game.month });
   // (a test in the interest only months reads that payment: signing.rs tested_payment_on)
@@ -37,3 +35,6 @@ export function minDscrToday(game: GameState, q: { minDSCR: number }, h: Pick<Ho
   const st = underwritingStandards(game), worn = h?.condition === "worn" || h?.condition === "obsolete" ? 0.1 : 0;
   return Math.max(1, q.minDSCR * (1 + 0.25 * Math.max(0, -st) - 0.12 * Math.max(0, st)) + worn);
 }
+/** ... in words. A bridge lender may read it on the income the building will have once let (quote.rs plan_leg). */
+export const closingDscrWords = (game: GameState, q: { id: string; minDSCR: number }, h: Pick<Holding, "condition"> | undefined): string =>
+  `min ${minDscrToday(game, q, h).toFixed(2)}x${PRODUCTS.find((x) => x.id === q.id)?.bridge ? " on NOI or stabilized NOI" : ""}`;

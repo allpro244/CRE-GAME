@@ -245,17 +245,18 @@ export const takesCap = (l: { floating?: boolean; product: string; cap?: unknown
 /** How long a cap bought today runs: three years, or to the loan's end (tables.rs CAP_TERM_M). */
 export const capRuns = (l: { maturityM: number }, month: number): string => yearsWord(Math.min(36, l.maturityM - month));
 
-/** The coverage a loan on this quote must keep if it closes at `dscr`; 0 where the lender never tests. A bond loan's level
+/** The coverage a loan on this quote must keep if it closes at `dscr`, never more than that; 0 where the lender never tests. A bond loan's level
  * follows the coverage it closes at (engine-rs playerloans.rs coverage_test). */
-export function coverageKept(q: { id: string; keepsDSCR: number }, dscr: number | null): number {
-  return q.id === "conduit" && dscr !== null ? +Math.min(1.2, Math.max(1.1, dscr - 0.25)).toFixed(2) : q.keepsDSCR;
+export function coverageKept(q: { id: string; keepsDSCR: number; agreedDSCR?: number }, dscr: number | null): number {
+  if (dscr === null || !(dscr > 0)) return q.keepsDSCR;
+  return Math.min(Math.floor(dscr * 100) / 100, q.id === "conduit" ? +Math.min(1.2, Math.max(1.1, dscr - 0.25)).toFixed(2) : q.agreedDSCR ?? q.keepsDSCR);
 }
 /** The coverage a loan must keep and when it is tested, in words. */
 export function coverageNeedWords(l: { minDSCR: number; testM?: number }): string {
   return l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}` : "not tested";
 }
 /** What a coverage test does and how often, in words. */
-export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: number }, dscr: number | null): string {
+export function coverageTestWords(q: { id: string; keepsDSCR: number; agreedDSCR?: number; testM?: number }, dscr: number | null): string {
   const at = coverageKept(q, dscr);
   if (!(at > 0)) return "DSCR not tested";
   return q.id === "conduit" ? `DSCR min ${at.toFixed(2)}x, tested quarterly, breach sweeps cash but is not a default`

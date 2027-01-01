@@ -800,7 +800,8 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
             if bal + add < super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { continue; }
             if !super::streetloans::desk_has_room(s, q.lender, holder_id, bal + add, &extra, replacing, None) { continue; }
             let pen = x.as_ref().map_or(0.0, |x| super::holderfloor::street_prepay_penalty(x, month, &s.econ));
-            let cost = super::rivaldebt::product_cost(&s.econ, Some(q.product), add, bal) + pen;
+            // (the 1% and the cap are on the whole new loan, as yours are)
+            let cost = super::rivaldebt::product_cost(&s.econ, Some(q.product), add, bal + add) + pen;
             if !(add > cost) { continue; }
             let floating = pr.floating;
             let cap: Option<crate::state::types::CityLoanCap> = floating.then(|| super::ratecap::bought(s, month + q.term_m).into());
@@ -863,7 +864,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
         }
         let mut takeout = 0.0;
         let read = super::streetloans::read_of(s, lots::resolve_rec(p, s, snap, &bbl).as_ref());
-        for q in super::quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, read) {
+        for q in super::streetloans::shop_offers(s, &x.holderId, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None) {
             let replacing = if q.lender == x.lender { x.balance.0 } else { 0.0 };
             let offer = crate::jsnum::min(q.principal, super::streetloans::room_left(s, q.lender, &x.holderId, &none, replacing, Some(&held)).floor());
             if crate::jsnum::min(offer, x.balance.0) >= super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { takeout = max(takeout, offer); }

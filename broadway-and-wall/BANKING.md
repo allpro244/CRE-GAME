@@ -490,14 +490,18 @@ Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/00
 
 **No loan is asked for more coverage than it closed with.** Bridge loans closed under the
 coverage they had to keep: 107 of 288. The coverage kept is now the lender's minimum or the
-coverage at closing, whichever is lower (`playerloans.rs coverage_test`).
+coverage at closing, whichever is lower, rounded down (`playerloans.rs coverage_test`). That
+holds for a bond loan's cash sweep too.
 
 **The agency wants cash left after closing (`liquid.rs`).** Fannie Mae's guide: "the combined
 post-closing liquid assets (excluding any Small Mortgage Loan cash-out proceeds) of the
 Borrower and all Key Principals equal at least 9 monthly payments of P&I"
-([section 910.06](https://mfguide.fanniemae.com/fnmf-pdf/download/3871)). Undrawn credit and
-investors' uncalled money count, as loan documents define liquid assets
-([example](https://www.sec.gov/Archives/edgar/data/1786248/000119312526134672/nref-ex10_7.htm)).
+([section 910.06](https://mfguide.fanniemae.com/fnmf-pdf/download/3871)). Investors' uncalled
+money and undrawn credit count with cash, as in
+[one mortgage's guaranty](https://www.sec.gov/Archives/edgar/data/908311/000090831124000069/exhibit102-dbxsheratongran.htm).
+That guaranty means a fund's own line. Counting a bank line is a judgement: the guide does not say, and
+[one broker](https://caffreyloans.com/fannie-mae-multifamily-affordable-housing/) says it does not
+count. It counts here because the game pays spare cash into the line every month.
 The guide asks it of small loans; the game asks it of all of Keystone's. A borrower with less
 is refused, with the dollars missing. The lender holds none of it. Meridian and the insurers
 are not held to a figure: no loan document or guide with one was found.

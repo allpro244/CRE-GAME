@@ -913,6 +913,8 @@ export interface RefiQuote {
     minDSCR: number;
     /** The coverage the loan must keep once closed, at the most it lends (shared/debt.ts coverageKept for less). 0: never tested. */
     keepsDSCR: number;
+    /** The most coverage it asks a loan to keep, however small the loan. */
+    agreedDSCR: number;
     /** Months between those tests; absent, every quarter. */
     testM?: number;
     binding: string;

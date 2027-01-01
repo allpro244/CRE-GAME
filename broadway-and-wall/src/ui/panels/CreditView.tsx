@@ -11,7 +11,8 @@ import { bestLoanCompare, lendingDesks, loansDue, standardsWord, underwritingSta
 import type { BestLoanCompare, LoanDue, QuotedLoan } from "@/iface/gen/debt";
 import { LineChart } from "@/ui/Chart";
 import { usd, usdExact } from "@/ui/format";
-import type { GameState } from "@/shared/engineTypes";
+import type { GameState, Workout } from "@/shared/engineTypes";
+import { fileWord } from "@/ui/workoutDate";
 import type { ParcelTable } from "@/data/types";
 import { KeyFigures } from "@/ui/kit/KeyFigures";
 import { openViewOn } from "@/ui/deskView";
@@ -156,7 +157,7 @@ export function LoansDue() {
                   <td style={{ whiteSpace: "nowrap" }}>{monthLabel(d.dueM)}<div className={"debt-sub" + (left <= 0 ? " neg" : left <= 12 ? " warn" : "")}>{left <= 0 ? "Due now" : `${left} mo`}</div></td>
                   <td className="n">{usd(d.balance)}</td>
                   <td className="n">{rate(d.ratePct)}</td>
-                  <td><Renewal d={d} /></td>
+                  <td><Renewal d={d} file={d.bbl ? game.workouts?.[d.bbl] : undefined} /></td>
                   <td className="n"><button type="button" className="btn btn-sm" onClick={() => open(d)}>{d.workout || !d.bbl || d.mezzPaid !== undefined ? "Open" : "Refinance"}</button></td>
                 </tr>
               );
@@ -168,9 +169,9 @@ export function LoansDue() {
   );
 }
 
-function Renewal({ d }: { d: LoanDue }) {
+function Renewal({ d, file }: { d: LoanDue; file?: Workout }) {
   const r = d.renew;
-  if (d.workout) return <span className="neg">In default. Settle first.</span>;
+  if (d.workout) return <span className="neg">{file ? fileWord(file) : "In default"}. Settle first.</span>;
   if (d.mezzPaid !== undefined) return d.mezzPaid ? <>Mezzanine is not renewed. You can repay it.</> : <span className="neg">Mezzanine is not renewed. You cannot repay it.</span>;
   const over = d.overWorth && <div className="neg">{usd(d.overWorth.owed)} owed on a building worth {usd(d.overWorth.worth)}. Not paid automatically.</div>;
   if (!r) return <><span className="neg">No lender would renew</span>{over}</>;

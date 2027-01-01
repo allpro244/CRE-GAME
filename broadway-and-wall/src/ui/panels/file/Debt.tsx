@@ -30,7 +30,7 @@ import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
 import { RELEASE_PREMIUM } from "@/shared/facility";
-import { lentOn, minDscrToday, opensUnder, REFI_SEASON_M, testsAtClosing } from "@/ui/panels/loanBasis";
+import { closingDscrWords, lentOn, opensUnder, REFI_SEASON_M } from "@/ui/panels/loanBasis";
 import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
@@ -367,7 +367,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             ["Underwritten NOI", `${usd(q.noiUw)}/yr`],
             [<Gloss term="debt yield">Debt yield</Gloss>, `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],
             ["Matures", monthLabel(game.month + q.termM)],
-            ["DSCR at closing", testsAtClosing(q) ? `min ${xt(minDscrToday(game, q, h))}` : "Not tested"],
+            ["DSCR at closing", closingDscrWords(game, q, h)],
             ["DSCR covenant", dscrTest(q, d1)],
             ["LTV covenant", q.ltvMaintenance ? `max ${pc(q.maxLTV)}, a breach sweeps cash` : "None"],
             ["Points", `${(q.points * 100).toFixed(2)}%, ${usd(Math.round(proceeds * q.points))}`],

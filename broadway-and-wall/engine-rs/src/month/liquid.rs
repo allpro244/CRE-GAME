@@ -3,8 +3,11 @@
 //! Borrower and all Key Principals equal at least 9 monthly payments of P&I". Nobody asked: a $10M apartment loan closed with
 //! $1,000 left in the bank. Fannie Mae's multifamily guide, 910.06. https://mfguide.fanniemae.com/fnmf-pdf/download/3871
 //!
-//! What counts is cash and what can be drawn the same day: "unused capacity under lines of credit" and unfunded capital
-//! commitments. https://www.sec.gov/Archives/edgar/data/1786248/000119312526134672/nref-ex10_7.htm
+//! What counts is cash, investors' undrawn commitments and undrawn credit, the three a mortgage's guaranty adds up (there the
+//! credit is a fund's own line): https://www.sec.gov/Archives/edgar/data/908311/000090831124000069/exhibit102-dbxsheratongran.htm
+//! A judgement: the guide does not say whether a bank line counts, and one broker says it does not
+//! (https://caffreyloans.com/fannie-mae-multifamily-affordable-housing/). It counts here because the game pays your spare cash
+//! into the line every month (loc.rs sweep_loc_idle_cash).
 //!
 //! It is a condition to close, for you, the firms and the private owners alike: the lender holds none of it. The bond lender
 //! and the insurers ask for no such multiple in any loan document found, so theirs is not made up here.

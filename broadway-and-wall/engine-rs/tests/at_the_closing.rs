@@ -87,6 +87,10 @@ fn a_bridge_loan_is_carried_by_the_plan_it_is_lent_on() {
         for p in quote::products().filter(|p| !p.mezz) {
             let (keeps, _) = playerloans::coverage_test(s, &p, 1.25, 1.1);
             assert!(keeps <= 1.1, "{} closes a loan at 1.10x and asks {keeps} of it from then on", p.id);
+            for closed in [1.046, 0.867] {
+                let (keeps, _) = playerloans::coverage_test(s, &p, 1.25, closed);
+                assert!(keeps <= closed, "{} closes a loan at {closed}x and asks {keeps} of it from then on", p.id);
+            }
         }
     });
 }
@@ -151,6 +155,40 @@ fn a_rate_cap_is_priced_from_rates() {
         // ten years in which the short rate moved four points a year
         for (i, h) in s.econ.history.iter_mut().enumerate() { h.policy = Some(JsNum(if i / 12 % 2 == 0 { 2.0 } else { 6.0 })); }
         assert!(ratecap::share(&s.econ, 5.0, 36.0) > flat * 1.5, "rates that move more");
+    });
+}
+
+/// An owner whose loan falls due and who cannot pay for the new one's cap: the cap goes on the loan, as a firm's costs do, and no
+/// more than the cap.
+#[cfg_attr(test, test)]
+fn an_owner_short_of_cash_has_its_cap_put_on_the_loan() {
+    town();
+    look(|s| {
+        let m = s.month.0;
+        // only the debt fund, which floats, is lending
+        for l in s.lenders.as_mut().unwrap().iter_mut().filter(|l| l.name != bridge().lender) { l.failedM = Some(JsNum(m - 1.0)); }
+        let found: Vec<_> = s.streetLoans.as_ref().unwrap().0.iter().map(|x| x.1.clone()).filter(|x| x.klass != "land" && x.balance.0 > 1e6 && x.arrearsMs.0 == 0.0 && x.balloonM.is_none() && x.share.is_none()).collect();
+        let mut seen = 0;
+        for mut x in found {
+            let mut c = s.clone();
+            (x.maturityM, x.balance) = (JsNum(m), JsNum((x.value.0 * 0.3).round()));
+            c.holderCash.as_mut().unwrap().set(&x.holderId, JsNum(0.0));
+            c.streetLoans.as_mut().unwrap().set(&x.bbl, x.clone());
+            lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(&c, p);
+                let (econ, mk) = (c.econ.clone(), engine_rs::month::land::market_of(&c.econ));
+                streetloans::roll_balloon(&mut c, p, &mut snap, &engine_rs::month::value::LandPx::new(&econ, mk.as_ref()), x.clone());
+            });
+            let now = c.streetLoans.as_ref().unwrap().get(&x.bbl).unwrap();
+            if now.product != bridge().id || now.maturityM.0 <= m + 1.0 { continue; }
+            seen += 1;
+            let cost = ratecap::cost(&c.econ, x.balance.0, now.maturityM.0 - m);
+            let cash = c.holderCash.as_ref().unwrap().get(&x.holderId).unwrap().0;
+            assert!(cost > 0.0 && now.cap.is_some());
+            assert!(cash > 0.0 || now.balance.0 == x.balance.0 + cost, "{} owed, {} after, a cap of {cost}", x.balance.0, now.balance.0);
+            assert!(cash >= 0.0);
+        }
+        assert!(seen > 0, "no owner's loan was rolled by the debt fund");
     });
 }
 

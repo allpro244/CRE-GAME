@@ -378,9 +378,9 @@ pub(crate) fn broker_counters(s: &mut GameState, p: &crate::state::JsMap<ParcelR
     let noted = s.monthReserve.take();
     let mut came: Vec<(String, f64, f64)> = Vec::new();
     if let Some(o) = sale.offer.as_ref() {
-        // a quiet listing's one offer. (With a broker the offer is a bid you took, or the next in line: both are yours.)
+        // the one offer there is: a quiet listing's, or the next in line's once the buyer in front has gone
         let fresh = o.contract != Some(true) && o.held != Some(true) && o.countered != Some(true) && o.retrade.is_none() && o.counterM.is_none_or(|c| c.0 != s.month.0);
-        if sale.mode != Some(HoldingSaleMode::Marketed) && fresh && o.price.0 < px && (o.counterM.is_none() || broker_has(s, &sale, o.price.0)) {
+        if fresh && o.price.0 < px && (o.counterM.is_none() || broker_has(s, &sale, o.price.0)) {
             let (was, who) = (o.price.0, o.from.clone().unwrap_or_default());
             let _ = counter_sale(s, p, bbl, Some(px));
             if let Some(now) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.offer.as_ref()).filter(|n| n.from == o.from).map(|n| n.price.0) { came.push((who, was, now)); }

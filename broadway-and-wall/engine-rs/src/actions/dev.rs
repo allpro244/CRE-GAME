@@ -1141,6 +1141,26 @@ fn tier_profit(p: &Value) -> f64 {
     };
     noi / (exit / 100.0 + gap) - f("basisTotal") - p.get("leaseUpForgone").and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
+/// LEASED, IT STILL STANDS ON ITS LAND (owner, 2027-01-01: 3,800 feet of apartments on a lot worth $18M read "−$17.78M leased,
+/// $433K if empty"). The empty building was appraised with its site under it (appraise.rs `site`) and the leased one at its rent
+/// alone. What a builder pays for the site with the finished building on it let: the lot, less what wrecking it and buying out
+/// full leases at today's rents take. With the share of it buyers pay (value::with_site), which the page reads it by.
+fn site_once_let(s: &GameState, rec: &ParcelRecord, h: &Holding) -> (f64, f64) {
+    use crate::month::{holding, land, leasedesk, lots, mark, rent, value};
+    let (e, month) = (&s.econ, s.month.0);
+    let mut hv = holding::HoldView::of(h);
+    if hv.occ.is_some() { hv.occ = Some(rent::use_occupancy(rec, e, "multifamily", true)); }
+    let mut clearing = holding::vacant_possession_cost(rec, e, &hv, month);
+    for u in leasedesk::leasable_uses(rec) {
+        if u == "multifamily" { continue; }
+        let signed = h.tenants.iter().filter(|t| t.r#use.map_or(rec.class.as_str(), |x| x.as_str()) == u).fold(0.0, |a, t| a + t.sf.0);
+        let sf = crate::jsnum::max(0.0, lots::use_rentable_sf(rec, &u) * rent::use_occupancy(rec, e, &u, true) - signed);
+        clearing += sf * rent::use_rent_psf_yr(rec, e, hv.condition, &u, hv.cond_idx) * T::get(T::LEASE_TERM_M, &u).unwrap_or(0.0) / 12.0 * T::BUYOUT_PREMIUM;
+    }
+    let m = land::market_of(e);
+    let lp = value::LandPx::new(e, m.as_ref());
+    (value::land_floor_over(&lp, rec, e, 0.0, clearing, f64::NEG_INFINITY) * mark::market_adj(s, rec), e.siteShare.map_or(1.0, |k| k.0))
+}
 /// SOLD THE DAY IT OPENS. The scheme as `devmonth::deliver` leaves it (the building, its four new parts, no tenant but one
 /// that signed before the start), appraised as the player's own deed is (credit::live_holding_value) at today's market:
 /// `value`, the share of it leased, and what selling takes of a price (sale::sale_tax_quote), %. Read only: the lot is put
@@ -1219,7 +1239,8 @@ fn opening_value(s: &mut GameState, bbl: &str, plan: &Value, reuse: bool) -> Opt
         let value = crate::jsnum::round(credit::live_holding_value(s, &mut streetmonth::DeskViews::new(p), &rec, &h));
         let leased = appraise::held_occupancy(&rec, &s.econ, &HoldView::of(&h));
         let sell = if value > 0.0 { (1.0 - sale::sale_tax_quote(&h, value, s).0 / value) * 100.0 } else { 0.0 };
-        Some(serde_json::json!({ "value": jn(value), "leased": jn(leased), "sellPct": jn(sell) }))
+        let (site, share) = if h.groundRentOut.is_some() { (0.0, 1.0) } else { site_once_let(s, &rec, &h) };
+        Some(serde_json::json!({ "value": jn(value), "leased": jn(leased), "sellPct": jn(sell), "site": jn(site), "siteShare": jn(share) }))
     })
 }
 

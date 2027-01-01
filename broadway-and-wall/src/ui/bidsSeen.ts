@@ -24,6 +24,6 @@ export function brokerHas(g: GameState, sale: Sale, price: number): boolean {
 }
 /** The bids on a building that are yours to answer. */
 export const bidsForYou = (g: GameState, sale: Sale | undefined) => (sale?.bids ?? []).filter((b) => !b.dropped && !brokerHas(g, sale!, b.price));
-/** The one offer on a building, where it is still with your broker: a quiet listing's, not a bid you took or a price reopened. */
+/** The one offer on a building, where it is still with your broker: a quiet listing's or the next in line's, not a contract or a price reopened. */
 export const offerWithBroker = (g: GameState, sale: Sale | undefined): boolean =>
-  !!sale?.offer && sale.mode !== "marketed" && !sale.offer.contract && !sale.offer.held && !sale.offer.retrade && brokerHas(g, sale, sale.offer.price);
+  !!sale?.offer && !sale.offer.contract && !sale.offer.held && !sale.offer.retrade && brokerHas(g, sale, sale.offer.price);

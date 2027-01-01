@@ -38,7 +38,7 @@ import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RES
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
-import { brokerHas } from "@/ui/bidsSeen";
+import { brokerHas, offerWithBroker } from "@/ui/bidsSeen";
 import { CounterOrder } from "./CounterOrder";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -479,7 +479,9 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
                     <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
                     {change}
                   </td>
-                </> : <><td colSpan={5} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td><td className="n deals-acts">{change}</td></>}
+                </> : <><td colSpan={5} className="dim">{sale.offer
+                  ? <>{usd(sale.offer.price)} from <FirmLink name={sale.offer.from ?? "a buyer"} id={sale.offer.firmId} />, {vsAsk(sale.offer.price, sale.ask)}. Broker countered at asking</>
+                  : <>No bids, for sale since {monthLabel(sale.listedM)}</>}</td><td className="n deals-acts">{change}</td></>}
               </tr>
               {open === bbl && <tr><td colSpan={8}><AskRow bbl={bbl} onDone={() => setPricing(null)} /></td></tr>}
               </Fragment>
@@ -615,8 +617,8 @@ export function DealsPage() {
   for (const h of Object.values(game.holdings)) {
     if (h.sale) sales.push({ bbl: h.bbl, ask: h.sale.ask, offer: h.sale.offer });
   }
-  // one buyer's offer or contract has a card, answered there; bids still coming in are rows of a table
-  const onOffer = (bbl: string) => { const s = game.holdings[bbl]?.sale; return !!s?.offer && !s.bids?.some((b) => !b.dropped); };
+  // one buyer's offer or contract has a card, answered there; bids still coming in are rows of a table, and so is an offer your broker has
+  const onOffer = (bbl: string) => { const s = game.holdings[bbl]?.sale; return !!s?.offer && !s.bids?.some((b) => !b.dropped) && !offerWithBroker(game, s); };
   const saleCount = sales.length + (game.portfolioSale ? 1 : 0);
   const liveCount = Object.keys(game.talks ?? {}).length
     + (game.asks ?? []).filter((a) => !game.holdings[a.bbl]?.groundLeased).length

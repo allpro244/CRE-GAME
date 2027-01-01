@@ -393,7 +393,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 out.push(item(format!("sale-off:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: {} failed. Sale at {} is off", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0))));
             } else if o.contract == Some(true) && o.held != Some(true) {
                 out.push(Item { soft: Some(true), ..item(format!("contract-close:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: sale signed at {}, closes {}", money(o.price.0), month_label(o.expiresM.0))) });
-            } else if o.held != Some(true) && o.retrade.is_none() && h.sale.as_ref().is_some_and(|x| x.mode != Some(HoldingSaleMode::Marketed) && broker_has(s, x, o.price.0)) {
+            } else if o.held != Some(true) && o.retrade.is_none() && h.sale.as_ref().is_some_and(|x| broker_has(s, x, o.price.0)) {
                 out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(h.sale.as_ref().unwrap().listedM.0)), format!("{a}: offer {}, countered at asking by your broker", money(o.price.0))) });
             } else {
                 out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("offer:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: offer {}. Answer by {}", money(o.price.0), month_label(o.expiresM.0))) });

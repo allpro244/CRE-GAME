@@ -144,6 +144,8 @@ g = declined.s;
 check((g.privateBorrowQuotes ?? []).length === 0, "declined quote removed");
 
 // Coupon month on private paper
+// (the first month also buys the cap a floating loan needs, so the coupon is read off the second)
+g = E.advanceMonth(g, parcels, bbls, adjacency);
 const cash1 = g.cash;
 const service = (s) => s.books.reduce((a, y) => a + y.debtSvc, 0);
 const service1 = service(g);

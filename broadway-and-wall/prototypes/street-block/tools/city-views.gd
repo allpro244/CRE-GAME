@@ -50,7 +50,7 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	var tone: Vector3 = TONES.get(file, Vector3(0.3, 0.29, 0.27))
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
-		tone = Vector3(c.r, c.g, c.b)
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.albedo_texture) if m.albedo_texture else Vector3.ONE)      # (white under a picture is no color)
 	if file == "kit.gdshader":      # (its tint is made for its picture: without that the tint alone is white)
 		var c: Color = m.get_shader_parameter("tint").srgb_to_linear()
 		tone = Vector3(c.r, c.g, c.b) * (_mean(m.get_shader_parameter("diff")) if m.get_shader_parameter("textured") else Vector3.ONE)

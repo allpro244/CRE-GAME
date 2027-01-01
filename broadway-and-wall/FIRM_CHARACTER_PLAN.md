@@ -283,8 +283,14 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 - An owner selling everything it has could still buy, and partners who had once bought out a late partner never could.
 - It could spend the money it needed for a loan falling due, and its limit near the smallest loan a bank writes came out half of what it could pay.
 - The owner that sold you a building could bid to have it back for less.
+- A loan paid down and replaced still held its old shortfall back from what its owner could spend, for years.
+- A sale that left nothing over its loan paid its tax out of an account with nothing in it, and the owner kept its savings.
+- An owner that once sold up could never buy again, though the register gives such owners buildings later.
+- 63% of a deposit paid to an owner left the town as if it were income.
 
 `test/money-audit.mjs` now fails where an owner's account closes with money in it.
+
+**Private owners are asked wherever a building must be sold** (`privatebuyers.rs` `forced_bids`; tests in `engine-rs/tests/forced_sales.rs`). Foreclosure auctions, a receiver's sale, your creditors' sale and the broker who tells a lender what to ask all asked the firms only, from when owners did not buy. Once owners bought and firms paid less for small buildings, over half the foreclosure auctions drew no bid, and lenders asked less than a neighbor would pay. At an auction an owner bids its own money and no loan. Everywhere it bids up to what the building is worth to it, as it does on a listing. A firm that wins at an auction now pays its closing costs too.
 **Played again on top of #2260** (new apartments push rents down; six small towns and one Great City, 30 years), the same gains: the top five own 416 → 262 and 1,420 → 416 buildings, and 70.0 → 65.6% and 74.3 → 44.3% of those are under 20,000 square feet.
 
 **What buyers pay against the cost of building new**, on that code: the sale price over the land's value plus a new building of the same size, 30 years of two Great City towns and 12 of a World City. On the 5% of lots with the dearest land, pension, foreign, open-end and REIT money pays over it in 38% of its purchases (median 0.94 of it), and everyone else in 13% (0.69). On the top 1% of lots the median is 0.66: most of what stands there is old and small, and the price is mostly land. Nobody is told to overpay. It comes from the return each kind of money asks.
@@ -298,14 +304,17 @@ Every builder was set up with the same debt and borrowed what the bank would wri
 - **An institution's taste for lesser buildings**: from the least to the most that investors ask over a Class A return.
 - **A long view**: 3 to 19 years for an owner with no date to sell by. It plans its staff and its loans on it, and counts what its next sale will cost. One that keeps a building 19 years can pay 2% more for it than one that keeps it 4.
 
-| Thirty years, two Great City towns and six small ones, before → after | |
+| Thirty years, three Great City towns and six small ones, before → after, with private owners asked at forced sales | |
 |---|---|
-| What Great City's builders borrow, % of a project: the most careful quarter and the boldest | 62 for all → 57 and 64 |
-| Projects each, the careful third and the bold third of builders | 0.99 and 1.36 after |
-| Great City firms at the end | 120 → 113 |
-| Small town firms at the end | 16.7 → 15.0 |
-| Firms that closed, a year, Great City and small towns | 8.17 → 7.93 and 1.92 → 1.98 |
-| Top 5's average building, sf, years 21 to 30, the two Great City towns | 40,301 → 35,790 and 25,661 → 27,691 |
+| What Great City's builders borrow, % of a project: the most careful quarter and the boldest | 61 on average → 57 and 65 |
+| Projects each, the careful third and the bold third of builders | 0.90 and 1.70 after |
+| Top 5's average building, sf, years 21 to 30, Great City and small towns | 29,845 → 36,302 and 20,928 → 20,174 |
+| Buildings the top 5 own, Great City and small towns | 382 → 401 and 259 → 227 |
+| Share of the top 5's buildings under 20,000 sf, %, Great City and small towns | 45.0 → 47.8 and 68.8 → 64.1 |
+| Firms at the end, Great City and small towns | 114 → 100 and 15.2 → 15.2 |
+| Firms that closed, a year, Great City and small towns | 7.02 → 8.40 and 1.77 → 1.91 |
+
+**What got worse:** more of Great City's new builders go home without a second project, 187 a town in thirty years against 149. About as many fail as before (18 and 16).
 
 **Tried and left out: a builder tied to one product and one finish.** Real sponsors keep to about one kind of property, but they have more than one town to find it in. Here two in three builders tied to their first product and finish had nothing to build in the years it did not pay: Great City ended with 88 firms instead of 120, and builders with three projects or more fell from 102 to 43 in eight towns.
 

@@ -191,7 +191,8 @@ func town_stands() -> void:
 		var was: Vector3 = o.home[4].origin
 		o.home = []
 		for e in streets.cars_near(Vector2(was.x, was.z), 0.5):
-			if e[0] == o.model: o.home = e; streets.take_car(e); break
+			# (by the curb of whatever kind: the other City look, or other neighbors, may have put another one there: streets.gd _photo_cars)
+			if e[2] >= 0 or e[0] == o.model: o.home = e; streets.take_car(e); break
 	# (the traffic is laid out anew, the same as before: these are still out of it)
 	var fl = _flow()
 	if fl:
@@ -523,7 +524,8 @@ func _take(n: Dictionary) -> void:
 		car.home = n.get("home", [])
 		car.flow = n.get("flow", -1)
 		# (its own among all of them, as it was where it stood or drove: streets.gd, life_place.gdshaderinc)
-		car.mat.set_shader_parameter("own", fposmod(0.618034 * car.flow if car.flow >= 0 else car.home[4].origin.x * 0.317 + car.home[4].origin.z * 0.731, 1.0))
+		var own: float = 0.618034 * car.flow if car.flow >= 0 else car.home[4].origin.x * 0.317 + car.home[4].origin.z * 0.731
+		car.mat.set_shader_parameter("own", fposmod(roundf(own * 64.0) / 64.0, 1.0))
 		car.body.ground_at = Callable()
 		car.body.place(Vector2.ZERO, n["yaw"])
 		car.body.p = n["at"] + car.body.fwd() * car.body.weight_at
@@ -641,6 +643,7 @@ func _sit_down(delta: float) -> void:
 	if u >= 1.0 and walls.ready():
 		hero.veil = 0.0
 		hero.visible = false
+		car.mat.set_shader_parameter("manned", 1.0)
 		state = DRIVE
 		_t = 0.0
 
@@ -1026,6 +1029,7 @@ func _park() -> void:
 	_others_t = 0.0
 	_show(car, 1.0)
 	_seat_view(car, false)
+	car.mat.set_shader_parameter("manned", 0.0)
 	left.append(car)
 	_stand_in_way(car)
 	car = null
@@ -1078,7 +1082,7 @@ func _send_home() -> void:
 	var found := false
 	for k in walls.grid.get(Vector2i((place / Walls.CELL).floor()), []):
 		if not k.car.is_empty() and is_same(k.car, who.home[3]): k.off = false; found = true
-	if not found: walls._stand(who.model, t)[0].car = who.home[3]
+	if not found: walls._stand(who.home[0], t)[0].car = who.home[3]
 	if who.home[2] >= 0: hero.car_circles(place, Vector2(t.basis.z.x, t.basis.z.z).normalized(), 2.45, 0.93, t.origin.y, float(who.k["high"]))
 	who.node.queue_free()
 
@@ -1119,7 +1123,9 @@ func _make(model: String, paint: Color) -> Car:
 	body.extra_cull_margin = 1.0
 	# its shadow stays when the car itself is out of the picture's way
 	var shade := MeshInstance3D.new()
+	# (a people carrier has the cab's body without the light on its roof, and so has the one that threw its shadow while it was parked)
 	shade.mesh = mesh
+	if model == "car_taxi" and paint.r - paint.b <= 0.45 and walls.streets != null and walls.streets._mid.has(model): shade.mesh = walls.streets._mid[model][1]
 	shade.material_override = StandardMaterial3D.new()
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	if _square == null:

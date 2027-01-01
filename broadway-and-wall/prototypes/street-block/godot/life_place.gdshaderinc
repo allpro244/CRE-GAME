@@ -66,7 +66,7 @@ Car car_now(vec4 custom, float time) {
 	}
 	vec4 look = texel(car_tex, int(b.x + 0.5) + car);
 	o.paint = look.rgb;
-	o.own = fract(0.618034 * float(int(b.x + 0.5) + car));
+	o.own = fract(round(0.618034 * float(int(b.x + 0.5) + car) * 64.0) / 64.0);      // (life_car.gdshader's steps)
 	int state = int(look.a + 0.5);
 	int live = state >> 2;
 	on = on && (state & 3) == int(b.w + 1.5) && (live == 0 || b.y < 0.0);

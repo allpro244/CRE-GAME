@@ -244,6 +244,9 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't),
 	// and there are as many of one tone as of another
 	float lot = abs(2.0 * fract(y * 0.46 + 0.21) - 1.0);
+	// Dust is brown: 66 roofs of two photographs have 20 to 26 levels more red than blue, a tenth of them none. Ours had none at all
+	float dusty = abs(2.0 * fract(y * 0.71 + 0.4) - 1.0);
+	vec3 dust = mix(vec3(1.0, 1.0, 0.995), vec3(1.1, 1.0, 0.8), dusty);
 	// (its sheets, patches and seams are a tenth to a third lighter or darker than it: as far apart as on the photographs, where a roof
 	// changes by 6 to 12 in a hundred from patch to patch)
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
@@ -262,13 +265,13 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		if (bg > 1.02 && light < 0.04) return ROOF_NONE;                      // (a pit)
 		if (rg > 1.25) {
 			if (bg < 0.8) return ROOF_NONE;                                   // (earth)
-			c = roof_gray(c, mix(0.055, 0.15, lot) * (light / 0.11), 0.04);                   // red cap sheet: the gray one most roofs have
+			c = roof_gray(c, mix(0.055, 0.15, lot) * (light / 0.11), 0.04) * dust;                   // red cap sheet: the gray one most roofs have
 			kind.x = 0.85;
 			return ROOF_COAT;
 		}
 		if (rg < 0.94) {
 			if (bg > 1.0) return ROOF_NONE;
-			c = roof_gray(c, 0.046 * (light / 0.148), 0.08);                  // green cap sheet: dark, and hardly green
+			c = roof_gray(c, 0.046 * (light / 0.148), 0.08) * dust;                  // green cap sheet: dark, and hardly green
 			kind.x = 0.9;
 			return ROOF_TAR;
 		}
@@ -282,14 +285,14 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_COAT;
 		}
 		if (light < 0.135) {
-			c = roof_gray(c, mix(0.024, 0.05, lot) * (light / 0.082), 0.3);          // tar
+			c = roof_gray(c, mix(0.024, 0.05, lot) * (light / 0.082), 0.3) * dust;          // tar
 			kind.x = 0.88;
 			return ROOF_TAR;
 		}
 		// pale gravel, the roofing of every third roof, is anything there between black and white; concrete pavers are gray: a
 		// hundredth of blue lies between the two
 		float coated = smoothstep(0.944, 0.972, rg * bg);
-		c = roof_gray(c, min(mix(0.175, exp2(mix(-4.7, -1.75, lot)), coated) * mix(sqrt(light / 0.31), pow(light / 0.31, 1.3), coated), 0.6), 0.25);
+		c = roof_gray(c, min(mix(0.175, exp2(mix(-4.7, -1.75, lot)), coated) * mix(sqrt(light / 0.31), pow(light / 0.31, 1.3), coated), 0.6), 0.25) * dust;
 		kind.x = mix(0.85, 0.6, coated);
 		return ROOF_COAT;
 	}
@@ -310,7 +313,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			kind.y = light > 0.12 ? ROOF_SHINE * (1.0 - white) : 0.0;              // (silver, and white)
 		} else return light > 0.2 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (the tops of fronts painted cream and white)
 		light = min(light, 0.6);
-		c = roof_gray(c, light, 0.32);
+		c = roof_gray(c, light, 0.32) * mix(vec3(1.0), dust, kind.y > 0.05 ? 0.3 : 0.7);      // (least on silver)
 		kind.x = light > 0.15 ? 0.5 : 0.62;
 		return light > 0.15 ? ROOF_COAT : ROOF_TAR;
 	}

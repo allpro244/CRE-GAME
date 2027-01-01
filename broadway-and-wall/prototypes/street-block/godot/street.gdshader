@@ -16,7 +16,7 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 // neutral, road closed again a few years ago 0.09, bus lanes brick red, bike lanes hardly green, painted corners tan, cast iron half as
 // bright as the road round it. Paint: 0.7 when new, what the wheels leave of it 0.4 (day_light.gdshaderinc has the units).
 const vec3 WHITE = vec3(0.70, 0.695, 0.67);
-const vec3 YELLOW = vec3(0.60, 0.31, 0.075);
+const vec3 YELLOW = vec3(0.60, 0.345, 0.075);
 const vec3 BUS = vec3(0.205, 0.098, 0.082);
 const vec3 BIKE = vec3(0.082, 0.128, 0.090);
 const vec3 TAN = vec3(0.330, 0.275, 0.205);
@@ -205,7 +205,6 @@ void fragment() {
 	// PAINT, and through it what the wheels have worn away
 	float worn = shape.y;
 	float chips = 1.0 - smoothstep(0.03, 0.25, pixel);      // (single chips, as long as a pixel can show them)
-	float flake = chips > 0.0 ? (texture(noise, vec2(at.x / 1.9, at.y / 0.6 + at.x * 0.043) + seed * 5.0).r - 0.5) * 2.2 : 0.0;
 	vec3 white = WHITE * (1.0 - 0.28 * worn);
 	float coat = 0.0;
 	vec3 coating = white;
@@ -263,8 +262,15 @@ void fragment() {
 		}
 	}
 	if (coat > 0.0) {
-		float stays = clamp(0.98 - 0.40 * worn - 0.16 * worn * track + (n3 * 0.9 + n2 * 0.7) * (0.15 + worn), 0.0, 1.0);
-		coat *= mix(stays, smoothstep(0.12, 0.62, stays + flake * (0.25 + 0.75 * worn) - 0.13), chips);
+		// what is left of it: least in the wheels' tracks, and lost in flakes, not evenly
+		float stays = clamp(0.98 - worn * (0.16 + 0.34 * track) + (n3 * 0.5 + n2 * 0.4) * (0.1 + worn), 0.0, 1.0);
+		if (chips > 0.0) {
+			vec2 f = vec2(at.x / 2.1 + at.y * 0.13, at.y / 1.7) + seed * 5.0;
+			float lod = max(log2(pixel * 256.0 / 1.9), 0.0);
+			float flake = (textureLod(noise, f, lod).r + textureLod(noise, f * 4.7, lod + 2.2).r) * 0.5 - 0.446;
+			stays = mix(stays, smoothstep(-0.1, 0.1, stays - 0.5 + 1.9 * flake), chips);
+		}
+		coat *= stays;
 	}
 	tar *= (0.35 + 0.65 * age) * (1.0 - 0.6 * coat);
 	col = mix(col, TAR, tar * 0.8);

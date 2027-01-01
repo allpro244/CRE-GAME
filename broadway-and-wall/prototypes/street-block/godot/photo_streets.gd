@@ -80,16 +80,20 @@ func plan() -> void:
 			from = cuts[i]
 	_even_out()
 	for n in nodes: _junction(n)
-	# (a few metres between two junctions were paved with the street they belong to, not as a block of their own)
+	# (a few metres between two junctions were paved with them, not as a block of their own)
 	for st in stretches:
 		if st.len - st.cuts[0] - st.cuts[1] > 20.0: continue
-		var longest := 20.0
 		for i: int in st.nodes:
-			for l in nodes[i].legs:
-				if l.st.len > longest and l.st != st:
-					longest = l.st.len
-					st.tone = l.st.tone
+			if nodes[i].legs.size() > 2 and _main(nodes[i]).st != st: st.tone = _main(nodes[i]).st.tone
 	for st in stretches: _walks(st)
+
+
+# the biggest street at a junction: its asphalt runs through
+func _main(n: Dictionary) -> Dictionary:
+	var of: Dictionary = n.legs[0]
+	for l in n.legs:
+		if l.st.p.half + l.st.p.mk * 3.0 > of.st.p.half + of.st.p.mk * 3.0: of = l
+	return of
 
 
 # The street whose side this end meets, or comes near with nothing but road between: [how far on its middle is, where, the
@@ -266,6 +270,60 @@ func on_walk(q: Vector2, long: float) -> bool:
 	return false
 
 
+# THE KERBS THE PLAIN LOOK KNOWS NO ROW FOR. Where a block has no footway on record (the avenue beside a park; 1 in 30 of the Great
+# City's), it parks no cars, and the moving ones take the line of the houses for the kerb. The sheets know where the kerb
+# is: cars stand along it as everywhere, and the moving ones are told of both (traffic.gd), which is why only a town loaded
+# with the look on has them.
+var kerbs: Array = []        # [one end, the other, the way to the road, "bus", "bike" or ""]
+var rows: Array = []         # [what kind of car, where], as edge_roads.gd gives its own
+
+func _near(cells: Dictionary, q: Vector2) -> bool: return cells.has(Vector2i((q / 3.0).floor()))
+
+func _mark(cells: Dictionary, q: Vector2) -> void:
+	var c := Vector2i((q / 3.0).floor())
+	for i in 9: cells[c + Vector2i(i % 3 - 1, i / 3 - 1)] = true
+
+
+func off_record(known: Array) -> void:
+	var on_record := {}      # 3 m cells with a kerb on record in them or beside them
+	for k in known:          # (each: one end, the way along, how long)
+		for i in int(k[2] / 3.0) + 1: _mark(on_record, k[0] + k[1] * (i * 3.0))
+	var parked := {}         # and with a parked car
+	for kind: String in S.LIFE_CARS:
+		for lot: Dictionary in [S.xf.get(kind, {}), S._spare.get(kind, {})]:
+			for cell in lot:
+				for it in lot[cell]: _mark(parked, Vector2(it[0].origin.x, -it[0].origin.z))
+	for st in stretches:
+		var p: Dictionary = st.p
+		if S.edge != null and S.edge.wild.has(p.id): continue
+		for side in 2:
+			var n := -_left(st.t) if side == 0 else _left(st.t)
+			var road: float = st.right if side == 0 else st.left
+			var line: Vector2 = st.a + n * road
+			var what := _side(p, side if p.sgn > 0.0 else 1 - side, road, false)
+			var bare := [0.3, 0.5, 0.7].filter(func(f): return not _near(on_record, line + st.t * st.len * f)).size()
+			if bare > 1: kerbs.append([line + st.t * st.cuts[0], line + st.t * (st.len - st.cuts[1]), -n, "bus" if what == 2 else ("bike" if what == 3 else "")])
+			if what != 1 and what != 4: continue
+			var empty := true
+			for i in int((st.len - st.cuts[0] - st.cuts[1]) / 3.0): empty = empty and not _near(parked, line + st.t * (st.cuts[0] + i * 3.0) - n * 1.15)
+			if not empty: continue
+			var full: float = 0.14 if S.plan.thin_at(line + st.t * st.len * 0.5 + n * 8.0) else S.FULL
+			var at: float = st.cuts[0] + 8.5
+			while true:
+				var h := fposmod(st.seed * 97.0 + at * 0.618, 1.0)
+				var kind: String = S.CARS[int(h * S.CARS.size())] if h > 0.06 else "car_taxi"
+				var long: float = S._car_len(kind)
+				if at + long > st.len - st.cuts[1] - 8.0: break
+				var q: Vector2 = line + st.t * (at + long * 0.5) - n * 1.15
+				if S.hsh(q.x, q.y, 17) < full and S._may_park(q, st.t, -n, long) and not on_walk(q, long):
+					q += n * (S.hsh(q.y, q.x, 21) - 0.5) * 0.12
+					# (right-hand traffic: the kerb is on a car's right)
+					var x := Transform3D(Basis(Vector3.UP, S._yaw_of(_left(n)) - PI * 0.5 + (S.hsh(q.x, q.y, 22) - 0.5) * 0.04), S.g3(q.x, q.y, 0.04))
+					rows.append([kind, x])
+					S._spare.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
+				at += long + 1.0 + 0.6 * fposmod(h * 31.0, 1.0)
+
+
 # ------------------------------------------------------------------ the sheets
 
 func lay(mb, M: Dictionary) -> void:
@@ -277,11 +335,9 @@ func lay(mb, M: Dictionary) -> void:
 		_sheet(mb, mat, st, [_end(st, 0, lo, right), _end(st, 1, hi, right), _end(st, 1, hi, left), _end(st, 0, lo, left)], lo, hi, false)
 	for n in nodes:
 		if n.has("bend") or n.legs.size() < 2: continue
-		# the junction belongs to the biggest street that runs through it
-		var of: Dictionary = n.legs[0]
+		var of := _main(n)
 		var ring := PackedVector2Array(n.get("corners", []))
 		for l in n.legs:
-			if l.st.p.half + l.st.p.mk * 3.0 > of.st.p.half + of.st.p.mk * 3.0: of = l
 			var o: Vector2 = l.from + l.out * l.cut
 			ring.append(o + _left(l.out) * (l.left + UNDER)); ring.append(o - _left(l.out) * (l.right + UNDER))
 		var hull := Geometry2D.convex_hull(ring)

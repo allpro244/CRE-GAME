@@ -48,6 +48,7 @@ void fragment() {
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);
+	if (photo && parked) sn = max(sn, smoothstep(0.5, 0.85, mn.y) * step(0.55, mp.y) * smoothstep(0.35, 0.6, city_snow));      // (whole, where the plain look has it in spots)
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
 	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
 	ALBEDO = base;

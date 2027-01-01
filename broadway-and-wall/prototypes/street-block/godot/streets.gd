@@ -535,9 +535,11 @@ var _sheets: Array = []          # its meshes, not stood up yet
 var _sheet_task := -1
 var _photo_shown := false
 
-# where the moving cars stop (traffic.gd): behind the crossings painted here, and in this look behind those it adds too
-func stop_walks() -> Array:
-	return crossings + _roads.added if _photo_shown and _roads != null else crossings
+# For the moving cars (traffic.gd): where they stop, behind the crossings painted here and in this look behind those it adds
+# too; and the kerbs and rows of parked cars that only this look knows.
+func stop_walks() -> Array: return crossings + _roads.added if _photo_shown and _roads != null else crossings
+func more_kerbs() -> Array: return _roads.kerbs if _photo_shown and _roads != null else []
+func more_cars() -> Array: return _roads.rows if _photo_shown and _roads != null else []
 
 
 func _lay_photo_roads() -> void:
@@ -2667,6 +2669,7 @@ func dress_yards() -> void:
 # Along every block face: parked cars in the kerb lane, hydrants, bins and signals at the
 # corners, a sign now and then.
 func _faces() -> void:
+	var known := []
 	for f in P.get("faces", []):
 		_later = null
 		await W.breathe("faces")
@@ -2697,6 +2700,7 @@ func _faces() -> void:
 			var s1 := L - (8.0 if c1 else 0.0)
 			var road := hwi - swi             # the carriageway's half, kerb to centre
 			var kerb := a + nrm * swi
+			if _roads != null: known.append([kerb, t, L])
 			# (the bus stops come later, where the buses wait: put_stops)
 			# a hydrant near one corner; its kerb stays clear
 			var hyd := -100.0
@@ -2889,7 +2893,7 @@ func _faces() -> void:
 				for it in spare:
 					var o: Vector3 = it[1].origin
 					_spare.get_or_add(it[0], {}).get_or_add(Vector2i(floori(o.x / CELL), floori(o.z / CELL)), []).append([it[1], Color.WHITE])
-
+	if _roads != null: _roads.off_record(known)
 
 
 # Subway entrances: each station gets a stair on the two nearest wide footways of
@@ -3372,8 +3376,10 @@ func _stand(kind: String, cells: Dictionary, under: Node) -> void:
 # off the crosswalks that it alone draws. Either lot is put up the first time it shows.
 var _spare := {}                 # a car's kind -> cell -> [[where, paint]]: the places the plain look leaves empty
 var _car_lots := {}              # the look on or off -> the node its cars hang under
-var _car_whole := CAR_SHADE      # as far as the cars being put up are whole: less in the look, which has half as many again, and
-								 # they throw the shadow of a simpler shape, so that it draws no more triangles than the plain one
+# As far as the cars being put up are whole, and from where they are simpler still. The look has 70 in a hundred more of them: nearer
+# by, in lighter copies and with the shadow of a simpler shape, they come to no more triangles than the plain look's (measured from
+# 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6).
+var _car_reach := [CAR_SHADE, CAR_MID]
 
 func _show_cars() -> void:
 	if not _car_lots.has(_photo_shown):
@@ -3381,7 +3387,7 @@ func _show_cars() -> void:
 		add_child(under)
 		_car_lots[_photo_shown] = under
 		var others: int = W.props.size()
-		_car_whole = 220.0 if _photo_shown else CAR_SHADE
+		_car_reach = [185.0, 400.0] if _photo_shown else [CAR_SHADE, CAR_MID]
 		for kind in LIFE_CARS: _stand(kind, _photo_cars(kind) if _photo_shown else xf.get(kind, {}), under)
 		if others > 0 and W.props[0].visibility_range_end > 0.0:
 			# (built during the game: as far as the graphics setting has the others drawn, city.gd apply_tier)
@@ -3485,12 +3491,12 @@ func group_cut(on: bool, late := true) -> void:
 func far_cut(on: bool) -> void:
 	group_cut(on, false)
 	for c in _car_shades:
-		c[0].visibility_range_end = c[3] if on else TREE_SHADOW
+		c[0].visibility_range_end = c[3][0] if on else TREE_SHADOW
 		c[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		c[1][0].visible = on
-		c[1][1].visibility_range_begin = c[3] if on else TREE_SHADOW
-		c[1][1].visibility_range_end = CAR_MID if on else CAR_GROUP_M
-		c[2].visibility_range_begin = CAR_MID if on else CAR_GROUP_M
+		c[1][1].visibility_range_begin = c[3][0] if on else TREE_SHADOW
+		c[1][1].visibility_range_end = c[3][1] if on else CAR_GROUP_M
+		c[2].visibility_range_begin = c[3][1] if on else CAR_GROUP_M
 
 
 # instances as a MultiMesh's buffer, about `c`: 12 floats of transform (rows), then the colour, then the custom data (life cars' paint)
@@ -3731,19 +3737,20 @@ func _batch(kind: String, xs: Array) -> Array:
 				# it throws the shadow now (flow.gd shade_mesh). Looked at, it is whole to CAR_SHADE, simplified past it, and simpler still
 				# from CAR_MID: each less than a pixel off.
 				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL), preload("res://flow.gd").shade_mesh(mesh, 700)]
-				if _car_whole != CAR_SHADE and _mid[kind].size() < 3: _mid[kind].append(preload("res://flow.gd").shade_mesh(mesh, 400))
+				var look: int = 0 if _car_reach[0] == CAR_SHADE else 2
+				if look > 0 and _mid[kind].size() < 3: _mid[kind].append_array([W._slim(mesh, 500), preload("res://flow.gd").shade_mesh(mesh, 400)])
 				var far_mm: MultiMesh = mmi.multimesh
-				near_mmi.visibility_range_end = _car_whole
+				near_mmi.visibility_range_end = _car_reach[0]
 				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mmi.multimesh = W._twin(mm, _mid[kind][0], buf)
-				mmi.visibility_range_begin = CAR_MID
-				var shade := _stand_in(W._twin(mm, _mid[kind][1 if _car_whole == CAR_SHADE else 2], buf), c, 0.0, TREE_SHADOW)
+				mmi.multimesh = W._twin(mm, _mid[kind][look], buf)
+				mmi.visibility_range_begin = _car_reach[1]
+				var shade := _stand_in(W._twin(mm, _mid[kind][look + 1], buf), c, 0.0, TREE_SHADOW)
 				shade.material_override = _shade_mat()
-				var seen := _stand_in(far_mm, c, _car_whole, CAR_MID)
+				var seen := _stand_in(far_mm, c, _car_reach[0], _car_reach[1])
 				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var more := [shade, seen]
 				out.append_array(more)
-				if _cell_now != null: _car_shades.append([near_mmi, more, mmi, _car_whole])
+				if _cell_now != null: _car_shades.append([near_mmi, more, mmi, _car_reach])
 		else:
 			if kind in ["manhole", "grassmat", "steam", "lawnedge"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

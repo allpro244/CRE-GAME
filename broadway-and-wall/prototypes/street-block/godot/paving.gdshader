@@ -133,15 +133,16 @@ void fragment() {
 	} else {
 		// Asphalt where no street is: yards, car parks, the odd corner. (A sealed car park is black.)
 		if (UV2.y < -0.5) col = vec3(0.058, 0.058, 0.060);
+		float spots = 1.0 - 0.75 * smoothstep(0.4, 1.3, pixel);      // (its spots come again every 60 m, which shows from high up)
 		vec2 p = mat2(vec2(0.86, 0.51), vec2(-0.51, 0.86)) * wp.xz;
 		vec2 id = floor(p / vec2(13.0, 8.0));
 		float h = pick(id.x, id.y, 0.3);
 		if (h < 0.3) {
 			vec2 size = vec2(2.0, 1.5) + vec2(7.0, 4.0) * vec2(pick(id.x, id.y, 0.5), pick(id.x, id.y, 0.6));
 			vec2 lo = id * vec2(13.0, 8.0) + (vec2(13.0, 8.0) - size) * pick(id.x, id.y, 0.7);
-			col *= mix(1.0, h < 0.24 ? 0.72 : 1.18, within(p.x, lo.x, lo.x + size.x, pixel) * within(p.y, lo.y, lo.y + size.y, pixel));
+			col *= mix(1.0, h < 0.24 ? 0.72 : 1.18, within(p.x, lo.x, lo.x + size.x, pixel) * within(p.y, lo.y, lo.y + size.y, pixel) * spots);
 		}
-		col *= 1.0 + n1 * 0.36 + n2 * 0.34 + n3 * 0.16;
+		col *= 1.0 + (n1 * 0.36 + n2 * 0.34) * spots + n3 * 0.16;
 		photo = 0.9;
 		curb = 1e3;
 	}

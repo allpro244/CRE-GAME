@@ -44,7 +44,7 @@ const GROUND := {
 }
 const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.215, 0.158, 0.128), Vector3(0.245, 0.238, 0.224), Vector3(0.198, 0.204, 0.206),
 	Vector3(0.300, 0.280, 0.246)]
-const PAINT := {"white": Vector3(0.58, 0.575, 0.55), "yellow": Vector3(0.56, 0.29, 0.07)}
+const PAINT := {"white": Vector3(0.58, 0.575, 0.55), "yellow": Vector3(0.56, 0.32, 0.07)}
 
 
 # the measured tones, handed to the paving's materials (streets.gd ground_materials)

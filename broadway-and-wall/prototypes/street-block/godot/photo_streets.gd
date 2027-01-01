@@ -470,11 +470,13 @@ static func _cells_of(ring: PackedVector2Array, box: Rect2) -> Array:
 	return out
 
 
-# The box nobody may stop in, painted on one in five of the crossings of two wide streets that are square: from where to where along
-# the bigger street `of`, or -1, -1.
+# The box nobody may stop in, painted on a few of the crossings of two wide streets that are square: from where to where along the
+# bigger street `of`, or -1, -1.
 func _box(n: Dictionary, of: Dictionary) -> Vector2:
 	var none := Vector2(-1.0, -1.0)
-	if n.legs.size() < 4 or of.st.left + of.st.right < 11.0 or S.hsh(n.at.x, n.at.y, 17) > 0.2: return none
+	if n.legs.size() < 4 or of.st.left + of.st.right < 11.0: return none
+	# (and only in the middle ninth of every square of 330 m: picked one by one, two stood in a row down an avenue)
+	if floorf(fposmod(n.at.x, 330.0) / 110.0) != 1.0 or floorf(fposmod(n.at.y, 330.0) / 110.0) != 1.0: return none
 	if S.edge != null and S.edge.country.has(of.st.p.id): return none
 	var wide := 0.0
 	for l in n.legs:

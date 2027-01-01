@@ -125,5 +125,5 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float p
 
 // what it mirrors, looking along `r` from there (in the world): the sky, and the houses and the road where those are in its way
 vec3 car_mirror(vec3 at, vec3 r) {
-	return mix(city_light(at, r), sky_from(r), smoothstep(0.30, 0.80, r.y));
+	return mix(city_held(city_light(at, r)), sky_from(r), smoothstep(0.30, 0.80, r.y));
 }

@@ -2,19 +2,6 @@ import type { CityLoan, CreditRecord, GameState, Rival } from "./types";
 import { noteCompetition, type StabView } from "./debt";
 import type { Lender } from "./lenders";
 /**
- * ITS FILE WITH THE DESKS (competitor rebuild step 9.08a): the player's file,
- * kept the player's way. It used to be two quirks drawn at founding — a "late
- * payer" half a point wider on every loan it ever took, a "loyal" firm fifteen
- * basis points inside — a label where a record belongs. Now a firm earns its
- * file at each desk on the events the player's is moved by, by the same
- * amounts (debt.ts bumpLenderRel's callers). The file earns the desk's
- * patience with an extension; the price is the firm's credit record, priced
- * the way the player's is (debt.ts recordSpread, step 9.08b).
- */
-export declare function rivalRelOf(r: Rival, lender: string): number;
-/** Move the firm's file at one desk (debt.ts bumpFile, the player's arithmetic). */
-export declare function bumpRivalRel(r: Rival, lender: string | undefined, amt: number): void;
-/**
  * WHAT ITS RECORD DOES TO ITS COUPON, points (+ wider than the sheet, −
  * inside it): the expected-loss price of its loans that defaulted against
  * the book's (debt.ts recordSpread, step 9.08b), the same at every desk and

@@ -1512,3 +1512,46 @@ The owner: "most of the landmarks proportions on most sizes of blocks and storie
 - `mason.gd TOWERS`: Granite Steps belongs to 1928 to 1965 now. Tapering Shards goes to four floors for each metre of its narrow side, not six: thinner than that it read as a needle.
 - A reviewer who had not drawn them scored each and named its faults; all were then changed once more.
 - Looks only: no price, floor area, zoning or month changes.
+
+## Buildings that take up their plot, 1 January 2027
+
+The owner, with a lot from straight above: "fix buildings not taking up their entire (or as much as they can) plot of land particularly when the game starts." A town's plan drew each building on part of its lot (68 to 74% of the land), and a new building was drawn at the percent of the lot it is priced at, 70 or 80%, with a strip of plants all round.
+
+- A building now stands on its whole lot (`src/godot/fillLots.ts`, on the way to Godot): 95 to 98% of the land in the two towns the check builds. The plan's own outline goes along as `was` and only chooses how the building looks, so no building changed its design, finish, roof or storeys: 732 of 732 on the test town.
+- A new building fills its lot at the most its use may cover (70% for apartments, 80% for offices) and less in proportion where the player chose less. The percent is a rule of money and zoning and has not changed; the Build desk calls it the floorplate.
+- What stays open: the garden behind a row house, a truck yard at a shed of one floor, the light court of a large apartment house, the car park of the planned shops, and corners too pointed for a wing.
+- A landmark has low wings on what its shaft leaves free (`fit::tower` STRIP), and is no wider than its height carries (`mason.gd _as_high`). It takes its form by the ground the plan gave it and stands on all of its lot.
+- `test/godot-fill.mjs` holds the share of the land covered, that every outline stays inside its lot, and that nothing priced moves.
+- Looks only: no price, floor area, zoning or month changes.
+
+## Ten more towers, each unlike the rest, 1 January 2027
+
+The owner: "we could still use alot more variety of towers in all aspects." Eleven were drawn after New York buildings the game had nothing like, scored by a reviewer who had not drawn them, and changed on what it found. Ten went in.
+
+| Design | After | Era | What is its own |
+|---|---|---|---|
+| Blue terracotta tower | McGraw-Hill Building, 1931 | Historic | level window bands in glazed tile, a ribbed fin on top |
+| Colored terracotta lofts | Two Park Avenue, 1927 | Historic | a broad block with one band of colored tile at each step |
+| Orange brick ziggurat | Barclay-Vesey Building, 1926 | Historic | upright brick piers, cut corners, low steps |
+| Clock tower office | Metropolitan Life Tower, 1909 | Historic | four clocks under a steep roof |
+| Copper dome tower | CitySpire, 1987 | Modern | an eight-sided shaft under a dome |
+| Sweeping base office | W. R. Grace Building, 1974 | Modern | a front that curves out to the street |
+| Split pediment tower | 550 Madison Avenue, 1984 | Modern | a gable with a round notch, a tall arched base |
+| Slender brick tower | Carnegie Hall Tower, 1990 | Modern | level bands of stone, a wide metal cornice |
+| Eight-sided slab | the former Pan Am Building, 1963 | Modern | a broad slab folded in at both ends |
+| Steel Sunburst (landmark) | Chrysler Building, 1930 | Landmark | seven steel arches and a needle |
+
+- Six finishes each and four for the landmark: green, blue, red, cream, black, tan and brown walls, so the skyline has real color.
+- Left out: an oval tower after 885 Third Avenue. It read as a drum from the play camera and left the corners of its lot open.
+- `mason.gd USUAL` gives each the years and heights of its own time; `FEW` holds the bold ones to two to four a town.
+- Looks only: no price, floor area, zoning or month changes.
+
+## The older landmarks leave the starting towns, 1 January 2027
+
+The owner sent a picture of a stepped tower with blank walls and a dark hipped top, and asked what the "abomination" was. It was the Ziggurat, one of the older landmark forms (`src/godot/signature/`), which every big town began with. Three faults met in it:
+
+- A town's landmark was drawn without its lot, so the full-height block it replaced counted as a neighbor standing against every step above the base, and the steps were bricked up as party walls. Every older landmark with steps had this.
+- Nothing took a town's landmark down. Once the lot was cleared or built on, the old tower stayed. Clearing one in a test town showed it.
+- `landmarks.gd` read a metal above 1 as a share of 255, so gold and steel came out black. Copper came out bright turquoise, because its color is a share of the trim's and was used as it stood.
+
+Nine landmarks of a generated town were drawn as they were and again with the town's own pick for the lot (`mason.gd`). The town's pick looked better on all nine, so a town no longer begins with an older form and the code that placed them is gone. A player can still build them: their metals now have the colors they were given, and their steps have windows. The Ziggurat is retired, and a saved one is drawn as the Sunburst.

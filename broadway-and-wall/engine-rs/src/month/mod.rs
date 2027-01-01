@@ -70,6 +70,7 @@ pub mod value;
 pub mod street;
 pub mod trades;
 pub mod lenders;
+pub mod lenderfile;
 pub mod creditnews;
 pub mod bestloan;
 pub mod quote;
@@ -141,6 +142,11 @@ pub mod holderevents;
 pub mod heirfirm;
 pub mod portfolios;
 pub mod manage;
+pub mod staff;
+pub mod closingcost;
+pub mod napkin;
+pub mod privatebuyers;
+pub mod devarm;
 pub mod syndicators;
 pub mod maturities;
 pub mod payout;
@@ -2090,8 +2096,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let names: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
                 for n in &names {
                     let b = |x: bool| if x { 1.0 } else { 0.0 };
-                    out.push(b(W::desk_will_extend(s, n, 20.0, None))); out.push(b(W::desk_will_extend(s, n, 50.0, None)));
-                    out.push(b(W::desk_will_extend(s, n, 50.0, Some((noi, noi * [0.5, 1.0, 2.0][k % 3])))));
+                    out.push(b(W::desk_will_extend(s, n, None)));
+                    out.push(b(W::desk_will_extend(s, n, Some((noi, noi * [0.5, 1.0, 2.0][k % 3])))));
                     out.push(W::extension_fee_pct(s, n)); out.push(W::extension_bump_pct(s, n));
                 }
                 let mut snap = lots::TownSnap::new(s, p);
@@ -2761,7 +2767,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            if name == "tickWorkouts" { playerworkout::tick_workouts(s, &mut dv, p, &mut snap) } else { playerworkout::reinstate_funded_foreclosures(s, &mut dv, p, &mut snap) }
+            if name == "tickWorkouts" { playerworkout::tick_workouts(s, &mut dv, p, &mut snap); lenderfile::roll_yours(s) } else { playerworkout::reinstate_funded_foreclosures(s, &mut dv, p, &mut snap) }
         }),
         // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here),
         // and what each loan took, and of it the sweep's prepayment

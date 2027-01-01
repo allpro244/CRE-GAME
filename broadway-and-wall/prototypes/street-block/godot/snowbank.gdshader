@@ -4,6 +4,7 @@
 // plough threw it, white on top; flat and discarded without snow.
 shader_type spatial;
 
+#include "res://city_light.gdshaderinc"
 global uniform float city_snow;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying float hgt;
@@ -34,4 +35,7 @@ void fragment() {
 	c *= 1.0 - (1.0 - clean) * smoothstep(0.55, 0.8, g) * 0.45;
 	ALBEDO = c;
 	ROUGHNESS = mix(0.45, 0.85, clean);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

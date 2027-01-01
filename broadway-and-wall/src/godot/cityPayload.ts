@@ -9,6 +9,7 @@
 import earcut from "earcut";
 import type { GeneratedCity } from "@/citygen/index.mjs";
 import { transitNetwork } from "@/map/transit";
+import { fillTown } from "./fillLots";
 import { seamsOf } from "./seams";
 import { siteDetails } from "./siteDetails";
 
@@ -30,7 +31,8 @@ function signedArea(r: [number, number][]): number {
 export interface CityPayload {
   source: { name: string; seed: number; origin: LL; extent: number[] };
   parcels: { bbl: string; block: string; address: string; cls: string; district: string; landPsf: number; demand: number; assessed: number; lotArea: number; floors: number; year: number; product?: string; stalls?: number; ring: LL[] }[];
-  buildings: { bbl: string; cls: string; year: number; floors: number; base: number; height: number; tone: number; roof: number; deco: string; ring: LL[] }[];
+  /** `was`: the outline the town's plan gave it, where it was drawn out to its lot; `fill`: its lot, for one of several blocks (fillLots.ts) */
+  buildings: { bbl: string; cls: string; year: number; floors: number; base: number; height: number; tone: number; roof: number; deco: string; ring: LL[]; was?: LL[]; fill?: LL[] }[];
   ground: Record<string, GroundPoly[]>;
   lines: Record<string, LL[][]>;
   /** lines' widths in metres, parallel to lines[k] (centre lines: the carriageway; crossings: the deck) */
@@ -86,6 +88,7 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     if (!v.r?.length || !(v.z1 > v.z0) || v.k) continue;
     out.buildings.push({ bbl: v.b, cls: v.c, year: v.y, floors: v.f, base: r2(v.z0), height: r2(v.z1), tone: v.t ?? 0, roof: v.x ? 1 : 0, deco: v.d ? (v.dk ?? "box") : "", ring: ring(v.r) });
   }
+  fillTown(out);
   for (const f of (c.context as { features: Feature[] }).features) {
     const k = String(f.properties.kind), g = f.geometry;
     if (g.type === "Polygon" && k === "pavement" && f.properties.d) cells.push({ d: String(f.properties.d), r: ring((g.coordinates as LL[][])[0]) });

@@ -136,13 +136,13 @@ pub struct Worthy { pub works: Works, pub let_v: f64 }
 /// The sets of works_on worth pricing, the likeliest to pay first. The let building's income over its yield is worked out as
 /// it stands (`stab`) and with every part done; what a shorter list adds to it is read off the line between them, by the
 /// condition it reaches (`income`: the let building's). A set whose bill is over KEENEST times that gain is nobody's to do.
-pub(super) fn works_worth(rec: &ParcelRecord, e: &Econ, income: &value::Income, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: u8, stab: f64) -> ([Worthy; 15], usize) {
+pub(super) fn works_worth(rec: &ParcelRecord, e: &Econ, income: &value::Income, site: &value::CapSite, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: u8, stab: f64) -> ([Worthy; 15], usize) {
     let mut out = [Worthy::default(); 15];
     let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
     if n == 0 { return (out, 0); }
     let q = sets[0].cond_idx;
     let g = cond_grade(q);
-    let gain = income.at(rec, e, g, Some(q)).0 / (value::cap_rate_for(rec, e, g, Some(q)) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec)) - stab;
+    let gain = income.at(rec, e, g, Some(q)).0 / (site.at(q) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec)) - stab;
     let mut m = 0;
     for w in &sets[..n] {
         let more = gain * (w.cond_idx - idx) / (q - idx);
@@ -326,6 +326,10 @@ pub struct DealView {
     pub fee: f64,
     /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
     pub plant: Option<std::sync::Arc<Plant>>,
+    /// the points it is short of Class A, by the score on its card (rent.rs short_of_a)
+    pub short_a: f64,
+    /// the building's cap at any condition
+    pub site: value::CapSite,
 }
 impl DealView {
     /// The years its empty space waits, for a firm that lets at `pace` times the market's months: the pace is the firm's own,
@@ -338,23 +342,23 @@ impl DealView {
         let up = if self.stab_pre > 0.0 { stab_pre / self.stab_pre } else { 1.0 };
         let (lease_cap, cx) = *f.upkeep.get_or_init(|| { let p = self.plant.as_ref().unwrap(); upkeep_of(&p.rec, e, cond_grade(q), Some(q), p.month, true) });
         DealView { cond: cond_grade(q), cond_idx: q, stab_pre, lease_cap, cx,
-            vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
+            vac_gap: self.vac_gap.map(|g| g * up), short_a: self.short_a_with(e, f), plant: None, ..self.clone() }
     }
     /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
     /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
     pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
         let (sets, all) = self.works(e);
-        best_of_works(price(self, 0.0), sets, self.let_value(e), worth, |k, w| price(&self.with_works(e, &all[k]), w.cost))
+        best_of_works(price(self, 0.0), sets, self.let_value(), worth, |k, w| price(&self.with_works(e, &all[k]), w.cost))
     }
     /// The let building's income over its yield, as it stands.
-    pub fn let_value(&self, e: &Econ) -> f64 {
-        self.plant.as_ref().map_or(0.0, |p| self.stab_pre / (value::cap_rate_for(&p.rec, e, self.cond, Some(self.cond_idx)) / 100.0 + self.tau))
+    pub fn let_value(&self) -> f64 {
+        self.plant.as_ref().map_or(0.0, |_| self.stab_pre / (self.site.at(self.cond_idx) / 100.0 + self.tau))
     }
     /// The jobs on its parts worth a buyer's while to price (works_worth), and the building with each done.
     pub fn works(&self, e: &Econ) -> (&[Worthy], &[Improved]) {
         let Some(p) = &self.plant else { return (&[], &[]) };
         let (sets, all) = p.worth.get_or_init(|| {
-            let (sets, n) = works_worth(&p.rec, e, &p.income, self.cond_idx, p.month, p.parts, p.funded, self.let_value(e));
+            let (sets, n) = works_worth(&p.rec, e, &p.income, &self.site, self.cond_idx, p.month, p.parts, p.funded, self.let_value());
             let all = sets[..n].iter().map(|x| Improved { works: x.works, stab_pre: Default::default(), upkeep: Default::default() }).collect();
             (sets[..n].to_vec(), all)
         });
@@ -365,6 +369,8 @@ impl DealView {
         let q = f.works.cond_idx;
         *f.stab_pre.get_or_init(|| { let p = self.plant.as_ref().unwrap(); p.income.at(&p.rec, e, cond_grade(q), Some(q)).0 })
     }
+    /// Whether it would be Class A with one of `works`' sets done.
+    pub fn short_a_with(&self, e: &Econ, f: &Improved) -> f64 { self.plant.as_ref().map_or(self.short_a, |p| min(self.short_a, rent::short_of_a(&p.rec, e, f.works.cond_idx))) }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
     /// The owner's income a year at a price, its tax and its ground rent paid.
@@ -497,7 +503,8 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         }
     }
     let prod = rec.product.as_deref().and_then(|p| tab(T::PRODUCT_CAP_SPREAD, p)).unwrap_or(0.0);
-    let (loc_prem, loc_g) = loc_risk_premium(e, rec, k);
+    let site = value::CapSite::of(rec, e);
+    let (loc_prem, loc_g) = (site.risk, site.growth);
     let roll = match &hv { Some(h) if !stabilised && !h.ground_leased => Some(holding::roll_terms(rec, e, h, month)), _ => None };
     let ord_rent = roll.as_ref().map(|_| value::ordinary_roll_rent(rec, e, c, Some(q)));
     let g_f = roll.as_ref().map_or(0.0, |r| r.flat_gap);
@@ -528,7 +535,8 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
+        roll, vac_gap, to_let_y, strand_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant, site,
+        short_a: rent::short_of_a(rec, e, q),
     })
 }
 

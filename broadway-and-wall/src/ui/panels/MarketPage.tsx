@@ -1,3 +1,5 @@
+import { BuildingPicture, usePictures } from "@/ui/kit/BuildingPicture";
+import { useMedia } from "@/ui/useMedia";
 import { HISTORIC, HISTORIC_STOPS } from "@/ui/kit/Historic";
 import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
@@ -5,6 +7,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
+import { closingCosts } from "@/iface/gen/sim";
 import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
 import { coldOwner, derive, figuresOwed, ownerName } from "@/ui/derive";
 import { keepOrder } from "@/ui/listOrder";
@@ -411,7 +414,7 @@ export function MarketPage() {
           {streetBooks.map((p) => {
             const gross = p.bbls.reduce((a, b) => a + appraisedAt(game, parcels, b), 0);
             const disc = gross > 0 ? (1 - p.ask / gross) * 100 : 0;
-            const withClosing = (px: number) => px + Math.round(px * 0.02);
+            const withClosing = (px: number) => px + closingCosts(game, px, p.bbls.length);
             const need = withClosing(p.ask);
             // cash and the undrawn line — the engine's own purse (buyPortfolio)
             const purse = spendable(game, parcels).total;
@@ -833,7 +836,7 @@ type Reach = "any" | "loan" | "bridge" | "cash";
 interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; waltMin: number }
 const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, waltMin: 0 };
 const FILTER_KEY = "bw.market.filters";
-const ROW_H = 30;
+const ROW_H = 30, PICTURE_ROW_H = 40;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
 // convenience in this browser only; a blocked store reads as no filters.
 function loadFilters(): Filters {
@@ -1073,7 +1076,11 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
   const go = useCallback((bbl: string) => { keepOrder(useStore.getState().game!, order.current); open(bbl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** forced sales the cap filter alone keeps off the whole list, said out loud beside the count: Distressed shows them */
   const missed = F.tab === "all" && F.cap > 0 ? forced.filter((r) => keep(r, 0) && !keep(r, F.cap)).length : 0;
-  // The table's lines: the rows, and on Distressed a head over each group. Every line is ROW_H tall.
+  // each building's picture before its address, where the window has the height for it; a list of lots has none
+  const drawn3d = usePictures(), roomy = useMedia("(min-width: 1440px) and (min-height: 860px)");
+  const pics = drawn3d && roomy && F.only !== CLASS_LABEL.land;
+  const rowH = pics ? PICTURE_ROW_H : ROW_H;
+  // The table's lines: the rows, and on Distressed a head over each group. Every line is `rowH` tall.
   // Yours come after everyone else's, under one line that folds shut.
   const lines: (TapeRead | { g: number; n: number } | { own: number })[] = [];
   let g = -1;
@@ -1084,8 +1091,8 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     lines.push(r);
   }
   if (own.length) { lines.push({ own: own.length }); if (ownOpen) lines.push(...own); }
-  const from = Math.max(0, Math.floor(top / ROW_H) - 4);
-  const to = Math.min(lines.length, from + Math.ceil(viewH / ROW_H) + 8);
+  const from = Math.max(0, Math.floor(top / rowH) - 4);
+  const to = Math.min(lines.length, from + Math.ceil(viewH / rowH) + 8);
   // the rows about to scroll in are asked for ahead of time, once the ones in view are drawn
   // (in the page's spare moments: with the page's own engine each question is answered on the spot, on this thread)
   useEffect(() => {
@@ -1098,13 +1105,13 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     id = requestIdleCallback(some);
     return () => cancelIdleCallback(id);
   });
-  const pad = from * ROW_H, padEnd = (lines.length - to) * ROW_H;
+  const pad = from * rowH, padEnd = (lines.length - to) * rowH;
   // side by side in the order they were starred, three at most
   const compared = useMemo(() => (game.watch ?? []).map((b) => listed.find((r) => !r.yours && r.li.bbl === b)).filter((r) => !!r).slice(0, 3), [listed, game.watch]);
   // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
   const pick = (bbl: string) => {
     const i = lines.findIndex((r) => "li" in r && r.li.bbl === bbl);
-    if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * ROW_H - 3 * ROW_H);
+    if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * rowH - 3 * rowH);
     setHover(bbl);
   };
   const capOn = F.cap > 0 && !distressTab;
@@ -1189,7 +1196,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
       {cmp && F.tab === "watch" && starred.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={(bbl) => { keepOrder(game, compared.map((r) => r.li.bbl)); open(bbl); }} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
-        <table className={"tbl mkt-tape"}>
+        <table className={"tbl mkt-tape" + (pics ? " mkt-pics" : "")}>
           <thead>
             <tr>
               {heads.map((c) => {
@@ -1206,7 +1213,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
           <tbody>
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
             {lines.slice(from, to).map((r) => "li" in r
-              ? <TapeRow key={r.li.bbl} r={r} game={game} go={go} cols={drawn} onHover={setHover} lit={hover === r.li.bbl} />
+              ? <TapeRow key={r.li.bbl} r={r} game={game} go={go} cols={drawn} onHover={setHover} lit={hover === r.li.bbl} pics={pics} />
               : "own" in r ? <tr key="own" className="mkt-group"><td colSpan={heads.length}><button type="button" className="pf-link" aria-expanded={ownOpen} onClick={foldOwn}>{ownOpen ? "Hide" : "Show"} your listings, {r.own}</button></td></tr>
               : <tr key={`g${r.g}`} className="mkt-group"><td colSpan={heads.length} title={GROUPS[r.g].tip}>{GROUPS[r.g].t}, {r.n}</td></tr>)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
@@ -1222,7 +1229,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
 type TapeRead = ReturnType<typeof readTape>["rows"][number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
-const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; /** the columns drawn, in order */ cols: string; onHover: (bbl: string | null) => void; lit: boolean }) {
+const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit, pics }: { pics: boolean; r: TapeRead; game: GameState; go: (bbl: string) => void; /** the columns drawn, in order */ cols: string; onHover: (bbl: string | null) => void; lit: boolean }) {
         useNativeReads();
         const { li, off, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
@@ -1236,14 +1243,14 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
         const early = listing?.earlyUntilM !== undefined ? Math.max(0, listing.earlyUntilM - game.month) : 0;
         const half = listing?.halfBuilt;
         /* IS IT WORTH BUILDING ON: the trade's own residual (landRead: what a builder can pay for this lot after cost and
-            margin at today's rents) set against the ask with its 2% closing, the same test the buy box applies. Most lots
+            margin at today's rents) set against the ask, the same test the buy box applies. Most lots
             are not: that is no tag of its own but the Residual/sf column, and the row's hover. */
         const pays = r.land ? payNow(r.land.lr) : 0, to = r.land && buildNow(r.land.lr);
         // to the cent on cheap land, where whole dollars read as the same price
         const gain = half ? null : buildGain(rec, r.land?.lr, li.ask);
         const per = (v: number) => `$${v.toFixed(pays < 100 ? 2 : 0)}`;
         const lotSays = !r.land || half ? "" : pays <= 0 ? "Not worth building on at current rents"
-          : `Residual land value ${per(pays)} per lot sf${to ? ` for ${to.floors} floor${to.floors === 1 ? "" : "s"} of ${CLASS_LABEL[to.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? to.use}` : ""}. Asking ${per(r.land.askPsf)}, ${per(r.land.askPsf * 1.02)} with closing costs`;
+          : `Residual land value ${per(pays)} per lot sf${to ? ` for ${to.floors} floor${to.floors === 1 ? "" : "s"} of ${CLASS_LABEL[to.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? to.use}` : ""}. Asking ${per(r.land.askPsf)}, ${per(r.land.askPsf * (1 + closingCosts(game, li.ask, 1) / li.ask))} with closing costs`;
         const cityLandmark = game.landmarks?.[li.bbl] !== undefined;
         // ONE TAG A ROW, the rest under "+2" (DECLUTTER rule 4), worst first. RED, A LENDER IS SELLING; AMBER, THE OWNER IS
         // PRESSED; GREY, NOT FOR SALE YET. An ordinary reason for selling rides in the row's hover (cleanup plan §3).
@@ -1313,6 +1320,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
                 : `${rec.address}${reason ? `. ${reason}` : li.distress ? ". Motivated seller" : ""}${lotSays ? `. ${lotSays}` : ""}`}
               className={(yours ? "row-mine" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
+                {pics && (built || half ? <BuildingPicture bbl={li.bbl} w={56} h={38} patient /> : <span className="bld-pic" />)}
                 {!yours && <Star bbl={li.bbl} />}
                 {rec.address}
                 {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
@@ -1333,7 +1341,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
               {cols.split(" ").map((c) => nodes[c]?.())}
             </tr>
         );
-}, (a, b) => a.r === b.r && a.game === b.game && a.lit === b.lit && a.cols === b.cols);
+}, (a, b) => a.r === b.r && a.game === b.game && a.lit === b.lit && a.cols === b.cols && a.pics === b.pics);
 
 /**
  * WHERE THE TAPE IS (UI_IMPROVEMENTS_PLAN §1c). Every parcel as a faint dot,

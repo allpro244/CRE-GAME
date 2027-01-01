@@ -126,7 +126,9 @@ pub fn duress_reserve(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, p
 pub fn redeploy_cost(s: &GameState, r: &Rival, gross: f64) -> f64 {
     let m = mind::mind_of(s, r);
     if !matches!(m.holdYears, crate::state::Nullable::Null) || exiting(r) || !(gross > 0.0) { return 0.0; }
-    gross * (T::BUY_CLOSING + T::LOAN_POINTS * max(0.0, m.ltvTarget.0))
+    // (the money goes into a purchase of the size it plans on, and bears its part of that closing)
+    let deal = max(gross, r.team.as_ref().and_then(|t| t.deal).map_or(0.0, |v| v.0));
+    gross * (super::closingcost::cost(s, deal) / deal + T::LOAN_POINTS * max(0.0, m.ltvTarget.0))
 }
 
 /// propmarket.ts shortSaleFloor: what an underwater owner's lender takes instead of foreclosing.
@@ -235,6 +237,39 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
 pub fn voluntary_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, bov: f64, lot: Option<&Lot>) -> (f64, f64) {
     voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(s, r, rec)), lot), bov)
 }
+/// A FIRM SHORT OF MONEY FOR A BUILDING IT WOULD PUT UP SELLS TOWARD IT. Whether a building is worth selling turns on what its
+/// money would do next: a firm that could make a dollar on every dollar it is short of gives up one that it would keep if the
+/// money went to the bank. Listed trusts pay for much of what they build that way. This is what selling one at the market's
+/// price `px` leaves it, after the loan and the tax, and what it gives up under the building's worth to it (`reserve`). None
+/// where it is short of nothing, or the building is the one it would put up something else on.
+pub fn raised_by(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str, px: f64, reserve: f64) -> Option<(f64, f64)> {
+    let w = wanted(s, r)?;
+    if !(px > 0.0) || w.bbl == bbl { return None; }
+    let left = px - firmplans::street_sale_cost(px, s) - row_of(s, r, bbl).map_or(0.0, |x| x.balance.0) - super::rivaldebt::exit_penalty(s, r, bbl)
+        - gains_tax_on(s, lp, r, bbl, Some(rec), px);
+    (left > 0.0).then_some((left, reserve - px))
+}
+/// Whether that is worth it to a firm still `short`: only the money it is short of earns what the new building makes.
+pub fn sells_for_money(r: &Rival, (left, lost): (f64, f64), short: f64) -> bool { short > 0.0 && r.wants.as_ref().is_some_and(|w| lost <= w.per.0 * min(left, short)) }
+/// What a firm is still short of for that building, less what its buildings on the market would leave it.
+pub fn still_short(s: &GameState, r: &Rival) -> f64 {
+    let Some(w) = wanted(s, r) else { return 0.0 };
+    s.listings.iter().filter(|l| l.sellerId.as_deref() == Some(r.id.as_str()))
+        .fold(w.usd.0, |a, l| a - (l.ask.0 - firmplans::street_sale_cost(l.ask.0, s) - row_of(s, r, &l.bbl).map_or(0.0, |x| x.balance.0)))
+}
+/// The building a firm would put up and was short of money for this month or last (rivalsmonth.rs own_review comes before the
+/// month's look at sites).
+pub fn wanted<'a>(s: &GameState, r: &'a Rival) -> Option<&'a RivalWants> { r.wants.as_ref().filter(|w| s.month.0 - w.m.0 <= 1.0 && w.usd.0 > 0.0) }
+/// Whether it has noted one this month that makes it as much as `gain`.
+pub fn wants_more(s: &GameState, i: usize, gain: f64) -> bool { s.rivals[i].wants.as_ref().is_some_and(|w| w.m == s.month && w.usd.0 * w.per.0 >= gain) }
+/// Notes it, on the lot `bbl`: `usd` short, for `gain` dollars of its own over what the building costs. The best of the month stands.
+pub fn note_wanted(s: &mut GameState, i: usize, bbl: &str, usd: f64, gain: f64) {
+    if !(usd > 0.0) || !(gain > 0.0) || wants_more(s, i, gain) { return; }
+    let (m, new) = (s.month, gain / usd);
+    let r = &mut s.rivals[i];
+    r.wants = Some(RivalWants { m, bbl: bbl.to_string(), usd: JsNum(round(usd)), per: JsNum(crate::jsnum::fixed(new, 4)) });
+}
+
 /// voluntary_terms off the terms already struck at the firm's own grade.
 pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
     (t.reserve, round(max(t.reserve, if t.read > 0.0 { t.read } else { bov }) / 1000.0) * 1000.0)

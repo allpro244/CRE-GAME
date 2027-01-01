@@ -157,7 +157,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let cond_idx0 = crate::month::holding::deed_idx(s, &rec);
     let ops = s.opsPolicy.as_ref();
     let mut hj = serde_json::json!({
-        "bbl": bbl, "boughtM": n.month.0, "costBasis": price + round(price * T::BUY_CLOSING), "assessed": price, "loan": null,
+        "bbl": bbl, "boughtM": n.month.0, "costBasis": price + crate::month::closingcost::paid(&n, price), "assessed": price, "loan": null,
         "condition": grade0, "condIdx": cond_idx0,
         "service": ops.map_or(0.0, |o| o.service.0), "stance": ops.and_then(|o| o.stance).map_or(0.0, |v| v.0), "plan": ops.map_or(1.0, |o| o.plan.0),
         "svcIdx": crate::month::leasedesk::SVC_START, "tenants": [], "cfHistory": [],
@@ -170,7 +170,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let mut holding: Holding = serde_json::from_value(hj).expect("a holding");
     // the numbers on the struct, not through JSON (a NaN stays a number, as TypeScript keeps it)
     holding.condIdx = Some(JsNum(cond_idx0));
-    holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
+    holding.costBasis = JsNum(price + crate::month::closingcost::paid(&n, price));
     holding.assessed = Some(JsNum(price + crate::month::appraise::ground_on(n, &rec).pv));
     if let Some(prod) = financing {
         // THE LOAN QUOTED IS THE LOAN SIGNED. It was sized again here, after the sale had moved the seller's books, its
@@ -178,6 +178,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         // and a rate could move by a few hundredths.
         let grade = buy::conveyed_grade(s, &rec, bbl);
         let loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
+        crate::month::lenderfile::note_borrowed(n, prod.lender, loan.balance.0);
         holding.loan = crate::state::Nullable::Val(loan);
     }
     if !entity && !from_fund && !o.no_exchange {

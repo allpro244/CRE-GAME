@@ -59,9 +59,8 @@ fn mark(m: f64, lost: Option<Value>) -> Value {
 fn the_facility_reads_the_same_record() {
     town();
     let pool = buy(5, 0.0, "cash");
-    let open = |q: &Value| q.as_array().unwrap().iter().filter(|x| x["available"].as_bool() == Some(true)).count();
-    let before = open(&ask("facilityQuotes", json!([pool])));
-    assert!(before > 0, "no lender quotes the pool with a clean record");
+    let before: Vec<Value> = ask("facilityQuotes", json!([pool])).as_array().unwrap().iter().filter(|x| x["available"].as_bool() == Some(true)).map(|x| x["productId"].clone()).collect();
+    assert!(!before.is_empty(), "no lender quotes the pool with a clean record");
     // three buildings given back
     look(|s| for _ in 0..3 { let e = mark(s.month.0, None); s.sponsor.events.push(serde_json::from_value(e).unwrap()); });
     touch();
@@ -70,7 +69,8 @@ fn the_facility_reads_the_same_record() {
         let id = x["productId"].as_str().unwrap();
         if id == "cordage" { continue; }
         assert!(x["available"].as_bool() != Some(true), "{id} declines one building and lends on five");
-        assert!(x["why"].as_str().unwrap().contains("credit record"), "{id}: {}", x["why"]);
+        // (one that lends on none of these kinds of building says that)
+        assert!(!before.contains(&x["productId"]) || x["why"].as_str().unwrap().contains("credit record"), "{id}: {}", x["why"]);
         assert!(act("openFacility", json!([pool, id, 1])).is_err(), "{id} signed it");
     }
 }

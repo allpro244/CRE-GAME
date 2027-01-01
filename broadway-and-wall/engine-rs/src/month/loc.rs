@@ -20,7 +20,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
 
-/// credit.ts monthlyDebtService: every mortgage payment, mezz coupon, the facility's and the line's interest
+/// credit.ts monthlyDebtService: every mortgage payment, mezz coupon, the portfolio loan's payment and the line's interest
 pub fn monthly_debt_service(s: &GameState) -> f64 {
     let mut deeds = 0.0;
     for (_, h) in s.holdings.0.iter() {
@@ -29,7 +29,7 @@ pub fn monthly_debt_service(s: &GameState) -> f64 {
             if m.balance.0 > 0.0 { deeds += m.monthlyPmt.0; }
         }
     }
-    let facility = s.facility.as_ref().map_or(0.0, |f| (f.balance.0 * f.ratePct.0) / 100.0 / 12.0);
+    let facility = s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0);
     let line = (s.loc.balance.0 * (s.econ.indexRate.0 + LOC_SPREAD)) / 100.0 / 12.0;
     round(deeds + facility + line)
 }

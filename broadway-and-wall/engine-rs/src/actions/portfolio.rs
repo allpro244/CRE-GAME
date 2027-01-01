@@ -106,8 +106,9 @@ fn deed_bar(s: &GameState, p: &P, bbls: &[String]) -> Option<String> {
 
 /// One deed inside a bundle (portfolio.ts PortfolioLeg): its mark, its share of the price, and how it settles.
 pub struct Leg { pub bbl: String, pub mark: f64, pub price: f64, pub p: Proceeds }
-/// portfolio.ts PortfolioSettlement (the sums the readers here use).
-pub struct Settlement { pub legs: Vec<Leg>, pub total_mark: f64, pub release: f64, pub tax: f64, pub facility_due: f64 }
+/// portfolio.ts PortfolioSettlement (the sums the readers here use). `facility_due` is the balance left on a pool of too few
+/// buildings with the charge for paying it early, `facility_pen` that charge alone.
+pub struct Settlement { pub legs: Vec<Leg>, pub total_mark: f64, pub release: f64, pub tax: f64, pub facility_due: f64, pub facility_pen: f64 }
 
 /// A deed as the package's brokerage reads it (sale.rs sale_fee_rate goes by the deed's own listing, which a package takes down).
 /// Listed marketed it pays what one marketed building does, off market what one quiet building does. With no mode, the quiet rate: a
@@ -140,18 +141,20 @@ pub fn portfolio_settlement(s: &mut GameState, p: &P, bbls: &[String], price: f6
         s.facility = work.clone();
         let pr = sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &by_mode(&h, mode), alloc);
         if let Some(f) = work.as_mut().filter(|f| f.bbls.iter().any(|b| b == bbl)) {
-            f.balance = JsNum(max(0.0, f.balance.0 - pr.release));
+            let late = min(pr.release, crate::month::facility::behind(f));
+            crate::month::facility::pay_behind(f, late);
+            f.balance = JsNum(max(0.0, f.balance.0 - (pr.release - late)));
             f.bbls.retain(|b| b != bbl);
             if f.balance.0 <= 0.0 { work = None; }
         }
         legs.push(Leg { bbl: bbl.clone(), mark: marks[i], price: alloc, p: pr });
     }
     s.facility = own;
-    let facility_due = match &work { Some(f) if f.balance.0 > 0.0 && f.bbls.len() < FACILITY_MIN_ASSETS => f.balance.0, _ => 0.0 };
+    let (facility_bal, facility_pen) = match &work { Some(f) if f.balance.0 > 0.0 && f.bbls.len() < FACILITY_MIN_ASSETS => crate::month::facility::pool_due(f, s.month.0, &s.econ), _ => (0.0, 0.0) };
     let sum = |f: &dyn Fn(&Leg) -> f64| legs.iter().fold(0.0, |a, l| a + f(l));
     let release = sum(&|l| l.p.release);
     let tax = sum(&|l| l.p.tax);
-    Settlement { legs, total_mark, release, tax, facility_due }
+    Settlement { legs, total_mark, release, tax, facility_due: facility_bal + facility_pen, facility_pen }
 }
 
 /// portfolio.ts listPortfolio(s, parcels, bbls, ask), shown to every buyer or off market to one at a time (`quiet`), with your
@@ -552,11 +555,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         let h = s.holdings.get(bbl).cloned().unwrap();
         let rec = { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).unwrap() };
         if into_fund { to_fund += leg.p.to_seller; } else { cash_to_you += leg.p.to_seller; }
-        if let Some(f) = s.facility.as_mut().filter(|f| f.bbls.iter().any(|b| b == bbl)) {
-            f.balance = JsNum(max(0.0, f.balance.0 - leg.p.release));
-            f.bbls.retain(|b| b != bbl);
-            if f.balance.0 <= 0.0 { s.facility = None; }
-        }
+        if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { crate::month::refi::let_go(s, bbl, leg.p.release); }
         gain_total += leg.p.gain;
         // (losses closing into an exchange wait with the gains: 26 USC 1031(c))
         if !(exchange && taxed > 0.0) { let g = crate::month::sale::sponsors_gain(s, &by_mode(&h, ps.mode), leg.price); crate::month::sale::note_sale_tax(s, g, leg.p.tax); }
@@ -599,9 +598,11 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     }
     if book.facility_due > 0.0 && s.facility.is_some() {
         cash_to_you -= book.facility_due;
-        crate::month::fund::log_books(s, "sold", -book.facility_due);
+        crate::month::fund::log_books(s, "sold", -(book.facility_due - book.facility_pen));
+        if book.facility_pen > 0.0 { crate::month::fund::log_books(s, "debtSvc", book.facility_pen); }
         let lender = s.facility.as_ref().unwrap().lender.clone();
         news(s, NewsItemKind::Warn, format!("{} of package sale proceeds repaid the {} facility in full: fewer than {FACILITY_MIN_ASSETS} buildings pledged at closing.", money(book.facility_due), lender));
+        crate::month::facility::cured(s);
         s.facility = None;
     }
     while s.exits.len() > 200 { s.exits.remove(0); }

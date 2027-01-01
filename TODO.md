@@ -9,8 +9,8 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] The Market page can't say what land was worth last January: only the latest January is kept (job 37).
 - [ ] The card for bids on several buildings has no Counter button; the address opens the Sell desk, where it is.
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
+- [x] The portfolio loan is sized, priced, tested and defaulted on like a loan on one building (`poolquote.rs`, `facility.rs`): its test is paid from cash, then the credit line, a missed payment stays owed, repaying early costs what the loan says, and a default takes six months of notice and 14 to a sale.
 - [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
-- [ ] The portfolio loan's own test is paid from cash only, not the credit line, and keeps its red mark through its last year (#2224).
 - [ ] Selling a package (2027-01-01): the page does not say what the sale does to your investor record (each building's own Sell desk does), and a package whose closing failed can't be ended by hand: it tries once more, then ends.
 - [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.

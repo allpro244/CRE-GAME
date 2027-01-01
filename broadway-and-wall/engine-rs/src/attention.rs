@@ -39,8 +39,6 @@ fn crit_or_none(c: bool) -> Option<bool> { if c { Some(true) } else { None } }
 const TYPICAL_LTV: f64 = 0.65;
 /// debt.ts BALLOON_NOTICE_M.
 const BALLOON_NOTICE_M: f64 = 12.0;
-/// debt.ts FACILITY_CURE_M.
-const FACILITY_CURE_M: f64 = 12.0;
 /// credit.ts LOC_CASH_RESERVE.
 const LOC_CASH_RESERVE: f64 = 250_000.0;
 /// A sum over this share of your cash is worth a card or a stop: a display threshold, moneyAhead.ts BIG_PAYDOWN.
@@ -610,18 +608,16 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { critical: Some(true), ..item(format!("facility-arrears:{}", ns(ms)),
                 format!("Portfolio facility with {}: {} month{} of payments missed, {} buildings pledged", fc.lender, ns(ms), plural(ms), fc.bbls.len())) });
         }
-        if let Some(nm) = fc.noticedM {
-            let left = max(0.0, FACILITY_CURE_M - (month - nm.0));
-            out.push(Item { critical: Some(true), ..item(format!("facility-called:{}", ns(nm.0)),
-                format!("{} called the portfolio facility. Refinance or pay ${}M {}, or a receiver takes all {} buildings",
-                    fc.lender, fx(fc.balance.0 / 1e6, 1), within(left), fc.bbls.len())) });
-        }
-        if let Some(am) = fc.accelM {
-            let left = max(0.0, 3.0 - (month - am.0));
-            let n = fc.bbls.len();
-            out.push(Item { critical: Some(true), ..item(format!("facility-accel:{}", ns(am.0)),
-                if left <= 0.0 { format!("{} receiver is selling all {n} pledged buildings", crate::month::takeprivate::poss(&fc.lender)) }
-                else { format!("{} accelerated the portfolio facility. A receiver sells all {n} buildings {} unless you repay ${}M or refinance with another lender", fc.lender, in_months(left), fx(fc.balance.0 / 1e6, 1)) }) });
+        use crate::month::facility as fy;
+        let n = fc.bbls.len();
+        match (fy::sale_month(fc), fc.noticedM) {
+            (Some(sale), _) => out.push(Item { critical: Some(true), ..item(format!("facility-accel:{}", ns(fc.accelM.map_or(0.0, |v| v.0))),
+                format!("{} filed to foreclose on the portfolio facility. All {n} buildings are sold {}, {}, unless you {}", fc.lender, month_label(sale), in_months(max(0.0, sale - month)),
+                    if fc.accelWhy == Some(crate::state::types::FacilityAccelWhy::Arrears) { format!("pay the ${}M in arrears", fx(fy::behind(fc) / 1e6, 1)) } else { format!("repay ${}M or refinance with another lender", fx(fc.balance.0 / 1e6, 1)) })) }),
+            (None, Some(nm)) => out.push(Item { critical: Some(true), ..item(format!("facility-called:{}", ns(nm.0)),
+                format!("{} called the portfolio facility. Refinance or pay ${}M {}, or it forecloses on all {n} buildings",
+                    fc.lender, fx(fc.balance.0 / 1e6, 1), within(max(0.0, fy::HOLDOVER_M - (month - nm.0))))) }),
+            _ => {}
         }
         if fc.renewedM.map(|v| v.0) == Some(month) {
             out.push(Item { soft: Some(true), ..item(format!("facility-renewed:{}", ns(month)), format!("{} renewed the portfolio facility at {}%, due {}", fc.lender, fx(fc.ratePct.0, 2), month_label(fc.maturityM.0))) });

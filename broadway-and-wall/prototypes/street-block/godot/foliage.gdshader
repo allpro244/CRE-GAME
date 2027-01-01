@@ -158,6 +158,23 @@ float leaf_edge(float t, float w, float fine) {
 	return min(0.98 * sqrt(s) * (1.0 - s) * (1.0 - 0.25 * s) - w, within);
 }
 
+// One leaf of a tuft, for a pixel at `p` (in cells): the highest that covers it is the one seen there, and `over` is the highest that
+// ends close by. `r`: the leaf's own four numbers.
+void leaf_at(vec2 p, vec2 stalk, vec2 heart, vec4 r, float fine, inout float high, inout float over, inout float shade, inout vec2 on_leaf, inout float best) {
+	vec2 away = stalk-heart;
+	float off = length(away);
+	if (off > (FINE ? 1.35 : 1.2)+0.9*r.w) return;
+	vec2 way = away/max(off,0.3)+vec2(r.z-0.15,r.w-0.5);
+	way /= max(length(way),0.001);
+	vec2 d = p-stalk;
+	float size = 1.30+0.20*fract(r.y*43.7);
+	// (they hang every way: some are seen from the flat, some more from the edge)
+	vec2 at = vec2(dot(d,way)/size+0.5,(d.y*way.x-d.x*way.y)/(size*(0.68+0.32*fract(r.x*17.3))));
+	float in_it = leaf_edge(at.x,abs(at.y),fine);
+	if (in_it <= 0.0) over = max(over,r.z*smoothstep(-0.14,0.0,in_it));
+	else if (r.z > high) { high = r.z; on_leaf = at; shade = fract(r.z*91.1); best = 1.0; }
+}
+
 void fragment() {
 	vec2 uv = UV;
 	float rim = length(uv - 0.5) * 2.0;
@@ -183,32 +200,33 @@ void fragment() {
 	if (photo) {
 		// Leaves stand in tufts round the ends of shoots, three cells wide, and point away from the middle of theirs; toward the card's
 		// rim whole tufts are missing, so that no spray is a disk of even dots. A leaf lies within a quarter of its cell's middle and
-		// reaches three quarters from its own: only the four cells round a pixel can have one there. Two layers of them, from High up.
-		if (cluster < 1.0) {
+		// reaches three quarters from its own: only the four cells round a pixel can have one there. From High up a cell has two.
+		// What is cheap to know comes first, for most pixels of a card have no leaf: nothing past the rim or on a bare tree, and no
+		// tuft worked out for a cell whose leaves are past it or have fallen.
+		if (cluster < 1.0 && rim < 1.0 && fall*1.05 < 1.0) {
 			vec2 corner = floor(g-0.5);
 			vec2 a_cell = 2.0/(vec2(1.35,1.0)*grain);
 			float last = min(0.93,1.0-1.0/grain);
 			float fine = 1.0-smoothstep(0.08,0.20,span);
-			for (int k = 0; k < (FINE ? 8 : 4); k++) {
-				vec2 c = corner+vec2(float(k & 1),float((k >> 1) & 1));
-				vec2 layer = own+float(k >> 2)*31.0;
-				vec4 r = cell_dice(c+layer);
-				vec4 tuft = cell_dice(floor(c/3.0)+layer+7.0);
+			for (int k = 0; k < 4; k++) {
+				vec2 c = corner+vec2(float(k & 1),float(k >> 1));
+				vec4 r = cell_dice(c+own);
 				vec2 stalk = c+0.5+(r.xy-0.5)*0.5;
+				bool there = length(stalk*a_cell-1.0) < last && fract(r.w*57.3) >= fall*1.05;
+				vec4 r2 = vec4(0.0);
+				vec2 second = vec2(0.0);
+				bool two = false;
+				if (FINE) {
+					r2 = fract(r.yzwx*vec4(31.7,71.3,11.9,23.3));
+					second = c+0.5+(r2.xy-0.5)*0.5;
+					two = length(second*a_cell-1.0) < last && fract(r2.w*57.3) >= fall*1.05;
+				}
+				if (!there && !two) continue;
+				vec4 tuft = cell_dice(floor(c/3.0)+own+7.0);
 				vec2 heart = 3.0*(floor(c/3.0)+0.25+0.5*tuft.xy);
-				vec2 away = stalk-heart;
-				float off = length(away);
-				vec4 its_own = fract(r*vec4(17.3,43.7,91.1,57.3));
-				if (off > 1.2+0.9*r.w || length(heart*a_cell-1.0) > 0.95-0.5*tuft.z || length(stalk*a_cell-1.0) > last-0.05*its_own.w || its_own.w < fall*1.05) continue;
-				vec2 way = away/max(off,0.3)+vec2(r.z-0.15,r.w-0.5);
-				way /= max(length(way),0.001);
-				vec2 d = g-stalk;
-				float size = 1.30+0.20*its_own.y;
-				// (they hang every way: some are seen from the flat, some more from the edge)
-				vec2 at = vec2(dot(d,way)/size+0.5,(d.y*way.x-d.x*way.y)/(size*(0.68+0.32*its_own.x)));
-				float in_it = leaf_edge(at.x,abs(at.y),fine);
-				if (in_it <= 0.0) over = max(over,r.z*smoothstep(-0.14,0.0,in_it));
-				else if (r.z > high) { high = r.z; on_leaf = at; shade = its_own.z; best = 1.0; }
+				if (length(heart*a_cell-1.0) > (FINE ? 1.03 : 0.95)-0.5*tuft.z) continue;      // (two leaves share a tuft there)
+				if (there) leaf_at(g,stalk,heart,r,fine,high,over,shade,on_leaf,best);
+				if (two) leaf_at(g,second,heart,r2,fine,high,over,shade,on_leaf,best);
 			}
 		}
 	}

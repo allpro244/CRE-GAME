@@ -3007,6 +3007,10 @@ void fragment() {
 	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
 	// size, blurred, carries only the broad patchiness of the render
 	bool all_glass = photo_look.y > 0.5 && fam_fixed >= 0 && c.kind == K_CURTAIN;      // (a sheet by name has no stone in it to look up)
+	// The photographic look lays brick itself, as on the houses of the library (wall_look.gdshaderinc). The photographed brick came
+	// round again every 2 m or less, blotched and with green in its joints; without it a wall reads three pictures fewer.
+	int li = int(layer);
+	bool laid = photo_look.x > 0.5 && fam_fixed < 0 && (li < 3 || li == 5);
 	bool render_l = !all_glass && (int(layer) == 3 || int(layer) == 10 || int(layer) == 7);
 	vec3 broad = vec3(1.0);
 	if (render_l) {
@@ -3018,21 +3022,27 @@ void fragment() {
 		tuv.xy *= 4.0;
 	}
 	vec3 tex = vec3(0.2);
-	if (!all_glass) tex = texture(tex_diff, tuv).rgb;
+	if (!all_glass && !laid) tex = texture(tex_diff, tuv).rgb;
 	// Compatibility samples sRGB directly. Match the linear texture averages and palette.
 	if (OUTPUT_IS_SRGB) tex = pow(tex, vec3(2.2));
 	tex *= broad;
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	bool factory = int(FC.x)==K_MILL || int(FC.x)==K_SHED || int(FC.x)==K_DAYLIGHT || int(FC.x)==K_METAL;
-	if (factory) {
+	if (laid) base = COLOR.rgb;
+	else if (factory) {
 		float grain = clamp(lum(tex)/max(lum(avg),0.04),0.65,1.35);
 		base = mix(base,COLOR.rgb*grain,0.85);
 	}
 	vec3 arm = vec3(1.0, 0.5, 0.0);
-	if (!all_glass) arm = texture(tex_arm, tuv).rgb;
+	vec2 brick_lean = vec2(0.0);
+	if (laid) {
+		float rough = 0.88;
+		vec2 wide = vec2(length(vec2(pixel_share*dFdx(m.x), pixel_share*dFdy(m.x))), length(vec2(pixel_share*dFdx(m.y), pixel_share*dFdy(m.y))));
+		brick_lean = wall_face(m, wide, vec3(0.88, 0.0, 1.0), c.seed, base, rough);
+		arm.g = rough;
+	} else if (!all_glass) arm = texture(tex_arm, tuv).rgb;
 	vec2 wall_pixel = max(pixel_share*fwidth(m),vec2(0.001));
-	int li = int(layer);
 	if (li == 7) {
 		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
 		// alone is kept (sampled 4x finer, above) and the blocks are laid here: courses 0.6 m,
@@ -3063,7 +3073,7 @@ void fragment() {
 				+ 0.06*lip*step(fract(m.y/ch),0.5);
 		}
 	}
-	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
+	if (!laid && (li == 0 || li == 1 || li == 2 || li == 5 || li == 11)) {
 		// every brick fired a little differently: lighter, darker, a little redder or browner
 		vec2 bc = vec2(m.x / 0.215 + 0.5 * mod(floor(m.y / 0.067), 2.0), m.y / 0.067);
 		float bh = hash(floor(bc) + c.seed * 31.0);
@@ -3097,7 +3107,7 @@ void fragment() {
 		float run = (1.0-smoothstep(0.025,0.38,edge.x))*smoothstep(0.33,0.75,streak);
 		dirt += c.wear*(0.29*run+0.13*smoothstep(0.42,0.80,soot));
 	}
-	if (c.fitted && li != 7) {
+	if (c.fitted && li != 7 && !laid) {
 		// Temper colour cast from the original brick photograph.
 		base = mix(COLOR.rgb * clamp(lum(base)/max(lum(COLOR.rgb),0.01),0.68,1.32), base, 0.42);
 	}
@@ -3107,9 +3117,10 @@ void fragment() {
 	Surf S;
 	S.alb = c.wall; S.emi = vec3(0.0); S.rough = arm.g; S.metal = 0.0; S.spec = 0.5; S.glass = 0.0; S.panel = 0.0;
 	S.nm = vec3(0.5, 0.5, 1.0); S.ao = arm.r;
-	if (!all_glass) S.nm = texture(tex_nor, tuv).rgb;
+	if (laid) S.nm.xy += 0.28 * brick_lean;      // (NORMAL_MAP_DEPTH is 1.8 where a brick can be seen)
+	else if (!all_glass) S.nm = texture(tex_nor, tuv).rgb;
 	if (cast_panel || li==7) S.rough=clamp(S.rough+0.2*c.wear+0.10*(big-0.5),0.36,0.96);
-	if (c.fitted) {
+	if (c.fitted && !laid) {
 		// Smooth dressed stone retains fine grain without a second set of
 		// horizontal grooves from the source texture's normal and AO maps.
 		float strength = li == 7 ? 0.065 : 0.52;

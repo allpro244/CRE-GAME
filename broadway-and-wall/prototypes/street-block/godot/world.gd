@@ -1793,6 +1793,20 @@ void fragment() {
 	return rib_material
 
 
+# A mesh with nothing wider than `half` metres either side. The balcony's floor and front stood 3 cm out of its side screens'
+# faces, and drew a pale ghost of themselves on them.
+static func _hemmed(from: Mesh, half: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for surface in from.get_surface_count():
+		var a := from.surface_get_arrays(surface)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for i in v.size(): v[i].x = clampf(v[i].x, -half, half)
+		a[Mesh.ARRAY_VERTEX] = v
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(surface, from.surface_get_material(surface))
+	return out
+
+
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
 		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","shaft_details","midrise","office_bays"]:
@@ -1805,7 +1819,7 @@ func _load_finish_meshes() -> void:
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
 				for surface in child.mesh.get_surface_count(): child.mesh.surface_set_material(surface, _own(child.mesh.surface_get_material(surface)))
-				finish_meshes[str(child.name)]=child.mesh
+				finish_meshes[str(child.name)]=_hemmed(child.mesh,1.858) if child.name=="PWLoggia8" else child.mesh
 			model.free()
 		if finish_meshes.has("HarborTransom"):
 			finish_meshes["HarborMullion"] = finish_meshes["HarborTransom"]

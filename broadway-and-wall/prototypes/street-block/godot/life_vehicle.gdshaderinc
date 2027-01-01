@@ -198,6 +198,7 @@ float see_through(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out flo
 		float up = a.y - head - 0.005;
 		float face = length(vec2(across, up * 0.74)) - 0.082;
 		float chest = length(vec2(across * (aside ? 1.25 : 0.92), max(a.y - head + 0.33, 0.0) * 1.15)) - 0.215;
+		face = min(face, max(abs(across) - 0.048, abs(up + 0.13) - 0.06));      // (and the neck)
 		if (t > 0.0 && t < out_ + 0.6 && min(face, chest) < 0.0) {
 			// (a head is round and turns dark toward its rim, and has hair over the brow and behind the ears)
 			who = face < 0.0 ? 2.0 + 0.9 * smoothstep(0.0, -0.05, face) * smoothstep(0.055, 0.030, up + (aside ? 0.9 * across : 0.0)) : 3.0 + 0.9 * smoothstep(0.0, -0.14, chest);
@@ -329,7 +330,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 			open = see_through(vc.rgb, mp, way, pixel, driven, who) * (dark ? 0.032 : 0.145) * (1.0 - smoothstep(0.03, 0.06, pixel));
 			// (whoever drives sits in the car's own shade: a face is two or three times as bright as the dark round it, and no more)
 			if (who > 0.5) base = who > 2.95 ? mix(vec3(0.007), mix(vec3(0.010), vec3(0.045), mix(vec3(its(own, 31.1)), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9)), 0.35)), fract(who) * 1.1)
-				: (who > 1.5 ? mix(vec3(0.008, 0.007, 0.006), mix(vec3(0.016, 0.010, 0.007), vec3(0.055, 0.034, 0.024), its(own, 29.3)), fract(who) * 1.1) : inside * 0.35);
+				: (who > 1.5 ? mix(vec3(0.014, 0.011, 0.009), mix(vec3(0.016, 0.010, 0.007), vec3(0.055, 0.034, 0.024), its(own, 29.3)), fract(who) * 1.1) : inside * 0.35);
 			if (mn.z < -0.2 && abs(mn.x) < 0.7) {
 				// What sticks to a windscreen: the stickers of the state and the city low down before the driver, on some a paper on the dashboard;
 				// at the top the mirror, and in half of them beside it the white tag that pays the tolls. (`far`: how far in from its edge. Within half a
@@ -353,11 +354,11 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 	} else if (k > 0.375) {
 		// (lamps: what the model has behind their lens, bright or dark, in a dark frame, and mirrors of many small faces)
 		float bright = its(own, 19.3) < 0.45 && vc.r < 0.1 ? 0.45 : vc.r;
-		bent = facet(mp, 0.028) * 0.24 * (1.0 - smoothstep(0.006, 0.014, pixel));
+		bent = facet(mp, 0.028) * 0.10 * (1.0 - smoothstep(0.006, 0.014, pixel));
 		rough = 0.22; base = mix(vc.rgb, vec3(0.45, 0.46, 0.48), clamp(bright - vc.r, 0.0, 1.0)) * (0.40 + 0.5 * bent.x) * mix(smoothstep(0.003, 0.010, far), 1.0, smoothstep(0.006, 0.02, pixel)); metal = bright > 0.3 ? 0.6 : 0.2;
 	} else if (k > 0.125) {
 		// (unlit they are a dull dark red, 104 to 161 in photographs, in bands: the light's own part, the reflector, a dark seam between)
-		bent = facet(mp, 0.022) * 0.20 * (1.0 - smoothstep(0.005, 0.012, pixel));
+		bent = facet(mp, 0.022) * 0.08 * (1.0 - smoothstep(0.005, 0.012, pixel));
 		float band = abs(fract(mp.y / 0.034 + 0.15) - 0.5) * 2.0;
 		rough = 0.18; base = vc.rgb * vec3(0.080, 0.072, 0.077) * mix((0.35 + 0.95 * smoothstep(0.15, 0.55, band) + 0.6 * bent.y) * smoothstep(0.002, 0.012, far), 0.78, smoothstep(0.008, 0.022, pixel));
 		em = vec3(1.0, 0.04, 0.02) * (braking * 2.0);

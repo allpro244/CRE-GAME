@@ -1,14 +1,7 @@
 [
  {
-  "name": "ln_last",
-  "town": "giant",
-  "cut": "280,374,49.1,235,-0.537,15.25,4,clear,63",
-  "pad": 60,
-  "graphics": "ultra",
-  "size": "1600x900",
-  "asks": [
-   "8|ln_walk:280,374,49.1,235,-0.537,15.25,4,clear,63",
-   "at=low 8|ln_low:280,374,49.1,235,-0.537,15.25,4,clear,63"
-  ]
+  "name": "lo_near",
+  "on": "ubuntu-24.04",
+  "run": "export VK_INSTANCE_LAYERS=; sed 's/^\tvar mat := ShaderMaterial.new()/\tRenderingServer.global_shader_parameter_set(\"photo_look\", Vector4(float(args.get(\"photo\", \"1\")), 1, 1, 1)); RenderingServer.global_shader_parameter_set(\"pixel_share\", 1.0)\\n&/' $P/godot/car_lineup.gd > /tmp/dev/lineup2.gd; grep -c photo_look /tmp/dev/lineup2.gd\none() { timeout 200 xvfb-run -a -s '-screen 0 1280x960x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 1000x900 --script res://lineup2.gd -- --out=$OUT/$1.png \"${@:2}\" > $OUT/$1.log 2>&1; grep -h \"ERROR\\|LINEUP\" $OUT/$1.log | head -4; }\none bike_side --only=car_bike --yaw=0 --cam=2.9,1.5,0.4\nsed -i --follow-symlinks 's/ic.rgb, own, brake, false, mp/ic.rgb, own, brake, true, mp/' /tmp/dev/life_car.gdshader; grep -c 'brake, true, mp' /tmp/dev/life_car.gdshader\none car_e --only=car_sedan --yaw=0 --cam=-1.9,1.5,-4.4; one car_f --only=car_sedan --yaw=0 --cam=4.0,1.45,-0.9\none car_g --only=car_hatch --yaw=0 --cam=-2.6,1.6,4.2 --paint=#a8adb0; one car_h --only=car_van --yaw=0 --cam=-2.4,1.5,-4.6; one car_i --only=car_bus --yaw=0 --cam=9.5,2.2,2.0\n"
  }
 ]

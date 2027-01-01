@@ -162,7 +162,7 @@ READ = {
     'streets.P': 'ground_materials reads the town from W.P',
     'streets._doors streets._doors_built streets._filed': 'filed by the first door asked for, while the streets are planned',
     'streets._noise_cache': 'every noise the blocks ask for is there by then (_apron)',
-    'world.finish_meshes world._own world._own_mats': 'loaded before the blocks are drawn (_cell_jobs)',
+    'world.finish_meshes world._own world._own_mats world._slimmed': 'loaded before the blocks are drawn (_cell_jobs)',
     'edge_roads._by_square': 'open() runs once the streets are planned',
     'world.chunks world.props': 'the words, in a comment or as a name of its own',
     'world.prop_xf': 'read for the doors alone, which are filed by then',

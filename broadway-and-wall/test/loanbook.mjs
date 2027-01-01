@@ -20,9 +20,9 @@ function priceDesks(s){
   for(const l of s.lenders) l.px=s.econ.deskPx[l.name];
   E.touched(s);
 }
-function extend(s,name,rel){
+function extend(s,name){
   E.touched(s); E.checkpoint(s);
-  return E.qaRead("extend",name,rel);
+  return E.qaRead("extend",name);
 }
 let borrowed;
 let bad = 0;
@@ -124,10 +124,12 @@ for (const l of g.lenders) {
   const s = clone(g);
   const conduit = s.lenders.find((l) => l.kind === "conduit");
   conduit.capital = conduit.book * E.targetCapital(conduit.name) * 1.0; conduit.delinquent = 0.01; delete conduit.failedM;
-  check(extend(s, conduit.name, 20), "a healthy conduit's special servicer will modify (it never could)");
+  check(extend(s, conduit.name), "a healthy conduit's special servicer will modify (it never could)");
   const life = s.lenders.find((l) => l.kind === "life");
   life.capital = life.book * E.targetCapital(life.name) * 0.5; life.delinquent = 0.01;
-  check(!extend(s, life.name, 20), "a life company at half its own target is not 'healthy' for a stranger");
+  check(extend(s, life.name), "a life company with the capital to carry a loan carries it");
+  life.capital = life.book * E.targetCapital(life.name) * 0.4;
+  check(!extend(s, life.name), "...and one without it does not, whoever asks");
   if(!borrowed) throw Error("private paper needs a closed loan");
   E.checkpoint(borrowed);
   const isPrivatePaper = l=>E.qaRead("paper",l.product,l.holder);

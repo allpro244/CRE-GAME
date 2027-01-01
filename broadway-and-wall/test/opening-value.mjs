@@ -71,6 +71,50 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
     }
   }
 }
+// LEASED, ON LAND WORTH MORE THAN ITS RENTS (owner, 2027-01-01): one floor of apartments on the dearest lots for sale. What the
+// desk says it is worth leased (Build.tsx afterTax: the income, and `siteShare` of the step up to `site`), asked the month it
+// opens, is held to the engine's appraisal of the building that opened, filled as the plan fills it.
+let dearLots = 0; const gaps = [];
+for (const [run, city] of [[7, 9], [7, 11]]) {
+  const { parcels: P, adjacency: adj } = makeCity("somewhere", city, { size: "city", density: "metropolis", streets: "natural" });
+  const bbls = Object.keys(P);
+  E.normalizeParcels(P);
+  let g = E.firstListings(E.newGame(run, P, 400_000_000), P, bbls);
+  E.loadTown(P, adj);
+  const jobs = [];
+  const lots = g.listings.filter((l) => { const r = E.resolveRec(P, g, l.bbl); return r?.class === "land" && !(r.bldgArea > 0); })
+    .sort((a, b) => b.ask / P[b.bbl].lotArea - a.ask / P[a.bbl].lotArea).slice(0, 4);
+  for (const l of lots) {
+    const b = E.buyListing(g, P, l.bbl, "cash", 1);
+    if (b.err) continue;
+    const args = [l.bbl, "multifamily", 1, 0.5, "gmp", undefined, {}, undefined, 0], plan = E.planDevelopment(b.s, P, ...args), v = plan && E.openingValue(b.s, P, l.bbl, plan);
+    if (!v || !(v.site > plan.stabNoi / (plan.exitYield / 100))) continue;
+    const st = E.startDevelopment(b.s, P, ...args);
+    if (st.err) continue;
+    g = st.s; g.holdings[l.bbl].autoLease = false; E.touched?.(g);
+    jobs.push({ bbl: l.bbl, plan, lot: g.holdings[l.bbl].costBasis });
+  }
+  for (let m = 0; m < 30 && jobs.some((j) => !j.done); m++) {
+    g = E.advanceMonth(g, P, bbls, adj);
+    for (const j of jobs) if (!j.done && g.built?.[j.bbl] && !g.developments[j.bbl]) {
+      j.done = true;
+      const h = g.holdings[j.bbl], assessed = h.assessed;
+      h.assessed = assessed - (h.costBasis - j.lot); E.touched?.(g);
+      const v = E.openingValue(g, P, j.bbl, { ...j.plan, costTotal: h.costBasis - j.lot, taxAbate: h.taxAbate ? j.plan.taxAbate : null });
+      h.assessed = assessed; E.touched?.(g);
+      const own = j.plan.stabNoi / (j.plan.exitYield / 100), desk = v.site > own ? own + v.siteShare * (v.site - own) : own;
+      // (filled, and past its first lease-up, in the same month's market)
+      g.holdings[j.bbl] = { ...structuredClone(h), yrApprV: undefined, yrApprY: undefined, yrApprM: undefined, costBasis: 0, swapGain: undefined, occ: 0.95, deliveredM: g.month - 60 };
+      E.touched?.(g);
+      const now = E.ownedHoldingValue(g, P, g.holdings[j.bbl]);
+      g.holdings[j.bbl] = h; E.touched?.(g);
+      dearLots++; gaps.push(desk / now - 1);
+      console.log(`     ${j.bbl}: rents worth ${M(own)}, land ${M(v.site)}, the desk leased ${M(desk)}, empty ${M(v.value)}; the building ${M(now)} leased`);
+    }
+  }
+}
+check(dearLots >= 1, `${dearLots} small buildings on dear land opened`);
+check(gaps.every((x) => Math.abs(x) < 0.05), `leased, each is read within 5% of its own appraisal (${gaps.map((x) => `${x < 0 ? "" : "+"}${Math.round(100 * x)}%`).join(", ")})`);
 shares.sort((a, b) => a - b);
 const pct = (x) => `${Math.round(100 * x)}%`;
 check(asked >= 6, `${asked} schemes asked; sold empty they bring ${pct(shares[0])} to ${pct(shares.at(-1))} of their let value, ${pct(shares[shares.length >> 1])} at the middle`);

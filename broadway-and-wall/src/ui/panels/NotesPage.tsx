@@ -1,104 +1,21 @@
 import { Fragment, useState } from "react";
 import { fundableNow } from "@/iface/gen/credit";
 import { useStore } from "@/state/store";
-import { districtLabel } from "@/iface/gen/mix";
-import type { ParcelTable } from "@/data/types";
-import { monthLabel, CONSTRUCTION_LENDER } from "@/shared/types";
+import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
-import { assetValue, netWorth, ownedHoldingValue, resolveRec, collateralAsIs } from "@/iface/gen/value";
-import { PRODUCTS } from "@/shared/debt";
+import { netWorth, resolveRec, collateralAsIs } from "@/iface/gen/value";
 import { capitalRatio, lenderPressure } from "@/iface/gen/lenders";
 import { noteBid } from "@/iface/gen/notes";
 import { creditBookRoom } from "@/iface/gen/privateCredit";
 import { privateBookFace, privateSleeveCapacity } from "@/iface/gen/privateCredit";
 import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
-import { firmShort } from "@/iface/gen/firm";
 import { worthToday } from "@/ui/panels/broker";
-import { assetGrade } from "@/iface/gen/rivals";
 import { Gloss } from "@/ui/Glossary";
 import { usd } from "@/ui/format";
 import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { useNativeReads } from "@/state/nativeReads";
 
 type Note = NonNullable<GameState["notes"]>[number];
-
-export type StatementRow = {
-  bbl: string; borrower: string; yours: boolean; dev: boolean;
-  klass: string; district: string;
-  balance: number; rate: number; matM: number;
-  origLtv: number | null; curLtv: number | null;
-  status: string; bad: boolean;
-};
-
-export function bankStatement(game: GameState, parcels: ParcelTable, lenderName: string): StatementRow[] {
-  const rows: StatementRow[] = [];
-  for (const h of Object.values(game.holdings)) {
-    if (!h.loan) continue;
-    const holder = h.loan.holder ?? PRODUCTS.find((p) => p.id === h.loan!.product)?.lender;
-    if (holder !== lenderName) continue;
-    const rec = resolveRec(parcels, game, h.bbl);
-    if (!rec) continue;
-    const v = ownedHoldingValue(game, parcels, h);
-    const w = game.workouts?.[h.bbl];
-    rows.push({
-      bbl: h.bbl, borrower: firmShort(game), yours: true, dev: false,
-      klass: rec.class, district: districtLabel(rec),
-      balance: h.loan.balance, rate: h.loan.ratePct, matM: h.loan.maturityM,
-      origLtv: h.loan.origValue ? h.loan.principal / h.loan.origValue : null,
-      curLtv: v > 0 ? h.loan.balance / v : null,
-      status: w ? "workout" : h.loan.sweep ? "cash sweep" : game.month >= h.loan.maturityM ? "due" : "current",
-      bad: !!w || !!h.loan.sweep,
-    });
-  }
-  for (const x of Object.values(game.cityLoans ?? {})) {
-    if (x.lender !== lenderName) continue;
-    const rec = resolveRec(parcels, game, x.bbl);
-    if (!rec) continue;
-    const r = game.rivals?.find((z) => z.id === x.obligorId);
-    const v = r ? assetValue(rec, game.econ, assetGrade(r, rec)) : 0;
-    rows.push({
-      bbl: x.bbl, borrower: r?.name ?? "", yours: false, dev: false,
-      klass: x.klass, district: districtLabel(rec),
-      // the share this lender keeps; the rest of a big loan was sold to banks out of town
-      balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
-      // the loan's own first balance is not kept: today's over the first value read below today's own figure
-      origLtv: null,
-      curLtv: v > 0 ? x.balance / v : null,
-      status: x.status, bad: x.status !== "current",
-    });
-  }
-  // The private owners' mortgages (streetLoans.ts) — a named family or
-  // partnership, its building, its coupon, its balloon.
-  for (const x of Object.values(game.streetLoans ?? {})) {
-    if (x.lender !== lenderName) continue;
-    const rec = resolveRec(parcels, game, x.bbl);
-    if (!rec) continue;
-    rows.push({
-      bbl: x.bbl, borrower: x.holder, yours: false, dev: false,
-      klass: x.klass, district: districtLabel(rec),
-      // the share this lender keeps; the rest of a big loan was sold to banks out of town
-      balance: x.balance * (x.share ?? 1), rate: x.ratePct, matM: x.maturityM,
-      origLtv: null, curLtv: x.value > 0 ? x.balance / x.value : null,
-      status: x.status === "default" ? `${x.arrearsMs} mo behind` : x.status, bad: x.status !== "current",
-    });
-  }
-  {
-    // Construction paper sits with whichever desk the developer picked at
-    // groundbreak; older jobs and takeovers fall back to the regional.
-    for (const d of Object.values(game.developments ?? {})) {
-      if ((d.lender ?? CONSTRUCTION_LENDER) !== lenderName || d.loanBalance <= 0) continue;
-      const rec = resolveRec(parcels, game, d.bbl);
-      rows.push({
-        bbl: d.bbl, borrower: firmShort(game), yours: true, dev: true,
-        klass: "construction", district: rec ? districtLabel(rec) : "",
-        balance: d.loanBalance, rate: d.ratePct ?? 0, matM: d.deliverM ?? game.month,
-        origLtv: d.costTotal > 0 ? d.commitment / d.costTotal : null, curLtv: null,
-        status: "construction", bad: false,
-      });
-    }
-  }
-  return rows.sort((a, b) => (a.yours !== b.yours ? (a.yours ? -1 : 1) : b.balance - a.balance));
-}
 
 /**
  * THE NOTE DESK.

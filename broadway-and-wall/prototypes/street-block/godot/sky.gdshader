@@ -102,31 +102,33 @@ void sky() {
 
 	// sky: horizon to zenith, the horizon band thickening as it nears the ground
 	float t = 1.0 - exp(-max(h, 0.0) * 6.4);
-	vec3 col = mix(horizon_col, zenith_col, t * 0.89);
-	// a pale band hugging the horizon (the long path through the air), and a deeper zenith
-	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
-	col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
-	// haze lit by the sun: the warm half of the sky at sunrise and sunset
-	// the warm glow stays near the sun (within ~20 deg) and in the horizon band; the sky
-	// above ~25 deg and away from the sun stays blue (low sun is golden hour, never sunset)
-	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 12.0);
-	float low = exp(-max(h, 0.0) * 8.0);
-	col += glow_col * glow_amt * az_glow * low;
-	col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
-	// Keep the palette at the waterline and in dense overcast. The
-	// cubemap uses the same phase response as the background.
 	float clear_air = 1.0-smoothstep(0.42,0.91,cover);
-	// The authored solar aureole already carries the tight forward peak.
-	// Limit the additional path radiance near the disc and at low sun.
-	float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
-	phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
-	col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
+	vec3 col;
 	bool measured = photo_look.z > 0.5;
-	// The measured sky. At the horizon it is the haze that stands before the far streets (city_air.gd): they fade into it.
-	if (measured) col = mix(air_from(normalize(vec3(d.x, 0.0, d.z))), sky_from(d), smoothstep(0.0, 0.07, h));
-	// Below the visible waterline the sky continues the sea past the
-	// camera clip. Preserve the ground color deeper in the radiance map.
-	vec3 sea = measured ? sea_from(normalize(vec3(d.x, min(d.y, -0.002), d.z))) : sea_at_distance(d,sd);
+	if (measured) {
+		// The measured sky. At the horizon it is the haze that stands before the far streets (city_air.gd): they fade into it.
+		col = sky_from(d);
+		if (h < 0.07) col = mix(air_from(normalize(vec3(d.x, 0.0, d.z))), col, smoothstep(0.0, 0.07, h));
+	} else {
+		col = mix(horizon_col, zenith_col, t * 0.89);
+		// a pale band hugging the horizon (the long path through the air), and a deeper zenith
+		col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
+		col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
+		// haze lit by the sun: the warm half of the sky at sunrise and sunset
+		// the warm glow stays near the sun (within ~20 deg) and in the horizon band; the sky
+		// above ~25 deg and away from the sun stays blue (low sun is golden hour, never sunset)
+		float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 12.0);
+		float low = exp(-max(h, 0.0) * 8.0);
+		col += glow_col * glow_amt * az_glow * low;
+		col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
+		// Keep the palette at the waterline and in dense overcast. The
+		// cubemap uses the same phase response as the background.
+		// The authored solar aureole already carries the tight forward peak.
+		// Limit the additional path radiance near the disc and at low sun.
+		float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
+		phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
+		col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
+	}
 	col = mix(col,ground_col,smoothstep(0.035,0.16,-h));
 	// The shore is 11 km away, beyond the camera's 9 km far plane.
 	// Project its base downward with altitude so the exposed continuation
@@ -164,7 +166,12 @@ void sky() {
 			col = mix(col,shore_col*(0.88+detail*0.24),near_mask*mix(0.69,0.34,haze));
 		}
 	}
-	col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
+	// Below the visible waterline the sky continues the sea past the
+	// camera clip. Preserve the ground color deeper in the radiance map.
+	if (coast_h < 0.001) {
+		vec3 sea = measured ? sea_from(normalize(vec3(d.x, min(d.y, -0.002), d.z))) : sea_at_distance(d,sd);
+		col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
+	}
 
 	// Broad banks with finer wisps on the edges. Compress the projection near
 	// the horizon so a low gameplay camera still sees the shape of each bank.
@@ -181,6 +188,9 @@ void sky() {
 		float n = fbm(billow, oct);
 		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
 		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover) - 0.060*heaps;
+		// (a clear day's few heaps: the noise alone covers a third of the sky however little cloud there is)
+		float few = measured ? 0.15 * (1.0 - smoothstep(0.0, 0.34, cover)) : 0.0;
+		dens -= few;
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
 		dens -= 0.016 * clear_air;
@@ -194,7 +204,7 @@ void sky() {
 		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
 		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
 		if (volume_enabled && !AT_CUBEMAP_PASS && h > 0.014) {
-			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps);
+			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps+few);
 			c = mix(c, volume.x, 0.72);
 			lit = mix(lit, volume.y, smoothstep(0.04, 0.55, volume.x) * 0.67);
 			thick = mix(thick, volume.x, 0.65);

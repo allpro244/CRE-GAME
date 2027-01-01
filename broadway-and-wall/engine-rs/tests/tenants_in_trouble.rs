@@ -64,7 +64,9 @@ fn new_shops_and_requests_follow_the_tenants_books() {
         // the page's read of each
         for id in act(|s, _| s.asks.iter().flatten().map(|a| a.id.0).collect::<Vec<_>>()) {
             let read = call("askRead", serde_json::json!([id]));
-            assert!(read["legal"].as_f64().is_some_and(|x| x > 0.0) && read["credit"].is_number() && (read["lastsYesM"].is_null() || read["lastsYesM"].as_f64() > read["lastsM"].as_f64()), "{read}");
+            // (one whose money is gone lasts no month on either answer)
+            assert!(read["legal"].as_f64().is_some_and(|x| x > 0.0) && read["credit"].is_number()
+                && (read["lastsYesM"].is_null() || read["lastsYesM"].as_f64() > read["lastsM"].as_f64() || read["lastsM"] == 0.0), "{read}");
         }
         act(|s, p| {
             let m = s.month.0;

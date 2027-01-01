@@ -137,6 +137,7 @@ fn take_on(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, half: &Listing
         d.signed = Some(j.signed.clone().unwrap_or_default());
     }
     s.developments.set(bbl, d);
+    super::lenderfile::note_construction(s, tb::CONSTRUCTION_LENDER, commitment, months);
     sign_contract_player(s, bbl, bid.as_ref());
     super::cityjobs::reschedule_supply_project(s, bbl, m + months);
     let mut cj = s.cityJobs.take().unwrap_or_default();

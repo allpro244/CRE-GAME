@@ -14,6 +14,7 @@ const PARTS := ["light", "shadows", "air", "camera", "glass", "sea", "shore"]
 static var on := true
 static var told := false      # a flag for pictures decides, not the player's choice
 static var without := {}      # parts left out (bench.gd, pictures)
+static var lean := false      # Low and Medium (city.gd apply_tier): of the new look only what costs nothing
 
 
 static func has(part: String) -> bool:
@@ -59,8 +60,9 @@ static func tone_ground(M: Dictionary) -> void:
 	for k in PAINT: M[k].set_shader_parameter("photo_tone", PAINT[k])
 
 
+# (x is 1, and 0.6 on Low and Medium: a shader whose measured surface costs more than its colours asks for more than 0.75)
 static func apply() -> void:
-	RenderingServer.global_shader_parameter_set("photo_look", Vector4(float(has("tones")), float(has("glass")), float(has("sun")), float(has("sea"))))
+	RenderingServer.global_shader_parameter_set("photo_look", Vector4((0.6 if lean else 1.0) * float(has("tones")), float(has("glass")), float(has("sun")), float(has("sea"))))
 
 
 # DAYLIGHT AS NEW YORK MEASURES IT. The clear hours of Central Park, LaGuardia and Kennedy in the typical year that EnergyPlus
@@ -164,13 +166,17 @@ static func publish(d: Dictionary) -> void:
 # the middle of six daylight air photos of New York whose darks could be measured near and far; a fair day (1.0) has 46.
 const VISIBILITY := 24000.0
 
-static func lost(haze: float) -> float:
-	return 3.912 / VISIBILITY * maxf(haze, 0.6) * lerpf(0.5, 1.0, smoothstep(0.6, 3.5, haze))
+static func lost(haze: float, clear := 1.0) -> float:
+	return maxf(3.912 / VISIBILITY * maxf(haze, 0.6) * lerpf(0.5, 1.0, smoothstep(0.6, 3.5, haze)), 3.912 / lerpf(40000.0, 80000.0, clear))
 
 
-# which of the two airs that is: 1 the clearest, 0 the middle one and everything thicker
-static func clearness(haze: float) -> float:
-	return clampf((3.912 / VISIBILITY - lost(haze)) / (3.912 / VISIBILITY - 3.912 / 80000.0), 0.0, 1.0)
+# Which of the two airs that is: 1 the clearest, 0 the middle one and everything thicker. Summer's clear days are never as clear
+# as winter's: the clearest tenth of each month's own clear hours (2,586 hours at three New York stations, EnergyPlus typical
+# year), on this scale, each month with half of its neighbours'.
+const MONTHS := [1.0, 1.0, 0.98, 0.83, 0.50, 0.28, 0.30, 0.40, 0.52, 0.67, 0.89, 1.0]
+
+static func clearness(haze: float, month := 1) -> float:
+	return MONTHS[clampi(month, 1, 12) - 1] * (1.0 - smoothstep(0.6, 1.6, haze))
 
 
 # how fast each colour goes, against green: small particles take more blue than red, clean air still more so
@@ -182,7 +188,8 @@ static func glow(v: Vector3, d: Dictionary) -> Vector3:
 	var c := v.dot(d.dir)
 	var toward := maxf(Vector2(v.x, v.z).normalized().dot(Vector2(d.dir.x, d.dir.z).normalized()), 0.0)
 	var clean := lerpf(0.07, 0.24, d.clear)
-	return d.sun * 0.25 * ((1.0 - clean) * 0.5486 * pow(maxf(1.4225 - 1.3 * c, 0.05), -1.5) + clean * 0.75 * (1.0 + c * c)) + d.low.lerp(d.level + d.side * toward * toward, exp(2.7 * minf(v.y, 0.0)))
+	var drawn := Vector3(0.90, 1.0, 1.0) * Vector3.ONE.lerp(Vector3(d.sun.y / d.sun.x, 1.0, d.sun.y / d.sun.z), 0.10)
+	return drawn * (d.sun * 0.25 * ((1.0 - clean) * 0.5486 * pow(maxf(1.4225 - 1.3 * c, 0.05), -1.5) + clean * 0.75 * (1.0 + c * c)) + d.low.lerp(d.level + d.side * toward * toward, exp(2.7 * minf(v.y, 0.0))))
 
 
 # THE CAMERA. Its exposure follows the light, as a photographer's does: the same picture from a bright day and a dim one.
@@ -193,6 +200,13 @@ static func expose(el: float, clear := 1.0) -> float:
 	var usual: float = at_height("beam", 38.0, 0.0) * 0.55 + at_height("dome", 38.0, 0.0)
 	return exposure * usual / light
 
+
+# A street deep between towers has a tenth of the light of an open square, its walls a twentieth of a wall in the sun. Cameras and
+# developers hold the shade against that: in 22 daylight air photos the same wall is 4.4 to 23 times as bright in the sun as in
+# the shade, where the light alone with a camera's contrast would make it 30 to 100. So the shade is lifted by HOLD.x, and the
+# deeper a spot lies the more: by the power HOLD.y of what it gets against an open place. That is done to the light and not to
+# the picture, so no edge can have a halo (city_light.gdshaderinc).
+static var HOLD := Vector2(1.35, 0.35)
 
 # From light to picture as cameras draw it: the middle of what 14 cameras' own pictures do (Nikon, Canon, Sony, Fujifilm, Pentax
 # and Olympus), in half stops from six under the middle grey to four over it. Steep in the middle, a soft toe, white 3.4 stops

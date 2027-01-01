@@ -9,8 +9,12 @@ global uniform vec4 day_sky_level;
 global uniform vec4 day_sky_top;
 global uniform vec4 day_dome;    // what the whole sky gives level ground; w how clear the air is
 
+// Cameras draw a clear sky deeper than it measures. Against eight clear photos of New York whose place and lens are known, its
+// red lies half as far again under the green as this air has it, and its blue half as far again over it.
 vec3 sky_from(vec3 v) {
-	return day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w, day_dome.w);
+	vec3 c = day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w, day_dome.w);
+	float deeper = 0.5 * day_dome.w;
+	return vec3(max(c.r + min(c.r - c.g, 0.0) * deeper, 0.0), c.g, c.b + max(c.b - c.g, 0.0) * deeper);
 }
 
 vec3 air_from(vec3 v) {

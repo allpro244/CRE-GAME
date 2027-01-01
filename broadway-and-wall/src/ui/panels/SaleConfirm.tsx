@@ -1,4 +1,4 @@
-import type { Closing } from "@/ui/saleClose";
+import { closesIn, type Closing } from "@/ui/saleClose";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding } from "@/shared/engineTypes";
@@ -43,6 +43,7 @@ export function SaleAcceptConfirm({
   contract,
   record,
   pricedM,
+  closeM,
   buildings,
   against,
   waiting,
@@ -60,6 +61,8 @@ export function SaleAcceptConfirm({
   record?: string;
   /** The month it last priced the building, where that is not this one: a bid taken the month it is made is not cut (test/bid-cuts.mjs). */
   pricedM?: number;
+  /** The months this buyer needs to close; none for a closing that is due. */
+  closeM?: number;
   /** A package: how many buildings go at once. */
   buildings?: number;
   /** The price against the appraised value, in words. */
@@ -73,18 +76,19 @@ export function SaleAcceptConfirm({
   return (
     <div className="modal-backdrop modal-layer-decision" data-waiting={waiting}>
       <div className="modal" role="dialog" aria-modal="true">
-        <div className="modal-title">{contract ? "Sign contract" : buildings ? `Sell ${buildings} buildings` : "Sell"} at {usd(price)}</div>
+        <div className="modal-title">{contract && !buildings ? "Sign contract" : buildings ? `Sell ${buildings} buildings` : "Sell"} at {usd(price)}</div>
         <div className="modal-sub">
-          {address.replace(/\.$/, "")}. {contract ? [pricedM !== undefined && `The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`, "If it signs, the sale closes in 2 months.", record].filter(Boolean).join(" ") : "This cannot be undone."}
+          {address.replace(/\.$/, "")}. {contract ? [pricedM !== undefined && `The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`, `If it signs, the sale ${closesIn({ closeM: closeM ?? 2 })}.`, record].filter(Boolean).join(" ") : closeM !== undefined ? `The buyer pays when the sale ${closesIn({ closeM })}.` : "This cannot be undone."}
         </div>
         <Facts rows={[
           against && ["Against appraisal", against],
           close.share > 0 && [close.fund < 0 ? `${close.name} pays` : `${close.name} gets`, <b key="f">{usd(Math.abs(close.fund))}</b>, close.fund < 0 ? "neg" : ""],
+          close.tax !== undefined && ["Estimated tax", close.tax < 1 ? "None" : `${usd(close.tax)}${close.deferred ? ", deferred" : ""}`],
           [net < 0 ? (close.share >= 1 ? "Your tax" : "You pay at closing") : "Net proceeds", <b key="n">{usd(Math.abs(net))}</b>, net < 0 ? "neg" : ""]]} />
         {exchangeNote && <div className="modal-note">{exchangeNote}</div>}
         <div className="modal-actions">
           <button className="btn btn-buy" onClick={onConfirm}>
-            {contract ? "Sign contract" : "Close sale"}
+            {contract || closeM !== undefined ? "Sign contract" : "Close sale"}
           </button>
           <button className="btn" data-esc onClick={onCancel}>Cancel</button>
         </div>
@@ -92,6 +96,11 @@ export function SaleAcceptConfirm({
     </div>
   );
 }
+
+/** Out of the talks with a seller or an owner, at no cost. */
+export const LeaveTalks = ({ bbl, className = "btn" }: { bbl: string; className?: string }) => (
+  <button type="button" className={className} onClick={() => void useStore.getState().walkAway(bbl)}>Walk away</button>
+);
 
 /** Leaving a purchase under contract. The deposit is lost, so the button carries the amount and asks once. */
 export function CancelPurchaseButton({ bbl, deposit }: { bbl: string; deposit: number }) {

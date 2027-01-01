@@ -185,6 +185,8 @@ The owner asked for this: if the new look disappoints when played, going back mu
 
 ## The first ten pull requests, in order
 
+**All ten are in** (2268 and before it, then the pictures of buildings). The look is the new one unless the player picks Before in Settings. What comes after them is under the table.
+
 Quick wins first. Each one can be merged alone and undone alone, and none touches the economy. Numbers 1 to 7 do not wait for the choice of a direction. From number 8 on the new look sits behind the switch, so today's look is one press away.
 
 | # | Pull request | What changes | Findings | Job |
@@ -199,8 +201,9 @@ Quick wins first. Each one can be merged alone and undone alone, and none touche
 | 8 | **The switch, and the new look on the frame** | Settings gets Look: New or Before. New brings the two typefaces, the ink top bar with the game's name, the flat page and the town in full light beside a page in place of the white fog. Before is today's game to the pixel | art2, ui2 | Medium |
 | 9 | **A title page** | The name behind the towers, Continue or New game, Load, Settings, Credits, Quit, and Escape opens the same menu in play | first1, first9, wrapping2, wrapping3, wrapping6 | Medium |
 | 10 | **See what you buy** | The engine's picture of the building on the buy page, then in the Market list and on offers | ui1 | Medium |
+| 11 | **A building's page beside the town** | The camera stands your building in the free part of the window while its page is open. The page leads with what is new, one large figure and a short list; each line still opens its desk | art2, ui5 | Medium |
 
-Next after these: a building's page beside the town, the front page for a finished tower, marks for firms and lenders, then music and city sound.
+Next after these: the front page for a finished tower, marks for firms and lenders, then music and city sound.
 
 ## What already looks great and must not be touched
 

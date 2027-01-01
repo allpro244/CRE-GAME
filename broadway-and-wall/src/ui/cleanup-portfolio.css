@@ -40,8 +40,8 @@
    columns. Appraisal gives way first where it is narrow. */
 .pf.pkg-bids { gap: 4px; margin: 2px 0 12px; }
 /* a bid you did not ask for has no asking price beside it */
-.pkg-bids.pkg-in { --pkg-n: 4; }
-.pkg-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pkg-n, 5), minmax(84px, 0.55fr)); column-gap: 12px; align-items: baseline; text-align: right; font-size: var(--fs-body); }
+.pkg-bids.pkg-in { --pkg-n: 5; }
+.pkg-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pkg-n, 6), minmax(84px, 0.55fr)); column-gap: 12px; align-items: baseline; text-align: right; font-size: var(--fs-body); }
 .pkg-row > :first-child { text-align: left; }
 .pkg-cols { padding: 0 8px; border: 0 solid transparent; border-width: 0 1px; font-size: var(--fs-small); color: var(--text-3); }
 .pkg-pick { width: 100%; padding: 8px 8px; background: none; border: 0; color: inherit; font: inherit; font-size: var(--fs-body); cursor: pointer; }
@@ -56,7 +56,7 @@
 .pkg-bids .pkg-all { padding: 4px 0 0; }
 .pkg-at { margin: 12px 0 4px; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--text-3); }
 @container pf (max-width: 660px) {
-  .pkg-row { grid-template-columns: minmax(0, 1fr) 60px 94px 80px 66px; column-gap: 8px; }
+  .pkg-row { grid-template-columns: minmax(0, 1fr) 60px 94px 80px 52px 66px; column-gap: 8px; }
   .pkg-row > .pkg-wide { display: none; }
 }
 /* what can be done with the buildings picked, on one line with how many and what they are worth */

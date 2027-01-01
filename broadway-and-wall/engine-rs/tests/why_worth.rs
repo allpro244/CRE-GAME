@@ -145,7 +145,7 @@ fn a_joint_purchase_is_no_gain() {
     let mut said = String::new();
     // (whichever firm would have it at that)
     for (id, name) in firms {
-        with_held(|s| s.holdings.get_mut(&bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": ask, "listedM": 0, "offer": { "price": (ask / 2.0).round(), "expiresM": 999, "from": name, "firmId": id } })).unwrap()));
+        with_held(|s| s.holdings.get_mut(&bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": ask, "listedM": 0, "offer": { "price": (ask / 2.0).round(), "expiresM": 999, "from": name, "firmId": id, "contract": true, "held": true } })).unwrap()));
         said = act("acceptSaleOffer", json!([bbl]));
         if with_held(|s| s.holdings.get(&bbl).is_none()) { break; }
     }

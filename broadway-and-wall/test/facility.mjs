@@ -104,7 +104,7 @@ function run(cash0, label) {
       // covenant took its paydown out of cash instead. Counting only the
       // recorded breach made a facility that forced $2M of paydowns in a
       // decade read as "free leverage". The cure writes one news line.
-      cures += g.news.filter((n) => n.q === g.month && /Cured the facility covenant/.test(n.text)).length;
+      cures += g.news.filter((n) => n.q === g.month && /Cured the portfolio loan.s covenant/.test(n.text)).length;
       paid += Math.max(0, cash0m - g.cash) > 0 ? Math.min(bal0 - f.balance > 0 ? bal0 - f.balance : 0, bal0) : 0;
       // Sell one out of the pool halfway through and check the release price.
       if (m === 30 && f.bbls.length > 3) {

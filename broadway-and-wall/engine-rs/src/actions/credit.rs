@@ -45,7 +45,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         }
         "lineLender" => match pricing::line_lender(s) { Some(l) => serde_json::to_value(l).unwrap(), None => Value::Null },
         "allocatedAmount" => { let b = arg_str(a, 0).to_string(); json!(with_town(s, |s, dv, p, snap| crate::month::refi::allocated_amount(s, dv, p, snap, &b))) }
-        "releaseCost" => { let b = arg_str(a, 0).to_string(); json!(with_town(s, |s, dv, p, snap| crate::month::refi::release_cost(s, dv, p, snap, &b))) }
+        "releaseCost" => { let b = arg_str(a, 0).to_string(); json!(with_town(s, |s, dv, p, snap| crate::month::refi::release_cost(s, dv, p, snap, &b).total())) }
         "pledged" => json!(s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == arg_str(a, 0)))),
         "appetiteAdvance" => json!(min(1.02, 0.55 + 0.45 * arg_num(a, 0))),
         // costFloor(px, cls, el?): the desk's prices by its key in econ.deskPx

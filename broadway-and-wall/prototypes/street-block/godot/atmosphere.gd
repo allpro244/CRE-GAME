@@ -369,7 +369,9 @@ func _update() -> void:
 		# A dry month's sky has its clouds: a few in one month, a field of them in the next. The page sends no cloud for it at all,
 		# so the town never had a cloud over it or a cloud's shade on it.
 		if weather == "clear":
-			_cover = maxf(_cover, 0.27 + 0.10 * fposmod(month * 0.618, 1.0))
+			var more := fposmod(month * 0.618, 1.0)
+			# (as measured: New York has as many cloudless days in a year as days with some cloud)
+			_cover = 0.30 * smoothstep(0.25, 1.0, more) if PhotoLook.has("sun") else maxf(_cover, 0.27 + 0.10 * more)
 		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
 		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
 	if is_instance_valid(world) and world.has_method("set_finish_quality"):
@@ -394,7 +396,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	var day := {}      # the photographic look's: one day's light for all (photo_look.gd)
 	if PhotoLook.has("sun"):
-		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze))
+		day = PhotoLook.day(el, sd, dull, PhotoLook.clearness(_haze, month))
 		PhotoLook.publish(day)
 		beam = day.color
 		zen = PhotoLook.screen(day.sky_top * 0.55 + day.sun * 0.03)
@@ -816,7 +818,7 @@ func _frame_work(delta: float) -> void:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
 			# Capture nearby construction only once its meshes have settled.
 			# Keep the water's shared probe on the original vertical datum.
-			var rebuilt: bool = is_instance_valid(world) and world.get("reflection_revision") != null and int(world.reflection_revision)!=_captured_revision and world.cells_due.is_empty()
+			var rebuilt: bool = is_instance_valid(world) and world.get("reflection_revision") != null and int(world.reflection_revision)!=_captured_revision and world.all_stand()
 			var moved := f.distance_to(_probe_at) > (150.0 if tier==2 else 350.0)
 			if (rebuilt or moved) and Time.get_ticks_msec()>=_probe_refresh_ms:
 				_refresh_probe()
@@ -831,18 +833,27 @@ const PhotoLook := preload("res://photo_look.gd")
 var street_light := CityLight.new()
 var street_light_on := false
 
+func lights_streets(t: int) -> bool: return t == 2 and CityLight.possible() and PhotoLook.has("light")
+
+
 func _street_light(on: bool, day: Dictionary) -> void:
-	on = on and CityLight.possible() and PhotoLook.has("light") and not day.is_empty()
+	on = on and lights_streets(tier) and not day.is_empty()
 	street_light_on = on
+	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on)
 	if probe:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
-		probe.reflection_mask = Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-	street_light.strength(1.0 if on else 0.0)
-	if not on: return
+		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
+		if probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+	if not on:
+		street_light.end()
+		return
+	street_light.strength(1.0)
 	bounce_light.visible = false
 	sky_light.visible = false
 	street_light.light(day)
+	var hold := PhotoLook.HOLD if PhotoLook.has("camera") else Vector2(1.0, 0.0)
+	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, day.dome_light.dot(Vector3(0.3, 0.59, 0.11)), 0.0))
 	if is_instance_valid(world):
 		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
 		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
@@ -885,7 +896,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_hdr_threshold = 0.9
 	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
-	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze)) * lerpf(1.0, 2.6, dull)
+	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze, month)) * lerpf(1.0, 2.6, dull)
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
 	_open_up()
 
@@ -923,7 +934,7 @@ func _open_up() -> void:
 		# (100 of its scale is a mean light of 0.125)
 		var aim := 0.21 / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = lerpf(500.0, 210.0, near) * aim      # (0.7 of a stop from the air, 1.9 in a street)
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 3.2, near))      # (so many stops more, at most)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
 	else:
@@ -938,12 +949,13 @@ func _photo_sky(day: Dictionary, land: Color, dull: float) -> void:
 	var l := land.srgb_to_linear()
 	sky_mat.set_shader_parameter("shore_col", PhotoLook.screen(Vector3(l.r, l.g, l.b) * light * 0.6))
 	sky_mat.set_shader_parameter("ground_col", PhotoLook.screen(light * 0.11))
-	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze) * 11000.0
+	var k := PhotoLook.takes(day.clear) * PhotoLook.lost(_haze, day.clear) * 11000.0
 	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-k.x), exp(-k.y), exp(-k.z)))
 
 
 # THE HAZE (city_air.gd): one pass over the picture of the main camera. The engine's fog and its shafts of light rest meanwhile.
-# Low draws with multisampling, where such a pass cannot write: it has the engine's fog, in the haze's colour the way one looks.
+# Low draws with multisampling, where such a pass cannot write, and Medium has no time for one: they have the engine's fog, in the
+# haze's colour the way one looks.
 const CityAir := preload("res://city_air.gd")
 var compositor := Compositor.new()       # city.gd's camera has it
 var city_air: CompositorEffect
@@ -952,18 +964,20 @@ var _air_day := {}                       # the light of the haze while the engin
 
 func _photo_air(day: Dictionary) -> void:
 	var on := PhotoLook.has("air") and not day.is_empty()
-	var pass_on: bool = on and tier >= 1 and CityAir.possible()
+	var pass_on: bool = on and tier >= 1 and not PhotoLook.lean and CityAir.possible()
 	if pass_on:
 		if city_air == null: city_air = CityAir.new()
-		city_air.light(day, PhotoLook.lost(_haze))
+		city_air.light(day, PhotoLook.lost(_haze, day.clear))
 	var had := not compositor.compositor_effects.is_empty()
 	if had != pass_on: compositor.compositor_effects = [city_air] if pass_on else []
 	env.fog_enabled = not pass_on
+	# (see-through things are drawn after the pass: those seen from afar thin out by as much)
+	RenderingServer.global_shader_parameter_set("air_lost", PhotoLook.lost(_haze, day.clear) if pass_on else 0.0)
 	env.volumetric_fog_enabled = shafts and not on
 	_air_day = day if on and not pass_on else {}
 	if _air_day:
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = PhotoLook.lost(_haze)
+		env.fog_density = PhotoLook.lost(_haze, day.clear)
 		env.fog_aerial_perspective = 0.0
 		env.fog_sun_scatter = 0.0
 		env.fog_height_density = 0.0
@@ -980,12 +994,14 @@ func _look_fog() -> void:
 # all of it at once, for a picture
 func settle_light() -> void:
 	if is_instance_valid(far_shore): far_shore.settle()
+	if is_instance_valid(world) and world.get("reflection_field") != null and world.cells_due.is_empty(): world.reflection_field.flush()
 	_street_light_step()
 	if street_light_on: street_light.settle()
 
 
 func _street_light_step() -> void:
 	if not street_light_on or not is_instance_valid(world): return
+	if CityLight.broken: return _update()
 	var field = world.get("reflection_field")
 	if field == null or field.texture == null: return
 	if street_light.town() != field:
@@ -1006,7 +1022,7 @@ func _refresh_probe() -> void:
 	_probe_at = c
 	_near_in_reflection(c)
 	_probe_refresh_ms = Time.get_ticks_msec()+1500
-	if is_instance_valid(world) and world.get("reflection_revision") != null and world.cells_due.is_empty():
+	if is_instance_valid(world) and world.get("reflection_revision") != null and world.all_stand():
 		_captured_revision = world.reflection_revision
 	_probe_hours = hours
 	# A tiny alternating offset invalidates UPDATE_ONCE when a new
@@ -1086,17 +1102,19 @@ var far_shore: Node3D
 var _coast := []                 # [the town's ring, its waters, its seed]
 
 func _take_coast(C) -> void:
+	var was := _coast
 	_coast = []
-	if is_instance_valid(far_shore): far_shore.queue_free()
-	far_shore = null
-	if typeof(C) != TYPE_DICTIONARY or C.get("ground", {}).get("land", []).is_empty(): return
-	var flat: Array = C["ground"]["land"][0]["r"][0]
-	var ring := PackedVector2Array()
-	for i in range(0, flat.size() - 1, 2): ring.append(Vector2(flat[i], flat[i + 1]))
-	var waters := []
-	for l in C.get("labels", []):
-		if l.get("kind", "") == "water": waters.append([l["name"], Vector2(l["at"][0], l["at"][1])])
-	if ring.size() >= 3: _coast = [ring, waters, int(C.get("source", {}).get("seed", 1))]
+	if typeof(C) == TYPE_DICTIONARY and not C.get("ground", {}).get("land", []).is_empty():
+		var flat: Array = C["ground"]["land"][0]["r"][0]
+		var ring := PackedVector2Array()
+		for i in range(0, flat.size() - 1, 2): ring.append(Vector2(flat[i], flat[i + 1]))
+		var waters := []
+		for l in C.get("labels", []):
+			if l.get("kind", "") == "water": waters.append([l["name"], Vector2(l["at"][0], l["at"][1])])
+		if ring.size() >= 3: _coast = [ring, waters, int(C.get("source", {}).get("seed", 1))]
+	if _coast != was:      # (the same town sent again keeps its far shore)
+		if is_instance_valid(far_shore): far_shore.queue_free()
+		far_shore = null
 	_far_look()
 
 
@@ -1108,7 +1126,7 @@ func _far_look() -> void:
 		far_shore.begin(_coast[0], _coast[1], _coast[2])
 	if is_instance_valid(far_shore):
 		far_shore.visible = on
-		far_shore.set_tier(tier)
+		if on: far_shore.set_tier(0 if PhotoLook.lean else tier)
 	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 
@@ -1547,8 +1565,10 @@ var _corners := false        # the setting has them
 var _spread := false
 var left_out := {}           # "ssao", "ssil": held off for a measurement (bench.gd)
 func _near_light() -> void:
-	env.ssao_enabled = _corners and not left_out.has("ssao") and view_dist < CORNERS_TO * (1.1 if env.ssao_enabled else 1.0)
-	env.ssil_enabled = _spread and not left_out.has("ssil") and view_dist < SPREAD_TO * (1.1 if env.ssil_enabled else 1.0)
+	var d := view_dist if PhotoLook.on else 0.0      # (the look before has them from every height)
+	env.set_meta("corners", _corners)                # (desk_preview.gd: its own camera stands close by)
+	env.ssao_enabled = _corners and not left_out.has("ssao") and d < CORNERS_TO * (1.1 if env.ssao_enabled else 1.0)
+	env.ssil_enabled = _spread and not left_out.has("ssil") and d < SPREAD_TO * (1.1 if env.ssil_enabled else 1.0)
 	_contact_shadows()
 
 
@@ -1560,10 +1580,10 @@ func _near_light() -> void:
 # half the lookups of today.
 var _sun_focus := 0.0
 func sun_reach(focus: float, reach: float) -> void:
+	if _sun_focus == focus and is_equal_approx(sun.directional_shadow_max_distance, reach): return
 	sun.directional_shadow_max_distance = reach
-	if _sun_focus != focus:
-		_sun_focus = focus
-		_sun_layers()
+	_sun_focus = focus
+	_sun_layers()
 
 
 func _fine_shadows() -> bool:

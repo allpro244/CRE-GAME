@@ -86,8 +86,6 @@ func run() -> void:
 		w.P.buildings.append({"bbl":row[0],"cls":"office","deco":"","year":1988,"tone":0,
 			"base":0,"height":row[2],"floors":6,"roof":1,"ring":row[1]})
 	w.P.ground = map
-	w.P.landmarks=[{"parts":[{"t":"vol","r":[8,8,32,8,32,32,8,32],"z1":24.0},
-		{"t":"loft","secs":[{"r":[12,12,24,12,24,24,12,24],"z":82.0}]}]}]
 	w._make_materials()
 	w._build_buildings()
 	var f = w.reflection_field
@@ -95,7 +93,6 @@ func run() -> void:
 	assert(w.roofs_mat.get_shader_parameter("city_heights")==f.texture)
 	assert(w.roofs_mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
 	assert(f.uploads==1)
-	assert(sample(f,15,15)==82.0 and sample(f,29,29)==24.0)
 	for mat in [w.wall_mat]+w.wall_mats.values():
 		assert(mat.get_shader_parameter("city_heights")==f.texture)
 		assert(mat.get_shader_parameter("city_bays")==f.grid_texture)
@@ -120,7 +117,7 @@ func run() -> void:
 	assert(f.boxes.get_pixel(71,39)==Color.TRANSPARENT)
 	var initial_grid = f.grid_texture
 	var original: Color = f.grid.get_pixel(117,46)
-	assert(original.a>0.0 and f.grid.get_pixel(71,39).a==0.0) # Landmark has no facade layout.
+	assert(original.a>0.0 and f.grid.get_pixel(71,39).a==0.0)
 	w.set_shop_vacancy([{"bbl":"a","vacant":1}])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==1)

@@ -26,7 +26,7 @@ def load(f):
         if cur: fn[cur].append((i,l))
     return fn
 F={f:load(f) for f in FILES}
-al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','lmn':'landmarks','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world'}
+al={'mason':'mason','streets':'streets','sites':'sites','lm_parts':'landmarks','world':'world','W':'world','S':'streets','plan':'street_plan','edge':'edge_roads','garden':'park','FAC':'facades','net':'traffic','town':'world'}
 byname={}
 for f in F:
     for n in F[f]: byname.setdefault(n.split('.')[-1],[]).append((f,n))
@@ -145,7 +145,7 @@ for ph,ls in L.items():
 
 READ = {
     # functions: read line by line, 25 December 2026: typed throughout
-    'streets.on_footway streets.near_door streets._file_door streets._make_noise streets._noise_tex streets._shader': 'typed',
+    'streets.on_footway streets.near_door streets._file_door streets._make_noise streets._noise_tex streets._shader world._flat': 'typed',
     'world.g3 world._area world._ccw world._centroid world._ring2 world._open_site world._loading_faces world._miter': 'typed',
     'world.MB._s world.MB._sp world.MB.quad world.MB.commit world._clock world._since world.at_home': 'typed',
     'world.breathe': 'comes back at once on any thread but the main one',
@@ -158,7 +158,7 @@ READ = {
     'streets.P': 'ground_materials reads the town from W.P',
     'streets._doors streets._doors_built streets._filed': 'filed by the first door asked for, while the streets are planned',
     'streets._noise_cache': 'every noise the blocks ask for is there by then (_apron)',
-    'world.finish_meshes': 'loaded before the blocks are drawn (_cell_jobs)',
+    'world.finish_meshes world._own world._own_mats': 'loaded before the blocks are drawn (_cell_jobs)',
     'edge_roads._by_square': 'open() runs once the streets are planned',
     'world.chunks world.props': 'the words, in a comment or as a name of its own',
     'world.prop_xf': 'read for the doors alone, which are filed by then',

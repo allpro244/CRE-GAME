@@ -38,6 +38,8 @@ func setup(city: Node3D, environment: Environment) -> void:
 	camera.cull_mask = preload("res://layers.gd").CAMERA | preload("res://layers.gd").DESK
 	city_light = environment
 	camera.environment = environment.duplicate()
+	camera.environment.ssao_enabled = environment.get_meta("corners",environment.ssao_enabled)
+	_curved = PhotoLook.has("camera")      # (the town's curve has come with it: _take_look takes it out where colours are read)
 	camera.environment.background_mode = Environment.BG_COLOR
 	camera.environment.background_color = BACKDROP
 	camera.environment.background_energy_multiplier = 1.3
@@ -178,7 +180,7 @@ func _hang(city: Node3D, bbl: String) -> void:
 			model.add_child(node)
 			kit.append(node)
 
-# The building that stands on a lot now, as the city draws it: what the game built there, a landmark, or the town's own
+# The building that stands on a lot now, as the city draws it: what the game built there, or the town's own
 # volumes in the walls, design and rooftop they have there. {} on an empty lot.
 var town: Array = []      # those volumes
 # With every lease on its walls a building stands without its scaffold, whose netting would hide whose floor it is.
@@ -195,10 +197,6 @@ func _standing(city: Node3D, bbl: String) -> Dictionary:
 	town = own
 	var first: Dictionary = own[0]
 	var out := {"bbl":bbl,"cls":first.cls,"year":first.year,"floors":first.floors,"h":own.reduce(func(h,b): return maxf(h,float(b.height)),0.0)}
-	for form in city.P.get("landmarks",[]):
-		if str(form.bbl)==bbl:
-			out["sig"] = form
-			return out
 	model.vols_by_cell[CELL_KEY] = own
 	return out
 

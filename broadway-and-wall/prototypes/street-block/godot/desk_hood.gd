@@ -53,7 +53,6 @@ func setup(of: Node3D, lot: String, ring: PackedVector2Array) -> void:
 	model.sites.begin(city.sites)
 	model.P["lines"] = city.P.get("lines", {})
 	model.lot_ring = city.lot_ring
-	model.landmark_bbls = city.landmark_bbls
 	model.dyn = city.dyn.duplicate()
 	if city.streets != null: _ground()
 	await _neighbours(ring)
@@ -160,14 +159,6 @@ func _neighbours(ring: PackedVector2Array) -> void:
 func _house(lot: String) -> void:
 	var it: Dictionary = city.dyn.get(lot, {})
 	if not it.is_empty() and float(it.get("h", 0.0)) <= 0.0: return
-	if it.is_empty() and city.landmark_bbls.has(lot):
-		for node in city.find_children("landmark_*_" + lot, "MeshInstance3D", true, false):
-			var own := MeshInstance3D.new()
-			own.mesh = node.mesh
-			add_child(own)
-			own.transform = node.global_transform
-			_stands(own, null, city.lot_ring[lot], node.mesh.get_aabb().end.y)
-		return
 	var vols: Array = [] if not it.is_empty() else city.vols_by_cell.get(city.cell_of_bbl.get(lot, ""), []).filter(func(b): return str(b.bbl) == lot)
 	if it.is_empty() and vols.is_empty(): return
 	var tall := float(it.get("h", 0.0))

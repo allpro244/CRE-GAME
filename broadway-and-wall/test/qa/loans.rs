@@ -22,7 +22,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let q=if name=="quote" { playerquote::quote(s,&p,price,noi,klass,plan,cond,a[5].as_f64(),a[6].as_f64()) } else {
                 let (principal,rate,_)=quote::street_quote_why(s,&p,price,noi,klass,plan.map(|v|v.value),cond);
                 let own=quote::LossAt{yield_pct:Some(100.0*noi/price),rate_pct:None};
-                let size=|by:f64|playerquote::size_rest_full(s,&p,by,price,noi,rate,plan,klass,cond);
+                let size=|by:f64|playerquote::size_rest_full(s,&p,by,price,noi,rate,plan,&playerquote::Backing{kinds:&[playerquote::Kind{klass,condition:cond,w:1.0}],spread:1.0});
                 let q=size(quote::stated_ltv(s,&p,klass,cond,0.0,own,1.0,false)*price);
                 let q=if q.principal==principal {q} else {size(principal)};
                 assert!(q.principal==principal,"street quote {} against its legs {}",principal,q.principal);
@@ -94,7 +94,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            json!([refi::release(&mut g,&mut dv,p,&mut snap,key).map(|(price,unwind)|json!({"price":price,"unwind":unwind}))])
+            json!([refi::release(&mut g,&mut dv,p,&mut snap,key).map(|r|json!({"price":r.total(),"principal":r.principal,"unwind":r.unwind}))])
         }),
         _=>return None
     }))

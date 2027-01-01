@@ -473,12 +473,6 @@ func _parts(name: String) -> Array:
 		"ground": return w.streets.ground_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
 		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
-		"landmarks":
-			var out := []
-			if w:
-				for ch in w.get_children():
-					if ch.get_script() == preload("res://landmarks.gd"): out.append(ch)
-			return out
 	return []
 
 
@@ -598,6 +592,7 @@ func _every_leaf(on: bool) -> void:
 func _absent(name: String) -> bool:
 	match name:
 		"sdfgi", "gihalf", "lightcopies": return not s.env or not s.env.sdfgi_enabled      # (off in every look since 27 December 2026)
+		"volfog": return not s.env or not s.env.volumetric_fog_enabled      # (the new look's haze is not made of it)
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
 		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow

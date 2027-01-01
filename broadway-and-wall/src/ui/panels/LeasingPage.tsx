@@ -43,13 +43,12 @@ import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
 
 /**
- * LEASING: THE BOOK FIRST (ui-revamp/CLEANUP_PLAN.md §3). The page opens on
- * every lease on every building, sortable by expiry, rent against market and
- * credit; then what rolls, what is empty, the letters, and the house policy
- * last. Explanations live on the hover of the control they explain.
+ * LEASING: THE HOUSE POLICY FIRST (owner, 2027-01-01: "make policy the first and opening tab"). Then every lease on every
+ * building, sortable by expiry, rent against market and credit; what rolls, what is empty, and the letters. A figure
+ * elsewhere that leads here opens the view it counts. Explanations live on the hover of the control they explain.
  */
-type View = "roll" | "expiring" | "vacant" | "letters" | "policy";
-const VIEWS: readonly View[] = ["roll", "expiring", "vacant", "letters", "policy"];
+type View = "policy" | "roll" | "expiring" | "vacant" | "letters";
+const VIEWS: readonly View[] = ["policy", "roll", "expiring", "vacant", "letters"];
 
 interface BookRow {
   h: Holding; rec: ParcelRecord; commercial: boolean; leased: number; notReady: number;
@@ -77,7 +76,7 @@ export function LeasingPage() {
   // the building's page, on its leases: Back comes back here
   const go = (bbl: string) => useStore.getState().openProperty(bbl, "leasing");
   const q = game.month;
-  const [view, setView] = useDeskView<View>("leasing", "roll", VIEWS);
+  const [view, setView] = useDeskView<View>("leasing", "policy", VIEWS);
 
   // Coupon-only fees: the lessee lets the tower. They must not dilute occ /
   // rent-roll totals or offer a "hire broker" button on an empty shell.
@@ -162,11 +161,11 @@ export function LeasingPage() {
         on={view}
         set={setView}
         views={[
+          { id: "policy", label: "Policy" },
           { id: "roll", label: "Rent roll", n: leases.length },
           { id: "expiring", label: "Expiring", n: expiring },
           { id: "vacant", label: "Vacant", n: vacant.length },
           { id: "letters", label: "LOIs", n: desk.length },
-          { id: "policy", label: "Policy" },
         ]}
       />
       {view === "roll" && (

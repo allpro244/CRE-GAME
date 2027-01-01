@@ -4,17 +4,15 @@ export type * from "@/shared/types/engine/debt";
 import type * as T from "@/shared/types/engine/debt";
 import { via } from "../runtime";
 
-export const advanceFactor: typeof T.advanceFactor = via("advanceFactor", {"ret":"read","args":["state","json"],"none":0});
 export const bestLoanCompare: typeof T.bestLoanCompare = via("bestLoanCompare", {"ret":"read","args":["state","parcels","bbl"],"none":null});
 export const buyRateCap: typeof T.buyRateCap = via("buyRateCap", {"ret":"act","args":["state","parcels","bbl"]});
 export const capStrikeFor: typeof T.capStrikeFor = via("capStrikeFor", {"ret":"read","args":["state","json"],"none":0});
 export const covenantNoiYr: typeof T.covenantNoiYr = via("covenantNoiYr", {"ret":"read","args":["state","rec","holding"],"none":0});
-export const creditDiscount: typeof T.creditDiscount = via("creditDiscount", {"ret":"read","args":["state","json"],"none":0});
 export const creditorsNext: typeof T.creditorsNext = via("creditorsNext", {"ret":"read","args":["state","parcels"],"none":null});
 export const dscr: typeof T.dscr = via("dscr", {"ret":"read","args":["rec","state","holding"],"none":null});
 export const equityCureNeed: typeof T.equityCureNeed = via("equityCureNeed", {"ret":"read","args":["rec","state","holding","parcels","json"],"none":0});
 export const holdMaxOf: typeof T.holdMaxOf = via("holdMaxOf", {"ret":"read","args":["state","json"],"undef":true});
-export const lenderRelOf: typeof T.lenderRelOf = via("lenderRelOf", {"ret":"read","args":["state","json"],"none":0});
+export const lenderFile: typeof T.lenderFile = via("lenderFile", {"ret":"read","args":["state","json"],"none":null});
 export const lenderRoom: typeof T.lenderRoom = via("lenderRoom", {"ret":"read","args":["lender"],"none":null});
 export const lenderValue: typeof T.lenderValue = via("lenderValue", {"ret":"read","args":["state","rec","holding","parcels"],"none":0});
 export const lendingDesks: typeof T.lendingDesks = via("lendingDesks", {"ret":"read","args":["state"],"none":[]});
@@ -38,8 +36,7 @@ export const productSpread: typeof T.productSpread = via("productSpread", {"ret"
 export const rateCapCost: typeof T.rateCapCost = via("rateCapCost", {"ret":"read","args":["json"],"none":0});
 export const refiQuotes: typeof T.refiQuotes = via("refiQuotes", {"ret":"read","args":["state","parcels","bbl"],"none":{"quotes":[],"value":0,"payoff":0}});
 export const refinance: typeof T.refinance = via("refinance", {"ret":"act","args":["state","parcels","bbl","json","json"]});
-export const regularOff: typeof T.regularOff = via("regularOff", {"ret":"read","args":["state","json"],"none":0});
-export const relDiscount: typeof T.relDiscount = via("relDiscount", {"ret":"read","args":["state","json"],"none":0});
+export const sheetTerms: typeof T.sheetTerms = via("sheetTerms", {"ret":"read","args":["state","json","json","json"],"none":{"ratePct":0,"ltv":0,"recordPct":0,"keepsDSCR":0,"testM":null}});
 export const standardsWord: typeof T.standardsWord = via("standardsWord", {"ret":"read","args":["json"],"none":""});
 export const statedLtv: typeof T.statedLtv = via("statedLtv", {"ret":"read","args":["state","json","json","json","json","json","json","json","json"],"none":{"ltv":0,"why":[]}});
 export const underwritingStandards: typeof T.underwritingStandards = via("underwritingStandards", {"ret":"read","args":["state"],"none":0});

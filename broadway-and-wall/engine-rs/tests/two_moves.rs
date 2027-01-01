@@ -67,13 +67,13 @@ fn best_buyer(bbl: &str) -> (f64, String) {
             .fold((0.0, String::new()), |a, b| if b.0 > a.0 { b } else { a })
     }))
 }
-/// An offer from a firm, taken.
+/// A firm's signed offer, on its closing day.
 fn sell_to(bbl: &str, firm: &str, price: f64) -> Result<String, String> {
     look(|s| {
         let m = s.month.0;
         let name = s.rivals.iter().find(|r| r.id == firm).unwrap().name.clone();
         s.holdings.get_mut(bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": price, "listedM": m, "mode": "quiet",
-            "offer": { "price": price, "expiresM": m + 2.0, "from": name, "firmId": firm } })).unwrap());
+            "offer": { "price": price, "expiresM": m, "from": name, "firmId": firm, "contract": true, "held": true } })).unwrap());
     });
     act("acceptSaleOffer", json!([bbl]))
 }
@@ -142,6 +142,12 @@ fn package(bbls: &[&str], of: &[&str]) {
             "bids": [{ "name": r.name, "price": 60_000, "expiresM": m + 3.0, "firmId": r.id, "limit": 1.1 }] })).unwrap());
     }));
 }
+/// The bid signed, and its closing day come.
+fn close_package() {
+    act("acceptPortfolioBid", json!([""])).unwrap();
+    look(|s| { let m = s.month; s.portfolioSale.as_mut().unwrap().bids[0].signedM = Some(m); });
+    act("acceptPortfolioBid", json!([""])).unwrap();
+}
 /// A save from before the check: two of the package's lots joined, the first the site.
 fn joined() { look(|s| s.merged.get_or_insert_with(Default::default).set(LOTS[1], LOTS[0].to_string())); }
 
@@ -165,14 +171,14 @@ fn a_package_sells_a_joined_site_once() {
     for b in LOTS { buy(b, 50_000.0); }
     package(&[LOTS[0], LOTS[1], LOTS[2]], &[LOTS[0], LOTS[2]]);
     joined();
-    act("acceptPortfolioBid", json!([""])).unwrap();
+    close_package();
     look(|s| assert!(LOTS.iter().all(|b| s.holdings.get(b).is_none())));
     // the joined lot alone in it: it stays with its site
     town();
     for b in LOTS { buy(b, 50_000.0); }
     package(&[LOTS[1], LOTS[2]], &[LOTS[2]]);
     joined();
-    act("acceptPortfolioBid", json!([""])).unwrap();
+    close_package();
     look(|s| assert!(s.holdings.get(LOTS[1]).is_some() && s.merged.as_ref().unwrap().get(LOTS[1]).is_some(), "the lot is sold and its land is still in your site"));
 }
 

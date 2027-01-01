@@ -1,6 +1,7 @@
 // Mezz must come off the sale / stack helpers — no orphan junior cash.
 //
 //   pnpm engine && node test/mezz-sale.mjs
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,7 +83,7 @@ g.holdings[bbl].sale = {
     expiresM: g.month + 3,
   },
 };
-const sold = E.acceptSaleOffer(g, parcels, bbl);
+const sold = closeSale(E, g, parcels, bbl);
 check(!sold.err, `sale close — ${sold.err ?? "ok"}`);
 g = sold.s;
 check(!g.holdings[bbl], "deed gone after sale");

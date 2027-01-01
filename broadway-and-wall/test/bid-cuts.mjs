@@ -2,6 +2,7 @@
 // A BUYER WHO CUTS ITS PRICE ONCE YOU ACCEPT (FINDINGS_FIRST_TIME_PLAYER.md). Buildings are bought, listed and the best
 // bid taken, half in the month it came and half a month later. A bid taken the month it came is worth what it was: the
 // buyer has nothing new to go on. One cut later names what changed since, and the record of who cut is kept.
+import { closeSale } from "./close-now.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,7 @@ async function runSeed(seed) {
         }
         const o = g.holdings[bbl]?.sale?.offer;
         out.push({ seed, bbl, busy, cls: E.resolveRec(parcels, g, bbl).class, waited: g.month - (b.read?.m ?? b.atM), price: b.price, now: o?.price ?? 0, why: cut?.note ?? null, msg: r.msg ?? r.err, record: g.bidRecord?.[b.firmId] ?? null });
-        if (o) { const c = E.acceptSaleOffer(g, parcels, bbl); if (!c.err) g = c.s; }
+        if (o) { const c = closeSale(E, g, parcels, bbl); if (!c.err) g = c.s; }
       }
     }
   }

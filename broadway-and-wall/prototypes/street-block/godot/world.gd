@@ -20,7 +20,6 @@ var chunks: Dictionary = {}     # cell key -> MeshInstance3D
 var cell_of_bbl: Dictionary = {}
 var vols_by_cell: Dictionary = {}   # cell key -> [building dicts]
 var lm_parts: Node3D = null   # a landmarks.gd kept to draw a player's landmark form (parts_into)
-var landmark_bbls: Dictionary = {}   # lots whose landmark form (landmarks.gd) replaces their volumes
 var dyn: Dictionary = {}        # bbl -> dyn item (replaces the payload's volumes on that lot)
 var lot_ring: Dictionary = {}   # bbl -> PackedVector2Array (payload frame)
 var wall_mats: Dictionary = {}
@@ -49,7 +48,17 @@ static func _tex(name: String) -> Dictionary:
 
 
 # A plain material of the town, in the kit's shader (kit.gdshader): a photo of stone or wood laid from all three sides with its
-# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd.)
+# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd. This one shades
+# as that did, and shows a model's leaves and panels from both sides where the model says so.)
+static var _plain := _like_kit("diffuse_burley")
+static var _plain_both := _like_kit("diffuse_burley, cull_disabled")
+static func _like_kit(way: String) -> Shader:
+	var s := Shader.new()
+	s.resource_name = "kit.gdshader"
+	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN")
+	return s
+
+
 static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> ShaderMaterial:
 	var t := _tex(name)
 	var m := _flat(tint, rough if rough >= 0.0 else 1.0)
@@ -61,9 +70,9 @@ static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.
 	return m
 
 
-static func _flat(col: Color, rough: float, metal := 0.0, painted := false) -> ShaderMaterial:
+static func _flat(col: Color, rough: float, metal := 0.0, painted := false, both := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://kit.gdshader")
+	m.shader = _plain_both if both else _plain
 	m.set_shader_parameter("tint", col)
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("metal", metal)
@@ -397,8 +406,9 @@ static var _own_mats := {}
 static func _own(m: Material) -> Material:
 	var s := m as StandardMaterial3D
 	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
-	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo]
-	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo)
+	var both := s.cull_mode == BaseMaterial3D.CULL_DISABLED
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both]
+	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
 	return _own_mats[key]
 
 
@@ -663,7 +673,7 @@ func _plan_block_families() -> void:
 				adjacent[id].append(other)
 				adjacent[other].append(id)
 			sides[Vector4(a.x,a.y,b.x,b.y)]=id
-		if p.get("product","")!="" or p.has("design") or p.has("signature") or landmark_bbls.has(id):
+		if p.get("product","")!="" or p.has("design") or p.has("signature"):
 			reserved[id]=true
 	var offices := {}
 	var ground := {}
@@ -4293,7 +4303,7 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 	var ix := PackedInt32Array()
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b.get("bbl", ""))
-		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl) or mason.of.has(bbl)):
+		if bbl != "" and (dyn.has(bbl) or mason.of.has(bbl)):
 			continue
 		var y0 := float(b["base"])
 		var y1 := float(b["height"])
@@ -4464,6 +4474,8 @@ class ReflectionField:
 		boxes = Image.create(pixels.x,pixels.y,false,Image.FORMAT_RGBAH)
 		grid = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBA8)
 
+	# What a cell adds: [ring, height, colour, layout], or a whole building, which `drawn` (mason.gd field) makes into such.
+	var drawn := Callable()
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
 			if cells[key].plates == plates: return
@@ -4472,7 +4484,11 @@ class ReflectionField:
 				dirty[tile] = true
 		var tiles := {}
 		var frame := Rect2i(Vector2i.ZERO, image.get_size())
+		var flat := []
 		for plate in plates:
+			if plate is Dictionary: flat.append_array(drawn.call(plate))
+			else: flat.append(plate)
+		for plate in flat:
 			if plate[0].size()<3 or plate[1]<=0.0: continue
 			var ring: PackedVector2Array = plate[0].duplicate()
 			var box := Rect2()
@@ -4511,6 +4527,14 @@ class ReflectionField:
 					tiles[tile] = true
 					dirty[tile] = true
 		cells[key] = {"plates":plates,"tiles":tiles}
+
+	# The whole buildings in it once more: `drawn` sees them another way now.
+	func again() -> void:
+		for key in cells.keys():
+			var plates: Array = cells[key].plates
+			if not plates.any(func(p): return p is Dictionary): continue
+			cells[key].plates = []
+			replace(key,plates)
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
@@ -4699,27 +4723,30 @@ func _start_field() -> void:
 	var size := Vector2(extent[2],extent[3])-origin
 	if not size.is_finite() or size.x<=0 or size.y<=0: return
 	reflection_field = ReflectionField.new(Rect2(origin,size))
+	reflection_field.drawn = mason.field
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
-# Landmark lofts bypass _volume. Sample each section at its own elevation.
-# Dynamic landmarks already submit their solid parts through _volume.
-func _field_landmark(lm: Dictionary, include_solids: bool) -> void:
+# the light in the streets wants how each building steps back, not its plan alone (mason.gd field)
+func step_field(on: bool) -> void:
+	if mason.stepped == on: return
+	mason.stepped = on
+	if reflection_field == null: return
+	reflection_field.again()
+	_field_due = true
+	_field_painted = false
+
+
+# A landmark's lofts bypass _volume, which its solid parts go through. Sample each section at its own elevation.
+func _field_landmark(lm: Dictionary) -> void:
 	for part in lm.get("parts",[]):
-		if part.t == "vol" and include_solids:
-			_field_plates.append([_ring2(part.r),float(part.z1)])
-		elif part.t == "loft":
+		if part.t == "loft":
 			for section in part.secs:
 				_field_plates.append([_ring2(section.r),float(section.z)])
 
 
 func _bind_field() -> void:
 	if not reflection_field: return
-	for lm in P.get("landmarks",[]):
-		_field_landmark(lm,true)
-	if not _field_plates.is_empty():
-		reflection_field.replace("landmarks",_field_plates)
-		_field_plates = []
 	reflection_field.flush()
 	var r := reflection_field.bounds
 	if roofs_mat is ShaderMaterial:
@@ -4822,7 +4849,7 @@ func _civic_roof(mb: MB, b: Dictionary) -> void:
 # (rebuild_due_cells): a dense cell is 100 ms in one go. What is being built is kept apart in `_job`; the cell that
 # stands stays up, whole, until the new one takes its place in the last step.
 var _job := {}                       # {key, mb, vols, mine, i, mesh, and the members below as this cell has them}
-const JOB_OWN := ["eye_boxes", "cur_corbels", "finish_batch", "_field_plates", "_capture_field", "whole", "cover_skip"]
+const JOB_OWN := ["eye_boxes", "cur_corbels", "finish_batch", "_field_plates", "_capture_field", "whole", "cover_skip", "kits"]
 # One old building with many walls was 9 to 16 ms, most of a month's worst frame. So the time is looked at within it too: past
 # `_rest_at` it stops where it is, between two walls (`await _rested`), and goes on from there in the next frame.
 signal _rested
@@ -4838,6 +4865,7 @@ func _rest() -> void:
 var mason := preload("res://mason.gd").new()
 signal cells_stand                   # the queued cells are all built
 var whole := []
+var kits := {}                       # lot -> what its site is, for sites.gd: its crane, crew and hoist go by the mesh that is shown
 
 
 func _init() -> void:
@@ -4866,7 +4894,8 @@ func _build_cell(key: String) -> void:
 	var job := _job_start(key)
 	while not _job_step(job):
 		pass
-	_sites_follow(key)
+	_stands_now(job)
+	if _leaving.has(key): _cell_shows(key)
 
 
 # The game's own lots by cell, in the order of `dyn`, while a whole town goes up: a cell need not look through all of them.
@@ -4877,15 +4906,14 @@ func _job_start(key: String) -> Dictionary:
 	mb.batch = true
 	var mine := []
 	if key.begins_with(SITE):
-		if _apart(dyn.get(key.trim_prefix(SITE))):
-			mine.append(key.trim_prefix(SITE))
+		if dyn.has(key.trim_prefix(SITE)): mine.append(key.trim_prefix(SITE))
 	else:
 		for bbl in (dyn if _dyn_in.is_empty() else _dyn_in.get(key, [])):
 			# (the Build desk's model is one lot, no cell of a town: its site is drawn in place)
 			if cell_of_bbl.get(bbl, "") == key and not (_apart(dyn[bbl]) and key.contains(",")):
 				mine.append(bbl)
 	return {"key": key, "mb": mb, "vols": vols_by_cell.get(key, []), "mine": mine, "i": 0, "mesh": null, "half": false,
-		"eye_boxes": [], "cover_skip": "", "cur_corbels": {}, "finish_batch": {}, "_field_plates": [], "whole": [],
+		"eye_boxes": [], "cover_skip": "", "cur_corbels": {}, "finish_batch": {}, "_field_plates": [], "whole": [], "kits": {},
 		"_capture_field": reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))}
 
 
@@ -4938,7 +4966,7 @@ func _job_step(job: Dictionary, rest_at := 0) -> bool:
 # one of the cell's own buildings, unless the game has changed its lot
 func _cell_volume(mb: MB, b: Dictionary) -> void:
 	var bbl := str(b["bbl"])
-	if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+	if bbl != "" and dyn.has(bbl):
 		return
 	var had := whole.size()
 	if bbl != "" and mason.stock(b, whole, _field_plates if _capture_field else null):
@@ -5006,15 +5034,12 @@ func _cell_stands(job: Dictionary) -> void:
 	var key: String = job["key"]
 	var mb: MB = job["mb"]
 	if job["_capture_field"]: reflection_field.replace(key,job["_field_plates"])
-	if chunks.has(key):
-		chunks[key].queue_free()
-		chunks.erase(key)
+	job["was"] = chunks.get(key)
 	var mi := MeshInstance3D.new()
 	mi.mesh = job["mesh"]
 	add_child(mi)
 	cell_boxes[key] = job["eye_boxes"]
 	chunks[key] = mi
-	if key.begins_with(SITE): sites.lower(key.trim_prefix(SITE), mi)
 	_finish_cell(mi, job["finish_batch"])
 	_boxes(mb, mi)
 	_cell_occluder(key, mi)
@@ -5041,29 +5066,60 @@ func _cell_stands(job: Dictionary) -> void:
 		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
 
-# A site stands now, or a cell, and with that a site that is finished or given up goes: at once where the building there is part of
-# the cell's mesh, else when the block that has it is drawn (on a thread: mason.gd). Not in _cell_stands, which has a town going up
-# on another thread beside it.
-func _sites_follow(key: String) -> void:
+# A PIECE'S OWN MESH AND THE DESIGNS IN IT (mason.gd, drawn on a thread) CHANGE TOGETHER: until the designs are drawn what stood
+# before stays, all of it. So no wall is missing under a floor, and no lot is bare between its site and its building.
+# Not in _cell_stands, which has a town going up on another thread beside it: there nothing stood before.
+var _leaving := {}                   # piece -> [the mesh that is still shown for it, the sites that go with it, the kit of those in it]
+
+func _stands_now(job: Dictionary) -> void:
+	var key: String = job["key"]
+	# a site that is finished or given up goes as its cell comes up without it; its crane as its building does, in its place
+	var over := []
 	if key.begins_with(SITE):
-		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
-		return
-	for bbl in sites_up.keys():
-		if sites_up[bbl] != key or _apart(dyn.get(bbl)): continue
-		if reflection_field: reflection_field.replace(SITE + bbl, [])
-		if mason.stands(bbl).is_empty(): site_goes(bbl)
-		else: mason.hand_over(bbl, key)
+		var lot := key.trim_prefix(SITE)
+		sites_up[lot] = cell_of_bbl.get(lot, "")
+		if not _apart(dyn.get(lot)) and not job.has("again"): over = [lot]
+	else:
+		over = sites_up.keys().filter(func(bbl): return sites_up[bbl] == key and not _apart(dyn.get(bbl)))
+	var was = job["was"]
+	if _leaving.has(key):
+		was.queue_free()                 # (never shown: what it was to follow still stands)
+		was = _leaving[key][0]
+	_leaving[key] = [was, over, job["kits"]]
+	chunks[key].visible = false
+	# (what nothing stood before is seen at once: a new site is there when the old building goes)
+	if was == null and over.is_empty() or not mason.drawing(key): _cell_shows(key)
+
+
+func _cell_shows(key: String) -> void:
+	var left: Array = _leaving[key]
+	_leaving.erase(key)
+	if left[0] != null: left[0].queue_free()
+	chunks[key].visible = true
+	for bbl in left[2]: sites.raise(bbl, left[2][bbl])
+	if key.begins_with(SITE): sites.lower(key.trim_prefix(SITE), chunks[key])
+	for bbl in left[1]:
+		if _apart(dyn.get(bbl)): continue      # (built on again meanwhile)
+		if key.begins_with(SITE): sites.drop(bbl)
+		else: site_goes(bbl)
 
 
 # What stands on this lot now is on screen: its site goes, walls, crane and all.
 func site_goes(bbl: String) -> void:
-	if _apart(dyn.get(bbl)): return      # (built on again meanwhile: the new site takes the old one's place)
+	site_over(bbl)
 	sites_up.erase(bbl)
+	if _leaving.has(SITE + bbl):
+		if _leaving[SITE + bbl][0] != null: _leaving[SITE + bbl][0].queue_free()
+		_leaving.erase(SITE + bbl)
 	if chunks.has(SITE + bbl):
 		chunks[SITE + bbl].queue_free()
 		chunks.erase(SITE + bbl)
 	cell_boxes.erase(SITE + bbl)
 	mason.place(SITE + bbl, [])
+	if reflection_field:
+		reflection_field.replace(SITE + bbl, [])
+		_field_due = true
+		_field_painted = false
 	sites.drop(bbl)
 
 
@@ -5108,7 +5164,7 @@ func _plan_lots() -> void:
 		if b.has("was"): b["was2"] = _ring2(b["was"])      # (before it was drawn out to its lot: src/godot/fillLots.ts)
 		if b.has("fill"): b["fill2"] = _ring2(b["fill"])
 		var lot := str(b["bbl"])
-		if lot == "" or str(b["deco"]) != "" or landmark_bbls.has(lot): continue
+		if lot == "" or str(b["deco"]) != "": continue
 		if not by_lot.has(lot): by_lot[lot] = [b]
 		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
 		else: by_lot[lot].append(b)
@@ -5121,7 +5177,7 @@ func _plan_lots() -> void:
 		if not vols_by_cell.has(key):
 			vols_by_cell[key] = []
 		vols_by_cell[key].append(b)
-		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])) and not mason.of.has(str(b["bbl"])):
+		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not mason.of.has(str(b["bbl"])):
 			prop_owner = str(b["bbl"])
 			_roof_kit(b, r)
 			prop_owner = ""
@@ -5238,6 +5294,7 @@ func _stand_cells() -> void:
 		_drawn_lock.unlock()
 		for job in ready:
 			_cell_stands(job)
+			for bbl in job["kits"]: sites.raise(bbl, job["kits"][bbl])
 			raised[0] += 1
 			await breathe("cell " + job["key"])
 		if ready.is_empty(): await _next_frame()
@@ -5254,7 +5311,7 @@ var arcade_cache := {}
 
 func _arcade_plan(b: Dictionary, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
-	if float(b["base"]) > 0.5 or bbl == "" or landmark_bbls.has(bbl):
+	if float(b["base"]) > 0.5 or bbl == "":
 		return {}
 	if arcade_cache.has(bbl):
 		return arcade_cache[bbl]
@@ -6428,7 +6485,7 @@ const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesq
 
 func _wall_kit(b: Dictionary) -> void:
 	var bbl := str(b["bbl"])
-	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or landmark_bbls.has(bbl) or bbl == "":
+	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or bbl == "":
 		return
 	var floors := int(b["floors"])
 	var year := int(b["year"])
@@ -6624,8 +6681,8 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var ring := _footing(it, lot)
 	var h := float(it["h"])
 	if bool(it.get("cons",false)) and not _open_site(it):
-		sites.raise(bbl, {"lot": _ccw(lot), "plate": ring, "foot": ring, "h": h, "top": h, "deck": h, "floors": int(it.get("floors",1)),
-			"prog": maxf(float(it.prog), 0.95), "stopped": bool(it.get("stopped",false)), "steel": false, "skin": 0, "seed": _h(bbl + "jib"), "square": 0.0})
+		kits[bbl] = {"lot": _ccw(lot), "plate": ring, "foot": ring, "h": h, "top": h, "deck": h, "floors": int(it.get("floors",1)),
+			"prog": maxf(float(it.prog), 0.95), "stopped": bool(it.get("stopped",false)), "steel": false, "skin": 0, "seed": _h(bbl + "jib"), "square": 0.0}
 		it=it.duplicate()
 		it.cons=false
 		it.fresh=false
@@ -6668,7 +6725,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				_field_plates.append_array(mason.field(own))
+				_field_plates.append(own)
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)
@@ -6677,7 +6734,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		var tint := _tint(bbl)
 		# a landmark form the player picked: its parts in place of the block (landmarks.gd)
 		if it.get("sig") is Dictionary:
-			if _capture_field: _field_landmark(it["sig"],false)
+			if _capture_field: _field_landmark(it["sig"])
 			if lm_parts == null:
 				lm_parts = preload("res://landmarks.gd").new()
 			lm_parts.parts_into(self, mb, it["sig"])
@@ -7354,7 +7411,7 @@ func _site_mat(key: String) -> Material:
 # one is under facade work if it is pre-war masonry and its seed says so: about one in 80.
 func _renovating(b: Dictionary, fam: String) -> bool:
 	var bbl := str(b["bbl"])
-	if bbl == "" or landmark_bbls.has(bbl) or str(b["deco"]) != "" or finishes.has(bbl):
+	if bbl == "" or str(b["deco"]) != "" or finishes.has(bbl):
 		return false
 	var k: int = style_info.get(fam, {}).get("kind", -1)
 	return int(b["year"]) < 1940 and k in [FAC.K_BRICK, FAC.K_STONE, FAC.K_CASTIRON, FAC.K_ROMAN, FAC.K_TERRA] \
@@ -7440,6 +7497,24 @@ static func _site_levels(progress: float, floors: int, steel: bool) -> Vector3i:
 	return Vector3i(frame,deck,skin)
 
 
+# Where the look of a site turns beside its floors (_job_site, sites.gd): the hole closed, the first columns, topped out, the deck
+# cleared, the flag down, the crane gone, the crew and the net, the hoist, the shed, the last of the kerb.
+const SITE_TURNS := [0.1, 0.14, 0.74, 0.8, 0.86, 0.9, 0.92, 0.94, 0.95, 0.97]
+
+# What a site looks like now: a month that changes none of this needs no new drawing.
+static func _site_look(it: Dictionary) -> Array:
+	var p := clampf(float(it.get("prog", 0.0)), 0.0, 1.0)
+	var floors := maxi(1, int(it.get("floors", 1)))
+	return [_site_levels(p, floors, str(it.cls) == "office" or floors > 12), minf(p, 0.08), SITE_TURNS.bsearch(p, false)]
+
+
+static func _same_look(was, now: Dictionary) -> bool:
+	if not _apart(was) or not _apart(now): return false
+	var so_far: Dictionary = was.duplicate()
+	so_far["prog"] = now.get("prog")
+	return so_far == now and _site_look(was) == _site_look(now)
+
+
 func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVector2Array, h: float) -> void:
 	var bbl := str(it["bbl"])
 	var hs := _h(bbl + "site")
@@ -7467,7 +7542,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
 	var steel := str(it["cls"]) == "office" or floors > 12
 	var tiers := _tiers_of(it)
-	if not own.is_empty(): tiers = mason.tiers(own, h)
+	if not own.is_empty(): tiers = mason.floors_of(bbl, h)
 	var spans := tiers if not tiers.is_empty() else [[ring, 0.0, INF]]
 	var high: PackedVector2Array = ring
 	for t in tiers:
@@ -7519,7 +7594,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				_box(mb,_site_mat("column"),Vector3(foot.x,KERB_H+0.24,foot.y),Vector2(1,1),0.42)
 				_box(mb,_site_mat("steel"),Vector3(foot.x,KERB_H+0.66,foot.y),Vector2(0.16,0.16),0.73)
 	if prog < 0.14:
-		sites.raise(bbl, job)
+		kits[bbl] = job
 		return
 	# the newest floor by itself where it comes down into place before the player (sites.gd lower)
 	var fresh := mb
@@ -7625,7 +7700,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	if not steel and floors > 3 and n_up > 0 and n_up < floors and _area(high) > 260.0:
 		var by: Vector2 = c + (c - job.mast_at.at).normalized() * (core * 0.5 + 2.2) if not job.get("mast_at", {}).is_empty() else c + Vector2(core * 0.5 + 2.2, 0)
 		if sites._inside(by, high, 2.0): job.placer = [by, (by - c).angle(), clampf(sqrt(_area(high)) / 26.0, 0.6, 1.0)]
-	sites.raise(bbl, job)
+	kits[bbl] = job
 
 
 # a floor less the bay its tower crane stands in
@@ -8425,8 +8500,6 @@ func build(payload: Dictionary) -> void:
 	_ashore(P)
 	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
 	streets.begin(self)
-	for lm in P.get("landmarks", []):
-		landmark_bbls[str(lm["bbl"])] = true
 	var lane := await _aside(streets.index_ground)
 	await _make_materials()
 	mason.begin(self)
@@ -8481,12 +8554,6 @@ func build(payload: Dictionary) -> void:
 	print(streets.timing())
 	ph["yards"] = _since(tp); tp = _clock()
 	going_up("last", 1)
-	if not landmark_bbls.is_empty():
-		var lmn := preload("res://landmarks.gd").new()
-		add_child(lmn)
-		lmn.build(self, P["landmarks"])
-		await breathe("landmarks")
-	ph["landmarks"] = _since(tp); tp = _clock()
 	await _build_props()
 	if not dyn.is_empty(): _props_follow_dyn(dyn.keys())     # (told before the town went up: shell.gd _tell_early)
 	_load_sites()
@@ -8510,6 +8577,7 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 	for it in items:
 		dyn[str(it["bbl"])] = it
 	mason.hand_out(book)
+	_news += 1
 	var touched := {}
 	var moved := []
 	for bbl in old:
@@ -8520,31 +8588,38 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 			moved.append(bbl)
 	_props_follow_dyn(moved)
 	for bbl in dyn: _site_news(bbl, old.get(bbl), dyn[bbl])
+	# (`touched`: piece -> why it is drawn again)
+	var touch := func(key: String, why: int): touched[key] = mini(touched.get(key, why), why)
 	for bbl in old:
-		if _apart(old[bbl]) and not _apart(dyn.get(bbl)): site_over(bbl)
+		if not dyn.has(bbl): site_over(bbl)
+		if not _apart(old[bbl]) or _apart(dyn.get(bbl)) or not dyn.has(bbl): continue
+		# a finished building takes the place of its site by itself, and goes into its block when that has its turn
+		if sites_up.has(bbl) and float(dyn[bbl].get("h", 0.0)) > 0.0 and not dyn[bbl].has("foldedInto"): touch.call(SITE + bbl, NEWS)
+		else: site_over(bbl)
 	sites.keep(dyn)
 	for bbl in dyn:
-		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]): touched[SITE + bbl] = true
+		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]) and not _same_look(old.get(bbl), dyn[bbl]): touch.call(SITE + bbl, NEWS)
 	for bbl in old:
 		if not dyn.has(bbl) or (old[bbl] != dyn[bbl] and not (_apart(old[bbl]) and _apart(dyn[bbl]))):
-			touched[cell_of_bbl.get(bbl, "")] = true
+			touch.call(cell_of_bbl.get(bbl, ""), LATER if touched.has(SITE + bbl) and (_apart(old[bbl]) or float(old[bbl].get("h", 0.0)) <= 0.0) else NEWS)
 	for bbl in dyn:
-		if not old.has(bbl):
-			touched[cell_of_bbl.get(bbl, "")] = true
+		# (a site on a lot where nothing stood changes nothing in its block)
+		if not old.has(bbl) and (vols_of_bbl.has(bbl) or not _apart(dyn[bbl])):
+			touch.call(cell_of_bbl.get(bbl, ""), NEWS if vols_of_bbl.has(bbl) or dyn[bbl].has("foldedInto") or float(dyn[bbl].get("h", 0.0)) > 0.0 else LATER)
 	for bbl in moved: _cells_against(bbl, touched)
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
-		# (a new site before its cell, which may be due already: the site is up when the old building goes)
-		_queue_cell(key, key.begins_with(SITE) and not _apart(old.get(key.trim_prefix(SITE))))
+		_queue_cell(key, touched[key])
 
 
 # A site that got on, or a lot whose building is gone, before the player's eyes (sites.gd)
 func _site_news(bbl: String, was, now: Dictionary) -> void:
 	if was is Dictionary and _open_site(was) and _open_site(now):
-		if was != now:
+		if was != now and not _same_look(was, now):
 			var floors := maxi(1, int(now.get("floors", 1)))
 			sites.went_on(bbl, float(was.get("prog", 0.0)), float(now.prog), floors, str(now.cls) == "office" or floors > 12)
+		else: sites.catch_up(bbl)
 		return
 	if now.has("foldedInto") or (float(now.get("h", 0.0)) > 0.0 and not (_open_site(now) and float(now.prog) < 0.14)): return
 	if was is Dictionary:
@@ -8561,7 +8636,9 @@ func _cells_against(bbl: String, into: Dictionary) -> void:
 		for cx in range(floori(near.position.x / 30.0), floori(near.end.x / 30.0) + 1):
 			for cy in range(floori(near.position.y / 30.0), floori(near.end.y / 30.0) + 1):
 				for it in bidx.get(Vector2i(cx, cy), []):
-					if near.intersects(it[4]): into[cell_of_bbl.get(it[3], _cell_key(_centroid(it[0])))] = true
+					if not near.intersects(it[4]): continue
+					var key: String = cell_of_bbl.get(it[3], _cell_key(_centroid(it[0])))
+					if not into.has(key): into[key] = LATER
 
 
 # CELLS REBUILT A FEW A FRAME. A month's empty shops and the player's buildings each touch many cells, and
@@ -8574,15 +8651,67 @@ var cells_due_set: Dictionary = {}
 var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst frame ms (printed when it drains)
 
 
-func _queue_cell(key: String, first := false) -> void:
+# Why a piece is due: something in it went or came, all there is to see is there but not yet in its block, or other shops.
+enum { NEWS, LATER, SHOPS }
+
+func _queue_cell(key: String, why := NEWS) -> void:
 	if _job.get("key", "") == key:
-		_job_drop()                      # (half built from what was there before: from the start again)
+		# (half drawn from what was there before. A site is seen to its end and drawn once more, or in fast months it never stood)
+		if why == SHOPS or key.begins_with(SITE): _job["again"] = why
+		else: _job_drop()
 	cells_later.erase(key)
-	if key == "" or cells_due_set.has(key):
-		return
-	cells_due_set[key] = true
-	if first: cells_due.push_front(key)
-	else: cells_due.append(key)
+	if key == "": return
+	if not cells_due_set.has(key): cells_due.append(key)
+	elif why >= cells_due_set[key][1]: return
+	cells_due_set[key] = [_news, why]
+	_due_eye = Transform3D()
+
+
+# WHAT THE PLAYER SEES COMES FIRST: what is in the picture before what isn't, news before what can wait, and of that what has
+# waited longest, a finished building before a site, the nearer one first. So in months faster than the town can be drawn every
+# site in sight is as late as the others, by a month or two, and none is left behind.
+const LATER_BY := 8                  # months: what can wait goes before news that much younger (a finished building out of its block costs draw calls)
+var _news := 0                       # how often the game has told the town's news (set_dyn): what is due since when
+var _due_eye := Transform3D()        # the camera `cells_due` is in order for
+
+func _next_due(all: bool) -> String:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye: Transform3D = cam.global_transform if cam else Transform3D(Basis(), Vector3.ONE)
+	if eye.origin.distance_to(_due_eye.origin) > 30.0 or eye.basis.z.dot(_due_eye.basis.z) < 0.97 or _due_eye == Transform3D():
+		_due_eye = eye
+		_put_in_order(cam)
+	for key in cells_due:
+		if all or not _leaving.has(key): return key      # (what stands but waits for its designs is not drawn over)
+	return ""
+
+
+# nothing is due and nothing waits for its designs: what is on screen is what the game told last (atmosphere.gd)
+func all_stand() -> bool: return cells_due.is_empty() and _leaving.is_empty()
+
+
+func _put_in_order(cam: Camera3D) -> void:
+	var edges: Array = cam.get_frustum() if cam else []
+	var rank := {}
+	for key in cells_due:
+		var site: bool = key.begins_with(SITE)
+		var box := AABB()
+		if site:
+			var lot: PackedVector2Array = lot_ring.get(key.trim_prefix(SITE), PackedVector2Array())
+			var at := _centroid(lot) if lot.size() > 2 else Vector2.ZERO
+			box = AABB(Vector3(at.x - 20.0, 0.0, -at.y - 20.0), Vector3(40, float(dyn.get(key.trim_prefix(SITE), {}).get("h", 0.0)) + 10.0, 40))
+		elif key.contains(","):
+			var k: PackedStringArray = key.split(",")
+			box = AABB(Vector3(float(k[0]) * CHUNK, 0.0, -(float(k[1]) + 1.0) * CHUNK), Vector3(CHUNK, 120.0, CHUNK))
+		var out := false
+		for edge: Plane in edges: out = out or edge.distance_to(box.get_support(-edge.normal)) > 0.0
+		var why: int = cells_due_set[key][1]
+		rank[key] = [out, why == SHOPS, cells_due_set[key][0] + (LATER_BY if why == LATER else 0), int(site and _apart(dyn.get(key.trim_prefix(SITE)))), cam.global_position.distance_to(box.get_center()) if cam else 0.0]
+	for bbl in dyn:
+		# a new site just before the blocks its lots are in: it is up when the old buildings go
+		var lead := str(dyn[bbl].get("foldedInto", bbl))
+		var of: String = cell_of_bbl.get(bbl, "")
+		if rank.has(SITE + lead) and not sites_up.has(lead) and rank.has(of) and rank[of] < rank[SITE + lead]: rank[SITE + lead] = rank[of].slice(0, 3) + [-1, 0.0]
+	cells_due.sort_custom(func(a, b): return rank[a] < rank[b])
 
 
 # Only its shopfronts changed (a tenant, an empty unit). A month changes shops in 60 to 100 of a Great City's 386
@@ -8603,7 +8732,7 @@ func _queue_shops(key: String) -> void:
 	_shops_ms = Time.get_ticks_msec()
 	_later_eye = Vector3.INF
 	if key == "" or cells_due_set.has(key):
-		_queue_cell(key)
+		_queue_cell(key, SHOPS)
 	else:
 		cells_later[key] = true
 
@@ -8622,7 +8751,7 @@ func _near_shops() -> void:
 	_later_eye = cam.global_position
 	for key in cells_later.keys():
 		if _cell_away(key, _later_eye) <= reach:
-			_queue_cell(key)
+			_queue_cell(key, SHOPS)
 
 
 # metres from a point to the nearest ground of a cell
@@ -8644,8 +8773,12 @@ func _process(delta: float) -> void:
 
 func _frame_work(_delta: float) -> void:
 	_near_shops()
+	var t := Time.get_ticks_usec()
+	for key in _leaving.keys():
+		if _leaving.has(key) and not mason.drawing(key): _cell_shows(key)
 	if not cells_due.is_empty():
-		if not LongFrames.landing("blocks"): rebuild_due_cells(true)
+		# (what it took to show those comes out of the same share of the frame)
+		if not LongFrames.landing("blocks"): rebuild_due_cells(true, CELL_BUDGET_MS - (Time.get_ticks_usec() - t) / 1000.0)
 	elif _field_due:
 		# the reflections' map of the town follows once the cells stand: painted some a frame, then sent whole
 		if _field_painted:
@@ -8673,14 +8806,18 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 	while not cells_due.is_empty():
 		if not cells_due_set.has(_job.get("key", "")):      # (what is in hand is seen to its end, though a new site went in front)
 			_job_drop()
-			_job = _job_start(cells_due[0])
+			var next := _next_due(not budgeted)
+			if next == "": break
+			_job = _job_start(next)
 		var key: String = _job["key"]
 		if _job_step(_job, t0 + int(budget * 1000.0) if budgeted else 0):
+			var again = _job.get("again")
+			_stands_now(_job)
 			_job = {}
-			_sites_follow(key)
-			cells_due.erase(key)         # (due until it stands: atmosphere.gd waits for the last one)
+			cells_due.erase(key)
 			cells_due_set.erase(key)
 			cells_run[0] += 1
+			if again != null: _queue_cell(key, again)
 		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= budget:
 			break
 	_field_painted = false               # (a cell may have changed its part of the map again)
@@ -8688,7 +8825,7 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
 		if reflection_field:
-			if budgeted: _field_due = true
+			if budgeted: _field_due = _field_due or not reflection_field.dirty.is_empty()      # (shop windows alone change nothing in it)
 			else: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]

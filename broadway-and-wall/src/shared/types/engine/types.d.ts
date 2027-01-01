@@ -1965,13 +1965,23 @@ export interface PortfolioSale {
         closeM?: number;
         /** You accepted it: the month it closes. */
         signedM?: number;
-        /** Its closing fell through once: it has one month more. */
+        /** Signed: its closing fell through once, and it has one month more. Not signed: it meets your accept price and your broker did not sign it (`heldWhy`). */
         held?: boolean;
+        /** Why your broker left it for your signature, as words that follow "but". */
+        heldWhy?: string;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
     /** Firms that turned your price down, and that price: each is back only when it would pay it, or your ask where that is now less. */
     passed?: Record<string, number>;
+    /** Absent: shown to every buyer. "quiet": off market, one buyer at a time. */
+    mode?: "marketed" | "quiet";
+    /** What your broker may sign or turn down without you, as on one building's listing. */
+    instructions?: SaleInstructions;
+    /** 1 once best and final is called, until a new bidder comes. */
+    round?: number;
+    /** Firms whose bid your broker turned down, whose quiet bid you let run out, or that left the best and final round, and the price each stood at: each is back only with more. */
+    declined?: Record<string, number>;
 }
 /** A change in a building's appraisal by where it came from: the market, its leases, its condition, and the price paid against its first appraisal (under 0: paid over it). */
 export interface ApprMove {

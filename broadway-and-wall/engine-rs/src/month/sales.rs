@@ -1128,7 +1128,7 @@ pub(crate) fn backup_steps_up(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &
 }
 
 /// actions.ts vehicleShortAtClose: the close needed the sponsor's money for a vehicle deed.
-fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
+pub(crate) fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
     let (Some(f0), Some(f1)) = (before.fund.as_ref().and_then(|f| f.val()), after.fund.as_ref().and_then(|f| f.val())) else { return false };
     f1.gpAdvance.map_or(0.0, |v| v.0) > f0.gpAdvance.map_or(0.0, |v| v.0) + 1.0 || (f1.cash.0 < 0.0 && f1.cash.0 < f0.cash.0)
 }

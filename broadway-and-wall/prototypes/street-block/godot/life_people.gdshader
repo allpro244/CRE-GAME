@@ -7,6 +7,7 @@
 // INSTANCE_CUSTOM.rgb = the top's colour; .a = the seed (0..1), + 2 standing, + 4 talking.
 // city_wet (atmosphere.gd's global): in the rain most walkers carry an umbrella.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 
 global uniform float city_wet;
@@ -435,4 +436,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = sh;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

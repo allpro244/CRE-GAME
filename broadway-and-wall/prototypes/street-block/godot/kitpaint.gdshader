@@ -2,6 +2,7 @@
 // not one for each of its colours. streets.gd _merged writes them: COLOR.rgb the colour (as the screen has it, or the dark ones
 // would step), COLOR.a the roughness, UV.x the metal, UV.y which of a few liveries the piece wears by where it stands (0: its own).
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 varying flat vec3 livery;
@@ -24,4 +25,7 @@ void fragment() {
 	ALBEDO = livery;
 	ROUGHNESS = COLOR.a;
 	METALLIC = UV.x;
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

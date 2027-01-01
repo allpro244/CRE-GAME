@@ -14,6 +14,7 @@
 # Frame: payload metres (x east, y north) -> Godot (x, up, -y).
 extends Node3D
 
+const PhotoLook := preload("res://photo_look.gd")
 const KERB_H := 0.15
 const CELL := 150.0
 const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
@@ -388,16 +389,20 @@ func ground_materials() -> void:
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
 	M["quayband"] = W._std("granite_tile", 1.6, Color(0.62, 0.63, 0.65), 0.6)
 	M["quaypale"] = W._std("granite_tile", 1.6, Color(1.05, 1.06, 1.08), 0.6)
+	PhotoLook.tone_ground(M)
 	_M = M
 
 
-var _laid := []                  # what lay_ground made: the ground's meshes, and [the wear's, its middle]
+var _laid := []                  # what lay_ground made: the ground's meshes, [the wear's, its middle], the water's
 func lay_ground() -> void:
 	var M := _M
 	_lap("")
 	var sea = W.mesh_builder()
-	var R := 20000.0      # out past the haze: a 4 km sea ended in a pale strip short of the horizon
-	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
+	# 20 km out: a 4 km sea ended in a pale strip short of the horizon. (In pieces: the new look bends it with the earth, sea_out)
+	var cuts := [-20000.0, -14000.0, -9000.0, -4000.0, -1500.0, 1500.0, 4000.0, 9000.0, 14000.0, 20000.0]
+	for i in cuts.size() - 1:
+		for j in cuts.size() - 1:
+			sea.quad(water_mat, g3(cuts[i], cuts[j], -0.7), g3(cuts[i + 1], cuts[j], -0.7), g3(cuts[i + 1], cuts[j + 1], -0.7), g3(cuts[i], cuts[j + 1], -0.7), Vector3.UP)
 	var mb = W.mesh_builder()
 	mb.tile = GROUND_TILE
 	# the generator's "shallows" are not drawn as a raised sheet (its hard edge read as a step
@@ -422,11 +427,11 @@ func lay_ground() -> void:
 		_ground_poly(mb, poly, M["walks"][di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
 	W._ground(mb, "park", M["parklawn"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
-	W._ground(mb, "stream", M["shallow"], -0.2)
+	W._ground(sea, "stream", M["shallow"], -0.2)
 	# The generator ends walks at pond edges but leaves the lawn continuous
 	# beneath the water. Keep the skin between turf (+2 cm) and paths (+4 cm).
 	if not P["ground"].get("pond", []).is_empty():
-		W._ground(mb, "pond", M["pond"], KERB_H + 0.03)
+		W._ground(sea, "pond", M["pond"], KERB_H + 0.03)
 		for poly in P["ground"]["pond"]:
 			for ring in poly["r"]:
 				var rim: PackedVector2Array = W._ring2(ring)
@@ -485,9 +490,7 @@ func lay_ground() -> void:
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
-	var ground_meshes: Array = [sea.commit()]
-	ground_meshes.append_array(mb.commit_tiles())
-	_laid = [ground_meshes, tracks]
+	_laid = [mb.commit_tiles(), tracks, sea.commit()]
 	_lap("ground_mesh")
 
 
@@ -503,10 +506,11 @@ func stand_ground() -> void:
 		wmi.layers = Layers.SMALL
 		add_child(wmi)
 		wear_mis.append(wmi)
-	for m in _laid[0]:
+	for m in [_laid[2]] + _laid[0]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if m == _laid[2]: mi.layers |= Layers.WATER
 		add_child(mi)
 		ground_mis.append(mi)
 	_laid = []
@@ -3176,7 +3180,7 @@ func _kit_part(path: String) -> Array:
 
 var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
-var _paint: StandardMaterial3D
+var _paint: ShaderMaterial
 var _car_mat: ShaderMaterial
 const FAR := ["park_fir", "park_border", "boulder_a", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
@@ -3190,10 +3194,7 @@ static func _pane(tint: Color) -> StandardMaterial3D:
 
 
 func _commit_materials() -> void:
-	_paint = StandardMaterial3D.new()
-	_paint.vertex_color_use_as_albedo = true
-	_paint.roughness = 0.3
-	_paint.metallic = 0.35
+	_paint = W._flat(Color.WHITE, 0.3, 0.35, true)
 	# each species: its bark texture, its leaf size and green
 	_mats = {
 		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),

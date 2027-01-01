@@ -112,8 +112,8 @@ function rentCollected(g: GameState, parcels: ParcelTable): number {
   return sum;
 }
 
-/** Reads the engine: ask through `settleReads`. */
-export function leaseNews(a: GameState, b: GameState, parcels: ParcelTable): LeaseNews {
+/** Reads the engine: ask through `settleReads`. `cards`: a tenant bankruptcy comes up as a card (not muted, nor alerts off). */
+export function leaseNews(a: GameState, b: GameState, parcels: ParcelTable, cards = true): LeaseNews {
   const signed: LeaseRow[] = [], left: LeaseRow[] = [], ran = b.month > a.month;
   const place = (bbl: string) => placeName(resolveRec(parcels, b, bbl)?.address ?? parcels[bbl]?.address, bbl);
   const told = new Set<string>();
@@ -140,7 +140,7 @@ export function leaseNews(a: GameState, b: GameState, parcels: ParcelTable): Lea
       if (e.kind !== "tenant-out" || old.some(sameEvent(e))) continue;
       const name = e.party ?? "A tenant";
       // (one large enough to stop the clock has its own card)
-      if ((b.alerts ?? []).some((x) => x.q > a.month && x.bbl === bbl && x.title.startsWith(name))) continue;
+      if (cards && (b.alerts ?? []).some((x) => x.q > a.month && x.bbl === bbl && x.title.startsWith(name))) continue;
       const sf = e.sf ?? 0, rentYr = sf * (e.amount ?? 0), now = shareNow(bbl), why = whyLeft(e.outcome && declinedBy(b, bbl, e.outcome));
       left.push({
         key: `out:${bbl}:${name}:${e.m}`, m: b.month, bbl, name, place: place(bbl), head: "Tenant left", n: 1, rentYr,

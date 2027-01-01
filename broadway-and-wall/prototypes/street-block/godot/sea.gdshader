@@ -331,8 +331,8 @@ void fragment() {
 		float much = 0.7071 * sqrt(mix(1.0, blow, 0.6)) * (1.0 - 0.71 * max(still, 0.6 * lee));
 		lay(waves, at, wide_x, wide_y, 256.0, WIND, much, slope, rest);
 		lay(waves, at + 37.0, wide_x, wide_y, 187.0, ACROSS, much, slope, rest);
-		// Ripples stand steeper on the lee side of the waves that carry them, by five to ten times the slope there (radar measures it so:
-		// Plant 1989). So waves that run across the view show as well; without that all one saw was crests drawn out across it.
+		// Ripples stand steeper toward the crest and the lee side of the waves that carry them: radar found 2 to 4 times the slope there
+		// (Hara 2003), here 5. So waves that run across the view show as well; else all one saw was crests drawn out across it.
 		blow *= clamp(1.0 - 5.0 * dot(slope, WIND), 0.5, 1.5);
 		if (pixel < 0.8) {
 			lay(ripples, at, wide_x, wide_y, 24.0, WIND, 0.7071 * sqrt(blow), slope, rest);      // (twice, like the waves: one alone repeats in rows)

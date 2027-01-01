@@ -528,7 +528,7 @@ func _switch_off(names: Array) -> void:
 				lighting_was.taa = vp.use_taa
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				vp.use_taa = true
-			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore", "photolots":   # the look before, or one part of the new one left out
+			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore":   # the look before, or one part of the new one left out
 				if look_was.is_empty(): look_was = [PhotoLook.on, PhotoLook.without.duplicate()]
 				if str(nm) == "photo": PhotoLook.on = false
 				else: PhotoLook.without[str(nm).trim_prefix("photo")] = true

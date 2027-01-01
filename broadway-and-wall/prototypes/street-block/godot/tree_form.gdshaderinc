@@ -48,25 +48,6 @@ vec2 tree_size(vec4 form) {
 	return vec2(mix(0.94, 1.28, form.x), mix(0.86, 1.20, form.y) - 0.08 * (form.x - 0.5));
 }
 
-// How far it has grown, against the kit's tree. Along a street (`place`, the alpha of its color: streets.gd) no two are of an age:
-// every sixth is young, some only just planted, 3 or 4 m tall, and one pit in twenty stands empty. The city's count of 2015
-// (data.cityofnewyork.us uvpi-gqnh): of 684,000 street trees one in 22 was dead or a stump, of the living one in seven had a trunk
-// of 8 cm or less, half had 25 cm or less and one in four more than 40.
-float tree_grown(vec4 form, vec4 hue, float place) {
-	float age = fract(form.x * 7.13 + hue.y * 3.71 + form.w * 5.3);
-	if (place > 0.75) return mix(0.74, 1.14, age);
-	if (age < 0.05) return 0.001;
-	if (age < 0.20) return mix(0.52, 0.70, (age - 0.05) / 0.15);
-	// (an old one grows up and not out: the houses are as near as tree_size says)
-	float left = (1.0 - age) / 0.80;
-	return min(mix(1.18, 0.74, left * left), 1.28 / tree_size(form).x);
-}
-
-// The place of a point back in the kit's own metres, whatever the instance turns and stretches it by.
-vec3 tree_back(vec3 at, mat3 turned) {
-	return at * turned / vec3(dot(turned[0], turned[0]), dot(turned[1], turned[1]), dot(turned[2], turned[2]));
-}
-
 // A point of the kit's tree (its own metres, the trunk at 0) in this tree: wider or taller, leaning, and fuller on the side it
 // leans to, as a street tree grows toward the light.
 vec3 tree_bend(vec3 v, vec4 form, vec4 hue) {
@@ -121,66 +102,38 @@ vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 s
 		float gap = smoothstep(0.36, 0.74, tuft.w);
 		light.x *= clamp(0.66 + 0.75 * dot(bough, sun), 0.20, 1.10) * (1.0 - 0.45 * between)
 			* mix(0.80, clamp(0.90 + 0.85 * dot(tuft.xyz, sun) / (0.5 * TUFT), 0.10, 1.7) * (1.0 - 0.65 * gap), shown);
-		// (and the deeper the more a camera holds it, here as all over the town: photo_look.gd HOLD)
-		light.y = pow(light.y * 1.05 * (1.0 - 0.50 * between) * mix(0.80, 1.1 - 0.85 * gap, shown), 0.8);
+		light.y *= 0.80 * (1.0 - 0.50 * between) * mix(0.80, 1.1 - 0.85 * gap, shown);
 		n += bough * 1.2 + tuft.xyz / (0.5 * TUFT) * 0.5 * shown;
 	} else {
-		light *= vec2(0.53, 0.62);
+		light *= vec2(0.53, 0.50);
 	}
-	// Thin twigs show the sun as much shade as light from every side, so a bare crown has no light and dark half, and most of the
-	// sky shines in between them.
+	// Thin twigs show the sun as much shade as light from every side, so a bare crown has no light and dark half.
 	n = normalize(n * leaves + vec3(0.0, 0.35, 0.0) + sun * 0.6);
-	return mix(vec2(0.30, 0.80), light, leaves);
+	return mix(vec2(0.30, 0.55), light, leaves);
 }
 
-// its own green, over what its kind has: from a dull green to a yellow olive (on photographs the middle of a crown has a hue of
-// 60 to 100 degrees), and from dark to nearly twice as light
+// its own green, over what its kind has: from yellow-green to a dull blue-green, lighter and darker
 vec3 tree_green(vec4 hue) {
-	vec3 c = hue.x < 0.5 ? mix(vec3(0.83, 0.96, 1.06), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.05, 1.04, 0.95), hue.x * 2.0 - 1.0);
-	return c * mix(0.84, 1.46, hue.y);
+	vec3 c = hue.x < 0.5 ? mix(vec3(0.90, 0.95, 1.08), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.03, 1.03, 0.95), hue.x * 2.0 - 1.0);
+	return c * mix(0.74, 1.22, hue.y);
 }
 
-// new leaves are lighter than summer's, and a shade greener
-vec3 tree_spring(float season) { return mix(vec3(1.34, 1.40, 0.92), vec3(1.0), smoothstep(0.06, 0.20, season)); }
-
-// The year as this tree has it: in October one stands brown beside one still green, in November one bare beside one in all its
-// leaves. `season` is the town's: 0 spring, 0.25 summer, 0.6 autumn, 1 winter. x: when its leaves turn, y: how many have fallen.
+// The year as this tree has it: in October one stands gold beside one still green, in November one bare beside one still brown.
+// `season` is the town's: 0 spring, 0.25 summer, 0.6 autumn, 1 winter. x: when its leaves turn, y: how many have fallen.
 vec2 tree_year(vec4 hue, float season) {
 	float early = hue.z - 0.5;
-	return vec2(season + 0.30 * early, smoothstep(0.64, 0.86, season + 0.18 * early));
+	return vec2(season + 0.16 * early, smoothstep(0.64, 0.92, season + 0.10 * early));
 }
-float turned_by(float year) { return smoothstep(0.55, 0.75, year); }      // (in October one tree in three has, as in New York)
+float turned_by(float year) { return smoothstep(0.50, 0.68, year); }
 
-// How much light gets to the wood at a point of the kit's tree (metres, the trunk at 0): the leaves' own shadow falls behind the tree
-// (foliage.gdshader), so limbs in the sun shone white through a crown in full leaf.
-float tree_wood(vec3 v, vec4 hue, float season) {
-	float deep = mix(0.36, 0.85, clamp(length(v.xz) / 3.0, 0.0, 1.0));
-	return mix(1.0, deep, smoothstep(2.6, 4.0, v.y) * (1.0 - tree_year(hue, season).y));
-}
-
-// Its leaves' colour once they have. An air photograph of the Harlem River in November: crowns of olive brown, tan and rust run
-// into one another, and of thirty trees one is yellow, an orange gold at that. `kind`: what its species adds (photo_gold).
+// its leaves' colour once they have: its kind's, and from gold to russet by the tree
 vec3 tree_gold(vec4 hue, vec3 kind) {
-	float way = fract(hue.x * 3.0 + hue.w);
-	vec3 c = mix(vec3(0.110, 0.087, 0.057), vec3(0.142, 0.092, 0.062), smoothstep(0.10, 0.45, way));
-	c = mix(c, vec3(0.140, 0.065, 0.052), smoothstep(0.52, 0.74, way));
-	if (way > 0.955) c = vec3(0.272, 0.160, 0.064);
-	return mix(c, kind, 0.25) * mix(0.78, 1.28, hue.y);
+	return kind * mix(vec3(1.25, 1.35, 1.1), vec3(0.85, 0.62, 0.85), hue.x) * mix(0.8, 1.2, hue.y);
 }
 
-// The town tints its trees too, for the other look: here a third of that, or in August one in ten stood brown.
-vec3 tree_tint(vec3 c) { return mix(vec3(dot(c, vec3(0.3333))), c, 0.33); }
+// The sky shines through the leaves as well as on them (Godot's BACKLIGHT is for the sun alone), yellower than it came: a leaf
+// lets through nearly as much as it gives back, and half of the crown hangs the other way up.
+const vec3 SKY_THROUGH = vec3(1.45, 1.50, 1.25);
 
-// The sky shines through the leaves as well as on them (Godot's BACKLIGHT is for the sun alone): a leaf lets through nearly as
-// much as it gives back, and half of the crown hangs the other way up. What gets in has been from leaf to leaf, which take its
-// blue: on photographs the shade in a crown is as yellow a green as its sunlit side (17 crowns in eleven of them: on the screen
-// green is 1.2 times the red in the light and 1.3 in the dark, blue six tenths of the green in both).
-const vec3 SKY_THROUGH = vec3(1.90, 1.60, 1.35);
-
-#ifndef TREE      // (the bark's shader is not told the day's light)
-// Low and Medium have no light grid to multiply, only Godot's own even light from the sky: what that falls short of `sky` times itself.
-vec3 sky_short(vec3 sky) { return max(sky - 1.0, vec3(-0.4)) * (0.275 * day_dome.rgb + 0.36 * day_beam.rgb * max(day_sun.y, 0.2)); }
-#endif
-
-const vec3 TWIG = vec3(0.122, 0.102, 0.083);       // bare twigs, gray-brown; with snow on them
+const vec3 TWIG = vec3(0.108, 0.091, 0.076);       // bare twigs, gray-brown; with snow on them
 const vec3 TWIG_SNOW = vec3(0.38, 0.365, 0.355);

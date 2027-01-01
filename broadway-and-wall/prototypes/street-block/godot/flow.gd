@@ -21,7 +21,6 @@ const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_n
 const World = preload("res://world.gd")
 const LOOPS := preload("res://loops.gd")
 const CLOCK := preload("res://city_clock.gd")
-const Live := preload("res://flow_live.gd")
 
 const TEX_W := 4096
 const FADE := 1900.0               # metres: past here a car shrinks away, to nothing at FAR (2 to 3 pixels long: life_flow.gdshader)
@@ -65,9 +64,6 @@ var _seed := 1
 var route := PackedFloat32Array()    # as in the shader's textures
 var drive := PackedFloat32Array()
 var slots: Array = []
-var limit := PackedFloat32Array()    # what a car off the clock goes by (loops.gd)
-var lamps := {}
-var live := Live.new()               # the cars that react to the player, off the clock
 var car_slot := PackedInt32Array()   # per car: its slot, its place in the slot
 var car_i := PackedInt32Array()
 var car_rank := PackedFloat32Array() # out while this is under the density
@@ -225,8 +221,6 @@ func _lay_out() -> void:
 	route = _plan.route
 	drive = _plan.drive
 	slots = _plan.slots
-	limit = _plan.limit
-	lamps = _plan.lamps
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed
 	# the cars: each its paint and its share of the market
@@ -248,7 +242,7 @@ func _lay_out() -> void:
 	total = car_slot.size()
 	# who is out from the start, before anyone looks
 	for c in total:
-		if not _wants(c) or live.taken.has(c):
+		if not _wants(c):
 			car_state[c] = -car_state[c]
 	# the rows: a minute of each lap, by the chunk it passes through and the model
 	var per := {}                        # Vector3i(chunk x, y, model) -> [rows]
@@ -300,12 +294,10 @@ func _lay_out() -> void:
 	_car_img = Image.create_from_data(TEX_W, total / TEX_W + 1, false, Image.FORMAT_RGBAF, cars.to_byte_array())
 	_car_tex = ImageTexture.create_from_image(_car_img)
 	_tex = {"route_tex": _texture(route.duplicate(), 2), "drive_tex": _texture(drive.duplicate(), 2), "inst_tex": _texture(inst, 4), "car_tex": _car_tex}
-	live.begin(self)
 	for m in mats:
 		for k in _tex:
 			m.set_shader_parameter(k, _tex[k])
 	_pools()
-	live.lists()
 
 
 func _row(inst: PackedFloat32Array, si: int, w: int, v: int) -> void:
@@ -425,23 +417,16 @@ func place(c: int) -> Array:
 
 
 func place_at(c: int, when: float) -> Array:
-	if not live.on.is_empty() and live.on.has(c): return live.place_at(c, when)
 	var s: Dictionary = slots[car_slot[c]]
 	var t: float = when - s["t0"]
 	var cyc := floori(t / CYCLE)
 	var ph := t - cyc * CYCLE
 	var k: int = (s["drive"] + posmod(car_i[c] + cyc, s["n"]) * CYCLE + int(ph)) * 2
 	var at := cubic_interpolate_hermite(drive[k], drive[k + 1], drive[k + 2], drive[k + 3], ph - int(ph))
-	var q := place_on(s, _kind(c), at)
-	return [q[0], q[1], lerpf(drive[k + 1], drive[k + 3], ph - int(ph))]
-
-
-# [place, the way it faces] of a car of model m, `at` metres along lap s
-func place_on(s: Dictionary, m: int, at: float) -> Array:
-	var x: float = AXLE[m]
+	var x: float = AXLE[_kind(c)]
 	var q1 := _path(s, at + x); var q0 := _path(s, at - x)
 	var d := (q1 - q0).normalized()
-	return [(q0 + q1) * 0.5 - Vector2(d.y, -d.x) * LEFT[m], d]
+	return [(q0 + q1) * 0.5 - Vector2(d.y, -d.x) * LEFT[_kind(c)], d, lerpf(drive[k + 1], drive[k + 3], ph - int(ph))]
 
 
 static func cubic_interpolate_hermite(x0: float, v0: float, x1: float, v1: float, u: float) -> float:
@@ -480,11 +465,6 @@ func clear_to_cross(a: Vector2, b: Vector2, v: float) -> bool:
 			var m := _kind(c)
 			if absf(d.dot(q[1])) < HALF[m] + 0.9 and absf(d.cross(q[1])) < WIDE[m] + 0.6:
 				return false
-	for c in live.on:                        # (off its lap's place, so maybe in none of those rows)
-		for h in int(long / v / 0.5) + 2:
-			var q := place_at(c, t0 + h * 0.5)
-			var d: Vector2 = a.lerp(b, minf(1.0, h * 0.5 * v / long)) - q[0]
-			if absf(d.dot(q[1])) < HALF[_kind(c)] + 0.9 and absf(d.cross(q[1])) < WIDE[_kind(c)] + 0.6: return false
 	return true
 
 
@@ -584,7 +564,6 @@ var _round_eye := Vector3.INF
 # is, a few a frame (a round takes about six), and all at once if the camera has moved far.
 func _pool() -> void:
 	if eye.y > LIGHT_M + MARGIN:
-		live.rest()
 		if not in_pool.is_empty():
 			_found = {}
 			_swap()
@@ -615,9 +594,6 @@ func _pool() -> void:
 		if away < LIGHT_M + MARGIN:
 			_found[c] = away
 	if _look_at >= _look.size():
-		for c in live.on:
-			var away := Vector3(live.on[c].thing.p.x, 0.0, -live.on[c].thing.p.y).distance_to(eye)
-			if away < LIGHT_M + MARGIN: _found[c] = away
 		_swap()
 
 
@@ -688,7 +664,7 @@ func _should(c: int) -> int:
 	if not trucks.is_empty() and MODELS[car_kind[0][c]] == "car_truck":
 		var i := trucks.bsearch(c)
 		v = 2 if fposmod(i * 0.618034, 1.0) * trucks.size() < minf(sites * 2.0, trucks.size() * 0.6) else 1
-	return v if _wants(c) and not live.taken.has(c) else -v
+	return v if _wants(c) else -v
 
 
 # the cars whose state is to change, a few a frame, each only while the camera cannot see it
@@ -706,14 +682,13 @@ func _settle() -> void:
 			_todo.insert(0, c)           # (in view: it is asked again later)
 			continue
 		var to := _should(c)
-		live.off(c)
 		if absi(to) != absi(car_state[c]):
 			var rng := RandomNumberGenerator.new()
 			rng.seed = _seed + c
 			car_paint[c] = _paint(rng, MODELS[car_kind[absi(to) - 1][c]])
 		car_state[c] = to
 		var col: Color = car_paint[c]
-		_car_img.set_pixel(c % TEX_W, c / TEX_W, Color(col.r, col.g, col.b, live.alpha(c)))
+		_car_img.set_pixel(c % TEX_W, c / TEX_W, Color(col.r, col.g, col.b, maxi(0, to)))
 		changed = true
 	if changed:
 		_car_tex.update(_car_img)
@@ -748,7 +723,6 @@ func _frame_work(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	var t0 := Time.get_ticks_usec()
-	live.step()
 	_follow_camera()
 	_settle()
 	spent_us += Time.get_ticks_usec() - t0
@@ -762,7 +736,6 @@ func _follow_camera() -> void:
 	for m in mats:
 		m.set_shader_parameter("eye", eye)
 		m.set_shader_parameter("clock", CLOCK.now())
-		if live.busy(): m.set_shader_parameter("beat", fposmod(CLOCK.now(), CYCLE))
 	_pool()
 
 

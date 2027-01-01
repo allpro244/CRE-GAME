@@ -1,24 +1,16 @@
-[
- {
-  "name": "price_mix",
-  "run": "for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all 2>&1 | tail -12; done"
- },
- {
-  "name": "price_mix_low",
-  "run": "for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low 2>&1 | tail -12; done"
- },
- {
-  "name": "price_main",
-  "ref": "536943be360a0b52e447d083e8bf805b8b97e4b4",
-  "run": "for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all 2>&1 | tail -12; done"
- },
- {
-  "name": "price_main_low",
-  "ref": "536943be360a0b52e447d083e8bf805b8b97e4b4",
-  "run": "for s in mason.gdshader walls.gdshader trim.gdshader roofs.gdshader street.gdshader paving.gdshader ground.gdshader sea.gdshader far_shore.gdshader foliage.gdshader distant_tree.gdshader kit.gdshader life_car.gdshader life_flow.gdshader life_people.gdshader; do [ -f /tmp/dev/$s ] && bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low 2>&1 | tail -12; done"
- },
- {
-  "name": "drive2",
-  "run": "for p in town car walls odd; do echo \"== $p\"; timeout 700 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|alsa\\|libpulse\\|status < 0\\|p_font\\|audio' | tail -25; done"
- }
-]
+[{"name":"wat_far","town":"natural","asks":[
+   "8|w_d:65,-624,915,141,-0.829,10.1,11,clear,40;w_c:-35,-24,894,240,-0.489,15.2,5,clear,63",
+   "8|w_h:-235,-524,580,281,-0.555,10.2,11,clear,40;w_s07:515,776,2246,331,-0.810,15.5,5,clear,71"]},
+ {"name":"wat_near","town":"natural","asks":[
+   "8|w_water:330,-500,190,150,-0.22;w_quay:-235,-524,120,281,-0.5,15.5,6,clear,60",
+   "8|w_f:0,-900,300,180,-0.75,9,9,clear,55;w_g:-500,-300,500,60,-0.5,16.5,6"]},
+ {"name":"wat_sky","town":"natural","asks":[
+   "8|w_over:65,-624,915,141,-0.829,13,10,overcast,40",
+   "old 8|old_d:65,-624,915,141,-0.829,10.1,11,clear,40;old_h:-235,-524,580,281,-0.555,10.2,11,clear,40",
+   "at=low 8|low_d:65,-624,915,141,-0.829,10.1,11,clear,40;low_h:-235,-524,580,281,-0.555,10.2,11,clear,40",
+   "8|w_rain:330,-500,190,150,-0.22,15,6,rain",
+   "8|w_jan:-235,-524,580,281,-0.555,13,1,snow,40"]},
+ {"name":"wat_base","town":"natural","ref":"128df115e53414c67cbf8016963058b3b714e15f","asks":[
+   "8|b_d:65,-624,915,141,-0.829,10.1,11,clear,40;b_c:-35,-24,894,240,-0.489,15.2,5,clear,63",
+   "8|b_h:-235,-524,580,281,-0.555,10.2,11,clear,40;b_water:330,-500,190,150,-0.22",
+   "8|b_f:0,-900,300,180,-0.75,9,9,clear,55;b_quay:-235,-524,120,281,-0.5,15.5,6,clear,60;b_s07:515,776,2246,331,-0.810,15.5,5,clear,71"]}]

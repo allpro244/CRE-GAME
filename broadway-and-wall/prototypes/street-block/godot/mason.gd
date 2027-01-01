@@ -939,8 +939,7 @@ static func _legs(b: Dictionary, tops: PackedFloat32Array) -> Array:
 
 # A building's plan from above: its main block and its legs, [[four corners, height], ...], the main block first.
 static func parts(b: Dictionary) -> Array:
-	var wings: Array = b.get("wings", [])
-	return [[_ring(b), float(b.get("h", 0.0))]] + wings.map(func(w: Dictionary) -> Array: return [w.quad, float(w.h)])
+	return [[_ring(b), float(b.get("h", 0.0))]] + b.get("wings", []).map(func(w): return [w.quad, float(w.h)])
 
 
 # a point of a design (its own metres from its middle) in the town, bent as mason/src/out.rs Place::stand bends it

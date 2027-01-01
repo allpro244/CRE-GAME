@@ -6,7 +6,6 @@
 // leaves, grit. Each grain fades to its own average before a pixel can no longer hold it.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
-#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
 #include "res://roof_look.gdshaderinc"
@@ -39,13 +38,6 @@ void vertex() {
 		v_at = roof_corner(VERTEX_ID);
 		v_first = vec3(w_p.xz, v_at.z);
 		if (v_roof == 0.0 || floor(v_roof) == ROOF_PAVE || floor(v_roof) == ROOF_EDGE) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
-		// The metal, enamel and glass between the windows of a tower, picked under a yellower light, came out powder blue in the sun.
-		// On real ones they are grey: a blue one keeps a third of its blue. (Navy, teal, dark glazed tile, pools and slate keep all.)
-		float grey = dot(COLOR.rgb, WALL_LIGHT);
-		float blue = COLOR.b - COLOR.r;
-		if (v_roof == 0.0 && v_kind.z < 0.5 && COLOR.g > COLOR.r && COLOR.b - COLOR.g > 0.25 * blue && blue > 0.1 * grey
-			&& (v_kind.x > 0.28 && v_kind.x < 0.7 ? v_kind.y > 0.04 || grey > 0.12 : v_kind.x > 0.09 && v_kind.x < 0.82 && abs(w_n.y) < 0.3))
-			COLOR.rgb = mix(COLOR.rgb, grey * vec3(0.98, 1.0, 1.03), 0.67 * smoothstep(0.1, 0.4, blue / grey) * smoothstep(0.04, 0.08, grey));
 	}
 }
 
@@ -107,21 +99,10 @@ void fragment() {
 	} else if (grain == 6) {   // a lamp, a lit window
 		EMISSION = COLOR.rgb * lamp_gain;
 	}
-	if (floor(v_roof) == ROOF_PATINA) {
-		vec2 eave = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
-		if (photo_look.x > 0.75) alb *= roof_pans(dot(w_p.xz, eave), w_p.y, f);
-	} else if (v_roof > 0.5) {
+	if (v_roof > 0.5) {
 		vec2 lean = vec2(0.0);
-		float way;
-		float room;
-		roof_face(INV_VIEW_MATRIX, v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, metal, lean, way, room);   // (the low settings: tones alone)
+		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, lean);   // (the low settings: tones alone)
 		if (lean != vec2(0.0)) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
-		if (photo_look.x > 0.75 && room > 0.0 && n.y > 0.99) {
-			vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
-			roof_stand((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, way, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz, roof_pixel(VERTEX, PROJECTION_MATRIX, VIEWPORT_SIZE, pixel_share),
-				length(VERTEX), 0.85 * room, alb, up, rough);
-			NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
-		}
 	}
 	// rain darkens what faces up and leaves a sheen
 	float wet = city_wet * smoothstep(0.4, 0.9, n.y);

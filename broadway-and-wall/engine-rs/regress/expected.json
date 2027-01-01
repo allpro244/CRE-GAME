@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4ba819bd628bae5a",
+  "fnv": "e7f22f056e60e9c7",
   "month": 1,
   "cash": 2505701,
-  "why": "#2265: a closing and a building cost people and a fixed bill, private owners buy, and firms rank deals by the dollars they earn"
+  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b6beee5431e08621",
+  "fnv": "c5b1bd332194e776",
   "month": 13,
   "cash": 1856720.8927327537,
-  "why": "#2265: a closing and a building cost people and a fixed bill, private owners buy, and firms rank deals by the dollars they earn"
+  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3848b10ebab89f3a",
+  "fnv": "ccccbcb4f963f1fc",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2265: a closing and a building cost people and a fixed bill, private owners buy, and firms rank deals by the dollars they earn"
+  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2650511321f89997",
+  "fnv": "8b0d631c3b5248f1",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2265: a closing and a building cost people and a fixed bill, private owners buy, and firms rank deals by the dollars they earn"
+  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "84415bef653056dc",
+  "fnv": "3a400c51e62ee73b",
   "month": 240,
   "cash": 137923.2287069526,
-  "why": "#2265: a closing and a building cost people and a fixed bill, private owners buy, and firms rank deals by the dollars they earn"
+  "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
  }
 }

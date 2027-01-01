@@ -1,5 +1,5 @@
-# Landmark towers (step 6): the game's own signature forms, built from the parts
-# the page sends in payload.landmarks (src/godot/landmarks.ts). Each part is a
+# The older landmark towers a player can build: the game's own signature forms, from the parts
+# the page sends with the building (src/godot/landmarks.ts). Each part is a
 # block (vol), a skin lofted through sections (loft: tapers, twists, domes,
 # spires) or a small piece (inst: pinnacle, mast, fin...). The walls use the
 # city's wall materials, so a landmark wears the same windows as its street.
@@ -36,12 +36,13 @@ func _fam(f: String) -> String:
 	return mapped if W.wall_mats.has(mapped) else W.FAC.DEFAULT_FAMILY
 
 
+# A part's metal: its colour comes as a share of the trim's (plan.ts SIG_GOLD), in linear light.
+var _trim := Color8(0xd8, 0xd0, 0xbe).srgb_to_linear()
 func _metal(col) -> ShaderMaterial:
 	var c := Color(0.75, 0.77, 0.8)
-	if col is Array and col.size() >= 3:
-		c = Color(float(col[0]), float(col[1]), float(col[2]))
-		if c.r > 1.0 or c.g > 1.0 or c.b > 1.0:
-			c = Color(c.r / 255.0, c.g / 255.0, c.b / 255.0)
+	if col is Color: c = col
+	elif col is Array and col.size() >= 3:
+		c = Color(float(col[0]) * _trim.r, float(col[1]) * _trim.g, float(col[2]) * _trim.b).linear_to_srgb()
 	var key := c.to_html()
 	if not metal.has(key):
 		metal[key] = W._flat(c, 0.3, 0.8)
@@ -138,25 +139,13 @@ func _inst(mb, p: Dictionary) -> void:
 		"fin": _blade(mb, m, x, y, z, z + (s * sz if p.get("sz") != null else 10.0 * s), 0.35 * s, 0.9 * s, rot + PI / 2)
 		"crownpier": _post(mb, m, x, y, z, z + 6.0 * s, 0.9 * s, 0.7 * s, 4, rot + PI / 4)
 		"column": _post(mb, m, x, y, z, z + 9.0 * s, 0.55 * s, 0.5 * s, 10, rot)
-		"helipad": _post(mb, _metal([0.3, 0.3, 0.32]), x, y, z, z + 0.4, 9.0 * s, 9.0 * s, 16, rot)
-		"dish": _post(mb, _metal([0.85, 0.85, 0.85]), x, y, z, z + 1.2 * s, 1.6 * s, 0.4 * s, 10, rot)
+		"helipad": _post(mb, _metal(Color(0.3, 0.3, 0.32)), x, y, z, z + 0.4, 9.0 * s, 9.0 * s, 16, rot)
+		"dish": _post(mb, _metal(Color(0.85, 0.85, 0.85)), x, y, z, z + 1.2 * s, 1.6 * s, 0.4 * s, 10, rot)
 		_: _post(mb, m, x, y, z, z + 4.0 * s, 0.6 * s, 0.3 * s, 6, rot)
 
 
-func build(world: Node3D, list: Array) -> void:
-	W = world
-	for lm in list:
-		var mb = W.MB.new()
-		parts_into(world, mb, lm)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mb.commit()
-		mi.name = "landmark_%s_%s" % [lm["key"], lm["bbl"]]
-		add_child(mi)
-	print("LANDMARKS built %d" % list.size())
-
-
-# One landmark's parts into a mesh builder: the city's own (build) and a player's landmark form on a
-# building the game put up later (world.gd _dyn_building, dynItems.ts signatureParts)
+# One landmark's parts into a mesh builder: a player's landmark form on a building the game put up (world.gd _dyn_building,
+# dynItems.ts signatureParts)
 func parts_into(world: Node3D, mb, lm: Dictionary) -> void:
 	W = world
 	for p in lm["parts"]:

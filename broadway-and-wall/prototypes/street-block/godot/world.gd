@@ -20,7 +20,6 @@ var chunks: Dictionary = {}     # cell key -> MeshInstance3D
 var cell_of_bbl: Dictionary = {}
 var vols_by_cell: Dictionary = {}   # cell key -> [building dicts]
 var lm_parts: Node3D = null   # a landmarks.gd kept to draw a player's landmark form (parts_into)
-var landmark_bbls: Dictionary = {}   # lots whose landmark form (landmarks.gd) replaces their volumes
 var dyn: Dictionary = {}        # bbl -> dyn item (replaces the payload's volumes on that lot)
 var lot_ring: Dictionary = {}   # bbl -> PackedVector2Array (payload frame)
 var wall_mats: Dictionary = {}
@@ -663,7 +662,7 @@ func _plan_block_families() -> void:
 				adjacent[id].append(other)
 				adjacent[other].append(id)
 			sides[Vector4(a.x,a.y,b.x,b.y)]=id
-		if p.get("product","")!="" or p.has("design") or p.has("signature") or landmark_bbls.has(id):
+		if p.get("product","")!="" or p.has("design") or p.has("signature"):
 			reserved[id]=true
 	var offices := {}
 	var ground := {}
@@ -4293,7 +4292,7 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 	var ix := PackedInt32Array()
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b.get("bbl", ""))
-		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl) or mason.of.has(bbl)):
+		if bbl != "" and (dyn.has(bbl) or mason.of.has(bbl)):
 			continue
 		var y0 := float(b["base"])
 		var y1 := float(b["height"])
@@ -4702,24 +4701,16 @@ func _start_field() -> void:
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
-# Landmark lofts bypass _volume. Sample each section at its own elevation.
-# Dynamic landmarks already submit their solid parts through _volume.
-func _field_landmark(lm: Dictionary, include_solids: bool) -> void:
+# A landmark's lofts bypass _volume, which its solid parts go through. Sample each section at its own elevation.
+func _field_landmark(lm: Dictionary) -> void:
 	for part in lm.get("parts",[]):
-		if part.t == "vol" and include_solids:
-			_field_plates.append([_ring2(part.r),float(part.z1)])
-		elif part.t == "loft":
+		if part.t == "loft":
 			for section in part.secs:
 				_field_plates.append([_ring2(section.r),float(section.z)])
 
 
 func _bind_field() -> void:
 	if not reflection_field: return
-	for lm in P.get("landmarks",[]):
-		_field_landmark(lm,true)
-	if not _field_plates.is_empty():
-		reflection_field.replace("landmarks",_field_plates)
-		_field_plates = []
 	reflection_field.flush()
 	var r := reflection_field.bounds
 	if roofs_mat is ShaderMaterial:
@@ -4938,7 +4929,7 @@ func _job_step(job: Dictionary, rest_at := 0) -> bool:
 # one of the cell's own buildings, unless the game has changed its lot
 func _cell_volume(mb: MB, b: Dictionary) -> void:
 	var bbl := str(b["bbl"])
-	if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+	if bbl != "" and dyn.has(bbl):
 		return
 	var had := whole.size()
 	if bbl != "" and mason.stock(b, whole, _field_plates if _capture_field else null):
@@ -5108,7 +5099,7 @@ func _plan_lots() -> void:
 		if b.has("was"): b["was2"] = _ring2(b["was"])      # (before it was drawn out to its lot: src/godot/fillLots.ts)
 		if b.has("fill"): b["fill2"] = _ring2(b["fill"])
 		var lot := str(b["bbl"])
-		if lot == "" or str(b["deco"]) != "" or landmark_bbls.has(lot): continue
+		if lot == "" or str(b["deco"]) != "": continue
 		if not by_lot.has(lot): by_lot[lot] = [b]
 		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
 		else: by_lot[lot].append(b)
@@ -5121,7 +5112,7 @@ func _plan_lots() -> void:
 		if not vols_by_cell.has(key):
 			vols_by_cell[key] = []
 		vols_by_cell[key].append(b)
-		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])) and not mason.of.has(str(b["bbl"])):
+		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not mason.of.has(str(b["bbl"])):
 			prop_owner = str(b["bbl"])
 			_roof_kit(b, r)
 			prop_owner = ""
@@ -5254,7 +5245,7 @@ var arcade_cache := {}
 
 func _arcade_plan(b: Dictionary, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
-	if float(b["base"]) > 0.5 or bbl == "" or landmark_bbls.has(bbl):
+	if float(b["base"]) > 0.5 or bbl == "":
 		return {}
 	if arcade_cache.has(bbl):
 		return arcade_cache[bbl]
@@ -6428,7 +6419,7 @@ const WALKUPS := ["brick", "buff", "brownstone", "castiron", "gothic", "romanesq
 
 func _wall_kit(b: Dictionary) -> void:
 	var bbl := str(b["bbl"])
-	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or landmark_bbls.has(bbl) or bbl == "":
+	if float(b["base"]) > 0.5 or str(b["deco"]) != "" or bbl == "":
 		return
 	var floors := int(b["floors"])
 	var year := int(b["year"])
@@ -6677,7 +6668,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		var tint := _tint(bbl)
 		# a landmark form the player picked: its parts in place of the block (landmarks.gd)
 		if it.get("sig") is Dictionary:
-			if _capture_field: _field_landmark(it["sig"],false)
+			if _capture_field: _field_landmark(it["sig"])
 			if lm_parts == null:
 				lm_parts = preload("res://landmarks.gd").new()
 			lm_parts.parts_into(self, mb, it["sig"])
@@ -7354,7 +7345,7 @@ func _site_mat(key: String) -> Material:
 # one is under facade work if it is pre-war masonry and its seed says so: about one in 80.
 func _renovating(b: Dictionary, fam: String) -> bool:
 	var bbl := str(b["bbl"])
-	if bbl == "" or landmark_bbls.has(bbl) or str(b["deco"]) != "" or finishes.has(bbl):
+	if bbl == "" or str(b["deco"]) != "" or finishes.has(bbl):
 		return false
 	var k: int = style_info.get(fam, {}).get("kind", -1)
 	return int(b["year"]) < 1940 and k in [FAC.K_BRICK, FAC.K_STONE, FAC.K_CASTIRON, FAC.K_ROMAN, FAC.K_TERRA] \
@@ -8425,8 +8416,6 @@ func build(payload: Dictionary) -> void:
 	_ashore(P)
 	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
 	streets.begin(self)
-	for lm in P.get("landmarks", []):
-		landmark_bbls[str(lm["bbl"])] = true
 	var lane := await _aside(streets.index_ground)
 	await _make_materials()
 	mason.begin(self)
@@ -8481,12 +8470,6 @@ func build(payload: Dictionary) -> void:
 	print(streets.timing())
 	ph["yards"] = _since(tp); tp = _clock()
 	going_up("last", 1)
-	if not landmark_bbls.is_empty():
-		var lmn := preload("res://landmarks.gd").new()
-		add_child(lmn)
-		lmn.build(self, P["landmarks"])
-		await breathe("landmarks")
-	ph["landmarks"] = _since(tp); tp = _clock()
 	await _build_props()
 	if not dyn.is_empty(): _props_follow_dyn(dyn.keys())     # (told before the town went up: shell.gd _tell_early)
 	_load_sites()

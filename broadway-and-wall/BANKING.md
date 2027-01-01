@@ -176,9 +176,9 @@ through its spread:
 
 | type | will extend when | fee / bump / paydown, healthy (stretched) |
 |---|---|---|
-| bank | healthy, or stretched with a file > 45 | 1% / +1.5 / 3% (2% / +3.0 / 8%) |
-| life | the same as a bank | 1% / +1.0 / 5% (2% / +2.0 / 10%) |
-| conduit (special servicer) | healthy only; the relationship counts for nothing | 1% / +0.5 / 5% (2% / +1.5 / 10%) |
+| bank | healthy, and the building covers the interest | 1% / +1.5 / 3% (2% / +3.0 / 8%) |
+| life | stretched or better | 1% / +1.0 / 5% (2% / +2.0 / 10%) |
+| conduit (special servicer) | healthy only | 1% / +0.5 / 5% (2% / +1.5 / 10%) |
 | fund | stretched or better | 2% / +3.0 / 0, always |
 | fund that BOUGHT this note | never | — |
 
@@ -263,26 +263,25 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
-5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
-   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
-   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
-   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
-   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
-   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
-   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
-   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
-   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
-   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
-   each desk's coupon before choosing, so it is in the row's `ratePct`, and
-   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
-   desk's extension test reads the firm's file at that desk, as it reads
-   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
-   mapped: the file's advance (`relAdvance`) and crunch ease, which the
-   street's quote does not take, and the events whose paths rivals do not
-   have (a servicing year closing a default file, a job delivered, a note
-   bought, a facility refinancing). Since 9.08b (below) the file no longer
-   prices the coupon; it earns advance, the crunch ease and the desk's
-   patience with an extension.
+5. **One lender file, made of what happened (2069 report, `lenderfile.rs`).** The
+   0 to 100 score is gone. It moved by amounts set by eye, gave nothing for years
+   of paying a loan across several buildings, and by the end changed almost
+   nothing: whether an insurer short of capital gave more time. A borrower's file
+   at a lender is now its history: borrowing since, loans closed, money lent,
+   months paid and months late, and its share of what the borrower owed anyone
+   over five years (`GameState.lenderFiles`, `Rival.owed5`; private owners' off
+   their loans). Two things read it, for every borrower alike:
+   - **A bank's rate.** 12.9 basis points off at the whole of a borrower's
+     lending over five years (Bharath, Dahiya, Saunders and Srinivasan), less in
+     easy credit and more in a crunch, 20 points of swing (Bolton, Freixas,
+     Gambacorta and Mistrulli, BIS WP 417). Nothing while a loan there is late,
+     nor for ten years after that bank lost money on the borrower.
+     Insurers, the agency and the bond lender give nothing for it: the rate they
+     quote is what the loan sells for.
+   - **The credit page's lender pillar:** months with every loan paid, of the
+     months with a loan, over the ten years a lender looks back (`payLog`).
+   More time at a loan's date is decided by what the lender can carry and what the
+   building earns, not by who asks.
 
 6. **The record prices the name (competitor rebuild step 9.08b).** The
    relationship curve (`REL_MAX`, a cap by desk kind set by eye) is gone. For

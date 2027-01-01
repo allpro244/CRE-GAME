@@ -8,6 +8,7 @@ use crate::jsnum::{max, min};
 use crate::state::types::*;
 use crate::state::JsMap;
 use super::maturities::Town;
+use super::tables as T;
 use super::{dealview, firmplans, holding, mark, rivaldebt, room, workout};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }

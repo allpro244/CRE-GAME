@@ -27,4 +27,4 @@ mkdir -p /tmp/dev
 bash tools/package-mason.sh --linux /tmp/dev 2>&1 | tail -3
 bash tools/shell-dev.sh /tmp/dev
 ls /tmp/dev/addons/mason/bin/* ; ls /tmp/dev/.godot/imported | wc -l; du -sh /tmp/dev assets /tmp/pics/payloads
-ls -la assets/life/cars.bin assets/props/street_kit | head -40; sha256sum assets/life/cars.bin assets/props/street_kit/*.glb | head -40
+ls -la assets/life/cars.bin; ls assets/props/street_kit | wc -l; sha256sum assets/life/cars.bin assets/props/street_kit/signal.glb

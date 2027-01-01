@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
+#include "res://car_under.gdshaderinc"
 global uniform float city_snow;
 uniform vec3 paint = vec3(0.5);
 uniform float own = 1.0;      // (life_car.gdshader's, where it was parked)
@@ -30,7 +31,7 @@ varying flat vec2 ahead;     // the way it points, in the world
 
 void vertex() {
 	vc = COLOR;
-	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 ? vec3(0.0, 0.5, 0.0) : VERTEX + vec3(sign(VERTEX.x) * WIDE.x, 0.0, sign(VERTEX.z) * WIDE.y) * spread(0.0);
+	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 || photo_look.x > 0.75 && under_near(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz) ? vec3(0.0, 0.5, 0.0) : VERTEX + vec3(sign(VERTEX.x) * WIDE.x, 0.0, sign(VERTEX.z) * WIDE.y) * spread(0.0);
 	VERTEX = no_sign(VERTEX, UV, paint);
 	mp = VERTEX;
 	mn = NORMAL;

@@ -6,7 +6,6 @@ shader_type spatial;
 render_mode cull_disabled;
 
 global uniform float city_season;
-global uniform vec4 photo_look;         // x: 1 the photographic look, 0 the look before (photo_look.gd)
 varying float hgt;
 
 void vertex() {
@@ -21,7 +20,7 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	float sz = city_season;
 	c = mix(c, c * vec3(1.25, 1.1, 0.6), smoothstep(0.2, 0.45, sz) * 0.6);
-	c = mix(c, photo_look.x > 0.5 ? vec3(0.255, 0.208, 0.130) : vec3(0.5, 0.43, 0.27), smoothstep(0.45, 0.8, sz));      // (dead grass gives back a quarter of the light)
+	c = mix(c, vec3(0.5, 0.43, 0.27), smoothstep(0.45, 0.8, sz));
 	c *= 0.55 + 0.45 * smoothstep(0.0, 0.35, hgt);
 	ALBEDO = c;
 	ROUGHNESS = 0.9;

@@ -23,7 +23,6 @@ var _drawn := {}             # those of them that lie on a stretch here
 var added: Array = []        # the crosswalks drawn here that it does not know, as its own are kept: [middle, across the street, half]
 const WALK_CELL := 20.0
 var _walk_cells := {}        # cell -> the crosswalks drawn here (see on_walk)
-var full := false            # cars at both kerbs of the narrow streets (see _sides)
 
 
 func _init(streets) -> void:
@@ -152,11 +151,11 @@ func _green(st: Dictionary) -> float:
 
 # How much of the light a road gives back. One in ten was paved this year; the most are ten to twenty years old.
 static func _tone(h: float, k: float) -> float:
-	if h < 0.10: return 0.040 + 0.012 * k
-	if h < 0.28: return 0.058 + 0.018 * k
-	if h < 0.74: return 0.078 + 0.024 * k
-	if h < 0.94: return 0.102 + 0.022 * k
-	return 0.128 + 0.026 * k
+	if h < 0.10: return 0.043 + 0.012 * k
+	if h < 0.27: return 0.066 + 0.02 * k
+	if h < 0.72: return 0.095 + 0.03 * k
+	if h < 0.93: return 0.125 + 0.025 * k
+	return 0.16 + 0.04 * k
 
 
 # The kerb on this side of a stretch: where the plan says it is, or (the widest roads lie off their middle, or are wider than the
@@ -237,16 +236,6 @@ func _junction(n: Dictionary) -> void:
 		l.st.cuts[l.end] = l.cut
 
 
-# How many ways cars go on from here: a street may run out on a wide place where no other ends, only their lines cross.
-func _ways(at: Vector2) -> int:
-	var out := 0
-	var c := Vector2i((at / 20.0).floor())
-	for i in 9:
-		for j: Vector2 in S.plan._junctions.get(c + Vector2i(i % 3 - 1, i / 3 - 1), []):
-			if j.distance_to(at) < 9.0: out += S.plan.ways_from[j]
-	return out
-
-
 # A crosswalk over each street at each junction, in line with the footway it carries on: where streets.gd has one, there; else
 # where both kerbs can take it.
 func _walks(st: Dictionary) -> void:
@@ -255,8 +244,7 @@ func _walks(st: Dictionary) -> void:
 	for e in 2:
 		var node: Dictionary = nodes[st.nodes[e]]
 		if S.plan.in_plaza(node.at): continue
-		# (two streets that end in each other at a corner have them too; round a mere bend only the crossings the town has)
-		var meets: bool = node.legs.size() > 2 or (node.legs.size() == 2 and not node.has("bend")) or (node.legs.size() == 1 and _ways(node.at) > 2)
+		var meets: bool = node.legs.size() > 2      # (elsewhere only the crossings the town has: people walk there and cars stop)
 		if S.edge != null and S.edge.lonely(node.at, S.edge.country): continue
 		var o: Vector2 = st.a if e == 0 else st.a + st.t * st.len
 		var d: Vector2 = st.t if e == 0 else -st.t
@@ -275,8 +263,8 @@ func _walks(st: Dictionary) -> void:
 						_drawn[cr] = true
 		if x == INF and meets and not slant and st.len - st.cuts[0] - st.cuts[1] > 16.0:
 			for back: float in [1.9, 3.3, 4.9, 6.5, 8.1, 11.0, 14.0, 17.0, 20.0, 23.0, 26.0]:
-				# (a wide road's corners are rounder, or cut off by a slip road; a wide place begins where the houses end)
-				if back > 5.0 and ((p.half < 5.0 and node.legs.size() > 1) or st.len - st.cuts[0] - st.cuts[1] < 16.0 + 2.0 * back): break
+				# (a wide road's corners are rounder, or cut off by a slip road)
+				if back > 5.0 and (p.half < 5.0 or st.len - st.cuts[0] - st.cuts[1] < 16.0 + 2.0 * back): break
 				var q: Vector2 = o + d * (st.cuts[e] + back)
 				if S.on_footway(q + nl * (st.left + 0.7)) and S.on_footway(q - nl * (st.right + 0.7)) and not S.on_footway(q) and not S.plan.in_plaza(q):
 					x = st.cuts[e] + back
@@ -345,23 +333,20 @@ func off_record(known: Array) -> void:
 			var empty := true
 			for i in int((st.len - st.cuts[0] - st.cuts[1]) / 3.0): empty = empty and not _near(parked, line + st.t * (st.cuts[0] + i * 3.0) - n * 1.15)
 			if not empty: continue
-			var taken: float = 0.14 if S.plan.thin_at(line + st.t * st.len * 0.5 + n * 8.0) else S.FULL
-			var more: bool = st.more[1 - side]
-			var rows: Dictionary = S._more_rows if more else S._spare
-			var at: float = st.cuts[0] + (7.0 if more else 8.5)
+			var full: float = 0.14 if S.plan.thin_at(line + st.t * st.len * 0.5 + n * 8.0) else S.FULL
+			var at: float = st.cuts[0] + 8.5
 			while true:
 				var h := fposmod(st.seed * 97.0 + at * 0.618, 1.0)
-				if more: h = S.hsh(line.x + at, line.y - at, 16)
-				var kind: String = S.CARS[int(h * S.CARS.size())] if h > 0.05 else "car_taxi"
+				var kind: String = S.CARS[int(h * S.CARS.size())] if h > 0.06 else "car_taxi"
 				var long: float = S._car_len(kind)
-				if at + long > st.len - st.cuts[1] - (6.5 if more else 8.0): break
+				if at + long > st.len - st.cuts[1] - 8.0: break
 				var q: Vector2 = line + st.t * (at + long * 0.5) - n * 1.15
-				if S.hsh(q.x, q.y, 17) < taken and S._may_park(q, st.t, -n, long) and not on_walk(q, long):
+				if S.hsh(q.x, q.y, 17) < full and S._may_park(q, st.t, -n, long) and not on_walk(q, long):
 					q += n * (S.hsh(q.y, q.x, 21) - 0.5) * 0.12
 					# (right-hand traffic: the kerb is on a car's right)
 					var x := Transform3D(Basis(Vector3.UP, S._yaw_of(_left(n)) - PI * 0.5 + (S.hsh(q.x, q.y, 22) - 0.5) * 0.04), S.g3(q.x, q.y, 0.04))
-					rows.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
-				at += long + (0.6 if more else 1.0) + 0.6 * fposmod(h * 31.0, 1.0)
+					S._spare.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
+				at += long + 1.0 + 0.6 * fposmod(h * 31.0, 1.0)
 
 
 # ------------------------------------------------------------------ the sheets
@@ -387,12 +372,11 @@ func lay(mb, M: Dictionary) -> void:
 		var st: Dictionary = of.st
 		var pts := []
 		for q: Vector2 in hull: pts.append(Vector2((q - st.a).dot(st.t), (q - st.a).dot(_left(st.t))))
-		junctions.append([st, pts, st.cuts[0], st.len - st.cuts[1], true, _box(n, of)])
-	var sheets := junctions + streets + (_painted_off() if S._opens() else [])
-	var at := _heights(sheets)
+		junctions.append([st, pts, st.cuts[0], st.len - st.cuts[1], true])
+	var at := _heights(junctions + streets)
 	for i in at.size():
-		var of: Array = sheets[i]
-		_sheet(mb, mat, of[0], of[1], of[2], of[3], of[4], HEIGHT + STEP * at[i], of[5] if of.size() > 5 else Vector2(-1.0, -1.0))
+		var of: Array = junctions[i] if i < junctions.size() else streets[i - junctions.size()]
+		_sheet(mb, mat, of[0], of[1], of[2], of[3], of[4], HEIGHT + STEP * at[i])
 	for st in stretches: _signs(mb, M, st)
 	# (a crossing that lies on no stretch keeps plain bars, unless there are some beside it)
 	for cr in S.crossings:
@@ -460,50 +444,6 @@ static func _cells_of(ring: PackedVector2Array, box: Rect2) -> Array:
 	return out
 
 
-# The box nobody may stop in, painted on one in five of the larger crossings that are square: from where to where along the bigger
-# street `of`, or -1, -1.
-func _box(n: Dictionary, of: Dictionary) -> Vector2:
-	var none := Vector2(-1.0, -1.0)
-	if n.legs.size() < 4 or of.st.left + of.st.right < 9.0 or S.hsh(n.at.x, n.at.y, 17) > 0.2: return none
-	if S.edge != null and S.edge.country.has(of.st.p.id): return none
-	var wide := 0.0
-	for l in n.legs:
-		var along := absf(l.out.dot(of.out))
-		if along > 0.97: continue
-		if along > 0.2: return none
-		wide = maxf(wide, minf(l.left, l.right))
-	if wide < 3.5: return none
-	var x: float = 0.0 if of.end == 0 else of.st.len
-	return Vector2(x - wide + 0.3, x + wide - 0.3)
-
-
-# The ground nothing drives over that is too small for a square of its own (street_plan.gd find_plazas): the city paints it off,
-# white bars aslant in a line. As sheets: [.., the way across its bars, -2].
-func _painted_off() -> Array:
-	var out := []
-	for ring: PackedVector2Array in S.plan.spare:
-		var mid: Vector2 = S.W._centroid(ring)
-		var c := Vector2i((mid / MEET).floor())
-		var st := {}
-		var near := INF
-		for x in range(c.x - 4, c.x + 5):
-			for y in range(c.y - 4, c.y + 5):
-				for i: int in _cells.get(Vector2i(x, y), []):
-					if nodes[i].legs.is_empty() or nodes[i].at.distance_to(mid) > near: continue
-					near = nodes[i].at.distance_to(mid)
-					st = _main(nodes[i]).st
-		if st.is_empty() or (S.edge != null and S.edge.lonely(mid, S.edge.country)): continue
-		var pts := []
-		var long := 0.0; var way := 0.0
-		for i in ring.size():
-			var q: Vector2 = ring[i] - st.a; var e := ring[(i + 1) % ring.size()] - ring[i]
-			pts.append(Vector2(q.dot(st.t), q.dot(_left(st.t))))
-			if e.length() < long: continue
-			long = e.length(); way = e.angle() - st.t.angle()
-		out.append([st, pts, st.cuts[0], st.len - st.cuts[1], false, Vector2(way + PI * 0.25, -2.0)])
-	return out
-
-
 # a corner of a stretch: square to it, or where it bends along the line it shares with the next
 func _end(st: Dictionary, e: int, s: float, off: float) -> Vector2:
 	if st.turn[e] == null: return Vector2(s, off)
@@ -513,10 +453,8 @@ func _end(st: Dictionary, e: int, s: float, off: float) -> Vector2:
 	return Vector2(clampf((line[0] - q).cross(line[1]) / k, s - 8.0, s + 8.0), off)
 
 
-func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float, junction: bool, z: float, box: Vector2) -> void:
+func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float, junction: bool, z: float) -> void:
 	var p: Dictionary = st.p
-	var barred := box.y < -1.5
-	junction = junction or barred
 	var wild: bool = S.edge != null and S.edge.country.has(p.id)
 	var sides := _sides(st)
 	var line := 0
@@ -528,21 +466,11 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 	var walks := 0 if fposmod(st.seed * 17.0, 1.0) < 0.66 else (1 if fposmod(st.seed * 17.0, 1.0) < 0.86 else 2)
 	var what := Vector2(line + sides[1] * 4 + sides[0] * 32 + walks * 256 + (1024 if junction else 0), _middle(st))
 	var c0 := Color(lo, hi, st.right, st.left)
-	var c1 := Color(box.x if junction else st.walks[0], box.y if junction else st.walks[1], st.seed, st.tone)
+	var c1 := Color(st.walks[0], st.walks[1], st.seed, st.tone)
 	var col := Color(st.med / 4.0, fposmod(st.seed * 41.0, 1.0), st.tan / 255.0, 1.0)
 	var at := func(q: Vector2) -> Vector3:
 		var w: Vector2 = st.a + st.t * q.x + _left(st.t) * q.y
 		return S.g3(w.x, w.y, z)
-	if barred:
-		# (round its middle, which tells the shader how far from the edge it is)
-		var mid := Vector2.ZERO
-		for q: Vector2 in pts: mid += q / pts.size()
-		for i in pts.size():
-			var a: Vector2 = pts[i]; var b: Vector2 = pts[(i + 1) % pts.size()]; var half := (a + b) * 0.5
-			mb.wquad(mat, at.call(mid), at.call(a), at.call(half), at.call(b), Vector3.UP, [mid, a, half, b], what, col, c0, c1)
-			var cols: PackedColorArray = mb._cur["c"]
-			cols[cols.size() - 4] = Color(col.r, col.g, col.b, 1.0 - absf((mid - a).cross((b - a).normalized())) / 20.0)
-		return
 	for i in range(1, pts.size() - 1, 2):
 		var d: Vector2 = pts[mini(i + 2, pts.size() - 1)]
 		mb.wquad(mat, at.call(pts[0]), at.call(pts[i]), at.call(pts[i + 1]), at.call(d), Vector3.UP, [pts[0], pts[i], pts[i + 1], d], what, col, c0, c1)
@@ -606,21 +534,6 @@ func _signs(mb, M: Dictionary, st: Dictionary) -> void:
 			S._arrow(mb, mat, at.call(held[e] + 7.0, TAKEN[side] + room * w[0]), fwd, way)
 
 
-# does this street, followed round its bends, end in a dead end?
-func _blind(st: Dictionary) -> bool:
-	for e in 2:
-		var on := st
-		var end := e
-		for i in 20:
-			var n: Dictionary = nodes[on.nodes[end]]
-			if n.legs.size() < 2: return true
-			if not n.has("bend"): break
-			var l: Dictionary = n.legs[1 if is_same(n.legs[0].st, on) else 0]
-			on = l.st
-			end = 1 - l.end
-	return false
-
-
 # What runs along its left and its right kerb (_side). A street of 3.9 to 4.2 m a side has room for one row, which stands on the
 # same side of every street that runs this way, before houses only (streets.gd _faces). Nothing stands where the town ends.
 func _sides(st: Dictionary) -> Array:
@@ -638,18 +551,6 @@ func _sides(st: Dictionary) -> Array:
 	var row := 1 if n.x + n.y * 0.13 >= 0.0 else 0
 	if not wild and st.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) >= S.ONE_ROW - 0.01 and p.road[first if row == 1 else 1 - first] < INF:
 		if S.plan.room_beside(ends[row] + st.t * st.cuts[0], ends[row] + st.t * (st.len - st.cuts[1]), n if row == 1 else -n): out[row] = 4
-	# The plan parks no car on a street of 6.8 to 7.2 m and a single row on one of 7.8, so that two can pass: 40 of 100 m of kerb in the
-	# small town and half of the big ones' stood empty. In New York such a street runs one way, past one row or between two. (traffic.gd
-	# lets it run one way by itself where less than 5 m is clear; a dead end has to let them out again and keeps one row.)
-	st["more"] = [false, false]
-	if full and not wild and st.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) > 3.1:
-		var both: bool = st.left + st.right > 7.7 and not _blind(st)
-		# (one row: on the side where more of the road lies, or nothing gets by)
-		var one := row if absf(st.left - st.right) < 0.2 else int(st.right > st.left)
-		for i in 2:
-			if out[i] != 0 or p.road[1 - first if i == 0 else first] == INF or not (both or (i == one and out[1 - i] == 0)): continue
-			out[i] = 4
-			st.more[i] = true
 	st["sides"] = out
 	return out
 

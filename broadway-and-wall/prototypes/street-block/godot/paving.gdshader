@@ -7,7 +7,6 @@ shader_type spatial;
 #include "res://snow.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 global uniform float city_wet;
-global uniform vec4 photo_look;     // x: 1, and 0.6 on Low and Medium, which go without the seams of the open asphalt
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -43,8 +42,7 @@ void fragment() {
 	vec2 px = max(pixel_share * fwidth(at), vec2(0.004));
 	float pixel = max(pixel_share * length(fwidth(wp.xz)) * 0.7, 0.004);
 	float n1 = texture(noise, wp.xz / 61.0).r - 0.5;
-	// (pushed about by the coarse one: no quilt of 8 m squares. Less on asphalt: over a wide crossing it lay in folds like a cloth)
-	float n2 = texture(noise, wp.xz / (kind > 3.5 ? 12.7 : 8.3) + 0.37 + (kind > 3.5 ? vec2(0.6, -0.6) : vec2(2.5, -2.5)) * n1).r - 0.5;
+	float n2 = texture(noise, wp.xz / 8.3 + 0.37 + vec2(2.5, -2.5) * n1).r - 0.5;      // (pushed about by the coarse one: no quilt of 8 m squares)
 	float n3 = texture(noise, vec2(wp.x * 0.23 + wp.z * 0.10, wp.z * 0.23 - wp.x * 0.10)).r - 0.5;      // (4 m a tile and turned: no rows)
 	vec3 col = photo_tone;
 	float rough = 0.88;
@@ -60,15 +58,15 @@ void fragment() {
 		float lot = floor(at.x / 12.0);
 		lot += step((lot + 0.2 + 0.6 * pick(lot, 1.0, seed)) * 12.0, at.x);
 		float h = pick(lot, 2.0, seed);
-		col *= 0.84 + 0.32 * h;
+		col *= 0.90 + 0.20 * h;
 		col *= mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pick(lot, 3.0, seed));
 		photo = 0.45;      // (poured concrete: the photograph is of a stone with twice its speckle)
 		if (kind > 0.5 && kind < 1.5) {
 			even = 16.0;
 			photo = 0.8;
 		} else {
-			// Flags of five feet, or four, or three by five. One in twelve was poured again and is still pale, one in
-			// ten is stained. Bluestone was sawn to no one length, and each row of it begins somewhere else.
+			// Flags of five feet, or four, or three by five. One in fourteen was poured again and is still pale, one in
+			// twelve is stained. Bluestone was sawn to no one length, and each row of it begins somewhere else.
 			bool blue = kind > 1.5;
 			vec2 flag = h < 0.55 ? vec2(1.52) : (h < 0.8 ? vec2(1.22) : vec2(0.92, 1.52));
 			vec2 on = at;
@@ -78,8 +76,8 @@ void fragment() {
 			}
 			vec2 id = floor(on / flag);
 			float g = pick(id.x, id.y + 9.0, seed);
-			float own = 0.94 + 0.12 * fract(g * 17.0);
-			own *= blue ? 0.94 + 0.12 * g : (g > 0.92 ? 1.20 : (g < 0.10 ? 0.82 : 1.0));
+			float own = 0.95 + 0.10 * fract(g * 17.0);
+			own *= blue ? 0.94 + 0.12 * g : (g > 0.93 ? 1.14 : (g < 0.08 ? 0.86 : 1.0));
 			col *= mix(own, 1.0, smoothstep(0.35 * flag.x, 1.1 * flag.x, pixel));
 			vec2 joint = vec2(bars(on.x + 0.009, flag.x, 0.018, px.x), bars(on.y + 0.009, flag.y, 0.018, px.y));
 			col *= 1.0 - 0.55 * max(joint.x, joint.y);
@@ -90,7 +88,7 @@ void fragment() {
 		}
 		// The feet of the houses, the edge of the kerb and the lines people take are darker; old gum, as black spots a thumb wide.
 		col *= 1.0 - 0.14 * smoothstep(1.0, 0.0, walk.x - at.y) - 0.10 * smoothstep(0.9, 0.0, at.y);
-		col *= 1.0 + n1 * 0.24 + n2 * 0.34 + n3 * 0.20;
+		col *= 1.0 + n1 * 0.16 + n2 * 0.22 + n3 * 0.12;
 		if (pixel < 0.06) {
 			vec2 spot = at / 0.34;
 			vec2 c = floor(spot);
@@ -144,18 +142,7 @@ void fragment() {
 			vec2 lo = id * vec2(13.0, 8.0) + (vec2(13.0, 8.0) - size) * pick(id.x, id.y, 0.7);
 			col *= mix(1.0, h < 0.24 ? 0.72 : 1.18, within(p.x, lo.x, lo.x + size.x, pixel) * within(p.y, lo.y, lo.y + size.y, pixel) * spots);
 		}
-		col *= 1.0 + (n1 * 0.30 + n2 * 0.34) * spots + n3 * 0.16;
-		if (photo_look.x > 0.75 && pixel < 0.5) {
-			// (a wide crossing is the same road as the streets that meet there: the seams between the strips it was laid in, trenches
-			// closed again, and the cracks across them, sealed with tar)
-			float strip = floor((p.y + 0.5 * n2) / 3.66), bay = floor(p.x / 19.0);
-			float k = pick(bay, strip, 0.9);
-			float dug = k < 0.22 ? within(p.x, (bay + 0.1) * 19.0, (bay + 0.95) * 19.0, pixel) * within(fract((p.y + 0.5 * n2) / 3.66) * 3.66, 1.0 + 4.0 * k, 1.9 + 5.0 * k, pixel) : 0.0;
-			col *= mix(1.0, k < 0.11 ? 0.70 : 1.14, dug);
-			float tar = bars(p.y + 0.5 * n2, 3.66, 0.05, pixel) * smoothstep(-0.10, 0.04, n1 + 0.6 * n2);
-			tar = max(tar, bars(p.x + 2.4 * n2 + 0.7 * n3, 12.5, 0.045, pixel) * step(pick(floor(p.x / 12.5), strip, 0.8), 0.45));
-			col *= 1.0 - 0.55 * tar * (1.0 - smoothstep(0.30, 0.50, pixel));
-		}
+		col *= 1.0 + (n1 * 0.36 + n2 * 0.34) * spots + n3 * 0.16;
 		photo = 0.9;
 		curb = 1e3;
 	}

@@ -1,9 +1,7 @@
-[
- {"name":"j_gd01","town":"giant","cut":"-13,-108,684,327,-0.593,14.8,10,clear,54","pad":120,"asks":["8|j_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"]},
- {"name":"j_gs02","town":"giant","cut":"537,842,2338,314,-0.813,14.9,10,clear,43","pad":100,"asks":["8|j_gs02:537,842,2338,314,-0.813,14.9,10,clear,43"]},
- {"name":"j_gw01","town":"giant","cut":"-463,342,1743,183,-0.817,10.7,5,clear,55","pad":100,"asks":["8|j_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55"]},
- {"name":"j_st03","town":"giant","cut":"326,343,109.0,235,-0.706,15.25,4,clear,72","pad":120,"asks":["8|j_st03:326,343,109.0,235,-0.706,15.25,4,clear,72","8|raw r_st03:326,343,109.0,235,-0.706,15.25,4,clear,72","8|bare b_st03:326,343,109.0,235,-0.706,15.25,4,clear,72"]},
- {"name":"j_st01","town":"giant","cut":"125,374,415.5,56,-1.019,14.75,6,clear,63","pad":120,"asks":["8|j_st01:125,374,415.5,56,-1.019,14.75,6,clear,63;j_st06:427,167,48.7,56,-0.535,12.25,9,clear,63","8|raw r_st01:125,374,415.5,56,-1.019,14.75,6,clear,63","8|bare b_st01:125,374,415.5,56,-1.019,14.75,6,clear,63"]},
- {"name":"j_small","town":"natural","asks":["8|j_usual:65,-224,450,331,0.0;j_d04:65,-224,577,331,-0.345,11.2,8,clear,20;j_d07:-35,-24,894,240,-0.489,15.2,5,clear,63;j_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63"]},
- {"name":"j_near","town":"natural","asks":["8|j_water:330,-500,190,150,-0.22;j_park:0,10,170,200,-0.1;j_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;j_corner:40,-215,120,300,-0.05"]}
-]
+[{"name":"b_row","town":"giant","graphics":"ultra","size":"1600x900","cut":"427,167,48.7,56,-0.535,12.25,9,clear,63","pad":100,"asks":[
+  "8|n_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;n_back:466.32,144.25,4.0,35,0.017,12.25,9,clear,38;n_side:462.40,145.20,4.0,315,0.035,12.25,9,clear,40;n_nose:459.56,148.76,4.0,244,0.035,12.25,9,clear,38;n_shade:460.21,140.38,4.0,124,0.017,12.25,9,clear,40",
+  "old 8|o_back:466.32,144.25,4.0,35,0.017,12.25,9,clear,38;o_st06:427,167,48.7,56,-0.535,12.25,9,clear,63"]},
+ {"name":"b_air","town":"giant","graphics":"ultra","size":"1600x900","cut":"326,343,109.0,235,-0.706,15.25,4,clear,72","pad":110,"asks":[
+  "8|n_st03:326,343,109.0,235,-0.706,15.25,4,clear,72"]},
+ {"name":"b_usual","town":"natural","graphics":"ultra","size":"1600x900","asks":["8|n_usual:65,-224,450,331,0.0;n_eye1:39,-94,25,133,-0.7,9.3,6,clear,63"]},
+ {"name":"b_price","run":"bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh life_car.gdshader,life_flow.gdshader,life_drive.gdshader --all; bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh life_car.gdshader,life_flow.gdshader,life_drive.gdshader --low"}]

@@ -1,4 +1,4 @@
-# THE HARBOUR'S WAVES. A breeze of 6 m/s over 5 km of harbour raises waves of some 5 m from crest to crest and 20 cm high
+# THE HARBOUR'S WAVES. A breeze of 7 m/s over 5 km of harbour raises waves of some 6 m from crest to crest and 25 cm high
 # (JONSWAP, Hasselmann et al. 1973), short and steep, and on them ripples down to a hand's breadth, every one at its own
 # speed; and among them run, from all sides, the long low waves that ships leave. The card works them out on two square pieces
 # of water that repeat without a seam, one of waves and one of ripples: red and green how steep the water is down the wind and
@@ -13,15 +13,15 @@ extends RefCounted
 const SIZE := 512
 const LEVELS := 10
 const TILE := [256.0, 24.0]       # metres a side: waves, ripples
-const LONGEST := [12.0, 1.25]     # and what they hold, metres from crest to crest
+const LONGEST := [14.0, 1.25]     # and what they hold, metres from crest to crest
 const SHORTEST := [1.25, 0.11]
 const MANY := [110, 100]          # how many wave trains each is the sum of
-const PEAK := 5.6                 # the commonest wave for that wind and that much open water
-# The mean square slope each holds. All of the sea's at 6 m/s is 0.034 (Cox and Munk 1954: 0.003 + 0.00512 x the wind), half of
+const PEAK := 6.2                 # the commonest wave for that wind and that much open water
+# The mean square slope each holds. All of the sea's at 7 m/s is 0.039 (Cox and Munk 1954: 0.003 + 0.00512 x the wind), half of
 # it in waves longer than 30 cm (their sea under a film of oil, 0.008 + 0.00156 x the wind). sea.gdshader adds the rest.
-const SLOPES := [0.0100, 0.0150]
+const SLOPES := [0.0130, 0.0150]
 const SHIPS := 14                 # trains of ships' waves, 12 to 26 m long,
-const SHIPS_SLOPE := 0.0008       # and how steep they are
+const SHIPS_SLOPE := 0.0022       # and how steep they are
 const AGAIN := 600.0              # seconds: then it starts over, with no break
 
 var pictures: Array = []          # what the water's material reads: waves, ripples
@@ -48,7 +48,7 @@ func wear(materials: Array, on: bool, rate: float, sky: Node) -> void:
 	on = on and not materials.is_empty()
 	if on != _worn or (on and _materials != materials):
 		_worn = on
-		_materials = materials
+		_materials = materials.duplicate()
 		_shown = false
 		var shader: Shader = load("res://sea.gdshader" if on else "res://water.gdshader")
 		for m in materials: m.shader = shader
@@ -100,6 +100,12 @@ func end() -> void:
 	if not _rids.is_empty(): RenderingServer.call_on_render_thread(_free.bind(_rids.duplicate()))
 	_rids.clear(); pictures.clear(); _sets.clear(); _many.clear()
 	ready = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and not _rids.is_empty():
+		for p in pictures: p.texture_rd_rid = RID()
+		RenderingServer.call_on_render_thread(_free.bind(_rids.duplicate()))
 
 
 static func _free(rids: Array) -> void:
@@ -160,6 +166,7 @@ func _shader(rd: RenderingDevice, code: String) -> RID:
 
 
 func _make() -> void:
+	if pictures.is_empty(): return      # (switched off again before it began)
 	var rd := RenderingServer.get_rendering_device()
 	var drawing := _shader(rd, WAVES_GLSL)
 	var halving := _shader(rd, HALF_GLSL)

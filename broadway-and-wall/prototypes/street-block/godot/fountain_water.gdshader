@@ -3,6 +3,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
 
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
+global uniform vec4 photo_look;     // the photographic look (photo_look.gd); its last number is the water
+
 uniform vec4 tint : source_color = vec4(0.25, 0.55, 0.6, 1.0);
 uniform float clarity = 0.55;
 
@@ -30,4 +33,19 @@ void fragment() {
 	// clearer looking straight down, more reflective at a glancing angle (fresnel)
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	ALPHA = clamp(1.0 - clarity + fres * 0.6, 0.0, 1.0);
+	if (photo_look.w > 0.5) {
+		// As photographed: dark olive water one hardly sees into, the sky mirrored in small ripples that run out from the jet.
+		vec2 wide = pixel_share*fwidth(wp.xz);
+		float own = 1.0 - smoothstep(0.10, 0.45, max(wide.x, wide.y));
+		float bent = 2.5 * sin(wp.x * 1.7 + 0.8 * sin(wp.z * 2.3)) + TIME * 0.6;
+		vec2 s = normalize(d + 1e-4) * sin(r * 11.0 - TIME * 5.0 + bent * 0.5) * 0.10 * exp(-r * 0.30);
+		s += vec2(0.8, 0.6) * cos(dot(wp.xz, vec2(9.1, 6.8)) - TIME * 4.1 + bent) * 0.045;
+		s += vec2(-0.5, 0.87) * cos(dot(wp.xz, vec2(-8.0, 13.9)) - TIME * 4.9 - bent) * 0.045;
+		s += vec2(0.94, -0.34) * cos(dot(wp.xz, vec2(23.0, -8.4)) - TIME * 6.3 + bent * 1.7) * 0.035;
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-own * s.x, 1.0, -own * s.y)), 0.0)).xyz);
+		ALBEDO = vec3(0.030, 0.036, 0.021);
+		ROUGHNESS = mix(0.10, 0.04, own);
+		SPECULAR = 0.3536;      // (a fiftieth, straight down)
+		ALPHA = 1.0 - 0.12 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0));
+	}
 }

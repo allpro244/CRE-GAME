@@ -77,13 +77,14 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------------ building them: x ahead, y up, z to starboard; 0 is the water
 
 const WHITE := Color(0.72, 0.72, 0.70)
-const GLASS := Color(0.025, 0.032, 0.038, 0.0)      # (alpha: how dull)
+const GLASS := Color(0.025, 0.032, 0.038, 0.0)      # (alpha: 0 glass, a half cloth, 1 paint)
 const DECK := Color(0.24, 0.25, 0.25)
-const BLUE := Color(0.03, 0.07, 0.17)
-const ORANGE := Color(0.62, 0.20, 0.035)
+const PALE := Color(0.42, 0.42, 0.40)
+const BLUE := Color(0.03, 0.055, 0.115)
+const ORANGE := Color(0.38, 0.105, 0.036)      # (the city's ferries)
 const BLACK := Color(0.03, 0.03, 0.033)
 const RED := Color(0.28, 0.045, 0.035)
-const BUFF := Color(0.42, 0.30, 0.14)
+const BUFF := Color(0.30, 0.22, 0.12)
 
 static func _build(kind: String, long: float, wide: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -95,17 +96,21 @@ static func _build(kind: String, long: float, wide: float) -> ArrayMesh:
 			_hull(st, -h, h, w, 0.93, -2.0, 1.4, BLACK, DECK, 0.2, 0.2)
 			_hull(st, -h, h, w, 1.0, 1.4, 5.6, ORANGE, DECK, 0.17, 0.17)
 			_box(st, -h * 0.84, h * 0.84, w * 0.95, 5.6, 9.0, ORANGE, DECK)
-			_panes(st, -h * 0.82, h * 0.82, w * 0.95, 6.6, 8.2, 2.4, 1.7)
-			_box(st, -h * 0.74, h * 0.74, w * 0.86, 9.0, 12.2, ORANGE, DECK)
-			_panes(st, -h * 0.72, h * 0.72, w * 0.86, 9.9, 11.4, 2.4, 1.7)
-			_box(st, -h * 0.5, h * 0.5, w * 0.4, 12.2, 13.0, WHITE, DECK)
+			_panes(st, -h * 0.82, h * 0.82, w * 0.95, 6.7, 8.2, 2.3, 1.9)
+			_box(st, -h * 0.79, h * 0.79, w * 0.93, 9.0, 12.2, ORANGE, DECK)
+			_panes(st, -h * 0.77, h * 0.77, w * 0.93, 9.9, 11.4, 2.3, 1.9)
+			_box(st, -h * 0.80, h * 0.80, w * 0.95, 12.2, 12.7, BLUE, PALE)
+			_box(st, -h * 0.30, h * 0.30, w * 0.52, 12.7, 15.3, ORANGE, PALE)
+			_panes(st, -h * 0.28, h * 0.28, w * 0.52, 13.4, 14.7, 3.4, 1.6)
+			_box(st, -7.0, 7.0, 1.8, 15.3, 18.4, BLUE, BLUE)
 			for e: float in [-1.0, 1.0]:
-				_box(st, e * h * 0.69 - 2.4, e * h * 0.69 + 2.4, 4.6, 12.2, 15.2, ORANGE, WHITE)
-				_panes(st, e * h * 0.69 - 2.2, e * h * 0.69 + 2.2, 4.6, 13.5, 14.7, 1.1, 0.95)
-				_ends(st, e * h * 0.69 + e * 2.4, e, 4.3, 13.5, 14.7, GLASS)
-				_ends(st, e * h * 0.84, e, w * 0.7, 6.6, 8.2, GLASS)
-			for x: float in [-9.0, 9.0]: _box(st, x - 1.9, x + 1.9, 1.5, 13.0, 18.4, BLACK, BLACK)
-			for x: float in [-26.0, -17.0, 17.0, 26.0]: for z: float in [-w * 0.72, w * 0.72]: _box(st, x - 3.0, x + 3.0, 1.1, 12.2, 13.7, ORANGE, ORANGE, z)
+				_box(st, e * h * 0.66 - 2.5, e * h * 0.66 + 2.5, 4.4, 12.7, 16.0, WHITE, WHITE)
+				_box(st, e * h * 0.66 - 2.9, e * h * 0.66 + 2.9, 4.8, 16.0, 16.3, BLUE, WHITE)
+				_panes(st, e * h * 0.66 - 2.3, e * h * 0.66 + 2.3, 4.4, 14.2, 15.5, 1.15, 0.95)
+				_ends(st, e * h * 0.66 + e * 2.5, e, 4.1, 14.2, 15.5, GLASS)
+				_ends(st, e * h * 0.84, e, w * 0.7, 6.7, 8.2, GLASS)
+				_box(st, e * h * 0.60 - 0.25, e * h * 0.60 + 0.25, 0.25, 16.0, 22.5, WHITE, WHITE)
+			for x: float in [-22.0, -18.5, 18.5, 22.0]: for z: float in [-w * 0.78, w * 0.78]: _box(st, x - 1.4, x + 1.4, 0.7, 12.7, 13.8, WHITE, WHITE, z)
 		"fast":      # a catamaran: two slim hulls, a long cabin, an open deck on top
 			for z: float in [-w * 0.66, w * 0.66]: _hull(st, -h, h, w * 0.34, 0.8, -1.0, 1.5, BLUE, DECK, 0.0, 0.3, z)
 			_hull(st, -h, h * 0.9, w, 1.0, 1.3, 2.5, WHITE, DECK, 0.0, 0.22)
@@ -143,13 +148,13 @@ static func _build(kind: String, long: float, wide: float) -> ArrayMesh:
 			_box(st, -h * 0.2, h * 0.28, w * 0.5, 1.0, 1.5, WHITE, WHITE)
 			var tall := long * 1.28
 			_box(st, h * 0.16 - 0.08, h * 0.16 + 0.08, 0.08, 1.0, tall + 1.2, Color(0.4, 0.4, 0.4), DECK)
-			var cloth := Color(0.78, 0.77, 0.74)
+			var cloth := Color(0.72, 0.71, 0.68, 0.5)
 			_sail(st, [Vector3(h * 0.14, 2.1, 0), Vector3(-h * 0.78, 2.0, 0.55), Vector3(h * 0.14, tall + 1.0, 0)], 0.5, cloth)
 			_sail(st, [Vector3(h * 0.94, 1.3, 0), Vector3(h * 0.05, 1.8, 0.9), Vector3(h * 0.18, tall * 0.86, 0)], 0.45, cloth)
 		"ship":      # a bulk carrier, light
 			_hull(st, -h, h, w, 0.96, -3.0, 3.6, RED, DECK, 0.06, 0.1)
-			_hull(st, -h, h, w, 1.0, 3.6, 12.5, BLACK, Color(0.2, 0.075, 0.05), 0.05, 0.1)
-			for i in 7: _box(st, lerpf(-h * 0.55, h * 0.72, i / 6.0) - 8.0, lerpf(-h * 0.55, h * 0.72, i / 6.0) + 8.0, w * 0.55, 12.5, 14.6, Color(0.3, 0.1, 0.06), Color(0.33, 0.13, 0.08))
+			_hull(st, -h, h, w, 1.0, 3.6, 12.5, BLACK, Color(0.12, 0.05, 0.036), 0.05, 0.1)
+			for i in 7: _box(st, lerpf(-h * 0.55, h * 0.72, i / 6.0) - 8.0, lerpf(-h * 0.55, h * 0.72, i / 6.0) + 8.0, w * 0.55, 12.5, 14.6, Color(0.17, 0.065, 0.045), Color(0.19, 0.075, 0.05))
 			_box(st, -h * 0.92, -h * 0.76, w * 0.86, 12.5, 30.0, WHITE, WHITE)
 			_box(st, -h * 0.90, -h * 0.79, w * 1.0, 30.0, 33.0, WHITE, WHITE)
 			_ends(st, -h * 0.79, 1.0, w * 0.9, 31.0, 32.4, GLASS)
@@ -213,14 +218,15 @@ static func _ends(st: SurfaceTool, x: float, way: float, w: float, y0: float, y1
 
 
 static func _heap(st: SurfaceTool, x: float, w: float, y: float, high: float, long: float, tone: Color) -> void:
-	for i in 10:
-		var a := i * TAU / 10.0
-		var b := (i + 1) * TAU / 10.0
+	var top := Vector3(x, y + high, 0)
+	for i in 12:
+		var a := i * TAU / 12.0
+		var b := (i + 1) * TAU / 12.0
 		var p := Vector3(x + cos(a) * long, y, sin(a) * w)
 		var q := Vector3(x + cos(b) * long, y, sin(b) * w)
 		st.set_color(tone)
-		st.set_normal((Vector3(x, y + high, 0) - p).cross(q - p).normalized() * (1.0 if (Vector3(x, y + high, 0) - p).cross(q - p).y > 0.0 else -1.0))
-		for v in [p, Vector3(x, y + high, 0), q]: st.add_vertex(v)
+		st.set_normal((q - top).cross(p - top).normalized())
+		for v in [top, p, q]: st.add_vertex(v)
 
 
 # a triangle of cloth, both sides, bellied by the wind

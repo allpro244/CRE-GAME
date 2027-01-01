@@ -634,7 +634,8 @@ func _update() -> void:
 	# of this range (water.gdshader).
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
-	harbour.wear(water_mats, PhotoLook.has("sea"), 60.0 if tier == 2 else 20.0 if env.ssr_enabled else 0.0, self)
+	var plain := tier == 0 or (is_instance_valid(world) and str(world.get("finish_quality")) in ["low", "medium"])
+	harbour.wear(water_mats, PhotoLook.has("sea"), 0.0 if plain else 60.0 if tier == 2 else 30.0, self)
 	for m in water_mats:
 		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.34))
 		m.set_shader_parameter("distant_sea",sea_color)

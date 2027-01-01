@@ -3859,9 +3859,12 @@ void fragment() {
 	}
 	RADIANCE = vec4(0.0);
 	float panes = clamp(R.glass+R.panel,0.0,1.0);
-	// (a design's window fills its sheet whatever its size: how many metres one metre of the sheet really is)
-	float along_wall = dot(VERTEX,(VIEW_MATRIX*vec4(tw,0.0)).xyz);
-	float real = max(0.001,length(vec2(pixel_share*dFdx(along_wall),pixel_share*dFdy(along_wall))))/pixel_x;
+	// (a design's window fills its sheet whatever its size: how many metres one metre of the sheet really is, for the coolers)
+	float real = 1.0;
+	if (photo_look.x>0.75) {
+		float along_wall = dot(VERTEX,(VIEW_MATRIX*vec4(tw,0.0)).xyz);
+		real = length(vec2(pixel_share*dFdx(along_wall),pixel_share*dFdy(along_wall)))/max(length(vec2(pixel_share*dFdx(m.x),pixel_share*dFdy(m.x))),0.000001);
+	}
 	if (day_glass && panes>0.004) {
 		// GLASS BY DAY (glass_look.gdshaderinc), and how well a pixel tells one pane from the next
 		Pane p = pane_of(c,factory,fw);
@@ -3943,6 +3946,7 @@ void fragment() {
 				mirror *= (1.0-wire)*(1.0-wire);
 				// (0.66 m wide, in windows one can open: over the whole foot of a wide pane it was a white board)
 				float cooler = fam_fixed>=0 && !p.bare && p.size.x*real<1.45 ? step(abs(p.who-0.9),0.025)*panes_seen*strip_coverage((p.at.x-0.5)*p.size.x,0.33/max(real,0.3),pixel_x)*strip_coverage((p.at.y-0.13)*p.size.y,0.12*p.size.y,pixel_y) : 0.0;
+				cooler *= 1.0-smoothstep(0.10,0.20,max(pixel_x,pixel_y));      // (gone before the front goes over to one sheet, which has none)
 				behind = mix(behind,vec3(0.33,0.33,0.315)*(1.0+0.35*cos(p.over*157.0)*(1.0-smoothstep(0.01,0.025,pixel_y)))*R.glass,cooler);
 				mirror *= 1.0-cooler;
 			}

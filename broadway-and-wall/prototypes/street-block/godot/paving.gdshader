@@ -43,7 +43,7 @@ void fragment() {
 	float pixel = max(pixel_share * length(fwidth(wp.xz)) * 0.7, 0.004);
 	float n1 = texture(noise, wp.xz / 61.0).r - 0.5;
 	float n2 = texture(noise, wp.xz / 8.3 + 0.37).r - 0.5;
-	float n3 = texture(noise, wp.xz / 1.7 + 0.71).r - 0.5;
+	float n3 = texture(noise, vec2(wp.x * 0.23 + wp.z * 0.10, wp.z * 0.23 - wp.x * 0.10)).r - 0.5;      // (4 m a tile and turned: no rows)
 	vec3 col = photo_tone;
 	float rough = 0.88;
 	float photo = 0.0;      // how much of the photograph's own light and dark

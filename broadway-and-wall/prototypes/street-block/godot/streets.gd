@@ -3385,7 +3385,7 @@ func _show_cars() -> void:
 		add_child(under)
 		_car_lots[_photo_shown] = under
 		var others: int = W.props.size()
-		_car_reach = [185.0, 400.0] if _photo_shown else [CAR_SHADE, CAR_MID]
+		_car_reach = [175.0, 375.0] if _photo_shown else [CAR_SHADE, CAR_MID]
 		for kind in LIFE_CARS: _stand(kind, _photo_cars(kind) if _photo_shown else xf.get(kind, {}), under)
 		if others > 0 and W.props[0].visibility_range_end > 0.0:
 			# (built during the game: as far as the graphics setting has the others drawn, city.gd apply_tier)

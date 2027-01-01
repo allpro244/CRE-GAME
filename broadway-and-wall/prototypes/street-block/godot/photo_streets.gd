@@ -247,10 +247,9 @@ func _walks(st: Dictionary) -> void:
 			st.walks[e] = x if e == 0 else st.len - x
 			var at := o + d * x
 			# (on a wide road a third of the corners are given back to people: painted tan as far as the parked row begins)
-			var first: int = 0 if p.sgn > 0.0 else 1
 			var tan := 0
 			for k in 2:
-				if st.len > 45.0 and _side(p, first if k == 0 else 1 - first, st.right if k == 0 else st.left, false) == 1 and fposmod(st.seed * (59.0 + 12.0 * e + 24.0 * k), 1.0) < 0.35: tan += 1 + k
+				if st.len > 45.0 and _sides(st)[1 - k] == 1 and fposmod(st.seed * (59.0 + 12.0 * e + 24.0 * k), 1.0) < 0.35: tan += 1 + k
 			st.tan += tan * (1 if e == 0 else 4)
 			_walk_cells.get_or_add(Vector2i((at / WALK_CELL).floor()), []).append([at, d, st.right if e == 0 else st.left, st.left if e == 0 else st.right, tan if e == 0 or tan % 3 == 0 else 3 - tan])
 
@@ -300,7 +299,7 @@ func off_record(known: Array) -> void:
 			var n := -_left(st.t) if side == 0 else _left(st.t)
 			var road: float = st.right if side == 0 else st.left
 			var line: Vector2 = st.a + n * road
-			var what := _side(p, side if p.sgn > 0.0 else 1 - side, road, false)
+			var what: int = _sides(st)[1 - side]
 			var bare := [0.3, 0.5, 0.7].filter(func(f): return not _near(on_record, line + st.t * st.len * f)).size()
 			if bare > 1: kerbs.append([line + st.t * st.cuts[0], line + st.t * (st.len - st.cuts[1]), -n, "bus" if what == 2 else ("bike" if what == 3 else "")])
 			if what != 1 and what != 4: continue
@@ -369,16 +368,20 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 	var p: Dictionary = st.p
 	var wild: bool = S.edge != null and S.edge.wild.has(p.id)
 	var z: float = HEIGHT if junction else HEIGHT + 0.0008 + 0.0008 * (p.street % 3)
-	var first: int = 0 if p.sgn > 0.0 else 1      # (the plan's sides are the street's, which may run the other way)
-	var right := _side(p, first, st.right, wild); var left := _side(p, 1 - first, st.left, wild)
+	var sides := _sides(st)
+	var left: int = sides[0]; var right: int = sides[1]
 	var line := 0
+	# (with less than 5 m between the parked rows a street runs one way, traffic.gd _settle_ways, and has no line to part two)
+	var clear: float = st.left + st.right - TAKEN[left] - TAKEN[right]
 	if not wild:
 		if p.med > 0.0: line = 2
+		elif clear < 5.15: line = 0
 		elif p.mk > 0: line = 1
 		elif st.len > 45.0 and st.left + st.right > 7.0 and st.seed < 0.4: line = 3
 	var walks := 0 if fposmod(st.seed * 17.0, 1.0) < 0.66 else (1 if fposmod(st.seed * 17.0, 1.0) < 0.86 else 2)
-	# (the line between the two ways: where the plan has it, moved over where the road lies off its middle)
+	# (the line between the two ways: where the plan has it, moved over where the road lies off its middle or has one parked row)
 	var mid: float = S.plan.shift(p) + (0.0 if p.med > 0.0 else 0.5 * (st.left - st.right))
+	if p.med <= 0.0 and (left == 0) != (right == 0): mid += 0.5 * (TAKEN[right] - TAKEN[left])
 	var what := Vector2(line + right * 4 + left * 32 + walks * 256 + (1024 if junction else 0), mid)
 	var c0 := Color(lo, hi, st.right, st.left)
 	var c1 := Color(st.walks[0], st.walks[1], st.seed, st.tone)
@@ -391,13 +394,36 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 		mb.wquad(mat, at.call(pts[0]), at.call(pts[i]), at.call(pts[i + 1]), at.call(d), Vector3.UP, [pts[0], pts[i], pts[i + 1], d], what, col, c0, c1)
 
 
-# what runs along this kerb: 0 nothing, 1 a parked row with its line, 2 a bus lane, 3 a bike lane, 4 a parked row without one
+# What runs along its left and its right kerb (_side). A street of 3.9 to 4.2 m a side has room for one row, which stands on the
+# same side of every street that runs this way, before houses only (streets.gd _faces). Nothing stands where the town ends.
+func _sides(st: Dictionary) -> Array:
+	if st.has("sides"): return st.sides
+	var p: Dictionary = st.p
+	var wild: bool = S.edge != null and S.edge.wild.has(p.id)
+	var first: int = 0 if p.sgn > 0.0 else 1      # (the plan's sides are the street's, which may run the other way)
+	var out := [_side(p, 1 - first, st.left, wild), _side(p, first, st.right, wild)]
+	var n := _left(st.t)
+	var ends: Array = [st.a + n * st.left, st.a - n * st.right]
+	for i in 2:
+		if (out[i] == 1 or out[i] == 4) and p.road[1 - first if i == 0 else first] == INF:
+			var beyond := n * (1.5 - 3.0 * i)
+			if not [0.3, 0.5, 0.7].any(func(f): return S.on_footway(ends[i] + st.t * st.len * f + beyond)): out[i] = 0
+	var row := 1 if n.x + n.y * 0.13 >= 0.0 else 0
+	if not wild and p.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) >= S.ONE_ROW - 0.01 and p.road[first if row == 1 else 1 - first] < INF:
+		if S.plan.room_beside(ends[row] + st.t * st.cuts[0], ends[row] + st.t * (st.len - st.cuts[1]), n if row == 1 else -n): out[row] = 4
+	st["sides"] = out
+	return out
+
+
+# what runs along this kerb: 0 nothing, 1 a parked row with its line, 2 a bus lane, 3 a bike lane, 4 a parked row without one,
+# and the metres each of them takes (as street.gdshader has it)
+const TAKEN := [0.3, 2.45, 3.75, 2.12, 2.3]
 func _side(p: Dictionary, s: int, road: float, wild: bool) -> int:
 	if wild: return 0
 	if p.lanes[s] == "bus": return 2
 	if p.lanes[s] == "bike": return 3
 	if road >= 5.25: return 1
-	return 4 if road >= 4.2 else 0
+	return 4 if road >= 4.19 else 0
 
 
 func summary() -> String:

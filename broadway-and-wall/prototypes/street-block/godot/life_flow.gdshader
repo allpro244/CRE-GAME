@@ -64,6 +64,6 @@ void fragment() {
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
 		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
-		if (city_light_grid.w > 0.0) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+		if (city_light_here(CAMERA_VISIBLE_LAYERS)) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
 	}
 }

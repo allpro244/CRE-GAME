@@ -20,7 +20,7 @@ const vec3 YELLOW = vec3(0.60, 0.345, 0.075);
 const vec3 BUS = vec3(0.205, 0.098, 0.082);
 const vec3 BIKE = vec3(0.082, 0.128, 0.090);
 const vec3 TAN = vec3(0.330, 0.275, 0.205);
-const vec3 IRON = vec3(0.068, 0.058, 0.054);
+const vec3 IRON = vec3(0.060, 0.055, 0.053);
 const vec3 TAR = vec3(0.030, 0.030, 0.032);
 
 varying flat vec4 sheet;    // where it starts and ends along the street, and its kerbs, right and left of the middle, in metres
@@ -139,7 +139,9 @@ void fragment() {
 	// (its stains are drawn out along the street, the way the wheels carry them)
 	float n1 = texture(noise, wp.xz / 53.0 + seed).r - 0.5;
 	float n2 = texture(noise, junction ? wp.xz / 11.0 : vec2(at.x / 34.0, at.y / 7.0) + seed * 3.0).r - 0.5;
-	float n3 = texture(noise, wp.xz / 1.9 + 0.71).r - 0.5;
+	// (the fine ones turned against the street, 4 m a tile: straight and smaller, the same spot came back every two metres down a lane)
+	vec2 turned = vec2(at.x * 0.23 + at.y * 0.10, at.y * 0.23 - at.x * 0.10) + seed;
+	float n3 = texture(noise, turned).r - 0.5;
 	float tone = own.w;
 	float tar = 0.0;
 	dug(at, px, strip.xy, strip.zw, grey.x, fine, tone, tar);
@@ -169,7 +171,7 @@ void fragment() {
 	tone *= 1.0 + n1 * 0.34 + n2 * 0.40 + n3 * 0.16;
 	float near_end = own.y - at.x, near_start = at.x - own.x;
 	float stands = moving * (1.0 - smoothstep(0.0, 24.0, left ? near_start - 3.0 : near_end - 3.0)) * step(0.0, left ? own.x : own.y);
-	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.10 + 0.28 * stands) * (1.0 + 1.6 * n3) * age;
+	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.10 + 0.28 * stands) * clamp(1.0 + 2.6 * n2 + 0.5 * n3, 0.15, 2.0) * age;
 	float track = exp(-pow(abs(off_lane) - 0.84, 2.0) / 0.075) * moving;
 	tone *= (1.0 - oil) * (1.0 + 0.06 * track * (1.0 + 2.0 * n2));
 	if (things > 0.0 && (side > 0.5 && side < 1.5 || side > 3.5)) {
@@ -233,6 +235,7 @@ void fragment() {
 		}
 		two *= body;
 		if (two > coat) { coat = two; coating = YELLOW * (1.0 - 0.25 * worn); }
+		worn *= 0.6;      // (no wheel runs along a line: it lasts longer than a crosswalk)
 		// The crosswalks: bars 0.33 m wide and 0.6 m apart, and behind each the line to stop at, for the half that comes to it.
 		// Each was painted in its own year.
 		for (int e = 0; e < 2; e++) {
@@ -265,8 +268,8 @@ void fragment() {
 		// what is left of it: least in the wheels' tracks, and lost in flakes, not evenly
 		float stays = clamp(0.98 - worn * (0.16 + 0.34 * track) + (n3 * 0.5 + n2 * 0.4) * (0.1 + worn), 0.0, 1.0);
 		if (chips > 0.0) {
-			vec2 f = vec2(at.x / 2.1 + at.y * 0.13, at.y / 1.7) + seed * 5.0;
-			float lod = max(log2(pixel * 256.0 / 1.9), 0.0);
+			vec2 f = turned * 1.7;
+			float lod = max(log2(pixel * 256.0 / 2.35), 0.0);
 			float flake = (textureLod(noise, f, lod).r + textureLod(noise, f * 4.7, lod + 2.2).r) * 0.5 - 0.446;
 			stays = mix(stays, smoothstep(-0.1, 0.1, stays - 0.5 + 1.9 * flake), chips);
 		}
@@ -294,8 +297,9 @@ void fragment() {
 		float collar = h < 0.40 ? 0.0 : (h < 0.50 ? within(far, -0.6, 0.6, soft) * min(1.0, 1.2 / soft) : within(d.x, -0.7, 0.7, px.x) * within(d.y, -0.65, 0.65, px.y));
 		col = mix(col, h < 0.45 || h > 0.61 ? vec3(0.20, 0.19, 0.172) * (1.0 + n3) : vec3(0.055, 0.055, 0.057), collar * 0.85 * things);
 		float cast = 1.0 + 0.35 * sin(far * 70.0) * sin(atan(at.y - c.y, at.x - c.x) * 12.0) * (1.0 - smoothstep(0.006, 0.03, pixel));
+		cast *= 1.0 - 0.5 * within(far, r - 0.06, r - 0.03, soft);      // (the gap between it and its frame)
 		lid *= things;
-		col = mix(col, IRON * cast * (0.85 + 0.4 * pick(cell, 8.4 + salt, seed)), lid);
+		col = mix(col, IRON * cast * (0.65 + 0.5 * pick(cell, 8.4 + salt, seed)), lid);
 		rough = mix(rough, 0.78, lid);
 	}
 	if (things > 0.0 && !junction) {

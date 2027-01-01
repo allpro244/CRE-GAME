@@ -1,6 +1,6 @@
 // EVERY BUILDING FILLS ITS LOT (src/godot/fillLots.ts): a town as Godot gets it covers nearly all of its built land, no
 // building stands past its lot line or loses ground it had, the only thing that moved is the outline on the ground, and the
-// open ground that belongs to a building stays: a planned shop's car park, a low house's garden, a low warehouse's yard.
+// open ground that belongs to a building stays: a planned shop's car park, a low house's garden, a shed's yard.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
@@ -25,7 +25,7 @@ is(at(box(0.1, 0.3, 19.9, 28)), 0.3, 39.85, "a building runs back to its lot lin
 is(at(box(0.1, 6, 19.9, 28), { house: true, street }), 6, 39.85, "a low house keeps its front garden");
 is(at(box(0.1, 11, 19.9, 28), { house: true, street }), 7, 39.85, "but no more than 7 m of it");
 is(at(box(0.1, 3, 19.9, 28), { house: true, street }), 0.15, 39.85, "a strip too thin for a garden is built on");
-is(at(box(0.1, 0.3, 19.9, 26), { court: true }), 0.3, 26, "a low warehouse keeps a yard a truck can turn in");
+is(at(box(0.1, 0.3, 19.9, 26), { court: true }), 0.3, 26, "a shed keeps a yard a truck can turn in");
 if (fillLot(lot, [box(0, 0, 21, 30)])) fail("a building that stands past its lot is left as it is");
 const ell = [[0, 0], [30, 0], [30, 15], [12, 15], [12, 40], [0, 40]], filled = fillLot(ell, [box(1, 1, 29, 14)]);
 if (!filled || area(filled) < 0.95 * area(ell)) fail("an L is filled along its own shape", filled && area(filled) / area(ell));

@@ -3969,7 +3969,7 @@ void fragment() {
 		// old panes in a wall are dull with dust and seen past sash and jamb, the more so along the wall: they held the sunny side of the
 		// street so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
 		// And from pane to pane of a sheet the coating differs by a hair
-		float dull = p.hole ? 0.45+0.35*smoothstep(0.15,0.6,slant) : 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
+		float dull = p.hole ? 0.32+0.38*smoothstep(0.15,0.6,slant) : 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;

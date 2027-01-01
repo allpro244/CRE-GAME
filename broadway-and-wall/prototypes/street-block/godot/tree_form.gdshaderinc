@@ -113,7 +113,7 @@ vec2 crown_light(vec3 bough, vec4 tuft, float shown, vec3 skin, vec3 way, vec3 s
 
 // its own green, over what its kind has: from yellow-green to a dull blue-green, lighter and darker
 vec3 tree_green(vec4 hue) {
-	vec3 c = hue.x < 0.5 ? mix(vec3(0.80, 0.90, 1.12), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.08, 1.08, 0.84), hue.x * 2.0 - 1.0);
+	vec3 c = hue.x < 0.5 ? mix(vec3(0.90, 0.95, 1.08), vec3(1.0), hue.x * 2.0) : mix(vec3(1.0), vec3(1.03, 1.03, 0.95), hue.x * 2.0 - 1.0);
 	return c * mix(0.74, 1.22, hue.y);
 }
 

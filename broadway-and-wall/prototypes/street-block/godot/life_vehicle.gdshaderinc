@@ -248,12 +248,12 @@ vec4 its_own(vec4 vc, vec3 mp, float own, float far) {
 		float w = its(own, 11.3);
 		if (near_to(vc.r, 0.50) || near_to(vc.r, 0.34) && near_to(vc.g, 0.343) || near_to(vc.r, 0.20)) {      // (its wheels: silver, graphite, black)
 			vc.rgb = w < 0.50 ? vec3(0.37, 0.374, 0.385) : (w < 0.78 ? vec3(0.17, 0.173, 0.18) : vec3(0.035, 0.036, 0.038));
-		} else if (near_to(vc.r, 0.10) && mp.z < -1.9 && mp.y > 0.35) {                                       // (the bars of its grille)
+		} else if (near_to(vc.r, 0.10) && mp.z < -1.9 && mp.y > 0.35 && abs(mp.x) < 0.6) {                                       // (the bars of its grille)
 			if (its(own, 17.9) < 0.45) vc.rgb = vec3(0.72, 0.725, 0.74);
 		} else if (near_to(vc.r, 0.042) && mp.y < 1.2 && its(own, 7.7) < 0.45) vc = vec4(1.0);               // (the sills and the edges of its arches)
 	} else if (vc.a < 0.625) {
 		// (its lamps, before and behind: a third are two fingers slimmer all round, and some lack their inner end)
-		if (its(own, 21.7) < 0.35 && far < 0.018 && mp.y < 1.2) return vec4(1.0);
+		if (its(own, 21.7) < 0.35 && far < 0.018 && mp.y < 1.25) return vec4(1.0);
 		float cut = its(own, 13.7);
 		if (abs(mp.x) < 0.44 + 0.30 * cut && cut < 0.62 && mp.y < 1.2) vc = vc.a > 0.375 ? vec4(0.016, 0.016, 0.018, 0.0) : vec4(1.0);
 	}
@@ -306,9 +306,9 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 				float rib = (fract(mp.x / 0.17) - 0.5) * 0.17 / max(0.011, pixel);
 				base *= 1.0 + 0.9 * rib * exp(-rib * rib) * min(1.0, 0.011 / pixel);
 			}
-			// and a strip along the doors of a quarter, black or chrome
+			// and a strip along the doors of a quarter, black or chrome (not on a bus: its panels have no gaps)
 			float strip = its(own, 67.3);
-			if (photo_look.x > 0.75 && strip < 0.25 && abs(mn.x) > 0.6) {
+			if (photo_look.x > 0.75 && strip < 0.25 && u > 0.5 && abs(mn.x) > 0.6) {
 				strip = strip < 0.10 ? -1.0 : 1.0;
 				float here = edge_in(max(abs(mp.y - 0.53) - 0.016, abs(mp.z + 0.05) - 0.93), pixel);
 				base = mix(base, strip < 0.0 ? vec3(0.62, 0.625, 0.64) : vec3(0.020), here);

@@ -403,8 +403,9 @@ def bike(lo=False):
     """A cyclist on a city bicycle, facing +y. The jacket wears the instance's paint (alpha 1). The legs hang straight down from the hip: the
     shaders (life_vehicle.gdshaderinc pedal) set each shoe on its pedal and bend the knee (UV.x the side, 1 thigh, 2 shin, 3 shoe; UV.y 0 in the game)."""
     P = Parts(); n = 4 if lo else 8; m = 10 if lo else 20; shut = not lo      # (the light one leaves a limb's ends open where the next hides them)
-    FR, TY, RIM_, SK = (0.030, 0.030, 0.034, 0.0), (0.016, 0.016, 0.016, 0.0), (0.42, 0.42, 0.43, 0.0), (0.27, 0.155, 0.105, 0.0)
-    TR, SHOE, HAT, HAIR = (0.030, 0.034, 0.048, 0.0), (0.045, 0.045, 0.047, 0.0), (0.055, 0.056, 0.058, 0.0), (0.020, 0.013, 0.010, 0.0)
+    # (the tires have a car tire's color, the shoes one of their own: the shader knows polished black and a car's sills by theirs)
+    FR, TY, RIM_, SK = (0.030, 0.030, 0.034, 0.0), (0.022, 0.022, 0.023, 0.0), (0.42, 0.42, 0.43, 0.0), (0.27, 0.155, 0.105, 0.0)
+    TR, SHOE, HAT, HAIR = (0.030, 0.034, 0.048, 0.0), (0.062, 0.059, 0.055, 0.0), (0.055, 0.056, 0.058, 0.0), (0.020, 0.013, 0.010, 0.0)
     # wheels: a tire as thick as a thumb, a rim, spokes
     for y in (0.53, -0.53):
         ring = lambda r, x: [(x, y + r * math.sin(2 * math.pi * k / m), 0.345 + r * math.cos(2 * math.pi * k / m)) for k in range(m)]

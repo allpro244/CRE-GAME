@@ -705,6 +705,9 @@ struct FlatCols { ln_psf: Vec<f64>, ln_sf: Vec<f64>, ln_rel: Vec<f64>, x: Vec<f6
 /// of them (`mx`; nought for one it can't have), and those summed.
 #[derive(Default)]
 struct Look { worth: Vec<f64>, pull: Vec<f64>, mx: f64, sum: f64 }
+/// A renter's look at the street worked out ahead of its answer: whether it goes, where that was plain, or the look.
+#[derive(Clone, Copy, Debug)]
+enum Ahead { Sure(bool), Seen(Option<(f64, f64, f64)>) }
 /// `$body` built twice: as it stands, and for processors with AVX2, which run it several numbers at a time. Neither joins a
 /// multiplication to an addition, so both give the same bits.
 macro_rules! wide {
@@ -759,6 +762,34 @@ fn gaps_to_of(worth: &[f64], mx: f64, sig: f64, out: &mut [f64]) { for (o, v) in
 wide!(weighed, weighed_wide, weighed_of, (worth: &[f64], weight: &[f64], out: &mut [f64]) -> ());
 #[inline(always)]
 fn weighed_of(worth: &[f64], weight: &[f64], out: &mut [f64]) { for ((o, v), w) in out.iter_mut().zip(worth).zip(weight) { let x = *w * *o; *o = if *v > f64::NEG_INFINITY { x } else { 0.0 }; } }
+wide!(pulls_within, pulls_within_wide, pulls_within_of, (worth: &[f64], weight: &[f64], face: &[f64], mx: f64, sig: f64, screen: f64) -> (f64, f64, f64));
+/// Bounds on what `FlatCols::pulls` sums, without an exponential: for a gap g under the best, exp(-g) is at most
+/// 1 / (1 + g + g^2 / 2) and at least (1 - g / 8)^8 up to 8. And the weight of the flats the household can carry.
+#[inline(always)]
+fn pulls_within_of(worth: &[f64], weight: &[f64], face: &[f64], mx: f64, sig: f64, screen: f64) -> (f64, f64, f64) {
+    const AT_ONCE: usize = 8;
+    let (mut most, mut least, mut all) = ([0.0; AT_ONCE], [0.0; AT_ONCE], [0.0; AT_ONCE]);
+    let n = worth.len().min(weight.len()).min(face.len());
+    let mut from = 0;
+    while from < n {
+        let to = n.min(from + AT_ONCE);
+        let (v, w, f) = (&worth[from..to], &weight[from..to], &face[from..to]);
+        for k in 0..to - from {
+            // (one it can't have is without end under the best: nought either way)
+            let gap = (mx - v[k]) / sig;
+            most[k] += w[k] / (1.0 + gap + gap * gap / 2.0);
+            let left = 1.0 - gap / 8.0;
+            let left = if left > 0.0 { left } else { 0.0 };
+            let sq = left * left;
+            let sq = sq * sq;
+            least[k] += w[k] * (sq * sq);
+            all[k] += if f[k] <= screen { w[k] } else { 0.0 };
+        }
+        from = to;
+    }
+    let sum = |x: [f64; AT_ONCE]| x.iter().fold(0.0, |t, v| t + v);
+    (sum(least), sum(most), sum(all))
+}
 impl FlatCols {
     fn of(list: &[(&FlatTerms, f64)]) -> Self {
         let col = |f: fn(&FlatTerms) -> f64| list.iter().map(|x| f(x.0)).collect();
@@ -809,12 +840,14 @@ fn move_log_of(a: &Cols, i: usize, rent: f64, x: &X) -> f64 {
 }
 /// households.ts `keptTaste`: its taste for its own block, or the best of a shortlist's when none is kept
 fn kept_taste(a: &mut Cols, i: usize) -> f64 {
-    if a.tasteB.get(i).is_nan() {
-        let mut t = f64::NEG_INFINITY;
-        for k in 1..=SHORTLIST { t = max(t, taste_of(a.id.get(i), k as f64, a.blk.get(i) as usize)); }
-        a.tasteB.set(i, t);
-    }
+    if a.tasteB.get(i).is_nan() { let t = taste_kept(a, i); a.tasteB.set(i, t); }
     a.tasteB.get(i)
+}
+/// `kept_taste`, for a reader that writes nothing.
+fn taste_kept(a: &Cols, i: usize) -> f64 {
+    let kept = a.tasteB.get(i);
+    if !kept.is_nan() { return kept; }
+    (1..=SHORTLIST).fold(f64::NEG_INFINITY, |t, k| max(t, taste_of(a.id.get(i), k as f64, a.blk.get(i) as usize)))
 }
 /// Its taste for a block: demand.rs `hash01` of the text `fl:<household>:<look>:<block>`, the text's bytes hashed as they
 /// come and never put together. What a look's flats share of it (`taste_head`) is hashed once.
@@ -3726,13 +3759,31 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     // a renter's look at the street: the value of looking on, its own flat's, and the scale of its taste (None: it cannot pay for the island)
     let street0_cols = FlatCols::of(&street0.iter().map(|s| (&terms[s.0], s.3)).collect::<Vec<_>>());
     let room0: Vec<f64> = street0.iter().map(|s| s.2).collect();
-    let look_round = |r: &Reg, a: &Cols, x: &X, i: usize, bk: usize, look: &mut Look| -> Option<(f64, f64, f64)> {
-        if !budget_of(r, a, i, x, 0.0, 1.0).is_some_and(|bu| bu > 0.0) { return None; }
+    let even0 = street0_cols.weight.iter().all(|w| *w >= 0.0);
+    // what a renter's look has to beat for it to go: its own flat's worth, at the offer against its market rent, with its
+    // taste for its block and what the move would cost it
+    let stays = |a: &Cols, x: &X, i: usize, bk: usize, offer: f64, own: f64, sig: f64, taste: f64| own + log(max(1.0, B.list[bk].let_) / max(1.0, offer)) + sig * taste + move_log_of(a, i, offer, x);
+    // `offer`: where bounds on the look (`pulls_within`) settle whether it goes, only that. Most renters are far from the
+    // line, and nothing else of the look is read.
+    let look_round = |r: &Reg, a: &Cols, x: &X, i: usize, bk: usize, offer: Option<f64>, look: &mut Look| -> Ahead {
+        if !budget_of(r, a, i, x, 0.0, 1.0).is_some_and(|bu| bu > 0.0) { return Ahead::Seen(None); }
         let hv = household_view(r, a, i, x, &V0, 0.0);
-        street0_cols.look(&hv, &V0, &room0, a.wt.get(i), look);
+        look.worth.resize(street0.len(), 0.0);
+        look.mx = worths(&street0_cols, &hv, &V0, &room0, a.wt.get(i), &mut look.worth);
         debug_assert!(street0.iter().zip(&look.worth).all(|(&(bk, face, room, lw), v)| v.to_bits() == (if face <= hv.screen && room >= a.wt.get(i) && lw > 0.0 { flat_value(&hv, &terms[bk], &V0) } else { f64::NEG_INFINITY }).to_bits()));
+        let own = flat_value(&hv, &terms[bk], &V0);
+        let reserve = |mx: f64, sum: f64, w_aff: f64| reserve_from(&hv, mx, sum, w_aff, NOTICE_M as usize + 1)[NOTICE_M as usize];
+        if let Some(offer) = offer.filter(|_| even0 && look.mx > f64::NEG_INFINITY && hv.sig > 0.0) {
+            let stay = stays(a, x, i, bk, offer, own, hv.sig, taste_kept(a, i));
+            let (least, most, w_aff) = pulls_within(&look.worth, &street0_cols.weight, &street0_cols.face, look.mx, hv.sig, hv.screen);
+            // (a hair for the rounding of the sums)
+            let hair = 1e-9 * (1.0 + stay.abs());
+            if reserve(look.mx, most * (1.0 + 1e-9), w_aff) < stay - hair { return Ahead::Sure(false); }
+            if reserve(look.mx, least * (1.0 - 1e-9), w_aff) > stay + hair { return Ahead::Sure(true); }
+        }
+        street0_cols.pulls(&hv, look);
         let w_aff = street0_cols.face.iter().zip(&street0_cols.weight).fold(0.0, |t, (face, w)| t + if *face <= hv.screen { *w } else { 0.0 });
-        Some((reserve_from(&hv, look.mx, look.sum, w_aff, NOTICE_M as usize + 1)[NOTICE_M as usize], flat_value(&hv, &terms[bk], &V0), hv.sig))
+        Ahead::Seen(Some((reserve(look.mx, look.sum, w_aff), own, hv.sig)))
     };
     // what buying would cost a renter against the flat it is offered (None: it cannot, or the town's buyers are not known yet)
     let buying = |mo: &Mo, r: &Reg, a: &Cols, i: usize, rent: f64| if D.is_some() && r.ownMu.is_some() { buy_check(a, i, &H, buy_rent(mo, r, a, i, rent)) } else { None };
@@ -3746,7 +3797,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     });
     let looks = lanes::each_with(due.len(), 1 + 2000 / street0.len().max(1), Look::default, |look, k| {
         let (i, bk) = due[k];
-        (buying(&mo, &r, &a, i, renewal_offer(&B.list[bk])), look_round(&r, &a, &mo.x, i, bk, look))
+        let offer = renewal_offer(&B.list[bk]);
+        (buying(&mo, &r, &a, i, offer), look_round(&r, &a, &mo.x, i, bk, Some(offer), look))
     });
     let mut looked = due.iter().map(|d| d.0).zip(looks).peekable();
     let mut again = Look::default();
@@ -3772,11 +3824,17 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let mut goes = (match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false }) || mo.R.u() < RESID_MOVE;
             if !goes {
                 // households.ts: renewal against the street (step 4)
-                debug_assert!(ahead.is_none_or(|l| l == look_round(&r, &a, &mo.x, i, bk, &mut again)));
-                let look = if by_hh && (b.street || b.mine) { ahead.unwrap_or_else(|| look_round(&r, &a, &mo.x, i, bk, &mut again)) } else { None };
-                if let Some((look, own, sig)) = look {
-                    let stay = own + log(max(1.0, b.let_) / max(1.0, offer)) + sig * kept_taste(&mut a, i) + move_log_of(&a, i, offer, &mo.x);
-                    goes = look > stay;
+                let look = if !(by_hh && (b.street || b.mine)) { Ahead::Seen(None) } else { ahead.unwrap_or_else(|| look_round(&r, &a, &mo.x, i, bk, None, &mut again)) };
+                let whole = |a: &Cols, taste: f64, (look, own, sig): (f64, f64, f64)| look > stays(a, &mo.x, i, bk, offer, own, sig, taste);
+                debug_assert!(ahead.is_none_or(|l| match (l, look_round(&r, &a, &mo.x, i, bk, None, &mut again)) {
+                    (Ahead::Seen(l), Ahead::Seen(now)) => l == now,
+                    (Ahead::Sure(g), Ahead::Seen(Some(now))) => g == whole(&a, taste_kept(&a, i), now),
+                    _ => false,
+                }));
+                if let Ahead::Sure(g) = look { kept_taste(&mut a, i); goes = g; }
+                else if let Ahead::Seen(Some(look)) = look {
+                    let taste = kept_taste(&mut a, i);
+                    goes = whole(&a, taste, look);
                 } else { goes = !wants_island(&r, &a, i, &mo.x, offer, MOVE_LOG, b.q.unwrap_or(1.0)); }
             }
             a.renew.set(i, if goes { -1.0 } else { offer });

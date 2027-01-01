@@ -331,8 +331,10 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
   const owned = async (state: string) => {
     const row = () => all('.page-view[data-page="portfolio"] .tbl-book tbody tr').find((e) => e.onclick !== undefined && e.children.length > 4) ?? null;
     await press(state, { kind: "open an owned building", name: "Portfolio row", find: row, ready: async () => { await cityFirst(); st().setPage("portfolio"); await sleep(300); }, done: file });
-    for (const q of all(".pf-vital-btn").map((e) => text(e.querySelector(".pf-vital-q > span")))) {
-      const vital = () => all(".pf-vital-btn").find((e) => text(e.querySelector(".pf-vital-q > span")) === q) ?? null;
+    // (a tile over the open desk, or a row of the list the new look opens on: PropertyFile.tsx)
+    const answers = () => all("[data-answer][role=button]");
+    for (const q of answers().map((e) => e.getAttribute("data-answer")!)) {
+      const vital = () => answers().find((e) => e.getAttribute("data-answer") === q) ?? null;
       await press(state, { kind: "open a part of the file", name: q, find: vital, done: () => vital()?.getAttribute("aria-pressed") === "true" });
     }
     await press(state, { kind: "close a file", name: "owned", find: () => all(".page-close")[0] ?? null, done: () => st().page === "none" });

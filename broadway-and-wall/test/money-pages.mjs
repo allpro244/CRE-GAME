@@ -66,9 +66,9 @@ function check(name, s) {
   return { others, deeds, own, rents };
 }
 
-/** What a lender asks on each loan it has open, on one kind of building: the page's, else an apartment lender's is apartments and any other's an office. */
+/** What a lender asks, its terms on each loan it has open, on one kind of building: the page's, else an apartment lender's is apartments and any other's an office. */
 const asks = (s, l, use) => R.PRODUCTS.filter((p) => p.lender === l.name && !p.mezz && R.windowOpen(s, p) && R.onIncome(p) && (!use || !p.classes || p.classes.includes(use)))
-  .map((p) => R.sheetTerms(s, p, use ?? p.classes?.[0] ?? "office", "standard").ratePct);
+  .map((p) => R.sheetTerms(s, p, use ?? p.classes?.[0] ?? "office", "standard"));
 
 let rents = 0, jobs = 0, quotes = 0, choices = 0;
 for (const [name, s] of Object.entries(games)) {
@@ -80,12 +80,15 @@ for (const [name, s] of Object.entries(games)) {
     if (!R.lenderQuote(s, l)) continue;
     quotes++;
     for (const use of [undefined, "office", "retail", "multifamily", "industrial"]) {
-      const q = R.lenderQuote(s, l, use), rates = asks(s, l, use), on = use ?? "any building";
-      if (!q || q.land) { assert.deepEqual(rates, [], `${name}: ${l.name} has a loan open on ${on}, so it is quoted by one`); if (!q) continue; }
+      const q = R.lenderQuote(s, l, use), terms = asks(s, l, use), on = use ?? "any building";
+      if (!q || q.land) { assert.deepEqual(terms, [], `${name}: ${l.name} has a loan open on ${on}, so it is quoted by one`); if (!q) continue; }
       assert.ok(q.rate > 0 && q.ltv > 0 && q.ltv < 1 && q.words, `${name}: ${l.name}'s loan on ${on}`);
       if (q.land) continue;
-      assert.equal(q.rate, Math.min(...rates), `${name}: ${l.name} is quoted by its cheapest loan on ${on}`);
-      if (Math.max(...rates) > q.rate) choices++;
+      // cheapest all in: with its points, a rate cap, your guarantee and the principal it has you pay
+      const least = Math.min(...terms.map((t) => t.allInPct));
+      assert.equal(q.allIn, least, `${name}: ${l.name} is quoted by its cheapest loan on ${on}`);
+      assert.ok(terms.some((t) => t.allInPct === least && t.ratePct === q.rate), `${name}: ${l.name}'s rate on ${on} is that loan's`);
+      if (Math.max(...terms.map((t) => t.allInPct)) > least) choices++;
     }
   }
 }

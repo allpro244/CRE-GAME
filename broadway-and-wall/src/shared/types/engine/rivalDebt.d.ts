@@ -90,7 +90,7 @@ export declare function shopLoan(s: GameState, ask: LoanAsk): {
 };
 /**
  * WHO WRITES THIS LOAN. Every desk whose sheet is open and whose quote would
- * fund `amount` against this building, cheapest coupon first, among those
+ * fund `amount` against this building, cheapest all in first, among those
  * with room for this borrower. If nobody quotes the full amount (the amount
  * was sized at the street's own covenant and a desk with room sizes tighter),
  * the desk that quotes the most writes it. If no desk has room for it, it goes

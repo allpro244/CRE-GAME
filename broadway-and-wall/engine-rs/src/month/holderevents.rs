@@ -418,7 +418,7 @@ const LEGAL_RATE_PCT: f64 = 9.0;
 const RETIRE_PAYOUT_M: f64 = 12.0;
 
 /// holderEvents.ts fundingRatePct: the cheapest desk's coupon on the book's biggest deed.
-fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> f64 {
+fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, who: &super::quote::Keeper, book: &[String]) -> f64 {
     let mut best: Option<(f64, ParcelRecord)> = None;
     for bbl in book {
         let Some(rec) = snap_rec(s, p, bbl) else { continue };
@@ -428,7 +428,7 @@ fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> 
     }
     let Some((v, rec)) = best else { return f64::INFINITY };
     let g = super::flats::grade_of(s, &rec);
-    let q = super::quote::desk_quotes_for(s, v, super::dealview::owners_noi_after_tax_yr(s, &rec, g, v), Some(rec.class.as_str()), None, Some(g), super::tables::DIRECT_HOLD_Y);
+    let q = super::quote::desk_quotes_for(s, v, super::dealview::owners_noi_after_tax_yr(s, &rec, g, v), Some(rec.class.as_str()), None, super::balloon::read_of(s, &rec, Some(g)), who, f64::INFINITY);
     // (on the ten-year clock, as `holder_borrow` weighs the loan it takes: a floating coupon today is not its cost)
     q.first().map_or(f64::INFINITY, |x| s.econ.indexRate.0 + super::quote::spread_of(s, x.product, x.rate_pct))
 }
@@ -482,7 +482,7 @@ fn partner_leaves(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: 
     let cfads = s.holderCfads.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |c| c.cfads.0);
     let profit = 100.0 * max(0.0, cfads) / max(1.0, v - d + cash);
     let rate = max(LEGAL_RATE_PCT, profit);
-    let fund = funding_rate_pct(s, p, book);
+    let fund = funding_rate_pct(s, p, &hl::keeper(s, h), book);
     let due = if fund < LEGAL_RATE_PCT { month } else if death { q.diedM.0 + hl::ESTATE_DUE_M } else { month + RETIRE_PAYOUT_M };
     let payee = if death { "a late partner's estate" } else { "a retiring partner" };
     let (out, wound) = fund_buyout(s, p, h, book, payout, rate, due, payee, "buyout", (v, d, cash));

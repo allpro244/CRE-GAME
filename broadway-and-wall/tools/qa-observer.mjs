@@ -69,6 +69,7 @@ export function prepareQA(app,root,write=true){
  edit("streetloans","s.holderCash.as_mut().unwrap().set(id, JsNum(round(max(0.0, min(c, cap)))));",`
    let who=format!("holder:{}",id);
    crate::journal::post(&who,"cash","operations","x:property",flow.map_or(0.0,|f|f.0/12.0),"");
+   crate::journal::post(&who,"cash","rateCap","x:hedge",-caps,"");
    crate::journal::post(&who,"cash","ownerDraw","x:proprietors",min(c,cap)-c+_kept,"");
    crate::journal::post(&who,"cash","ownerFunds","x:proprietors",max(0.0,min(c,cap))-min(c,cap),"");
    crate::journal::post(&who,"cash","round","x:round",round(max(0.0,min(c,cap)))-max(0.0,min(c,cap)),"");`);

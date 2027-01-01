@@ -251,6 +251,21 @@ fn on_record<'a>(s: &'a GameState, reg: &'a Reg, bbl: &str) -> Option<&'a Holder
     if s.registerBuys.as_ref().is_some_and(|b| b.get(bbl).is_some()) { return None; }
     reg.by_id(id).or_else(|| s.retiredHolders.as_ref()?.iter().find(|h| h.id == *id))
 }
+/// The lots `on_record` puts with any holder but one.
+pub struct Others<'a> { s: &'a GameState, id: &'a str, known: crate::fxhash::FxMap<String, ()> }
+impl<'a> Others<'a> {
+    pub fn than(s: &'a GameState, parcels: &JsMap<ParcelRecord>, id: &'a str) -> Others<'a> {
+        let known = base_register(s, parcels).holders.iter().chain(s.retiredHolders.iter().flatten()).map(|h| (h.id.clone(), ())).collect();
+        Others { s, id, known }
+    }
+    /// Whether the lot is surely another's (or the city's): false says nothing. A family's pin (`kept_by`) comes before the
+    /// record, and a lot sold since it was written, or held by someone no longer on the register, is read in full.
+    pub fn holds(&self, bbl: &str) -> bool {
+        let Some(of) = self.s.streetDeedHolder.as_ref().and_then(|d| d.get(bbl)) else { return false };
+        of != self.id && !self.s.registerBuys.as_ref().is_some_and(|x| x.get(bbl).is_some())
+            && !self.s.deedHolder.as_ref().is_some_and(|x| x.get(bbl).is_some()) && self.known.contains_key(of)
+    }
+}
 /// holderOf for a record the caller has already found on no firm's or the player's books (`firm_owned` false): the
 /// same answer without walking every firm's deeds again (CPU_USE_REPORT.md).
 pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord) -> Option<Holder> {

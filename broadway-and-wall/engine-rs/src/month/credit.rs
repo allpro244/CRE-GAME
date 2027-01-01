@@ -466,7 +466,7 @@ pub fn draw_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
                 if cov.cut < 0.995 { format!(", and the bank is lending {}% of the room under that cap", crate::fmt::number_to_string(round(100.0 * cov.cut))) } else { String::new() },
                 loc_money(avail))
         } else if let (true, Some(l)) = (cov.binding == "bank", pricing::line_lender(s)) {
-            format!("Available credit is {}. {} can lend one borrower {}, all loans together.", loc_money(avail), l.name, loc_money(super::rivaldebt::name_limit(s, l)))
+            format!("Available credit is {}. That is all {} has left to lend you, your other loans counted.", loc_money(avail), l.name)
         } else { format!("Available credit is {}. The line is sized on income after debt service and equity in real estate.", loc_money(avail)) };
         Err(body + &if st.mark > 0.3 { format!(" Reduced for your credit record: {}.", standing_label(st.mark)) } else { String::new() })
     } else {

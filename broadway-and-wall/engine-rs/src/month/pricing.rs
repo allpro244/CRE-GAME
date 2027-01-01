@@ -65,8 +65,7 @@ pub fn sponsor_standing(s: &GameState) -> Standing {
 }
 
 /// lineLender: the bank the line is written at. It stays there while anything is drawn; with nothing drawn it is at the bank
-/// with the most room for you (rivaldebt.rs `line_room_yours`), your own where two have as much: a borrower that outgrows
-/// its bank's limit is written by a bigger one.
+/// with the most room for you, as a firm's is (rivaldebt.rs `line_moves`).
 pub fn line_lender(s: &GameState) -> Option<&Lender> {
     let ls = s.lenders.as_deref().unwrap_or(&[]);
     let banks = || ls.iter().filter(|l| l.kind.as_str() == "bank");
@@ -76,8 +75,7 @@ pub fn line_lender(s: &GameState) -> Option<&Lender> {
     let live: Vec<&Lender> = banks().filter(|l| l.failedM.is_none()).collect();
     let own = live.iter().copied().find(|l| s.bankId.as_deref() == Some(l.id.as_str())).or(live.first().copied())?;
     let loans = super::lenders::your_other_loans(s);
-    let room = |l: &Lender| super::rivaldebt::line_room_yours(s, l, &loans);
-    Some(live.iter().copied().fold((own, room(own)), |a, l| { let r = room(l); if r > a.1 { (l, r) } else { a } }).0)
+    Some(super::rivaldebt::line_moves(own, &live, |l| super::rivaldebt::line_room_yours(s, l, &loans)))
 }
 
 /// What deskPricing reads of a lender.

@@ -5,7 +5,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{credit, devdesk, heldviews, lenders, loc, lots, playerloans, pricing, rivaldebt, streetmonth::DeskViews, with_held};
+use engine_rs::month::{credit, devdesk, firmbills, heldviews, lenders, loc, lots, playerloans, pricing, rivaldebt, streetmonth::DeskViews, with_held};
 use engine_rs::state::{types::{CityLoanStatus, CreditRecord, GameState}, JsMap, JsNum};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -238,6 +238,41 @@ fn an_undrawn_line_moves_to_the_bank_with_room() {
     });
 }
 
+/// A firm's line goes by the same rule as yours.
+#[cfg_attr(test, test)]
+fn a_firms_undrawn_line_moves_too() {
+    town();
+    look(|s| {
+        let i = s.rivals.iter().position(|r| r.failedM.is_none() && r.bbls.len() > 2).unwrap();
+        s.rivals[i].lineBal = None;
+        let at = |s: &GameState| firmbills::line_bank_of(s, &s.rivals[i]).unwrap().name.clone();
+        let first = at(s);
+        s.rivals[i].lineBank = Some(first.clone());
+        s.lenders.as_mut().unwrap().iter_mut().find(|l| l.name == first).unwrap().capital.0 /= 50.0;
+        assert_ne!(at(s), first, "{first} has next to nothing to lend and still writes the line");
+        s.rivals[i].lineBal = Some(JsNum(1e5));
+        assert_eq!(at(s), first, "a drawn line moved");
+    });
+}
+
+/// A bank that kept two fifths of your mortgage has two fifths of the building it takes back.
+#[cfg_attr(test, test)]
+fn a_building_taken_back_is_booked_at_the_banks_part() {
+    town();
+    let b = buy("harbor");
+    look(|s| {
+        let m = s.month.0;
+        let l = s.holdings.get_mut(&b).unwrap().loan.val_mut().unwrap();
+        (l.share, l.recourse) = (Some(JsNum(0.4)), Some(false));
+        s.workouts.get_or_insert_with(JsMap::new).set(&b, serde_json::from_value(json!({ "bbl": b, "lender": "First Harbor Bank", "startM": m - 1.0, "stage": "foreclosure",
+            "cause": "balloon", "cure": 0, "decideM": m + 5.0, "asks": 0, "missedMs": 0, "accrued": 0, "saleM": m - 1.0 })).unwrap());
+        // (handed back: at a sale another firm may pay more than the bank bids)
+        actions::debt::run("deedInLieu", s, &[json!(b)]).unwrap();
+        let li = s.listings.iter().find(|l| l.bbl == b && l.receiverFor.is_some()).expect("the lender is not selling it");
+        assert_eq!(li.reoShare.map(|v| v.0), Some(0.4));
+    });
+}
+
 /// A second loan leaves income of 1.10 times the payments on both, and is tested on it every quarter.
 #[cfg_attr(test, test)]
 fn a_second_loan_is_carried_by_the_income() {
@@ -307,6 +342,8 @@ fn main() {
     the_line_floats_over_the_short_rate();
     the_line_stops_at_the_banks_limit();
     an_undrawn_line_moves_to_the_bank_with_room();
+    a_firms_undrawn_line_moves_too();
+    a_building_taken_back_is_booked_at_the_banks_part();
     a_second_loan_is_carried_by_the_income();
     buying_a_firm_pays_its_loans_off_on_their_terms();
 }

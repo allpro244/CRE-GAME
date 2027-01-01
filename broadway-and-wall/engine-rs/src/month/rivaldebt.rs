@@ -132,10 +132,17 @@ pub(super) fn room_for_you(s: &GameState, l: &Lender) -> f64 {
     reach_you(s, &l.name, room, 0.0)
 }
 /// What a bank can have out to you on the credit line, `loans` being your others (lenders.rs `your_other_loans`): its limit on
-/// one borrower, less them and less what it has promised you on buildings going up. A commitment to lend counts toward
+/// one borrower less what it has promised you on buildings going up, or its spare capital with what you have there already,
+/// whichever is less, as a firm's is (`desk_room_with_rows`); less those others. A commitment to lend counts toward
 /// that limit in full, a line's as much as a building's. https://www.law.cornell.edu/cfr/text/12/32.2
 pub(super) fn line_room_yours(s: &GameState, l: &Lender, loans: &[super::lenders::BookLoan]) -> f64 {
-    max(0.0, name_limit(s, l) - loans.iter().filter(|x| x.holder == l.name).fold(0.0, |a, x| a + x.balance) - super::lenders::promised_to_you(s, &l.name))
+    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { capital_left(l) + l.yours.0 };
+    max(0.0, min(name_limit(s, l) - super::lenders::promised_to_you(s, &l.name), spare) - loans.iter().filter(|x| x.holder == l.name).fold(0.0, |a, x| a + x.balance))
+}
+/// Where a credit line with nothing drawn is, anybody's: the bank with the most `room` for the borrower, its `own` where
+/// another has no more. A borrower that outgrows its bank's limit is written by a bigger one.
+pub(super) fn line_moves<'a>(own: &'a Lender, live: &[&'a Lender], room: impl Fn(&Lender) -> f64) -> &'a Lender {
+    live.iter().copied().fold((own, room(own)), |a, l| { let r = room(l); if r > a.1 { (l, r) } else { a } }).0
 }
 /// What each lender will write for a firm, in the lenders' order.
 pub(super) fn rooms_for(s: &GameState, firm: &str) -> std::sync::Arc<Vec<f64>> { room::desks_seen(s, firm, || desk_rooms(s, firm, false)) }
@@ -229,7 +236,7 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
     acc
 }
 /// What a lender has at stake on a job: all it has promised while it runs, what is owed once it has stopped; its own part.
-fn job_owed(j: &GameStateCityJobsItem) -> f64 {
+pub(super) fn job_owed(j: &GameStateCityJobsItem) -> f64 {
     let (debt, promised) = (j.debt.map_or(0.0, |v| v.0), j.commitment.map_or(0.0, |v| v.0));
     kept(if j.orphaned == Some(true) || debt.is_nan() { debt } else { max(debt, promised) }, j.share)
 }

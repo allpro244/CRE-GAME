@@ -27,7 +27,7 @@ export default function LeaseToasts() {
   const [bad, setBad] = useState<LeaseRow[]>([]);
   const told = useRef<GameState | null>(null);
   useEffect(() => {
-    const was = told.current, { prevForDigest, parcels, leaseNote } = useStore.getState();
+    const was = told.current, { prevForDigest, parcels, leaseNote, alertsOff, mutedAlerts } = useStore.getState();
     if (!game || !parcels) { told.current = null; return; }
     if (was === game) return;
     // another game, or the same one opened again (a load clears `prevForDigest`): nothing happened, and old cards go
@@ -38,7 +38,7 @@ export default function LeaseToasts() {
     }
     if (!ran && was.lois.length === game.lois.length) { told.current = game; return; }
     // (a month that goes by before these are read is told with the next: `told` stays where it was)
-    void settleReads(() => leaseNews(was, game, parcels), () => useStore.getState().game === game).then((news) => {
+    void settleReads(() => leaseNews(was, game, parcels, !alertsOff && !mutedAlerts.includes("tenant")), () => useStore.getState().game === game).then((news) => {
       if (!news) return;
       told.current = game;
       const join = (fresh: LeaseRow[]) => (rows: LeaseRow[]) => [...fresh, ...rows.filter((r) => r.m === game.month && !fresh.some((x) => x.key === r.key))];

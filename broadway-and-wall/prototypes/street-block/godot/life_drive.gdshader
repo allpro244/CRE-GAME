@@ -9,6 +9,7 @@ render_mode cull_back;
 #include "res://life_vehicle.gdshaderinc"
 global uniform float city_snow;
 uniform vec3 paint = vec3(0.5);
+uniform float own = 1.0;      // (life_car.gdshader's, where it was parked)
 uniform vec2 axles = vec2(-1.4, 1.4);      // front and rear, metres back from the middle
 uniform vec3 tyre = vec3(0.33, 0.66, 0.94); // its radius, and how near and far from the middle it stands
 uniform vec4 lift = vec4(0.0);             // each wheel up in its arch: front left, front right, rear left, rear right
@@ -55,7 +56,7 @@ void fragment() {
 	bool photo = photo_look.x > 0.5;      // (as life_car.gdshader has it)
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, paint, braking, mp, mn, pixel, rough, metal, em);
+		base = photo_vehicle(vc, paint, own, braking, mp, mn, pixel, rough, metal, em);
 		coat = 0.0; nudge = vec3(0.0);
 	} else base = vehicle(vc, paint, braking, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	float sn = mix(snow_on(mp, mn, city_snow, false), snow_on(mp, mn, city_snow, true), blanket);

@@ -25,7 +25,7 @@ const vec3 IRON = vec3(0.060, 0.055, 0.053);
 const vec3 TAR = vec3(0.030, 0.030, 0.032);
 
 varying flat vec4 sheet;    // where it starts and ends along the street, and its kerbs, right and left of the middle, in metres
-varying flat vec4 own;      // the middles of its crosswalks at the start and the end (below zero: none), its seed, its tone
+varying flat vec4 own;      // the middles of its crosswalks at the start and the end (-1: none, -2: it bends there), its seed, its tone
 varying flat vec2 what;     // what is painted (see below), and how far the line between the two ways lies to the left
 varying flat vec3 shape;    // half the width of its planted middle, how old its paint is, and which of its corners are painted tan
 							// (1 at the start on the right, 2 on the left, 4 and 8 at the end)
@@ -127,7 +127,7 @@ void fragment() {
 	bool left = off > 0.0;
 	float side = left ? to_left : to_right;
 	float kerb = left ? sheet.w - what.y : sheet.z + what.y;
-	float in_kerb = kerb - abs(off);
+	float in_kerb = junction ? 9.0 : kerb - abs(off);      // (a junction's own kerbs are its corners)
 	float row = taken(side);
 	float room = max(kerb - row - shape.x, 1.0);
 	float lanes = room >= 5.6 ? 2.0 : 1.0;
@@ -139,7 +139,8 @@ void fragment() {
 	// THE ROAD
 	// (its stains are drawn out along the street, the way the wheels carry them)
 	float n1 = texture(noise, wp.xz / 53.0 + seed).r - 0.5;
-	float n2 = texture(noise, junction ? wp.xz / 11.0 : vec2(at.x / 34.0, at.y / 7.0) + seed * 3.0).r - 0.5;
+	// (pushed about by the coarse ones and off to the side: straight, a lane went light and dark again every 34 m)
+	float n2 = texture(noise, junction ? wp.xz / 11.0 : vec2(at.x / 34.0 + 0.8 * n1, at.y / 7.0 + at.x / 93.0) + seed * 3.0).r - 0.5;
 	// (the fine ones turned against the street, 4 m a tile: straight and smaller, the same spot came back every two metres down a lane)
 	vec2 turned = vec2(at.x * 0.23 + at.y * 0.10, at.y * 0.23 - at.x * 0.10) + seed;
 	float n3 = texture(noise, turned).r - 0.5;
@@ -171,10 +172,11 @@ void fragment() {
 	float closed = tone / own.w;      // (below 1 where it was dug up and closed again)
 	// what the years do: a little lighter and darker, tyres that polish two tracks a lane, the oil between them where cars wait
 	tone *= 1.0 + n1 * 0.34 + n2 * 0.40 + n3 * 0.16;
-	float near_end = own.y - at.x, near_start = at.x - own.x;
+	float near_end = (own.y < 0.0 ? sheet.y : own.y) - at.x, near_start = at.x - (own.x < 0.0 ? sheet.x : own.x);
 	float stands = moving * (1.0 - smoothstep(0.0, 24.0, left ? near_start - 3.0 : near_end - 3.0)) * step(0.0, left ? own.x : own.y);
 	float oil = exp(-off_lane * off_lane / 0.16) * moving * (0.10 + 0.28 * stands) * clamp(1.0 + 2.6 * n2 + 0.5 * n3, 0.15, 2.0) * age;
-	float track = exp(-pow(abs(off_lane) - 0.84, 2.0) / 0.075) * moving;
+	float track = abs(off_lane) - 0.84;
+	track = exp(-track * track / 0.075) * moving;
 	tone *= (1.0 - oil) * (1.0 + 0.06 * track * (1.0 + 2.0 * n2));
 	if (things > 0.0 && (side > 0.5 && side < 1.5 || side > 3.5)) {
 		// (and under the engines of the parked row)
@@ -225,12 +227,12 @@ void fragment() {
 		} else if (side > 0.5 && side < 1.5) {
 			coat = within(in_kerb, 2.33, 2.44, px.y);
 		}
-		// these lines and the ones between the lanes stop where the crosswalk's stop line is
-		float body = within(at.x, own.x < 0.0 ? sheet.x + 1.0 : own.x + 3.9, own.y < 0.0 ? sheet.y - 1.0 : own.y - 3.9, px.x);
+		// these lines and the ones between the lanes stop where the crosswalk's stop line is, and go on round a bend (-2)
+		float body = within(at.x, own.x < -1.5 ? sheet.x - 9.0 : (own.x < 0.0 ? sheet.x + 1.0 : own.x + 3.9), own.y < -1.5 ? sheet.y + 9.0 : (own.y < 0.0 ? sheet.y - 1.0 : own.y - 3.9), px.x);
 		if (lanes > 1.5) coat = max(coat, within(in_lane, lane - 0.065, lane + 0.065, px.y) * bars(at.x - 1.5, 12.0, 3.0, px.x));
 		coat *= body;
 		// the line between the two ways
-		float two = line < 0.5 ? 0.0 : (line < 1.5 || line > 2.5 ? within(abs(off), 0.06, 0.18, px.y) : within(abs(off), shape.x + 0.24, shape.x + 0.36, px.y));
+		float two = line < 0.5 ? 0.0 : (line < 1.5 || line > 2.5 ? within(off, 0.06, 0.18, px.y) + within(off, -0.18, -0.06, px.y) : within(abs(off), shape.x + 0.24, shape.x + 0.36, px.y));
 		if (line > 2.5) {
 			float mid = clamp(min(near_start, near_end) - 20.0, 0.0, 1.0);
 			two = mix(two, within(off, -0.06, 0.06, px.y) * bars(at.x, 12.0, 3.0, px.x), mid);

@@ -593,6 +593,7 @@ func _absent(name: String) -> bool:
 	match name:
 		"sdfgi", "gihalf", "lightcopies": return not s.env or not s.env.sdfgi_enabled      # (off in every look since 27 December 2026)
 		"volfog": return not s.env or not s.env.volumetric_fog_enabled      # (the new look's haze is not made of it)
+		"wear": return not s.world or not s.world.streets or not s.world.streets.plain_roads.visible      # (nor its roads of a layer of wear)
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
 		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow

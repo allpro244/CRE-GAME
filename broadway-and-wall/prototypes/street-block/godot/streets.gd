@@ -542,6 +542,8 @@ var _photo_shown := false
 # For the moving cars (traffic.gd): where they stop, behind the crossings painted here and in this look behind those it adds
 # too; and the kerbs and parked cars that only this look knows. (Every car, also in a row the plain look has: the moving cars
 # part a street where a side street meets it, and ask each part for a parked car of its own.)
+#   They ask once, as the town is built: after a switch in play they keep the stop lines and parked rows they know until it is
+# loaded again, and a few wait on a crosswalk. Laying them out anew would stop the picture for the sake of a rare moment.
 func stop_walks() -> Array: return crossings + _roads.added if _photo_shown and _roads != null else crossings
 func more_kerbs() -> Array: return _roads.kerbs if _photo_shown and _roads != null else []
 func more_cars() -> Array:
@@ -579,6 +581,7 @@ func _photo_roads() -> void:
 	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
 	_M.kerb.set_shader_parameter("tint", Color(1.70, 1.69, 1.66) if on else Color(0.9, 0.9, 0.88))
 	_M.granite.set_shader_parameter("tint", Color(1.62, 1.60, 1.56) if on else Color(0.8, 0.78, 0.76))
+	for k in ["kerb", "granite"]: _M[k].set_shader_parameter("photo_tint", Vector3.ONE)      # (not once more by kit.gdshader)
 	if not _car_lots.is_empty(): _show_cars()
 
 
@@ -2794,7 +2797,7 @@ func _faces() -> void:
 			if road >= 3.0:
 				for ds: float in ([5.5] if c0 else []) + ([L - 5.5] if c1 else []):
 					var q := kerb + t * ds + nrm * 0.3
-					_put("drain", g3(q.x, q.y, 0.042), _yaw_of(t))
+					_put("drain", g3(q.x, q.y, 0.048), _yaw_of(t))      # (its dark bottom, 6 mm up, over the sheets of photo_streets.gd)
 			# at the back of a wide footway: benches facing the street, planters, a bike rack
 			if swi >= 3.5 and L > 30.0:
 				var fs := 14.0 + 6.0 * hsh(a.x, a.y, 71)
@@ -3360,7 +3363,7 @@ func _commit() -> void:
 	for kind in xf:
 		await W.breathe("street props " + kind)
 		if not kind in LIFE_CARS: _stand(kind, xf[kind], self)
-	_show_cars()
+	_stand_cars()
 
 
 # one kind, {cell: [[where, paint]]}
@@ -3386,10 +3389,19 @@ var _car_rows := {}              # either -> a car's kind -> cell -> [[where, pa
 # by, in lighter copies and with the shadow of a simpler shape, they come to no more triangles than the plain look's (measured from
 # 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6).
 var _car_reach := [CAR_SHADE, CAR_MID]
+var _photo_reach := [175.0, 375.0]   # the same for the photographic look's, whose farther copies are finer
 
-func _show_cars() -> void:
-	var away := taken_cars.values().filter(func(c): return c[2] >= 0)
-	for c in away: take_car(c, true)
+# Extreme and Ultra, which draw a pixel from more, have those whole as far as the plain look has its own.
+func fine_cars(on: bool) -> void:
+	var to := CAR_SHADE if on else 175.0
+	if _photo_reach[0] == to: return
+	_photo_reach[0] = to
+	for c in _car_shades:
+		if not is_same(c[3], _photo_reach): continue
+		c[0].visibility_range_end = to
+		c[1][1].visibility_range_begin = to
+
+func _stand_cars() -> void:
 	_cars_in = _photo_shown
 	if not _car_lots.has(_cars_in):
 		var under := Node3D.new()
@@ -3397,7 +3409,7 @@ func _show_cars() -> void:
 		_car_lots[_cars_in] = under
 		_car_rows[_cars_in] = {}
 		var others: int = W.props.size()
-		_car_reach = [175.0, 375.0] if _cars_in else [CAR_SHADE, CAR_MID]
+		_car_reach = _photo_reach if _cars_in else [CAR_SHADE, CAR_MID]
 		for kind in LIFE_CARS:
 			_car_rows[_cars_in][kind] = _photo_cars(kind) if _cars_in else xf.get(kind, {})
 			_stand(kind, _car_rows[_cars_in][kind], under)
@@ -3407,7 +3419,14 @@ func _show_cars() -> void:
 			var reach: float = W.props[0].visibility_range_end - wide.call(W.props[0])
 			for i in range(others, W.props.size()): W.props[i].visibility_range_end = reach + wide.call(W.props[i])
 	for k in _car_lots: _car_lots[k].visible = k == _cars_in
-	# (a car that someone drove off in, drive.gd, is missing from these rows too; where they have none of its kind, its place is gone)
+
+
+# The other look's cars, in play. A car that someone drove off in (drive.gd) is missing from its rows too; where they have none of
+# its kind, its place is gone. (Never while the town goes up: threads still write what cars_near reads.)
+func _show_cars() -> void:
+	var away := taken_cars.values().filter(func(c): return c[2] >= 0)
+	for c in away: take_car(c, true)
+	_stand_cars()
 	for c in away:
 		var at: Vector3 = c[4].origin
 		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[0] == c[0] and e[2] >= 0)
@@ -3822,7 +3841,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				# it throws the shadow now (flow.gd shade_mesh). Looked at, it is whole to CAR_SHADE, simplified past it, and simpler still
 				# from CAR_MID: each less than a pixel off.
 				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL), preload("res://flow.gd").shade_mesh(mesh, 700)]
-				var look: int = 0 if _car_reach[0] == CAR_SHADE else 2
+				var look := 2 if _cars_in else 0
 				if look > 0 and _mid[kind].size() < 3: _mid[kind].append_array([W._slim(mesh, 500), preload("res://flow.gd").shade_mesh(mesh, 400)])
 				var far_mm: MultiMesh = mmi.multimesh
 				near_mmi.visibility_range_end = _car_reach[0]

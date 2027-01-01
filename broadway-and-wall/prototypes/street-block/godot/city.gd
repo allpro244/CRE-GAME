@@ -521,6 +521,8 @@ func apply_tier(t: int) -> void:
 	atmo.PhotoLook.lean = t == 0 or (selected and graphics == "medium")
 	atmo.PhotoLook.apply()
 	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
+	var town = get("world")
+	if is_instance_valid(town) and town.streets: town.streets.fine_cars(selected and graphics in ["extreme", "ultra"])
 	var people = get("life")
 	if is_instance_valid(people) and people.signs: people.signs.dirty = true      # (letters take the light of their street in the one look only)
 	var aa := str(overrides.get("aa", "auto"))

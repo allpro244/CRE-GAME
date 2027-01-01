@@ -78,11 +78,12 @@ float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
 
 // THE PHOTOGRAPHIC LOOK (photo_look.x). A car is a colour under a smooth coat of lacquer, and from above a good part of what it
 // shows is the sky in that coat: black cars photograph as L* 23 and bluish (b* -13), never black (Herald Square from the air).
-// Each roof, pane and flank mirrors its own piece of sky, or of the houses over the way. `pixel`: metres a pixel covers.
+// Each roof, pane and flank mirrors its own piece of sky, or of the houses over the way. `pixel`: metres a pixel covers; `own`: a
+// number of this car's, 0 to 1.
 global uniform vec4 photo_look;
 global uniform float pixel_share;
 
-vec3 photo_vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float pixel, out float rough, out float metal, out vec3 em) {
+vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 mn, float pixel, out float rough, out float metal, out vec3 em) {
 	float k = vc.a;
 	vec3 base = vc.rgb;
 	metal = 0.0; em = vec3(0.0);
@@ -97,7 +98,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float p
 			base *= 1.0 - 0.8 * clamp((0.007 + 0.5 * pixel - gap) / pixel, 0.0, 1.0) * min(1.0, 0.014 / pixel);
 		}
 		// a glass roof over the front seats of two in five (none on a cab or a van: their roofs are higher)
-		if (mn.y > 0.9 && mp.y > 1.40 && mp.y < 1.745 && fract(dot(paint, vec3(91.7, 47.3, 13.9))) < 0.4) {
+		if (mn.y > 0.9 && mp.y > 1.40 && mp.y < 1.745 && own < 0.4) {
 			float over = mp.y > 1.6 ? 0.95 : 0.45;
 			float pane = clamp((0.43 - abs(mp.x)) / pixel + 0.5, 0.0, 1.0) * clamp((min(mp.z + 0.16, over - mp.z)) / pixel + 0.5, 0.0, 1.0);
 			base = mix(base, vec3(0.014, 0.015, 0.017), pane);

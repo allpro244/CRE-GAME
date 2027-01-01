@@ -10,7 +10,8 @@ extends RefCounted
 const MEET := 7.5            # metres: centre lines that end this near each other meet at one junction
 const NARROW := 2.2          # half a carriageway: on less there is nothing to paint
 const UNDER := 0.6           # how far a sheet reaches under the footways (they stand 0.15 m higher and cut it off)
-const HEIGHT := 0.0463       # over the plain asphalt (0.04) and its gutters (0.045), under everything that lies on a road
+const HEIGHT := 0.0463       # over the plain asphalt (0.04) and its gutters (0.045), under everything that lies on a road (0.058)
+const STEP := 0.0025         # and from one sheet to the next that lies over it: with less the card mixes the two up from a few hundred metres
 
 var S                        # streets.gd
 var nodes: Array = []        # {at, legs}: a leg is {st, end, from, out, left, right, cut}
@@ -118,10 +119,13 @@ func _runs_into(p: Dictionary, q: Vector2, way: Vector2, roads: Dictionary):
 
 func _stretch(p: Dictionary, t: Vector2, from: Array, to: Array) -> void:
 	var a: Vector2 = p.a + t * from[0]
-	var st := {"p": p, "a": a, "t": t, "len": to[0] - from[0], "right": p.half, "left": p.half, "cuts": [0.0, 0.0], "walks": [-1.0, -1.0], "tan": 0, "nodes": [from[1], to[1]], "turn": [null, null]}
+	# (a short piece at the shore takes the promenade for its own: no street that is no avenue has more than 7 m a side)
+	var half: float = p.half if S.plan.avenue(p) else minf(p.half, 7.0)
+	var st := {"p": p, "a": a, "t": t, "len": to[0] - from[0], "right": half, "left": half, "cuts": [0.0, 0.0], "walks": [-1.0, -1.0], "tan": 0, "nodes": [from[1], to[1]], "turn": [null, null]}
 	var mid: Vector2 = a + t * st.len * 0.5
-	st.left = _kerb(a, t, st.len, _left(t), p.half)
-	st.right = _kerb(a, t, st.len, -_left(t), p.half)
+	st.left = _kerb(a, t, st.len, _left(t), half)
+	st.right = _kerb(a, t, st.len, -_left(t), half)
+	st.med = _green(st)
 	st.seed = S.hsh(mid.x, mid.y, 401)
 	# An avenue is paved a mile at a time, a side street by the block.
 	var whole: Dictionary = S.plan.streets[p.street]
@@ -130,6 +134,15 @@ func _stretch(p: Dictionary, t: Vector2, from: Array, to: Array) -> void:
 	stretches.append(st)
 	nodes[from[1]].legs.append({"st": st, "end": 0, "from": a, "out": t, "cut": 0.0})
 	nodes[to[1]].legs.append({"st": st, "end": 1, "from": a + t * st.len, "out": -t, "cut": 0.0})
+
+
+# Half the width of the planted middle it has: the plan asks for one, streets.gd _median builds it where it finds the room.
+func _green(st: Dictionary) -> float:
+	if st.p.med <= 0.0: return 0.0
+	for m in S.medians:
+		var a: float = (m[0] - st.a).dot(st.t); var b: float = (m[1] - st.a).dot(st.t)
+		if absf((m[0] - st.a).cross(st.t)) < 4.0 and absf((m[1] - st.a).cross(st.t)) < 4.0 and minf(maxf(a, b), st.len) - maxf(minf(a, b), 0.0) > 5.0: return st.p.med
+	return 0.0
 
 
 # How much of the light a road gives back. One in ten was paved this year; the most are ten to twenty years old.
@@ -188,7 +201,9 @@ func _junction(n: Dictionary) -> void:
 		n.bend = true
 		var m: Vector2 = (legs[0].out - legs[1].out).normalized()
 		var at: Vector2 = (legs[0].from + legs[1].from) * 0.5
-		for l in legs: l.st.turn[l.end] = [at, _left(m)]
+		for l in legs:
+			l.st.turn[l.end] = [at, _left(m)]
+			l.st.walks[l.end] = -2.0
 		return
 	if legs.size() < 2: return
 	legs.sort_custom(func(x, y): return x.out.angle() < y.out.angle())
@@ -217,11 +232,11 @@ func _junction(n: Dictionary) -> void:
 # where both kerbs can take it.
 func _walks(st: Dictionary) -> void:
 	var p: Dictionary = st.p
-	if S.edge != null and S.edge.wild.has(p.id): return
+	if S.edge != null and S.edge.country.has(p.id): return
 	for e in 2:
 		var node: Dictionary = nodes[st.nodes[e]]
 		if node.has("bend") or node.legs.size() < 3 or S.plan.in_plaza(node.at): continue
-		if S.edge != null and S.edge.lonely(node.at): continue
+		if S.edge != null and S.edge.lonely(node.at, S.edge.country): continue
 		var o: Vector2 = st.a if e == 0 else st.a + st.t * st.len
 		var d: Vector2 = st.t if e == 0 else -st.t
 		var nl := _left(st.t)
@@ -235,7 +250,7 @@ func _walks(st: Dictionary) -> void:
 						x = minf(x, to.dot(d))
 						_drawn[cr] = true
 		if x == INF and st.len - st.cuts[0] - st.cuts[1] > 16.0:
-			for back: float in [1.7, 3.3, 4.9, 6.5, 8.1, 11.0, 14.0, 17.0, 20.0, 23.0, 26.0]:
+			for back: float in [1.9, 3.3, 4.9, 6.5, 8.1, 11.0, 14.0, 17.0, 20.0, 23.0, 26.0]:
 				# (a wide road's corners are rounder, or cut off by a slip road)
 				if back > 5.0 and (p.half < 5.0 or st.len - st.cuts[0] - st.cuts[1] < 16.0 + 2.0 * back): break
 				var q: Vector2 = o + d * (st.cuts[e] + back)
@@ -245,6 +260,7 @@ func _walks(st: Dictionary) -> void:
 					break
 		if x < INF:
 			st.walks[e] = x if e == 0 else st.len - x
+			st.cuts[e] = minf(st.cuts[e], x - 1.9)      # (one of streets.gd's may lie nearer to the junction than that begins)
 			var at := o + d * x
 			# (on a wide road a third of the corners are given back to people: painted tan as far as the parked row begins)
 			var tan := 0
@@ -293,7 +309,7 @@ func off_record(known: Array) -> void:
 				for it in lot[cell]: _mark(parked, Vector2(it[0].origin.x, -it[0].origin.z))
 	for st in stretches:
 		var p: Dictionary = st.p
-		if S.edge != null and S.edge.wild.has(p.id): continue
+		if S.edge != null and S.edge.country.has(p.id): continue
 		for side in 2:
 			var n := -_left(st.t) if side == 0 else _left(st.t)
 			var road: float = st.right if side == 0 else st.left
@@ -325,11 +341,12 @@ func off_record(known: Array) -> void:
 
 func lay(mb, M: Dictionary) -> void:
 	var mat: Material = M["street"]
+	var junctions := []; var streets := []
 	for st in stretches:
 		var lo: float = st.cuts[0]; var hi: float = st.len - st.cuts[1]
 		if hi - lo < 1.0: continue
 		var right: float = -st.right - UNDER; var left: float = st.left + UNDER
-		_sheet(mb, mat, st, [_end(st, 0, lo, right), _end(st, 1, hi, right), _end(st, 1, hi, left), _end(st, 0, lo, left)], lo, hi, false)
+		streets.append([st, [_end(st, 0, lo, right), _end(st, 1, hi, right), _end(st, 1, hi, left), _end(st, 0, lo, left)], lo, hi, false])
 	for n in nodes:
 		if n.has("bend") or n.legs.size() < 2: continue
 		var of := _main(n)
@@ -343,15 +360,76 @@ func lay(mb, M: Dictionary) -> void:
 		var st: Dictionary = of.st
 		var pts := []
 		for q: Vector2 in hull: pts.append(Vector2((q - st.a).dot(st.t), (q - st.a).dot(_left(st.t))))
-		_sheet(mb, mat, st, pts, st.cuts[0], st.len - st.cuts[1], true)
+		junctions.append([st, pts, st.cuts[0], st.len - st.cuts[1], true])
+	var at := _heights(junctions + streets)
+	for i in at.size():
+		var of: Array = junctions[i] if i < junctions.size() else streets[i - junctions.size()]
+		_sheet(mb, mat, of[0], of[1], of[2], of[3], of[4], HEIGHT + STEP * at[i])
 	for st in stretches: _signs(mb, M, st)
 	# (a crossing that lies on no stretch keeps plain bars, unless there are some beside it)
 	for cr in S.crossings:
-		if _drawn.has(cr) or on_walk(cr[0], 6.0) or (S.edge != null and S.edge.lonely(cr[0])): continue
+		if _drawn.has(cr) or on_walk(cr[0], 6.0) or (S.edge != null and S.edge.lonely(cr[0], S.edge.country)): continue
 		var n := int(cr[2] * 2.0 / 0.93)
 		for i in n:
 			var q: Vector2 = cr[0] + cr[1] * (i - 0.5 * (n - 1)) * 0.93
 			S._band(mb, M["white"], q - _left(cr[1]) * 1.55, q + _left(cr[1]) * 1.55, 0.33, 0.066, 0.3)
+
+
+# Which step each sheet lies on: the lowest that none it overlaps has, a street over the junctions it runs into.
+const STEPS := 5
+func _heights(sheets: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var laid := {}           # 16 m cell -> the sheets there so far
+	var rings := []
+	var boxes: Array[Rect2] = []
+	for i in sheets.size():
+		var st: Dictionary = sheets[i][0]
+		var ring := PackedVector2Array()
+		for q: Vector2 in sheets[i][1]: ring.append(st.a + st.t * q.x + _left(st.t) * q.y)
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for q in ring: box = box.expand(q)
+		var seen := {}
+		var used := 0
+		var lowest := 0
+		# (a long street by the cells along it, not by all those of its box)
+		for c: Vector2i in _cells_of(ring, box):
+			for k: int in laid.get(c, []):
+				if seen.has(k): continue
+				seen[k] = true
+				if not boxes[k].intersects(box): continue
+				var shared := 0.0
+				for piece in Geometry2D.intersect_polygons(ring, rings[k]): shared += absf(_area(piece))
+				if shared < 0.05: continue
+				used |= 1 << out[k]
+				if sheets[k][4] and not sheets[i][4]: lowest = maxi(lowest, out[k] + 1)
+			laid.get_or_add(c, []).append(i)
+		var step := lowest
+		while step < STEPS - 1 and used & (1 << step): step += 1
+		out.append(mini(step, STEPS - 1))
+		rings.append(ring); boxes.append(box)
+	return out
+
+
+static func _area(ring: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in ring.size(): sum += ring[i].cross(ring[(i + 1) % ring.size()])
+	return 0.5 * sum
+
+
+# the 16 m cells a sheet may touch
+static func _cells_of(ring: PackedVector2Array, box: Rect2) -> Array:
+	var out := []
+	var lo := Vector2i((box.position / 16.0).floor()); var hi := Vector2i((box.end / 16.0).floor())
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			if (hi.x - lo.x) * (hi.y - lo.y) > 4:
+				var mid := Vector2(x + 0.5, y + 0.5) * 16.0
+				var near := Geometry2D.is_point_in_polygon(mid, ring)
+				for i in ring.size():
+					near = near or mid.distance_to(Geometry2D.get_closest_point_to_segment(mid, ring[i], ring[(i + 1) % ring.size()])) < 11.4
+				if not near: continue
+			out.append(Vector2i(x, y))
+	return out
 
 
 # a corner of a stretch: square to it, or where it bends along the line it shares with the next
@@ -363,14 +441,13 @@ func _end(st: Dictionary, e: int, s: float, off: float) -> Vector2:
 	return Vector2(clampf((line[0] - q).cross(line[1]) / k, s - 8.0, s + 8.0), off)
 
 
-func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float, junction: bool) -> void:
+func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float, junction: bool, z: float) -> void:
 	var p: Dictionary = st.p
-	var wild: bool = S.edge != null and S.edge.wild.has(p.id)
-	var z: float = HEIGHT if junction else HEIGHT + 0.0008 + 0.0008 * (p.street % 3)
+	var wild: bool = S.edge != null and S.edge.country.has(p.id)
 	var sides := _sides(st)
 	var line := 0
 	if not wild:
-		if p.med > 0.0: line = 2
+		if st.med > 0.0: line = 2
 		elif _one_way(st): line = 0
 		elif p.mk > 0: line = 1
 		elif st.len > 45.0 and st.left + st.right > 7.0 and st.seed < 0.4: line = 3
@@ -378,7 +455,7 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 	var what := Vector2(line + sides[1] * 4 + sides[0] * 32 + walks * 256 + (1024 if junction else 0), _middle(st))
 	var c0 := Color(lo, hi, st.right, st.left)
 	var c1 := Color(st.walks[0], st.walks[1], st.seed, st.tone)
-	var col := Color(p.med / 4.0, fposmod(st.seed * 41.0, 1.0), st.tan / 255.0, 1.0)
+	var col := Color(st.med / 4.0, fposmod(st.seed * 41.0, 1.0), st.tan / 255.0, 1.0)
 	var at := func(q: Vector2) -> Vector3:
 		var w: Vector2 = st.a + st.t * q.x + _left(st.t) * q.y
 		return S.g3(w.x, w.y, z)
@@ -390,14 +467,14 @@ func _sheet(mb, mat: Material, st: Dictionary, pts: Array, lo: float, hi: float,
 # With less than 5 m between the parked rows a street runs one way (traffic.gd _settle_ways) and has no line to part two.
 func _one_way(st: Dictionary) -> bool:
 	var sides := _sides(st)
-	return st.p.med <= 0.0 and st.left + st.right - TAKEN[sides[0]] - TAKEN[sides[1]] < 5.15
+	return st.med <= 0.0 and st.left + st.right - TAKEN[sides[0]] - TAKEN[sides[1]] < 5.15
 
 
 # How far to the left the line between the two ways lies: where the plan has it, moved over where the road lies off its middle or
 # has one parked row.
 func _middle(st: Dictionary) -> float:
 	var at: float = S.plan.shift(st.p)
-	if st.p.med > 0.0: return at
+	if st.med > 0.0: return at
 	var sides := _sides(st)
 	return at + 0.5 * (st.left - st.right) + (0.5 * (TAKEN[sides[1]] - TAKEN[sides[0]]) if (sides[0] == 0) != (sides[1] == 0) else 0.0)
 
@@ -405,7 +482,7 @@ func _middle(st: Dictionary) -> float:
 # The words in the bus lanes, a bicycle every 25 m of a bike lane, on the wider streets an arrow in each lane behind the stop lines
 # painted here, and a hump half way along some side streets (streets.gd _lanes lays the plain look's by the crossings that one has).
 func _signs(mb, M: Dictionary, st: Dictionary) -> void:
-	if S.edge != null and S.edge.wild.has(st.p.id): return
+	if S.edge != null and S.edge.country.has(st.p.id): return
 	var mat: Material = M["white"]
 	if st.p.mk == 0 and st.p.w < 14.0 and st.len > 60.0 and fposmod(st.seed * 29.0, 1.0) < 0.08: S._hump(mb, M, st.p, st.a + st.t * st.len * 0.5)
 	var mid := _middle(st)
@@ -434,7 +511,7 @@ func _signs(mb, M: Dictionary, st: Dictionary) -> void:
 		var half: float = st.left - mid if k == 0 else st.right + mid
 		if st.walks[e] < 0.0 or half < 5.0 or st.len < 40.0 or _one_way(st): continue
 		# (the lanes as street.gdshader parts them; each goes on or turns left where there is a street to go to)
-		var room: float = half - TAKEN[side] - st.p.med
+		var room: float = half - TAKEN[side] - st.med
 		var legs: Array = nodes[st.nodes[e]].legs
 		var on: bool = legs.any(func(l): return l.out.dot(fwd) > 0.7)
 		var turns: bool = legs.any(func(l): return l.out.dot(_left(fwd)) > 0.6)
@@ -450,7 +527,7 @@ func _signs(mb, M: Dictionary, st: Dictionary) -> void:
 func _sides(st: Dictionary) -> Array:
 	if st.has("sides"): return st.sides
 	var p: Dictionary = st.p
-	var wild: bool = S.edge != null and S.edge.wild.has(p.id)
+	var wild: bool = S.edge != null and S.edge.country.has(p.id)
 	var first: int = 0 if p.sgn > 0.0 else 1      # (the plan's sides are the street's, which may run the other way)
 	var out := [_side(p, 1 - first, st.left, wild), _side(p, first, st.right, wild)]
 	var n := _left(st.t)
@@ -460,7 +537,7 @@ func _sides(st: Dictionary) -> Array:
 			var beyond := n * (1.5 - 3.0 * i)
 			if not [0.3, 0.5, 0.7].any(func(f): return S.on_footway(ends[i] + st.t * st.len * f + beyond)): out[i] = 0
 	var row := 1 if n.x + n.y * 0.13 >= 0.0 else 0
-	if not wild and p.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) >= S.ONE_ROW - 0.01 and p.road[first if row == 1 else 1 - first] < INF:
+	if not wild and st.med <= 0.0 and maxf(st.left, st.right) < 4.19 and minf(st.left, st.right) >= S.ONE_ROW - 0.01 and p.road[first if row == 1 else 1 - first] < INF:
 		if S.plan.room_beside(ends[row] + st.t * st.cuts[0], ends[row] + st.t * (st.len - st.cuts[1]), n if row == 1 else -n): out[row] = 4
 	st["sides"] = out
 	return out

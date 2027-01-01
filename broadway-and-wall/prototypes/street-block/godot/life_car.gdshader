@@ -12,6 +12,7 @@ varying vec4 vc;
 varying vec3 mp;
 varying vec3 mn;
 varying vec4 ic;
+varying flat float own;      // (drive.gd works out the same for the one that is driven)
 
 // a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
 // swing about the hip over the crank, the two legs half a turn apart
@@ -32,6 +33,7 @@ void vertex() {
 	mp = VERTEX;
 	mn = NORMAL;
 	ic = INSTANCE_CUSTOM;
+	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
 }
 
 void fragment() {
@@ -43,7 +45,7 @@ void fragment() {
 	bool photo = photo_look.x > 0.5;
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, ic.rgb, brake, mp, mn, pixel, rough, metal, em);
+		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, pixel, rough, metal, em);
 		coat = 0.0; nudge = vec3(0.0);
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one

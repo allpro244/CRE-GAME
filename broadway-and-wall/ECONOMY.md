@@ -2439,7 +2439,10 @@ Spinouts stay, as firm events: a team leaves a competitor and raises.
   was management for free. Competitors were already charged the full rate in
   their own tick, so the league table now measures both sides one way, and the
   owner and competitor statements (`ownership.ts`) print the same rate the
-  cash pays.
+  cash pays. Since 2026-12 the asset managers and the buyers are on the payroll
+  beside it, for you and for competitors alike (`month/staff.rs`): one manager
+  for every 16 buildings past the first 16, one buyer for every 6.5 purchases a
+  year past the first 6.5.
 - *Competitor bidding.* The principal temperament weight on contested tape
   sales is gone. Firm-level differences come from each firm's own mind
   (its kind of money, mandate, edge, beliefs, team and book), founded from

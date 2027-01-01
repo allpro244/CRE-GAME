@@ -12,7 +12,8 @@ export function VideoSettings() {
   const graphics = useStore((s) => s.graphics);
   const options = useStore((s) => s.graphicsOverrides);
   const customize = useStore((s) => s.setGraphicsOverrides);
-  const custom = options.scale !== 0 || options.aa !== "auto" || options.sharpness !== "auto" || options.disabled.length > 0;
+  const newCity = !options.disabled.includes("photo");
+  const custom = options.scale !== 0 || options.aa !== "auto" || options.sharpness !== "auto" || options.disabled.some((id) => id !== "photo");
   const renderPercent = options.scale || { low: 75, medium: 85, high: 100, max: 100, extreme: 150, ultra: 200 }[graphics];
   const autoAA = graphics === "low" ? "2x MSAA" : renderPercent < 100 ? "FSR 2" : "TAA";
   const nativeFsr = graphics !== "low" && options.aa === "fsr2" && renderPercent === 100;
@@ -33,6 +34,15 @@ export function VideoSettings() {
       </div>
       <div className="setting-note">Low is fastest: no shadows or reflections. Use Low for Manhattan.</div>
       {GODOT && (<>
+        <div className="setting-row">
+          <div className="setting-text">City look</div>
+          <div className="seg" role="radiogroup" aria-label="City look">
+            {([[true, "New"], [false, "Before"]] as const).map(([on, label]) => (
+              <button key={label} type="button" role="radio" aria-checked={newCity === on} className={"seg-btn" + (newCity === on ? " on" : "")}
+                onClick={() => customize({ ...options, disabled: [...options.disabled.filter((id) => id !== "photo"), ...(on ? [] : ["photo" as const])] })}>{label}</button>
+            ))}
+          </div>
+        </div>
         <div className="setting-note" aria-live="polite">
           Render scale {renderPercent}%, {Number(((renderPercent / 100) ** 2).toFixed(2))}x screen pixels, {nativeFsr ? "FSR 2 Native AA" : options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
           {custom && <> <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
@@ -69,14 +79,15 @@ export function VideoSettings() {
             </>}
           </>}
           {graphicsEffects.map((id) => {
+            if (id === "photo") return null;   // (its own row above)
             const [label, available] = ({
               shadows: ["Sun shadows", graphics !== "low"],
               ao: ["Ambient occlusion", graphics !== "low"],
               ssr: ["Reflections", graphics !== "low"],
               gi: ["Global illumination", topTier],
-              fog: ["Volumetric fog", topTier],
+              fog: ["Volumetric fog", topTier && !newCity],       // the new look has its own haze and its own curve
               exposure: ["Adaptive exposure", topTier],
-              grade: ["Photographic color", graphics !== "low"],
+              grade: ["Photographic color", graphics !== "low" && !newCity],
               glow: ["Glow", true],
             } as const)[id];
             return available && <Toggle key={id} label={label} on={!options.disabled.includes(id)}

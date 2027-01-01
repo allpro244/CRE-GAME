@@ -519,6 +519,8 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
 export function DecisionModal() {
   // Keep local outcome mounted after a counter resolves (lois may be empty).
   const [outcome, setOutcome] = useState<{ text: string; ok: boolean } | null>(null);
+  // whose letter it is comes from the engine: a game just loaded has not been told yet, and must look again when it is
+  useNativeReads();
   const awake = useStore((s) => decisionAwake(s.game, s.popupsOff));
   if (!awake && !outcome) return null;
   if (outcome) {

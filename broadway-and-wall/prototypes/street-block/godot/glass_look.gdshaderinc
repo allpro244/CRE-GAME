@@ -166,10 +166,12 @@ float sun_reaches(vec2 uv, float high, int looks) {
 	return open;
 }
 
-// the light that falls on a surface out there, facing n
+// The light that falls on a surface out there, facing n: the sun as far as it reaches, and the shade of its own street (read
+// in green alone: a pane gives back a tenth of it, and nobody sees there whether that shade was a little bluer).
 vec3 light_there(vec3 at, vec3 n, float sunlit) {
-	vec3 shade = city_light_grid.w > 0.0 ? city_light(at, n) : mix(day_low.rgb, day_sky_level.rgb, 0.5 + 0.5*n.y)*0.7;
-	return shade + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
+	float shade = 0.7*mix(day_low.g, day_sky_level.g, 0.5 + 0.5*n.y);
+	if (city_light_grid.w > 0.0) shade = max(dot(textureLod(city_light_g, city_light_spot(at, n), 0.0), vec4(1.0, 2.0*n)), 0.0);
+	return shade*mix(vec3(1.0), day_level.rgb/max(day_level.g, 0.01), 0.5) + 4.0*day_beam.rgb*max(dot(n, day_sun.xyz), 0.0)*sunlit;
 }
 
 // What the far side of a street looks like in a pane: the walls of the town's height map, in their own colours and the light
@@ -208,7 +210,7 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 		if (weight > 0.98) break;
 		previous = way;
 		previous_roof = there.r;
-		way += fall < 36.0 ? max(fall, 5.5) : min(36.0, 5.5 + 2.0*float(j) + max(0.0, float(j) - 2.0)*4.0);
+		way += fall < 36.0 ? max(fall, 8.0) : min(36.0, 5.5 + 2.0*float(j) + max(0.0, float(j) - 2.0)*4.0);
 	}
 	if (weight <= 0.0) return vec4(0.0);
 	// the strides are long: halve the last one until it ends at the wall, or on the roof

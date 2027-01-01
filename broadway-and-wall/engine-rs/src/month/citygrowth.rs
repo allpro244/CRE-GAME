@@ -442,6 +442,7 @@ pub fn tick_dev_teams(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) 
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
         if r.devTeam.is_none() || s.month.0 % 12.0 == 0.0 {
             let town = super::maturities::Town::new(s, p);
+            super::devarm::consider(s, i, &town);
             super::transfer::size_dev_team_with(s, i, Some(&town));
         }
     }

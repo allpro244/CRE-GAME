@@ -43,6 +43,21 @@ fn idle_reit_cash(s: &GameState, cash: f64, noi12: f64) -> f64 {
     if interest > 0.0 { max(0.0, cash * (1.0 - max(0.0, noi12) / 3.0 / interest)) } else { 0.0 }
 }
 
+/// MONEY THAT HAS LAIN IDLE FOR A YEAR GOES BACK TO THE FIRM'S OWNERS: the least it had over its bills, its jobs and its
+/// contracts at any quarter's end in the year behind it. Firms held what their buildings sold for however long they found
+/// nothing to buy: a private operator had $252M in the bank against $300M of buildings, and stood third in town on it. What
+/// the bank pays is under what any owner of buildings asks of its money, so money with no use goes home. A year is what a
+/// trust has to place money it has raised (26 USC 856(c)(5)(D), above).
+fn lain_idle(r: &mut Rival, month: f64, surplus: f64) -> f64 {
+    if !(surplus > 0.0) { r.idle = None; return 0.0; }
+    let was = r.idle.get_or_insert(RivalIdle { since: JsNum(month), least: JsNum(round(surplus)) });
+    was.least = JsNum(min(was.least.0, round(surplus)));
+    if month - was.since.0 < 12.0 { return 0.0; }
+    let out = was.least.0;
+    r.idle = None;
+    out
+}
+
 /// rivals.ts rivalPayoutMonth: returns the book's leverage after the payout.
 pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) -> f64 {
     settle_empty_book(s, i, false);
@@ -59,7 +74,11 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     // A fund that buys no more has nothing to save for but what it has begun: a job's equity to come is in the year's bills
     // (firmbills.rs committed_equity) and that of its schemes on file is held out below. One crane kept $29M in the bank for two years.
     let spent = room::buys_no_more(s, &s.rivals[i]) && s.rivals[i].runOffM.is_none();
-    let pays_out = s.month.0 % 3.0 == 2.0 && !stressed && (!building_now || spent) && !swept;
+    let quarter = s.month.0 % 3.0 == 2.0 && !stressed && !swept;
+    // (the income that is its investors' goes home whether it is building or not: what its jobs have still to take is held
+    // out of the surplus. A firm that always had one job up never paid a dividend.)
+    let home = firmbills::home_a_month(m.capital, 1.0, 1.0) > 0.0;
+    let pays_out = quarter && (!building_now || spent || home);
     let (bills, committed, reserve) = town.read(s, |lp, recs, _| {
         let r = &s.rivals[i];
         let rows = firmbills::rows_of(s, &r.id);
@@ -67,7 +86,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
         let committed = room::contracted_equity(s, recs, r, None) + if spent { room::build_keep(s, lp, recs, r, 0.0, "") } else { 0.0 };
         // the balloons' gaps only take from what is left over: they are read where something is, and it would be used
         let left = r.cash.0 - bills.reserve(0.0) - committed;
-        let gaps = if left > 0.0 && (pays_down || pays_out) { firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows)) } else { 0.0 };
+        let gaps = if left > 0.0 && (pays_down || quarter) { firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows)) } else { 0.0 };
         debug_assert!(left > 0.0 || !(r.cash.0 - bills.reserve(firmbills::total(&firmbills::gaps_of(s, lp, recs, r, &rows))) - committed > 0.0));
         let reserve = bills.reserve(gaps);
         (bills, committed, reserve)
@@ -109,9 +128,14 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             lev = s.rivals[i].debt.0 / aum;
         }
     }
-    if pays_out {
+    let idle = if quarter { lain_idle(&mut s.rivals[i], s.month.0, surplus) } else { 0.0 };
+    // (a fund with buying years left has its investors' word that the money is for buying)
+    let idle = if closed && investing { 0.0 } else { idle };
+    // (and one selling a building to pay for a better one has a use for it: seller.rs wanted)
+    let idle = if super::seller::wanted(s, &s.rivals[i]).is_some() { 0.0 } else { idle };
+    if pays_out || idle > 0.0 {
         let cash = s.rivals[i].cash.0;
-        let mut out = match cap.as_str() {
+        let mut out = if !pays_out { 0.0 } else { match cap.as_str() {
             "reit_listed" | "reit_nontraded" => max(min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
                 if s.month.0 - max(s.rivals[i].bornM.0, s.rivals[i].ownRaisedM.map_or(f64::NEG_INFINITY, |m| m.0)) < 12.0 { 0.0 } else { min(max(0.0, surplus), idle_reit_cash(s, cash, bills.noi12)) }),
             // (what the clients asked back is already held out of the surplus)
@@ -121,8 +145,8 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
             _ if closed => if investing { 0.0 } else { surplus },
             _ => 0.0,
-        };
-        out = round(out);
+        } };
+        out = round(max(out, idle));
         if out > 0.0 {
             s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);
             workout::note_flow_at(s, i, -out, false);

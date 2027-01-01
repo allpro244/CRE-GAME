@@ -534,6 +534,11 @@ func _switch_off(names: Array) -> void:
 				lighting_was.taa = vp.use_taa
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				vp.use_taa = true
+			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore":   # the look before, or one part of the new one left out
+				if look_was.is_empty(): look_was = [PhotoLook.on, PhotoLook.without.duplicate()]
+				if str(nm) == "photo": PhotoLook.on = false
+				else: PhotoLook.without[str(nm).trim_prefix("photo")] = true
+				s.atmo.again()
 			"ssil", "ssao":      # (the atmosphere switches them by distance as the camera flies)
 				s.atmo.left_out[str(nm)] = true
 				s.atmo._near_light()
@@ -606,6 +611,8 @@ func _absent(name: String) -> bool:
 var view_was := {}         # the viewport's own settings, before a switch changed them
 var district_was: Array = []
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
+const PhotoLook := preload("res://photo_look.gd")
+var look_was: Array = []   # [the new look on, what of it was left out]
 func _switch_on() -> void:
 	if lighting_was.has("clouds"):
 		s.atmo.sky_mat.set_shader_parameter("volume_enabled", lighting_was.clouds)
@@ -636,6 +643,11 @@ func _switch_on() -> void:
 	if s.atmo and not s.atmo.left_out.is_empty():
 		s.atmo.left_out.clear()
 		s.atmo._near_light()
+	if not look_was.is_empty():
+		PhotoLook.on = look_was[0]
+		PhotoLook.without = look_was[1]
+		look_was = []
+		s.atmo.again()
 	for h in switched:
 		if is_instance_valid(h[0]):
 			h[0].visible = h[1]; h[0].process_mode = h[2]

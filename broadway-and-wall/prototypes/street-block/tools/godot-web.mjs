@@ -67,6 +67,8 @@ const web = createServer((req, res) => {
 }).listen(0, "127.0.0.1");
 await new Promise((r) => web.once("listening", r));
 if (args.graphics) await page.addInitScript((g) => { try { localStorage.setItem("bw:graphics", g); } catch { /* none */ } }, args.graphics);
+// a first start stands on the title page: a step that asks for the setup page is taken through it
+await page.addLocatorHandler(page.locator(".title-go", { hasText: "New game" }), (go) => go.click());
 await page.goto(`http://127.0.0.1:${web.address().port}/index.html?${own ? "iface=rs&" : ""}godot=ws://127.0.0.1:${PORT}`);
 
 const store = (expr) => page.evaluate((e) => {

@@ -79,7 +79,8 @@ export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSite
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 export const renderScales = [0, 85, 100, 125, 150, 200] as const;
-export const graphicsEffects = ["shadows", "ao", "ssr", "gi", "fog", "exposure", "glow", "grade"] as const;
+/** "photo" is the city's look (New or Before, godot/photo_look.gd), the rest are effects that cost frame rate. */
+export const graphicsEffects = ["photo", "shadows", "ao", "ssr", "gi", "fog", "exposure", "glow", "grade"] as const;
 export type GraphicsOverrides = {
   scale: typeof renderScales[number]; // 0 follows the preset
   aa: "auto" | "fsr2" | "fxaa" | "off";
@@ -87,6 +88,9 @@ export type GraphicsOverrides = {
   disabled: (typeof graphicsEffects[number])[];
 };
 const presetDefaults: GraphicsOverrides = { scale: 0, aa: "auto", sharpness: "auto", disabled: [] };
+/** What choosing a preset puts back: everything but the city's look, which is a taste and not a speed. */
+const presetKeepsLook = (v: GraphicsOverrides): GraphicsOverrides =>
+  v.disabled.includes("photo") ? { ...presetDefaults, disabled: ["photo"] } : presetDefaults;
 function readGraphicsOverrides(): GraphicsOverrides {
   try {
     const v = JSON.parse(localStorage.getItem("bw:graphics-overrides") ?? "{}");
@@ -650,6 +654,11 @@ interface AppState {
   /** From the start menu: open a named save, rebuilding its town (the Continue path, for any slot). */
   openSlot: (slot: string) => Promise<void>;
   newRun: () => void;
+  /** The menu (Escape, ui/GameMenu.tsx). */
+  menuOpen: boolean;
+  setMenuOpen: (v: boolean) => void;
+  /** The automatic save, written now and waited for: before the title page or Quit. False, and the reason said, when it fails. */
+  saveToLeave: () => Promise<boolean>;
   devGrant: () => void;
   /** False when nothing was written (the player has been told why). */
   saveTo: (slot: string) => Promise<boolean>;
@@ -2151,11 +2160,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ preferFps: v });
   },
   setGraphics: (q) => {
+    const graphicsOverrides = presetKeepsLook(get().graphicsOverrides);
     try {
-      localStorage.removeItem("bw:graphics-overrides");
+      localStorage.setItem("bw:graphics-overrides", JSON.stringify(graphicsOverrides));
       localStorage.setItem("bw:graphics", q);
     } catch { /* private mode */ }
-    set({ graphics: q, graphicsOverrides: presetDefaults, preferFps: q === "low" || q === "medium" });
+    set({ graphics: q, graphicsOverrides, preferFps: q === "low" || q === "medium" });
   },
   setGraphicsOverrides: (graphicsOverrides) => {
     try { localStorage.setItem("bw:graphics-overrides", JSON.stringify(graphicsOverrides)); } catch { /* private mode */ }
@@ -3497,6 +3507,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
    * so this no longer takes them: it ends the campaign and goes back there.
    * Named saves are left alone — erase those on the Saves page if you mean to.
    */
+  menuOpen: false,
+  setMenuOpen: (menuOpen) => set(menuOpen ? { menuOpen, autoplay: 0 } : { menuOpen }),
+  saveToLeave: async () => {
+    if (!get().game) return true;
+    if (persistTimer !== null) { clearTimeout(persistTimer); persistTimer = null; }
+    pendingGame = queuedGame = null;
+    await writeChain;
+    try { await saveGame(AUTO_SLOT, get().game!, true); return true; }
+    catch (e) { toast(`Not saved: ${saveErrText(e)}. Save under a name, or try again.`, "err"); set({ menuOpen: false }); return false; }
+  },
   newRun: () => {
     // Reload rather than swapping the city under a live map. The map's init
     // effect builds its sources, its skyline and its opening camera from the

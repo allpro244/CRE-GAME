@@ -152,6 +152,7 @@ func _ready() -> void:
 	cam.far = 9000.0
 	cam.cull_mask = preload("res://layers.gd").CAMERA
 	cam.compositor = atmo.compositor
+	atmo.lens = cam
 	add_child(cam)
 
 	sel_mi = MeshInstance3D.new()
@@ -514,6 +515,8 @@ func apply_tier(t: int) -> void:
 	if percent in [85, 100, 125, 150, 200]:
 		scale_3d = float(percent) / 100.0
 	var disabled: Array = overrides.get("disabled", [])
+	# the city's look, New or Before, holds for every tier however it was chosen
+	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
 	var aa := str(overrides.get("aa", "auto"))
 	# Native FSR2 is opt-in. A change to supersampling restores automatic AA.
 	var native_fsr := aa=="fsr2" and is_equal_approx(scale_3d,1.0)

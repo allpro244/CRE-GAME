@@ -456,6 +456,11 @@
   box-shadow: var(--shadow-2);
 }
 
+/* ---------- the menu (GameMenu.tsx) ---------- */
+.app .game-menu { width: 320px; display: flex; flex-direction: column; gap: 8px; }
+.app .game-menu .modal-title { margin-bottom: 8px; }
+.app .game-menu .btn { min-height: 40px; font-size: var(--fs-text); }
+
 /* ---------- keyboard caps ---------- */
 .app kbd, .app .kbd-row kbd {
   font: var(--fw-strong) var(--fs-small)/1.4 var(--font-ui);

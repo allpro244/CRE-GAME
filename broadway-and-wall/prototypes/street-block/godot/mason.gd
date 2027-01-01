@@ -370,7 +370,7 @@ func _town_own(it: Dictionary) -> Dictionary:
 func _heir(it: Dictionary, fam: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> String:
 	if not it.get("design") is Dictionary or str(it.design.get("facade", "")) == "": return ""
 	var key: String = HEIRS.get(fam.get_slice("#", 0), "")
-	return key if _takes(key, bbl, ring, floors, site) else ""
+	return key if _has_room(key, it, ring, floors, site) else ""
 
 
 # ---------------------------------------------------------------------------------------------------- no two alike
@@ -414,7 +414,7 @@ func hand_out(book := "") -> void:
 		var bbl: String = f[3]
 		var it: Dictionary = world.dyn[bbl]
 		var site: PackedVector2Array = world._ccw(world._ring2(it.site)) if it.has("site") else PackedVector2Array()
-		var ring: PackedVector2Array = world._footing(it, site if it.has("site") else world.lot_ring.get(bbl, PackedVector2Array()))
+		var ring := _plain_ground(it, site)
 		if ring.size() < 3: continue
 		var look := _look(it, ring, world._design_fam(it, world._family(str(it.cls), int(it.get("year", 2000)), int(it.floors), 0, bbl, "", float(it.h))), site)
 		look.erase("clear")
@@ -451,12 +451,19 @@ func _given(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedV
 	return had if had.get("floors", 0) == int(it.floors) and had.asked == _wish(it) else book._look(it, ring, fam, site)
 
 
+# The ground that chooses how a building of the game looks: what its floor area was reckoned on. It stands on all of its lot
+# (world.gd _footing), and is still the building it was before every one did.
+func _plain_ground(it: Dictionary, site: PackedVector2Array) -> PackedVector2Array:
+	var lot: PackedVector2Array = site if it.has("site") else world.lot_ring.get(str(it.bbl), PackedVector2Array())
+	return world._priced_ground(it, lot) if lot.size() > 2 else lot
+
+
 func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVector2Array) -> Dictionary:
 	var bbl := str(it.bbl)
 	var floors := int(it.floors)
 	var year := int(it.get("year", 2000))
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
-	if _takes(str(own.get("key", "")), bbl, ring, floors, site):
+	if _has_room(str(own.get("key", "")), it, ring, floors, site):
 		return {"key": own.key, "shape": int(own.get("shape", 1)), "finish": int(own.get("finish", 1))}
 	if _old_walls(it): return {"key": ""}
 	var key := _heir(it, fam, bbl, ring, floors, site)
@@ -465,7 +472,7 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 	var had := _had(bbl, floors)
 	if not had.is_empty() and key in ["", had[1]]:
 		if had[1] == "": return {"key": ""}
-		if _takes(had[1], bbl, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
+		if _has_room(had[1], it, ring, floors, site) and (not TOWERS.has(had[1]) or _free(had[1], bbl)):
 			return {"key": had[1], "shape": int(had[2]), "finish": int(had[3])}
 	var at: Vector2 = world._centroid(ring)
 	if key == "": key = _signature(bbl, ring, floors, str(it.cls), year, site)
@@ -475,7 +482,13 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 
 
 func _takes(key: String, bbl: String, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
-	return designs.has(key) and _bar(key, _plot(key, bbl, ring, site), floors).is_empty()
+	return designs.has(key) and _bar(key, _plot(key, bbl, ring, site, floors), floors).is_empty()
+
+
+# Design `key` stands on all of the building's lot, or on `ring`, the part its floor area was reckoned on.
+func _has_room(key: String, it: Dictionary, ring: PackedVector2Array, floors: int, site: PackedVector2Array) -> bool:
+	var bbl := str(it.bbl)
+	return designs.has(key) and (_takes(key, bbl, world._footing(it, world.lot_ring.get(bbl, site)), floors, site) or _takes(key, bbl, ring, floors, site))
 
 
 func _note(bbl: String, key: String, shape: int, finish: int, at: Vector2, floors: int) -> void:
@@ -564,16 +577,27 @@ func _towers(vols: Dictionary) -> void:
 		var kinds := _of_their_time(str(g.cls), int(g.year)).filter(func(k): return not _landmarks.has(k))
 		for j in kinds.size():
 			var key: String = kinds[(int(world._h(bbl + ":kind") * kinds.size()) + j) % kinds.size()]
+			var was := seat(key, bbl, _ground_was(vols[bbl], bbl), int(g.floors))
+			if was.is_empty(): continue
 			var b := seat(key, bbl, _ground(vols[bbl], bbl), int(g.floors))
-			if b.is_empty(): continue
 			_landmarks[key] = bbl
-			_own(bbl, b, g)
+			_own(bbl, was if b.is_empty() else b, g, was)
 			break
 
 
 # The ground a building of the town covers. Wings round a court and towers side by side on one lot are one block: what lies
 # between them is built on too (owner, 2026-12-22: "Make all the dual buildings into one block").
+# Where the town was drawn out to its lots (src/godot/fillLots.ts) that is `fill2`, or its own ring.
 func _ground(vols: Array, bbl: String) -> PackedVector2Array:
+	return vols[0].fill2 if vols[0].has("fill2") else _joined(vols, bbl)
+
+
+# The ground its plan gave it before that, which chooses how it looks: a building that fills its lot is still the same one.
+func _ground_was(vols: Array, bbl: String) -> PackedVector2Array:
+	return vols[0].was2 if vols[0].has("was2") else _joined(vols, bbl)
+
+
+func _joined(vols: Array, bbl: String) -> PackedVector2Array:
 	if _single(vols): return vols[0].r2
 	var all := PackedVector2Array()
 	for v in vols:
@@ -588,9 +612,10 @@ func _single(vols: Array) -> bool:
 	return not vols.any(func(v): return float(v.base) < 0.5 and not Geometry2D.is_point_in_polygon(world._centroid(v.r2), vols[0].r2))
 
 
-func _own(bbl: String, b: Dictionary, g: Dictionary) -> void:
+# `was` is where it stood before it was drawn out to its lot: its rooftop goes by that, as its design does.
+func _own(bbl: String, b: Dictionary, g: Dictionary, was: Dictionary) -> void:
 	b["year"] = int(g.year)
-	b["roof"] = rooftop(str(g.cls), int(g.year), int(g.floors), float(b.w) * float(b.d), bbl, Vector2(b.x, b.y))
+	b["roof"] = rooftop(str(g.cls), int(g.year), int(g.floors), float(was.w) * float(was.d), bbl, Vector2(was.x, was.y))
 	of[bbl] = b
 
 
@@ -689,13 +714,26 @@ const PAVED := 0.155          # metres: the block's own paving lies at 0.14
 
 const COVERED := 0.58         # the least share of its footprint a design covers: what is left of a wedge is planted
 const MAIN := 0.45            # the least of it that its main block covers, where it has legs too
-const PLAZA := 0.42           # the same of a signature tower, whose plaza is the rest
+const SHAFT := 0.28           # the same of a signature tower, which has low wings on the rest
 
 
 # Where design `key` stands on lot `bbl`, whose building may cover `ring`: lib.seat, the same for all but the signature towers.
-func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVector2Array) -> Dictionary:
+# A tower of `floors` floors is no wider than its height carries (TOWERS): on a larger lot more of it is wings.
+func _plot(key: String, bbl: String, ring: PackedVector2Array, site: PackedVector2Array, floors := 0) -> Dictionary:
 	if not TOWERS.has(key): return lib.seat(bbl, ring, 0.15, site)
-	return lib.tower(bbl, ring, 0.15, site, TOWERS[key][1], TOWERS[key][2])
+	return _as_high(key, lib.tower(bbl, ring, 0.15, site, TOWERS[key][1], TOWERS[key][2]), bbl, ring, site, floors)
+
+
+func _as_high(key: String, s: Dictionary, bbl: String, ring: PackedVector2Array, site: PackedVector2Array, floors: int) -> Dictionary:
+	if s.is_empty() or not TOWERS.has(key) or floors < int(TOWERS[key][3]) or _least(key, s) <= floors: return s
+	var side: float = floors / float(TOWERS[key][5])
+	return lib.tower(bbl, ring, 0.15, site, maxf(side, side * side / minf(s.w, s.d)), TOWERS[key][2])
+
+
+# The fewest floors of tower `key` on the plot `s`. (It may be a little wider than that where the strip beside it was too
+# thin for a wing: mason/src/fit.rs STRIP.)
+func _least(key: String, s: Dictionary) -> int:
+	return maxi(int(TOWERS[key][3]), ceili((sqrt(s.w * s.d) - 1.4) * float(TOWERS[key][5])))
 
 
 # THE PLAYER'S OWN STEPS (`it.tiers`, src/godot/dynItems.ts) on the plot `s`, as lib.draw takes them: from the ground up the
@@ -738,10 +776,10 @@ func _bar(key: String, s: Dictionary, floors: int, steps: Variant = []) -> Array
 	var fit: Array = [tower[0], tower[3], tower[4]] if not tower.is_empty() else FITS.get(key, ANY)
 	# (a tower the lot has no room for says so before it asks for floors)
 	if not tower.is_empty() and not s.is_empty():
-		var low := maxi(int(fit[1]), ceili(sqrt(s.w * s.d) * tower[5]))
+		var low := _least(key, s)
 		var high := mini(int(fit[2]), floori(minf(s.w, s.d) * tower[6]))
 		if minf(s.w, s.d) < tower[0]: return ["width", tower[0]]
-		if s.fill < PLAZA: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
+		if s.fill < SHAFT or s.fill + s.legs < COVERED: return ["large", tower[1]] if maxf(s.w, s.d) > tower[1] - 0.5 else ["shape", 0]
 		if high < low: return ["to", 0]
 		return ["from", low] if floors < low else (["to", high] if floors > high else [])
 	if floors < int(fit[1]): return ["from", int(fit[1])]
@@ -769,7 +807,8 @@ func fitting(bbl: String, ring: PackedVector2Array, floors: int, site := PackedV
 		for k in TOWERS: _plots[k] = _plot(k, bbl, ring, site)
 	for k in _plots:
 		if not designs.has(k): continue
-		var bar := _bar(k, _plots[k], floors, _steps(tiers, _plots[k], floors))
+		var s := _as_high(k, _plots[k], bbl, ring, site, floors)
+		var bar := _bar(k, s, floors, _steps(tiers, s, floors))
 		if bar.is_empty(): out.fits.append(k)
 		else: out.bars[k] = bar
 	return out
@@ -781,7 +820,7 @@ var _plots := {}       # and where each of them stands on it
 # Design `key` on lot `bbl`, whose building may cover `ring`: its dictionary, or {} when it does not fit there.
 # `site` is the outline of a site put together from several lots, `tiers` the player's own steps (_steps).
 func seat(key: String, bbl: String, ring: PackedVector2Array, floors: int, picks := {}, site := PackedVector2Array(), tiers: Variant = null) -> Dictionary:
-	return _set_down(key, bbl, _plot(key, bbl, ring, site), floors, picks, tiers) if on() and designs.has(key) else {}
+	return _set_down(key, bbl, _plot(key, bbl, ring, site, floors), floors, picks, tiers) if on() and designs.has(key) else {}
 
 
 func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dictionary, tiers: Variant = null) -> Dictionary:
@@ -968,22 +1007,24 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var key := str(own.get("key", ""))
 	var picks := own.duplicate()
 	var site: PackedVector2Array = world.lot_ring[bbl] if it.has("site") else PackedVector2Array()
+	var plain := _plain_ground(it, site)
 	if key == "":
 		if _old_walls(it): return {}
 		var look := {}
-		if floors >= TALL: look = _given(it, ring, fam, site)
+		if floors >= TALL: look = _given(it, plain, fam, site)
 		else:
-			look = {"key": _heir(it, fam, bbl, ring, floors, site)}
+			look = {"key": _heir(it, fam, bbl, plain, floors, site)}
 			if look.key == "": look = _town_own(it)
-			if look.is_empty(): look = {"key": pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl, world._centroid(ring), _plot("", bbl, ring, site))}
+			if look.is_empty(): look = {"key": pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl, world._centroid(plain), _plot("", bbl, plain, site))}
 		key = look.key
 		# (a save doesn't say what it looks like, so it keeps the colours it had when there were three)
 		if key != "": picks["finish"] = _finish(key, bbl, false)
 		for part in ["shape", "ground", "finish"]:
 			if look.has(part): picks[part] = look[part]
 	picks["roof"] = _picked(str(own.get("roof", "")), bbl)
-	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(ring), bbl, world._centroid(ring))
+	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(plain), bbl, world._centroid(plain))
 	var b := _seat_mine(key, it, ring, picks, site)
+	if b.is_empty(): b = _seat_mine(key, it, plain, picks, site)
 	if not b.is_empty(): mine[bbl] = b
 	elif str(own.get("key", "")) != "":
 		# (the player's design has no room here: the street's choice stands, as the Build desk says)
@@ -1096,12 +1137,13 @@ static func _ring(b: Dictionary) -> PackedVector2Array:
 	return PackedVector2Array([f * -h, f * Vector2(h.x, -h.y), f * h, f * Vector2(-h.x, h.y)])
 
 
-func _seat_town(key: String, bbl: String, g: Dictionary, s: Dictionary) -> Dictionary:
+func _seat_town(key: String, bbl: String, g: Dictionary, s: Dictionary, wide: Dictionary) -> Dictionary:
 	if key == "": return {}
 	var picks := {"ground": street(key, true, bbl)} if str(g.cls) == "retail" else {}
 	var tall: bool = int(g.floors) >= TALL
 	if tall: picks.merge(_told_apart(key, bbl, Vector2(s.x, s.y), int(g.floors)))
-	var b := _set_down(key, bbl, s, int(g.floors), picks)
+	var b := _set_down(key, bbl, wide, int(g.floors), picks)
+	if b.is_empty(): b = _set_down(key, bbl, s, int(g.floors), picks)
 	if tall and not b.is_empty(): _note(bbl, key, b.shape, b.finish, Vector2(s.x, s.y), int(g.floors))
 	return b
 
@@ -1136,8 +1178,9 @@ func plan(vols: Dictionary) -> void:
 	var high := ids.filter(func(b): return int(vols[b][0].floors) >= TALL)
 	high.sort_custom(func(a, b): return [int(vols[a][0].floors), a] > [int(vols[b][0].floors), b])
 	ids = high + ids.filter(func(b): return int(vols[b][0].floors) < TALL)
-	var rings := ids.map(func(b): return _ground(vols[b], b))
+	var rings := ids.map(func(b): return _ground_was(vols[b], b))
 	var seats := await _seats(ids, rings)
+	var wide := await _seats(ids, ids.map(func(b): return _ground(vols[b], b)))
 	for i in ids.size():
 		var bbl: String = ids[i]
 		await world.breathe("designs")
@@ -1147,12 +1190,12 @@ func plan(vols: Dictionary) -> void:
 		var fam: String = world._stock_family(str(g.cls), int(g.year), int(g.floors), int(g.tone), bbl, "", top)
 		var ring: PackedVector2Array = rings[i]
 		var s: Dictionary = seats[i]
-		var b := _seat_town(pick(str(g.cls), int(g.year), int(g.floors), fam if _single(vols[bbl]) else "", bbl, world._centroid(ring), s), bbl, g, s)
+		var b := _seat_town(pick(str(g.cls), int(g.year), int(g.floors), fam if _single(vols[bbl]) else "", bbl, world._centroid(ring), s), bbl, g, s, wide[i])
 		if b.is_empty():
 			var left := wall(fam)
 			if left != fam: world._block_families[bbl] = left
 			continue
-		_own(bbl, b, g)
+		_own(bbl, b, g, s)
 
 
 # The lower roofs of a stepped building: the open part beside what stands on them, once it is large enough to use.

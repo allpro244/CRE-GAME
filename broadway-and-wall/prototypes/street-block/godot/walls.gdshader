@@ -4078,7 +4078,11 @@ void fragment() {
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao*(1.0-0.57*shelter*diffuse);
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	// (the glass has its own mirror, above; what of the wall is stone or brick mirrors what its street holds)
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, R.rough, R.metal, AO);
+	IRRADIANCE = lit[0];
 	// (the engine dims what a surface in the dark mirrors, down from 8 times the light on it: a window in a dark street keeps its sky)
 	if (day_glass && panes>0.004 && IRRADIANCE.a>0.0) RADIANCE.rgb /= clamp(8.0*AO*dot(IRRADIANCE.rgb,vec3(0.3,0.59,0.11)),0.04,1.0);
+	lit[1].a *= 1.0 - RADIANCE.a;
+	RADIANCE = vec4((RADIANCE.rgb * RADIANCE.a + lit[1].rgb * lit[1].a) / max(RADIANCE.a + lit[1].a, 1e-4), RADIANCE.a + lit[1].a);
 }

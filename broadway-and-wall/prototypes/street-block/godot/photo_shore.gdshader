@@ -190,7 +190,7 @@ void fragment() {
 		vec3 paved = vec3(0.222, 0.212, 0.194) * mix(0.84 + 0.32 * csn_hash(flag), 1.0, smoothstep(0.5, 1.5, px)) * (0.86 + 0.28 * n2) * (1.0 - 0.45 * seam);
 		vec3 tar = vec3(0.098, 0.096, 0.092) * (0.80 + 0.30 * n2 + 0.24 * (n3 - 0.5)) * mix(1.0, grain, 0.6);
 		// (the walk along the cap, a lawn or a yard behind it, the way through)
-		float kept = step(0.5, csn_hash(vec2(floor(run / 46.0), 27.0)));
+		float kept = step(0.28, csn_hash(vec2(floor(run / 92.0), 27.0)));
 		float lawn = smoothstep(-0.1 - 0.5 * across, 0.1 + 0.5 * across, 2.6 + 0.14 * deep - abs(u - 0.58 * deep)) * (1.0 - bars(run, 23.0, 3.0, span));
 		vec3 behind = mix(paved, mix(tar, green * 0.92, kept), mix(smoothstep(4.0 - 0.5 * across, 4.0 + 0.5 * across, u), lawn, kept));
 		col = mix(col, mix(cap, behind, smoothstep(0.80 - 0.5 * px, 0.80 + 0.5 * px, u)), wall);

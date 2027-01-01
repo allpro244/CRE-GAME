@@ -1,2 +1,2 @@
-[{"name":"r_sig","town":"giant","cut":"529.8,484.9,49.1,53.1,-0.537,11.0,5,clear,63","pad":90,"graphics":"ultra","size":"1600x900",
- "asks":["8|n_s13:529.8,484.9,49.1,53.1,-0.537,11.0,5,clear,63;n_s35:545.0,468.0,49.1,53.1,-0.537,11.0,5,clear,63;n_sair:556,462,250,53,-0.35,14.8,10,clear,54;n_sback:690.0,356.0,49.1,233.9,-0.537,15.25,4,clear,63"]}]
+[{"name":"wa_gw01","town":"giant","cut":"-463,342,1743,183,-0.817,10.7,5,clear,55","pad":60,"graphics":"ultra","size":"1600x900","only":"sea.gdshader,boat.gdshader,far_shore.gdshader,photo_shore.gdshader,ground.gdshader","asks":["8|a1_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55"]},
+{"name":"wa_gs02","town":"giant","cut":"537,842,2338,314,-0.813,14.9,10,clear,43","pad":60,"graphics":"ultra","size":"1600x900","only":"sea.gdshader,boat.gdshader,far_shore.gdshader,photo_shore.gdshader,ground.gdshader","asks":["8|a1_gs02:537,842,2338,314,-0.813,14.9,10,clear,43"]}]

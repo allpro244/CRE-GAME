@@ -103,6 +103,12 @@ global uniform float pixel_share;
 const float PANE = 0.72;
 bool is_pane(float k) { return k > 0.625 && k < 0.875; }
 
+// The stones in the asphalt under a car, where the sun comes in to it: as light and dark as those beside it (a seventh up or down, about 1 cm
+// each), gone before a pixel is as big. `at` in the world, or they would ride along.
+float road_grain(vec3 at, float pixel) {
+	return photo_look.x > 0.75 && pixel < 0.016 ? 1.0 + 0.9 * (vnoise3(at * 80.0) - 0.5) * (1.0 - smoothstep(0.006, 0.016, pixel)) : 1.0;
+}
+
 // the swell of panels that a mesh draws flat (trucks and buses; the cars' own are crowned: blender/car_body.py): for the vertices, `at` and
 // `n` in the car's own metres, `u` its UV.x
 vec3 photo_swell(float k, vec3 at, vec3 n, float u) {
@@ -193,7 +199,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 	// (smooth up close; far off a pixel holds many ways a car faces, and their mean is no mirror)
 	float gloss = mix(0.06, 0.32, smoothstep(0.015, 0.16, pixel));
 	if (k > 0.875) {
-		base = pow(max(paint, vec3(0.125)), vec3(2.2));      // (no lacquer is blacker than 1 part in 100, or purer)
+		base = clamp(pow(max(paint, vec3(0.125)), vec3(2.2)), 0.0, 0.74);      // (no lacquer is blacker than 1 part in 100, or purer, or whiter than 3 in 4)
 		rough = gloss;
 		base *= u > 0.5 ? 1.0 - 0.9 * panel_gap(far, pixel) : 1.0 - 0.8 * clamp((0.007 + 0.5 * pixel - gap_old(mp, mn)) / pixel, 0.0, 1.0) * min(1.0, 0.014 / pixel);
 		if (u > 15.0 && u < 45.0) base = mix(base, vec3(0.012), letters(uv, own, pixel));      // (on a cab's doors)
@@ -236,7 +242,7 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, vec3 mp, vec3 
 		rough = shiny ? (lum > 0.6 ? 0.15 : 0.3) : (lum < 0.018 && lum > 0.014 ? 0.10 : (lum < 0.1 ? 0.75 : 0.5));
 		metal = shiny ? (lum > 0.6 ? 0.9 : 0.75) : 0.0;
 		if (u > 15.0 && u < 45.0) base = mix(base, u < 25.0 ? vec3(0.015, 0.025, 0.085) : vec3(0.012), letters(uv, own, pixel));
-		if (is_ground(vc)) base = vec3(0.084, 0.085, 0.088);      // (street.gdshader's asphalt; how dark it lies there: day_on)
+		if (is_ground(vc)) base = vec3(0.090, 0.090, 0.092);      // (street.gdshader's asphalt; how dark it lies there: day_on)
 		else if (lum < 0.1) base = max(base, vec3(0.022));      // (tires: rubber with the street's dust on it)
 	}
 	return base;

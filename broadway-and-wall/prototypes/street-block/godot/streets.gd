@@ -3503,7 +3503,7 @@ func _photo_cars(kind: String) -> Dictionary:
 				var paint := Color(0.89, 0.66, 0.20)      # (a cab)
 				if kind != "car_taxi":
 					var on: Vector3 = x[0].basis.z.normalized()
-					var beside := [-6.6, -5.2, 5.2, 6.6].map(func(m): return stood.get(_square(o + on * m), -1))
+					var beside := [-9.5, -6.6, -5.2, 5.2, 6.6, 9.5].map(func(m): return stood.get(_square(o + on * m), -1))
 					var i := 0 if kind == "car_van" and hsh(o.x, o.z, 412) < 0.5 else _a_paint(hsh(o.z, o.x, 413))      # (half the vans are a tradesman's)
 					for go in 4:
 						if not maxi(i, 1) in beside: break      # (the two whites are one)

@@ -69,6 +69,7 @@ void fragment() {
 		coat = 0.0; nudge = vec3(0.0);
 		if (is_pane(vc.a)) SPECULAR = PANE;
 		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
+		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
 	} else base = vehicle(vc, paint, braking, mp, mn, paint.r * 7.0 + paint.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
 	float sn = mix(snow_on(mp, mn, city_snow, false), snow_on(mp, mn, city_snow, true), blanket);
 	if (photo) sn = max(sn, blanket * smoothstep(0.5, 0.85, mn.y) * step(0.55, mp.y) * smoothstep(0.35, 0.6, city_snow));

@@ -55,6 +55,7 @@ void fragment() {
 		coat = 0.0; nudge = vec3(0.0);
 		if (is_pane(vc.a)) SPECULAR = PANE;
 		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
+		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
 	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);

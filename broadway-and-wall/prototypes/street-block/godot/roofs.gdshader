@@ -103,7 +103,7 @@ void fragment() {
 		if (service_y != 0.0 && kind != 4) {      // the walk past the machines: pads laid end to end
 			float pad = roof_box(p, vec2(-1e6, service_y - 0.38), vec2(1e6, service_y + 0.38), pixel) * smoothstep(0.5, 0.99, UV.y);
 			pad *= 1.0 - roof_line(p.x, 0.92, 0.06, pixel.x);
-			c = mix(c, kind == 2 || kind == 6 ? vec3(0.2) : vec3(0.3), pad);
+			c = mix(c, kind == 2 || kind == 6 ? vec3(0.15) : vec3(0.22), pad);
 			rough = mix(rough, 0.85, pad);
 		}
 	} else if (kind == 0) {

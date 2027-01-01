@@ -319,6 +319,7 @@ void fragment() {
 		RADIANCE = vec4(vec3(0.0), far);
 		EMISSION = sea_from(ray) * far;
 	}
+	FOG = haze_to(ray, dist, vec4(0.0));      // (Low and Medium have no pass of haze)
 }
 
 // The sun: on the water as on any flat thing, for what goes in and comes back; and in each slope that leans the right way, as a flash.

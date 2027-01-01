@@ -264,7 +264,12 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
-        let seller = owner_of(s, bbl).map(|i| s.rivals[i].name.clone()).unwrap_or_else(|| (if off_market { "a private owner" } else { "a listed seller" }).to_string());
+        // (a private owner by name, as its deed is recorded: it is not back for the building under this price, sales.rs sold_to_you)
+        let lenders = o.receiver_for.is_some() || s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some());
+        let private = || if lenders { None } else {
+            s.streetDeedHolder.as_ref().and_then(|d| d.get(bbl)).and_then(|id| crate::month::owners::holder_by_id(s, p, id)).or_else(|| crate::month::owners::kept_by(s, bbl).cloned()).map(|h| h.name)
+        };
+        let seller = owner_of(s, bbl).map(|i| s.rivals[i].name.clone()).or_else(private).unwrap_or_else(|| (if off_market { "a private owner" } else { "a listed seller" }).to_string());
         let distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
         let cond = holding.condition.as_str();
         let short = crate::month::privatecredit::firm_short(s);

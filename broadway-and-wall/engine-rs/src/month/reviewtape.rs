@@ -579,7 +579,7 @@ fn private_offers(s: &GameState, p: &P, rooms: &mut Rooms, mk: &Option<crate::la
         let (rm, li) = (&all[i], &s.listings[all[i].li]);
         let Some(view) = rm.view.as_ref().filter(|_| rm.building && s.month.0 - li.listedM.0 >= T::PREMARKET_M && s.holdings.get(&rm.bbl).is_none()) else { return Vec::new() };
         let seller = s.streetDeedHolder.as_ref().and_then(|h| h.get(&rm.bbl)).map(String::as_str);
-        buyers.offers(s, &rm.rec, view, li.ask.0, seller, rm.bids.len())
+        buyers.offers(s, &rm.rec, view, li.ask.0, seller, None, rm.bids.len())
     });
     for (rm, made) in rooms.all.iter_mut().zip(made) { rm.owners = made; }
 }

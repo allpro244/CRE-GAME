@@ -1,13 +1,13 @@
-[{"name":"cars","town":"natural","size":"1600x900","asks":[
-  "8|new_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;new_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-  "8|new_corner:40,-215,120,300,-0.05,11,6,clear,63;new_street:95,-175,70,222,0.02,14,6,clear,63",
-  "8|new_usual:65,-224,450,331,0.0,14,6,clear,72",
-  "old 8|old_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;old_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-  "old 8|old_corner:40,-215,120,300,-0.05,11,6,clear,63;old_usual:65,-224,450,331,0.0,14,6,clear,72"]},
- {"name":"settings","town":"natural","size":"1600x900","asks":[
-  "at=low 8|low_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;low_usual:65,-224,450,331,0.0,14,6,clear,72",
-  "at=medium 8|medium_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;medium_usual:65,-224,450,331,0.0,14,6,clear,72",
-  "at=high 8|high_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;high_usual:65,-224,450,331,0.0,14,6,clear,72",
-  "at=max 8|max_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;max_usual:65,-224,450,331,0.0,14,6,clear,72",
-  "at=extreme 8|extreme_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;extreme_usual:65,-224,450,331,0.0,14,6,clear,72"]},
- {"name":"drive","run":"export VK_INSTANCE_LAYERS=; for p in town car walls; do echo \"== $p\"; timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|status < 0\\|p_font' | tail -25; done"}]
+[{"name":"gl_d01","town":"giant","cut":"250,350,684,327,-0.593,14.8,10,clear,54","pad":140,"asks":[
+   "8|n_d01:250,350,684,327,-0.593,14.8,10,clear,54;n_zmid:150,230,684,327,-0.593,14.8,10,clear,16;n_zright:282,108,684,327,-0.593,14.8,10,clear,20",
+   "old 8|o_d01:250,350,684,327,-0.593,14.8,10,clear,54"]},
+ {"name":"gl_gtower","town":"giant","cut":"-40,170,170,300,-0.15,14.8,10,clear,54","pad":160,"asks":[
+   "8|n_gtower:-40,170,170,300,-0.15,14.8,10,clear,54;n_gt2:-28,176,170,300,-0.15,14.8,10,clear,30;n_low:-28,176,90,300,-0.05,14.8,10,clear,40",
+   "old 8|o_gtower:-40,170,170,300,-0.15,14.8,10,clear,54"]},
+ {"name":"gl_block","town":"giant","cut":"20,-60,360","asks":[
+   "8|n_usual:20,-60,450,215,0.0;n_flat:20,-60,430,215,-0.55;n_corner:-30,-20,120,150,-0.05;n_street:-38,-52,26,37,0.0",
+   "old 8|o_flat:20,-60,430,215,-0.55;o_street:-38,-52,26,37,0.0"]},
+ {"name":"gl_town","town":"natural","asks":[
+   "8|n_d04:65,-224,577,331,-0.345,11.2,8,clear,20;n_building:70,-294,95,225,-0.05;n_w04:65,-624,915,141,-0.829,10.1,11,clear,40;n_d07:-35,-24,894,240,-0.489,15.2,5,clear,63",
+   "at=low 8|low_building:70,-294,95,225,-0.05;low_d04:65,-224,577,331,-0.345,11.2,8,clear,20"]},
+ {"name":"gl_price","run":"for s in walls.gdshader mason.gdshader; do bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all; bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low; done"}]

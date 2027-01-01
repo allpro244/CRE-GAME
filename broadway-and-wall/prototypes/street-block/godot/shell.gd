@@ -751,10 +751,7 @@ func _apply_pause() -> void:
 var city_drawn := true      # is the city drawn in this frame? (paused it is not in most)
 func _update_paused_city(now_us: int) -> void:
 	city_drawn = true
-	# (the clock stands still, but the car the player is at does not, nor the traffic that has him or a car he left in its way)
-	var at_a_car: bool = walking and ride and ride.moving()
-	if life: life.process_mode = Node.PROCESS_MODE_INHERIT if at_a_car or (life.flow and life.flow.live.flow and life.flow.live.wanted()) else Node.PROCESS_MODE_DISABLED
-	if at_a_car:
+	if walking and ride and ride.moving():      # (the clock stands still, the car does not)
 		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 		city_draw_due_us = 0
 		return

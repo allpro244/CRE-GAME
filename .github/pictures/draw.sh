@@ -3,7 +3,7 @@
 #   name      names the job and its log
 #   town      giant (the Great City) or natural (the small town)
 #   cut       a view to cut the town to, as crop_view.py takes it; or "x,y,radius"
-#   ref       a commit whose godot folder is drawn in place of this branch's
+#   ref       a commit (all 40 letters of it) whose godot folder is drawn in place of this branch's
 #   graphics, size, args, only      as tools/city-views.gd takes them
 #   run       instead of views: commands for bash, in the street-block folder, with the project at /tmp/dev and results for $OUT
 #   asks      requests as its --live takes them: "8|NAME:x,y,dist,yaw,tilt,hour,month,weather,lens;…", "old 8|…", "raw 8|…", "bare 2|…", "at=low 8|…"
@@ -26,7 +26,7 @@ sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' "
 godot --headless --path /tmp/dev --import > /tmp/import.log 2>&1 || true; say "imported"
 run=$(get run "")
 if [ -n "$run" ]; then
-  cd "$P"; export OUT=$S/out TOWNS=$S/payloads VK_ADD_LAYER_PATH=$S/lazy; say "$run"
+  cd "$P"; export P OUT=$S/out TOWNS=$S/payloads VK_ADD_LAYER_PATH=$S/lazy; say "$run"
   timeout 3300 bash -c "$run" > $S/out/$name.txt 2>&1; r=$?; say "ended with $r"; tail -40 $S/out/$name.txt | cut -c1-240; exit $r
 fi
 if [ -n "$cut" ]; then

@@ -1334,6 +1334,8 @@ pub struct DeskPx {
     pub dEl: JsMap<JsNum>,
     pub cap: JsMap<JsNum>,
     pub opex: JsNum,
+    /// what it adds as its year's limit runs short (month/aptcap.rs near)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub scarce: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7279,10 +7281,29 @@ pub struct Lender {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub parentYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incYr: Option<LenderIncome>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub incPrevYr: Option<LenderIncPrevYr>,
+    /// what it earned past its dividends in the year before incPrevYr (lenders.rs bank_dividend)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keptPrev2: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capHist: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub classBook: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dep: Option<Deposits>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub playerDeposits: Option<JsNum>,
+    /// the most the apartment agency may lend this year (month/aptcap.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearCap: Option<LenderYearCap>,
+}
+/// A year's limit on a lender and what it has used of it, in dollars lent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LenderYearCap {
+    pub cap: JsNum,
+    /// lent from January to the last count, at the month's opening
+    pub made: JsNum,
+    /// ... and since that count, as each loan closes
+    pub since: JsNum,
+    /// ... and by every lender in town, on apartments
+    pub town: JsNum,
+    /// what the town lent on apartments in each of the last calendar years, six at most, the oldest first, with inflation taken out
+    pub years: Vec<JsNum>,
+    /// what its rates add as the limit runs short, in points
+    pub near: JsNum,
 }
 
 /// What lending did (month/creditnews.rs, month/bestloan.rs): a record for the credit page and the news. Nothing in
@@ -7359,6 +7380,8 @@ pub enum LenderKind {
     #[serde(rename = "conduit")] Conduit,
     #[serde(rename = "fund")] Fund,
     #[serde(rename = "life")] Life,
+    /// An apartment lender that sells its loans on in bonds with a government guarantee.
+    #[serde(rename = "agency")] Agency,
 }
 impl LenderKind {
     pub fn as_str(&self) -> &'static str {
@@ -7367,6 +7390,7 @@ impl LenderKind {
             LenderKind::Conduit => "conduit",
             LenderKind::Fund => "fund",
             LenderKind::Life => "life",
+            LenderKind::Agency => "agency",
         }
     }
     /// The member a JavaScript string names.
@@ -7376,6 +7400,7 @@ impl LenderKind {
             "conduit" => Some(LenderKind::Conduit),
             "fund" => Some(LenderKind::Fund),
             "life" => Some(LenderKind::Life),
+            "agency" => Some(LenderKind::Agency),
             _ => None,
         }
     }
@@ -7562,6 +7587,7 @@ pub struct StreetLoan {
     pub balance: JsNum,
     pub ratePct: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spread: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cap: Option<CityLoanCap>,
     pub product: String,
     pub originM: JsNum,
     pub maturityM: JsNum,

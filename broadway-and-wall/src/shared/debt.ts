@@ -8,10 +8,9 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The hometown bank. Small loans, fair rates, recourse.",
     floating: false, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "stepdown", prepayM: 36,
-    // The loose ongoing covenant is the community bank's real product: they do
-    // not re-appraise you every quarter, they watch the payment arrive. The
-    // sizing tests above are unchanged — this is the leash, not the cheque.
-    minDSCR: 1.15, maxLTV: 0.82,
+    // 1.25 at closing, as two bank loan agreements ask; it holds the loan to 1.15 after (engine-rs tables.rs KEPT_DSCR)
+    // https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm
+    minDSCR: 1.25, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -40,11 +39,8 @@ export const PRODUCTS: LoanProduct[] = [
    *
    * And the covenants now say what the blurb says. Alden was described as
    * "covenant-happy" while carrying the same 1.25 ongoing DSCR trigger as
-   * Harbor; it now trips its sweep at 1.30. Harbor drops to 1.15 — a
-   * community bank does not mark you to market, it cares whether the payment
-   * arrives, and forbearance for its friends is already in the engine
-   * (crunchEase). So the bank choice is now the real one: more proceeds on a
-   * tighter leash, or fewer on a looser one.
+   * Harbor; it now trips its sweep at 1.30. Harbor lends at 1.25 and holds
+   * the loan to 1.15.
    */
   {
     id: "savings", label: "Alden Savings & Trust · 7 years, paid down over 30", lender: "Alden Savings & Trust",
@@ -56,9 +52,9 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    // the 25-year sheet: same desk, sharper rate, faster paydown
-    id: "savings25", label: "Alden Savings & Trust · 7 years, paid down over 25, rate 0.25 points lower", lender: "Alden Savings & Trust",
-    blurb: "Faster paydown buys a sharper rate. Less cash flow, more equity, and the bank sleeps better than you do.",
+    // the 25-year sheet: same desk, same rate, faster paydown
+    id: "savings25", label: "Alden Savings & Trust · 7 years, paid down over 25", lender: "Alden Savings & Trust",
+    blurb: "Faster paydown. Less cash flow, more equity, and the bank sleeps better than you do.",
     floating: false, ioM: 36, amortYears: 25, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
     minDSCR: 1.30, maxLTV: 0.85, minLoan: 1_000_000,
@@ -67,11 +63,11 @@ export const PRODUCTS: LoanProduct[] = [
   },
   {
     id: "pelican", label: "Pelican Life Insurance · 15 years, paid down over 30", lender: "Pelican Life Insurance",
-    blurb: "Life-company money: the cheapest debt in town, for well-kept buildings only. Low leverage, long memory, brutal to leave early.",
+    blurb: "Life-company money: low rates, for well-kept buildings only. Low leverage, long memory, brutal to leave early.",
     floating: false, ioM: 24, amortYears: 30, termM: 180,
     debtYield: 0.095, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 144,
     // WELL-KEPT, NOT NEW. Life-company money wants quality — a good building,
-    // or a standard one kept up, at a quarter point more. "Good only" made
+    // or a standard one kept up, at the same rate. "Good only" made
     // the desk furniture: 5% of a generated city's stock grades good.
     // LOW LEVERAGE IS THE LIFE COMPANY'S WHOLE BOOK (2026-11-18). Its sheet
     // read 0.80, so with desks lending to policy (#813) Pelican wrote 62-74%
@@ -86,10 +82,11 @@ export const PRODUCTS: LoanProduct[] = [
   },
   {
     id: "conduit", label: "Meridian Street (sold to bond buyers) · 10 years, interest-only for 5", lender: "Meridian Street Capital",
-    blurb: "The CMBS lender. Sharp pricing on big loans and five interest-only years, but it closes the day markets wobble.",
+    blurb: "The CMBS lender. Big loans and five interest-only years, but it closes the day markets wobble.",
     floating: false, ioM: 60, amortYears: 30, termM: 120,
     debtYield: 0.08, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 108,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, window: true,
+    // 80% of value at most (3 points under maxLTV) https://www.wallstreetprep.com/knowledge/cmbs-loan/
+    minDSCR: 1.25, maxLTV: 0.83, minLoan: 2_000_000, window: true,
     // CMBS loan agreements test DSCR / debt yield as cash-management triggers, not an LTV maintenance covenant (Moody's / Trepp CMBS primers) [S~]
     ltvMaintenance: false,
   },
@@ -112,7 +109,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The hometown bank's floating loan: SOFR plus a spread, no penalty to repay early, recourse. Cheaper when rates fall, dearer when they don't.",
     floating: true, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 1.15, maxLTV: 0.82,
+    minDSCR: 1.25, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -135,7 +132,9 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "Agency floating money for apartments only: non-recourse, ten years, a cap at closing, 1% to leave after year one.",
     floating: true, ioM: 12, amortYears: 30, termM: 120,
     debtYield: 0.075, points: 0.010, recourse: false, prepay: "stepdown", prepayM: 12,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, classes: ["multifamily"],
+    // 80% of value at most (a lender writes 3 points under maxLTV), 1.15x floating at the capped rate and 1.25x fixed
+    // https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf
+    minDSCR: 1.15, maxLTV: 0.83, minLoan: 2_000_000, classes: ["multifamily"],
     // Fannie Mae DUS / Freddie Optigo: LTV is an origination and supplemental-loan test (Fannie Mae Multifamily Selling & Servicing Guide) [S~]
     ltvMaintenance: false,
   },
@@ -144,10 +143,10 @@ export const PRODUCTS: LoanProduct[] = [
     // common apartment mortgage in the country. Priced inside the conduit,
     // sized to coverage, yield maintenance to nearly the end.
     id: "agencyFixed", label: "Keystone agency · 10 years, fixed, paid down over 30, apartments", lender: "Keystone Agency Finance",
-    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, the cheapest long money an apartment owner can get, and open through a crunch.",
+    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, and open through a crunch.",
     floating: false, ioM: 24, amortYears: 30, termM: 120,
     debtYield: 0.07, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 114,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, classes: ["multifamily"],
+    minDSCR: 1.25, maxLTV: 0.83, minLoan: 2_000_000, classes: ["multifamily"],
     // Fannie Mae DUS / Freddie Optigo: LTV is an origination and supplemental-loan test (Fannie Mae Multifamily Selling & Servicing Guide) [S~]
     ltvMaintenance: false,
   },
@@ -239,33 +238,24 @@ export const PRODUCTS: LoanProduct[] = [
  */
 export const STAB_LTV = 0.65;
 
-/**
- * WHAT A RATE CAP COSTS AT CLOSING, as a share of the notional. A
- * three-year cap struck about a point over the index on SOFR paper priced
- * around 1-1.5% of notional through the 2010s; 1.25% is the middle of that.
- * A calibrated market fact, not a tuning knob — it lived as a bare 0.0125 in
- * eight places (the close, the refi, the cap desk, the purchase card and three
- * UI cells), which is how a card and a close come to disagree.
- */
-// [S~ for 2022-23 only: a 2-year cap at a 4% strike cost 0.39% of a $25M loan
-// in Feb 2022 and 2.28% in Mar 2023 (Chatham data, Commercial Observer,
-// 7 Mar 2023); 0.23% -> 1.04% on a $337.5M loan (Derivative Logic, Commercial
-// Observer, 27 Mar 2023). A cap is an option on the rate: its price moves with
-// the rate's level and volatility, which this constant does not — open.]
-export const CAP_PREMIUM_PCT = 0.0125;
-export const capPremiumOn = (notional: number): number => Math.round(notional * CAP_PREMIUM_PCT);
+/** Whether a rate cap can be bought on this loan: it floats, has none, and is not past due or behind (ratecap.rs next_of). */
+export const takesCap = (l: { floating?: boolean; product: string; cap?: unknown; maturityM: number; arrearsMs?: number }, month: number): boolean =>
+  (l.floating ?? l.product === "float") && !l.cap && l.maturityM > month && !((l.arrearsMs ?? 0) > 0);
+/** How long a cap bought today runs: three years, or to the loan's end (tables.rs CAP_TERM_M). */
+export const capRuns = (l: { maturityM: number }, month: number): string => yearsWord(Math.min(36, l.maturityM - month));
 
-/** The coverage a loan on this quote must keep if it closes at `dscr`; 0 where the lender never tests. A bond loan's level
+/** The coverage a loan on this quote must keep if it closes at `dscr`, never more than that; 0 where the lender never tests. A bond loan's level
  * follows the coverage it closes at (engine-rs playerloans.rs coverage_test). */
-export function coverageKept(q: { id: string; keepsDSCR: number }, dscr: number | null): number {
-  return q.id === "conduit" && dscr !== null ? +Math.min(1.2, Math.max(1.1, dscr - 0.25)).toFixed(2) : q.keepsDSCR;
+export function coverageKept(q: { id: string; keepsDSCR: number; agreedDSCR?: number }, dscr: number | null): number {
+  if (dscr === null || !(dscr > 0)) return q.keepsDSCR;
+  return Math.min(Math.floor(dscr * 100) / 100, q.id === "conduit" ? +Math.min(1.2, Math.max(1.1, dscr - 0.25)).toFixed(2) : q.agreedDSCR ?? q.keepsDSCR);
 }
 /** The coverage a loan must keep and when it is tested, in words. */
 export function coverageNeedWords(l: { minDSCR: number; testM?: number }): string {
   return l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}` : "not tested";
 }
 /** What a coverage test does and how often, in words. */
-export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: number }, dscr: number | null): string {
+export function coverageTestWords(q: { id: string; keepsDSCR: number; agreedDSCR?: number; testM?: number }, dscr: number | null): string {
   const at = coverageKept(q, dscr);
   if (!(at > 0)) return "DSCR not tested";
   return q.id === "conduit" ? `DSCR min ${at.toFixed(2)}x, tested quarterly, breach sweeps cash but is not a default`

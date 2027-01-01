@@ -122,7 +122,7 @@ pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let (mut best, mut most): (Option<&FQuote>, Option<&FQuote>) = (None, None);
     for x in &open {
         if most.is_none_or(|a| x.base > a.base) { most = Some(x); }
-        if x.base >= bal && best.is_none_or(|a| x.spread + x.over < a.spread + a.over) { best = Some(x); }
+        if x.base >= bal && best.is_none_or(|a| x.spread + x.over.all() < a.spread + a.over.all()) { best = Some(x); }
     }
     (best.or(most).map(|b| {
         // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
@@ -451,9 +451,20 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s, dv, p, snap); }
 
     // THE PAYMENT
-    if s.facility.as_ref().unwrap().cap.as_ref().is_some_and(|c| q >= c.expiresM.0) {
-        fac(s).cap = None;
-        news(s, NewsItemKind::Info, "Rate cap expired on the portfolio loan. It now floats uncapped.".into());
+    let ran_out = s.facility.as_ref().unwrap().cap.as_ref().is_some_and(|c| q >= c.expiresM.0);
+    if ran_out { fac(s).cap = None; }
+    let bare = note_of(s.facility.as_ref().unwrap());
+    if let Some((cost, cap)) = super::ratecap::next_of(s, &bare).filter(|_| bare.floating == Some(true) && bare.cap.is_none()) {
+        // (the next cap, at that day's price, as a building's own loan buys it: playerloans.rs next_cap)
+        if cr::fundable_now(s, dv, p, snap, true) >= cost {
+            if cost > 0.0 {
+                cr::fund_and_book(s, dv, p, snap, cost, "debtSvc", true, None);
+                news(s, NewsItemKind::Info, format!("Rate cap renewed · portfolio loan · {}% strike until {} · {}.", crate::fmt::to_fixed(cap.strike.0, 2), super::econ::month_label(cap.expiresM.0), super::demand::money(cost)));
+            }
+            fac(s).cap = Some(cap);
+        } else if ran_out {
+            news(s, NewsItemKind::Warn, format!("Rate cap expired · portfolio loan. The next one costs {}, more than your cash and available credit. The loan floats uncapped.", super::demand::money(cost)));
+        }
     }
     let pmt = {
         let mut n = note_of(s.facility.as_ref().unwrap());

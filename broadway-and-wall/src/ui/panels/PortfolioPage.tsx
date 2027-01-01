@@ -351,7 +351,7 @@ export function PortfolioPage() {
     <div className="book">
       {defaults.length > 0 && (
         <>
-          <div className="page-section-head neg">In default</div>
+          <div className="page-section-head neg">At risk or in default</div>
           <table className="tb book-default">
             <thead><tr><th>Property</th><th>Lender</th><th>Status</th><th className="n">Cost to cure</th></tr></thead>
             <tbody>

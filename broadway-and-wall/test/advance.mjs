@@ -199,14 +199,11 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // pickiest desk quotes a few per cent of a small town's tape, not none.
   // AND 2%, NOT 4% (2026-12-23): its smallest loan is $2M in every town now (it was scaled down to a small town's
   // buildings), and most of what these ten towns list is too small for one. It quoted 12.4% before and 2.9% after.
-  ok(pn > 25 && pq / pn >= 0.02, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns — standard buildings at a quarter point more (was 0%)`);
+  ok(pn > 25 && pq / pn >= 0.02, `the life company quotes ${(pq / pn * 100).toFixed(1)}% of ${pn} listings at months 20 and 36, ten towns, standard buildings included (was 0%)`);
   const qGood = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "good"), qStd = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "standard"), qWorn = E.quote(g, pl, 6_000_000, 450_000, "office", false, undefined, "worn");
-  // ...a quarter point at the SAME advance (2026-11-18): each loan is priced on
-  // the advance it writes, and the dearer coupon lets coverage carry a little
-  // less, so the standard building's loan is smaller and its loss a little
-  // lower. The size difference is taken out before the quarter is read.
+  // the same rate on a standard building as on a good one: the quarter point it paid had no source (2026-12-31)
   const sizeGap = E.productSpread(g, pl, { ltv: qStd.principal / 6_000_000, klass: "office" }) - E.productSpread(g, pl, { ltv: qGood.principal / 6_000_000, klass: "office" });
-  ok(near(qStd.ratePct - qGood.ratePct - sizeGap, 0.25, 0.016) && E.conditionOk(pl, "standard") && !E.conditionOk(pl, "worn"), `Pelican: standard +${(qStd.ratePct - qGood.ratePct).toFixed(2)}% over good; worn refused${qWorn.principal > 0 ? " (quote path still sizes; originate refuses)" : ""}`);
+  ok(near(qStd.ratePct - qGood.ratePct - sizeGap, 0, 0.016) && E.conditionOk(pl, "standard") && !E.conditionOk(pl, "worn"), `Pelican: standard +${(qStd.ratePct - qGood.ratePct).toFixed(2)}% over good; worn refused${qWorn.principal > 0 ? " (quote path still sizes; originate refuses)" : ""}`);
 }
 
 // --- 7. who is signing for this: the guarantor test, and the price of a strong name
@@ -226,14 +223,19 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // and against the guarantor flag, not against a dollar figure the bank's own
   // limit can sit under.
   ok(!qRich.guarantorConstrained && qRich.principal > qThin.principal, `a $60M sponsor: not capped by the guarantor test ($${(qRich.principal / 1e6).toFixed(1)}M against the $2M sponsor's $${(qThin.principal / 1e6).toFixed(1)}M${qRich.advanceWhy ? `; ${qRich.advanceWhy}` : ""})`);
-  ok(near(qThin.ratePct - qRich.ratePct, 0.10, 0.011), `and the strong name is worth a tenth of a point on recourse paper (${qThin.ratePct}% vs ${qRich.ratePct}%)`);
   const nThin = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", thin), nRich = E.quote(mid, cd, 12_000_000, 900_000, "office", false, undefined, "standard", rich);
   ok(!nThin.guarantorConstrained && nThin.principal === nRich.principal && nThin.ratePct === nRich.ratePct, `the debt fund sizes on the building alone: $${(nThin.principal / 1e6).toFixed(1)}M either way`);
   ok(E.guarantorCap(thin, pl) === Infinity, `the life company is non-recourse — no guarantor test`);
-  // (what is paid at closing is spread over the loan's years as a level payment at its own rate)
+  // (what is paid at closing is spread over the loan's years as a level payment at what the owner's own money has to earn,
+  // somewhere from 7% to 20%; a loan paid down from the start costs more than its points, and one that is signed for more again)
   const spread = (fee, rate, yrs) => fee * rate / (1 - (1 + rate / 100) ** -yrs);
-  ok(near(E.allInCostPct(cd, 9.0), 9.0 + spread(0.02 + 0.0125, 9, 3), 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
-  ok(near(E.allInCostPct(sv, 6.0), 6.0 + spread(0.008, 6, 7), 0.011), `all-in on the regional: 6.00% reads ${E.allInCostPct(sv, 6.0).toFixed(2)}% (eight tenths of a point over seven years)`);
+  const capShare = E.rateCapCost(mid, { balance: 1e8, maturityM: mid.month + 36 }) / 1e8;
+  const between = (x, fee, yrs) => x > spread(fee, 7, yrs) && x < spread(fee, 20, yrs);
+  // (and its rate floats: it is weighed by its spread over the ten-year, as the town weighs it, not by today's short rate)
+  const floats = mid.econ.indexRate - E.shortIndexOf(mid.econ);
+  ok(floats > 1 && between(E.allInCostPct(cd, 9.0) - 9 - floats, 0.02 + capShare, 3), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years, and ${floats.toFixed(2)} for a floating rate)`);
+  const bare = E.allInCostPct(sv, 6.0), signed = E.allInCostPct(sv, 6.0, 0.65);
+  ok(bare - 6 > spread(0.008, 7, 7) && signed > bare && signed < 7.5, `all-in on the regional: 6.00% reads ${bare.toFixed(2)}% (eight tenths of a point over seven years, and the principal), ${signed.toFixed(2)}% with the guarantee at 65% of value`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

@@ -223,7 +223,8 @@ pub fn register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> Vec<Holder> {
 
 /// The holder of this id on the register: `register(..).find(id)` without a copy of every holder.
 pub fn holder_by_id(s: &GameState, parcels: &JsMap<ParcelRecord>, id: &str) -> Option<Holder> {
-    base_register(s, parcels).holders.iter().chain(s.retiredHolders.iter().flatten()).find(|h| h.id == id).cloned()
+    let reg = base_register(s, parcels);
+    reg.by_id(id).or_else(|| reg.holders.iter().chain(s.retiredHolders.iter().flatten()).find(|h| h.id == id)).cloned()
 }
 
 /// firms.ts ownerFirm is not null: the player's deed, or one in a firm's book.

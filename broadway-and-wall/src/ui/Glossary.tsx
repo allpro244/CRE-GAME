@@ -16,7 +16,7 @@ const TERMS: Record<string, string> = {
   LTV: "Loan to Value. Loan / appraised value.",
   LTC: "Loan to Cost. Loan / total project cost.",
   "debt yield": "NOI / loan amount.",
-  "all-in rate": "Yearly loan cost with fees spread over the term.",
+  "all-in rate": "Yearly loan cost: rate, fees over the years you keep it, what your guarantee is expected to cost, and what the principal you repay could earn elsewhere. A floating rate counts at the base rate plus its spread, to compare with a fixed one.",
   WALT: "Weighted Average Lease Term. Remaining years, weighted by area.",
   NNN: "Triple net. Tenant pays taxes, insurance and maintenance.",
   "gross lease": "Landlord pays taxes, insurance and maintenance out of the rent.",

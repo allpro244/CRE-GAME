@@ -87,7 +87,7 @@ fn firm_offers_on(s: &GameState, bbl: &str) -> Vec<N::StandingBid> {
     tapetalk::firm_talks_on(s, bbl).into_iter().map(|id| {
         let n = tapetalk::neg(s, &id).unwrap();
         let price = standing(n, by_buyer()).unwrap().price.0;
-        N::StandingBid { id: n.id.clone(), price, p_fail: Some(seller::p_fail(s, &tapetalk::party_key_of(&n.buyer))), deposit: Some(round(price * T::PSA_DEPOSIT_PCT)), ..Default::default() }
+        N::StandingBid { id: n.id.clone(), price, p_fail: Some(seller::p_fail(s, &tapetalk::party_key_of(&n.buyer))), ..Default::default() }
     }).collect()
 }
 
@@ -190,7 +190,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         }
         let said = said_m.map(|x| x.price.0);
         let counter = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, if o < li.ask.0 { min(l, li.ask.0) } else { l }));
-        let mut bids = vec![N::StandingBid { id: "player".into(), price: px, counter: Some(counter), p_fail: Some(seller::p_fail(s, "player")), deposit: Some(round(px * T::PSA_DEPOSIT_PCT)), ..Default::default() }];
+        let mut bids = vec![N::StandingBid { id: "player".into(), price: px, counter: Some(counter), p_fail: Some(seller::p_fail(s, "player")), ..Default::default() }];
         bids.extend(street.iter().cloned());
         let (moves, expired) = N::seller_answer(&book, month, &bids);
         n = with_priv(n, f, l, rho);

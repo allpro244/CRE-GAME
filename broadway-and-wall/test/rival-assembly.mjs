@@ -23,7 +23,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
-let g = E.firstListings(E.newGame(4242, parcels, 1_000_000), parcels, bbls);
+let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 11), parcels, 1_000_000), parcels, bbls);
 const MAX_M = Number(process.env.MONTHS ?? 120);
 let site = null, listedKid = null;
 for (let m = 1; m <= MAX_M; m++) {

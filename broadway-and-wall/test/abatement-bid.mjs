@@ -90,8 +90,9 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
     const keeps = ["hold", "lease_up_sell", "lease_up_hold", "reposition", "occupy"].includes(l1.plan.plan);
     // a firm that keeps the roll pays the abatement out of its price (at most
     // that, a little less where the closing rides on the price); one that
-    // clears the building buys the tenants out instead and need not move
-    const ok = keeps ? drop > owed * 0.85 && drop <= owed * 1.001 : drop >= -1 && drop <= owed * 1.001;
+    // clears the building buys the tenants out instead and need not move.
+    // A firm that borrows can fall a hair further: its loan is sized to the price, so it shrinks too
+    const ok = keeps ? drop > owed * 0.85 && drop <= owed * 1.01 : drop >= -1 && drop <= owed * 1.001;
     if (ok) firmsOk++;
     else console.log(`    ${r.name}: ${l0.plan.plan} ${usd(l0.max)} -> ${l1.plan.plan} ${usd(l1.max)} (drop ${usd(drop)})`);
   }

@@ -122,8 +122,7 @@ fn build_climate(s: &GameState) -> f64 {
 
 /// actions.ts pickGroundTenant
 fn pick_ground_tenant(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64) -> (&'static str, &'static str, &'static str) {
-    let far = bare_land_rec(p, s, snap, bbl).map_or(3.0, |b| worth_building(s, &b));
-    let demand = p.get(bbl).map_or(50.0, |r| r.demandScore.0);
+    let (far, demand) = bare_land_rec(p, s, snap, bbl).map_or((3.0, 50.0), |b| (worth_building(s, &b), b.demandScore.0));
     let pad_only = years < T::GROUND_TOWER_TERM_MIN;
     let mut total = 0.0;
     let weights: Vec<f64> = GROUND_TENANTS.iter().map(|&(name, u, _)| {
@@ -400,7 +399,7 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let years = offer.years.0;
         let Some(q) = ground_lease_quote(s, p, &mut snap, &hb, years, review) else { s.holdings.get_mut(key).unwrap().groundOffer = None; continue };
         let climate = build_climate(s);
-        let pr = min(0.14, (0.006 + 0.075 * (lots::live_demand(s, rec.demandScore.0, &rec.block) / 100.0) * climate) * q.take_mult);
+        let pr = min(0.14, (0.006 + 0.075 * (bare_land_rec(p, s, &mut snap, &hb).map_or(50.0, |b| b.demandScore.0) / 100.0) * climate) * q.take_mult);
         let mut acc = offer.takeAcc.map_or(0.0, |v| v.0) + pr;
         {
             let o = s.holdings.get_mut(key).unwrap().groundOffer.as_mut().unwrap();

@@ -89,7 +89,7 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
     row("Demand", `${b.demand} / 100`),
     ...(b.uc ? [
       row("Building", `${b.uc.uses.join(" + ")} · ${b.uc.sf.toLocaleString()} sf`),
-      row(b.uc.stalled ? "Stalled · due" : "Delivers", monthLabel(b.uc.deliverM), b.uc.stalled ? "bad" : ""),
+      row(b.uc.stalled ? "Stalled, was due" : "Expected delivery", monthLabel(b.uc.deliverM), b.uc.stalled ? "bad" : ""),
     ] : []),
     ...(b.trouble ? [row("Construction", b.trouble.label, "bad")] : []),
     row("Occupancy", b.occ == null ? "—" : `${Math.round(b.occ * 100)}%`, b.occ != null && b.occ < 0.75 ? "bad" : ""),

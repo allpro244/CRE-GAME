@@ -1,10 +1,11 @@
 # THE SAME VIEWS OF A CITY, AS THE PLAYER HAS THEM: pictures from the release's renderer with every effect on, for before and
 # after. The town is built once and each view is given --settle frames, so the bounced light and the temporal picture are in.
-#   xvfb-run -a -s '-screen 0 1920x1080x24' godot --path <dev project> --resolution 1600x900 --script <this file> -- \
+#   xvfb-run -a -s '-screen 0 1920x1080x24' godot --fixed-fps 10 --path <dev project> --resolution 1600x900 --script <this file> -- \
 #       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather[,lens_deg]]]];...' [--graphics=max] [--settle=40]
 #       [--only=roofs.gdshader,mason.gdshader]   only what these shaders draw as it is, all else in a plain tone of its own: a tenth
 #                      of the shaders to compile, so a picture of one part comes in a minute and 3 GB, not five minutes and 12 GB
 #       [--live=DIR]   stay open: look for DIR/go (a list of views on its first line), read the changed shaders and atmosphere.gd again, shoot, take it away
+#                      in front of the views, in this order: at=low (a setting), bare, raw, old (the look before), 8| (so many frames)
 # Payload metres: x east, y north. Traffic and people are laid by the clock; they are left standing where they are.
 extends SceneTree
 
@@ -29,6 +30,8 @@ func _stand_in(m: Material) -> Material:
 	if m == null: return null
 	var keep: PackedStringArray = arg.only.split(",")
 	var file: String = m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else "standard"
+	if file == "" and m.shader.code.contains("#define PLAIN"): file = "kit.gdshader"      # (two that are another's, with a word set in front)
+	if file == "" and m.shader.code.contains("#define LAND"): file = "far_shore.gdshader"
 	if file in keep or m in _plain.values(): return m
 	if not _plain.has("solid"):
 		var solid := Shader.new()
@@ -120,7 +123,8 @@ func shoot(views: String) -> void:
 		var t := Time.get_ticks_msec()
 		for i in int(arg.get("settle", 40)):
 			# The eye's step is its speed times the frame's own seconds. At the game's speed a frame of 4 s here overshoots, and the
-			# exposure jumps from one of its limits to the other each frame. Half the way a frame settles it.
+			# exposure jumps from one of its limits to the other each frame. Half the way a frame settles it, where frames are alike:
+			# start with --fixed-fps 10, or one slow frame on a busy machine throws it off again.
 			if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 0.5 / maxf(root.get_process_delta_time(), 0.001)
 			await process_frame
 		if arg.get("bare", "") == "1": await bare(true)
@@ -281,6 +285,9 @@ func run() -> void:
 		var line := FileAccess.get_file_as_string(go).get_slice("\n", 0)
 		DirAccess.remove_absolute(go)
 		if line == "quit": break
+		if line.begins_with("at="):      # (at=low 8|views: that setting from here on)
+			arg.graphics = line.get_slice(" ", 0).trim_prefix("at=")
+			line = line.substr(line.find(" ") + 1)
 		arg.bare = "1" if line.begins_with("bare ") else ""      # (bare 2|views: the surfaces' own colours)
 		arg.raw = "1" if line.begins_with("raw ") else ""        # (raw 8|views: the light before the camera, too)
 		line = line.trim_prefix("bare ").trim_prefix("raw ")

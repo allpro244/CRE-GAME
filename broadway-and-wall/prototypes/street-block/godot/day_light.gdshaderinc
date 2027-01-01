@@ -3,6 +3,7 @@
 global uniform vec4 day_sun;     // toward it; w how much of a lid the clouds are
 global uniform vec4 day_beam;    // a quarter of the sun's light; w see day_sky's `gain`
 global uniform vec4 day_low;     // what the air hands on: from below, from the horizon, more toward the sun; the sky's own two
+                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium; 0 above)
 global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
@@ -19,6 +20,24 @@ vec3 sky_from(vec3 v) {
 
 vec3 air_from(vec3 v) {
 	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb, day_dome.w);
+}
+
+// FOG for what is seen to the horizon: the haze between here and there, over what the surface's own FOG `over` says already.
+// Above Medium the haze is a pass over the finished picture (city_air.gd) and this adds nothing.
+vec4 haze_to(vec3 v, float way, vec4 over) {
+	if (day_low.w <= 0.0) return over;
+	vec3 air = 1.0 - exp(-day_low.w * way * air_takes(day_dome.w));
+	float all = 1.0 - (1.0 - over.a) * (1.0 - air.g);
+	return vec4((over.rgb * over.a * (1.0 - air) + air_from(v) * air) / max(all, 0.0001), all);
+}
+
+// Where a point of the sea's sheet lies. The sheet ends 20 km out, ten pixels under the true horizon from a skyline's height: its outer
+// part is drawn on to 52 km, as far as the camera sees, and falls away with the earth like the far land (far_shore.gd height()).
+vec3 sea_out(vec3 at) {
+	at.xz *= mix(1.0, 2.6, smoothstep(9000.0, 20000.0, max(abs(at.x), abs(at.z))));
+	float off = max(length(at.xz) - 4000.0, 0.0);
+	at.y -= 6.7e-8 * off * off;
+	return at;
 }
 
 // THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square

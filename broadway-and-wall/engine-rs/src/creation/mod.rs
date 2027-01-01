@@ -197,7 +197,7 @@ pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option
         ("v", num(40.0)), ("seed", num(seed)), ("holderIds", num(T::HOLDER_IDS_V)), ("rng", num(seed)), ("streams", econ::streams_text(seed)),
         ("month", num(0.0)), ("cash", num(cash0)), ("econ", econ::econ_literal(&city, &dens)),
         ("holdings", e()), ("listings", a()), ("lois", a()), ("nextLoiId", num(1.0)), ("approaches", e()), ("developments", e()),
-        ("built", e()), ("cityBuilt", a()), ("landAdj", e()), ("blockD", e()), ("blockA", e()), ("blockE", e()), ("blockJ", e()),
+        ("built", e()), ("cityBuilt", a()), ("landAdj", e()), ("blockD", e()), ("blockA", e()), ("blockE", e()),
         ("lines", a()), ("sponsor", "{\"events\":[]}".into()), ("rivals", a()), ("lenders", lenders_open::init_lenders_text(parcels.map(|_| &city), 1.0)),
         ("firm", obj(&[("name", Value::from(name).to_string()), ("short", Value::from(short).to_string()), ("foundedM", num(0.0)), ("epithets", a())])),
         ("delivered", num(0.0)), ("workouts", e()), ("lenderFiles", e()), ("notes", a()), ("noteOffers", a()), ("nextNoteId", num(1.0)), ("rivalNotes", a()),
@@ -274,6 +274,7 @@ fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
     }
     // the prices the town opens at, which the months then move from
     crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_kept(s, p));
+    crate::month::lots::with_parcels(|p| crate::month::demand::note_opening(s, p));
     // the opening's appraisals stand for its January's
     crate::month::lots::with_parcels(|p| crate::month::cityappr::keep(s, p, true));
     Ok(())

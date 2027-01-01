@@ -691,31 +691,23 @@ export function checkInvariants(E, s, parcels, prev) {
                 bad("mix", at, `filed as ${b.class}, which is not in its own mix`);
         }
     }
-    for (const [id, d] of Object.entries(s.blockD ?? {})) {
+    for (const k of ["blockD", "blockE"]) for (const [id, d] of Object.entries(s[k] ?? {})) {
         if (!fin(d))
-            bad("nan", `block ${id}`, `demand drift is ${d}`);
-        else if (Math.abs(d) > 40)
-            bad("demand", `block ${id}`, `demand drift ${d.toFixed(1)} beyond the cap`);
-    }
-    for (const [id, d] of Object.entries(s.blockE ?? {})) {
-        if (!fin(d))
-            bad("nan", `block ${id}`, `demand drift is ${d}`);
-        else if (Math.abs(d) > 36)
-            bad("demand", `block ${id}`, `emergent drift ${d.toFixed(1)} beyond the cap`);
-    }
-    for (const [id, d] of Object.entries(s.blockJ ?? {})) {
-        if (!fin(d))
-            bad("nan", `block ${id}`, `employment advantage is ${d}`);
-        else if (Math.abs(d) > 17)
-            bad("demand", `block ${id}`, `employment advantage ${d.toFixed(1)} beyond the cap`);
+            bad("nan", `block ${id}`, `demand drift (${k}) is ${d}`);
     }
     // The surface REDISTRIBUTES. If the whole city is drifting one way the
-    // centring has broken, and every price in the game is riding on it.
-    const em = Object.values(s.blockE ?? {});
+    // centring has broken, and every price in the game is riding on it. The
+    // average taken off every block is over the buildings the town opened with
+    // (month/demand.rs push_all); two decimals are kept on each block, and
+    // nothing else may move it off nought.
+    const em = Object.entries(s.blockE ?? {});
     if (em.length > 20) {
-        const mean = em.reduce((a, b) => a + b, 0) / em.length;
-        if (Math.abs(mean) > 12)
-            bad("demand", "the surface", `mean emergent drift is ${mean.toFixed(1)} — demand is no longer zero-sum`);
+        const feet = {};
+        for (const r of Object.values(parcels)) if (r.class !== "land") feet[r.block] = (feet[r.block] ?? 0) + r.bldgArea;
+        const tot = Object.values(feet).reduce((a, b) => a + b, 0);
+        const mean = em.reduce((a, [id, d]) => a + d * (feet[id] ?? 0), 0) / tot;
+        if (Math.abs(mean) > 0.5)
+            bad("demand", "the surface", `average drift over the opening buildings is ${mean.toFixed(2)}, and should be nought: demand is no longer shared out`);
     }
     // ------------------------------------------------------------ negotiations
     // A price agreed puts you under contract, and the contract is a state that

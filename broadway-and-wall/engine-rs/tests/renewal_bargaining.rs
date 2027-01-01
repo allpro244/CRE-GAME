@@ -20,11 +20,16 @@ fn inflate(data: &[u8]) -> String {
 fn month() { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "{}", &r[..r.len().min(300)]); }
 fn look<R>(f: impl FnOnce(&mut GameState, &P) -> R) -> R { with_held(|s| lots::with_parcels(|p| Ok(f(s, p)))).unwrap() }
 fn rec_of(s: &GameState, p: &P, b: &str) -> ParcelRecord { lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), b).unwrap() }
+/// The saved town at four times in its life. One of them holds some 160 renewals, and what they say as a body moves by a
+/// tenth from one to the next.
+const YEARS: [&[u8]; 4] = [include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz"),
+    include_bytes!("../regress/conserve-550991-m120.state.json.gz"), include_bytes!("../regress/conserve-550991-m239.state.json.gz")];
 /// A town three months on, with one let building in five the player's.
-fn town() -> Vec<String> {
+fn town() -> Vec<String> { town_at(YEARS[1]) }
+fn town_at(saved: &[u8]) -> Vec<String> {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
+    assert_eq!(engine_rs::state_hold(&inflate(saved)), "");
     for _ in 0..3 { month(); }
     look(|s, p| {
         let m = s.month;
@@ -111,9 +116,13 @@ fn poached(bbls: &[String]) -> Vec<(String, String, f64, String)> {
         } }
         // the others stay
         for (_, h) in s.holdings.0.iter_mut() { for t in h.tenants.iter_mut().filter(|t| t.next.is_none()) { t.endM = JsNum(s.month.0 + 90.0); } }
-        assert!(!out.is_empty(), "nobody signed for a building going up");
         out
     })
+}
+/// The town at the first of its saved years in which some of them do: one or two such buildings are going up at a time, and
+/// in some years nobody of the player's wants the space.
+fn town_poached() -> Vec<(String, String, f64, String)> {
+    YEARS.iter().map(|y| poached(&town_at(y))).find(|x| !x.is_empty()).expect("nobody signed for a building going up, in any of the saved years")
 }
 /// The month in which each has left the building it was in: how many are in the one they signed for, and how many are gone from the town.
 fn follow(took: &[(String, String, f64, String)]) -> (usize, usize) {
@@ -138,15 +147,13 @@ fn follow(took: &[(String, String, f64, String)]) -> (usize, usize) {
 
 #[cfg_attr(test, test)]
 fn a_tenant_signed_for_a_rivals_building_goes_there() {
-    let bbls = town();
-    let took = poached(&bbls);
+    let took = town_poached();
     assert!(follow(&took).0 > 0);
 }
 
 #[cfg_attr(test, test)]
 fn it_goes_there_from_a_building_sold_meanwhile() {
-    let bbls = town();
-    let took = poached(&bbls);
+    let took = town_poached();
     look(|s, _| for (b, ..) in &took {
         let Some(h) = s.holdings.remove(b) else { continue };
         s.econ.heldTenants.get_or_insert_with(JsMap::new).set(b, h.tenants);
@@ -156,8 +163,7 @@ fn it_goes_there_from_a_building_sold_meanwhile() {
 
 #[cfg_attr(test, test)]
 fn a_building_that_will_not_open_lets_its_tenants_go() {
-    let bbls = town();
-    let took = poached(&bbls);
+    let took = town_poached();
     look(|s, p| {
         for j in s.cityJobs.iter_mut().flatten() { j.orphaned = Some(true); }
         // one month from the end of its lease, and at it
@@ -190,41 +196,48 @@ fn letters(bbls: &[String]) {
 
 #[cfg_attr(test, test)]
 fn a_counter_out_of_reach_gains_nothing() {
-    let bbls = town();
-    // three months' letters, counted together: one letter that leaves moves a single month's average by a point, which is
-    // about all there is between asking 1.3 and 1.6 times the offer
+    // three months' letters at each of four times in the town's life, counted together: one letter that leaves moves a
+    // single month's average by a point, which is about all there is between asking 1.3 and 1.6 times the offer
     let overs = [1.0, 1.04, 1.08, 1.15, 1.3, 1.6, 2.5];
-    let (mut wrote_n, mut sum, mut left) = (0, [0.0; 7], [0; 7]);
-    for _ in 0..3 {
-        letters(&bbls);
-        look(|s, p| {
-            // for each letter: what the tenant's last word is worth, or None where it left; a deal at once is what was asked
-            let mut ask = |s: &mut GameState, l: &LOI, over: f64| -> (&'static str, f64) {
-                let was = s.clone();
-                let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * over), ti_psf: Some(l.tiPsf.0), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: Some(l.termM.0), best_final: false, due: true };
-                let mut sn = lots::TownSnap::new(s, p);
-                let _ = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c));
-                let out = match s.lois.iter().find(|x| x.id == l.id) {
-                    Some(x) => ("final", x.rentPsf.0 / l.rentPsf.0),
-                    None if s.holdings.get(&l.bbl).unwrap().tenants[l.tenantIdx.unwrap().0 as usize].nonRenewM.is_some() => ("left", 0.0),
-                    None => ("signed", over),
+    let year = |saved: &[u8]| {
+        let (mut wrote_n, mut sum, mut left) = (0, [0.0; 7], [0; 7]);
+        let bbls = town_at(saved);
+        for _ in 0..3 {
+            letters(&bbls);
+            look(|s, p| {
+                // for each letter: what the tenant's last word is worth, or None where it left; a deal at once is what was asked
+                let mut ask = |s: &mut GameState, l: &LOI, over: f64| -> (&'static str, f64) {
+                    let was = s.clone();
+                    let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * over), ti_psf: Some(l.tiPsf.0), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: Some(l.termM.0), best_final: false, due: true };
+                    let mut sn = lots::TownSnap::new(s, p);
+                    let _ = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c));
+                    let out = match s.lois.iter().find(|x| x.id == l.id) {
+                        Some(x) => ("final", x.rentPsf.0 / l.rentPsf.0),
+                        None if s.holdings.get(&l.bbl).unwrap().tenants[l.tenantIdx.unwrap().0 as usize].nonRenewM.is_some() => ("left", 0.0),
+                        None => ("signed", over),
+                    };
+                    *s = was;
+                    out
                 };
-                *s = was;
-                out
-            };
-            let wrote: Vec<LOI> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal).cloned().collect();
-            assert!(wrote.len() > 30);
-            wrote_n += wrote.len();
-            for (k, over) in overs.into_iter().enumerate() {
-                let got: Vec<(&str, f64)> = wrote.iter().map(|l| ask(s, l, over)).collect();
-                assert!(got.iter().all(|x| x.0 != "final" || x.1 <= (1.0 + over) / 2.0 + 0.05), "a tenant came more than halfway to {over} times its offer");
-                let n = |k: &str| got.iter().filter(|x| x.0 == k).count();
-                println!("{over} times the offer: {} signed, {} last words, {} left", n("signed"), n("final"), n("left"));
-                left[k] += n("left");
-                sum[k] += got.iter().map(|x| x.1).sum::<f64>();
-            }
-        });
-    }
+                let wrote: Vec<LOI> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal).cloned().collect();
+                assert!(wrote.len() > 30);
+                wrote_n += wrote.len();
+                for (k, over) in overs.into_iter().enumerate() {
+                    let got: Vec<(&str, f64)> = wrote.iter().map(|l| ask(s, l, over)).collect();
+                    assert!(got.iter().all(|x| x.0 != "final" || x.1 <= (1.0 + over) / 2.0 + 0.05), "a tenant came more than halfway to {over} times its offer");
+                    let n = |k: &str| got.iter().filter(|x| x.0 == k).count();
+                    println!("{over} times the offer: {} signed, {} last words, {} left", n("signed"), n("final"), n("left"));
+                    left[k] += n("left");
+                    sum[k] += got.iter().map(|x| x.1).sum::<f64>();
+                }
+            });
+        }
+        (wrote_n, sum, left)
+    };
+    // (each in a thread of its own: a town is held by the thread it is loaded on)
+    let read: Vec<(usize, [f64; 7], [usize; 7])> = std::thread::scope(|c| YEARS.map(|y| c.spawn(move || year(y))).map(|h| h.join().unwrap()).into());
+    let (mut wrote_n, mut sum, mut left) = (0, [0.0; 7], [0; 7]);
+    for (n, s, l) in read { wrote_n += n; for k in 0..7 { sum[k] += s[k]; left[k] += l[k]; } }
     let mean = sum.map(|x| x / wrote_n as f64);
     println!("rent, of the first offers: {mean:.3?}");
     // 1.3 times the offer against 1.6 and 2.5: past what most could meet halfway a higher ask gains nothing, then costs. (1.3
@@ -359,7 +372,9 @@ fn a_renewal_signed_ahead_starts_in_its_month_with_the_next_owner() {
         month();
         look(|s, _| for (b, fid, rent, was, sf) in &sold {
             let Some(t) = s.econ.streetRolls.as_ref().unwrap().get(b).and_then(|r| r.t.iter().find(|t| t.fid.is_some_and(|f| f.0 == *fid))) else { continue };
-            let want = if n < 3 { (*rent, *was, true) } else { (*rent + 1.0, *sf, false) };
+            // (a firm with a third less room than it had can want half as much again, and takes what is free beside it the month after)
+            let grew = n > 3 && t.sf.0 + 1.0 > *sf * 1.5;
+            let want = if n < 3 { (*rent, *was, true) } else { (*rent + 1.0, if grew { t.sf.0 } else { *sf }, false) };
             assert_eq!((t.rentPsf.0, t.sf.0, t.renewal.is_some()), want, "{} at {b}, {n} months after the sale", t.name);
             seen[(n >= 3) as usize] += 1;
         });
@@ -397,29 +412,31 @@ fn a_dearer_ask_never_makes_a_renewal_cheaper() {
 /// pay the top (src/ui/panels/LoiNegotiate.tsx says so in those words).
 #[cfg_attr(test, test)]
 fn the_range_on_the_card_is_true() {
-    let bbls = town();
-    look(|s, p| {
-        let mut dv = streetmonth::DeskViews::new(p);
-        let (mut of, mut at_offer, mut at_top) = (0.0, 0.0, 0.0);
-        for b in &bbls {
-            let rec = rec_of(s, p, b);
-            for i in 0..s.holdings.get(b).unwrap().tenants.len() {
-                let h = s.holdings.get(b).unwrap().clone();
-                let mut firm = h.tenants[i].clone();
-                let c = leasedesk::renewal_case(&mut s.econ, &rec, &h, &firm, s.month.0);
-                let seen = streetmonth::renewal_choices(s, &mut dv, &firm, &rec, &c).unwrap();
-                let Ok(o) = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &c) else { continue };
-                let (offer, most, top) = (o.bid * c.post, o.res.unwrap(), seen.market + seen.moving);
-                assert!(most >= offer - 0.01, "{} offers ${offer:.2} and would pay ${most:.2}", firm.name);
-                if top <= offer { continue; }
-                of += 1.0;
-                at_offer += (most <= offer * 1.01) as i32 as f64;
-                at_top += (most >= top) as i32 as f64;
+    let (mut of, mut at_offer, mut at_top) = (0.0, 0.0, 0.0);
+    for saved in YEARS {
+        let bbls = town_at(saved);
+        look(|s, p| {
+            let mut dv = streetmonth::DeskViews::new(p);
+            for b in &bbls {
+                let rec = rec_of(s, p, b);
+                for i in 0..s.holdings.get(b).unwrap().tenants.len() {
+                    let h = s.holdings.get(b).unwrap().clone();
+                    let mut firm = h.tenants[i].clone();
+                    let c = leasedesk::renewal_case(&mut s.econ, &rec, &h, &firm, s.month.0);
+                    let seen = streetmonth::renewal_choices(s, &mut dv, &firm, &rec, &c).unwrap();
+                    let Ok(o) = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &c) else { continue };
+                    let (offer, most, top) = (o.bid * c.post, o.res.unwrap(), seen.market + seen.moving);
+                    assert!(most >= offer - 0.01, "{} offers ${offer:.2} and would pay ${most:.2}", firm.name);
+                    if top <= offer { continue; }
+                    of += 1.0;
+                    at_offer += (most <= offer * 1.01) as i32 as f64;
+                    at_top += (most >= top) as i32 as f64;
+                }
             }
-        }
-        println!("{of} renewals: {:.2} have offered their most, {:.2} would pay the top", at_offer / of, at_top / of);
-        assert!(of > 100.0 && (0.33..0.47).contains(&(at_offer / of)) && (0.13..0.27).contains(&(at_top / of)));
-    });
+        });
+    }
+    println!("{of} renewals: {:.2} have offered their most, {:.2} would pay the top", at_offer / of, at_top / of);
+    assert!(of > 400.0 && (0.33..0.47).contains(&(at_offer / of)) && (0.13..0.27).contains(&(at_top / of)));
 }
 
 fn main() {}

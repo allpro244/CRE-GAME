@@ -85,6 +85,7 @@ const WALK_EYE := 1.75
 const WALK_R := 0.35
 const WALK_LOOK := preload("res://walk_camera.gd").LOOK_LIMIT   # how far up and down the eye turns
 var hero: Node3D = null       # hero.gd: third-person body in walk mode (null: first person)
+var ride: Node3D = null       # drive.gd: the cars he gets into
 var third_person := true
 
 # buildings for picking
@@ -576,8 +577,11 @@ func apply_tier(t: int) -> void:
 	atmo.set_tier(t, disabled)
 	atmo.sun.shadow_enabled = t > 0 and "shadows" not in disabled
 	# Pick filter cost from the actual draw scale, including custom overrides.
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	# (Only when it changes: the engine throws every compiled shader away on this call, even for the value it has, and a town
+	# sets its graphics right after it has loaded.)
+	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+	if soft != _shadow_filter: RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	_shadow_filter = soft
 	frame_ms.clear()
 
 
@@ -711,6 +715,7 @@ func _nearby_roof(_eye: Vector3) -> float:
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
 # Which small mouldings still cast into the sun's shadow map (world.gd step_thin_shadows).
 var shadow_atlas := 4096
+static var _shadow_filter := int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))      # (one for all cities)
 func _shadow_step() -> void:
 	var w = get("world")
 	if w != null and "sites" in w and w.sites != null: w.sites.sun = sun
@@ -742,7 +747,7 @@ func _camera_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if walking and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			if mb.pressed and hero: hero.wheel(mb.button_index == MOUSE_BUTTON_WHEEL_UP)
+			if mb.pressed and hero: (ride.eye if ride and ride.driving() else hero.eye).wheel(mb.button_index == MOUSE_BUTTON_WHEEL_UP)
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			dist = max(float(V["camera"]["min_dist"]), dist * 0.87)
@@ -964,6 +969,7 @@ func _fly_step(_delta: float) -> void:
 # ------------------------------------------------------------------ walk mode
 
 var walk_keys: Array = []
+var walk_paged := false       # a page is there at all, and says when the cursor is the player's
 var walk_page := false        # the page has the keyboard: its list is the whole truth, and Godot's own is not read
 var walk_hold := false        # the mouse looks around (the page has taken the cursor)
 var walk_looked := -10.0      # when the player last turned the view (seconds)
@@ -1042,7 +1048,17 @@ func _walk_use() -> void:
 
 
 func walk_view() -> void:
-	if hero: hero.eye.first = not hero.eye.first
+	if ride and ride.driving(): ride.view()
+	elif hero: hero.eye.first = not hero.eye.first
+
+
+# into the car he faces, or out of the one he drives; and that one back on the road
+func walk_ride() -> void:
+	if ride: ride.use()
+
+
+func walk_reset() -> void:
+	if ride: ride.reset()
 
 
 # `start`: where to stand, {at: Vector2 (x, z), yaw} (walk_drop.gd); without it, the pavement nearest the map's middle
@@ -1071,7 +1087,12 @@ func set_walking(on: bool, start := {}) -> void:
 				add_child(hero)
 			hero.begin(self, walk_pos, not start.is_empty())
 			walk_pitch = start.get("pitch", walk_pitch)
+			if not ride:
+				ride = load("res://drive.gd").new()
+				add_child(ride)
+			ride.begin(self)
 	else:
+		if ride: ride.leave()
 		if hero:
 			hero.end()
 		focus = Vector3(walk_pos.x, 0.0, walk_pos.z)
@@ -1088,6 +1109,9 @@ func _walk_to(start: Dictionary) -> void:
 	var from := cam.global_transform
 	if is_finite(start.get("yaw", NAN)): yaw = start["yaw"]
 	walk_pitch = start.get("pitch", 0.0)
+	if ride:            # (whatever he drives stays where it is)
+		ride.leave()
+		ride.begin(self)
 	hero.move_to(Vector3(start["at"].x, 0.0, start["at"].y))
 	_walk_flight(from, cam.fov, true)
 
@@ -1206,7 +1230,7 @@ func _walk_free(p: Vector3) -> Vector3:
 
 func _walk_step(delta: float) -> void:
 	if hero and hero.active:
-		hero.step(delta)
+		if not (ride and ride.step(delta)): hero.step(delta)
 		return
 	var v := Vector3.ZERO
 	var right := Vector3(cos(yaw), 0, -sin(yaw))

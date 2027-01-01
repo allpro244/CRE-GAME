@@ -17,6 +17,7 @@
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
+import { newsWaiting } from "@/state/newsAway";
 import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
@@ -159,13 +160,13 @@ const ONE: Record<string, { title: string; min: number }> = {
   tour: { title: "a second, bigger town", min: 5 },   // in a game of its own, after everything else (bench.ps1)
 };
 
-// (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
+// (not while months are being timed, as in every benchmark so far)
 let keepCards = false;
 function dismissCards(): void {
   if (keepCards) return;
   for (let n = 40; n > 0; n--) {
     const s = useStore.getState();
-    if (!s.game?.alerts?.length || s.ticking || s.advancing) return;
+    if (!newsWaiting(s.game, s.newsAway).length || s.ticking || s.advancing) return;
     s.dismissAlert();
   }
 }
@@ -175,7 +176,7 @@ export function runBench(send: (m: object) => void): void {
   quietPopups();
   // cards no setting silences (the central bank moving, a swan) are dismissed as they arrive: between months only, as
   // the game refuses it while one turns and says so in a toast, which would bring us straight back here
-  useStore.subscribe((s) => { if (s.game?.alerts?.length && !s.ticking && !s.advancing) setTimeout(dismissCards, 0); });
+  useStore.subscribe((s) => { if (newsWaiting(s.game, s.newsAway).length && !s.ticking && !s.advancing) setTimeout(dismissCards, 0); });
   document.addEventListener("message", onGodot);
   watchPage();
   void script(send).catch((e) => {

@@ -95,7 +95,11 @@ assert.ok(asked > 0, "no read looked at a big field");
 // on answering as itself; landed by a click at any point of it, the page's game and its engine's are the ones the whole
 // text gives, with no text crossing whole; and one dropped leaves nothing behind.
 {
-  const files = readdirSync("engine-rs/regress").filter((f) => f.endsWith(".state.json.gz")), texts = files.map((f) => withCuts(load(f)));
+  const files = readdirSync("engine-rs/regress").filter((f) => f.endsWith(".state.json.gz")), texts = files.map((f) => {
+    // a month comes from the engine, so with the fields the engine has today: these games were saved with more
+    assert.equal(whole.state_hold(load(f)), "");
+    return withCuts(whole.state_held());
+  });
   const body = (t) => t.slice(t.indexOf("\u0001") + 1), plain = (s) => JSON.stringify(s, R.replacer);
   const turns = [];
   globalThis.requestIdleCallback = (f) => { turns.push(f); };

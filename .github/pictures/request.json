@@ -1,1 +1,25 @@
-[{"name": "count", "run": "for t in natural giant; do timeout 1200 godot --headless --path /tmp/dev --script $P/tools/leaf_count.gd -- $TOWNS/$t.json 's1:65,-224,577,331,-0.345,20,ultra' 's1:65,-224,577,331,-0.345,20,high' 's1:65,-224,577,331,-0.345,20,max' 'walk:280,374,49.1,235,-0.537,63,ultra' 'walk:280,374,49.1,235,-0.537,63,high' 'st03:326,343,109.0,235,-0.706,72,ultra' > $OUT/count_$t.log 2>&1; grep 'COUNT\\|SCRIPT ERROR' $OUT/count_$t.log; done; ls $OUT"}]
+[
+ {
+  "name": "w5_a",
+  "town": "giant",
+  "cut": "437,642,707,177,-0.611,11.2,9,clear,63",
+  "pad": 140,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|n_gl8:829.2,580.6,561.3,206.0,-0.8064,11.2,9,clear,63;n_gd08:437,642,707,177,-0.611,11.2,9,clear,63"
+  ]
+ },
+ {
+  "name": "w5_b",
+  "town": "giant",
+  "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63",
+  "pad": 110,
+  "graphics": "ultra",
+  "size": "1600x900",
+  "asks": [
+   "8|n_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;n_st01:125,374,415.5,56,-1.019,14.75,6,clear,63",
+   "old 8|o_st06:427,167,48.7,56,-0.535,12.25,9,clear,63"
+  ]
+ }
+]

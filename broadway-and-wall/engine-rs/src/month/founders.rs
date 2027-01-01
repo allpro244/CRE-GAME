@@ -99,7 +99,7 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
     best
 }
 /// Who would found a firm on this opening, and what for: the kind of money, the scheme and the firm.
-struct Founding { row: &'static str, over: f64, firm: Rival, use_: &'static str, basis: f64, ltc: f64, spec: f64 }
+struct Founding { row: &'static str, over: f64, firm: Rival, use_: &'static str, basis: f64, ltc: f64 }
 /// A FOUNDER SETS UP TO BUILD ON A SITE IT WOULD SIGN FOR, read by the firm it is about to open, on the test that firm puts to
 /// every site (firmreview.rs would_sign): the better of the two kinds of money. It was a shorter test (the scheme over the
 /// asking price), by nobody in particular: 107 of 185 founders in three small towns raised money for a site they then turned down,
@@ -110,7 +110,7 @@ fn founding(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<Strin
         let firm = would_be(s, row, 0.0, bbl);
         let Some((plan, over)) = fr::would_sign(s, p, adj, mk, stretch, &firm, bbl) else { continue };
         if best.as_ref().is_some_and(|b| over <= b.over) { continue; }
-        best = Some(Founding { row, over, firm, use_: super::devmonth::dominant_of(&plan.mix), basis: plan.basis_total, ltc: plan.ltc, spec: plan.spec });
+        best = Some(Founding { row, over, firm, use_: super::devmonth::dominant_of(&plan.mix), basis: plan.basis_total, ltc: plan.ltc });
     }
     best
 }
@@ -199,20 +199,10 @@ fn open_firm(s: &mut GameState, r: Rival) -> usize {
     i
 }
 /// dev.ts foundBuilderFirm: a founder's firm on the street, its kind of money, what it raised, the site it set up for.
-fn found_builder_firm(s: &mut GameState, f: &Founding, raised: f64, site: &str) -> usize {
-    let mut r = would_be(s, f.row, raised, site);
-    set_ways(s, &mut r, f.use_, Some(f.spec));
+fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> usize {
+    let r = would_be(s, row, raised, site);
     s.nextBuilderId = Some(JsNum(s.nextBuilderId.map_or(1.0, |v| v.0) + 1.0));
     open_firm(s, r)
-}
-/// WHAT A BUILDER GOES ON BUILDING. Most build one kind of property for good, the kind they set up for (tables.rs ONE_PRODUCT),
-/// and its crews know the finish of that first building (mind.rs build_cost_at).
-pub(crate) fn set_ways(s: &GameState, r: &mut Rival, use_: &str, spec: Option<f64>) {
-    if super::mind::founding(s, &r.id, "product") < T::ONE_PRODUCT { r.classes = BuiltClass::from_js(if use_ == "mixed" { "multifamily" } else { use_ }).map(|c| vec![c]); }
-    r.mind = None;
-    let mut m = super::mind::found_mind(s, r);
-    if m.edge.buildCost.0 < 1.0 { m.edge.spec = spec.map(JsNum); }
-    r.mind = Some(m);
 }
 /// The next firm a founder would open: its name, its people and how it judges a site come with its place on the street.
 fn would_be(s: &GameState, row: &str, raised: f64, site: &str) -> Rival {
@@ -259,7 +249,7 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<V
         super::investors::draw_rival_raise(s, need, &["local", "family"]);
         note_first_close(s, need);
         let row = f.row;
-        let i = found_builder_firm(s, &f, need, &o.bbl);
+        let i = found_builder_firm(s, row, need, &o.bbl);
         schemes.clear();
         let r = &s.rivals[i];
         let text = format!("New {} · {} · founder {} · {} raised to build on an available site.", if row == "developer_owner" { "developer" } else { "builder" },

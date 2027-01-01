@@ -6769,7 +6769,6 @@ pub struct Edge {
     pub buildCost: JsNum,
     pub leaseMonths: JsNum,
     pub leaseRent: JsNum,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spec: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

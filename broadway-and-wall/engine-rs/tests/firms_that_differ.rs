@@ -207,35 +207,31 @@ fn a_founder_signs_for_its_site() {
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
 }
 
-/// Two builders are not the same builder: each borrows what it was set up to borrow and builds the product it was founded on, and
-/// its crews' saving is on the finish they know.
+/// Two builders are not the same builder: a careful one borrows less of its project than a bold one, and neither goes over the
+/// debt it was set up to work with.
 #[cfg_attr(test, test)]
-fn builders_have_ways_of_their_own() {
+fn a_careful_builder_borrows_less() {
     let starts: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m000.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
-    let (mut debts, mut finishes, mut jobs, mut strays) = (Vec::new(), Vec::new(), 0, Vec::new());
-    let note = |v: &mut Vec<i64>, x: f64| { let x = (1000.0 * x).round() as i64; if !v.contains(&x) { v.push(x); } };
+    let (mut debts, mut jobs, mut over) = (Vec::new(), 0, Vec::new());
     for saved in starts {
         hold(saved);
+        let from = read(|s| s.month.0);
         for _ in 0..60 {
             play();
-            read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some()) {
-                let m = mind::mind_of(s, r);
-                let Some(spec) = m.edge.spec else { continue };
-                note(&mut debts, r.targetLtv.0);
-                note(&mut finishes, spec.0);
+            read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some() && r.bornM.0 > from) {
+                let own = (1000.0 * r.targetLtv.0).round() as i64;
+                if !debts.contains(&own) { debts.push(own); }
                 for j in s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.startM.0 == s.month.0 - 1.0) {
                     jobs += 1;
                     // (the commitment is written with 12% over: groundbreak.rs)
                     let lent = j.commitment.map_or(0.0, |v| v.0) / 1.12 / j.cost.map_or(1.0, |v| v.0);
-                    if lent > r.targetLtv.0 + 0.011 { strays.push(format!("{} borrowed {lent:.3} of its job, over its {:.3}", r.id, r.targetLtv.0)); }
-                    let use_ = if j.r#use == "mixed" { "multifamily" } else { j.r#use.as_str() };
-                    if r.classes.as_ref().is_some_and(|c| !c.iter().any(|k| k.as_str() == use_)) { strays.push(format!("{} builds {use_}, outside {:?}", r.id, r.classes)); }
+                    if lent > r.targetLtv.0 + 0.011 { over.push(format!("{} borrowed {lent:.3} of its job, over its {:.3}", r.id, r.targetLtv.0)); }
                 }
             });
         }
     }
-    println!("{jobs} jobs; debts {debts:?}, finishes {finishes:?}");
-    assert!(strays.is_empty(), "{strays:#?}");
+    println!("{jobs} jobs; debts {debts:?}");
+    assert!(over.is_empty(), "{over:#?}");
     assert!(jobs >= 2 && debts.len() >= 3, "{jobs} jobs, debts {debts:?}");
 }
 

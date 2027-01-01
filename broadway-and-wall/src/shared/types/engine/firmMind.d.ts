@@ -99,8 +99,6 @@ export interface Edge {
     /** Its leasing team's record against the market: months to let and the rent it signs (1 = market). Moves with its leasing record each quarter (letRecord.ts, step 9.07). */
     leaseMonths: number;
     leaseRent: number;
-    /** The finish its crews know (0 to 1), a builder's first: buildCost is what it pays there, and a contractor's price at any other. Unset: any finish. */
-    spec?: number;
 }
 interface CapitalRow {
     label: string;

@@ -483,7 +483,7 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
     let years = w.months / 12.0;
     let margin = margin_at(s, r, m, ra, use_, years, w.exit_yield_pct / 100.0, w.tax_pct / 100.0, up);
     let hard_share = 1.0 / ((1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY));
-    let non_land = cost_psf * gsf * (1.0 - hard_share * (1.0 - mind::build_cost_at(m, 0.5)));
+    let non_land = cost_psf * gsf * (1.0 - hard_share * (1.0 - m.edge.buildCost.0));
     let now = mkt / (1.0 + margin) - non_land - w.forgone;
     if !(now > 0.0) { return None; }
     Some(SchemeOnSite { site: w.queue * now / (1.0 + w.carry), start: now / (1.0 + w.carry), margin, years, use_, gsf, noi: w.stab_noi, let_m, non_land })
@@ -937,7 +937,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
             let margin = margin_at(s, r, &m, better.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
             let mkt = p.stab_noi / (p.exit_yield / 100.0);
             let cost = p.cost_total + p.interest_reserve + p.points_cost;
-            let save = p.hard_cost * (1.0 - mind::build_cost_at(&m, 0.5));
+            let save = p.hard_cost * (1.0 - m.edge.buildCost.0);
             // the shell is held through the conversion at the land rate, as dirt is through a build
             let shell = (mkt / (1.0 + margin) - (cost - save) - p.lease_up_forgone) / (1.0 + p.carry);
             let keeps = if m.build == BuildMode::ToSell || sells { 0.0 } else { new_building_staff(s, r, better.r, yrs, o.owner) };

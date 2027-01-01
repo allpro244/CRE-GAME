@@ -125,7 +125,7 @@ pub fn found_mind(s: &GameState, r: &Rival) -> FirmMind {
             keeps: T::get(T::CAPITAL_KEEPS, c).map(|k| JsNum(round(lerp(u("keeps"), k[0], k[1])))),
             grade: T::INSTITUTIONAL.contains(&c).then(|| JsNum(r2(u("grade")))),
         },
-        edge: Edge { buildCost: JsNum(if own_crews { r2(1.0 - lerp(u("crews"), T::GC_FEE[0], T::GC_FEE[1])) } else { 1.0 }), leaseMonths: JsNum(1.0), leaseRent: JsNum(1.0), spec: None },
+        edge: Edge { buildCost: JsNum(if own_crews { r2(1.0 - lerp(u("crews"), T::GC_FEE[0], T::GC_FEE[1])) } else { 1.0 }), leaseMonths: JsNum(1.0), leaseRent: JsNum(1.0) },
         outlook: FirmMindOutlook { optimism: JsNum(r2(z(u("optimism")))), extrapolation: JsNum(r2(max(-1.0, min(1.0, u("extrapolation") * 2.0 - 1.0)))) },
         people: principals(s, r, c),
         foundedM: JsNum(or(r.bornM.0, s.month.0)),
@@ -137,11 +137,6 @@ pub fn found_mind(s: &GameState, r: &Rival) -> FirmMind {
 /// the loan that is cheap to leave, and counts the cost of the next sale; a long one pays up for a fixed rate and for the building.
 pub fn keeps_yr(m: &FirmMind) -> f64 { match &m.holdYears { Nullable::Val(v) => v.0, _ => m.r#box.keeps.map_or(T::DIRECT_HOLD_Y, |v| v.0) } }
 
-/// WHAT A FIRM PAYS TO BUILD AT A FINISH (`spec`, tables.rs BUILD_TIERS), as a share of a contractor's price. Its own crews save
-/// the contractor's fee on the kind of building they have put up, the one it was founded on: a crew that frames plain flats does
-/// not know a tower's curtain wall, and there it hires a contractor like anyone else. So one builder goes on building plain
-/// buildings and the next fine ones. [Assumed: that crews carry over to no other finish. No study of how much of the saving would was found.]
-pub fn build_cost_at(m: &FirmMind, spec: f64) -> f64 { if m.edge.spec.is_some_and(|v| (v.0 - spec).abs() > 1e-9) { 1.0 } else { m.edge.buildCost.0 } }
 /// The most of a job's cost the firm borrows. One that builds for a living takes the loan it was set up to work with, careful or
 /// bold; every builder took the most a bank would write. For the others the range they are founded in is for buildings they buy.
 pub fn job_ltv(m: &FirmMind) -> f64 { if matches!(m.capital.as_str(), "merchant_builder" | "developer_owner") { min(m.ltvTarget.0, m.ltvMax.0) } else { m.ltvMax.0 } }

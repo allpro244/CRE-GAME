@@ -168,10 +168,7 @@ fn card_lines(s: &GameState, r: &Rival) -> Value {
     } else if closed { Some(format!("A closed-end fund ending {}", ns(end_y()))) } else { None };
     let e = &m.edge;
     let edge = [
-        if e.buildCost.0 < 1.0 { match e.spec {
-            Some(v) => format!("its own crews (builds {} buildings at {}% of a contractor's price)", crate::month::playerquote::build_tier(v.0), ns(round(100.0 * e.buildCost.0))),
-            None => format!("its own crews (builds at {}% of a contractor's price)", ns(round(100.0 * e.buildCost.0))),
-        } } else { String::new() },
+        if e.buildCost.0 < 1.0 { format!("its own crews (builds at {}% of a contractor's price)", ns(round(100.0 * e.buildCost.0))) } else { String::new() },
         if e.leaseMonths.0 != 1.0 { format!("leases space in {}% of the market's time", ns(round(100.0 * e.leaseMonths.0))) } else { String::new() },
         if e.leaseRent.0 != 1.0 { format!("signs at {}% of market rent", ns(round(100.0 * e.leaseRent.0))) } else { String::new() },
     ].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");

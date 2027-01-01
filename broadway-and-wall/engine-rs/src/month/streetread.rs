@@ -94,7 +94,7 @@ pub fn site_worth(s: &GameState, r: &Rival, plan: &super::devplan::Plan, use_: &
     if !h.is_finite() { return f64::NEG_INFINITY; }
     let non_land = plan.basis_total - plan.land_basis - plan.land_carry;
     let hard_share = 1.0 / ((1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY));
-    let own_non_land = non_land * (1.0 - hard_share * (1.0 - mind::build_cost_at(&mind::mind_of(s, r), plan.spec)));
+    let own_non_land = non_land * (1.0 - hard_share * (1.0 - mind::mind_of(s, r).edge.buildCost.0));
     let value = h * (plan.basis_total + plan.lease_up_forgone);
     (value - own_non_land - plan.lease_up_forgone) / (1.0 + crate::land::value::land_carry_factor(plan.months, mk))
 }

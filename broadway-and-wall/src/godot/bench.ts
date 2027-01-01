@@ -454,7 +454,7 @@ async function script(send: (m: object) => void): Promise<void> {
         (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
       // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
       const off = ["", "fsr2native", "fsr2detail", "scale100", "shadows", "", "reflection", "taa", "buildings", "streets", "sites",
-        "photo", "photolight", "photoair", "photoshadows", "", "photoglass", "photoshore", "life", ""];   // (photo: the city's look before, then each part of the new one: godot/photo_look.gd)
+        "photo", "photolight", "photoair", "photoshadows", "", "photoglass", "photosea", "photoshore", "life", ""];   // (photo: the city's look before, then each part of the new one: godot/photo_look.gd)
       for (const q of ["low", "medium", "high", "max"]) for (const x of ["", "photo"]) plan.push(["orbit", q, 6, x ? [x] : [], true]);   // (these may take no longer with the new look)
       for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
       for (const x of ["", "photo"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // and from 600 m up

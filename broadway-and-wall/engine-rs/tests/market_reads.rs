@@ -101,13 +101,14 @@ fn market_reads() {
                     let cap = f64::from_bits(bits);
                     let (amount, _, reason) =
                         quote::size_rest(s, &p, cap, price, noi, 5.25, None, klass, None);
-                    assert_eq!(amount, engine_rs::jsnum::round(model.min(cap)));
-                    let expected = if model >= cap {
-                        "advance rate"
-                    } else if model < cover {
-                        "risk model"
-                    } else {
+                    // (a bridge loan is held to its coverage as any other is)
+                    assert_eq!(amount, engine_rs::jsnum::round(model.min(cap).min(cover)));
+                    let expected = if cover < model.min(cap) {
                         "coverage"
+                    } else if model >= cap {
+                        "advance rate"
+                    } else {
+                        "risk model"
                     };
                     assert_eq!(reason, expected);
                 }

@@ -9,7 +9,6 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::bidround::Taker;
 use super::demand::money;
 use super::lots::{self, TownSnap};
 use super::networth::collateral_as_is;
@@ -317,9 +316,8 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
 // ---------------------------------------------------------------- the paper the firms bought
 
 /// notes.ts takeRivalNotes: a firm that bought a defaulted loan forecloses when its file comes due. The sale is
-/// on the steps (bidRound, open outcry, the face its credit bid), the private owners near it bidding as well as the firms:
-/// a bid over the face takes the deed, repays the note and pays the old owner the surplus; else the note's buyer takes the
-/// deed on its credit bid.
+/// on the steps (bidRound, open outcry, the face its credit bid): a bid over the face takes the deed, repays the
+/// note and pays the old owner the surplus; else the note's buyer takes the deed on its credit bid.
 pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let n0 = s.rivalNotes.as_ref().map_or(0, |v| v.len());
     if n0 == 0 { return; }
@@ -337,47 +335,38 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let face = rn.face.0;
         // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
         let li = super::bidround::RoundListing { bbl: rn.bbl.clone(), ask: face, distress: true, open: true, floor: Some(face), ..Default::default() };
-        let (bids, _, view) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None) });
+        let bids = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None).0 });
         // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable), its closing costs on top
-        let firms = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
-            .map(|b| (b.r, min(b.bid, super::closingcost::price_for(s, super::position::deployable(s, &town, &s.rivals[b.r])))));
-        let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, &rec, &v, None, None));
-        let mut room = super::bidround::bidders(firms, owners);
-        room.retain(|b| b.1 > face);
+        let mut room: Vec<(usize, f64)> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
+            .map(|b| (b.r, min(b.bid, super::closingcost::price_for(s, super::position::deployable(s, &town, &s.rivals[b.r]))))).filter(|b| b.1 > face).collect();
+        room.sort_by(|a, b| b.1.total_cmp(&a.1));
         // the owner's own listing comes down with its title
         s.listings.retain(|l| l.bbl != rn.bbl);
         let month = s.month;
-        if let Some((t, bid)) = room.first().cloned() {
+        if let Some(&(t, bid)) = room.first() {
             let price = round(min(bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.1))));
             let costs = super::closingcost::paid(s, price);
-            if let Taker::Firm(t) = t { super::paper::fund_cheque(s, &town, t, price + costs); }
+            super::paper::fund_cheque(s, &town, t, price + costs);
             let mut fr = s.rivals[from].clone();
             fr.bbls.retain(|b| b != &rn.bbl);
             super::firmops::note_lost(s, &mut fr, &rn.bbl);
             super::firmops::forget_deed(Some(s), &mut fr, &rn.bbl);
             s.rivals[from] = fr;
             rivaldebt::drop_deed(s, from, &rn.bbl);
-            let tn = match t {
-                Taker::Firm(t) => {
-                    let tr = &mut s.rivals[t];
-                    tr.cash = JsNum(tr.cash.0 - price - costs);
-                    super::cityjobs::note_deployed(tr, price + costs);
-                    super::seller::add_cost(tr, &rn.bbl, price + costs, month.0 > 0.0);
-                    tr.bbls.push(rn.bbl.clone());
-                    tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
-                    super::transfer::note_deal(tr, &rn.bbl, month.0);
-                    tr.name.clone()
-                }
-                Taker::Owner(id) => {
-                    let paid = super::privatebuyers::cheque(s, p, &id, price).expect("an owner bids what it has");
-                    super::privatebuyers::take_deed(s, p, &rn.bbl, paid, price)
-                }
-            };
+            {
+                let tr = &mut s.rivals[t];
+                tr.cash = JsNum(tr.cash.0 - price - costs);
+                super::cityjobs::note_deployed(tr, price + costs);
+                super::seller::add_cost(tr, &rn.bbl, price + costs, month.0 > 0.0);
+                tr.bbls.push(rn.bbl.clone());
+                tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
+                super::transfer::note_deal(tr, &rn.bbl, month.0);
+            }
             s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + face);   // the note is repaid in full
             let surplus = max(0.0, price - face);
             s.rivals[from].cash = JsNum(s.rivals[from].cash.0 + surplus);   // the surplus is the old owner's
             s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
-            let (fname, toname) = (s.rivals[from].name.clone(), s.rivals[to].name.clone());
+            let (tn, fname, toname) = (s.rivals[t].name.clone(), s.rivals[from].name.clone(), s.rivals[to].name.clone());
             super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), false, None);
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
                 text: format!("{} won {} at the foreclosure auction for {}, over the {} owed to {}. {} is repaid in full. Surplus of {} to {}.",

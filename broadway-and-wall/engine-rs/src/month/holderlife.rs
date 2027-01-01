@@ -10,7 +10,7 @@ use crate::fmath::{exp, log};
 use crate::fmt::number_to_string;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, GameState, Holder, HolderLifeStateForm, HolderTier, LifePerson, LifePersonRole, ParcelRecord, SellerKind, Sex};
-use crate::state::JsNum;
+use crate::state::{JsMap, JsNum};
 use super::life::{self, AnnuityMode};
 use super::tables as T;
 
@@ -335,6 +335,13 @@ pub fn holder_mind(s: &GameState, h: &Holder) -> HolderMind {
     }
 }
 
+/// An owner as the borrower a loan is weighed for: its own return, and the years private owners keep a building.
+pub fn keeper(s: &GameState, h: &Holder) -> super::quote::Keeper { super::quote::Keeper::of(&s.econ, DIRECT_HOLD_Y, Some(holder_premium_pp(s, &h.id, holder_capital(s, h)))) }
+/// ...known by its id.
+pub fn keeper_by_id(s: &GameState, p: &JsMap<ParcelRecord>, id: &str) -> super::quote::Keeper {
+    super::owners::holder_by_id(s, p, id).map_or_else(|| super::quote::Keeper::of(&s.econ, DIRECT_HOLD_Y, None), |h| keeper(s, &h))
+}
+
 /// holderLife.ts lambdaSale.
 pub fn lambda_sale() -> f64 { std::f64::consts::LN_2 / DIRECT_HOLD_Y }
 
@@ -418,10 +425,10 @@ pub fn manages_until_m(s: &GameState, h: &Holder) -> Option<f64> {
     }
     if end.is_finite() { Some(end) } else { None }
 }
-/// holderLife.ts selfManagementPV, for a holder that manages its own book until `end` (manages_until_m).
-pub fn self_management_to(s: &GameState, end: Option<f64>, mgmt_yr: f64, r: f64) -> f64 {
+/// holderLife.ts selfManagementPV.
+pub fn self_management_pv(s: &GameState, h: &Holder, mgmt_yr: f64, r: f64) -> f64 {
     if !(mgmt_yr > 0.0) { return 0.0; }
-    let Some(end) = end else { return 0.0 };
+    let Some(end) = manages_until_m(s, h) else { return 0.0 };
     if end <= s.month.0 { return 0.0; }
     let t = (end - s.month.0) / 12.0;
     if r > 1e-9 { mgmt_yr * (1.0 - exp(-r * t)) / r } else { mgmt_yr * t }

@@ -73,12 +73,13 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
+        if bq.cash_short > 0.0 { return Err(format!("{} Pay all cash or try another lender.", crate::month::liquid::words(&prod, bq.cash_short))); }
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
         // (some months a bank has nothing left to lend on any building: blamed on the building, it sent the player to look for another)
-        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
+        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower" | "year")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
         let why = short.map_or(why, |(_, w)| format!("{w}. "));
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }
@@ -264,7 +265,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
-        // (a private owner by name, as its deed is recorded: it is not back for the building under this price, sales.rs sold_to_you)
+        // (a private owner by name, as its deed is recorded)
         let lenders = o.receiver_for.is_some() || s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some());
         let private = || if lenders { None } else {
             s.streetDeedHolder.as_ref().and_then(|d| d.get(bbl)).and_then(|id| crate::month::owners::holder_by_id(s, p, id)).or_else(|| crate::month::owners::kept_by(s, bbl).cloned()).map(|h| h.name)

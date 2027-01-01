@@ -125,12 +125,13 @@ fn a_sale_that_leaves_you_short_waits_for_you() {
 }
 
 /// A building with three bids or more, its best put past what the bidder will pay, as when its number has come down since.
+/// Of several, the one whose best bidder is nearest your asking price: one far under it lets the deal go and makes no cut.
 fn a_bid_too_high() -> (String, Vec<Bid>) {
     let mine = town(None, None);
     for _ in 0..3 {
         month();
-        for (b, _) in &mine {
-            if live(b).len() < 3 { continue; }
+        let near = |b: &str| live(b)[0].max.unwrap().0 / sale(b).ask.0;
+        if let Some((b, _)) = mine.iter().filter(|(b, _)| live(b).len() >= 3).max_by(|x, y| near(&x.0).total_cmp(&near(&y.0))) {
             look(|s| { let x = &mut s.holdings.get_mut(b).unwrap().sale.as_mut().unwrap().bids.as_mut().unwrap()[0]; x.price = JsNum((x.max.unwrap().0 * 1.1 / 1000.0).round() * 1000.0); });
             return (b.clone(), live(b));
         }

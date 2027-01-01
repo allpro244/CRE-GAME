@@ -51,7 +51,7 @@ pub fn purse_floor(li: &RoundListing) -> f64 {
 }
 
 /// propmarket.ts overFloor: no bidder who clears the floor shades under it.
-pub(super) fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < floor { floor } else { bid } }
+fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < floor { floor } else { bid } }
 /// propmarket.ts shade: half the width of the spread of buyers' values about the true one.
 fn shade() -> f64 { 3f64.sqrt() * T::VALUATION_SD }
 /// bestBidRange(best): what a broker's estimate of the best bid is good to: that spread, either side.
@@ -104,7 +104,7 @@ fn firm_bid_at(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Pa
     if debt > 0.0 && !li.opening {
         // the loan it counts on is one a lender with money left for this firm will write; past that it pays its own way
         let stab = || dealview::stab_view_for(rec, &s.econ, view.cond, bid, Some(view.cond_idx), view.ground);
-        let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab_at: Some(&stab), condition: Some(view.cond), standing: true, ..Default::default() };
+        let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab_at: Some(&stab), read: view.read, uses: Some(super::closing::taken(s, bid)), standing: true, ..Default::default() };
         let lent = super::rivaldebt::most_lent(s, &r.id, bid, view.noi_at(bid), min(1.0, book.on_new(bid)), ask, None).0;
         if lent < debt {
             afford = affordable_on(s, lp, recs, r, view, &li.bbl, mx, keep, lent);
@@ -668,18 +668,8 @@ pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec
     Round { view: None, floor, n: room_ix.len() as f64, asks, read, a, rate_pct: land.rate_pct }
 }
 
-/// Who a building sold for others goes to: a firm, by its place, or a private owner, by its id.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Taker { Firm(usize), Owner(String) }
-/// The firms' bids and the private owners', best first, a firm before an owner that bids the same.
-pub(super) fn bidders(firms: impl IntoIterator<Item = (usize, f64)>, owners: Vec<(String, f64)>) -> Vec<(Taker, f64)> {
-    let mut all: Vec<(Taker, f64)> = firms.into_iter().map(|(i, px)| (Taker::Firm(i), px)).chain(owners.into_iter().map(|(id, px)| (Taker::Owner(id), px))).collect();
-    all.sort_by(|a, b| b.1.total_cmp(&a.1));
-    all
-}
-
-/// propmarket.ts forcedSaleBid: what a forced sale would fetch today and the firm that would pay it, if a firm would: the best
-/// distress bid on a building, the best plan's number on a lot, never above the mark.
+/// propmarket.ts forcedSaleBid: what a forced sale would fetch today and the firm that would pay it — the best
+/// distress bid on a building, the best plan's number on a lot — never above the mark.
 pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> (f64, Option<usize>) {
     if !(mark > 0.0) { return (0.0, None); }
     let _books = room::room_memo_scope();
@@ -693,12 +683,8 @@ pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
         return (min(mark, best), who);
     }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, ..Default::default() };
-    let (bids, _, view) = bid_round(s, lp, recs, rec, &li, lot, None);
-    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, Some(bids.len() as f64), Some(mark)));
-    match bidders(bids.iter().map(|b| (b.r, b.bid)), owners).first() {
-        Some((who, px)) => (min(mark, *px), match who { Taker::Firm(i) => Some(*i), Taker::Owner(_) => None }),
-        None => (min(mark, 0.0), None),
-    }
+    let (bids, _, _) = bid_round(s, lp, recs, rec, &li, lot, None);
+    match bids.first() { Some(b) => (min(mark, b.bid), Some(b.r)), None => (min(mark, 0.0), None) }
 }
 
 /// propmarket.ts forcedSalePrice.
@@ -709,14 +695,12 @@ pub fn forced_sale_price(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Pa
 /// The best sealed bid for a building sold today by whoever holds it for others, and whose: the bid a listing of it would
 /// get, however low (insolvency.rs). `cond`: the condition it is in.
 #[allow(clippy::too_many_arguments)]
-pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, cond: (&'static str, Option<f64>), lot: Option<&Lot>) -> Option<(f64, Taker)> {
+pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, cond: (&'static str, Option<f64>), lot: Option<&Lot>) -> Option<(f64, usize)> {
     if !(mark > 0.0) { return None; }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), cond: Some(cond.0), cond_idx: cond.1, ..Default::default() };
-    let _books = room::room_memo_scope();
-    let (bids, view) = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { (land_bid_round(s, lp, recs, rec, &li, lot, None).0, None) }
-        else { let (bids, _, view) = bid_round(s, lp, recs, rec, &li, lot, None); (bids, view) };
-    let owners = view.map_or(Vec::new(), |v| super::privatebuyers::forced_bids(s, rec, &v, Some(bids.len() as f64), Some(mark)));
-    bidders(bids.iter().map(|b| (b.r, b.bid)), owners).into_iter().next().filter(|b| b.1 > 0.0).map(|(who, px)| (px, who))
+    let bids = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { land_bid_round(s, lp, recs, rec, &li, lot, None).0 }
+        else { bid_round(s, lp, recs, rec, &li, lot, None).0 };
+    bids.first().filter(|b| b.bid > 0.0).map(|b| (b.bid, b.r))
 }
 
 /// propmarket.ts forcedSaleAsk: what the broker of an owner that must sell, or of a lender, tells it to ask: the best that
@@ -725,11 +709,9 @@ pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
 pub fn forced_sale_ask(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> f64 {
     if !(mark > 0.0) { return 0.0; }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), ..Default::default() };
-    let _books = room::room_memo_scope();
-    let (bids, n, view) = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { let (bids, n) = land_bid_round(s, lp, recs, rec, &li, lot, None); (bids, n, None) }
-        else { bid_round(s, lp, recs, rec, &li, lot, None) };
+    let (bids, n) = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { land_bid_round(s, lp, recs, rec, &li, lot, None) }
+        else { let (bids, n, _) = bid_round(s, lp, recs, rec, &li, lot, None); (bids, n) };
     let mut best = 0.0;
     for b in &bids { best = max(best, min(b.afford, shaded_bid(b.max, n))); }
-    for (_, bid) in view.iter().flat_map(|v| super::privatebuyers::forced_bids(s, rec, v, Some(bids.len() as f64), Some(mark))) { best = max(best, super::negotiation::tick_down(bid)); }
     min(mark, best)
 }

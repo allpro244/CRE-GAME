@@ -1,8 +1,8 @@
-//! What a private owner does with its money (month/privatebuyers.rs, streetloans.rs): a sale's money is its own to the dollar,
-//! the building's rent goes with the building, and what it has put by is there for what it owes before it buys again.
+//! Private owners only sell (month/streetloans.rs): none ever buys a building or bids on one. A sale's money is the owner's to the
+//! dollar, the building's rent goes with the building, and what an owner does not need for its buildings goes home.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmplans, land, lots, privatebuyers as pb, streetloans as sl, transfer, value, with_held};
+use engine_rs::month::{dealview, firmplans, land, lots, streetloans as sl, transfer, value, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -38,19 +38,82 @@ fn owners(s: &GameState) -> Vec<(String, Vec<String>)> {
     out.retain(|(id, _)| s.holderCfads.as_ref().is_some_and(|c| c.get(id).is_some()));
     out
 }
-fn put_by(s: &mut GameState, id: &str, usd: f64) {
-    let near = s.streetDeedHolder.as_ref().unwrap().0.iter().find(|(_, who)| who == id).map(|(b, _)| b.clone());
-    let near = near.and_then(|b| lots::with_parcels(|p| p.get(&b).map(|r| r.district.clone())));
-    s.holderSaved = Some(JsMap::new());
-    s.holderSaved.as_mut().unwrap().set(id, GameStateHolderSavedEntry { usd: JsNum(usd), near });
+fn play() { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(r.starts_with("{\"at\":null"), "{}", &r[..r.len().min(200)]); }
+
+/// A PRIVATE OWNER NEVER BUYS (owner's rule). In six years no building a firm, a lender or you held is a private owner's but one
+/// a firm's trust or its people were left when it wound up, no owner takes another's, and none bids on what you have for sale.
+#[cfg_attr(test, test)]
+fn private_owners_never_buy() {
+    town();
+    // buildings of your own, for sale at under what you paid
+    let on: Vec<(String, f64)> = read(|s, _| { s.cash = JsNum(2e9); s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect() });
+    let mine: Vec<String> = on.into_iter().filter(|(b, px)| act("executePurchase", serde_json::json!([b, px, "cash", true, 1])).is_ok()
+        && act("listForSale", serde_json::json!([b, (px * 0.9).round(), "marketed"])).is_ok()).map(|x| x.0).collect();
+    assert!(mine.len() >= 10, "only {} of your own for sale", mine.len());
+    let held = || read(|s, _| s.streetDeedHolder.as_ref().unwrap().0.iter().map(|(b, id)| (b.to_string(), id.clone())).collect::<std::collections::HashMap<String, String>>());
+    let (mut was, mut firm_sales, mut offers) = (held(), 0, 0);
+    for _ in 0..72 {
+        play();
+        let now = held();
+        read(|s, _| {
+            for c in s.comps.iter().flatten().filter(|c| c.m.0 == s.month.0) {
+                firm_sales += 1;
+                assert!(now.get(&c.bbl).is_none(), "{} was sold in month {} and {} has it", c.bbl, s.month.0, now[&c.bbl]);
+            }
+            for (b, id) in &now {
+                if was.get(b) == Some(id) { continue; }
+                assert!(was.get(b).is_none() && s.deedHolder.as_ref().is_some_and(|d| d.get(b).is_some()), "{b} went from {:?} to {id} in month {}", was.get(b), s.month.0);
+            }
+            for h in s.holdings.0.iter().filter_map(|(_, h)| h.sale.as_ref()) {
+                for who in h.bids.iter().flatten().map(|b| b.firmId.clone()).chain(h.offer.iter().map(|o| o.firmId.clone())) {
+                    offers += 1;
+                    assert!(who.as_deref().is_some_and(|w| s.rivals.iter().any(|r| r.id == w)), "{who:?} bids on your building and is no firm");
+                }
+            }
+        });
+        was = now;
+    }
+    println!("{firm_sales} sales, {offers} offers on your buildings");
+    assert!(firm_sales >= 100 && offers >= 20, "{firm_sales} sales and {offers} offers: the test has nothing to hold");
 }
 
-/// An owner that sells its last building keeps every dollar of it. What its books still held back for the building went with
-/// its account at the next quarterly read.
+/// A save from when they could: what one had put by is in its account, and its bid and contract on your buildings are gone.
+#[cfg_attr(test, test)]
+fn an_older_save_loses_their_bids() {
+    town();
+    let on: Vec<(String, f64)> = read(|s, _| { s.cash = JsNum(1e9); s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect() });
+    let mine: Vec<String> = on.into_iter().filter(|(b, px)| act("executePurchase", serde_json::json!([b, px, "cash", true, 1])).is_ok()
+        && act("listForSale", serde_json::json!([b, px, "marketed"])).is_ok()).map(|x| x.0).take(3).collect();
+    read(|s, _| {
+        let (id, _) = owners(s).remove(0);
+        let had = sl::purse(s, &id);
+        s.holderSaved = Some(JsMap::new());
+        s.holderSaved.as_mut().unwrap().set(&id, GameStateHolderSavedEntry { usd: JsNum(750_000.0), near: None });
+        let (who, firm) = (format!("holder:{id}"), s.rivals[0].clone());
+        let m = s.month.0;
+        let a = s.holdings.get_mut(&mine[0]).unwrap().sale.as_mut().unwrap();
+        a.offer = Some(serde_json::from_value(serde_json::json!({ "price": 1_000_000, "expiresM": m + 2.0, "from": "An owner", "firmId": who, "contract": true })).unwrap());
+        let b = s.holdings.get_mut(&mine[1]).unwrap().sale.as_mut().unwrap();
+        b.bids = Some(serde_json::from_value(serde_json::json!([
+            { "name": "An owner", "firmId": who, "price": 1_000_000, "credibility": 0.9, "note": "" }, { "name": firm.name, "firmId": firm.id, "price": 900_000, "credibility": 0.9, "note": "" }])).unwrap());
+        b.offer = Some(serde_json::from_value(serde_json::json!({ "price": 900_000, "expiresM": m + 2.0, "from": firm.name, "firmId": firm.id, "cover": { "from": "An owner", "price": 1_000_000, "id": who } })).unwrap());
+        let c = s.holdings.get_mut(&mine[2]).unwrap().sale.as_mut().unwrap();
+        c.offer = Some(serde_json::from_value(serde_json::json!({ "price": 1_000_000, "expiresM": m + 2.0, "from": "An owner", "firmId": who, "contract": true, "cover": { "from": firm.name, "price": 980_000, "id": firm.id } })).unwrap());
+        engine_rs::creation::load::load_save(s).unwrap();
+        assert!(s.holderSaved.is_none() && sl::purse(s, &id) == had + 750_000.0, "{} of {}", sl::purse(s, &id), had + 750_000.0);
+        let sale = |b: &String| s.holdings.get(b).unwrap().sale.as_ref().unwrap();
+        assert!(sale(&mine[0]).offer.is_none(), "its contract still stands");
+        assert_eq!(sale(&mine[1]).bids.as_ref().unwrap().iter().map(|b| b.name.clone()).collect::<Vec<_>>(), vec![firm.name.clone()]);
+        assert!(sale(&mine[1]).offer.as_ref().is_some_and(|o| o.cover.is_none() && o.firmId.as_ref() == Some(&firm.id)), "a firm's offer went with it");
+        assert!(sale(&mine[2]).offer.as_ref().is_some_and(|o| o.price.0 == 980_000.0 && o.firmId.as_ref() == Some(&firm.id) && o.contract != Some(true)), "the firm behind it is not next in line");
+    });
+}
+
+/// An owner that sells its last building is paid every dollar of it, and holds none back as a reserve for a building it has sold.
 #[cfg_attr(test, test)]
 fn the_last_building_sold_is_paid_for_whole() {
     town();
-    let sold = read(|s, p| {
+    read(|s, p| {
         // (the town's owners hold several each: all but one that has no loan on it goes first)
         let last: Vec<(String, String)> = owners(s).into_iter().filter(|x| x.1.len() <= 12).filter_map(|(id, b)| {
             let keep = b.iter().find(|b| s.streetLoans.as_ref().unwrap().get(b).is_none())?.clone();
@@ -61,23 +124,16 @@ fn the_last_building_sold_is_paid_for_whole() {
             s.holderCfads.as_mut().unwrap().get_mut(&id).unwrap().cap = JsNum(200_000.0);
             (id, keep)
         }).collect();
-        last.into_iter().map(|(id, bbl)| {
-            let (had, px) = (pb::purse(s, &id), 2_000_000.0);
+        assert!(last.len() >= 3, "only {} owners with a building that has no loan", last.len());
+        for (id, bbl) in last {
+            let (had, px) = (sl::purse(s, &id), 2_000_000.0);
             let who = transfer::owner_sells(s, p, &bbl, px);
             assert_eq!(who, format!("holder:{id}"));
-            let got = pb::purse(s, &id) - had;
+            let got = sl::purse(s, &id) - had;
             assert!(got > 0.5 * px && got <= px - firmplans::street_sale_cost(px, s), "{id} got {got} of {px}");
-            assert_eq!(s.holderCash.as_ref().unwrap().get(&id).map_or(0.0, |v| v.0), 0.0, "{id} holds a reserve for a building it has sold");
-            (id, had + got)
-        }).collect::<Vec<_>>()
+            assert!(s.holderCfads.as_ref().unwrap().get(&id).is_none(), "{id} holds a reserve for a building it has sold");
+        }
     });
-    assert!(sold.len() >= 3, "only {} owners with a building that has no loan", sold.len());
-    read(|s, p| { s.month = JsNum(s.month.0 + 3.0); sl::tick_street_loans(s, p); });
-    for (id, had) in sold {
-        let now = read(|s, _| if deeds_of(s, &id).is_empty() { Some(pb::purse(s, &id)) } else { None });
-        // (the register gives some of them another building)
-        if let Some(now) = now { assert_eq!(now, had, "{id} lost money over a quarter in which it owned nothing"); }
-    }
 }
 
 /// The rent goes with the building: its seller is not paid it until the next quarterly read.
@@ -101,150 +157,49 @@ fn a_building_sold_pays_its_seller_no_more() {
     });
 }
 
-/// Buildings that lose money are paid for out of what their owner has put by, not out of nowhere.
+/// What its lender's sale of a building clears over the debt is the owner's, whether or not it owns another; and a deposit handed
+/// back after the owner has taken it home leaves the buyer whole and the account at nothing, not in the red.
 #[cfg_attr(test, test)]
-fn savings_pay_for_an_empty_building() {
-    town();
-    read(|s, p| {
-        let (id, _) = owners(s).into_iter().find(|(_, b)| b.iter().all(|b| s.streetLoans.as_ref().unwrap().get(b).is_none())).expect("an owner with no loan");
-        s.holderCash.as_mut().unwrap().set(&id, JsNum(0.0));
-        put_by(s, &id, 4_000_000.0);
-        s.holderCfads.as_mut().unwrap().set(&id, GameStateHolderCfadsEntry { cfads: JsNum(-240_000.0), cap: JsNum(0.0) });
-        sl::pay_month(s, p);
-        assert_eq!(pb::purse(s, &id), 3_980_000.0, "a building that loses $240,000 a year took its owner's savings nowhere");
-    });
-}
-
-/// An owner selling everything it has is no buyer; partners who bought a late partner's share out are. What an owner owes soon
-/// is not money to buy with.
-#[cfg_attr(test, test)]
-fn who_has_money_to_buy_with() {
-    town();
-    read(|s, p| {
-        let ids: Vec<String> = owners(s).into_iter().map(|x| x.0).collect();
-        let id = ids.into_iter().find(|id| {
-            s.holderCash.as_mut().unwrap().set(id, JsNum(0.0));
-            put_by(s, id, 30e6);
-            !pb::Buyers::of(s, p, None).none() && s.streetLoans.as_ref().unwrap().0.iter().any(|(_, x)| x.holderId == *id)
-        }).expect("an owner with a loan that could buy");
-        // wound up: everything it has is for sale
-        s.holderExit.get_or_insert_with(JsMap::new).set(&id, s.month);
-        assert!(pb::Buyers::of(s, p, None).none(), "{id} is selling everything it owns and buying too");
-        // sold up, and given other buildings since: a buyer again
-        s.month = JsNum(s.month.0 + 6.0);
-        assert!(!pb::Buyers::of(s, p, None).none(), "{id} sold up six months ago and can never buy again");
-        s.month = JsNum(s.month.0 - 6.0);
-        s.holderExit.as_mut().unwrap().remove(&id);
-        // a partner bought out by the rest: they carry on
-        if let Some(l) = s.holderLife.as_mut().and_then(|m| m.get_mut(&id)) { l.dissolvedM = Some(s.month); }
-        assert!(!pb::Buyers::of(s, p, None).none(), "{id} can never buy again once a partner has been bought out");
-        // a loan falls due and no lender covers all of it
-        let h = engine_rs::month::owners::holder_by_id(s, p, &id).unwrap();
-        let free = pb::free(s, &h, None);
-        let b = s.streetLoans.as_ref().unwrap().0.iter().find(|(_, x)| x.holderId == id).unwrap().0.clone();
-        let due = |s: &mut GameState, in_m: f64| {
-            let m = s.month.0 + in_m;
-            let x = s.streetLoans.as_mut().unwrap().get_mut(&b).unwrap();
-            (x.gap, x.maturityM) = (Some(JsNum(25e6)), JsNum(m));
-        };
-        due(s, 6.0);
-        let left = pb::free(s, &h, None);
-        assert!(left <= 30e6 - 25e6 && left < free, "{left} of {free} still to spend with $25M to find for a loan");
-        // paid, and the loan that replaced it runs ten years
-        due(s, 120.0);
-        assert_eq!(pb::free(s, &h, None), free, "{id} still holds back money for a loan it has paid");
-    });
-}
-
-/// The most an owner can pay is the most it can pay, on both sides of the price where a lender first lends on it. And who sold
-/// you a building is not back for it under what you paid.
-#[cfg_attr(test, test)]
-fn an_owners_limit_is_its_own() {
-    town();
-    read(|s, p| {
-        let ids: Vec<String> = owners(s).into_iter().filter(|(id, _)| !id.is_empty()).map(|x| x.0).collect();
-        let bbls: Vec<String> = s.listings.iter().filter(|l| l.ask.0 < 3e6).map(|l| l.bbl.clone()).collect();
-        let (mut asked, mut stepped, mut refused) = (0, 0, 0);
-        for (k, bbl) in bbls.iter().enumerate() {
-            let Some(rec) = lots::resolve_rec_only(p, s, bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { continue };
-            let view = {
-                let m = land::market_kept(&s.econ);
-                let lp = value::LandPx::new(&s.econ, m.as_deref());
-                dealview::deal_view(s, &lp, &rec, bbl, 250_000.0, None, None, false, false, false, false)
-            };
-            let Some(view) = view else { continue };
-            for usd in [60_000.0, 90_000.0, 115_000.0, 140_000.0, 200_000.0] {
-                let id = &ids[k % ids.len()];
-                put_by(s, id, usd);
-                let Some((_, most, _)) = pb::number(s, p, id, &rec, &view, 1.0) else { continue };
-                asked += 1;
-                let pays = |px: f64| pb::number(s, p, id, &rec, &view, px).unwrap().2;
-                let best = (1..=60).map(|i| i as f64 * 10_000.0).filter(|&px| pays(px)).fold(0.0, f64::max);
-                assert!(most >= best - 1000.0, "{id} with {usd} says it can pay {most} and can pay {best}");
-                assert!(most < 1000.0 || pays(most), "{id} with {usd} cannot pay the {most} it says it can");
-                if (1..=60).map(|i| i as f64 * 10_000.0).any(|px| px < best && !pays(px)) { stepped += 1; }
-            }
-            // it sold you this one: it is a bidder only where the building is worth what you paid
-            let id = &ids[k % ids.len()];
-            put_by(s, id, 50e6);
-            s.holderSaved.as_mut().unwrap().get_mut(id).unwrap().near = Some(rec.district.clone());
-            let buyers = pb::Buyers::of(s, p, None);
-            let Some(o) = buyers.offers(s, &rec, &view, 250_000.0, None, None, 0, 0.0).pop() else { continue };
-            let name = engine_rs::month::owners::holder_by_id(s, p, id).unwrap().name;
-            assert!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name.clone(), o.limit + 1.0)), 0, 0.0).is_empty(), "{id} bids {} to have back a building it sold for more than it is worth to it", o.price);
-            assert_eq!(buyers.offers(s, &rec, &view, 250_000.0, None, Some(&(name, o.limit - 1.0)), 0, 0.0).len(), 1);
-            refused += 1;
-        }
-        println!("{asked} limits asked, {stepped} past a price no lender lends under, {refused} sellers asked back");
-        assert!(asked >= 20 && stepped >= 1 && refused >= 3, "{asked} limits, {stepped} past the step, {refused} sellers");
-    });
-}
-
-/// What its lender's sale of a building clears over the debt is the owner's, whether or not it owns another; and a deposit it
-/// has put by goes back out of what it has put by, not out of an account with nothing in it.
-#[cfg_attr(test, test)]
-fn what_a_foreclosure_leaves_is_put_by() {
+fn what_a_foreclosure_leaves_is_the_owners() {
     town();
     read(|s, _| {
         let (id, bbl) = ("x-gone".to_string(), s.listings[0].bbl.clone());
         let x: ReoSurplus = serde_json::from_value(serde_json::json!({ "claim": 500_000, "owner": format!("holder:{id}") })).unwrap();
         engine_rs::month::portfolios::settle_reo_surplus(s, &bbl, Some(&x), 800_000.0);
-        let over = pb::saved(s, &id);
-        assert!(over > 200_000.0 && over == pb::purse(s, &id), "{over} of {} put by", pb::purse(s, &id));
+        let over = sl::purse(s, &id);
+        assert!(over > 200_000.0, "{over} of $300,000 over the debt");
         let firm = s.rivals[0].cash.0;
         engine_rs::month::firmreview::deposit_leg(s, 0, &id, 5_000.0);
-        assert_eq!((pb::saved(s, &id), pb::purse(s, &id)), (over + 5_000.0, over + 5_000.0), "a deposit is part of a price, and was not put by");
+        assert_eq!((s.rivals[0].cash.0, sl::purse(s, &id)), (firm - 5_000.0, over + 5_000.0));
+        s.holderCash.as_mut().unwrap().set(&id, JsNum(1_000.0));
         engine_rs::month::firmreview::deposit_leg(s, 0, &id, -5_000.0);
-        assert_eq!((s.rivals[0].cash.0, pb::purse(s, &id)), (firm, over));
-        assert!(s.holderCash.as_ref().unwrap().get(&id).unwrap().0 >= 0.0, "an owner with money put by has an account in the red");
+        assert_eq!((s.rivals[0].cash.0, s.holderCash.as_ref().unwrap().get(&id).unwrap().0), (firm, 0.0));
     });
 }
 
-/// The tax on a sale that leaves nothing over its loan comes out of what the owner has, and no further: one paid it out of an
-/// account with nothing in it, and kept its savings.
+/// The tax on a sale that leaves nothing over its loan comes out of what the owner has, and no further.
 #[cfg_attr(test, test)]
-fn a_sales_tax_is_paid_out_of_savings() {
+fn a_sales_tax_is_paid_out_of_what_there_is() {
     town();
     let taxed = read(|s, p| {
         let all: Vec<(String, Vec<String>)> = owners(s).into_iter().take(40).collect();
         let (mut taxed, mut short) = (0, 0);
         for (id, deeds) in all {
             let Some(b) = deeds.iter().find(|b| s.streetLoans.as_ref().unwrap().get(b).is_some()) else { continue };
-            for saved in [3_000_000.0, 1_000.0] {
+            for had in [3_000_000.0, 1_000.0] {
                 if deeds_of(s, &id).iter().all(|x| x != b) { continue; }
                 let was = serde_json::to_value((&s.streetLoans, &s.streetDeedHolder, &s.holderCfads)).unwrap();
-                s.holderCash.as_mut().unwrap().set(&id, JsNum(0.0));
-                put_by(s, &id, saved);
+                s.holderCash.as_mut().unwrap().set(&id, JsNum(had));
                 let px = 4.0 * s.streetDeedValue.as_ref().unwrap().get(b).map_or(1e6, |v| v.0);
                 s.streetLoans.as_mut().unwrap().get_mut(b).unwrap().balance = JsNum(px);
                 transfer::owner_sells(s, p, b, px);
                 let cash = s.holderCash.as_ref().unwrap().get(&id).map_or(0.0, |v| v.0);
-                assert!(cash >= 0.0, "{id} is {cash} in the red and has {} put by", pb::saved(s, &id));
-                if pb::purse(s, &id) < saved { taxed += 1; if pb::purse(s, &id) == 0.0 { short += 1; } }
+                assert!(cash >= 0.0, "{id} is {cash} in the red");
+                if cash < had { taxed += 1; if cash == 0.0 { short += 1; } }
                 (s.streetLoans, s.streetDeedHolder, s.holderCfads) = serde_json::from_value(was).unwrap();
             }
         }
-        println!("{taxed} sales taxed out of savings, {short} of them for all there was");
+        println!("{taxed} sales taxed out of the account, {short} of them for all there was");
         taxed
     });
     assert!(taxed >= 5, "only {taxed} sales left their owner a tax to find");
@@ -268,7 +223,7 @@ fn heirs_who_start_a_firm_take_the_rent() {
     assert!(firms > 0, "no owner's heirs could start a firm");
 }
 
-/// A building you buy from a private owner is recorded as bought from that owner, so it is not back for it under your price.
+/// A building you buy from a private owner is recorded as bought from that owner.
 #[cfg_attr(test, test)]
 fn you_buy_from_an_owner_by_name() {
     town();

@@ -84,7 +84,7 @@ for(const q of [0.2,0.33,0.51,0.51999,0.52,0.52001,0.6,0.7,0.8]){
     const term=Math.max(0,fx.dueM-state.month)/12;
     near(fx.duePV,price*((1+inflation)/(1+v.cap+Math.max(0.02,inflation)))**term);
     if(q===0.2){
-      const paid=E.startProgram(state,p,id,key);
+      const paid=E.startPrograms(state,p,id,[{id:key}]);
       assert.ok(!paid.err,paid.err);
       near(E.programEffect(paid.s,rec,paid.s.holdings[id],job).duePV,0);
       const next=bridge(paid.s);

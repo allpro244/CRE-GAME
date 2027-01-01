@@ -861,18 +861,32 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 
 # What it adds to the reflections' map (world.gd ReflectionField): its plan from above, [ring, height]. The light in the streets
 # (atmosphere.gd, Max and up) wants more: how it steps back, and the colour its walls have from afar, which is their paint and
-# the dark of their windows by their share.
+# the dark of their windows by their share. The windows go with it where the glass across the street shows them (from High up).
 static var stepped := false
+static var windowed := false
 func field(b: Dictionary) -> Array:
-	if not stepped: return parts(b)
-	var seen: Dictionary = b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
-	if seen.get("masses", []).is_empty(): return parts(b)
+	var seen: Dictionary = {} if not stepped else b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
+	if seen.get("masses", []).is_empty():
+		if b.has("steps"): return b.steps.map(func(t): return [t[0], t[2], UNSEEN, _windows(0.4, t[0])])
+		return parts(b).map(func(p): return [p[0], p[1], UNSEEN, _windows(0.4, p[0])])
 	var c: Color = seen.walls
+	var glazed := c.a
 	c = Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
 	var out := []
-	for m in seen.masses: out.append([m[0], float(m[1]), c])
-	for w in b.get("wings", []): out.append([w.quad, float(w.h), c])
+	for m in seen.masses: out.append([m[0], float(m[1]), c, _windows(glazed, m[0])])
+	for w in b.get("wings", []): out.append([w.quad, float(w.h), c, _windows(glazed, w.quad)])
 	return out
+
+
+const UNSEEN := Color(0.25, 0.23, 0.21)      # (the colour world.gd ReflectionField gives a plate that brings none)
+
+# Which way its walls run and how its windows lie on them, for the glass of the photographic look (glass_look.gdshaderinc).
+# Their height is given as a tenth of itself: by that the other look knows a design's and leaves it out, as it never had them.
+static func _windows(glazed: float, ring: PackedVector2Array) -> Color:
+	if not windowed: return Color.TRANSPARENT
+	var share := clampf(glazed, 0.06, 0.88)
+	var wide := clampf(sqrt(share), 0.4, 0.94)
+	return load("res://world.gd").ReflectionField.bay_grid(ring, {"bay": 3.2, "ww": wide, "wh": share / wide * 0.1})
 
 
 # The designed building that stands on a lot now, or {}.

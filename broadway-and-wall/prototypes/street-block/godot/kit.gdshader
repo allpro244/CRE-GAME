@@ -5,6 +5,11 @@
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
+global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
+#include "res://wall_look.gdshaderinc"
+#ifdef TREE      // (the trees' bark: streets.gd _bark)
+#include "res://tree_form.gdshaderinc"
+#endif
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool textured = false;
@@ -17,14 +22,26 @@ uniform bool vcol = false;
 uniform bool relief = false;
 uniform sampler2D nor : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool snowy = true;
-global uniform vec4 photo_look;       // (in the photographic look snow lies on all of them)
+uniform vec3 photo_tint = vec3(1.0);  // what it is corrected by in the photographic look (photo_look.gd stone, paint)
+uniform bool stone = false;           // the colors its corners bring are stone's (world.gd _own)
 
 varying vec3 wp;
 varying vec3 wn;
 
 void vertex() {
+#ifdef TREE
+	// the wood bends with its leaves
+	if (photo_look.x > 0.5) {
+		vec4 form;
+		vec4 hue;
+		tree_dice(MODEL_MATRIX[3].xz, form, hue);
+		VERTEX = tree_bend(VERTEX, form, hue);
+	}
+#endif
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// (cornices, courses and copings of the older buildings: the same stone as their walls)
+	if (photo_look.x > 0.5 && vcol && (relief || stone)) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0), true);
 }
 
 vec3 tw(vec3 n) {
@@ -56,6 +73,10 @@ void fragment() {
 		}
 	}
 	if (vcol) a *= COLOR.rgb;
+	if (photo_look.x > 0.5) {
+		if (!vcol || COLOR.a > 0.1) a *= photo_tint;      // (world.gd _row_windows: a paint that makes up for its picture itself)
+		r = min(r, 0.85);      // stone, concrete and brick are matt, not chalk
+	}
 	ALBEDO = a;
 	ROUGHNESS = r;
 	METALLIC = metal;

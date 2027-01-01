@@ -47,7 +47,7 @@ const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` :
 const bps = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(0)} bps`;
 const WALL_Y = 10;
 const KIND_WORD: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "CMBS", fund: "Debt fund", agency: "Agency" };
-/** The engine files the agency lender with the insurers (its LENDER_KIND, which its rules read); on the page it goes by its trade. */
+/** A save made before the agency lender had a kind of its own has it as an insurer until a month has run. */
 const kindOf = (l: { name: string; kind: string }) => (l.name === "Keystone Agency Finance" ? "agency" : l.kind);
 type Who = "you" | "firms" | "private";
 const WHO_LABEL: Record<Who, string> = { you: "Yours", firms: "Competitors", private: "Private owners" };
@@ -90,8 +90,8 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
     const sp = stayingPower(game, l);
     const open = sp.word !== "closed" && l.failedM === undefined;
     const quote = lenderQuote(game, l);
-    return { l, quote, sp, open, rate: quote?.rate ?? null, ltv: quote?.ltv ?? null, file: lenderFile(game, l.name) };
-  }).sort((a, b) => (a.rate ?? 99) - (b.rate ?? 99));
+    return { l, quote, sp, open, rate: quote?.rate ?? null, allIn: quote?.allIn ?? null, ltv: quote?.ltv ?? null, file: lenderFile(game, l.name) };
+  }).sort((a, b) => (a.allIn ?? 99) - (b.allIn ?? 99));
   const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
 
   const credit = tail.filter((p) => p.creditIdx !== undefined);
@@ -150,7 +150,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
             yFmt={(v) => `${v.toFixed(0)}%`} xLabels={[monthLabel(credit[0].q), monthLabel(credit[credit.length - 1].q)]} xAt={(i) => monthLabel(credit[i]?.q ?? 0)} />
         </ChartBox>}
         <ChartBox title="Loan rate">
-          <Bars many wide="lender" rows={rows.filter((x) => x.rate !== null).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${x.rate!.toFixed(2)}%`, tip: x.quote?.words, parts: [{ label: x.l.name, v: x.rate!, text: `${x.rate!.toFixed(2)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
+          <Bars many wide="lender" rows={rows.filter((x) => x.rate !== null).sort((a, b) => a.rate! - b.rate!).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${x.rate!.toFixed(2)}%`, tip: x.quote?.words, parts: [{ label: x.l.name, v: x.rate!, text: `${x.rate!.toFixed(2)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
         </ChartBox>
         <ChartBox title={<>Max <Gloss term="LTV">LTV</Gloss></>}>
           <Bars many wide="lender" rows={rows.filter((x) => x.ltv !== null).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${Math.round(x.ltv! * 100)}%`, parts: [{ label: x.l.name, v: x.ltv!, text: `${Math.round(x.ltv! * 100)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
@@ -160,16 +160,17 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
       <Fold id="markets:money-all" title="All figures">
       <div className="tb-scroll"><table className="tb">
         <thead>
-          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th className="n">Your 5-yr share</th><th className="n">You owe</th></tr>
+          <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th>Lender health</th><th className="n">Your 5-yr share</th><th className="n">You owe</th></tr>
         </thead>
         <tbody>
-          {rows.map(({ l, quote, sp, open, rate, ltv, file }) => (
+          {rows.map(({ l, quote, sp, open, rate, allIn, ltv, file }) => (
             <tr key={l.id} className={open ? "" : "mn-closed"}>
               <td><BankLink name={l.name} /></td>
               <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
               <td>{quote?.words ?? ""}</td>
               <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
               <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
+              <td className="n">{allIn !== null ? `${allIn.toFixed(2)}%` : ""}</td>
               <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
               <td className="n">{file && file.share >= 0.005 ? `${Math.round(file.share * 100)}%` : ""}</td>
               <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>

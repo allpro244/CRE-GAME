@@ -393,8 +393,9 @@ pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
 /// a price, on the lesser of the price and the appraisal.
 fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) -> f64 {
-    use super::{dealview, holding};
-    let grade = holding::initial_condition(rec);
+    use super::dealview;
+    let read = super::balloon::read_bought(s, rec);
+    let grade = read.condition.unwrap_or("standard");
     // (marketAppraisal on a deed of yours: the year's appraisal)
     let appraised = match s.holdings.get(&rec.bbl) {
         Some(h) => owned_holding_value(s, rec, h),
@@ -403,7 +404,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, rec));
-    let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(grade), standing: true, ..Default::default() };
+    let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, read, uses: Some(super::closing::taken(s, price)), standing: true, ..Default::default() };
     purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, borrows(s, r).on_new(price)), ask, None).0)
 }
 
@@ -450,12 +451,13 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
     let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
     let deeds: Vec<(ParcelRecord, f64)> = bbls.iter().filter_map(|b| recs(b.as_ref())).map(|rec| { let v = max(1.0, super::mark::deed_value(s, &lp, &rec)); (rec, v) }).collect();
     let all: f64 = deeds.iter().fold(0.0, |a, d| a + d.1);
-    let items: Vec<(f64, f64, Option<&str>, Option<&str>)> = deeds.iter().map(|(rec, v)| {
+    let items: Vec<(f64, f64, Option<&str>, super::quote::Reading)> = deeds.iter().map(|(rec, v)| {
         let px = price * v / max(1.0, all);
         let noi = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { 0.0 } else { in_place_noi_as(s, rec, &rec.bbl, px, outside) };
-        (px, noi, Some(rec.class.as_str()), Some(super::holding::initial_condition(rec)))
+        let read = if super::dealview::hidden_from_street(s, &rec.bbl, outside) { super::quote::Reading::from(Some(super::holding::initial_condition(rec))) } else { super::balloon::read_bought(s, rec) };
+        (px, noi, Some(rec.class.as_str()), read)
     }).collect();
-    min(price, super::rivaldebt::package_loans(s, &r.id, borrows(s, r).on_new(price), &items).iter().sum())
+    min(price, super::rivaldebt::package_loans(s, &r.id, borrows(s, r).on_new(price), 0.0, &items).iter().sum())
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
@@ -504,7 +506,6 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// where the books are, by a sale or a round that closed or failed; and the names on the tape (`with_tape`).
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3], lent: OnceLock<(usize, Lent)>, tape: OnceLock<(usize, usize, TapeNames)>,
-    owners: OnceLock<(usize, super::privatebuyers::Buyers)>,
     prints: [OnceLock<(usize, Vec<super::firmplans::SalePrint>)>; 4] }
 /// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
 pub(super) type Lent = Vec<(String, f64)>;
@@ -608,14 +609,6 @@ pub(super) fn lent_out<T>(s: &GameState, sum: impl Fn() -> Lent, f: impl FnOnce(
     let (of, out) = memo.lent.get_or_init(|| (at, sum()));
     debug_assert!(*of != at || *out == sum(), "room memo: a loan was written inside the pass");
     (*of == at).then(|| f(out))
-}
-/// `f` on the private owners that could buy on `s`, listed by `of` once a scope, or for this one call outside a scope.
-pub(super) fn owners_seen<T>(s: &GameState, of: impl Fn() -> super::privatebuyers::Buyers, f: impl FnOnce(&super::privatebuyers::Buyers) -> T) -> T {
-    let (memo, at) = (lend(), s as *const GameState as usize);
-    let Some(memo) = memo.filter(|m| { let mut x = m.nums.lock().unwrap(); if x.at == 0 { x.at = at; } x.at == at }) else { return f(&of()) };
-    let (whose, seen) = memo.owners.get_or_init(|| (at, of()));
-    debug_assert!(*whose != at || *seen == of(), "room memo: a private owner's money moved inside the pass");
-    if *whose == at { f(seen) } else { f(&of()) }
 }
 fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
     let Some(memo) = lend() else { return f() };

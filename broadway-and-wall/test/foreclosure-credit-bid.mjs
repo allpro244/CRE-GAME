@@ -42,8 +42,7 @@ const rngOf = (s) => JSON.stringify([s.rng, s.streams ?? null]);
 const parcels = clone(P0);
 let g0 = E.firstListings(E.newGame(12007, parcels, 30_000_000), parcels, bbls);
 g0 = E.advanceMonth(g0, parcels, bbls, adjacency);
-// (nobody to bid: every firm in trouble, and no private owner with money put by)
-const stressAll = (g) => { for (const r of E.livingRivals(g)) r.stressMs = 6; g.holderSaved = {}; };
+const stressAll = (g) => { for (const r of E.livingRivals(g)) r.stressMs = 6; };
 
 // ---- 1. the sale, pure -------------------------------------------------------
 console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not the mark\n");

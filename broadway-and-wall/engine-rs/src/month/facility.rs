@@ -122,7 +122,7 @@ pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let (mut best, mut most): (Option<&FQuote>, Option<&FQuote>) = (None, None);
     for x in &open {
         if most.is_none_or(|a| x.base > a.base) { most = Some(x); }
-        if x.base >= bal && best.is_none_or(|a| x.spread + x.over < a.spread + a.over) { best = Some(x); }
+        if x.base >= bal && best.is_none_or(|a| x.spread + x.over.all() < a.spread + a.over.all()) { best = Some(x); }
     }
     (best.or(most).map(|b| {
         // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
@@ -327,7 +327,6 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
             let lot = lot_for(&rec);
             super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
-        let terms = match &winner { Some(super::bidround::Taker::Owner(id)) => super::privatebuyers::terms(s, p, &rec, id, px), _ => None };
         let credit = round(min(max(0.0, mark), max(0.0, claim)));
         let mut px = if bid { px } else { credit };
         {
@@ -354,11 +353,11 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let (gain, depr, rate) = super::sale::taxed_at(s, &h, round(px * (1.0 - RECEIVER_COST)));
         let kept = ReoSurplusKept { share: JsNum(1.0 - super::sale::partner_share(s, &h)), gain: JsNum(gain), depr: JsNum(depr), rate: JsNum(rate) };
         let r = |px: f64| super::insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: Some(kept.clone()) };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None, terms);
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None);
         if buyer.is_none() {
             // (a bidder that could not close paid nothing: the lender holds it for its claim, and so does the record)
             if bid {
-                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None, None);
+                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None);
                 px = credit;
                 if let Some(e) = s.exits.last_mut() { (e.price, e.gain) = (JsNum(credit), JsNum(credit - e.basis.0)); }
             }
@@ -452,9 +451,20 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s, dv, p, snap); }
 
     // THE PAYMENT
-    if s.facility.as_ref().unwrap().cap.as_ref().is_some_and(|c| q >= c.expiresM.0) {
-        fac(s).cap = None;
-        news(s, NewsItemKind::Info, "Rate cap expired on the portfolio loan. It now floats uncapped.".into());
+    let ran_out = s.facility.as_ref().unwrap().cap.as_ref().is_some_and(|c| q >= c.expiresM.0);
+    if ran_out { fac(s).cap = None; }
+    let bare = note_of(s.facility.as_ref().unwrap());
+    if let Some((cost, cap)) = super::ratecap::next_of(s, &bare).filter(|_| bare.floating == Some(true) && bare.cap.is_none()) {
+        // (the next cap, at that day's price, as a building's own loan buys it: playerloans.rs next_cap)
+        if cr::fundable_now(s, dv, p, snap, true) >= cost {
+            if cost > 0.0 {
+                cr::fund_and_book(s, dv, p, snap, cost, "debtSvc", true, None);
+                news(s, NewsItemKind::Info, format!("Rate cap renewed · portfolio loan · {}% strike until {} · {}.", crate::fmt::to_fixed(cap.strike.0, 2), super::econ::month_label(cap.expiresM.0), super::demand::money(cost)));
+            }
+            fac(s).cap = Some(cap);
+        } else if ran_out {
+            news(s, NewsItemKind::Warn, format!("Rate cap expired · portfolio loan. The next one costs {}, more than your cash and available credit. The loan floats uncapped.", super::demand::money(cost)));
+        }
     }
     let pmt = {
         let mut n = note_of(s.facility.as_ref().unwrap());

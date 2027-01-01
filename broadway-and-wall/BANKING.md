@@ -111,14 +111,18 @@ open list.
 
 ## Pricing — own costs and rivals (2026-10-28)
 
-`liveSpread = fund + el[class] + opex + cap[class]`, floored at
-`fund + EL + opex` (a desk never lends under its own cost), coupon never under
+`liveSpread = fund + el[class] + opex + scarce + cap[class]`, floored at
+`fund + EL + opex + scarce` (a desk never lends under its own cost), coupon never under
 0.05%. Published on `econ.deskPx` by `priceDesks` each month:
 
 | part | what it is |
 |---|---|
 | `fund` / `dFund` | the desk's marginal funding over the market rate, and against its own usual mix: deposits it pays up for, borrowed money it leans on (wholesale spread widens with the national credit window), a panic surcharge |
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
+| `fund`, the agency | what its own guaranteed bonds pay over the ten-year (2026-12-31, `pricing.rs agency_bond_spread`): 0.34 in a usual month and 0.48 more for each point a company's bonds widen. It borrowed at a company's rate before, 1.5 |
+| `scarce`, the agency | up to 0.35 as its year's limit runs short (2027-01-01, `aptcap.rs near`) |
+| `fund`, the bond lender | what buyers pay for all the investment grade classes of a pool, by size: 1.36 times the safest one's (2026-12-31, `POOL_OVER_TOP`). Before, the safest one's alone |
+| `cap`, the bond lender | the 8.5% of a pool under its investment grade classes, at the 15% its buyers ask. Before, 5% at 20% |
 | `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle. The debt fund (Cordage) pays it too since 2026-12-22, on its own share of each loan with no bank risk weights: before that its investors' return was left out and it was the cheapest lender in half of all months |
 
 **A desk short of capital rations by quantity, not price (2026-12-05).** The
@@ -130,7 +134,21 @@ money-centre bank's national bank, the insurers' general accounts, the
 agency's MBS market, the fund's partners, the conduit's bond buyers) that
 funds the loans it can win and its losses past its slice's capital; the local
 banks keep a sourced floor (`capitalFloor`: a de novo bank's ~$20M × the CRE
-desk's 27%).
+desk's 27%), in today's money since 2026-12-31.
+
+**A bank pays its owners out of what it earns (2026-12-31, `lenders.rs bank_dividend`).**
+70 cents of each dollar, what US commercial banks paid from 1984 to 2025
+([FDIC](https://api.fdic.gov/banks/summary)), never past the year's profit and what it
+kept of the two before ([12 USC 60](https://www.law.cornell.edu/uscode/text/12/60)), and
+only out of capital past 1.15 times what it needs. The rest is what it grows on. Before,
+it handed over 8% a month of any capital it had not lent, so a bank that lost a few loans
+shrank, could lend less to one borrower, and lost more. Capital past its loans earns the
+Treasury bill rate. A lender with a parent still gives back what it does not lend.
+
+**The agency (`LenderKind::Agency`, 2026-12-31).** Keystone sells every loan on in bonds
+the government guarantees and keeps two fees, 0.95 points together. It does not close and
+does not ration when its margin is thin: the Treasury has stood behind the two that exist
+since September 2008. A save that has it as an insurer changes it in its first month.
 
 **No competitive margin on the sheet (2026-12-05, BANKING_COMPETITION_PLAN.md).**
 A desk asks its full cost and the normal return on its capital. Every borrower
@@ -304,7 +322,8 @@ paid twice.
    7% book default rate, 31% LGD, 7-year terms); one default in three loans is
    about 70bp over. The same at every desk, the conduit and the funds included
    (every desk reads the same disclosure schedule of past defaults), and
-   nothing on window paper, the private sheet or mezz. `pickDesk` takes it off
+   nothing on mezz. (Until 2026-12-31 the bond lender and Cordage left it out, and
+   the match took a bad record off the rate wherever one of them came second.) `pickDesk` takes it off
    (or adds it to) each desk's coupon for a firm as `quote` does for you;
    `spreadAdj` is the firm's record for underwriting. Not yet: the sponsor
    marks (`sponsorStanding`) still add their own spread and advance cut to the
@@ -434,10 +453,43 @@ A buyer's price is built on the largest loan any open lender with room would wri
 that month on that building, not on one bank's price sheet. A lender that shuts or
 runs out of room takes its loan out of the bid.
 
-**A loan is weighed all in (`quote.rs carried_cost`).** Rate, points, a
+**A loan is weighed all in (`quote.rs over_of`).** Rate, points, a
 floating loan's rate cap and the charge for paying off early, spread over the years the
 borrower means to keep the building: a fund's plan, a private owner's 12, else 10.
 Firms now pay the early payoff charge when they sell, as you and private owners do.
+Since 2027-01-01 two more costs are in it, for you, the firms and the private owners alike, and
+every page ranks loans on the sum and calls it the all-in rate.
+
+| Cost | How it is worked out | Size |
+|---|---|---|
+| Signing a guarantee | a signer pays what the building does not. No source says how much that is a year, so it is taken to be as much as the lender expects to lose itself: its loss curve at that loan to value (`Sheet::guarantee`), a judgement. On land, the lender's own loss rate | about 0.3 to 0.4 points at 57% of value, 0.7 to 1.0 at 65 to 70% |
+| Paying down principal | money put into the loan earns the loan's rate; the owner's own money has to earn more (`dealview.rs equity_base` plus what that owner asks). The gap, for as long as the money is in, by the loan's own schedule. The appraisers' [Ellwood formula](https://arxiv.org/pdf/2512.05736), month by month | 0.1 to 0.4 points: least on an insurer's loan, paid down slowly, most on ten years of cheap agency money |
+
+That matches the one measure there is: recourse lowers a bank loan's rate ["by between 20 and 52 basis
+points"](https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf) at an average 57% of value. Over about 65%
+the game's is higher than that, and nothing measured says whether it should be. The banks' rates are not
+cut for it: they already match real banks', whose loans are mostly signed for.
+You have no return of your own in the game, so yours is the middle of what private owners ask.
+On your pages the all-in rate of a floating loan is its spread over the ten-year rate, like the town's
+comparison (`buy.rs floating_for`). It was today's short rate, so the page called a floating loan the cheapest
+while the automatic renewal took a fixed one. The parts are said beside it: "8.18%, incl. 0.09 for your
+guarantee and 0.11 for paying principal".
+**A building's price leaves the guarantee out.** What a buyer can pay already takes the loan to be paid
+back in full, which is all a signer promises. The guarantee decides who lends, not what a building is worth.
+
+**The agency may lend so much a year (`aptcap.rs`).** Keystone's limit is 40% of what the town lends on
+apartments in an ordinary year, the average of the last six by the game's own record with inflation taken
+out. That is what the regulator of the two agencies allowed them from 2020 to 2025: $892 billion of the
+$2,244 billion all lenders lent on apartments. It is set each January, raised in the year when the town
+lends more than that, and never cut: the regulator did the first in
+[2016](https://www.fhfa.gov/news/news-release/fhfa-adjusts-multifamily-lending-caps-for-fannie-mae-and-freddie-mac)
+and promised the second in
+[2022](https://www.fhfa.gov/news/news-release/fhfa-announces-2022-multifamily-loan-purchase-caps-for-fannie-mae-and-freddie-mac).
+As its lending runs ahead of the calendar its rates go up, by 0.35 points with the limit used: the two came
+down ["30 to 40 basis points"](https://www.wealthmanagement.com/financial-planning/freddie-fannie-offer-more-competitive-loan-terms-after-re-set-lending-caps)
+when their limits were reset in 2019. The straight line between is a judgement. Past the limit it lends no
+more until January. Each loan counts as it closes, whoever borrows, and a renewal counts as a new loan: the old one paid off is
+capital to lend again and none of the year's limit. Every source is in `aptcap.rs`.
 
 **One rulebook for every borrower.** You, the firms and the private owners
 meet the same tests at a lender. The code for each is in one place.
@@ -448,9 +500,14 @@ meet the same tests at a lender. The code for each is in one place.
 | Most to one borrower, national bank | its biggest loan | same |
 | Most to one borrower, conduit, agency, insurer, fund | none: it sells the loan on or has a parent behind it | same |
 | Spare capital | capital over its target, less its loans | `rivaldebt.rs room_of`, `playerquote.rs concentration_room_why` |
-| A loan it already has | comes back to it when it is refinanced, and counts as room | `paid_back`, `old` |
+| Most in a year, the agency | 40% of what the town lends on apartments in an ordinary year | `aptcap.rs left` |
+| A loan it already has | comes back to it when it is refinanced, and counts as room, though never past the agency's year | `rooms_after`, `old` |
 | Too much of one building type | it lends a smaller share on that type | `quote.rs class_cut` |
 | Maturity nobody will refinance | the lender decides (`workout::desk_will_extend`): 12 months at its own terms, then default. The paydown it asks for is paid in cash or there is no extension; a fee the borrower cannot pay goes on the loan. Twice at most (a judgement: no source gives a limit) | `maturities.rs`, `streetloans.rs roll_balloon`, `playerworkout.rs` |
+| The building's leases | up to 20% less where one tenant pays most of the rent, many leases end soon or a trade is shrinking. Read whether or not the seller has shown them to the buyer | `balloon.rs read_of` |
+| The building's condition | the grade it is sold in. Some lenders turn away a worn building, or the cheapest construction | `quote.rs Reading::taken` |
+| Income | the loan's payments at a rate a point up if it floats. A bridge lender may count what the building will earn once let, only where that is more than it earns now | `quote.rs size_on`, `plan_leg` |
+| Cash left after closing | Keystone only: 9 months of the new loan's payments, in cash and undrawn credit | `liquid.rs writes` |
 
 There is no lender of last resort: the loan nobody would write, which the firms and
 private owners could always get, is gone. A lender short of room writes what it has
@@ -466,6 +523,14 @@ insurers, the bond lender and the agency. The bond lender's and the agency's are
 sources (`tables.rs PRODUCT_ROWS`); the banks' and insurers' are a judgement. The minimum
 is tested on the loan asked, not on the most the lender would write.
 
+**Coverage at closing (2026-12-31).** 1.25x at Meridian, First Harbor and on Keystone's fixed
+loan, 1.15x on its floating one, at the capped rate. Keystone and Meridian lend 80% of value at
+most, and Keystone does not ease its coverage in good times. All three were 1.15x, and 82% of
+value, with no source.
+[Freddie Mac](https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf),
+[bond loans](https://www.wallstreetprep.com/knowledge/cmbs-loan/). Bowline's 1.20 and Alden's
+1.30 have no source.
+
 **A bank gives its own borrowers a better rate (`rivaldebt.rs Regular`).**
 0.10 points off at a bank that already has a loan of yours, a firm's or a private
 owner's, while every loan there is paid on time. Nothing at insurers, Meridian,
@@ -478,14 +543,43 @@ them.
 
 | Lender | Coverage the loan must keep | Tested | If it fails |
 |---|---|---|---|
-| Banks | The bank's usual minimum, or the level it was made at if that is lower | Each December, on the year's income. Every quarter once it has failed | Spare cash pays down the loan. A default file after two years |
+| Banks | The bank's usual minimum (First Harbor 1.15, under the 1.25 it lends at), or the level it was made at if that is lower | Each December, on the year's income. Every quarter once it has failed | Spare cash pays down the loan. A default file after two years |
 | Meridian (bonds) | 0.25 under the coverage at closing, between 1.10 and 1.20 | Each quarter end | Spare cash pays down the loan until coverage has stood 0.05 higher for two quarters. Never a default |
 | Pelican, Ashford, Keystone | None after closing | Never | |
 | Cordage | As before | Each quarter end | As a bank |
 
 Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
 
-**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+**No loan is asked for more coverage than it closed with.** Bridge loans closed under the
+coverage they had to keep: 107 of 288. The coverage kept is now the lender's minimum or the
+coverage at closing, whichever is lower, rounded down (`playerloans.rs coverage_test`). That
+holds for a bond loan's cash sweep too.
+
+**The agency wants cash left after closing (`liquid.rs`).** Fannie Mae's guide: "the combined
+post-closing liquid assets (excluding any Small Mortgage Loan cash-out proceeds) of the
+Borrower and all Key Principals equal at least 9 monthly payments of P&I"
+([section 910.06](https://mfguide.fanniemae.com/fnmf-pdf/download/3871)). Investors' uncalled
+money and undrawn credit count with cash, as in
+[one mortgage's guaranty](https://www.sec.gov/Archives/edgar/data/908311/000090831124000069/exhibit102-dbxsheratongran.htm).
+That guaranty means a fund's own line. Counting a bank line is a judgement: the guide does not say, and
+[one broker](https://caffreyloans.com/fannie-mae-multifamily-affordable-housing/) says it does not
+count. It counts here because the game pays spare cash into the line every month.
+The guide asks it of small loans; the game asks it of all of Keystone's. A borrower with less
+is refused, with the dollars missing. The lender holds none of it. Meridian and the insurers
+are not held to a figure: no loan document or guide with one was found.
+
+**A rate cap is an option, priced as one (`ratecap.rs`).** It was 1.25% of any loan. The price
+now comes from the strike (a point over the short rate), the months it runs (3 years at most),
+the ten-year rate and how far the short rate has moved in a year over the last ten years of the
+game. Before the game has ten years, [the national record](https://fred.stlouisfed.org/series/FEDFUNDS)
+fills in: 1.55 points. In life the same two-year cap went from $97,000 to $569,000 in a year
+([Commercial Observer](https://commercialobserver.com/2023/03/rising-interest-rate-cap-costs-pressure-cre-borrowers)).
+A cap that runs out before the loan is replaced at that day's price, from cash and then credit
+([Freddie Mac asks for it](https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf)). A
+borrower who can't pay floats uncapped and is asked again next month. You, the firms, the
+private owners and the portfolio loan all buy it the same way.
+
+**What is still not real.** (Four towns, 70 years, 2027-01-01.) Keystone makes 39.7% of new apartment loans by value, 37% to 42% by town, down from 76.1%; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). The limit does that and its price does not: it is still the cheapest by far (1.08 over the ten-year, insurers 1.88 and 1.99) and used 95% or more of its limit in 51 of the 76 years played on from year 50. In 2024 the two real agencies lent about $118 billion of the $140 billion they were allowed. Meridian makes 2.5% of new loans, up from 0.8% and against 28% while its money was priced too low; bond loans are 13% of what is owed in life. Its usual sheet, 2.48, is now close to what bond loans cost in life, 2.43 in a [Federal Reserve paper](https://www.federalreserve.gov/econres/feds/files/2022050pap.pdf) of loans made from 2012 to 2019 that has banks at 2.27 and insurers at 2.18 (it does not say over which rate). What the game's two insurers ask looks low against that, and the local banks' 2.1 to 2.3 looks right: the 2.62 quoted here before is from [an older paper](https://www.federalreserve.gov/econres/feds/files/2019079pap.pdf) that measures floating loans over the short rate. The cheapest lender still takes the whole loan. In life lenders a little dearer win some, so a quarter of a point takes the bond lender's share from 16% to 10% and not to nothing ([Glancy and others](https://davidglancy.github.io/ResearchPapers/GkknSegmentation.pdf)). Cordage, the dearest, makes 21.8% of new loans, up from 17.0%. A firm's or a private owner's guarantee is priced and never called: nobody but you pays one in a default. One failed construction loan can be larger than the lender's capital (Alden wrote off $701 million in one year in `city 21` and its construction rates passed 20% for four years; a local bank's property desk bears 27% of a loss, so it did not fail). Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (24 in `town 3` when first measured; 18 in all four towns in this run, 12 of them in `city 21`). Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
 ## The portfolio loan is a loan like any other (2069 report)
 

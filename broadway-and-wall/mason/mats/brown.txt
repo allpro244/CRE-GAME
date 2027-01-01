@@ -78,7 +78,7 @@ Bloom a5606c .95 0 leaf
 Trunk 6d5642 .9 0 board
 Wood 95714e .8 0 board
 Fence 8f7a60 .85 0 board
-Tank 8a6c4c .85 0 board
+Tank 8a6c4c .9 0 board
 Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0
@@ -168,7 +168,7 @@ Bloom a5606c .95 0 leaf
 Trunk 6d5642 .9 0 board
 Wood 95714e .8 0 board
 Fence 8f7a60 .85 0 board
-Tank 8a6c4c .85 0 board
+Tank 8a6c4c .9 0 board
 Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0
@@ -258,7 +258,7 @@ Bloom a5606c .95 0 leaf
 Trunk 6d5642 .9 0 board
 Wood 95714e .8 0 board
 Fence 8f7a60 .85 0 board
-Tank 8a6c4c .85 0 board
+Tank 8a6c4c .9 0 board
 Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0

@@ -4,6 +4,7 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
+global uniform vec4 photo_look;       // x: the plants as photographs have them
 global uniform float city_season;    // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 varying float low;
 
@@ -38,9 +39,14 @@ void fragment() {
 	// deep between the leaves it is dark; autumn yellows them a little
 	c *= mix(1.0, 0.5 + 0.5 * smoothstep(0.0, 0.14, low), leaf);
 	c = mix(c, c * vec3(1.5, 1.05, 0.6), leaf * step(COLOR.a, 0.9) * smoothstep(0.5, 0.75, city_season));
+	if (photo_look.x > 0.5) {
+		// (no leaf is that green: box gives back 4 parts in a hundred of red light, 6 of green and 2 of blue, a petunia's leaf 7, 9 and 3)
+		float of_it = 0.105 * (1.0 - exp(-dot(c, vec3(0.25, 0.62, 0.13)) / 0.085));
+		c = mix(mix(vec3(dot(c, vec3(0.25, 0.62, 0.13))), c, 0.86) * 0.85, of_it * mix(vec3(0.86, 1.14, 0.44), vec3(1.25, 1.02, 0.42), step(COLOR.a, 0.9) * smoothstep(0.5, 0.75, city_season)), leaf);
+	}
 	ALBEDO = c;
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.3;
-	BACKLIGHT = c * 0.45;
+	BACKLIGHT = photo_look.x > 0.5 ? vec3(0.45, 0.45, 0.20) : c * 0.45;
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

@@ -37,7 +37,7 @@ assert.ok(!initial.steps.some(x => x.key === "groundRent"));
 assert.ok(Math.abs(initial.steps.reduce((sum,x) => sum+x.v,0) - initial.total) < 0.01);
 let full = 0, relieved = 0;
 for (const component of ["roof","facade","systems","lobby"]) {
-  const job = E.startProgram(worn,p,id,component);
+  const job = E.startPrograms(worn,p,id,[{id:component}]);
   assert.ok(!job.err, job.err);
   const remaining = bridge(job.s).parts.repairs;
   const spend = worn.cash - job.s.cash;
@@ -70,7 +70,7 @@ assert.ok(!gut.err,gut.err);
 assert.equal(original.cash - gut.s.cash,quote.total);
 assert.equal(gut.s.holdings[apt].occ,0);
 assert.ok(quote.months > 6 && gut.s.news[0].text.includes(`${quote.months} months`));
-assert.ok(E.startProgram(gut.s,p,apt,"roof").err);
+assert.ok(E.startPrograms(gut.s,p,apt,[{id:"roof"}]).err);
 let working = copy(gut.s);
 for (let m=1;m<=quote.months;m++) {
   working = advance(working);

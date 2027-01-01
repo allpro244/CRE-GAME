@@ -20,7 +20,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             m.insert("name".into(), json!(d.name)); m.insert("now".into(), json!(d.now));
             for (k, v) in [("since", d.since), ("backM", d.back)] { if let Some(v) = v { m.insert(k.into(), n(v)); } }
             if let Some(w) = d.why { m.insert("why".into(), json!(w)); }
-            // open, and with less left than its smallest loan: "capital", or "borrower" where its limit for you is what holds
+            // open, and with less left than its smallest loan: "capital", "year" where it has lent all it may this year, or
+            // "borrower" where its limit for you is what holds
             if d.now == "lending" || d.now == "less" {
                 let mine: Vec<_> = crate::month::quote::products().filter(|p| p.lender == d.name && !p.mezz).collect();
                 let least = mine.iter().fold(f64::INFINITY, |a, p| a.min(max(crate::month::tables::MIN_ACQ_LOAN, crate::month::quote::loan_min(s, p))));

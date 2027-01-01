@@ -157,14 +157,13 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 let town=maturities::Town::new(s,p);
                 let rec=town.rec(s,key).expect("collateral");
                 let claim=a[1].as_f64().unwrap();
-                let taker=|t|match t { bidround::Taker::Firm(j)=>json!(&s.rivals[j]), bidround::Taker::Owner(id)=>json!({"id":privatebuyers::key(&id)}) };
                 town.read(s,|lp,recs,lot|{
                     if name=="court" {
                         let (px,top,i)=maturities::courthouse_bid(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
-                        json!({"px":px,"top":top,"r":i.map(taker)})
+                        json!({"px":px,"top":top,"r":i.map(|j|&s.rivals[j])})
                     } else {
                         let (px,bid,i)=maturities::foreclosure_sale(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
-                        json!({"px":px,"bid":bid,"winner":i.map(taker)})
+                        json!({"px":px,"bid":bid,"winner":i.map(|j|&s.rivals[j])})
                     }
                 })
             }),
@@ -236,7 +235,6 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 streetloans::owner_closes(&mut copy,p,&mut snap,&lp,&seller,Some(loan),key,price);
                 json!({"costs":costs,"tax":tax,"penalty":penalty,
                     "cash":copy.holderCash.as_ref().unwrap().get(&seller),
-                    "saved":copy.holderSaved.as_ref().and_then(|m|m.get(&seller)).map_or(0.0,|v|v.usd.0),
                     "loan":copy.streetLoans.as_ref().unwrap().get(key),
                     "deed":copy.streetDeedHolder.as_ref().and_then(|m|m.get(key))})
             }),

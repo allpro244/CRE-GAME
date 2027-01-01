@@ -23,8 +23,8 @@ fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::natio
 const SELL_COSTS: f64 = 0.03;
 
 /// rivalDebt.ts financePackage: the winner's debt on the book, deed by deed (package.rs).
-fn finance_package(s: &mut GameState, w: usize, debt: f64, marks: &[(String, f64, f64, Option<&'static str>, Option<&'static str>)]) {
-    let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|(b, v, n, k, c)| (b.as_str(), *v, *n, *k, *c)).collect();
+fn finance_package(s: &mut GameState, w: usize, debt: f64, marks: &[(String, f64, f64, Option<&'static str>, super::quote::Reading<'static>)]) {
+    let items: Vec<(&str, f64, f64, Option<&str>, super::quote::Reading)> = marks.iter().map(|(b, v, n, k, c)| (b.as_str(), *v, *n, *k, *c)).collect();
     super::package::finance_package(s, w, debt, &items);
 }
 /// actions.ts acceptSaleOffer on a copy (sales.rs works in place and restores on Err): Ok(state after) or Err.
@@ -100,9 +100,6 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&c
         let cash = s.holderCash.get_or_insert_with(JsMap::new);
         let was = cash.get(id).map_or(0.0, |v| v.0);
         cash.set(id, JsNum(was + amt));
-        // (put by, as what any sale leaves an owner is)
-        let near = lots::with_parcels(|p| p.get(bbl).map(|r| r.district.clone()));
-        super::privatebuyers::bank(s, id, near.as_deref());
         return;
     }
     if let Some(name) = to.strip_prefix("bank:") {
@@ -258,11 +255,11 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 super::sale::sweep_loc_idle_cash(s, true);
             }
             // each deed's share of the one price; the last takes the rounding
-            let marks: Vec<(String, f64, f64, Option<&'static str>, Option<&'static str>)> = {
+            let marks: Vec<(String, f64, f64, Option<&'static str>, super::quote::Reading<'static>)> = {
                 let mut sn = lots::TownSnap::new(s, p);
                 vals.iter().map(|(b, v)| match lots::resolve_rec(p, s, &mut sn, b) {
-                    Some(rec) => (b.clone(), *v, room::in_place_noi(s, &rec, b, *v), Some(rec.class.as_str()), Some(super::flats::grade_of(s, &rec))),
-                    None => (b.clone(), 1.0, 0.0, None, None),
+                    Some(rec) => (b.clone(), *v, room::in_place_noi(s, &rec, b, *v), Some(rec.class.as_str()), super::balloon::read_bought(s, &rec)),
+                    None => (b.clone(), 1.0, 0.0, None, Default::default()),
                 }).collect()
             };
             let mut shares: Vec<(String, f64)> = Vec::new();

@@ -157,7 +157,7 @@ if (firm) {
   const pick = (st) => deeds.filter((b) => status.get(g.streetDeedHolder[b]) === st);
   const close = (s, b, P) => {
     const id = s.streetDeedHolder[b];
-    const has = () => (s.holderCash?.[id] ?? 0) + (s.holderSaved?.[id]?.usd ?? 0);   // (its account and what it has put by)
+    const has = () => s.holderCash?.[id] ?? 0;
     const cash0 = has();
     const loan = s.streetLoans?.[b];
     const costs = E.streetSaleCost(P, s);

@@ -60,6 +60,7 @@ export { RELEASE_PREMIUM, FACILITY_MIN_ASSETS };
  * the ones who signed it in 2011 are a case study.
  */
 import type { ParcelTable } from "@/data/types";
+import type { LoanOver } from "./debt";
 import type { ParcelRecord } from "@/data/types";
 import type { GameState, Holding } from "./types";
 /**
@@ -117,6 +118,9 @@ export interface FacilityQuote {
     spread: number;
     recourse: boolean;
     ratePct: number;
+    /** The rate and everything else the loan costs you a year (`over`), at the most it lends. */
+    allInPct?: number;
+    over?: LoanOver;
     /** The borrowing base: the most this desk will advance against this pool. */
     base: number;
     /** ...and which of the three tests produced it. */

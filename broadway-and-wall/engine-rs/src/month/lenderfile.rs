@@ -78,6 +78,7 @@ pub fn note_borrowed(s: &mut GameState, lender: &str, amount: f64) {
     f.loans.0 += 1.0;
     f.lent.0 += round(amount);
     s.lenderFiles = Some(files);
+    super::aptcap::lent(s, lender, amount);
 }
 
 /// A construction loan closed, on a new building, a conversion or a job taken over: in its lender's file and on your credit

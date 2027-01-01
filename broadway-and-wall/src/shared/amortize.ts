@@ -1,5 +1,3 @@
-import { CAP_PREMIUM_PCT, capPremiumOn } from "@/shared/debt";
-export { CAP_PREMIUM_PCT, capPremiumOn };
 // THE PAYMENT ARITHMETIC, ONCE.
 //
 // The level-payment annuity and the interest-only/amortising recast were

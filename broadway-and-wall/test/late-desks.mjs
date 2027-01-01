@@ -1,6 +1,6 @@
 // THE LATE GAME'S TWO STUDIES (src/ui/rebuild.ts, src/ui/debtAhead.ts), on the saved games in engine-rs/regress, asked of
-// the real engine: a rebuild's costs are what the loan payoff, the buyouts and the demolition then charge, and three
-// years of debt add up to the cash they end on.
+// the real engine: a rebuild's costs are what the loan payoff, the buyouts and the demolition then charge, one at a time
+// and in the one press that does all three, and three years of debt add up to the cash they end on.
 //
 //   node test/late-desks.mjs
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
   stdin: { contents: `export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { install, ifaceState } from "@/iface/runtime"; export { DEV_MARGIN } from "@/shared/value";
-    export { payOffLoan } from "@/iface/gen/debt"; export { buyOutTenants } from "@/iface/gen/leasing"; export { demolish } from "@/iface/gen/dev";`, resolveDir: ".", loader: "ts" },
+    export { payOffLoan } from "@/iface/gen/debt"; export { buyOutTenants } from "@/iface/gen/leasing"; export { clearAndDemolish } from "@/iface/gen/dev";`, resolveDir: ".", loader: "ts" },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false, loader: { ".css": "empty" },
   define: { "import.meta.env": "{}" }, logLevel: "error",
   plugins: [{ name: "workers", setup(b) {
@@ -77,15 +77,21 @@ for (const f of readdirSync("engine-rs/regress").filter((x) => x.endsWith(".stat
     // then do it: each step takes what the study said
     let g = { ...s, cash: 1e9 };
     R.ifaceState(g);
+    // (the button's own bill: tenants in a fifth of it or less are not bought out)
+    const bill = R.clearBill(g, parcels, h, r.rec).total;
     const step = (what, fn, cost) => {
       const n = fn(g, parcels, h.bbl);
       assert.ok(!n.err, `${name} ${r.rec.address}: ${what}: ${n.err}`);
       near(g.cash - n.s.cash, cost, `${name} ${r.rec.address}: ${what}`);
       g = n.s; R.ifaceState(g); charged++;
     };
-    if (r.payoff > 0 && !h.mezz) step("loan payoff", R.payOffLoan, r.payoff);
+    if (r.payoff > 0) step("loan payoff", R.payOffLoan, r.payoff);
     if (r.clear > 0) step("lease buyouts", R.buyOutTenants, r.clear);
-    step("demolition", R.demolish, r.plan.demo);
+    step("demolition", R.clearAndDemolish, r.plan.demo);
+    // the button that does all of it at once takes the bill beside it
+    g = { ...s, cash: 1e9 }; R.ifaceState(g);
+    step("all of it in one press", R.clearAndDemolish, bill);
+    assert.ok(!(g.built[h.bbl].bldgArea > 0) && !g.holdings[h.bbl].loan && !g.holdings[h.bbl].tenants.length, `${name}: an empty lot, free of its loan`);
     R.ifaceState(s);
   }
 }

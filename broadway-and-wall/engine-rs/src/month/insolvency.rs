@@ -9,7 +9,6 @@ use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
 use super::demand::money;
 use super::fund::log_books_deed;
-use super::bidround::Taker;
 use super::{comps, credit, deedexit, lots, sale, signing, streetmonth};
 use super::lots::TownSnap;
 use super::maturities::Town;
@@ -27,11 +26,10 @@ pub(super) struct Reo { pub(super) lender: String, pub(super) loan_basis: Option
 /// The seller's name on a building your creditors hold with no lender among them.
 const CREDITORS: &str = "your creditors";
 /// `loan`: the winner's, sized while the building could still be read as it was bid on, its bid then a contract, as on a sale of
-/// yours (sales.rs). Read after the deed left you, its tenants were gone and the bidder found no plan at its own price. `terms`: the same
-/// where a private owner won.
+/// yours (sales.rs). Read after the deed left you, its tenants were gone and the bidder found no plan at its own price.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, px: f64, bid: bool, winner: Option<Taker>,
-    seller: &str, mark: f64, r: &Reo, loan: Option<super::closing::AcqLoan>, terms: Option<super::privatebuyers::Terms>) -> Option<String> {
+pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, px: f64, bid: bool, winner: Option<usize>,
+    seller: &str, mark: f64, r: &Reo, loan: Option<super::closing::AcqLoan>) -> Option<String> {
     s.listings.retain(|l| l.bbl != rec.bbl);
     let m = s.month.0;
     // the listing's numbers go on the struct, not through JSON: a NaN reserve stays a key, as TypeScript writes it
@@ -49,12 +47,7 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
         li.reserve = Some(JsNum(reserve_at(s, px)));
         s.listings.push(li);
         let mut memo = super::firmend::StreetMemo::new();
-        if let Some(t) = terms {
-            let name = super::privatebuyers::close(s, p, rec, t, px, Some((seller, "x:receiver")), &mut memo);
-            s.listings.retain(|l| l.bbl != rec.bbl);
-            return Some(name);
-        }
-        let mut took = match winner { Some(Taker::Firm(w)) => super::buying::rival_buys_on(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), loan.is_some(), &mut memo, loan), _ => None };
+        let mut took = match winner { Some(w) => super::buying::rival_buys_on(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), loan.is_some(), &mut memo, loan), None => None };
         if took.is_none() {
             let mut able = super::closing::rivals_who_can_close(s, p, rec, px);
             let town = Town::new(s, p);
@@ -211,7 +204,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 
 /// A building the creditors would take: its record, its appraisal, the price they expect, what it owes, the best bid for it
 /// today and whose, the best one turned down as too low, and whether a syndicate owns it.
-struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bid: Option<(f64, Taker)>, low: Option<f64>, syndicate: bool }
+struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bid: Option<(f64, usize)>, low: Option<f64>, syndicate: bool }
 
 /// WHAT A SALE AT `px` PAYS TOWARDS YOUR DEBTS: your part after selling costs, everything owed on the building (`liens`), your
 /// tax on the gain, the tenants' deposits that go with the deed and the leasing bills due on it. The claim used to leave out the tax, and the hole stayed open.
@@ -250,7 +243,7 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             // the building, clear the overdraft and give you the rest of what it resells for. One bidder at $60,000 took a
             // building worth four times as much for good.
             let (bid, low) = match if syndicate { None } else { best_bid(s, p, &h, &rec, v) } { Some(b) if b.0 >= CONFIRMED_AT * v => (Some(b), None), b => (None, b.map(|b| b.0)) };
-            let price = if syndicate { round(v * 0.97) } else { bid.as_ref().map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
+            let price = if syndicate { round(v * 0.97) } else { bid.map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
             let pays = pays_at(s, &h, liens, price, syndicate || bid.is_some());
             if !(pays > 0.0) { continue; }
             let better = best.as_ref().is_none_or(|(t, was)| match (pays >= hole, *was >= hole) { (true, true) => v < t.v, (false, false) => pays > *was, (x, _) => x });
@@ -265,7 +258,7 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
 /// left over is yours (11 USC 726(a)(6)), and must do it as is "compatible with the best interests of parties in interest"
 /// (11 USC 704(a)(1)). They held a lender's auction instead, which starts at what is owed: a lone bidder had a $1.01M
 /// building for a $37,000 overdraft. https://www.law.cornell.edu/uscode/text/11/704
-fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, h: &Holding, rec: &ParcelRecord, v: f64) -> Option<(f64, Taker)> {
+fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, h: &Holding, rec: &ParcelRecord, v: f64) -> Option<(f64, usize)> {
     Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(rec); super::bidround::best_sealed_bid(s, lp, recs, rec, &h.bbl, v, (h.condition.as_str(), h.condIdx.map(|q| q.0)), lot.as_ref()) })
 }
 /// The least of its appraisal a building sold for all who have a claim on it goes for. [S: "No private sale shall be confirmed at a
@@ -282,7 +275,7 @@ fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
 /// The creditors take the building and sell it. A bidder that then cannot close has bought nothing: the sale is run again without
 /// it, and the creditors take the building for what they are owed. You used to be paid the price nobody closed at.
 fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, snap: &mut TownSnap, take: Take) {
-    let before = take.bid.as_ref().map(|_| s.clone());
+    let before = take.bid.map(|_| s.clone());
     if sell_seized(s, p, dv, snap, &take, true) { return; }
     *s = before.expect("only a bid can fall through");
     credit::loc_memo_clear();
@@ -303,15 +296,14 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     let release = out.principal;
     // (the price, whether it is a bid, and whose). With no bid the creditors take it themselves, at the lowest price that pays
     // everyone and never over what they expect to get for it
-    let fsale = if gp_out { None } else if let Some((px, who)) = take.bid.clone().filter(|_| bids) { Some((px, true, Some(who))) } else {
+    let fsale = if gp_out { None } else if let Some((px, who)) = take.bid.filter(|_| bids) { Some((px, true, Some(who))) } else {
         let (mut lo, mut hi) = (0.0, take.price.ceil());
         while hi - lo > 1.0 { let mid = ((lo + hi) / 2.0).floor(); if pays_at(s, &ph, liens, mid, false) >= -cash0 { hi = mid } else { lo = mid } }
         Some((round(min(take.price, hi)), false, None))
     };
-    let loan_for = fsale.as_ref().filter(|f| matches!(f.2, Some(Taker::Firm(_)))).map(|f| super::closing::AcqLoan::new(s, p, &rec, f.0));
-    let terms = match &fsale { Some((px, _, Some(Taker::Owner(id)))) => super::privatebuyers::terms(s, p, &rec, id, *px), _ => None };
-    let gross = match &fsale { Some((px, _, _)) => *px, None => take.price };
-    let net = net_of(s, &ph, gross, fsale.as_ref().is_none_or(|f| f.1));
+    let loan_for = fsale.filter(|f| f.1).map(|f| super::closing::AcqLoan::new(s, p, &rec, f.0));
+    let gross = match fsale { Some((px, _, _)) => px, None => take.price };
+    let net = net_of(s, &ph, gross, fsale.is_none_or(|f| f.1));
     let due = sale::surrender_tax(s, &ph, net, &[], 0.0, 0.0);
     let (_, depr, rate) = sale::taxed_at(s, &ph, gross);
     let share = 1.0 - sale::partner_share(s, &ph);
@@ -354,7 +346,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
             let holds = mortgagee.clone().filter(|m| lien > 0.0 && !m.is_empty()).unwrap_or_else(|| CREDITORS.into());
             let reo = Reo { lender: holds, loan_basis: None, reserve: take.price, reo_loss: 0.0, share: Some(claimed),
                 kept: Some(ReoSurplusKept { share: JsNum(share), gain: JsNum(due.gain), depr: JsNum(depr), rate: JsNum(rate) }) };
-            fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo, loan_for, terms);
+            fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo, loan_for);
             if bid && fire_buyer.is_none() { return false; }
         }
         None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),

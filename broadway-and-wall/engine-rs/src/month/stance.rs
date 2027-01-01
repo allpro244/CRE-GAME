@@ -138,13 +138,13 @@ fn trend(e: &Econ, rec: &ParcelRecord) -> (f64, f64) {
 
 /// Whether the owner's loan, due within the year, will need more cash than it has: what the lenders of the day would write on
 /// the building (streetloans.rs roll_balloon asks the same desks when it falls due), against what is owed.
-fn short_at_maturity(s: &GameState, h: &Holder, x: &StreetLoan) -> bool {
-    let most = streetloans::shop_offers(s, &h.id, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), None, None).iter().fold(0.0, |a, o| max(a, o.principal));
-    x.balance.0 - most > super::privatebuyers::purse(s, &h.id)
+fn short_at_maturity(s: &GameState, h: &Holder, x: &StreetLoan, read: super::quote::Reading) -> bool {
+    let most = streetloans::shop_offers(s, &h.id, &super::holderlife::keeper(s, h), x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, o| max(a, o.principal));
+    x.balance.0 - most > super::streetloans::purse(s, &h.id)
 }
 
 /// What a private owner in a hurry has to deal with, and how badly it wants out: 0 to 1 of a fast sale's discount.
-fn hurry(s: &GameState, h: &Holder, m: &Mind, bbl: &str, noi: Option<f64>) -> Option<(Why, f64)> {
+fn hurry(s: &GameState, h: &Holder, m: &Mind, rec: &ParcelRecord, bbl: &str, noi: Option<f64>) -> Option<(Why, f64)> {
     let t = s.month.0;
     let mut out: Option<(Why, f64)> = None;
     let mut say = |w: Why, x: f64| if x > 0.0 && out.is_none_or(|o| x > o.1) { out = Some((w, min(1.0, x))); };
@@ -157,7 +157,7 @@ fn hurry(s: &GameState, h: &Holder, m: &Mind, bbl: &str, noi: Option<f64>) -> Op
             StreetLoanStatus::Default => say(Why::Behind, 1.0),
             StreetLoanStatus::Watch => say(if left <= 12.0 { Why::LoanDue } else { Why::Bleeding }, 1.0),
         }
-        if left <= 12.0 && short_at_maturity(s, h, x) { say(Why::LoanDue, 1.0 - 0.5 * max(0.0, left) / 12.0); }
+        if left <= 12.0 && short_at_maturity(s, h, x, streetloans::read_of(s, Some(rec))) { say(Why::LoanDue, 1.0 - 0.5 * max(0.0, left) / 12.0); }
         // the rents do not pay the interest: 14% of those who plan to sell lose money every month (Kuhlmann, 2025)
         if let Some(noi) = noi {
             let due = x.balance.0 * max(0.0, x.ratePct.0) / 100.0;
@@ -195,7 +195,7 @@ pub fn private(s: &GameState, p: &P, h: &Holder, rec: &ParcelRecord, bbl: &str, 
     let thinks = if land { keep } else { deskcalls::anchored_ask(s, rec, value) * exp(T::OWNER_ERR_SIGMA * tenant::hash_normal(&m.id)) };
     let owed = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.holderId == h.id).map_or(0.0, |x| x.balance.0);
     let clear = owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0);
-    if let Some((why, x)) = hurry(s, h, &m, bbl, noi) { return Stance { lowest: max(thinks * (1.0 - FAST_SALE * x), clear), why, call_m: None }; }
+    if let Some((why, x)) = hurry(s, h, &m, rec, bbl, noi) { return Stance { lowest: max(thinks * (1.0 - FAST_SALE * x), clear), why, call_m: None }; }
     // the owner who would list at its next look (listings.rs list_reviews): keeping it is worth no more than selling it
     if !land && value >= keep { return Stance { lowest: max(keep, thinks), why: Why::RightTime, call_m: None }; }
     let held_m = t - hl::owned_since_m(s, h, rec, bbl);
@@ -239,7 +239,7 @@ pub fn firm(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str
     // the new loan the desks would write it, as at the maturity itself (maturities.rs), and the cash it has for the rest
     let short = |x: &CityLoan| {
         let mk = mark::mark_asset(s, lp, r, rec, true);
-        x.balance.0 - maturities::street_refi(s, r, x, mark::asset_grade(s, r, rec), mk.v, mk.noi).principal > max(0.0, r.cash.0)
+        x.balance.0 - maturities::street_refi(s, r, x, super::balloon::read_of(s, rec, Some(mark::asset_grade(s, r, rec))), mk.v, mk.noi).principal > max(0.0, r.cash.0)
     };
     let mut urge: Option<(Why, f64)> = None;
     let mut say = |w: Why, x: f64| if x > 0.0 && urge.is_none_or(|o| x > o.1) { urge = Some((w, min(1.0, x))); };

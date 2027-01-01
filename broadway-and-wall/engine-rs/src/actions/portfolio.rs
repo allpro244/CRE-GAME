@@ -520,7 +520,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
         crate::month::portfolio::package_finance(st, &rs, &st.rivals[wi], &live, price, false)
     };
-    let marks: Vec<(String, f64, f64, Option<&'static str>, Option<&'static str>)> = {
+    let marks: Vec<(String, f64, f64, Option<&'static str>, crate::month::quote::Reading<'static>)> = {
         let mut snap = TownSnap::new(s, p);
         let mut dv = DeskViews::new(p);
         let mut out = Vec::new();
@@ -529,7 +529,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
             let h = s.holdings.get(b).cloned();
             let v = match &h { Some(h) => max(1.0, owned_holding_value(s, &mut dv, p, &mut snap, h)), None => 1.0 };
             let noi = rec.as_ref().map_or(0.0, |r| max(0.0, crate::month::room::in_place_noi(s, r, b, v)));
-            out.push((b.clone(), v, noi, rec.as_ref().map(|r| r.class.as_str()), h.as_ref().map(|h| h.condition.as_str())));
+            out.push((b.clone(), v, noi, rec.as_ref().map(|r| r.class.as_str()), rec.as_ref().map_or_else(Default::default, |r| crate::month::balloon::read_bought(s, r))));
         }
         out
     };
@@ -618,7 +618,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         let closing = round(crate::month::closingcost::package(s, price, live.len()));
         s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));
         crate::month::cityjobs::note_deployed(&mut s.rivals[wi], fin_equity + closing);
-        let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|x| (x.0.as_str(), x.1, x.2, x.3, x.4)).collect();
+        let items: Vec<(&str, f64, f64, Option<&str>, crate::month::quote::Reading)> = marks.iter().map(|x| (x.0.as_str(), x.1, x.2, x.3, x.4)).collect();
         crate::month::package::finance_package(s, wi, fin_debt, &items);
         let w = &mut s.rivals[wi];
         w.aum = Some(JsNum(round(w.aum.map_or(0.0, |v| v.0) + price)));

@@ -32,7 +32,8 @@ const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 process.env.BW_SIZE ??= "hamlet";   // the smallest town: the rule is the same in every size
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-const town = E.advanceMonth(E.firstListings(E.newGame(12007, parcels, 5e8), parcels, bbls), parcels, bbls, adjacency);
+const played = (seed) => E.advanceMonth(E.firstListings(E.newGame(seed, parcels, 5e8), parcels, bbls), parcels, bbls, adjacency);
+const town = played(12007);
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log(`  FAIL  ${msg}`); };
@@ -125,8 +126,8 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
 }
 
 // (v) the code paths, on an office building bought and emptied in a played town
-{
-  const errs = [], use = "office";
+const use = "office";
+const emptied = (town) => {
   const lot = bbls.find((b) => {
     const r = E.resolveRec(parcels, town, b);
     return r?.class === use && !E.isCivicLand(town, b) && !town.holdings[b] && E.useRentableSf(r, use) > 15_000;
@@ -137,6 +138,13 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   const g0 = buy.s;
   g0.holdings[lot].tenants = [];
   g0.lois = [];
+  // the street's office firms that the building could house
+  const firms = Object.values(g0.econ.streetRolls).flatMap((r) => r.t)
+    .filter((t) => t.use === use && t.fid && !t.defaulted && t.sf < E.useRentableSf(asBought, use));
+  return { lot, g0, firms };
+};
+{
+  const errs = [], here = emptied(town), { lot, g0 } = here;
   const sameTerms = (l, lt) => l.rentPsf === lt.rentPsf && l.freeM === lt.freeM && l.tiPsf === lt.tiPsf;
 
   // a toured letter is tourOpen's deal on the option the tour carries, at the
@@ -172,9 +180,7 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   // a sitting tenant's renewal letter opens at the street's renewal deal
   // (the bargain of its answer, `bid`), not a split of the post and its most
   let renewals = 0;
-  const firms = Object.values(g0.econ.streetRolls).flatMap((r) => r.t)
-    .filter((t) => t.use === use && t.fid && !t.defaulted && t.sf < E.useRentableSf(asBought, use)).slice(0, 12);
-  for (const f of firms) {
+  for (const f of here.firms.slice(0, 12)) {
     const g = structuredClone(g0);
     g.holdings[lot].tenants = [{ ...f, startM: g.month - 54, endM: g.month + 6, freeUntilM: undefined, tasteU: f.tasteU ?? 0.4 }];
     const asked = structuredClone(g);
@@ -194,9 +200,15 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (!renewals) errs.push("no renewal letter was written");
 
   // no floor under an offer: a firm with somewhere else to go offers under 0.4 of a post ten times the street's
-  const recNow = E.resolveRec(parcels, g0, lot), tenfold = E.letterPost(g0, recNow, g0.holdings[lot], use).face * 10;
-  const bids = firms.map((f) => E.offerForPlayer(g0, recNow, f, use, tenfold, 60)).filter((o) => o.res !== null).map((o) => o.bid);
-  if (!bids.some((b) => b > 0)) errs.push("no firm made an offer at ten times the post");
+  // (in a town with hardly a suite open few firms have anywhere else, and one without names no number: look over the towns)
+  const bids = [], offers = () => bids.filter((b) => b > 0).length;
+  for (const seed of [12007, 777, 31337, 550991, 7919]) {
+    if (offers() >= 5) break;
+    const t = seed === 12007 ? here : emptied(played(seed));
+    const rec = E.resolveRec(parcels, t.g0, t.lot), tenfold = E.letterPost(t.g0, rec, t.g0.holdings[t.lot], use).face * 10;
+    E.reading(t.g0, () => { for (const f of t.firms) { const o = E.offerForPlayer(t.g0, rec, f, use, tenfold, 60); if (o.res !== null) bids.push(o.bid); } });
+  }
+  if (offers() < 5) errs.push(`only ${offers()} firms in five towns made an offer at ten times the post`);
   if (bids.some((b) => b >= 0.4)) errs.push(`an offer is floored at ${Math.max(...bids).toFixed(2)} of a post ten times the street's`);
 
   // the street's own tours reach the desk with the option they were ranked on
@@ -220,7 +232,7 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (from < 0 || !/let other = second\.map\(/.test(signAt) || !/deal_eff\(&pick\.side\(\), other\.as_ref\(\)\)/.test(signAt)) errs.push("the street's signing (streetmonth.rs sign_at) does not settle at deal_eff");
 
   if (errs.length) fail(`(v) ${errs.slice(0, 6).join("; ")}`);
-  else ok(`(v) ${toured} toured letters open with tourOpen and ${renewals} renewals at the street's renewal deal, ${came} street tours carry the option, no floor under an offer, the street signs with dealEff`);
+  else ok(`(v) ${toured} toured letters open with tourOpen and ${renewals} renewals at the street's renewal deal, ${came} street tours carry the option, no floor under ${offers()} offers, the street signs with dealEff`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall passed\n");

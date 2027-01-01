@@ -1,6 +1,6 @@
 import { withReadStatus } from "@/iface/runtime";
 import type { buyQuote } from "@/iface/gen/actions";
-import type { LoanProduct } from "@/shared/types/engine/debt";
+import type { LoanOver, LoanProduct } from "@/shared/types/engine/debt";
 import type { ParcelRecord } from "@/data/types";
 import { scheduledPayment } from "@/shared/amortize";
 import { nextCovenantTestMonth, prepayWords, PRODUCTS, STAB_LTV } from "@/shared/debt";
@@ -80,6 +80,14 @@ export function loanWords(p: Terms): string {
   return `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}, ${pay}`;
 }
 
+/** What signing for a loan, paying it down and its floating rate add to its yearly cost, in points, after the all-in rate they are part of. */
+export function overWords(o?: LoanOver): string {
+  if (!o) return "";
+  const parts = ([[o.guarantee, "your guarantee"], [o.principal, "paying principal"], [o.floating, "a floating rate"]] as const)
+    .filter(([x]) => Math.abs(x) >= 0.005).map(([x, k]) => `${x < 0 ? "−" : ""}${Math.abs(x).toFixed(2)} for ${k}`);
+  return parts.length ? `, incl. ${parts.slice(0, -1).join(", ")}${parts.length > 1 ? " and " : ""}${parts.at(-1)}` : "";
+}
+
 /** "5 yr floating": the difference between two loans from one lender, for the lender list. */
 export const loanTerm = (p: Pick<Terms, "termM" | "floating">): string => `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}`;
 
@@ -105,12 +113,13 @@ export function covenantTest(p: Product, q: Quote, month: number, noi: number): 
 /** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */
 export const REFUSED: Record<string, string> = {
   closed: "Not lending now", condition: "Poor condition", minloan: "Below minimum loan", classes: "Apartments only",
-  capital: "Short of capital", borrower: "At its limit for you", guarantor: "Net worth too low",
+  capital: "Short of capital", borrower: "At its limit for you", year: "At its limit for the year", guarantor: "Net worth too low",
 };
 
 /** Why this lender will not lend, for its row. Null when it will. */
 export function refusalReason(q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (q.principal > 0) return null;
+  if ("cashShort" in q && q.cashShort) return `Short ${usd(q.cashShort)} of cash after closing`;
   return REFUSED[q.bind as string] ?? (rec?.class === "land" ? "No loan on this lot" : "NOI too low");
 }
 

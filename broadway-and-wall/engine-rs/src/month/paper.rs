@@ -352,7 +352,6 @@ pub fn buy_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
         obligor: o.obligor.clone(), face: o.face, ratePct: o.ratePct, maturityM: o.maturityM, perf: o.perf, boughtM: month, basis: JsNum(px),
         collected: JsNum(0.0), mods: JsNum(0.0), privateOriginated: None, arrears: None, filedM: None, saleM: None, toldM: None,
     });
-    super::playerloans::bump_lender_rel(s, &o.lender, 3.0);
     let me = super::privatecredit::firm_short(s);
     news(s, NewsItemKind::Deal, format!("{me} has bought the loan on {} from {}: {} owed, for {}. {} now owes you.", o.address, o.lender, money(o.face.0), money(px), o.obligor));
     Ok(format!("Bought for {} cents on the dollar.", crate::fmt::to_fixed(100.0 * o.askPct.0, 0)))
@@ -491,7 +490,6 @@ pub fn discounted_payoff(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     rivaldebt::charge_lender_loss(s, &lender, discount, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()),
         cls: LossClass::Income, how: Some("discounted payoff".into()), why: None }));
-    super::playerloans::bump_lender_rel(s, &lender, -18.0);
     super::playerexit::mark_sponsor(s, SponsorEventKind::Dpo, &rec.address, discount);
     news(s, NewsItemKind::Deal, format!("Discounted payoff · {} · {lender} took {}, {} below the balance. Expect tighter terms from lenders.", rec.address, money(q.px), money(discount)));
     Ok(format!("Paid off for {} cents on the dollar.", crate::fmt::to_fixed(100.0 * q.px / q.bal, 0)))

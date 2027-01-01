@@ -8,7 +8,7 @@
 //! closeRecord, firmLog.ts logFirm / milestone, rivals.ts spinOnEnd / pushLeaver.
 use std::collections::HashMap;
 use crate::fmath::{exp, exp_col, log1p, pow};
-use crate::jsnum::{fixed, max, min, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::tables as T;
@@ -278,14 +278,14 @@ pub(super) fn tenure_start_of(r: &Rival, p: &Person) -> f64 {
 pub(super) fn push_leaver(s: &mut GameState, r: &Rival, p: &Person, why: FounderBidWhy) {
     let m = super::mind::mind_of(s, r);
     let share = 1.0 / max(1.0, m.people.len() as f64);
-    let lender_rel = r.lenderRel.as_ref().map(|l| JsMap::of(l.0.iter().map(|(k, v)| (k.clone(), JsNum(fixed(20.0 + (v.0 - 20.0) * share, 2)))).collect()));
+    let owed5 = r.owed5.as_ref().map(|l| JsMap::of(l.0.iter().map(|(k, v)| (k.clone(), JsNum(crate::jsnum::round(v.0 * share)))).collect()));
     let credit_rec = r.creditRec.as_ref().map(|c| CreditRecord { loans: JsNum(c.loans.0 * share), defaults: JsNum(c.defaults.0 * share) });
     s.founderBids.get_or_insert_with(Vec::new).push(FounderBid {
         readyM: s.month, stem: Some(p.name.clone()), name: None, role: FounderBidRole::Pm, fromFirmId: r.id.clone(), fromFirmName: r.name.clone(),
         openMs: None, person: Some(FounderBidPerson { name: p.name.clone(), born: p.born }), why: Some(why), share: Some(JsNum(share)),
         carry: Some(FounderBidCarry {
             outlook: Some(FounderBidCarryOutlook { optimism: m.outlook.optimism, extrapolation: m.outlook.extrapolation }),
-            fc: r.fc.clone(), lenderRel: lender_rel, creditRec: credit_rec,
+            fc: r.fc.clone(), owed5, creditRec: credit_rec,
         }),
     });
     let text = if why == FounderBidWhy::Blocked {

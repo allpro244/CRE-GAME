@@ -1545,3 +1545,13 @@ The owner: "we could still use alot more variety of towers in all aspects." Elev
 - Left out: an oval tower after 885 Third Avenue. It read as a drum from the play camera and left the corners of its lot open.
 - `mason.gd USUAL` gives each the years and heights of its own time; `FEW` holds the bold ones to two to four a town.
 - Looks only: no price, floor area, zoning or month changes.
+
+## The older landmarks leave the starting towns, 1 January 2027
+
+The owner sent a picture of a stepped tower with blank walls and a dark hipped top, and asked what the "abomination" was. It was the Ziggurat, one of the older landmark forms (`src/godot/signature/`), which every big town began with. Three faults met in it:
+
+- A town's landmark was drawn without its lot, so the full-height block it replaced counted as a neighbor standing against every step above the base, and the steps were bricked up as party walls. Every older landmark with steps had this.
+- Nothing took a town's landmark down. Once the lot was cleared or built on, the old tower stayed. Clearing one in a test town showed it.
+- `landmarks.gd` read a metal above 1 as a share of 255, so gold and steel came out black. Copper came out bright turquoise, because its color is a share of the trim's and was used as it stood.
+
+Nine landmarks of a generated town were drawn as they were and again with the town's own pick for the lot (`mason.gd`). The town's pick looked better on all nine, so a town no longer begins with an older form and the code that placed them is gone. A player can still build them: their metals now have the colors they were given, and their steps have windows. The Ziggurat is retired, and a saved one is drawn as the Sunburst.

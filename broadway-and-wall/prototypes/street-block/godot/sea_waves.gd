@@ -21,8 +21,8 @@ const PEAK := 2.9                 # the commonest wave for that wind and that mu
 # The mean square slope each holds. All of the sea's at 4.5 m/s is 0.026 (Cox and Munk 1954: 0.003 + 0.00512 x the wind), half of
 # it in waves longer than 30 cm (their sea under a film of oil, 0.008 + 0.00156 x the wind). sea.gdshader adds the rest.
 const SLOPES := [0.0055, 0.0125]
-const SHIPS := Vector2(8.0, 18.0)       # ships' waves, metres long,
-const SHIPS_SLOPE := 0.00045            # and how steep they are
+const SHIPS := Vector2(12.0, 26.0)      # ships' waves, metres long,
+const SHIPS_SLOPE := 0.0006             # and how steep they are
 const AGAIN := 600.0              # seconds: then it starts over, with no break
 
 # THE TOWN IN THE WATER. Waves draw what stands on the shore out into long soft columns: the water under a town is dark with its

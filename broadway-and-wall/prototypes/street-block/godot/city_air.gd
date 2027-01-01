@@ -16,7 +16,7 @@ layout(push_constant, std430) uniform P {
 	vec4 beam;       // the lights of the air; w the picture's width
 	vec4 low;        // w its height
 	vec4 level;      // w how clear the air is
-	vec4 side;
+	vec4 side;       // w what the air takes as far as the nearest ground: that much is left out (CLEARED, below)
 } p;
 %s
 void main() {
@@ -36,7 +36,7 @@ void main() {
 	}
 	float a = exp(-p.ahead.w / %f);
 	float fall = -v.y * far / %f;
-	float thick = p.sun.w * far * (abs(fall) > 0.001 ? a * (exp(fall) - 1.0) / fall : a);
+	float thick = max(p.sun.w * far * (abs(fall) > 0.001 ? a * (exp(fall) - 1.0) / fall : a) - p.side.w, 0.0);
 	vec3 left = exp(-thick * air_takes(p.level.w));
 	vec4 c = imageLoad(picture, at);
 	c.rgb = c.rgb * left + air_glow(v, p.sun.xyz, p.beam.rgb, p.low.rgb, p.level.rgb, p.side.rgb, p.level.w) * (1.0 - left);
@@ -80,6 +80,21 @@ func _build() -> void:
 	_nearest = _rd.sampler_create(RDSamplerState.new())
 
 
+# A photographer who takes a city from the air sets the black of the picture by the blocks in front, which takes the haze before
+# them off the whole of it: in 12 daylight photos from 900 m the darkest twentieth of the nearest blocks has the code 5 to 20 of
+# 255, 4 to 5 km off 22 to 101. Haze laid from the eye on gave the nearest 40 to 50. So it begins at the nearest ground in the
+# picture (as if that much of it were taken off and the rest brought back to its light). Along a street that is a few metres.
+const CLEARED := 0.9
+
+# how far off that is: `ahead` the way the camera looks, `up` half the picture's height at one metre. Level or up from a roof there is
+# hardly any ground to be seen: it stays at 3.3 times the eye's height, or the haze would draw back to the horizon and then snap on.
+static func nearest_ground(height: float, ahead: Vector3, up: Vector3) -> float:
+	if height <= 0.5: return 0.0
+	var low := ahead - up
+	var down := 1.0 if -ahead.y > cos(atan(up.length())) else -low.y / low.length()      # (1: it sees what lies straight below)
+	return height / maxf(down, 0.3)
+
+
 # `lost` the share of light the air takes a metre, at the ground (photo_look.gd)
 func light(day: Dictionary, lost: float) -> void:
 	var a := PackedFloat32Array([day.dir.x, day.dir.y, day.dir.z, lost])
@@ -104,6 +119,7 @@ func _render_callback(_when: int, data: RenderData) -> void:
 	push.append_array(_air)
 	push[19] = size.x
 	push[23] = size.y
+	push[31] = CLEARED * _air[3] * nearest_ground(eye.origin.y, f, u) * (1.0 - exp(-push[11] / HAZE_HEIGHT)) * HAZE_HEIGHT / push[11]
 	var picture := RDUniform.new()
 	picture.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 	picture.binding = 0

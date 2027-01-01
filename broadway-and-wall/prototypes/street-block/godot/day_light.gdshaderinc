@@ -3,7 +3,8 @@
 global uniform vec4 day_sun;     // toward it; w how much of a lid the clouds are
 global uniform vec4 day_beam;    // a quarter of the sun's light; w see day_sky's `gain`
 global uniform vec4 day_low;     // what the air hands on: from below, from the horizon, more toward the sun; the sky's own two
-                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium; 0 above)
+                                 // (day_low.w: haze a metre where no pass lays it over the picture, on Low and Medium, and 0 above;
+                                 // day_side.w: how far off it begins there, city_air.gd CLEARED)
 global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
@@ -39,7 +40,7 @@ vec3 air_from(vec3 v) {
 // Above Medium the haze is a pass over the finished picture (city_air.gd) and this adds nothing.
 vec4 haze_to(vec3 v, float way, vec4 over) {
 	if (day_low.w <= 0.0) return over;
-	vec3 air = 1.0 - exp(-day_low.w * way * air_takes(day_dome.w));
+	vec3 air = 1.0 - exp(-day_low.w * max(way - day_side.w, 0.0) * air_takes(day_dome.w));
 	float all = 1.0 - (1.0 - over.a) * (1.0 - air.g);
 	return vec4((over.rgb * over.a * (1.0 - air) + air_from(v) * air) / max(all, 0.0001), all);
 }
@@ -63,9 +64,9 @@ vec3 sea_out(vec3 at) {
 // olive brown under the eye and a pale grey far out, blue over red from 0.6 to 1.5. The harbour gives back 3 to 4 parts in a hundred
 // of the light that goes in, less of the blue (silt, and what the rivers bring from the woods). And the sky in it is far paler than
 // over it: with the sky as it is drawn overhead the sea came out twice as blue as theirs.
-const vec3 SEA_BODY = vec3(0.0395, 0.0362, 0.0245);
+const vec3 SEA_BODY = vec3(0.038, 0.0373, 0.022);
 const float SEA_SLOPES = 0.026;
-const float SEA_PALE = 0.75;      // how far the blue and the red of the sky in it go to its green
+const float SEA_PALE = 0.6;      // how far the blue and the red of the sky in it go to its green
 
 // how much of the sky waves of mean square slope `spread` mirror, seen at `c`, the cosine to their mean slope's normal
 float sea_mirror(float c, float spread) {

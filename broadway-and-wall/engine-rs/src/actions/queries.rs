@@ -173,7 +173,7 @@ fn read(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (s, parcels, bbl)
         "holderOf" => ans(lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
-            crate::month::owners::holder_of(s, p, &mut snap, &b).map_or(Value::Null, |h| json(&h))
+            crate::month::owners::named_on(s, p, &mut snap, &b).map_or(Value::Null, |h| json(&h))
         })),
         // (s, bbl): the firm itself
         "ownerOf" => ans(crate::month::deskcalls::owner_of(s, &b).map_or(Value::Null, |i| json(&s.rivals[i]))),

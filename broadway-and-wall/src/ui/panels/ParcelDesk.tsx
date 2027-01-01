@@ -339,7 +339,7 @@ function ParcelPanelInner({
         if (holding) return null;
         const o = ownerAt(game, parcels, selectedBBL);
         if (!o) return null;
-        if (o.publicOwner) return <div className="hint">{o.note}</div>;
+        if (o.publicOwner || o.kind === "lender") return <div className="hint">{o.note}</div>;
         const others = o.book.filter((b) => b !== selectedBBL);
         return (
           <div className="hint">

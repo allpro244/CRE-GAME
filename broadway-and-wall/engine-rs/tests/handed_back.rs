@@ -176,6 +176,12 @@ fn its_sale_pays_the_lender_then_you() {
             // the lenders end up short of their loans by what the sale did not bring, and no more
             let end = lost.0 + lost.1 - gain;
             assert!((end - max(0.0, owed + second - net)).abs() < 2.0 * WITHIN, "{case}: in the end they lost {end}");
+            // the first loan is paid first: the second lender bears what is missing until its loan is gone
+            if !junior {
+                let (a, z) = at(|s, _| (was.0 - capital(s, BANK), was.1 - capital(s, MEZZ)));
+                let (a1, z1) = (max(0.0, owed - net), second - min(second, max(0.0, net - owed)));
+                assert!((a - a1).abs() < 2.0 * WITHIN && (z - z1).abs() < 2.0 * WITHIN, "{case}: the first lender lost {a:.0} and the second {z:.0}, not {a1:.0} and {z1:.0}");
+            }
             at(|s, _| {
                 let e = s.exits.last().unwrap();
                 assert_eq!(e.resold.is_some(), yours > 0.0, "{case}: {e:?}");
@@ -183,6 +189,51 @@ fn its_sale_pays_the_lender_then_you() {
             });
         }
     }
+}
+
+/// A building handed back with a second loan on it: the second lender's loan is on its books until the sale pays it, in your name.
+#[cfg_attr(test, test)]
+fn a_second_loan_waits_for_the_sale() {
+    in_default(300_000.0, 200_000.0, false);
+    let was = at(|s, p| lent(s, p, MEZZ));
+    hand_back();
+    at(|s, p| {
+        assert_eq!(lent(s, p, MEZZ), was, "it is off the lender's books and nobody paid it");
+        let rows = engine_rs::actions::loanbook::city_loan_book(s, p, &mut lots::TownSnap::new(s, p));
+        let mine: Vec<&serde_json::Value> = rows.as_array().unwrap().iter().filter(|r| r["bbl"] == DEED).collect();
+        assert_eq!(mine.len(), 1, "{mine:?}");
+        assert!(mine[0]["holder"] == MEZZ && mine[0]["balance"] == 200_000.0 && mine[0]["name"] == BANK, "{:?}", mine[0]);
+        transfer::owner_sells(s, p, DEED, 400_000.0);
+        assert_eq!(was - lent(s, p, MEZZ), 200_000.0, "paid, and still on the lender's books");
+        let log = s.lenders.as_ref().unwrap().iter().find(|l| l.name == MEZZ).unwrap().lossLog.clone().unwrap();
+        assert!(log.iter().any(|x| x.bbl.as_deref() == Some(DEED) && x.borrower == "You"), "its loss is not on your loan: {log:?}");
+    });
+}
+
+/// An older save's building with investors in it: what its sale brings over the debt is theirs by what they put in, as its tax is.
+#[cfg_attr(test, test)]
+fn its_sale_pays_your_part_of_a_deal_with_investors() {
+    let got = |lp: f64| {
+        in_default(555_958.0, 0.0, false);
+        at(|s, _| {
+            let m = s.month.0;
+            (s.facility, s.fund) = (None, None);
+            s.holdings.get_mut(DEED).unwrap().jv = None;
+            if lp > 0.0 { s.syndications = Some(serde_json::from_value(json!({ DEED: { "bbl": DEED, "investor": "the investors", "formedM": m - 74.0, "lpShare": lp, "lpCommit": 100e3, "lpCalled": 100e3, "lpDist": 0,
+                "gpIn": 100e3, "gpDist": 0, "hurdles": [0.08, 0.14], "promotes": [0.2, 0.3], "lpBal": [100e3, 100e3], "gpBal": 100e3, "lpCap": 100e3, "gpCap": 100e3, "pending": 0, "tagged": 0,
+                "settled": 0, "lpFlows": [m - 74.0, -100e3] } })).unwrap()); }
+        });
+        hand_back();
+        kept_books("its sale", || at(|s, p| {
+            let (cash, taxes) = (s.cash.0, s.taxesPaid.0);
+            transfer::owner_sells(s, p, DEED, 2_000_000.0);
+            s.cash.0 - cash + s.taxesPaid.0 - taxes
+        }))
+    };
+    let over = round(2_000_000.0 * (1.0 - COSTS) - 555_958.0);
+    let (all, half) = (got(0.0), got(0.5));
+    assert!((all - over).abs() < 2.0, "{all} of {over}");
+    assert!((half - 0.5 * over).abs() < 2.0, "{half} of {over}, with investors who put in half");
 }
 
 /// A building your fund owned, or you and your fund did: what is over the debt goes to each by its share, and after the fund has
@@ -238,6 +289,59 @@ fn a_firm_with_your_loan_gets_the_building() {
     });
 }
 
+/// Land you leased to a builder that is still building goes back to your lender with the lease on it: the builder's job is not
+/// a reason to take the land off the market, which left it with nobody and then with a made-up owner.
+#[cfg_attr(test, test)]
+fn leased_land_is_its_lenders_to_sell_while_the_tenant_builds() {
+    in_default(555_958.0, 0.0, false);
+    let lot = at(|s, p| {
+        let lot = s.listings.iter().find(|l| l.sellerId.is_none() && l.receiverFor.is_none() && l.halfBuilt.is_none() && p.get(&l.bbl).is_some_and(|x| x.class == AssetClass::Land && x.lotArea.0 > 2_500.0)
+            && !s.cityJobs.iter().flatten().any(|j| j.bbl == l.bbl)).unwrap().bbl.clone();
+        let m = s.month.0;
+        let mut h = s.holdings.get(DEED).unwrap().clone();
+        (h.bbl, h.tenants, h.groundLeased) = (lot.clone(), vec![], Some(true));
+        let l = h.loan.val_mut().unwrap();
+        (l.balance, l.principal) = (JsNum(200_000.0), JsNum(200_000.0));
+        s.holdings.set(&lot, h);
+        s.listings.retain(|l| l.bbl != lot);
+        s.streetDeedHolder.as_mut().unwrap().remove(&lot);
+        s.streetLoans.as_mut().unwrap().remove(&lot);
+        s.groundLeases.get_or_insert_with(JsMap::new).set(&lot, serde_json::from_value(json!({ "bbl": lot, "startM": m - 3.0, "endM": m + 897.0, "rentYr": 30e3, "stepPct": 0.1, "stepEveryM": 120, "lastStepM": m - 3.0,
+            "tenant": "a builder", "use": "retail", "sf": 4000, "floors": 1 })).unwrap());
+        s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(json!({ "bbl": lot, "use": "retail", "sf": 4000, "floors": 1, "startM": m, "deliverM": m + 14.0, "groundLease": true, "mix": { "retail": 1 } })).unwrap());
+        let w = s.workouts.as_mut().unwrap();
+        let mut x = w.get(DEED).unwrap().clone();
+        x.bbl = lot.clone();
+        w.set(&lot, x);
+        lot
+    });
+    kept_books("handing it back", || act("deedInLieu", json!([lot])).unwrap());
+    at(|s, _| assert!(s.holdings.get(&lot).is_none() && s.cityGroundLeases.as_ref().unwrap().get(&lot).is_some()));
+    let months = play_until_sold(&[(&lot, BANK)], 24);
+    println!("sold after {months:?} months");
+}
+
+/// The city builds its parks and stations on land nobody has a claim on: a lot a lender or a trust is selling, by itself or in a
+/// package, is as taken as a firm's. It took them and paid nobody.
+#[cfg_attr(test, test)]
+fn the_city_leaves_a_lenders_lot_alone() {
+    town(YEAR10);
+    at(|s, p| {
+        let free = |s: &GameState, b: &str| !engine_rs::month::demand::deed_taken(s, b);
+        let lot = p.0.iter().find(|(b, x)| x.class == AssetClass::Land && free(s, b)).unwrap().0.clone();
+        let li: Listing = serde_json::from_value(json!({ "bbl": lot, "ask": 300e3, "listedM": s.month.0, "expiresM": s.month.0 + 9.0, "distress": true, "reason": "receiver" })).unwrap();
+        s.listings.retain(|l| l.bbl != lot);
+        s.listings.push(li);
+        assert!(free(s, &lot), "a lot a private owner is selling");
+        s.listings.last_mut().unwrap().receiverFor = Some(BANK.into());
+        assert!(!free(s, &lot), "a lender's lot");
+        s.listings.pop();
+        s.portfolios.get_or_insert_with(Vec::new).push(serde_json::from_value(json!({ "id": "pf-t", "bbls": [lot], "ask": 1e6, "gross": 1e6, "listedM": s.month.0, "expiresM": s.month.0 + 9.0, "cuts": 0,
+            "sellerLender": BANK, "reo": true, "reason": "" })).unwrap());
+        assert!(!free(s, &lot), "a lot in a lender's package");
+    });
+}
+
 #[cfg_attr(test, test)]
 fn you_can_buy_it_back() {
     in_default(1_500_000.0, 0.0, false);
@@ -249,6 +353,46 @@ fn you_can_buy_it_back() {
         assert_eq!(s.comps.as_ref().unwrap().iter().rev().find(|c| c.bbl == DEED).unwrap().seller, BANK);
         assert!(capital(s, BANK) > c, "its sale over the lender's book made none of its loss good");
     });
+}
+
+/// While its lender sells it, the register's private owner is not on the page, does not answer for it and is not the one you deal with.
+#[cfg_attr(test, test)]
+fn the_seller_is_named_and_no_made_up_owner() {
+    use engine_rs::month::owners;
+    let read = |name: &str, args: serde_json::Value| -> serde_json::Value { serde_json::from_str(engine_rs::iface_call(name, &args.to_string(), true).split_once('\u{1}').unwrap().1).unwrap() };
+    in_default(1_500_000.0, 0.0, false);
+    hand_back();
+    // (the owner the register gives every deed no firm has, and an old quarrel of yours with them)
+    let (them, ask) = at(|s, p| {
+        (s.cash, s.fund) = (JsNum(9e6), None);
+        let h = owners::holder_of(s, p, &mut lots::TownSnap::new(s, p), DEED).unwrap();
+        s.holderRel.get_or_insert_with(JsMap::new).set(&h.id, serde_json::from_value(json!({ "coldUntilM": s.month.0 + 24.0, "offences": 1 })).unwrap());
+        (h, for_sale(s, DEED).unwrap().ask.0)
+    });
+    let (named, view, card) = (read("holderOf", json!([DEED])), read("ownerAt", json!([DEED])), read("situationCard", json!([DEED])));
+    assert!(named["name"] == BANK && view["name"] == BANK && card["name"] == BANK, "{} {} {}", named["name"], view["name"], card["name"]);
+    assert!(named["kind"] == "lender" && view["kind"] == "lender" && view["book"] == json!([DEED]) && card["yearsHeld"] == 0.0 && card["estate"].is_null(), "{view} {card}");
+    let all = read("allOwners", json!([]));
+    assert!(all.as_array().unwrap().iter().all(|o| !o["book"].as_array().unwrap().iter().any(|b| b == DEED)), "it is in an owner's book");
+    assert!(read("coldOnDeed", json!([DEED])).is_null(), "{} will not sell it to you", them.name);
+    act("negotiate", json!([DEED, round(ask * 0.93)])).unwrap();
+    kept_books("buying it", || act("executePurchase", json!([DEED, ask, "cash", false, 1])).unwrap());
+    at(|s, _| assert!(s.holderRel.as_ref().unwrap().0.iter().all(|(id, r)| (*id != them.id || r.deals.is_none()) && !id.starts_with("x:")), "you dealt with {}", them.name));
+}
+
+/// Nor can you call that owner about a building its lender is selling in a package.
+#[cfg_attr(test, test)]
+fn nobody_else_answers_for_a_lenders_package() {
+    town(YEAR10);
+    let lot = at(|s, p| {
+        let free: Vec<String> = p.0.iter().filter(|(b, x)| x.class != AssetClass::Land && x.bldgArea.0 > 0.0 && s.holdings.get(b).is_none() && engine_rs::month::owners::holder_of(s, p, &mut lots::TownSnap::new(s, p), b).is_some()
+            && !s.listings.iter().any(|l| l.bbl == *b) && s.approaches.get(b).is_none()).take(2).map(|x| x.0.clone()).collect();
+        s.portfolios.get_or_insert_with(Vec::new).push(serde_json::from_value(json!({ "id": "pf-t", "bbls": free, "ask": 1e6, "gross": 1e6, "listedM": s.month.0, "expiresM": s.month.0 + 9.0, "cuts": 0,
+            "sellerLender": BANK, "reo": true, "reason": "" })).unwrap());
+        free[0].clone()
+    });
+    let e = act("approachOwner", json!([lot])).expect_err("somebody else sells it");
+    assert!(e.contains(BANK), "{e}");
 }
 
 // ---------------------------------------------------------------- 2. your fund's buildings, when its time is up
@@ -310,6 +454,24 @@ fn your_funds_trust_holds_its_buildings_and_owes_their_loans() {
     at(|s, _| assert_eq!((capital(s, BANK), capital(s, MEZZ)), (was.2, was.3), "a lender lost money before anything was sold"));
     quarter();
     now("at the next quarter");
+}
+
+/// A portfolio loan is yours and its cash goes to you, so your fund's buildings cannot back one: you had the money, and at the
+/// fund's end its trust had the buildings free of the loan.
+#[cfg_attr(test, test)]
+fn your_funds_buildings_cannot_back_your_loan() {
+    let own = fund_over();
+    at(|s, _| for b in &own { s.holdings.get_mut(b).unwrap().loan = Nullable::Null; s.holdings.get_mut(b).unwrap().mezz = None; });
+    let cash = at(|s, _| s.cash.0);
+    let bar = |b: &str| at(|s, p| {
+        let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), b).unwrap();
+        engine_rs::actions::quotes::pledge_bar(s, &rec, s.holdings.get(b).unwrap())
+    });
+    for b in &own { assert_eq!(bar(b).as_deref(), Some("The fund owns this building, so it cannot back your portfolio loan."), "{b}"); }
+    for product in ["savings", "harbor", "pelican", "commercial", "insurance"] { assert!(act("openFacility", json!([own, product, 0.5])).is_err(), "{product} lent on them"); }
+    at(|s, _| assert!(s.facility.is_none() && s.cash.0 == cash));
+    at(|s, _| for b in &own { s.holdings.get_mut(b).unwrap().fundOwned = None; });
+    for b in &own { assert_eq!(bar(b), None, "{b} is yours"); }
 }
 
 /// The price pays the loans, first the first. What is over goes to the investors, out of town, and none of it to you.
@@ -376,13 +538,16 @@ fn the_trust_sells_to_a_firm_or_to_you() {
 
 // ---------------------------------------------------------------- 3. a job sold as it stands
 /// Your fund's job, with `owed` drawn on its construction loan, and the job stopped: who lent on it.
-fn stop_the_job(owed: f64) -> String {
+fn stop_the_job(owed: f64) -> String { stop_with(owed, None) }
+/// (`spent`: of the fund's own money, where it is more than the recorded game's)
+fn stop_with(owed: f64, spent: Option<f64>) -> String {
     town(YEAR1);
     let bank = at(|s, _| {
         let m = s.month.0;
         s.holdings.get_mut(SITE).unwrap().fundOwned = Some(true);
         let d = s.developments.get_mut(SITE).unwrap();
         (d.drawn, d.loanBalance) = (JsNum(owed), JsNum(owed));
+        if let Some(x) = spent { d.equitySpent = JsNum(x); }
         s.fund = Some(Nullable::Val(serde_json::from_value(json!({ "raisedM": m - 6.0, "size": 5e6, "gpCommit": 150e3, "ffCommit": 4.85e6, "called": 5e6, "uncalled": 0, "cash": 3e6, "distributed": 0,
             "promotePaid": 0, "prefAccrued": 0, "investEndM": m + 60.0, "lifeEndM": m + 120.0, "pref": 0.08, "promote": 0.2 })).unwrap()));
         s.developments.get(SITE).unwrap().lender.clone().unwrap()
@@ -403,6 +568,28 @@ fn whoever_took_the_job_has_it_for_sale() {
         });
         quarter();
         at(|s, _| assert!(stays(s, SITE, holder, "at the next quarter")));
+    }
+}
+
+/// Stopping a job pays you for the work in it, and a builder pays far less for a stalled site. Stopped and bought back at that, the
+/// job paid you for stopping it, as often as you liked. You can have it back for what it was taken at, and no less.
+#[cfg_attr(test, test)]
+fn a_stopped_job_is_not_sold_back_for_less() {
+    for owed in [26_005.0, 900_000.0] {
+        stop_with(owed, Some(2_000_000.0));
+        let (took, ask) = at(|s, _| {
+            (s.cash, s.loc.balance) = (JsNum(2e7), JsNum(0.0));
+            s.fund.as_mut().unwrap().val_mut().unwrap().cash = JsNum(0.0);
+            (s.exits.last().unwrap().price.0, for_sale(s, SITE).unwrap().ask.0)
+        });
+        assert!(ask < took, "{owed} owed: for sale at {ask}, taken at {took}");
+        for (name, args) in [("executePurchase", json!([SITE, ask, "cash", false, 1])), ("buyListing", json!([SITE, "cash", 1])), ("buyListing", json!([SITE, "cash", 1, round(ask * 0.7)])), ("negotiate", json!([SITE, ask])), ("negotiate", json!([SITE, took - 1.0]))] {
+            let e = act(name, args).expect_err(&format!("{owed} owed: {name} sold it back for less than {took}"));
+            assert!(e.contains("will not sell it back to you for less"), "{name}: {e}");
+        }
+        at(|s, _| assert!(s.talks.as_ref().is_none_or(|t| t.get(SITE).is_none()), "a contract that cannot close"));
+        kept_books("buying it back", || act("executePurchase", json!([SITE, took, "cash", false, 1])).unwrap());
+        at(|s, _| assert!(s.holdings.get(SITE).is_some() && for_sale(s, SITE).is_none()));
     }
 }
 
@@ -482,14 +669,22 @@ fn no_partners_of_a_closed_firm_bid_at_auctions() {
 fn main() {
     a_building_handed_back_is_its_lenders_to_sell();
     its_sale_pays_the_lender_then_you();
+    a_second_loan_waits_for_the_sale();
+    its_sale_pays_your_part_of_a_deal_with_investors();
     its_sale_pays_you_and_your_fund();
     a_firm_with_your_loan_gets_the_building();
+    leased_land_is_its_lenders_to_sell_while_the_tenant_builds();
+    the_city_leaves_a_lenders_lot_alone();
     you_can_buy_it_back();
+    the_seller_is_named_and_no_made_up_owner();
+    nobody_else_answers_for_a_lenders_package();
     your_funds_trust_holds_its_buildings_and_owes_their_loans();
+    your_funds_buildings_cannot_back_your_loan();
     the_trusts_sale_pays_its_loans();
     a_firm_with_the_loan_is_paid_by_the_sale();
     the_trust_sells_to_a_firm_or_to_you();
     whoever_took_the_job_has_it_for_sale();
+    a_stopped_job_is_not_sold_back_for_less();
     its_sale_pays_who_took_it();
     a_builder_buys_it_from_who_took_it();
     a_deals_investors_keep_the_building_they_took();

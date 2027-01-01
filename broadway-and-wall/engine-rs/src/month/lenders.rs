@@ -154,7 +154,7 @@ fn city_loan_book(s: &GameState) -> Vec<BookLoan> {
             push(x.lender.clone(), false, true, x.balance.0 * oo(x.share, 1.0), st_of(x.status.as_str()), cls_of(&x.klass, Some(&x.product)), Some(x.ratePct.0), Some(x.originM.0));
         }
     }
-    for (_, lender, second, balance) in super::portfolios::trust_loans(s) {
+    for (_, _, lender, second, balance) in super::portfolios::owed_till_sold(s) {
         push(lender.to_string(), false, !second, balance, St::Current, if second { "junior" } else { "income" }, None, None);
     }
     for r in &s.rivals {

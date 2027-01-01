@@ -68,6 +68,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if !entity && o.receiver_for.is_none() && !s.talks.as_ref().and_then(|t| t.get(bbl)).is_some_and(|t| t.agreed == Some(true)) {
         if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Err(why); }
     }
+    if let Some(why) = crate::month::winddown::not_back_to_you(s, bbl, price).filter(|_| !entity) { return Err(why); }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
     let split = if entity { 0.0 } else { buy::fund_split_of(s, p, bbl, price) };
     let from_fund = split >= 1.0;
@@ -196,8 +197,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         holding.condition = serde_json::from_value(serde_json::json!(cond_grade(ci))).expect("a grade");
     }
     {
-        let held = { let mut snap = TownSnap::new(n, p); crate::month::owners::holder_of(n, p, &mut snap, bbl) };
-        if let Some(h) = held { takeover::credit_holder(n, &h.id); }
+        let held = { let mut snap = TownSnap::new(n, p); crate::month::owners::named_on(n, p, &mut snap, bbl) };
+        if let Some(h) = held.filter(|h| h.kind != SellerKind::Lender) { takeover::credit_holder(n, &h.id); }
     }
     // the paper: the listing's disclosed roll, else an approach the owner did not refuse
     enum Paper { L(Listing), A(Approach) }

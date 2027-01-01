@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::fmt::number_to_string;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, GameState, Holder, HolderTier, ParcelRecord, SellerKind};
-use crate::state::JsMap;
+use crate::state::{JsMap, JsNum};
 use super::lots;
 use super::tables as T;
 
@@ -291,4 +291,13 @@ pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str
 pub fn holder_of(s: &GameState, parcels: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<Holder> {
     let rec = lots::resolve_rec(parcels, s, snap, bbl)?;
     holder_of_rec(s, parcels, bbl, &rec)
+}
+/// WHO A DEED'S SELLER OR OWNER IS SAID TO BE, on a page or in a deal: the register's owner, or the lender, trust or receiver selling it
+/// (portfolios.rs lenders_sales), which is nobody's owner. The register names an owner for every deed no firm has, and that one is
+/// not the seller's: a quarrel with them, their books and their estate have nothing to do with the sale.
+pub fn named_on(s: &GameState, parcels: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<Holder> {
+    let h = holder_of(s, parcels, snap, bbl)?;
+    let Some(who) = super::portfolios::sells_for(s, bbl) else { return Some(h) };
+    let since = s.lastTradeM.as_ref().and_then(|t| t.get(bbl)).map_or(s.month.0, |m| m.0);
+    Some(Holder { id: format!("x:{who}"), name: super::talks::cap(who), kind: SellerKind::Lender, tier: HolderTier::Small, since: JsNum(super::holdertax::year_of_month(since).floor()), note: format!("{} has it for sale.", super::talks::cap(who)) })
 }

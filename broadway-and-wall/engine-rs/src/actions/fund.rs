@@ -162,13 +162,13 @@ fn lend_to_fund(s: &mut GameState, on: bool) -> Outcome {
     s.fund.as_mut().and_then(|f| f.val_mut()).unwrap().lend = Some(on);
     Outcome::default()
 }
-/// A job the fund cannot pay for, sold as it stands: a receiver takes it (month/winddown.rs), and what is over its loans
+/// A job the fund cannot pay for: a receiver takes it as it stands (month/winddown.rs) and sells it, and what is over its loans
 /// is the fund's.
 fn stop_fund_job(s: &mut GameState, bbl: &str) -> Outcome {
     if live_fund(s).is_none() { return Outcome::err("You have no fund."); }
     if !s.holdings.get(bbl).is_some_and(|h| h.fundOwned == Some(true)) || s.developments.get(bbl).is_none() { return Outcome::err("The fund has no job here."); }
     let r = with_town(s, |s, dv, p, snap| crate::month::winddown::receiver_takes_job(s, dv, p, snap, bbl));
-    news(s, NewsItemKind::Warn, format!("Job stopped · {} · sold as it stands for {}. {}", r.address, money(r.gross),
+    news(s, NewsItemKind::Warn, format!("Job stopped · {} · taken as it stands at {}. {}", r.address, money(r.gross),
         if r.surplus > 0.0 { format!("{} to the fund after its loans.", money(r.surplus)) } else { "All of it went to its lender.".into() }));
     Outcome::default()
 }

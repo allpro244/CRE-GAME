@@ -72,14 +72,24 @@ pub fn held_for_sale(s: &GameState, p: &P, rec: &ParcelRecord, holder: &str, wor
     li
 }
 
-/// A LOAN STILL OWED ON A BUILDING FOR SALE: a fund's trust takes its buildings with their mortgages (winddown.rs), and its listing
-/// says what each lender is owed, "loan:" the first loan and "mezz:" the second. It is on the lender's books until the sale pays it.
-/// A "bank:" has written its part off already, and only gets some of it back.
+/// WHO IS SELLING A BUILDING THAT ONLY ITS LENDERS HAVE A CLAIM ON, by itself or in a package: (the building, the lender, trust or
+/// receiver). It is theirs until it sells, and no private owner's. (A firm's that its lender is selling is the firm's until then.)
+pub fn lenders_sales(s: &GameState) -> impl Iterator<Item = (&str, &str)> {
+    s.listings.iter().filter_map(|l| Some((l.bbl.as_str(), l.receiverFor.as_deref()?)))
+        .chain(s.portfolios.iter().flatten().filter(|pf| pf.reo == Some(true)).filter_map(|pf| Some((pf.sellerLender.as_deref()?, &pf.bbls))).flat_map(|(who, bbls)| bbls.iter().map(move |b| (b.as_str(), who))))
+        .filter(|x| !x.1.is_empty())
+}
+pub fn sells_for<'a>(s: &'a GameState, bbl: &str) -> Option<&'a str> { lenders_sales(s).find(|x| x.0 == bbl).map(|x| x.1) }
+
+/// A LOAN STILL OWED ON A BUILDING FOR SALE: a fund's trust takes its buildings with their mortgages (winddown.rs), the lender you handed
+/// a building to takes it under any second loan (playerworkout.rs), and its listing says what each lender is owed, "loan:" the first
+/// loan and "mezz:" the second. It is on the lender's books until the sale pays it. A "bank:" has written its part off already, and
+/// only gets some of it back.
 fn still_owed(to: &str) -> Option<(&str, bool)> { to.strip_prefix("loan:").map(|l| (l, false)).or_else(|| to.strip_prefix("mezz:").map(|l| (l, true))) }
-/// Those loans: (the building, the lender, whether it is a second loan, the balance).
-pub fn trust_loans(s: &GameState) -> impl Iterator<Item = (&str, &str, bool, f64)> {
-    s.listings.iter().filter_map(|l| Some((l.bbl.as_str(), l.reoSurplus.as_ref()?.juniors.as_ref()?)))
-        .flat_map(|(b, js)| js.iter().filter_map(move |j| still_owed(&j.to).map(|(l, second)| (b, l, second, j.amt.0))))
+/// Those loans: (the building, who is selling it, the lender, whether it is a second loan, the balance).
+pub fn owed_till_sold(s: &GameState) -> impl Iterator<Item = (&str, &str, &str, bool, f64)> {
+    s.listings.iter().filter_map(|l| Some((l.bbl.as_str(), l.receiverFor.as_deref().unwrap_or(""), l.reoSurplus.as_ref()?.juniors.as_ref()?)))
+        .flat_map(|(b, who, js)| js.iter().filter_map(move |j| still_owed(&j.to).map(|(l, second)| (b, who, l, second, j.amt.0))))
 }
 
 /// auction.ts settleReoSurplus: what an REO's sale clears over the desk's claim goes to the junior liens in priority,
@@ -91,7 +101,9 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     for j in x.juniors.iter().flatten() {
         let amt = min(rest, round(j.amt.0));
         if let Some((lender, second)) = still_owed(&j.to) {
-            super::rivaldebt::charge_lender_loss(s, lender, round(j.amt.0) - amt, Some(super::rivaldebt::Who { borrower: "your old fund's trust".into(), id: None, bbl: Some(bbl.to_string()),
+            // (the trust's loans, or yours on a building you handed back)
+            let (borrower, id) = if x.owner == "x:investors" { ("your old fund's trust", None) } else { ("You", Some("player".to_string())) };
+            super::rivaldebt::charge_lender_loss(s, lender, round(j.amt.0) - amt, Some(super::rivaldebt::Who { borrower: borrower.into(), id, bbl: Some(bbl.to_string()),
                 cls: if second { crate::state::types::LossClass::Junior } else { crate::state::types::LossClass::Income }, how: Some("sold for less than its loan".into()), why: None }));
         } else if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl, None); }
         rest -= amt;

@@ -7333,7 +7333,8 @@ export interface LoanCompete {
  * "bank:<lender>", "fund:<raisedM>:<share>" (you and your fund), "x:<who>"
  * (out of town: a trust's investors, a receiver). A junior "loan:<lender>" or
  * "mezz:<lender>" is a loan still owed on a building of your old fund's trust
- * (winddown.rs): on that lender's books until the sale pays it.
+ * (winddown.rs) or on one you handed back (playerworkout.rs): on that lender's
+ * books until the sale pays it.
  */
 export interface ReoSurplus {
     claim: number;

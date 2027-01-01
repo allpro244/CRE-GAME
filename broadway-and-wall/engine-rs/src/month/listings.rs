@@ -395,7 +395,8 @@ fn same_tenants(a: &[Tenant], b: &[Tenant]) -> bool {
 }
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
-    let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
+    // (a ground tenant's job is the tenant's: the land under it stays for sale)
+    let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| j.orphaned != Some(true) && j.groundLease != Some(true)).map(|j| j.bbl.clone()).collect();
     if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }

@@ -281,6 +281,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
     if s.holdings.get(bbl).is_some() { return Outcome::err("You own it."); }
     if s.listings.iter().any(|l| l.bbl == bbl) { return Outcome::err("Already listed. See the Market tab."); }
+    if let Some(who) = crate::month::portfolios::sells_for(s, bbl).filter(|_| owner_ix(s, bbl).is_none()) { return Outcome::err(format!("{} has it for sale in a package. See the Market tab.", crate::month::talks::cap(who))); }
     if let Some(j) = s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.orphaned != Some(true)) {
         let who = j.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)).map_or("Another owner", |r| r.name.as_str());
         return Outcome::err(format!("{who} is {}. Not for sale until the work is done, due {}.", if j.shell.is_some() { "converting the building" } else { "building here" }, crate::month::econ::month_label(j.deliverM.0)));

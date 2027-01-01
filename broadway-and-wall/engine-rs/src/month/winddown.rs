@@ -82,6 +82,17 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     Receivered { address: rec.address.clone(), sunk, gross, surplus, shortfall }
 }
 
+/// WHO TOOK A JOB FROM YOU DOES NOT SELL IT BACK TO YOU FOR LESS: why not, where `price` is under what it was taken at. You were paid
+/// for about half of the work in it and a builder pays far less for a stalled site, so stopping it and buying it back paid you.
+pub(crate) fn not_back_to_you(s: &GameState, bbl: &str, price: f64) -> Option<String> {
+    let li = s.listings.iter().find(|l| l.bbl == bbl && l.halfBuilt.is_some())?;
+    // (only a job of yours is listed so: a firm's stalled job has the firm to pay)
+    if !li.reoSurplus.as_ref().is_some_and(|x| x.owner == "x:receiver" || x.owner.starts_with("bank:")) { return None; }
+    let took = s.exits.iter().rev().find(|e| e.bbl == bbl && e.forced == Some(true))?.price.0;
+    (price < took).then(|| format!("{} took this job from you at ${} and will not sell it back to you for less.",
+        super::talks::cap(li.receiverFor.as_deref().unwrap_or(RECEIVER)), crate::fmt::to_locale_string(round(took))))
+}
+
 /// sim.ts windDownFund.
 pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     let Some(Nullable::Val(f)) = &s.fund else { return };
@@ -148,7 +159,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         if let Some(w) = s.workouts.as_mut() { w.remove(b); }
         s.lois.retain(|l| &l.bbl != b);
         // THE TRUST HAS IT FOR SALE, its mortgages still on it: each stays on its lender's books until the sale pays it
-        // (portfolios.rs trust_loans), and the building's rent carries it until then. What is over them is the investors', out of town:
+        // (portfolios.rs owed_till_sold), and the building's rent carries it until then. What is over them is the investors', out of town:
         // your own part of the trust is the note below.
         if let Some(rec) = rec {
             let owe = |to: String, amt: f64| ReoSurplusJuniorsItem { to, amt: JsNum(amt) };

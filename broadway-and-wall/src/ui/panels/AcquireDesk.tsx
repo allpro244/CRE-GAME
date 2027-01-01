@@ -980,8 +980,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // register's name, its tax status, the deed's last sale, an estate's due
   // date, the listing's term. Its floor, keep and cash are its own.
   const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
-  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
-  // a lender sells it: the register still names the borrower who lost it, and that name is not the seller's
+  const card = holder && rec ? situationCard(game, rec, bbl, holder) : null;
   const lost = !!early?.receiverFor && !early.sellerId;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
@@ -1092,7 +1091,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} 
         {(() => {
           const o = lost ? null : ownerAt(game, parcels, bbl);
-          if (!o || o.publicOwner) return null;
+          if (!o || o.publicOwner || o.kind === "lender") return null;
           return (
             <div className="dim mono" style={{ marginTop: 4 }}>
               {o.book.length} propert{o.book.length === 1 ? "y" : "ies"}, {usd(o.sheet.assets)} assets,{" "}

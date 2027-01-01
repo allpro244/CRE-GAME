@@ -1,0 +1,40 @@
+# The photographic look
+
+Settings, City look: **New** (this page) or **Before**. The aim (owner, 31 December 2026): a picture of the game beside a real
+daylight photo of New York from the same height and angle, and a fresh reviewer has to look twice to tell which is which.
+Rounds, costs and what was left out: `GRAPHICS_HISTORY.md` ("The city by daylight"). Daylight only: no night, no dusk, no ageing.
+
+## Parts
+
+Each has an off switch for pictures (`--photo-off=air,sea`) and for the benchmark (`photoair`, `photosea`, `bench.gd`).
+
+| Part | What it does | Code | From |
+|---|---|---|---|
+| always | sun and sky as New York's weather stations measured them, by the sun's height, the month and the haze; what roads, walks and paint give back of the light | `photo_look.gd` AIRS, GROUND; `day_light.gdshaderinc` | Low |
+| `camera` | exposure that follows the light, the curve of 14 real cameras; from Max up a meter that opens in a street | `photo_look.gd` CAMERA, `atmosphere.gd` `_photo_camera`, `_open_up` | Low |
+| `air` | haze from the first metre, bluer and brighter by where one looks (Low: the engine's fog in the same colours) | `city_air.gd` | Low |
+| `shore` | the low city across the water, to the hills (Low: the land alone) | `far_shore.gd` | Low |
+| `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
+| `shadows` | small things keep their shadow from higher up | `atmosphere.gd` `sun_reach` | Max |
+| `glass`, `sea` | what windows and the water mirror | `walls.gdshader`, `water.gdshader` | by setting |
+
+`--photo-off=tones` and `=sun` leave out the two halves of "always" in a picture.
+
+## Units
+
+- A unit of Godot's light is 25 thousand lux (`photo_look.gd` KLX). A sun of energy E gives a wall square to it albedo x E, shade of strength L gives albedo x L.
+- Map y is north, Godot z = -y. The picture tool's yaw: the camera looks toward bearing 360 - yaw.
+- A shader that should read its street's own shade ends with `mat4 lit = city_lit(...)`, `IRRADIANCE = lit[0]`, `RADIANCE = lit[1]` (`city_light.gdshaderinc`). Both have no weight where the town has no light grid, and the engine's own ambient light stands.
+- A new shader global goes into `project.godot` and into one include only: two includes that both declare it can't be used together.
+
+## Pictures
+
+```
+xvfb-run -a godot --path PROJECT --resolution 960x540 --script tools/city-views.gd -- --city=PAYLOAD.json --out=DIR \
+    --graphics=ultra --reflection-probes --photo --views='NAME:x,y,dist,yaw,tilt,hour,month,clear,lens'
+```
+
+- `--both` takes each view again in the look before; `--photo-off=` leaves a part out; `--raw=1` also writes the light before the camera; `--bare=1` shows what surfaces give back.
+- `--only=walls.gdshader,mason.gdshader` draws the rest in plain tones: a part can be judged in a minute. The light can be judged with `--only=none`.
+- `--live=DIR` keeps the town open: write views to `DIR/go`, and changed shaders and light scripts are read again before each picture.
+- Without `--reflection-probes` a software renderer draws a black harbour.

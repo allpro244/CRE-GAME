@@ -145,6 +145,8 @@ func run() -> void:
 		if opt.has(k): tell(world, opt[k])
 	print("BUILD again: %d cells" % world.cells_due.size())
 	world.rebuild_due_cells(false)
+	world.mason.settle()
+	for key in world._leaving.keys(): if world._leaving.has(key): world._cell_shows(key)      # (what the next frame of play does)
 	world.slice_ms = 0.0
 	world.streets.settle()              # (the yards of what the game changed, which play dresses over the next frames)
 	for i in 3: await process_frame     # (the blocks these replaced go at the end of a frame)

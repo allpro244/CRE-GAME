@@ -446,7 +446,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
-		"walkTo":      # "Walk here" on a building or a lot, or a place on the corner map (metres east, north)
+		"walkTo":      # "Street view" on a building or a lot, or a place on the corner map (metres east, north)
 			_walk_there(str(m.get("bbl", "")), Vector2(m["x"], -m["y"]) if m.has("x") else Vector2.INF)
 		"walkSkip":
 			walk_skip()

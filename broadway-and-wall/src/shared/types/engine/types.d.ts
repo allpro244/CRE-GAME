@@ -1154,7 +1154,7 @@ export interface Holding {
             max?: number;
             cover?: {
                 from: string;
-                /** who: a firm's id, or "holder:" and a private owner's */
+                /** the firm's id */
                 id?: string;
                 price: number;
             };
@@ -5800,7 +5800,7 @@ export interface GameState {
     leadSeen?: Record<string, number>;
     /** Each private holder's working cash, by holder id — what carries a building that does not carry itself. */
     holderCash?: Record<string, number>;
-    /** What a private owner has put by for its next building, and the district of the last one it sold (month/privatebuyers.rs). */
+    /** In a save from the few days when private owners could buy: what one had put by for its next building (month/sales.rs private_buyers_leave). */
     holderSaved?: Record<string, { usd: number; near?: string }>;
     /** Each private holder's cash flow before debt service, a year, at the last quarterly read. */
     holderCfads?: Record<string, {

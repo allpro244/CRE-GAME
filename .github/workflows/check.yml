@@ -71,6 +71,9 @@ jobs:
       - name: every padding, margin, gap, line and corner is on the scale, and every colour name exists (ui-revamp/STYLE_GUIDE.md, ~1 s)
         working-directory: broadway-and-wall
         run: node test/css-scale.mjs
+      - name: the new look is whole under its own switch, so "Before" is the game as it was (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/look-switch.mjs
       - name: no window is drawn where the theme does not reach, unreadable in dark mode (~1 s)
         working-directory: broadway-and-wall
         run: node test/over-page.mjs
@@ -95,6 +98,9 @@ jobs:
       - name: a lease signed and a tenant who left are told once, with their terms (~1 s)
         working-directory: broadway-and-wall
         run: node test/lease-news.mjs
+      - name: the program keeps its name and the saves keep their folder (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-name.mjs
       - name: a competitor's page says what it has done to you, and its news is said once (~1 s)
         working-directory: broadway-and-wall
         run: node test/firm-story.mjs

@@ -1,5 +1,5 @@
 // THE PC BENCHMARK, the page's half (owner, 2026-12-16; godot/bench.gd is the other half, tools/bench.ps1 runs it).
-// On only when Godot opens the page with ?bench=1 (GodotPanelsTest.exe -- --pcbench). It plays a fixed script:
+// On only when Godot opens the page with ?bench=1 ("Broadway and Wall.exe" -- --pcbench). It plays a fixed script:
 //   1. a new game (b-size, b-dev, b-seed; the economy's own seed pinned by b-runseed) timed from "Break ground"
 //      to playing and to Godot having built the city;
 //   2. camera passes Godot flies at each graphics quality, and the same passes with one system switched off at a

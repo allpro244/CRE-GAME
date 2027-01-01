@@ -30,6 +30,7 @@ import type { Stands } from "./masonDesign";
 import { openLooked, setWalking, showBigMap, startWalk, walk } from "./walk";
 import { keepTown, stoodAt } from "./walkMap";
 import { drop, dropSaid, pickUp } from "./walkDrop";
+import { newLook } from "@/ui/look";
 import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
@@ -244,7 +245,7 @@ export function startGodotBridge() {
   let lastOver: boolean | null = null;
   const track = (e: PointerEvent | MouseEvent) => {
     const over = overUi(document.elementFromPoint(e.clientX, e.clientY));
-    if (over !== lastOver) { lastOver = over; send({ t: "ui", over }); }
+    if (over !== lastOver) { lastOver = over; send({ t: "ui", over }); quiet(useStore.getState()); }
   };
   window.addEventListener("pointermove", track, { capture: true, passive: true });
   window.addEventListener("pointerdown", track, { capture: true, passive: true });
@@ -269,6 +270,7 @@ export function startGodotBridge() {
     if (!(held & b)) return;
     held &= ~b;
     ptr("up", e, { b });
+    quiet(useStore.getState());
   }, { capture: true, passive: true });
   window.addEventListener("pointermove", (e) => {
     if (held || !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("move", e);
@@ -349,7 +351,8 @@ export function startGodotBridge() {
     if (m.t === "fps") { const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
     const st = useStore.getState();
     if (st.phase !== "playing") return;
-    if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
+    // (the new look has no veil beside a page: bare ground there puts the page away, as the veil did)
+    if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else if (newLook() && st.page !== "none") st.setPage("none"); else st.select(null); }
     else if (m.t === "dbl" && m.bbl) st.openProperty(m.bbl, "summary");
     else if (m.t === "hover") st.hover(drop.get().on ? null : m.bbl ?? null);   // (the person held over it has their own label)
   });
@@ -481,9 +484,10 @@ export function startGodotBridge() {
   // A DESK OVER THE CITY, OR THE CLOCK RUNNING, PAUSES ITS ANIMATION (the old map's rule):
   // traffic and crowds stop and only city drawing slows. The shell keeps polling for input
   // and engine replies at display rate. Photo frame hides Godot's captions with the chrome.
+  // The new look leaves the town in sight beside a page: it wakes while the pointer is on it, and rests again over the page.
   let pauseSent: boolean | null = null, photoSent: boolean | null = null;
   const quiet = (s: ReturnType<typeof useStore.getState>) => {
-    const pause = s.page !== "none" || s.ticking || s.advancing || !!s.autoplay;
+    const pause = (s.page !== "none" && !(newLook() && (lastOver === false || held))) || s.ticking || s.advancing || !!s.autoplay;
     if (pause !== pauseSent) { pauseSent = pause; send({ t: "pause", on: pause }); }
     if (s.photoFrame !== photoSent) { photoSent = s.photoFrame; send({ t: "photo", on: s.photoFrame }); }
   };
@@ -532,5 +536,5 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s) => phase(s));
   phase(useStore.getState());
-  runBench(send);   // only with ?bench=1 (GodotPanelsTest.exe -- --pcbench): bench.ts
+  runBench(send);   // only with ?bench=1 ("Broadway and Wall.exe" -- --pcbench): bench.ts
 }

@@ -1,6 +1,7 @@
-// driving through the real page: to a parked car, F, off down the street, the seat, a look straight up, R, and out again.
+// driving through the real page: to a parked car, F, off down the street, the seat, a look straight up, R, out again, and one out
+// of the traffic.
 // CAR=x,y,left is a parked car of that town: where it stands (metres east, north) and radians left of north to look at it from
-// beside it. Without CAR the run stops once the town is up and leaves it in CITY, for tools/check-drive.gd parts=where to find some.
+// beside it. TAKE=x,y,left;... is where cars of the traffic wait at the lamps, to take one of them. Without CAR the run stops once the town is up and leaves it in CITY, for tools/check-drive.gd parts=where to find some.
 import { writeFileSync } from "node:fs";
 export default async ({ page, shot, store, until, wait, log }) => {
   await page.evaluate(() => {      // (the page's own line to Godot, to be set down by the car)
@@ -54,6 +55,24 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await wait(3000);
   log.push(`HARNESS out; asks "${await ask()}"`);
   await shot("6_out");
+  // and one out of the traffic: he looks about until one comes by
+  const takes = async () => (await ask()).includes("Take");
+  const spots = process.env.TAKE?.split(";").map((t) => t.split(",").map(Number)) ?? [];
+  for (let i = 0; i < 90 && !await takes(); i++) {
+    if (spots.length && i % 15 === 0) { const [x, y, at] = spots[i / 15 % spots.length]; await page.evaluate(([x, y]) => window.toGodot({ t: "walkTo", x, y }), [x + Math.sin(at) * 2.2, y - Math.cos(at) * 2.2]); }
+    await page.evaluate(() => window.toGodot({ t: "look", x: 0.5, y: 0 }));
+    await wait(700);
+  }
+  log.push(`HARNESS asks "${await ask()}"`);
+  await page.keyboard.press("KeyF");
+  await wait(1500);
+  await shot("7_hailed");
+  if (!await until(async () => await speed() !== "", 60000, 500)) throw new Error("the car of the traffic was not taken");
+  await wait(2000);
+  await shot("8_taken");
+  await page.keyboard.press("KeyF");
+  if (!await until(async () => await speed() === "", 60000, 500)) throw new Error("never out of the car taken");
+  await wait(2000);
   await page.keyboard.press("Escape"); await wait(600); await page.keyboard.press("Escape"); await wait(2000);
-  await shot("7_map");
+  await shot("9_map");
 };

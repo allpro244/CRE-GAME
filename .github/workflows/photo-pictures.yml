@@ -84,7 +84,7 @@ jobs:
 
   draw:
     needs: [plan, base]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.job.on || 'ubuntu-latest' }}      # (prices need ubuntu-24.04: the newer driver has no stand-in card)
     timeout-minutes: 75
     strategy:
       fail-fast: false

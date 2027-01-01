@@ -130,6 +130,10 @@ func shoot(views: String) -> void:
 			# start with --fixed-fps 10, or one slow frame on a busy machine throws it off again.
 			if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 0.5 / maxf(root.get_process_delta_time(), 0.001)
 			await process_frame
+			# (the traffic's and the people's own work is stopped: without this the nearest cars stay those of the view before, in the
+			# mesh meant for far ones, and nobody walks here)
+			s.life.flow._follow_camera()
+			if s.life.people.active and s.life.people.n > 0: s.life.people._step(0.1)
 		if arg.get("bare", "") == "1": await bare(true)
 		if arg.get("raw", "") == "1": await raw(name)
 		await RenderingServer.frame_post_draw

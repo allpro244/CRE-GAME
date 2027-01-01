@@ -8351,6 +8351,70 @@ func _since(t: int) -> int:
 	return (_clock() - t) / 1000
 
 
+# The generator stands a square's hall in the middle of the square, also where that is a pond (the Great City's three market
+# houses stood in the water of its green). Such a hall goes ashore: as one, as near as it has dry lawn all round, off the walks.
+static func _ashore(town: Dictionary) -> void:
+	for poly in town["ground"].get("pond", []):
+		var pond := _ring2(poly["r"][0])
+		if pond.size() < 3: continue
+		var middle := _centroid(pond)
+		var reach := 0.0
+		for q in pond: reach = maxf(reach, q.distance_to(middle))
+		var green := PackedVector2Array()
+		for g in town["ground"].get("park", []):
+			if Geometry2D.is_point_in_polygon(middle, _ring2(g["r"][0])): green = _ring2(g["r"][0])
+		var hall := []            # the volumes it is made of, and their corners
+		var feet := PackedVector2Array()
+		var wet := false
+		for b in town["buildings"]:
+			if str(b.get("bbl", "")) != "" or not str(b.get("deco", "")).begins_with("civic"): continue
+			var ring := _ring2(b["ring"])
+			if _centroid(ring).distance_to(middle) > reach + 15.0: continue
+			hall.append(b)
+			for i in ring.size():
+				feet.append(ring[i])
+				feet.append(ring[i].lerp(ring[(i + 1) % ring.size()], 0.5))
+				wet = wet or Geometry2D.is_point_in_polygon(ring[i], pond)
+		if not wet or green.is_empty(): continue
+		var walks := []
+		for l in town["lines"].get("parkpath", []):
+			var w := _ring2(l)
+			for i in w.size() - 1: walks.append([w[i], w[i + 1]])
+		var best := Vector2.INF
+		for room: float in [3.0, 0.0]:      # (beside the walks if there is the room, else across one)
+			for far in range(4, 240, 4):
+				for k in 32:
+					var to := Vector2.from_angle(TAU * k / 32.0) * far
+					if best.is_finite() or not _dry(feet, to, pond, green, walks, room): continue
+					best = to
+				if best.is_finite(): break
+			if best.is_finite(): break
+		if not best.is_finite(): continue
+		for b in hall:
+			var ring := _ring2(b["ring"])
+			var there := []
+			for q in ring: there.append([q.x + best.x, q.y + best.y])
+			b["ring"] = there
+
+
+static func _dry(feet: PackedVector2Array, to: Vector2, pond: PackedVector2Array, green: PackedVector2Array, walks: Array, room: float) -> bool:
+	for f in feet:
+		var q := f + to
+		if Geometry2D.is_point_in_polygon(q, pond) or not Geometry2D.is_point_in_polygon(q, green): return false
+		for i in pond.size():
+			if Geometry2D.get_closest_point_to_segment(q, pond[i - 1], pond[i]).distance_to(q) < 5.0: return false
+		for i in green.size():
+			if Geometry2D.get_closest_point_to_segment(q, green[i - 1], green[i]).distance_to(q) < 7.0: return false
+		if room > 0.0:
+			for w in walks:
+				if Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q) < room: return false
+	if room > 0.0:      # (no walk through the middle of a house either)
+		for w in walks:
+			for i in range(0, feet.size(), 8):
+				if Geometry2D.segment_intersects_segment(w[0], w[1], feet[i] + to, feet[i + 4] + to) != null: return false
+	return true
+
+
 func build(payload: Dictionary) -> void:
 	var from := Time.get_ticks_usec()
 	slice_from = from
@@ -8358,6 +8422,7 @@ func build(payload: Dictionary) -> void:
 	var ph := {}
 	var tp := _clock()
 	P = payload
+	_ashore(P)
 	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
 	streets.begin(self)
 	for lm in P.get("landmarks", []):

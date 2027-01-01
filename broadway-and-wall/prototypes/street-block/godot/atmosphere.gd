@@ -1075,7 +1075,7 @@ func _street_probe_step(f: Vector3) -> void:
 # THE FAR SHORE (far_shore.gd): a low city across the water, with the photographic look alone. The town's own coast and the names of
 # its waters say where; they are kept, for the town lets go of its map once it stands.
 const FarShore := preload("res://far_shore.gd")
-const FAR_REACH := 24000.0       # metres the camera sees with it: what is left of the land there is haze
+const FAR_REACH := 52000.0       # metres the camera sees with it: the last hills are 45 km off
 var lens: Camera3D               # city.gd's
 var far_shore: Node3D
 var _coast := []                 # [the town's ring, its waters, its seed]

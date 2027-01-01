@@ -58,12 +58,12 @@ The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, t
 - One car is drawn as a speck before the eye for a second and a half when street view begins, so the card has the shaders
   ready before the first is got into. Making a car takes about 0.5 ms, in the frame F is pressed.
 - The eye leaves the player's shoulder when F is pressed and is behind the car when the person is in the seat: one glide,
-  over low cars and round walls. The view turns by way of the car, so it stays in the picture, and no faster than 4.5 radians a second.
+  over low cars and round walls. The view turns by way of the car, so it stays in the picture, and no faster than 5 radians a second.
 
-Work a frame, one thread of the cloud computer, at 60 frames a second: 0.38 ms in the middle and 1.2 ms at most in World
-City (9,996 lots, 12,030 parked cars), the same as in the smallest town. A frame at 60 has 16.7 ms.
-The traffic that reacts adds 0.13 ms in the middle and 0.46 at 99%, with 7 cars off the clock, and 0.5 to 0.8 ms in a jam of 30.
-Car, traffic and people together take 1.3 ms in the middle and 2.0 at 99%. With nothing in the street the traffic's part is one comparison a frame.
+Work a frame, one thread of the cloud computer, at 60 frames a second: 0.41 ms in the middle, 0.73 at 99% and 3.0 at most in World
+City (9,996 lots, 20,147 parked cars). A frame at 60 has 16.7 ms.
+The traffic that reacts adds 0.14 ms in the middle and 0.53 at 99%, with 7 cars off the clock, and 0.5 to 0.8 ms in a jam of 30.
+Car, traffic and people together take 1.4 ms in the middle, 2.2 at 99% and 2.9 at most. With nothing in the street the traffic's part is one comparison a frame.
 
 ## Why not Godot's own
 

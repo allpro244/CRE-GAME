@@ -23,7 +23,7 @@ const HAIL_S := 6.0              # seconds it has to stop in
 const DOOR := 0.5                # from its side to where a person stands at the door
 const SIT := 0.5                 # seconds from the door to the seat, and back
 const GLIDE := 0.9               # seconds the eye takes from over the shoulder to behind the car
-const WHIRL := 4.5               # radians a second the view turns at most on the way
+const WHIRL := 5.0               # radians a second the view turns at most on the way
 const LOOK_S := 0.1              # how often the nearest car is looked for, on foot
 const FILE_US := 500             # microseconds a frame for filing what stands on the streets ahead
 const MOST_LEFT := 40            # cars left about the town; past that the furthest goes back to where it was parked
@@ -83,7 +83,8 @@ var _from_at := Vector3.ZERO         # and where the car was then
 var _from_fov := 70.0
 var _glide := 1.0
 var _glide_s := GLIDE
-var _view := 0.0                 # which way it looks on that way, and how fast it turns
+var _view := 0.0                 # which way it looks on that way, how far that is from where it belongs, and how fast it turns
+var _view_off := NAN
 var _view_v := 0.0
 var _by_way := true
 var _good := []                      # the last place it stood free of everything
@@ -675,6 +676,7 @@ func _begin_glide(secs := GLIDE) -> void:
 	_clamp = 1.0
 	_clamp_to = 1.0
 	_view = Vector2(_from.basis.x.x, _from.basis.x.z).angle() - PI * 0.5
+	_view_off = NAN
 	_view_v = 0.0
 	_by_way = absf(_from.basis.z.y) < 0.75      # (not if he looks up at the towers)
 
@@ -685,21 +687,25 @@ func _half() -> Vector2:
 
 # the eye on its way from where it was to where it belongs now; what it left moves with the car
 func _glide_on(delta: float) -> void:
-	if _glide >= 1.0: return
-	_glide = minf(1.0, _glide + delta / _glide_s)
-	var from := _from.origin + (car.drawn.origin - _from_at if car != null else Vector3.ZERO)
-	_glide_eye(from, car.drawn.origin + Vector3(0, float(car.k["high"]) + 0.25, 0), delta)
+	if _glide < 1.0:
+		_glide = minf(1.0, _glide + delta / _glide_s)
+		var from := _from.origin + (car.drawn.origin - _from_at if car != null else Vector3.ZERO)
+		_glide_eye(from, car.drawn.origin + Vector3(0, float(car.k["high"]) + 0.25, 0), delta)
 	if not _by_way: return
 	# on the way there the view goes to the car and by way of it, so it stays in the picture: as a spring would take it, no faster
-	# than WHIRL, and it is where it belongs at the end
+	# than WHIRL, until it is where it belongs
 	var eye: Transform3D = city.cam.global_transform
 	var own := Vector2(eye.basis.x.x, eye.basis.x.z).angle() - PI * 0.5
-	var to := lerp_angle(Vector2(car.drawn.origin.x - eye.origin.x, car.drawn.origin.z - eye.origin.z).angle(), own, smoothstep(0.35, 0.75, _glide))
-	var off := wrapf(to - _view, -PI, PI)
+	if is_nan(_view_off): _view_off = wrapf(_view - own, -PI, PI)
+	var to := wrapf(Vector2(car.drawn.origin.x - eye.origin.x, car.drawn.origin.z - eye.origin.z).angle() - own, -PI, PI) * (1.0 - smoothstep(0.35, 0.75, _glide))
+	var off := wrapf(to - _view_off, -PI, PI)
 	if absf(off) > 2.4 and off * _view_v < 0.0: off -= TAU * signf(off)          # (on round the way it has begun)
 	_view_v = clampf(_view_v + (off * 100.0 - _view_v * 20.0) * delta / (1.0 + 20.0 * delta + 100.0 * delta * delta), -WHIRL, WHIRL)
-	_view += _view_v * delta
-	city.cam.global_basis = Basis(Vector3.UP, -wrapf(_view - own, -PI, PI) * (1.0 - smoothstep(0.7, 1.0, _glide))) * eye.basis
+	# (and no faster than that with what the camera turns by itself meanwhile)
+	_view += clampf(wrapf(own + _view_off + _view_v * delta - _view, -PI, PI), -WHIRL * delta, WHIRL * delta)
+	_view_off = wrapf(_view - own, -PI, PI)
+	city.cam.global_basis = Basis(Vector3.UP, -_view_off) * eye.basis
+	if _glide >= 1.0 and absf(_view_off) < 0.001 and absf(_view_v) < 0.02: _by_way = false
 
 
 # `_glide` of the way from `from` to where the camera now belongs, over low cars and round walls: it gives way towards

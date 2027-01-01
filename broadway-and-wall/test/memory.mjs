@@ -48,16 +48,21 @@ const blank = (month) => { const s = E.newGame(7919, P); s.month = month; delete
 // ------------------------------------------------------------- ranking only
 {
   const book = { A0: 1_100_000, t0: 0, T: 6, F: 900_000, rho: 1_000_000 };
-  const clean = { id: "a", price: 1_000_000, pFail: 0, deposit: 15_000 };
-  const flaky = { id: "b", price: 1_000_000, pFail: 0.5, deposit: 15_000 };
+  const clean = { id: "a", price: 1_000_000, pFail: 0 };
+  const flaky = { id: "b", price: 1_000_000, pFail: 0.5 };
   const ans = E.sellerAnswer(book, 6, [flaky, clean]);
   const acc = ans.moves.find((m) => m.kind === "accept");
   check(acc?.id === "a", "two equal offers in the last month: the buyer who closes wins");
   const higher = { ...flaky, price: 1_200_000 };
   const ans2 = E.sellerAnswer(book, 6, [higher, clean]);
   check(ans2.moves.find((m) => m.kind === "accept")?.id === "b", "a higher offer still wins when its expected value is higher");
+  // (a deposit kept from a failed sale counted as part of its price: near the least a seller takes, failing to close won the building)
+  const near0 = [0.05, 0.5, 0.95].map((p) => E.sellerAnswer(book, 6, [{ ...flaky, price: 905_000, pFail: p }, { ...clean, price: 905_000 }]).moves.find((m) => m.kind === "accept")?.id);
+  check(near0.every((id) => id === "a"), `so it does just over the least the seller takes, however often the other fails (${near0})`);
+  const odds = [0, 0.25, 0.5, 0.75, 1].map((p) => E.sellerAnswer(book, 6, [{ ...flaky, price: 1_200_000, pFail: p }, { ...clean, price: 1_100_000 }]).moves.find((m) => m.kind === "accept")?.id).join("");
+  check(/^b+a+$/.test(odds), `the more often a buyer fails, the less its higher offer counts for (${odds})`);
   // the seller's line to a buyer does not read that buyer's own record
-  const lone = (p) => E.sellerAnswer(book, 2, [{ id: "x", price: 950_000, pFail: p, deposit: 14_000 }]).moves[0];
+  const lone = (p) => E.sellerAnswer(book, 2, [{ id: "x", price: 950_000, pFail: p }]).moves[0];
   check(lone(0).price === lone(0.9).price && lone(0).kind === lone(0.9).kind, "a lone buyer's record moves nothing: the seller's ask is its own");
 }
 

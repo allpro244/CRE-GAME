@@ -884,7 +884,7 @@ fn bank_stories(g: &GameState) -> Vec<Story> {
         let sold = f.sold.map_or(0.0, |v| v.0);
         let face = f.soldFace.map(|v| v.0);
         let cents = if truthy(sold) && on(face) { round((100.0 * f.soldAsk.map_or(0.0, |v| v.0)) / face.unwrap()) } else { 0.0 };
-        let what = match f.kind.as_str() { "conduit" => "conduit", "life" => "life company", _ => "bank" };
+        let what = match f.kind.as_str() { "conduit" => "conduit", "life" => "life company", "agency" => "agency lender", _ => "bank" };
         let open = f.reopenedM.is_none();
         let yours = f.yours.0;
         out.push(Story::new(format!("bank:{}:{}", f.lender, ns(fm)), "market", if open { "Lender in receivership" } else { "Lender reopens" },

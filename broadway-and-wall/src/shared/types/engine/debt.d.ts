@@ -187,9 +187,7 @@ export declare function recordSpread(s: GameState, rec: CreditRecord | undefined
 export declare function creditDiscount(s: GameState, rec?: CreditRecord | undefined): number;
 export declare function relDiscount(s: GameState, p: LoanProduct): number;
 /**
- * The record's discount on one sheet, for a borrower whose record is `rec`:
- * nothing on window paper, the private sheet or mezz (which price the deal,
- * not the name).
+ * The record's discount on one sheet, for a borrower whose record is `rec`: nothing on mezz.
  */
 export declare function relDiscountAt(s: GameState, p: LoanProduct, rec: CreditRecord | undefined): number;
 /**

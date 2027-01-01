@@ -32,8 +32,8 @@ export function opensUnder(game: GameState, q: { id: string; keepsDSCR: number; 
   return !(min > 0) || d >= min ? "" : `DSCR ${d < 0 ? "below 0x" : cover(d, "x")} on leases in place, below this loan's min ${min.toFixed(2)}x. First test ${monthLabel(first)}, then cash sweep.`;
 }
 
-/** The DSCR a new loan has to show today: the sheet's, looser or tighter with lending, more on a worn building (quote.rs coverage). */
-export function minDscrToday(game: GameState, q: { minDSCR: number }, h: Pick<Holding, "condition"> | undefined): number {
+/** The DSCR a new loan has to show today: the sheet's, looser or tighter with lending (the agency's never looser), more on a worn building (quote.rs coverage). */
+export function minDscrToday(game: GameState, q: { id: string; minDSCR: number }, h: Pick<Holding, "condition"> | undefined): number {
   const st = underwritingStandards(game), worn = h?.condition === "worn" || h?.condition === "obsolete" ? 0.1 : 0;
-  return Math.max(1, q.minDSCR * (1 + 0.25 * Math.max(0, -st) - 0.12 * Math.max(0, st)) + worn);
+  return Math.max(1, q.minDSCR * (1 + 0.25 * Math.max(0, -st) - 0.12 * (q.id.startsWith("agency") ? 0 : Math.max(0, st))) + worn);
 }

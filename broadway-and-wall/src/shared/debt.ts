@@ -8,10 +8,9 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The hometown bank. Small loans, fair rates, recourse.",
     floating: false, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "stepdown", prepayM: 36,
-    // The loose ongoing covenant is the community bank's real product: they do
-    // not re-appraise you every quarter, they watch the payment arrive. The
-    // sizing tests above are unchanged — this is the leash, not the cheque.
-    minDSCR: 1.15, maxLTV: 0.82,
+    // 1.25 at closing, as two bank loan agreements ask; it holds the loan to 1.15 after (engine-rs tables.rs KEPT_DSCR)
+    // https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm
+    minDSCR: 1.25, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -40,11 +39,8 @@ export const PRODUCTS: LoanProduct[] = [
    *
    * And the covenants now say what the blurb says. Alden was described as
    * "covenant-happy" while carrying the same 1.25 ongoing DSCR trigger as
-   * Harbor; it now trips its sweep at 1.30. Harbor drops to 1.15 — a
-   * community bank does not mark you to market, it cares whether the payment
-   * arrives, and forbearance for its friends is already in the engine
-   * (crunchEase). So the bank choice is now the real one: more proceeds on a
-   * tighter leash, or fewer on a looser one.
+   * Harbor; it now trips its sweep at 1.30. Harbor lends at 1.25 and holds
+   * the loan to 1.15.
    */
   {
     id: "savings", label: "Alden Savings & Trust · 7 years, paid down over 30", lender: "Alden Savings & Trust",
@@ -56,9 +52,9 @@ export const PRODUCTS: LoanProduct[] = [
     ltvMaintenance: true,
   },
   {
-    // the 25-year sheet: same desk, sharper rate, faster paydown
-    id: "savings25", label: "Alden Savings & Trust · 7 years, paid down over 25, rate 0.25 points lower", lender: "Alden Savings & Trust",
-    blurb: "Faster paydown buys a sharper rate. Less cash flow, more equity, and the bank sleeps better than you do.",
+    // the 25-year sheet: same desk, same rate, faster paydown
+    id: "savings25", label: "Alden Savings & Trust · 7 years, paid down over 25", lender: "Alden Savings & Trust",
+    blurb: "Faster paydown. Less cash flow, more equity, and the bank sleeps better than you do.",
     floating: false, ioM: 36, amortYears: 25, termM: 84,
     debtYield: 0.085, points: 0.008, recourse: true, prepay: "stepdown", prepayM: 48,
     minDSCR: 1.30, maxLTV: 0.85, minLoan: 1_000_000,
@@ -71,7 +67,7 @@ export const PRODUCTS: LoanProduct[] = [
     floating: false, ioM: 24, amortYears: 30, termM: 180,
     debtYield: 0.095, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 144,
     // WELL-KEPT, NOT NEW. Life-company money wants quality — a good building,
-    // or a standard one kept up, at a quarter point more. "Good only" made
+    // or a standard one kept up, at the same rate. "Good only" made
     // the desk furniture: 5% of a generated city's stock grades good.
     // LOW LEVERAGE IS THE LIFE COMPANY'S WHOLE BOOK (2026-11-18). Its sheet
     // read 0.80, so with desks lending to policy (#813) Pelican wrote 62-74%
@@ -86,10 +82,11 @@ export const PRODUCTS: LoanProduct[] = [
   },
   {
     id: "conduit", label: "Meridian Street (sold to bond buyers) · 10 years, interest-only for 5", lender: "Meridian Street Capital",
-    blurb: "The CMBS lender. Sharp pricing on big loans and five interest-only years, but it closes the day markets wobble.",
+    blurb: "The CMBS lender. Big loans and five interest-only years, but it closes the day markets wobble.",
     floating: false, ioM: 60, amortYears: 30, termM: 120,
     debtYield: 0.08, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 108,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, window: true,
+    // 80% of value at most (3 points under maxLTV) https://www.wallstreetprep.com/knowledge/cmbs-loan/
+    minDSCR: 1.25, maxLTV: 0.83, minLoan: 2_000_000, window: true,
     // CMBS loan agreements test DSCR / debt yield as cash-management triggers, not an LTV maintenance covenant (Moody's / Trepp CMBS primers) [S~]
     ltvMaintenance: false,
   },
@@ -112,7 +109,7 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The hometown bank's floating loan: SOFR plus a spread, no penalty to repay early, recourse. Cheaper when rates fall, dearer when they don't.",
     floating: true, ioM: 12, amortYears: 25, termM: 60,
     debtYield: 0.09, points: 0.006, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 1.15, maxLTV: 0.82,
+    minDSCR: 1.25, maxLTV: 0.82,
     // bank balance-sheet paper: periodic collateral re-evaluation and an LTV test (OCC Comptroller's Handbook, Commercial Real Estate Lending) [S~]
     ltvMaintenance: true,
   },
@@ -135,7 +132,9 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "Agency floating money for apartments only: non-recourse, ten years, a cap at closing, 1% to leave after year one.",
     floating: true, ioM: 12, amortYears: 30, termM: 120,
     debtYield: 0.075, points: 0.010, recourse: false, prepay: "stepdown", prepayM: 12,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, classes: ["multifamily"],
+    // 80% of value at most (a lender writes 3 points under maxLTV), 1.15x floating at the capped rate and 1.25x fixed
+    // https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf
+    minDSCR: 1.15, maxLTV: 0.83, minLoan: 2_000_000, classes: ["multifamily"],
     // Fannie Mae DUS / Freddie Optigo: LTV is an origination and supplemental-loan test (Fannie Mae Multifamily Selling & Servicing Guide) [S~]
     ltvMaintenance: false,
   },
@@ -144,10 +143,10 @@ export const PRODUCTS: LoanProduct[] = [
     // common apartment mortgage in the country. Priced inside the conduit,
     // sized to coverage, yield maintenance to nearly the end.
     id: "agencyFixed", label: "Keystone agency · 10 years, fixed, paid down over 30, apartments", lender: "Keystone Agency Finance",
-    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, the cheapest long money an apartment owner can get, and open through a crunch.",
+    blurb: "The agency's ten-year fixed loan for apartments: non-recourse, and open through a crunch.",
     floating: false, ioM: 24, amortYears: 30, termM: 120,
     debtYield: 0.07, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 114,
-    minDSCR: 1.15, maxLTV: 0.85, minLoan: 2_000_000, classes: ["multifamily"],
+    minDSCR: 1.25, maxLTV: 0.83, minLoan: 2_000_000, classes: ["multifamily"],
     // Fannie Mae DUS / Freddie Optigo: LTV is an origination and supplemental-loan test (Fannie Mae Multifamily Selling & Servicing Guide) [S~]
     ltvMaintenance: false,
   },

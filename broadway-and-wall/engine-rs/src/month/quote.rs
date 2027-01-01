@@ -500,7 +500,8 @@ pub fn required_dscr(s: &GameState, p: &Product, condition: Option<&str>) -> f64
     coverage(underwriting_standards(s), p, condition)
 }
 fn coverage(st: f64, p: &Product, condition: Option<&str>) -> f64 {
-    let (loose, shut) = (max(0.0, st), max(0.0, -st));
+    // (the agency publishes its minimum, and does not ease it in good times)
+    let (loose, shut) = (if p.id.starts_with("agency") { 0.0 } else { max(0.0, st) }, max(0.0, -st));
     let worn = if matches!(condition, Some("worn") | Some("obsolete")) { 0.10 } else { 0.0 };
     max(1.0, p.min_dscr * (1.0 + 0.25 * shut - 0.12 * loose) + worn)
 }
@@ -606,12 +607,11 @@ fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Op
     let p = &d.product;
     let worth = max(price, 0.0);
     let over = if price > 0.0 { worth / price } else { 1.0 };
-    let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
     let bench = d.benchmark;
     let own_yield = if on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
     let ltv = || sheet_ltv(d, condition, 0.0, own_yield, over, true);
     let sheet = if own_yield.yield_pct.is_none() && over == 1.0 && !matches!(condition, Some("worn") | Some("obsolete")) { *d.flat.get_or_init(ltv) } else { ltv() };
-    let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * d.el(ltv))), 0.0, 0.0, quality_add - 0.0);
+    let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * d.el(ltv))), 0.0, 0.0, 0.0);
     let rate_pct = price_at(sheet);
     let by_ltv = sheet * d.cut * price;
     if !d.open { return (0.0, rate_pct, "advance rate"); }

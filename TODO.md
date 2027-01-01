@@ -2,6 +2,15 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
+- [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
+- [ ] The agency makes 73.5% of new apartment loans, against 41% in 2024; in life a regulator caps the two that exist each year.
+- [ ] The bond lender makes 0.6% of new loans, down from 28%; 13% of what is owed in life. Its price is now behind the insurers', Alden's and First Harbor's, which ask about 0.4 points less than real banks, and nobody pays more for five interest-only years or no guarantee (`rivaldebt.rs pick_desk` takes the cheapest).
+- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). There Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
+- [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
+- [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
+
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
 - [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).

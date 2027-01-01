@@ -500,7 +500,7 @@ fn tick_panic(s: &mut GameState) {
 fn start_panic(s: &mut GameState) {
     let yr = year_of(s);
     let live: Vec<(String, f64, f64)> = s.lenders.iter().flatten()
-        .filter(|l| l.failedM.is_none() && matches!(l.kind.as_str(), "bank" | "life") && l.capital.0 > 0.0)
+        .filter(|l| l.failedM.is_none() && matches!(l.kind.as_str(), "bank" | "life" | "agency") && l.capital.0 > 0.0)
         .map(|l| (l.name.clone(), l.book.0, l.capital.0)).collect();
     let (mut name, mut loss) = (String::new(), 0.0);
     if !live.is_empty() {

@@ -119,6 +119,9 @@ open list.
 |---|---|
 | `fund` / `dFund` | the desk's marginal funding over the market rate, and against its own usual mix: deposits it pays up for, borrowed money it leans on (wholesale spread widens with the national credit window), a panic surcharge |
 | `el` / `dEl` | expected loss by class (income, construction, land, junior): ⅔ own 36-month loss experience + ⅓ the industry's long-run rate (`PRIOR_EL`: 0.35 / 1.0 / 1.5 / 1.5 %/yr) |
+| `fund`, the agency | what its own guaranteed bonds pay over the ten-year (2026-12-31, `pricing.rs agency_bond_spread`): 0.34 in a usual month and 0.48 more for each point a company's bonds widen. It borrowed at a company's rate before, 1.5 |
+| `fund`, the bond lender | what buyers pay for all the investment grade classes of a pool, by size: 1.36 times the safest one's (2026-12-31, `POOL_OVER_TOP`). Before, the safest one's alone |
+| `cap`, the bond lender | the 8.5% of a pool under its investment grade classes, at the 15% its buyers ask. Before, 5% at 20% |
 | `cap` | target capital × risk weight (1.0, HVCRE 1.5) × pre-tax hurdle. The debt fund (Cordage) pays it too since 2026-12-22, on its own share of each loan with no bank risk weights: before that its investors' return was left out and it was the cheapest lender in half of all months |
 
 **A desk short of capital rations by quantity, not price (2026-12-05).** The
@@ -130,7 +133,21 @@ money-centre bank's national bank, the insurers' general accounts, the
 agency's MBS market, the fund's partners, the conduit's bond buyers) that
 funds the loans it can win and its losses past its slice's capital; the local
 banks keep a sourced floor (`capitalFloor`: a de novo bank's ~$20M × the CRE
-desk's 27%).
+desk's 27%), in today's money since 2026-12-31.
+
+**A bank pays its owners out of what it earns (2026-12-31, `lenders.rs bank_dividend`).**
+70 cents of each dollar, what US commercial banks paid from 1984 to 2025
+([FDIC](https://api.fdic.gov/banks/summary)), never past the year's profit and what it
+kept of the two before ([12 USC 60](https://www.law.cornell.edu/uscode/text/12/60)), and
+only out of capital past 1.15 times what it needs. The rest is what it grows on. Before,
+it handed over 8% a month of any capital it had not lent, so a bank that lost a few loans
+shrank, could lend less to one borrower, and lost more. Capital past its loans earns the
+Treasury bill rate. A lender with a parent still gives back what it does not lend.
+
+**The agency (`LenderKind::Agency`, 2026-12-31).** Keystone sells every loan on in bonds
+the government guarantees and keeps two fees, 0.95 points together. It does not close and
+does not ration when its margin is thin: the Treasury has stood behind the two that exist
+since September 2008. A save that has it as an insurer changes it in its first month.
 
 **No competitive margin on the sheet (2026-12-05, BANKING_COMPETITION_PLAN.md).**
 A desk asks its full cost and the normal return on its capital. Every borrower
@@ -304,7 +321,8 @@ paid twice.
    7% book default rate, 31% LGD, 7-year terms); one default in three loans is
    about 70bp over. The same at every desk, the conduit and the funds included
    (every desk reads the same disclosure schedule of past defaults), and
-   nothing on window paper, the private sheet or mezz. `pickDesk` takes it off
+   nothing on mezz. (Until 2026-12-31 the bond lender and Cordage left it out, and
+   the match took a bad record off the rate wherever one of them came second.) `pickDesk` takes it off
    (or adds it to) each desk's coupon for a firm as `quote` does for you;
    `spreadAdj` is the firm's record for underwriting. Not yet: the sponsor
    marks (`sponsorStanding`) still add their own spread and advance cut to the
@@ -466,6 +484,14 @@ insurers, the bond lender and the agency. The bond lender's and the agency's are
 sources (`tables.rs PRODUCT_ROWS`); the banks' and insurers' are a judgement. The minimum
 is tested on the loan asked, not on the most the lender would write.
 
+**Coverage at closing (2026-12-31).** 1.25x at Meridian, First Harbor and on Keystone's fixed
+loan, 1.15x on its floating one, at the capped rate. Keystone and Meridian lend 80% of value at
+most, and Keystone does not ease its coverage in good times. All three were 1.15x, and 82% of
+value, with no source.
+[Freddie Mac](https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf),
+[bond loans](https://www.wallstreetprep.com/knowledge/cmbs-loan/). Bowline's 1.20 and Alden's
+1.30 have no source.
+
 **A bank gives its own borrowers a better rate (`rivaldebt.rs Regular`).**
 0.10 points off at a bank that already has a loan of yours, a firm's or a private
 owner's, while every loan there is paid on time. Nothing at insurers, Meridian,
@@ -478,14 +504,14 @@ them.
 
 | Lender | Coverage the loan must keep | Tested | If it fails |
 |---|---|---|---|
-| Banks | The bank's usual minimum, or the level it was made at if that is lower | Each December, on the year's income. Every quarter once it has failed | Spare cash pays down the loan. A default file after two years |
+| Banks | The bank's usual minimum (First Harbor 1.15, under the 1.25 it lends at), or the level it was made at if that is lower | Each December, on the year's income. Every quarter once it has failed | Spare cash pays down the loan. A default file after two years |
 | Meridian (bonds) | 0.25 under the coverage at closing, between 1.10 and 1.20 | Each quarter end | Spare cash pays down the loan until coverage has stood 0.05 higher for two quarters. Never a default |
 | Pelican, Ashford, Keystone | None after closing | Never | |
 | Cordage | As before | Each quarter end | As a bank |
 
 Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
 
-**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+**What is still not real.** Keystone writes 73.5% of new apartment loans by value (four towns, 70 years, 2027-01-01; 41% while it borrowed at a company's rate); agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Meridian makes 0.6% of new loans, against 28% while its money was priced too low and it lent at 1.15x; bond loans are 13% of what is owed in life. Its usual sheet went from 1.92 over the ten-year, the lowest but the agency's, to 2.29 (2.64 in life), behind the insurers (2.0), Alden (2.1) and First Harbor (2.25; banks ask 2.62 in life). Every borrower takes the cheapest lender that writes the loan, so nobody pays more for five interest-only years or for signing no guarantee. Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (`town 3`: 24 in 70 years). Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
 ## The portfolio loan is a loan like any other (2069 report)
 

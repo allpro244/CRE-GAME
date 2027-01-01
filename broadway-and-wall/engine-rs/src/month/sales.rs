@@ -343,8 +343,8 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
 /// (privatebuyers.rs): read as an outsider reads it, at your asking price. None where there is nothing to price.
 fn owner_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, who: &str, price: f64) -> Option<(f64, bool, bool)> {
     let ask = s.holdings.get(bbl)?.sale.as_ref().map_or(price, |x| x.ask.0);
-    let Some((limit, afford)) = super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| super::privatebuyers::number(s, p, who, rec, v)))? else { return Some((0.0, false, false)) };
-    Some((walk_of((limit, afford)), afford >= price - 1000.0, afford < limit))
+    let Some((limit, afford, pays)) = super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| super::privatebuyers::number(s, p, who, rec, v, price)))? else { return Some((0.0, false, false)) };
+    Some((walk_of((limit, afford)), pays, afford < limit))
 }
 /// Your building as a private owner reads it at `ask`, the same view a firm has of it (with_buyer_view).
 fn owners_view<T>(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, f: impl FnOnce(&GameState, &ParcelRecord, &super::dealview::DealView) -> T) -> Option<T> {
@@ -358,7 +358,8 @@ fn owners_view<T>(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, f
 fn owners_bids(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, firms: usize) -> Vec<super::privatebuyers::Offer> {
     let buyers = super::privatebuyers::Buyers::of(s, p, Some(bbl));
     if buyers.none() { return Vec::new(); }
-    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, firms))).unwrap_or_default()
+    let sold = sold_to_you(s, bbl);
+    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, sold.as_ref(), firms))).unwrap_or_default()
 }
 fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0 }
 
@@ -1127,7 +1128,7 @@ pub(crate) fn backup_steps_up(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &
 }
 
 /// actions.ts vehicleShortAtClose: the close needed the sponsor's money for a vehicle deed.
-fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
+pub(crate) fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
     let (Some(f0), Some(f1)) = (before.fund.as_ref().and_then(|f| f.val()), after.fund.as_ref().and_then(|f| f.val())) else { return false };
     f1.gpAdvance.map_or(0.0, |v| v.0) > f0.gpAdvance.map_or(0.0, |v| v.0) + 1.0 || (f1.cash.0 < 0.0 && f1.cash.0 < f0.cash.0)
 }
@@ -1289,7 +1290,7 @@ fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffe
     HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: Some(id.into()), retrade: None, held: None, heldWhy: None, contract: None,
         pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None, closeM: None, limit: None }
 }
-fn new_sale(ask: f64, m: f64) -> HoldingSale {
+pub(crate) fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
         passed: None, instructions: None, again: None, est: None }
 }

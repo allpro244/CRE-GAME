@@ -4,10 +4,10 @@ import { monthLabel } from "@/shared/types";
 import { jobBuilt } from "@/shared/cityJobs";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { devUseLabel, Row } from "@/ui/panels/shared";
-import { usd } from "@/ui/format";
+import { floorsOf, usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 
-export function OthersJob({ game, bbl }: { game: GameState; bbl: string }) {
+export function OthersJob({ game, bbl, dated }: { game: GameState; bbl: string; /** the map card shows the date large, over this */ dated?: boolean }) {
   useNativeReads();
   const j = (game.cityJobs ?? []).find((x) => x.bbl === bbl);
   if (!j) return null;
@@ -21,9 +21,9 @@ export function OthersJob({ game, bbl }: { game: GameState; bbl: string }) {
       </div>
       {trouble && <div className="hint bad" role="status">{trouble.why}</div>}
       <div className="grid">
-        <Row k={j.shell !== undefined ? "Converting to" : "Project"} v={`${Math.round(j.sf).toLocaleString()} sf ${devUseLabel(j.use, j.mix, j.floors).toLowerCase()}, ${j.floors} floors`} strong />
+        <Row k={j.shell !== undefined ? "Converting to" : "Project"} v={`${Math.round(j.sf).toLocaleString()} sf ${devUseLabel(j.use, j.mix, j.floors).toLowerCase()}, ${floorsOf(j.floors)}`} strong />
         <Row k="Progress" v={`${(jobBuilt(j, game.month) * 100).toFixed(0)}%`} />
-        <Row k={j.orphaned ? "Status" : "Opens"} v={j.orphaned ? "Developer failed" : monthLabel(j.deliverM)} bad={j.orphaned} />
+        {(j.orphaned || !dated) && <Row k={j.orphaned ? "Status" : "Expected delivery"} v={j.orphaned ? "Developer failed" : monthLabel(j.deliverM)} bad={j.orphaned} />}
         {j.firmId && !j.orphaned && j.cost !== undefined && <Row k="Budget" v={usd(j.cost)} />}
         {bld && <Row k="Developer" v={`${bld.founder}, since ${monthLabel(bld.bornM)}, ${bld.delivered} delivered`
           + (bld.handedBack ? `, ${bld.handedBack} handed to lender` : bld.underwater ? `, ${bld.underwater} below cost` : "")}

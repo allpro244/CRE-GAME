@@ -111,9 +111,9 @@ function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: numbe
 // ---------------------------------------------------------------- the price line
 
 /** A price named on the ruler: what it is and how much stand over its dot. `set`: it is dragged. */
-interface Mark { id: string; v: number; name: string; /** more lines under the name */ says?: string[]; kind: "ask" | "bid" | "offer" | "counter"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
+export interface Mark { id: string; v: number; name: string; /** more lines under the name */ says?: string[]; kind: "ask" | "bid" | "offer" | "counter" | "est"; on?: boolean; onPick?: () => void; set?: (n: number) => void }
 /** The broker's two limits, ticks on the ruler. */
-interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
+export interface Limit { id: string; v: number; set: (n: number) => void; name: string; kind: "take" | "pass" }
 
 /** "4.25m", "850k", "$4,250,000" → dollars; NaN when it is not a price. */
 function parsePrice(t: string): number {
@@ -123,7 +123,7 @@ function parsePrice(t: string): number {
 }
 
 /** A price typed or stepped: minus, the figure, plus. Never dragged. */
-function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
+export function PriceInput({ value, onChange, min, max, step, label }: { value: number; onChange: (n: number) => void; min: number; max: number; step: number; label: string }) {
   const [text, setText] = useState<string | null>(null);
   // a typed price past either end is pulled back to it, so say so
   const [moved, setMoved] = useState<string | null>(null);
@@ -195,7 +195,7 @@ const share = (v: number, lo: number, hi: number) => Math.max(0, Math.min(1, (v 
  * their dots, the appraisal under it, the other bids as small dots, and the broker's limits as ticks. A name leans away from
  * its neighbour when the two are close, and inward at an end. What has a `set` is dragged, or moved with the arrow keys.
  */
-function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], limits = [], picks }: {
+export function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], limits = [], picks }: {
   /** the broker's estimate, named under the bar where the appraisal and the asking price are one point */ est?: number | null;
   min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; word: Basis; cheque: number;
   marks: Mark[]; others?: { id: string; v: number; name: string; onPick: () => void }[]; limits?: Limit[]; picks?: { at: number; k: string }[];
@@ -225,6 +225,8 @@ function Ruler({ min, max, step, band, word, est, cheque, marks, others = [], li
   const names = line.map((m) => share(m.v, min, max));
   for (let i = 1; i < names.length; i++) if (lean(i) === "r" && lean(i - 1) === "r") names[i] = Math.max(names[i], names[i - 1] + 15);
   for (let i = names.length - 2; i >= 0; i--) if (lean(i) === "l" && lean(i + 1) === "l") names[i] = Math.min(names[i], names[i + 1] - 15);
+  // (two that lean apart each start a little past their own dot: dots that all but touch need the names moved off each other)
+  for (let i = 1; i < names.length; i++) if (lean(i - 1) === "l" && lean(i) === "r") { const by = Math.max(0, 6 - (names[i] - names[i - 1])) / 2; names[i - 1] -= by; names[i] += by; }
   const sale = marks.find((m) => m.kind === "ask"), onAsk = !!est && est > 0 && !!sale && Math.abs(share(sale.v, min, max) - share(band.mid, min, max)) < 3;
   const under = onAsk ? { v: est!, name: "Broker expects" } : { v: band.mid, name: word as string }, mid = share(under.v, min, max);
   return (
@@ -396,7 +398,7 @@ function useBestBid({ f, game, parcels }: P, mid: number): number | null {
 }
 
 /** Two dials for the broker: accept anything at or over, decline anything under. Off by default. */
-function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number) {
+export function useInstructions(start: SaleInstructions | undefined, ask: number, mid: number, /** where the accept limit starts when you tick it */ takeAt = Math.max(ask, mid) * 1.05) {
   const [take, setTake] = useState<number | null>(start?.acceptAtOrAbove ?? null);
   const [pass, setPass] = useState<number | null>(start?.declineBelow ?? null);
   const ins: SaleInstructions | null = take === null && pass === null ? null
@@ -411,7 +413,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
   );
   const body = (
     <>
-      {one("Accept at or over", take, setTake, Math.round(Math.max(ask, mid) * 1.05))}
+      {one("Accept at or over", take, setTake, Math.round(takeAt))}
       {take !== null && <div className="pf-fx-note">Calls for final bids if there are several, then accepts the best. Never signs if you would owe cash.</div>}
       {one("Decline under", pass, setPass, Math.round(Math.min(ask, mid) * 0.9))}
       {bad && <div className="pf-lever-text pf-bad">Decline limit is above the accept limit.</div>}

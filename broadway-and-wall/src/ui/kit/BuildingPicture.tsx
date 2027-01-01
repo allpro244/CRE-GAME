@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from "react";
+import type { ParcelRecord } from "@/data/types";
 import { GODOT, onWorn, wornBy } from "@/godot/bridge";
 import { useNewLook } from "@/ui/look";
 import { DeskMark } from "./Icon";
@@ -6,6 +7,9 @@ import { useCardPictures } from "./cardPictures";
 
 /** From its street corner, a little above the roofs across the way. */
 const VIEW = { az: 0, el: 0.3, zoom: 1 };
+
+/** Whether there is a building on the lot to draw. */
+export const hasBuilding = (rec: ParcelRecord | null | undefined) => !!rec && rec.class !== "land" && rec.bldgArea > 0;
 
 /** Whether this page has pictures of buildings to show: the city draws them, and the look before had none. */
 export const usePictures = () => useNewLook() && GODOT;

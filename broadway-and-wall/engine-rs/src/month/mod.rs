@@ -1037,7 +1037,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
         }
         "tickFundRaise" => fundraise::tick_fund_raise(s),
-        "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
+        // (the last of the month's steps in which a lender or creditor takes a building: a package for sale is re-cut before you see it)
+        "insolvencyMonth" => lots::with_parcels(|p| { insolvency::insolvency_month(s, p); portfolio::drop_gone(s, p) }),
         "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
         "judgeGoal" => lots::with_parcels(|p| towngoals::judge(s, p)),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),

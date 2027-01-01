@@ -356,4 +356,66 @@
 :root[data-look="new"] .app .tbl.mkt-pics td { height: 40px; line-height: 32px; }
 :root[data-look="new"] .app .card-pic { float: right; margin: 0 0 8px 16px; }
 :root[data-look="new"] .app .modal:has(.card-pic) .modal-sub + * { clear: both; }
-:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -12px 12px -12px auto; }
+:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -16px 12px -12px auto; }
+/* ---------- the front page (FrontPage.tsx): a finished tower in the town's paper, and the tower stands in front of it ---------- */
+:root[data-look="new"][data-front="page"] .app > :not(.front-page, .toast-stack, .palette-backdrop, .delivery-ceremony:has(.kbd-card)) { visibility: hidden; }
+:root[data-look="new"] .app .front-page { left: 0; padding: 0; background: transparent; cursor: default; }
+:root[data-look="new"] .app .front-paper {
+  position: absolute; inset: 0 0 auto 0; background: var(--surface-1); color: var(--text); animation: late-front-drop 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* the outline is a picture of the whole window, and its tower is left out of the page */
+:root[data-look="new"] .app .front-paper[style*="--front-cut"] {
+  -webkit-mask: linear-gradient(#000 0 0), var(--front-cut) 0 0 / 100vw 100vh no-repeat; -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0), var(--front-cut) 0 0 / 100vw 100vh no-repeat; mask-composite: exclude;
+}
+:root[data-look="new"] .app .front-mast {
+  position: absolute; inset: 0 64px auto; height: 8.2vh; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  border-bottom: 1px solid var(--text); color: var(--text-3); font-size: var(--fs-head);
+}
+:root[data-look="new"] .app .front-mast > b { font: var(--fw-strong) var(--fs-page)/1 var(--font-head); color: var(--text); letter-spacing: -0.01em; }
+:root[data-look="new"] .app .front-mast > :last-child { text-align: right; }
+:root[data-look="new"] .app .front-head {
+  position: absolute; inset: 11.5vh 64px auto; margin: 0; height: 13vh; display: flex; align-items: center; justify-content: center; gap: 0.3em;
+  font-family: var(--font-head); font-weight: var(--fw-strong); line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
+}
+:root[data-look="new"] .app .front-by, :root[data-look="new"] .app .front-gain { position: absolute; top: 26vh; font-size: var(--fs-body); color: var(--text-3); }
+:root[data-look="new"] .app .front-by { right: calc(100vw - var(--front-l) + 2vw); text-align: right; }
+:root[data-look="new"] .app .front-by > * { display: block; }
+:root[data-look="new"] .app .front-by > b { font: var(--fw-strong) var(--fs-large)/1.3 var(--font-head); color: var(--text); }
+:root[data-look="new"] .app .front-gain { left: calc(100vw - var(--front-r) + 2vw); white-space: nowrap; }
+:root[data-look="new"] .app .front-gain > b { font-size: var(--fs-page); line-height: 1; font-weight: var(--fw-strong); letter-spacing: -0.02em; margin-right: 8px; }
+/* the tower parts the headline */
+:root[data-look="new"] .app .front-parted .front-head > span { position: absolute; }
+:root[data-look="new"] .app .front-parted .front-head > span:first-child { right: calc(100vw - 64px - var(--front-l) + 2vw); animation: late-front-left 300ms 500ms backwards ease-out; }
+:root[data-look="new"] .app .front-parted .front-head > span:last-child { left: calc(100vw - 64px - var(--front-r) + 2vw); animation: late-front-right 300ms 500ms backwards ease-out; }
+@keyframes late-front-drop { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes late-front-left { from { transform: translateX(6vw); } }
+@keyframes late-front-right { from { transform: translateX(-6vw); } }
+:root[data-look="new"] .app .front-page > .front-tools { position: absolute; right: 40px; bottom: 40px; top: auto; left: auto; margin: 0; width: auto; min-width: 0; padding: 16px; display: flex; gap: 8px; animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-look="new"] .app :is(.front-paper, .front-parted .front-head > span) { animation: none; }
+}
+:root[data-look="new"] .app .front-tools .btn { font-size: var(--fs-body); min-height: 36px; padding: 0 16px; }
+/* any other building of yours that opened: a small card at the side, the building beside it */
+:root[data-look="new"][data-front="card"] .app > :not(.opened-back, .topbar, .siderail, .toast-stack, .palette-backdrop, .delivery-ceremony:has(.kbd-card)) { visibility: hidden; }
+:root[data-look="new"][data-front] .app .toast-stack { z-index: 1001; }
+:root[data-look="new"] .app .opened-back { background: transparent; align-items: flex-end; justify-content: flex-start; padding: 24px 24px 72px 124px; }
+:root[data-look="new"] .app .opened-card { width: min(420px, 100%); margin: 0; }
+:root[data-look="new"] .app .opened-gain { margin-top: 12px; font-size: var(--fs-head); color: var(--text-3); }
+:root[data-look="new"] .app .opened-gain > b { font-size: var(--fs-title); font-weight: var(--fw-strong); letter-spacing: -0.01em; margin-right: 4px; }
+:root[data-look="new"] .app .opened-sums { margin-top: 4px; font-size: var(--fs-body); }
+/* (the building going up again, just asked for: the next card waits behind it) */
+:root[data-look="new"][data-front="film"] .app > :is(.modal-backdrop, .delivery-ceremony) { visibility: hidden; }
+/* ---------- marks before names (ui/kit/Mark.tsx): the shape says who, and only what is yours has a color ---------- */
+:root[data-look="new"] .app .mark { display: inline-block; width: 20px; height: 18px; flex: none; margin-right: 8px; vertical-align: -4px; fill: var(--text-3); }
+:root[data-look="new"] .app .mark-big { width: 40px; height: 36px; margin-right: 12px; vertical-align: -8px; }
+:root[data-look="new"] .app .mark > text { font-family: var(--font-ui); font-size: var(--fs-small); font-weight: var(--fw-strong); text-anchor: middle; fill: var(--surface-1); }
+:root[data-look="new"] .app .mark > circle { fill: none; stroke: var(--surface-1); stroke-width: 0.6; }
+:root[data-look="new"] .app :is(.pf-who-name, .modal-title) > .mark { width: 26px; height: 24px; vertical-align: -5px; }
+:root[data-look="new"] .app .mark-you { fill: #E0A82E; }
+:root[data-look="new"] .app .mark-you > text { fill: #1A2233; }
+:root[data-look="new"] .app .bar-name-firm .mark { width: 16px; height: 14px; margin-right: 4px; vertical-align: -3px; }
+/* a building of yours, where no name stands beside it: your flag without its letters (Owner.tsx) */
+:root[data-look="new"] .app .own-i.own-you { width: 12px; height: 11px; border-radius: 0; background: #E0A82E; clip-path: polygon(0 0, 100% 0, 100% 70%, 16% 70%, 16% 100%, 0 100%); }
+:root[data-look="new"] .app .btn-row:has(> .page-section > .mark-big) { align-items: center !important; }
+:root[data-look="new"] .app :is(.page-section, .page-section-head):has(> .mark-big) { display: inline-flex; align-items: center; font-family: var(--font-head); font-size: var(--fs-large); font-weight: var(--fw-strong); }

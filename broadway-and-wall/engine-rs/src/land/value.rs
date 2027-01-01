@@ -120,6 +120,7 @@ pub const DESK_SPREAD: f64 = 2.4;
 pub const DESK_POINTS: f64 = 0.010;
 pub const DESK_SCALE: f64 = 1.0;
 pub const DESK_CAP: f64 = 0.70;
+pub const DESK_OPEN_SPREAD: f64 = 2.1;
 
 #[inline]
 pub fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
@@ -843,8 +844,10 @@ fn bank_rate_pct(bench: f64, spread: f64) -> f64 {
     fixed(max(0.05, bench + spread + 0.0 - 0.0 + 0.0), 2)
 }
 
-/// constructionRatePct(e, CONSTRUCTION_LENDER, 0, cls): `land` picks the land loss class.
+/// A loan on land, or on a building going up: both float over the short rate (month/devdesk.rs construction_spreads).
 pub fn construction_rate_pct(m: &Market, land: bool) -> f64 {
+    let short = m.shortIndex.or(m.indexRate).unwrap_or(5.4);
+    if let Some(b) = m.builder.as_ref().filter(|_| !land) { return bank_rate_pct(short, b.spread); }
     let spread = match &m.desk {
         Some(px) => {
             let loss = if land { px.el.land } else { px.el.construction }.unwrap_or(0.0);
@@ -855,11 +858,11 @@ pub fn construction_rate_pct(m: &Market, land: bool) -> f64 {
         }
         None => DESK_SPREAD,
     };
-    bank_rate_pct(m.indexRate.unwrap_or(5.4), spread)
+    bank_rate_pct(short, spread)
 }
 
 #[derive(Clone, Copy)]
-pub struct Quote { pub rate_pct: f64, pub ltc_max: f64, pub points: f64, pub open: bool }
+pub struct Quote { pub rate_pct: f64, /** once the building opens */ pub open_rate_pct: f64, pub ltc_max: f64, pub points: f64, pub open: bool }
 
 pub fn let_on_leases(mix: &Mix) -> f64 { mix.get(OFFICE).unwrap_or(0.0) + mix.get(RETAIL).unwrap_or(0.0) + mix.get(INDUSTRIAL).unwrap_or(0.0) }
 /// marketConstructionQuote (proforma.ts deskQuote at the construction lender), of a programme `spec` of which is let on leases
@@ -870,10 +873,11 @@ pub fn construction_quote(m: &Market, spec: f64, rate_pct: f64) -> Quote {
     let base_ltc = 0.70 * spec + 0.70 * (1.0 - spec);
     let appk = 0.5 + 0.5 * app;
     let base = max(0.0, min(0.80, base_ltc * 1.0 * appk * credit));
-    let uncapped = min(DESK_CAP, base * DESK_SCALE);
+    let (open_spread, points, scale, cap) = m.builder.as_ref().map_or((DESK_OPEN_SPREAD, DESK_POINTS, DESK_SCALE, DESK_CAP), |b| (b.open_spread, b.points, b.scale, b.cap));
+    let uncapped = min(cap, base * scale);
     let ltc_max = uncapped;
     let open = app >= 0.12 && ltc_max > 0.02;
-    Quote { rate_pct, ltc_max: fixed(max(0.0, ltc_max), 3), points: DESK_POINTS, open }
+    Quote { rate_pct, open_rate_pct: bank_rate_pct(m.indexRate.unwrap_or(5.4), open_spread), ltc_max: fixed(max(0.0, ltc_max), 3), points, open }
 }
 
 /// A year's cost of holding the land while it is built on.

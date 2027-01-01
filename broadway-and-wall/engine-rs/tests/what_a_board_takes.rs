@@ -51,7 +51,8 @@ fn a_board_takes_what_beats_its_owners_other_choices() {
         // (a building already listed under its value counts at its listing)
         if q["listed"] == 0 { assert!(asked >= nav.max(keep) && asked - nav.max(keep) <= 1000.0, "{}: asks {asked:.0}, worth {nav:.0}, keep {keep:.0}", q["name"]); }
         assert!(asked <= nav.max(keep) + 1000.0 && asked >= keep, "{}: asks {asked:.0}, worth {nav:.0}, keep {keep:.0}", q["name"]);
-        assert!(apart < nav && nav - apart < 0.06 * gross, "{}: selling one by one leaves {apart:.0} of {nav:.0}", q["name"]);
+        // (what paying its loans off early costs is owed however it sells)
+        assert!(apart < nav && nav - apart - n(q, "prepay") < 0.06 * gross, "{}: selling one by one leaves {apart:.0} of {nav:.0}", q["name"]);
         if keep < nav - 1000.0 { under += 1; }
         if keep > nav + 1000.0 { over += 1; }
     }
@@ -115,6 +116,8 @@ fn a_competitor_pays_what_the_board_takes() {
         let i = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && r.builderProf.is_none() && r.mind.is_some() && r.bbls.len() > 3 && r.sellByM.is_none() && r.homeBy.is_none() })
             .max_by(|&a, &b| s.rivals[a].aum.map_or(0.0, |v| v.0).total_cmp(&s.rivals[b].aum.map_or(0.0, |v| v.0))).unwrap();
         for (k, r) in s.rivals.iter_mut().enumerate() { if k != i { r.stressMs = Some(JsNum(12.0)); } }
+        // one loan of each has been sold to a note buyer
+        for r in &s.rivals { if let Some(x) = r.bbls.iter().find_map(|b| s.cityLoans.as_ref()?.get(b).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0).map(|_| b)) { s.cityLoans.as_mut().unwrap().get_mut(x).unwrap().heldBy = Some("a note buyer".into()); } }
         let r = &mut s.rivals[i];
         r.cash = JsNum(1e9);
         r.stressMs = None;
@@ -127,19 +130,34 @@ fn a_competitor_pays_what_the_board_takes() {
     let qs = quotes();
     let before = look(|s| s.clone());
     look(|s| lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)));
-    let (name, paid, cost, id) = look(|s| {
+    let (name, paid, cost, id, fees, rest) = look(|s| {
         let r = s.rivals.iter().find(|r| r.takenOverBy.as_deref() == Some(raider.as_str())).expect("nothing bought");
         let was = |id: &str| before.rivals.iter().find(|x| x.id == id).unwrap();
         let paid = r.distributed.map_or(0.0, |v| v.0) - was(&r.id).distributed.map_or(0.0, |v| v.0);
         let me = s.rivals.iter().find(|x| x.id == raider).unwrap();
-        (r.name.clone(), paid, was(&raider).cash.0 + was(&r.id).cash.0 - me.cash.0 - paid, r.id.clone())
+        // its loans are paid off by new ones: the new lenders' fees, and what no lender lent again
+        let owed = |s: &GameState, b: &str| s.cityLoans.as_ref().unwrap().get(b).cloned();
+        let (mut fees, mut rest) = (0.0, 0.0);
+        let sold: Vec<_> = was(&r.id).bbls.iter().filter_map(|b| owed(&before, b)).filter(|x| x.heldBy.is_some()).collect();
+        assert!(!sold.is_empty());
+        for x in sold {
+            let now = owed(s, &x.bbl).expect("the sold loan is gone");
+            assert!(now.obligorId == raider && now.originM == x.originM && now.balance == x.balance && now.heldBy == x.heldBy, "a loan somebody else holds was written again by {}", now.lender);
+        }
+        for b in &was(&r.id).bbls {
+            let (Some(old), Some(new)) = (owed(&before, b).filter(|x| x.obligorId == r.id), owed(s, b)) else { continue };
+            if new.originM != s.month { continue; }
+            fees += engine_rs::month::rivaldebt::product_cost(&s.econ, new.product.as_deref(), new.balance.0, 0.0);
+            rest += old.balance.0 - new.balance.0;
+        }
+        (r.name.clone(), paid, was(&raider).cash.0 + was(&r.id).cash.0 - me.cash.0 - paid, r.id.clone(), fees, rest)
     });
     let q = qs.iter().find(|q| q["firmId"] == id.as_str()).unwrap();
     let tax = look(|s| engine_rs::month::firmplans::transfer_tax_rate(s));
-    println!("{name}: paid {paid:.0}, takes {:.0}, asks {:.0}, closing {cost:.0}; {} firms for sale before", n(q, "keep"), n(q, "ask"), quotes_now.len());
+    println!("{name}: paid {paid:.0}, takes {:.0}, asks {:.0}, closing {cost:.0} with {:.0} to pay its loans off early, {fees:.0} in fees on new ones and {rest:.0} not lent again; {} firms for sale before", n(q, "keep"), n(q, "ask"), n(q, "prepay"), quotes_now.len());
     assert!(paid >= n(q, "keep") && paid <= n(q, "ask"), "not a price the board takes from you");
     let closing = look(|s| engine_rs::month::closingcost::package(s, n(q, "gross"), q["deeds"].as_array().unwrap().len()));
-    assert!((cost - closing - n(q, "gross") * tax - n(q, "debt") * 0.01).abs() < 2.0, "a competitor's closing left out the transfer tax");
+    assert!((cost - closing - n(q, "gross") * tax - n(q, "prepay") - fees - rest).abs() < 5.0, "a competitor's closing left something out: {cost:.0}");
 }
 
 #[cfg(not(test))]

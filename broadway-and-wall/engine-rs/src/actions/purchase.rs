@@ -179,8 +179,9 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         // lenders' and yours: a seller's bank that took a loss at this very table then refused you the loan it had quoted,
         // and a rate could move by a few hundredths.
         let grade = buy::conveyed_grade(s, &rec, bbl);
-        let loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
+        let mut loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
         crate::month::lenderfile::note_borrowed(n, prod.lender, loan.balance.0);
+        crate::month::rivaldebt::lead_yours(n, bbl, &mut loan);
         holding.loan = crate::state::Nullable::Val(loan);
     }
     if !entity && !from_fund && !o.no_exchange {

@@ -27,10 +27,12 @@ fn amortize_at(s: &mut GameState, i: usize, at: &[usize]) {
     let id = s.rivals[i].id.clone();
     let month = s.month.0;
     let mut term = 0.0;
+    let unpaid: Vec<usize> = s.cityLoans.iter().flat_map(|l| at.iter().copied().filter(|&k| super::paper::unpaid_note(s, &l.0[k].1))).collect();
     if let Some(l) = s.cityLoans.as_mut() {
         let mut paid: Vec<String> = Vec::new();
         for &k in at {
             let (key, x) = &mut l.0[k];
+            if unpaid.contains(&k) { term += x.balance.0; continue; }
             debug_assert!(*key == x.bbl && x.obligorId == id, "a row is kept under its deed, and stays where it was found");
             let p = firmbills::row_principal(x, month, x.ratePct.0);
             x.balance = JsNum(max(0.0, round(x.balance.0 - p)));

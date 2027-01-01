@@ -14,7 +14,7 @@ export type StatementRow = {
   key: string; kind: BookLoan["kind"]; bbl?: string;
   place: string; sub?: string;
   borrower: string; yours: boolean;
-  balance: number; rate: number | null; matM: number | null; ltv: number | null;
+  balance: number; /** all that is owed on a loan of yours, the parts its lender sold with it */ owed: number; rate: number | null; matM: number | null; ltv: number | null;
   status: string; bad: boolean;
 };
 
@@ -29,7 +29,7 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
     const yours = x.borrower === "player";
     const row = {
       key: `${x.kind}:${x.borrower}:${x.bbl ?? i}`, kind: x.kind, bbl: x.bbl, place: x.bbl ? placeOf(x.bbl) : "",
-      borrower: yours ? firmShort(game) : x.name ?? "", yours, balance: x.balance,
+      borrower: yours ? firmShort(game) : x.name ?? "", yours, balance: x.balance, owed: x.owed ?? x.balance,
       rate: x.ratePct ?? null, matM: x.maturityM ?? null, ltv: null, status: x.status, bad: x.status !== "current",
     };
     if (x.kind === "line") return { ...row, place: "Line of credit", rate: yours ? locRate(game) : row.rate };
@@ -45,7 +45,7 @@ export function bankStatement(game: GameState, parcels: ParcelTable, lenderName:
       // a mezzanine loan is behind the first one: its loan to value has both
       if (x.kind === "mezz") return { ...row, sub: "Mezzanine", ltv: v > 0 ? (first + x.balance) / v : null, status: game.workouts?.[x.bbl!]?.junior ? fileWord(game.workouts[x.bbl!]) : row.status };
       const file = game.workouts?.[x.bbl!];
-      return { ...row, ltv: v > 0 ? x.balance / v : null, status: file && !file.junior ? fileWord(file) : x.status === "watch" && !file ? "swept" : x.status === "current" && game.month >= x.maturityM! ? "due" : x.status };
+      return { ...row, ltv: v > 0 ? row.owed / v : null, status: file && !file.junior ? fileWord(file) : x.status === "watch" && !file ? "swept" : x.status === "current" && game.month >= x.maturityM! ? "due" : x.status };
     }
     // the whole loan against the building, where this lender kept only a share of it
     const c = game.cityLoans?.[x.bbl!], o = game.streetLoans?.[x.bbl!];

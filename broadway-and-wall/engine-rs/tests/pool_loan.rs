@@ -69,7 +69,7 @@ fn a_pool_of_one_is_a_building() {
                 let pr = quote::product_by_id(q.product_id).unwrap();
                 let kinds = [pq::Kind { klass: Some(&c.quote_class), condition: Some(h.condition.as_str()), w: 1.0 }];
                 let lend = c.cost_cap.map_or(c.value, |k| k.min(c.value));
-                let alone = pq::quote_on(s, &pr, lend, c.noi, &pq::Backing { kinds: &kinds, spread: 1.0 }, None, Some(worth), Some(c.value), Some((pr.lender, 0.0)));
+                let alone = pq::quote_on(s, &pr, lend, c.noi, &pq::Backing { kinds: &kinds, spread: 1.0, parts: false }, None, Some(worth), Some(c.value), Some((pr.lender, 0.0, 0.0)));
                 assert!(q.base <= alone.principal && (q.base == 0.0 || q.rate_pct == alone.rate_pct), "{b} {}: {} at {} against {} at {}", q.product_id, q.base, q.rate_pct, alone.principal, alone.rate_pct);
                 if q.base > 0.0 { read += 1; }
             }

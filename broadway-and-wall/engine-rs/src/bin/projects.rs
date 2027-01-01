@@ -64,7 +64,7 @@ mod run {
                 let top = engine_rs::land::max_floors_for(&kr, cov, ki);
                 for fl in [40.0, 25.0, 16.0, 10.0, 6.0, 4.0, 3.0, 2.0, 1.0] {
                     if fl > top { continue; }
-                    let ask = devplan::Ask { use_: use_.to_string(), floors: fl, coverage: cov, cost_mult: None, bts: None, land_basis: basis, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: Some(Default::default()) };
+                    let ask = devplan::Ask { by: None, use_: use_.to_string(), floors: fl, coverage: cov, cost_mult: None, bts: None, land_basis: basis, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: Some(Default::default()) };
                     let Some(u) = devplan::plan_development(s, p, bbl, &ask) else { continue };
                     if !(u.hurdle_ratio >= 1.05) || u.equity + u.points_cost + 0.12 * u.cost_total > money { continue; }
                     if best.as_ref().is_none_or(|b| u.hurdle_ratio > b.0.hurdle_ratio) { best = Some((u, *use_, cov)); }
@@ -119,7 +119,7 @@ mod run {
                     if let Some(c) = &pl.contract { pr.set("land", landclose::signed_for(c).0); pr.set("deposit", landclose::signed_for(c).1); }
                     pr.set("breakM", pl.breakM.0);
                     if pl.breakM.0 <= m1 {
-                        if let Some(u) = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, pl.contract.as_ref().map(|c| c.price.0), 0.0, None, pl.spec.0, Some(pl.ltc.0)) { plan_into(pr, &u.plan); }
+                        if let Some(u) = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, pl.contract.as_ref().map(|c| c.price.0), 0.0, None, pl.spec.0, Some(pl.ltc.0), pl.firmId.as_deref()) { plan_into(pr, &u.plan); }
                     }
                 }
                 let town = Town::new(s, p);
@@ -171,7 +171,7 @@ mod run {
                         if !pr.has("planCost") {
                             // (a firm's own site: the plan as the desk prices it today, scaled to what the job signed for)
                             let cov = j.sf.0 / j.floors.0.max(1.0) / p.get(&j.bbl).map_or(1.0, |x| x.lotArea.0).max(1.0);
-                            if let Some(u) = devplan::underwrite_development(s, p, &j.bbl, &j.r#use, j.floors.0, cov, None, 0.0, j.product.as_deref(), 0.5, None) { plan_into(pr, &u.plan); }
+                            if let Some(u) = devplan::underwrite_development(s, p, &j.bbl, &j.r#use, j.floors.0, cov, None, 0.0, j.product.as_deref(), 0.5, None, j.firmId.as_deref()) { plan_into(pr, &u.plan); }
                         }
                         let site = v(j.site);
                         let k = if pr.get("planCost") > 0.0 { (v(j.cost) - site) / pr.get("planCost") } else { 1.0 };

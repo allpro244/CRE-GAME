@@ -729,7 +729,7 @@ pub fn tick_firm_held_loans(s: &mut GameState) {
         if s.listings.iter().any(|l| l.bbl == x.bbl && l.reoSurplus.as_ref().is_some_and(|r| r.juniors.iter().flatten().any(|j| j.to.strip_prefix("firm:") == Some(x.firmId.as_str())))) { continue; }
         s.firmHeldLoans.as_mut().unwrap().remove(i);
         let Some(fi) = fi else { continue };
-        if s.rivals[fi].bbls.iter().any(|b| *b == x.bbl) { continue; }
+        if x.payoff.is_none() && s.rivals[fi].bbls.iter().any(|b| *b == x.bbl) { continue; }
         let r = &mut s.rivals[fi];
         r.cash = JsNum(r.cash.0 + x.payoff.map_or(x.bal.0, |p| if p.0.is_nan() { x.bal.0 } else { p.0 }));
     }

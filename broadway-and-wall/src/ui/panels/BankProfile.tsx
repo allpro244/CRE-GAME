@@ -282,7 +282,8 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
   const mood = workoutMood(game, l.name);
   const cond = deskCondition(l);
   const statement = bankStatement(game, parcels, l.name);
-  const mine = statement.filter((r) => r.yours);
+  // (your own loans as you owe them, the parts it sold other banks with them)
+  const mine = statement.filter((r) => r.yours).map((r) => ({ ...r, balance: r.owed }));
 
   // --- the record --------------------------------------------------------
   const hist = l.capHist ?? [];
@@ -334,7 +335,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
           ["Health", capital(h.word), "cap-wrap" + (h.bad ? " neg" : "")],
         ]} />
         <Facts rows={[
-          ["You owe", usd(yours)],
+          ["You owe", usd(mine.reduce((a, r) => a + r.balance, 0))],
           yourLine && ["Your line of credit, drawn", usd(game.loc?.balance ?? 0)],
           isBank && ["Holds your cash", "Yes"],
           ["Lending limit, one borrower", limit === null ? "None" : usd(limit)],

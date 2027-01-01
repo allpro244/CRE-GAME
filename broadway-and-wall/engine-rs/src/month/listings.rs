@@ -766,7 +766,6 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
     if s.holderCash.is_none() { s.holderCash = Some(JsMap::new()); }
     let Some(h) = owners::holder_by_id(s, p, holder_id) else { return (0.0, 0.0) };
     if !(want > 0.0) { return (0.0, 0.0); }
-    let mut extra: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
     // (bbl, value, noi, class, what a lender reads of it)
     let mut deeds: Vec<(String, f64, f64, &'static str, super::quote::Reading<'static>)> = Vec::new();
     {
@@ -788,7 +787,7 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
     for d in &deeds {
         if raised >= want { break; }
         let x = s.streetLoans.as_ref().unwrap().get(&d.0).cloned();
-        if let Some(x) = &x { if x.status.as_str() == "default" || x.balloonM.is_some() || x.holderId != holder_id || x.share.is_some() { continue; } }
+        if let Some(x) = &x { if x.status.as_str() == "default" || x.balloonM.is_some() || x.holderId != holder_id { continue; } }
         let bal = x.as_ref().map_or(0.0, |x| x.balance.0);
         let qs: Vec<super::quote::DeskQuote> = super::streetloans::quotes_to(s, holder_id, &who, d.1, d.2, bal + (want - raised), Some(d.3), d.4).into_iter().filter(|q| s.econ.indexRate.0 + super::quote::spread_of(s, q.product, q.rate_pct) < max_rate_pct).collect();
         for q in qs {
@@ -798,9 +797,9 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
             let cost0 = super::rivaldebt::product_cost(&s.econ, Some(q.product), 1.0, 0.0);
             let add = round(crate::jsnum::min(head, (want - raised) / max(0.5, 1.0 - cost0)));
             if !(add > 0.0) { continue; }
-            let replacing = match &x { Some(x) if x.lender == q.lender => bal, _ => 0.0 };
+            let replacing = x.as_ref().map_or(0.0, |x| super::streetloans::paid_back(x, q.lender));
             if bal + add < super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { continue; }
-            if !super::streetloans::desk_has_room(s, q.lender, holder_id, bal + add, &extra, replacing, None) { continue; }
+            if !super::streetloans::desk_has_room(s, q.lender, holder_id, bal + add, x.as_ref(), None) { continue; }
             let pen = x.as_ref().map_or(0.0, |x| super::holderfloor::street_prepay_penalty(x, month, &s.econ));
             // (the 1% and the cap are on the whole new loan, as yours are)
             let cost = super::rivaldebt::product_cost(&s.econ, Some(q.product), add, bal + add) + pen;
@@ -808,8 +807,10 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
             let floating = pr.floating;
             let cap: Option<crate::state::types::CityLoanCap> = floating.then(|| super::ratecap::bought(s, month + q.term_m).into());
             let spread = if floating { Some(JsNum(super::appr::js_num(&crate::fmt::to_fixed(q.rate_pct - super::pricing::short_index_of(&s.econ), 2)))) } else { None };
+            let share = super::rivaldebt::lead(s, q.lender, super::rivaldebt::Borrower::Owner(holder_id), &d.0, bal + add, replacing);
             let loan = match x.clone() {
                 Some(mut x) => {
+                    x.share = share;
                     x.lender = q.lender.to_string(); x.product = q.product.to_string(); x.ratePct = JsNum(q.rate_pct);
                     x.originM = JsNum(month); x.maturityM = JsNum(month + q.term_m); x.extensions = Some(JsNum(0.0));
                     x.balance = JsNum(bal + add);
@@ -821,12 +822,11 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
                     "bbl": d.0, "lender": q.lender, "holderId": holder_id, "holder": h.name, "balance": JsNum(add),
                     "ratePct": JsNum(q.rate_pct), "product": q.product, "originM": month, "maturityM": JsNum(month + q.term_m),
                     "klass": d.3, "status": "current", "arrearsMs": 0, "noiYr": JsNum(round(d.2)), "value": JsNum(round(d.1)),
-                    "spread": spread, "cap": cap,
+                    "spread": spread, "cap": cap, "share": share,
                 })).expect("street loan"),
             };
             s.streetLoans.as_mut().unwrap().set(&d.0, loan);
             super::aptcap::lent(s, q.lender, bal + add);
-            *extra.entry(q.lender.to_string()).or_insert(0.0) += add;
             let cash = s.holderCash.as_mut().unwrap();
             let c0 = cash.get(holder_id).map_or(0.0, |v| v.0);
             cash.set(holder_id, JsNum(round(c0 + add - cost)));
@@ -847,7 +847,6 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
     let mut duress: Vec<String> = Vec::new();
     let Some(l0) = s.streetLoans.as_ref() else { return (review, duress) };
     let keys: Vec<String> = l0.keys().map(String::from).collect();
-    let none: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
     // the debt service of each holder that borrows below, as it was before: its next loan is read against that
     let mut svc: crate::fxhash::FxMap<String, f64> = Default::default();
     let month = s.month.0;
@@ -868,8 +867,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
         let mut takeout = 0.0;
         let read = super::streetloans::read_of(s, lots::resolve_rec(p, s, snap, &bbl).as_ref());
         for q in super::streetloans::shop_offers(s, &x.holderId, &super::holderlife::keeper_by_id(s, p, &x.holderId), x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None) {
-            let replacing = if q.lender == x.lender { x.balance.0 } else { 0.0 };
-            let offer = crate::jsnum::min(q.principal, super::streetloans::room_left(s, q.lender, &x.holderId, &none, replacing, Some(&held)).floor());
+            let offer = crate::jsnum::min(q.principal, super::streetloans::room_left(s, q.lender, &x.holderId, Some(&x), Some(&held)).floor());
             if crate::jsnum::min(offer, x.balance.0) >= super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { takeout = max(takeout, offer); }
         }
         let gap = round(x.balance.0 - takeout);
@@ -1407,6 +1405,7 @@ fn price_new(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing
 /// sim.ts refreshListings, the month's (the opening's is `refresh_listings_opening`): the
 /// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
 pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    super::lenders::recount(s);
     list_holder_exit(s, p);
     reprice_tape(s, p);
     list_defaults(s, p);

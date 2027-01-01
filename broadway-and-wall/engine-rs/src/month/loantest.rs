@@ -49,6 +49,9 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         trail.push(noi);
         if trail.len() > super::holdingsmonth::COVENANT_TRAIL_M { trail.remove(0); }
         if ltv_on && m - h.apprM.map_or(0.0, |a| a.0) >= 12.0 {
+            // (a building's value is struck for the calendar year: from January on the lender reads the new one)
+            let new_year = (m / 12.0).floor() > (now.0 / 12.0).floor();
+            let mark = if new_year { round(cr::live_holding_value(s, dv, rec, &h)) } else { mark };
             h.apprV = Some(JsNum(round(pl::stepped(h.apprV.map(|a| a.0), mark))));
             h.apprM = Some(JsNum(m));
         }

@@ -142,10 +142,10 @@ fn a_year_of_payments_puts_what_was_missed_on_the_loan() {
 /// Past its date with a file open, the loan costs the same to pay off by hand, with a new loan or by curing it.
 #[cfg_attr(test, test)]
 fn paying_off_a_default_costs_what_the_notice_asks() {
-    for (cause, stage, accrued, point) in [("balloon", "notice", 0.0, 0.01), ("balloon", "foreclosure", 21_000.0, 0.01), ("arrears", "foreclosure", 21_000.0, 0.0)] {
+    for (cause, stage, accrued) in [("balloon", "notice", 0.0), ("balloon", "foreclosure", 21_000.0), ("arrears", "foreclosure", 21_000.0)] {
         town(|s| {
             plain(s);
-            if cause == "balloon" { let m = s.month.0; loan_mut(s).maturityM = JsNum(m); }
+            if cause == "balloon" { let m = s.month.0; loan_mut(s).maturityM = JsNum(m - 1.0); }
             open(s, cause, stage, accrued);
             s.noAutoCure = Some(true);
             broke(s); // nothing settles the file on its own
@@ -153,7 +153,8 @@ fn paying_off_a_default_costs_what_the_notice_asks() {
             flush(s);
             let was = s.clone();
             let bal = round(loan(s).balance.0);
-            let owed = round(bal * (1.0 + point) + accrued);
+            // (a month past its date and not filed on: a month of default interest)
+            let owed = bal + accrued + if stage == "notice" { playerloans::default_interest(bal) } else { 0.0 };
 
             act(s, "payOffLoan", json!([DEED])).unwrap();
             let by_hand = 5e6 - s.cash.0;
@@ -175,8 +176,7 @@ fn paying_off_a_default_costs_what_the_notice_asks() {
     }
 }
 
-/// Part of a loan past its date is paid off at the price the page shows for it (its slider left the default file's 1%
-/// out), and all of a loan with a mezzanine loan behind it at the price of both.
+/// Part of a loan past its date is paid off at the price the page shows for it, and all of a loan with a mezzanine loan behind it at the price of both.
 #[cfg_attr(test, test)]
 fn a_paydown_costs_what_the_page_says() {
     let says = |s: &GameState, amt: f64| { let r = debt::run("paydownDue", &mut s.clone(), &[json!(DEED), json!(amt)]).unwrap().ret.unwrap();
@@ -190,7 +190,7 @@ fn a_paydown_costs_what_the_page_says() {
             let amt = round(loan(s).balance.0 * 0.4);
             let [balance, penalty, file, due] = says(s, amt);
             assert_eq!([balance, penalty, due], [amt, file, amt + file]);
-            assert_eq!(file, if cause == "balloon" { round(amt * 1.01) - amt } else { 0.0 }, "{cause}");
+            assert_eq!(file, 0.0, "{cause}");
             act(s, "paydownLoan", json!([DEED, amt])).unwrap();
             assert_eq!(5e6 - s.cash.0, due, "{cause}: the page said ${due:.0}");
         });
@@ -388,16 +388,18 @@ fn no_broker_is_paid_when_the_lender_bids_its_own_loan() {
         let m = s.month.0;
         loan_mut(s).recourse = Some(true);
         if let Some(h) = s.holdings.get_mut(DEED) { h.mezz = None; }
-        // a lender with money to lend bids all it is owed
-        for l in s.lenders.as_mut().unwrap() { l.capital = JsNum(1e9); }
         open(s, "balloon", "foreclosure", 0.0);
         s.workouts.as_mut().unwrap().get_mut(DEED).unwrap().saleM = Some(JsNum(m - 1.0));
-        let costs = 0.012 + engine_rs::month::firmplans::transfer_tax_rate(s);
+        let value = 4e6;
+        { let h = s.holdings.get_mut(DEED).unwrap(); (h.yrApprV, h.yrApprY) = (Some(JsNum(value)), Some(JsNum((m / 12.0).floor()))); }
+        let owed = 1.2 * value;
+        loan_mut(s).balance = JsNum(owed);
         lots::with_parcels(|p| auction::settle_foreclosures(s, p));
         assert!(s.holdings.get(DEED).is_none(), "the auction did not take the building");
         let sold = s.exits.last().unwrap().price.0;
         let billed: f64 = s.sponsor.events.last().unwrap().amount.0;
-        assert!((billed - sold * costs).abs() <= 2.0, "sold at ${sold:.0}: ${billed:.0} was charged to the guarantee, and the costs are ${:.0}", sold * costs);
+        let short = owed + sold - engine_rs::month::sale::auction_net(sold, s) - sold.max(value);
+        assert!((billed - short).abs() <= 2.0, "sold at ${sold:.0}: ${billed:.0} was charged to the guarantee, and ${short:.0} is short");
     });
 }
 /// A lender never says it lends up to more of the value than its own max LTV.

@@ -57,7 +57,9 @@ export interface TakePrivateQuote {
     ask: number;
     noi: number;
     deposits: number;
-    /** The deeds sold one by one at their appraisals, less what selling costs and the debt, plus the cash. */
+    /** What paying off its loans before their time costs whoever buys it. */
+    prepay: number;
+    /** The deeds sold one by one at their appraisals, less what selling costs, the debt and what paying it early costs, plus the cash. */
     apart: number;
     /** How many of the deeds are on the market by themselves, and what those are listed for. */
     listed: number;
@@ -96,6 +98,8 @@ export interface TakePrivateTerms {
     closingCosts: number;
     transferTax: number;
     loans: number;
+    /** What paying off the firm's own loans before their time costs. */
+    prepay: number;
     deposits: number;
     /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in, and `toBuild`. Short, what it would take with its loans. */
     need: number;

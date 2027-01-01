@@ -73,9 +73,9 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
   // building, on which First Harbor's single-name limit binds ($1.77M of room
   // on seed 550991, concentrationRoom), so the leg measured the bank's
   // exposure cap rather than the window. A $1.5M building sits under that limit and measures what the check is about.
-  // (at 12% on its price the income carries more than the sheet does: at 7.5% coverage sized the loan, and the leg came back
+  // (at 15% on its price the income carries more than the sheet does: at 7.5% coverage sized the loan, and the leg came back
   // cut to that loan by the second pass at its rate)
-  const price2 = 1_500_000, noi2 = 180_000;
+  const price2 = 1_500_000, noi2 = 225_000;
   const q = E.quote(shut, h, price2, noi2, "office", false, undefined, "standard");
   const sheetShut = E.statedLtv(shut, h, "office", "standard", false, 0, { yieldPct: 100 * noi2 / price2 }, 1).ltv;
   const concShut = E.concentrationRoom(shut, h, "office");

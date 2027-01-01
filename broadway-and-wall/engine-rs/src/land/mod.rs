@@ -54,6 +54,8 @@ pub struct ProForma {
     /// what sized the advance: 0 cost, 1 value, 2 takeout, 3 lease
     pub ltc_sized_by: u8,
     pub rate_pct: f64,
+    /// ... and once the building opens
+    pub open_rate_pct: f64,
     pub points: f64,
     pub market_share: f64,
     pub lease_up_covered: f64,
@@ -419,9 +421,10 @@ fn pro_forma_in(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) 
         if ltv_cap < ltc_max { sized_by = 1; sized_value = loan_noi / (exit_yield_pct / 100.0); }
         ltc_max = max(0.0, min(ltc_max, ltv_cap));
     }
-    if pre_reserve > 0.0 && cq.rate_pct > 0.0 {
+    // (the loan the finished building has to carry is priced as one on a finished building)
+    if pre_reserve > 0.0 && cq.open_rate_pct > 0.0 {
         let let_at_takeout = contracted + (1.0 - contracted) * (1.0 - crate::fmath::exp(-TAKEOUT_LEASE_M / max(1.0, lease_up_clock)));
-        let takeout_cap = (loan_noi * let_at_takeout) / (DSCR_TAKEOUT * cq.rate_pct / 100.0) / pre_reserve;
+        let takeout_cap = (loan_noi * let_at_takeout) / (DSCR_TAKEOUT * cq.open_rate_pct / 100.0) / pre_reserve;
         if takeout_cap < ltc_max { sized_by = 2; let_at_takeout_v = let_at_takeout; }
         ltc_max = max(0.0, min(ltc_max, takeout_cap));
     }
@@ -444,8 +447,9 @@ fn pro_forma_in(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) 
         Some(b) => fixed(cq.rate_pct - (if b.credit == 2.0 { 0.75 } else { 0.5 }) * bts_share, 3),
         None => if anchor_sf > 0.0 { fixed(cq.rate_pct - anchor_cut, 3) } else { cq.rate_pct },
     };
+    let open_rate_pct = max(0.05, cq.open_rate_pct - (cq.rate_pct - rate_pct));
 
-    let ds_monthly = (pre_reserve * ltc * (rate_pct / 100.0)) / 12.0;
+    let ds_monthly = (pre_reserve * ltc * (open_rate_pct / 100.0)) / 12.0;
     let mut deficit = 0.0;
     let lost_m = (open_sf * stab_occ0 * (rent_psf0 + opex0 * recovery0)) / 12.0;
     let forgone_noi = lost_m * empty_months;
@@ -492,7 +496,7 @@ fn pro_forma_in(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) 
         gsf, floors: fl, coverage: cov, months, exit_cap,
         built,
         hard_cost, soft_cost, demo, lease_up, cost_total, commitment, interest_reserve, points_cost,
-        rentable, contingency, anchor_cost, ltc, ltc_max, ltc_sized_by: sized_by, rate_pct, points: cq.points, market_share,
+        rentable, contingency, anchor_cost, ltc, ltc_max, ltc_sized_by: sized_by, rate_pct, open_rate_pct, points: cq.points, market_share,
         lease_up_covered: round((carry + deficit) * (1.0 - bts_share)), lease_up_tau_m: lease_up_clock, tax_yr1, bts_share, bts_sf: bts.as_ref().map(|b| b.sf),
         noi_lines: noi3.lines, sized_value, let_at_takeout: let_at_takeout_v, abate: m.abate.as_ref().map(|a| (a.pct, a.years)), site, open_idx: l.open_idx,
     })

@@ -74,8 +74,8 @@ g = adv(g);
   check(!!w && w.junior === true && w.cause === "balloon",
     `file open, junior, balloon (${w ? `${w.cause}/${w.stage} junior=${!!w.junior}` : "none"})`);
   check(w?.lender === holder, `the file is the mezz holder's (${w?.lender})`);
-  check(Math.abs((w?.cure ?? 0) - Math.round(mezzBal * 1.01)) <= 1,
-    `cure is the mezz balloon: ${K(w?.cure ?? 0)} vs ${K(mezzBal * 1.01)}`);
+  const due = Math.round(mezzBal + (w?.accrued ?? 0));
+  check(Math.abs((w?.cure ?? 0) - due) <= 1, `cure is the mezz balloon and its default interest: ${K(w?.cure ?? 0)} vs ${K(due)}`);
   check(h.loan && h.loan.balance === seniorBal && !h.loan.holder,
     `senior untouched and not sold (${h.loan ? `${K(h.loan.balance)} holder ${h.loan.holder ?? "bank"}` : "gone"})`);
 }
@@ -101,7 +101,7 @@ console.log("— (iii) money arrives: the cure retires the mezz, the senior stay
   check(h.loan && h.loan.balance === seniorBal, `senior still ${K(seniorBal)} (${h.loan ? K(h.loan.balance) : "gone"})`);
   check(Math.abs((b.borrowed ?? 0) + mezzBal) <= 1, `books borrowed ${K(b.borrowed ?? 0)} == -mezz ${K(mezzBal)}`);
   check((b.debtSvc ?? 0) <= seniorPmt + coupon + 0.01 * mezzBal + 2,
-    `debt service is payments plus the point, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
+    `debt service is payments plus the default interest, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
   check(g.news.some((n) => n.q === g.month && n.text.startsWith("Mezzanine loan on ") && n.text.endsWith(` to ${holder}. First mortgage unchanged.`) && /repaid in full/.test(n.text)), "news says the mezz was repaid and the senior stands");
 }
 
@@ -146,7 +146,7 @@ console.log("— (v) the old leak: a junior balloon file's cure prices and retir
   check(!r2.err, `cured (${r2.err ?? r2.msg})`);
   check(h2.loan?.balance === sen, `senior intact ${K(sen)} (${h2.loan ? K(h2.loan.balance) : "gone"})`);
   check(!h2.mezz, "mezz retired");
-  check(Math.abs(paid - Math.round(mez * 1.01)) <= 1, `paid ${K(paid)} == the cure ${K(mez * 1.01)}`);
+  check(Math.abs(paid - mez) <= 1, `paid ${K(paid)} == the cure ${K(mez)}`);
 }
 
 // (vi) THE STEPS: THE JUNIOR TAKES THE FIRST LOSS, EACH HOLE TO ITS OWN HOLDER.
@@ -166,6 +166,8 @@ console.log("— (vi) on the steps the junior takes the first loss, each hole to
     if (o.seniorFrac) { h.loan.balance = h.loan.principal = Math.round(asIs * o.seniorFrac); h.loan.monthlyPmt = Math.round(h.loan.balance * 0.005); }
     if (o.mezzBal !== undefined) h.mezz.balance = h.mezz.principal = o.mezzBal;
     if (o.recourse) h.loan.recourse = true;
+    // (bought for what it owes: the debt cleared is no gain, so no tax is in what the firm paid)
+    h.costBasis = Math.max(h.costBasis, h.loan.balance + h.mezz.balance + (o.accrued ?? 0));
     E.openWorkout(s, b, "arrears", 1, junior);
     const w = s.workouts[b];
     w.stage = "foreclosure"; w.saleM = s.month - 1; w.accrued = o.accrued ?? 0;
@@ -185,14 +187,15 @@ console.log("— (vi) on the steps the junior takes the first loss, each hole to
     };
   };
 
-  const a = toSteps(false);
+  // (the shortfall is measured against what the building is worth, so each of these owes more than that)
+  const a = toSteps(false, { seniorFrac: 0.9 });
   const shortA = a.sen + a.mez;
   check(a.gone && a.lender === a.sName && shortA > 0,
     `senior file to the steps: sold, ${K(shortA)} short (file ${a.lender})`);
   check(shortA <= a.claim.mez && a.mez === shortA && a.sen === 0,
     `a hole inside the mezz's ${K(a.claim.mez)} claim is all the mezz's: ${a.mName} ${K(a.mez)}, ${a.sName} ${K(a.sen)} (was all ${a.sName}'s)`);
 
-  const b2 = toSteps(true, { seniorFrac: 0.8, mezzBal: 20_000, accrued: 5_000 });
+  const b2 = toSteps(true, { seniorFrac: 1.1, mezzBal: 20_000, accrued: 5_000 });
   const shortB = b2.sen + b2.mez;
   check(b2.gone && b2.lender === b2.mName && shortB > b2.claim.mez,
     `junior file whose hole (${K(shortB)}) beats the junior's whole claim (${K(b2.claim.mez)}): file ${b2.lender}`);
@@ -202,7 +205,7 @@ console.log("— (vi) on the steps the junior takes the first loss, each hole to
     `the rest is the senior's, booked to ${b2.sName}: ${K(b2.sen)} (was ${K(0)})`);
   check(Math.abs(b2.youPaid) <= 1, `non-recourse: the firm paid nothing (${K(b2.youPaid)})`);
 
-  const c = toSteps(true, { seniorFrac: 0.8, mezzBal: 20_000, accrued: 5_000, recourse: true });
+  const c = toSteps(true, { seniorFrac: 1.1, mezzBal: 20_000, accrued: 5_000, recourse: true });
   check(c.gone && Math.abs(c.mez - c.claim.mez) <= 1 && c.sen === 0,
     `a guarantee on the senior: ${c.mName} still writes off its ${K(c.claim.mez)}, ${c.sName} nothing (${K(c.sen)})`);
   check(c.youPaid > 0 && Math.abs(c.youPaid - (shortB - c.claim.mez)) <= 1,

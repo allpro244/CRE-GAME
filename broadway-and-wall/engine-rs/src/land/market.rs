@@ -73,6 +73,11 @@ pub struct DeskPx { pub fund: f64, pub opex: f64, pub el: LossBy, pub cap: LossB
 #[derive(Deserialize, Debug, Clone)]
 pub struct LossBy { pub construction: Option<f64>, pub land: Option<f64> }
 
+/// The month's cheapest construction lender (month/devdesk.rs `lender_now`): its points over the short rate while a building
+/// goes up and over the ten-year once it stands, its fee, and what it lends of the cost.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Builder { pub spread: f64, pub open_spread: f64, pub points: f64, pub scale: f64, pub cap: f64 }
+
 #[derive(Deserialize, Debug, Clone)]
 pub struct Abate { pub pct: f64, pub years: f64 }
 
@@ -124,6 +129,9 @@ pub struct Market {
     pub opexIdx: Option<OpexIdx>,
     /// `econ.deskPx?.[CONSTRUCTION_LENDER]`
     pub desk: Option<DeskPx>,
+    pub builder: Option<Builder>,
+    /// the short rate, which construction and land loans float over
+    pub shortIndex: Option<f64>,
     /// `econ.gov?.policy.abate ?? null`
     pub abate: Option<Abate>,
 }

@@ -20,6 +20,8 @@ pub struct Plan {
     pub market_share: f64, pub lease_up_covered: f64, pub cost_total: f64, pub land_basis: f64, pub land_carry: f64, pub basis_total: f64,
     pub stab_noi: f64, pub exit_yield: f64, pub tax_yr1: f64, pub market_cap: f64, pub cap_today: f64, pub tax_load_pct: f64,
     pub ltc: f64, pub ltc_max: f64, pub ltc_sized_by: u8, pub commitment: f64, pub interest_reserve: f64, pub rate_pct: f64, pub lender: &'static str,
+    /// the loan's points over the short rate while it builds, and over the ten-year once it opens (devdesk.rs)
+    pub spread: f64, pub open_spread: f64,
     pub points: f64, pub points_cost: f64, pub equity: f64, pub equity_at_close: f64, pub months: f64, pub yield_on_cost: f64, pub yield_on_cost_ex_land: f64,
     pub exit_cap: f64, pub required_yield: f64, pub hurdle_ratio: f64, pub spec: f64, pub bts_share: f64,
     /// propmarket.ts schemeUpkeep on the building as built (DevPlan.upkeep)
@@ -55,7 +57,7 @@ pub struct Plan {
 /// only the fields it reads, so a new field does not break it (`Plan { ltc: .., ..Plan::default() }`).
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { sf: 0.0, net: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
+        Plan { sf: 0.0, net: 0.0, rentable: 0.0, floors: 0.0, coverage: 0.0, mix: JsMap::new(), far: 0.0, far_max: 0.0, hard_cost: 0.0, soft_cost: 0.0, contingency: 0.0, demo: 0.0, lease_up: 0.0, lease_up_forgone: 0.0, lease_up_tau_m: 0.0, market_share: 0.0, lease_up_covered: 0.0, cost_total: 0.0, land_basis: 0.0, land_carry: 0.0, basis_total: 0.0, stab_noi: 0.0, exit_yield: 0.0, tax_yr1: 0.0, market_cap: 0.0, cap_today: 0.0, tax_load_pct: 0.0, ltc: 0.0, ltc_max: 0.0, ltc_sized_by: 0, commitment: 0.0, interest_reserve: 0.0, rate_pct: 0.0, spread: 0.0, open_spread: 0.0, lender: T::CONSTRUCTION_LENDER, points: 0.0, points_cost: 0.0, equity: 0.0, equity_at_close: 0.0, months: 0.0, yield_on_cost: 0.0, yield_on_cost_ex_land: 0.0, exit_cap: 0.0, required_yield: 0.0, hurdle_ratio: 0.0, spec: 0.5, bts_share: 0.0, upkeep: super::firmplans::Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 }, upkeep_cx: 0.0, product: None, grades: None, bid: None, built: None, market_noi: 0.0, bts_sf: None, anchors: Vec::new(), noi_lines: [0.0; 8], sized_value: 0.0, let_at_takeout: 0.0, abate: None, site: None, open_idx: 0.0 }
     }
 }
 impl Plan {
@@ -102,7 +104,10 @@ pub fn grades_cost_mult(g: &BuildGrades) -> f64 {
 }
 
 /// What a plan is asked (planDevelopment's arguments, as the month's callers pass them).
-pub struct Ask { pub use_: String, pub floors: f64, pub coverage: f64, pub cost_mult: Option<f64>, pub bts: Option<Bts>, pub land_basis: Option<f64>, pub lead_m: f64, pub ltc_wanted: Option<f64>, pub product: Option<String>, pub spec: f64, pub grades: Option<BuildGrades>,
+pub struct Ask {
+    /// whose record the loan is priced on: devdesk::YOU, a firm's id, or None for the market's own price
+    pub by: Option<String>,
+    pub use_: String, pub floors: f64, pub coverage: f64, pub cost_mult: Option<f64>, pub bts: Option<Bts>, pub land_basis: Option<f64>, pub lead_m: f64, pub ltc_wanted: Option<f64>, pub product: Option<String>, pub spec: f64, pub grades: Option<BuildGrades>,
     /// custom.mix (read for a "mixed" use: devMix("mixed", mix)) and custom.shell (the massing is a standing structure)
     pub mix: Option<JsMap<JsNum>>, pub shell: bool,
     /// what the player's desk asks beyond a firm's (None: the construction lender, gmp, shops where the street
@@ -150,7 +155,7 @@ pub fn spaces_of(b: &lv::Built, market_share: f64) -> f64 {
     b.mix.iter().filter(|(_, v)| *v > 0.0).fold(0.0, |t, (u, _)| t + lv::use_rentable_sf(b, u) / super::lots::market_norm_suite_sf(super::land::class_of(u), plate)) * market_share
 }
 
-/// dev.ts planDevelopment (lender undefined: the construction lender's desk).
+/// dev.ts planDevelopment (lender undefined: the cheapest desk).
 pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &Ask) -> Option<Plan> {
     plan_site(s, p, &super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?, a)
 }
@@ -177,16 +182,17 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     let pa = a.player.clone().unwrap_or_default();
     let desk = Desk { mix, shell: a.shell, demo: super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0), bid_of: Some(&bid),
         cost_plus: pa.cost_plus, ground_retail: pa.ground_retail, form: pa.form };
-    // the chosen desk's quote, else the construction lender's
+    // the desk the player named, else the one that costs it least (devdesk::best)
     let want = pa.lender.clone();
-    // (every desk quotes, so a desk named is the desk that lends; any other name is the construction lender's)
-    let lender: &'static str = want.as_deref().and_then(|w| super::devdesk::DESKS.iter().find(|d| d.0 == w)).map_or(T::CONSTRUCTION_LENDER, |d| d.0);
+    let asker = super::devdesk::asker(s, a.by.as_deref());
+    let picked = std::cell::Cell::new(T::CONSTRUCTION_LENDER);
     let quote = |mix: &lv::Mix, pre_reserve: f64| -> lv::Quote {
         let mut m = JsMap::new();
         for (k, v) in mix.iter() { m.set(super::land::class_of(k), JsNum(v)); }
-        let qs = super::devdesk::construction_quotes(s, &m, pre_reserve);
-        let q = want.as_deref().and_then(|w| qs.iter().find(|q| q.lender == w)).or_else(|| qs.iter().find(|q| q.lender == T::CONSTRUCTION_LENDER)).unwrap();
-        lv::Quote { rate_pct: q.rate_pct, ltc_max: q.ltc_max, points: q.points, open: q.open }
+        let qs = super::devdesk::construction_quotes(s, &asker, &m, pre_reserve);
+        let q = want.as_deref().and_then(|w| qs.iter().find(|q| q.lender == w)).unwrap_or_else(|| &qs[super::devdesk::best(s, &qs, a.ltc_wanted)]);
+        picked.set(q.lender);
+        lv::Quote { rate_pct: q.rate_pct, open_rate_pct: super::pricing::bank_rate_pct(e.indexRate.0, q.open_spread, 0.0, 0.0, 0.0), ltc_max: q.ltc_max, points: q.points, open: q.open }
     };
     // built part by part: the spec is the grades' cost-weighted mean, and the hard cost is priced part by part
     let spec = a.grades.as_ref().map_or(a.spec, super::lots::spec_of_grades);
@@ -203,6 +209,8 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     });
     let sc = Scheme { use_: class_ix(&a.use_), floors: a.floors, coverage: a.coverage, envelope_far: lv::far_limit(&kr), product, cost_mult, lead_m: a.lead_m };
     let pf = land::pro_forma_ext(&kr, &Ctx::new(&mk), &sc, &desk, &ext)?;
+    let lender = picked.get();
+    let (spread, open_spread) = (fixed(pf.rate_pct - super::pricing::short_index_of(e), 2), fixed(pf.open_rate_pct - e.indexRate.0, 2));
     // the land basis: what was paid, else the owner's ask on dirt nobody holds, else the land's value
     let lp = super::value::LandPx::new(e, Some(&*mk));
     let land_basis = round(match a.land_basis {
@@ -234,7 +242,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
         lease_up_tau_m: pf.lease_up_tau_m, market_share: pf.market_share, lease_up_covered: pf.lease_up_covered, cost_total: pf.cost_total, land_basis, land_carry, basis_total,
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
         ltc: pf.ltc, ltc_max: pf.ltc_max, ltc_sized_by: pf.ltc_sized_by, commitment: pf.commitment, interest_reserve: pf.interest_reserve, rate_pct: pf.rate_pct,
-        lender, points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
+        lender, spread, open_spread, points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
         months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: crate::jsnum::max(0.0, crate::jsnum::min(1.0, spec)), bts_share: pf.bts_share, upkeep, upkeep_cx, product, grades: a.grades.clone(),
         bid: super::contractors::tender_quote(s, bbl, pf.gsf).map(|(g, n, m, _)| (g, n, m)),
         built: Some(pf.built.clone()),
@@ -250,16 +258,16 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
 
 /// dev.ts underwriteDevelopment: the plan at the site's cost draw, whether a desk funds it and whether it clears.
 pub struct Underwriting { pub plan: Plan, pub clears: bool, pub financeable: bool, pub appetite: f64 }
-pub fn underwrite_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>) -> Option<Underwriting> {
+pub fn underwrite_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>, by: Option<&str>) -> Option<Underwriting> {
     let rec = super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?;
-    underwrite_site(s, p, &rec, use_, floors, coverage, land_basis, lead_m, product, spec, ltc_wanted)
+    underwrite_site(s, p, &rec, use_, floors, coverage, land_basis, lead_m, product, spec, ltc_wanted, by)
 }
 /// underwrite_development on a site already resolved (as `plan_site`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn underwrite_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>) -> Option<Underwriting> {
+pub(super) fn underwrite_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, use_: &str, floors: f64, coverage: f64, land_basis: Option<f64>, lead_m: f64, product: Option<&str>, spec: f64, ltc_wanted: Option<f64>, by: Option<&str>) -> Option<Underwriting> {
     let bbl = rec.bbl.as_str();
     let ground = super::lots::site_ground_mult(p, bbl);
-    let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: Some(site_cost_mult(s, bbl, ground)), bts: None, land_basis, lead_m, ltc_wanted, product: product.map(String::from), spec, grades: None, mix: None, shell: false, player: None };
+    let ask = Ask { by: by.map(String::from), use_: use_.into(), floors, coverage, cost_mult: Some(site_cost_mult(s, bbl, ground)), bts: None, land_basis, lead_m, ltc_wanted, product: product.map(String::from), spec, grades: None, mix: None, shell: false, player: None };
     let plan = plan_site(s, p, rec, &ask)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let clears = financeable && plan.hurdle_ratio >= 1.0;
@@ -275,7 +283,7 @@ fn bts_fit_out(use_: &str) -> (f64, &'static str) { (if use_ == "office" { 35.0 
 
 /// dev.ts btsRentRead: (market, ceiling, need, sf) — what the shell needs to clear its hurdle against what the tenant would pay.
 pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, credit: f64, term_y: f64) -> Option<(f64, f64, f64, f64)> {
-    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
+    let base = Ask { by: Some(super::devdesk::YOU.into()), use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
     let plan = plan_development(s, p, bbl, &base)?;
     let mut snap = super::lots::TownSnap::new(s, p);
     let rec = super::lots::resolve_rec(p, s, &mut snap, bbl)?;
@@ -291,7 +299,7 @@ pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &s
     let ceiling = market * (1.0 + 0.10);
     let (ti, _) = bts_fit_out(use_);
     let hurdle_at = |rent: f64| -> f64 {
-        let ask = Ask { use_: use_.into(), floors, coverage, cost_mult: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None,
+        let ask = Ask { by: Some(super::devdesk::YOU.into()), use_: use_.into(), floors, coverage, cost_mult: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None,
             bts: Some(Bts { use_: class_ix(use_), credit, sf, rent_psf: rent, term_m: bts_term_y(Some(term_y)) * 12.0, ti_psf: ti }) };
         plan_development(s, p, bbl, &ask).map_or(0.0, |x| x.hurdle_ratio)
     };
@@ -309,7 +317,7 @@ pub fn bts_rent_read(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: &s
 enum Minted { Bts(BtsCommitment), Walked(String, f64, f64) }
 /// dev.ts mintBtsCommitment: a named tenant reads the shell's rent; it signs at the market (or what the shell needs) or walks.
 fn mint_bts(s: &mut GameState, names: &mut super::draws::Names, p: &JsMap<ParcelRecord>, bbl: &str, use_: &str, floors: f64, coverage: f64, term_years: f64) -> Option<Minted> {
-    let base = Ask { use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
+    let base = Ask { by: Some(super::devdesk::YOU.into()), use_: use_.into(), floors, coverage, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
     let plan0 = plan_development(s, p, bbl, &base)?;
     let sf0 = (plan0.rentable * plan0.mix.get(use_).map_or(1.0, |v| v.0)).floor();
     let credit = if matches!(use_, "office" | "retail" | "industrial") && super::leasereads::credit_of_size(use_, sf0) == 2.0 { 2.0 } else { 1.0 };
@@ -369,7 +377,7 @@ pub fn tick_build_to_suit(s: &mut GameState) {
             if blocked { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue; }
             let rec = rec.unwrap();
             let use_ = offer.r#use.as_str();
-            let ask = Ask { use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
+            let ask = Ask { by: Some(super::devdesk::YOU.into()), use_: use_.into(), floors: offer.floors.0, coverage: offer.coverage.0, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
             let Some(plan) = plan_development(s, p, &bbl, &ask) else { s.holdings.get_mut(&key).unwrap().btsOffer = None; continue };
             // the resolved record's score already carries its block's drift (lots.rs resolve_rec): moving it again counted a
             // rising corner's gain, or a falling one's loss, twice
@@ -412,7 +420,7 @@ pub(super) const REUSE_HARD: f64 = 0.72;
 /// dev.ts planReuseAt: the conversion of the standing shell to `target` (reuseMixFor), priced on the ground-up desk with
 /// the shell kept, then cut to what a conversion replaces (interiors, risers, services, life safety), with the shell's
 /// value as the opportunity cost carried through a shorter schedule.
-pub fn plan_reuse_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, opportunity: f64, target: &str, custom_mix: Option<&JsMap<JsNum>>) -> Option<Plan> {
+pub fn plan_reuse_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, opportunity: f64, target: &str, custom_mix: Option<&JsMap<JsNum>>, by: Option<&str>) -> Option<Plan> {
     let mut snap = super::lots::TownSnap::new(s, p);
     let rec = super::lots::resolve_rec(p, s, &mut snap, bbl)?;
     if rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return None; }
@@ -422,7 +430,7 @@ pub fn plan_reuse_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, opportun
     if let Some(c) = custom_mix { mix = c.clone(); }
     else if target == "multifamily" { mix.set("multifamily", JsNum(0.95)); mix.set("retail", JsNum(0.05)); }
     else { mix.set("multifamily", JsNum(0.70)); mix.set("office", JsNum(0.20)); mix.set("retail", JsNum(0.10)); }
-    let ask = Ask { use_: "mixed".into(), floors: rec.floors.0, coverage, cost_mult: None, bts: None, land_basis: Some(opportunity), lead_m: 0.0, ltc_wanted: None,
+    let ask = Ask { by: by.map(String::from), use_: "mixed".into(), floors: rec.floors.0, coverage, cost_mult: None, bts: None, land_basis: Some(opportunity), lead_m: 0.0, ltc_wanted: None,
         product: None, spec: 0.5, grades: None, mix: Some(mix), shell: true, player: None };
     let base = plan_development(s, p, bbl, &ask)?;
     let hard_cost = round(base.hard_cost * REUSE_HARD);

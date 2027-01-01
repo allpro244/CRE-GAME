@@ -190,8 +190,9 @@ export function AssetHistory({ bbl }: { bbl: string }) {
  * Nothing here is advice with a right answer. Curing is expensive and always
  * available if you have the money. Forbearance is buying time at their price,
  * and whether it is even offered depends on THEIR capital ratio, which you can
- * read on Research. A deed in lieu settles the debt in full and is usually the
- * right move, and it still costs you a building and a piece of your record.
+ * read on Research. A deed in lieu ends the default interest and marks your
+ * record less than an auction, and it still costs you the building and, on a
+ * loan you guaranteed, the same shortfall.
  * Doing nothing is also a choice, and it is the most expensive one.
  */
 /** What a hand-back adds to the record, and where the agency and insurance lenders stop (pricing.rs sponsor_standing). */
@@ -222,6 +223,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const equity = value - bal - mezz;
   const filed = w.stage === "foreclosure";
   const extended = w.stage === "forbearance";
+  // what handing it back leaves you owing on the loans you guaranteed (auction.rs handed_back)
+  const owes = mood.handBackOwed, andOwe = owes > 0 ? `, owe ${usd(owes)}` : "";
   // every cure is paid from cash, then the line (playerworkout.rs cure_workout)
   const room = fundableNow(game, parcels, { bbl: w.bbl });
   // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
@@ -272,8 +275,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         <div className="pf-confirm">
           <div className="pf-confirm-h">Deed in lieu of foreclosure</div>
           <div>
-            You lose {rec.address}. The debt is cleared.
-            {equity > 0 && (w.junior || !game.rivals?.some((r) => r.id === loan.holderFirmId && r.failedM === undefined)) && " If it resells for more than the debt, the rest is yours, less tax."}
+            You lose {rec.address}. {owes > 0 ? `You guaranteed the loan and pay the ${usd(owes)} shortfall from your cash.` : "The debt is cleared."}
+            {equity > 0 && !game.rivals?.some((r) => r.id === loan.holderFirmId && r.failedM === undefined) && " If it resells for more than the debt, the rest is yours, less tax."}
             {mood.handBackTax > 0 && ` It is taxed as a sale for the debt: ${usd(mood.handBackTax)}.`}
             {mood.handBackLoss > 0 && ` ${mezz > 0 ? "Its lenders lose" : `${w.lender} loses`} ${usd(mood.handBackLoss)}. A lender that loses money does not lend to you while it is on your record.`}
             {" "}Tenant deposits and open bills are paid from your cash. On your record for 10 yr.
@@ -281,7 +284,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
             {" "}<b>Cannot be undone.</b>
           </div>
           <div className="btn-row">
-            <button className="btn btn-danger" onClick={() => { setAsking(false); handBackKeys(bbl); }}>Give deed</button>
+            <button className="btn btn-danger" onClick={() => { setAsking(false); handBackKeys(bbl); }}>Give deed{andOwe}</button>
             <button className="btn" onClick={() => setAsking(false)}>Cancel</button>
           </div>
         </div>
@@ -296,7 +299,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
             </button>
           )}
           <button className="btn btn-danger" onClick={() => setAsking(true)}>
-            Deed in lieu
+            Deed in lieu{andOwe}
           </button>
         </div>
       )}
@@ -321,7 +324,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           {noAsk ?? `Extension: 12 mo, ${share(mood.feePct)}% fee${room < fee + paydown ? " (any unpaid part added to the loan)" : ""}, ${mood.paydownPct > 0 ? `${share(mood.paydownPct)}% paydown, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, cash sweep. One request per default, 2 extensions per loan.`}
         </div>
       )}
-      {!asking && equity <= 0 && loan.recourse && <div className="hint" style={{ marginTop: 8 }}>You owe any auction shortfall. A deed in lieu clears it.</div>}
+      {!asking && equity <= 0 && loan.recourse && <div className="hint" style={{ marginTop: 8 }}>You owe any shortfall, after an auction or a deed in lieu.</div>}
     </div>
   );
 }

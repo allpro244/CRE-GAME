@@ -19,6 +19,8 @@ const MEZZ: &str = "Cordage Debt Partners";
 const TRUST: &str = "Your fund's liquidating trust";
 /// What a lender's sale of a building it took back costs (month/portfolios.rs).
 const COSTS: f64 = 0.03;
+/// What taking a building worth `v` for the loans on it costs its lender, which is owed that too (month/maturities.rs `shortfall`).
+fn taking(s: &GameState, v: f64, owed: f64) -> f64 { let px = round(min(v, owed)); px - engine_rs::month::sale::auction_net(px, s) }
 
 fn inflate(data: &[u8]) -> String {
     let mut s = String::new();
@@ -130,9 +132,9 @@ fn hand_back() -> f64 {
         let (mut dv, mut snap) = (DeskViews::new(p), lots::TownSnap::new(s, p));
         let h = s.holdings.get(DEED).unwrap().clone();
         let v = engine_rs::month::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h);
-        playerworkout::deed_in_lieu(s, &mut dv, p, &mut snap, DEED).unwrap();
+        playerworkout::deed_in_lieu(s, p, &mut snap, DEED).unwrap();
         assert!(s.holdings.get(DEED).is_none());
-        assert!(s.news.iter().any(|n| n.q == s.month && n.text.contains("Debt settled in full")), "{}", s.news[0].text);
+        assert!(s.news.iter().any(|n| n.q == s.month && n.text.contains("deed in lieu")), "{}", s.news[0].text);
         v
     }))
 }
@@ -159,9 +161,10 @@ fn its_sale_pays_the_lender_then_you() {
             let v = hand_back();
             let took = if junior { MEZZ } else { BANK };
             let case = format!("{owed} and {second} owed, {took} took it at {v:.0}, sold for {part} of that");
-            // (the same loss as the page and the news said: what the loans are short of 88% of its value)
+            // (the same loss as the page and the news said: what the building is worth less than the loans and the cost of taking it)
             let lost = at(|s, _| (was.0 - capital(s, BANK), was.1 - capital(s, MEZZ)));
-            let short = max(0.0, owed + second - 0.88 * v);
+            let cost = at(|s, _| taking(s, v, owed + second));
+            let short = max(0.0, owed + second + cost - v);
             assert!((lost.0 + lost.1 - short).abs() < WITHIN, "{case}: they lost {lost:?}, not {short}");
             let price = round(part * v);
             let (cash, taxes, gain) = kept_books("its sale", || at(|s, p| {
@@ -171,15 +174,15 @@ fn its_sale_pays_the_lender_then_you() {
                 (s.cash.0 - cash, s.taxesPaid.0 - taxes, capital(s, BANK) + capital(s, MEZZ) - c)
             }));
             let net = price * (1.0 - COSTS);
-            let yours = max(0.0, net - owed - second);
+            let yours = max(0.0, net - owed - second - cost);
             assert!((cash + taxes - yours).abs() < 3.0, "{case}: you got {cash} and {taxes} of tax, not {yours}");
             // the lenders end up short of their loans by what the sale did not bring, and no more
             let end = lost.0 + lost.1 - gain;
-            assert!((end - max(0.0, owed + second - net)).abs() < 2.0 * WITHIN, "{case}: in the end they lost {end}");
+            assert!((end - max(0.0, owed + second + cost - net)).abs() < 2.0 * WITHIN, "{case}: in the end they lost {end}");
             // the first loan is paid first: the second lender bears what is missing until its loan is gone
             if !junior {
                 let (a, z) = at(|s, _| (was.0 - capital(s, BANK), was.1 - capital(s, MEZZ)));
-                let (a1, z1) = (max(0.0, owed - net), second - min(second, max(0.0, net - owed)));
+                let (a1, z1) = (max(0.0, owed + cost - net), second - min(second, max(0.0, net - owed - cost)));
                 assert!((a - a1).abs() < 2.0 * WITHIN && (z - z1).abs() < 2.0 * WITHIN, "{case}: the first lender lost {a:.0} and the second {z:.0}, not {a1:.0} and {z1:.0}");
             }
             at(|s, _| {
@@ -230,8 +233,8 @@ fn its_sale_pays_your_part_of_a_deal_with_investors() {
             s.cash.0 - cash + s.taxesPaid.0 - taxes
         }))
     };
-    let over = round(2_000_000.0 * (1.0 - COSTS) - 555_958.0);
     let (all, half) = (got(0.0), got(0.5));
+    let over = round(2_000_000.0 * (1.0 - COSTS) - 555_958.0) - at(|s, _| taking(s, 1e9, 555_958.0));
     assert!((all - over).abs() < 2.0, "{all} of {over}");
     assert!((half - 0.5 * over).abs() < 2.0, "{half} of {over}, with investors who put in half");
 }
@@ -256,7 +259,7 @@ fn its_sale_pays_you_and_your_fund() {
         kept_books("its sale", || at(|s, p| {
             let (cash, taxes, f) = (s.cash.0, s.taxesPaid.0, fund(s));
             transfer::owner_sells(s, p, DEED, 2_000_000.0);
-            let over = round(2_000_000.0 * (1.0 - COSTS) - 555_958.0);
+            let over = round(2_000_000.0 * (1.0 - COSTS) - 555_958.0) - taking(s, 1e9, 555_958.0);
             let (its, yours) = (fund(s).cash.0 - f.cash.0, s.cash.0 - cash + s.taxesPaid.0 - taxes);
             assert!((its - if ended { 0.0 } else { share * over }).abs() < 1.0 && (yours - (1.0 - share) * over).abs() < 1.0, "{case}: {its} to the fund and {yours} to you, of {over}");
             // (test/state-checks.mjs: what is booked to a fund's buildings is what the fund was paid)
@@ -285,7 +288,9 @@ fn a_firm_with_your_loan_gets_the_building() {
         let cash = r.cash.0;
         assert!(r.bbls.iter().any(|b| b == DEED) && for_sale(s, DEED).is_none());
         engine_rs::month::fund::tick_firm_held_loans(s);
-        assert!(s.firmHeldLoans.as_ref().unwrap().is_empty() && s.rivals.iter().find(|r| r.id == firm).unwrap().cash.0 == cash, "it was paid the loan too");
+        // (it pays what taking the building costs, and is not paid the loan too)
+        let paid = cash - s.rivals.iter().find(|r| r.id == firm).unwrap().cash.0;
+        assert!(s.firmHeldLoans.as_ref().unwrap().is_empty() && paid == taking(s, 1e9, 555_958.0), "it is out {paid}");
     });
 }
 
@@ -345,13 +350,14 @@ fn the_city_leaves_a_lenders_lot_alone() {
 #[cfg_attr(test, test)]
 fn you_can_buy_it_back() {
     in_default(1_500_000.0, 0.0, false);
-    hand_back();
+    let v = hand_back();
     let (ask, c) = at(|s, _| { (s.cash, s.fund) = (JsNum(9e6), None); (for_sale(s, DEED).expect("it is for sale").ask.0, capital(s, BANK)) });
     kept_books("buying it", || act("executePurchase", json!([DEED, ask, "cash", false, 1])).unwrap());
     at(|s, _| {
         assert!(s.holdings.get(DEED).is_some() && for_sale(s, DEED).is_none());
         assert_eq!(s.comps.as_ref().unwrap().iter().rev().find(|c| c.bbl == DEED).unwrap().seller, BANK);
-        assert!(capital(s, BANK) > c, "its sale over the lender's book made none of its loss good");
+        let (got, over) = (capital(s, BANK) - c, ask * (1.0 - COSTS) - v);
+        assert!(over != 0.0 && (got - over).abs() < WITHIN, "sold for {over} over the lender's book, and it got back {got}");
     });
 }
 

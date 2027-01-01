@@ -171,14 +171,14 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 /// debt.ts playerRate: the coupon after the other desks' quotes are matched (the sheet's, and the matched).
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64) {
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64) {
     let r = player_rate_offers(s, p, sheet_pct, amount, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old);
     (r.0, r.1)
 }
 /// `player_rate`, and the quotes it was held to.
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate_offers(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64, Vec<super::quote::Contest>) {
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64, Vec<super::quote::Contest>) {
     let offers = super::balloon::player_offers(s, p, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old, amount);
     let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_usual(s, p, sheet_pct, amount, price, klass).all() };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct, offers)
@@ -319,17 +319,16 @@ pub fn income_when_agreed(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, 
 }
 /// It has given notice, or signed for space elsewhere.
 pub fn leaving(t: &Tenant) -> bool { t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) }
-/// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender short of capital that would write it asks its parent for
-/// the rest, as it does for a competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month
-/// is struck (lenders.rs parentCall): the closing comes later than the handshake. Ten of twelve loans quoted on a building the
-/// day its price was agreed in the first month were gone a month later, with the deposit paid. A lender another one beats on
-/// both size and cost has no loan to find the money for. A local bank has no parent, and lends what it has.
+/// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender that would write it keeps the money for it until the
+/// closing (`asks`, lenders.rs `asked_by_you`), and short of capital asks its parent for the rest, as it does for a
+/// competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month is struck: the closing
+/// comes later than the handshake. Ten of twelve loans quoted on a building the day its price was agreed in the first month
+/// were gone a month later, with the deposit paid; once they were raised, other borrowers had the money first. A lender another
+/// one beats on both size and cost has no loan to find the money for. A local bank has no parent, and sells the part it cannot hold.
 pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
     use super::{quote as qt, rivaldebt};
     let deals: Vec<(String, f64)> = s.talks.iter().flat_map(|t| &t.0).filter(|(_, t)| t.agreed == Some(true)).filter_map(|(b, t)| Some((b.to_string(), t.agreedPrice?.0))).collect();
-    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::capital_left(l)))).collect();
-    // what your deals want of each lender, all of them together: two that count the same money left one short
-    let mut wants: Vec<f64> = vec![0.0; desks.len()];
+    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::reach(l, rivaldebt::name_limit(s, l), rivaldebt::capital_for_you(s, l), rivaldebt::capital_for_you(s, l))))).collect();
     if deals.is_empty() { return; }
     let mut c = with_parents(s, deals.iter().fold(0.0, |a, d| max(a, d.1)));
     for (bbl, price) in &deals {
@@ -344,10 +343,9 @@ pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
             if loans.iter().any(|o| (national(&desks[o.0].0) || desks[o.0].1 >= o.1) && o.1 >= loan && o.2 <= cost && (o.1 > loan || o.2 < cost)) { continue; }
             most[k] = max(most[k], loan);
         }
-        for (w, m) in wants.iter_mut().zip(most) { *w += m; }
-    }
-    for ((name, left), want) in desks.iter().zip(wants).filter(|x| x.1 > x.0.1) {
-        if let Some(l) = s.lenders.iter_mut().flatten().find(|l| l.name == *name) { l.parentCall = Some(crate::state::JsNum(max(l.parentCall.map_or(0.0, |v| v.0), round(want - left)))); }
+        // (each deal keeps its own: two that count the same money left one short)
+        let asks: Vec<_> = desks.iter().zip(most).filter(|x| x.1 > 0.0).map(|(d, m)| (d.0.clone(), crate::state::JsNum(round(m)))).collect();
+        if let Some(t) = s.talks.as_mut().and_then(|t| t.get_mut(bbl)) { t.asks = (!asks.is_empty()).then(|| crate::state::JsMap::of(asks)); }
     }
 }
 /// A lender that is one line of a national company, which can put more capital behind it.
@@ -357,7 +355,8 @@ fn with_parents(s: &GameState, price: f64) -> GameState {
     let mut c = s.clone();
     for l in c.lenders.iter_mut().flatten().filter(|l| l.failedM.is_none() && national(&l.name)) {
         let k = super::rivaldebt::target_capital(&l.name);
-        l.capital = crate::state::JsNum(max(l.capital.0, k * l.book.0) + k * price);
+        let out = l.book.0 + [l.promised, l.wrote].iter().flatten().fold(0.0, |a, v| a + v.0);
+        l.capital = crate::state::JsNum(max(l.capital.0, k * out) + k * price);
     }
     c
 }

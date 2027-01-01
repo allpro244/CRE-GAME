@@ -709,6 +709,8 @@ export interface Loan {
     holder?: string;
     /** The competitor that holds this loan, when one bought it in default (`holder` is its name). */
     holderFirmId?: string;
+    /** The part its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
     cap?: {
         strike: number;
         expiresM: number;
@@ -1502,6 +1504,11 @@ export interface Development {
     replaceM?: number;
     /** The month another lender took the loan over from one that failed. */
     relentM?: number;
+    /** The part of the loan its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
+    /** Points over the short rate while it builds, and over the ten-year once it opens (month/devdesk.rs). */
+    spread?: number;
+    openSpread?: number;
     commitment: number;
     drawn: number;
     loanBalance: number;
@@ -2648,6 +2655,8 @@ export interface Econ {
      * Absent on old saves and read as 1.
      */
     constructionAppetite?: number;
+    /** The lender with the cheapest construction loan in town (month/devdesk.rs best). */
+    constructionLender?: string;
     /**
      * Every desk's live pricing (lenders.ts deskPricing; pricing.ts liveSpread):
      * funding, expected loss, capital, running cost, rationing and the
@@ -5544,6 +5553,10 @@ export interface GameState {
         ratePct?: number;
         /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
         lender?: string;
+        /** As on Development: the part its lender keeps, and the points over the short rate and, once open, the ten-year. */
+        share?: number;
+        spread?: number;
+        openSpread?: number;
         /**
          * Their bank was seized and their draws stopped, same as yours. A rival
          * carries it out of their own account or the contractor walks off, and a
@@ -6749,6 +6762,8 @@ export interface Talks {
     offMarket?: boolean;
     /** What each lender offered on it the day the price was agreed (`loanSinceAgreed` says what changed). */
     loans?: { product: string; m: number; principal: number; ratePct: number; bench: number; ltvCap: number; noi: number; appraised: number }[];
+    /** What each national lender keeps for your loan on it until you close: nobody else borrows that. */
+    asks?: Record<string, number>;
     /** NOI a year and occupancy the day the price was agreed, and the tenants that mattered to it then. Absent on a contract from before December 2026. */
     incomeThen?: { noi: number; occ: number; tenants: string[] };
 }
@@ -7036,6 +7051,8 @@ export interface CityLoan {
     product?: string;
     /** Consecutive months this loan's payment was not made (rivalDebt.markPayments). */
     arrearsMs?: number;
+    /** What it missed and has not made up, default interest included, $. It is on the balance too (rivaldebt.rs mark_payments). */
+    pastDue?: number;
     /**
      * WHO HOLDS THE PAPER WHEN IT IS NO LONGER A DESK'S: "player" when you bought
      * the note, or the id of the firm that did. The borrower still owes it, so the
@@ -7155,8 +7172,8 @@ export interface Workout {
      * the lender has a performing loan they would rather not own, the borrower
      * has income elsewhere, and the two of them let it run month to month while
      * a refinancing or a sale is arranged. That is what this flag is. It costs
-     * the ordinary payment plus default-rate interest (1.15 of the payment in all,
-     * playerworkout.rs default_payment), it holds the clock only
+     * the ordinary payment plus the default interest (playerworkout.rs
+     * default_payment), it holds the clock only
      * while the cheque actually clears, and it stops working the moment they
      * file — once it is with the court a payment is not a cure, the arrears are.
      */

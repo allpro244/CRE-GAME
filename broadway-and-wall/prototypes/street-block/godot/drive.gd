@@ -191,8 +191,7 @@ func town_stands() -> void:
 		var was: Vector3 = o.home[4].origin
 		o.home = []
 		for e in streets.cars_near(Vector2(was.x, was.z), 0.5):
-			# (by the curb of whatever kind: the other City look, or other neighbors, may have put another one there: streets.gd _photo_cars)
-			if e[2] >= 0 or e[0] == o.model: o.home = e; streets.take_car(e); break
+			if e[0] == o.model: o.home = e; streets.take_car(e); break
 	# (the traffic is laid out anew, the same as before: these are still out of it)
 	var fl = _flow()
 	if fl:
@@ -642,7 +641,6 @@ func _sit_down(delta: float) -> void:
 	if u >= 1.0 and walls.ready():
 		hero.veil = 0.0
 		hero.visible = false
-		car.mat.set_shader_parameter("manned", 1.0)
 		state = DRIVE
 		_t = 0.0
 
@@ -1028,7 +1026,6 @@ func _park() -> void:
 	_others_t = 0.0
 	_show(car, 1.0)
 	_seat_view(car, false)
-	car.mat.set_shader_parameter("manned", 0.0)
 	left.append(car)
 	_stand_in_way(car)
 	car = null
@@ -1081,7 +1078,7 @@ func _send_home() -> void:
 	var found := false
 	for k in walls.grid.get(Vector2i((place / Walls.CELL).floor()), []):
 		if not k.car.is_empty() and is_same(k.car, who.home[3]): k.off = false; found = true
-	if not found: walls._stand(who.home[0], t)[0].car = who.home[3]
+	if not found: walls._stand(who.model, t)[0].car = who.home[3]
 	if who.home[2] >= 0: hero.car_circles(place, Vector2(t.basis.z.x, t.basis.z.z).normalized(), 2.45, 0.93, t.origin.y, float(who.k["high"]))
 	who.node.queue_free()
 
@@ -1122,8 +1119,7 @@ func _make(model: String, paint: Color) -> Car:
 	body.extra_cull_margin = 1.0
 	# its shadow stays when the car itself is out of the picture's way
 	var shade := MeshInstance3D.new()
-	# (a people carrier has the cab's body without the light on its roof, and so has the one that threw its shadow while it was parked)
-	shade.mesh = preload("res://flow.gd").shade_mesh(mesh, 700) if model == "car_taxi" and paint.r - paint.b <= 0.45 else mesh
+	shade.mesh = mesh
 	shade.material_override = StandardMaterial3D.new()
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	if _square == null:

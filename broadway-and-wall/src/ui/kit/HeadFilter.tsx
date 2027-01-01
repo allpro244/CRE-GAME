@@ -90,7 +90,13 @@ function HeadCard({ col, x, y, now, set, close }: { col: HeadCol; x: number; y: 
       if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); shut.current(); }
     };
     window.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", sit, true); window.removeEventListener("keydown", key, true); };
+    const el = box.current;
+    return () => {
+      document.removeEventListener("mousedown", off); document.removeEventListener("scroll", sit, true); window.removeEventListener("keydown", key, true);
+      // the page was put away under it (a page out of sight is kept, and draws nothing new): the card goes with it
+      if (el) el.style.display = "none";
+      shut.current();
+    };
   }, []);
   // under its heading, which moves as the filter's tag comes and goes over the table; where the click was if the heading is gone
   const sit = () => {

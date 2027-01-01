@@ -400,10 +400,14 @@ func part_town() -> void:
 	# out of a car pushed against walls, into corners, at the water: always free ground
 	walk_to(all[0][1], 1.0)
 	if get_in():
-		for i in 60:
+		var tried := 0
+		for i in 600:
+			if tried >= 60: break
 			var at: Transform3D = all[(i * 37) % all.size()][1]
 			s.ride.car.body.place(Vector2(at.origin.x, at.origin.z) + Vector2.from_angle(randf() * TAU) * randf_range(3.0, 14.0), randf() * TAU)
 			s.ride.walls.want(s.ride.car.body.p, 60.0); s.ride.walls.work(0)
+			if not s.ride._fits(s.ride.car.body.middle(), s.ride.car.body.fwd(), Vector2.ZERO): continue      # (nobody is set down in another car)
+			tried += 1
 			s.ride._gather(true)
 			s.ride._guard()
 			go(1.0, {"gas": 1, ["left", "right"].pick_random(): 1})
@@ -618,6 +622,7 @@ func part_odd(payload: String) -> void:
 		var at: Vector2 = r.car.body.p
 		go(6.0)
 		expect(r.car.body.p.distance_to(at) < 0.02 and not r.car.body.back, "nobody at the wheel, and it went %.1f m" % r.car.body.p.distance_to(at))
+	on_lane(5)                      # (off whatever it ran up against)
 	go(1.0, {"gas": 1})
 	expect(r.car.body.forward > 2.0, "the keys do nothing while the cursor is free")
 	s.walk_paged = false; s.walk_page = false
@@ -1071,6 +1076,7 @@ func part_jam() -> void:
 				back[c] = l.rev > 0.0
 			if i % 6 == 0:
 				var bad := clashes(mine(0.12), true)
+				if i < 30: bad[0] = []          # (it was set down there, and one may have been on its way)
 				inside += bad[0].size(); pair += bad[1].size()
 				if bad[1].size() > 0 and pair < 12: print("  in each other: ", bad[1][0].map(what), " at ", i)
 				if bad[0].size() > 0 and inside < 6: print("  in the player's car: ", bad[0].map(what), " at ", i)
@@ -1127,7 +1133,6 @@ func part_take(payload: String) -> void:
 		var c: int = r.near["flow"]
 		var model: String = r.near["model"]
 		var paint: Color = fl.car_paint[c]
-		var out: int = crowd.extras.size()
 		s.walk_ride()
 		var eye: Vector3 = s.cam.global_position
 		var back: Vector3 = s.cam.global_basis.z
@@ -1144,7 +1149,7 @@ func part_take(payload: String) -> void:
 				expect(absf(wrapf(atan2(-r.car.body.fwd().x, -r.car.body.fwd().y) - atan2(-q[1].x, q[1].y), -PI, PI)) < 0.01, "it points another way")
 				expect(r.car.model == model and r.car.paint == paint, "another car than the one picked")
 				expect(fl.car_state[c] <= 0, "the traffic still has it")
-				expect(crowd.extras.size() == out + 1, "its driver did not get out: %d" % crowd.extras.size())
+				expect(r._driver in crowd.extras, "its driver did not get out")
 			if r.state == r.FOOT: break
 			if s.cam.global_position.distance_to(eye) > 0.5: print("  the eye moved %.2f m, state %d, %.2f s in it, glide %.2f, clamp %.2f, %s, traffic round it %s" % [s.cam.global_position.distance_to(eye), r.state, r._t, r._glide, r._clamp, what(c), r._sleds.map(func(k): return [k.k.model, snappedf(k.p.distance_to(r.car.body.p), 0.1)])])
 			step_in = maxf(step_in, s.cam.global_position.distance_to(eye))
@@ -1294,15 +1299,16 @@ func part_people() -> void:
 				if last.has(p):
 					var moved: float = last[p].distance_to(crowd.p_at[p])
 					if moved < 3.0 and back.get(p, 0.0) > 0.0:
-						jumps = maxf(jumps, moved)
-						if moved > 0.3: print("  a hop of %.2f m, mode %d, %.2f s after" % [moved, crowd.p_mode[p], 5.0 - back[p]])
+						var own: float = moved - b.v.length() / 60.0            # (the car may take along who is before it)
+						jumps = maxf(jumps, own)
+						if own > 0.1: print("  a hop of %.2f m, %.2f of it the car's, mode %d, %.2f s after" % [moved, moved - own, crowd.p_mode[p], 5.0 - back[p]])
 				if crowd.leaps.has(p): back[p] = 5.0
 				elif back.has(p): back[p] -= 1.0 / 60.0
 				last[p] = crowd.p_at[p]
 				if (crowd.p_at[p] - Vector2(b.p.x, -b.p.y)).length() < 4.0: near += 1
 	all.sort()
-	print("PEOPLE %d leapt, %d within 4 m (frames), %d were in the car; those who leapt moved %.2f m in a frame at most; %d of them live; %d us a frame in the middle, %d at most" % [crowd.leapt, near, inside.size(), jumps, crowd.live, all[all.size() / 2], worst])
-	expect(jumps < 0.4, "one moved %.2f m in a frame" % jumps)      # (a car at 20 m/s moves 0.33, and those before it with it)
+	print("PEOPLE %d leapt, %d within 4 m (frames), %d were in the car; those who leapt moved %.2f m in a frame at most beyond what the car did; %d of them live; %d us a frame in the middle, %d at most" % [crowd.leapt, near, inside.size(), jumps, crowd.live, all[all.size() / 2], worst])
+	expect(jumps < 0.2, "one moved %.2f m in a frame" % jumps)      # (the leap itself: 5.5 m/s, half as fast again at its start, 0.14 a frame)
 	expect(crowd.leapt > 20, "only %d leapt" % crowd.leapt)
 	expect(inside.is_empty(), "%d people were in the car" % inside.size())
 

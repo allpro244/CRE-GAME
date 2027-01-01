@@ -694,12 +694,12 @@ func _glide_on(delta: float) -> void:
 	# than WHIRL, and it is where it belongs at the end
 	var eye: Transform3D = city.cam.global_transform
 	var own := Vector2(eye.basis.x.x, eye.basis.x.z).angle() - PI * 0.5
-	var to := lerp_angle(Vector2(car.drawn.origin.x - eye.origin.x, car.drawn.origin.z - eye.origin.z).angle(), own, smoothstep(0.45, 0.8, _glide))
+	var to := lerp_angle(Vector2(car.drawn.origin.x - eye.origin.x, car.drawn.origin.z - eye.origin.z).angle(), own, smoothstep(0.35, 0.75, _glide))
 	var off := wrapf(to - _view, -PI, PI)
 	if absf(off) > 2.4 and off * _view_v < 0.0: off -= TAU * signf(off)          # (on round the way it has begun)
 	_view_v = clampf(_view_v + (off * 100.0 - _view_v * 20.0) * delta / (1.0 + 20.0 * delta + 100.0 * delta * delta), -WHIRL, WHIRL)
 	_view += _view_v * delta
-	city.cam.global_basis = Basis(Vector3.UP, -wrapf(_view - own, -PI, PI) * (1.0 - smoothstep(0.75, 1.0, _glide))) * eye.basis
+	city.cam.global_basis = Basis(Vector3.UP, -wrapf(_view - own, -PI, PI) * (1.0 - smoothstep(0.7, 1.0, _glide))) * eye.basis
 
 
 # `_glide` of the way from `from` to where the camera now belongs, over low cars and round walls: it gives way towards
@@ -822,7 +822,7 @@ func _guard() -> void:
 	var bad: bool = not (is_finite(b.p.x) and is_finite(b.p.y) and is_finite(b.yaw)) or not walls.land(m)
 	if not bad:
 		for o in solids:
-			if o.kind == Walls.RING and o.lo < 1.0 and o.hi > 1.0 and o.box.has_point(m) and Geometry2D.is_point_in_polygon(m, o.pts): bad = true
+			if o.kind == Walls.RING and o.lo < 1.0 and o.hi > 1.0 and o.box.has_point(m) and Walls.within(m, o.pts): bad = true
 	if not bad: _good = [b.p, b.yaw]; return
 	rescued += 1
 	if not is_finite(b.p.x + b.p.y + b.yaw): b.place(Vector2(hero.pos.x, hero.pos.z), 0.0)
@@ -937,17 +937,19 @@ func way_out() -> Vector2:
 			if _may_stand(q, m, mine): _seat_side = side; return q
 	for q in [m - f * hz, m + f * hz]:
 		if _may_stand(q, m, mine): return q
-	for ring in 24:
-		for i in 12 + ring * 2:
-			var a := TAU * i / (12 + ring * 2)
-			var q := m + Vector2(cos(a), sin(a)) * (hz + 0.3 + ring * 0.8)
-			if _may_stand(q, m, mine): return q
+	# (where something has come to stand over its middle no way out is open: then any free place)
+	for open in [true, false]:
+		for ring in 24:
+			for i in 12 + ring * 2:
+				var a := TAU * i / (12 + ring * 2)
+				var q := m + Vector2(cos(a), sin(a)) * (hz + 0.3 + ring * 0.8)
+				if _may_stand(q, m, mine, open): return q
 	var last: Vector3 = hero._clear_spot(Vector3(m.x, 0.0, m.y))
 	return Vector2(last.x, last.z)
 
 
-func _may_stand(q: Vector2, from: Vector2, mine) -> bool:
-	return walls.room(q, 0.36, mine) and walls.open(from, q, mine) and not _in_box(q, car, 0.34) \
+func _may_stand(q: Vector2, from: Vector2, mine, open := true) -> bool:
+	return walls.room(q, 0.36, mine) and (not open or walls.open(from, q, mine)) and not _in_box(q, car, 0.34) \
 		and not hero._in_vehicle(Vector3(q.x, 0.5, q.y))
 
 

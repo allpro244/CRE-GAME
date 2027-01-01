@@ -455,7 +455,16 @@ func height(x: float, z: float) -> float:
 # solid ground a car or a person may stand on
 func land(p: Vector2) -> bool:
 	if dropper == null or dropper._polys.get("land", {}).is_empty(): return true
-	return dropper.on("land", p) and not dropper.on("pond", p)
+	for off in NEAR:
+		if dropper.on("land", p + off): return not (dropper.on("pond", p) and dropper.on("pond", p + NEAR[1]))
+	return false
+
+
+# Geometry2D.is_point_in_polygon counts the sides a line from the point crosses, and is wrong where that line meets a corner: one
+# point in a street was no land (World City, -729.3458, 600.1716). So whoever acts on it asks again a hand's width away.
+const NEAR := [Vector2.ZERO, Vector2(0.11, 0.07), Vector2(-0.07, 0.11)]
+static func within(p: Vector2, ring: PackedVector2Array) -> bool:
+	return Geometry2D.is_point_in_polygon(p, ring) and Geometry2D.is_point_in_polygon(p + NEAR[1], ring)
 
 
 # ------------------------------------------------------------------ the car against them

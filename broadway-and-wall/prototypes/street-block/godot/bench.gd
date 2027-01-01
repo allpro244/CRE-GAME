@@ -528,7 +528,7 @@ func _switch_off(names: Array) -> void:
 				lighting_was.taa = vp.use_taa
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				vp.use_taa = true
-			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore":   # the look before, or one part of the new one left out
+			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore", "photolots":   # the look before, or one part of the new one left out
 				if look_was.is_empty(): look_was = [PhotoLook.on, PhotoLook.without.duplicate()]
 				if str(nm) == "photo": PhotoLook.on = false
 				else: PhotoLook.without[str(nm).trim_prefix("photo")] = true
@@ -665,6 +665,7 @@ func _start_cam(m: Dictionary) -> void:
 	if bool(m.get("cost", false)): RenderingServer.gi_set_use_half_resolution(false)
 	var off: Array = m.get("off", [])
 	_switch_off(off)
+	if s.world and s.world.streets: s.world.streets.settle()      # (the yards change with the look, a few a frame: all of them now, before anything is timed)
 	var dt := _downtown()
 	cam_job = {"id": m.get("id"), "pass": str(m.get("pass", "pan")), "q": q, "off": off, "secs": float(m.get("secs", 30.0)),
 		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": 0.7 if m.get("pass") == "orbit" else s.yaw}

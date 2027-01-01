@@ -15,6 +15,7 @@
 extends Node3D
 
 const PhotoLook := preload("res://photo_look.gd")
+const OpenLots := preload("res://open_lots.gd")
 const KERB_H := 0.15
 const CELL := 150.0
 const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
@@ -329,7 +330,7 @@ func ground_materials() -> void:
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.58, 0.575, 0.565), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.44, 0.61, 0.38), 0.35, {"dry": 0.15, "lawn": 1.0}),
-		"meadow": _ground_mat("grass_ground", 4.5, Color(0.54, 0.76, 0.56), 0.7, {"dry": 0.2, "lawn": 1.0}),
+		"meadow": _ground_mat("grass_ground", 4.5, Color(0.54, 0.76, 0.56), 0.7, {"dry": 0.2, "lawn": 1.0, "meadow": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5}),
 		"wallweed": _ground_mat("seaworn_stone_tiles", 3.0, Color(0.2, 0.24, 0.13), 0.5),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
@@ -497,7 +498,7 @@ func lay_ground() -> void:
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
 	_laid = [mb.commit_tiles(), tracks, plain.commit_tiles(), sea.commit(), still.commit(), ponds]
-	if PhotoLook.has("tones"): _lay_photo_roads()
+	if PhotoLook.has("tones"): _lay_photo_roads(true)
 	_lap("ground_mesh")
 
 
@@ -586,14 +587,17 @@ func stop_walks() -> Array: return crossings + _roads.added if _photo_shown and 
 func more_kerbs() -> Array: return _roads.kerbs if _photo_shown and _roads != null else []
 func more_cars() -> Array:
 	var out := []
-	for kind in _spare if _photo_shown else {}:
-		for cell in _spare[kind]:
-			for x in _spare[kind][cell]: out.append([kind, x[0]])
+	for rows: Dictionary in [_spare, _more_rows] if _photo_shown else []:
+		for kind in rows:
+			for cell in rows[kind]:
+				for x in rows[kind][cell]: out.append([kind, x[0]])
 	return out
 
 
-func _lay_photo_roads() -> void:
+# `new_town`: it is going up now, and the moving cars have not asked yet
+func _lay_photo_roads(new_town := false) -> void:
 	var roads = PhotoStreets.new(self)
+	roads.full = new_town and _opens()
 	roads.plan()
 	var mb = W.mesh_builder()
 	mb.tile = GROUND_TILE
@@ -618,8 +622,8 @@ func _photo_roads() -> void:
 	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
 	for i in _M.walks.size(): _pave(_M.walks[i], by, [0.0, 1.0, 1.0, 2.0, 0.0][i])
 	# (the upright faces of kerbs and planted edges: granite gives back a quarter of the light, their photograph of slate a 13th)
-	_M.kerb.set_shader_parameter("tint", Color(1.70, 1.69, 1.66) if on else Color(0.9, 0.9, 0.88))
-	_M.granite.set_shader_parameter("tint", Color(1.62, 1.60, 1.56) if on else Color(0.8, 0.78, 0.76))
+	_M.kerb.set_shader_parameter("tint", Color(1.42, 1.41, 1.38) if on else Color(0.9, 0.9, 0.88))
+	_M.granite.set_shader_parameter("tint", Color(1.36, 1.34, 1.31) if on else Color(0.8, 0.78, 0.76))
 	for k in ["kerb", "granite"]: _M[k].set_shader_parameter("photo_tint", Vector3.ONE)      # (not once more by kit.gdshader)
 	if not _car_lots.is_empty(): _show_cars()
 
@@ -1045,10 +1049,12 @@ func _frame_work(dt: float) -> void:
 	# (a frame after the roads, which are laid only while photo_mis is empty)
 	if _shore_wanted() != _shore_shown and plain_shore != null and PhotoLook.has("tones") == _photo_shown: _photo_shore()
 	if PhotoLook.has("tones") != _photo_shown: _photo_roads()
+	if _opens() != _open_shown: _reopen()
+	if not _machines_due.is_empty(): _stand_machines()
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
 	elif not LongFrames.landing("streets") and LongFrames.turn(1, not W.cells_due.is_empty()):
-		if not _dress_due.is_empty(): _dress_some(2000)
+		if not _dress_due.is_empty(): _dress_some(8000 if _reopened else 2000)
 		elif edge != null and not edge.idle(): edge.work(2000)
 		elif not yard_dirty.is_empty(): _flush_yards(2000)
 	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
@@ -2125,6 +2131,23 @@ func stoop_fits(center: Vector2, tangent: Vector2) -> bool:
 	return true
 
 
+# Where parked cars stand before a lot's front (from `a`, `long` metres along `t`, the lot on the left of it), in metres from `a`: the
+# cars of either look, as _faces and photo_streets.gd put them down.
+func parked_before(a: Vector2, t: Vector2, long: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var n := Vector2(t.y, -t.x)
+	var box := Rect2(a, Vector2.ZERO).expand(a + t * long).expand(a + n * 9.0).expand(a + t * long + n * 9.0)
+	for x in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+		for z in range(floori(-box.end.y / CELL), floori(-box.position.y / CELL) + 1):
+			for kind: String in LIFE_CARS:
+				for lot: Dictionary in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {})]:
+					for it: Array in lot.get(Vector2i(x, z), []):
+						var o: Vector3 = it[0].origin
+						var q := Vector2(o.x, -o.z) - a
+						if q.dot(n) > 0.0 and q.dot(n) < 9.0 and q.dot(t) > -4.0 and q.dot(t) < long + 4.0: out.append(q.dot(t))
+	return out
+
+
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
@@ -2309,11 +2332,14 @@ func _stands(bbl: String) -> Dictionary:
 func _built_at(p: Vector2) -> float:
 	if W.bidx.is_empty():
 		W._bidx_build()
-	for it in W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), []):
-		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
+	# (typed throughout: the shore asks it on the main thread while the lots ask it on theirs)
+	var near: Array = W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), [])
+	for it: Array in near:
+		var foot: float = it[1]
+		if foot < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
 			var m: Dictionary = stood.get(it[3], {})
 			if m.is_empty(): return float(it[2])
-			for part in W.mason.parts(m):
+			for part: Array in W.mason.parts(m):
 				if Geometry2D.is_point_in_polygon(p, part[0]): return part[1]
 	return 0.0
 
@@ -2589,9 +2615,11 @@ const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 const FULL := 0.94               # the share of the places at a kerb that are taken in the photographic look
 # Its paints, as a screen shows them, and their shares: white 26 of a hundred cars in New York, black 23, grey 23, silver 8
 # (iSeeCars 2023), the rest mostly blue and red.
-const PAINTS := [[Color(0.87, 0.87, 0.86), 0.19], [Color(0.83, 0.82, 0.80), 0.07], [Color(0.155, 0.158, 0.168), 0.23], [Color(0.27, 0.275, 0.285), 0.13],
-	[Color(0.40, 0.405, 0.415), 0.10], [Color(0.64, 0.645, 0.655), 0.08], [Color(0.125, 0.155, 0.25), 0.07], [Color(0.20, 0.28, 0.42), 0.02],
-	[Color(0.50, 0.12, 0.12), 0.04], [Color(0.33, 0.125, 0.125), 0.03], [Color(0.14, 0.205, 0.175), 0.02], [Color(0.56, 0.53, 0.47), 0.02]]
+# (A white of .87 was drawn as pure white from the roof to the sills: a car's sunlit roof measures 235 to 245 in photographs. And a
+# red at full strength was the first thing seen in a street: real ones are darker, and few.)
+const PAINTS := [[Color(0.815, 0.815, 0.805), 0.19], [Color(0.765, 0.755, 0.735), 0.08], [Color(0.155, 0.158, 0.168), 0.22], [Color(0.27, 0.275, 0.285), 0.14],
+	[Color(0.40, 0.405, 0.415), 0.11], [Color(0.61, 0.615, 0.625), 0.09], [Color(0.125, 0.155, 0.25), 0.07], [Color(0.20, 0.28, 0.42), 0.02],
+	[Color(0.40, 0.105, 0.10), 0.02], [Color(0.28, 0.11, 0.11), 0.02], [Color(0.14, 0.205, 0.175), 0.02], [Color(0.52, 0.49, 0.44), 0.02]]
 
 
 # WHAT STANDS ON THE STREETS, IN STEPS TOO: `load_kit` (the pieces), `place` (where each stands, lists only), `_commit` (they are put up),
@@ -2658,6 +2686,7 @@ func load_kit() -> void:
 
 func place() -> void:
 	_lap("")
+	for kind: String in LIFE_CARS: _car_len(kind)      # (written once, here: later on the lots ask for them while the main thread does)
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
 	_plan_vendors()
@@ -2768,6 +2797,7 @@ func place() -> void:
 func dress_yards() -> void:
 	_lap("")
 	_index_lots()
+	_open_shown = _opens()
 	# vacant lots are many and far between: dressed nearest the camera first over the
 	# next frames (all at once for a picture)
 	var one_shot := false
@@ -3527,18 +3557,41 @@ func _stand(kind: String, cells: Dictionary, under: Node) -> void:
 # THE PARKED CARS stand in two ways: as ever, and for the photographic look bumper to bumper, in the paints New York drives, and
 # off the crosswalks that it alone draws. Either lot is put up the first time it shows.
 var _spare := {}                 # a car's kind -> cell -> [[where, paint]]: the places the plain look leaves empty
-var _cars_in := false            # which of the two stands: with the look on, or as ever
-var _car_lots := {}              # either -> the node its cars hang under
-var _car_rows := {}              # either -> a car's kind -> cell -> [[where, paint]]
+var _more_rows := {}             # the same: whole rows that only the look from High up has (photo_streets.gd)
+var _cars_in := 0                # which of them stand: as ever, 1 with the look on, 2 with those rows too
+var _car_lots := {}              # each -> the node its cars hang under
+var _car_rows := {}              # each -> a car's kind -> cell -> [[where, paint]]
 # As far as the cars being put up are whole, and from where they are simpler still. The look has 70 in a hundred more of them: nearer
 # by, in lighter copies and with the shadow of a simpler shape, they come to no more triangles than the plain look's (measured from
-# 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6).
+# 40 places in the block town, from the sidewalk 1.2 million, from 300 m up 0.6). With its lots and narrow streets full the look from
+# High up has three times as many in the small town: whole to 130 m and not to 175 they are 2.5 million all round someone on the sidewalk,
+# a quarter of it in the picture.
 var _car_reach := [CAR_SHADE, CAR_MID]
-var _photo_reach := [175.0, 375.0]   # the same for the photographic look's, whose farther copies are finer
+var _photo_reach := [130.0, 330.0]   # the same for the photographic look's, whose farther copies are finer
 
-# Extreme and Ultra, which draw a pixel from more, have those whole as far as the plain look has its own.
+# Fences, sheds, containers and machines on the lots are a few pixels from here on; the cars there, two in every three of the look's,
+# go on to the horizon on Extreme and Ultra alone.
+const YARD_M := 900.0
+const YARD_CARS_M := 1200.0
+var _fine := true
+
+func _yard_cars_end(mmi: GeometryInstance3D) -> void:
+	mmi.set_meta("yard_cars", true)
+	if _fine: mmi.remove_meta("end_cap")
+	else:
+		mmi.set_meta("end_cap", YARD_CARS_M)
+		mmi.visibility_range_end = YARD_CARS_M
+
+
+# Extreme and Ultra, which draw a pixel from more, have those whole as far as the plain look has its own. (city.gd apply_tier, before
+# it says how far the props are drawn.)
 func fine_cars(on: bool) -> void:
-	var to := CAR_SHADE if on else 175.0
+	if _fine != on:
+		_fine = on
+		for nodes in yard_nodes.values():
+			for n in nodes:
+				if is_instance_valid(n) and n.has_meta("yard_cars"): _yard_cars_end(n)
+	var to := CAR_SHADE if on else 130.0
 	if _photo_reach[0] == to: return
 	_photo_reach[0] = to
 	for c in _car_shades:
@@ -3547,7 +3600,7 @@ func fine_cars(on: bool) -> void:
 		c[1][1].visibility_range_begin = to
 
 func _stand_cars() -> void:
-	_cars_in = _photo_shown
+	_cars_in = 0 if not _photo_shown else 2 if _opens() and not _more_rows.is_empty() else 1
 	if not _car_lots.has(_cars_in):
 		var under := Node3D.new()
 		add_child(under)
@@ -3590,7 +3643,7 @@ func parked(kind: String) -> Dictionary:
 
 func _photo_cars(kind: String) -> Dictionary:
 	var out := {}
-	for lot in [xf.get(kind, {}), _spare.get(kind, {})]:
+	for lot in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {}) if _cars_in == 2 else {}]:
 		for cell in lot:
 			for x in lot[cell]:
 				var o: Vector3 = x[0].origin
@@ -4454,7 +4507,39 @@ func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = game.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("fill",d.get("cov","-")),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),_stands(bbl).get("quad")])]
+	var sig := "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("fill",d.get("cov","-")),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),_stands(bbl).get("quad")])]
+	return sig + "/open" if _opens() else sig
+
+
+# From High up the photographic look has its own empty lots and yards (open_lots.gd). Switched in play, or the setting changed across
+# that line, every lot is dressed again, the nearest first.
+var _open := OpenLots.new(self)
+var _open_shown := false
+var _reopened := false
+var _machines_due := {}              # cell -> what stands in its lots and waits for the sites' models (world.gd _load_sites comes last)
+
+func _opens() -> bool: return PhotoLook.has("lots") and PhotoLook.has("tones") and not PhotoLook.lean
+
+func _reopen() -> void:
+	_open_shown = _opens()
+	_reopened = true
+	if _photo_shown and not _more_rows.is_empty() and not _car_lots.is_empty(): _show_cars()
+	var lots: Array = _lot_cls.keys()      # (also those that have nothing: a loft's yard is this look's alone)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var at := Vector2(cam.global_position.x, -cam.global_position.z)
+		var far := {}
+		for b in lots: far[b] = _lot_dist(b, at)
+		lots.sort_custom(func(a, b): return far[a] < far[b])
+	for b in lots: dress_soon(b)
+
+func _stand_machines() -> void:
+	if W.sites.parts.is_empty(): return
+	for cell in _machines_due:
+		for n in _open.stand(_machines_due[cell]):
+			add_child(n)
+			yard_nodes[cell].append(n)
+	_machines_due = {}
 
 
 func dress_lot(bbl: String) -> void:
@@ -4505,7 +4590,8 @@ func _draw_pad(mb, part: Array) -> void:
 		var m = W.band_mat if part[5]=="" else _M[part[5]]
 		mb.quad(m,g3(r[0].x,r[0].y,z),g3(r[1].x,r[1].y,z),g3(r[2].x,r[2].y,z),g3(r[3].x,r[3].y,z),Vector3.UP,Array(r),Vector2(0,-1) if part[5]=="asphalt" else Vector2.ZERO,part[6])
 
-func _edges(bbl: String, feet: Array) -> Array:
+# (`front`: only what lies along the street, a walk to the door between two front gardens)
+func _edges(bbl: String, feet: Array, front := false) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl,PackedVector2Array()))
 	var parts := []
 	var cls: String = game.get(bbl,{}).get("cls",_lot_cls.get(bbl,""))
@@ -4547,6 +4633,7 @@ func _edges(bbl: String, feet: Array) -> Array:
 							_pad(parts,bed+t*end-v*0.09,t,0.45,0.45,0.03,"",Color(0.4,0.26,0.19),0.73)
 							_pad(parts,bed+t*(end-0.025)-v*0.115,t,0.5,0.5,0.76,"",Color(0.62,0.57,0.46),0.10)
 			continue
+		if front: continue
 		# Leave ends open at corners. A service passage needs 3 m clear.
 		var p := a+t*1.65+v*0.09
 		var w := length-3.3
@@ -4827,12 +4914,15 @@ func _yard(bbl: String) -> Dictionary:
 	var feet := _lot_footprints(bbl)
 	if not feet.is_empty():
 		var cls: String = game.get(bbl,{}).get("cls",_lot_cls.get(bbl,""))
-		if cls=="industrial": return _industrial(bbl,feet)
+		var open := _opens()
+		if cls=="industrial": return _yard_round(bbl,feet,cls,_industrial(bbl,feet)) if open else _industrial(bbl,feet)
 		if cls=="retail":
 			var parking := _parking(bbl,feet)
-			if not parking.is_empty(): return parking
+			if not parking.is_empty(): return _yard_round(bbl,feet,cls,parking) if open else parking
 		var fronts := _tower_setback(bbl)
-		var parts := [] if cls=="multifamily" and not fronts.is_empty() else _edges(bbl,feet)
+		if open and (fronts.is_empty() or _open_ground(bbl).is_empty()):
+			return _yard_round(bbl,feet,cls,{"parts":_edges(bbl,feet,true) if cls=="multifamily" and fronts.is_empty() else []})
+		var parts := [] if cls=="multifamily" and not fronts.is_empty() or open else _edges(bbl,feet)
 		if not fronts.is_empty():
 			var g := _open_ground(bbl)
 			if not g.is_empty():
@@ -4842,7 +4932,9 @@ func _yard(bbl: String) -> Dictionary:
 				var frame := Transform2D(t,-t.orthogonal(),origin).affine_inverse()
 				var items := _plaza_items(bbl,fronts)
 				_beds(bbl,parts,main,feet,items)
-				return {"sig": _sig(bbl), "condition":_condition(bbl), "parts":parts, "items": items, "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
+				var y := {"sig": _sig(bbl), "condition":_condition(bbl), "parts":parts, "items": items, "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
+				if open: _plaza_sides(y,bbl,feet,cls,fronts)
+				return y
 		var garden := _yard_items(bbl)
 		if cls=="multifamily":
 			for part in parts:
@@ -4858,6 +4950,10 @@ func _yard(bbl: String) -> Dictionary:
 		var g := _vacant_ground(bbl)
 		if not g.is_empty() and not cleared and plan.thin.has(bbl.left(6)):
 			return {"sig": _sig(bbl), "items": _meadow_items(bbl, g), "lawn": [], "parts": [], "paths": _vacant_paths(bbl) if hsh(g[0][0].x, g[0][0].y, 371) < 0.3 else []}
+		if not g.is_empty() and _opens():
+			var open := _open.lay(g, cleared)
+			open.sig = _sig(bbl)
+			return open
 		if not g.is_empty():
 			# Regrowth, worn gravel, a hardstand or a cleared foundation.
 			var area: float = W._area(W.lot_ring[bbl])
@@ -4867,6 +4963,36 @@ func _yard(bbl: String) -> Dictionary:
 			var paths := _vacant_paths(bbl) if mode<2 else []
 			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths, g, mode), "lawn": [], "parts":_footing(bbl) if mode==3 else [], "mode":mode, "vacant": g, "paths": paths}
 	return {}
+
+
+# (the photographic look from High up: round what the house's use calls for, its yard as New York has it, open_lots.gd)
+func _yard_round(bbl: String, feet: Array, cls: String, y: Dictionary) -> Dictionary:
+	y.merge({"sig":_sig(bbl),"items":[],"parts":[],"lawn":[]})
+	_open.yard(y,_vacant_ground(bbl),feet,cls)
+	return y
+
+
+# (and round a tower: granite along its streets, as deep as it stands back from them; what lies beside and behind it is its yard too)
+func _plaza_sides(y: Dictionary, bbl: String, feet: Array, cls: String, fronts: Array) -> void:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring[bbl])
+	var front := []
+	var rest: Array = y.plaza
+	for i in lot.size():
+		var a := lot[i]; var b := lot[(i + 1) % lot.size()]
+		var long := a.distance_to(b)
+		if long < 2.0: continue
+		var t := (b - a) / long
+		if not on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2): continue
+		var deep := 5.0
+		for fr in fronts: if fr[0] == a: deep = fr[3] + 1.0
+		var strip := _rect(a - t * 9.0 - Vector2(-t.y, t.x) * 9.0, t, long + 18.0, deep + 9.0)
+		var left := []
+		for p in rest:
+			front.append_array(Geometry2D.intersect_polygons(p, strip))
+			left.append_array(Geometry2D.clip_polygons(p, strip).filter(func(q): return not Geometry2D.is_polygon_clockwise(q)))
+		rest = left
+	y.plaza = front
+	_open.yard(y, rest.filter(func(q): return absf(W._area(q)) > 3.0), feet, cls)
 
 
 # An office tower (or any of eight floors and up) standing more than 4 m back from a street
@@ -5413,17 +5539,25 @@ func _dress_some(limit_us: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	for bbl in _dress_due.keys():
 		_dress_due.erase(bbl)
-		if W.lot_ring.has(bbl) and not game.get(bbl, {}).get("cons", false):
+		var now: Dictionary = W.dyn.get(bbl, {})      # (the newest list: `game` is the one they were first told)
+		if now.has("foldedInto"): clear_lot(bbl)      # (as world.gd _dyn_building has it: a deed inside a joined site has no yard, and the site its whole ground)
+		elif W.lot_ring.has(bbl) and not now.get("cons", false):
+			var own: PackedVector2Array = W.lot_ring[bbl]
+			if now.has("site"): W.lot_ring[bbl] = W._ccw(W._ring2(now.site))
 			dress_lot(bbl)
+			W.lot_ring[bbl] = own
 		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
 			return
+	_reopened = false
 
 
 # everything still waiting, now (a picture is taken)
 func settle() -> void:
+	if _opens() != _open_shown: _reopen()
 	_dress_some(0)
 	edge.work(0)
 	_flush_yards()
+	_stand_machines()
 
 
 # the changed cells' yards, until limit_us have gone (0: all of them)
@@ -5483,22 +5617,83 @@ func _flush_yards(limit_us := 0) -> void:
 				for j in pl.size() - 1:
 					_strip_uv(lmb, _M["trodden"], pl[j], pl[j + 1], 0.0, 0.8, KERB_H + 0.01)
 					any = true
+		# the open lots of the photographic look: their ground with the lawns, what stands on them in a mesh that throws shadows
+		var smb = null
+		var machines := {}
+		_machines_due.erase(cell)
+		for bbl in here:
+			if not yards[bbl].has("grounds"): continue
+			if smb == null: smb = W.mesh_builder()
+			_open.draw(lmb, smb, yards[bbl])
+			any = true
+			for m in yards[bbl].machines: machines.get_or_add(m[0], []).append(m[1])
 		if any:
 			var lmi := MeshInstance3D.new()
 			lmi.mesh = lmb.commit()
 			lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(lmi)
 			nodes.append(lmi)
+		if smb != null and not smb.surf.is_empty():
+			var smi := MeshInstance3D.new()
+			smi.mesh = smb.commit()
+			smi.layers = Layers.SMALL
+			smi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			smi.visibility_range_end = YARD_M
+			add_child(smi)
+			nodes.append(smi)
+		if not machines.is_empty(): _machines_due[cell] = machines
+		var cars := []
 		for kind in by_kind:
 			var drawn := _batch(kind, by_kind[kind])
 			for mmi in drawn:
 				add_child(mmi)
 				nodes.append(mmi)
-			if kind in LIFE_CARS: car_lists[["lots", kind, cell]] = [by_kind[kind], drawn.map(func(m): return [m.multimesh, 0, m.position])]
+			if kind in LIFE_CARS:
+				car_lists[["lots", kind, cell]] = [by_kind[kind], drawn.map(func(m): return [m.multimesh, 0, m.position])]
+				cars.append([kind, drawn[-1]])
+		if _opens() and not cars.is_empty():
+			if cars.size() > 1: nodes.append(_one_far(cell, by_kind, cars))
+			_yard_cars_end(nodes[-1] if cars.size() > 1 else cars[0][1])
 		yard_nodes[cell] = nodes
+		if _machines_due.has(cell): _stand_machines()
 		if _tree_look == 2: _shade_yards(cell)
 		yards_laid[cell] = yards_laid.get(cell, 0) + 1
 		await W.breathe("yards")
+
+
+# Far off the cars on a cell's lots are one list and one shape, stretched to what each kind measures (car_walls.gd): a draw call a
+# cell and not one for each kind (330 of the small town's 4,500 from the air), of half the triangles. `lasts`: [kind, its own
+# farthest copy].
+const LIKE_SUV := {"car_sedan": Vector3(0.96, 0.83, 1.04), "car_suv": Vector3.ONE, "car_van": Vector3(1.05, 1.17, 1.16), "car_taxi": Vector3(1.02, 1.11, 1.08)}
+func _one_far(cell: Vector2i, by_kind: Dictionary, lasts: Array) -> MultiMeshInstance3D:
+	var xs := []
+	var first := []
+	var c := Vector3.ZERO
+	for l in lasts:
+		first.append(xs.size())
+		for x in by_kind[l[0]]:
+			xs.append([x[0] * Transform3D(Basis.from_scale(LIKE_SUV[l[0]]), Vector3.ZERO), x[1]])
+			c += x[0].origin
+		l[1].visibility_range_end = CAR_MID
+		W.props.erase(l[1])
+	c /= xs.size()
+	if not _coarse.has("lots"): _coarse["lots"] = W._slim(W._near_prop(_merged("car_suv")), 250)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	W._filled(mm, _coarse["lots"], _placed(xs, c, false, true))
+	for i in lasts.size(): car_lists[["lots", lasts[i][0], cell]][1].append([mm, first[i], c])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = c
+	mmi.layers = lasts[0][1].layers
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.visibility_range_begin = CAR_MID
+	W.props.append(mmi)
+	add_child(mmi)
+	return mmi
 
 
 func _yard_items(bbl: String) -> Array:

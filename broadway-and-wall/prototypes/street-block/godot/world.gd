@@ -23,9 +23,9 @@ var lm_parts: Node3D = null   # a landmarks.gd kept to draw a player's landmark 
 var dyn: Dictionary = {}        # bbl -> dyn item (replaces the payload's volumes on that lot)
 var lot_ring: Dictionary = {}   # bbl -> PackedVector2Array (payload frame)
 var wall_mats: Dictionary = {}
-var trim_mat: StandardMaterial3D
-var roof_mat: StandardMaterial3D
-var site_mat: StandardMaterial3D
+var trim_mat: ShaderMaterial
+var roof_mat: ShaderMaterial
+var site_mat: ShaderMaterial
 var cell_boxes := {}
 var eye_boxes: Array = []   # [footprint, y_lo, y_hi]: awnings and canopies the camera must not sit in or under (eye_outside)
 var prop_meshes: Dictionary = {}
@@ -39,7 +39,7 @@ static func g3(x: float, y: float, h: float) -> Vector3:
 
 # ------------------------------------------------------------------ materials
 
-func _tex(name: String) -> Dictionary:
+static func _tex(name: String) -> Dictionary:
 	return {
 		"diff": load("res://tex/%s_diff.jpg" % name),
 		"nor": load("res://tex/%s_nor.jpg" % name),
@@ -47,28 +47,37 @@ func _tex(name: String) -> Dictionary:
 	}
 
 
-func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> StandardMaterial3D:
+# A plain material of the town, in the kit's shader (kit.gdshader): a photo of stone or wood laid from all three sides with its
+# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd. This one shades
+# as that did, and shows a model's leaves and panels from both sides where the model says so.)
+static var _plain := _like_kit("diffuse_burley")
+static var _plain_both := _like_kit("diffuse_burley, cull_disabled")
+static func _like_kit(way: String) -> Shader:
+	var s := Shader.new()
+	s.resource_name = "kit.gdshader"
+	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN")
+	return s
+
+
+static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> ShaderMaterial:
 	var t := _tex(name)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = t["diff"]
-	m.albedo_color = tint
-	m.normal_enabled = true
-	m.normal_texture = t["nor"]
-	m.orm_texture = t["arm"]
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / scale_m
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if rough >= 0.0:
-		m.roughness = rough
+	var m := _flat(tint, rough if rough >= 0.0 else 1.0)
+	m.set_shader_parameter("textured", true)
+	m.set_shader_parameter("relief", true)
+	m.set_shader_parameter("diff", t["diff"])
+	m.set_shader_parameter("nor", t["nor"])
+	m.set_shader_parameter("scale_m", scale_m)
 	return m
 
 
-func _flat(col: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
+static func _flat(col: Color, rough: float, metal := 0.0, painted := false, both := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _plain_both if both else _plain
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("vcol", painted)      # each corner brings its own colour
+	m.set_shader_parameter("snowy", false)
 	return m
 
 
@@ -87,6 +96,7 @@ func _wall_mat(tex: String, opts: Dictionary) -> ShaderMaterial:
 func _make_materials() -> void:
 	trim_mat = _std("concrete_wall_008", 3.0, Color(0.9, 0.88, 0.84))
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
+	roof_mat.set_shader_parameter("snowy", true)
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
 	await _building_materials()
 
@@ -391,7 +401,18 @@ var fam_id: Dictionary = {}         # family -> row in the shader's tables
 var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
-var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
+# A model's own plain colour in that same shader. What shines through, glows or brings a photo of its own stays as it is.
+static var _own_mats := {}
+static func _own(m: Material) -> Material:
+	var s := m as StandardMaterial3D
+	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
+	var both := s.cull_mode == BaseMaterial3D.CULL_DISABLED
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both]
+	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
+	return _own_mats[key]
+
+
+var band_mat: ShaderMaterial    # cornices, courses, coping: per-building colour by vertex
 var awning_mat: ShaderMaterial
 var lamp_mat: StandardMaterial3D   # downlights in arcade ceilings
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
@@ -419,17 +440,17 @@ func _building_materials() -> void:
 		m.set_shader_parameter("fam_fixed", fam_id[name])
 		wall_mats[name] = m
 	band_mat = _std("concrete_wall_008", 3.0)
-	band_mat.vertex_color_use_as_albedo = true
-	ceramic = _flat(Color.WHITE,0.32)
-	ceramic.vertex_color_use_as_albedo = true
-	pier_metal = _flat(Color.WHITE,0.36,0.56)
-	pier_metal.vertex_color_use_as_albedo = true
+	band_mat.set_shader_parameter("vcol", true)
+	ceramic = _flat(Color.WHITE,0.32,0.0,true)
+	pier_metal = _flat(Color.WHITE,0.36,0.56,true)
 	cornice_mat = ShaderMaterial.new()
 	cornice_mat.shader = load("res://trim.gdshader")
 	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
 	roofs_mat = ShaderMaterial.new()
 	roofs_mat.shader = load("res://roofs.gdshader")
-	lamp_mat = _flat(Color(1.0, 0.95, 0.85), 0.3)
+	lamp_mat = StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.95, 0.85)
+	lamp_mat.roughness = 0.3
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color(1.0, 0.85, 0.62)
 	lamp_mat.emission_energy_multiplier = 2.5
@@ -1154,6 +1175,8 @@ func _hang(node: MultiMeshInstance3D, part: String) -> void:
 	if part in HUNG and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
 		thin_boxes.append([node, Vector3.ZERO, -1.0, 2.0*node.multimesh.mesh.get_aabb().end.z])
 
+const PhotoLook := preload("res://photo_look.gd")
+
 # eye, lens and shadow settings of this frame -> each shadow layer's offset in metres and how far off it starts
 static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> Array:
 	var far := minf(sun.directional_shadow_max_distance, cam.far)
@@ -1163,15 +1186,19 @@ static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2,
 		tall = wide
 		wide = tall*size.x/maxf(1.0,size.y)
 	var corner := Vector2(wide,tall).length()
-	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
-	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return []
+	if sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS: return []
+	var one := sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL      # (from above: atmosphere.gd sun_reach)
+	var ends := [0.0, far] if one else [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
 	var out := []
-	for i in 4:
+	for i in ends.size() - 1:
 		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
 		var b: float = ends[i+1]
 		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
-		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5), ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
+		# off the wall by so many of the map's pixels, and toward the sun by a share of the layer's depth (atmosphere.gd sun_reach;
+		# the look before never counted that share, and keeps the shadows it had)
+		var toward := 0.0 if not PhotoLook.has("shadows") else sun.shadow_bias*0.01*(2.0*radius+sun.directional_shadow_pancake_size)*maxf(1.0,sun.shadow_blur*(1.0 if sun.light_angular_distance>0.0 else 2.0))
+		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*(1.0 if one else 0.5))+toward, ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
 	return out
 
 # how far what sticks out `deep` metres can still show a shadow
@@ -1769,6 +1796,7 @@ func _load_finish_meshes() -> void:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
+				for surface in child.mesh.get_surface_count(): child.mesh.surface_set_material(surface, _own(child.mesh.surface_get_material(surface)))
 				finish_meshes[str(child.name)]=child.mesh
 			model.free()
 		if finish_meshes.has("HarborTransom"):
@@ -1960,8 +1988,8 @@ func _row_windows(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 
 const TOWERS := ["terraces","recessed","parkstone","fluted","sculpted","harbor","veil","facet","vault","petal","exchange","prism"]
 var terrace_glass: StandardMaterial3D
-var ceramic: StandardMaterial3D
-var pier_metal: StandardMaterial3D
+var ceramic: ShaderMaterial
+var pier_metal: ShaderMaterial
 
 # Keep the same floor datum through setbacks. Only the exposed faces get
 # projecting work, clear of the storefront or two-storey lobby below.
@@ -4420,6 +4448,25 @@ class ReflectionField:
 				top = maxf(top,minf(tile_tops[key],eye.y)*weight)
 		return top
 
+	# The share of the sky that the street about a spot sees, from the roofs round it: 1 in an open field, 0.1 between towers.
+	func sky_seen(at: Vector2) -> float:
+		var size := image.get_size()
+		var sum := 0.0
+		var ways := 0
+		for spot: Vector2 in [at, at+Vector2(20,0), at-Vector2(20,0), at+Vector2(0,20), at-Vector2(0,20)]:
+			var own := Vector2i(((spot-bounds.position)/texel).floor())
+			if not Rect2i(Vector2i.ZERO,size).has_point(own) or image.get_pixelv(own).r>3.0: continue
+			for k in 8:
+				var way := Vector2.from_angle(TAU*(k+0.5)/8.0)
+				var rise := 0.0
+				for far: float in [5.0,9.0,15.0,24.0,38.0,60.0,95.0]:
+					var px := Vector2i(((spot+way*far-bounds.position)/texel).floor())
+					if px.x<0 or px.y<0 or px.x>=size.x or px.y>=size.y: break
+					rise = maxf(rise,image.get_pixelv(px).r/far)
+				sum += 1.0/(1.0+rise*rise)
+				ways += 1
+		return sum/ways if ways>0 else 0.4
+
 	func _init(rect: Rect2) -> void:
 		bounds = rect
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
@@ -4428,6 +4475,8 @@ class ReflectionField:
 		boxes = Image.create(pixels.x,pixels.y,false,Image.FORMAT_RGBAH)
 		grid = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBA8)
 
+	# What a cell adds: [ring, height, colour, layout], or a whole building, which `drawn` (mason.gd field) makes into such.
+	var drawn := Callable()
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
 			if cells[key].plates == plates: return
@@ -4436,7 +4485,11 @@ class ReflectionField:
 				dirty[tile] = true
 		var tiles := {}
 		var frame := Rect2i(Vector2i.ZERO, image.get_size())
+		var flat := []
 		for plate in plates:
+			if plate is Dictionary: flat.append_array(drawn.call(plate))
+			else: flat.append(plate)
+		for plate in flat:
 			if plate[0].size()<3 or plate[1]<=0.0: continue
 			var ring: PackedVector2Array = plate[0].duplicate()
 			var box := Rect2()
@@ -4475,6 +4528,14 @@ class ReflectionField:
 					tiles[tile] = true
 					dirty[tile] = true
 		cells[key] = {"plates":plates,"tiles":tiles}
+
+	# The whole buildings in it once more: `drawn` sees them another way now.
+	func again() -> void:
+		for key in cells.keys():
+			var plates: Array = cells[key].plates
+			if not plates.any(func(p): return p is Dictionary): continue
+			cells[key].plates = []
+			replace(key,plates)
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
@@ -4663,8 +4724,19 @@ func _start_field() -> void:
 	var size := Vector2(extent[2],extent[3])-origin
 	if not size.is_finite() or size.x<=0 or size.y<=0: return
 	reflection_field = ReflectionField.new(Rect2(origin,size))
+	reflection_field.drawn = mason.field
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
+
+# the light in the streets wants how each building steps back, not its plan alone (mason.gd field)
+func step_field(on: bool) -> void:
+	if mason.stepped == on: return
+	mason.stepped = on
+	if reflection_field == null: return
+	reflection_field.again()
+	_field_due = true
+	_field_painted = false
+
 
 # A landmark's lofts bypass _volume, which its solid parts go through. Sample each section at its own elevation.
 func _field_landmark(lm: Dictionary) -> void:
@@ -6654,7 +6726,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				for t in mason.tiers(own, h): _field_plates.append([t[0], t[2]])
+				_field_plates.append(own)
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)
@@ -6835,7 +6907,7 @@ func _corner_square(ring: PackedVector2Array) -> PackedVector2Array:
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
 # final wedge. Interpolate both eaves to respect trapezoidal lots.
-var clerestory: StandardMaterial3D
+var clerestory: ShaderMaterial
 
 # Run the standing seams down the fall line, perpendicular to the ridge.
 # The old concrete trim material hid the folds and used UP on both gables.
@@ -7743,7 +7815,10 @@ func _kit_materials() -> Dictionary:
 
 
 func _railglass() -> StandardMaterial3D:
-	var m := _flat(Color(0.45, 0.55, 0.55, 0.28), 0.04, 0.3)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.45, 0.55, 0.55, 0.28)
+	m.roughness = 0.04
+	m.metallic = 0.3
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
@@ -8352,6 +8427,70 @@ func _since(t: int) -> int:
 	return (_clock() - t) / 1000
 
 
+# The generator stands a square's hall in the middle of the square, also where that is a pond (the Great City's three market
+# houses stood in the water of its green). Such a hall goes ashore: as one, as near as it has dry lawn all round, off the walks.
+static func _ashore(town: Dictionary) -> void:
+	for poly in town["ground"].get("pond", []):
+		var pond := _ring2(poly["r"][0])
+		if pond.size() < 3: continue
+		var middle := _centroid(pond)
+		var reach := 0.0
+		for q in pond: reach = maxf(reach, q.distance_to(middle))
+		var green := PackedVector2Array()
+		for g in town["ground"].get("park", []):
+			if Geometry2D.is_point_in_polygon(middle, _ring2(g["r"][0])): green = _ring2(g["r"][0])
+		var hall := []            # the volumes it is made of, and their corners
+		var feet := PackedVector2Array()
+		var wet := false
+		for b in town["buildings"]:
+			if str(b.get("bbl", "")) != "" or not str(b.get("deco", "")).begins_with("civic"): continue
+			var ring := _ring2(b["ring"])
+			if _centroid(ring).distance_to(middle) > reach + 15.0: continue
+			hall.append(b)
+			for i in ring.size():
+				feet.append(ring[i])
+				feet.append(ring[i].lerp(ring[(i + 1) % ring.size()], 0.5))
+				wet = wet or Geometry2D.is_point_in_polygon(ring[i], pond)
+		if not wet or green.is_empty(): continue
+		var walks := []
+		for l in town["lines"].get("parkpath", []):
+			var w := _ring2(l)
+			for i in w.size() - 1: walks.append([w[i], w[i + 1]])
+		var best := Vector2.INF
+		for room: float in [3.0, 0.0]:      # (beside the walks if there is the room, else across one)
+			for far in range(4, 240, 4):
+				for k in 32:
+					var to := Vector2.from_angle(TAU * k / 32.0) * far
+					if best.is_finite() or not _dry(feet, to, pond, green, walks, room): continue
+					best = to
+				if best.is_finite(): break
+			if best.is_finite(): break
+		if not best.is_finite(): continue
+		for b in hall:
+			var ring := _ring2(b["ring"])
+			var there := []
+			for q in ring: there.append([q.x + best.x, q.y + best.y])
+			b["ring"] = there
+
+
+static func _dry(feet: PackedVector2Array, to: Vector2, pond: PackedVector2Array, green: PackedVector2Array, walks: Array, room: float) -> bool:
+	for f in feet:
+		var q := f + to
+		if Geometry2D.is_point_in_polygon(q, pond) or not Geometry2D.is_point_in_polygon(q, green): return false
+		for i in pond.size():
+			if Geometry2D.get_closest_point_to_segment(q, pond[i - 1], pond[i]).distance_to(q) < 5.0: return false
+		for i in green.size():
+			if Geometry2D.get_closest_point_to_segment(q, green[i - 1], green[i]).distance_to(q) < 7.0: return false
+		if room > 0.0:
+			for w in walks:
+				if Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q) < room: return false
+	if room > 0.0:      # (no walk through the middle of a house either)
+		for w in walks:
+			for i in range(0, feet.size(), 8):
+				if Geometry2D.segment_intersects_segment(w[0], w[1], feet[i] + to, feet[i + 4] + to) != null: return false
+	return true
+
+
 func build(payload: Dictionary) -> void:
 	var from := Time.get_ticks_usec()
 	slice_from = from
@@ -8359,6 +8498,7 @@ func build(payload: Dictionary) -> void:
 	var ph := {}
 	var tp := _clock()
 	P = payload
+	_ashore(P)
 	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
 	streets.begin(self)
 	var lane := await _aside(streets.index_ground)
@@ -8686,7 +8826,7 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
 		if reflection_field:
-			if budgeted: _field_due = true
+			if budgeted: _field_due = _field_due or not reflection_field.dirty.is_empty()      # (shop windows alone change nothing in it)
 			else: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]

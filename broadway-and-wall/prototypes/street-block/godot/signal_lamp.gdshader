@@ -9,6 +9,7 @@
 // walk in the first 20 s of their parallel traffic's green.
 shader_type spatial;
 
+global uniform vec4 photo_look;       // z: the measured light of day (photo_look.gd)
 uniform int which = 0;        // 0 red, 1 amber, 2 green, 3 walk, 4 don't walk
 varying float lit;
 
@@ -30,6 +31,6 @@ void vertex() {
 void fragment() {
 	vec3 c = which == 0 ? vec3(1.0, 0.08, 0.04) : which == 1 ? vec3(1.0, 0.55, 0.05) : which == 2 ? vec3(0.15, 1.0, 0.6) : which == 3 ? vec3(0.95, 0.95, 0.9) : vec3(1.0, 0.45, 0.08);
 	ALBEDO = mix(c * 0.08, c * 0.4, lit);
-	EMISSION = c * lit * 4.0;
+	EMISSION = c * lit * (photo_look.z > 0.5 ? 1.1 : 4.0);      // (9,000 cd/m2, a real lens by day)
 	ROUGHNESS = 0.2;
 }

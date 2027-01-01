@@ -2,6 +2,7 @@
 // (large and middle-scale tone from noise), and on carriageways repair patches and
 // sealed cracks; procedural grass and sand. World-space UVs (x, z), metres.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -11,6 +12,8 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D patch_tex : filter_linear_mipmap, repeat_enable;
 uniform float tex_m = 4.0;
 uniform vec4 tint : source_color = vec4(1.0);
+uniform vec3 photo_tone = vec3(0.0);   // the share of the light it gives back where it was measured (photo_look.gd)
+global uniform vec4 photo_look;        // x: measured tones
 uniform float var_amt = 0.3;
 uniform float road = 0.0;
 uniform float grass = 0.0;
@@ -38,9 +41,11 @@ global uniform float city_wet;
 global uniform float city_season;
 
 varying vec3 wp;
+varying flat vec3 photo_mean;         // what the photo gives back on the whole: its smallest level
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	photo_mean = photo_look.x > 0.5 && photo_tone.x > 0.0 ? max(textureLod(tex_diff, vec2(0.5), 16.0).rgb, vec3(0.001)) : vec3(1.0);
 	// At district zoom Compatibility can quantize the lawn, pond and gravel
 	// to the same depth. Bias only the lawn away from the camera along its
 	// view ray, preserving the projected outline and the world texture frame.
@@ -95,7 +100,13 @@ void fragment() {
 		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.93 + vec2(0.37, 0.71);
 		float k = smoothstep(0.35, 0.65, n2) * detile;
 		col = mix(texture(tex_diff, uv).rgb, texture(tex_diff, uv2).rgb, k);
-		col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), desat) * tint.rgb;
+		if (photo_look.x > 0.5 && photo_tone.x > 0.0) {
+			// the photograph gives the grain, the measurement the tone
+			vec3 grain = col / photo_mean;
+			col = mix(grain, vec3(dot(grain, vec3(0.299, 0.587, 0.114))), 0.5 + 0.5 * desat) * photo_tone;
+		} else {
+			col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), desat) * tint.rgb;
+		}
 		vec3 arm = mix(texture(tex_arm, uv).rgb, texture(tex_arm, uv2).rgb, k);
 		ao = arm.r;
 		rough = arm.g;
@@ -447,4 +458,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = clamp(rough, 0.045, 1.0);
 	AO = ao;
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, 0.0, AO);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

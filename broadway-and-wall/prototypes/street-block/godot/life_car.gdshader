@@ -2,6 +2,7 @@
 // each part is (blender/life_kit.py): alpha 1 paint, 0.75 glass, 0.5 headlamp, 0.25 tail lamp,
 // 0 matte. INSTANCE_CUSTOM.rgb = this car's paint, .a = 1 while it is braking.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
@@ -49,4 +50,5 @@ void fragment() {
 	CLEARCOAT = coat;
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

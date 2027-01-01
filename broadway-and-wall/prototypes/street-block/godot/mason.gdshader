@@ -5,6 +5,7 @@
 // The relief is modelled, so what is drawn here is only what a hand could feel: brick courses, stone joints, boards,
 // leaves, grit. Each grain fades to its own average before a pixel can no longer hold it.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
 global uniform float city_wet;
@@ -78,4 +79,7 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = 0.5;
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
+	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, 1.0);
+	IRRADIANCE = lit[0];
+	RADIANCE = lit[1];
 }

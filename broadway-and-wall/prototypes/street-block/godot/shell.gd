@@ -503,6 +503,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				graphics = str(m["q"])
 				graphics_overrides = m.get("overrides", {})
 				tier = int(GRAPHICS[graphics][0])
+				# (but the look at once: the first town is built for the one the player has)
+				if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
 			else:
 				apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"toggleFullscreen":
@@ -1663,6 +1665,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
 	get_viewport().use_taa = false
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	preload("res://mason.gd").stepped = atmo.lights_streets(tier)
 	rising = preload("res://world.gd").new()
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
@@ -1784,6 +1787,7 @@ func _clear_city() -> void:
 	if ride: ride.forget()
 	transit.set_network({})
 	_close_desk()
+	atmo._take_coast(null)
 	if world:
 		world.queue_free()
 		world = null

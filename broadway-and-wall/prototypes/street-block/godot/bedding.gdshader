@@ -1,6 +1,7 @@
 // Leaves and flowers one can walk up to (street kit: medianbed, planters, tree tubs). COLOR.rgb is the leaf's own green, COLOR.a what it is:
 // 1 box, green all year; 0.75 a bedding plant's leaf, gone in winter; 0.5 a petal, whose colour is this stretch of street's; 0.25 its eye.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 global uniform float city_season;    // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
@@ -41,4 +42,5 @@ void fragment() {
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.3;
 	BACKLIGHT = c * 0.45;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

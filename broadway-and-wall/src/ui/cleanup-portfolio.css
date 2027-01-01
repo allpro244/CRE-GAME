@@ -73,7 +73,7 @@
 .pkg-years > div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--text-3); }
 .pkg-years b { font-weight: var(--fw); color: var(--text); min-height: 1.3em; white-space: nowrap; }
 .pkg-years i { display: flex; align-items: flex-end; width: 100%; max-width: 32px; height: 96px; border-bottom: 1px solid var(--pf-line); }
-.pkg-years u { display: block; width: 100%; min-height: 0; background: var(--accent-bright); border-radius: 4px 4px 0 0; text-decoration: none; }
+.pkg-years u { display: block; width: 100%; min-height: 0; background: var(--accent-bright); border-radius: var(--radius); text-decoration: none; }
 .pkg-loans { margin-top: 12px; }
 @container pf (max-width: 760px) { .pkg-desk { grid-template-columns: minmax(0, 1fr); } }
 /* what can be done with the buildings picked, on one line with how many and what they are worth */

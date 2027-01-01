@@ -131,9 +131,11 @@ func shoot(views: String) -> void:
 		if arg.get("raw", "") == "1": await raw(name)
 		await RenderingServer.frame_post_draw
 		s.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [arg.out, name])
-		print("VIEW %s: %d calls, %.2fM triangles, video %d MB (textures %d); eye %s; %d s" % [name,
+		var cast := func(what: int) -> int: return RenderingServer.viewport_get_render_info(s.get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, what)
+		print("VIEW %s: %d calls, %.2fM triangles (shadows %d, %.2fM), video %d MB (textures %d); eye %s; %d s" % [name,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
+			cast.call(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), cast.call(RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, s.cam.global_position, (Time.get_ticks_msec() - t) / 1000])
 		if arg.get("bare", "") == "1": await bare(false)

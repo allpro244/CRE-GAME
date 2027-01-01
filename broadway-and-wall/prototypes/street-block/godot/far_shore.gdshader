@@ -176,7 +176,7 @@ vec3 far_off(vec2 p, float inland, float roofs, out float up, out float lit) {
 	float much = 1.0;
 	if (photo_look.x > 0.75) {
 		float quarter = csn_noise(p / 330.0 + 5.0) * 0.6 + csn_noise(p / 1150.0 + 17.0) * 0.55;
-		much = 0.62 + 0.52 * quarter + 0.9 * smoothstep(0.68, 0.84, quarter);
+		much = 0.66 + 0.50 * quarter + 0.40 * smoothstep(0.70, 0.90, quarter);      // (at twice the tone they ran together into a white band)
 	}
 	return mix(mix(vec3(0.205, 0.189, 0.170), leaves(0.5) * 0.9 + 0.006, trees), t < trees ? wood : house, fine) * much;
 }

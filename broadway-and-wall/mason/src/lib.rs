@@ -10,6 +10,7 @@ pub mod out;
 pub mod pyrand;
 pub mod roofs;
 pub mod stack;
+pub mod wing;
 pub mod d;
 pub use d::DESIGNS;
 use mesh::Mesh;
@@ -58,11 +59,12 @@ pub struct Plain { pub shape: u8, pub street: u8, pub least: u32, pub edge: (u32
 pub fn design(key: &str) -> Option<&'static Design> { DESIGNS.iter().find(|d| d.key == key) }
 
 /// A whole building to draw. `roof` is a recipe of roofs.rs, or "" for none. `yards`: what it leaves free of its plot,
-/// outlines in the town's metres. `steps`: the player's own, from the ground up; none for the design's shape.
+/// outlines in the town's metres. `steps`: the player's own, from the ground up; none for the design's shape. `wings`: the legs
+/// of an odd lot that are built on too (wing.rs).
 #[derive(Clone, Debug)]
-pub struct Spec { pub key: String, pub lot: Lot, pub steps: Vec<Step>, pub finish: u8, pub roof: String, pub at: Place, pub yards: Vec<Vec<mesh::V2>> }
+pub struct Spec { pub key: String, pub lot: Lot, pub steps: Vec<Step>, pub finish: u8, pub roof: String, pub at: Place, pub yards: Vec<Vec<mesh::V2>>, pub wings: Vec<fit::Wing> }
 impl Default for Spec {
-    fn default() -> Spec { Spec { key: String::new(), lot: Lot::default(), steps: vec![], finish: 1, roof: String::new(), at: Place::default(), yards: vec![] } }
+    fn default() -> Spec { Spec { key: String::new(), lot: Lot::default(), steps: vec![], finish: 1, roof: String::new(), at: Place::default(), yards: vec![], wings: vec![] } }
 }
 impl Spec {
     /// It at one level of detail, with this rooftop.
@@ -94,7 +96,7 @@ pub fn draw(specs: &[Spec], level: u8) -> Out {
     for s in specs {
         let whole = s.at.upto == f64::INFINITY;
         let Some((m, info)) = s.made(&s.roof, level) else { o.missing.push(s.key.clone()); continue };
-        o.put(&m, &s.key, s.finish as usize, s.at);
+        if s.wings.is_empty() { o.put(&m, &s.key, s.finish as usize, s.at) } else { o.put(&s.whole(m, level), &s.key, s.finish as usize, Place { x: 0.0, y: 0.0, rot: 0.0, quad: None, ..s.at }) }
         if !whole { continue }
         let number = s.roof.split(':').nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
         for (i, y) in s.yards.iter().enumerate() {

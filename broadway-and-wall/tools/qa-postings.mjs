@@ -55,7 +55,9 @@ export const POSTINGS=[
  ["corporate","if let Some(u) = s.rivals[from].uncalled { s.rivals[into].uncalled",[],"before",
   `{ let u=s.rivals[from].uncalled.map_or(0.0,|v|v.0); ${post([R("into"),"uncalled","absorbed",R("from"),"u"])} ${post([R("from"),"uncalled","absorbed",R("into"),"-u"])} }`],
  ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));",[
-   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-fees"]]],
+   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-(fees-q.early)"],[R("ri"),"cash","prepay","x:credit","-q.early"]]],
+ ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - (new_fees + rest));",[
+   [R("ri"),"cash","loanFee","x:credit","-new_fees"],[R("ri"),"cash","repay","x:credit","-rest"]]],
  ["takeovers","t.debt = JsNum(0.0); t.cash = JsNum(0.0);",[
    [at("t"),"cash","takeover",'&format!("rival:{rid}")',"-t.cash.0"],[at("t"),"uncalled","release",LP,"-t.uncalled.map_or(0.0,|v|v.0)"]]],
 
@@ -76,9 +78,9 @@ export const POSTINGS=[
  ["cityjobs","r.cash = JsNum(r.cash.0 + advance);",[[r,"cash","lettingBudget","x:builtLoan","advance"],[r,"debt","lettingBudget","x:builtLoan","advance"]]],
  ["cityjobs","r.cash = JsNum(r.cash.0 - points);",[[r,"cash","loanFee",FEES,"-points","bbl"]]],
  // the building opens: its construction loan becomes the mortgage, which is written at whole dollars
- ["deliveries","s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
+ ["deliveries","{ let j = &mut s.cityJobs.as_mut().unwrap()[i]; (j.debt, j.commitment) = (Some(JsNum(0.0)), None); }",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
  ["deliveries","b.capital = JsNum(round(b.capital.0 + result));",[['&format!("builder:{}",b.id)',"capital","schemeResult","x:build","round(b.capital.0+result)-b.capital.0"]]],
- ["orphans","(j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone())",[],"before",
+ ["orphans","(j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone(), j.share)",[],"before",
   `{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); let d=max(0.0,j.debt.map_or(0.0,|v|v.0));
      ${post(["&a","debt","stalledSold",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"-max(0.0,d-max(0.0,paid))","bbl"])} }`],
  // a foreclosure or a receiver's sale pays the construction lender first: that part of the loan is repaid, not lost

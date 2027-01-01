@@ -80,16 +80,16 @@ pub fn frame_lien(s: &GameState, firm: &str, bbl: &str) -> f64 {
 pub fn release_frame(s: &mut GameState, bbl: &str, paid: f64) {
     let Some(k) = firm_job(s, bbl) else { return };
     if s.cityJobs.as_ref().unwrap()[k].orphaned != Some(true) { super::firmops::orphan_city_job(s, k); }
-    let (firm, debt, lender) = {
+    let (firm, debt, lender, share) = {
         let j = &mut s.cityJobs.as_mut().unwrap()[k];
-        (j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone())
+        (j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone(), j.share)
     };
     let ri = s.rivals.iter().position(|r| r.id == firm);
     let loss = round(max(0.0, debt - max(0.0, paid)));
     if loss > 0.0 {
         let desk = lender.filter(|l| !l.is_empty()).unwrap_or_else(|| super::tables::CONSTRUCTION_LENDER.to_string());
         let borrower = ri.map_or_else(|| "a failed developer".to_string(), |i| s.rivals[i].name.clone());
-        super::rivaldebt::charge_lender_loss(s, &desk, loss, Some(super::rivaldebt::Who { borrower, id: Some(firm), bbl: Some(bbl.to_string()),
+        super::rivaldebt::charge_lender_loss(s, &desk, super::rivaldebt::kept(loss, share), Some(super::rivaldebt::Who { borrower, id: Some(firm), bbl: Some(bbl.to_string()),
             cls: LossClass::Construction, how: Some("stalled project sold".into()), why: None }));
         if let Some(i) = ri {
             let rec = s.rivals[i].creditRec.take();
@@ -313,7 +313,10 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     }
     if let Some(w) = was { if s.rivals[w].failedM.is_none() { super::rivaldebt::sync_debt(s, w); } }
     super::rivaldebt::sync_debt(s, t);
-    let rate = super::devdesk::construction_rate_pct(&s.econ, j.lender.as_deref().unwrap_or(""), 0.0);
+    // (the loan is the lender's to sign again, on the record of the firm that takes it on)
+    let rel = -super::bidder::record_spread(s, s.rivals[t].creditRec.as_ref());
+    let (spread, open_spread) = super::devdesk::construction_spreads(&s.econ, j.lender.as_deref().unwrap_or(""), rel);
+    let rate = super::devdesk::building_rate(&s.econ, spread);
     {
         let jm = &mut s.cityJobs.as_mut().unwrap()[ji];
         jm.equityLeft = Some(JsNum(restart_equity(&j)));
@@ -324,6 +327,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         jm.idleM = Some(JsNum(max(0.0, month - j.startM.0 - behind)));
         jm.deliverM = JsNum(month + left);
     }
+    super::devdesk::sign_job(s, ji, spread, open_spread, super::rivaldebt::kept(j.debt.map_or(0.0, |v| v.0), j.share));
     s.listings.retain(|l| l.bbl != j.bbl);
     let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &j.bbl).map_or_else(|| j.bbl.clone(), |r| r.address) };
     let name = s.rivals[t].name.clone();

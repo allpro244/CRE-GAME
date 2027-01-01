@@ -62,7 +62,9 @@ pub fn sponsor_standing(s: &GameState) -> Standing {
     Standing { mark, spread_add: min(2.6, 0.45 * mark), advance_cut: min(0.28, 0.075 * mark), institutional: mark < 1.6 }
 }
 
-/// lineLender: the bank the line is written at (pinned while drawn), else the firm's bank, else the first live bank.
+/// lineLender: the bank the line is written at. It stays there while anything is drawn; with nothing drawn it is at the bank
+/// with the most room for you (rivaldebt.rs `line_room_yours`), your own where two have as much: a borrower that outgrows
+/// its bank's limit is written by a bigger one.
 pub fn line_lender(s: &GameState) -> Option<&Lender> {
     let ls = s.lenders.as_deref().unwrap_or(&[]);
     let banks = || ls.iter().filter(|l| l.kind.as_str() == "bank");
@@ -70,7 +72,10 @@ pub fn line_lender(s: &GameState) -> Option<&Lender> {
         if let Some(p) = banks().find(|l| l.name == name) { return Some(p); }
     }
     let live: Vec<&Lender> = banks().filter(|l| l.failedM.is_none()).collect();
-    live.iter().copied().find(|l| s.bankId.as_deref() == Some(l.id.as_str())).or(live.first().copied())
+    let own = live.iter().copied().find(|l| s.bankId.as_deref() == Some(l.id.as_str())).or(live.first().copied())?;
+    let loans = super::lenders::your_other_loans(s);
+    let room = |l: &Lender| super::rivaldebt::line_room_yours(s, l, &loans);
+    Some(live.iter().copied().fold((own, room(own)), |a, l| { let r = room(l); if r > a.1 { (l, r) } else { a } }).0)
 }
 
 /// What deskPricing reads of a lender.
@@ -92,9 +97,14 @@ fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
 /// What the lender's own loans have lost, weighed by its credibility against the industry's long run.
 fn loss_record(l: &Desk, c: &str) -> f64 {
     let b = l.bal_ew.and_then(|m| at(m, c)).unwrap_or(0.0);
-    let own = if b > 1.0 { 100.0 * l.loss_ew.and_then(|m| at(m, c)).unwrap_or(0.0) / b } else { prior_el(c) };
     let mut tot = 0.0;
     for k in CLASSES { tot += l.bal_ew.and_then(|m| at(m, k)).unwrap_or(0.0); }
+    credible(c, l.loss_ew.and_then(|m| at(m, c)).unwrap_or(0.0), b, tot)
+}
+/// A loss rate in percent, read off `lost` on `b` of loans of a class out of `tot` of every class: the industry's long run,
+/// moved toward the loans' own as they come to be enough of the book to go by.
+fn credible(c: &str, lost: f64, b: f64, tot: f64) -> f64 {
+    let own = if b > 1.0 { 100.0 * lost / b } else { prior_el(c) };
     let w = (2.0 / 3.0) * (b / max(1.0, b + 0.1 * tot));
     (1.0 - w) * prior_el(c) + w * own
 }
@@ -116,14 +126,17 @@ pub fn price_fall_yr(e: &Econ) -> f64 {
     }
     if b > 0.0 { max(0.0, 100.0 * (1.0 - a / b)) } else { 0.0 }
 }
-/// What every lender in town has written off on a class in the last twelve months, in percent of what is out.
+/// What every lender in town has written off on a class in the last twelve months, in percent of what is out, weighed by
+/// `credible`: the loans of one town are a handful, and losses_ahead was fitted on the whole country's. Read raw, one job
+/// gone bad took every construction loan in town from 10% to 18% in a month.
 pub fn written_off_yr(s: &GameState, c: &str) -> f64 {
-    let (mut loss, mut bal) = (0.0, 0.0);
+    let (mut loss, mut bal, mut tot) = (0.0, 0.0, 0.0);
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         loss += l.lossYr.as_ref().and_then(|m| at(m, c)).unwrap_or(0.0);
         bal += l.balYr.as_ref().and_then(|m| at(m, c)).unwrap_or(0.0);
+        for k in CLASSES { tot += l.balYr.as_ref().and_then(|m| at(m, k)).unwrap_or(0.0); }
     }
-    if bal > 1.0 { 100.0 * loss / bal } else { 0.0 }
+    credible(c, loss, bal, tot)
 }
 /// The losses lenders expect on a class over the next twelve months, in percent: the New York Fed's CLASS model
 /// (Hirtle et al., staff report 663, appendix table 2: next quarter's charge-offs on last quarter's and on the year's
@@ -286,12 +299,15 @@ pub fn desk_px_of<'a>(s: &'a GameState, name: &str) -> std::borrow::Cow<'a, Desk
     Cow::Owned(desk_pricing_of(s, &Desk::opening(n)))
 }
 
-/// locRate: the line's coupon, the junior spread over the short index and never under the loan index's.
+/// locRate: the line's coupon, its bank's junior spread over the short rate, as a firm's is (firmbills.rs line_rate): what it is
+/// charged at, sized at and counted at. A property company's credit line floats over the short rate: Urban Edge's $700
+/// million one, of January 2026, is SOFR plus 1.00%.
+/// https://www.sec.gov/Archives/edgar/data/1611547/000161154726000004/ue-urbanedgepropertiesanno.htm
 pub fn loc_rate(s: &GameState) -> f64 {
     let bank = line_lender(s);
     let px = bank.and_then(|b| s.econ.deskPx.as_ref().and_then(|d| d.get(&b.name))).cloned()
         .unwrap_or_else(|| desk_px_of(s, bank.map_or(T::HARBOR_LENDER, |b| b.name.as_str())).into_owned());
     let add = sponsor_standing(s).spread_add;
     let spr = live_spread(&px, "junior", None);
-    max(bank_rate_pct(short_index_of(&s.econ), spr, add, 0.0, 0.0), bank_rate_pct(s.econ.indexRate.0, spr, add, 0.0, 0.0))
+    bank_rate_pct(short_index_of(&s.econ), spr, add, 0.0, 0.0)
 }

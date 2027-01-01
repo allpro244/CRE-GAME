@@ -37,7 +37,9 @@ pub struct Kind<'a> { pub klass: Option<&'a str>, pub condition: Option<&'a str>
 /// WHAT STANDS BEHIND A LOAN: the kinds of building, and how the value is spread over them (`quote.rs shared_vol`: 1 on one
 /// building). One building is a pool of one, so a loan on ten is weighed by the same rules as a loan on one.
 #[derive(Clone, Copy, Debug)]
-pub struct Backing<'a> { pub kinds: &'a [Kind<'a>], pub spread: f64 }
+pub struct Backing<'a> { pub kinds: &'a [Kind<'a>], pub spread: f64,
+    /// a loan on one building, parts of which its lender may sell (rivaldebt.rs `reach`)
+    pub parts: bool }
 impl Backing<'_> {
     /// A figure of each kind's, by its share.
     pub fn mix(&self, f: impl Fn(&Kind) -> f64) -> f64 { self.kinds.iter().fold(0.0, |a, k| a + k.w * f(k)) }
@@ -49,7 +51,7 @@ pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Op
 fn n2s(x: f64) -> String { crate::fmt::number_to_string(x) }
 /// debt.ts statedLtv with its `why`: how today's sheet was built from the desk's own model, in order.
 pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, at: LossAt, over: f64) -> (f64, Vec<String>) {
-    stated_on(s, p, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 }, at, over)
+    stated_on(s, p, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0, parts: true }, at, over)
 }
 fn stated_on(s: &GameState, p: &Product, of: &Backing, at: LossAt, over: f64) -> (f64, Vec<String>) {
     let worn = of.mix(|k| if qt::on_income(p) && matches!(k.condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 });
@@ -94,8 +96,8 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
     let back = old.filter(|o| o.0 == l.name).map_or(0.0, |o| o.1);
     // what you owe it now: its own count of that and its book are struck at the month's end
     let yours = super::lenders::owed_by_you(s, &l.name);
-    let name_room = rivaldebt::name_limit(s, l) - yours;
-    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - l.book.0 - (yours - l.yours.0) };
+    let name_room = rivaldebt::name_limit(s, l) - yours - super::lenders::promised_to_you(s, &l.name);
+    let spare = if s.month.0 == 0.0 { f64::INFINITY } else { rivaldebt::capital_left(l) - (yours - l.yours.0) };
     let room = max(0.0, min(name_room, spare) + back);
     // under a thousand dollars is nothing left: it was quoted as "$0K left to lend", or blamed on the building's NOI
     let room = if room < 1000.0 { 0.0 } else { room };
@@ -240,7 +242,7 @@ impl Yours {
 /// What a lender's table says of a loan of its for you: the rate, the most it lends on the value, and what your credit
 /// record does to the rate, in points.
 pub fn sheet_terms(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, f64) {
-    let of = Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 };
+    let of = Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0, parts: true };
     let you = yours_at(s, p);
     let sheet = stated_ltv(s, p, klass, condition, LossAt::default(), 1.0);
     let ltv = you.ltv(s, p, sheet, concentration_room(s, p, klass).0);
@@ -256,7 +258,7 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
 /// `quote` for a loan that pays off `old` (its lender and what is owed on it), whose money goes back to that lender.
 #[allow(clippy::too_many_arguments)]
 pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<StabView>, condition: Option<&str>, guarantor: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> PlayerQuote {
-    quote_on(s, p, price, noi_yr, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0 }, stab, guarantor, appraisal, old)
+    quote_on(s, p, price, noi_yr, &Backing { kinds: &[Kind { klass, condition, w: 1.0 }], spread: 1.0, parts: true }, stab, guarantor, appraisal, old)
 }
 /// `quote_over` on whatever stands behind the loan, one building or several.
 #[allow(clippy::too_many_arguments)]
@@ -268,6 +270,7 @@ pub fn quote_on(s: &GameState, p: &Product, price: f64, noi_yr: f64, of: &Backin
     let cmult = by_kind.iter().fold(0.0, |a, (w, x)| a + w * x.0);
     // (what is left to lend you is the same whatever the buildings are)
     let (cap_room, room_why) = by_kind.first().map_or((f64::INFINITY, None), |x| (x.1.1, x.1.3.clone()));
+    let cap_room = if of.parts && cap_room.is_finite() { rivaldebt::reach_you(s, p.lender, cap_room, old.filter(|o| o.0 == p.lender).map_or(0.0, |o| o.1)) } else { cap_room };
     let conc_why = by_kind.into_iter().find_map(|x| x.1.2);
     let own_yield = if qt::on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
     let (sheet, sheet_whys) = stated_on(s, p, of, own_yield, over);

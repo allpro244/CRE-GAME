@@ -5,7 +5,7 @@
 //! read together, that one can be released, and that a default takes them all (`accelerate`). What each lender offers is in
 //! poolquote.rs.
 use crate::fmath::pow;
-use crate::jsnum::{fixed, max, min, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::credit as cr;
@@ -14,7 +14,6 @@ use super::econ::month_label;
 use super::lots::{self, TownSnap};
 use super::playerloans as pl;
 use super::poolquote::{facility_quotes, FQuote};
-use super::pricing::short_index_of;
 use super::quote as qt;
 use super::streetmonth::DeskViews;
 use super::tables as T;
@@ -90,7 +89,7 @@ pub(crate) fn note_of(f: &Facility) -> Loan {
         prepay: f.prepay, prepayUntilM: f.prepayUntilM, kicker: None, extensions: None, principal: f.drawn, balance: f.balance, ratePct: f.ratePct, spread: f.spread.unwrap_or(JsNum(0.0)),
         ioUntilM: f.ioUntilM, amortYears: f.amortYears, maturityM: f.maturityM, monthlyPmt: f.monthlyPmt, capPremium: None, minDSCR: f.minDSCR, maxLTV: f.maxLTV,
         sweep: f.sweep == Some(true), cleanQs: f.cleanQs.unwrap_or(JsNum(0.0)), dscrFail: f.dscrFail, trap: f.trap, testM: f.testM, breachMs: None, curedPaid: None,
-        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, cap: f.cap.clone(),
+        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, share: None, cap: f.cap.clone(),
     }
 }
 /// (what is owed, what paying it off early costs on top)

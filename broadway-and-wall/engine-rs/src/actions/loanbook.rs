@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use crate::month::lots::{self, TownSnap};
 use crate::month::pricing::{line_lender, short_index_of};
+use crate::month::rivaldebt;
 use crate::month::tables as T;
 use crate::state::types::*;
 use crate::state::JsMap;
@@ -56,7 +57,7 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
                 let pr = ln.product.as_str();
                 let cls = if pr == "land" || pr == "tideLand" { "land" } else if pr == "cordage" { "junior" } else { "income" };
                 let src = jv(ln);
-                out.push(Row::new(&holder, "player", "senior", ln.balance.0, status, cls)
+                out.push(Row::new(&holder, "player", "senior", rivaldebt::kept(ln.balance.0, ln.share), status, cls)
                     .s("bbl", Some(h.bbl.clone())).s("klass", klass_of(&h.bbl))
                     .put("ratePct", field(&src, "ratePct")).put("originM", field(&src, "originM"))
                     .s("name", Some("You".into())).put("maturityM", field(&src, "maturityM")));
@@ -79,7 +80,7 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }
         let src = jv(d);
-        out.push(Row::new(&d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), "player", "construction", d.loanBalance.0, "current", "construction")
+        out.push(Row::new(&d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), "player", "construction", rivaldebt::kept(d.loanBalance.0, d.share), "current", "construction")
             .s("bbl", Some(d.bbl.clone())).s("klass", Some("construction".into()))
             .put("ratePct", field(&src, "ratePct")).s("name", Some("You".into())));
     }
@@ -130,7 +131,7 @@ pub fn city_loan_book(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
         if !truthy(&j.firmId) || !(debt > 0.0) { continue; }
         let firm = j.firmId.clone().unwrap();
         let status = if j.orphaned == Some(true) { "default" } else if j.repudiatedM.is_some() { "watch" } else { "current" };
-        out.push(Row::new(&j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), &firm, "construction", debt, status, "construction")
+        out.push(Row::new(&j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.into()), &firm, "construction", rivaldebt::kept(debt, j.share), status, "construction")
             .s("bbl", Some(j.bbl.clone())).s("klass", Some("construction".into())).put("ratePct", field(&src, "ratePct")).s("name", firm_name(&firm)));
     }
     Value::Array(out.into_iter().map(|r| Value::Object(r.0)).collect())

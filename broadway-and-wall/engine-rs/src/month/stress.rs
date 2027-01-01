@@ -87,7 +87,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
     let mut claims: Vec<Claim> = Vec::new();
     for (k, j) in s.cityJobs.as_deref().unwrap_or(&[]).iter().enumerate() {
         if j.firmId.as_deref() != Some(r.id.as_str()) || !(j.debt.map_or(0.0, |v| v.0) > 0.0) { continue; }
-        claims.push(Claim { lender: j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string()), amt: j.debt.unwrap().0, recourse: true, bbl: Some(j.bbl.clone()), share: 1.0, paid: 0.0, on: On::Job(k) });
+        claims.push(Claim { lender: j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string()), amt: j.debt.unwrap().0, recourse: true, bbl: Some(j.bbl.clone()), share: j.share.map_or(1.0, |v| v.0), paid: 0.0, on: On::Job(k) });
     }
     if r.lineBal.map_or(0.0, |v| v.0) > 0.0 {
         if let Some(bank) = r.lineBank.as_ref().filter(|b| !b.is_empty()) {

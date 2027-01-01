@@ -241,9 +241,11 @@ fn the_line_names_the_test_that_set_its_limit() {
         let keys: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
         assert!(!keys.is_empty());
         for b in &keys { s.holdings.get_mut(b).unwrap().loan = engine_rs::state::Nullable::Null; }
+        // (and banks big enough that their limit on one borrower is not)
+        for l in s.lenders.as_mut().unwrap().iter_mut() { l.capital.0 *= 1e4; }
         for (index, want) in [(1.0, "cash flow"), (40.0, "property equity")] {
             // cheap money: the income carries more than a third of the equity. Dear money: less
-            s.econ.indexRate = JsNum(index);
+            (s.econ.indexRate, s.econ.shortIndex) = (JsNum(index), Some(JsNum(index)));
             let z = size(s);
             let (income, equity) = (z.base.free.max(0.0) / (1.25 * z.rate), z.base.equity / 3.0);
             assert_eq!(z.binding, want, "income carries {income}, equity {equity}, at {index}%");

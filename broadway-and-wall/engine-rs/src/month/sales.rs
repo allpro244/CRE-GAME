@@ -939,7 +939,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     if px.forgiven > 0.0 {
         if let Some(l) = h.loan.val() {
             let lender = super::playerloans::loan_lender(l);
-            super::rivaldebt::charge_lender_loss(s, &lender, px.forgiven, Some(super::rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()),
+            super::rivaldebt::charge_lender_loss(s, &lender, super::rivaldebt::kept(px.forgiven, l.share), Some(super::rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()),
                 cls: LossClass::Income, how: Some("short sale".into()), why: None }));
             if let Some(mut d) = s.holdings.get(bbl).and_then(|x| x.loan.val()).map(|nl| nl.dflt) {
                 let cr = s.creditRec.take();

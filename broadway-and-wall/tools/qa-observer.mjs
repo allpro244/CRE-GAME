@@ -222,7 +222,7 @@ export function prepareQA(app,root,write=true){
  edit("devdesk","let uncapped = min(d.4, base * d.3);","let uncapped = crate::journal::lending() * min(d.4, base * d.3);",true);
  edit("streetread","let now = fixed(max(0.0, min(d.4, base * d.3)), 3);","let now = fixed(max(0.0, crate::journal::lending() * min(d.4, base * d.3)), 3);",true);
  edit("room","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, cap, lenders::lender_appetite(s, n)))","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, crate::journal::lending() * cap, lenders::lender_appetite(s, n)))",true);
- edit("../land/value","let uncapped = min(DESK_CAP, base * DESK_SCALE);","let uncapped = crate::journal::lending() * min(DESK_CAP, base * DESK_SCALE);",true);
+ edit("../land/value","let uncapped = min(cap, base * scale);","let uncapped = crate::journal::lending() * min(cap, base * scale);",true);
  for(const [file,anchor,legs,mode="before",code=""] of POSTINGS){
    const path=normalize(join(dest,"src/month",file+".rs")), text=get(path), n=text.split(anchor).length-1;
    if(!there(file,anchor,n,mode==="all"?n>0:n===1)) continue;

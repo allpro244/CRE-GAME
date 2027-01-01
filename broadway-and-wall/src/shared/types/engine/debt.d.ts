@@ -246,7 +246,7 @@ export declare function nameLimit(l: {
     capital: number;
 }): number | null;
 /** What this lender has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less.
- * null: neither holds it (the first month). */
+ * null: neither holds it (the first month), or it sells other banks what it cannot keep. */
 export declare function lenderRoom(l: { name?: string }): number | null;
 /** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
 export declare function lendingDesks(s: GameState): LendingDesk[];

@@ -91,7 +91,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] Before the game's first month the old wait still applies, because opening land prices are on hold, #2155
 - [ ] A listed company still finds little it would pay for in a Great City, because it wants about 4 points over the base rate and its best bid is 72% to 79% of the asking price; sale prices are on hold, so it now hands the cash back instead of keeping it, #2156
 - [ ] Family firms still pay their owners nothing (payout.rs); no source says how much they take, #2156
-- [ ] A mezzanine loan is still written where the building's income does not cover both loans, as the panel shows before you borrow (actions/debt.rs mezz_quote); an income test would be a new lending rule, #2160
+- [x] A mezzanine loan needs income of 1.10x the payments on both loans, when it is written and each quarter once it is a year old (actions/debt.rs mezz_quote, playerloans.rs test_mezz), #2160
 - [ ] A sale's points still rise in steps (room.rs, own_money_evidence); the page now names the next one. Smoothing it would change competitors' records too, and with them the town, #2161
 - [ ] A yearly vote the investors pass still writes nothing; the Funds page shows the return, the pace and the next vote (fund.rs, tick_fund), #2161
 - [ ] The card for a bid shows the multiple but not the investor record line, for your own buildings as for the fund's (modals.tsx), #2161
@@ -112,7 +112,9 @@ Left by the repairs, each with the pull request that says more:
 - [ ] A letter's deadline still stops the clock twice, once when it comes and once in its last month (attention.rs), #2176
 - [ ] The portfolio facility keeps no count of what its tests took, so its test month always stops the clock, #2176
 - [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
-- [ ] A local bank (First Harbor, Alden, Tidewater) has no parent, so a loan it quotes in January 2000 can still shrink by February; the page says so and why, #2178
+- [x] A local bank (First Harbor, Alden, Tidewater) writes a loan over its limit on one borrower and sells other banks the rest (rivaldebt.rs reach, lead), #2178
+- [ ] The banks that buy parts of a loan never hold back in a bad year (rivaldebt.rs sells_shares).
+- [ ] The mezzanine loan's rate has no source of its own and looks low: 6.7% and 8.4% on the two a played game was offered: it is built from Cordage's cost of money (pricing.rs fund_capital_charge).
 - [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179
 - [ ] "Fund has $X uninvested, 6 months left" is meant to stop the clock and never does (attention.rs, fund-idle), #2180
 - [ ] With Offer cards off, sales and fund closings still stop the clock, #2180

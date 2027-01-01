@@ -408,16 +408,6 @@ fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains
 /// plans.ts CLEAR_LET_MAX: the share of its feet a building may still have let and be taken down.
 const CLEAR_LET_MAX: f64 = 0.2;
 
-/// proforma.ts constructionRatePct (the construction lender's desk, no relationship).
-pub fn construction_rate_pct(e: &Econ) -> f64 {
-    let name = T::CONSTRUCTION_LENDER;
-    let spread = match e.deskPx.as_ref().and_then(|d| d.get(name)) {
-        Some(px) => super::pricing::live_spread(px, "construction", None),
-        None => T::get(T::CONSTRUCTION_DESK_SPREAD, name).unwrap(),
-    };
-    super::pricing::bank_rate_pct(e.indexRate.0, spread, 0.0, 0.0, 0.0)
-}
-
 /// buildMargin: the margin on cost its equity needs over the years the money is out.
 pub(super) fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, years: f64) -> f64 {
     let ltc = max(0.0, min(m.ltvTarget.0, 0.9));
@@ -428,7 +418,7 @@ pub(super) fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, year
         let p = T::get(T::CAPITAL_PREMIUM, "developer_owner").unwrap();
         max(ra, asset_rate_of(s, "developer_owner", TargetBasis::Unlevered, (p[0] + p[1]) / 2.0, &|| 0.0))
     } else { ra };
-    let rd_c = (construction_rate_pct(&s.econ) + spread_adj(s, r)) / 100.0;
+    let rd_c = (super::devdesk::construction_rate_pct(&s.econ, super::devdesk::lender_now(&s.econ).0, 0.0) + spread_adj(s, r)) / 100.0;
     let re = if ltc > 0.0 { max(0.0, relever(ra, rd_c, ltc)) } else { ra };
     (1.0 - ltc) * (pow(1.0 + re, max(0.0, years)) - 1.0)
 }

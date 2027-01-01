@@ -113,6 +113,11 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
     /// why it is not for sale (TypeScript's `why`), when it is not
     pub why: Option<String>,
     pub id: String, pub name: String, pub capital: String, pub property_equity: f64,
+    /// WHOEVER BUYS THE FIRM PAYS ITS LOANS OFF, AND BORROWS ON THE BUILDINGS ON ITS OWN NAME: what paying them early costs on
+    /// each loan's own terms, as selling its building would (rivaldebt.rs exit_penalty); and for a competitor, whose new loans
+    /// are for what is owed today, their fees, and the part no lender would lend again, which it pays in cash. (You choose your
+    /// own: actions/takeprivate.rs.)
+    pub early: f64, pub new_fees: f64, pub rest: f64,
     /// Σ what each deed leaves its owners without this buyer (`without_you`: the keep's sum, before the debt and the cash)
     pub reserve: f64,
     /// what anyone can work out: the deeds sold one by one at their appraisals, less what selling costs, the debt, plus the cash
@@ -138,7 +143,7 @@ fn office_of(yr: f64, years: Option<f64>, rate: f64, growth: f64) -> f64 {
 }
 /// What the owners would put in their pocket from one building without this buyer, before their tax, which they owe on
 /// either sale: sold by itself at its appraisal, or kept with its share of the office. Selling a building pays off its loan early
-/// and owes the penalty; whoever buys the company takes its loans over or pays them off at par, so that is saved. A firm behind on its debt cannot
+/// and owes the penalty. A firm behind on its debt cannot
 /// keep them: it sells at its appraisal while there is time (`time_to_sell`), and after that goes by what its broker says a buyer
 /// in town would pay and could pay today (bidround::forced_sale_ask). One it has already listed under its appraisal fetches no
 /// more than it asks for it.
@@ -191,6 +196,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let mut listed: Vec<(String, f64)> = Vec::new();
     let mut rows: Vec<(String, String, f64, bool)> = Vec::new();
     let mut deposits = 0.0;
+    let (mut early, mut new_fees, mut rest) = (0.0, 0.0, 0.0);
     for b in &r.bbls {
         let Some(rec): Option<ParcelRecord> = recs(b) else { continue };
         let grade = mark::asset_grade(s, r, &rec);
@@ -202,6 +208,12 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
         deposits += vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));
         let land = rec.class == crate::state::types::AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan());
         rows.push((b.clone(), rec.address.clone(), round(value), land));
+        if let Some(x) = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id && x.balance.0 > 0.0) {
+            let noi = if land { 0.0 } else { super::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0) };
+            early += super::rivaldebt::exit_penalty(s, r, b);
+            new_fees += super::rivaldebt::product_cost(&s.econ, x.product.as_deref(), x.balance.0, 0.0);
+            rest += max(0.0, x.balance.0 - super::dealview::street_refi_proceeds(s, stands, noi, 1.0, None, None).principal);
+        }
         deeds += 1;
         let sells = job.map_or(value, |j| super::orphans::site_sells_for(s, j, &rec, mk, stands));
         listed.push((b.clone(), round(sells)));
@@ -240,8 +252,8 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     super::firmops::js_sort_by(&mut listed, |a, b| b.1 - a.1);
     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
     let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity)) };
-    Quote { cool, deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
-        deed_rows: rows, deposits, why, id: r.id.clone(), name: r.name.clone(), capital: capital_of(r), property_equity, reserve, on_sale, on_sale_ask, to_build: super::firmbills::committed_equity(s, r), apart: apart - debt + cash }
+    Quote { early: round(early), new_fees, rest: round(rest), cool, deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
+        deed_rows: rows, deposits, why, id: r.id.clone(), name: r.name.clone(), capital: capital_of(r), property_equity, reserve, on_sale, on_sale_ask, to_build: super::firmbills::committed_equity(s, r), apart: apart - round(early) - debt + cash }
 }
 
 /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.

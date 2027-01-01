@@ -27,7 +27,7 @@ fn sites(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<String> {
     v.into_iter().take(8).map(|x| x.1).collect()
 }
 fn plan(s: &GameState, p: &JsMap<ParcelRecord>, b: &str, use_: &str, floors: f64, player: Option<devplan::PlayerAsk>) -> devplan::Plan {
-    let ask = devplan::Ask { use_: use_.into(), floors, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player };
+    let ask = devplan::Ask { by: None, use_: use_.into(), floors, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player };
     devplan::plan_development(s, p, b, &ask).expect("a plan")
 }
 fn spare(s: &mut GameState, k: f64) {

@@ -201,13 +201,14 @@ fn a_failed_construction_lender_is_said_and_the_next_asks_least_of_you() {
         assert!(d.repudiatedM.is_none(), "no lender took it over");
         let took = d.lender.clone().unwrap();
         // what each open desk's loan would have left for the owner to pay, past the equity he planned
-        let quotes = engine_rs::month::devdesk::construction_quotes(s, &d.mix, d.costTotal.0);
+        let quotes = engine_rs::month::devdesk::construction_quotes(s, &engine_rs::month::devdesk::asker(s, Some(engine_rs::month::devdesk::YOU)), &d.mix, d.costTotal.0);
         let more = |ltc: f64, rate: f64| { let g = ltc * d.costTotal.0; let left = d.costTotal.0 - (g - engine_rs::month::devdesk::reserve_for(g, rate, d.deliverM.0 - s.month.0)) - 2_329_000.0; left.max(0.0) };
         let open: Vec<(String, f64)> = quotes.iter().filter(|q| q.open && q.lender != "Cordage Debt Partners").map(|q| (q.lender.to_string(), more(q.ltc_max, q.rate_pct))).collect();
         println!("{took} of {open:?}");
         let best = open.iter().map(|x| x.1).fold(f64::INFINITY, f64::min);
         let his = open.iter().find(|x| x.0 == took).unwrap().1;
-        assert!(open.len() >= 2 && open.iter().any(|x| x.1 > best + 1e6), "every desk lends alike: nothing is tested, {open:?}");
+        // (no bank runs out of room for you: it sells the part it cannot keep, so they differ by what each lends of the cost)
+        assert!(open.len() >= 2 && open.iter().any(|x| x.1 > best + 3e5), "every desk lends alike: nothing is tested, {open:?}");
         assert!(his <= best + 1e5, "{took} leaves the owner {his} to pay where another left {best}");
     });
     assert!(row("job-loan:").is_some_and(|x| x.label.contains("took over the construction loan")), "nobody says who lends now");

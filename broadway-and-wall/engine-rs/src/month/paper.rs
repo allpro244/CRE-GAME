@@ -482,14 +482,14 @@ pub fn discounted_payoff(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     let liq = cr::spendable(s, dv, p, snap, true);
     if liq.2 < q.px { return Err(liq_why(format!("The discounted payoff is {}", money(q.px)), liq)); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
-    let lender = super::playerloans::loan_lender(s.holdings.get(bbl).unwrap().loan.val().unwrap());
+    let (lender, share) = { let l = s.holdings.get(bbl).unwrap().loan.val().unwrap(); (super::playerloans::loan_lender(l), l.share) };
     let discount = q.bal - q.px;
     let paid = cr::fund_cash_need(s, dv, p, snap, q.px, true);
     super::playerloans::log_principal(s, -paid, bbl);
     if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl)) { x.payoff = Some(JsNum(q.px)); }
     s.holdings.get_mut(bbl).unwrap().loan = crate::state::Nullable::Null;
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
-    rivaldebt::charge_lender_loss(s, &lender, discount, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()),
+    rivaldebt::charge_lender_loss(s, &lender, rivaldebt::kept(discount, share), Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()),
         cls: LossClass::Income, how: Some("discounted payoff".into()), why: None }));
     super::playerexit::mark_sponsor(s, SponsorEventKind::Dpo, &rec.address, discount);
     news(s, NewsItemKind::Deal, format!("Discounted payoff · {} · {lender} took {}, {} below the balance. Expect tighter terms from lenders.", rec.address, money(q.px), money(discount)));

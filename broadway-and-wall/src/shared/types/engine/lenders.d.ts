@@ -142,6 +142,8 @@ export interface Lender {
     receiverUntilM?: number;
     /** What they have lent to YOU — the part of the book you are. */
     yours: number;
+    /** What it has promised on buildings going up and not yet paid out, its own part of it. */
+    promised?: number;
     /** What the standing book yields — written over years, repricing only as loans roll. */
     bookYield?: number;
     /** What the money costs THIS month. Deposits lag the index; hot money does not. */

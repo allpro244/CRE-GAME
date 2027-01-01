@@ -35,7 +35,7 @@ fn contracts_pass_the_start_they_were_signed_for() {
                 // a site put together from several lots, and one with a building to clear, are priced on more than the plan
                 if pl.decidedM.0 != s.month.0 || pl.assemble.is_some() || pl.redev == Some(true) { continue; }
                 let Some(r) = s.rivals.iter().find(|r| r.id == *id) else { continue };
-                let u = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, Some(c.price.0), T::CLOSE_WINDOW_M, None, pl.spec.0, Some(pl.ltc.0));
+                let u = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, Some(c.price.0), T::CLOSE_WINDOW_M, None, pl.spec.0, Some(pl.ltc.0), pl.firmId.as_deref());
                 signed += 1;
                 if !u.is_some_and(|u| streetread::site_worth(s, r, &u.plan, &pl.r#use, &mk, stretch) >= c.price.0) { fail += 1; }
             });

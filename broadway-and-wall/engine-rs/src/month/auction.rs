@@ -301,6 +301,8 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     let x = stack_at(s, h, Some(&w), value, sale.map(|b| b.0));
     let px = sale.map_or_else(|| maturities::lenders_bid(value, x.bal), |b| b.0);
     let junior = w.junior == Some(true);
+    // (what other banks took of the mortgage is their loss and their recovery)
+    let shared = loan_of(h).and_then(|l| l.share);
     let holder = w.lender.clone();
     let loan_for = sale.map(|b| closing::AcqLoan::new(s, p, rec, b.0));
     let tax = tax_on(s, h, &x);
@@ -317,7 +319,7 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     let (you_pay, loss) = (x.you_owe(), (x.holes.0 - x.yours.0, x.holes.1 - x.yours.1));
     if you_pay > 0.0 { s.cash = JsNum(s.cash.0 - you_pay); fund::log_books_deed(s, "debtSvc", you_pay, bbl, false); }
     let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some(if handed_back { "building handed back" } else { "auction" }.into()), why: None });
-    if loss.0 > 0.0 { rivaldebt::charge_lender_loss(s, &senior_holder, loss.0, who(LossClass::Income)); }
+    if loss.0 > 0.0 { rivaldebt::charge_lender_loss(s, &senior_holder, rivaldebt::kept(loss.0, shared), who(LossClass::Income)); }
     if loss.1 > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, loss.1, who(LossClass::Junior)); }
     for (l, claim, lost) in [(loan_of(h), x.senior, loss.0), (mezz_of(h), x.mezz, loss.1)] {
         let (Some(l), true) = (l, claim > 0.0) else { continue };
@@ -366,7 +368,7 @@ fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value
     // paid the other lender what the building covers of its loan. Only what a resale brings over that is anyone else's
     let own_loss = if junior { loss.1 } else { loss.0 };
     let book = x.bal + x.cost - x.holes.0 - x.holes.1;
-    let reo = insolvency::Reo { lender: holder.clone(), loan_basis: Some(min(value, book)), reserve: 0.0, reo_loss: own_loss, share: None, kept: Some(kept) };
+    let reo = insolvency::Reo { lender: holder.clone(), loan_basis: Some(min(value, book)), reserve: 0.0, reo_loss: own_loss, share: shared.filter(|_| !junior).map(|v| v.0), kept: Some(kept) };
     if let Some((px, winner)) = sale {
         buyer = insolvency::convey_foreclosed(s, p, rec, px, true, winner, &seller, value, &reo, loan_for);
         if buyer.is_none() { return false; }

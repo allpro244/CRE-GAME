@@ -194,7 +194,7 @@ fn a_firm_closes_where_one_loan_is_refused_and_its_terms_are_true() {
         assert!((need - purse - short).abs() < 2.0, "{id}: needs {need:.0}, has {purse:.0}, short {short:.0}");
         let sum: f64 = poor["legs"].as_array().unwrap().iter().map(|l| l["equity"].as_f64().unwrap() + l["transferTax"].as_f64().unwrap()).sum();
         // (and the equity its jobs under way still ask for: tests/a_firm_that_is_building.rs)
-        let sum = sum - poor["deposits"].as_f64().unwrap() + poor["toBuild"].as_f64().unwrap();
+        let sum = sum - poor["deposits"].as_f64().unwrap() + poor["prepay"].as_f64().unwrap() + poor["toBuild"].as_f64().unwrap();
         assert!((need - sum).abs() < 100.0, "{id}: the terms say {need:.0}, the buildings add up to {sum:.0}");
         let after = terms(need + 1_000.0);
         assert_eq!(after["short"], 0.0, "{id}: told {need:.0}, had it, and is short {}", after["short"]);

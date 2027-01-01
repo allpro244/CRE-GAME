@@ -709,6 +709,8 @@ export interface Loan {
     holder?: string;
     /** The competitor that holds this loan, when one bought it in default (`holder` is its name). */
     holderFirmId?: string;
+    /** The part its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
     cap?: {
         strike: number;
         expiresM: number;
@@ -1498,6 +1500,11 @@ export interface Development {
     replaceM?: number;
     /** The month another lender took the loan over from one that failed. */
     relentM?: number;
+    /** The part of the loan its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
+    /** Points over the short rate while it builds, and over the ten-year once it opens (month/devdesk.rs). */
+    spread?: number;
+    openSpread?: number;
     commitment: number;
     drawn: number;
     loanBalance: number;
@@ -2624,6 +2631,8 @@ export interface Econ {
      * Absent on old saves and read as 1.
      */
     constructionAppetite?: number;
+    /** The lender with the cheapest construction loan in town (month/devdesk.rs cheapest). */
+    constructionLender?: string;
     /**
      * Every desk's live pricing (lenders.ts deskPricing; pricing.ts liveSpread):
      * funding, expected loss, capital, running cost, rationing and the
@@ -5522,6 +5531,10 @@ export interface GameState {
         ratePct?: number;
         /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
         lender?: string;
+        /** As on Development: the part its lender keeps, and the points over the short rate and, once open, the ten-year. */
+        share?: number;
+        spread?: number;
+        openSpread?: number;
         /**
          * Their bank was seized and their draws stopped, same as yours. A rival
          * carries it out of their own account or the contractor walks off, and a

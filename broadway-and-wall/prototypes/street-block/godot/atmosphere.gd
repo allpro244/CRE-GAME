@@ -990,8 +990,9 @@ func _photo_air(day: Dictionary) -> void:
 	if _air_day:
 		# (the engine's fog has one colour for the whole picture: what is seen to the horizon, sea and far land, brings its own)
 		RenderingServer.global_shader_parameter_set("day_low", Vector4(day.low.x, day.low.y, day.low.z, PhotoLook.lost(_haze, day.clear)))
-		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = PhotoLook.lost(_haze, day.clear)
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_curve = 0.5
+		env.fog_depth_end = 0.0
 		env.fog_aerial_perspective = 0.0
 		env.fog_sun_scatter = 0.0
 		env.fog_height_density = 0.0
@@ -1004,6 +1005,16 @@ func _look_fog() -> void:
 	# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
 	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
 	if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+	# It begins where the pass does (city_air.gd CLEARED). The engine's exponential fog can't, its depth fog can: with a curve of 0.5
+	# and this end it takes what the haze takes to within an eighth, over the 18 km it reaches on a clear day.
+	var from: float = CityAir.CLEARED * CityAir.nearest_ground(cam.global_position.y, v, cam.global_basis.y / cam.get_camera_projection().y.y) if cam else 0.0
+	if env.fog_depth_end == 0.0 or absf(from - env.fog_depth_begin) > 1.0 + 0.02 * from:
+		env.fog_depth_begin = from
+		var lost := PhotoLook.lost(_haze, _air_day.clear)
+		var dull := smoothstep(1e-4, 4e-4, lost)
+		env.fog_density = lerpf(0.8, 1.0, dull)      # (the most it takes: in rain, snow and fog all)
+		env.fog_depth_end = from + lerpf(1.386, 2.4, dull) / lost
+		RenderingServer.global_shader_parameter_set("day_side", Vector4(_air_day.side.x, _air_day.side.y, _air_day.side.z, from))
 
 
 # all of it at once, for a picture

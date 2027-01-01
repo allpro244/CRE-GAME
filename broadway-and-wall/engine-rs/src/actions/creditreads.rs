@@ -20,12 +20,14 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             m.insert("name".into(), json!(d.name)); m.insert("now".into(), json!(d.now));
             for (k, v) in [("since", d.since), ("backM", d.back)] { if let Some(v) = v { m.insert(k.into(), n(v)); } }
             if let Some(w) = d.why { m.insert("why".into(), json!(w)); }
-            // open, and with less left than its smallest loan: "capital", or "borrower" where its limit for you is what holds
+            // open, and with less left than its smallest loan: "capital", "year" where it has lent all it may this year, or
+            // "borrower" where its limit for you is what holds
             if d.now == "lending" || d.now == "less" {
                 let mine: Vec<_> = crate::month::quote::products().filter(|p| p.lender == d.name && !p.mezz).collect();
                 let least = mine.iter().fold(f64::INFINITY, |a, p| a.min(max(crate::month::tables::MIN_ACQ_LOAN, crate::month::quote::loan_min(s, p))));
                 if let Some(p) = mine.first() {
                     let (_, room, _, held) = crate::month::playerquote::concentration_room_why(s, p, None, None);
+                    let room = rivaldebt::reach_you(s, p.lender, room, None);
                     if let Some((k, _)) = held.filter(|_| room < least) { m.insert("short".into(), json!(k)); }
                 }
             }
@@ -33,8 +35,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }).collect())),
         // null: nothing but the building and your income limits what it lends you (its parent supplies the money)
         "nameLimit" => { let nm = text(args, 0); ans(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == nm).map_or(Value::Null, |l| { let x = rivaldebt::name_limit(s, l); if x.is_finite() { n(x) } else { Value::Null } })) }
-        // what it has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less
-        "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = crate::month::playerquote::concentration_room(s, &p, None).1; if x.is_finite() { n(x) } else { Value::Null } })) }
+        // what it will lend you: that limit less what you owe it, or its own spare capital, whichever is less (null: a bank with
+        // room that sells what it cannot keep, rivaldebt.rs reach)
+        "lenderRoom" => { let nm = text(args, 0); ans(crate::month::quote::products().find(|p| p.lender == nm).map_or(Value::Null, |p| { let x = rivaldebt::reach_you(s, p.lender, crate::month::playerquote::concentration_room(s, &p, None).1, None); if x.is_finite() { n(x) } else { Value::Null } })) }
         "bestLoanCompare" => { let b = text(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| bestloan::compare(c, p, &b))).map_or(Value::Null, compare_json)) }
         "creditorsNext" => ans(lots::with_parcels(|p| super::on_copy(s, |c| json!(crate::month::insolvency::next_taken(c, p))))),
         "loansDue" => { let within = num(args, 0); ans(lots::with_parcels(|p| super::on_copy(s, |c| loans_due(c, p, within)))) }

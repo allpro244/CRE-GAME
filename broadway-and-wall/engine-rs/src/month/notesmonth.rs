@@ -21,8 +21,10 @@ fn news(s: &mut GameState, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
 }
 
-/// notes.ts expireOffers: an offer the player let lapse goes to the firm that values it most at the ask, if any:
-/// a performing loan as a bond (the borrower keeps the deed), a defaulted one loan-to-own (the deed in about a year)
+/// notes.ts expireOffers: an offer the player let lapse. A performing loan goes to investors out of town at the ask, where
+/// that is no more than it is worth, and nothing changes for its borrower. (A firm in town paid for it, was paid nothing on
+/// it, and the month after the bank had it back.) A defaulted one goes to the firm that values it most, loan-to-own (the
+/// deed in about a year).
 pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     let mut i = s.noteOffers.as_ref().map_or(0, |v| v.len());
     while i > 0 {
@@ -34,14 +36,11 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         let rec = lots::resolve_rec(p, s, snap, &o.bbl);
         if o.perf == NotePerf::Performing {
             let Some(rec) = rec else { continue };
-            let pool = paper::paper_buyers(s, &town, px, true, Some(&o.obligorId), None);
-            let Some(bi) = best_paper_buyer(s, &town, &rec, &o.bbl, &o.obligorId, o.face.0, true, o.ratePct.0, o.maturityM.0, px, &pool) else { continue };
-            paper::fund_cheque(s, &town, bi, px);
-            s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);
-            let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
-            paper::hold_paper(s, &o.bbl, &id);
-            news(s, format!("{name} bought the loan on {} from {} at {} cents on the dollar. The loan is current and {} keeps the building.",
-                o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
+            let r = s.rivals.iter().find(|r| r.id == o.obligorId);
+            if px > round(o.face.0 * paper::note_fair_pct(s, &rec, r, o.face.0, true)) { continue; }
+            paper::hold_paper(s, &o.bbl, None, px);
+            news(s, format!("{} sold its loan on {} to investors out of town at {} cents on the dollar. The loan is current and {} keeps the building.",
+                o.lender, o.address, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
             continue;
         }
         let Some(rec) = rec else { continue };
@@ -50,7 +49,7 @@ pub fn expire_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Town
         let equity = min(max(0.0, s.rivals[bi].cash.0), round(px * 0.35));
         s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);
         let (id, name) = (s.rivals[bi].id.clone(), s.rivals[bi].name.clone());
-        paper::hold_paper(s, &o.bbl, &id);
+        paper::hold_paper(s, &o.bbl, Some(&id), px);
         rivaldebt::add_to_line(s, bi, px - equity);
         let take_m = s.month.0 + round(FILE_MIN_M + (FILE_MAX_M - FILE_MIN_M) * draw(s, "econ"));
         s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: id, firm: name.clone(), takeM: JsNum(take_m), face: o.face });

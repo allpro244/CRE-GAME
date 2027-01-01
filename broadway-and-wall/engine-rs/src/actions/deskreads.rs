@@ -63,7 +63,7 @@ fn firm_book_stress(s: &mut GameState) -> Value {
         if sale::purse_is_fund(s, h) { continue; }
         debt = debt + h.loan.val().map_or(0.0, |l| l.monthlyPmt.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |l| l.monthlyPmt.0);
     }
-    let debt = debt + s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
+    let debt = debt + s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * crate::month::pricing::loc_rate(s)) / 100.0 / 12.0;
     // (what is free on the credit line pays it too, as the Open items row counts it: attention.rs `cash-runway`)
     if debt > 0.0 && s.cash.0 < debt * 3.0 {
         let free = crate::month::lots::with_parcels(|p| { let mut dv = crate::month::streetmonth::DeskViews::new(p); let mut sn = crate::month::lots::TownSnap::new(s, p); crate::month::credit::loc_available(s, &mut dv, p, &mut sn) });

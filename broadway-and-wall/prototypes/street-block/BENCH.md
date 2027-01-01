@@ -14,7 +14,7 @@ five parts, about 25 minutes in all, each with its own limit:
 | 4. clicks | real mouse clicks. The decisions, owning 10 buildings and again 50: list a building, set the ask, counter a tenant, sign a lease, counter a bid, accept a bid. Owning 50: every desk, tab, file and the Build desk; again while a month and a year run | 11 min |
 | 5. a long game | the same game played on: a year of months with the Build desk open, then month after month towards year 40, as far as the time goes. Its average is the one the speed of a long game is judged by. In its last seconds that game is saved and opened again | 7.5 min |
 
-- **The city's look** (Settings, City look: New or Before) is New in every pass since 1 January 2027. To compare with a run from before that day, read the rows without `photo`: that switch flies the look before. `photolight`, `photoshadows`, `photoair`, `photoglass` and `photoshore` leave one part of the new look out (`PHOTO_LOOK.md`).
+- **The city's look** (Settings, City look: New or Before) is New in every pass since 1 January 2027. To compare with a run from before that day, read the rows without `photo`: that switch flies the look before. `photolight`, `photoshadows`, `photoair`, `photoglass`, `photosea`, `photoshore` and `photolots` leave one part of the new look out (`PHOTO_LOOK.md`).
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
   one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
 - The long game's months are in the file before it is saved and opened. A save or an opening that fails, hangs or takes the

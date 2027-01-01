@@ -110,7 +110,7 @@ fn nav_of(s: &GameState, p: &JsMap<ParcelRecord>, id: &str, book: &[String]) -> 
         if let Some(rec) = lots::resolve_rec(p, s, &mut sn, bbl) { v += deed_value_now(s, &rec, bbl); }
         d += s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0);
     }
-    (v, d, super::privatebuyers::purse(s, id))
+    (v, d, super::streetloans::purse(s, id))
 }
 
 /// holderEvents.ts monthlyNet: what the book clears in a month after its debt service.
@@ -156,9 +156,9 @@ pub fn pay_needs(s: &mut GameState) {
         for n in needs {
             if n.dueM.0 > month { keep.push(n); continue; }
             let interest = n.usd.0 * n.ratePct.0 / 100.0 * max(0.0, month - n.sinceM.0) / 12.0;
-            let have = super::privatebuyers::purse(s, &id);
-            let pay = min(have, n.usd.0 + interest);
-            super::privatebuyers::spend(s, &id, pay);
+            let have = super::streetloans::purse(s, &id);
+            let pay = min(have, round(n.usd.0 + interest));
+            super::streetloans::spend(s, &id, pay);
             let left = n.usd.0 + interest - pay;
             if left < 1.0 { continue; }
             let still = match s.streetDeedHolder.as_ref() { Some(d) => d.0.iter().any(|(_, v)| *v == id), None => true };
@@ -349,10 +349,10 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let (n, k) = (heirs.len() as f64, keepers.len() as f64);
     let v = deeds.iter().fold(0.0, |a, d| a + d.1);
     let dd = deeds.iter().fold(0.0, |a, d| a + d.3);
-    let cash = super::privatebuyers::purse(s, &h.id);
-    let owed = max(0.0, (n - k) / n * (v - dd + cash));
+    let cash = super::streetloans::purse(s, &h.id);
+    let owed = round(max(0.0, (n - k) / n * (v - dd + cash)));
     let from_cash = min(cash, owed);
-    super::privatebuyers::spend(s, &h.id, from_cash);
+    super::streetloans::spend(s, &h.id, from_cash);
     let gap = owed - from_cash;
     let lead = &minds[keepers[0]];
     let capacity = max(0.0, lead.2 * v - dd);
@@ -378,7 +378,7 @@ fn distribute(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[St
     let kp: Vec<LifePerson> = keepers.iter().map(|&j| heirs[j].clone()).collect();
     turn_over(s, h, gen, &kp, form);
     let kept: Vec<String> = book.iter().filter(|b| !out.iter().any(|o| &o.bbl == *b)).cloned().collect();
-    let kept_nav = deeds.iter().filter(|d| kept.contains(&d.0)).fold(0.0, |a, d| a + d.1 - d.3) + super::privatebuyers::purse(s, &h.id);
+    let kept_nav = deeds.iter().filter(|d| kept.contains(&d.0)).fold(0.0, |a, d| a + d.1 - d.3) + super::streetloans::purse(s, &h.id);
     let firm = if kept_nav >= super::firmbills::statutory_dollars(SFO_MIN_USD, SFO_YEAR, s) { super::heirfirm::seat_heir_firm(s, p, h, &kept) } else { None };
     let who = if keepers.len() == 1 { "one heir keeps".to_string() } else { format!("{} heirs keep", keepers.len()) };
     let text = match firm {
@@ -418,7 +418,7 @@ const LEGAL_RATE_PCT: f64 = 9.0;
 const RETIRE_PAYOUT_M: f64 = 12.0;
 
 /// holderEvents.ts fundingRatePct: the cheapest desk's coupon on the book's biggest deed.
-fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> f64 {
+fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, who: &super::quote::Keeper, book: &[String]) -> f64 {
     let mut best: Option<(f64, ParcelRecord)> = None;
     for bbl in book {
         let Some(rec) = snap_rec(s, p, bbl) else { continue };
@@ -428,7 +428,7 @@ fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> 
     }
     let Some((v, rec)) = best else { return f64::INFINITY };
     let g = super::flats::grade_of(s, &rec);
-    let q = super::quote::desk_quotes_for(s, v, super::dealview::owners_noi_after_tax_yr(s, &rec, g, v), Some(rec.class.as_str()), None, Some(g), super::tables::DIRECT_HOLD_Y);
+    let q = super::quote::desk_quotes_for(s, v, super::dealview::owners_noi_after_tax_yr(s, &rec, g, v), Some(rec.class.as_str()), None, super::balloon::read_of(s, &rec, Some(g)), who, f64::INFINITY);
     // (on the ten-year clock, as `holder_borrow` weighs the loan it takes: a floating coupon today is not its cost)
     q.first().map_or(f64::INFINITY, |x| s.econ.indexRate.0 + super::quote::spread_of(s, x.product, x.rate_pct))
 }
@@ -482,7 +482,7 @@ fn partner_leaves(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: 
     let cfads = s.holderCfads.as_ref().and_then(|c| c.get(&h.id)).map_or(0.0, |c| c.cfads.0);
     let profit = 100.0 * max(0.0, cfads) / max(1.0, v - d + cash);
     let rate = max(LEGAL_RATE_PCT, profit);
-    let fund = funding_rate_pct(s, p, book);
+    let fund = funding_rate_pct(s, p, &hl::keeper(s, h), book);
     let due = if fund < LEGAL_RATE_PCT { month } else if death { q.diedM.0 + hl::ESTATE_DUE_M } else { month + RETIRE_PAYOUT_M };
     let payee = if death { "a late partner's estate" } else { "a retiring partner" };
     let (out, wound) = fund_buyout(s, p, h, book, payout, rate, due, payee, "buyout", (v, d, cash));

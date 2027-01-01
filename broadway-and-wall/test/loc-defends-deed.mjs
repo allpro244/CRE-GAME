@@ -74,11 +74,11 @@ function buyLevered(seed, lev = 0.65) {
   const h = g.holdings[bbl];
   const pmt = h.loan.monthlyPmt;
   const lender = h.loan.holder ?? "Savings Bank";
-  // Deep arrears so the refreshed cure dwarfs liquidity; cash covers ~1.5 coupons
+  // Deep arrears so the refreshed cure dwarfs liquidity; cash covers ~2.5 coupons
   // and the line is fully drawn so undrawn room is zero.
   h.loan.arrearsMs = 120;
   h.loan.pastDue = pmt * 120;
-  g.cash = Math.round(pmt * 1.5);
+  g.cash = Math.round(pmt * 2.5);
   const limit = E.locLimit(g, parcels);
   g.loc = { balance: limit, drawnTotal: limit, interestPaid: 0 };
   g.workouts = {

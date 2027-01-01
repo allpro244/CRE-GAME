@@ -142,6 +142,7 @@ pub fn year_on_record(s: &mut GameState) {
 /// rivals.ts tickRivals: the firms' month.
 pub fn tick_rivals(s: &mut GameState, p: &P) {
     if s.rivals.is_empty() { return; }
+    super::lenders::recount(s);
     super::firmentry::maybe_new_firm(s, p);
     maybe_successor_funds(s, p);
     maybe_land_fund(s, p);

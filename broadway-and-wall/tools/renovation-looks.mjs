@@ -55,9 +55,9 @@ const run = (arm) => {
     if (arm === "said" && m <= 24) for (const b of bought) { const h = g.holdings[b]; if (!h || h.program || out[b].done) continue; const r = rec(g, b);
       const best = JOBS.map((id) => [id, E.programEffect(g, r, h, { id, part: PART[id] })]).filter(([, e]) => e.left > 0 && e.partTo - e.partFrom > 0.005).sort((x, y) => y[1].left - x[1].left)[0];
       if (!best) { out[b].done = true; if (wait) g = E.setLeasingHold(g, b, false); continue; }
-      const c0 = g.cash, x = E.startProgram(g, P, b, best[0]); if (x.err) { out[b].done = true; if (wait) g = E.setLeasingHold(g, b, false); continue; } g = x.s; out[b].spent += c0 - g.cash; (out[b].did ??= []).push(best[0]); out[b].saidLeft = (out[b].saidLeft ?? 0) + best[1].left; }
+      const c0 = g.cash, x = E.startPrograms(g, P, b, [{ id: best[0] }]); if (x.err) { out[b].done = true; if (wait) g = E.setLeasingHold(g, b, false); continue; } g = x.s; out[b].spent += c0 - g.cash; (out[b].did ??= []).push(best[0]); out[b].saidLeft = (out[b].saidLeft ?? 0) + best[1].left; }
     if (arm === "jobs") for (const b of bought) { const h = g.holdings[b]; if (!h || h.program || out[b].q?.length === 0) continue; out[b].q ??= JOBS.slice();
-      while (out[b].q.length) { const id = out[b].q.shift(), c0 = g.cash, x = E.startProgram(g, P, b, id); if (!x.err) { g = x.s; out[b].spent += c0 - g.cash; break; } } }
+      while (out[b].q.length) { const id = out[b].q.shift(), c0 = g.cash, x = E.startPrograms(g, P, b, [{ id }]); if (!x.err) { g = x.s; out[b].spent += c0 - g.cash; break; } } }
     g = E.advanceMonth(g, P, B, c.adjacency); if (g.gameOver) { g = { ...g, gameOver: null }; }
     for (const l of [...g.lois]) if (out[l.bbl] && E.loiNeedsPrincipal(g, l)) { const x = E.respondLOI(g, P, l.id, "accept", true); if (!x.err) g = x.s; }
     for (const b of bought) { const h = g.holdings[b]; if (!h) continue; const o = out[b];

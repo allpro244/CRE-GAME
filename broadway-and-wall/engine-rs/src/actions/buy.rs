@@ -25,7 +25,7 @@ pub(super) fn cold_refuse_msg(name: &str) -> String {
 /// owners.ts coldOnDeed: the named holder of this deed who refuses you today (its name), or None.
 pub(super) fn cold_on_deed(s: &GameState, p: &P, bbl: &str) -> Option<String> {
     let mut snap = lots::TownSnap::new(s, p);
-    owners::holder_of(s, p, &mut snap, bbl).filter(|h| brokercalls::is_cold(s, &h.id)).map(|h| h.name)
+    owners::named_on(s, p, &mut snap, bbl).filter(|h| brokercalls::is_cold(s, &h.id)).map(|h| h.name)
 }
 
 /// acquire.ts readOf: the seller's read of value for a listing, stamped at its first review, else today's.
@@ -127,7 +127,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
     if !s.listings.iter().any(|l| l.bbl == bbl) { return Outcome::err("That property is no longer on the market."); }
     let px = round(price);
     if !px.is_finite() || px <= 0.0 { return Outcome::err("Name a real number."); }
-    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl).or_else(|| crate::month::winddown::not_back_to_you(s, bbl, px)) { return Outcome::err(why); }
     let ask = s.listings.iter().find(|l| l.bbl == bbl).map_or(0.0, |l| l.ask.0);
     if let Some(name) = cold_on_deed(s, p, bbl).filter(|_| px < ask) { return Outcome::err(cold_refuse_msg(&name)); }
     // (an offer that stands can be taken at any month end: one the fund could not close on is not made)
@@ -252,6 +252,7 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         { let mut sn = lots::TownSnap::new(s, p); talks::ensure_negs(s, p, &mut sn); }
         let n = tapetalk::neg(s, &tapetalk::player_neg_id(bbl)).cloned();
         let theirs = n.as_ref().and_then(|n| standing(n, by_seller())).map_or(t.theirPrice.0, |o| o.price.0);
+        if let Some(why) = crate::month::winddown::not_back_to_you(s, bbl, theirs) { return Err(why); }
         tapetalk::strike_deal(s, p, &t.bbl, theirs, t.sellerKind, &t.sellerName, &rec.address)?;
         crate::month::talklog::note_deed_talk(s, bbl, "took", None, Some(theirs), None);
         if let Some(mut n) = n {

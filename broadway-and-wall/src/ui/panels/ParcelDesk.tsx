@@ -43,6 +43,7 @@ import { assignTenantFloors } from "@/ui/panels/plates";
 import { supportableOcc } from "@/iface/gen/absorption";
 import { dscrNow, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
 import { ltv, rateCapCost, capStrikeFor, paydownDue, equityCureNeed, ltvTested } from "@/iface/gen/debt";
+import { capRuns, takesCap } from "@/shared/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { demandNow } from "@/iface/gen/demand";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
@@ -338,7 +339,7 @@ function ParcelPanelInner({
         if (holding) return null;
         const o = ownerAt(game, parcels, selectedBBL);
         if (!o) return null;
-        if (o.publicOwner) return <div className="hint">{o.note}</div>;
+        if (o.publicOwner || o.kind === "lender") return <div className="hint">{o.note}</div>;
         const others = o.book.filter((b) => b !== selectedBBL);
         return (
           <div className="hint">
@@ -878,12 +879,12 @@ function ParcelPanelInner({
                 <ShortBy need={due.due} have={fundableNow(game, parcels)} />
               </>;
             })()}
-            {(holding.loan.floating ?? holding.loan.product === "float") && !holding.loan.cap && (
+            {takesCap(holding.loan, game.month) && (
               <button
                 className="btn"
                 onClick={() => useStore.getState().rateCap(selectedBBL)}
               >
-                Buy 3 yr rate cap at {capStrikeFor(game, holding.loan).toFixed(2)}%, {usd(rateCapCost(holding.loan))}
+                Buy {capRuns(holding.loan, game.month)} rate cap at {capStrikeFor(game, holding.loan).toFixed(2)}%, {usd(rateCapCost(game, holding.loan))}
               </button>
             )}
           </div>

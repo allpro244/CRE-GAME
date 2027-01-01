@@ -1,4 +1,4 @@
-import { movedFrom, whenDue } from "@/ui/workoutDate";
+import { fileWord, movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeWords, fileDue, ioWords } from "@/ui/loanCharges";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
@@ -10,7 +10,7 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/iface/gen/value";
 import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, ltv as loanLtv, ltvTested, lenderValue } from "@/iface/gen/debt";
-import { prepayWords } from "@/shared/debt";
+import { capRuns, prepayWords, takesCap } from "@/shared/debt";
 import { fundableNow, lineCovenant, locRate, spendable } from "@/iface/gen/credit";
 import type { FacilityQuote, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -87,25 +87,26 @@ const feesOn = (qt: FacilityQuote, draw: number) => Math.round(draw * qt.feeShar
 const poolTest = (l: { minDSCR: number; testM?: number; trap?: boolean }) =>
   l.minDSCR > 0 ? `min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}${l.trap ? ", breach sweeps cash, no default" : ""}` : "Not tested";
 
-/** What the lenders offer on these buildings: the one that leaves the most cash, then lowest rate first; a row picks one. */
+/** What the lenders offer on these buildings: the one that leaves the most cash, then the cheapest all in; a row picks one. */
 function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; picked?: string; pick: (id: string) => void;
   /** The loan it opens on, listed first with the reason. */
   most?: FacilityQuote }) {
   return (
     <table className="tb tb-pick">
-      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
+      <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max loan</th><th className="n">Cash to you</th></tr></thead>
       <tbody>
-        {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
+        {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || (a.allInPct ?? a.ratePct) - (b.allInPct ?? b.ratePct)).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
             <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span><Mark kind="lender" name={x.lender} />{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
+              <td className="n">{(x.allInPct ?? x.ratePct).toFixed(2)}%</td>
               {/* the 1% closing cost, the lender's points and a floating loan's rate cap, all on the amount borrowed */}
               <td className="n">{(x.feeShare * 100).toFixed(2)}</td>
               <td className="n">{usd(x.base)}</td>
               <td className={"n" + (x.netToYou < 0 ? " neg" : "")}>{x.netToYou < 0 ? `You pay ${usd(-x.netToYou)}` : usd(x.netToYou)}</td>
-            </> : <td colSpan={4} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
+            </> : <td colSpan={5} className="cap-wrap neg">No offer{x.why ? `: ${x.why}` : ""}</td>}
           </tr>
         ))}
       </tbody>
@@ -397,7 +398,7 @@ export function DebtPage() {
     const l = h.loan!, file = () => useStore.getState().openProperty(h.bbl, "money"), wk = game.workouts?.[h.bbl], n: NearLimit | undefined = nearOf.get(h.bbl);
     const refi = () => pickLoan(h.bbl);
     return [
-      ...(wk && !wk.junior ? [{ label: "In default", bad: true, act: file }] : []),
+      ...(wk && !wk.junior ? [{ label: fileWord(wk), bad: true, act: file }] : []),
       ...(l.sweep ? [{ label: "Cash sweep", bad: true, act: file }] : []),
       ...(fileDue(l) > 0 ? [{ label: `Default charges ${usd(fileDue(l))}`, bad: true, act: file }] : []),
       ...(left <= 0 && !wk ? [{ label: "Due now", bad: true, act: refi }] : []),
@@ -442,7 +443,7 @@ export function DebtPage() {
       )}
       {view === "loans" && <>
         <KeyFigures items={[
-          { label: "Debt", value: usd(agg.total), exact: usdExact(agg.total), note: shared ? `Your part ${usd(yours)}` : agg.val > 0 && `${pc(agg.ltv)} LTV`, onClick: show("totals") },
+          { label: "Debt", value: usd(agg.total), exact: usdExact(agg.total), note: shared ? `Your part ${usd(yours)}` : agg.val > 0 && `${pc(agg.ltv)} LTV, market value`, onClick: show("totals") },
           agg.ds > 0 && { label: "Debt service/yr", value: usd(agg.ds), exact: usdExact(agg.ds), tone: agg.noi < agg.ds && "bad", note: agg.noi < agg.ds ? `${usd(agg.ds - agg.noi)} more than NOI` : `NOI ${usd(Math.round(agg.noi))}`, onClick: show("totals") },
           nextDue && { label: "Next loan due", value: monthLabel(nextDue.m), tone: nextDue.m <= game.month ? "bad" : nextDue.m - game.month <= 24 && "warn", note: `${usd(nextDue.bal)}, ${nextDue.name}`, onClick: show("ahead", "Loans due") },
           agg.bal > 0 && { label: "Loans near a limit", value: near.length || "None", tone: near.some((n) => !n.early && (n.failing || n.cure !== 0)) ? "bad" : near.length > 0 && "warn",
@@ -469,8 +470,7 @@ export function DebtPage() {
               const due = own.due + (mzDue?.due ?? 0), charged = own.penalty + (mzDue?.penalty ?? 0), charges = fileDue(l, mz);
               const jvBlock = consentFor(game, h, "debt"), purseHas = fundableNow(game, parcels, { bbl: h.bbl });
               const pkLive = (l.prepay ?? "open") !== "open" && (l.prepayUntilM ?? 0) > game.month;
-              const floating = l.floating ?? l.product === "float";
-              const capCost = floating && !l.cap ? rateCapCost(l) : 0;
+              const bare = takesCap(l, game.month), capCost = bare ? rateCapCost(game, l) : 0;
               const appraisal = rec ? lenderValue(game, rec, h, parcels) : undefined;
               const menu: MenuItem[] = [
                 { label: "Refinance", on: refiRow === h.bbl, act: () => (refiRow === h.bbl ? setRefiRow(null) : pickLoan(h.bbl)) },
@@ -478,7 +478,7 @@ export function DebtPage() {
                 { label: `${mz ? "Pay off both" : "Pay off"}, ${usd(due)}`,
                   why: jvBlock ? jvBlock : pledged(game, h.bbl) ? "Release it from the facility first" : purseHas < due ? `${purseWords(game, h.bbl)}, short ${usd(due - purseHas)}` : undefined,
                   note: charged > 0 ? `Includes ${usd(charged)} ${chargeWords(charged, charges)}` : undefined, act: () => useStore.getState().payOffLoan(h.bbl) },
-                ...(floating && !l.cap ? [{ label: `Buy rate cap, ${usd(capCost)}`, note: `Max ${(capStrikeFor(game, l) + l.spread).toFixed(2)}% for 3 yr`,
+                ...(bare ? [{ label: `Buy rate cap, ${usd(capCost)}`, note: `Max ${(capStrikeFor(game, l) + l.spread).toFixed(2)}% for ${capRuns(l, game.month)}`,
                   why: purseHas < capCost ? `${purseWords(game, h.bbl)} ${usd(Math.max(0, purseHas))}` : undefined, act: () => useStore.getState().rateCap(h.bbl) }] : []),
               ];
               return { name: rec!.address, lender: loanLender(l), bal: l.balance, rate: l.ratePct, dscr: d, ltv: lv, due: l.maturityM, pay: l.monthlyPmt, value: appraisal, prepay: pkLive ? own.penalty - fileDue(l) : 0, el: (
@@ -487,7 +487,7 @@ export function DebtPage() {
                     {pledged(game, h.bbl) && sub("In portfolio facility")}</>, {
                   bal: usd(l.balance),
                   pay: <>{usd(l.monthlyPmt)}{sub(ioWords(l, game.month))}{l.curedPaid ? sub(`${usd(l.curedPaid)} paid to cure`) : null}</>,
-                  rate: <>{l.ratePct.toFixed(2)}%{floating && sub("Floating")}</>,
+                  rate: <>{l.ratePct.toFixed(2)}%{(l.floating ?? l.product === "float") && sub("Floating")}</>,
                   dscr: <><span className={uncovered(d) ? "neg" : ""}>{times(d)}</span>
                     {test ? <div className="debt-sub">{test.label.replace("Lender's test", "Test")} <span className={test.failing ? "neg" : ""}>{times(test.at)}</span>, min {test.min.toFixed(2)}x</div> : sub("Not tested")}</>,
                   ltv: <><span className={ltvTested(l) && lv !== null && lv > l.maxLTV ? "neg" : ""}>{lv !== null ? pc(lv) : ""}</span>{sub(ltvTested(l) ? `Max ${pc(l.maxLTV)}` : "Not tested")}</>,
@@ -501,7 +501,7 @@ export function DebtPage() {
                   bal: usd(mz.balance), pay: <>{usd(mz.monthlyPmt)}{sub(ioWords(mz, game.month))}</>, rate: `${mz.ratePct.toFixed(2)}%`,
                   due: <span className={dueTone(mz.maturityM - game.month)}>{monthLabel(mz.maturityM)}</span>,
                   status: <OneWarning of={[
-                    ...(game.workouts?.[h.bbl]?.junior ? [{ label: "In default", bad: true, act: () => useStore.getState().openProperty(h.bbl, "money") }] : []),
+                    ...(game.workouts?.[h.bbl]?.junior ? [{ label: fileWord(game.workouts[h.bbl]), bad: true, act: () => useStore.getState().openProperty(h.bbl, "money") }] : []),
                     ...(fileDue(mz) > 0 ? [{ label: `Default charges ${usd(fileDue(mz))}`, bad: true }] : []),
                     ...(mz.maturityM - game.month <= 24 ? [{ label: mz.maturityM > game.month ? `Due in ${mz.maturityM - game.month} mo` : "Due now", bad: mz.maturityM <= game.month, act: () => pickLoan(h.bbl) }] : []),
                   ]} />,
@@ -828,7 +828,7 @@ export function DebtPage() {
           )}
             <table className="tb cap-gap">
               <thead>
-                <tr><th>Building</th><th className="n">Value</th><th className="n">Share of loan</th><th></th></tr>
+                <tr><th>Building</th><th className="n">Market value</th><th className="n">Share of loan</th><th></th></tr>
               </thead>
               <tbody>
                 {fac.bbls.map((b) => {

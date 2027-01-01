@@ -37,6 +37,7 @@ export default (E,{read,sync,step})=>{
     loanEl:(g,p,ltv,klass,attach=0)=>on(g,"bank.loanEl",p.id,ltv,klass,attach)[0]??undefined,
     minDscr:p=>read("bank.minDscr",p.id),
     deskQuotes:(g,value,noiYr,o={})=>on(g,"bank.deskQuotes","",value,noiYr,o.klass,o.condition),
+    ownerQuotes:(g,bbl)=>on(g,"bank.ownerQuotes",bbl),
     matchedRate:(g,won,offers,amount,value,klass)=>on(g,"bank.matchedRate","",won,offers,amount,value,klass),
     noteShutOut:(g,won,offers,amount)=>{step(g,"bank.noteShutOut","",won,offers,amount);},
     streetRateAt:(g,p,ltv,klass)=>on(g,"bank.streetRateAt",p.id,ltv,klass),
@@ -45,8 +46,8 @@ export default (E,{read,sync,step})=>{
     deskRoom:(g,l,obligor,opening=false)=>on(g,"bank.deskRoom",obligor,l,opening)[0]??Infinity,
     nameLimit:(g,l)=>on(g,"bank.nameLimit","",l)[0]??Infinity,
     pickDesk:(g,obligor,amount,value,noiYr,o={})=>step(g,"bank.pickDesk",obligor,amount,value,noiYr,o.klass,o.condition,o.opening,o.record,o.credit),
-    deskHasRoom:(g,desk,holder,amount,extra=new Map(),replacing=0,held)=>
-      on(g,"bank.hasRoom",desk,holder,amount,Object.fromEntries(extra),replacing,held&&Object.fromEntries(held)),
+    /** `paysOff`: the deed whose loan the new one pays off */
+    deskHasRoom:(g,desk,holder,amount,paysOff)=>on(g,"bank.hasRoom",desk,holder,amount,paysOff),
     tickStreetLoans:g=>{step(g,"bank.tickStreetLoans");},
     parentOf:name=>read("bank.parentOf",name)[0]??undefined,
     capitalFloor:(name,kind,priceLevel)=>read("bank.capitalFloor",name,kind,priceLevel),

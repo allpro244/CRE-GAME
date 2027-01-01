@@ -1,12 +1,55 @@
 # Broadway & Wall: open items (owner requests)
 
-Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
+
+## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
+- [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
+- [x] Borrowers weigh a guarantee and the principal they pay, on your pages and in the town alike (`quote.rs Over`).
+- [x] The agency may lend 40% of what the town lends on apartments in an ordinary year (`aptcap.rs`). It makes 39.7% of new apartment loans, down from 76.1%; 41% in 2024.
+- [ ] The agency is still too cheap: it uses nearly all its limit in two years of three, and the real agencies left about a sixth of theirs in 2024.
+- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Measured again on 2027-01-01, now that local banks write large loans and sell parts of them: 0.0 to 1.3%. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`) and hold 24% of what lenders are owed in year 1 and 40% after year 40, against 15 to 16% in life. A yearly budget for them that grows with their own assets would hardly bind: Ashford's book grows about 5% a year. What is missing is that every borrower takes the one cheapest lender (`rivaldebt.rs pick_desk`), where real offers differ loan by loan.
+- [x] The debt fund made 21.8% of new loans, up from 17.0%. Measured again on 2027-01-01: 6 to 15%.
+- [x] A firm's guarantee is called in a default, as yours is (`maturities.rs shortfall`).
+- [ ] A private owner's guarantee is counted in what a loan costs it and never called.
+- [ ] One failed construction loan can be larger than its lender's capital. Alden lost $701 million in one year and charged builders over 20% for four years, and they still built.
+- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). Measured again on 2027-01-01: 18, 12 of them in `city 21` and none in `town 3`. In the first count Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
+- [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
+- [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
+
+## Loans that fail (2026-12-31, `broadway-and-wall/BANKING.md`, "Missed payments, default and foreclosure")
+- [x] A competitor's missed payment left its account and was charged again to stop the foreclosure. It stays on its loan now and is paid once (`rivaldebt.rs` `mark_payments`).
+- [x] One late loan on a lot or under $600K stopped every lender in town from filing. Each files on its own worst loan (`auction.rs`).
+- [x] A foreclosure sale of yours or a competitor's asks for bids, and a shortfall is what the building's worth leaves unpaid. It followed the debt and dice (`maturities.rs` `sold_for_debt`, `shortfall`).
+- [x] Handing a building back cleared a loan you guaranteed for nothing. You owe the same shortfall as after a sale, and the button says how much (`auction.rs` `sell_yours`).
+- [x] Default interest is one number, four points over the loan's rate, for you, competitors, private owners and the portfolio loan (`playerloans.rs` `default_interest`).
+- [ ] Loans hardly ever fail: 0.04 to 0.19% are late against 3.1% at real banks, and the best real quarter was 0.6% (BANKING.md, "How often loans fail"). Firms and owners borrow too little for a bad year to reach their lenders (`CAPITAL_LTV`, `ltvTarget`).
+- [ ] A lender's income leaves out the default interest and late payments it collects, and its loss counts the unpaid interest with the loan (`lenders.rs`).
+- [ ] A loan you hold on a competitor's building still ends on your own bid, with no other bidder (`auction.rs`, `playernotes.rs`), and a competitor pays that loan's month twice: to you and in its own books (`playernotes.rs` `service_notes`, `rivalbook.rs`).
+- [x] Two loans signed in one month could use the same capital of a bank, and a loan a bank had sold came back to it. Each lender has one running count, and a loan sold stays sold (`rivaldebt.rs` `moved`, `lenders.rs` `recount`, `paper.rs` `hold_paper`).
+- [ ] A competitor that buys a loan you hold, paid on time, earns nothing on it until it is repaid or the building sells (`notesmonth.rs`).
+- [ ] A private owner's missed interest has no count of what would bring its loan current, and its building is sold at the lender's asking price, not at an auction (`streetloans.rs` `foreclose`).
 
 ## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
 - [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
 - [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
+
+## Driving (2027-01-01, `broadway-and-wall/prototypes/street-block/DRIVING.md`)
+- [ ] Past 200 m from the eye the traffic keeps to the clock, so it drives through a car the player left in a lane there.
+- [ ] A jam behind a car left across both lanes stays as long as it is watched: nobody turns round or takes another street.
+- [ ] Two people who leap to the same side can stand in each other until they walk on.
+- [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
+- [ ] A card that opens while driving with a pad is shut with the mouse or Escape, not with a button of the pad.
+- [ ] The concrete mixers at building sites cannot be got into, only those on the road.
+
+## Found by the nightly tests (2027-01-01)
+
+- [ ] Better shop addresses stand emptier than poor ones, so an anchor can lower what its small shops are read as let (`node test/products.mjs`, red for this). At the opening the poorest addresses are 96 to 99% let and better ones 93 to 97% in 7 of 8 towns; after 60 months, in two towns, the best had 7 to 67% empty and the poor 0 to 5%. Real streets run the other way. The readings are the leases themselves (`month/streetmonth.rs`, `byBand`), so the cause is in where shops choose to go (`worth`, `budget`) and what landlords there ask, not in the reading. Recorded before in `docs/many-players/KNOWN.md`, and red in the full suite since December.
+- [ ] Nobody asks a return for filling an empty building, so an appraisal can go up for standing empty (`node test/unlet-value.mjs`, red for this). A firm's rate (`rates_of`, `firmplans.rs`) and a private owner's (`holder_keep_on`, `holderfloor.rs`) are the same full or empty. Core funds buying nothing under 75% let hid it until #2265.
+- [ ] A growing town opens cheaper since #2265, and with less for sale. Town 23, run 9001: offices priced to earn 8.7% where it was 7.0%, empty lots $0.93 a foot where they were $16.79, 30 listings where there were 54, and 3 in month 8 where there were 57. Town 7, run 404, hardly moved. It isn't who buys: with private owners no longer buying (#2321) the openings are the same. Mean of five towns, before #2265 and now: what a building is worth a foot at the opening fell 15% for offices, 17% for shops, 12% for apartments and 22% for industrial, and the five have 238 buildings for sale on the first day where they had 308.
+- [ ] A lot with any building on it counts no income from parking until it is rebuilt (`land/value.rs`, `interim_use_psf_yr`), so the land under a small old building can be read as worth nothing where the same lot cleared is worth $750,000 (reference town, run 88117, lot 1002160001).
 
 ## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
 - [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
@@ -27,6 +70,16 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] `test/standing-orders.mjs` fails one line, "with a counter at market it signs more and leaves fewer": three towns answer about 30 letters, so it comes out a tie (main of 2027-01-01 too). It needs more towns or a fixed set of letters.
 - [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
+
+## What a lender checks before it lends (2026-12-31, `broadway-and-wall/BANKING.md`)
+- [x] Leases and condition are read for every borrower, whether or not the seller has shown the rent roll.
+- [x] A bridge loan counts the plan's income only where the plan earns more, and no loan is asked for more coverage than it closed with.
+- [x] Keystone wants 9 months of payments left in cash and credit after closing, from everyone.
+- [x] A rate cap is priced from rates, and the next one is bought when it runs out.
+- [ ] Meridian and the insurers do not ask for cash left after closing: no loan document or guide with a figure was found.
+- [ ] The portfolio loan is not tested for cash left after closing.
+- [ ] The 20% most that leases take off a loan, and the portfolio loan's 8.5% income to debt minimum, have no source.
+- [ ] A private owner pays no 1% closing cost when its loan is renewed.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
 - [x] All 174 fixed by 2026-12-29; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
@@ -60,7 +113,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] An appraisal reads a renewal signed ahead as if it had started, as it did before, so it leaves out up to 6 months of the difference between the two rents (holding.rs, signed_roll), #2147
 - [ ] A building sold while a renewal waits starts that renewal the day it is sold (street.rs, sync_street_rolls), #2147
 - [ ] When creditors have nothing to take, the Open items line still says they will take your buildings (attention.rs, whose change needs the queue), #2148
-- [ ] A foreclosure auction by a loan's own lender still starts at what that lender is owed, so a lone bidder there pays that (maturities.rs courthouse_bid), #2148
+- [x] A foreclosure auction by a loan's own lender started at what that lender is owed, so a lone bidder there paid that. A bidder now pays at least two thirds of the building's worth (maturities.rs sold_for_debt), #2148
 - [ ] A firm building on land it does not own still cannot be bought; the card gives the month the job is due (takeprivate.rs, job_off_its_land), #2149
 - [ ] A firm whose fund is past its last extension can still start a new raise (firmentry.rs, maybe_successor_funds); it is a sponsor's next fund, and stopping it would move the town, #2150
 - [ ] A firm you turn down when it bids on your building is not in "With you" yet, #2150
@@ -77,7 +130,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] Before the game's first month the old wait still applies, because opening land prices are on hold, #2155
 - [ ] A listed company still finds little it would pay for in a Great City, because it wants about 4 points over the base rate and its best bid is 72% to 79% of the asking price; sale prices are on hold, so it now hands the cash back instead of keeping it, #2156
 - [ ] Family firms still pay their owners nothing (payout.rs); no source says how much they take, #2156
-- [ ] A mezzanine loan is still written where the building's income does not cover both loans, as the panel shows before you borrow (actions/debt.rs mezz_quote); an income test would be a new lending rule, #2160
+- [x] A mezzanine loan needs income of 1.10x the payments on both loans, when it is written and each quarter once it is a year old (actions/debt.rs mezz_quote, playerloans.rs test_mezz), #2160
 - [ ] A sale's points still rise in steps (room.rs, own_money_evidence); the page now names the next one. Smoothing it would change competitors' records too, and with them the town, #2161
 - [ ] A yearly vote the investors pass still writes nothing; the Funds page shows the return, the pace and the next vote (fund.rs, tick_fund), #2161
 - [ ] The card for a bid shows the multiple but not the investor record line, for your own buildings as for the fund's (modals.tsx), #2161
@@ -98,7 +151,10 @@ Left by the repairs, each with the pull request that says more:
 - [ ] A letter's deadline still stops the clock twice, once when it comes and once in its last month (attention.rs), #2176
 - [ ] The portfolio facility keeps no count of what its tests took, so its test month always stops the clock, #2176
 - [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
-- [ ] A local bank (First Harbor, Alden, Tidewater) has no parent, so a loan it quotes in January 2000 can still shrink by February; the page says so and why, #2178
+- [x] A local bank (First Harbor, Alden, Tidewater) writes a loan over its limit on one borrower and sells other banks the rest (rivaldebt.rs reach, lead), #2178
+- [ ] A credit line is one bank's, and it shrinks in a month that bank lends its money to others: $5M to $9M for a firm of $30M where the line's own tests allow $12M to $17M (town 5021), and $7.3M to $0.5M after the first month (77101). In life a line is a signed promise the bank keeps capital for, and several banks share a large firm's (`rivaldebt.rs` `line_room_yours`, `desk_room_with_rows`; the same for competitors).
+- [ ] The banks that buy parts of a loan never hold back in a bad year (rivaldebt.rs sells_shares).
+- [ ] The mezzanine loan's rate has no source of its own and looks low: 6.7% and 8.4% on the two a played game was offered: it is built from Cordage's cost of money (pricing.rs fund_capital_charge).
 - [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179
 - [ ] "Fund has $X uninvested, 6 months left" is meant to stop the clock and never does (attention.rs, fund-idle), #2180
 - [ ] With Offer cards off, sales and fund closings still stop the clock, #2180
@@ -570,7 +626,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [x] A shop alone under a small walk-up is almost never let: 1 of 8 in 49 months. Every new shop company was founded at 2,000 feet or more, the smallest suite a building is cut to, so a whole shop under that had nobody to rent it. A business that small now opens where a small place stands empty (`streetmonth.rs` `tick_firms`, `trades.rs` `Sizes`, #2018): 5 of 8, and small shops standing empty fell from 21% to 11% in ten small towns and from 36% to 15% on three Great City maps. `node test/one-suite-leg.mjs`, `engine-rs/tests/small_shops.rs`.
 - [x] A tall building going up signs more tenants than it has room for: 48,008 sq ft of offices signed where about 42,977 can be let (42 floors, seed 41), so the last two tenants lose the space they signed for on opening day. `as_built_view` in `devlease.rs` does not carry the job's own lettable share (`net`), so the count uses the old rule. `node test/job-leasing.mjs` showed it at e456bb2; on main at 61650b2 that building signs fewer and the test is green, but the code is unchanged. Fixed: the job's own share goes into the count (`engine-rs/tests/prelets.rs`).
 - [x] The Build desk says a new shop is worth 2% to 10% more empty than let, on all six lots tried (seed 12007, months 1 and 2). `opening_value` in `dev.rs` and the plan's own income over its exit yield (`BuildDesk.tsx`) do not agree on a shop. `node test/opening-value.mjs` Green on main since #2043 and #2047, with no fix aimed at it.
-- [ ] A finished building nobody has let yet is worth more to the appraisal than to the Build desk. Partly fixed. One building said 9.5% less in one game and 6.1% more in the next, so it was measured on 1,500 schemes in six towns, tax breaks counted: offices 29% more, sheds 16%, shops 8%, flats 3%, and now 20%, 14%, 8% and 2%. Fully let the two agree on rent, costs and yield to the last digit. They parted on how long a new building takes to fill: the desk counts the space going up and what tenants give back, the appraisal counted neither and does now while a building is new (`market_wait`, `value.rs`). A building of two uses let all its space on the main use's clock (flats 9 months, the shops under them 41, the desk 15 for both): each has its own now. What is left: the desk looks ahead to the vacancy of its opening day, counts the building's own feet as competition and does not discount the rent it waits for. `node test/delivery-networth.mjs` tries one building and can be green by luck. Red on 27 December for this (-7.4%), and so is one line of `node test/opening-value.mjs`: one shop of ten schemes reads 1% more empty than let, the same gap from the other side.
+- [ ] A finished building nobody has let yet is worth more to the appraisal than to the Build desk. Partly fixed. One building said 9.5% less in one game and 6.1% more in the next, so it was measured on 1,500 schemes in six towns, tax breaks counted: offices 29% more, sheds 16%, shops 8%, flats 3%, and now 20%, 14%, 8% and 2%. Fully let the two agree on rent, costs and yield to the last digit. They parted on how long a new building takes to fill: the desk counts the space going up and what tenants give back, the appraisal counted neither and does now while a building is new (`market_wait`, `value.rs`). A building of two uses let all its space on the main use's clock (flats 9 months, the shops under them 41, the desk 15 for both): each has its own now. What is left: the desk looks ahead to the vacancy of its opening day, counts the building's own feet as competition and does not discount the rent it waits for. `node test/delivery-networth.mjs` tries one building and can be green by luck. Red on 27 December for this (-7.4%), and on 1 January (-6.7%).
 - [x] A competitor's building carries two conditions that disagree: 167 of 204 at the start, 146 of 320 after two years (seed 12007), usually a grade too low. A merger or sale then marks them about 10% higher: a firm worth $15.0M added $17.4M to the one that took it. `asset_grade` against `deed_cond_idx` in `mark.rs`. `node test/succession.mjs` Fixed: it has one, and its grade is read off it (`deed_cond_idx`, `mark.rs`).
 - [x] Great City land opens near nothing and climbs 2.6 times in seven months (seed 20261, opening level 0.014; seed 99 holds steady). It was 6.7 times before #1997 and #2008. See LAND_VALUE_FINDINGS.md. `node test/opening-land-survey.mjs` Green on main at 61650b2: worst month x0.97 on seed 20261. It passed by luck of the map: on another (`city`, seed 20261) the index opened at 0.003 and rose 42 times in a year while the lots rose 1.7 times. Fixed: the index now moves with the lots' own prices (`land_price_index`, `apprmonth.rs`; `engine-rs/tests/land_index.rs`).
 - [x] Lots climbed in their first year on some maps, 6.9 times on one Great City map of ten (seed 6060): the opening survey asked 16 buildings a class, too few to tell what condition takes off a cap rate, so new buildings and the land under them opened cheap. It asks 72 now, as many as the brokers' record holds (`creation/surveys_open.rs`). See `broadway-and-wall/LAND_VALUE_FINDINGS.md`, "The land index".
@@ -595,9 +651,9 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [ ] The rent flats bring in sits 7% to 10% under the market rent the game gives for the same building, from the day you buy and all year (70 blocks in two towns, main at f77a5e7d, 91% to 94% let): the mark rose 2% while the rent in place stayed where it was. So new tenants sign under the mark too, and an appraisal that lets the rent climb to the mark counts money that never comes. `flats_mark_psf` in `holding.rs` against what `price_flats` signs in `households.rs`. No test holds this.
 - [ ] Still red in the full suite of 28 December (`d8b9698`), red or shaky on the 27th too, and nowhere else on this list. Not traced.
   - `node test/ownership.mjs`: private operators owe 35.2% of what they own, private owners with the same money 35.3%, where the test wants the operators over them (37.2% and 37.4% the night before).
-  - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back. Read again 2027-01-01: 5 of 18, up to 123%, mostly shops and apartments on cheap lots in the small towns (seed 2, town 5).
+  - [x] `node test/opening-value.mjs`, one line: a few new buildings were worth as much empty as let, or more (up to 123%). Two causes, both cured 2027-01-01. A tax break was counted as saving you the tax on empty space to its last year, though you save it there only until the space is let on a lease that passes the tax on (`tax_break_pv`, `appraise.rs`; `engine-rs/tests/tax_break_while_empty.rs`): one shed read $1.38M empty against $1.21M let, and reads $1.11M now. And the test set today's empty building against the builders' study of it let, struck on the rent they expect at opening: the same appraiser reads both now. 0 of 18.
   - `pnpm --dir broadway-and-wall run audit --only=7`: new homes lower the rents of the shops beside them. Green on the 27th. One town, whose shops there come to nothing without the homes too, so it may be luck.
-  - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer), the century sign-off items 1, 7 and 8, and the audit's other parts.
+  - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer: better shop addresses stand emptier, at the top), the century sign-off items 1, 7 and 8, and the audit's other parts.
 - [ ] New red in the full suite of 30 December, not traced (#2234 and #2235 cured the rest).
   - `node test/delivery-networth.mjs`: the opening-day appraisal is 2.4% off the desk's in one town where 2% is allowed (three others 0.7% to 1.1%). Its other red line, the as-complete mark, is above.
   - The century sign-off items 2 and 3, beside 1, 6, 7 and 8, red before.

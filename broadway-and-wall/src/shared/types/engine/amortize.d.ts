@@ -1,5 +1,3 @@
-import { CAP_PREMIUM_PCT, capPremiumOn } from "@/shared/debt";
-export { CAP_PREMIUM_PCT, capPremiumOn };
 /** Level monthly payment on a fully amortising loan. A zero rate is straight-line, not NaN. */
 export declare function monthlyPayment(principal: number, ratePct: number, years: number): number;
 /**

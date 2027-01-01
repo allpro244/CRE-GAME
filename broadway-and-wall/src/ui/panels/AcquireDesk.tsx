@@ -44,16 +44,17 @@ import { spendable } from "@/iface/gen/credit";
 import {
   buyerPlanWords, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, noLoanLine, lostBidWords, otherFirmsLine,
   purchaseFunding, purchaseOffers, refusalReason,
+  overWords,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FundChoice, closeWords } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { capFirst, usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, lineInterestYr, pickBuyProduct, yourDeposit } from "@/ui/afford";
 import { CancelPurchaseButton, ExchangeNote, LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
-import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
+import { appraisedLabel, bankSale, useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
@@ -979,8 +980,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // register's name, its tax status, the deed's last sale, an estate's due
   // date, the listing's term. Its floor, keep and cash are its own.
   const holder = rec && !early?.sellerId ? holderOf(game, parcels, bbl) : null;
-  const card = holder && rec && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
-  // a lender sells it: the register still names the borrower who lost it, and that name is not the seller's
+  const card = holder && rec ? situationCard(game, rec, bbl, holder) : null;
   const lost = !!early?.receiverFor && !early.sellerId;
   const earlyLeft = early && early.earlyUntilM !== undefined && game.month < early.earlyUntilM
     ? early.earlyUntilM - game.month : 0;
@@ -996,7 +996,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       )}
       {card && (
         <div className="hint dim" style={{ marginTop: 8 }}>
-          {lost ? "Bank owned" : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
+          {lost ? (bankSale(early!) === "wound up" ? capFirst(early!.receiverFor!) : "Bank owned") : <>{card.name}, {card.status === "exempt" ? "tax-exempt" : card.status === "reit" ? "REIT" : card.status === "estate" ? "estate" : card.status === "corporate" ? "corporation" : card.status === "partnership" ? "fund partnership" : "private owner"}</>}
           {!lost && card.yearsHeld > 0 ? `, held ${card.yearsHeld} yr` : ""}
           {card.lastSale ? `, last sold ${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}` : ""}
           {card.estate ? `, estate tax due ${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}` : ""}
@@ -1091,7 +1091,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         Seller: <strong>{seller.name}</strong>{seller.name.endsWith(".") ? "" : "."} 
         {(() => {
           const o = lost ? null : ownerAt(game, parcels, bbl);
-          if (!o || o.publicOwner) return null;
+          if (!o || o.publicOwner || o.kind === "lender") return null;
           return (
             <div className="dim mono" style={{ marginTop: 4 }}>
               {o.book.length} propert{o.book.length === 1 ? "y" : "ies"}, {usd(o.sheet.assets)} assets,{" "}
@@ -1362,10 +1362,10 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
       {stage === "structure" && (
         <div className="deal-stage" role="tabpanel">
           <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-            <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+            <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
             <tbody>
               {productChoices.filter((p) => showDeclined || quoteOf(p.id).principal > 0)
-                .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
+                .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).allInPct - quoteOf(b.id).allInPct).map((p) => {
                 const pq = quoteOf(p.id);
                 const desk = lenderByName(game, p.lender);
                 const sp = desk ? stayingPower(game, desk) : null;
@@ -1374,8 +1374,9 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
                   <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                     <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} /><Mark kind="lender" name={p.lender} />{p.lender}
                       {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "neg" : "warn"}>, {sp.word}</span>}</label></td>
-                    {no ? <td className="n" colSpan={3}>{no}</td> : <>
+                    {no ? <td className="n" colSpan={4}>{no}</td> : <>
                       <td className="n">{pq.ratePct.toFixed(2)}%</td>
+                      <td className="n">{pq.allInPct.toFixed(2)}%</td>
                       <td className="n">{((100 * pq.pointsFee) / pq.principal).toFixed(2)}</td>
                       <td className="n">{Math.round((100 * pq.principal) / Math.max(1, offerPrice))}%</td>
                     </>}
@@ -1383,7 +1384,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
                 );
               })}
               <tr className={picked === "cash" ? "on" : ""} onClick={() => setProduct("cash")}>
-                <td colSpan={4}><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
+                <td colSpan={5}><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
               </tr>
             </tbody>
           </table>
@@ -1419,7 +1420,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
           {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">
-              <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />
+              <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%${overWords(selected.over)}`} bad={negLev} />
               <Row k="Equity" v={usd(equity)} />
               <Row k={<Gloss term="cash-on-cash">Cash on cash</Gloss>} v={`${fixed(coc, 1)}%`} bad={coc < 0} />
             </div>

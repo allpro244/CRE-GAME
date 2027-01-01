@@ -80,16 +80,16 @@ pub fn frame_lien(s: &GameState, firm: &str, bbl: &str) -> f64 {
 pub fn release_frame(s: &mut GameState, bbl: &str, paid: f64) {
     let Some(k) = firm_job(s, bbl) else { return };
     if s.cityJobs.as_ref().unwrap()[k].orphaned != Some(true) { super::firmops::orphan_city_job(s, k); }
-    let (firm, debt, lender) = {
+    let (firm, debt, lender, share) = {
         let j = &mut s.cityJobs.as_mut().unwrap()[k];
-        (j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone())
+        (j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone(), j.share)
     };
     let ri = s.rivals.iter().position(|r| r.id == firm);
     let loss = round(max(0.0, debt - max(0.0, paid)));
     if loss > 0.0 {
         let desk = lender.filter(|l| !l.is_empty()).unwrap_or_else(|| super::tables::CONSTRUCTION_LENDER.to_string());
         let borrower = ri.map_or_else(|| "a failed developer".to_string(), |i| s.rivals[i].name.clone());
-        super::rivaldebt::charge_lender_loss(s, &desk, loss, Some(super::rivaldebt::Who { borrower, id: Some(firm), bbl: Some(bbl.to_string()),
+        super::rivaldebt::charge_lender_loss(s, &desk, super::rivaldebt::kept(loss, share), Some(super::rivaldebt::Who { borrower, id: Some(firm), bbl: Some(bbl.to_string()),
             cls: LossClass::Construction, how: Some("stalled project sold".into()), why: None }));
         if let Some(i) = ri {
             let rec = s.rivals[i].creditRec.take();
@@ -154,6 +154,37 @@ pub fn tag_frames(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
     }
 }
 
+/// The listing of a stalled job's site and frame: asked at what the town's builders would pay (`bids`, best first: the second of them,
+/// whom the best has to beat), never under the bare lot (`dirt`), which is the least its seller takes.
+fn frame_listing(s: &GameState, j: &GameStateCityJobsItem, bids: &[f64], dirt: f64) -> Listing {
+    let (hb, month) = (half_built_of(j), s.month.0);
+    let ask = round(max(dirt, bids.get(1).or(bids.first()).copied().unwrap_or(0.0)) / 1000.0) * 1000.0;
+    serde_json::from_value(serde_json::json!({
+        "bbl": j.bbl, "ask": ask, "listedM": month, "expiresM": month + LISTING_TERM_M, "distress": true,
+        "reserve": min(ask, round(dirt / 1000.0) * 1000.0), "halfBuilt": hb,
+    })).expect("orphanToTape: the receiver's listing")
+}
+fn receiver_sale(address: &str, li: &Listing) -> String {
+    format!("Receiver sale · {address} · {}% complete, {} for the site and frame.", crate::fmt::to_fixed(li.halfBuilt.as_ref().map_or(0.0, |h| h.progress.0) * 100.0, 0), super::demand::money(li.ask.0))
+}
+/// WHOEVER TOOK A STOPPED JOB SELLS IT FROM THAT MONTH (winddown.rs receiver_takes_job): the listing any stalled job gets, in its name.
+/// Left to the month's round (`orphan_to_tape`), which names nobody, the site was a private owner's, who was paid for it.
+pub(super) fn stalled_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord, holder: &str) -> Listing {
+    let month = s.month;
+    for j in s.cityJobs.iter_mut().flatten().filter(|j| j.bbl == bbl && j.orphaned == Some(true)) { j.listedM = Some(month); }
+    let mk = super::land::market_of(&s.econ);
+    let j = stalled_on(s, bbl).expect("the job that stopped");
+    let bids = mk.as_ref().map_or(Vec::new(), |mk| room_bids(s, j, rec, mk));
+    let dirt = super::value::LandPx::new(&s.econ, mk.as_ref()).value(rec);
+    let mut li = frame_listing(s, j, &bids, dirt);
+    // (a lot worth less than $500 is not asked at nothing)
+    if !(li.ask.0 > 0.0) { li.ask = JsNum(super::streetloans::reo_ask(dirt)); }
+    (li.receiverFor, li.reason) = (Some(holder.into()), Some(ListingReason::Receiver));
+    let text = receiver_sale(&rec.address, &li);
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
+    li
+}
+
 /// rivals.ts orphanToTape: each orphaned frame not listed in the last two years goes on the tape at the room's
 /// second-best number (the best where only one would bid), never under the dirt.
 pub fn orphan_to_tape(s: &mut GameState) {
@@ -178,17 +209,13 @@ pub fn orphan_to_tape(s: &mut GameState) {
             if let Some(o) = owner {
                 if !bids.first().is_some_and(|b| *b > dirt) || can_restart(s, p, o, &j, 0.0) { continue; }
             }
-            let hb = half_built_of(&j);
-            let progress = hb.progress.0;
-            let ask = round(max(dirt, bids.get(1).or(bids.first()).copied().unwrap_or(0.0)) / 1000.0) * 1000.0;
+            let mut li = frame_listing(s, &j, &bids, dirt);
+            let ask = li.ask.0;
             if !(ask > 0.0) { continue; }
             let relist = j.listedM.is_some();
             let month = s.month.0;
             s.cityJobs.as_mut().unwrap()[ji].listedM = Some(JsNum(month));
-            let mut li: Listing = serde_json::from_value(serde_json::json!({
-                "bbl": j.bbl, "ask": ask, "listedM": month, "expiresM": month + LISTING_TERM_M, "distress": true,
-                "reserve": min(ask, round(dirt / 1000.0) * 1000.0), "halfBuilt": hb,
-            })).expect("orphanToTape: the receiver's listing");
+            let receiver = receiver_sale(&rec.address, &li);
             if let Some(o) = owner {
                 li.distress = None;
                 li.sellerId = Some(s.rivals[o].id.clone());
@@ -199,7 +226,7 @@ pub fn orphan_to_tape(s: &mut GameState) {
             let money = super::demand::money;
             let text = if let Some(o) = owner { format!("{} is selling the stalled project at {} · {}. It cannot fund the {} left to build.", s.rivals[o].name, rec.address, money(ask), money(to_finish(&j))) }
                 else if relist { format!("Stalled project relisted · {} · {}. No buyer last time.", rec.address, money(ask)) }
-                else { format!("Receiver sale · {} · {}% complete, {} for the site and frame.", rec.address, crate::fmt::to_fixed(progress * 100.0, 0), money(ask)) };
+                else { receiver };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
         }
     });
@@ -290,9 +317,10 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     { let town = super::maturities::Town::new(s, p); super::paper::fund_cheque(s, &town, t, due); }
     if s.rivals[t].cash.0 < due { return; }
     if !owns {
-        // sellerKey: a firm, the player, a receiver; a private owner is settled with (ownerSells)
+        // sellerKey: a firm, the player; whoever else has it is settled with (ownerSells): a lender or a receiver that is selling it, or
+        // a private owner. A lender's was passed over, and its sale here paid nobody
         let held = crate::state::firm_of(&s.rivals, &j.bbl).is_some();
-        if !held && s.holdings.get(&j.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == j.bbl && l.receiverFor.is_some()) {
+        if !held && s.holdings.get(&j.bbl).is_none() {
             super::transfer::owner_sells(s, p, &j.bbl, price);
         }
         let r = &mut s.rivals[t];
@@ -303,6 +331,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         let town = super::maturities::Town::new(s, p);
         super::transfer::transfer_deed(s, &town, &j.bbl, t, price, true, Some(&rec_j), memo);
     }
+    let back = super::rivaldebt::job_owed(&j) + super::cityjobs::lot_loan_at(s, t, &j.bbl, j.lender.as_deref().unwrap_or(""));
     super::cityjobs::retire_lot_loan(s, t, &j.bbl, 0.0, "", false);
     let was = j.firmId.as_deref().and_then(|id| s.rivals.iter().position(|x| x.id == id));
     let taker_id = s.rivals[t].id.clone();
@@ -313,7 +342,10 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     }
     if let Some(w) = was { if s.rivals[w].failedM.is_none() { super::rivaldebt::sync_debt(s, w); } }
     super::rivaldebt::sync_debt(s, t);
-    let rate = super::devdesk::construction_rate_pct(&s.econ, j.lender.as_deref().unwrap_or(""), 0.0);
+    // (the loan is the lender's to sign again, on the record of the firm that takes it on)
+    let rel = -super::bidder::record_spread(s, s.rivals[t].creditRec.as_ref());
+    let (spread, open_spread) = super::devdesk::construction_spreads(&s.econ, j.lender.as_deref().unwrap_or(""), rel);
+    let rate = super::devdesk::building_rate(&s.econ, spread);
     {
         let jm = &mut s.cityJobs.as_mut().unwrap()[ji];
         jm.equityLeft = Some(JsNum(restart_equity(&j)));
@@ -324,6 +356,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         jm.idleM = Some(JsNum(max(0.0, month - j.startM.0 - behind)));
         jm.deliverM = JsNum(month + left);
     }
+    super::devdesk::sign_job(s, ji, spread, open_spread, back);
     s.listings.retain(|l| l.bbl != j.bbl);
     let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &j.bbl).map_or_else(|| j.bbl.clone(), |r| r.address) };
     let name = s.rivals[t].name.clone();

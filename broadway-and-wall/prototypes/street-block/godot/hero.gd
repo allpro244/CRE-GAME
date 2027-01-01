@@ -322,13 +322,30 @@ static func deck_of(m: Dictionary) -> float:
 	return float(m.get("z", 0.0)) + z
 
 
+var cars_in := 0          # which rows of parked cars those are (streets.gd)
+
 func _build_props() -> void:
 	props.clear()
 	crowns.clear()
 	var w = city.get("world")
 	if w == null or w.get("streets") == null:
 		return
-	var xf: Dictionary = w.streets.xf
+	var xf: Dictionary = w.streets.xf.duplicate()
+	for kind in w.streets.LIFE_CARS: xf[kind] = w.streets.parked(kind)
+	var shore: Dictionary = w.streets.shore_xf()
+	for kind in shore:
+		var cells: Dictionary = xf.get(kind, {}).duplicate()
+		for cell in shore[kind]: cells[cell] = cells.get(cell, []) + shore[kind][cell]
+		xf[kind] = cells
+	for s in w.streets._shore.solid if not shore.is_empty() else []:      # (a shed on a dock is its four walls, a steel box a row of circles)
+		var c := Vector2(s[0].x, -s[0].y)
+		var u := Vector2(s[1].x, -s[1].y)
+		var v := u.orthogonal()
+		if s[3] < 4.0: car_circles(c, u, s[2] * 0.5, s[3] * 0.5, s[4], s[5]); continue
+		for e: float in [-1.0, 1.0]:
+			car_circles(c + v * e * (s[3] * 0.5 - 0.5), u, s[2] * 0.5, 0.5, s[4], s[5])
+			car_circles(c + u * e * (s[2] * 0.5 - 0.5), v, s[3] * 0.5, 0.5, s[4], s[5])
+	cars_in = w.streets._cars_in
 	for kind in xf:
 		var size = PROP_SIZE.get(kind)
 		if size == null and str(kind).begins_with("car_"):
@@ -402,11 +419,12 @@ func _leaves(o: Vector3, d: Vector3, length: float) -> float:
 	var best := length
 	var mid := o + d * length * 0.5
 	var r := length * 0.5 + 6.0
+	var grown := Vector2(1.2, 1.1) if preload("res://photo_look.gd").has("tones") else Vector2.ONE      # (tree_form.gdshaderinc: each tree its own size, leaning)
 	for cx in range(floori((mid.x - r) / CELL), floori((mid.x + r) / CELL) + 1):
 		for cz in range(floori((mid.z - r) / CELL), floori((mid.z + r) / CELL) + 1):
 			for e in crowns.get(Vector2i(cx, cz), []):
 				# (the ball it would be if it were as tall as it is wide)
-				var k := Vector3(1.0 / e[1], 1.0 / e[2], 1.0 / e[1])
+				var k := Vector3(1.0 / (e[1] * grown.x), 1.0 / (e[2] * grown.y), 1.0 / (e[1] * grown.x))
 				var a: Vector3 = (o - e[0]) * k
 				var b := d * k
 				var c := a.length_squared() - 1.0

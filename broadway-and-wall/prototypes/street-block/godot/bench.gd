@@ -467,10 +467,10 @@ func _parts(name: String) -> Array:
 		"props": return w.props if w else []
 		"streets": return [w.streets] if w and w.streets else []
 		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)
-		"trees": return w.streets.tree_mmis if w and w.streets else []
+		"trees": return w.streets.tree_mmis + w.streets.far_shades() if w and w.streets else []
 		"furniture": return w.streets.near_props if w and w.streets else []
 		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
-		"ground": return w.streets.ground_mis if w and w.streets else []
+		"ground": return w.streets.ground_mis + w.streets.photo_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
 		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
 	return []
@@ -528,7 +528,7 @@ func _switch_off(names: Array) -> void:
 				lighting_was.taa = vp.use_taa
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				vp.use_taa = true
-			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore":   # the look before, or one part of the new one left out
+			"photo", "photolight", "photoshadows", "photoair", "photocamera", "photoglass", "photosea", "photoshore", "photolots":   # the look before, or one part of the new one left out
 				if look_was.is_empty(): look_was = [PhotoLook.on, PhotoLook.without.duplicate()]
 				if str(nm) == "photo": PhotoLook.on = false
 				else: PhotoLook.without[str(nm).trim_prefix("photo")] = true
@@ -584,23 +584,22 @@ static func cut(on_s, name: String, on: bool) -> void:
 
 
 var shadow_near := false
-const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
 func _every_leaf(on: bool) -> void:
-	for n in LEAF_MATS: s.world.streets._mats[n].set_shader_parameter("every_leaf", on)
+	for m in s.world.streets._leaf_mats.values(): m.set_shader_parameter("every_leaf", on)
 
 # a switch for something this build does not have: skipped at once, and named in the results
 func _absent(name: String) -> bool:
 	match name:
 		"sdfgi", "gihalf", "lightcopies": return not s.env or not s.env.sdfgi_enabled      # (off in every look since 27 December 2026)
 		"volfog": return not s.env or not s.env.volumetric_fog_enabled      # (the new look's haze is not made of it)
+		"wear": return not s.world or not s.world.streets or not s.world.streets.plain_roads.visible      # (nor its roads of a layer of wear)
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
 		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow
 		"leaves":
 			if not s.world or not s.world.streets: return true
-			for n in LEAF_MATS:
-				var m = s.world.streets._mats.get(n)
-				if not (m is ShaderMaterial) or not ("every_leaf" in m.shader.code): return true
+			for m in s.world.streets._leaf_mats.values():
+				if not ("every_leaf" in m.shader.code): return true
 	return false
 
 var view_was := {}         # the viewport's own settings, before a switch changed them
@@ -666,6 +665,7 @@ func _start_cam(m: Dictionary) -> void:
 	if bool(m.get("cost", false)): RenderingServer.gi_set_use_half_resolution(false)
 	var off: Array = m.get("off", [])
 	_switch_off(off)
+	if s.world and s.world.streets: s.world.streets.settle()      # (the yards change with the look, a few a frame: all of them now, before anything is timed)
 	var dt := _downtown()
 	cam_job = {"id": m.get("id"), "pass": str(m.get("pass", "pan")), "q": q, "off": off, "secs": float(m.get("secs", 30.0)),
 		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": 0.7 if m.get("pass") == "orbit" else s.yaw}

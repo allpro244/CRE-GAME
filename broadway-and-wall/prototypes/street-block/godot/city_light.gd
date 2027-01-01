@@ -1,6 +1,6 @@
 # THE LIGHT IN THE STREETS. In a photograph of a city half of what one sees is in shade, and no two pieces of shade are alike:
 # a wall is lit by as much sky as its street leaves open and by the sunlit wall across from it. So the air over the town is
-# cut into cells some four metres wide, and the card works out for each how much light comes from which side (LIGHT_GLSL),
+# cut into cells four to eight metres wide, and the card works out for each how much light comes from which side (LIGHT_GLSL),
 # from the same field of roof heights and wall colours the windows already reflect (world.gd ReflectionField). Every surface
 # reads its own shade from it (city_light.gdshaderinc) in place of one flat fill.
 #
@@ -13,8 +13,8 @@ const LEVELS := 16
 const SLAB := 32               # cells a side worked out at once
 const ROUNDS := 3              # rounds for a town that begins (within 4% of the light it ends at); two after a change of it, one for a new sun
 const ROOFS := 0.3             # what a roof gives back, where the field only has the walls' colour
-const COLUMNS := 336000        # the most columns of cells (the Great City: 5 m apart); a small town has them 4 m apart
-const PITCH := 4.0
+const COLUMNS := 131000        # the most columns of cells, 50 MB (the Great City: 8 m apart; 5 m took 129 MB and looked the same)
+const PITCH := 4.0             # and no nearer than this (a small town)
 
 var ready := false
 var resting := false
@@ -22,7 +22,7 @@ var rd: RenderingDevice
 var cells := Vector3i.ZERO
 var top := 100.0
 var box := Rect2()
-var per_frame := 12            # slabs a frame: the Great City's 340 in half a second
+var per_frame := 6             # slabs a frame: a town's 130 in some 20 frames
 var worked := 0                # slabs worked out since the town began
 var due := 0                   # and those still to do
 
@@ -450,7 +450,9 @@ void main() {
 					vec2 stand = wall ? at - way * 2.5 : at;         // in the open air before the wall, or over the flat
 					float shade = land ? textureLod(shade_top, place(stand), 0.0).r : 0.0;
 					vec4 paint = vec4(f.gba / max(h, 0.01), 1.0);
-					if (h < 0.3) paint = land ? min(textureLod(ground, st, 0.0), vec4(0.29, 0.277, 0.252, 1.0)) : vec4(0.0);   // (a clean sidewalk, photo_look.gd GROUND: the map's own are lighter than any that was measured)
+					float pale = dot(paint.rgb, vec3(0.2126, 0.7152, 0.0722));       // (the map has the paints as they were mixed: in the tones they are drawn in, wall_look.gdshaderinc wall_paint)
+					paint.rgb *= (min(pale, 0.16) + 0.34 * max(pale - 0.16, 0.0) + 0.21 * max(pale - 0.45, 0.0)) / max(pale, 0.001);
+					if (h < 0.3) paint = land ? min(textureLod(ground, st, 0.0), vec4(0.212, 0.203, 0.186, 1.0)) : vec4(0.0);   // (a clean sidewalk, photo_look.gd GROUND: the map's own are lighter than any that was measured)
 					else if (!wall) paint.rgb = mix(paint.rgb, vec3(p.sun_light.w), 0.75);
 					vec3 n = wall ? vec3(-way.x, 0.0, way.y) : vec3(0.0, 1.0, 0.0);
 					vec3 again = light_at(stand, wall ? 0.5 * (before + h) : h + 0.6, n);

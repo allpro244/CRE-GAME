@@ -6,16 +6,21 @@
 //   0: the lap's first texel in drive_tex, the path's first in route_tex, the path's length m, cycles a lap
 //   1: its first car in car_tex, which minute of the lap this row draws (or -1 - n: always the
 //      lap's car n), the lap's start in the lamps' cycle s, which of the two models it is
-// car_tex, a texel a car: paint rgb, 0 off the street / 1 the first model / 2 the second.
+// car_tex, a texel a car: paint rgb, 0 off the street / 1 the first model / 2 the second; and 4 * n more if it is off the
+// clock, for the player is in its way: then it stands where column n - 1 of live_tex says (flow_live.gd).
+// live_tex, a column a car: (payload x, y, which way it points, metres along its lap), (how fast each of the first three
+// changes, its brake lights)
 // A row that draws a minute of the lap stays in one part of town (so the engine can cull it): the
 // car it shows changes as the minute turns, at the very place where the next row takes it up.
 uniform sampler2D route_tex : filter_nearest;
 uniform sampler2D drive_tex : filter_nearest;
 uniform sampler2D inst_tex : filter_nearest;
 uniform sampler2D car_tex : filter_nearest;
+uniform sampler2D live_tex : filter_nearest;
 uniform float axle = 1.4;              // this model's: its middle to where it bears on the road
 uniform float left = 0.0;              // and how far towards the middle of the road it keeps
 uniform float clock = 0.0;             // city_clock.gd (only which cycle it is: the time itself is TIME)
+uniform float beat = 0.0;              // the same, within the minute: what live_tex was written for
 uniform vec3 eye = vec3(0.0);          // the camera (life.gd: the shadow pass has its own view)
 uniform float from_m = 0.0;            // drawn from this far from the camera to this far
 uniform float to_m = 1.0e9;
@@ -36,7 +41,7 @@ vec2 path(int base, float len, float s) {
 	return mix(texel(route_tex, base + i).rg, texel(route_tex, base + i + 1).rg, f - float(i));
 }
 
-struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; };
+struct Car { vec3 at; vec3 fwd; vec3 rt; vec3 paint; float size; float brake; float s; float own; };
 
 // the car of this row, at this instant (time: TIME); size 0: not to be drawn
 Car car_now(vec4 custom, float time) {
@@ -61,22 +66,38 @@ Car car_now(vec4 custom, float time) {
 	}
 	vec4 look = texel(car_tex, int(b.x + 0.5) + car);
 	o.paint = look.rgb;
-	on = on && abs(look.a - 1.0 - b.w) < 0.5;
+	o.own = fract(0.618034 * float(int(b.x + 0.5) + car));
+	int state = int(look.a + 0.5);
+	int live = state >> 2;
+	on = on && (state & 3) == int(b.w + 1.5) && (live == 0 || b.y < 0.0);
 	// along the lap: between two seconds on a curve that meets both seconds' speeds
 	int k = int(a.x + 0.5) + minute * 60 + int(ph);
 	vec2 d0 = texel(drive_tex, k).rg;
 	vec2 d1 = texel(drive_tex, k + 1).rg;
 	float u = fract(ph);
 	float u2 = u * u; float u3 = u2 * u;
+	vec2 p; vec2 d;
 	float s = d0.x * (2.0 * u3 - 3.0 * u2 + 1.0) + d0.y * (u3 - 2.0 * u2 + u) + d1.x * (3.0 * u2 - 2.0 * u3) + d1.y * (u3 - u2);
 	o.brake = (d1.y - d0.y < -0.7 || mix(d0.y, d1.y, u) < 0.5) ? 1.0 : 0.0;
 	// set down on the path by its two axles, so it turns as a car does
-	int base = int(a.y + 0.5);
-	vec2 q1 = path(base, a.z, s + axle);
-	vec2 q0 = path(base, a.z, s - axle);
-	vec2 p = (q0 + q1) * 0.5;
-	vec2 d = normalize(q1 - q0 + vec2(1e-6, 0.0));
-	p -= vec2(d.y, -d.x) * left;
+	if (live > 0) {
+		// (the picture before this one is asked for too, for what moves: a little back along its way)
+		vec4 l0 = texelFetch(live_tex, ivec2(live - 1, 0), 0);
+		vec4 l1 = texelFetch(live_tex, ivec2(live - 1, 1), 0);
+		float ago = clamp(mod(mod(time, CYCLE) - beat + 0.5 * CYCLE, CYCLE) - 0.5 * CYCLE, -0.25, 0.0);
+		p = l0.xy + l1.xy * ago;
+		float way = l0.z + l1.z * ago;
+		d = vec2(cos(way), sin(way));
+		s = l0.w;
+		o.brake = l1.w;
+	} else {
+		int base = int(a.y + 0.5);
+		vec2 q1 = path(base, a.z, s + axle);
+		vec2 q0 = path(base, a.z, s - axle);
+		p = (q0 + q1) * 0.5;
+		d = normalize(q1 - q0 + vec2(1e-6, 0.0));
+		p -= vec2(d.y, -d.x) * left;
+	}
 	float away = distance(vec3(p.x, 0.0, -p.y), eye);
 	on = on && away >= from_m && away < to_m;
 	o.size = on ? 1.0 - smoothstep(FADE, FAR, away) : 0.0;

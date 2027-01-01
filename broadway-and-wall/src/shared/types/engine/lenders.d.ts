@@ -1,6 +1,6 @@
 import type { GameState } from "./types";
 import type { DeskPx, LossClass } from "./pricing";
-export type LenderKind = "bank" | "life" | "conduit" | "fund";
+export type LenderKind = "bank" | "life" | "agency" | "conduit" | "fund";
 /**
  * WHOSE DEPOSITS THESE ARE — the liability side, which this model did not have.
  *
@@ -142,6 +142,12 @@ export interface Lender {
     receiverUntilM?: number;
     /** What they have lent to YOU — the part of the book you are. */
     yours: number;
+    /** What it has promised on buildings going up and not yet paid out, its own part of it. */
+    promised?: number;
+    /** What you owed it and it had promised you, the day its month was struck. */
+    youAt?: number;
+    /** What it has lent and promised firms and private owners since then, its own part, less what it got back of the loans those paid off. */
+    wrote?: number;
     /** What the standing book yields — written over years, repricing only as loans roll. */
     bookYield?: number;
     /** What the money costs THIS month. Deposits lag the index; hot money does not. */
@@ -168,6 +174,8 @@ export interface Lender {
         dividends: number;
         chargeOffs: number;
     };
+    /** What it earned past its dividends in the year before incPrevYr: a bank's dividends are held to three years' profit. */
+    keptPrev2?: number;
     /** Capital ratio, sampled quarterly. The statement's history. */
     capHist?: number[];
     /** What this desk holds against this town, by asset class. Rebuilt monthly by ledger.ts. */
@@ -176,6 +184,13 @@ export interface Lender {
     dep?: Deposits;
     /** Where the PLAYER's cash sits, if it sits here. */
     playerDeposits?: number;
+    /**
+     * THE APARTMENT AGENCY'S YEAR: the most it may lend, what it has lent from January to the
+     * month's opening and since then, the whole town's lending on apartments,
+     * the town's apartment lending in the last six calendar years with inflation out, oldest first, and what the limit
+     * running short adds to its rates, in points (engine-rs month/aptcap.rs).
+     */
+    yearCap?: { cap: number; made: number; since: number; town: number; years: number[]; near: number };
 }
 /** Who writes construction paper in this town. Defined in types.ts, which
  * imports nothing, so the pro forma (proforma.ts, under value.ts) can name the

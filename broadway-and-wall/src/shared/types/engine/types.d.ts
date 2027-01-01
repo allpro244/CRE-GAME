@@ -709,6 +709,8 @@ export interface Loan {
     holder?: string;
     /** The competitor that holds this loan, when one bought it in default (`holder` is its name). */
     holderFirmId?: string;
+    /** The part its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
     cap?: {
         strike: number;
         expiresM: number;
@@ -1112,6 +1114,8 @@ export interface Holding {
         again?: boolean;
         /** Marketed with no bid on it: the best bid the broker expected at the month's end. */
         est?: number;
+        /** Where it expected none (`est` 0): the most any firm would offer, too little for it to send a bid. */
+        near?: number;
     /** What it said of the last offer it turned down: roughly what it would take. */
     wants?: string;
         bids?: Bid[];
@@ -1152,7 +1156,7 @@ export interface Holding {
             max?: number;
             cover?: {
                 from: string;
-                /** who: a firm's id, or "holder:" and a private owner's */
+                /** the firm's id */
                 id?: string;
                 price: number;
             };
@@ -1500,6 +1504,11 @@ export interface Development {
     replaceM?: number;
     /** The month another lender took the loan over from one that failed. */
     relentM?: number;
+    /** The part of the loan its lender keeps, where other banks hold the rest (month/rivaldebt.rs lead). Absent: all of it. */
+    share?: number;
+    /** Points over the short rate while it builds, and over the ten-year once it opens (month/devdesk.rs). */
+    spread?: number;
+    openSpread?: number;
     commitment: number;
     drawn: number;
     loanBalance: number;
@@ -2646,6 +2655,8 @@ export interface Econ {
      * Absent on old saves and read as 1.
      */
     constructionAppetite?: number;
+    /** The lender with the cheapest construction loan in town (month/devdesk.rs best). */
+    constructionLender?: string;
     /**
      * Every desk's live pricing (lenders.ts deskPricing; pricing.ts liveSpread):
      * funding, expected loss, capital, running cost, rationing and the
@@ -4228,7 +4239,7 @@ export interface Rival {
     uncalled?: number;
     /** Commitments of the firm's latest fund (its first close, or its last successor fund). */
     fundSize?: number;
-    /** Its latest fund has the limits yours has (month/fundlimits.rs); a fund raised before them has none. */
+    /** Its latest fund has the limits yours has (month/fundlimits.rs): the most of itself one deal may take, never over yours (1: a save from before managers set their own, held to yours). A fund raised before the limits has none. */
     fundTerms?: number;
     /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
     fundM?: number;
@@ -4579,8 +4590,6 @@ export interface Rival {
      * stopped existing — but it did not fail, and the table says so.
      */
     takenPrivateM?: number;
-    /** One-shot epilogue news for a failed firm — the street remembering. */
-    epilogueM?: number;
     revolver?: number;
     /**
      * WHAT IS DRAWN ON THE LINE TODAY — an outstanding balance at `lineBank`,
@@ -5544,6 +5553,10 @@ export interface GameState {
         ratePct?: number;
         /** Which desk wrote it. See pickConstructionDesk — they borrow where you do. */
         lender?: string;
+        /** As on Development: the part its lender keeps, and the points over the short rate and, once open, the ten-year. */
+        share?: number;
+        spread?: number;
+        openSpread?: number;
         /**
          * Their bank was seized and their draws stopped, same as yours. A rival
          * carries it out of their own account or the contractor walks off, and a
@@ -5787,7 +5800,7 @@ export interface GameState {
     leadSeen?: Record<string, number>;
     /** Each private holder's working cash, by holder id — what carries a building that does not carry itself. */
     holderCash?: Record<string, number>;
-    /** What a private owner has put by for its next building, and the district of the last one it sold (month/privatebuyers.rs). */
+    /** In a save from the few days when private owners could buy: what one had put by for its next building (month/sales.rs private_buyers_leave). */
     holderSaved?: Record<string, { usd: number; near?: string }>;
     /** Each private holder's cash flow before debt service, a year, at the last quarterly read. */
     holderCfads?: Record<string, {
@@ -6749,6 +6762,8 @@ export interface Talks {
     offMarket?: boolean;
     /** What each lender offered on it the day the price was agreed (`loanSinceAgreed` says what changed). */
     loans?: { product: string; m: number; principal: number; ratePct: number; bench: number; ltvCap: number; noi: number; appraised: number }[];
+    /** What each national lender keeps for your loan on it until you close: nobody else borrows that. */
+    asks?: Record<string, number>;
     /** NOI a year and occupancy the day the price was agreed, and the tenants that mattered to it then. Absent on a contract from before December 2026. */
     incomeThen?: { noi: number; occ: number; tenants: string[] };
 }
@@ -7036,6 +7051,8 @@ export interface CityLoan {
     product?: string;
     /** Consecutive months this loan's payment was not made (rivalDebt.markPayments). */
     arrearsMs?: number;
+    /** What it missed and has not made up, default interest included, $. It is on the balance too (rivaldebt.rs mark_payments). */
+    pastDue?: number;
     /**
      * WHO HOLDS THE PAPER WHEN IT IS NO LONGER A DESK'S: "player" when you bought
      * the note, or the id of the firm that did. The borrower still owes it, so the
@@ -7102,6 +7119,8 @@ export interface StreetLoan {
     ratePct: number;
     /** Floating paper: the margin over the short index. */
     spread?: number;
+    /** Its rate cap. Absent on a fixed rate, and where the last one ran out and its owner could not pay for the next. */
+    cap?: { strike: number; expiresM: number };
     product: string;
     originM: number;
     maturityM: number;
@@ -7153,8 +7172,8 @@ export interface Workout {
      * the lender has a performing loan they would rather not own, the borrower
      * has income elsewhere, and the two of them let it run month to month while
      * a refinancing or a sale is arranged. That is what this flag is. It costs
-     * the ordinary payment plus default-rate interest (1.15 of the payment in all,
-     * playerworkout.rs default_payment), it holds the clock only
+     * the ordinary payment plus the default interest (playerworkout.rs
+     * default_payment), it holds the clock only
      * while the cheque actually clears, and it stops working the moment they
      * file — once it is with the court a payment is not a cure, the arrears are.
      */
@@ -7330,7 +7349,11 @@ export interface LoanCompete {
  * settleReoSurplus): the desk's claim (its own book and loss are trued up by
  * lenders.ts settleReoSale), then each junior lien in priority up to what it
  * lost, then the former owner. Parties by key: "player", "firm:<id>",
- * "bank:<lender>".
+ * "bank:<lender>", "fund:<raisedM>:<share>" (you and your fund), "x:<who>"
+ * (out of town: a trust's investors, a receiver). A junior "loan:<lender>" or
+ * "mezz:<lender>" is a loan still owed on a building of your old fund's trust
+ * (winddown.rs) or on one you handed back (playerworkout.rs): on that lender's
+ * books until the sale pays it.
  */
 export interface ReoSurplus {
     claim: number;

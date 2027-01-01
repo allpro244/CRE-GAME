@@ -242,14 +242,18 @@ fn room_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: 
 /// What the first six firms in the room put in writing on a broker's listing: each and its price, one that finds
 /// no letter worth writing left out.
 fn written_bids<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, room: &'a [StreetBid]) -> Vec<(&'a StreetBid, f64)> {
+    letters(s, rec, ask, floor, room).into_iter().filter(|x| x.2).map(|(b, px, _)| (b, px)).collect()
+}
+/// The same with the letters not worth writing in it: each firm, its price, and whether it writes.
+fn letters<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, room: &'a [StreetBid]) -> Vec<(&'a StreetBid, f64, bool)> {
     let mk = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, mk.as_ref());
     let forced = forced_share(s);
-    room.iter().take(6).filter_map(|b| {
+    room.iter().take(6).map(|b| {
         let read = own_read_on_listing(s, &lp, rec, ask, &s.rivals[b.ri]);
         let opening = opening_on_listing(ask, b.walk, read);
         let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
-        worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD).then_some((b, price))
+        (b, price, worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD))
     }).collect()
 }
 /// Two buyers who would both pay the asking price bid each other up: the keener one to what the next would bid, as far as it
@@ -267,8 +271,11 @@ pub(crate) const MARKETING_M: f64 = 2.0;
 /// A BROKER'S ESTIMATE OF THE BEST BID: the month's bids at this ask (take_bids), asked today on the same purses and
 /// letters, with every firm in town reading it, and nothing kept. On a deed already listed, your limits count, and so does
 /// what the firms that let it go had offered.
-pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 {
-    if s.holdings.get(bbl).is_none() { return 0.0; }
+pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 { bid_or_near(s, p, rec, bbl, ask).0 }
+/// That estimate, and beside it, where no firm would write today, the most any would offer: with only firms buying the
+/// keenest is often a third under the asking price, and sends its letter one month and not the last.
+pub fn bid_or_near(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> (f64, f64) {
+    if s.holdings.get(bbl).is_none() { return (0.0, 0.0); }
     let due = s.month.0 + 1.0;
     // a firm's offer on another building of yours that runs out before the month's end leaves its money and people free
     let gone = |e: Option<JsNum>| e.is_some_and(|e| e.0 < due);
@@ -286,14 +293,13 @@ pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRe
     let instructions = was.as_ref().and_then(|x| x.instructions.clone());
     let floor = instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
     h.sale = Some(HoldingSale { mode: Some(HoldingSaleMode::Marketed), unsolicited: None, instructions, ..new_sale(ask, s.month.0) });
-    let mut firms = 0;
-    let best = room_on(s, p, rec, bbl, true, None).map_or(0.0, |room| {
+    let best = room_on(s, p, rec, bbl, true, None).map_or((0.0, 0.0), |room| {
         let mut written = written_bids(s, rec, ask, floor, &room);
         over_ask(s, p, rec, ask, &mut written);
-        firms = written.len();
-        written.iter().filter(|(b, px)| was.as_ref().is_none_or(|w| ask < w.ask.0 || may_return(w, &s.rivals[b.ri].id, *px))).fold(0.0, |a, x| max(a, x.1))
+        let most = |x: &[(&StreetBid, f64)]| x.iter().filter(|(b, px)| was.as_ref().is_none_or(|w| ask < w.ask.0 || may_return(w, &s.rivals[b.ri].id, *px))).fold(0.0, |a, x| max(a, x.1));
+        let best = most(&written);
+        (best, if best > 0.0 { best } else { most(&letters(s, rec, ask, floor, &room).iter().map(|x| (x.0, x.1)).collect::<Vec<_>>()) })
     });
-    let best = owners_bids(s, p, bbl, ask, firms).iter().filter(|o| was.as_ref().is_none_or(|w| ask < w.ask.0 || may_return(w, &super::privatebuyers::key(&o.who), o.price))).fold(best, |a, o| max(a, o.price));
     s.holdings.get_mut(bbl).unwrap().sale = was;
     for (b, x) in others { s.holdings.get_mut(&b).unwrap().sale = Some(x); }
     s.monthReserve = noted;
@@ -302,7 +308,7 @@ pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRe
 
 /// The same estimate for a building you do not own, as if it were yours on the rent roll its seller shows: what you could
 /// sell it for, before you buy. None where no roll is shown.
-pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> Option<f64> {
+pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> Option<(f64, f64)> {
     if !is_built(rec) || s.holdings.get(bbl).is_some() { return None; }
     let mut h: Holding = {
         let d = super::holding::disclosure_for(s, bbl)?;
@@ -310,7 +316,7 @@ pub fn resale_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parcel
     };
     super::playernotes::take_street_listing_of(s, rec, &mut h);
     s.holdings.set(bbl, h);
-    let best = best_bid_today(s, p, rec, bbl, ask);
+    let best = bid_or_near(s, p, rec, bbl, ask);
     s.holdings.remove(bbl);
     Some(best)
 }
@@ -339,28 +345,6 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
         })
     })
 }
-/// A private owner's number on your building today, whether it could pay `price`, and whether its money is what stops it
-/// (privatebuyers.rs): read as an outsider reads it, at your asking price. None where there is nothing to price.
-fn owner_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, who: &str, price: f64) -> Option<(f64, bool, bool)> {
-    let ask = s.holdings.get(bbl)?.sale.as_ref().map_or(price, |x| x.ask.0);
-    let Some((limit, afford, pays)) = super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| super::privatebuyers::number(s, p, who, rec, v, price)))? else { return Some((0.0, false, false)) };
-    Some((walk_of((limit, afford)), pays, afford < limit))
-}
-/// Your building as a private owner reads it at `ask`, the same view a firm has of it (with_buyer_view).
-fn owners_view<T>(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, f: impl FnOnce(&GameState, &ParcelRecord, &super::dealview::DealView) -> T) -> Option<T> {
-    let (h, rec) = (s.holdings.get(bbl)?, rec_of(s, p, bbl)?);
-    if !is_built(&rec) || h.groundLeased == Some(true) { return None; }
-    let (cond, cidx) = match h.sale { Some(_) => (Some(h.condition.as_str()), h.condIdx.map(|v| v.0)), None => (None, None) };
-    let view = Town::new(s, p).read(s, |lp, _, _| super::dealview::deal_view(s, lp, &rec, bbl, ask, cond, cidx, false, false, false, false))?;
-    Some(f(s, &rec, &view))
-}
-/// What private owners near your building offer for it at your asking price, best first.
-fn owners_bids(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, ask: f64, firms: usize) -> Vec<super::privatebuyers::Offer> {
-    let buyers = super::privatebuyers::Buyers::of(s, p, Some(bbl));
-    if buyers.none() { return Vec::new(); }
-    let sold = sold_to_you(s, bbl);
-    super::dealview::as_outsider(|| owners_view(s, p, bbl, ask, |s, rec, v| buyers.offers(s, rec, v, ask, None, sold.as_ref(), firms))).unwrap_or_default()
-}
 fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0 }
 
 /// actions.ts walkAwayToday (walkAwayAsOutsider inside value.ts asOutsider): a firm's number and cheque for your
@@ -369,7 +353,6 @@ fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::
 pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Option<(f64, bool, bool)> {
     let h = s.holdings.get(bbl)?;
     if firm_id.is_none() || h.groundLeased == Some(true) { return None; }
-    if let Some(who) = firm_id.and_then(super::privatebuyers::of_key) { return owner_today(s, p, bbl, who, price); }
     let reference = h.sale.as_ref().map_or(price, |x| x.ask.0);
     let (rec, can_close, ri) = match super::dealview::as_outsider(|| {
         let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
@@ -603,7 +586,6 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
         let floor = sale.instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
         let mut written = written_bids(s, &rec, sale.ask.0, floor, &room);
         over_ask(s, p, &rec, sale.ask.0, &mut written);
-        let firms = written.len();
         for (b, price) in written {
             let r = &s.rivals[b.ri];
             // (under your lower limit your broker says no, and does not trouble you with it)
@@ -611,15 +593,6 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
             let credibility = max(0.2, min(0.97, 1.0 - b.w * (price / max(1.0, b.afford))));
             bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: JsNum(price), credibility: JsNum(credibility), note: bid_note(credibility, b.w <= 0.01),
                 plan: b.plan.clone(), max: Some(JsNum(b.walk)), open: Some(JsNum(price)), ..bid_defaults() });
-        }
-        for o in owners_bids(s, p, bbl, sale.ask.0, firms) {
-            let id = super::privatebuyers::key(&o.who);
-            if o.price < floor || stands(&id) || !may_return(&sale, &id, o.price) { continue; }
-            let Some(h) = super::owners::holder_by_id(s, p, &o.who) else { continue };
-            // (how much of what it has put by the purchase takes, as a firm's is read on what it can pay)
-            let credibility = max(0.2, min(0.97, 1.0 - 0.5 * (o.equity / max(1.0, super::privatebuyers::free(s, &h, Some(bbl))))));
-            bids.push(Bid { name: h.name, firmId: Some(id), price: JsNum(o.price), credibility: JsNum(credibility), note: bid_note(credibility, false),
-                plan: None, max: Some(JsNum(o.limit)), open: Some(JsNum(o.price)), ..bid_defaults() });
         }
     } else {
         // ground under somebody else's building has no round: its buyers come at the rate a broker's campaign drew them, each once
@@ -660,6 +633,7 @@ fn take_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let (n, new) = (bids.len(), bids[0].clone());
     let x = sale_mut(s, bbl);
     x.est = None;
+    x.near = None;
     let t0 = x.firmT0.get_or_insert_with(JsMap::new);
     for b in &bids { if let (Some(id), Some(at)) = (b.firmId.as_ref(), b.atM) { t0.set(id, at); } }
     let mut all = x.bids.take().unwrap_or_default();
@@ -713,11 +687,6 @@ pub fn good_until(m: f64) -> JsNum { JsNum(m + 2.0) }
 /// further than it would open at if it came to the listing today.
 fn raised(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, b: &Bid, walk: f64) -> Option<f64> {
     let was = b.max.filter(|m| m.0 > 0.0 && walk > m.0)?.0;
-    // (a private owner's `walk` is held to its money already, and it never opens over the ask: privatebuyers.rs offers)
-    if b.firmId.as_deref().and_then(super::privatebuyers::of_key).is_some() {
-        let ask = s.holdings.get(bbl)?.sale.as_ref()?.ask.0;
-        return Some(super::negotiation::tick_down(crate::jsnum::min(b.price.0 * walk / was, ask))).filter(|px| *px > b.price.0);
-    }
     let ri = s.rivals.iter().position(|r| Some(r.id.as_str()) == b.firmId.as_deref())?;
     let (rec, ask) = (rec_of(s, p, bbl)?, s.holdings.get(bbl)?.sale.as_ref()?.ask.0);
     let read = { let mk = super::land::market_of(&s.econ); own_read_on_listing(s, &LandPx::new(&s.econ, mk.as_ref()), &rec, ask, &s.rivals[ri]) };
@@ -857,13 +826,6 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 /// What stops the buyer behind an offer closing on it today; of its money and standing alone where the price is agreed (`bound`).
 fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64, bound: bool) -> Option<super::closing::Block> {
-    if let Some(who) = firm.and_then(super::privatebuyers::of_key) {
-        return match owner_today(s, p, &rec.bbl, who, price) {
-            Some((walk, true, _)) if bound || walk >= price => None,
-            Some((walk, true, _)) if walk > 0.0 => Some(super::closing::Block::Price),
-            _ => Some(super::closing::Block::Money),
-        };
-    }
     let Some(ri) = street_buyer_of(s, firm, from) else { return Some(super::closing::Block::Closed) };
     let noted = s.monthReserve.take();
     let stop = super::dealview::as_outsider(|| super::closing::sale_block(s, p, ri, rec, price, bound));
@@ -874,6 +836,40 @@ fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, f
 fn no_bids_left(s: &mut GameState, bbl: &str) {
     let sm = sale_mut(s, bbl);
     sm.bids = None; sm.round = sm.round.map(|_| JsNum(0.0));
+}
+
+/// A SAVE FROM THE FEW DAYS WHEN PRIVATE OWNERS COULD BUY: what one had put by for its next building is back in its account
+/// (pay_month sends home what its reserve does not need), and its bids, offers and contracts on your buildings are gone.
+pub(crate) fn private_buyers_leave(s: &mut GameState) {
+    for (id, v) in s.holderSaved.take().into_iter().flat_map(|m| m.0) {
+        let cash = s.holderCash.get_or_insert_with(JsMap::new);
+        let was = cash.get(&id).map_or(0.0, |c| c.0);
+        cash.set(&id, JsNum(was + v.usd.0));
+    }
+    let theirs = |id: Option<&str>| id.is_some_and(|x| x.starts_with("holder:"));
+    let (mut gone, mut next) = (false, Vec::new());
+    for (bbl, h) in s.holdings.0.iter_mut() {
+        if let Some(b) = h.pulled.as_mut().and_then(|x| x.sale.bids.as_mut()) { b.retain(|b| !theirs(b.firmId.as_deref())); }
+        let Some(sale) = h.sale.as_mut() else { continue };
+        if let Some(o) = sale.offer.as_mut() { o.cover = o.cover.take().filter(|c| !theirs(c.id.as_deref())); }
+        let offered = sale.offer.as_ref().is_some_and(|o| theirs(o.firmId.as_deref()));
+        let bids = sale.bids.iter().flatten().filter(|b| theirs(b.firmId.as_deref())).count();
+        if !offered && bids == 0 { continue; }
+        gone = true;
+        // (a firm's backup behind one is next in line, as where any buyer drops out)
+        if let Some(c) = sale.offer.take_if(|_| offered).and_then(|o| o.cover) { next.push((bbl.to_string(), c)); }
+        if let Some(b) = sale.bids.as_mut() { b.retain(|b| !theirs(b.firmId.as_deref())); }
+        if !sale.bids.iter().flatten().any(|b| b.dropped != Some(true)) { sale.bids = None; sale.round = sale.round.map(|_| JsNum(0.0)); }
+        if offered && sale.unsolicited == Some(true) { h.sale = None; }
+    }
+    for (bbl, c) in next {
+        let Some(id) = street_buyer_of(s, c.id.as_deref(), Some(&c.from)).map(|i| s.rivals[i].id.clone()) else { continue };
+        let (m, good) = (s.month, good_until(s.month.0));
+        if let Some(sale) = s.holdings.get_mut(&bbl).and_then(|h| h.sale.as_mut()) {
+            sale.offer = Some(HoldingSaleOffer { atM: Some(m), open: Some(c.price), ..bare_offer(c.price.0, good.0, &c.from, &id) });
+        }
+    }
+    if gone { news(s, "warn", "Private owners no longer buy. Their bids and contracts on your buildings are gone. The buildings are still for sale.".into()); }
 }
 
 // ---------------------------------------------------------------- the closing
@@ -912,14 +908,8 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let yours = super::sale::sponsors_gain(s, &h, price);
     let exchange = super::sale::sale_closes_into_exchange(s, &h, tax);
     let pkg = offer.pkg == Some(true);
-    let owner = offer.firmId.as_deref().and_then(super::privatebuyers::of_key);
-    let buyer = if pkg || owner.is_some() { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
-    if owner.is_some() {
-        let bound = offer.contract == Some(true) || matches!(answer_to_yes(s, p, bbl, offer.firmId.as_deref(), price), Answered::Signs);
-        if let Some(why) = stops_buyer(s, p, &rec, offer.firmId.as_deref(), None, price, bound) {
-            return Err(format!("{} cannot buy it at {}: {}.", offer.from.as_deref().unwrap_or("The buyer"), money(price), why.words()));
-        }
-    } else if !pkg {
+    let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
+    if !pkg {
         let Some(bi) = buyer else { return Err(format!("{} is out of business and cannot close.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
         if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
             return Err(format!("{} is at its deal limit and cannot close this one now.", s.rivals[bi].name));
@@ -933,10 +923,6 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     // The loan the buyer was found good for, on the building as you let it, is the one it closes with. It was sized again once
     // the deed had left your books and its leases with it, came out smaller, and a buyer that could pay "could not close".
     let loan = buyer.map(|_| super::closing::AcqLoan::new(s, p, &rec, price));
-    let terms = match owner {
-        Some(who) => match super::privatebuyers::terms(s, p, &rec, who, price) { None => return Err(format!("{} could not close.", offer.from.as_deref().unwrap_or("The buyer"))), t => t },
-        None => None,
-    };
     let before = s.clone();
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
@@ -945,7 +931,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     if px.forgiven > 0.0 {
         if let Some(l) = h.loan.val() {
             let lender = super::playerloans::loan_lender(l);
-            super::rivaldebt::charge_lender_loss(s, &lender, px.forgiven, Some(super::rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()),
+            super::rivaldebt::charge_lender_loss(s, &lender, super::rivaldebt::kept(px.forgiven, l.share), Some(super::rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.into()),
                 cls: LossClass::Income, how: Some("short sale".into()), why: None }));
             if let Some(mut d) = s.holdings.get(bbl).and_then(|x| x.loan.val()).map(|nl| nl.dflt) {
                 let cr = s.creditRec.take();
@@ -1012,10 +998,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
             return Err(format!("{name} could not close."));
         }
     }
-    if let Some(t) = terms {
-        let you = super::privatecredit::firm_short(s);
-        super::privatebuyers::close(s, p, &rec, t, price, Some(&you), &mut super::firmend::StreetMemo::new());
-    } else if took.is_none() {
+    if took.is_none() {
         let short = super::privatecredit::firm_short(s);
         super::comps::record_comp(s, &rec, price, offer.from.as_deref().unwrap_or("a buyer"), &short, false, Some(h.condition.as_str()), false, None);
         super::sale::note_register_buy(s, bbl, price, "player");
@@ -1044,10 +1027,7 @@ fn stamp_closings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn stamp_closing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     let Some(sale) = sale_of(s, bbl).cloned() else { return };
     let Some(rec) = rec_of(s, p, bbl) else { return };
-    let takes = |s: &mut GameState, id: Option<&str>, name: Option<&str>, price: f64| match id.and_then(super::privatebuyers::of_key) {
-        Some(who) => Some(JsNum(super::closing::owner_closing_months(s, p, who, &rec, price))),
-        None => street_buyer_of(s, id, name).map(|i| JsNum(super::closing::closing_months(s, p, i, &rec, price))),
-    };
+    let takes = |s: &mut GameState, id: Option<&str>, name: Option<&str>, price: f64| street_buyer_of(s, id, name).map(|i| JsNum(super::closing::closing_months(s, p, i, &rec, price)));
     if let Some(o) = sale.offer.as_ref().filter(|o| o.closeM.is_none() && o.contract != Some(true)) {
         let k = takes(s, o.firmId.as_deref(), o.from.as_deref(), o.price.0);
         sale_mut(s, bbl).offer.as_mut().unwrap().closeM = k;
@@ -1111,14 +1091,12 @@ pub(crate) fn backup_steps_up(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &
     // (a building you never listed has no next in line)
     if s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).is_none_or(|x| x.unsolicited == Some(true)) { return false; }
     let (Some(c), Some(rec)) = (gone.cover.as_ref(), rec_of(s, p, bbl)) else { return false };
-    // (a private owner goes by the id it bid under)
-    let owner = c.id.as_deref().filter(|id| super::privatebuyers::of_key(id).is_some());
-    let Some(id) = owner.map(String::from).or_else(|| street_buyer_of(s, None, Some(&c.from)).map(|ri| s.rivals[ri].id.clone())) else { return false };
-    if let Some(why) = stops_buyer(s, p, &rec, owner, Some(&c.from), c.price.0, false) {
+    let Some(ri) = street_buyer_of(s, None, Some(&c.from)) else { return false };
+    if let Some(why) = stops_buyer(s, p, &rec, None, Some(&c.from), c.price.0, false) {
         news(s, "warn", format!("Backup gone · {} · {}, {}: {}.", rec.address, c.from, money(c.price.0), why.words()));
         return false;
     }
-    let m = s.month;
+    let (id, m) = (s.rivals[ri].id.clone(), s.month);
     let sale = sale_mut(s, bbl);
     let since = sale.firmT0.as_ref().and_then(|t| t.get(&id)).copied().unwrap_or(m);
     sale.offer = Some(HoldingSaleOffer { atM: Some(since), open: Some(c.price), ..bare_offer(c.price.0, good_until(m.0).0, &c.from, &id) });
@@ -1292,7 +1270,7 @@ fn bare_offer(price: f64, expires: f64, from: &str, id: &str) -> HoldingSaleOffe
 }
 pub(crate) fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
-        passed: None, instructions: None, again: None, est: None }
+        passed: None, instructions: None, again: None, est: None, near: None }
 }
 /// The room's answer to your ask: the best offer whose firm could close on it (the number it answers with can be over
 /// the bid it came in on, and past what its money or its loan covers).
@@ -1464,8 +1442,13 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             continue;
         }
         if sale.mode == Some(HoldingSaleMode::Marketed) {
-            let est = if s.holdings.get(bbl).is_some_and(|h| h.groundLeased == Some(true)) { None } else { Some(JsNum(best_bid_today(s, p, &rec, bbl, sale.ask.0))) };
-            sale_mut(s, bbl).est = est;
+            let (est, near) = if s.holdings.get(bbl).is_some_and(|h| h.groundLeased == Some(true)) { (None, None) } else {
+                let (best, near) = bid_or_near(s, p, &rec, bbl, sale.ask.0);
+                (Some(JsNum(best)), (near > best).then_some(JsNum(near)))
+            };
+            let x = sale_mut(s, bbl);
+            x.est = est;
+            x.near = near;
             continue;
         }
         if let Some(room) = room.as_ref() {
@@ -1511,16 +1494,13 @@ pub struct FirmMove { pub kind: &'static str, pub price: f64, pub fin: bool, pub
 pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: &str, b0: f64, t0: f64, a: f64, cur: f64, others: Option<f64>) -> Option<FirmMove> {
     use super::negotiation as N;
     let h = s.holdings.get(bbl)?.clone();
-    let owner = super::privatebuyers::of_key(firm_id);
-    let ri = s.rivals.iter().position(|x| x.id == firm_id);
-    if owner.is_none() && ri.is_none() { return None; }
+    let ri = s.rivals.iter().position(|x| x.id == firm_id)?;
     let rec = rec_of(s, p, bbl)?;
     let (walk, can_close, _) = walk_away_today(s, p, bbl, Some(firm_id), a)?;
-    if ri.is_some_and(|i| s.rivals[i].failedM.is_some()) || !(walk > 0.0) { return Some(FirmMove { kind: "walk", price: f64::NAN, fin: false, why: "past-limit" }); }
+    if s.rivals[ri].failedM.is_some() || !(walk > 0.0) { return Some(FirmMove { kind: "walk", price: f64::NAN, fin: false, why: "past-limit" }); }
     let asm_w = h.sale.as_ref().and_then(|x| x.offer.as_ref()).filter(|o| o.firmId.as_deref() == Some(firm_id)).and_then(|o| o.asm).map_or(0.0, |v| v.0);
     let w = max(walk, asm_w);
-    // (an owner with one deal in hand keeps after it as long as any firm does: tables.rs CHASE_M)
-    let tb = ri.map_or(t0 + T::CHASE_M, |i| super::firmdeals::chase_ends(s, &s.rivals[i], t0));
+    let tb = super::firmdeals::chase_ends(s, &s.rivals[ri], t0);
     let line_now = N::bid_at(&N::BuyerBook { w, rho_f: 0.0, b0: min(b0, w), t0, tb, top: Some(w), h: 0.0, rivals: None, seller: None, alt: None, fin: false, line: None }, s.month.0);
     let anchor = cur > line_now;
     let open = min(if anchor { cur } else { b0 }, w);
@@ -1528,11 +1508,7 @@ pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_i
     let rho_f = {
         let m = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, m.as_ref());
-        match ri {
-            Some(i) => super::sellerread::own_read_of(s, &lp, &s.rivals[i], &rec, bbl, a, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), None),
-            // (an owner reads it for no more than it is worth to the owner itself)
-            None => w,
-        }
+        super::sellerread::own_read_of(s, &lp, &s.rivals[ri], &rec, bbl, a, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), None)
     };
     let (cr_c, cr_z) = super::firmdeals::concession_read(s, "player");
     let rivals = others.or_else(|| h.sale.as_ref().and_then(|x| x.offer.as_ref()).and_then(|o| o.rivals).map(|v| v.0)).unwrap_or(0.0);
@@ -1541,18 +1517,14 @@ pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_i
         w, rho_f, b0: open, t0, tb, top: Some(w), h: hz,
         rivals: if rivals != 0.0 && !rivals.is_nan() { Some(rivals) } else { None },
         seller: Some((min(a * crate::fmath::exp(-cr_c.unwrap_or(0.0)), rho_f), T::VALUATION_SD * max(0.0, 1.0 - cr_z).sqrt())),
-        alt: ri.and_then(|i| super::firmdeals::forgone_of(s, &s.rivals[i])), fin: false, line: None,
+        alt: super::firmdeals::forgone_of(s, &s.rivals[ri]), fin: false, line: None,
     };
     let (kind, price, fin, why) = N::buyer_answer(&bk, s.month.0, a, false);
     if kind == "walk" { return Some(FirmMove { kind, price, fin, why }); }
     if kind == "counter" && cur > 0.0 && cur + N::PRICE_TICK > w { return Some(FirmMove { kind: "counter", price: cur, fin: true, why: "" }); }
     let step = if kind == "counter" && !fin && cur > 0.0 && price <= cur && cur + N::PRICE_TICK <= min(w, a) { cur + N::PRICE_TICK } else { 0.0 };
     let px = if kind == "accept" { a } else { max(open, max(price, step)) };
-    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { match (ri, owner) {
-        (Some(i), _) => can_pay_you(s, p, i, &rec, q),
-        (_, Some(who)) => owner_today(s, p, bbl, who, q).is_some_and(|x| x.1),
-        _ => false,
-    } };
+    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { can_pay_you(s, p, ri, &rec, q) };
     if can(s, px) { return Some(if kind == "accept" { FirmMove { kind, price, fin, why } } else { FirmMove { kind: "counter", price: px, fin, why: "" } }); }
     if px != open && can(s, open) { Some(FirmMove { kind: "counter", price: open, fin: false, why: "" }) } else { None }
 }

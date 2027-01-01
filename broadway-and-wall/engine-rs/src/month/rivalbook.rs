@@ -27,10 +27,12 @@ fn amortize_at(s: &mut GameState, i: usize, at: &[usize]) {
     let id = s.rivals[i].id.clone();
     let month = s.month.0;
     let mut term = 0.0;
+    let unpaid: Vec<usize> = s.cityLoans.iter().flat_map(|l| at.iter().copied().filter(|&k| super::paper::unpaid_note(s, &l.0[k].1))).collect();
     if let Some(l) = s.cityLoans.as_mut() {
         let mut paid: Vec<String> = Vec::new();
         for &k in at {
             let (key, x) = &mut l.0[k];
+            if unpaid.contains(&k) { term += x.balance.0; continue; }
             debug_assert!(*key == x.bbl && x.obligorId == id, "a row is kept under its deed, and stays where it was found");
             let p = firmbills::row_principal(x, month, x.ratePct.0);
             x.balance = JsNum(max(0.0, round(x.balance.0 - p)));
@@ -121,7 +123,7 @@ pub fn reprice_rows(s: &mut GameState, id: &str) -> Vec<usize> {
         if !p.floating { continue; }
         if x.spread.is_none() { x.spread = Some(JsNum(crate::jsnum::fixed(x.ratePct.0 - idx, 2))); }
         if x.cap.as_ref().is_some_and(|c| month >= c.expiresM.0) { x.cap = None; }
-        let eff = match &x.cap { Some(c) => crate::jsnum::min(idx, c.strike.0), None => idx };
+        let eff = super::ratecap::index_paid(idx, x.cap.as_ref());
         x.ratePct = JsNum(crate::jsnum::fixed(eff + x.spread.unwrap().0, 2));
     }
     at
@@ -196,6 +198,7 @@ pub(super) fn rival_money_in(s: &mut GameState, town: &super::maturities::Town, 
     r.bldgs = (mk.bldgs > 0.0).then_some(JsNum(mk.bldgs));
     let id = r.id.clone();
     let rows = reprice_rows(s, &id);
+    super::ratecap::renew_firm(s, i, &rows);
     let (interest, amort, by_row) = {
         let book = s.cityLoans.as_ref().map_or(&[][..], |l| &l.0);
         firmbills::monthly_service_on(s, &s.rivals[i], &rows.iter().map(|&k| &book[k].1).collect::<Vec<_>>())

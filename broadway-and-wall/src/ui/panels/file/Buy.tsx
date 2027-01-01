@@ -76,6 +76,7 @@ import { SMALL_LOAN, cashToClose, closeShort, closeShortLine, lineInterestYr, pi
 import {
   closingLines, covenantTest, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
+  overWords,
 } from "@/ui/panels/purchaseTerms";
 import { CancelPurchaseButton, LeaveTalks } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
@@ -107,7 +108,7 @@ import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { worthToday } from "@/ui/panels/broker";
-import { LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
+import { bankSale, LocSplitHint, occRead, sinceAppraised, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -546,6 +547,8 @@ function BuiltTable({ memo, ip, rec, px, resaleAt, contract, blank }: { contract
   const free = ip.h ? remainingAbatement(ip.h, game.month) : 0, freeTo = Math.max(0, ...(ip.h?.tenants ?? []).map((t) => t.freeUntilM ?? 0));
   // what it could be sold on for, asked at the appraisal, as the Sell page reads it once it is yours (sales.rs resale_bid_today)
   const resale = useMemo(() => (parcels && resaleAt > 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: resaleAt }) : null), [nativeReadsVersion(), game, parcels, rec, resaleAt]);
+  // (with no bid to expect, the most any firm would offer)
+  const near = useMemo(() => (parcels && resale === 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: resaleAt, near: true }) : 0), [nativeReadsVersion(), game, parcels, rec, resaleAt, resale]);
   // the asset manager's part is the same for a building of any size, and none for your first few (staff.rs)
   const people = useMemo(() => (parcels && ip.h ? { yr: nextBuildingStaffYr(game, parcels), closing: nextClosingStaff(game, parcels) } : { yr: 0, closing: 0 }), [nativeReadsVersion(), game, parcels, !!ip.h]);
   const ga = ip.h && px > 0 ? gaAddedYr(px) + people.yr : 0;
@@ -572,7 +575,7 @@ function BuiltTable({ memo, ip, rec, px, resaleAt, contract, blank }: { contract
   if (free > 0) risk("Free rent left", usd(free), `To ${monthLabel(freeTo)}, not yet taken off NOI`);
   if (due.length > 0) risk("Parts due", usd(due.reduce((a, r) => a + r.cost, 0)), partWords(due));
   if (soon.length > 0) risk(due.length ? "More due within 2 yr" : "Due within 2 yr", usd(soon.reduce((a, r) => a + r.cost, 0)), `${partWords(soon)}, from ${monthLabel(soon[0].m)}`, "pf-warn");
-  if (resale !== null) risk("If you sold it now", resale > 0 ? usd(resale) : "No bid today", resale > 0 && !blank ? `Broker's estimate, ${vs(resale, px)} vs your price` : "Broker's estimate", resale < px * 0.95 ? "pf-warn" : "");
+  if (resale !== null) risk("If you sold it now", resale > 0 ? usd(resale) : "No bid today", resale > 0 && !blank ? `Broker's estimate, ${vs(resale, px)} vs your price` : near > 0 ? `Most any firm would offer: ${usd(near)}` : "Broker's estimate", resale < px * 0.95 ? "pf-warn" : "");
   if (upkeep + ga > 0) risk("Not in NOI", `${usd(upkeep + ga)}/yr`, [upkeep > 0 && `Upkeep ${usd(upkeep)}`, ga > 0 && `your staff ${usd(ga)}`].filter(Boolean).join(", "), "");
   if (people.closing > 0) risk("Buying staff", usd(people.closing), "This purchase, past the first 6 in 12 mo", "");
   if (saved > 0) rest.push(<tr key="saved"><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>{othersHere ? "Off G&A, with your others in" : "Off G&A, for its size in"} {rec.districtName ?? "the district"}</td></tr>);
@@ -817,15 +820,15 @@ function OwnedTable({ game, parcels, rec, px, noi }: { game: GameState; parcels:
 /** Who sells it: the owner's books, how long it has held, and what it last paid. */
 function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string; game: GameState; parcels: ParcelTable; rec: ParcelRecord; seller: Seller; listing: GameState["listings"][number] | undefined }) {
   useNativeReads();
-  const lost = takenBack(listing);
-  const o = lost ? null : ownerAt(game, parcels, bbl);
   const holder = !listing?.sellerId ? holderOf(game, parcels, bbl) : null;
-  const card = holder && holder.kind !== "lender" ? situationCard(game, rec, bbl, holder) : null;
+  const lost = takenBack(listing) || holder?.kind === "lender";
+  const o = lost ? null : ownerAt(game, parcels, bbl);
+  const card = holder ? situationCard(game, rec, bbl, holder) : null;
   // (the state's own firm, not the copy ownerOf answers with: labelOf refuses a copy)
   const firmId = lost ? undefined : ownerOf(game, bbl)?.id, firm = firmId ? game.rivals?.find((r) => r.id === firmId) : undefined;
-  const kind = o?.publicOwner ? "Public" : lost ? "Lender (REO)" : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
+  const kind = o?.publicOwner ? "Public" : lost ? (listing && bankSale(listing) === "wound up" ? "Liquidation" : "Lender (REO)") : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
   const rows: [string, ReactNode, string?][] = [["Type", kind]];
-  if (listing?.receiverFor) rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
+  if (listing?.receiverFor && bankSale(listing) !== "wound up") rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
   if (o && !o.publicOwner) {
     rows.push(["Portfolio", `${o.book.length} propert${o.book.length === 1 ? "y" : "ies"}, ${usd(o.sheet.assets)}`]);
     rows.push(["LTV", o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : "No debt"]);
@@ -864,7 +867,7 @@ const KIND_WORD: Record<string, string> = { estate: "Estate", institution: "Inst
 /** The month an owner who no longer talks to you showed its books; null while it does. */
 const shownM = (a?: Approach): number | null => (a?.refused ? a.seenM ?? a.q : null);
 
-/** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
+/** A lender sells it: no owner's books or manner are the seller's. */
 const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
 
 function RollBlock({ bbl, rec, ip, px }: { bbl: string; rec: ParcelRecord; ip: ReturnType<typeof inPlace>; px: number }) {
@@ -1389,10 +1392,10 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max, % of price</th></tr></thead>
+        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n">Max, % of price</th></tr></thead>
         <tbody>
           {choices.filter((p) => showAll || real(p.id) || p.id === picked)
-            .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
+            .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).allInPct - quoteOf(b.id).allInPct).map((p) => {
             const q = quoteOf(p.id);
             const desk = lenderByName(game, p.lender);
             const sp = desk ? stayingPower(game, desk) : null;
@@ -1402,7 +1405,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} /><Mark kind="lender" name={p.lender} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</span>}</label></td>
                 <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
-                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
+                {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{q.allInPct.toFixed(2)}%</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
               </tr>
             );
           })}
@@ -1425,7 +1428,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
       {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
-      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef, selected)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
+      {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {((100 * selected.pointsFee) / principal).toFixed(2)} points. {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>{overWords(selected.over)}. {loanFacts(prodDef, selected)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
       {!pending && product !== null && picked !== product && <div className="pf-buy-small pf-warn" role="status">{PRODUCTS.find((p) => p.id === product)?.lender ?? "Your lender"} no longer offers this loan. {picked === "cash" ? "All cash" : prodDef?.lender} picked.</div>}
       {!pending && product === null && why && <div className="pf-buy-small">{why}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.{product === null && picked === "cash" ? " All cash selected." : ""}</div>}

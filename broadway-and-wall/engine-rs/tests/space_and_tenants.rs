@@ -60,7 +60,7 @@ fn a_teardown_takes_its_tenants_off_the_count() {
             s.rivals[ri].cash = JsNum(1e9);
             let (was_stock, was_let): (Vec<f64>, Vec<f64>) = USES.iter().map(|u| (stock(s, u), occupied(s, u))).unzip();
             let in_it: Vec<(f64, f64)> = USES.iter().map(|u| (lots::use_rentable_sf(&rec, u), let_on(s, &b, u))).collect();
-            let plan = devplan::underwrite_development(s, p, &b, "multifamily", 6.0, 0.6, None, 0.0, None, 0.5, None).expect("a plan").plan;
+            let plan = devplan::underwrite_development(s, p, &b, "multifamily", 6.0, 0.6, None, 0.0, None, 0.5, None, None).expect("a plan").plan;
             groundbreak::break_ground(s, p, ri, &b, &rec, "multifamily", &plan, true, false, None);
             println!("{k}: {b}, {let_:.0} of {sf:.0} sf let: {:.0} occupied of {:.0}", occupied(s, k), stock(s, k));
             assert!(occupied(s, k) <= stock(s, k) + 0.01, "{k}: {:.0} sf occupied of {:.0} once {b} is down", occupied(s, k), stock(s, k));

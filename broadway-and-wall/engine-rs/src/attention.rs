@@ -109,9 +109,9 @@ fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
         || h.groundRentOut.is_some() || h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) || s.merged.as_ref().is_some_and(|m| m.get(&h.bbl).is_some())
 }
 /// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
-/// is checked where the package is sold, and a private owner does not fail.
+/// is checked where the package is sold.
 fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
-    if o.pkg == Some(true) || o.firmId.as_deref().and_then(crate::month::privatebuyers::of_key).is_some() { return false; }
+    if o.pkg == Some(true) { return false; }
     match (o.firmId.as_deref().filter(|x| !x.is_empty()), o.from.as_deref().filter(|x| !x.is_empty())) {
         (Some(id), _) => !s.rivals.iter().any(|r| r.id == id && r.failedM.is_none()),
         (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),
@@ -209,7 +209,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         if !watched(s, &li.bbl) { continue; }
         let a = addr(s, p, &mut snap, &li.bbl);
         let label = if li.reason.as_ref().map(|r| r.as_str()) == Some("receiver") {
-            format!("Watchlist: {a} for sale, bank-owned, {}{}", money(li.ask.0), li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))
+            format!("Watchlist: {a} for sale{} {}{}", if crate::month::portfolios::wound_up(li).is_some() { " at" } else { ", bank-owned," }, money(li.ask.0), li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))
         } else { format!("Watchlist: {a} for sale at {}", money(li.ask.0)) };
         out.push(item(format!("watch:{}:{}", li.bbl, ns(li.listedM.0)), label));
     }
@@ -314,7 +314,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let off = match li.mark { Some(m) if m.0 > 0.0 => round((1.0 - li.ask.0 / m.0) * 100.0), _ => 0.0 };
         let a = addr(s, p, &mut snap, &li.bbl);
         out.push(Item { soft: Some(true), ..item(format!("reo:{}:{}", li.bbl, ns(li.listedM.0)),
-            format!("Bank-owned: {a} for sale at {}{}{}", money(li.ask.0), if off >= 3.0 { format!(", {}% under appraised value", ns(off)) } else { String::new() },
+            format!("{}: {a} for sale at {}{}{}", if crate::month::portfolios::wound_up(li).is_some() { "Liquidation" } else { "Bank-owned" }, money(li.ask.0), if off >= 3.0 { format!(", {}% under appraised value", ns(off)) } else { String::new() },
                 li.receiverFor.as_ref().filter(|x| !x.is_empty()).map_or(String::new(), |x| format!(" ({x})")))) });
     }
     let holdings: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
@@ -419,7 +419,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             let for_m = month - x.listedM.0;
             let bid = match bids.first() {
                 Some(top) => format!("{} bid{}, best {}, countered at asking by your broker", ns(bids.len() as f64), plural(bids.len() as f64), money(top.price.0)),
-                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() })),
+                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else {
+                    format!(". Broker expects no bid today{}", x.near.map_or(String::new(), |n| format!(", the most any firm would offer is {}", money(n.0))))
+                })),
             };
             out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, {bid}", ns(for_m), plural(for_m), money(x.ask.0))) });
         }
@@ -690,7 +692,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let head = match (p, snap.as_mut(), dv.as_mut()) {
             (Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::comes_to_a_head(s, dv, p, sn, &w.bbl),
             _ => None,
-        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false });
+        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false, monthly: 0.0 });
         let left = head.m.map_or(f64::INFINITY, |m| max(0.0, m - month));
         // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE: the row said "within 1 month" for seven months running
         let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());
@@ -825,7 +827,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if crate::month::credit::fund_purse(s, Some(h)) { continue; }
             monthly += loan_pmt(&h.loan) + mezz_pmt(h);
         }
-        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
+        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * crate::month::pricing::loc_rate(s)) / 100.0 / 12.0;
         // (debt service draws the line when cash is out, so what is free on it is cover: a firm that had just paid $324K down on
         // it, with $2.4M free, was stopped for being short)
         let free = match (p, snap.as_mut(), dv.as_mut()) { (Some(p), Some(sn), Some(dv)) => max(0.0, crate::month::credit::loc_available(s, dv, p, sn)), _ => parked_on_line(s) };

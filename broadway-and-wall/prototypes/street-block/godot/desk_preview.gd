@@ -352,6 +352,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
 	camera.environment.glow_enabled = city_light.glow_enabled and not read
 	var photo := _take_look(read)
+	camera.set_cull_mask_value(14,photo and snug)      # (layers.gd CARD)
 	if photo and snug:
 		_photo_card()
 	elif snug or read:
@@ -386,7 +387,7 @@ func _take_look(read: bool) -> bool:
 	_curved = photo
 	var air := camera.environment
 	air.tonemap_mode = city_light.tonemap_mode if not read else Environment.TONE_MAPPER_AGX
-	air.adjustment_color_correction = city_light.adjustment_color_correction if not read else null
+	air.adjustment_color_correction = null if read else PhotoLook.curve() if photo else city_light.adjustment_color_correction      # (not the warm one of a street the eye stands in)
 	for k in ["glow_blend_mode","glow_intensity","glow_bloom","glow_hdr_threshold"]: air.set(k,city_light.get(k))
 	return photo
 

@@ -1,6 +1,6 @@
 //! A FAILED FIRM'S MONTH (RUST_PORT_PLAN.md phase 3, item 6): rivals.ts
 //! `deadFirmMonth` (pulled out of tickRivals as it was) — firmRecord.ts
-//! `deadRecordMonth`, the epilogue, rivals.ts `settleEstate` (lenders.ts
+//! `deadRecordMonth`, rivals.ts `settleEstate` (lenders.ts
 //! `creditLenderRecovery`), and the receiver's releases: each desk's share of
 //! the book over its REO window, the dearest to carry first.
 
@@ -71,13 +71,6 @@ pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut Stre
     }
     if let Some(rec) = s.rivals[i].record.as_mut() {
         if s.month.0 > rec.end.as_ref().unwrap().m.0 + RECORD_WINDOW_M && !rec.cf.is_empty() { rec.cf = Vec::new(); rec.ik = None; }
-    }
-    let r = &mut s.rivals[i];
-    if r.epilogueM.is_none() && r.bbls.is_empty() { r.epilogueM = Some(s.month); }
-    if r.epilogueM.map(|v| v.0) == Some(s.month.0) {
-        let text = format!("Former partners of {} (wound up {}) are bidding at foreclosure auctions, small and all cash.",
-            r.name, crate::fmt::number_to_string(T::START_YEAR + (r.failedM.unwrap().0 / 12.0).floor()));
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
     // the commissions its last leases were billed are not carried: it has no books left to enter them in
     let id = s.rivals[i].id.clone();

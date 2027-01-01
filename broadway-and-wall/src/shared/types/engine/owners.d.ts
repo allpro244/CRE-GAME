@@ -61,6 +61,9 @@ export declare function register(s: GameState, parcels: ParcelTable): Holder[];
  * does not carry non-earning land in a portfolio it has to report a yield on;
  * families, partnerships and builders do, and between them they are who owns
  * the vacant frontage in every city that has any.
+ *
+ * While a lender, a trust or a receiver is selling it (engine-rs month/owners.rs
+ * named_on) it is theirs: kind "lender", and no private owner is named.
  */
 export declare function holderOf(s: GameState, parcels: ParcelTable, bbl: string): Holder | null;
 /**

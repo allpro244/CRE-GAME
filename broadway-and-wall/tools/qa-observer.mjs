@@ -69,12 +69,14 @@ export function prepareQA(app,root,write=true){
  edit("streetloans","s.holderCash.as_mut().unwrap().set(id, JsNum(round(max(0.0, min(c, cap)))));",`
    let who=format!("holder:{}",id);
    crate::journal::post(&who,"cash","operations","x:property",flow.map_or(0.0,|f|f.0/12.0),"");
-   crate::journal::post(&who,"cash","ownerDraw","x:proprietors",min(c,cap)-c+_kept,"");
+   crate::journal::post(&who,"cash","rateCap","x:hedge",-caps,"");
+   crate::journal::post(&who,"cash","ownerDraw","x:proprietors",min(c,cap)-c,"");
    crate::journal::post(&who,"cash","ownerFunds","x:proprietors",max(0.0,min(c,cap))-min(c,cap),"");
    crate::journal::post(&who,"cash","round","x:round",round(max(0.0,min(c,cap)))-max(0.0,min(c,cap)),"");`);
- // what an owner puts by is the same money in another pocket (test/money-audit.mjs adds the two): its writes, and no leg
- edit("privatebuyers","all.set(id, GameStateHolderSavedEntry {",'crate::journal::wrote(format!("holder:{}",id),"cash",usd,"privatebuyers.rs put_by");');
- edit("streetloans","super::privatebuyers::spend(s, &x.holderId, gap);",`
+ // a deposit handed back that its owner has taken home since: its own people pay in what the account lacks
+ edit("firmreview","cash.set(holder, JsNum(max(0.0, round(was + amt))));",`
+   crate::journal::post(&format!("holder:{}",holder),"cash","ownerFunds","x:proprietors",max(0.0,round(was+amt))-(was+amt),"");`);
+ edit("streetloans","                spend(s, &x.holderId, gap);",`
    crate::journal::post(&format!("holder:{}",x.holderId),"cash","repay",&format!("bank:{}",x.lender),-gap,&x.bbl);`);
  edit("streetloans","payoff = min(x.balance.0, px - costs);",`
    let paid=min(x.balance.0,px-costs);
@@ -232,7 +234,7 @@ export function prepareQA(app,root,write=true){
  edit("devdesk","let uncapped = min(d.4, base * d.3);","let uncapped = crate::journal::lending() * min(d.4, base * d.3);",true);
  edit("streetread","let now = fixed(max(0.0, min(d.4, base * d.3)), 3);","let now = fixed(max(0.0, crate::journal::lending() * min(d.4, base * d.3)), 3);",true);
  edit("room","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, cap, lenders::lender_appetite(s, n)))","T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, crate::journal::lending() * cap, lenders::lender_appetite(s, n)))",true);
- edit("../land/value","let uncapped = min(DESK_CAP, base * DESK_SCALE);","let uncapped = crate::journal::lending() * min(DESK_CAP, base * DESK_SCALE);",true);
+ edit("../land/value","let uncapped = min(cap, base * scale);","let uncapped = crate::journal::lending() * min(cap, base * scale);",true);
  for(const [file,anchor,legs,mode="before",code=""] of POSTINGS){
    const path=normalize(join(dest,"src/month",file+".rs")), text=get(path), n=text.split(anchor).length-1;
    if(!there(file,anchor,n,mode==="all"?n>0:n===1)) continue;

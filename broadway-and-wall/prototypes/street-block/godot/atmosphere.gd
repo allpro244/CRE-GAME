@@ -67,6 +67,7 @@ var _snow := 0.0
 var _cover := 0.35
 var _haze := 1.0
 var view_dist := 0.0            # the map camera's distance (city.gd); 0 at street level and walking
+var _eye_off := 0.0             # the same, but 1.6 times the eye's height where it looks along a street from just above it
 var _fog_street: Array = []     # the weather's haze as seen from the street: begin, end, density, height density
 var _sat := 1.0
 var _captured_revision := -1
@@ -647,6 +648,8 @@ func _update() -> void:
 	# of this range (water.gdshader).
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
+	var plain := tier == 0 or (is_instance_valid(world) and str(world.get("finish_quality")) in ["low", "medium"])
+	harbour.wear(water_mats, PhotoLook.has("sea"), 0.0 if plain else 60.0 if tier == 2 else 30.0, self)
 	for m in water_mats:
 		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.34))
 		m.set_shader_parameter("distant_sea",sea_color)
@@ -790,6 +793,7 @@ func _process(delta: float) -> void:
 
 func _frame_work(delta: float) -> void:
 	_street_light_step()
+	harbour.step(delta, get_parent().get("city_drawn") != false)
 	if _air_day: _look_fog()
 	if not _hid:
 		_hid = true
@@ -830,26 +834,37 @@ var street_light := CityLight.new()
 var street_light_on := false
 
 func lights_streets(t: int) -> bool: return t == 2 and CityLight.possible() and PhotoLook.has("light")
+func mirrors_windows(t: int) -> bool: return t >= 1 and not PhotoLook.lean and PhotoLook.has("glass")
+
+
+# Does the water find the town in its mirror by itself (sea_waves.gd)? Not on Medium, nor on a card without compute.
+func _own_mirror() -> bool: return PhotoLook.has("sea") and not PhotoLook.lean and harbour.possible()
 
 
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and lights_streets(tier) and not day.is_empty()
 	street_light_on = on
-	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on)
+	if is_instance_valid(world) and world.has_method("step_field"): world.step_field(on, mirrors_windows(tier))
 	if probe:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
-		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
+		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
+		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+		if PhotoLook.has("sea"): mirrors &= ~Layers.WATER      # (on Medium too: under the probe the harbour stayed blue up to a straight edge 6 km off)
+		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
+		var wanted := tier >= 1 and mirrors != 0
+		if wanted and not probe.visible: _probe_hours = -100.0
+		probe.visible = wanted
 	if not on:
 		street_light.end()
+		RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(1.0, 0.0, 1.0, 0.0))      # (glass reads it at every setting)
 		return
 	street_light.strength(1.0)
 	bounce_light.visible = false
 	sky_light.visible = false
 	street_light.light(day)
-	var hold := PhotoLook.HOLD if PhotoLook.has("camera") else Vector2(1.0, 0.0)
-	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, day.dome_light.dot(Vector3(0.3, 0.59, 0.11)), 0.0))
+	_open_dome = day.dome_light.dot(Vector3(0.3, 0.59, 0.11))
+	_hold_shade()
 	if is_instance_valid(world):
 		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
 		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
@@ -883,7 +898,6 @@ var meter: CameraAttributesPractical      # city.gd's
 
 func _photo_camera(el: float, dull: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.adjustment_color_correction = PhotoLook.curve()
 	env.adjustment_saturation = 1.0
 	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
@@ -893,6 +907,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
 	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze, month)) * lerpf(1.0, 2.6, dull)
+	_closed = dull
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
 	_open_up()
 
@@ -907,10 +922,15 @@ var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
 func _look_up(delta: float) -> void:
-	if not PhotoLook.has("camera") or view_dist > 250.0 or not is_instance_valid(world): return
 	var cam := get_viewport().get_camera_3d()
+	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
+		var off := maxf(cam.global_position.y, 0.0) * 1.6
+		if absf(off - _eye_off) > 0.5 + 0.02 * _eye_off:
+			_eye_off = off
+			_open_up()
+	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	if cam == null or (meter != null and cam.attributes == meter): return
-	var at := cam.global_position - cam.global_basis.z * view_dist
+	var at := cam.global_position - cam.global_basis.z * minf(view_dist, _eye_off * 2.0)
 	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
 		var field = world.get("reflection_field")
 		if field == null or field.image == null: return
@@ -921,14 +941,32 @@ func _look_up(delta: float) -> void:
 	_open_up()
 
 
+# how near a street the eye is: 1 from 60 m down, 0 from 250 m up
+func _nearness() -> float:
+	return 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
+
+
+var _open_dome := 1.0      # the sky's light on an open place
+var _closed := 0.0         # how far the cloud has closed: under a lid of it all light is shade, and there is none to open up for
+
+func _hold_shade() -> void:
+	if not street_light_on: return
+	var hold := Vector2(lerpf(PhotoLook.HOLD.x, PhotoLook.HOLD_NEAR, _nearness() * (1.0 - _closed)), PhotoLook.HOLD.y) if PhotoLook.has("camera") else Vector2(1.0, 0.0)
+	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, _open_dome, 0.0))
+
+
 func _open_up() -> void:
+	_hold_shade()
 	if not PhotoLook.has("camera"): return
-	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(view_dist, 1.0)))
+	var near := _nearness()
+	var curve := PhotoLook.curve(near * (1.0 - _closed))
+	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
+		# The mean light of 17 daylight photos of New York's streets is 0.28 of white, that of 27 from the air 0.22 to 0.25.
 		# (100 of its scale is a mean light of 0.125)
-		var aim := 0.21 / _gain
+		var aim := lerpf(0.225, 0.28, near) / _gain
 		meter.auto_exposure_scale = aim
 		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 2.4, near))      # (so many stops more, at most)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
@@ -956,7 +994,9 @@ const CityAir := preload("res://city_air.gd")
 var compositor := Compositor.new()       # city.gd's camera has it
 var city_air: CompositorEffect
 var shafts := false                      # the look before has light shafts (set_tier)
-var _air_day := {}                       # the light of the haze while the engine's fog stands in for the pass
+var _air_day := {}                       # the light of the haze
+var _air_fog := false                    # the engine's fog stands in for the pass
+var _haze_from := -1e9                   # how far off it begins, as last told
 
 func _photo_air(day: Dictionary) -> void:
 	var on := PhotoLook.has("air") and not day.is_empty()
@@ -970,24 +1010,41 @@ func _photo_air(day: Dictionary) -> void:
 	# (see-through things are drawn after the pass: those seen from afar thin out by as much)
 	RenderingServer.global_shader_parameter_set("air_lost", PhotoLook.lost(_haze, day.clear) if pass_on else 0.0)
 	env.volumetric_fog_enabled = shafts and not on
-	_air_day = day if on and not pass_on else {}
-	if _air_day:
+	_air_day = day if on else {}
+	_air_fog = on and not pass_on
+	_haze_from = -1e9
+	if _air_fog:
 		# (the engine's fog has one colour for the whole picture: what is seen to the horizon, sea and far land, brings its own)
 		RenderingServer.global_shader_parameter_set("day_low", Vector4(day.low.x, day.low.y, day.low.z, PhotoLook.lost(_haze, day.clear)))
-		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = PhotoLook.lost(_haze, day.clear)
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_curve = 0.5
 		env.fog_aerial_perspective = 0.0
 		env.fog_sun_scatter = 0.0
 		env.fog_height_density = 0.0
-		_look_fog()
+	if on: _look_fog()
 
 
 func _look_fog() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var v := -cam.global_transform.basis.z if cam else Vector3(0, -0.6, -0.8)
-	# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
-	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
-	if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+	if _air_fog:
+		# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
+		var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
+		if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+	# It begins where the pass does (city_air.gd CLEARED), and the shaders that lay their own are told: sea and far land on Low and
+	# Medium, from High up what is see-through and comes after the pass.
+	var from: float = CityAir.CLEARED * CityAir.nearest_ground(cam.global_position.y, v, cam.global_basis.y / cam.get_camera_projection().y.y) if cam else 0.0
+	if absf(from - _haze_from) <= 1.0 + 0.02 * from: return
+	_haze_from = from
+	RenderingServer.global_shader_parameter_set("day_side", Vector4(_air_day.side.x, _air_day.side.y, _air_day.side.z, from))
+	if not _air_fog: return
+	# The engine's exponential fog can't begin there, its depth fog can: with a curve of 0.5 and this end it takes what the haze
+	# takes to within an eighth, over the 18 km it reaches on a clear day.
+	var lost := PhotoLook.lost(_haze, _air_day.clear)
+	var dull := smoothstep(1e-4, 4e-4, lost)
+	env.fog_density = lerpf(0.8, 1.0, dull)      # (the most it takes: in rain, snow and fog all)
+	env.fog_depth_begin = from
+	env.fog_depth_end = from + lerpf(1.386, 2.4, dull) / lost
 
 
 # all of it at once, for a picture
@@ -1011,8 +1068,10 @@ func _street_light_step() -> void:
 
 # ------------------------------------------------------------------ reflections and water
 
+var harbour := preload("res://sea_waves.gd").new()      # the water of the photographic look
+
 func _refresh_probe() -> void:
-	if probe == null or tier == 0:
+	if probe == null or tier == 0 or not probe.visible:
 		return
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
@@ -1073,17 +1132,20 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.enable_shadows = false
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
-		street_probe.cull_mask = 1 | Layers.REFLECTION_ONLY
+		street_probe.cull_mask = 1 | Layers.WATER | Layers.REFLECTION_ONLY
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
 	street_probe.intensity = seen
+	var mirrors := 0xFFFFF & ~Layers.WATER if _own_mirror() else 0xFFFFF      # (_street_light)
+	if street_probe.reflection_mask != mirrors: street_probe.reflection_mask = mirrors
 	street_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR
 	street_probe.ambient_color = env.ambient_light_color
 	street_probe.ambient_color_energy = env.ambient_light_energy
 	if f.distance_to(_sprobe_at) > 30.0 and Time.get_ticks_msec() >= _sprobe_ms:
 		_sprobe_at = f
 		_sprobe_ms = Time.get_ticks_msec() + STREET_EVERY
+		if probe == null or not probe.visible: _near_in_reflection(f)      # (else the city's reflection has seen to it)
 		# the box sits on the street; it captures from eye height (2 m)
 		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
 		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)
@@ -1123,7 +1185,8 @@ func _far_look() -> void:
 		far_shore.begin(_coast[0], _coast[1], _coast[2])
 	if is_instance_valid(far_shore):
 		far_shore.visible = on
-		if on: far_shore.set_tier(0 if PhotoLook.lean else tier)
+		var full: bool = tier == 2 and is_instance_valid(world) and world.get("finish_quality") in ["extreme", "ultra"]
+		if on: far_shore.set_tier(0 if PhotoLook.lean else 3 if full else tier)
 	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 
@@ -1162,7 +1225,7 @@ func _ensure_city_probe() -> void:
 		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR   # (unless every spot has its own: _street_light)
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		probe.cull_mask = 1 | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
+		probe.cull_mask = 1 | Layers.WATER | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
 		add_child(probe)
 		probe.visible = tier >= 1
 
@@ -1196,12 +1259,16 @@ func _shore_field() -> void:
 	var far := _blurred(img, 16)      # ~30 m
 	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
 	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
-	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	# the share of land round each spot, a true mean (the others read single points, and along the bank calm water came in blocks)
+	var calm: Image = img.duplicate()
+	for i in 4: calm.shrink_x2()
+	# one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
 	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
-		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight), ImageTexture.create_from_image(calm)]
 	for m in water_mats:
 		m.set_shader_parameter("shore_near", texs[0])
 		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_calm", texs[4])
 		m.set_shader_parameter("shore_soft", texs[2])
 		m.set_shader_parameter("shore_tight", texs[3])
 		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))
@@ -1270,7 +1337,7 @@ func _make_cloud_shadows() -> void:
 	clouds.upper_fade = 0.0
 	clouds.lower_fade = 0.0
 	clouds.distance_fade_enabled = false
-	clouds.cull_mask = 1 | Layers.SMALL | Layers.REFLECTION_ONLY
+	clouds.cull_mask = 1 | Layers.WATER | Layers.SMALL | Layers.REFLECTION_ONLY
 	add_child(clouds)
 	clouds.position = Vector3(0, 300.0, 0)
 	_cloud_shadow_look(0.0)
@@ -1544,11 +1611,16 @@ func _physics_process(_d: float) -> void:
 # The camera can be hundreds of metres from the selected property.
 # Measure the clear foreground from the focus as the player zooms out.
 func set_view_dist(d: float) -> void:
-	if is_equal_approx(d,view_dist):
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var off := minf(d, maxf(cam.global_position.y, 0.0) * 1.6) if cam != null else d
+	var moved := not is_equal_approx(d,view_dist)
+	if not moved and absf(off - _eye_off) <= 0.02 * _eye_off:
 		return
 	view_dist = d
-	_view_fog()
-	_near_light()
+	_eye_off = off
+	if moved:
+		_view_fog()
+		_near_light()
 	_open_up()
 
 

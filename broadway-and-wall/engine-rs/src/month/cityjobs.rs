@@ -279,6 +279,11 @@ pub(super) fn lot_owed(s: &GameState, ri: usize, bbl: &str) -> (f64, f64) {
 ///
 /// `first_draw` of it comes out of the new loan, the rest and the early charge out of the firm's purse; `partners` pay
 /// their part of the rest where it is part of the deal they signed.
+/// What this lender gets back when a firm's loan on a lot is paid off: its own part, where the loan is its.
+pub(super) fn lot_loan_at(s: &GameState, ri: usize, bbl: &str, lender: &str) -> f64 {
+    s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[ri].id && x.lender == lender && x.heldBy.is_none())
+        .map_or(0.0, |x| super::rivaldebt::kept(x.balance.0, x.share))
+}
 pub(super) fn retire_lot_loan(s: &mut GameState, ri: usize, bbl: &str, first_draw: f64, lender: &str, partners: bool) {
     let (owed, early) = lot_owed(s, ri, bbl);
     if !(owed > 0.0) { return; }
@@ -317,16 +322,6 @@ pub(super) fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {
 fn draw_for(s: &mut GameState, ri: usize, need: f64) {
     let d = line_draw_for(s, ri, need);
     if d > 0.0 { super::rivaldebt::draw_line(s, ri, d); }
-}
-
-/// proforma.ts constructionRatePct on a named desk.
-fn construction_rate_on(e: &Econ, name: &str) -> f64 {
-    let n = if T::get(T::CONSTRUCTION_DESK_SPREAD, name).is_some() { name } else { T::CONSTRUCTION_LENDER };
-    let spread = match e.deskPx.as_ref().and_then(|d| d.get(n)) {
-        Some(px) => super::pricing::live_spread(px, "construction", None),
-        None => T::get(T::CONSTRUCTION_DESK_SPREAD, n).unwrap(),
-    };
-    super::pricing::bank_rate_pct(e.indexRate.0, spread, 0.0, 0.0, 0.0)
 }
 
 fn job(s: &mut GameState, ji: usize) -> &mut GameStateCityJobsItem { &mut s.cityJobs.as_mut().unwrap()[ji] }
@@ -396,16 +391,18 @@ pub fn fund_jobs(s: &mut GameState) {
                 let equity_left = max(0.0, o(j.equityLeft, 0.0));
                 let held = j.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
                 let rc = max(0.0, s.rivals[ri].cash.0);
-                let desk = super::room::open_construction_desks(s).into_iter().filter(|d| d.0 != held).find(|d| {
-                    let gross = d.1 * o(j.cost, 0.0);
-                    let new_money = gross - o(j.debt, 0.0);
+                // the cheapest that lends enough to finish it on what the firm has, as yours is (devmonth.rs)
+                let quotes = super::devdesk::construction_quotes(s, &super::devdesk::asker(s, Some(&firm)), j.mix.as_ref().unwrap_or(&crate::state::JsMap::new()), o(j.cost, 0.0));
+                let desk = quotes.into_iter().filter(|q| q.open && q.lender != held).filter(|q| {
+                    let new_money = q.ltc_max * o(j.cost, 0.0) - o(j.debt, 0.0);
                     new_money > 0.0 && new_money + equity_left + rc >= to_complete
-                });
-                if let Some(d) = desk {
-                    let rate = construction_rate_on(&s.econ, d.0);
+                }).reduce(|a, b| if b.all_in() < a.all_in() { b } else { a });
+                if let Some(q) = desk {
                     let j = job(s, ji);
-                    j.lender = Some(d.0.to_string());
-                    j.ratePct = Some(JsNum(rate));
+                    j.lender = Some(q.lender.to_string());
+                    j.ratePct = Some(JsNum(q.rate_pct));
+                    super::devdesk::sign_job(s, ji, q.spread, q.open_spread, 0.0);
+                    let j = job(s, ji);
                     j.repudiatedM = None;
                     j.replaceM = None;
                 }
@@ -456,7 +453,10 @@ pub fn fund_jobs(s: &mut GameState) {
             j.spent = Some(JsNum(o(j.spent, 0.0) + spend));
             j.slipCash = None; j.slipM = None;
         }
-        let j = &s.cityJobs.as_ref().unwrap()[ji];
+        // (a loan signed at a spread floats over the short rate while it builds, as yours does)
+        let rate = { let j = &s.cityJobs.as_ref().unwrap()[ji]; j.ratePct.map(|r| super::devdesk::this_month(&s.econ, j.spread, r)) };
+        let j = job(s, ji);
+        j.ratePct = rate;
         let cap = round(o(j.debt, 0.0) * o(j.ratePct, 8.0) / 100.0 / 12.0);
         if cap > 0.0 {
             let debt = o(j.debt, 0.0);

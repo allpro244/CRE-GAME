@@ -53,7 +53,7 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::CLOSE_WINDOW_M, product, 0.5, Some(ltv_max))?;
+        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::CLOSE_WINDOW_M, product, 0.5, Some(ltv_max), None)?;
         u.financeable.then_some((u.plan.basis_total, u.plan.ltc))
     });
     for ((bbl, ask), f) in ws.iter().zip(found) { if let Some((basis, ltc)) = f { fr::note_opening(s, bbl, basis, ltc, Some(*ask)); } }
@@ -210,7 +210,7 @@ fn would_be(s: &GameState, row: &str, raised: f64, site: &str) -> Rival {
     let holds = row == "developer_owner";
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
         if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
-    new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career)
+    new_rival(s, &name, &founder, builder_prof_of(row), row, raised, super::firmentry::founded_ltv(s, &format!("r{}", s.rivals.len()), row), Some(site), &career)
 }
 /// dev.ts newBuilderFirm: an old register's builder becomes a firm, its own habits and its free money.
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {

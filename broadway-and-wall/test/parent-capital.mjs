@@ -65,7 +65,9 @@ const n1 = desk(g, NAT);
 check(legs.length === 1 && legs[0].cp === "x:parent" && legs[0].d > 0, `the parent's capital is on the money audit (${legs.map((x) => `${x.cp} ${M(x.d)}`).join(", ") || "no leg"})`);
 check((n1.parentYr ?? 0) > 0 && n1.capital > cap0, `the parent put in ${M(n1.parentYr ?? 0)} (capital ${M(cap0)} -> ${M(n1.capital)})`);
 const room1 = E.deskRoom(g, n1, "probe-borrower");
-check(room1 >= amount * 0.95, `...and the desk now has room for the loan (${M(room1)})`);
+// (the month is over: what it has signed for others since it had the money is no longer there to lend)
+const lent = n1.wrote ?? 0;
+check(room1 + lent >= amount * 0.95, `...and the desk had room for the loan (${M(room1)}, after ${M(lent)} lent since)`);
 check(!(n1.parentCall > 0), "the call is answered and cleared");
 
 // No more calls: what the desk does not lend goes back.

@@ -46,13 +46,16 @@ fn live_fund(s: &GameState) -> Option<&PlayerFund> {
     let f = s.fund.as_ref().and_then(|f| f.val())?;
     if f.settled == Some(true) || s.month.0 > f.investEndM.0 { None } else { Some(f) }
 }
+/// The split picked for this deal, or set for the next one.
+fn split_set(s: &GameState, bbl: &str) -> Option<f64> {
+    s.fundPicks.as_ref().and_then(|m| m.get(bbl)).copied().or(s.fundSplit).map(|v| v.0).or(s.fundPay.map(|on| if on { 1.0 } else { 0.0 }))
+}
 /// fund.ts fundSplitOf: the fund's share of this purchase, 0-1, while the fund is buying. Your pick on the deal; else
 /// the split a save or a test set for the next deal; else the fund, when it can pay for all of it with the largest
 /// loan in town, and you when it cannot.
 pub fn fund_split_of(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64) -> f64 {
     let Some(f) = live_fund(s) else { return 0.0 };
-    let set = s.fundPicks.as_ref().and_then(|m| m.get(bbl)).copied().or(s.fundSplit).map(|v| v.0).or(s.fundPay.map(|on| if on { 1.0 } else { 0.0 }));
-    if let Some(v) = set { return if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }; }
+    if let Some(v) = split_set(s, bbl) { return if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }; }
     // (a deposit it has already paid is its money too)
     let posted = s.talks.as_ref().and_then(|t| t.get(bbl)).and_then(|t| t.fundDeposit).map_or(0.0, |v| v.0);
     let have = max(0.0, f.cash.0) + max(0.0, f.uncalled.0) + posted;
@@ -167,30 +170,39 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 
 /// debt.ts playerRate: the coupon after the other desks' quotes are matched (the sheet's, and the matched).
 #[allow(clippy::too_many_arguments)]
-pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64) {
-    let r = player_rate_offers(s, p, sheet_pct, amount, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal, old);
+pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64) {
+    let r = player_rate_offers(s, p, sheet_pct, amount, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old);
     (r.0, r.1)
 }
 /// `player_rate`, and the quotes it was held to.
 #[allow(clippy::too_many_arguments)]
-fn player_rate_offers(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>,
-    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> (f64, f64, Vec<super::quote::Contest>) {
-    let offers = super::balloon::player_offers(s, p, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal, old);
-    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_of(s, &p, sheet_pct, super::tables::HOLD_YR) };
+pub fn player_rate_offers(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, read: super::quote::Reading, klass: Option<&str>,
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, purse: Option<super::liquid::Purse>, appraisal: Option<f64>, old: Option<super::rivaldebt::PaidOff>) -> (f64, f64, Vec<super::quote::Contest>) {
+    let offers = super::balloon::player_offers(s, p, price, noi_yr, read, klass, stab, guarantor, purse, appraisal, old, amount);
+    let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None, over: super::quote::over_usual(s, p, sheet_pct, amount, price, klass).all() };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct, offers)
 }
 
-/// What the money costs a year, all in: the coupon and what `over_of` adds to it over ten years, by which every offer
-/// in town is weighed.
-pub fn all_in_cost_pct(s: &GameState, p: &super::quote::Product, rate_pct: f64) -> f64 { crate::jsnum::fixed(rate_pct + super::quote::over_of(s, p, rate_pct, super::tables::HOLD_YR), 2) }
+/// What a loan of `amount` on a building worth `value` costs you a year, all in: the coupon and what `over_usual` adds to it
+/// over ten years, by which every offer in town is weighed. Like them (quote.rs spread_of), each loan is weighed over its own
+/// benchmark: a floating coupon counts at the ten-year rate and its spread, not at today's short rate (`floating_for`), or a
+/// floating loan would be the cheapest on the page whenever short rates are low and never the one the town takes.
+pub fn all_in_cost_pct(s: &GameState, p: &super::quote::Product, rate_pct: f64, amount: f64, value: f64, klass: Option<&str>) -> f64 { all_in_of(s, p.id, rate_pct, &super::quote::over_usual(s, p, rate_pct, amount, value, klass)) }
+pub fn all_in_of(s: &GameState, product: &str, rate_pct: f64, over: &super::quote::Over) -> f64 { crate::jsnum::fixed(rate_pct + floating_for(s, product) + over.all(), 2) }
+/// What a floating loan's coupon is short of the same spread over the ten-year rate (under nought when short rates are higher); nothing on a fixed one.
+pub fn floating_for(s: &GameState, product: &str) -> f64 { super::quote::spread_of(s, product, 0.0) + s.econ.indexRate.0 }
 
 /// actions.ts buyQuote: the loan a desk writes you on a purchase, and what the closing asks of you.
 #[derive(Clone, Debug, Default)]
 pub struct BuyQuote {
     pub principal: f64, pub rate_pct: f64, pub sheet_pct: Option<f64>, pub equity: f64, pub deposits: f64, pub cap_premium: f64, pub points_fee: f64,
     pub bind: &'static str, pub ltv_cap: f64, pub uw_dscr: f64, pub appraised: f64, pub uw_basis: f64, pub overpay: f64, pub all_in_pct: f64,
+    /// what it costs a year besides its rate, part by part
+    pub over: super::quote::Over,
     pub uw_noi: f64, pub model_bound: bool, pub req_dscr: f64, pub stab_value: f64, pub stab_noi: f64,
+    /// the dollars your cash after closing falls short of what this lender asks (liquid.rs), where that is why it lends nothing
+    pub cash_short: f64,
     /// the share of its loan the lender keeps lending on these leases (balloon.rs collateral_haircut_why), and why less than all
     pub hair: f64, pub hair_why: Option<String>, pub sheet_why: Option<String>, pub advance_why: Option<String>, pub guarantor_why: Option<String>,
     /// the other lenders' quotes the rate was held to
@@ -202,6 +214,15 @@ fn nw(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) -> f64 {
     let mut dv = super::streetmonth::DeskViews::new(p);
     let mut snap = super::lots::TownSnap::new(s, p);
     super::networth::net_worth(s, &mut dv, p, &mut snap)
+}
+/// What can be paid on a purchase: your cash and your line, a deposit paid already, and the fund's money unless you keep the
+/// fund out of the deal.
+fn reach(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) -> f64 {
+    let mut dv = super::streetmonth::DeskViews::new(p);
+    let mut snap = super::lots::TownSnap::new(s, p);
+    let paid = s.talks.as_ref().and_then(|t| t.get(bbl)).and_then(|t| t.deposit).map_or(0.0, |v| v.0);
+    let own = super::credit::fundable_now(s, &mut dv, p, &mut snap, true) + paid;
+    match live_fund(s) { Some(f) if split_set(s, bbl).is_none_or(|k| k > 0.0) => own + max(0.0, f.cash.0) + max(0.0, f.uncalled.0), _ => own }
 }
 pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, lev: f64) -> BuyQuote {
     use super::{playerquote as pq, quote as qt};
@@ -215,7 +236,8 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let ltv0 = |s: &GameState| pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0);
     let no_loan = |s: &GameState, bind: &'static str, rate: f64| BuyQuote { rate_pct: rate, bind, ltv_cap: ltv0(s), ..base.clone() };
     if !pq::product_open(s, &prod) || !qt::window_open(s, &prod) { return no_loan(s, "closed", 0.0); }
-    if !pq::condition_ok(&prod, Some(grade), rec.buildSpec.map(|v| v.0)) { return no_loan(s, "condition", 0.0); }
+    let read = super::balloon::read_of(s, &rec, Some(grade));
+    if !read.taken(&prod) { return no_loan(s, "condition", 0.0); }
     let appraised = super::planning::market_appraisal(s, p, &rec, bbl, Some(grade));
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let overpay = max(0.0, price - uw_basis);
@@ -223,12 +245,9 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let uw_noi = super::room::in_place_noi(s, &rec, bbl, uw_basis);
     let g1 = nw(s, p);
     let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));
-    // The refinance desk lends less on one tenant's rent, on leases about to end and on a shrinking industry: the same
-    // rent roll is in front of the lender at the purchase, wherever the seller has shown it.
-    let (hair, hair_why) = match super::holding::disclosure_for(s, bbl).and_then(|d| d.roll) {
-        Some(roll) => super::balloon::collateral_haircut_why(roll, s.month.0, &s.econ, &rec),
-        None => (1.0, None),
-    };
+    // (the lender has the rent roll whether or not the seller has shown it to you)
+    let hair = read.kept;
+    let hair_why = if hair < 1.0 { super::balloon::leases_read(s, &rec).1 } else { None };
     let offered = round(q.principal * hair);
     let levered = round(offered * max(0.0, min(1.0, lev)));
     if levered < max(super::tables::MIN_ACQ_LOAN, qt::loan_min(s, &prod)) {
@@ -237,11 +256,14 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         return BuyQuote { appraised, uw_basis, overpay, ..no_loan(s, why, q.rate_pct) };
     }
     let principal = levered;
+    let purse = super::liquid::asks(&prod).then(|| super::liquid::Purse { held: reach(s, p, bbl), uses: price + closing - deposits, loan: principal });
+    let (left, cash_short) = super::liquid::writes(&s.econ, &prod, principal, q.rate_pct, purse);
+    if !(left > 0.0) { return BuyQuote { appraised, uw_basis, overpay, cash_short, ..no_loan(s, "cash", q.rate_pct) }; }
     let g2 = nw(s, p);
-    let (rate, sheet, offers) = player_rate_offers(s, &prod, q.rate_pct, principal, uw_basis, uw_noi, Some(grade), Some(rec.class.as_str()), stab, Some(g2), rec.buildSpec.map(|v| v.0), Some(appraised), None);
+    let (rate, sheet, offers) = player_rate_offers(s, &prod, q.rate_pct, principal, uw_basis, uw_noi, read, Some(rec.class.as_str()), stab, Some(g2), purse, Some(appraised), None);
     let ltv_cap = q.stated_ltv.unwrap_or_else(|| ltv0(s));
     let capped = ltv_cap * uw_basis;
-    let cap_premium = if prod.floating { super::rivaldebt::cap_premium_on(principal) } else { 0.0 };
+    let cap_premium = super::ratecap::on_new(&s.econ, &prod, principal);
     let points_fee = round(principal * super::tables::get(super::tables::PRODUCT_POINTS, prod.id).unwrap_or(0.0));
     // The appraisal is named last but one: `capped` is already sized on it, so a loan under that was cut by the income
     // or by what this lender will lend one borrower, and saying "the appraisal" sends the player after the wrong thing.
@@ -255,12 +277,13 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let (keeps_dscr, test_m) = super::balloon::coverage_kept(s, &prod, Some(grade), principal, rate, uw_noi);
     let (_, _, prepay, prepay_m, _) = *super::tables::PRODUCT_TERMS.iter().find(|r| r.0 == prod.id).unwrap();
     let prepay_now = super::holderfloor::prepay_penalty(prepay, s.month.0 + prepay_m, principal, rate, prod.floating, s.month.0, &s.econ);
+    let over = qt::over_usual(s, &prod, rate, principal, uw_basis, Some(rec.class.as_str()));
     BuyQuote {
-        keeps_dscr, test_m: test_m.map(|m| m.0), prepay_now,
+        over, keeps_dscr, test_m: test_m.map(|m| m.0), prepay_now, cash_short,
         hair, hair_why, principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
-        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(s, &prod, rate),
+        bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_of(s, prod.id, rate, &over),
         guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,
-        model_bound: q.model_constrained == Some(true) || (prod.bridge && q.dscr_constrained),
+        model_bound: q.model_constrained == Some(true),
         req_dscr: qt::required_dscr(s, &prod, Some(grade)), stab_value: stab.map_or(0.0, |v| v.value), stab_noi: stab.map_or(0.0, |v| v.noi_yr), offers,
     }
 }
@@ -296,17 +319,16 @@ pub fn income_when_agreed(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, 
 }
 /// It has given notice, or signed for space elsewhere.
 pub fn leaving(t: &Tenant) -> bool { t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) }
-/// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender short of capital that would write it asks its parent for
-/// the rest, as it does for a competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month
-/// is struck (lenders.rs parentCall): the closing comes later than the handshake. Ten of twelve loans quoted on a building the
-/// day its price was agreed in the first month were gone a month later, with the deposit paid. A lender another one beats on
-/// both size and cost has no loan to find the money for. A local bank has no parent, and lends what it has.
+/// A PRICE IS AGREED AND ITS BUYER ASKS FOR THE LOAN. A national lender that would write it keeps the money for it until the
+/// closing (`asks`, lenders.rs `asked_by_you`), and short of capital asks its parent for the rest, as it does for a
+/// competitor's loan it loses for want of capital (quote.rs note_shut_out), and has it when its month is struck: the closing
+/// comes later than the handshake. Ten of twelve loans quoted on a building the day its price was agreed in the first month
+/// were gone a month later, with the deposit paid; once they were raised, other borrowers had the money first. A lender another
+/// one beats on both size and cost has no loan to find the money for. A local bank has no parent, and sells the part it cannot hold.
 pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
     use super::{quote as qt, rivaldebt};
     let deals: Vec<(String, f64)> = s.talks.iter().flat_map(|t| &t.0).filter(|(_, t)| t.agreed == Some(true)).filter_map(|(b, t)| Some((b.to_string(), t.agreedPrice?.0))).collect();
-    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::capital_left(l)))).collect();
-    // what your deals want of each lender, all of them together: two that count the same money left one short
-    let mut wants: Vec<f64> = vec![0.0; desks.len()];
+    let desks: Vec<(String, f64)> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.failedM.is_none()).map(|l| (l.name.clone(), max(0.0, rivaldebt::reach(l, rivaldebt::name_limit(s, l), rivaldebt::capital_for_you(s, l), rivaldebt::capital_for_you(s, l))))).collect();
     if deals.is_empty() { return; }
     let mut c = with_parents(s, deals.iter().fold(0.0, |a, d| max(a, d.1)));
     for (bbl, price) in &deals {
@@ -314,17 +336,16 @@ pub fn call_parents(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) {
         let loans: Vec<(usize, f64, f64)> = qt::products().filter(|pr| !pr.mezz).filter_map(|pr| {
             let k = desks.iter().position(|d| d.0 == pr.lender)?;
             let q = buy_quote(&mut c, p, bbl, *price, pr.id, 1.0);
-            (q.principal > 0.0).then(|| (k, q.principal, qt::spread_of(s, pr.id, q.rate_pct) + qt::over_of(s, &pr, q.rate_pct, super::tables::HOLD_YR)))
+            (q.principal > 0.0).then(|| (k, q.principal, qt::spread_of(s, pr.id, q.rate_pct) + q.over.all()))
         }).collect();
         let mut most: Vec<f64> = vec![0.0; desks.len()];
         for &(k, loan, cost) in loans.iter().filter(|x| national(&desks[x.0].0)) {
             if loans.iter().any(|o| (national(&desks[o.0].0) || desks[o.0].1 >= o.1) && o.1 >= loan && o.2 <= cost && (o.1 > loan || o.2 < cost)) { continue; }
             most[k] = max(most[k], loan);
         }
-        for (w, m) in wants.iter_mut().zip(most) { *w += m; }
-    }
-    for ((name, left), want) in desks.iter().zip(wants).filter(|x| x.1 > x.0.1) {
-        if let Some(l) = s.lenders.iter_mut().flatten().find(|l| l.name == *name) { l.parentCall = Some(crate::state::JsNum(max(l.parentCall.map_or(0.0, |v| v.0), round(want - left)))); }
+        // (each deal keeps its own: two that count the same money left one short)
+        let asks: Vec<_> = desks.iter().zip(most).filter(|x| x.1 > 0.0).map(|(d, m)| (d.0.clone(), crate::state::JsNum(round(m)))).collect();
+        if let Some(t) = s.talks.as_mut().and_then(|t| t.get_mut(bbl)) { t.asks = (!asks.is_empty()).then(|| crate::state::JsMap::of(asks)); }
     }
 }
 /// A lender that is one line of a national company, which can put more capital behind it.
@@ -334,7 +355,8 @@ fn with_parents(s: &GameState, price: f64) -> GameState {
     let mut c = s.clone();
     for l in c.lenders.iter_mut().flatten().filter(|l| l.failedM.is_none() && national(&l.name)) {
         let k = super::rivaldebt::target_capital(&l.name);
-        l.capital = crate::state::JsNum(max(l.capital.0, k * l.book.0) + k * price);
+        let out = l.book.0 + [l.promised, l.wrote].iter().flatten().fold(0.0, |a, v| a + v.0);
+        l.capital = crate::state::JsNum(max(l.capital.0, k * out) + k * price);
     }
     c
 }
@@ -365,8 +387,10 @@ pub fn loan_since_agreed(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
     if (q.ltv_cap - was.ltvCap.0).abs() >= 0.005 { moved("max LTV", share(q.ltv_cap), share(was.ltvCap.0)); }
     match q.bind {
         "guarantor" => why.push("your net worth limits it".into()),
+        "cash" => why.push("your cash after closing is too low".into()),
         "capital" => why.push("the lender is short of capital".into()),
         "borrower" => why.push("the lender is at its limit for you".into()),
+        "year" => why.push("the lender is at its limit for the year".into()),
         "closed" => why.push("the lender has stopped lending".into()),
         "condition" => why.push("the building's condition".into()),
         "minloan" if none => why.push("under its smallest loan".into()),

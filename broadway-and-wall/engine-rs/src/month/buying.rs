@@ -36,7 +36,7 @@ pub fn adjoins_own_dirt(s: &GameState, recs: room::Recs, r: &Rival, bbl: &str) -
 }
 
 /// rivalDebt.ts streetLoanCost: a row's points and cap on what was borrowed.
-pub fn street_loan_cost(row: &CityLoan, borrowed: f64) -> f64 { rivaldebt::product_cost(row.product.as_deref(), borrowed, 0.0) }
+pub fn street_loan_cost(e: &Econ, row: &CityLoan, borrowed: f64) -> f64 { rivaldebt::product_cost(e, row.product.as_deref(), borrowed, 0.0) }
 
 /// rivals.ts conveyedCondIdx: the condition a building is sold in (its offering, its owner's record, yours, the street's).
 pub fn conveyed_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
@@ -89,7 +89,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     let bbl = rec.bbl.clone();
     let seller = owner_of(s, &bbl);
     let concede_key = comps::seller_key_of(s, p, &bbl);
-    let known = sized.as_ref().map(|l| (l.noi, l.stab));
+    let known = sized.as_ref().map(|l| (l.noi, l.stab, l.read));
     let loan = sized.unwrap_or_else(|| AcqLoan::new(s, p, rec, price));
     let closing = super::closingcost::paid(s, price);
     if prefer.is_some_and(|pi| Some(pi) == seller || stressed(&s.rivals[pi])) { return None; }
@@ -97,7 +97,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     let town = Town::new(s, p);
     let draw_for = |s: &mut GameState, town: &Town, i: usize, held: f64, with_fee: bool| -> Fin {
         let debt = loan.of(s, &s.rivals[i]);
-        let fee = match known { _ if !with_fee => 0.0, Some((noi, stab)) => super::closing::closing_fee_on(s, i, rec, price, debt, noi, stab), None => closing_fee(s, i, rec, price, debt) };
+        let fee = match known { _ if !with_fee => 0.0, Some(k) => super::closing::closing_fee_on(s, i, rec, price, debt, k), None => closing_fee(s, i, rec, price, debt) };
         closing_finance(s, town, &s.rivals[i], price, debt, held, fee)
     };
     let held_of = |s: &GameState, i: usize, except: Option<&str>| town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], except));
@@ -218,9 +218,8 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
         super::cityjobs::note_deployed(r, fin.equity + closing);
     }
     if fin.debt > 0.0 {
-        let cond = holding::initial_condition(rec);
-        let stab = known.map_or_else(|| super::dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec)), |k| k.1);
-        let lent = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), ..Default::default() }, false);
+        let (stab, read) = known.map_or_else(|| (super::dealview::stab_view_for(rec, &s.econ, loan.read.condition.unwrap_or("standard"), price, None, super::appraise::ground_on(s, rec)), loan.read), |k| (k.1, k.2));
+        let lent = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, read, uses: Some(fin.debt), ..Default::default() }, false);
         // (a lender that writes less than the firm counted on leaves the firm to find the rest)
         let short = fin.debt - lent;
         if short > 0.0 {
@@ -230,7 +229,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
         }
         if lent > 0.0 {
             let row = s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().clone();
-            let cost = street_loan_cost(&row, lent);
+            let cost = street_loan_cost(&s.econ, &row, lent);
             let r = &mut s.rivals[bi];
             r.cash = JsNum(r.cash.0 - cost);
             firmops::tag_rival_deed(month, r, "bought", cost, Some(&bbl));
@@ -262,8 +261,10 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     comps::note_concession(s, &concede_key, ask0, price);
     { let town = Town::new(s, p); transfer::transfer_deed(s, &town, &bbl, bi, 0.0, true, None, memo); }
     take_conveyed_cond(s, bi, rec, q0);
-    let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
-    let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
+    let li = s.listings.iter().find(|l| l.bbl == bbl);
+    let was_distress = li.is_some_and(|l| l.distress == Some(true));
+    // (a lender's, or a trust's, by its name: "a private owner" stood on the record of every building a bank took back and sold)
+    let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.or(li.and_then(|l| l.receiverFor.as_deref())).unwrap_or("a private owner").to_string() };
     let grade = seller.map(|si| mark::asset_grade(s, &s.rivals[si], rec));
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);

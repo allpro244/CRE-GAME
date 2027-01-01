@@ -10,7 +10,6 @@
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { capPremiumOn } from "@/shared/debt";
 import { allOwners } from "@/iface/gen/ownership";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { positionOf } from "@/iface/gen/rivals";
@@ -157,7 +156,7 @@ function* aLoan(game: GameState, parcels: ParcelTable): Read {
     for (const q of quotes) {
       // (a floating rate is lower only until it rises: it stands in for a floating loan and no other)
       if (!q.available || q.maxProceeds < payoff || !!q.floating !== !!l.floating) continue;
-      const cost = Math.round(payoff * (0.01 + q.points)) + penalty + (q.floating ? capPremiumOn(payoff) : 0);
+      const cost = Math.round(payoff * (0.01 + q.points + q.capShare)) + penalty;
       const yr = Math.round((payoff * (l.ratePct - q.ratePct)) / 100), left = Math.min(l.maturityM - game.month, q.termM) / 12;
       const gain = yr * left - cost;
       if (cost > room || gain <= most) continue;

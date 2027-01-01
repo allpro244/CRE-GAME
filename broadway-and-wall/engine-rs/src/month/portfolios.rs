@@ -23,8 +23,8 @@ fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::natio
 const SELL_COSTS: f64 = 0.03;
 
 /// rivalDebt.ts financePackage: the winner's debt on the book, deed by deed (package.rs).
-fn finance_package(s: &mut GameState, w: usize, debt: f64, marks: &[(String, f64, f64, Option<&'static str>, Option<&'static str>)]) {
-    let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|(b, v, n, k, c)| (b.as_str(), *v, *n, *k, *c)).collect();
+fn finance_package(s: &mut GameState, w: usize, debt: f64, marks: &[(String, f64, f64, Option<&'static str>, super::quote::Reading<'static>)]) {
+    let items: Vec<(&str, f64, f64, Option<&str>, super::quote::Reading)> = marks.iter().map(|(b, v, n, k, c)| (b.as_str(), *v, *n, *k, *c)).collect();
     super::package::finance_package(s, w, debt, &items);
 }
 /// actions.ts acceptSaleOffer on a copy (sales.rs works in place and restores on Err): Ok(state after) or Err.
@@ -52,25 +52,85 @@ pub fn split_values(s: &GameState, p: &P, bbls: &[String]) -> Vec<(String, f64)>
 
 /// auction.ts REO_SELL_COSTS.
 const REO_SELL_COSTS: f64 = 0.03;
+/// WHOEVER A BUILDING WENT TO HAS IT FOR SALE THE SAME MONTH: the lender you handed it to, your old fund's trust, a deal's
+/// investors. It is theirs until a firm or you buy it (listings.rs puts it up again each time its listing runs out). With nobody
+/// named on it the register gave it to a private owner who never paid for it, and wrote that owner a new loan.
+/// `owed`: what its sale has to pay before they see a dollar. They wait for a price that pays it while the building is worth more.
+pub fn held_for_sale(s: &GameState, p: &P, rec: &ParcelRecord, holder: &str, worth: f64, owed: f64, surplus: crate::state::types::ReoSurplus) -> Listing {
+    let ask = super::streetloans::reo_ask(worth);
+    let reserve = {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        // (owing nothing, the least they take is what a court's sale would bring)
+        super::holderbooks::reo_reserve(s, &lp, rec, &rec.bbl, holder, if owed > 0.0 { owed } else { worth }, worth, ask)
+    };
+    let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": rec.bbl, "ask": 0, "listedM": s.month, "expiresM": s.month.0 + super::firmops::reo_term(s, holder),
+        "distress": true, "receiverFor": holder, "reason": "receiver" })).expect("a listing");
+    // (the numbers on the struct: a NaN is JSON's null)
+    (li.ask, li.reserve, li.mark, li.reoSurplus) = (JsNum(ask), Some(JsNum(reserve)), Some(JsNum(round(worth))), Some(surplus));
+    if owed > 0.0 { li.loanBasis = Some(JsNum(min(worth, owed))); }
+    li
+}
+
+/// WHO IS SELLING A BUILDING THAT ONLY ITS LENDERS HAVE A CLAIM ON, by itself or in a package: (the building, the lender, trust or
+/// receiver). It is theirs until it sells, and no private owner's. (A firm's that its lender is selling is the firm's until then.)
+pub fn lenders_sales(s: &GameState) -> impl Iterator<Item = (&str, &str)> {
+    s.listings.iter().filter_map(|l| Some((l.bbl.as_str(), l.receiverFor.as_deref()?)))
+        .chain(s.portfolios.iter().flatten().filter(|pf| pf.reo == Some(true)).filter_map(|pf| Some((pf.sellerLender.as_deref()?, &pf.bbls))).flat_map(|(who, bbls)| bbls.iter().map(move |b| (b.as_str(), who))))
+        .filter(|x| !x.1.is_empty())
+}
+pub fn sells_for<'a>(s: &'a GameState, bbl: &str) -> Option<&'a str> { lenders_sales(s).find(|x| x.0 == bbl).map(|x| x.1) }
+
+/// A LOAN STILL OWED ON A BUILDING FOR SALE: a fund's trust takes its buildings with their mortgages (winddown.rs), the lender you handed
+/// a building to takes it under any second loan (playerworkout.rs), and its listing says what each lender is owed, "loan:" the first
+/// loan and "mezz:" the second. It is on the lender's books until the sale pays it. A "bank:" has written its part off already, and
+/// only gets some of it back.
+fn still_owed(to: &str) -> Option<(&str, bool)> { to.strip_prefix("loan:").map(|l| (l, false)).or_else(|| to.strip_prefix("mezz:").map(|l| (l, true))) }
+/// Those loans: (the building, who is selling it, the lender, whether it is a second loan, the balance).
+pub fn owed_till_sold(s: &GameState) -> impl Iterator<Item = (&str, &str, &str, bool, f64)> {
+    s.listings.iter().filter_map(|l| Some((l.bbl.as_str(), l.receiverFor.as_deref().unwrap_or(""), l.reoSurplus.as_ref()?.juniors.as_ref()?)))
+        .flat_map(|(b, who, js)| js.iter().filter_map(move |j| still_owed(&j.to).map(|(l, second)| (b, who, l, second, j.amt.0))))
+}
+
 /// auction.ts settleReoSurplus: what an REO's sale clears over the desk's claim goes to the junior liens in priority,
-/// then the former owner.
+/// then the former owner. A loan still owed is paid off here, and what the sale is short of it is its lender's loss.
 pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state::types::ReoSurplus>, price: f64) {
     let Some(x) = x else { return };
     let mut rest = round(price * (1.0 - REO_SELL_COSTS) - x.claim.0);
-    if !(rest > 0.0) { return; }
+    if !(rest > 0.0) { rest = 0.0; }
     for j in x.juniors.iter().flatten() {
         let amt = min(rest, round(j.amt.0));
-        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl, None); }
+        if let Some((lender, second)) = still_owed(&j.to) {
+            // (the trust's loans, or yours on a building you handed back)
+            let (borrower, id) = if x.owner == "x:investors" { ("your old fund's trust", None) } else { ("You", Some("player".to_string())) };
+            super::rivaldebt::charge_lender_loss(s, lender, round(j.amt.0) - amt, Some(super::rivaldebt::Who { borrower: borrower.into(), id, bbl: Some(bbl.to_string()),
+                cls: if second { crate::state::types::LossClass::Junior } else { crate::state::types::LossClass::Income }, how: Some("sold for less than its loan".into()), why: None }));
+        } else if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl, None); }
         rest -= amt;
-        if rest <= 0.0 { return; }
     }
-    pay_surplus(s, &x.owner, rest, bbl, x.kept.as_ref());
+    if rest > 0.0 { pay_surplus(s, &x.owner, rest, bbl, x.kept.as_ref()); }
 }
+/// Sold for nobody in town: a trust's investors, a deal's, a receiver ("x:"). Who its listing names is not a lender.
+pub fn wound_up(li: &Listing) -> Option<&str> { li.receiverFor.as_deref().filter(|_| li.reoSurplus.as_ref().is_some_and(|x| x.owner.starts_with("x:"))) }
+/// Who the rest of the price goes to: you, you and your fund ("fund:", the month it was raised and its share of the building), a
+/// firm, a private owner, a lender. Anyone else is out of town.
 fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&crate::state::types::ReoSurplusKept>) {
-    if to == "player" {
+    let your_fund = to.strip_prefix("fund:").and_then(|x| x.split_once(':'));
+    if to == "player" || your_fund.is_some() {
+        let all = amt;
         let amt = kept.map_or(amt, |k| round(amt * k.share.0));
-        s.cash = JsNum(s.cash.0 + amt);
-        super::fund::log_books_settled(s, "sold", amt, bbl);
+        let fund_part = your_fund.map_or(0.0, |(_, share)| round(all * share.parse::<f64>().unwrap_or(0.0)));
+        let cash = if your_fund.is_some() { all - fund_part } else { amt };
+        // (a fund that has ended has paid everyone out: its part of what comes in after that is its investors', out of town)
+        let ended = your_fund.is_some_and(|(raised, _)| !(super::fund::live(s) && crate::fmt::number_to_string(super::fund::fm(s).raisedM.0) == raised));
+        if ended && !(cash > 0.0) { return; }
+        if your_fund.is_some() && !ended { super::fund::deed_surplus(s, fund_part); }
+        // (what is taxed as yours: with the fund alive, your share of its part too)
+        let amt = if ended { cash } else { amt };
+        if cash > 0.0 {
+            s.cash = JsNum(s.cash.0 + cash);
+            super::fund::log_books_settled(s, "sold", cash, bbl);
+        }
         // (more of the same sale's price, taxed as the rest of it was. A loss on the sale is on that year's return already: what
         // comes back of it is a gain)
         let tax = kept.map_or(0.0, |k| { let was = max(0.0, k.gain.0); max(0.0, super::sale::gain_tax(was + amt, k.depr.0, k.rate.0) - super::sale::gain_tax(was, k.depr.0, k.rate.0)) });
@@ -82,12 +142,12 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&c
         if kept.is_some() { super::sale::note_sale_tax(s, amt, tax); }
         let m = s.month;
         // (on the record of the sale it is the rest of: the card, the income statement and the history read it there)
-        let at = s.exits.iter_mut().rev().find(|e| e.bbl == bbl && e.takenBy.is_some()).map(|e| {
+        let at = s.exits.iter_mut().rev().find(|e| e.bbl == bbl && e.forced == Some(true)).map(|e| {
             let was = e.resold.unwrap_or(crate::state::types::ExitResold { m, cash: JsNum(0.0), tax: JsNum(0.0) });
-            e.resold = Some(crate::state::types::ExitResold { m, cash: JsNum(was.cash.0 + amt), tax: JsNum(was.tax.0 + tax) });
+            if cash > 0.0 { e.resold = Some(crate::state::types::ExitResold { m, cash: JsNum(was.cash.0 + cash), tax: JsNum(was.tax.0 + tax) }); }
             e.address.clone()
         });
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} resold: {} over the debt paid to you{}.", at.unwrap_or_else(|| "A foreclosed building".into()), super::demand::money(amt), if tax > 0.0 { format!(", less {} tax", super::demand::money(tax)) } else { String::new() }), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} resold: {} over the debt paid to you{}{}.", at.unwrap_or_else(|| "A foreclosed building".into()), super::demand::money(if cash > 0.0 { cash } else { all }), if cash > 0.0 { "" } else { "r fund" }, if tax > 0.0 { format!(", less {} tax", super::demand::money(tax)) } else { String::new() }), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {
@@ -100,9 +160,6 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&c
         let cash = s.holderCash.get_or_insert_with(JsMap::new);
         let was = cash.get(id).map_or(0.0, |v| v.0);
         cash.set(id, JsNum(was + amt));
-        // (put by, as what any sale leaves an owner is)
-        let near = lots::with_parcels(|p| p.get(bbl).map(|r| r.district.clone()));
-        super::privatebuyers::bank(s, id, near.as_deref());
         return;
     }
     if let Some(name) = to.strip_prefix("bank:") {
@@ -258,11 +315,11 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 super::sale::sweep_loc_idle_cash(s, true);
             }
             // each deed's share of the one price; the last takes the rounding
-            let marks: Vec<(String, f64, f64, Option<&'static str>, Option<&'static str>)> = {
+            let marks: Vec<(String, f64, f64, Option<&'static str>, super::quote::Reading<'static>)> = {
                 let mut sn = lots::TownSnap::new(s, p);
                 vals.iter().map(|(b, v)| match lots::resolve_rec(p, s, &mut sn, b) {
-                    Some(rec) => (b.clone(), *v, room::in_place_noi(s, &rec, b, *v), Some(rec.class.as_str()), Some(super::flats::grade_of(s, &rec))),
-                    None => (b.clone(), 1.0, 0.0, None, None),
+                    Some(rec) => (b.clone(), *v, room::in_place_noi(s, &rec, b, *v), Some(rec.class.as_str()), super::balloon::read_bought(s, &rec)),
+                    None => (b.clone(), 1.0, 0.0, None, Default::default()),
                 }).collect()
             };
             let mut shares: Vec<(String, f64)> = Vec::new();

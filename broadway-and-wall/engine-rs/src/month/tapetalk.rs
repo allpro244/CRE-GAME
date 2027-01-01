@@ -195,7 +195,7 @@ pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
     let r = ((h as u32) % 1000) as f64 / 1000.0;
     if let Some(li) = li {
         if li.distress == Some(true) && (li.reason.map(|x| x.as_str()) == Some("receiver") || li.receiverFor.as_deref().is_some_and(|x| !x.is_empty()) || li.loanBasis.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) {
-            return (SellerKind::Lender, seller_label(SellerKind::Lender).into(), None);
+            return (SellerKind::Lender, super::portfolios::wound_up(li).unwrap_or(seller_label(SellerKind::Lender)).into(), None);
         }
     }
     if let Some(held) = super::owners::holder_of(s, p, snap, bbl) { return (held.kind, held.name, Some(held.id)); }
@@ -264,7 +264,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         note: format!("Agreed at {} with {name}{} The {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
-        loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)),
+        loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)), asks: None,
         incomeThen: super::buy::income_when_agreed(s, p, bbl, px),
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);

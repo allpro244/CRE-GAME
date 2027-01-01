@@ -115,7 +115,7 @@ fn nor_on_the_loan_behind_it() {
             flush(s);
             let mut snap = lots::TownSnap::new(s, p);
             let rec = lots::resolve_rec(p, s, &mut snap, DEED).unwrap();
-            playerloans::service_mezz(s, &mut DeskViews::new(p), p, &mut snap, &rec, DEED);
+            playerloans::service_mezz(s, &mut DeskViews::new(p), p, &mut snap, &rec, DEED, 0.0, &mut 0.0);
             let left = s.holdings.get(DEED).unwrap().mezz.as_ref().unwrap().val().unwrap().pastDue.map_or(0.0, |v| v.0);
             assert_eq!(left == 0.0, paid, "worth {times} of its debt: {left} still owed");
         });

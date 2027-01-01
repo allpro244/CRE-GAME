@@ -19,8 +19,10 @@ func wait(n: int) -> void:
 
 # what is not asked for, in one plain shader (so that all of it is a handful of pipelines)
 const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
-	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
-	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
+	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "street.gdshader": Vector3(0.12, 0.118, 0.112), "paving.gdshader": Vector3(0.22, 0.215, 0.2), "open_lot.gdshader": Vector3(0.13, 0.124, 0.112),
+	"foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
+	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "sea.gdshader": Vector3(0.042, 0.0435, 0.033),
+	"boat.gdshader": Vector3(0.4, 0.38, 0.35), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
 const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader",
 	"steam.gdshader", "life_under.gdshader", "sel_line.gdshader", "lot_line.gdshader", "owned_mark.gdshader", "glow.gdshader", "fountain_water.gdshader", "life_flow.gdshader",
 	"weeds.gdshader", "snowbank.gdshader"]
@@ -50,7 +52,7 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	var tone: Vector3 = TONES.get(file, Vector3(0.3, 0.29, 0.27))
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
-		tone = Vector3(c.r, c.g, c.b)
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.albedo_texture) if m.albedo_texture else Vector3.ONE)      # (white under a picture is no color)
 	if file == "kit.gdshader":      # (its tint is made for its picture: without that the tint alone is white)
 		var c: Color = m.get_shader_parameter("tint").srgb_to_linear()
 		tone = Vector3(c.r, c.g, c.b) * (_mean(m.get_shader_parameter("diff")) if m.get_shader_parameter("textured") else Vector3.ONE)
@@ -128,6 +130,10 @@ func shoot(views: String) -> void:
 			# start with --fixed-fps 10, or one slow frame on a busy machine throws it off again.
 			if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 0.5 / maxf(root.get_process_delta_time(), 0.001)
 			await process_frame
+			# (the traffic's and the people's own work is stopped: without this the nearest cars stay those of the view before, in the
+			# mesh meant for far ones, and nobody walks here)
+			s.life.flow._follow_camera()
+			if s.life.people.active and s.life.people.n > 0: s.life.people._step(0.1)
 		if arg.get("bare", "") == "1": await bare(true)
 		if arg.get("raw", "") == "1": await raw(name)
 		await RenderingServer.frame_post_draw
@@ -261,6 +267,9 @@ func run() -> void:
 	root.add_child(s)
 	await wait(2)
 	RenderingServer.render_loop_enabled = false
+	# (the setting first, as the game's page does: a town is laid out for the one it will have, its empty lots and rows of parked cars too)
+	s.graphics = arg.get("graphics", "max")
+	s.tier = int(s.GRAPHICS[s.graphics][0])
 	await s._apply_city(JSON.parse_string(FileAccess.get_file_as_string(arg.city)))
 	s.apply_graphics(arg.get("graphics", "max"))
 	s.status.visible = false

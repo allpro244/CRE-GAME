@@ -117,13 +117,10 @@ pub fn deposit_leg(s: &mut GameState, ri: usize, holder: &str, amt: f64) {
     let amt = round(amt);
     if amt == 0.0 || amt.is_nan() { return; }
     s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - amt);
-    // (handed back out of all the owner has: it may have put the deposit by since)
-    if amt < 0.0 { return super::privatebuyers::spend(s, holder, -amt); }
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(holder).map_or(0.0, |v| v.0);
-    cash.set(holder, JsNum(round(was + amt)));
-    // (part of a price, not of a month's income)
-    super::privatebuyers::bank(s, holder, None);
+    // (handed back, what the account no longer has of it comes from the owner's own people, who had it home)
+    cash.set(holder, JsNum(max(0.0, round(was + amt))));
 }
 fn rival_ix(s: &GameState, id: Option<&str>) -> Option<usize> { id.and_then(|id| s.rivals.iter().position(|r| r.id == id)) }
 /// A plan on file, as the review holds it: its lot, its firm and the month it was decided (the TS object's identity).
@@ -310,7 +307,7 @@ impl Pricer<'_> {
         let use_: &'static str = if ds.on.use_ == "retail" && retail_wants_mixed(s, site) { "mixed" } else { ds.on.use_ };
         let plate = city_coverage(use_);
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max));
+        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max), Some(&self.r.id));
         let mut u = uw(land_ov, spec)?;
         // the sum its start will be held to (breakplans.rs), on the same plan
         let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch);
@@ -348,7 +345,7 @@ pub fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec
         || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.iter().flatten().any(|k| k == bbl));
     if taken { return None; }
     let (rec, cleared) = screen(s, mk, super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?)?;
-    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::mind_of(s, r).ltvMax.0 };
+    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::job_ltv(&super::mind::mind_of(s, r)) };
     let x = pricer.price(s, &rec, cleared, false)?;
     if !x.u.financeable && !super::streetread::builds_without_bank(s, r) { return None; }
     let over = x.worth - x.u.plan.land_basis;
@@ -449,7 +446,7 @@ fn taken_lots(s: &GameState) -> FxSet<&str> {
 /// schemes on file as they stand; true where the turn put one there.
 #[allow(clippy::too_many_arguments)]
 fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, ri: usize, lots: &[&'a str], file: &OnFile, screened: &mut FxMap<&'a str, Screened>) -> bool {
-    let ltv_max = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+    let ltv_max = super::mind::job_ltv(&super::mind::mind_of(s, &s.rivals[ri]));
     let rid = s.rivals[ri].id.clone();
     let month = s.month.0;
     debug_assert_eq!(*file, OnFile::of(s));

@@ -52,7 +52,7 @@ fn opening_builder_firm(s: &mut GameState) -> usize {
     let (name, founder) = crate::month::founders::builder_name(s, n);
     let row = "merchant_builder";
     let v = serde_json::json!({ "id": format!("r{}", s.rivals.len()), "name": name, "founder": founder, "builderProf": crate::month::founders::builder_prof_of(row),
-        "capital": row, "cash": 0, "debt": 0, "bbls": [], "targetLtv": fixed(crate::month::founders::ltv_row(row)[1], 2), "bornM": s.month.0, "career": [] });
+        "capital": row, "cash": 0, "debt": 0, "bbls": [], "targetLtv": crate::month::firmentry::founded_ltv(s, &format!("r{}", s.rivals.len()), row), "bornM": s.month.0, "career": [] });
     s.rivals.push(serde_json::from_value(v).unwrap());
     s.rivals.len() - 1
 }
@@ -92,7 +92,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     backdate: f64, ltc: f64, fi: usize, product: Option<&str>) -> bool {
     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || !(rec.lotArea.0 > 0.0) { return false; }
     let lead = crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(use_));
-    let Some(u) = crate::month::devplan::underwrite_development(s, p, bbl, use_, floors, plate, None, 0.0, product, 0.5, Some(ltc)) else { return false };
+    let Some(u) = crate::month::devplan::underwrite_development(s, p, bbl, use_, floors, plate, None, 0.0, product, 0.5, Some(ltc), Some(&s.rivals[fi].id)) else { return false };
     let plan = u.plan;
     let (sf, floors, prog, months) = (plan.sf, plan.floors, plan.mix.clone(), plan.months);
     let back_m = if backdate != 0.0 && !backdate.is_nan() { (backdate * max(0.0, months - 1.0)).floor() } else { 0.0 };
@@ -132,6 +132,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     job.firmId = Some(id.clone());
     job.merchant = None; job.builderId = None; job.coInvest = None;
     job.lender = Some(plan.lender.to_string());
+    (job.spread, job.openSpread) = (Some(JsNum(plan.spread)), Some(JsNum(plan.open_spread)));
     let (spent, debt) = (job.spent.map_or(0.0, |v| v.0), job.debt.map_or(0.0, |v| v.0));
     let town = crate::month::maturities::Town::new(s, p);
     let mut memo = crate::month::firmend::StreetMemo::new();
@@ -192,37 +193,46 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let lead = crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(use_));
         if lead != o.plan_class { continue; }
         let plate = crate::month::firmreview::city_coverage(use_);
-        let ltv_max = crate::month::mind::mind_of(s, &s.rivals[fi]).ltvMax.0;
+        let borrows = crate::month::mind::job_ltv(&crate::month::mind::mind_of(s, &s.rivals[fi]));
         // (a builder breaks ground the month it closes on the site)
         let lead_m = T::CLOSE_WINDOW_M;
         let prod0 = product0.map(|i| crate::land::products::PRODUCTS[i].key);
-        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(ltv_max)) else { continue };
+        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(borrows), Some(&s.rivals[fi].id)) else { continue };
         // a site counts whole, a plan by the floor of its own class (as econ.startOwed counts it)
         let part = |mix: &JsMap<JsNum>| if o.frame { 1.0 } else { mix.get(lead).map_or(1.0, |v| v.0) };
         let Some(at) = o.place(u0.plan.sf * part(&u0.plan.mix) / TYPICAL_SF) else { continue };
         let ago = if o.frame { (at * max(0.0, u0.plan.months - 1.0)).floor() + lead_m } else { (at * lead_m).floor() };
-        let undo = past_space_market(&mut s.econ, ago);
-        let pass = (|| {
+        let pays_then = |s: &GameState, borrows: f64| {
             let mk = crate::month::land::market_of(&s.econ)?;
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
+            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(borrows), Some(&s.rivals[fi].id))?;
             // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
             let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
             if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
-        })();
-        if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
-        let Some((b_, plan)) = pass else { continue };
+        };
+        // whether it pays on the day it was started or signed for, with `borrows` of its cost lent, and the plan
+        let then = |s: &mut GameState, borrows: f64| {
+            let undo = past_space_market(&mut s.econ, ago);
+            let pass = pays_then(s, borrows);
+            if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
+            pass
+        };
+        let Some((mut b_, mut plan)) = then(s, borrows) else { continue };
         if first {
             let o2 = GameStateBuilderOpeningsItem { bbl: bbl.clone(), basis: JsNum(plan.basis_total), ltc: JsNum(plan.ltc), m: s.month, land: Some(JsNum(plan.land_basis)) };
             let fit = crate::month::land::market_of(&s.econ).and_then(|mk| crate::month::founders::founder_scheme(s, p, &mk, &o2));
             if let Some((row, _, _, _)) = fit {
+                let ltv = crate::month::firmentry::founded_ltv(s, &s.rivals[fi].id, row);
                 let r = &mut s.rivals[fi];
                 if r.capital.as_ref().map(|c| c.as_str()) != Some(row) {
                     r.capital = TakePrivateRecordCapital::from_js(row);
                     r.builderProf = Some(crate::month::founders::builder_prof_of(row));
-                    r.targetLtv = JsNum(fixed(crate::month::founders::ltv_row(row)[1], 2));
+                    r.targetLtv = JsNum(ltv);
                     r.mind = None;
+                    // (a firm that keeps what it builds borrows as it does, not as the one it was taken for)
+                    let Some(x) = then(s, crate::month::mind::job_ltv(&crate::month::mind::mind_of(s, &s.rivals[fi]))) else { continue };
+                    (b_, plan) = x;
                 }
             }
         }

@@ -125,12 +125,13 @@ fn a_sale_that_leaves_you_short_waits_for_you() {
 }
 
 /// A building with three bids or more, its best put past what the bidder will pay, as when its number has come down since.
+/// Of several, the one whose best bidder is nearest your asking price: one far under it lets the deal go and makes no cut.
 fn a_bid_too_high() -> (String, Vec<Bid>) {
     let mine = town(None, None);
     for _ in 0..3 {
         month();
-        for (b, _) in &mine {
-            if live(b).len() < 3 { continue; }
+        let near = |b: &str| live(b)[0].max.unwrap().0 / sale(b).ask.0;
+        if let Some((b, _)) = mine.iter().filter(|(b, _)| live(b).len() >= 3).max_by(|x, y| near(&x.0).total_cmp(&near(&y.0))) {
             look(|s| { let x = &mut s.holdings.get_mut(b).unwrap().sale.as_mut().unwrap().bids.as_mut().unwrap()[0]; x.price = JsNum((x.max.unwrap().0 * 1.1 / 1000.0).round() * 1000.0); });
             return (b.clone(), live(b));
         }
@@ -240,9 +241,9 @@ fn one_counter_to_every_bidder_is_answered_as_each_would_alone() {
 #[cfg_attr(test, test)]
 fn your_broker_counters_every_bid_and_shows_you_the_near_ones() {
     let order = |v: Value| { let r = engine_rs::iface_call("setStanding", &json!([v]).to_string(), false); assert!(!r.starts_with("error"), "{}", &r[..r.len().min(200)]); };
-    // (asked a little over its appraisal: some bids come in near that, some well under)
+    // (asked at about its appraisal: some bids come in near that, some well under)
     let town_at = |on: Option<f64>| {
-        let mine: Vec<(String, f64)> = town(None, None).into_iter().map(|(b, v)| { let ask = (v * 1.05).round(); act("repriceListing", json!([b, ask])).unwrap(); (b, ask) }).collect();
+        let mine: Vec<(String, f64)> = town(None, None).into_iter().map(|(b, v)| { let ask = (v * 1.01).round(); act("repriceListing", json!([b, ask])).unwrap(); (b, ask) }).collect();
         if let Some(w) = on { order(json!({ "counterWithin": w })); }
         mine
     };

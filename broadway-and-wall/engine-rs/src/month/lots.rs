@@ -293,6 +293,13 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
 
 /// What a resolved record's class is, without resolving it.
 pub(super) fn class_now(s: &GameState, rec: &ParcelRecord) -> AssetClass { s.built.get(&rec.bbl).map_or(rec.class, |b| asset(b.class.as_str())) }
+/// Whether a building stands on a lot of the loaded table, without resolving its record; None with no table loaded, or no such lot.
+pub(super) fn built_on(s: &GameState, bbl: &str) -> Option<bool> {
+    let on = |p: &JsMap<ParcelRecord>| p.get(bbl).map(|r| class_now(s, r) != AssetClass::Land && s.built.get(bbl).map_or(r.bldgArea.0, |b| b.bldgArea.0) > 0.0);
+    // SAFETY: as in with_parcels
+    if let Some(p) = LOANED.get() { return on(unsafe { p.as_ref() }); }
+    PARCELS.with(|p| p.borrow().as_ref().and_then(on))
+}
 /// resolveRecOnly (resolveRecBare): the record without its stamps, a merged site assembled.
 pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> { resolve_only_on(parcels, s, s.merged.as_ref(), bbl) }
 /// resolve_rec_only with the lots merged as `merged` has them.
@@ -637,6 +644,11 @@ pub fn with_parcels<R>(f: impl FnOnce(&JsMap<ParcelRecord>) -> R) -> R {
     // SAFETY: lanes.rs `read` holds the table borrowed until every lane is out of the batch, and each clears this first.
     if let Some(p) = LOANED.get() { return f(unsafe { p.as_ref() }); }
     PARCELS.with(|p| f(p.borrow().as_ref().expect("no parcel table loaded (parcels_load)")))
+}
+/// The kind of building this is, where a table is loaded (a test may play a step with none).
+pub(super) fn klass_if_loaded(s: &GameState, bbl: &str) -> Option<&'static str> {
+    if LOANED.get().is_none() && PARCELS.with(|p| p.borrow().is_none()) { return None; }
+    with_parcels(|p| resolve_rec_only(p, s, bbl)).map(|r| r.class.as_str())
 }
 /// The table is this thread's loaded one (on a lane, its caller's).
 pub(super) fn is_loaded(parcels: &JsMap<ParcelRecord>) -> bool {

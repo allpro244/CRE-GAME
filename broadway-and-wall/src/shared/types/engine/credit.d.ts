@@ -17,7 +17,6 @@ import type { Lender } from "./lenders";
  * gift: when values fall the room shrinks and the bank calls the excess.
  */
 export declare const LOC_LTV = 0.6;
-export declare const LOC_SPREAD = 4;
 /** The line's floor over the LOAN index: a commercial bank's five-year fixed mortgage spread (debt.ts product sheet, 1.55). */
 /**
  * Operating float left on hand when idle cash pays the revolver.
@@ -138,7 +137,7 @@ export declare function lineCovenant(s: GameState, parcels: ParcelTable): {
     cut: number;
     limit: number;
     leverage: number;
-    binding: "leverage" | "cash flow" | "property equity" | "receiver" | "equity";
+    binding: "leverage" | "cash flow" | "property equity" | "receiver" | "equity" | "bank";
     sizes: LineSizes | null;
 };
 /**

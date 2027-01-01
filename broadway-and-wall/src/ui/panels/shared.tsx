@@ -450,6 +450,6 @@ export function ShortBy({ need, have, cash = false }: { need: number; have: numb
 type ForSale = GameState["listings"][number];
 /** A lender sells it. The register still names the borrower, so that owner's name, books and manner are not the seller's. */
 export const lenderSells = (li: ForSale | undefined): boolean => !!li?.receiverFor && !li.sellerId;
-/** What stands behind a "receiver" sale: a building the lender took back, a failed firm's own (deadfirm.rs), or one whose owner fell behind on its loan and still holds it (listings.rs). */
-export const bankSale = (l: Pick<ForSale, "sellerId" | "reoBook" | "reoSurplus">): "taken" | "failed" | "behind" =>
-  l.sellerId ? "failed" : l.reoBook !== undefined || l.reoSurplus !== undefined ? "taken" : "behind";
+/** What stands behind a "receiver" sale: a building the lender took back, a failed firm's own (deadfirm.rs), one whose owner fell behind on its loan and still holds it (listings.rs), or a building sold for investors or by the receiver of a stopped job, no lender's (winddown.rs). */
+export const bankSale = (l: Pick<ForSale, "sellerId" | "reoBook" | "reoSurplus">): "taken" | "failed" | "behind" | "wound up" =>
+  l.sellerId ? "failed" : l.reoSurplus?.owner.startsWith("x:") ? "wound up" : l.reoBook !== undefined || l.reoSurplus !== undefined ? "taken" : "behind";

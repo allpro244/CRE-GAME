@@ -26,7 +26,12 @@ fn check(s: &GameState, name: &str, args: &str) -> Value {
     if let Some(l) = loan.filter(|l| second || old != Some(*l)) {
         v["principal"] = jn(l.principal.0);
         v["ratePct"] = jn(l.ratePct.0);
-        if let Some(pr) = crate::month::quote::product_by_id(&l.product) { v["allInPct"] = jn(crate::month::buy::all_in_cost_pct(s, &pr, l.ratePct.0)); }
+        if let Some(pr) = crate::month::quote::product_by_id(&l.product) {
+            let kind = crate::month::lots::with_parcels(|p| crate::month::lots::resolve_rec_only(p, s, &bbl)).map(|r| r.class.as_str());
+            let over = crate::month::quote::over_usual(s, &pr, l.ratePct.0, l.principal.0, l.origValue.map_or(0.0, |v| v.0), kind);
+            v["allInPct"] = jn(crate::month::buy::all_in_of(s, pr.id, l.ratePct.0, &over));
+            v["over"] = super::quotes::over_json(s, pr.id, &over);
+        }
     }
     // the new loan counts against the credit line's limit the moment it closes
     if c.loc.balance.0 > 0.0 {

@@ -13,7 +13,6 @@ use super::facility::{pool_due, stack_payoff, FACILITY_MIN_ASSETS};
 use super::lots::{self, TownSnap};
 use super::playerquote::{self as pq, Backing, Kind};
 use super::quote::{self as qt, Contest, Product};
-use super::rivaldebt;
 use super::streetmonth::DeskViews;
 use super::tables as T;
 
@@ -77,18 +76,18 @@ impl Pool {
 /// tested), `test_m` the months between tests; `need`: the coverage it was sized to. `over`: what it costs a year besides
 /// its coupon, in points.
 #[derive(Clone)]
-pub struct FQuote { pub lender: &'static str, pub label: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, pub spread: f64, pub over: f64,
+pub struct FQuote { pub lender: &'static str, pub label: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, /** the share of it a rate cap costs */ pub hedge: f64, pub spread: f64, /** what it costs a year besides its rate */ pub over: qt::Over,
     pub recourse: bool, pub need: f64, pub min_dscr: f64, pub test_m: Option<f64>, pub trap: bool, pub max_ltv: f64, pub ltv_tested: bool,
     pub amort_years: f64, pub term_m: f64, pub io_m: f64, pub points: f64, pub prepay: &'static str, pub prepay_m: f64,
     pub binding: &'static str, pub payoff: f64, pub penalties: f64, pub fees: f64, pub net_to_you: f64, pub available: bool, pub why: Option<String>, pub quality: PoolQ, pub noi: f64 }
 impl FQuote {
     /// The part of the loan its closing costs.
-    pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + if self.floating { T::CAP_PREMIUM_PCT } else { 0.0 } }
+    pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + self.hedge }
     /// The smallest loan this lender writes.
     pub fn least(&self, s: &GameState) -> f64 { qt::product_by_id(self.product_id).map_or(0.0, |pr| balloon::least_loan(s, &pr)) }
     /// What closing a loan of `draw` costs: the 1% of a refinance, the lender's points, and a floating loan's rate cap.
     pub fn closing_fees(&self, draw: f64) -> f64 {
-        round(draw * T::REFI_FEE) + round(draw * self.points) + if self.floating { rivaldebt::cap_premium_on(draw) } else { 0.0 }
+        round(draw * T::REFI_FEE) + round(draw * self.points) + round(draw * self.hedge)
     }
     /// The coverage a loan of `draw` must keep, and the months between its tests, as on one building (balloon.rs
     /// `coverage_kept`): read on the payment that also repays principal, where the loan has one.
@@ -122,7 +121,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let (bal, pen) = stack_payoff(h, month, &s.econ);
         payoff += bal;
         penalties += pen;
-        owed.extend(super::playerloans::owed_on(h));
+        owed.extend(super::playerloans::owed_on(s, h).map(|o| (o.0, o.1)));
     }
     if let Some(f) = &s.facility {
         let (bal, pen) = pool_due(f, month, &s.econ);
@@ -131,20 +130,21 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         owed.push((f.lender.clone(), f.balance.0));
     }
     let kinds: Vec<Kind> = pool.kinds.iter().map(|k| Kind { klass: Some(k.0.as_str()), condition: Some(k.1), w: k.2 }).collect();
-    let of = Backing { kinds: &kinds, spread: pool.spread };
+    let of = Backing { kinds: &kinds, spread: pool.spread, parts: false };
     let quality = pool.quality();
     let s: &GameState = s;
     let quotes: Vec<(Product, pq::PlayerQuote, f64, Option<String>)> = POOL_SHEETS.iter().filter_map(|id| qt::product_by_id(id)).map(|pr| {
         let back = owed.iter().filter(|o| o.0 == pr.lender).fold(0.0, |a, o| a + o.1);
-        let q = pq::quote_on(s, &pr, pool.lend, pool.noi, &of, None, Some(guarantor), Some(pool.value), Some((pr.lender, back)));
+        let q = pq::quote_on(s, &pr, pool.lend, pool.noi, &of, None, Some(guarantor), Some(pool.value), Some((pr.lender, back, back)));
         let base = round(q.principal * pool.hair).floor();
         let base = if base >= balloon::least_loan(s, &pr) { base } else { 0.0 };
         let why = no_offer(s, &pr, &pool, &q, base);
         (pr, q, base, why)
     }).collect();
-    let contests: Vec<Contest> = quotes.iter().filter(|x| x.3.is_none())
-        .map(|(pr, q, base, _)| Contest { lender: pr.lender, product: pr.id, rate_pct: q.rate_pct, principal: *base, room: None, over: qt::over_of(s, pr, q.rate_pct, T::HOLD_YR) }).collect();
     let shares: Vec<(Option<&str>, f64)> = kinds.iter().map(|k| (k.klass, k.w)).collect();
+    let costs = |pr: &Product, rate_pct: f64, base: f64| qt::over_of(s, pr, rate_pct, &qt::Keeper::usual(&s.econ), if pool.lend > 0.0 { qt::shared_guarantee(s, pr, base / pool.lend, &shares, pool.spread) } else { 0.0 });
+    let contests: Vec<Contest> = quotes.iter().filter(|x| x.3.is_none())
+        .map(|(pr, q, base, _)| Contest { lender: pr.lender, product: pr.id, rate_pct: q.rate_pct, principal: *base, room: None, over: costs(pr, q.rate_pct, *base).all() }).collect();
     let mut out: Vec<FQuote> = quotes.into_iter().map(|(pr, q, base, why)| {
         let available = why.is_none();
         let rate_pct = if !available { q.rate_pct } else {
@@ -155,7 +155,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let (_, recourse, prepay, prepay_m, _) = *T::PRODUCT_TERMS.iter().find(|r| r.0 == pr.id).unwrap();
         let bench = if pr.floating { super::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
         let mut f = FQuote { lender: pr.lender, label: T::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == pr.id).map_or("", |x| x.1), product_id: pr.id,
-            rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), over: qt::over_of(s, &pr, rate_pct, T::HOLD_YR),
+            rate_pct, base, floating: pr.floating, hedge: super::ratecap::hedge(&s.econ, &pr), spread: fixed(rate_pct - bench, 2), over: costs(&pr, rate_pct, base),
             recourse, need: of.mix(|k| qt::required_dscr(s, &pr, k.condition)), min_dscr: 0.0, test_m: None, trap: super::playerloans::is_trap(s, &pr),
             max_ltv: pr.max_ltv, ltv_tested: super::playerloans::product_row(pr.id).1,
             amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points: T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0), prepay, prepay_m,

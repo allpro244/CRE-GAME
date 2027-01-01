@@ -8,6 +8,7 @@
 //! exposed), so it has no port; `mleg` writes only the money audit's probe.
 //! A state with no lenders (initLenders) is not ported: every state the
 //! game makes has them.
+use super::rivaldebt;
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::{Alert, BankFailure, Deposits, Econ, Facility, GameState, GameStateLoanTapeItem, Lender, LenderIncPrevYr, LenderIncome, LenderKind, LenderTypeBookEntry, NewsItem, NewsItemKind, WhyEventA};
@@ -37,6 +38,15 @@ pub fn capital_ratio(l: &Lender) -> f64 { if l.book.0 > 0.0 { l.capital.0 / l.bo
 fn capital_floor(name: &str, kind: &str, price_level: f64) -> f64 {
     if parent_of(name).is_some() || kind != "bank" { return 0.0; }
     T::DE_NOVO_CAPITAL * T::BANK_CRE_SHARE * price_level
+}
+/// What a bank pays its owners this month, out of what it holds past `buffer`: up to BANK_PAYOUT of what it has earned so
+/// far this year, less what it has paid. A year's dividends may not pass that year's profit and what it kept of the two
+/// before (12 USC 60), which binds after a loss. The rest stays in the bank and is what it grows on.
+/// https://www.law.cornell.edu/uscode/text/12/60
+fn bank_dividend(l: &Lender, buffer: f64) -> f64 {
+    let earned = l.netIncomeYr.0;
+    let kept = l.incPrevYr.as_ref().map_or(0.0, |p| p.netIncome.0 - p.dividends.0) + oo(l.keptPrev2, 0.0);
+    round(max(0.0, min(l.capital.0 - buffer, min(T::BANK_PAYOUT * earned, earned + kept) - oo(l.divYr, 0.0))))
 }
 /// lenderAppetite: a desk this town does not have reads 1; one in receivership 0.
 pub fn lender_appetite(s: &GameState, name: &str) -> f64 {
@@ -88,9 +98,26 @@ fn cls_of(klass: &str, product: Option<&str>) -> &'static str {
 pub(super) fn pool_past_date(f: &Facility) -> bool { f.accelM.is_some() || f.noticedM.is_some() || f.defaultM.is_some() }
 /// What you owe a lender today, every kind of loan together.
 pub fn owed_by_you(s: &GameState, lender: &str) -> f64 { your_loans(s).iter().filter(|x| x.holder == lender).fold(0.0, |a, x| a + x.balance) }
+/// The part of it the lender could not sell to other banks: your credit line, the portfolio loan, and loans in trouble.
+pub(super) fn stuck_with_you(s: &GameState, lender: &str) -> f64 {
+    your_loans(s).iter().filter(|x| x.holder == lender && (x.status != St::Current || !(x.senior || x.cls == "construction"))).fold(0.0, |a, x| a + x.balance)
+}
+/// What it has promised you on buildings going up and not yet paid out, its own part of it.
+pub(super) fn promised_to_you(s: &GameState, lender: &str) -> f64 {
+    s.developments.0.iter().filter(|(_, d)| d.repudiatedM.is_none() && rivaldebt::builds_with(d) == lender).fold(0.0, |a, (_, d)| a + rivaldebt::kept(max(0.0, d.commitment.0 - d.loanBalance.0), d.share))
+}
 pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {
+    let mut out = your_other_loans(s);
+    if s.loc.balance.0 > 0.0 {
+        if let Some(holder) = line_lender(s).map(|l| l.name.clone()).filter(|n| !n.is_empty()) {
+            out.push(BookLoan { holder, player: true, senior: false, balance: s.loc.balance.0, status: St::Current, cls: "income", rate: None, origin_m: None, late: false });
+        }
+    }
+    out
+}
+/// Every loan of yours but the credit line.
+pub(super) fn your_other_loans(s: &GameState) -> Vec<BookLoan> {
     let mut out = Vec::new();
-    let cl = T::CONSTRUCTION_LENDER;
     let mut push = |holder: String, player: bool, senior: bool, balance: f64, status: St, cls: &'static str, rate: Option<f64>, origin_m: Option<f64>, late: bool| {
         out.push(BookLoan { holder, player, senior, balance, status, cls, rate, origin_m, late: late || status == St::Default });
     };
@@ -104,7 +131,7 @@ pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {
                 let status = if defaulted { St::Default } else if ln.sweep || w.is_some() { St::Watch } else { St::Current };
                 let p = ln.product.as_str();
                 let cls = if p == "land" || p == "tideLand" { "land" } else if p == "cordage" { "junior" } else { "income" };
-                push(holder, true, true, ln.balance.0, status, cls, Some(ln.ratePct.0), Some(ln.originM.0), w.is_some_and(|w| w.cause.as_str() == "balloon"));
+                push(holder, true, true, rivaldebt::kept(ln.balance.0, ln.share), status, cls, Some(ln.ratePct.0), Some(ln.originM.0), w.is_some_and(|w| w.cause.as_str() == "balloon"));
             }
         }
         if let Some(mz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
@@ -118,10 +145,7 @@ pub(super) fn your_loans(s: &GameState) -> Vec<BookLoan> {
     }
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }
-        push(d.lender.clone().unwrap_or_else(|| cl.into()), true, false, d.loanBalance.0, St::Current, "construction", Some(d.ratePct.0), None, false);
-    }
-    if let Some(line) = line_lender(s).map(|l| l.name.clone()).filter(|n| !n.is_empty()) {
-        if s.loc.balance.0 > 0.0 { push(line, true, false, s.loc.balance.0, St::Current, "income", None, None, false); }
+        push(rivaldebt::builds_with(d).into(), true, false, rivaldebt::kept(d.loanBalance.0, d.share), St::Current, "construction", Some(d.ratePct.0), None, false);
     }
     out
 }
@@ -145,6 +169,9 @@ fn city_loan_book(s: &GameState) -> Vec<BookLoan> {
             push(x.lender.clone(), false, true, x.balance.0 * oo(x.share, 1.0), st_of(x.status.as_str()), cls_of(&x.klass, Some(&x.product)), Some(x.ratePct.0), Some(x.originM.0));
         }
     }
+    for (_, _, lender, second, balance) in super::portfolios::owed_till_sold(s) {
+        push(lender.to_string(), false, !second, balance, St::Current, if second { "junior" } else { "income" }, None, None);
+    }
     for r in &s.rivals {
         if r.failedM.is_some() || !(oo(r.lineBal, 0.0) > 0.0) || !truthy(&r.lineBank) { continue; }
         let sm = oo(r.stressMs, 0.0);
@@ -161,7 +188,7 @@ fn city_loan_book(s: &GameState) -> Vec<BookLoan> {
         }
         if !truthy(&j.firmId) || !(oo(j.debt, 0.0) > 0.0) { continue; }
         let status = if j.orphaned == Some(true) { St::Default } else if j.repudiatedM.is_some() { St::Watch } else { St::Current };
-        push(j.lender.clone().unwrap_or_else(|| cl.into()), false, false, oo(j.debt, 0.0), status, "construction", j.ratePct.map(|r| r.0), None);
+        push(j.lender.clone().unwrap_or_else(|| cl.into()), false, false, rivaldebt::kept(oo(j.debt, 0.0), j.share), status, "construction", j.ratePct.map(|r| r.0), None);
     }
     out
 }
@@ -276,6 +303,8 @@ fn tick_deposits(s: &mut GameState, panic: f64) {
     }
 }
 
+/// What Treasury bills pay a bank.
+fn bills_rate(e: &Econ) -> f64 { max(0.0, e.nat.as_ref().map_or(short_index_of(e), |n| n.policy.0) - T::BILL_FUNDS_GAP_PCT) }
 /// bankFunding: a bank's all-in cost of funds, % of its book a year, and the share of the book borrowed.
 fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
     let d = l.dep.as_ref()?;
@@ -283,7 +312,7 @@ fn bank_funding(s: &GameState, l: &Lender) -> Option<(f64, f64)> {
     if l.kind.as_str() != "bank" || !(l.book.0 > 0.0) { return None; }
     let e = &s.econ;
     let short = short_index_of(e);
-    let bills = max(0.0, e.nat.as_ref().map_or(short, |n| n.policy.0) - T::BILL_FUNDS_GAP_PCT);
+    let bills = bills_rate(e);
     let ws = T::WHOLESALE_SPREAD + 1.5 * max(0.0, 1.0 - e.nat.as_ref().and_then(|n| n.creditNat).map_or(1.0, |v| v.0));
     let (w, liq) = (oo(d.wholesale, 0.0), oo(d.liquid, 0.0));
     let annual = d.total.0 * rate + w * (short + ws) - liq * bills;
@@ -406,6 +435,32 @@ fn pct1(x: f64) -> String { to_fixed(x * 100.0, 1) }
 
 // ── the month ───────────────────────────────────────────────────────────
 
+/// What a national lender keeps for the loans on the buildings you have agreed to buy, until you close or the seller has the deposit.
+pub(super) fn asked_by_you(s: &GameState, lender: &str) -> f64 {
+    s.talks.iter().flat_map(|t| &t.0).filter(|(_, t)| t.agreed == Some(true)).filter_map(|(_, t)| t.asks.as_ref()?.get(lender)).fold(0.0, |a, v| a + v.0)
+}
+/// What each lender has promised on buildings going up, added up afresh, with what it has to do with you; what it has lent
+/// since (rivaldebt.rs `lead`) is in its book now.
+fn strike_promises(s: &mut GameState) {
+    let now: Vec<(f64, f64, f64)> = s.lenders.iter().flatten().map(|l| (rivaldebt::promised_by(s, &l.name), owed_by_you(s, &l.name) + promised_to_you(s, &l.name), asked_by_you(s, &l.name))).collect();
+    for (l, (v, you, asked)) in s.lenders.iter_mut().flatten().zip(now) {
+        (l.promised, l.youAt, l.wrote) = ((v > 0.0).then(|| JsNum(round(v))), Some(JsNum(you + asked)), (asked > 0.0).then_some(JsNum(asked)));
+    }
+}
+/// What each lender has lent and promised now over what it had when its month was struck, whoever to: its loans are added up
+/// again wherever others are about to borrow. Between two counts what is signed and repaid moves it (rivaldebt.rs `moved`).
+pub fn recount(s: &mut GameState) {
+    let desks = desk_totals(&city_loan_book(s), 0.0);
+    let now: Vec<(f64, f64)> = s.lenders.iter().flatten().map(|l| {
+        let (named, yours) = desks.iter().find(|(k, _)| *k == l.name).map_or((0.0, 0.0), |(_, t)| (t.named, t.yours));
+        let asked = asked_by_you(s, &l.name);
+        (named + rivaldebt::promised_by(s, &l.name) + asked, yours + promised_to_you(s, &l.name) + asked)
+    }).collect();
+    for (l, (out, you)) in s.lenders.iter_mut().flatten().zip(now) {
+        if l.namedOnly != Some(true) || l.failedM.is_some() { continue; }
+        (l.wrote, l.youAt) = (Some(JsNum(round(out - l.book.0 - oo(l.promised, 0.0)))).filter(|v| v.0 != 0.0), Some(JsNum(you)));
+    }
+}
 /// tickLenders: one month of being a bank, for every desk in town.
 pub fn tick_lenders(s: &mut GameState) {
     let month = s.month.0;
@@ -423,6 +478,7 @@ pub fn tick_lenders(s: &mut GameState) {
     // recountYours
     let desks = desk_totals(&city_loan_book(s), month - 1.0);
     for l in s.lenders.as_mut().unwrap().iter_mut() { l.yours = JsNum(round(desks.iter().find(|(k, _)| *k == l.name).map_or(0.0, |(_, t)| t.yours))); }
+    strike_promises(s);
     // the tape of new lending
     {
         let by = JsMap::of(desks.iter().filter(|(_, t)| t.orig > 0.0).map(|(k, t)| (k.clone(), JsNum(round(t.orig)))).collect());
@@ -444,14 +500,25 @@ pub fn tick_lenders(s: &mut GameState) {
         panic = max(panic, s.econ.panic.as_ref().map_or(0.0, |p| p.force.0));
     }
     tick_deposits(s, panic);
-    let price_level = oo(s.econ.priceLevel, 1.0);
+    let price_level = super::room::price_level(&s.econ);
     let n = s.lenders.as_ref().unwrap().len();
+    let mut opened = false;
     for i in 0..n {
         let mut l = s.lenders.as_ref().unwrap()[i].clone();
         let t = desks.iter().find(|(k, _)| *k == l.name).map(|(_, t)| t);
+        let opening = l.namedOnly != Some(true);
         lender_month(s, &mut l, i, t, panic, price_level, month);
+        let (name, set) = (l.name.clone(), opening && l.namedOnly == Some(true));
         s.lenders.as_mut().unwrap()[i] = l;
+        if set {
+            rivaldebt::opening_shares(s, &name);
+            let kept = desk_totals(&city_loan_book(s), month - 1.0).into_iter().find(|(k, _)| *k == name).map_or((0.0, 0.0), |(_, t)| (t.named, t.yours));
+            let l = &mut s.lenders.as_mut().unwrap()[i];
+            (l.book, l.namedBook, l.yours) = (JsNum(round(kept.0)), Some(JsNum(round(kept.0))), JsNum(round(kept.1)));
+            opened = true;
+        }
     }
+    if opened { strike_promises(s); }
     if month % 3.0 == 0.0 {
         for l in s.lenders.as_mut().unwrap().iter_mut() {
             let cr = fixed(capital_ratio(l), 4);
@@ -460,13 +527,16 @@ pub fn tick_lenders(s: &mut GameState) {
             if h.len() > 200 { h.remove(0); }
         }
     }
+    super::aptcap::month(s);
     price_desks(s);
     credit_window(s);
-    s.econ.constructionAppetite = Some(JsNum(fixed(lender_appetite(s, T::CONSTRUCTION_LENDER), 4)));
+    super::devdesk::strike(s);
     super::creditnews::month(s);
 }
 
 fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Totals>, panic: f64, price_level: f64, month: f64) {
+    // (a save from before the agency had a kind of its own keeps it with the insurers)
+    if T::get(T::LENDER_KIND, &l.name) == Some("agency") { l.kind = LenderKind::Agency; }
     let kind = l.kind.as_str();
     l.namedBook = Some(JsNum(round(desk.map_or(0.0, |t| t.named))));
     l.namedDefault = Some(JsNum(round(desk.map_or(0.0, |t| t.defaulted))));
@@ -516,18 +586,21 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let interest_yr = named.coupon_yr + unrated * (idx + spread) / 100.0;
     l.bookYield = Some(JsNum(fixed(if performing > 0.0 { (interest_yr / performing) * 100.0 } else { oo(l.bookYield, idx + spread) }, 4)));
     let interest = interest_yr / 12.0;
-    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + super::pricing::fund_line_spread(e) };
+    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3,
+        "agency" => idx + super::pricing::agency_bond_spread(super::pricing::corp_spread_new(e)), _ => short_index_of(e) + super::pricing::fund_line_spread(e) };
     let hl = e.history.len();
     let then = if hl >= 13 { e.history[hl - 13].indexRate.0 } else { idx };
     let hot = max(0.0, idx - then - 0.6);
     let nw = nat_win(s);
     let conduit_open = kind == "conduit" && nw >= 0.6;
-    let fund_target = if conduit_open { oo(l.bookYield, idx + spread) - T::get(T::NORMAL_NIM, "conduit").unwrap_or(1.6) } else { base_fund + hot * kw };
+    // (sold on as they are made, its loans pay the bond buyers all of their rate but the lender's own part)
+    let passed_on = conduit_open || kind == "agency";
+    let fund_target = if passed_on { oo(l.bookYield, idx + spread) - T::get(T::NORMAL_NIM, kind).unwrap_or(1.6) } else { base_fund + hot * kw };
     if l.fundCost.is_none() { l.fundCost = Some(JsNum(base_fund)); }
     let bf = bank_funding(s, l);
     let fc = l.fundCost.unwrap().0;
     l.fundCost = Some(JsNum(if let Some((cost, _)) = bf { fixed(cost, 4) }
-        else if conduit_open { fixed(fund_target, 4) }
+        else if passed_on { fixed(fund_target, 4) }
         else if kind == "life" { fixed(fc + 0.008 * (fund_target - fc), 4) }
         // (a fund's lines float with the short rate, as its loans do: pricing.rs charges for them that way)
         else if kind == "fund" { fixed(base_fund, 4) }
@@ -535,7 +608,9 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let weak = max(0.0, min(1.5, 1.0 - capital_ratio(l) / max(0.01, target)));
     l.panicBps = Some(JsNum(if panic > 0.0 { fixed(1.5 * panic * bf.map_or(kw, |b| b.1) * (0.35 + weak), 3) } else { 0.0 }));
     let all_in = max(0.0, l.fundCost.unwrap().0 + oo(l.panicBps, 0.0));
-    let funding = (l.book.0 * all_in) / 100.0 / 12.0;
+    // a bank's capital past its loans is in Treasury bills, and earns what they pay
+    let idle = if kind == "bank" { max(0.0, l.capital.0 - l.book.0) } else { 0.0 };
+    let funding = (l.book.0 * all_in - idle * bills_rate(e)) / 100.0 / 12.0;
     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
     // The month's losses less its recoveries, at the share of them that moved this capital when they were booked
@@ -578,13 +653,20 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let (eq_charge, points) = if kind == "fund" { super::pricing::fund_partners(super::pricing::fund_line_spread(&s.econ) + oo(l.panicBps, 0.0), "cordage") }
         else { (100.0 * coe * target / max(0.5, 1.0 - tax), 0.0) };
     let margin = nim + points;
-    let earns = margin >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
+    // (the agency is refilled whatever it earns, and lends on: the Treasury has stood behind the two that exist since
+    // September 2008, and they made 86% of apartment loans in 2009 https://www.gao.gov/assets/650/649237.txt)
+    let agency = kind == "agency";
+    let earns = agency || margin >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);
-    let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" { true } else { nw >= 0.6 });
-    let under = par.is_some() && kind != "conduit" && l.capital.0 < target * max(0.0, l.book.0) && earns;
-    if parent_open && (oo(l.parentCall, 0.0) > 0.0 || under) {
-        let want = (target * (max(0.0, l.book.0) + oo(l.parentCall, 0.0)) - l.capital.0).ceil();
+    let parent_open = par.is_some() && (if kind == "conduit" { conduit_open } else if kind == "life" || agency { true } else { nw >= 0.6 });
+    // (what a national lender has promised, on buildings going up and on the ones you have agreed to buy, takes its capital as
+    // a loan does)
+    let asked = asked_by_you(s, &l.name);
+    let out = max(0.0, l.book.0) + if par.is_some() { oo(l.promised, 0.0) + asked } else { 0.0 };
+    let under = par.is_some() && kind != "conduit" && l.capital.0 < target * out && earns;
+    if parent_open && (oo(l.parentCall, 0.0) > 0.0 || asked > 0.0 || under) {
+        let want = (target * (out + oo(l.parentCall, 0.0)) - l.capital.0).ceil();
         if want > 0.0 {
             l.capital = JsNum(l.capital.0 + want);
             l.parentYr = Some(JsNum(oo(l.parentYr, 0.0) + want));
@@ -592,16 +674,17 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         }
     }
     l.parentCall = Some(JsNum(0.0));
-    let buffer = max(l.book.0 * target, capital_floor(&l.name, kind, price_level)) * 1.15;
+    let buffer = max(out * target, capital_floor(&l.name, kind, price_level)) * 1.15;
     if l.capital.0 > buffer && !funded {
-        let div = round((l.capital.0 - buffer) * 0.08);
+        // a lender with a parent holds a share of its parent's capital, and what it does not lend goes back
+        let div = if par.is_some() { round((l.capital.0 - buffer) * 0.08) } else { bank_dividend(l, buffer) };
         l.capital = JsNum(l.capital.0 - div);
         l.divYr = Some(JsNum(oo(l.divYr, 0.0) + div));
     }
     let cr = capital_ratio(l);
     let raw = cr / max(0.01, target);
     let break_even = opex_of(kind) + expected_loss(l, "income") + eq_charge;
-    let nim_fac = max(0.25, min(1.0, margin / max(0.1, break_even)));
+    let nim_fac = if agency { 1.0 } else { max(0.25, min(1.0, margin / max(0.1, break_even))) };
     let stressed = if l.book.0 > 0.0 { (named.defaulted + 0.5 * named.watch) / l.book.0 } else { 0.0 };
     let watch_fac = max(0.4, min(1.0, 1.0 - 4.0 * max(0.0, stressed - 0.03)));
     let flow = if kind == "bank" { l.dep.as_ref().and_then(|d| d.flowYr).map_or(0.0, |v| v.0) } else { 0.0 };
@@ -619,6 +702,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
 
     if month % 12.0 == 0.0 && month > 0.0 {
         if let Some(y) = &l.incYr {
+            l.keptPrev2 = l.incPrevYr.as_ref().map(|p| JsNum(p.netIncome.0 - p.dividends.0));
             l.incPrevYr = Some(LenderIncPrevYr { interest: y.interest, funding: y.funding, losses: y.losses, others: y.others, opex: y.opex, tax: y.tax, writeOffs: y.writeOffs, netIncome: l.netIncomeYr, dividends: JsNum(oo(l.divYr, 0.0)), chargeOffs: l.chargeOffsYr });
         }
         l.incYr = Some(LenderIncome { interest: JsNum(0.0), funding: JsNum(0.0), losses: JsNum(0.0), others: None, opex: JsNum(0.0), tax: JsNum(0.0), writeOffs: None });
@@ -630,7 +714,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
         if cr <= 0.02 { if l.criticalM.is_none() { l.criticalM = Some(JsNum(month)); } } else { l.criticalM = None; }
         closes = l.capital.0 <= 0.0 || l.criticalM.is_some_and(|c| month - c.0 >= 3.0);
     } else if kind == "life" { closes = cr < target * 0.175; }
-    else if kind != "conduit" { closes = l.capital.0 <= 0.0; }
+    else if kind != "conduit" && !agency { closes = l.capital.0 <= 0.0; }
     if closes && par.is_some() && l.book.0 <= 0.0 && l.capital.0 >= 0.0 { closes = false; }
     if closes {
         l.criticalM = None;

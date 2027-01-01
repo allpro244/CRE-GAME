@@ -68,17 +68,19 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if !entity && o.receiver_for.is_none() && !s.talks.as_ref().and_then(|t| t.get(bbl)).is_some_and(|t| t.agreed == Some(true)) {
         if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Err(why); }
     }
+    if let Some(why) = crate::month::winddown::not_back_to_you(s, bbl, price).filter(|_| !entity) { return Err(why); }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
     let split = if entity { 0.0 } else { buy::fund_split_of(s, p, bbl, price) };
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
+        if bq.cash_short > 0.0 { return Err(format!("{} Pay all cash or try another lender.", crate::month::liquid::words(&prod, bq.cash_short))); }
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
         // (some months a bank has nothing left to lend on any building: blamed on the building, it sent the player to look for another)
-        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
+        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower" | "year")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
         let why = short.map_or(why, |(_, w)| format!("{w}. "));
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }
@@ -177,8 +179,9 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         // lenders' and yours: a seller's bank that took a loss at this very table then refused you the loan it had quoted,
         // and a rate could move by a few hundredths.
         let grade = buy::conveyed_grade(s, &rec, bbl);
-        let loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
+        let mut loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
         crate::month::lenderfile::note_borrowed(n, prod.lender, loan.balance.0);
+        crate::month::rivaldebt::lead_yours(n, bbl, &mut loan);
         holding.loan = crate::state::Nullable::Val(loan);
     }
     if !entity && !from_fund && !o.no_exchange {
@@ -195,8 +198,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         holding.condition = serde_json::from_value(serde_json::json!(cond_grade(ci))).expect("a grade");
     }
     {
-        let held = { let mut snap = TownSnap::new(n, p); crate::month::owners::holder_of(n, p, &mut snap, bbl) };
-        if let Some(h) = held { takeover::credit_holder(n, &h.id); }
+        let held = { let mut snap = TownSnap::new(n, p); crate::month::owners::named_on(n, p, &mut snap, bbl) };
+        if let Some(h) = held.filter(|h| h.kind != SellerKind::Lender) { takeover::credit_holder(n, &h.id); }
     }
     // the paper: the listing's disclosed roll, else an approach the owner did not refuse
     enum Paper { L(Listing), A(Approach) }
@@ -264,9 +267,9 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
-        // (a private owner by name, as its deed is recorded: it is not back for the building under this price, sales.rs sold_to_you)
-        let lenders = o.receiver_for.is_some() || s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some());
-        let private = || if lenders { None } else {
+        // (a private owner by name, as its deed is recorded)
+        let lender = o.receiver_for.clone().or_else(|| s.listings.iter().find(|l| l.bbl == bbl).and_then(|l| l.receiverFor.clone()));
+        let private = || if lender.is_some() { lender.clone() } else {
             s.streetDeedHolder.as_ref().and_then(|d| d.get(bbl)).and_then(|id| crate::month::owners::holder_by_id(s, p, id)).or_else(|| crate::month::owners::kept_by(s, bbl).cloned()).map(|h| h.name)
         };
         let seller = owner_of(s, bbl).map(|i| s.rivals[i].name.clone()).or_else(private).unwrap_or_else(|| (if off_market { "a private owner" } else { "a listed seller" }).to_string());

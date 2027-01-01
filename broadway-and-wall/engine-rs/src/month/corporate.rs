@@ -195,6 +195,7 @@ pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     if let Some(l) = s.cityLoans.as_mut() { l.rows_moved(); }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
+    rivaldebt::line_moved(s, from, -lb);
     rivaldebt::sync_debt(s, from);
     rivaldebt::sync_debt(s, to);
 }
@@ -287,7 +288,6 @@ fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) 
     r.failedM = Some(m);
     r.endReason = Some(RivalEndReason::Absorbed);
     r.takenOverBy = Some(iid);
-    r.epilogueM = Some(JsNum(-1.0));
 }
 /// corporate.ts completeMerger: the survivor takes the book, its paper and partners, and keeps its own mind.
 fn complete_merger(s: &mut GameState, p: &JsMap<ParcelRecord>, into: usize, from: usize, lead: String) {
@@ -315,6 +315,7 @@ pub(super) fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crat
 
 /// The month's read of the town for the firms' valuations (a land market, a price ruler, records by deed).
 pub(super) fn with_reads<T>(s: &GameState, p: &JsMap<ParcelRecord>, f: impl FnOnce(&LandPx, Recs, Option<&crate::land::market::Market>) -> T) -> T {
+    let _books = super::room::scope_on(s);
     let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
     let mk = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, mk.as_ref());
@@ -402,7 +403,8 @@ fn gain_from_trade(s: &GameState, p: &JsMap<ParcelRecord>, i: usize, inst: &Riva
             let job = if takeprivate::job_on(s, &q.id, b).is_some() { *v } else { 0.0 };
             worth += max(limit_max(s, lp, recs, mk, inst, &rec).unwrap_or(0.0), job);
         }
-        let cost = super::takeovers::costs_of(s, &q);
+        // (the firm keeps its name and its loans: nothing is paid off or borrowed again)
+        let cost = super::takeovers::closing_of(s, &q);
         let keep = q.keep + q.debt - q.cash;
         worth - cost > keep
     })
@@ -594,7 +596,6 @@ fn retire_in_kind(s: &mut GameState, i: usize) -> bool {
     x.failedM = Some(m);
     x.endReason = Some(RivalEndReason::Retired);
     x.retiredM = Some(m);
-    x.epilogueM = Some(JsNum(-1.0));
     let t = format!("{} has wound itself up. Debt repaid; the family keeps all {n} building{} as {hname}, a long-term holder that no longer bids.", x.name, if n == 1 { "" } else { "s" });
     news(s, "event", t);
     true

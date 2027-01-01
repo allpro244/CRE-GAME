@@ -1,8 +1,8 @@
 //! auction.ts: FORECLOSURE SALES, with no courthouse auction (#1283). The banks notice sales on the street's
 //! buildings and the borrowers who can, reinstate (`tickBankForeclosures`); a funded reinstate pulls your building
-//! out (workout.ts `reinstateFundedForeclosures`); each August the files whose July has passed settle on the
-//! foreclosing party's credit bid (`settleForeclosures`): your notes take their deeds, your buildings under a
-//! workout go to their lenders (`yoursToLender`), and the banks' go to their REO desks.
+//! out (workout.ts `reinstateFundedForeclosures`); each August the files whose July has passed are sold
+//! (`settleForeclosures`): your notes take their deeds on your credit bid, and your buildings and the firms' go to the
+//! best bidder or to their lenders by one rule (maturities.rs `sold_for_debt`, `shortfall`).
 
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -10,26 +10,29 @@ use crate::state::{JsMap, JsNum};
 use super::lots::{self, TownSnap};
 use super::streetmonth::DeskViews;
 use super::tables as T;
-use super::{deedexit, firmops, fund, holderbooks, mark, playerexit, playerloans, playernotes, playerworkout, rivaldebt, sale, value};
+use super::{appraise, closing, deedexit, firmops, fund, insolvency, mark, maturities, playerexit, playerloans, playernotes, playerworkout, rivaldebt, rivaltests, sale, value};
 
 type P = JsMap<ParcelRecord>;
 
 fn money(x: f64) -> String { super::demand::money(x) }
-/// market.ts rrange on the econ stream.
-fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::nation::draw(s, "econ") }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
 fn clamp_occ(r: &Rival) -> f64 { max(0.15, min(0.95, r.occ.map_or(0.6, |v| v.0))) }
 fn collateral(rec: &ParcelRecord, s: &GameState, occ: f64) -> f64 { super::networth::collateral_as_is(rec, &s.econ, occ) }
 fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
-fn lender_ix(s: &GameState, name: &str) -> Option<usize> { s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == name)) }
 fn has_deed(r: &Rival, bbl: &str) -> bool { r.bbls.iter().any(|b| b == bbl) }
 fn loan_of(h: &Holding) -> Option<&Loan> { h.loan.val() }
 fn mezz_of(h: &Holding) -> Option<&Loan> { h.mezz.as_ref().and_then(|m| m.val()) }
 
-/// auction.ts tickBankForeclosures: the desks' files on the street, reinstated where the borrower can and should,
-/// and at most one new notice a month (a desk files on its own loan in arrears, modifies it, or waits).
+/// auction.ts tickBankForeclosures: the desks' files on the street, reinstated where the borrower can and should, and each
+/// lender's own worst loan three months behind: it files, modifies the loan, or waits. A late loan on land goes back through
+/// its firm (stress.rs), and one lender's never holds up another's.
+///
+/// WHAT STOPS A SALE is what was missed and the default interest on it, as on yours (playerworkout.rs `refresh_cure_amount`):
+/// a borrower who pays "the principal and interest due and the costs of the action" ends it.
+/// https://www.nysenate.gov/legislation/laws/RPA/1341
+/// It was 8% of the whole loan, whatever had been missed.
 pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
     if s.bankFcls.is_none() { s.bankFcls = Some(Vec::new()); }
     let mut i = s.bankFcls.as_ref().unwrap().len();
@@ -42,33 +45,27 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         if !has_deed(&s.rivals[ri], &f.bbl) || s.holdings.get(&f.bbl).is_some() { s.bankFcls.as_mut().unwrap().remove(i); continue; }
         // the notice goes with the loan it enforces: paid off, refinanced with another desk, sold to whoever holds it now
         // (the buyer files its own), or written off when its firm failed
-        let owed = s.cityLoans.as_ref().and_then(|l| l.get(&f.bbl)).is_some_and(|x| x.obligorId == f.firmId && x.heldBy.is_none()
-            && (x.lender == f.lender || x.arrearsMs.map_or(0.0, |v| v.0) > 0.0));
-        if !owed { s.bankFcls.as_mut().unwrap().remove(i); continue; }
+        let row = s.cityLoans.as_ref().and_then(|l| l.get(&f.bbl)).filter(|x| x.obligorId == f.firmId && x.heldBy.is_none()).cloned();
+        let Some((mut row, cure)) = row.and_then(|x| { let due = x.pastDue.map_or(0.0, |v| v.0); (due > 0.0).then_some((x, due)) }) else { s.bankFcls.as_mut().unwrap().remove(i); continue };
         if s.rivals[ri].failedM.is_some() { continue; }
-        let cure = max(1.0, round(f.debt.0 * 0.08));
-        let r = &s.rivals[ri];
-        let can_fund = r.cash.0 >= cure;
-        let equity = collateral(&rec, s, clamp_occ(r)) - f.debt.0;
-        let stress = r.stressMs.map_or(0.0, |v| v.0);
-        if can_fund && (stress == 0.0 || equity > cure) {
-            s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - cure);
+        // (a loan it guaranteed is paid whatever the building is worth: the shortfall would be its to pay)
+        let worth_it = rivaltests::recourse(&row) || collateral(&rec, s, clamp_occ(&s.rivals[ri])) >= row.balance.0;
+        if s.rivals[ri].cash.0 >= cure && worth_it {
             s.bankFcls.as_mut().unwrap().remove(i);
-            let rid = s.rivals[ri].id.clone();
-            if let Some(row) = s.cityLoans.as_mut().and_then(|l| l.get_mut(&f.bbl)) {
-                if row.lender == f.lender && row.obligorId == rid { row.arrearsMs = Some(JsNum(0.0)); }
-            }
-            let text = format!("{} paid ${}K to bring its loan at {} current. {} canceled the foreclosure sale.", s.rivals[ri].name, crate::fmt::to_fixed(cure / 1000.0, 0), rec.address, f.lender);
+            rivaldebt::pay_missed(s, ri, &f.bbl, cure);
+            let was = s.rivals[ri].creditRec.take();
+            s.rivals[ri].creditRec = rivaldebt::note_resolved(s, was, &mut row.dflt, (row.balance.0 - cure) * row.share.map_or(1.0, |v| v.0), 0.0, true);
+            s.cityLoans.as_mut().unwrap().get_mut(&f.bbl).unwrap().dflt = row.dflt;
+            let text = format!("{} paid {} to bring its loan at {} current. {} canceled the foreclosure sale.", s.rivals[ri].name, money(cure), rec.address, f.lender);
             news(s, NewsItemKind::Info, text);
         }
     }
-    if s.bankFcls.as_ref().unwrap().len() >= 4 { return; }
     let lenders: Vec<usize> = (0..s.lenders.as_ref().map_or(0, |l| l.len())).collect();
     for li in lenders {
         let l = s.lenders.as_ref().unwrap()[li].clone();
         if l.failedM.is_some() { continue; }
         let rows: Vec<CityLoan> = s.cityLoans.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(_, x)| x).filter(|x| {
-            x.arrearsMs.map_or(0.0, |v| v.0) >= 3.0 && x.lender == l.name && x.heldBy.is_none()
+            x.arrearsMs.map_or(0.0, |v| v.0) >= T::DEFAULT_DPD_M && x.lender == l.name && x.heldBy.is_none() && x.klass != "land"
                 && s.holdings.get(&x.bbl).is_none() && !s.bankFcls.as_ref().unwrap().iter().any(|f| f.bbl == x.bbl)
                 && s.rivals.iter().any(|r| r.id == x.obligorId && r.failedM.is_none() && has_deed(r, &x.bbl))
         }).cloned().collect());
@@ -81,9 +78,7 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         let ri = rival_ix(s, &row.obligorId).unwrap();
         let bbl = row.bbl.clone();
         let rec = { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &bbl) };
-        let Some(rec) = rec else { return };
-        if rec.class.as_str() == "land" { return; }
-        if row.balance.0 < 600_000.0 { return; }
+        let Some(rec) = rec else { continue };
         {
             let noi = {
                 let mk = super::land::market_of(&s.econ);
@@ -99,11 +94,10 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
             if noi >= io_coupon && last_mod.is_none_or(|m| s.month.0 - m.0 >= 24.0) {
                 let month = s.month;
                 let x = s.cityLoans.as_mut().unwrap().get_mut(&bbl).unwrap();
-                x.balance = JsNum(round(x.balance.0 + io_coupon / 12.0 * x.arrearsMs.map_or(0.0, |v| v.0)));
-                x.arrearsMs = Some(JsNum(0.0));
+                // (what was missed is on the balance already: it is owed with the rest from here)
+                (x.pastDue, x.arrearsMs) = (None, Some(JsNum(0.0)));
                 x.maturityM = JsNum(max(x.maturityM.0, month.0) + 12.0);
                 x.modM = Some(month);
-                rivaldebt::sync_debt(s, ri);
                 continue;
             }
             if loss > 0.0 && cap_after < target { continue; }
@@ -116,17 +110,14 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
             l.name, super::takeprivate::poss(&r.name), rec.address, money(debt), super::econ::month_label(sale_m), r.name);
         s.bankFcls.as_mut().unwrap().push(f);
         news(s, NewsItemKind::Event, text);
-        return;
     }
 }
-
-/// auction.ts estimate: the flyer's number, a drive-by appraisal with no access to the roll.
-fn estimate(s: &mut GameState, as_is: f64) -> f64 { round(as_is * rrange(s, 0.92, 1.08) / 10_000.0) * 10_000.0 }
 
 /// auction.ts FIRST_SALE_M: the first sales settle the month after the third July.
 pub const FIRST_SALE_M: f64 = 31.0;
 
-/// auction.ts settleForeclosures: every file whose July has passed, settled on the foreclosing party's credit bid.
+/// auction.ts settleForeclosures: every file whose July has passed. Your notes settle on your credit bid; a building of yours or
+/// of a firm's is sold for its debt.
 pub fn settle_foreclosures(s: &mut GameState, p: &P) {
     let july = s.month.0 - 1.0;
     let mut sold = 0usize;
@@ -153,7 +144,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         news(s, NewsItemKind::Deal, format!("Foreclosure sale · {}: you took the building with a credit bid of your loan.", n.address));
         sold += 1;
     }
-    // your building under a workout in foreclosure: the lender's credit bid takes it
+    // your building under a workout in foreclosure
     let ws: Vec<Workout> = s.workouts.as_ref().map_or_else(Vec::new, |w| w.0.iter().map(|(_, x)| x.clone()).collect());
     for w in ws {
         if w.stage.as_str() != "foreclosure" || w.saleM.is_none_or(|m| m.0 > july) { continue; }
@@ -161,11 +152,10 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         let rec = { let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &w.bbl) };
         let has_debt = h.is_some_and(|h| loan_of(h).is_some() || mezz_of(h).is_some_and(|m| m.balance.0 > 0.0));
         let Some(rec) = rec.filter(|_| has_debt) else { continue };
-        let address = rec.address.clone();
-        yours_to_lender(s, p, &rec, &w.bbl, &address);
+        sell_yours(s, p, &rec, &w.bbl, false);
         sold += 1;
     }
-    // a firm's building on a lender's notice: the desk's credit bid takes it to REO
+    // a firm's building on a lender's notice
     let mut reo: Vec<(String, String, String)> = Vec::new();
     let fcls: Vec<BankForeclosure> = s.bankFcls.clone().unwrap_or_default();
     for f in fcls {
@@ -175,42 +165,8 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         let (Some(rec), Some(ri)) = (rec, ri) else { continue };
         if !has_deed(&s.rivals[ri], &f.bbl) || s.holdings.get(&f.bbl).is_some() { continue; }
         if s.listings.iter().any(|l| l.bbl == f.bbl) { continue; }
-        let occ = clamp_occ(&s.rivals[ri]);
-        let c = collateral(&rec, s, occ);
-        let est = estimate(s, c);
-        s.rivals[ri].bbls.retain(|b| b != &f.bbl);
-        { let mut r = s.rivals[ri].clone(); firmops::note_lost(s, &mut r, &f.bbl); s.rivals[ri] = r; }
-        { let mut r = s.rivals[ri].clone(); firmops::forget_deed(Some(s), &mut r, &f.bbl); s.rivals[ri] = r; }
-        let row = s.cityLoans.as_ref().and_then(|l| l.get(&f.bbl)).cloned();
-        let own = row.as_ref().is_some_and(|x| x.heldBy.is_none() && x.lender == f.lender);
-        let held = row.as_ref().and_then(|x| x.share).map_or(1.0, |v| v.0);
-        let loan_why = row.as_ref().and_then(|x| x.whyId).map(|v| v.0);
-        let owed = rivaldebt::drop_deed(s, ri, &f.bbl);
-        super::orphans::release_frame(s, &f.bbl, 0.0);
-        if let Some(b) = s.bankFcls.as_mut() { b.retain(|x| x.bbl != f.bbl); }
-        let lst = round(est * rrange(s, 0.78, 0.9) / 1000.0) * 1000.0;
-        let reo_loss = if own { max(0.0, owed - lst) } else { 0.0 };
-        let rname = s.rivals[ri].name.clone();
-        let rid = s.rivals[ri].id.clone();
-        if reo_loss > 0.0 {
-            rivaldebt::charge_lender_loss(s, &f.lender, reo_loss * held, Some(rivaldebt::Who { borrower: rname.clone(), id: Some(rid.clone()), bbl: Some(f.bbl.clone()),
-                cls: if rec.class.as_str() == "land" { LossClass::Land } else { LossClass::Income }, how: Some("foreclosure".into()), why: loan_why }));
-        }
-        s.listings.retain(|x| x.bbl != f.bbl);
-        let reserve = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); holderbooks::reo_reserve(s, &lp, &rec, &f.bbl, &f.lender, f.debt.0, est, lst) };
-        let exp = s.month.0 + round(rrange(s, 8.0, 14.0));
-        let mut v = serde_json::json!({ "bbl": f.bbl, "ask": lst, "listedM": s.month, "expiresM": exp, "distress": true, "reserve": reserve,
-            "receiverFor": f.lender, "reason": "receiver" });
-        v["reoSurplus"] = serde_json::json!({ "claim": max(0.0, owed), "owner": format!("firm:{rid}") });
-        let mut li: Listing = serde_json::from_value(v).unwrap();
-        // numbers set on the struct: a NaN (an as-is value on a market that cannot price it) stays as TypeScript's null
-        li.ask = JsNum(lst); li.reserve = Some(JsNum(reserve));
-        if own { li.loanBasis = Some(JsNum(min(est, max(0.0, owed)))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(min(lst, max(0.0, owed)))); li.reoLoss = Some(JsNum(reo_loss)); li.reoShare = Some(JsNum(held)); }
-        s.listings.push(li);
-        let m = s.month;
-        s.lastTradeM.get_or_insert_with(JsMap::new).set(&f.bbl, m);
-        news(s, NewsItemKind::Event, format!("{} took {} building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, super::takeprivate::poss(&rname), rec.address, money(lst)));
-        reo.push((f.lender.clone(), f.bbl.clone(), f.firm.clone()));
+        let Some(row) = s.cityLoans.as_ref().and_then(|l| l.get(&f.bbl)).filter(|x| x.obligorId == f.firmId && x.heldBy.is_none()).cloned() else { continue };
+        if !sell_a_firms(s, p, &rec, ri, &row) { reo.push((f.lender.clone(), f.bbl.clone(), f.firm.clone())); }
         sold += 1;
     }
     // a bank that took more than one building off the same borrower sells the book as one ticket (portfoliosale.ts)
@@ -219,7 +175,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         match by_lender.iter_mut().find(|x| x.0 == lender) { Some(g) => g.1.push(bbl), None => by_lender.push((lender, vec![bbl], borrower)) }
     }
     for (lender, bbls, borrower) in by_lender { if bbls.len() >= 2 { super::portfolios::open_reo_portfolio(s, p, &lender, &bbls, Some(&borrower), None); } }
-    if sold > 1 { news(s, NewsItemKind::Info, format!("July foreclosure auctions: {sold} building{} taken by the lenders.", if sold == 1 { "" } else { "s" })); }
+    if sold > 1 { news(s, NewsItemKind::Info, format!("July foreclosure auctions: {sold} building{} sold.", if sold == 1 { "" } else { "s" })); }
 }
 
 /// actions.ts transferGroundLeaseOffBook: the ground lease leaves with the fee, onto the city's book.
@@ -231,125 +187,224 @@ pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
     if let Some(h) = s.holdings.get_mut(bbl) { h.groundLeased = None; }
 }
 
-/// auction.ts yoursToLender: your building to its lender on its credit bid; the net pays the senior then the
-/// junior, a guarantee follows its note, and the desk lists its REO (or a firm holding your paper books the deed).
-fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, address: &str) {
-    let w = s.workouts.as_ref().unwrap().get(bbl).unwrap().clone();
-    let h = s.holdings.get(bbl).unwrap().clone();
-    let cash0 = s.cash.0;
-    let senior_bal = loan_of(&h).map_or(0.0, |l| l.balance.0);
-    let mezz_bal = mezz_of(&h).map_or(0.0, |m| m.balance.0);
-    let accrued = w.accrued.map_or(0.0, |v| v.0);
-    let junior = w.junior == Some(true);
-    let bal = round(senior_bal + mezz_bal + accrued);
-    let holder = w.lender.clone();
-    let pressure = super::firmops::lender_pressure(s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == holder));
-    let gross = round(round(bal * (1.0 - 0.35 * pressure)));
-    let senior_claim = if loan_of(&h).is_some() { round(senior_bal + if junior { 0.0 } else { accrued }) } else { 0.0 };
-    let mezz_claim = bal - senior_claim;
-    let net = sale::auction_net(gross, s);
-    let shortfall = max(0.0, bal - net);
-    let tax = sale::surrender_tax(s, &h, net, &[(senior_claim, loan_of(&h).is_some_and(|l| l.recourse == Some(true))), (mezz_claim, mezz_of(&h).is_some_and(|m| m.recourse == Some(true)))], 0.0, 0.0);
-    sale::pay_surrender_tax(s, tax);
-    // (what the building resells for over the debt is more of the same price, taxed the same)
-    let (_, depr, rate) = sale::taxed_at(s, &h, net);
-    let kept = serde_json::json!({ "share": 1.0 - sale::partner_share(s, &h), "gain": JsNum(tax.gain), "depr": JsNum(depr), "rate": rate });
-    let tax = tax.tax();
-    let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(&h), max(0.0, net - bal));
-    let surplus = to_sponsor + to_vehicle;
-    if surplus > 0.0 { s.cash = JsNum(s.cash.0 + surplus); fund::log_books_deed(s, "sold", surplus, bbl, false); }
-    let mezz_hole = min(shortfall, max(0.0, mezz_claim));
-    let senior_hole = shortfall - mezz_hole;
-    let senior_holder = loan_of(&h).map_or_else(|| holder.clone(), playerloans::loan_lender);
-    let mezz_holder = mezz_of(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
-    let loan_rec = loan_of(&h).is_some_and(|l| l.recourse == Some(true));
-    let mezz_rec = mezz_of(&h).is_some_and(|m| m.recourse == Some(true));
-    let you_pay = (if senior_hole > 0.0 && loan_rec { senior_hole } else { 0.0 }) + (if mezz_hole > 0.0 && mezz_rec { mezz_hole } else { 0.0 });
-    let recourse = you_pay > 0.0;
-    if you_pay > 0.0 { s.cash = JsNum(s.cash.0 - you_pay); fund::log_books_deed(s, "debtSvc", you_pay, bbl, false); }
-    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("auction".into()), why: None });
-    if senior_hole > 0.0 && !loan_rec { rivaldebt::charge_lender_loss(s, &senior_holder, senior_hole, who(LossClass::Income)); }
-    if mezz_hole > 0.0 && !mezz_rec { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_hole, who(LossClass::Junior)); }
-    if let Some(loan) = loan_of(&h) {
-        let mut d = s.holdings.get(bbl).and_then(|x| loan_of(x)).and_then(|l| l.dflt);
-        let cr = s.creditRec.clone();
-        s.creditRec = rivaldebt::note_resolved(s, cr, &mut d, senior_claim, if loan.recourse == Some(true) { 0.0 } else { senior_hole }, false);
-        if let Some(l) = s.holdings.get_mut(bbl).and_then(|x| x.loan.val_mut()) { l.dflt = d; }
+/// A firm's building sold for its loan: whether a bidder bought it (its lender did not).
+fn sell_a_firms(s: &mut GameState, p: &P, rec: &ParcelRecord, ri: usize, row: &CityLoan) -> bool {
+    let (bbl, lender, owed) = (row.bbl.clone(), row.lender.clone(), max(0.0, row.balance.0));
+    let (rid, rname) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
+    let (mark, (px, bid, winner)) = {
+        let town = maturities::Town::new(s, p);
+        let mark = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, rec, true, Some(mark::asset_grade(s, &s.rivals[ri], rec))));
+        (mark, maturities::sold_for_debt(s, &town, rec, mark, owed))
+    };
+    let loan = bid.then(|| closing::AcqLoan::new(s, p, rec, px));
+    s.rivals[ri].bbls.retain(|b| b != &bbl);
+    { let mut r = s.rivals[ri].clone(); firmops::note_lost(s, &mut r, &bbl); s.rivals[ri] = r; }
+    { let mut r = s.rivals[ri].clone(); firmops::forget_deed(Some(s), &mut r, &bbl); s.rivals[ri] = r; }
+    rivaldebt::drop_deed(s, ri, &bbl);
+    super::orphans::release_frame(s, &bbl, 0.0);
+    if let Some(b) = s.bankFcls.as_mut() { b.retain(|x| x.bbl != bbl); }
+    let reo = |basis: f64, loss: f64| insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, basis)), reserve: 0.0, reo_loss: loss, share: row.share.map(|v| v.0), kept: None };
+    let buyer = if bid { insolvency::convey_foreclosed(s, p, rec, px, true, winner, &rname, mark, &reo(px, 0.0), loan) } else { None };
+    // (a bidder that could not close paid nothing: the lender's own bid stands)
+    let px = if buyer.is_some() { px } else { maturities::lenders_bid(mark, owed) };
+    let (short, cost) = maturities::shortfall(s, owed, px, mark);
+    let (unpaid, over) = if buyer.is_some() { (max(0.0, owed + cost - px), max(0.0, px - cost - owed)) } else { (short, 0.0) };
+    let yours = if rivaltests::recourse(row) { short } else { 0.0 };
+    let loss = unpaid - yours;
+    let ask = if buyer.is_none() {
+        insolvency::convey_foreclosed(s, p, rec, owed + cost - short, false, None, &rname, mark, &reo(owed + cost - short, loss), None);
+        let li = s.listings.iter_mut().rev().find(|l| l.bbl == bbl).unwrap();
+        if let Some(x) = li.reoSurplus.as_mut() { x.owner = format!("firm:{rid}"); }
+        li.ask.0
+    } else { 0.0 };
+    if over > 0.0 { s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + over); }
+    if yours > 0.0 { rivaldebt::pay_shortfall(s, ri, &lender, &bbl, yours, 0.0); }
+    let held = row.share.map_or(1.0, |v| v.0);
+    if loss > 0.0 {
+        rivaldebt::charge_lender_loss(s, &lender, loss * held, Some(rivaldebt::Who { borrower: rname.clone(), id: Some(rid), bbl: Some(bbl.clone()), cls: LossClass::Income, how: Some("foreclosure".into()), why: row.whyId.map(|v| v.0) }));
     }
-    if let Some(m) = mezz_of(&h) {
-        if mezz_claim > 0.0 {
-            let mut d = s.holdings.get(bbl).and_then(|x| mezz_of(x)).and_then(|l| l.dflt);
-            let cr = s.creditRec.clone();
-            s.creditRec = rivaldebt::note_resolved(s, cr, &mut d, mezz_claim, if m.recourse == Some(true) { 0.0 } else { mezz_hole }, false);
-            if let Some(l) = s.holdings.get_mut(bbl).and_then(|x| x.mezz.as_mut().and_then(|m| m.val_mut())) { l.dflt = d; }
+    let (was, mut dflt) = (s.rivals[ri].creditRec.take(), row.dflt);
+    s.rivals[ri].creditRec = rivaldebt::note_resolved(s, was, &mut dflt, owed * held, loss * held, false);
+    let m = s.month;
+    s.lastTradeM.get_or_insert_with(JsMap::new).set(&bbl, m);
+    let whose = super::takeprivate::poss(&rname);
+    let owes = if yours > 0.0 { format!(" {rname} guaranteed the loan and owes the {} shortfall.", money(yours)) } else { String::new() };
+    news(s, NewsItemKind::Event, match &buyer {
+        Some(b) => format!("{lender} foreclosed on {whose} building at {}. {b} bought it at auction for {}.{owes}", rec.address, money(px)),
+        None => format!("{lender} took {whose} building at {} at auction on a credit bid. It is now REO, listed at {}.{owes}", rec.address, money(ask)),
+    });
+    buyer.is_some()
+}
+
+/// YOUR LOANS ON A BUILDING THAT GOES FOR WHAT IT OWES, sold at `px` or handed back. `senior` and `mezz`: what each lender is
+/// owed, default interest included. `cost`: the sale's. `holes`: what the building leaves unpaid of each, the mezzanine lender's
+/// first. `yours`: what of that you guaranteed. `price`: what it counts as sold for on your tax return.
+pub(super) struct Stack { pub(super) bal: f64, senior: f64, mezz: f64, cost: f64, holes: (f64, f64), yours: (f64, f64), price: f64 }
+impl Stack {
+    pub(super) fn you_owe(&self) -> f64 { self.yours.0 + self.yours.1 }
+    pub(super) fn lenders_lose(&self) -> f64 { self.holes.0 + self.holes.1 - self.you_owe() }
+}
+fn signed(l: Option<&Loan>) -> bool { l.is_some_and(|l| l.recourse == Some(true)) }
+/// What is owed on the building: (the mortgage, the mezzanine loan), the open file's charges on the loan it is on.
+fn claims(h: &Holding, w: Option<&Workout>) -> (f64, f64) {
+    let of = |l: Option<&Loan>| l.map_or(0.0, |l| l.balance.0);
+    let accrued = w.and_then(|w| w.accrued).map_or(0.0, |v| v.0);
+    let bal = round(of(loan_of(h)) + of(mezz_of(h)) + accrued);
+    let senior = if loan_of(h).is_some() { round(of(loan_of(h)) + if w.is_some_and(|w| w.junior == Some(true)) { 0.0 } else { accrued }) } else { 0.0 };
+    (senior, bal - senior)
+}
+fn stack_at(s: &GameState, h: &Holding, w: Option<&Workout>, value: f64, bid: Option<f64>) -> Stack {
+    let (senior, mezz) = claims(h, w);
+    let bal = senior + mezz;
+    let px = bid.unwrap_or_else(|| maturities::lenders_bid(value, bal));
+    let (short, cost) = maturities::shortfall(s, bal, px, value);
+    let unpaid = if bid.is_some() { max(0.0, bal + cost - px) } else { short };
+    let split = |x: f64| { let j = min(x, max(0.0, mezz)); (x - j, j) };
+    let (holes, owed) = (split(unpaid), split(short));
+    let yours = (if signed(loan_of(h)) { owed.0 } else { 0.0 }, if signed(mezz_of(h)) { owed.1 } else { 0.0 });
+    Stack { bal, senior, mezz, cost, holes, yours, price: max(px - cost, min(bal, max(px, value) - cost)) }
+}
+/// Handing a building back today: what it leaves of your loans, and your tax on the debt it clears.
+pub(super) fn handed_back(s: &GameState, h: &Holding, w: Option<&Workout>, value: f64) -> (Stack, sale::Surrender) {
+    let x = stack_at(s, h, w, value, None);
+    let tax = tax_on(s, h, &x);
+    (x, tax)
+}
+/// (none of a loan you guaranteed is forgiven, so none of it is income)
+fn tax_on(s: &GameState, h: &Holding, x: &Stack) -> sale::Surrender { sale::surrender_tax(s, h, x.price, &[(x.senior, signed(loan_of(h))), (x.mezz, signed(mezz_of(h)))], 0.0, 0.0) }
+
+/// YOUR BUILDING GOES FOR WHAT IT OWES, sold at its lender's foreclosure or handed back to it: by the same rule as a firm's
+/// (`sell_a_firms`). At a sale the best bid over the lender's own takes it; handed back, nobody bids. Either way you owe the
+/// shortfall on what you guaranteed, and only that is yours to pay: it used to go at whatever was owed on it, or up to 35% less
+/// where its lender was short of capital, whatever the building was worth.
+pub(super) fn sell_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, handed_back: bool) {
+    let h = s.holdings.get(bbl).unwrap().clone();
+    let value = { let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); super::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h) };
+    if !handed_back {
+        let (senior, mezz) = claims(&h, s.workouts.as_ref().and_then(|w| w.get(bbl)));
+        let (px, bid, winner) = maturities::sold_for_debt(s, &maturities::Town::new(s, p), rec, value, senior + mezz);
+        if bid {
+            let before = s.clone();
+            if settle_yours(s, p, rec, &h, value, Some((px, winner)), false) { return; }
+            // (a bidder that could not close paid nothing: the lender's own bid stands)
+            *s = before;
+            super::credit::loc_memo_clear();
         }
     }
-    let mut parts: Vec<String> = Vec::new();
-    if senior_hole > 0.0 && !loan_rec { parts.push(format!("{senior_holder} {}", money(senior_hole))); }
-    if mezz_hole > 0.0 && !mezz_rec { parts.push(format!("{mezz_holder} {}{}", money(mezz_hole), if senior_hole > 0.0 { " (first loss)" } else { "" })); }
-    let lender_loss = parts.join(", ");
-    let not_called = if loan_rec || mezz_rec { "Your guarantee was not called (the loss fell on the loan you did not guarantee)" } else { "You did not guarantee the loan" };
+    settle_yours(s, p, rec, &h, value, None, handed_back);
+}
+/// Whether the sale stood: false where the high bidder did not close, with the state part changed.
+fn settle_yours(s: &mut GameState, p: &P, rec: &ParcelRecord, h: &Holding, value: f64, sale: Option<(f64, Option<usize>)>, handed_back: bool) -> bool {
+    let (bbl, address) = (rec.bbl.as_str(), rec.address.as_str());
+    let w = s.workouts.as_ref().unwrap().get(bbl).unwrap().clone();
+    let cash0 = s.cash.0;
+    let x = stack_at(s, h, Some(&w), value, sale.map(|b| b.0));
+    let px = sale.map_or_else(|| maturities::lenders_bid(value, x.bal), |b| b.0);
+    let junior = w.junior == Some(true);
+    // (what other banks took of the mortgage is their loss and their recovery)
+    let shared = loan_of(h).and_then(|l| l.share);
+    let holder = w.lender.clone();
+    let loan_for = sale.map(|b| closing::AcqLoan::new(s, p, rec, b.0));
+    let tax = tax_on(s, h, &x);
+    sale::pay_surrender_tax(s, tax);
+    // (what the building resells for over the debt is more of the same price, taxed the same)
+    let (_, depr, rate) = sale::taxed_at(s, h, x.price);
+    let kept = ReoSurplusKept { share: JsNum(sale::tax_share(s, h)), gain: JsNum(tax.gain), depr: JsNum(depr), rate: JsNum(rate) };
+    // (yours, or yours and your fund's as the building was)
+    let fund_share = if !fund::live(s) { 0.0 } else if h.fundOwned == Some(true) { 1.0 } else { fund::co_share_on(s, h) };
+    let whose = match s.fund.as_ref().and_then(|f| f.val()).filter(|_| fund_share > 0.0) {
+        Some(f) => format!("fund:{}:{}", crate::fmt::number_to_string(f.raisedM.0), crate::fmt::number_to_string(fund_share)),
+        None => "player".to_string(),
+    };
+    let tax = tax.tax();
+    let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(h), if sale.is_some() { max(0.0, px - x.cost - x.bal) } else { 0.0 });
+    let surplus = to_sponsor + to_vehicle;
+    if surplus > 0.0 { s.cash = JsNum(s.cash.0 + surplus); fund::log_books_deed(s, "sold", surplus, bbl, false); }
+    let senior_holder = loan_of(h).map_or_else(|| holder.clone(), playerloans::loan_lender);
+    let mezz_holder = mezz_of(h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
+    let (you_pay, loss) = (x.you_owe(), (x.holes.0 - x.yours.0, x.holes.1 - x.yours.1));
+    if you_pay > 0.0 { s.cash = JsNum(s.cash.0 - you_pay); fund::log_books_deed(s, "debtSvc", you_pay, bbl, false); }
+    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some(if handed_back { "building handed back" } else { "auction" }.into()), why: None });
+    if loss.0 > 0.0 { rivaldebt::charge_lender_loss(s, &senior_holder, rivaldebt::kept(loss.0, shared), who(LossClass::Income)); }
+    if loss.1 > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, loss.1, who(LossClass::Junior)); }
+    for (l, claim, lost) in [(loan_of(h), x.senior, loss.0), (mezz_of(h), x.mezz, loss.1)] {
+        let (Some(l), true) = (l, claim > 0.0) else { continue };
+        let (cr, mut d) = (s.creditRec.clone(), l.dflt);
+        s.creditRec = rivaldebt::note_resolved(s, cr, &mut d, claim, lost, false);
+    }
     {
-        let h_now = s.holdings.get(bbl).unwrap().clone();
-        let mut ex: Exit = serde_json::from_value(serde_json::json!({ "bbl": bbl, "address": address, "boughtM": h_now.boughtM, "soldM": s.month, "price": gross,
-            "basis": h_now.costBasis, "gain": gross - h_now.costBasis.0, "forced": true })).unwrap();
+        let mut ex: Exit = serde_json::from_value(serde_json::json!({ "bbl": bbl, "address": address, "boughtM": h.boughtM, "soldM": s.month, "price": px,
+            "basis": h.costBasis, "gain": px - h.costBasis.0, "forced": true })).unwrap();
         { let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl); }
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
     }
-    let holder_firm = loan_of(&h).and_then(|l| l.holderFirmId.clone()).and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none()));
-    if let Some(fi) = holder_firm {
-        let fid = s.rivals[fi].id.clone();
-        let paid = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && x.firmId == fid)).map(|x| x.paid.0);
-        let month = s.month.0;
-        let r = &mut s.rivals[fi];
-        super::seller::add_cost(r, bbl, paid.unwrap_or(gross), month > 0.0);
-        r.bbls.push(bbl.to_string());
-        r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(month));
-        super::transfer::note_deal(r, bbl, month);
-        if paid.is_some() { if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid)) { x.payoff = Some(JsNum(0.0)); } }
-    }
-    if holder_firm.is_none() {
-        let ohv = { let h_now = s.holdings.get(bbl).unwrap().clone(); let mut snap = TownSnap::new(s, p); let mut dv = DeskViews::new(p); super::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h_now) };
-        let est = estimate(s, ohv);
-        let lst = round(est * rrange(s, 0.78, 0.9) / 1000.0) * 1000.0;
-        let senior = loan_of(&h).is_some() && !junior;
-        let claim = if senior { senior_claim } else { mezz_claim };
-        let recovered = if senior { min(senior_claim, net) } else { max(0.0, net - senior_claim) };
-        let hole = if senior { if loan_rec { 0.0 } else { senior_hole } } else if mezz_rec { 0.0 } else { mezz_hole };
-        let book = if lender_ix(s, &holder).is_some() { max(0.0, min(claim, recovered)) } else { 0.0 };
-        let surplus_of = if senior {
-            let juniors: Vec<serde_json::Value> = if mezz_claim > 0.0 && mezz_hole > 0.0 { vec![serde_json::json!({ "to": if mezz_rec { "player".to_string() } else { format!("bank:{mezz_holder}") }, "amt": mezz_hole })] } else { vec![] };
-            serde_json::json!({ "claim": senior_claim, "juniors": juniors, "owner": "player", "kept": kept })
-        } else { serde_json::json!({ "claim": bal, "owner": "player", "kept": kept }) };
-        s.listings.retain(|x| x.bbl != bbl);
-        let reserve = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); holderbooks::reo_reserve(s, &lp, rec, bbl, &holder, bal, est, lst) };
-        let exp = s.month.0 + round(rrange(s, 8.0, 14.0));
-        let mut v = serde_json::json!({ "bbl": bbl, "ask": lst, "listedM": s.month, "expiresM": exp, "distress": true, "reserve": reserve, "receiverFor": holder, "reason": "receiver" });
-        v["reoSurplus"] = surplus_of;
-        let mut li: Listing = serde_json::from_value(v).unwrap();
-        li.ask = JsNum(lst); li.reserve = Some(JsNum(reserve));
-        if book > 0.0 { li.loanBasis = Some(JsNum(min(est, claim))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(book)); li.reoLoss = Some(JsNum(hole)); li.reoShare = Some(JsNum(1.0)); }
-        s.listings.push(li);
+    let m = s.month;
+    if handed_back {
+        super::signing::record_property_event(s, bbl, PropertyEvent { m, kind: PropertyEventKind::Default, r#use: None, sf: None, floors: None,
+            party: Some(holder.clone()), otherParty: None, amount: Some(JsNum(x.bal)), outcome: Some("Deed in lieu to the lender".into()) });
     }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { transfer_ground_lease_off_book(s, bbl); }
     let dep = deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     super::signing::move_deposit(s, bbl, -dep);
-    let m = s.month;
     s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);
     deedexit::leave_deed_cond(s, bbl);
     s.holdings.remove(bbl);
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     s.lois.retain(|l| l.bbl != bbl);
+    // A FIRM THAT BOUGHT YOUR LOAN is its lender: paid at a sale, and with no bid over its own the building is its own, for what
+    // the sale costs it and what a mezzanine lender behind it is due out of its price
+    let holder_firm = loan_of(h).and_then(|l| l.holderFirmId.clone()).and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none()));
+    if let Some(fi) = holder_firm {
+        let fid = s.rivals[fi].id.clone();
+        let held = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid));
+        let paid = held.as_ref().map(|x| x.paid.0);
+        if let Some(l) = held { l.payoff = Some(JsNum(round(if sale.is_some() { x.senior - loss.0 } else { x.yours.0 - x.cost - (x.mezz - x.holes.1) }))); }
+        if sale.is_none() {
+            let r = &mut s.rivals[fi];
+            super::seller::add_cost(r, bbl, paid.unwrap_or(px), m.0 > 0.0);
+            r.bbls.push(bbl.to_string());
+            r.heldSince.get_or_insert_with(JsMap::new).set(bbl, m);
+            super::transfer::note_deal(r, bbl, m.0);
+        }
+    }
+    let seller = super::privatecredit::firm_short(s);
+    let mut buyer = None;
+    let own = rivaldebt::kept(loss.0, shared);
+    // THE LENDER THAT TAKES IT is out its loan and the sale's cost, less what it lost and what you paid it. The first lender takes it
+    // for its own loan: what the building covers of a mezzanine loan waits for the resale, which pays the first lender before it, and
+    // is on that lender's books till then. The mezzanine lender taking it has paid the first what the building covers of its loan
+    let waits = if junior { 0.0 } else { max(0.0, x.mezz - x.holes.1) };
+    let book = x.bal + x.cost - x.holes.0 - x.holes.1;
+    let reo = insolvency::Reo { lender: holder.clone(), loan_basis: Some(min(value, book)), reserve: 0.0, reo_loss: if junior { 0.0 } else { loss.0 }, share: shared.filter(|_| !junior).map(|v| v.0), kept: Some(kept) };
+    if let Some((px, winner)) = sale {
+        buyer = insolvency::convey_foreclosed(s, p, rec, px, true, winner, &seller, value, &reo, loan_for);
+        if buyer.is_none() { return false; }
+    } else if holder_firm.is_none() {
+        insolvency::convey_foreclosed(s, p, rec, book - waits, false, None, &seller, value, &reo, None);
+        let left = s.listings.iter_mut().rev().find(|l| l.bbl == bbl).and_then(|l| l.reoSurplus.as_mut()).unwrap();
+        left.owner = whose;
+        // (then what was lost, the first loan's before the other's, to whoever paid it. The rest is the owner's)
+        let first = if junior { vec![("player".to_string(), x.yours.0), (format!("bank:{senior_holder}"), own), ("x:other banks".into(), loss.0 - own)] } else { vec![(format!("mezz:{mezz_holder}"), waits)] };
+        let second = [("player".to_string(), x.yours.1), (format!("bank:{mezz_holder}"), loss.1)];
+        let juniors: Vec<ReoSurplusJuniorsItem> = first.into_iter().chain(second).filter(|x| x.1 > 0.0).map(|(to, amt)| ReoSurplusJuniorsItem { to, amt: JsNum(amt) }).collect();
+        if !juniors.is_empty() { left.juniors = Some(juniors); }
+    }
     playerexit::note_taken(s, bbl, &holder, cash0);
-    playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
-    playerexit::lenders_lost(s, &[(&senior_holder, if loan_rec { 0.0 } else { senior_hole }), (&mezz_holder, if mezz_rec { 0.0 } else { mezz_hole })]);
-    let tail = if shortfall > 0.0 {
-        if recourse { format!("You guaranteed the loan, so {} of the {} shortfall is charged to you.{}", money(you_pay), money(shortfall), if lender_loss.is_empty() { String::new() } else { format!(" Written off: {lender_loss}.") }) }
-        else { format!("{not_called}, so the {} shortfall is written off: {lender_loss}.", money(shortfall)) }
-    } else { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) };
-    let tail = if tax > 0.0 { format!("{tail} Tax on the debt cleared: {}.", money(tax)) } else { tail };
-    news(s, NewsItemKind::Warn, format!("{holder} took {address} at auction for {} on a credit bid. {tail}", money(gross)));
+    let lost = loss.0 + loss.1;
+    let (kind, amount) = if handed_back { (SponsorEventKind::Forced, 0.0) } else if you_pay > 0.0 { (SponsorEventKind::Deficiency, you_pay) } else { (SponsorEventKind::Seized, lost) };
+    playerexit::mark_sponsor(s, kind, address, amount);
+    playerexit::lenders_lost(s, &[(&senior_holder, own), (&mezz_holder, loss.1)]);
+    let parts: Vec<String> = [(senior_holder.as_str(), own), ("other banks", loss.0 - own), (mezz_holder.as_str(), loss.1)].iter().filter(|x| x.1 > 0.0).map(|x| format!("{} {}", x.0, money(x.1))).collect();
+    let mut tail = if you_pay > 0.0 { format!("You guaranteed the loan, so you owe the {} shortfall.{}", money(you_pay), if lost > 0.0 { format!(" Written off: {}.", parts.join(", ")) } else { String::new() }) }
+        else if lost > 0.0 { format!("{}, so the {} shortfall is written off: {}.", if signed(loan_of(h)) || signed(mezz_of(h)) { "Your guarantee was not called" } else { "You did not guarantee the loan" }, money(lost), parts.join(", ")) }
+        else if surplus > 0.0 { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) }
+        else { "The debt is repaid. If a resale brings more, the rest is yours.".into() };
+    if tax > 0.0 { tail += &format!(" Tax on the debt cleared: {}.", money(tax)); }
+    news(s, NewsItemKind::Warn, if handed_back { format!("Handed {address} back to {holder} (deed in lieu). It goes on your credit record. {tail}") }
+        else if let Some(b) = buyer { format!("{holder} foreclosed on {address}. {b} bought it at auction for {}. {tail}", money(px)) }
+        else { format!("{holder} took {address} at auction for {} on a credit bid. {tail}", money(px)) });
+    true
 }
 
 /// auction.ts tickAuction: the banks' files, a funded reinstate, then August's settlement.

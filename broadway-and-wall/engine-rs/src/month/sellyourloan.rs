@@ -66,11 +66,12 @@ fn sell_your_default_to_a_competitor(s: &mut GameState, dv: &mut DeskViews, p: &
         let equity = round(px * 0.34);
         s.rivals[bi].cash = crate::state::JsNum(s.rivals[bi].cash.0 - equity);
         rivaldebt::add_to_line(s, bi, px - equity);
-        rivaldebt::charge_lender_loss(s, bank, bal - px, Some(Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(w.bbl.clone()), cls: LossClass::Income, how: Some("note sold at a discount".into()), why: None }));
+        rivaldebt::charge_lender_loss(s, bank, rivaldebt::kept(bal - px, loan.share), Some(Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(w.bbl.clone()), cls: LossClass::Income, how: Some("note sold at a discount".into()), why: None }));
         {
             let l = s.holdings.get_mut(&w.bbl).unwrap().loan.val_mut().unwrap();
             l.holder = Some(bname.clone());
             l.holderFirmId = Some(bid.clone());
+            l.share = None;
         }
         s.workouts.as_mut().unwrap().get_mut(&key).unwrap().lender = bname.clone();
         super::talklog::note_talk(s, bid.clone(), Some(&w.bbl), "loan", None, Some(px), None);
@@ -97,7 +98,7 @@ pub fn maybe_sell_your_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
             .find(|x| x.kind == LenderKind::Fund && x.failedM.is_none() && x.name != from && firmops::lender_pressure(Some(x)) == 0.0).map(|x| x.name.clone()) else { continue };
         sold_from.push(from);
         let bbl = s.holdings.get(&key).unwrap().bbl.clone();
-        s.holdings.get_mut(&key).unwrap().loan.val_mut().unwrap().holder = Some(to.clone());
+        { let l = s.holdings.get_mut(&key).unwrap().loan.val_mut().unwrap(); (l.holder, l.share) = (Some(to.clone()), None); }
         let addr = lots::resolve_rec(p, s, snap, &bbl).map_or(bbl.clone(), |r| r.address);
         news(s, NewsItemKind::Warn, format!("{from} sold your loan on {addr} to {to}. Same balance and rate. The new holder is unlikely to grant extensions."), None);
     }

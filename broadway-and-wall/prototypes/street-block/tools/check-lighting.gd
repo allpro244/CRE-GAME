@@ -427,7 +427,13 @@ func check_photo(scene, bench, walls: ShaderMaterial, water: ShaderMaterial, dra
 					# the haze is one pass over the picture, or the engine's fog where that cannot run; never both, and no cut to it
 					var passes: bool = not atmo.compositor.compositor_effects.is_empty()
 					expect(passes != e.fog_enabled, label + " one haze")
-					if e.fog_enabled: expect(e.fog_mode == Environment.FOG_MODE_EXPONENTIAL and is_equal_approx(e.fog_density, PhotoLook.lost(atmo._haze, PhotoLook.clearness(atmo._haze, atmo.month))), label + " haze from the first metre")
+					if e.fog_enabled:
+						var lost: float = PhotoLook.lost(atmo._haze, PhotoLook.clearness(atmo._haze, atmo.month))
+						var off := 0.0
+						for thick: float in [0.0, 0.03, 0.1, 0.25, 0.5, 1.0, 1.7]:      # (the engine's own sum, scene_forward_clustered.glsl)
+							var way: float = e.fog_depth_begin + thick / lost
+							off = maxf(off, absf(pow(smoothstep(e.fog_depth_begin, e.fog_depth_end, way), e.fog_depth_curve) * e.fog_density - (1.0 - exp(-thick))))
+						expect(e.fog_mode == Environment.FOG_MODE_DEPTH and e.fog_depth_begin >= 0.0 and off < 0.13, label + " haze as the pass lays it: %.2f off" % off)
 					for dist in [0.0, 30.0, 120.0, 450.0, 1600.0]:
 						atmo.set_view_dist(dist)
 						expect(e.tonemap_exposure > 0.1 and e.tonemap_exposure < 9.0, label + " exposure from %s m" % dist)

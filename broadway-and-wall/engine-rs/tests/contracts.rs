@@ -35,7 +35,7 @@ fn contracts_pass_the_start_they_were_signed_for() {
                 // a site put together from several lots, and one with a building to clear, are priced on more than the plan
                 if pl.decidedM.0 != s.month.0 || pl.assemble.is_some() || pl.redev == Some(true) { continue; }
                 let Some(r) = s.rivals.iter().find(|r| r.id == *id) else { continue };
-                let u = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, Some(c.price.0), T::CLOSE_WINDOW_M, None, pl.spec.0, Some(pl.ltc.0));
+                let u = devplan::underwrite_development(s, p, &pl.bbl, &pl.r#use, pl.floors.0, pl.plate.0, Some(c.price.0), T::CLOSE_WINDOW_M, None, pl.spec.0, Some(pl.ltc.0), pl.firmId.as_deref());
                 signed += 1;
                 if !u.is_some_and(|u| streetread::site_worth(s, r, &u.plan, &pl.r#use, &mk, stretch) >= c.price.0) { fail += 1; }
             });
@@ -58,9 +58,14 @@ fn a_site_under_contract_is_off_the_market() {
     // each lot signed since the test began, and its builder
     let mut held: std::collections::BTreeMap<String, String> = Default::default();
     let (mut watched, mut bad) = (0, vec![]);
-    // (most sites are signed in the first years from each point)
-    for t in 0..36 * STARTS.len() {
-        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(STARTS[t / 36])).unwrap()); held.clear(); }
+    // (most sites are signed in the first years from each point, so each is played twice, the second time on other dice)
+    for t in 0..36 * 2 * STARTS.len() {
+        if t % 36 == 0 {
+            let mut s: engine_rs::state::types::GameState = serde_json::from_str(&gz(STARTS[t / 36 % STARTS.len()])).unwrap();
+            if t / 36 >= STARTS.len() { s.rng.0 += 1.0; }
+            month::hold_state(s);
+            held.clear();
+        }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {

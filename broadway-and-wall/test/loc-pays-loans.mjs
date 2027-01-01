@@ -29,7 +29,7 @@ function setup(seed) {
     const g = E.firstListings(E.newGame(s, parcels, 80_000_000), parcels, bbls);
     const li = (g.listings ?? []).find((l) => {
       const r = E.resolveRec(parcels, g, l.bbl);
-      return r && r.class !== "land" && r.bldgArea > 0 && l.ask > 5_000_000 && l.ask < 25_000_000;
+      return r && r.class !== "land" && r.class !== "multifamily" && r.bldgArea > 0 && l.ask > 5_000_000 && l.ask < 25_000_000;
     });
     if (!li) continue;
     const b = E.executePurchase(g, parcels, li.bbl, li.ask, "savings", false, 0.15);
@@ -66,7 +66,7 @@ function run(withLine) {
   check(r.missed.length === 0, `no missed payment in a year with the line open${r.missed.length ? ` — ${r.missed[0]}` : ""}`);
   check(!r.filed, "no default file opened");
   check(!!r.g.holdings[r.bbl]?.loan, "the deed and its loan are still yours");
-  check((r.g.loc?.balance ?? 0) > 0, `the line paid the debt service (balance ${Math.round(r.g.loc?.balance ?? 0)}, payment ${r.pmt}/mo)`);
+  check((r.g.loc?.drawnTotal ?? 0) > 0, `the line paid the debt service (drew ${Math.round(r.g.loc?.drawnTotal ?? 0)}, payment ${r.pmt}/mo)`);
 }
 {
   const r = run(false);

@@ -360,6 +360,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if walking:
 				walk_keys = [] if typing else m.get("keys", [])
 				walk_page = bool(m.get("here", true))
+				walk_away = not walk_page
+				walk_desk = bool(m.get("desk", false))
 		"look":
 			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
 		"walkHold":
@@ -748,12 +750,18 @@ func _apply_pause() -> void:
 		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 
 
+var city_drawn := true      # is the city drawn in this frame? (paused it is not in most)
 func _update_paused_city(now_us: int) -> void:
-	if walking and ride and ride.moving():      # (the clock stands still, the car does not)
+	city_drawn = true
+	# (the clock stands still, but the car the player is at does not, nor the traffic that has him or a car he left in its way)
+	var at_a_car: bool = walking and ride and ride.moving()
+	if life: life.process_mode = Node.PROCESS_MODE_INHERIT if at_a_car or (life.flow and life.flow.live.flow and life.flow.live.wanted()) else Node.PROCESS_MODE_DISABLED
+	if at_a_car:
 		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 		city_draw_due_us = 0
 		return
 	if now_us < city_draw_due_us:
+		city_drawn = false
 		return
 	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 	city_draw_due_us = now_us + int(1000000.0 / (FLYING_CITY_HZ if watch_left > 0.0 or watched.get("still", 1.0) < 1.0 or watched.has("leave") else WATCHED_CITY_HZ if _touring() else PAUSED_CITY_HZ))
@@ -768,6 +776,7 @@ func _process(delta: float) -> void:
 
 
 func _frame_work(delta: float) -> void:
+	city_drawn = true
 	if paused:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
@@ -1665,7 +1674,10 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
 	get_viewport().use_taa = false
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	# (its ground, its shore and its rows of cars for the setting it will have: apply_tier below says it once more)
+	atmo.PhotoLook.lean = tier == 0 or (graphics == "medium" and int(GRAPHICS[graphics][0]) == tier)
 	preload("res://mason.gd").stepped = atmo.lights_streets(tier)
+	preload("res://mason.gd").windowed = atmo.mirrors_windows(tier)
 	rising = preload("res://world.gd").new()
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands

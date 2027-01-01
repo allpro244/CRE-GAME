@@ -8,6 +8,7 @@
 //! deed's class and district and how many deeds the firm held there. tools/firm-lives.mjs reads it.
 //! And <out.jsonl>.sales holds EVERY BUILDING SOLD, its floor area and price and who sold it to whom, and <out.jsonl>.town
 //! what the town has each January: its buildings, the small ones, and who holds them. tools/firm-sizes.mjs reads both.
+//! And <out.jsonl>.jobs holds EVERY PROJECT STARTED: whose, its use, finish, cost and loan. tools/firm-traits.mjs reads it.
 //!   firm-years <town dir> <years> <out.jsonl>
 #[cfg(not(feature = "typed-state"))]
 fn main() { eprintln!("firm-years needs --features typed-state"); }
@@ -28,6 +29,7 @@ fn main() {
     let mut moves = std::fs::File::create(format!("{out}.moves")).unwrap();
     let mut sales = std::fs::File::create(format!("{out}.sales")).unwrap();
     let mut town = std::fs::File::create(format!("{out}.town")).unwrap();
+    let mut jobs = std::fs::File::create(format!("{out}.jobs")).unwrap();
     // each firm's deeds as the month before left them: who sold what this month
     let mut held: std::collections::HashMap<String, String> = Default::default();
     with_held(|s| { held = s.rivals.iter().flat_map(|r| r.bbls.iter().map(|b| (b.clone(), r.id.clone()))).collect(); Ok(()) }).unwrap();
@@ -52,6 +54,10 @@ fn main() {
                 writeln!(sales, "{}", serde_json::json!({ "m": c.m, "cls": c.cls, "sf": c.sf, "px": c.price.0 / price, "from": who(&held), "to": who(&now), "off": c.offMarket, "forced": c.distress == Some(true) || c.forced == Some(true) })).unwrap();
             }
             held = now;
+            for j in s.cityJobs.iter().flatten().filter(|j| j.startM.0 >= s.month.0) {
+                let Some(r) = j.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)) else { continue };
+                writeln!(jobs, "{}", serde_json::json!({ "m": s.month, "id": r.id, "born": r.bornM, "kind": mind::source_of(r), "use": j.r#use, "spec": j.spec, "cost": v(j.cost) / price, "loan": v(j.commitment) / price })).unwrap();
+            }
             // every firm's buildings by floor area, once a year
             let mut feet: std::collections::HashMap<String, Vec<f64>> = Default::default();
             if month % 12 == 0 {

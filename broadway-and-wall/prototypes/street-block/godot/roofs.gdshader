@@ -15,8 +15,11 @@
 // average with distance so the overview does not crawl.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://snow.gdshaderinc"
+#include "res://roof_look.gdshaderinc"
+global uniform vec4 photo_look;     // x: the photographic look's roofs, clean and in measured tones (roof_look.gdshaderinc)
 render_mode cull_back;
 
 varying vec2 deck_m;
@@ -77,14 +80,36 @@ void fragment() {
 	float mid = 1.0 - smoothstep(0.4, 2.5, fw);
 	float id = roof_params.x;
 	vec2 offset = vec2(id,fract(id*7.31))*97.0;
-	float blot = fbm(p * 0.12 + offset);
-	// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
-	float runoff = vnoise(p*vec2(0.14,0.036)+offset);
+	bool clean = photo_look.x > 0.5 && (kind < 3 || kind == 4 || kind == 5 || kind == 6);
+	float blot = 0.0;
+	float runoff = 0.0;
+	if (!clean) {
+		blot = fbm(p * 0.12 + offset);
+		// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
+		runoff = vnoise(p*vec2(0.14,0.036)+offset);
+	}
 	float age = mix(0.34,1.0,fract(id*17.63));
 	vec3 c = tone;
 	float rough = 0.85;
 	METALLIC = 0.0;
-	if (kind == 0) {
+	if (clean) {
+		vec2 lean = vec2(0.0);
+		roof_base(kind, roof_params.x, c, rough);
+		if (kind == 5) METALLIC = ROOF_SHINE * (1.0 - city_snow);
+		if (photo_look.x > 0.75) roof_deck(kind, p, pixel, UV.y * 1.2, roof_params.x, 1.0, c, lean);      // (the low settings have the tones alone)
+		if (service_y != 0.0 && kind != 4) {      // the walk past the machines: pads laid end to end
+			float pad = roof_box(p, vec2(-1e6, service_y - 0.38), vec2(1e6, service_y + 0.38), pixel) * smoothstep(0.5, 0.99, UV.y);
+			pad *= 1.0 - roof_line(p.x, 0.92, 0.06, pixel.x);
+			c = mix(c, kind == 2 || kind == 6 ? vec3(0.15) : vec3(0.22), pad);
+			rough = mix(rough, 0.85, pad);
+		}
+		if (photo_look.x > 0.75) {
+			vec2 along = vec2(cos(roof_params.y * TAU), sin(roof_params.y * TAU));
+			vec2 tip = along * lean.x + vec2(-along.y, along.x) * lean.y;
+			vec3 up = normalize(vec3(tip.x, 1.0, tip.y));
+			NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+		}
+	} else if (kind == 0) {
 		// Sun-exposed sheets chalk and darken unevenly. Keep a few bright
 		// membranes, but preserve the surface pattern in full sun.
 		c *= mix(0.79,0.42,age);
@@ -148,9 +173,14 @@ void fragment() {
 		float run = p.x+mod(course,2.0)*0.16;
 		float tile = hash(vec2(floor(run/0.32),course)+offset);
 		float joint = max(band(run,0.32,0.011,pixel.x),band(p.y,0.24,0.021,pixel.y));
+		if (photo_look.x > 0.5) tone = roof_gray(tone, dot(tone, ROOF_LIGHT), 0.45);      // green and brown slates are nearly gray
 		c = tone*(0.87+0.25*blot+0.16*(runoff-0.5));
 		c *= 1.0-0.31*joint+0.27*(tile-0.5)*(1.0-smoothstep(0.038,0.15,fw));
 		rough = 0.71;
+	} else if (kind == 7 && photo_look.x > 0.5 && tone.g > tone.r * 1.5) {      // old copper (_civic_roof)
+		c = roof_patina(dot(tone, ROOF_LIGHT));
+		if (photo_look.x > 0.75) c *= roof_pans(p.x, p.y, fw);
+		rough = 0.75;
 	} else if (kind == 7) {
 		// Keep the original rib and shadow widths, including their
 		// separate centres, so the colour converges to the same mean.
@@ -183,7 +213,7 @@ void fragment() {
 	}
 	// Roll goods run along the long edge. Stagger the end laps and
 	// allow individual sections to have been renewed at different times.
-	if (kind == 0 || kind == 6 || kind == 2 || kind == 5) {
+	if (!clean && (kind == 0 || kind == 6 || kind == 2 || kind == 5)) {
 		float width = kind == 6 ? 3.05 : (kind == 0 ? 1.83 : 1.0);
 		float row = floor(p.y/width);
 		float x = p.x + 6.0*mod(row,2.0);
@@ -196,7 +226,7 @@ void fragment() {
 		c *= 1.0 + age*repair + mix(-0.42,0.41,dark)*lap;
 		rough -= replacement*0.09;
 	}
-	if (kind < 7 && kind != 3 && kind != 4) {
+	if (!clean && kind < 7 && kind != 3 && kind != 4) {
 		// A shallow, uneven catchment instead of identical circular stains.
 		vec2 pitch = vec2(10.0+7.0*id,9.5+4.5*fract(id*5.7));
 		// Real sumps vary by bay. Warp the edge of the damp area,
@@ -242,9 +272,11 @@ void fragment() {
 	float pale = (kind == 0 || kind == 1 || kind == 4 || kind == 5) ? 1.0 : 0.58;
 	// Soot accumulates in the lee of the coping and dries unevenly.
 	float sheltered = 1.0-smoothstep(0.03,0.72+0.24*runoff,edge);
+	if (!clean) {
 	c *= mix(vec3(1.0),vec3(0.79,0.75,0.70),sheltered*age);
 	c *= 1.0 - pale * 0.32 * (1.0 - smoothstep(0.0, 1.0, edge)) * (0.6 + 0.4 * blot);
-	if (kind<7 && kind!=3) {
+	}
+	if (!clean && kind<7 && kind!=3) {
 		float grime = 1.0-smoothstep(0.10,0.91,edge);
 		float dirt = 0.31*grime + 0.54*max(0.0,0.6-runoff);
 		c *= vec3(1.0)-vec3(0.92,0.96,1.0)*dirt*age;

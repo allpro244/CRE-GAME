@@ -259,7 +259,8 @@ export declare function firmSellerKind(r: Rival): SellerKind;
  *
  * There is no other null. That is the contract this file exists to hold: the
  * player can point at any parcel on the map and read the accounts of whoever
- * owns it.
+ * owns it. (The city, and a lender, trust or receiver selling a building, kind
+ * "lender": a name and a note, and no accounts.)
  */
 export declare function ownerAt(s: GameState, parcels: ParcelTable, bbl: string): OwnerView | null;
 /** One owner by id, firm or family, with everything they hold. */

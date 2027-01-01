@@ -7,7 +7,7 @@
 
 use serde_json::{json, Value};
 use crate::month::{lots, tables as T};
-use crate::state::types::GameState;
+use crate::state::types::{GameState, SellerKind};
 use super::Outcome;
 
 fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
@@ -132,7 +132,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         // coldOnDeed(s, parcels, bbl): the named holder who will not sell to you, whole
         "coldOnDeed" => {
-            let h = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::owners::holder_of(s, p, &mut snap, arg_str(a, 0)) });
+            let h = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::owners::named_on(s, p, &mut snap, arg_str(a, 0)) });
             match h.filter(|h| crate::month::brokercalls::is_cold(s, &h.id)) { Some(h) => serde_json::to_value(h).unwrap(), None => Value::Null }
         }
         // coldRefuseMsg(held): the holder by its name
@@ -171,7 +171,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let bbl = arg_str(a, 0);
             let mut snap = lots::TownSnap::new(s, p);
             let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Value::Null };
-            let Some(h) = crate::month::owners::holder_of(s, p, &mut snap, bbl).filter(|h| h.kind.as_str() != "lender") else { return Value::Null };
+            let Some(h) = crate::month::owners::named_on(s, p, &mut snap, bbl) else { return Value::Null };
+            // (a lender that is selling has no years in it and no estate: its sale and its listing are all there is to say)
+            let lender = h.kind == SellerKind::Lender;
             let sale = crate::month::holdertax::last_sale(s, bbl);
             let y = crate::month::holdertax::year_of_month(s.month.0);
             // (the date its owner goes by when it answers a call: stance.rs private. The page said "Held 25 yr" beside
@@ -181,7 +183,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             card.insert("name".into(), json!(h.name)); card.insert("kind".into(), json!(h.kind.as_str()));
             card.insert("status".into(), json!(crate::month::holderlife::tax_status_of(&h))); card.insert("since".into(), json!(h.since.0));
             card.insert("lastSale".into(), match sale { Some((price, m)) => json!({ "price": price, "m": m }), None => Value::Null });
-            card.insert("yearsHeld".into(), json!(crate::jsnum::max(0.0, (y - in_service).floor())));
+            card.insert("yearsHeld".into(), json!(if lender { 0.0 } else { crate::jsnum::max(0.0, (y - in_service).floor()) }));
             if let Some(exit) = s.holderExit.as_ref().and_then(|x| x.get(&h.id)).filter(|_| h.kind.as_str() == "estate") {
                 let e = exit.0;
                 card.insert("estate".into(), json!({ "filedM": e, "dueM": e + T::ESTATE_DUE_M, "extensionUpToM": e + T::ESTATE_DUE_M + T::ESTATE_EXTENSION_M }));
@@ -219,20 +221,22 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();
             let o = a.get(1).cloned().unwrap_or(Value::Null);
+            // (asked for `near`: where no firm would write today, the most any would offer)
+            let one = |(best, near): (f64, f64)| if o.get("near") == Some(&json!(true)) { near } else { best };
             if let Some(h) = s.holdings.get(&bbl).filter(|h| h.groundLeased != Some(true)) {
                 let have = crate::month::sales::best_now(h);
                 if have > 0.0 { return Some(super::jn(have)); }
                 let ask = o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN);
                 return Some(lots::with_parcels(|p| {
                     let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &bbl) else { return json!(0) };
-                    super::jn(crate::month::sales::best_bid_today(s, p, &rec, &bbl, ask))
+                    super::jn(one(crate::month::sales::bid_or_near(s, p, &rec, &bbl, ask)))
                 }));
             }
             let shown = lots::with_parcels(|p| {
                 let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &bbl)?;
                 crate::month::sales::resale_bid_today(s, p, &rec, &bbl, o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN))
             });
-            if let Some(best) = shown { return Some(super::jn(best)); }
+            if let Some(best) = shown { return Some(super::jn(one(best))); }
             const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
             let cond: Option<&'static str> = o.get("cond").and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
             let li = crate::month::bidround::RoundListing { bbl: bbl.clone(), ask: o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN), reserve: Some(0.0), cond, cond_idx: o.get("condIdx").and_then(Value::as_f64), ..Default::default() };

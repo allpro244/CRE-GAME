@@ -52,10 +52,10 @@ static func _tex(name: String) -> Dictionary:
 # as that did, and shows a model's leaves and panels from both sides where the model says so.)
 static var _plain := _like_kit("diffuse_burley")
 static var _plain_both := _like_kit("diffuse_burley, cull_disabled")
-static func _like_kit(way: String) -> Shader:
+static func _like_kit(way: String, more := "") -> Shader:
 	var s := Shader.new()
 	s.resource_name = "kit.gdshader"
-	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN")
+	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN" + more)
 	return s
 
 
@@ -67,6 +67,7 @@ static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.
 	m.set_shader_parameter("diff", t["diff"])
 	m.set_shader_parameter("nor", t["nor"])
 	m.set_shader_parameter("scale_m", scale_m)
+	m.set_shader_parameter("photo_tint", PhotoLook.stone(name, tint))
 	return m
 
 
@@ -403,12 +404,19 @@ var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
 # A model's own plain colour in that same shader. What shines through, glows or brings a photo of its own stays as it is.
 static var _own_mats := {}
+const STONES := ["Cast stone", "Weathered cast stone", "Stone", "Indiana", "Limestone", "Honed limestone", "Precast", "Warm pale precast", "Lime aggregate",
+	"Weathered architectural concrete", "Glazed terra cotta", "PW_cast", "PW_cement", "PW_pearl", "Carving", "Dentils"]      # as Blender names them
 static func _own(m: Material) -> Material:
 	var s := m as StandardMaterial3D
 	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
 	var both := s.cull_mode == BaseMaterial3D.CULL_DISABLED
-	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both]
-	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
+	var stone: bool = s.resource_name in STONES
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both, stone]
+	if not _own_mats.has(key):
+		var own := _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo, both)
+		if stone and s.vertex_color_use_as_albedo: own.set_shader_parameter("stone", true)
+		elif stone: own.set_shader_parameter("photo_tint", PhotoLook.plain_stone(s.albedo_color))
+		_own_mats[key] = own
 	return _own_mats[key]
 
 
@@ -1785,6 +1793,20 @@ void fragment() {
 	return rib_material
 
 
+# A mesh with nothing wider than `half` metres either side. The balcony's floor and front stood 3 cm out of its side screens'
+# faces, and drew a pale ghost of themselves on them.
+static func _slimmed(from: Mesh, half: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for surface in from.get_surface_count():
+		var a := from.surface_get_arrays(surface)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for i in v.size(): v[i].x = clampf(v[i].x, -half, half)
+		a[Mesh.ARRAY_VERTEX] = v
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(surface, from.surface_get_material(surface))
+	return out
+
+
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
 		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","shaft_details","midrise","office_bays"]:
@@ -1797,7 +1819,7 @@ func _load_finish_meshes() -> void:
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
 				for surface in child.mesh.get_surface_count(): child.mesh.surface_set_material(surface, _own(child.mesh.surface_get_material(surface)))
-				finish_meshes[str(child.name)]=child.mesh
+				finish_meshes[str(child.name)]=_slimmed(child.mesh,1.858) if child.name=="PWLoggia8" else child.mesh
 			model.free()
 		if finish_meshes.has("HarborTransom"):
 			finish_meshes["HarborMullion"] = finish_meshes["HarborTransom"]
@@ -1930,6 +1952,7 @@ func _row_windows(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	if fam=="italianate#limestone":
 		# Neutralize the warm cast of the concrete texture and carved stone.
 		dressed = Color(0.55,0.63,0.72)*trim.get_luminance()*1.85
+		dressed.a = 0.0      # (so that kit.gdshader does not do it again)
 		carving = Color(0.64,0.72,0.81)
 		sash = Color(0.57,0.77,0.91)
 	var colors := [dressed, dressed*0.85, wall*1.2, _lin(row.frame)]
@@ -4728,10 +4751,11 @@ func _start_field() -> void:
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
-# the light in the streets wants how each building steps back, not its plan alone (mason.gd field)
-func step_field(on: bool) -> void:
-	if mason.stepped == on: return
-	mason.stepped = on
+# the light in the streets wants how each building steps back, not its plan alone, and glass its windows (mason.gd field)
+func step_field(steps: bool, windows: bool) -> void:
+	if mason.stepped == steps and mason.windowed == windows: return
+	mason.stepped = steps
+	mason.windowed = windows
 	if reflection_field == null: return
 	reflection_field.again()
 	_field_due = true
@@ -6726,7 +6750,8 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				_field_plates.append(own)
+				# (and each of its steps with its own height, for when the map takes plain plates: mason.gd field)
+				_field_plates.append(own.merged({"steps": mason.tiers(own, h)}))
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)
@@ -7791,6 +7816,8 @@ func _kit_materials() -> Dictionary:
 	timber.set_shader_parameter("vcol", true)
 	var condenser := _kit(Color.WHITE,0.58,0.29)
 	condenser.set_shader_parameter("vcol",true)
+	var stoop := _kit(Color(0.78, 0.74, 0.66), 0.75)
+	stoop.set_shader_parameter("photo_tint", PhotoLook.plain_stone(Color(0.78, 0.74, 0.66)))
 	return {
 		"condenser": condenser,
 		"timber": timber,
@@ -7805,7 +7832,7 @@ func _kit_materials() -> Dictionary:
 		"pot": _kit(_lin("8a4a2c"), 0.8),
 		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
 		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
-		"stoop": _kit(Color(0.78, 0.74, 0.66), 0.75),   # dressed limestone, like the door surrounds (untextured: the concrete photo turned it tan)
+		"stoop": stoop,   # dressed limestone, like the door surrounds (untextured: the concrete photo turned it tan)
 		"balslab": _kit(Color(0.72, 0.72, 0.7), 0.7),   # balcony slabs: painted, edge and soffit alike
 		"fascia": _kit(Color("3a3835"), 0.35, 0.6),   # dark bronze-grey metal
 		"railglass": _railglass(),   # balustrade glass: see-through, glossy, a little green
@@ -7840,6 +7867,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 		m.set_shader_parameter("diff", t["diff"])
 		m.set_shader_parameter("arm", t["arm"])
 		m.set_shader_parameter("scale_m", scale_m)
+		m.set_shader_parameter("photo_tint", PhotoLook.stone(tex, col))
 	return m
 
 

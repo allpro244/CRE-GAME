@@ -1555,3 +1555,237 @@ The owner sent a picture of a stepped tower with blank walls and a dark hipped t
 - `landmarks.gd` read a metal above 1 as a share of 255, so gold and steel came out black. Copper came out bright turquoise, because its color is a share of the trim's and was used as it stood.
 
 Nine landmarks of a generated town were drawn as they were and again with the town's own pick for the lot (`mason.gd`). The town's pick looked better on all nine, so a town no longer begins with an older form and the code that placed them is gone. A player can still build them: their metals now have the colors they were given, and their steps have windows. The Ziggurat is retired, and a saved one is drawn as the Sunburst.
+
+## The city by daylight, as a photograph has it, 1 January 2027
+
+The owner: "Make the city in Broadway & Wall look like a photograph." The test: our picture beside a real daylight photo of New York from the same height and angle, and a fresh reviewer has to look twice. This is the first part, the light, the camera and the air. Windows, streets, roofs, walls, trees and water follow, each as a change of its own. Settings, **City look** has New and Before; how the new one is built: `PHOTO_LOOK.md` in street-block.
+
+Ours were measured beside 38 photos from the air and 25 from the street, each with its lens, its place and the height of its sun worked out.
+
+| What gave ours away, worst first | Now | From |
+|---|---|---|
+| One even shade in every street, a third to a half as bright as the sun | Every spot has its own: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | Max |
+| No real darks, whites held back in grey, a bright picture whatever the light | The middle curve of 14 real cameras; an exposure that follows the light and opens in a street | Low |
+| A sun and a sky set by eye: too warm, too much fill | Both as New York's weather stations measured them, by the sun's height, the month and the haze | Low |
+| Haze that starts behind the town, thick and cream | Haze from the first metre, blue-grey, 40 to 80 km of sight | Low |
+| Nothing but sea to the horizon | Low city across the water, suburbs among trees, hills | Low (the land), High (its houses) |
+| Every window mirrored one picture of the town taken from above it | Each window mirrors its own street | Max |
+| Only large things had a shadow from higher up | Cars, parapets, tanks and cornices keep theirs | Medium |
+
+**How it was judged.** One sunlit wall against the same wall in shade is 4 to 23 times brighter on those photos; ours was 2 to 3 times. Asphalt in the sun reads .118 to .243 there, .017 to .060 in shade, with two and a half times as much blue as red. The new shade was held against those figures in the raw light, before the camera, at 430, 250, 120, 55 and 26 m.
+
+Before and now, Ultra: `shots/daylight-2027-01/` in street-block. (The white lamp posts and hydrants in them are the picture tool's doing, mended since.)
+
+**What it costs**, one neighborhood of the Great City (1,288 lots), 960 x 540, before and now:
+
+| | From 450 m up: draw calls | triangles, millions | In a street: draw calls | triangles, millions | Video memory, MB |
+|---|---|---|---|---|---|
+| Low | 1,320 → 1,321 | 3.8 → 3.8 | 820 → 816 | 3.9 → 3.9 | 765 → 765 |
+| Medium | 2,557 → 1,980 | 8.2 → 6.2 | 1,367 → 1,392 | 9.2 → 9.3 | 929 → 929 |
+| High | 2,680 → 2,061 | 8.6 → 6.4 | 1,388 → 1,415 | 9.8 → 10.0 | 1,001 → 1,001 |
+| Max | 2,738 → 2,094 | 9.8 → 7.1 | 1,390 → 1,424 | 9.9 → 10.3 | 1,164 → 1,162 |
+| Extreme | 2,761 → 2,113 | 10.5 → 7.8 | 1,385 → 1,424 | 10.0 → 10.3 | 1,226 → 1,225 |
+| Ultra | 2,788 → 2,131 | 11.2 → 8.5 | 1,391 → 1,425 | 10.0 → 10.4 | 1,312 → 1,311 |
+
+- The sun's shadows pay for the rest. Four layers lay behind each other, reached twice as far down as anything can be seen and drew most towers two or three times. From above there is now one, on the whole of the map, that ends where the ground leaves the picture: as fine as they were where one looks, finer beyond. Near a street there are four as before, and each pixel reads one of them, not two.
+- The light in the streets lives on the graphics card alone: 50 MB, worked out again within half a second of a change of sun or building, nothing in between. Advancing a month does not wait for it.
+- Every surface reads that light twice. Counted by a real card's compiler (Mesa's, RX 7900 XTX) that is 0.03 to 0.08 ms at Ultra for a material that filled the whole picture.
+- One haze pass over the finished picture replaces the fog volumes of Max and above.
+- Low and Medium take what is free: the measured light, the camera, the haze in the engine's own fog (sea and far land write theirs by direction), the land across the water without houses.
+- In the benchmark each part has its own off switch (`photolight`, `photoair`, `photoshore` and so on, `BENCH.md`); `photo` is all of it.
+
+**Tried and left out**
+
+- Lifting shade by a local tone map, as the photographs' own cameras partly do: halos round every tower. The light itself is held instead: a place that gets a tenth of an open place's light is drawn with three tenths of it.
+- Keeping four shadow layers from above and cutting them closer: as sharp, and a fifth more to draw than the look before.
+- Cells of 5 m for the light in the Great City, in place of 8: two and a half times the memory and the work, no closer to the traced light, and nobody can tell the pictures apart, not even in a passage 6 m wide between walls of 60 m.
+- A warmer white balance down in the streets: too little to see.
+- The engine's own ways to a bounced light (SDFGI, VoxelGI, baked lightmaps, a grid of probes): each needs static light, or redraws the town, or has been tried and dropped here (see above).
+- Shadow maps of 16,384 (+403 MB) and ray traced sun shadows: the soft edge of a real shadow is wider than what they would sharpen.
+- FSR 2 at native size as Ultra's finish: it waits for a benchmark run.
+
+**Found on the way, for both looks**
+
+- Setting a town's graphics threw away every shader the engine had compiled: `directional_soft_shadow_filter_set_quality` does that even for the value already set. It is now called only for a new one.
+- A City look saved as Before reaches the first town before it is built.
+
+**What still looks fake**: windows, roofs, roads, walls, trees and water are today's in this change. Each gets its own.
+
+Looks only: no price, floor area, zoning, save or month changes. Not judged: frame rate, and Ultra in motion, on a graphics card.
+
+## Streets as they are in New York, 1 January 2027
+
+Second part of the photograph's look (City look, New). The owner had called the streets "boring: medians, lane markings, crosswalks, street furniture, variety". Measured beside photos of Herald Square, Chelsea, Madison Street and 34th Street.
+
+- Every block of road is a sheet of its own with its own asphalt: fresh, patched or old, dug up along a pipe and closed again, sealed cracks, oil where cars wait, lanes polished by wheels, covers, valves, dirty gutters. One shader draws all of it (`street.gdshader`, `photo_streets.gd`). The see-through layer of wheel tracks is gone.
+- Markings as the city paints them: a crosswalk at every junction that needs one (2,702 in the Great City, 380 before) with bars 0.33 m wide every 0.93 m, stop lines behind them, double yellow and broken lines, parking lines, tan corners, red bus lanes, green bike lanes, turn arrows, a hump here and there. Lines thinner than a pixel grow faint, they don't crawl.
+- Sidewalks change every few metres: flags of three sizes, some poured again, bluestone, cellar doors, gratings, gum, jointed granite kerbs.
+- Parked cars stand bumper to bumper in the colors New York's are (white, black, grey, silver, then blue and red), with cabs and white vans, never on a crosswalk. Moving cars stop at the painted stop lines. There are no more of those than before.
+
+Before and now: `shots/daylight-2027-01/streets.jpg` in street-block.
+
+**What it costs.** A sunlit road filling the picture at Ultra: 0.06 to 0.17 ms more, and 6.2 ms less where the wheel tracks lay. Parked cars 1.6 ms less. 1 to 2 MB of memory, nothing to download, 0.6 s more to build the Great City. Low and Medium read no more textures than before (73 at most, 74 before).
+
+**Left out:** the asphalt photo with its cracks (the same crack every 4 m), small repairs on a grid (confetti), the engine's clear coat (an open sky mirrored in a deep street), trucks at the kerb (no light model for one yet), a more orange cab (photos as bright as ours show the same lemon yellow).
+
+**Still fake:** four car models and no trucks, roads perfectly flat, large junctions a little empty, hard edges on puddles.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Roofs in the tones of New York's, 1 January 2027
+
+Part of the photograph's look (City look, New). Roofs were one clean tan with a few beige, yellow, green and red ones. 132 sunlit roofs were measured in eight photos from the air: 39% white or pale grey, 22% black, 17% silver, 19% grey or gravel.
+
+- Roofs come in that mix, in tones taken from those photos, chosen by a building's height and its own batch of paint. Each level can differ, and one large roof in three is laid in two halves.
+- They are drawn as built: rolls of real width with lapped seams, patches with straight edges, lead round the drains, flashing along the parapet, joints between pavers, stones of 2 to 5 cm in gravel. Each detail fades to its mean before a pixel can no longer hold it.
+- Gardens, lawns, decks, pools and terraces stay as they were.
+
+Before and now: `shots/daylight-2027-01/roofs.jpg`.
+
+**What it costs.** No textures, triangles, draw calls or memory. By a real card's compiler at most 0.56 ms at Ultra if roofs filled the picture. Low and Medium take the tones alone: 5 reads of noise fewer on the older roofs, some 50 steps of arithmetic more on the new ones.
+
+**Left out:** sheets lined up with the map on round and L-shaped roofs (rays and odd angles; those stay plain), gravel as square tiles (a mosaic), a list of roof rectangles handed to the card (memory at every setting, and the corners' numbers give the same for nothing).
+
+**Still fake:** few and simple boxes stand on the roofs, every roof is clean, and a parapet's inner face has the wall's color.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Windows that mirror their own street, 1 January 2027
+
+Part of the photograph's look (City look, New). Glass gives ours away first: every pane was the same, and all of them mirrored one picture. Measured beside the MetLife tower on Bryant Park, 300 Madison, 1095 Sixth Avenue and Whitehall Street.
+
+- From High up each pane mirrors the real town across the street: houses by their true outlines with windows and shades of their own, the sun and the shade on them, sky, clouds, lawns and trees. It looks along its own ray through the town's height map (`glass_look.gdshaderinc`).
+- How much a pane gives back follows the physics of double glass: clear glass 11 parts in 100 straight on, tinted 6, coated towers 25, all more toward the edge. Each pane sits a fraction of a degree off true.
+- Behind it hang shades, by room, tenant and floor (59% of New York's glass is covered), and dark rooms with a patch of sun by the window. Open windows are 6 to 10 parts in 100 as bright as their sunny wall, 12 to 16 before, 2 to 7 on photos.
+- Low and Medium mirror sky over a made-up row of houses, without a texture read.
+- The Build desk's glass mirrors sky over a pale ground. Its lower floors had been nearly black.
+
+**What it costs.** Nothing to download, no memory, triangles or draw calls. By a real card's compiler the whole wall shader falls by a fifth at Low and Medium and a sixth from High up. A glass pixel reads 16 to 29 textures, 19 to 29 before; where a look brushes past a house up to 33.
+
+**Left out:** the engine's own mirror with its dimming (a tenth of the light arrived; it is divided out now), fully sunlit rooms (windows too light), house outlines straight from the height map's slopes (ragged walls), cars in the mirrored street (noise), ray traced glass (possible from a script, but no stock way to denoise it; kept for later).
+
+**Still fake:** green towers too bright and even from the air (their painted floors), mirrored streets without cars or people, at High all mirrored designs in one pale stone.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Water with the sky and the town in it, 1 January 2027
+
+Part of the photograph's look (City look, New). The harbor was one turquoise sheet: blue over red read 2.5 to 8.6, on photos of the Hudson, the Harlem and the Upper Bay 0.6 to 1.9.
+
+- Every spot has a slope, by the slopes measured at sea for a light breeze, and mirrors the sky in that direction. Looked down on, the water is olive to grey-brown; toward the horizon it takes the sky's color, with no line where sea and sky meet (`sea.gdshader`).
+- From High up the card works the waves out, 60 times a second (`sea_waves.gd`). Waves too small for a pixel widen the glitter, they don't flicker or vanish.
+- The town stands in the water as long warm and dark columns, also where it is outside the picture (High and up).
+- Boats: an orange ferry, a tug with its barge, fast boats, sails, launches and a ship at anchor, at real sizes and speeds, with wakes (`boats.gd`). A town with land at its back has none.
+- Ponds are still, olive, and freeze from their edges; from High up each mirrors the trees and houses on its own bank. Fountains are clear.
+
+Before and now: `shots/daylight-2027-01/water.jpg`.
+
+**What it costs.** By a real card's compiler the sea is a little cheaper than the old water at every setting. Waves and the town's outline: 6 MB and an estimated 0.05 to 0.2 ms at High and up, nothing below. Boats: 10 draw calls and 2,274 triangles at every setting. Saved from Max up: the harbor's reflection of the town from above is no longer drawn.
+
+**Left out:** that reflection on the sea (greener, duller, towers smeared over all of it), screen-space reflections alone (nothing for a town outside the picture), threads of foam (dotted lines), boats going round in circles (over the far bank).
+
+**Still fake:** boats are plain boxes from nearer than 100 m and the ferry never docks; all buildings in the water have one wall color; no whitecaps; at Low and Medium the town does not stand in the sea.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Trees, lawns and shrubs by daylight, 1 January 2027
+
+Part of the photograph's look (City look, New). From above, crowns were pale, bluish green balls, all of one kind alike; on photos they are the darkest things in the city after its windows.
+
+| | Before | New | Photos |
+|---|---|---|---|
+| Lit crowns from 430 m, lightness / green-red / yellow-blue | 55 / −20 / 27 | 43 / −24 / 30 | 40 to 43 / −23 / 31 |
+| All of a crown, lightness | 42.5 | 30.6 | 25.5 |
+| Specks under a pixel at 430 m | 5.5 | 3.9 | 3.2 |
+| Lawn, lightness | 52 to 62 | 45 | 30 to 44 |
+| Light left under bare trees in January | | 0.68 | 0.58 |
+
+- A crown is a heap of boughs (`tree_form.gdshaderinc`): light and yellower where the sun gets in, dark and cool between and below, and leaves let light through. Each tree has its own width, height, lean, boughs and green.
+- Trees past 450 m, which had no shadow at all, throw one as large and dark as the near ones do (`tree_shade.gdshader`, High and up).
+- Lawns have patches, worn spots and, close up, blades. The blurred stripes are gone.
+- Winter: a thin grey brown haze of twigs over dark limbs, and shadows that branch. In fall each tree turns in its own week.
+
+Before and now: `shots/daylight-2027-01/park.jpg`.
+
+**What it costs.** No download, no texture reads (lawns read 4 fewer). By a real card's compiler near leaves take 0.3% more per pixel, lawns 0.5%, far crowns 3.4%; each corner of a leaf 50% more, by estimate under 0.1 ms. 0.28 MB, and 64 bytes a tree for the far shadows.
+
+**Left out:** full tufts of leaves (salt and pepper from above), far crowns with bulges (cut stones), far winter shadows from specks or a fine grid, bare crowns lit like leafy ones, near and far shadows overlapping where they change over.
+
+**Still fake:** six tree models stand behind all the shapes; firs are spiky and hedges boxes; fine specks at 100 to 200 m; far trees a little too round; winter shadows lose their limbs at 450 m; November's gold is a little loud.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Walls by daylight, 1 January 2027
+
+Part of the photograph's look (City look, New). Beside photos ours had too strong a red in brick, too yellow a stone, and brick that turned to streaks from 60 to 300 m.
+
+- **Color.** Stone, terracotta, concrete and buff brick get back the blue their paints lacked: limestone goes from hue 95 to 84 (photos 82 to 85) and cream stays cream beside white. What a strong red has over a muted one is cut to four tenths: sunlit red brick from strength 35 to 27 (photos 25 to 33), as light as before.
+- **Brick** in its real size, each with a tone of its own, one in twenty burnt darker, joints 4 mm deep and in shade. From afar a pixel takes the true mean of the bricks under it, so nothing streaks or crawls.
+- **Cut stone** in blocks of 45 by 95 cm, each its own piece; polished granite has its grain; concrete and render have soft clouds and pits; painted iron is smooth and slightly uneven.
+- Hedges and vines had been two to three times too light.
+- No dirt, streaks or ageing. What a building's own condition adds to its walls stays, because it tells the player something.
+
+**What it costs.** No textures, triangles, draw calls, memory or download. By a real card's compiler 0.05 to 0.1 ms at Ultra for a picture that is a quarter brick. Low and Medium: 8 to 125 steps more on a wall, out of some 19,000.
+
+**Left out:** formwork and tie holes in concrete (the shader cannot tell it from trim), a random color for each building, deeper shade under cornices (not to be seen in the photos at hand), one brick a pixel from afar (diagonal streaks).
+
+**Still fake:** large plain walls very even, edges of sills and courses perfectly sharp, bronze and painted metal at the sidewalk mirror nothing.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## The city look after its readers and three fresh reviewers, 1 January 2027
+
+**Readers** went through the code of every part, and a second one tried to refute each find. What held up is mended here:
+
+- **Roof edges.** Every parapet had one pale coping, so from the air the town was drawn in white lines. Copings are now the wall's own stone, lead, bluestone or the roof's membrane, a few of each.
+- **Glass.** Mirrored streets had bright slits at party walls, and a look could step over a low house. Each window of a design has shades of its own (they came out alike in every house of one design), shops have none.
+- **Trees.** Bark is the kit's own material again, which turned it less blue and took a shader away. Trees in yards throw a far shadow too, crowns no longer stand in house walls, and the walker's camera goes round the larger ones.
+- **Far shore.** Land over there without white specks, and towers with piers, bands, a base and a crown.
+- **Camera.** In a street the sensitivity goes by the eye's height above it, and by the mean light of 17 photographs from the sidewalk.
+- **Ponds** are round again, lawns and concrete calmer.
+- The list of windows in the height map exists only where the glass shows it: 3.3 MB less on Low, on Medium and with Before.
+
+**Three fresh reviewers** each got four pairs, ours beside a daylight photo from the same height and angle, unlabeled. All three picked the photo at first sight, in every pair. How much each thing gave away, all points together:
+
+| Water | Roofs | Glass | Roof edges and trim | Empty lots | Trees | Shade and haze | Near shore | Far shore | Walls | Streets |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 185 | 92 | 77 | 75 | 70 | 64 | 50 | 46 | 44 | 16 | 10 |
+
+(About 70 of the water's points went to bare ground at the edge of a cropped town: the picture's fault, not the game's.) They found the asphalt in the shade, the step from sun to shade near the ground, the sharpness of edges, the cars, the tree shade on the roads, the depth of windows, the brick's color, the water tanks and the worn lane paint right. The next round takes the list from the top.
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Haze, stone and shade after the three reviewers, 1 January 2027
+
+Part of the photograph's look (City look, New). The reviewers named a veil over the nearest blocks, chalk white trim on every house and shade too light for its sun.
+
+- **Haze** begins at the nearest ground in the picture, not at the lens, as a photographer sets the black by the blocks in front. The darkest twentieth of a strip of city, as a code of 255, beside six photos: from 0.9 to 1.6 km off ours was 13 too light and is 1 too light now; from 4 to 10 km it was 25 too light and is 16, inside what the photos differ among themselves. Low and Medium get the same from the engine's depth fog (`city_air.gd` CLEARED, `atmosphere.gd` `_look_fog`).
+- **Stone and trim.** In eight photos 29 to 67% of all that is lit is tan or buff; ours was 5 to 17%, and 15 to 34% white. The paints keep their yellow now and get a little red, greys lean warm, and what gave back more than 16% of the light is brought together: limestone from 0.37 to 0.24, trim from 0.44 to 0.25, white paint from 0.80 to 0.45 (`wall_look.gdshaderinc` `wall_paint`). The step is the same for every hue, so the houses of one design stay a family. Brick and block in slate blue or green (57 of the library's 1,817 such paints) keep a third to two thirds of their hue; doors, canopies and painted trim keep all of it.
+- **Brick, cut stone and plain stone** vary half as much again from patch to patch.
+- **Shade from the air** (Max up) was lifted too far: the same wall stood 3.8 times as bright in the sun as in the shade, in the photos 4.4 to 23 times, in the middle 6.7. An open place now has the light it gets and only deep streets are lifted (`photo_look.gd` HOLD): 5.3 times. The darkest 1, 5 and 25% of the small town come to codes 9, 21 and 56; the middle of 11 photos has 10, 18 and 58.
+- **Shade down in a street** was too dark and too blue: a photographer there opens for the shade and the camera's white balance follows. The lift goes to 1.9 as the eye comes down from 250 to 60 m (HOLD_NEAR), and red and blue are weighed 1.05 to 0.88 in the curve's own table (WARM). In the middle of 16 street photos the road lies at L* 65 and b* +3 in the sun, 20 and -5 in the shade. Ours had 70 and -2, 14 and -10; now 65 to 68 and +2 to +4, 20 to 22 and -4 to -6, from Medium to Extreme. Under cloud both go back: there is no shade to open for.
+- **On foot and in a car** the light follows the eye's own height too: from a roof the town is seen in the light it has from the air, and nothing jumps when one gets on or off the ground.
+
+**What it costs.** No textures, triangles, draw calls or memory; a few steps of arithmetic on a wall, at every setting. The balance is free: the picture goes through that table already.
+
+**Left out:** thicker air (one reviewer's photo asked for it; in the middle of six, ours is already thicker than theirs), a warmer picture from the air (the photos there are as white as ours), high thin clouds (4 of 16 street photos have them, hardly one from the air), soot and streaks (the owner wants no ageing).
+
+Looks only: no price, floor area, zoning, save or month changes.
+
+## Cars with glass, leaves on planters, and people in their own clothes, 1 January 2027
+
+Part of the photograph's look (City look, New). One reviewer wrote of the cars: "black lozenges without glass, roof or shine". Close up their windows were holes, the planters in front of the houses smooth lumps, and the crowd looked washed out.
+
+- **Car glass** mirrors a twelfth of what it faces, more at a slant. Behind it stand the dashboard and the seats, black in most cars, grey or sand in some; half the cars have dark glass behind the front seats. In three daylight photos most panes give back 0.05 to 0.2 of what the road beside them does, and up to five times as much where they mirror the sky.
+- **What a car mirrors** has a border: sky above the roofs, houses below them. How high the roofs stand on that side comes from the street light grid.
+- **Panels** are swollen, not flat: the upper half of a flank looks up at the sky, the lower half at the road, and roof and bonnet are bent across.
+- **Planters, hedges and small trees** of the building library have leaves with gaps between them, as bright on the whole as before (within 3% from any distance).
+- **People.** The colors of their clothes were handed over as a screen shows them and taken for light, so a black shirt came out mid grey. They are converted now, and black cloth gives back two parts in a hundred.
+
+**What it costs.** Nothing worth the name: by a real card's compiler 4 cycles on a car and 5 on a wall with leaves, out of 19,500. (The look before takes 22,800 for a car.) No new triangles, draws or textures.
+
+**Left out:** real seats behind a real pane (a see-through pass over every car), and more black cars or moving cabs: the shares already match the photos.
+
+**Still fake:** the bodies themselves. Within 15 m one sees smooth shells with few gaps and plain lamps.
+
+Looks only: no price, floor area, zoning, save or month changes.

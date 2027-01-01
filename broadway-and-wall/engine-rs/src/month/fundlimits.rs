@@ -67,18 +67,32 @@ pub fn job_refusal(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, equity: f6
     let here = equity_in(s, h) + part * equity;
     over("one deal", DEAL, size, here).or_else(|| over("development", JOBS, size, used(s, p).1 + here))
 }
-// ---- competitors: the same limits on a fund raised since them (`fundTerms`)
+// ---- competitors: the same limits on a fund raised since them (`fundTerms`), and no more than yours; a manager may hold its own
+// fund to less of itself a deal
 
 /// A competitor's fund that has limits: its size.
 pub fn firm_size(r: &Rival) -> Option<f64> { r.fundTerms.and(r.fundSize).map(|v| v.0).filter(|v| *v > 0.0) }
-/// Marks the fund a firm has just closed, where it is a fund with an end.
-pub fn bind_firm(r: &mut Rival, capital: &str) {
-    if super::tables::get(super::tables::CAPITAL_LIFE, capital).is_some_and(|l| !l.is_empty()) { r.fundTerms = Some(crate::state::JsNum(1.0)); }
+/// Marks the fund a firm has just closed, where it is a fund with an end, with what its agreement lets one deal take of it: its
+/// manager's own habit, the same in every fund it raises (tables.rs DEAL_LIMITS).
+pub fn bind_firm(s: &mut GameState, i: usize, capital: &str) {
+    if !super::tables::get(super::tables::CAPITAL_LIFE, capital).is_some_and(|l| !l.is_empty()) { return; }
+    let of = super::tables::DEAL_LIMITS;
+    let at = (super::mind::founding(s, &s.rivals[i].id, "one deal") * of.len() as f64).floor() as usize;
+    s.rivals[i].fundTerms = Some(crate::state::JsNum(of[at.min(of.len() - 1)]));
 }
+/// The share of a firm's fund one deal may take. (A fund from a save made before they differed is marked 1, and has your own fund's.)
+pub fn firm_deal_share(r: &Rival) -> f64 { r.fundTerms.map(|v| v.0).filter(|v| *v < 1.0).unwrap_or(DEAL) }
 /// The most equity a firm's fund may put into one deal. Vacant land has its own limit, but for a fund raised to buy land.
 pub fn firm_deal_room(s: &GameState, r: &Rival, land: bool) -> f64 {
     let Some(size) = firm_size(r) else { return f64::INFINITY };
-    if land && super::mind::mind_of(s, r).capital != CapitalSource::LandFund { max(0.0, crate::jsnum::min(DEAL, LAND) * size - r.markLand.map_or(0.0, |v| v.0)) } else { DEAL * size }
+    if land && super::mind::mind_of(s, r).capital != CapitalSource::LandFund { max(0.0, crate::jsnum::min(firm_deal_share(r), LAND) * size - r.markLand.map_or(0.0, |v| v.0)) } else { firm_deal_share(r) * size }
+}
+/// The dearest building it may buy under that limit, closing costs and all, on the loan it would take (room.rs Borrows): a fund
+/// that aims to borrow 75% is lent 70% (firm_ltv), and one that aims at 35% takes half the price or nothing.
+pub fn firm_deal_price(s: &GameState, r: &Rival) -> f64 {
+    let room = firm_deal_room(s, r, false);
+    if room.is_infinite() { return room; }
+    super::room::borrows(s, r).reach(room, 1.0, f64::INFINITY, f64::INFINITY)
 }
 /// The most equity it may put into one more job: a deal's limit, and what is left of its limit for development.
 pub fn firm_job_room(s: &GameState, r: &Rival) -> f64 {
@@ -86,7 +100,7 @@ pub fn firm_job_room(s: &GameState, r: &Rival) -> f64 {
     // a job's equity: its cost less the loan it was planned on (groundbreak.rs break_ground writes the commitment with 12% over)
     let jobs = s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()))
         .fold(0.0, |a, j| a + max(0.0, j.cost.map_or(0.0, |v| v.0) - j.commitment.map_or(0.0, |v| v.0) / 1.12));
-    crate::jsnum::min(DEAL * size, max(0.0, JOBS * size - jobs))
+    crate::jsnum::min(firm_deal_share(r) * size, max(0.0, JOBS * size - jobs))
 }
 /// What one more job may cost an open-end core fund, land and all: a quarter of its gross assets in buildings not yet let,
 /// less what its jobs under way will come to. (Its gross assets have the lots and the work done on them in already.)

@@ -850,7 +850,7 @@ func _street_light(on: bool, day: Dictionary) -> void:
 		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it then. Nor does
 		# water with the part "sea", which knows the town's outline from every spot of its own. What nothing mirrors is not drawn)
 		var mirrors := Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
-		if _own_mirror(): mirrors &= ~Layers.WATER
+		if PhotoLook.has("sea"): mirrors &= ~Layers.WATER      # (on Medium too: under the probe the harbour stayed blue up to a straight edge 6 km off)
 		if mirrors != 0 and probe.reflection_mask != mirrors: probe.reflection_mask = mirrors      # (the same value again has the whole city drawn into it again)
 		var wanted := tier >= 1 and mirrors != 0
 		if wanted and not probe.visible: _probe_hours = -100.0
@@ -1258,12 +1258,16 @@ func _shore_field() -> void:
 	var far := _blurred(img, 16)      # ~30 m
 	var tight := _blurred(img, 2)     # ~4 m: the waterline at a wall
 	var sft := _blurred(soft, 16)     # where the shore is soft enough for surf (spread out over the water)
-	# four one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
+	# the share of land round each spot, a true mean (the others read single points, and along the bank calm water came in blocks)
+	var calm: Image = img.duplicate()
+	for i in 4: calm.shrink_x2()
+	# one-channel textures (no per-pixel interleaving in script: that cost ~300 ms)
 	var texs := [ImageTexture.create_from_image(near), ImageTexture.create_from_image(far),
-		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight)]
+		ImageTexture.create_from_image(sft), ImageTexture.create_from_image(tight), ImageTexture.create_from_image(calm)]
 	for m in water_mats:
 		m.set_shader_parameter("shore_near", texs[0])
 		m.set_shader_parameter("shore_far", texs[1])
+		m.set_shader_parameter("shore_calm", texs[4])
 		m.set_shader_parameter("shore_soft", texs[2])
 		m.set_shader_parameter("shore_tight", texs[3])
 		m.set_shader_parameter("shore_rect", Vector4(x0, y0, size, size))

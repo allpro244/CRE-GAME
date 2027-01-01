@@ -11,7 +11,7 @@ macro_rules! row {($v:expr)=>{serde_json::from_value($v.clone()).expect("row")}}
 fn bids(v:&Value)->Vec<StandingBid> {
     v.as_array().expect("bids").iter().map(|b|StandingBid {
         id:b["id"].as_str().expect("bid id").into(),price:num(&b["price"]),
-        p_fail:b["pFail"].as_f64(),deposit:b["deposit"].as_f64(),counter:b["counter"].as_f64(),
+        p_fail:b["pFail"].as_f64(),counter:b["counter"].as_f64(),
         line:b.get("line").map(|l|(num(&l["A0"]),num(&l["t0"]))),
         f:b["F"].as_f64(),ask:b.get("ask").map(|x|x.as_f64()),name_at:b["nameAt"].as_f64()
     }).collect()
@@ -128,7 +128,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             talks::tick_talks(&mut g,p);
             json!(g.negs.as_ref().and_then(|m|m.get(key)).is_some_and(|n|n.state==NegotiationState::Open&&n.T.0==f64::INFINITY))
         }),
-        "firmOffersOn"=>json!(actions::buy::firm_offers_on(s,key).iter().map(|b|json!({"id":b.id,"price":b.price,"pFail":b.p_fail,"deposit":b.deposit})).collect::<Vec<_>>()),
+        "firmOffersOn"=>json!(actions::buy::firm_offers_on(s,key).iter().map(|b|json!({"id":b.id,"price":b.price,"pFail":b.p_fail})).collect::<Vec<_>>()),
         "standingTop"=>{let (price,firm,n)=tapetalk::standing_top(s,key);json!({"price":price,"firmId":firm,"n":n})},
         "sellerNeeds"=>lots::with_parcels(|p|{
             let li:Listing=row!(a[0]);

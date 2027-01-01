@@ -32,7 +32,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
     // (an owner on a plan takes less where that is worth more to it than holding out, your record of closing counted: bid_ev)
     let Some(w) = crate::month::tapetalk::holds_out_for(li, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0, m) else { return needs };
     let p = max(0.0, min(1.0, crate::month::seller::p_fail(s, "player")));
-    min(needs, N::tick_up(max(l, (max(w, o) - p * f) / (1.0 - p + p * crate::month::tables::PSA_DEPOSIT_PCT))))
+    min(needs, N::tick_up(max(l, (max(w, o) - p * f) / max(1e-9, 1.0 - p))))
 }
 
 /// actions.ts buyListing(s, parcels, bbl, product, lev = 1, bid?): your number on a listing.

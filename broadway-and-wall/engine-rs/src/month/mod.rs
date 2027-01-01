@@ -1395,7 +1395,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let price = crate::jsnum::round(a0 * (0.7 + 0.08 * k as f64 + 0.01 * (i % 7) as f64));
                     N::StandingBid {
                         id: format!("{}|firm:{}", l.bbl, r.id), price, p_fail: Some((k % 3) as f64 * 0.1),
-                        deposit: if k % 2 == 1 { Some(crate::jsnum::round(price * 0.05)) } else { None },
                         counter: if k % 2 == 0 && i % 2 == 1 { Some(crate::jsnum::round(a0 * 0.98)) } else { None },
                         line: if k % 3 == 1 { Some((a0 * 1.05, t0 - 1.0)) } else { None },
                         f: if k == 1 { Some(f * 1.02) } else { None },

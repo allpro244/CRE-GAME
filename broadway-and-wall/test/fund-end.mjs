@@ -24,7 +24,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${msg}`); if (!c) bad++; };
 
-let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 12007), parcels), parcels, bbls);
+let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 11), parcels), parcels, bbls);
 for (let m = 0; m < Number(process.env.MONTHS ?? 3); m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 // each firm's deeds on one fund's clock, so the vintage a case sets is every deed's
 for (const r of g.rivals) delete r.deedFundM;

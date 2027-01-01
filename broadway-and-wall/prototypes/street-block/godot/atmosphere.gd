@@ -922,7 +922,7 @@ func _open_up() -> void:
 		# (100 of its scale is a mean light of 0.125)
 		var aim := 0.21 / _gain
 		meter.auto_exposure_scale = aim
-		meter.auto_exposure_min_sensitivity = lerpf(500.0, 210.0, near) * aim      # (0.7 of a stop from the air, 1.9 in a street)
+		meter.auto_exposure_min_sensitivity = 800.0 * aim / pow(2.0, lerpf(1.3, 3.2, near))      # (so many stops more, at most)
 		meter.auto_exposure_max_sensitivity = 950.0 * aim
 		meter.auto_exposure_speed = 0.8
 	else:

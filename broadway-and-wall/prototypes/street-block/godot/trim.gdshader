@@ -25,7 +25,7 @@ varying flat float v_long;      // how many metres it runs on
 
 void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	if (photo_look.x > 0.5 && COLOR.a * 255.0 < 5.5) COLOR.rgb = trim_paint(COLOR.rgb, vec3(0.8, 0.0, 0.0));
+	if (photo_look.x > 0.5 && COLOR.a * 255.0 < 5.5) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, 0.0), true);
 	// A course drawn from the shared unit box (world.gd _boxes): UV2.x names its face (1), its soffit (2)
 	// or neither, and the instance's own size turns the unit coordinates into the metres above.
 	v_long = UV2.x > 0.5 ? length(MODEL_MATRIX[0].xyz) : 100.0;

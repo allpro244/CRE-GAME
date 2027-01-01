@@ -518,6 +518,18 @@ func _side(mat: Material, a: Vector2, b: Vector2, z0: float, z1: float, middle: 
 
 # a deck from `from` to `to` metres out, `half` to either side of `side`, on posts
 func _deck(from: float, to: float, half: float, top: Material, side := 0.0, z := DECK, thick := 0.45, posts := true) -> void:
+	if from < 0.0:      # (from the walk a ramp goes up to it: cut off square it lay there like a box)
+		var g := [_at(from - 0.6, side - half), _at(from - 0.6, side + half), _at(-0.7, side + half), _at(-0.7, side - half)]
+		var v := []
+		for i in 4: v.append(Vector3(g[i].x, TOP + 0.02 if i < 2 else z, -g[i].y))
+		var flat := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+		_mb.quad(top, v[0], v[1], v[2], v[3], Vector3(-_way.x * (z - TOP), -0.1 - from, _way.y * (z - TOP)).normalized(), flat, Vector2.ZERO, Color.WHITE)
+		for s: float in [1.0, -1.0]:
+			var low: Vector3 = v[1] if s > 0.0 else v[0]
+			var high: Vector3 = v[2] if s > 0.0 else v[3]
+			var aside := _way.orthogonal() * s
+			_mb.quad(S._M["fascia"], low, Vector3(high.x, low.y, high.z), high, low, Vector3(aside.x, 0.0, -aside.y), flat, Vector2.ZERO, Color.WHITE)
+		from = -0.7
 	var r := [_at(from, side - half), _at(from, side + half), _at(to, side + half), _at(to, side - half)]
 	_flat_quad(top, r[0], r[1], r[2], r[3], z)
 	var mid := _at((from + to) * 0.5, side)

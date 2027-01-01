@@ -470,7 +470,7 @@ func _parts(name: String) -> Array:
 		"trees": return w.streets.tree_mmis if w and w.streets else []
 		"furniture": return w.streets.near_props if w and w.streets else []
 		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
-		"ground": return w.streets.ground_mis if w and w.streets else []
+		"ground": return w.streets.ground_mis + w.streets.photo_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
 		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
 	return []

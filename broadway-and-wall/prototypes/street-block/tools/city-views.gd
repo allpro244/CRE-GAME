@@ -98,7 +98,8 @@ func shoot(views: String) -> void:
 	for v in views.split(";", false):
 		var name := v.get_slice(":", 0) + after
 		var n := v.get_slice(":", 1).split(",")
-		s.fly_t = 1.0      # (the flight a town opens with is over)
+		s.fly_t = 1.0      # (the flight a town opens with is over, and so is the flatter look it ends with)
+		s.tilt = 0.0
 		s.focus = Vector3(float(n[0]), 0, -float(n[1]))
 		s.dist = float(n[2])
 		s.yaw = deg_to_rad(float(n[3]))

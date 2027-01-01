@@ -17,6 +17,7 @@ uniform vec4 tip = vec4(0.0);              // and a mixer's rear ones above that
 uniform vec4 turned = vec4(0.0);           // and how far it has rolled, radians
 uniform vec2 steer = vec2(0.0);            // the front wheels, left and right
 uniform float braking = 0.0;
+uniform float manned = 0.0;                // 1: whoever drives it sits in it, seen through its panes
 uniform float blanket = 0.0;               // 1: the snow of a parked car still on it
 uniform float seat = 0.0;                  // above 0: seen from the driver's seat, this high; the wheels and what hangs below are not drawn
 uniform float shown = 1.0;                 // less than 1: the eye is in the way of it, or looks up past it
@@ -68,7 +69,7 @@ void fragment() {
 	bool photo = photo_look.x > 0.5;      // (as life_car.gdshader has it)
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, paint, own, braking, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
+		base = photo_vehicle(vc, paint, own, braking, manned > 0.5, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
 		coat = 0.0; nudge = vec3(0.0);
 		SPECULAR = coat_of(vc.a, rough);
 		NORMAL = normalize(NORMAL + bent + mat3(VIEW_MATRIX) * pressed(vc.a, mp, mn, marks.x, own, pixel, ahead));

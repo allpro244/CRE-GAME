@@ -158,7 +158,8 @@ vec3 photo_swell(float k, vec3 at, vec3 n, float u) {
 // WHAT SHOWS THROUGH A PANE, which is little: the windows on the far side with the street's light in them, and dark before those the seats
 // with their headrests, and in a car that drives whoever drives it. The glass's own color says where this car has them (blender/car_body.py): r the
 // front headrests, g the back ones (metres back from the car's middle, / 4 + 0.5; 0: none), b how high they stand (/ 2.5). `at` on the pane and `way`,
-// the look through it, in the car's own metres. Returns how much of what lies beyond comes through; `who` what is seen inside: 1 a seat, 2 a face, 3 a shirt.
+// the look through it, in the car's own metres. Returns how much of what lies beyond comes through; `who` what is seen inside: 1 a seat, 2 a face,
+// 3 a shirt, and up to 0.9 more the lighter that is there.
 float edge_in(float far, float pixel) { return clamp(0.5 - far / pixel, 0.0, 1.0); }
 float seat_in(vec2 q, vec2 head, vec2 back) {      // (q from the middle of the headrest: that, its back under it)
 	vec2 a = abs(q) - head; vec2 b = abs(q - vec2(0.0, -0.13 - back.y)) - back;
@@ -191,9 +192,14 @@ float see_through(vec3 fit, vec3 at, vec3 way, float pixel, bool driven, out flo
 		float t = aside ? (-0.37 - at.x) / into.x : (front - 0.17 - at.z) / into.z;
 		vec3 a = at + into * t;
 		float across = aside ? a.z - front + 0.20 : a.x + 0.37;
-		float face = length(vec2(across, (a.y - head - 0.005) * 0.74)) - 0.082;
+		float up = a.y - head - 0.005;
+		float face = length(vec2(across, up * 0.74)) - 0.082;
 		float chest = length(vec2(across * (aside ? 1.25 : 0.92), max(a.y - head + 0.33, 0.0) * 1.15)) - 0.215;
-		if (t > 0.0 && t < out_ + 0.6 && min(face, chest) < 0.0) { who = face < 0.0 ? 2.0 : 3.0; hid = 1.0; }
+		if (t > 0.0 && t < out_ + 0.6 && min(face, chest) < 0.0) {
+			// (a head is round and turns dark toward its rim, and has hair over the brow and behind the ears)
+			who = face < 0.0 ? 2.0 + 0.9 * smoothstep(0.0, -0.05, face) * smoothstep(0.055, 0.030, up + (aside ? 0.9 * across : 0.0)) : 3.0 + 0.9 * smoothstep(0.0, -0.14, chest);
+			hid = 1.0;
+		}
 	}
 	return open * (1.0 - hid);
 }
@@ -318,7 +324,9 @@ vec3 photo_vehicle(vec4 vc, vec3 paint, float own, float braking, bool driven, v
 		if (u > 0.5 && vc.b > 0.1 && photo_look.x > 0.75 && pixel < 0.06) {
 			float who;
 			open = see_through(vc.rgb, mp, way, pixel, driven, who) * (dark ? 0.032 : 0.145) * (1.0 - smoothstep(0.03, 0.06, pixel));
-			if (who > 0.5) base = who > 2.5 ? mix(vec3(0.010), vec3(0.075), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9))) : (who > 1.5 ? mix(vec3(0.020, 0.012, 0.008), vec3(0.100, 0.058, 0.040), its(own, 29.3)) : inside * 0.35);
+			// (whoever drives sits in the car's own shade: a face is two or three times as bright as the dark round it, and no more)
+			if (who > 0.5) base = who > 2.95 ? mix(vec3(0.007), mix(vec3(0.010), vec3(0.045), mix(vec3(its(own, 31.1)), vec3(its(own, 31.1), its(own, 37.3), its(own, 41.9)), 0.35)), fract(who) * 1.1)
+				: (who > 1.5 ? mix(vec3(0.008, 0.007, 0.006), mix(vec3(0.016, 0.010, 0.007), vec3(0.055, 0.034, 0.024), its(own, 29.3)), fract(who) * 1.1) : inside * 0.35);
 			if (mn.z < -0.2 && abs(mn.x) < 0.7) {
 				// What sticks to a windscreen: the stickers of the state and the city in the corner before the driver, on some a paper on the dashboard;
 				// at the top the mirror, and in half of them beside it the white tag that pays the tolls. (`far`: how far in from its edge)

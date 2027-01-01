@@ -643,6 +643,7 @@ func _sit_down(delta: float) -> void:
 		hero.veil = 0.0
 		hero.visible = false
 		state = DRIVE
+		car.mat.set_shader_parameter("manned", 1.0)
 		_t = 0.0
 
 
@@ -1028,6 +1029,7 @@ func _park() -> void:
 	_show(car, 1.0)
 	_seat_view(car, false)
 	left.append(car)
+	car.mat.set_shader_parameter("manned", 0.0)
 	_stand_in_way(car)
 	car = null
 	if left.size() > MOST_LEFT: _send_home()

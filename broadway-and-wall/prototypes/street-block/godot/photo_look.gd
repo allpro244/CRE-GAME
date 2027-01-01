@@ -43,7 +43,7 @@ const GROUND := {
 	"sidewalk": Vector3(0.29, 0.277, 0.252), "kerbstone": Vector3(0.30, 0.295, 0.283), "land": Vector3(0.2, 0.19, 0.172),
 	"forecourt": Vector3(0.225, 0.212, 0.19), "plazapave": Vector3(0.27, 0.25, 0.218), "plazastone": Vector3(0.29, 0.278, 0.258),
 	"esplanade": Vector3(0.19, 0.178, 0.16), "coping": Vector3(0.25, 0.24, 0.222), "court": Vector3(0.24, 0.223, 0.19),
-	"grass": Vector3(0.062, 0.085, 0.03), "meadow": Vector3(0.078, 0.1, 0.037),
+	"grass": Vector3(0.053, 0.071, 0.027), "meadow": Vector3(0.060, 0.075, 0.031),
 	"vacant": Vector3(0.158, 0.136, 0.104), "shoulder": Vector3(0.15, 0.13, 0.096), "soil": Vector3(0.066, 0.051, 0.036),
 	"playsoft": Vector3(0.165, 0.052, 0.032), "buslane": Vector3(0.26, 0.065, 0.05), "bikelane": Vector3(0.075, 0.19, 0.09),
 }

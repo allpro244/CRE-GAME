@@ -434,13 +434,7 @@ func lay_ground() -> void:
 	W._ground(still, "stream", M["shallow"], -0.2)
 	# The generator ends walks at pond edges but leaves the lawn continuous
 	# beneath the water. Keep the skin between turf (+2 cm) and paths (+4 cm).
-	if not P["ground"].get("pond", []).is_empty():
-		W._ground(still, "pond", M["pond"], KERB_H + 0.03)
-		for poly in P["ground"]["pond"]:
-			for ring in poly["r"]:
-				var rim: PackedVector2Array = W._ring2(ring)
-				for i in rim.size():
-					_band(mb, M["granite"], rim[i-1], rim[i], 0.48, KERB_H + 0.07)
+	var ponds := [_ponds(M, 0), _ponds(M, 3)]
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_lap("ground_polys")
@@ -496,7 +490,7 @@ func lay_ground() -> void:
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
-	_laid = [mb.commit_tiles(), tracks, plain.commit_tiles(), sea.commit(), still.commit()]
+	_laid = [mb.commit_tiles(), tracks, plain.commit_tiles(), sea.commit(), still.commit(), ponds]
 	if PhotoLook.has("tones"): _lay_photo_roads()
 	_lap("ground_mesh")
 
@@ -519,10 +513,38 @@ func stand_ground() -> void:
 	sea.layers = Layers.WATER
 	ground_mis.append(sea)
 	if _laid[4].get_surface_count() > 0: ground_mis.append(_lie(_laid[4], self))
+	if _laid[5][0].get_surface_count() > 0:
+		ground_mis.append(_lie(_laid[5][0], plain_roads))
+		round_ponds = _lie(_laid[5][1], self)
+		ground_mis.append(round_ponds)
 	for m in _laid[0]: ground_mis.append(_lie(m, self))
 	for m in _laid[2]: ground_mis.append(_lie(m, plain_roads))
 	_laid = []
 	_photo_roads()
+
+
+# The ponds and their stone rims. The town's plan gives an outline in some eighteen straight pieces, and from the air one saw each
+# of them: the photographic look takes its corners off, `times` over (Chaikin: it still touches the middle of every piece).
+var round_ponds: MeshInstance3D
+func _ponds(M: Dictionary, times: int) -> ArrayMesh:
+	var mb = W.mesh_builder()
+	for poly in P["ground"].get("pond", []):
+		var rings: Array = poly["r"].map(func(r): return W._ring2(r))
+		var all := PackedVector2Array()
+		for k in rings.size():
+			for i in times if rings.size() == 1 else 0:
+				var soft := PackedVector2Array()
+				for j in rings[k].size():
+					var a: Vector2 = rings[k][j]; var b: Vector2 = rings[k][(j + 1) % rings[k].size()]
+					soft.append(a.lerp(b, 0.25)); soft.append(a.lerp(b, 0.75))
+				rings[k] = soft
+			all.append_array(rings[k])
+		var t = poly["t"] if all.size() == poly["r"].reduce(func(n, r): return n + W._ring2(r).size(), 0) else Geometry2D.triangulate_polygon(all)
+		for i in range(0, t.size() - 2, 3):
+			mb.tri(M["pond"], g3(all[int(t[i])].x, all[int(t[i])].y, KERB_H + 0.03), g3(all[int(t[i + 1])].x, all[int(t[i + 1])].y, KERB_H + 0.03), g3(all[int(t[i + 2])].x, all[int(t[i + 2])].y, KERB_H + 0.03), Vector3.UP)
+		for rim in rings:
+			for i in rim.size(): _band(mb, M["granite"], rim[i - 1], rim[i], 0.48, KERB_H + 0.07)
+	return mb.commit()
 
 
 func _lie(mesh: Mesh, under: Node) -> MeshInstance3D:
@@ -576,6 +598,7 @@ func _photo_roads() -> void:
 	_photo_shown = on
 	for mi in photo_mis: mi.visible = on
 	plain_roads.visible = not on or photo_mis.is_empty()
+	if round_ponds != null: round_ponds.visible = not plain_roads.visible
 	# and the paving of the walks, the kerbs and the asphalt no street uses
 	var by: Shader = load("res://paving.gdshader" if on else "res://ground.gdshader")
 	for k in [["asphalt", 4.0], ["alley", 4.0], ["kerbstone", 3.0]]: _pave(_M[k[0]], by, k[1])
@@ -3321,9 +3344,11 @@ static func _pane(tint: Color) -> StandardMaterial3D:
 	return m
 
 
-func _bark(tex: String, scale_m: float, tint: Color, rough: float) -> ShaderMaterial:
-	return _shader("res://bark.gdshader", {"texture_albedo": load("res://tex/%s_diff.jpg" % tex), "texture_normal": load("res://tex/%s_nor.jpg" % tex),
-		"albedo": tint, "roughness": rough, "per_metre": 1.0 / scale_m})
+# The trees' bark: the town's plain material, a photo laid on from three sides, which in the photographic look bends with its leaves.
+func _bark(wood: Shader, tex: String, scale_m: float, tint: Color, rough: float) -> ShaderMaterial:
+	var m: ShaderMaterial = W._std(tex, scale_m, tint, rough)
+	m.shader = wood
+	return m
 
 
 # Each corner of a spray of leaves is told where its stem is (CUSTOM0), the same for both of the spray's halves, so that the
@@ -3345,10 +3370,11 @@ static func _stems(arr: Array) -> int:
 
 func _commit_materials() -> void:
 	_paint = W._flat(Color.WHITE, 0.3, 0.35, true)
+	var wood: Shader = W._like_kit("diffuse_burley", "\n#define TREE")
 	# each species: its bark texture, its leaf size and green
 	_mats = {
-		"bark_plane": _bark("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
-		"bark_brown": _bark("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
+		"bark_plane": _bark(wood, "bark_platanus", 1.4, Color(1, 1, 1), 0.85),
+		"bark_brown": _bark(wood, "bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0, "photo_leaf": Vector3(0.057, 0.079, 0.045), "photo_gold": Vector3(0.205, 0.150, 0.050)}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0, "photo_leaf": Vector3(0.071, 0.098, 0.047), "photo_gold": Vector3(0.330, 0.245, 0.035)}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0, "photo_leaf": Vector3(0.041, 0.063, 0.034), "photo_gold": Vector3(0.200, 0.075, 0.030)}),
@@ -3558,44 +3584,71 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 # stones. There one plain hull of 32 triangles throws it for all six kinds, a draw call a square of FAR_GROUP cells; it is laid
 # out when first wanted, and costs nothing without.
 var _shades := []
+var _tree_shade: ShaderMaterial
 var _tree_look := 0
 func _trees_wear(look: int) -> void:
 	_tree_look = look
 	var on := look == 2
-	if on and _shades.is_empty():
+	if on:
+		if _shades.is_empty(): _shades = _far_shades(xf)
+		for cell in yard_nodes: _shade_yards(cell)
+	for n in far_shades(): n.visible = on
+	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
+		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
+
+func far_shades() -> Array:
+	var all := _shades.duplicate()
+	for cell in _yard_shades: all.append_array(_yard_shades[cell])
+	return all
+
+# The same for the trees in a cell's yards. They come and go with their houses.
+var _yard_shades := {}
+func _shade_yards(cell: Vector2i) -> void:
+	if _yard_shades.has(cell): return
+	var trees := {}
+	for bbl in cell_yards.get(cell, {}):
+		for it in yards.get(bbl, {}).get("items", []):
+			if not it[0] in TREES: continue
+			if not trees.has(it[0]): trees[it[0]] = {cell: []}
+			trees[it[0]][cell].append([it[1], it[2]])
+	_yard_shades[cell] = _far_shades(trees)
+
+# lists: kind -> cell -> [[where, its colour]]
+func _far_shades(lists: Dictionary) -> Array:
+	var out := []
+	if not lists.is_empty():
 		var squares := {}
 		var crowns := PackedVector4Array()      # (no colours: the engine would take those for screen ones and bend the numbers)
 		for kind in TREES:
 			crowns.append(_crown(kind))
-			if crowns[-1].x == 0.0 or xf.get(kind, {}).is_empty(): continue      # (none of them in this town)
+			if crowns[-1].x == 0.0 or lists.get(kind, {}).is_empty(): continue      # (none of them here)
 			var tree := _merged(kind + "_lod").get_aabb()
-			for cell: Vector2i in xf[kind]:
+			for cell: Vector2i in lists[kind]:
 				var g := Vector2i((Vector2(cell) / FAR_GROUP).floor())
 				if not squares.has(g): squares[g] = []
 				# A cell's own copy stops throwing its shadow when the middle of its box is TREE_SHADOW away, all its trees at once. So
 				# each tree carries where that middle is, and this one takes over at the same spot: never both, never neither.
-				var trees: Array = xf[kind][cell]
+				var trees: Array = lists[kind][cell]
 				var all: AABB = trees[0][0] * tree if not trees.is_empty() else AABB()
 				for x in trees: all = all.merge(x[0] * tree)
 				for x in trees:
 					var to_mid: Vector3 = all.get_center() - x[0].origin
 					squares[g].append([x[0], Color(to_mid.x, to_mid.y, to_mid.z, crowns.size() - 1)])
-		var mat := _shader("res://tree_shade.gdshader", {"crowns": crowns, "from": TREE_SHADOW})
+		if _tree_shade == null: _tree_shade = _shader("res://tree_shade.gdshader", {"from": TREE_SHADOW})
+		_tree_shade.set_shader_parameter("crowns", crowns)
 		for g in squares:
 			var box := AABB(squares[g][0][0].origin, Vector3.ZERO)
 			for x in squares[g]: box = box.expand(x[0].origin)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
-			W._filled(mm, _hull(mat), _placed(squares[g], box.get_center(), true, false))
+			W._filled(mm, _hull(_tree_shade), _placed(squares[g], box.get_center(), true, false))
 			var mmi := _stand_in(mm, box.get_center(), 0.0, 1560.0 + CELL * FAR_GROUP * 0.71)
 			mmi.custom_aabb = AABB(-box.size * 0.5, box.size).grow(14.0)
 			mmi.layers = Layers.SMALL
 			add_child(mmi)
-			_shades.append(mmi)
-	for n in _shades: n.visible = on
-	for n in tree_mmis:      # (the look's crowns reach past the kit's. Not in the other one: the bounced light goes by these boxes too)
-		if is_instance_valid(n): n.extra_cull_margin = 5.0 if look > 0 else 0.0
+			out.append(mmi)
+	return out
 
 # the kit's crown of a kind, as the shade's hull is told it: half its width, half its height, its middle's height, half its depth
 func _crown(kind: String) -> Vector4:
@@ -5289,6 +5342,8 @@ func _flush_yards(limit_us := 0) -> void:
 		for n in yard_nodes.get(cell, []):
 			if is_instance_valid(n):
 				n.queue_free()
+		for n in _yard_shades.get(cell, []): n.queue_free()
+		_yard_shades.erase(cell)
 		var by_kind := {}
 		for bbl in here:
 			for it in yards[bbl]["items"]:
@@ -5345,6 +5400,7 @@ func _flush_yards(limit_us := 0) -> void:
 				nodes.append(mmi)
 			if kind in LIFE_CARS: car_lists[["lots", kind, cell]] = [by_kind[kind], drawn.map(func(m): return [m.multimesh, 0, m.position])]
 		yard_nodes[cell] = nodes
+		if _tree_look == 2: _shade_yards(cell)
 		yards_laid[cell] = yards_laid.get(cell, 0) + 1
 		await W.breathe("yards")
 

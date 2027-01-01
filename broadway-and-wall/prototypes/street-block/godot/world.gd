@@ -52,10 +52,10 @@ static func _tex(name: String) -> Dictionary:
 # as that did, and shows a model's leaves and panels from both sides where the model says so.)
 static var _plain := _like_kit("diffuse_burley")
 static var _plain_both := _like_kit("diffuse_burley, cull_disabled")
-static func _like_kit(way: String) -> Shader:
+static func _like_kit(way: String, more := "") -> Shader:
 	var s := Shader.new()
 	s.resource_name = "kit.gdshader"
-	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN")
+	s.code = preload("res://kit.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode " + way + ";\n#define PLAIN" + more)
 	return s
 
 
@@ -4737,10 +4737,11 @@ func _start_field() -> void:
 	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
-# the light in the streets wants how each building steps back, not its plan alone (mason.gd field)
-func step_field(on: bool) -> void:
-	if mason.stepped == on: return
-	mason.stepped = on
+# the light in the streets wants how each building steps back, not its plan alone, and glass its windows (mason.gd field)
+func step_field(steps: bool, windows: bool) -> void:
+	if mason.stepped == steps and mason.windowed == windows: return
+	mason.stepped = steps
+	mason.windowed = windows
 	if reflection_field == null: return
 	reflection_field.again()
 	_field_due = true

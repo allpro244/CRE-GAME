@@ -1670,6 +1670,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	get_viewport().use_taa = false
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	preload("res://mason.gd").stepped = atmo.lights_streets(tier)
+	preload("res://mason.gd").windowed = atmo.mirrors_windows(tier)
 	rising = preload("res://world.gd").new()
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands

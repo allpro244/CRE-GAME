@@ -16,10 +16,21 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 | `shore` | the low city across the water, to the hills (Low and Medium: the land alone; High: houses near the water) | `far_shore.gd` | Low |
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
 | `shadows` | small things keep their shadow from higher up: seen from above, the whole shadow map is one layer that ends where the ground leaves the picture | `atmosphere.gd` `sun_reach` | Medium |
-| `glass` | windows mirror their own street, not one picture of the town taken from above it | `atmosphere.gd` `_street_light` | Max |
+| `glass` | a window mirrors its own street as it stands, and behind it lie a dark room, its shades and its curtains (Low and Medium: the sky and a plain street) | `glass_look.gdshaderinc`, `walls.gdshader` | Low |
 | `sea` | waves the card works out, each with the sky and the town it mirrors; boats and their wakes (Low and Medium: waves of the shader's own, no town in them) | `sea.gdshader`, `sea_waves.gd`, `boats.gd` | Low |
 
 `--photo-off=tones` and `=sun` leave out the two halves of "always" in a picture.
+
+## Surfaces
+
+They come with "always" and have no switch of their own. Each says in its first lines what it was measured on.
+
+| Surface | Code |
+|---|---|
+| asphalt block by block, crosswalks, markings, sidewalk flags | `paving.gdshader`, `streets.gd` |
+| roofs: their mix, tones, seams and gravel | `roofs.gdshader`, `world.gd` ROOF_TONES |
+| brick, cut stone, concrete, paint | `wall_look.gdshaderinc`, `photo_look.gd` `stone`, `plain_stone` |
+| crowns, lawns, shrubs, the shadows of far trees | `tree_form.gdshaderinc`, `foliage.gdshader`, `distant_tree.gdshader`, `tree_shade.gdshader`, `ground.gdshader` `lawn_green` |
 
 ## Units
 

@@ -17,6 +17,7 @@ fn inflate(bytes: &[u8]) -> String {
 fn borrower_capacity_matches_full_book() {
     let table = inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"));
     let parcels = serde_json::from_str(&table).unwrap();
+    let mut any_amount = 0;
     for save in [
         &include_bytes!("../regress/conserve-550991-m000.state.json.gz")[..],
         &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..],
@@ -33,18 +34,17 @@ fn borrower_capacity_matches_full_book() {
                 let town = Town::new(s, &parcels);
                 for r in &s.rivals {
                     for opening in [false, true] {
-                        let limit = s
-                            .lenders
-                            .as_ref()
-                            .unwrap()
-                            .iter()
-                            .filter(|l| l.failedM.is_none())
-                            .map(|l| rivaldebt::desk_room(s, l, &r.id, opening))
-                            .reduce(f64::max)
-                            .unwrap();
-                        assert!(limit.is_finite());
+                        // (past the opening a local bank sells the part of a loan it has no room for, so it writes any
+                        // amount or none, rivaldebt.rs `reach`; every other lender writes what its book leaves it)
+                        let rooms = rivaldebt::desk_rooms(s, &r.id, opening);
+                        for (l, room) in s.lenders.as_ref().unwrap().iter().zip(&rooms) {
+                            let parts = !opening && s.month.0 > 0.0 && l.kind.as_str() == "bank" && (*room == 0.0 || *room == f64::INFINITY);
+                            any_amount += usize::from(*room == f64::INFINITY);
+                            if !parts { assert_eq!(room.to_bits(), rivaldebt::desk_room(s, l, &r.id, opening).to_bits(), "{}", l.name); }
+                        }
+                        let limit = rooms.into_iter().reduce(f64::max).unwrap();
                         assert!(rivaldebt::desk_with_room(s, &r.id, limit, opening));
-                        assert!(!rivaldebt::desk_with_room(s, &r.id, limit + 1.0, opening));
+                        assert!(limit == f64::INFINITY || !rivaldebt::desk_with_room(s, &r.id, limit + 1.0, opening));
                     }
                     let p = position::position_of(s, Some(&town), r);
                     let full = workout::line_room(
@@ -61,6 +61,7 @@ fn borrower_capacity_matches_full_book() {
         })
         .unwrap();
     }
+    assert!(any_amount > 0, "no bank that sells parts of its loans");
 }
 
 #[cfg(not(test))]

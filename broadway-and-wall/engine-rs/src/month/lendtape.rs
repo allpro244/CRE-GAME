@@ -59,6 +59,7 @@ fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
         && put(super::dealview::jobs_outlook(e).to_bits()) && put(super::ratecap::yearly_move(e).to_bits()) && put(super::dealview::risk_ask(e).to_bits()) && map(e.landSigma.as_ref(), put) && map(e.landDrift.as_ref(), put) && map(Some(&e.capRate), put) && map(Some(&e.stock), put)
         && put(ls.len() as u64)
         && ls.iter().all(|l| text(&l.name, put) && put(l.kind as u64) && put(l.capital.0.to_bits()) && put(l.book.0.to_bits())
+            && put(super::rivaldebt::capital_left(l).to_bits())
             && put(l.appetite.0.to_bits()) && put(super::aptcap::left(l).to_bits()) && put(l.failedM.is_some() as u64) && map(l.classBook.as_ref(), put))
         && px.is_some_and(|m| put(m.0.len() as u64) && m.0.iter().all(|(k, x)| text(k, put) && put(x.fund.0.to_bits()) && put(x.opex.0.to_bits()) && num(x.scarce, put) && map(Some(&x.el), put) && map(Some(&x.cap), put)))
 }

@@ -46,14 +46,15 @@ pub(super) fn lent(s: &mut GameState, lender: &str, amount: f64) {
 /// What a limit running short adds to its rates this month, in points.
 pub(super) fn near(l: &Lender) -> f64 { l.yearCap.as_ref().map_or(0.0, |y| y.near.0) }
 
-/// Every loan made on apartments that is still owed: (who lent it, the month, what it has in it). A loan on several buildings
+/// Every loan made on apartments that is still owed: (who made it, the month, all of it, the parts other banks hold with it).
+/// The agency sells no part of its own. A loan on several buildings
 /// counts where the agency made it, which lends on nothing else, or where all of them are apartments.
 fn apartment_loans(s: &GameState, each: &mut dyn FnMut(&str, f64, f64)) {
     for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) {
-        if x.klass == "multifamily" && x.heldBy.is_none() { each(&x.lender, x.originM.0, x.balance.0 * x.share.map_or(1.0, |v| v.0)); }
+        if x.klass == "multifamily" && x.heldBy.is_none() { each(&x.lender, x.originM.0, x.balance.0); }
     }
     for (_, x) in s.streetLoans.iter().flat_map(|l| &l.0) {
-        if x.klass == "multifamily" { each(&x.lender, x.originM.0, x.balance.0 * x.share.map_or(1.0, |v| v.0)); }
+        if x.klass == "multifamily" { each(&x.lender, x.originM.0, x.balance.0); }
     }
     let lends = |product: &str| super::quote::product_by_id(product).filter(|p| !p.mezz);
     let apartments = |product: &str, bbl: &str| lends(product).is_some_and(|p| p.classes == "multifamily" || super::quote::on_income(&p) && super::lots::klass_if_loaded(s, bbl) == Some("multifamily"));

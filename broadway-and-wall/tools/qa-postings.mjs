@@ -55,7 +55,9 @@ export const POSTINGS=[
  ["corporate","if let Some(u) = s.rivals[from].uncalled { s.rivals[into].uncalled",[],"before",
   `{ let u=s.rivals[from].uncalled.map_or(0.0,|v|v.0); ${post([R("into"),"uncalled","absorbed",R("from"),"u"])} ${post([R("from"),"uncalled","absorbed",R("into"),"-u"])} }`],
  ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));",[
-   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-fees"]]],
+   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-(fees-q.early)"],[R("ri"),"cash","prepay","x:credit","-q.early"]]],
+ ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - (new_fees + rest));",[
+   [R("ri"),"cash","loanFee","x:credit","-new_fees"],[R("ri"),"cash","repay","x:credit","-rest"]]],
  ["takeovers","t.debt = JsNum(0.0); t.cash = JsNum(0.0);",[
    [at("t"),"cash","takeover",'&format!("rival:{rid}")',"-t.cash.0"],[at("t"),"uncalled","release",LP,"-t.uncalled.map_or(0.0,|v|v.0)"]]],
 
@@ -76,9 +78,9 @@ export const POSTINGS=[
  ["cityjobs","r.cash = JsNum(r.cash.0 + advance);",[[r,"cash","lettingBudget","x:builtLoan","advance"],[r,"debt","lettingBudget","x:builtLoan","advance"]]],
  ["cityjobs","r.cash = JsNum(r.cash.0 - points);",[[r,"cash","loanFee",FEES,"-points","bbl"]]],
  // the building opens: its construction loan becomes the mortgage, which is written at whole dollars
- ["deliveries","s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
+ ["deliveries","{ let j = &mut s.cityJobs.as_mut().unwrap()[i]; (j.debt, j.commitment) = (Some(JsNum(0.0)), None); }",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
  ["deliveries","b.capital = JsNum(round(b.capital.0 + result));",[['&format!("builder:{}",b.id)',"capital","schemeResult","x:build","round(b.capital.0+result)-b.capital.0"]]],
- ["orphans","(j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone())",[],"before",
+ ["orphans","(j.firmId.take().unwrap(), max(0.0, j.debt.replace(JsNum(0.0)).map_or(0.0, |v| v.0)), j.lender.clone(), j.share)",[],"before",
   `{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); let d=max(0.0,j.debt.map_or(0.0,|v|v.0));
      ${post(["&a","debt","stalledSold",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"-max(0.0,d-max(0.0,paid))","bbl"])} }`],
  // a foreclosure or a receiver's sale pays the construction lender first: that part of the loan is repaid, not lost
@@ -106,9 +108,14 @@ export const POSTINGS=[
  // the next rate cap, bought when the last one runs out
  ["ratecap","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - cost);",[[R("i"),"cash","rateCap","x:hedge","-cost","&bbl"]]],
  ["maturities","let until = month + T::EXTENSION_M;",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0+down","&bbl"]]],
- ["auction","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - cure);",[[R("ri"),"cash","cure","x:lender","-cure","&f.bbl"]]],
+ ["auction","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + over);",[[R("ri"),"cash","foreclosureSurplus","x:market","over","&bbl"]]],
+ // a payment missed goes back to the firm and onto the loan, with the default interest; made up later, it comes off both
+ ["rivaldebt","r.cash = JsNum(r.cash.0 + miss);",[[r,"cash","missedPayment",bank("x.lender"),"miss","&x.bbl"]]],
+ ["rivaldebt","row.balance = JsNum(row.balance.0 + (miss + penalty));",[[R("i"),"debt","missedPayment",bank("x.lender"),"miss","&x.bbl"],[R("i"),"debt","defaultInterest",bank("x.lender"),"penalty","&x.bbl"]]],
+ ["rivaldebt","r.cash = JsNum(r.cash.0 - due);",[],"before",
+  `{ let b=s.cityLoans.as_ref().and_then(|l|l.get(bbl)).map_or("x:lender".to_string(),|x|format!("bank:{}",x.lender)); ${post([r,"cash","repay","&b","-due","bbl"])} }`],
+ ["rivaldebt","r.cash = JsNum(r.cash.0 - own);",[[r,"cash","shortfall",bank("lender"),"-own","bbl"]]],
  ["auction","if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }",[],"before",`if let Some(i)=ri { ${post([R("i"),"cash","foreclosureSurplus","player","excess","&n.bbl"])} }`],
- ["auction","x.balance = JsNum(round(x.balance.0 + io_coupon / 12.0 * x.arrearsMs.map_or(0.0, |v| v.0)));",[['&format!("rival:{}",x.obligorId)',"debt","interestCapitalised",bank("x.lender"),"round(x.balance.0+io_coupon/12.0*x.arrearsMs.map_or(0.0,|v|v.0))-x.balance.0","&x.bbl"]]],
 
  ["rivaltests","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[],"before",
   `{ let b=s.cityLoans.as_ref().and_then(|l|l.get(bbl)).map_or("x:lender".to_string(),|x|format!("bank:{}",x.lender)); ${post([R("i"),"cash","repay","&b","-paid","bbl"])} }`],
@@ -117,7 +124,6 @@ export const POSTINGS=[
  ["paper","s.rivals[b].cash = JsNum(s.rivals[b].cash.0 - equity);",[[R("b"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["paper","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paydown);",[[R("i"),"cash","notePaydown","player","-paydown","&n.bbl"]]],
  ["paper","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - px);",[[R("i"),"cash","notePurchase","player","-px","&n.bbl"]]],
- ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-px","&o.bbl"]]],
  ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["sellyourloan","s.rivals[bi].cash = crate::state::JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("bank"),"-equity","&w.bbl"]]],
  ["fund","{ let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + got); }",[],"inline",
@@ -132,7 +138,9 @@ export const POSTINGS=[
  ["privatecredit","r.cash = JsNum(r.cash.0 + net_to_borrower);",[[r,"cash","draw","player","ask.face.0","&ask.bbl"],[r,"cash","loanFee","player","-points_cost","&ask.bbl"]]],
  ["privatecredit","s.rivals[li].cash = JsNum(s.rivals[li].cash.0 - net_to_you);",[[R("li"),"cash","privateLend","player","-net_to_you","&q.bbl"]]],
  // a loan that leaves the record: the lender has the building, or the loan was one the player wrote
- ["rivaldebt","s.cityLoans.as_mut().unwrap().remove(bbl);\n    sync_debt(s, i);\n    bal",[['&format!("rival:{id}")',"debt","deedLost","x:lender","-bal","bbl"]]],
+ ["rivaldebt","s.cityLoans.as_mut().unwrap().remove(bbl);\n    repaid(s, &x);\n    sync_debt(s, i);\n    x.balance.0",[['&format!("rival:{id}")',"debt","deedLost","x:lender","-x.balance.0","bbl"]]],
+ // a building sold while another firm holds the loan on it: that firm is paid, up to what it is owed
+ ["rivaldebt","s.rivals[k].cash = JsNum(s.rivals[k].cash.0 + paid);",[[R("k"),"cash","noteRepaid",R("i"),"paid","bbl"]]],
  ["ledgerbook","for bbl in &gone { loans.remove(bbl); }",[],"before",
   `for bbl in &gone { let x=loans.get(bbl).unwrap(); ${post(['&format!("rival:{}",x.obligorId)',"debt","deedLost",bank("x.lender"),"-x.balance.0","bbl"])} }`],
 
@@ -190,6 +198,8 @@ export const POSTINGS=[
   `crate::journal::name_buyer(if s.merged.as_ref().and_then(|m|m.get(&bbl)).is_some_and(|v|!v.is_empty()) {"x:assembly"} else if s.civicLand.as_ref().is_some_and(|m|m.get(&bbl).is_some()) {"x:city"}
      else if s.holdings.get(&bbl).is_some() {"x:unrecorded:player"} else if s.rivals.iter().any(|r|r.bbls.iter().any(|b|*b==bbl)) {"x:unrecorded:firm"} else {"x:unrecorded"},&bbl);`],
  ["streetloans","owner_closes(s, p, &mut snap, &lp, &id, Some(x), &bbl, px);",[],"before",'crate::journal::name_buyer("x:assembly",&bbl);'],
+ // a loan nobody lends on again, repaid by an owner that has the money
+ ["streetloans","            spend(s, &x.holderId, x.balance.0);",[[holder("x.holderId"),"cash","repay",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  // more time from the lender: what it wants repaid, and its fee, from the owner's cash or onto the loan
  ["streetloans","            spend(s, &x.holderId, paid);",[
    [holder("x.holderId"),"cash","repay",bank("x.lender"),"-down","&x.bbl"],[holder("x.holderId"),"cash","loanFee",bank("x.lender"),"down-paid","&x.bbl"],
@@ -202,6 +212,7 @@ export const POSTINGS=[
  ["fundraise","s.fund = Some(crate::state::Nullable::Val(f));",[["fund","cash","call","x:subscribers","lp_called0"],["fund","cash","call","player","gp_called0"],
    ["player","cash","call","fund","-gp_called0"],["fund","uncalled","commit","x:subscribers","lp_commit-lp_called0"]]],
  // ---- private owners
+ ["streetloans","x.balance = JsNum(x.balance.0 + penalty);",[[holder("id"),"debt","defaultInterest",bank("x.lender"),"penalty","&x.bbl"]]],
  ["holderevents","super::streetloans::spend(s, &id, pay);",[[holder("id"),"cash","partnerNote","x:proprietors","-pay"]]],
  ["holderevents","super::streetloans::spend(s, &h.id, from_cash);",[[holder("h.id"),"cash","buyout","x:proprietors","-from_cash"]]],
  ["heirfirm","s.rivals[fi].cash = JsNum(s.rivals[fi].cash.0 + cash);",[[R("fi"),"cash","inheritance",holder("holder_id"),"cash"],[holder("holder_id"),"cash","inheritance",R("fi"),"-cash"]]],

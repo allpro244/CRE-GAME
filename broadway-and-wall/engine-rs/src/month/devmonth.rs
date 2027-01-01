@@ -82,8 +82,8 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let d = s.developments.get(bbl).unwrap().clone();
     let months_left = max(2.0, d.deliverM.0 - month);
     let held = d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
-    let mut open: Vec<super::devdesk::Quote> = super::devdesk::construction_quotes(s, &d.mix, d.costTotal.0).into_iter().filter(|q| q.open && q.lender != held).collect();
-    open.sort_by(|a, b| { let x = a.rate_pct - b.rate_pct; if x < 0.0 { std::cmp::Ordering::Less } else if x > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    let mut open: Vec<super::devdesk::Quote> = super::devdesk::construction_quotes(s, &super::devdesk::asker(s, Some(super::devdesk::YOU)), &d.mix, d.costTotal.0).into_iter().filter(|q| q.open && q.lender != held).collect();
+    open.sort_by(|a, b| { let x = a.all_in() - b.all_in(); if x < 0.0 { std::cmp::Ordering::Less } else if x > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
     let lur = o(d.leaseUpReserve, 0.0);
     let to_complete = max(0.0, d.costTotal.0 - lur) * (1.0 - progress) + lur;
     let equity_left = max(0.0, d.equityBudget.0 - d.equitySpent.0) + o(d.equityPrefunded, 0.0);
@@ -130,6 +130,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
         d.replaceM = None;
         d.relentM = Some(JsNum(month));
     }
+    super::devdesk::sign_yours(s, bbl, q.spread, q.open_spread, 0.0);
     let to_build = round(gross - reserve - payoff);
     if s.holdings.get(bbl).is_some() {
         news(s, "deal", format!("Construction refinanced · {address} · {} · {}% · ${}M: ${}M to the receiver, ${}M to complete, ${}k in fees. Work resumes.",
@@ -207,8 +208,10 @@ pub fn tick_developments(s: &mut GameState) {
             s.cash.0 -= interest;
             super::fund::log_books_deed(s, "debtSvc", interest, &bbl, false);
         } else if d.loanBalance.0 > 0.0 {
+            let rate = super::devdesk::this_month(&s.econ, d.spread, d.ratePct);
             let d = s.developments.get_mut(&key).unwrap();
-            let interest = round((d.loanBalance.0 * d.ratePct.0) / 100.0 / 12.0);
+            d.ratePct = rate;
+            let interest = round((d.loanBalance.0 * rate.0) / 100.0 / 12.0);
             let mut topped = false;
             if d.reserveUsed.0 + interest > d.interestReserve.0 {
                 let extra = round(super::devdesk::reserve_for(d.commitment.0, d.ratePct.0, max(3.0, d.deliverM.0 - month)) * 0.5) + interest;
@@ -456,7 +459,8 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let fixed_tk = tk_kind.as_deref() == Some("fixed");
     let cap_tk = tk_kind.as_deref() == Some("cap") && tk_num("expiresM") > month;
     let index = s.econ.indexRate.0;
-    let take_rate = if fixed_tk { tk_num("ratePct") } else { crate::jsnum::fixed((if cap_tk { min(index, tk_num("strike")) } else { index }) + MINI_PERM_SPREAD, 2) };
+    let over = o(d.openSpread, MINI_PERM_SPREAD);
+    let take_rate = if fixed_tk { tk_num("ratePct") } else { crate::jsnum::fixed((if cap_tk { min(index, tk_num("strike")) } else { index }) + over, 2) };
     let lender = d.lender.clone().unwrap_or_else(|| T::CONSTRUCTION_LENDER.to_string());
     {
         let h = s.holdings.get_mut(&bbl).unwrap();
@@ -467,10 +471,10 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let bal = d.loanBalance.0 + carried;
         h.loan = crate::state::Nullable::Val(Loan { dflt: None, renewedM: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
             points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
-            principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
+            principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(over), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
             maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(mini_perm_tests(month).0), maxLTV: JsNum(mini_perm_tests(month).1), sweep: false,
             cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month), holidayUntilM: Some(JsNum(mini_perm_tests(month).2)),
-            leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
+            leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None, share: d.share,
             cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
     }
     s.lois.retain(|l| !(l.kind.as_str() == "prelease" && l.bbl == bbl));

@@ -34,8 +34,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let spec = rec.buildSpec.map(|v| v.0);
     let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: hair };
     let held = credit::fundable_on(s, dv, p, snap, true, bbl);
-    let owed = crate::month::playerloans::owed_on(&h);
-    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    let owed = crate::month::playerloans::owed_on(s, &h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2));
     let mut quotes = Vec::new();
     for pr in qt::products() {
         let basis = match coll.cost_cap { Some(cap) if qt::loss_class_of(&pr) != "junior" => min(coll.value, cap), _ => coll.value };

@@ -46,8 +46,8 @@ export default (E,{read,sync,step})=>{
     deskRoom:(g,l,obligor,opening=false)=>on(g,"bank.deskRoom",obligor,l,opening)[0]??Infinity,
     nameLimit:(g,l)=>on(g,"bank.nameLimit","",l)[0]??Infinity,
     pickDesk:(g,obligor,amount,value,noiYr,o={})=>step(g,"bank.pickDesk",obligor,amount,value,noiYr,o.klass,o.condition,o.opening,o.record,o.credit),
-    deskHasRoom:(g,desk,holder,amount,extra=new Map(),replacing=0,held)=>
-      on(g,"bank.hasRoom",desk,holder,amount,Object.fromEntries(extra),replacing,held&&Object.fromEntries(held)),
+    /** `paysOff`: the deed whose loan the new one pays off */
+    deskHasRoom:(g,desk,holder,amount,paysOff)=>on(g,"bank.hasRoom",desk,holder,amount,paysOff),
     tickStreetLoans:g=>{step(g,"bank.tickStreetLoans");},
     parentOf:name=>read("bank.parentOf",name)[0]??undefined,
     capitalFloor:(name,kind,priceLevel)=>read("bank.capitalFloor",name,kind,priceLevel),

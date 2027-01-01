@@ -28,6 +28,7 @@ function lineBasis(game: GameState, parcels: ParcelTable): string {
   const c = lineCovenant(game, parcels);
   const z = c.sizes;
   if (c.binding === "receiver" || !z) return "Bank failure";
+  if (c.binding === "bank") return "What the lender has left to lend you";
   if (c.binding === "leverage") return `Total debt: ${(c.lev * 100).toFixed(0)}% of ${usd(c.gav)} of assets, less ${usd(c.debt)} owed`;
   const more = `${z.land > 0 ? `, plus one third of ${usd(z.land)} of land` : ""}${Math.abs(z.appetite - 1) >= 0.005 ? `. The bank lends ${(z.appetite * 100).toFixed(0)}% of that` : ""}`;
   if (c.binding === "cash flow") return `Cash flow: ${usd(z.free)}/yr after debt service carries ${usd(z.free / (1.25 * z.rate))} at 1.25x interest${more}`;

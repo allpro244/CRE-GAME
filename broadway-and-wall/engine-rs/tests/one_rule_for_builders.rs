@@ -26,7 +26,7 @@ fn starts(s: &GameState, p: &JsMap<ParcelRecord>, mut f: impl FnMut(&mut GameSta
         for b in s.rivals[i].bbls.iter().map(|b| b.to_string()).collect::<Vec<_>>() {
             let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b) else { continue };
             if rec.bldgArea.0 > 0.0 || !(rec.lotArea.0 > 2500.0) || s.cityJobs.iter().flatten().any(|j| j.bbl == b) || s.listings.iter().any(|l| l.bbl == b) { continue; }
-            let Some(u) = devplan::underwrite_development(s, p, &b, "multifamily", 3.0, 0.6, None, 0.0, None, 0.5, None).filter(|u| u.plan.commitment > 0.0) else { continue };
+            let Some(u) = devplan::underwrite_development(s, p, &b, "multifamily", 3.0, 0.6, None, 0.0, None, 0.5, None, None).filter(|u| u.plan.commitment > 0.0) else { continue };
             let mut t = s.clone();
             t.rivals[i].cash = JsNum(1e9);
             if let Some(l) = t.cityLoans.as_mut() { l.remove(&b); }

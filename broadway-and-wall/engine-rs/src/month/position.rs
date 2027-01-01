@@ -65,7 +65,7 @@ pub(super) fn deployable(s: &GameState, town: &Town, r: &Rival) -> f64 {
     town.read(s, |lp, recs, _| room::Purse::of(s, recs, r, &rows).on(|| firmbills::gaps_shared(s, lp, recs, r, &rows)))
 }
 /// What a firm could pay for a deal it has signed: a contract is met out of the reserve too.
-pub(super) fn could_pay(s: &GameState, town: &Town, r: &Rival) -> f64 {
+pub fn could_pay(s: &GameState, town: &Town, r: &Rival) -> f64 {
     let rows = firmbills::rows_of(s, &r.id);
     town.read(s, |_, recs, _| room::Purse::of(s, recs, r, &rows).all())
 }

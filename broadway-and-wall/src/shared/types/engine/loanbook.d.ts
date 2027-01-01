@@ -22,6 +22,8 @@ export interface BookLoan {
     borrower: string;
     kind: BookLoanKind;
     balance: number;
+    /** All you owe on it, where its lender sold other banks a part and `balance` is what it kept. Yours only. */
+    owed?: number;
     status: BookLoanStatus;
     bbl?: string;
     /** Asset class of the collateral, when parcels were supplied. Construction paper is "construction". */

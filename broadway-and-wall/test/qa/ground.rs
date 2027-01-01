@@ -77,8 +77,8 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "bank.regularOff"=>json!(lenderfile::Regular::firm(s,key).off(klass(0).expect("lender"))),
         "bank.deskRoom"=>json!([rivaldebt::desk_room(s,&get!(Lender,a[0]),key,a[1]==true)]),
         "bank.nameLimit"=>json!([rivaldebt::name_limit(s,&get!(Lender,a[0]))]),
-        "bank.hasRoom"=>json!(streetloans::desk_has_room(s,key,klass(0).expect("holder"),num(a,1),&get!(std::collections::HashMap<String,f64>,a[2]),num(a,3),
-            get!(Option<std::collections::HashMap<String,f64>>,a[4]).as_ref())),
+        "bank.hasRoom"=>json!(streetloans::desk_has_room(s,key,klass(0).expect("holder"),num(a,1),
+            klass(2).and_then(|b| s.streetLoans.as_ref()?.get(b).cloned()).as_ref(),None)),
         "bank.parentOf"=>json!([lenders::parent_of(key)]),
         "bank.capitalFloor"=>json!(lenders::capital_floor(key,klass(0).expect("kind"),num(a,1))),
 

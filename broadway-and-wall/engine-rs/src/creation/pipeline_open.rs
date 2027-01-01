@@ -92,7 +92,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     backdate: f64, ltc: f64, fi: usize, product: Option<&str>) -> bool {
     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || !(rec.lotArea.0 > 0.0) { return false; }
     let lead = crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(use_));
-    let Some(u) = crate::month::devplan::underwrite_development(s, p, bbl, use_, floors, plate, None, 0.0, product, 0.5, Some(ltc)) else { return false };
+    let Some(u) = crate::month::devplan::underwrite_development(s, p, bbl, use_, floors, plate, None, 0.0, product, 0.5, Some(ltc), Some(&s.rivals[fi].id)) else { return false };
     let plan = u.plan;
     let (sf, floors, prog, months) = (plan.sf, plan.floors, plan.mix.clone(), plan.months);
     let back_m = if backdate != 0.0 && !backdate.is_nan() { (backdate * max(0.0, months - 1.0)).floor() } else { 0.0 };
@@ -132,6 +132,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     job.firmId = Some(id.clone());
     job.merchant = None; job.builderId = None; job.coInvest = None;
     job.lender = Some(plan.lender.to_string());
+    (job.spread, job.openSpread) = (Some(JsNum(plan.spread)), Some(JsNum(plan.open_spread)));
     let (spent, debt) = (job.spent.map_or(0.0, |v| v.0), job.debt.map_or(0.0, |v| v.0));
     let town = crate::month::maturities::Town::new(s, p);
     let mut memo = crate::month::firmend::StreetMemo::new();
@@ -196,7 +197,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         // (a builder breaks ground the month it closes on the site)
         let lead_m = T::CLOSE_WINDOW_M;
         let prod0 = product0.map(|i| crate::land::products::PRODUCTS[i].key);
-        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(borrows)) else { continue };
+        let Some(u0) = crate::month::devplan::underwrite_development(s, p, &bbl, use_, floors0, plate, None, lead_m, prod0, 0.5, Some(borrows), Some(&s.rivals[fi].id)) else { continue };
         // a site counts whole, a plan by the floor of its own class (as econ.startOwed counts it)
         let part = |mix: &JsMap<JsNum>| if o.frame { 1.0 } else { mix.get(lead).map_or(1.0, |v| v.0) };
         let Some(at) = o.place(u0.plan.sf * part(&u0.plan.mix) / TYPICAL_SF) else { continue };
@@ -205,7 +206,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let mk = crate::month::land::market_of(&s.econ)?;
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(borrows))?;
+            let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(borrows), Some(&s.rivals[fi].id))?;
             // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
             let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
             if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }

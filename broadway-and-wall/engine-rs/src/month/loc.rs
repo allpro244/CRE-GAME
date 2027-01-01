@@ -7,7 +7,7 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::credit::{self as cr, LOC_SPREAD};
+use super::credit as cr;
 use super::lots::TownSnap;
 use super::streetmonth::DeskViews;
 use super::{fund, pricing};
@@ -30,7 +30,7 @@ pub fn monthly_debt_service(s: &GameState) -> f64 {
         }
     }
     let facility = s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0);
-    let line = (s.loc.balance.0 * (s.econ.indexRate.0 + LOC_SPREAD)) / 100.0 / 12.0;
+    let line = if s.loc.balance.0 > 0.0 { s.loc.balance.0 * pricing::loc_rate(s) / 100.0 / 12.0 } else { 0.0 };
     round(deeds + facility + line)
 }
 

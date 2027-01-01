@@ -139,8 +139,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let klass = Some(coll.quote_class.as_str());
     let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: coll.hair };
     let held = super::credit::fundable_on(s, dv, p, snap, true, bbl);
-    let owed = super::playerloans::owed_on(&h);
-    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
+    let owed = super::playerloans::owed_on(s, &h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2));
     let mut out = Vec::new();
     for pr in qt::products() {
         let basis = collateral_for(&pr, &coll);

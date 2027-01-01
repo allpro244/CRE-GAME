@@ -122,7 +122,7 @@ fn a_repaid_credit_line_is_over_nothing() {
         assert_eq!(rate(s, &bbl), well, "auto-lease takes less, as for a firm in trouble, with nothing owed on the line");
         assert_eq!(loc::over_months(s), 0.0);
         s.loc.balance = JsNum(1e6);
-        assert_eq!(rate(s, &bbl), well + 2.0);
+        assert_eq!(rate(s, &bbl), well + 4.0);   // default interest, playerloans.rs
         s.loc.balance = JsNum(0.0);
     });
     month();

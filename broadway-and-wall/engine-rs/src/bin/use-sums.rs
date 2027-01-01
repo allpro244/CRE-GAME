@@ -80,7 +80,7 @@ fn main() {
                         let mut top: Option<devplan::Plan> = None;
                         for fl in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0, 12.0, 15.0, 18.0, 22.0, 26.0, 32.0, 40.0] {
                             if (k == "retail" || k == "industrial") && fl > 2.0 { break; }
-                            let ask = devplan::Ask { use_: k.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: buy, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false,
+                            let ask = devplan::Ask { by: None, use_: k.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: buy, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false,
                                 player: Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }) };
                             if let Some(x) = devplan::plan_development(s, p, &b, &ask) { if top.as_ref().is_none_or(|t| x.hurdle_ratio > t.hurdle_ratio) { top = Some(x); } }
                         }

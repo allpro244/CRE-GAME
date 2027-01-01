@@ -53,7 +53,7 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::CLOSE_WINDOW_M, product, 0.5, Some(ltv_max))?;
+        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::CLOSE_WINDOW_M, product, 0.5, Some(ltv_max), None)?;
         u.financeable.then_some((u.plan.basis_total, u.plan.ltc))
     });
     for ((bbl, ask), f) in ws.iter().zip(found) { if let Some((basis, ltc)) = f { fr::note_opening(s, bbl, basis, ltc, Some(*ask)); } }

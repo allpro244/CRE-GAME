@@ -44,8 +44,8 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
     if let Some(i) = ji { super::cityjobs::release_letting(s, ri, i); }
     let cdebt = ji.map_or(0.0, |i| round(s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0, |v| v.0)));
     if let (Some(i), true) = (ji, cdebt > 0.0) {
-        s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));
-        let holder = s.cityJobs.as_ref().unwrap()[i].lender.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| super::tables::CONSTRUCTION_LENDER.to_string());
+        let job = s.cityJobs.as_ref().unwrap()[i].clone();
+        { let j = &mut s.cityJobs.as_mut().unwrap()[i]; (j.debt, j.commitment) = (Some(JsNum(0.0)), None); }
         let rec0 = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
         let (v0, noi0, read, klass) = match &rec0 {
             Some(r) => {
@@ -57,7 +57,7 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
             None => (cost, 0.0, Default::default(), None),
         };
         let ask = super::rivaldebt::Ask { klass: klass.as_deref(), read, uses: Some(super::liquid::payoff(cdebt)), ..Default::default() };
-        super::rivaldebt::takeout_row(s, ri, bbl, cdebt, &holder, max(v0, cost), noi0, ask);
+        super::rivaldebt::takeout_row(s, ri, bbl, cdebt, &job, max(v0, cost), noi0, ask);
     }
     let month = s.month;
     s.rivals[ri].deliveredM.get_or_insert_with(JsMap::new).set(bbl, month);

@@ -34,7 +34,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         // ---- plans, sites and what they cost
         // (use, floors, coverage, share of cost to borrow)
         "underwrite"=>lots::with_parcels(|p|{
-            let u=devplan::underwrite_development(s,p,key,text(a,0),num(a,1),num(a,2),None,0.0,None,0.5,a[3].as_f64());
+            let u=devplan::underwrite_development(s,p,key,text(a,0),num(a,1),num(a,2),None,0.0,None,0.5,a[3].as_f64(),Some(devdesk::YOU));
             json!([u.map(|u|json!({"plan":actions::dev::plan_json(&u.plan),"clears":u.clears,"financeable":u.financeable,"appetite":u.appetite}))])
         }),
         "siteCostMult"=>json!(devplan::site_cost_mult(s,key,num(a,0))),

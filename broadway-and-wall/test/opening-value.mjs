@@ -63,10 +63,11 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
       g.holdings[r.bbl] = { ...structuredClone(h), yrApprV: undefined, yrApprY: undefined, yrApprM: undefined, costBasis: 0, swapGain: undefined, ...(h.occ !== undefined ? { occ: 0 } : {}) };
       E.touched?.(g);
       const now = E.ownedHoldingValue(g, P, g.holdings[r.bbl]);
-      // ...and let, at today's rent, by the same appraiser the same day (the builders' study is not the one to ask: it is struck
+      // ...and let in full (an empty one is valued as filling up past the 95% apartments were let to here), at today's rent, by the
+      // same appraiser the same day (the builders' study is not the one to ask: it is struck
       // on the rent and the empty space they expect once it is up, a rent up to a fifth under today's here)
       const rec = E.resolveRec(P, g, r.bbl), empty = g.holdings[r.bbl], street = Object.values(g.econ.streetRolls).flatMap((x) => x.t);
-      g.holdings[r.bbl] = { ...structuredClone(empty), ...(h.occ !== undefined ? { occ: 0.95 } : {}), tenants: ["office", "retail", "industrial"].filter((u) => E.useRentableSf(rec, u) > 0).map((u) => ({
+      g.holdings[r.bbl] = { ...structuredClone(empty), ...(h.occ !== undefined ? { occ: 1 } : {}), tenants: ["office", "retail", "industrial"].filter((u) => E.useRentableSf(rec, u) > 0).map((u) => ({
         ...street.find((x) => x.use === u && !x.defaulted), rentPsf: E.useRentPsfYr(rec, g.econ, h.condition, u, h.condIdx), sf: Math.round(E.useRentableSf(rec, u)), startM: g.month, endM: g.month + 84, freeUntilM: g.month, baseStopPsf: undefined })) };
       E.touched?.(g);
       const full = E.ownedHoldingValue(g, P, g.holdings[r.bbl]);
@@ -83,7 +84,9 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
 // desk says it is worth leased (Build.tsx afterTax: the income, and `siteShare` of the step up to `site`), asked the month it
 // opens, is held to the engine's appraisal of the building that opened, filled as the plan fills it.
 let dearLots = 0; const gaps = [];
-for (const [run, city] of [[7, 9], [7, 11]]) {
+// (a town opens with a lot or two for sale, so openings are tried until two such lots are found)
+for (const [run, city] of [11, 9, 13].flatMap((c) => [7, 8, 9, 10, 11, 12].map((r) => [r, c]))) {
+  if (dearLots >= 2) break;
   const { parcels: P, adjacency: adj } = makeCity("somewhere", city, { size: "city", density: "metropolis", streets: "natural" });
   const bbls = Object.keys(P);
   E.normalizeParcels(P);

@@ -820,7 +820,10 @@ var street_light_on := false
 func _street_light(on: bool, day: Dictionary) -> void:
 	on = on and CityLight.possible() and PhotoLook.has("light") and not day.is_empty()
 	street_light_on = on
-	if probe: probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
+	if probe:
+		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
+		# (taken from 70 m over the camera's place, it hid what each window works out for itself: water alone mirrors it now)
+		probe.reflection_mask = Layers.WATER if on and PhotoLook.has("glass") else 0xFFFFF
 	street_light.strength(1.0 if on else 0.0)
 	if not on: return
 	bounce_light.visible = false

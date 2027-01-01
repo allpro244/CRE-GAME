@@ -9,4 +9,5 @@ extends RefCounted
 
 const SMALL := 1 << 2            # seen as ever, left out of the city's reflection: trims, props, furniture, cars, people
 const REFLECTION_ONLY := 1 << 10 # for the reflection alone: no camera sees it
+const WATER := 1 << 11          # sea, ponds and streams (on layer 1 as well): with the photographic look they alone mirror that reflection
 const CAMERA := 0xFFFFF & ~REFLECTION_ONLY

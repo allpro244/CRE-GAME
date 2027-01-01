@@ -393,7 +393,7 @@ func ground_materials() -> void:
 	_M = M
 
 
-var _laid := []                  # what lay_ground made: the ground's meshes, and [the wear's, its middle]
+var _laid := []                  # what lay_ground made: the ground's meshes, [the wear's, its middle], the water's
 func lay_ground() -> void:
 	var M := _M
 	_lap("")
@@ -424,11 +424,11 @@ func lay_ground() -> void:
 		_ground_poly(mb, poly, M["walks"][di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
 	W._ground(mb, "park", M["parklawn"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
-	W._ground(mb, "stream", M["shallow"], -0.2)
+	W._ground(sea, "stream", M["shallow"], -0.2)
 	# The generator ends walks at pond edges but leaves the lawn continuous
 	# beneath the water. Keep the skin between turf (+2 cm) and paths (+4 cm).
 	if not P["ground"].get("pond", []).is_empty():
-		W._ground(mb, "pond", M["pond"], KERB_H + 0.03)
+		W._ground(sea, "pond", M["pond"], KERB_H + 0.03)
 		for poly in P["ground"]["pond"]:
 			for ring in poly["r"]:
 				var rim: PackedVector2Array = W._ring2(ring)
@@ -487,9 +487,7 @@ func lay_ground() -> void:
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
 	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
 	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
-	var ground_meshes: Array = [sea.commit()]
-	ground_meshes.append_array(mb.commit_tiles())
-	_laid = [ground_meshes, tracks]
+	_laid = [mb.commit_tiles(), tracks, sea.commit()]
 	_lap("ground_mesh")
 
 
@@ -505,10 +503,11 @@ func stand_ground() -> void:
 		wmi.layers = Layers.SMALL
 		add_child(wmi)
 		wear_mis.append(wmi)
-	for m in _laid[0]:
+	for m in [_laid[2]] + _laid[0]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if m == _laid[2]: mi.layers |= Layers.WATER
 		add_child(mi)
 		ground_mis.append(mi)
 	_laid = []

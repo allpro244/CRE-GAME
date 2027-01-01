@@ -111,6 +111,27 @@ vec3 wall_bricks(vec2 u, vec2 f, float h, float l, bool heads, float burnt) {
 	return sum;
 }
 
+// Leaves, or sprays k times as wide, for a pixel of f metres: three layers, one leaf to a cell, the deeper the darker, and a
+// third of it open between them. x: how much light they hold, 1 in the mean; yz: which way the face is turned.
+vec3 wall_leaves(vec2 u, float f, float k) {
+	float lit = 0.26;
+	vec2 turn = vec2(0.0);
+	u *= 23.0 / k;
+	float soft = 0.015 + 11.5 * f / k;      // (half of it inside the leaf: one that only grew outward got brighter)
+	for (int i = 2; i >= 0; i--) {
+		float a = float(i) * 1.1 + 0.4;
+		vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u + float(i) * vec2(5.3, 9.7);
+		vec3 d = wall_dice(floor(q));
+		q = fract(q) - 0.5;
+		a = d.x * TAU;
+		q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
+		float in_it = 1.0 - smoothstep(-soft, soft, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
+		lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
+		turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
+	}
+	return vec3(lit, turn);
+}
+
 // A face: u the metres along it and up it, f the metres a pixel covers each way, kind = (roughness, metalness, grain),
 // own a number from 0 to 1 that is this building's. Changes its color and roughness, gives back how far it leans (along, up).
 vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float rough) {
@@ -228,25 +249,19 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 			alb *= 1.0 + clumps * 1.2 * (c.x - 0.5);
 			lean = -0.2 * clumps * c.yz;
 		}
-		float leaves = wall_holds(f, vec2(0.033));
-		if (fine && leaves > 0.0) {
-			// three layers, one leaf to a cell, the deeper the darker, and a third of it open between them
-			float lit = 0.26;
-			vec2 turn = vec2(0.0);
-			for (int i = 2; i >= 0; i--) {
-				float a = float(i) * 1.1 + 0.4;
-				vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * u * 23.0 + float(i) * vec2(5.3, 9.7);
-				vec3 d = wall_dice(floor(q));
-				q = fract(q) - 0.5;
-				a = d.x * TAU;
-				q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
-				float soft = 0.015 + 11.5 * max(f.x, f.y);      // (half of it inside the leaf: one that only grew outward got brighter)
-				float in_it = 1.0 - smoothstep(-soft, soft, abs(q.y) - 0.24 * (1.0 - q.x * q.x * 4.3));
-				lit = mix(lit, (1.75 - 0.5 * float(i)) * (0.75 + 0.5 * d.y), in_it);
-				turn = mix(turn, 1.2 * (d.yz - 0.5) + vec2(0.0, 1.2 * q.y), in_it);
+		if (fine) {
+			// Leaves of 4 cm, and in a pixel too large for them sprays twice as wide, then four times, each in its turn: without
+			// them a tree in a planter was a smooth lump from 20 m on. What they keep of the contrast falls with their size.
+			float size = max(f.x, f.y) * 23.0 * 1.7;
+			if (size < 24.0) {
+				float k = exp2(ceil(log2(max(size, 1.0))));
+				vec3 leaf = wall_leaves(u, max(f.x, f.y), k);
+				float next = smoothstep(0.6, 1.0, size / k);
+				if (next > 0.0) leaf = mix(leaf, wall_leaves(u, max(f.x, f.y), 2.0 * k), next);
+				float left = pow(max(size, 1.0), -0.3) * (1.0 - smoothstep(12.0, 24.0, size));
+				alb = min(alb * mix(1.0, leaf.x, left), vec3(0.95));
+				lean += left * leaf.yz;
 			}
-			alb = min(alb * mix(1.0, lit, leaves), vec3(0.95));
-			lean += leaves * turn;
 		}
 	}
 	float wide = max(f.x, f.y);

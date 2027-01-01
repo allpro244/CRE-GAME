@@ -10,6 +10,7 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 render_mode cull_back;
 
+global uniform vec4 photo_look;      // (photo_look.gd)
 global uniform float city_wet;
 global uniform float city_season;
 global uniform float city_snow;      // atmosphere.gd: a dusting on shoulders, hats of snow   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
@@ -48,6 +49,8 @@ mat4 bone(int b, int row) {
 
 void vertex() {
 	top_col = abs(INSTANCE_CUSTOM.rgb);
+	// (people.gd SHIRTS are as a screen shows them: taken for light, a black shirt was mid grey and the whole crowd washed out)
+	if (photo_look.x > 0.5) top_col = 0.9 * srgb(top_col);
 	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
 	bool leaping = a >= 16.0;              // people.gd _jump: out of a car's way
@@ -438,7 +441,7 @@ void fragment() {
 		c = mix(c, vec3(0.88, 0.9, 0.93), dust);
 		rough = mix(rough, 0.9, dust);
 	}
-	ALBEDO = c;
+	ALBEDO = photo_look.x > 0.5 ? 0.012 + 0.94 * c : c;      // (black cloth and hair give back two parts in a hundred)
 	ROUGHNESS = rough;
 	SPECULAR = sh;
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);

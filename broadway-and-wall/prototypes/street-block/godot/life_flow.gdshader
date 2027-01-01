@@ -41,7 +41,8 @@ void vertex() {
 	vec3 v = pedal(VERTEX, UV, c.s) * c.size;
 	// placed in the world; the node sits at its chunk's centre, so take that off again
 	VERTEX = c.rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - c.fwd * v.z + c.at - MODEL_MATRIX[3].xyz;
-	NORMAL = c.rt * NORMAL.x + vec3(0.0, 1.0, 0.0) * NORMAL.y - c.fwd * NORMAL.z;
+	vec3 n = photo_swell(vc.a, mp, NORMAL);
+	NORMAL = c.rt * n.x + vec3(0.0, 1.0, 0.0) * n.y - c.fwd * n.z;
 }
 
 void fragment() {
@@ -52,6 +53,7 @@ void fragment() {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
 		base = photo_vehicle(vc, paint, own, brake, mp, mn, pixel, rough, metal, em);
 		coat = 0.0; nudge = vec3(0.0);
+		if (is_pane(vc.a)) SPECULAR = PANE;
 	} else base = vehicle(vc, paint, brake, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
 	float sn = snow_on(mp, mn, city_snow, false);
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);

@@ -18,7 +18,7 @@ const FOV_FAST := 82.0
 const FAST := 35.0               # m/s
 const SKIN := 0.3
 # metres behind the middle and up, by the kind of car
-const PLACE := {"car_truck": [11.0, 3.4], "car_bus": [15.5, 4.2], "car_suv": [6.7, 2.35], "car_van": [7.2, 2.6]}
+const PLACE := {"car_truck": [11.0, 3.4], "car_mixer": [11.8, 3.5], "car_bus": [15.5, 4.2], "car_suv": [6.7, 2.35], "car_van": [7.2, 2.6]}
 const SEDAN := [6.1, 2.15]
 
 var city

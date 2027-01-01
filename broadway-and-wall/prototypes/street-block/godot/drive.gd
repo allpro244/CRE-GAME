@@ -29,7 +29,7 @@ const FILE_US := 500             # microseconds a frame for filing what stands o
 const MOST_LEFT := 40            # cars left about the town; past that the furthest goes back to where it was parked
 # the inner and outer side of each model's wheels, metres from its middle
 const TYRES := {"car_sedan": [0.665, 0.935], "car_suv": [0.69, 0.975], "car_taxi": [0.725, 0.995], "car_van": [0.745, 1.02],
-	"car_truck": [0.62, 1.2], "car_bus": [0.94, 1.295], "car_hatch": [0.625, 0.895]}
+	"car_truck": [0.62, 1.2], "car_mixer": [0.62, 1.225], "car_bus": [0.94, 1.295], "car_hatch": [0.625, 0.895]}
 
 
 class Car:
@@ -270,6 +270,11 @@ func use() -> void:
 
 func view() -> void:
 	eye.first = not eye.first
+
+
+# is the one key for getting in and out his now? (a controller has the same button for a building's door)
+func wanted() -> bool:
+	return state != FOOT or not near.is_empty()
 
 
 # ------------------------------------------------------------------ on foot
@@ -738,6 +743,11 @@ func _hands() -> void:
 	if held.has("left") or city.walk_key(KEY_A, "KeyA") or city.walk_key(KEY_LEFT, "ArrowLeft"): turn += 1.0
 	if held.has("right") or city.walk_key(KEY_D, "KeyD") or city.walk_key(KEY_RIGHT, "ArrowRight"): turn -= 1.0
 	var hand: bool = held.has("hand") or city.walk_key(KEY_SPACE, "Space")
+	if not city._keys_blocked():
+		go = maxf(go, city.pad_pull(JOY_AXIS_TRIGGER_RIGHT))
+		stop = maxf(stop, city.pad_pull(JOY_AXIS_TRIGGER_LEFT))
+		turn = clampf(turn - city.pad_wheel(), -1.0, 1.0)
+		hand = hand or city.pad_down(JOY_BUTTON_A)
 	var mine := state != STOPPING
 	if state == STOPPING: go = 0.0; stop = 1.0; turn = 0.0
 	elif city.walk_paged and not city.walk_hold and go + stop + absf(turn) == 0.0 and not hand:
@@ -768,6 +778,8 @@ func _drive(delta: float) -> void:
 	walls.work(FILE_US if car.body.speed() < 25.0 else FILE_US * 2)
 	_hands()
 	_advance(delta)
+	if _thump > 0.8: city.pad_shake(clampf(_thump / 10.0, 0.15, 1.0))
+	_thump = 0.0
 	_frame(delta)
 	hero.carry(car.drawn.origin)
 	_tell({"on": true, "mph": int(roundf(car.body.speed() * 2.23694))})
@@ -792,6 +804,8 @@ func _advance(delta: float) -> void:
 	for k in _sleds: k.stepped = k.hit_it; k.part = acc / Body.STEP
 
 
+var _thump := 0.0                    # the hardest knock since the last frame
+
 func one_step() -> void:
 	_steps += 1
 	var b = car.body
@@ -804,6 +818,7 @@ func one_step() -> void:
 			if k.hit_it: li.slide_step(k, Body.STEP, _boxes)
 			else: k.step(Body.STEP); k.box()
 		hit = maxf(hit, walls.meet(b, _boxes, _half(), float(car.k["high"])))
+	_thump = maxf(_thump, hit)
 	if hit > 0.8:
 		knocks += 1
 		hardest = maxf(hardest, hit)
@@ -1091,7 +1106,7 @@ func _make(model: String, paint: Color) -> Car:
 	c.mat = ShaderMaterial.new()
 	c.mat.shader = preload("res://life_drive.gdshader")
 	c.mat.set_shader_parameter("paint", Vector3(paint.r, paint.g, paint.b))
-	c.mat.set_shader_parameter("axles", Vector2(-float(c.k["axle"]), float(c.k["wheelbase"]) - float(c.k["axle"])))
+	c.mat.set_shader_parameter("axles", axles_of(model, c.k))
 	var t: Array = TYRES[model]
 	c.mat.set_shader_parameter("tyre", Vector3(c.k["wheel"], t[0], t[1]))
 	var mesh: Mesh = LM.mesh(model)
@@ -1122,6 +1137,13 @@ func _make(model: String, paint: Color) -> Car:
 		c.node.add_child(n)
 	_make_cabin(c)
 	return c
+
+
+# front and rear, metres back from the middle. The mixer has two at the rear, which the body (car_body.gd) has as one between them.
+static func axles_of(model: String, k: Dictionary) -> Vector3:
+	var rear: float = float(k["wheelbase"]) - float(k["axle"])
+	var twin := 0.65 if model == "car_mixer" else 0.0
+	return Vector3(-float(k["axle"]), rear - twin, rear + twin)
 
 
 # (long enough to have been in several pictures: with the clock stopped there are only 12 a second)
@@ -1158,7 +1180,7 @@ func _draw(c: Car, part: float) -> void:
 
 # how the steering wheel stands: a bus's lies flatter
 static func _tilt(model: String) -> Basis:
-	return Basis(Vector3.RIGHT, deg_to_rad(-58.0 if model in ["car_truck", "car_bus"] else -24.0))
+	return Basis(Vector3.RIGHT, deg_to_rad(-58.0 if model in ["car_truck", "car_mixer", "car_bus"] else -24.0))
 
 
 # What the driver has round him: the shell of the car from the inside, a dashboard and a wheel. Hidden but from the seat.
@@ -1173,6 +1195,7 @@ func _make_cabin(c: Car) -> void:
 	skin.shader = preload("res://life_drive_in.gdshader")
 	skin.set_shader_parameter("seat", seat.y)
 	skin.set_shader_parameter("belt", cowl.x + 0.04)
+	skin.set_shader_parameter("top", minf((k["brow"] as Vector3).y + 0.04, seat.y + 0.75))      # (the sky is free above)
 	inside.material_override = skin
 	if not _dashes.has(c.model): _dashes[c.model] = _dash(float(k["wide"]) * 0.5 - 0.07, cowl, seat, k["brow"])
 	var dash := MeshInstance3D.new()
@@ -1186,6 +1209,7 @@ func _make_cabin(c: Car) -> void:
 	wheel.mesh = _dashes["wheel"]
 	wheel.material_override = dark
 	wheel.transform = Transform3D(_tilt(c.model), Vector3(seat.x, cowl.x - 0.1, minf(seat.z - 0.42, cowl.y + 0.62)))
+	if k.has("helm"): wheel.position = seat - Vector3(0, k["helm"].x, k["helm"].y)
 	c.cabin = Node3D.new()
 	c.cabin.visible = false
 	c.node.add_child(c.cabin)
@@ -1261,6 +1285,7 @@ func _show(c: Car, share: float) -> void:
 
 # {ask}: the line to press the key for; {on, mph}: in a car. Only as it changes.
 func _tell(what: Dictionary) -> void:
+	if city.pad_last and not what.is_empty(): what["pad"] = true
 	if what == said: return
 	said = what
 	if city.has_method("_ride_say"): city._ride_say(what)

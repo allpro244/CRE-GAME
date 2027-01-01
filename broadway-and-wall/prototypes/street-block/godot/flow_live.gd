@@ -214,7 +214,7 @@ func live(c: int) -> Live:
 	l.m = flow._kind(c)
 	l.hl = flow.HALF[l.m]; l.hw = flow.WIDE[l.m]
 	l.bike = l.hw < 0.5
-	l.turn = 2.5 if l.bike else float(Kinds.of(_as(flow.MODELS[l.m]))["circle"]) * 0.5 - l.hw
+	l.turn = 2.5 if l.bike else float(Kinds.of(flow.MODELS[l.m])["circle"]) * 0.5 - l.hw
 	l.t = CLOCK.now()
 	var q := _clock(c, l.t)
 	l.along = q.x; l.v = q.y
@@ -227,10 +227,6 @@ func live(c: int) -> Live:
 	_file(_cells_off, l.thing)
 	_mark(c)
 	return l
-
-
-# (the concrete mixer, which nobody drives, is a truck)
-static func _as(model: String) -> String: return "car_truck" if model == "car_mixer" else model
 
 
 func off(c: int) -> void:
@@ -926,7 +922,7 @@ func sleds_near(g: Vector2, reach: float, span: float) -> Array:
 			k = Sled.new()
 			k.c = c
 			var model: String = flow.MODELS[flow._kind(c)]
-			k.k = Kinds.of(_as(model))
+			k.k = Kinds.of(model)
 			k.half = Vector2(o.hl, o.hw)
 			k.turn_i = float(k.k["mass"]) * (4.0 * o.hl * o.hl + 4.0 * o.hw * o.hw) / 12.0
 			k.solid = Walls.Solid.new()

@@ -1004,13 +1004,21 @@ func _notification(what: int) -> void:
 
 
 # A CONTROLLER, if there is one: left stick walks, right stick looks, A jumps, B or the left stick pressed runs, a
-# trigger swings, Y opens what is looked at, X or the right stick pressed changes the view.
+# trigger swings, Y gets into the car he faces or opens what is looked at, X or the right stick pressed changes the view.
+# In a car (drive.gd): right trigger gas, left trigger brake, left stick steers, A handbrake, up on the pad sets it back on
+# the road, Y gets out.
 const PAD_LOOK := 2.6         # radians a second with the stick all the way over
 var _pad_was := {}
+var pad_last := false         # the player's hands are on it, and not on the keys (the page then names its buttons)
+var pad_sure := false         # a check says there is one
+
+func pads() -> Array:
+	return [0] if pad_sure else Input.get_connected_joypads()
+
 
 func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	var most := Vector2.ZERO
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		var v := Vector2(Input.get_joy_axis(d, x), Input.get_joy_axis(d, y))
 		if v.length() > most.length(): most = v
 	# nothing in the middle, where a stick never quite rests, and gentle near it
@@ -1018,30 +1026,61 @@ func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	return most.normalized() * pow(maxf(0.0, l - 0.16) / 0.84, 1.5) if l > 0.16 else Vector2.ZERO
 
 
+# the car's steering: -1 to the left, 1 to the right, fine about the middle
+func pad_wheel() -> float:
+	var most := 0.0
+	for d in pads():
+		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
+		if absf(x) > absf(most): most = x
+	return signf(most) * pow(clampf((absf(most) - 0.1) / 0.86, 0.0, 1.0), 1.4)
+
+
+# how far a trigger is pulled
+func pad_pull(a: JoyAxis) -> float:
+	var most := 0.0
+	for d in pads(): most = maxf(most, Input.get_joy_axis(d, a))
+	return clampf((most - 0.06) / 0.9, 0.0, 1.0)
+
+
+# a knock in the hands, 0 to 1
+func pad_shake(hard: float) -> void:
+	if not pad_last: return
+	for d in pads(): Input.start_joy_vibration(d, 0.5 * hard, hard, 0.12 + 0.18 * hard)
+
+
 func pad_down(b: JoyButton) -> bool:
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		if Input.is_joy_button_pressed(d, b): return true
 	return false
 
 
 func pad_trigger() -> bool:
-	for d in Input.get_connected_joypads():
+	for d in pads():
 		if maxf(Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT), Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)) > 0.4: return true
 	return false
 
 
 func _pad_step(delta: float) -> void:
-	if Input.get_connected_joypads().is_empty() or _keys_blocked():
+	if not walk_keys.is_empty(): pad_last = false
+	if pads().is_empty() or _keys_blocked():
+		pad_last = pad_last and not pads().is_empty()
 		return
 	var v := pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if v != Vector2.ZERO:
 		walk_look(-v.x * PAD_LOOK * delta, -v.y * PAD_LOOK * 0.7 * delta)
-	for b in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK]:
+	var used := v != Vector2.ZERO or pad_trigger() or pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) != Vector2.ZERO
+	for b in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_UP, JOY_BUTTON_A, JOY_BUTTON_B]:
 		var on := pad_down(b)
 		if on and not _pad_was.get(b, false):
-			if b == JOY_BUTTON_Y: _walk_use()
-			else: walk_view()
+			used = true
+			match b:
+				JOY_BUTTON_Y:
+					if ride and ride.wanted(): walk_ride()
+					else: _walk_use()
+				JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK: walk_view()
+				JOY_BUTTON_DPAD_UP: walk_reset()
 		_pad_was[b] = on
+	if used and walk_keys.is_empty(): pad_last = true
 
 
 # the building in the middle of the picture, asked for (shell.gd opens its panel)

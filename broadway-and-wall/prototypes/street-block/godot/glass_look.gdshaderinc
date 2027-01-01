@@ -443,7 +443,7 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 	// (that map was painted for the other look: paving as light and lawns twice as green as they are, photo_look.gd GROUND)
 	float shine = lum(land.rgb);
 	float lawn = smoothstep(0.045, 0.07, land.g - max(land.r, land.b));
-	land.rgb *= mix(mix(vec3(1.04, 0.96, 0.85), vec3(0.77, 0.75, 0.72), smoothstep(0.14, 0.34, shine)), vec3(0.52, 0.43, 0.38), lawn);
+	land.rgb *= mix(mix(vec3(0.82, 0.76, 0.67), vec3(0.56, 0.55, 0.52), smoothstep(0.14, 0.34, shine)), vec3(0.52, 0.43, 0.38), lawn);
 	// a shed or a low house is too flat for the march to meet: seen from up here it is its roof
 	vec4 low_house = textureLod(city_heights, uv, 0.0);
 	float shed = smoothstep(2.0, 3.0, low_house.r);

@@ -322,7 +322,7 @@ static func deck_of(m: Dictionary) -> float:
 	return float(m.get("z", 0.0)) + z
 
 
-var cars_in := false      # which rows of parked cars those are (streets.gd)
+var cars_in := 0          # which rows of parked cars those are (streets.gd)
 
 func _build_props() -> void:
 	props.clear()
@@ -332,6 +332,19 @@ func _build_props() -> void:
 		return
 	var xf: Dictionary = w.streets.xf.duplicate()
 	for kind in w.streets.LIFE_CARS: xf[kind] = w.streets.parked(kind)
+	var shore: Dictionary = w.streets.shore_xf()
+	for kind in shore:
+		var cells: Dictionary = xf.get(kind, {}).duplicate()
+		for cell in shore[kind]: cells[cell] = cells.get(cell, []) + shore[kind][cell]
+		xf[kind] = cells
+	for s in w.streets._shore.solid if not shore.is_empty() else []:      # (a shed on a dock is its four walls, a steel box a row of circles)
+		var c := Vector2(s[0].x, -s[0].y)
+		var u := Vector2(s[1].x, -s[1].y)
+		var v := u.orthogonal()
+		if s[3] < 4.0: car_circles(c, u, s[2] * 0.5, s[3] * 0.5, s[4], s[5]); continue
+		for e: float in [-1.0, 1.0]:
+			car_circles(c + v * e * (s[3] * 0.5 - 0.5), u, s[2] * 0.5, 0.5, s[4], s[5])
+			car_circles(c + u * e * (s[2] * 0.5 - 0.5), v, s[3] * 0.5, 0.5, s[4], s[5])
 	cars_in = w.streets._cars_in
 	for kind in xf:
 		var size = PROP_SIZE.get(kind)

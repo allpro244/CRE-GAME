@@ -53,6 +53,10 @@ const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trade
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 global uniform vec4 photo_look;   // y: glass as it looks by day (photo_look.gd, glass_look.gdshaderinc)
+#include "res://wall_look.gdshaderinc"
+// The photographic look's buildings are clean: a third of the stains that every wall has whatever its state. What the facade's
+// own condition adds (wear) stays whole: it tells the player something.
+#define STAINS (1.0 - 0.7 * step(0.5, photo_look.x))
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -2261,7 +2265,7 @@ Surf storey(Ctx c, Surf S) {
 		float stripe = smoothstep(0.35, 0.85, wall_noise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
 		// painted metal and glazed panels shed the rain clean: a third of masonry's staining
 		float shed = (c.kind == K_MIDC || c.kind == K_RIBBON || c.kind == K_METAL || c.kind == K_CURTAIN || c.kind == K_CONTEMP) ? 0.33 : 1.0;
-		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail * shed;
+		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 * STAINS + c.wear) * tail * shed;
 		return W;
 	}
 	// a balconette: wrought-iron bars across the lower window on some floors
@@ -2913,6 +2917,13 @@ void vertex() {
 	v_c0 = CUSTOM0;
 	v_c1 = CUSTOM1;
 	v_uv2 = UV2;
+	if (photo_look.x > 0.5 && fam_fixed < 0) {      // the photographic look's stone and brick (wall_look.gdshaderinc)
+		int layer = int(fam_f[int(round(CUSTOM0.x))].x);
+		bool brick = layer < 3 || layer == 5;
+		// (planks, metal and painted brick keep their paint)
+		if (layer != 8 && layer != 9 && layer != 11) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.8, 0.0, brick ? 1.0 : 2.0), true);
+		v_c1.rgb = wall_paint(v_c1.rgb, vec3(0.8, 0.0, 0.0), true);
+	}
 }
 
 // Fraction of the local sky blocked in one direction. Heights live in
@@ -2989,6 +3000,8 @@ void fragment() {
 
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;
+	// (an accent of the same stone as the trim: vertex() gives that its color by daylight)
+	if (photo_look.x > 0.5 && fam_fixed < 0 && layer != 8.0 && layer != 9.0 && layer != 11.0) c.accent = wall_paint(c.accent, vec3(0.8, 0.0, 0.0), true);
 	vec3 tuv = vec3(m.x / FF.y, -m.y / FF.y, layer);
 	// render and stucco: the photographed grain is about 4x too coarse at the family's tile size, so
 	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
@@ -3058,7 +3071,7 @@ void fragment() {
 		vec3 fired = vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
 		base *= mix(vec3(1.0,0.99,0.98),fired,resolve);
 	}
-	float grime = 0.3 + 0.6 * c.wear;
+	float grime = 0.3 * STAINS + 0.6 * c.wear;
 	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = wall_noise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
 	// Long streaks and soot under the cornice. Ground contact follows below.
@@ -3458,7 +3471,7 @@ void fragment() {
 			float sd = c.y0 - c.py;
 			if (sd < 0.0) sd += c.fh;
 			float tail = exp(-sd * 0.9) * clamp((c.hw + 0.2 - abs(c.px - c.jit)) / max(fw, 0.05), 0.0, 1.0);
-			wavg *= (1.0 - 0.28 * (0.3 + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
+			wavg *= (1.0 - 0.28 * (0.3 * STAINS + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
 		}
 		if (c.kind == K_MIDC && !day_glass) {
 			g *= mix(1.0,backing_gain(c,pixel_x),slab_filter(c,pixel_y));
@@ -3639,7 +3652,7 @@ void fragment() {
 		float drip = strip_coverage(side-0.045,width,pixel_x);
 		float wash = smoothstep(-pixel_y,pixel_y,below)*(1.0-smoothstep(0.06,0.45+0.62*big,below));
 		float dry = (1.0-smoothstep(-0.07,0.20,side))*(1.0-smoothstep(0.06,0.23,below));
-		float stain = wash*(0.18+0.82*wear)*(0.36+0.64*streak)*(0.52*drip-0.11*dry);
+		float stain = wash*(0.18*STAINS+0.82*wear)*(0.36+0.64*streak)*(0.52*drip-0.11*dry);
 		stain *= 1.0-smoothstep(0.18,0.53,fw);
 		// Larger quarry and brick firing lots still read at map scale,
 		// after individual courses and narrow streaks have disappeared.
@@ -4100,8 +4113,14 @@ void fragment() {
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao*(1.0-0.57*shelter*diffuse);
+	vec3 faces = NORMAL;
+	if (photo_look.x > 0.5 && diffuse > 0.0 && city_light_grid.w > 0.0) {      // the shade falls on the bricks and joints too, not on a flat sheet
+		vec3 grain = vec3(R.nm.xy * 2.0 - 1.0, 0.0);
+		grain.z = sqrt(max(0.0, 1.0 - dot(grain.xy, grain.xy)));
+		faces = normalize(mix(NORMAL, TANGENT * grain.x + BINORMAL * grain.y + NORMAL * grain.z, NORMAL_MAP_DEPTH));
+	}
 	// (the glass has its own mirror, above; what of the wall is stone or brick mirrors what its street holds)
-	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, R.rough, R.metal, AO);
+	mat4 lit = city_lit(VERTEX, faces, VIEW, INV_VIEW_MATRIX, R.rough, R.metal, AO);
 	IRRADIANCE = lit[0];
 	// (the engine dims what a surface in the dark mirrors, down from 8 times the light on it: a window in a dark street keeps its sky)
 	if (day_glass && panes>0.004 && (IRRADIANCE.a>0.0 || (CAMERA_VISIBLE_LAYERS & 4096u)==0u)) {

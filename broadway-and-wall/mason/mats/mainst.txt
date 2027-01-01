@@ -26,12 +26,12 @@ Canvas~ 839688 0.9 0
 Accent~ 838d95 0.9 0
 Shop~ 969863 0.9 0
 ShopF 988e69 0.9 0
-Green~ 867f4c 0.9 0
+Green~ 867f4c 0.9 0 leaf
 Timber~ 9c7249 0.9 0
 Pane~ 6f7273 0.9 0
 PaneB~ 52575c 0.9 0
 Cornice~ c3bd9f 0.9 0
-Plate~ ddd0b4 0.9 0
+Plate~ ddd0b4 0.85 0
 Paint~ 96a398 0.9 0
 Slate 5f6c74 0.8 0 brick
 Lawn 68823f 0.95 0 leaf
@@ -62,12 +62,12 @@ Canvas~ b48b7e 0.9 0
 Accent~ 879489 0.9 0
 Shop~ 969862 0.9 0
 ShopF 948c6a 0.9 0
-Green~ 817c4c 0.9 0
+Green~ 817c4c 0.9 0 leaf
 Timber~ 8d6746 0.9 0
 Pane~ 6f7276 0.9 0
 PaneB~ 52575d 0.9 0
 Cornice~ 3e5e48 0.9 0
-Plate~ dbd2bc 0.9 0
+Plate~ dbd2bc 0.85 0
 Paint~ 8f9d92 0.9 0
 Slate 6d665f 0.8 0 brick
 Lawn 748c4a 0.95 0 leaf
@@ -98,12 +98,12 @@ Canvas~ 93706d 0.9 0
 Accent~ 808485 0.9 0
 Shop~ 9a9e82 0.9 0
 ShopF 958770 0.9 0
-Green~ 918d58 0.9 0
+Green~ 918d58 0.9 0 leaf
 Timber~ a88359 0.9 0
 Pane~ 6f7276 0.9 0
 PaneB~ 52575d 0.9 0
 Cornice~ 4b5051 0.9 0
-Plate~ c9bfa9 0.9 0
+Plate~ c9bfa9 0.85 0
 Paint~ 868e8d 0.9 0
 Slate 72828c 0.8 0 brick
 Lawn 789650 0.95 0 leaf
@@ -127,12 +127,12 @@ Canvas~ 817c7a 0.9 0
 Accent~ 887f7f 0.9 0
 Shop~ 898e66 0.9 0
 ShopF 8b8266 0.9 0
-Green~ 77764a 0.9 0
+Green~ 77764a 0.9 0 leaf
 Timber~ 876c4d 0.9 0
 Pane~ 676a70 0.9 0
 PaneB~ 4f555c 0.9 0
 Cornice~ 60625e 0.9 0
-Plate~ d1cbb9 0.9 0
+Plate~ d1cbb9 0.85 0
 Paint~ 8b908e 0.9 0
 Slate 5a6068 0.8 0 brick
 finish
@@ -153,12 +153,12 @@ Canvas~ 8e796c 0.9 0
 Accent~ 818677 0.9 0
 Shop~ 909060 0.9 0
 ShopF 928361 0.9 0
-Green~ 897d49 0.9 0
+Green~ 897d49 0.9 0 leaf
 Timber~ 9b7147 0.9 0
 Pane~ 686b6b 0.9 0
 PaneB~ 505458 0.9 0
 Cornice~ 4e5c51 0.9 0
-Plate~ c5bea3 0.9 0
+Plate~ c5bea3 0.85 0
 Paint~ 8c9b8a 0.9 0
 Slate 5f6468 0.8 0 brick
 finish
@@ -179,11 +179,11 @@ Canvas~ 817c79 0.9 0
 Accent~ 847b6f 0.9 0
 Shop~ 908e5d 0.9 0
 ShopF 8f8363 0.9 0
-Green~ 89804b 0.9 0
+Green~ 89804b 0.9 0 leaf
 Timber~ 9a7147 0.9 0
 Pane~ 6a6b6b 0.9 0
 PaneB~ 4f5457 0.9 0
 Cornice~ 6f5344 0.9 0
-Plate~ cdbc9e 0.9 0
+Plate~ cdbc9e 0.85 0
 Paint~ 858a85 0.9 0
 Slate 565d66 0.8 0 brick

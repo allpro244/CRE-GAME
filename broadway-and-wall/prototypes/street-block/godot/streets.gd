@@ -660,6 +660,7 @@ func _photo_shore() -> void:
 	if photo_shore != null: photo_shore.visible = _shore_shown
 	if plain_shore.visible == _shore_shown and _kit_stands: _plain_in(not _shore_shown)
 	plain_shore.visible = not _shore_shown
+	_shore.tell_sea(W.water_mats, _shore_shown)
 
 
 # what grows, lies and stands on them

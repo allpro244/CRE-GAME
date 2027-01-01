@@ -802,7 +802,9 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
 	out["boards"] = size.get("boards", [])                       # and the boards over its shops [x, y, z, face, w, h]
 	out["masses"] = size.get("masses", [])                       # how it steps back [corners in the town, height],
-	out["wall"] = _wall_seen(size.get("walls", Color(0.25, 0.23, 0.21, 0.0)))      # and the colour its walls have from afar
+	var walls: Color = size.get("walls", Color(0.25, 0.23, 0.21, 0.0))
+	out["wall"] = _wall_seen(walls)                              # the colour its walls have from afar,
+	out["glazed"] = walls.a                                      # and the share of them that is window
 	return out
 
 
@@ -811,13 +813,21 @@ static func _wall_seen(c: Color) -> Color:
 	return Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
 
 
-# What it adds to the reflections' map (world.gd ReflectionField): [ring, height, colour] a step, and one a leg.
+# What it adds to the reflections' map (world.gd ReflectionField): [ring, height, colour, windows] a step, and one a leg.
 static func field(b: Dictionary) -> Array:
 	var out := []
-	for m in b.get("masses", []): out.append([m[0], float(m[1]), b.wall])
+	for m in b.get("masses", []): out.append([m[0], float(m[1]), b.wall, _windows(b, m[0])])
 	if out.is_empty(): return parts(b)
-	for w in b.get("wings", []): out.append([w.quad, float(w.h), b.wall])
+	for w in b.get("wings", []): out.append([w.quad, float(w.h), b.wall, _windows(b, w.quad)])
 	return out
+
+
+# Which way its walls run and how its windows lie on them, for the glass across the street (glass_look.gdshaderinc). Their
+# height is given as a tenth of itself: by that the other look knows a design's and leaves it out, as it never had them.
+static func _windows(b: Dictionary, ring: PackedVector2Array) -> Color:
+	var share := clampf(b.glazed, 0.06, 0.88)
+	var wide := clampf(sqrt(share), 0.4, 0.94)
+	return load("res://world.gd").ReflectionField.bay_grid(ring, {"bay": 3.2, "ww": wide, "wh": share / wide * 0.1})
 
 
 # The designed building that stands on a lot now, or {}.

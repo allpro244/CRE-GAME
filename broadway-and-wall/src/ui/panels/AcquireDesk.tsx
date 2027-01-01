@@ -58,6 +58,7 @@ import { appraisedLabel, useLabel, physicalOcc, band, apMid, Row, LocSplitHint }
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { whyNoRaze } from "@/ui/panels/file/read";
+import { Mark } from "@/ui/kit/Mark";
 
 /**
  * EMPTYING A BUILDING. Lifted out of the leasing desk so the three moves sit
@@ -1372,7 +1373,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
                 const no = refusalReason(pq, rec);
                 return (
                   <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
-                    <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
+                    <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} /><Mark kind="lender" name={p.lender} />{p.lender}
                       {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "neg" : "warn"}>, {sp.word}</span>}</label></td>
                     {no ? <td className="n" colSpan={4}>{no}</td> : <>
                       <td className="n">{pq.ratePct.toFixed(2)}%</td>

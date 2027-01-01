@@ -38,6 +38,7 @@ import { OneWarning, type Warn } from "@/ui/kit/OneWarning";
 import { ratioOf } from "@/state/moneyAhead";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { renewals, renewsWords } from "@/ui/renewal";
+import { Mark } from "@/ui/kit/Mark";
 
 
 /**
@@ -97,7 +98,7 @@ function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; p
         {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || (a.allInPct ?? a.ratePct) - (b.allInPct ?? b.ratePct)).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
-            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
+            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span><Mark kind="lender" name={x.lender} />{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? "Most cash to you" : "Least cash due"}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
               <td className="n">{(x.allInPct ?? x.ratePct).toFixed(2)}%</td>

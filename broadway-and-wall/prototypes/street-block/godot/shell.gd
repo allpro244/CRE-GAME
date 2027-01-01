@@ -443,8 +443,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if bbl != "" and world and marks: _watch_site(bbl, bool(m.get("lapse", false)), float(m.get("off", 0.0)))
 			_say_watch()
 		"stand":
-			if walking or world == null or marks == null: return
-			_stand(str(m["bbl"]) if m.get("bbl") != null else "", float(m.get("left", 0.0)), float(m.get("top", 0.0)), bool(m.get("cut", false)))
+			if walking or world == null or marks == null:
+				if float(m.get("band", 0.0)) > 0.0: _no_outline(m.get("bbl"))
+				return
+			_stand(str(m["bbl"]) if m.get("bbl") != null else "", float(m.get("left", 0.0)), float(m.get("top", 0.0)), bool(m.get("cut", false)), float(m.get("band", 0.0)))
 		"fly":
 			if walking: return     # (a panel opened on the street: the person stays where they are)
 			if not watched.has("still"): _watch_end()     # (beside a page the map's camera goes there underneath)
@@ -783,8 +785,11 @@ func _frame_work(delta: float) -> void:
 			super._unhandled_input(mm)
 	last_os = p
 	if world: world.sites.resting = paused and not _touring()
-	if walking and watched.has("still"): watched = {}     # (the walk sets off from here, and has its own lens)
-	if not watched.is_empty() and (walking or drag_l and dragged or drag_r or _camera_keys()): _watch_end()
+	if walking and watched.has("still"):     # (the walk sets off from here, and has its own lens)
+		if watched.band > 0.0: _no_outline(watched.asked)
+		watched = {}
+	# (under the front page the camera stays: the page has the tower's outline cut out of it)
+	if not watched.is_empty() and watched.get("band", 0.0) <= 0.0 and (walking or drag_l and dragged or drag_r or _camera_keys()): _watch_end()
 	super._process(delta)
 	if not watched.is_empty() or watch_left > 0.0:
 		_watch_step(delta)
@@ -846,7 +851,8 @@ func _watch_site(bbl: String, again: bool, off: float) -> void:
 	for v in lot: wide = maxf(wide, v.distance_to(c))
 	watched = {"bbl": bbl, "middle": c, "wide": wide, "tall": float(it.get("h", 20.0)), "az": yaw, "lift": 0.5, "u": 0.0, "first": true, "way": 1.0, "pace": 0.0,
 		"from": cam.global_transform, "lens": cam.fov, "off": off, "bins": world.sites.skyline(bbl, c, 260.0)}
-	if again and world.sites.play(bbl):
+	if again and not world.sites.play(bbl): _send({"t": "lapse-over"})
+	elif again:
 		if not world.sites.lapsed.is_connected(_lapse_over): world.sites.lapsed.connect(_lapse_over)
 		# (what the building wears waits until it stands)
 		_build_owned(owned_list.filter(func(b): return str(b) != bbl))
@@ -854,6 +860,7 @@ func _watch_site(bbl: String, again: bool, off: float) -> void:
 
 
 func _lapse_over(bbl: String) -> void:
+	_send({"t": "lapse-over"})
 	_build_owned(owned_list)
 	if life and sign_by.has(bbl): life.change_signs([sign_by[bbl]], [])
 
@@ -922,19 +929,21 @@ func _stand_of(bbl: String) -> Dictionary:
 		round = Vector2(box.size.x, box.size.z).length() * 0.5
 		tall = box.end.y
 	var job: Dictionary = world.sites.jobs.get(bbl, {})
-	if not job.is_empty(): tall = clampf(job.top + 14.0, 16.0, maxf(16.0, float(it.get("h", 20.0)) + 10.0))
+	if not job.is_empty() and it.get("cons", false): tall = clampf(job.top + 14.0, 16.0, maxf(16.0, float(it.get("h", 20.0)) + 10.0))
 	return {"lot": lot, "c": c, "round": round, "tall": tall}
 
 
 # (the months go on beside an open page: what goes up, comes down or opens there is taken in again)
 func _stand_again() -> void:
-	if not watched.has("still") or watched.has("leave"): return
+	if not watched.has("still") or watched.has("leave") or watched.band > 0.0: return
 	var now := _stand_of(watched.bbl)
 	if now.is_empty() or absf(now.tall - watched.tall) < maxf(4.0, watched.tall * 0.08): return
 	_stand(watched.bbl, watched.off * 2.0, watched.down * 2.0, watched.cut)
 
 
-func _stand(bbl: String, left: float, top: float, cut: bool) -> void:
+# With a `band` (the share of the window's height a page takes at the top, FrontPage.tsx) the building stands a little right of the
+# middle and its head reaches up into the page, as near to `top` as its height lets it; the page gets its outline (_cut_out).
+func _stand(bbl: String, left: float, top: float, cut: bool, band := 0.0) -> void:
 	if bbl == "":
 		if not watched.has("still"): return
 		if cut:
@@ -943,9 +952,12 @@ func _stand(bbl: String, left: float, top: float, cut: bool) -> void:
 		elif not watched.has("leave"): _stand_leave()
 		return
 	if _touring(): _watch_end()
+	var asked := bbl
 	bbl = marks.roots.get(bbl, bbl)
 	var of := _stand_of(bbl)
-	if of.is_empty(): return
+	if of.is_empty():
+		if band > 0.0: _no_outline(asked)
+		return
 	var lot: PackedVector2Array = of.lot
 	var c: Vector2 = of.c
 	var round: float = of.round
@@ -954,6 +966,7 @@ func _stand(bbl: String, left: float, top: float, cut: bool) -> void:
 	# the metres across the window at which it fits in the free part of it
 	var size := get_viewport().get_visible_rect().size
 	var room := Vector2(maxf(0.1, 1.0 - left), maxf(0.1, 1.0 - top) * size.y / maxf(1.0, size.x))
+	if band > 0.0: room = Vector2(0.4, (1.06 - top) * size.y / maxf(1.0, size.x))
 	var wide_at := func(lift: float) -> float:
 		return clampf(maxf(round * 2.2 / (0.62 * room.x), (tall * cos(lift) + round * 2.0 * sin(lift)) / (0.68 * room.y)), 130.0, 1300.0)
 	var lens := 0.5 / tan(deg_to_rad(STAND_LENS * 0.5))
@@ -998,8 +1011,16 @@ func _stand(bbl: String, left: float, top: float, cut: bool) -> void:
 	var from := {}
 	if watched.has("still") or watch_left > 0.0: from = _pose()
 	watch_left = 0.0
+	var off := left * 0.5
+	var down := top * 0.5
+	if band > 0.0:
+		var share: float = (tall * cos(lift) + round * 2.0 * sin(lift)) / wide_at.call(lift) * size.x / maxf(1.0, size.y)
+		off = 0.05
+		var head := maxf(top, band - 0.55 * share)
+		if head > 0.19: head = maxf(head, 0.27)     # (too low to part the headline: clear of it)
+		down = head + share * 0.5 - 0.5
 	watched = {"bbl": bbl, "still": 1.0 if cut else 0.0, "middle": c, "at": Vector3(c.x, tall * 0.5, -c.y), "az": az, "lift": lift,
-		"wide": wide_at.call(lift), "fov": STAND_LENS, "off": left * 0.5, "down": top * 0.5, "from": from, "tall": tall, "cut": cut}
+		"wide": wide_at.call(lift), "fov": STAND_LENS, "off": off, "down": down, "from": from, "tall": tall, "cut": cut, "band": band, "asked": asked, "top": top, "size": size}
 
 
 # after the map camera has its place for this frame: between there and here
@@ -1021,11 +1042,38 @@ func _stand_step(delta: float) -> void:
 	var at: Vector3 = (a.at as Vector3).lerp(w.at, u)
 	var x := Transform3D(Basis(), at + Vector3(sin(az) * cos(lift), sin(lift), cos(az) * cos(lift)) * far).looking_at(at, Vector3.UP)
 	var size := get_viewport().get_visible_rect().size
+	if w.band > 0.0 and w.size != size:     # (a window of another shape: framed and cut out again)
+		_stand(w.asked, 0.0, w.top, true, w.band)
+		return
 	x.origin += x.basis.y * lerpf(a.down, w.down, u) * wide * size.y / maxf(1.0, size.x) - x.basis.x * lerpf(a.off, w.off, u) * wide
 	cam.global_transform = x
 	standing = true
 	_set_map_lighting_range(far)
 	standing = false
+	if w.band > 0.0 and w.still >= 1.0 and not w.has("told") and not world.sites.jobs.has(w.bbl):     # (the building is drawn, not its site)
+		w.told = true
+		_cut_out(w)
+
+
+func _no_outline(bbl: Variant) -> void:
+	_send({"t": "outline", "bbl": bbl, "mask": "", "l": 0.5, "r": 0.5, "top": 1.0})
+
+
+# The outline of the building in front of a page: what it covers of the window, drawn by itself from this very place.
+func _cut_out(w: Dictionary) -> void:
+	var desk := preload("res://desk_preview.gd").new()
+	add_child(desk)
+	desk.setup(world, env)
+	var seen: Image = await desk.outline(w.bbl, world, cam, w.size)
+	desk.queue_free()
+	if not is_same(w, watched): return     # (it went, or another stands there by now)
+	var size := Vector2(seen.get_size()) if seen else Vector2.ONE
+	var head := seen.get_region(Rect2i(0, 0, int(size.x), ceili(size.y * w.band))).get_used_rect() if seen else Rect2i()
+	if head.size.x <= 0:
+		_no_outline(w.asked)
+		return
+	_send({"t": "outline", "bbl": w.asked, "mask": Marshalls.raw_to_base64(seen.save_png_to_buffer()),
+		"l": head.position.x / size.x, "r": head.end.x / size.x, "top": head.position.y / size.y})
 
 
 const WATCH_LIFT := 0.96         # ~55 degrees: from any steeper the tour looks down on a roof, and it turns back instead

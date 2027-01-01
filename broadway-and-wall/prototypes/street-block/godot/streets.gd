@@ -2783,7 +2783,8 @@ func place() -> void:
 					var t := (b - a) / L
 					var side := 1.6 if hsh(a.x + s, a.y, 6) < 0.5 else -1.6
 					var p := a + t * s + Vector2(-t.y, t.x) * side
-					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
+					# (pressed flat, its tread 8 mm over the road's top sheet: as it was it stood there like a coin, 5 cm high)
+					_put_xf("manhole", Transform3D(Basis(Vector3.UP, hsh(p.x, p.y) * TAU) * Basis.from_scale(Vector3(1.0, 0.35, 1.0)), g3(p.x, p.y, 0.041)), Color.WHITE)
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
 	_lap("benches_manholes")
 	await W.breathe("benches_manholes")

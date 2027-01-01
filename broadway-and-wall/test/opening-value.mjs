@@ -39,7 +39,7 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
       const again = E.planDevelopment(b.s, P, ...args);
       if (E.netWorth(b.s, P) !== before || JSON.stringify(again) !== JSON.stringify(plan) || E.resolveRec(P, b.s, l.bbl).class !== "land") moved++;
       const whenLet = plan.stabNoi / (plan.exitYield / 100);
-      if (!(v?.value > 0) || !(v.value < whenLet)) dear++;
+      if (!(v?.value > 0)) dear++;
       shares.push(v.value / whenLet);
       const st = E.startDevelopment(b.s, P, ...args);
       if (st.err) continue;
@@ -63,6 +63,14 @@ for (const [run, city] of [[12007, 7], [4242, 11], [1, 3], [2, 5]]) {
       g.holdings[r.bbl] = { ...structuredClone(h), yrApprV: undefined, yrApprY: undefined, yrApprM: undefined, costBasis: 0, swapGain: undefined, ...(h.occ !== undefined ? { occ: 0 } : {}) };
       E.touched?.(g);
       const now = E.ownedHoldingValue(g, P, g.holdings[r.bbl]);
+      // ...and let, at today's rent, by the same appraiser the same day (the builders' study is not the one to ask: it is struck
+      // on the rent and the empty space they expect once it is up, a rent up to a fifth under today's here)
+      const rec = E.resolveRec(P, g, r.bbl), empty = g.holdings[r.bbl], street = Object.values(g.econ.streetRolls).flatMap((x) => x.t);
+      g.holdings[r.bbl] = { ...structuredClone(empty), ...(h.occ !== undefined ? { occ: 0.95 } : {}), tenants: ["office", "retail", "industrial"].filter((u) => E.useRentableSf(rec, u) > 0).map((u) => ({
+        ...street.find((x) => x.use === u && !x.defaulted), rentPsf: E.useRentPsfYr(rec, g.econ, h.condition, u, h.condIdx), sf: Math.round(E.useRentableSf(rec, u)), startM: g.month, endM: g.month + 84, freeUntilM: g.month, baseStopPsf: undefined })) };
+      E.touched?.(g);
+      const full = E.ownedHoldingValue(g, P, g.holdings[r.bbl]);
+      if (!(now < full)) { dear++; console.log(`     ${j.use} ${r.bbl}: ${M(now)} empty, ${M(full)} let${h.taxAbate ? `, with ${Math.round(100 * h.taxAbate.pct)}% off its property tax until month ${h.taxAbate.untilM}` : ""}`); }
       g.holdings[r.bbl] = h; E.touched?.(g);
       seen++; kinds.add(j.use);
       const wrong = Math.abs(v.value / now - 1) > 0.01, apart = Math.abs(v.value / r.appraised - 1) > 0.05;
@@ -117,7 +125,7 @@ check(dearLots >= 1, `${dearLots} small buildings on dear land opened`);
 check(gaps.every((x) => Math.abs(x) < 0.05), `leased, each is read within 5% of its own appraisal (${gaps.map((x) => `${x < 0 ? "" : "+"}${Math.round(100 * x)}%`).join(", ")})`);
 shares.sort((a, b) => a - b);
 const pct = (x) => `${Math.round(100 * x)}%`;
-check(asked >= 6, `${asked} schemes asked; sold empty they bring ${pct(shares[0])} to ${pct(shares.at(-1))} of their let value, ${pct(shares[shares.length >> 1])} at the middle`);
+check(asked >= 6, `${asked} schemes asked; sold empty they bring ${pct(shares[0])} to ${pct(shares.at(-1))} of the builders' study of it let, ${pct(shares[shares.length >> 1])} at the middle`);
 check(dear === 0, `every one is worth less empty than let (${dear} not)`);
 check(moved === 0, `asking changes nothing (${moved} did)`);
 check(seen >= 5 && kinds.size >= 2, `${seen} opened empty (${[...kinds].join(", ")})`);

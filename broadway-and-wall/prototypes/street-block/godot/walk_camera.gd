@@ -41,6 +41,11 @@ func reset() -> void:
 	_ready = false
 
 
+# the mouse wheel: nearer or further
+func wheel(nearer: bool) -> void:
+	zoom = clampf(zoom * (0.9 if nearer else 1.0 / 0.9), 0.5, 3.0)
+
+
 static func look(yaw: float, pitch: float) -> Basis:
 	return Basis.from_euler(Vector3(clampf(pitch, -LOOK_LIMIT, LOOK_LIMIT), yaw, 0.0))
 
@@ -106,22 +111,36 @@ func place(delta: float, snap: bool) -> void:
 	var soft := hard
 	for a in [-0.35, -0.17, 0.17, 0.35]:
 		soft = minf(soft, lerpf(_free(head, head + (to - head).rotated(Vector3.UP, a)), 1.0, absf(a)))
-	if hero._in_vehicle(head.lerp(to, minf(_reach, hard))):
-		soft = minf(soft, _reach * 0.7)
+	# a car or a passer-by stands in its place: as far out as there is room before them
+	var room := hard
+	while room > 0.15 and hero._in_vehicle(head.lerp(to, room)): room -= 0.1
 	if snap:
-		_reach = soft
+		_reach = minf(soft, room)
 	else:
+		if room < _reach: _reach = lerpf(_reach, room, 1.0 - exp(-delta * 8.0))
+		soft = minf(soft, maxf(room, _reach))
 		_reach = lerpf(_reach, soft, 1.0 - exp(-delta * (18.0 if soft < _reach else 4.0)))
 	_reach = minf(_reach, hard)
 	eye = head.lerp(to, _reach)
 	if _first > 0.0:
 		eye = eye.lerp(_base + Vector3(0, HEAD, 0), smoothstep(0.0, 1.0, _first))
 	eye.y = maxf(eye.y, hero._floor(eye) + 0.3)
+	eye.y += _over(eye)
 	var view := look(yaw, pitch)
 	var cam: Camera3D = city.cam
 	cam.global_transform = Transform3D(view, eye)
 	cam.fov = _fov
 	_fade(view, tilted)
+
+
+# how far up it goes to look over a car it is at, a little before it gets there
+func _over(p: Vector3) -> float:
+	var up := 0.0
+	for e in hero._props_near(p, 2.0):
+		if e.size() < 5 or not e[4]: continue
+		var out: float = (e[0] as Vector2).distance_to(Vector2(p.x, p.z)) - float(e[1])
+		up = maxf(up, (float(e[2]) + float(e[3]) + SKIN - p.y) * (1.0 - smoothstep(0.1, 0.9, out)))
+	return up * (1.0 - _first)
 
 
 func _want_back(speed: float) -> float:
@@ -157,7 +176,7 @@ func _free(a: Vector3, b: Vector3) -> float:
 	var leaves: float = hero._leaves(a, d, l + SKIN)
 	if leaves < l + SKIN:
 		most = clampf((leaves - SKIN) / l, 0.0, 1.0)
-	var hit: Dictionary = hero._ray(a, d, l + SKIN * 2.0, true)
+	var hit: Dictionary = hero._ray(a, d, l + SKIN * 2.0, true, true)
 	if hit.is_empty():
 		return most
 	# keep the skin square to the wall, so the eye slides along it

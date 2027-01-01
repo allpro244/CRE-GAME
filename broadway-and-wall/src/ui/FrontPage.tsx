@@ -3,6 +3,7 @@ import { ceremonyOf, useStore } from "@/state/store";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { START_YEAR } from "@/shared/types";
+import { newsWaiting } from "@/state/newsAway";
 import type { GameState } from "@/shared/engineTypes";
 import { GODOT, frontView, siteWatch } from "@/godot/bridge";
 import { usd, sf } from "@/ui/format";
@@ -52,11 +53,12 @@ function useShown(on: boolean, bbl: string, as: "page" | "card", at: () => { lef
 export function BuildingOpened({ bbl, queue, close }: { bbl: string; queue: number; close: () => void }) {
   useNativeReads();
   const wait = useCardWait()(bbl), box = useRef<HTMLDivElement>(null), on = useOnScreen(box);
-  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels), away = useStore((s) => s.newsAway);
   const o = ceremonyOf(game, parcels, bbl, true);
   // (of two that open in one month the first card is the first building: the other's is still waiting behind it)
   const at = game.holdings[bbl]?.deliveredM ?? game.month;
-  const before = (b: string, m?: number) => b !== bbl && m !== undefined && m <= at && !game.alerts?.some((a) => a.kind === "delivered" && a.bbl === b);
+  const waiting = newsWaiting(game, away);
+  const before = (b: string, m?: number) => b !== bbl && m !== undefined && m <= at && !waiting.some((a) => a.kind === "delivered" && a.bbl === b);
   const first = !Object.values(game.holdings).some((h) => before(h.bbl, h.deliveredM))
     && !game.exits.some((e) => game.propertyLog?.[e.bbl]?.some((x) => x.kind === "delivered" && x.m >= e.boughtM && x.m <= e.soldM));
   const big = (!!parcels && deliveryWorthCeremony(game, parcels, bbl)) || first;

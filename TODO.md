@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
+- [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
+- [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
+- [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
+- [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
+
 ## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
 - [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
 - [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.

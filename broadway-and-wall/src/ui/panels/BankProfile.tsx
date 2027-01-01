@@ -150,7 +150,7 @@ export function BanksPage() {
       {view === "market" ? <CreditMarket /> : <>
       <CreditTop market={() => setView("market")} />
       <LoansDue />
-      {/* ONE TABLE OF LENDERS, lowest rate first: the loan each is quoted by
+      {/* ONE TABLE OF LENDERS, cheapest all in first: the loan each is quoted by
           (ui/lenderQuote.ts, the same one City shows) with its terms, all-in rate and advance,
           whether it is lending and why not, and what you owe it. A row opens
           the lender's whole file. */}

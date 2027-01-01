@@ -8,6 +8,9 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
+#include "res://roof_look.gdshaderinc"
+global uniform vec4 photo_look;
+#include "res://wall_look.gdshaderinc"
 global uniform float city_wet;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
@@ -15,14 +18,27 @@ uniform vec3 kinds[128];
 uniform float lamp_gain = 0.12;   // mason.gd: how far a lamp outshines the day (evening raises it)
 
 varying flat vec3 v_kind;
+varying flat float v_own;   // a number that is this building's: each has its own batch of paint
 varying vec3 w_p;
 varying vec3 w_n;
+varying flat float v_roof;    // the photographic look: what a roof face is made of (roof_look.gdshaderinc), 0 on all else,
+varying flat vec3 v_first;    // the corner its face begins at,
+varying vec3 v_at;            // and where on it this is
 
 void vertex() {
 	v_kind = kinds[clamp(int(round(COLOR.a * 255.0)), 0, 127)];
+	vec3 paint = COLOR.rgb;
 	COLOR.rgb = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
+	v_own = fract(dot(COLOR.rgb, vec3(97.0, 57.0, 131.0)));
 	w_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_roof = 0.0;
+	if (photo_look.x > 0.5) {
+		v_roof = roof_paint(paint, COLOR.rgb, v_kind, w_n.y, w_p.y);
+		v_at = roof_corner(VERTEX_ID);
+		v_first = vec3(w_p.xz, v_at.z);
+		if (v_roof == 0.0 || v_roof == ROOF_PAVE) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
+	}
 }
 
 // 1 on a joint of width w every p metres; a pixel covers f metres
@@ -36,12 +52,25 @@ void fragment() {
 	bool lies = abs(n.y) > 0.72;
 	vec2 along = lies ? vec2(1.0, 0.0) : normalize(vec2(-n.z, n.x) + vec2(1e-5, 0.0));
 	vec2 u = lies ? w_p.xz : vec2(dot(w_p.xz, along), w_p.y);
-	float f = max(length(pixel_share*dFdx(w_p)), length(pixel_share*dFdy(w_p)));   // metres a pixel
+	vec3 px = pixel_share*dFdx(w_p), py = pixel_share*dFdy(w_p);
+	float f = max(length(px), length(py));   // metres a pixel
+	vec3 bent = abs(pixel_share*dFdx(n)) + abs(pixel_share*dFdy(n));
 	vec3 alb = COLOR.rgb;
 	float rough = v_kind.x;
 	float metal = v_kind.y;
 	int grain = int(v_kind.z + 0.5);
-	// slow, faint weathering, so that no long wall is one flat tone
+	if (photo_look.x > 0.5 && (grain == 4 || (!lies && grain < 4))) {   // the photographic look's upright faces, and all leaves
+		// A face that is shaded round (a bush, the bent corner of a brick wall) has a direction of its own at every point, and far
+		// from the middle of the town a metre on it would be hundreds "along" that: it is measured along the nearer axis of the map.
+		vec2 line = along;
+		if (!lies && bent.x + bent.y + bent.z > 2e-5) line = abs(n.x) > abs(n.z) ? vec2(0.0, sign(n.x)) : vec2(-sign(n.z), 0.0);
+		if (!lies) u.x = dot(w_p.xz, line);
+		vec2 wide = lies ? vec2(length(vec2(px.x, py.x)), length(vec2(px.z, py.z))) : vec2(length(vec2(dot(px.xz, line), dot(py.xz, line))), length(vec2(px.y, py.y)));
+		vec2 lean = wall_face(u, wide, v_kind, v_own, alb, rough);
+		vec3 turn = lies ? vec3(lean.x, 0.0, lean.y) : vec3(along.x * lean.x, lean.y, along.y * lean.x);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(turn, 0.0)).xyz);
+		grain = 0;
+	} else   // slow, faint weathering, so that no long wall is one flat tone
 	alb *= 0.95 + 0.10 * csn_noise(u * vec2(0.23, 0.11) + 3.7);
 	if (grain == 1) {   // brick: three courses to 0.2 m, stretchers half over
 		float row = floor(u.y / 0.0667);
@@ -64,11 +93,16 @@ void fragment() {
 		float near = 1.0 - smoothstep(0.08, 0.35, f);
 		float l = csn_noise(w_p.xz * 5.3 + w_p.y * 3.1) * 0.6 + csn_noise(w_p.xy * 11.0 + w_p.z * 4.0) * 0.4;
 		alb *= mix(1.0, 0.62 + 0.76 * l, near);
-	} else if (grain == 5) {   // grit: gravel, asphalt, render
+	} else if (grain == 5 && (v_roof < 0.5 || photo_look.x < 0.75)) {   // grit: gravel, asphalt, render
 		float near = 1.0 - smoothstep(0.02, 0.08, f);
 		alb *= mix(1.0, 0.82 + 0.36 * csn_noise(u * 21.0), near);
 	} else if (grain == 6) {   // a lamp, a lit window
 		EMISSION = COLOR.rgb * lamp_gain;
+	}
+	if (v_roof > 0.5) {
+		vec2 lean = vec2(0.0);
+		roof_face(v_roof, w_p.xz, v_at, v_first, VERTEX, f, pixel_share, photo_look.x > 0.75, alb, rough, lean);   // (the low settings: tones alone)
+		if (lean != vec2(0.0)) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
 	}
 	// rain darkens what faces up and leaves a sheen
 	float wet = city_wet * smoothstep(0.4, 0.9, n.y);

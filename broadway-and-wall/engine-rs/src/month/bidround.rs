@@ -302,8 +302,10 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
         left[ri] = k.L.unwrap().0;
         able.push(ri);
     }
-    let tickets = room::tickets_of(s, lp, recs, &able);
-    let money = room::deployables_of(s, lp, recs, &able);
+    // (a firm's ticket is struck on the same money: in one scope its balloons are read once for the two)
+    let books = room::scope_on(s);
+    let (money, tickets) = (room::deployables_of(s, lp, recs, &able), room::tickets_of(s, lp, recs, &able));
+    drop(books);
     let lookers: Vec<Looker> = able.into_iter().zip(tickets).zip(money).map(|((ri, ticket), money)| {
         let r = &s.rivals[ri];
         Looker { r: ri, ticket, nap: super::napkin::Napkin::of(s, r, money), shop: beliefs::shop_of(s, &r.id).as_bytes()[1] - b'0' }

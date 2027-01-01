@@ -1586,7 +1586,7 @@ impl B<'_> {
             self.front(Wall::new([h.x0, y0], [1.0, 0.0]), l, &mut h, [i == 0, i == last]);
             hs[i] = h;
             let (a, b, ye) = (h.x0 + if i == 0 { 0.36 } else { 0.18 }, h.x1 - if i == last { 0.36 } else { 0.18 }, if h.g > 0 { h.ym } else { y1 });
-            let tone = if self.m.l == 2 { ["Roof~", "RoofB~"] } else { ["Roof", "RoofB"] }[if arcade { 0 } else { i % 2 }];
+            let tone = ["Roof", "RoofB"][if arcade { 0 } else { i % 2 }];
             self.flat(tone, h.x0, y0 + 0.02, h.x1, ye, h.rr);
             (self.bay, self.own) = (p, h.mat);
             self.dress(a, y0 + 0.5, b, ye - 0.42, h.rr, if i == last && h.k[0] == "pitch" { "street" } else { h.k[0] });
@@ -1702,7 +1702,6 @@ impl B<'_> {
         let (ym, r, ly, wx) = (y1 - gp, GH + (n as f64 - 2.0) * FL + if n > 2 { 0.1 } else { 0.0 }, y1 - y0, x1 - x0);
         self.area += wx * ((ly - gp) * n as f64 + gp * if g > 0 { n as f64 - 1.0 } else { 0.0 }) - (rt * 0.59) * (rt * 0.59) * n as f64;
         let p8 = ring(rf);
-        let tone = if self.m.l == 2 { "Roof~" } else { "Roof" };
         let ke = ne.min((ne / 2).max(2)); // the porch covers this many bays of the side street
         let (ws, we) = (Wall::new([x0, y0], [1.0, 0.0]), Wall::new([x1, c[1] + st / 2.0 + pj], [0.0, 1.0]));
         let pl = Block { n, rr, r, ns, ne, ms, me, ke, nm: ne - g };
@@ -1718,7 +1717,7 @@ impl B<'_> {
             let w = Wall::new([x1, ym], [0.0, 1.0]);
             self.cornice(w, 0.0, gp, r, Cornice { h: 0.6, pr: 0.35, step: pe / 4.0, breaks: &[0.6, gp - 0.6], ..CORNICE });
             self.keep(w, mat, 0.0, gp - 0.37, -0.36, 0.0, r + 0.6, r + 0.95, "bt"); self.coping(w, 0.0, gp - 0.3, r + 0.95, -0.42, 0.1, 0.14);
-            self.flat(tone, x0, ym, x1, y1, r);
+            self.flat("Roof", x0, ym, x1, y1, r);
             let k = rnd0(wx / 8.0, 1.0); // (the wing behind)
             for (i, (a, b)) in split(x0 + 0.45, x1 - 0.45, &vec![1.0; k]).into_iter().enumerate() { self.dress(a + 0.1, ym + 0.2, b - 0.1, y1 - 0.5, r, if i == k - 1 { "beds" } else { ["small", "plain"][(k - i) % 2] }) }
         } else { self.rear(Wall::new([x1, y1], [-1.0, 0.0]), wx, mat, PV, rr, GH, n, false, rr + 1.06, [1.0; 2]) }
@@ -1814,7 +1813,7 @@ impl B<'_> {
         z += 0.12 + 0.6 * k;
         self.cyl("Trim", cx, cy, 0.1, 0.19, z, z + 0.18, 6, true, false); self.cyl("Trim", cx, cy, 0.19, 0.02, z + 0.18, z + 0.18 + k, 6, true, false)
         }
-        self.flat(tone, x0, y0, c[0] - rf * 0.5, ym, rr); self.flat(tone, c[0] - rf * 0.5, c[1] + rf * 0.5, x1, ym, rr);
+        self.flat("Roof", x0, y0, c[0] - rf * 0.5, ym, rr); self.flat("Roof", c[0] - rf * 0.5, c[1] + rf * 0.5, x1, ym, rr);
         self.mansard(&pl, [ws, we], ym, c, rd, [ps, pe], zm, hm);
         // porch and tables round the corner
         if gr == 3 {
@@ -1856,7 +1855,7 @@ impl B<'_> {
         let (a, b) = (ring(i0), ring(s1));
         self.m.loft("Slate", &a, &a, pl.rr, z); self.m.loft("Slate", &a, &b, z, zt);
         let top: Vec<V3> = b.iter().map(|p| at(*p, zt)).collect();
-        self.m.poly(if self.m.l == 2 { "Roof~" } else { "Roof" }, &top);
+        self.m.poly("Roof", &top);
         // the edge of the flat top
         let (o, i) = (ring(s1 - 0.14), ring(s1 + 0.3));
         self.m.loft("Trim", &o, &o, zt - 0.14, zt + 0.24);

@@ -470,7 +470,7 @@ func _parts(name: String) -> Array:
 		"trees": return w.streets.tree_mmis if w and w.streets else []
 		"furniture": return w.streets.near_props if w and w.streets else []
 		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
-		"ground": return w.streets.ground_mis if w and w.streets else []
+		"ground": return w.streets.ground_mis + w.streets.photo_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
 		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
 	return []
@@ -593,6 +593,7 @@ func _absent(name: String) -> bool:
 	match name:
 		"sdfgi", "gihalf", "lightcopies": return not s.env or not s.env.sdfgi_enabled      # (off in every look since 27 December 2026)
 		"volfog": return not s.env or not s.env.volumetric_fog_enabled      # (the new look's haze is not made of it)
+		"wear": return not s.world or not s.world.streets or not s.world.streets.plain_roads.visible      # (nor its roads of a layer of wear)
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
 		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow

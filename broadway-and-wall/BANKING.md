@@ -465,12 +465,13 @@ every page ranks loans on the sum and calls it the all-in rate.
 
 | Cost | How it is worked out | Size |
 |---|---|---|
-| Signing a guarantee | the loss the lender itself expects on that loan: its loss curve at that loan to value (`Sheet::guarantee`), since a signer pays what the building does not. On land, the lender's own loss rate | about 0.3 to 0.4 points at 57% of value, 0.7 to 1.0 at 65 to 70% |
+| Signing a guarantee | a signer pays what the building does not. No source says how much that is a year, so it is taken to be as much as the lender expects to lose itself: its loss curve at that loan to value (`Sheet::guarantee`), a judgement. On land, the lender's own loss rate | about 0.3 to 0.4 points at 57% of value, 0.7 to 1.0 at 65 to 70% |
 | Paying down principal | money put into the loan earns the loan's rate; the owner's own money has to earn more (`dealview.rs equity_base` plus what that owner asks). The gap, for as long as the money is in, by the loan's own schedule. The appraisers' [Ellwood formula](https://arxiv.org/pdf/2512.05736), month by month | 0.1 to 0.4 points: least on an insurer's loan, paid down slowly, most on ten years of cheap agency money |
 
-The guarantee matches what is measured: recourse lowers a bank loan's rate ["by between 20 and 52 basis
-points"](https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf) at an average 57% of value. The
-banks' rates are not cut for it: they already match real banks', whose loans are mostly signed for.
+That matches the one measure there is: recourse lowers a bank loan's rate ["by between 20 and 52 basis
+points"](https://www.federalreserve.gov/econres/feds/files/2021079pap.pdf) at an average 57% of value. Over about 65%
+the game's is higher than that, and nothing measured says whether it should be. The banks' rates are not
+cut for it: they already match real banks', whose loans are mostly signed for.
 You have no return of your own in the game, so yours is the middle of what private owners ask.
 On your pages the all-in rate of a floating loan is its spread over the ten-year rate, like the town's
 comparison (`buy.rs floating_for`). It was today's short rate, so the page called a floating loan the cheapest
@@ -586,7 +587,7 @@ A cap that runs out before the loan is replaced at that day's price, from cash a
 borrower who can't pay floats uncapped and is asked again next month. You, the firms, the
 private owners and the portfolio loan all buy it the same way.
 
-**What is still not real.** Keystone writes 73.5% of new apartment loans by value (four towns, 70 years, 2027-01-01; 41% while it borrowed at a company's rate); agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Meridian makes 0.6% of new loans, against 28% while its money was priced too low and it lent at 1.15x; bond loans are 13% of what is owed in life. Its usual sheet went from 1.92 over the ten-year, the lowest but the agency's, to 2.29 (2.64 in life), behind the insurers (2.0), Alden (2.1) and First Harbor (2.25; banks ask 2.62 in life). Every borrower takes the cheapest lender that writes the loan, so nobody pays more for five interest-only years or for signing no guarantee. Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (`town 3`: 24 in 70 years). Competitors' and private owners' loans have no covenants. The banks that buy parts of a large loan are out of town and always there: in a bad year they too would hold back. A bank may lead a loan of which it keeps very little; many ask a lead bank to keep more, and no source gives a rule.
+**What is still not real.** (Four towns, 70 years, 2027-01-01.) Keystone makes 39.7% of new apartment loans by value, 37% to 42% by town, down from 76.1%; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). The limit does that and its price does not: it is still the cheapest by far (1.08 over the ten-year, insurers 1.88 and 1.99) and used 95% or more of its limit in 51 of the 76 years played on from year 50. In 2024 the two real agencies lent about $118 billion of the $140 billion they were allowed. Meridian makes 2.5% of new loans, up from 0.8% and against 28% while its money was priced too low; bond loans are 13% of what is owed in life. Its usual sheet, 2.48, is now close to what bond loans cost in life, 2.43 in a [Federal Reserve paper](https://www.federalreserve.gov/econres/feds/files/2022050pap.pdf) of loans made from 2012 to 2019 that has banks at 2.27 and insurers at 2.18 (it does not say over which rate). What the game's two insurers ask looks low against that, and the local banks' 2.1 to 2.3 looks right: the 2.62 quoted here before is from [an older paper](https://www.federalreserve.gov/econres/feds/files/2019079pap.pdf) that measures floating loans over the short rate. The cheapest lender still takes the whole loan. In life lenders a little dearer win some, so a quarter of a point takes the bond lender's share from 16% to 10% and not to nothing ([Glancy and others](https://davidglancy.github.io/ResearchPapers/GkknSegmentation.pdf)). Cordage, the dearest, makes 21.8% of new loans, up from 17.0%. A firm's or a private owner's guarantee is priced and never called: nobody but you pays one in a default. One failed construction loan can be larger than the lender's capital (Alden wrote off $701 million in one year in `city 21` and its construction rates passed 20% for four years; a local bank's property desk bears 27% of a loss, so it did not fail). Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (24 in `town 3` when first measured; 18 in all four towns in this run, 12 of them in `city 21`). Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
 ## Missed payments, default and foreclosure: one rulebook (2026-12-31)
 
@@ -610,12 +611,14 @@ counts the unpaid interest with the loan. A loan you bought from a bank still en
 owner's missed interest goes on its loan with no count of what would bring it current, and its building is sold at the lender's asking
 price, not at an auction.
 
-**How often loans fail** (four towns, 70 years each, before and after this change). Loans late or in default: 0.34, 0.06, 0.05 and 0.10%
-in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.24, 0.12, 0.04 and 0.01% after. Written off: 0.004 to 0.03% of the loans a
-year before, 0.002 to 0.02% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
+**How often loans fail** (four towns, 70 years each, before and after this change and the construction one). Loans late or in default:
+0.20, 0.02, 0.15 and 0.28% in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.13, 0.04, 0.04 and 0.08% after. The worst year
+was 13.1% before and 2.0% after, each in one town. Written off: 0.004 to 0.04% of the
+loans a year before, 0.001 to 0.01% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
 ([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/delallnsa.htm)), and 0.45% a year written off
-([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/chgallnsa.htm)). Firms and owners still borrow little: new loans to
-private owners are 20 to 45% of value, up from 5 to 24% now that owners count expected growth as firms do, and firms' are 41 to 50%.
+([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/chgallnsa.htm)). Firms and owners still borrow little for a bad year to
+reach their lenders: new loans to private owners are 52 to 55% of value, up from 38 to 46% now that owners count expected growth as firms
+do, and firms' are 50 to 52%.
 
 ## The portfolio loan is a loan like any other (2069 report)
 

@@ -7,6 +7,7 @@ This page is an index. Read only the rows your task touches.
 | Touching | Read first |
 |---|---|
 | The engine, the economy, money | `broadway-and-wall/CLAUDE.md` |
+| Anything new that firms, owners, lenders or tenants can do | what the owner has already decided on it: search `TODO.md` and `broadway-and-wall/ECONOMY_REALISM_AUDIT.md` for "owner" and your topic |
 | Running tests, opening a PR, **merging** | `docs/agents/merging.md` |
 | Godot, Windows builds, the benchmark, speed, graphics settings | `docs/agents/godot.md`, then `broadway-and-wall/CPU_SCALING_PLAN.md` for speed |
 | Facades, rooftops, light, how the city looks | `docs/agents/godot.md` and `GRAPHICS.md` |
@@ -36,6 +37,7 @@ Either spelling works (`snake_case`, `camelCase`), and the list of uses is compl
 - **Don't make the owner wait.** Never leave a job past about twice its expected time; say so when you pass it, with what is left. Never hand the owner something you could do yourself.
 - **Check the machine first.** "On my PC", "my graphics card", Windows: a cloud container can't do it. Say so in the first reply.
 - **Same game on every PC.** A month is byte-identical on any core count. Graphics scale, the simulation never does.
+- **Private owners can do nothing but sell.** They never buy and never bid: not on listings, off market, at auctions or on your buildings. Only firms and the player buy. Settled: a realism finding does not reopen it.
 - **Gone for good, never bring back:** selling a stake in a building, in any form (the one partner left is the trust a wound-down fund leaves on a deed); the browser build; the TypeScript engine; Unreal and Bevy; Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches.
 - **Course check** (`course-check` skill) at the start, after a surprise, and before saying done.
 - **Save tokens.** Search or read line ranges in long files, pipe long output through `tail`, use subagents only for parallel work, never open `archive/` unless asked. One task per session. Long-lived facts go in repo files, not Claude memory.

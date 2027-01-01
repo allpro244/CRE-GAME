@@ -88,14 +88,14 @@ if (h && rec) {
   const roof = E.PROGRAMS.find((p) => p.part === "roof");
   const opts = E.partGrades(rec, "roof");
   check(opts[0].same && Math.abs(opts[0].spec - 0.15) < 1e-9 && opts.length === 2 && opts[1].spec === 0.5, `a Value roof can go back as Value or up to Standard: ${opts.map((o) => o.label).join(", ")}`);
-  const bad1 = E.startProgram(g, parcels, lot, "roof", 0.95);
+  const bad1 = E.startPrograms(g, parcels, lot, [{ id: "roof", grade: 0.95 }]);
   check(!!bad1.err, `two grades up is refused: ${bad1.err}`);
   const want = E.programCost(rec, g, roof, 0.5);
   check(want > E.programCost(rec, g, roof), "a Standard roof costs more than a Value one");
   const fx = E.programEffect(g, rec, h, roof, 0.5);
   check(fx.partTo > E.partNew(rec, g.month, "roof"), `it lands above a new Value roof: ${fx.partTo.toFixed(3)}`);
   const cash0 = g.cash + (g.loc?.balance ? -g.loc.balance : 0);
-  const st = E.startProgram(g, parcels, lot, "roof", 0.5);
+  const st = E.startPrograms(g, parcels, lot, [{ id: "roof", grade: 0.5 }]);
   check(!st.err, `the Standard roof starts ${st.err ?? ""}`);
   if (!st.err) {
     g = st.s;

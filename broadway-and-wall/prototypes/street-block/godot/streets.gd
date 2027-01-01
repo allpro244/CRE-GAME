@@ -2611,7 +2611,7 @@ const TREE_FAR := 700.0          # metres: beyond, a tree draws its coarse far c
 const TREE_LIT := TREE_FAR       # which of a tree's copies stands in the bounced light, by where its range begins (_spare_light)
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const ONE_ROW := 3.9             # metres from kerb to middle: a street this wide has one parked row (2.2 m) and two ways of 2.7 m
-const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
+const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi", "car_hatch"]
 const FULL := 0.94               # the share of the places at a kerb that are taken in the photographic look
 # Its paints, as a screen shows them, and their shares: white 26 of a hundred cars in New York, black 23, grey 23, silver 8
 # (iSeeCars 2023), the rest mostly blue and red.
@@ -3608,8 +3608,12 @@ func _stand_cars() -> void:
 		_car_rows[_cars_in] = {}
 		var others: int = W.props.size()
 		_car_reach = _photo_reach if _cars_in else [CAR_SHADE, CAR_MID]
+		var rows := {}
 		for kind in LIFE_CARS:
-			_car_rows[_cars_in][kind] = _photo_cars(kind) if _cars_in else xf.get(kind, {})
+			if _cars_in: _photo_cars(kind, rows)
+			else: rows[kind] = xf.get(kind, {})
+		for kind in LIFE_CARS:
+			_car_rows[_cars_in][kind] = rows.get(kind, {})
 			_stand(kind, _car_rows[_cars_in][kind], under)
 		_reach_as(others)
 	for k in _car_lots: _car_lots[k].visible = k == _cars_in
@@ -3631,7 +3635,7 @@ func _show_cars() -> void:
 	_stand_cars()
 	for c in away:
 		var at: Vector3 = c[4].origin
-		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[0] == c[0] and e[2] >= 0)
+		var same := cars_near(Vector2(at.x, at.z), 0.5).filter(func(e): return e[2] >= 0)      # (of whatever kind: _photo_cars)
 		c.assign(same[0] if same else [])
 		if same: take_car(c)
 
@@ -3641,26 +3645,38 @@ func parked(kind: String) -> Dictionary:
 	return _car_rows[_cars_in][kind] if _car_rows.has(_cars_in) else xf.get(kind, {})
 
 
-func _photo_cars(kind: String) -> Dictionary:
-	var stood := {}      # a square of 4 m -> which paint the car of this kind has there: no two alike stand nose to tail
-	var out := {}
+# What stands for the photographic look in the places `kind` has, into `out` (a car's kind -> cell -> [[where, paint]]). From High up a third of them
+# have the other car of that size: for a sedan a hatchback, for an SUV a people carrier (the cab's body in any other paint, its roof light
+# and letters folded away: life_vehicle.gdshaderinc). No two of a body stand nose to tail where the other could, no two of a paint within
+# 12 m, and none quite in line with the next.
+const OTHER_BODY := {"car_sedan": "car_hatch", "car_suv": "car_taxi"}
+func _photo_cars(kind: String, out: Dictionary) -> void:
+	var stood := {}      # a square of 4 m -> what this put there: its paint, and 16 more for the other body
+	var other: String = OTHER_BODY.get(kind, "") if _opens() else ""
 	for lot in [xf.get(kind, {}), _spare.get(kind, {}), _more_rows.get(kind, {}) if _cars_in == 2 else {}]:
 		for cell in lot:
 			for x in lot[cell]:
 				var o: Vector3 = x[0].origin
 				if _roads != null and _roads.on_walk(Vector2(o.x, -o.z), _car_len(kind)): continue
+				var swap := false
 				var paint := Color(0.89, 0.66, 0.20)      # (a cab)
+				var on: Vector3 = x[0].basis.z.normalized()
 				if kind != "car_taxi":
-					var on: Vector3 = x[0].basis.z.normalized()
-					var beside := [-12.0, -9.0, -6.6, -5.2, 5.2, 6.6, 9.0, 12.0].map(func(m): return stood.get(_square(o + on * m), -1))
+					var beside := [-6.6, -5.2, 5.2, 6.6, -12.0, -9.0, 9.0, 12.0].map(func(m): return stood.get(_square(o + on * m), -1))
+					if other != "":
+						var next := beside.slice(0, 4).filter(func(b): return b >= 0).map(func(b): return b > 15)
+						swap = hsh(o.x, o.z, 415) < 0.33
+						if swap in next and not (not swap) in next: swap = not swap
 					var i := 0 if kind == "car_van" and hsh(o.x, o.z, 412) < 0.5 else _a_paint(hsh(o.z, o.x, 413))      # (half the vans are a tradesman's)
 					for go in 4:
-						if not maxi(i, 1) in beside: break      # (the two whites are one)
+						if not (maxi(i, 1) in beside or maxi(i, 1) + 16 in beside): break      # (the two whites are one)
 						i = _a_paint(hsh(o.z, o.x, 414 + go))
 					paint = PAINTS[i][0]
-					stood[_square(o)] = maxi(i, 1)
-				out.get_or_add(cell, []).append([x[0], paint])
-	return out
+					stood[_square(o)] = maxi(i, 1) + (16 if swap else 0)
+				# (up to 13 cm farther from the curb, which is on its right, 15 cm along it, and a degree and a half askew)
+				var at := Transform3D(x[0].basis.rotated(Vector3.UP, 0.05 * (hsh(o.x, o.z, 416) - 0.5)),
+					o - x[0].basis.x.normalized() * 0.13 * hsh(o.z, o.x, 417) + on * 0.3 * (hsh(o.x, o.z, 418) - 0.5))
+				out.get_or_add(other if swap else kind, {}).get_or_add(cell, []).append([at, paint])
 
 
 func _square(at: Vector3) -> Vector2i: return Vector2i(roundi(at.x / 4.0), roundi(at.z / 4.0))
@@ -5684,7 +5700,7 @@ func _flush_yards(limit_us := 0) -> void:
 # Far off the cars on a cell's lots are one list and one shape, stretched to what each kind measures (car_walls.gd): a draw call a
 # cell and not one for each kind (330 of the small town's 4,500 from the air), of half the triangles. `lasts`: [kind, its own
 # farthest copy].
-const LIKE_SUV := {"car_sedan": Vector3(0.96, 0.83, 1.04), "car_suv": Vector3.ONE, "car_van": Vector3(1.05, 1.17, 1.16), "car_taxi": Vector3(1.02, 1.11, 1.08)}
+const LIKE_SUV := {"car_sedan": Vector3(0.96, 0.83, 1.04), "car_suv": Vector3.ONE, "car_van": Vector3(1.05, 1.17, 1.16), "car_taxi": Vector3(1.02, 1.11, 1.08), "car_hatch": Vector3(0.92, 0.85, 0.89)}
 func _one_far(cell: Vector2i, by_kind: Dictionary, lasts: Array) -> MultiMeshInstance3D:
 	var xs := []
 	var first := []

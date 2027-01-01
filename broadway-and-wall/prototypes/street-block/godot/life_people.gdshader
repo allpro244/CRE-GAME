@@ -50,7 +50,8 @@ mat4 bone(int b, int row) {
 void vertex() {
 	top_col = abs(INSTANCE_CUSTOM.rgb);
 	// (people.gd SHIRTS are as a screen shows them: taken for light, a black shirt was mid grey and the whole crowd washed out)
-	if (photo_look.x > 0.5) top_col = 0.9 * srgb(top_col);
+	// (and no cloth in the street is as pure as they are: a third of the way to grey)
+	if (photo_look.x > 0.5) { top_col = 0.85 * srgb(top_col); top_col = mix(vec3(dot(top_col, vec3(0.3, 0.59, 0.11))), top_col, 0.66); }
 	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
 	bool leaping = a >= 16.0;              // people.gd _jump: out of a car's way
@@ -139,6 +140,18 @@ vec3 bump(vec3 n, float h, vec3 pos, float k) {
 	return normalize(abs(det) * n - g);
 }
 
+// CREASES in what somebody wears, by where on the body: long ones down the legs, which bunch over the knee and the shoe, and slanted ones
+// across the back and round the sleeves, drawn together at the belt. 0 deep in one, 1 on its back.
+float creases(vec3 at, float high, float who) {
+	float legs = smoothstep(1.02, 0.94, high);
+	float knot = max(smoothstep(0.14, 0.0, abs(high - 0.50)), smoothstep(0.24, 0.06, high));
+	float lean = at.x * mix(6.0, -2.0, legs) * (fract(who * 7.0) < 0.5 ? 1.0 : -1.0);
+	float a = vnoise(vec3(at.x * 21.0, at.y * mix(11.0, 6.0, legs) + lean, at.z * 21.0) + who * 31.0);
+	float b = vnoise(vec3(at.x * 15.0, at.y * 44.0 + lean * 2.0, at.z * 15.0) + who * 57.0);
+	float fold = mix(a, b, mix(0.35, 0.75 * knot + 0.1, legs));
+	return smoothstep(0.12, 0.78, fold);
+}
+
 // what covers the legs in winter: tights (black, charcoal, navy, brown) or trousers
 vec3 winter_legs(bool trousers, float sd) {
 	float k = hash(sd * 67.3);
@@ -160,6 +173,10 @@ void fragment() {
 	float h = 0.0;            // the cloth's (or hair's) relief, metres-ish
 	float near = smoothstep(14.0, 4.0, length(VERTEX));   // the weave fades before it can shimmer
 	vec3 q = rest_p;
+	bool photo = photo_look.x > 0.5;
+	float fold = 0.5;
+	float crisp = photo_look.x > 0.75 && r != 2 && r != 3 && r != 4 && r != 21 && r != 10 ? smoothstep(60.0, 25.0, length(VERTEX)) : 0.0;
+	if (crisp > 0.0) fold = creases(q, rest_y, seed);
 	float ang = atan(q.x, q.z);
 	float lo = vnoise(q * 9.0 + seed * 50.0);              // a slow mottling: wear, light, folds
 	// skin: six tones across the human range (sRGB albedo of real skin, measured ~0.15-0.7)
@@ -221,6 +238,18 @@ void fragment() {
 			c = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, float(skin_base + k))).rgb;
 			skin = c;
 		}
+		if (photo && rest_y > 1.45) {
+			// A FACE is known across a street by its shade: the sockets of the eyes, under the nose, the mouth, the neck below the chin; and two
+			// men in five wear a beard. (metres from between the eyes: out to the side, up)
+			vec2 f = vec2(abs(q.x), q.y - (fem ? 1.554 : 1.641));
+			vec2 eye = (f - vec2(0.033, 0.004)) / vec2(0.021, 0.011);
+			vec2 nose = (f + vec2(0.0, 0.046)) / vec2(0.017, 0.008);
+			vec2 lips = (f + vec2(0.0, 0.071)) / vec2(0.025, 0.006);
+			float front = smoothstep(0.05, 0.10, -q.z);
+			float shade = 0.55 * exp(-dot(eye, eye)) + 0.35 * exp(-dot(nose, nose)) + 0.45 * exp(-dot(lips, lips)) + 0.16 * smoothstep(0.045, 0.075, f.x);
+			if (!fem && hash(seed * 87.3) < 0.4) c = mix(c, vec3(0.030, 0.023, 0.018), 0.62 * smoothstep(0.02, 0.07, -q.z) * smoothstep(-0.035, -0.058, f.y) * smoothstep(-0.140, -0.120, f.y));
+			c *= (1.0 - shade * front) * mix(1.0, 0.55, smoothstep(-0.108, -0.135, f.y));
+		}
 		h = vnoise(q * 900.0) * 0.15;
 		rough = 0.52; sh = 0.35;
 		BACKLIGHT = skin * 0.25;
@@ -245,6 +274,7 @@ void fragment() {
 		c *= 0.7 + 0.6 * st;
 		h = st;
 		rough = 0.35 + 0.3 * st; sh = 0.65;
+		if (photo) { c = c * vec3(1.0, 0.94, 0.88) * (0.45 + 0.75 * st); rough = 0.62; sh = 0.30; }      // (black hair is brown in the light, and no mirror for the sky)
 	} else if (r == 4) {
 		float sz = hash(seed * 17.9);
 		bool sneaker = sz > 0.75;
@@ -417,6 +447,13 @@ void fragment() {
 				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
 				c = tr * (0.8 + 0.5 * (lum - 0.42));
 				rough = 0.85; sh = 0.3; h = vnoise(q * 500.0) * 0.15;
+			} else if (photo && denim) {
+				// (the pack's jeans are as blue as the sky, and in the shade they shone: real ones give back 3 to 12 parts in a hundred, indigo,
+				// black or washed out to grey, with the picture's own seams and fading)
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				float k = hash(seed * 77.7);
+				c = (k < 0.45 ? vec3(0.040, 0.050, 0.078) : (k < 0.70 ? vec3(0.022, 0.023, 0.027) : vec3(0.100, 0.120, 0.155))) * clamp(0.45 + 1.9 * lum, 0.5, 1.7);
+				rough = 0.9; sh = 0.25;
 			}
 		}
 	} else if (r == 21) {
@@ -430,9 +467,16 @@ void fragment() {
 		rough = 0.4; sh = 0.6; h = 0.0;
 		ALPHA = t.a;
 		ALPHA_SCISSOR_THRESHOLD = 0.3;
+		if (photo) {
+			// (from a few metres on a pixel holds many strands, and what was cut at a third of them was full of holes)
+			ALPHA = min(t.a * mix(1.0, 3.5, smoothstep(2.0, 12.0, length(VERTEX))), 1.0);
+			c *= vec3(1.0, 0.94, 0.88) * 0.85; rough = 0.62; sh = 0.30;
+		}
 	}
-	if (near > 0.0 && h != 0.0) {
-		NORMAL = bump(NORMAL, h * 0.0012 * near, VERTEX, 1.0);
+	if (near > 0.0 && h != 0.0 || crisp > 0.0) {
+		NORMAL = bump(NORMAL, h * 0.0012 * near + fold * 0.011 * crisp, VERTEX, 1.0);
+		// (and little light gets into them)
+		c *= mix(1.0, 0.55 + 0.62 * fold, crisp);
 	}
 	if (city_snow > 0.3 && r != 2) {
 		// falling snow settles a little on what faces the sky: shoulders, hair, the tops of bags
@@ -444,5 +488,10 @@ void fragment() {
 	ALBEDO = photo_look.x > 0.5 ? 0.012 + 0.94 * c : c;      // (black cloth and hair give back two parts in a hundred)
 	ROUGHNESS = rough;
 	SPECULAR = sh;
-	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		// (cloth mirrors no more of the sky than its street sees)
+		mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, ROUGHNESS, METALLIC, AO);
+		IRRADIANCE = lit[0];
+		RADIANCE = lit[1];
+	} else IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

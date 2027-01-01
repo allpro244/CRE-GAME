@@ -844,6 +844,7 @@ func _demand_near(p: Vector2) -> float:
 
 const LongFrames := preload("res://long_frames.gd")
 const Layers := preload("res://layers.gd")
+const PhotoLook := preload("res://photo_look.gd")
 
 func _process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
@@ -1445,8 +1446,45 @@ const NEAR_MAX := 40
 const MID_MAX := 120
 
 
+# THE SHADE UNDER THEIR SHOES: a soft dark patch on the ground below each of those near by. In the shade of a street nothing else holds
+# somebody to the ground, and their own shadow in the sun leaves the heels out. From High up, with the photographic look.
+const UNDER_M := 45.0
+var _under: MultiMesh
+func _make_under() -> void:
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	fade.colors = PackedColorArray([Color(0.42, 0.42, 0.43), Color(0.60, 0.60, 0.61), Color.WHITE])
+	var disc := GradientTexture2D.new()
+	disc.gradient = fade
+	disc.fill = GradientTexture2D.FILL_RADIAL
+	disc.fill_from = Vector2(0.5, 0.5); disc.fill_to = Vector2(1.0, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	mat.disable_fog = true
+	mat.albedo_texture = disc
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(0.52, 0.82)
+	quad.material = mat
+	_under = MultiMesh.new()
+	_under.transform_format = MultiMesh.TRANSFORM_3D
+	_under.mesh = quad
+	_under.instance_count = NEAR_MAX + MID_MAX
+	_under.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = _under
+	mi.layers = Layers.SMALL
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.custom_aabb = AABB(Vector3(-1e5, -10.0, -1e5), Vector3(2e5, 20.0, 2e5))
+	add_child(mi)
+
+
 func _flush() -> void:
 	pend.sort_custom(func(a, b): return a[0] < b[0])
+	var shaded: bool = PhotoLook.has("tones") and not PhotoLook.lean
+	if shaded and _under == null: _make_under()
+	var n_under := 0
 	var n_near := 0; var n_mid := 0
 	for e in pend:
 		var i: int = e[1]
@@ -1470,6 +1508,10 @@ func _flush() -> void:
 		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
 		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = e[5]
 		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
+		if shaded and dist < UNDER_M and n_under < _under.instance_count and c.a < 8.0:      # (not below one who sits or leaps)
+			_under.set_instance_transform(n_under, Transform3D(basis, Vector3(p.x, e[4] + 0.012, -p.y)))
+			n_under += 1
+	if _under != null: _under.visible_instance_count = n_under
 	pend.clear()
 
 

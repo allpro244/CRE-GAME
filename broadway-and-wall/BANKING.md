@@ -136,7 +136,7 @@ banks keep a sourced floor (`capitalFloor`: a de novo bank's ~$20M × the CRE
 desk's 27%), in today's money since 2026-12-31.
 
 **A bank pays its owners out of what it earns (2026-12-31, `lenders.rs bank_dividend`).**
-70 cents of each dollar, what all insured US banks paid from 1984 to 2025
+70 cents of each dollar, what US commercial banks paid from 1984 to 2025
 ([FDIC](https://api.fdic.gov/banks/summary)), never past the year's profit and what it
 kept of the two before ([12 USC 60](https://www.law.cornell.edu/uscode/text/12/60)), and
 only out of capital past 1.15 times what it needs. The rest is what it grows on. Before,
@@ -484,8 +484,9 @@ sources (`tables.rs PRODUCT_ROWS`); the banks' and insurers' are a judgement. Th
 is tested on the loan asked, not on the most the lender would write.
 
 **Coverage at closing (2026-12-31).** 1.25x at Meridian, First Harbor and on Keystone's fixed
-loan, 1.15x on its floating one, at the capped rate. Keystone lends 80% of value at most and
-does not ease its coverage in good times. All three were 1.15x, with no source.
+loan, 1.15x on its floating one, at the capped rate. Keystone and Meridian lend 80% of value at
+most, and Keystone does not ease its coverage in good times. All three were 1.15x, and 82% of
+value, with no source.
 [Freddie Mac](https://mf.freddiemac.com/docs/kdeal_investor_presentation.pdf),
 [bond loans](https://www.wallstreetprep.com/knowledge/cmbs-loan/). Bowline's 1.20 and Alden's
 1.30 have no source.
@@ -509,7 +510,7 @@ them.
 
 Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
 
-**What is still not real.** Keystone writes 73% of new apartment loans by value (four towns, 70 years, 2026-12-31; 41% while it borrowed at a company's rate); agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Meridian makes 1% of new loans, against 28% while its money was priced too low and it lent at 1.15x; bond loans are 13% of what is owed in life. It asks 2.29 over the ten-year (2.64 in life), and the banks ask 2.1 to 2.3 (2.62 in life). Two likely reasons, neither tested: the banks here are too cheap, and every borrower takes the cheapest lender that writes the loan, so nobody pays more for five interest-only years or for signing no guarantee. Tidewater stays at the least a bank may hold, with a book of land loans and little else. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+**What is still not real.** Keystone writes 73.5% of new apartment loans by value (four towns, 70 years, 2027-01-01; 41% while it borrowed at a company's rate); agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Meridian makes 0.6% of new loans, against 28% while its money was priced too low and it lent at 1.15x; bond loans are 13% of what is owed in life. Its usual sheet went from 1.92 over the ten-year, the lowest but the agency's, to 2.29 (2.64 in life), behind the insurers (2.0), Alden (2.1) and First Harbor (2.25; banks ask 2.62 in life). Every borrower takes the cheapest lender that writes the loan, so nobody pays more for five interest-only years or for signing no guarantee. Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (`town 3`: 24 in 70 years). Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 

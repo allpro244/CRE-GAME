@@ -1432,7 +1432,7 @@ with the town: `loanScale` is the median built value over a $4M reference
 applies it to every product's minimum with a floor ($500K, the life
 company $750K, the conduit $1M), and the refinance desk's "below their
 minimum" line prints this town's number. The life company takes a standard
-building at a quarter point over its good-building sheet (`conditionOk`,
+building (at a quarter point over its good-building sheet until 2026-12-31; `conditionOk`,
 `minCondition: "standard"`); worn and obsolete still go to the banks and the
 fund. After, same tape: regional 47%, life company 18%, conduit 7% (36% of
 listings over $2.5M). `pnpm advance` gates it.

@@ -85,8 +85,8 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "The CMBS lender. Big loans and five interest-only years, but it closes the day markets wobble.",
     floating: false, ioM: 60, amortYears: 30, termM: 120,
     debtYield: 0.08, points: 0.010, recourse: false, prepay: "yieldmaint", prepayM: 108,
-    // https://www.wallstreetprep.com/knowledge/cmbs-loan/
-    minDSCR: 1.25, maxLTV: 0.85, minLoan: 2_000_000, window: true,
+    // 80% of value at most (3 points under maxLTV) https://www.wallstreetprep.com/knowledge/cmbs-loan/
+    minDSCR: 1.25, maxLTV: 0.83, minLoan: 2_000_000, window: true,
     // CMBS loan agreements test DSCR / debt yield as cash-management triggers, not an LTV maintenance covenant (Moody's / Trepp CMBS primers) [S~]
     ltvMaintenance: false,
   },

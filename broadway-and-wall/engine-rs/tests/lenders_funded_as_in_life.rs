@@ -121,8 +121,10 @@ fn coverage_and_leverage_as_published() {
         assert_eq!(quote::required_dscr(s, &p("agencyFixed"), None), 1.25);
         assert_eq!(quote::required_dscr(s, &p("agencyArm"), None), 1.15);
         assert!(quote::required_dscr(s, &p("conduit"), None) < 1.25);
-        let (loan, _) = quote::street_quote(s, &p("agencyFixed"), 2e7, 3.2e6, Some("multifamily"), None, Some("good"));
-        assert!(loan > 0.7 * 2e7 && loan <= 0.8 * 2e7 + 1.0, "the agency lends {loan} on 20,000,000");
+        for id in ["agencyFixed", "conduit"] {
+            let (loan, _) = quote::street_quote(s, &p(id), 2e7, 3.2e6, Some("multifamily"), None, Some("good"));
+            assert!(loan > 0.7 * 2e7 && loan <= 0.8 * 2e7 + 1.0, "{id} lends {loan} on 20,000,000");
+        }
         // a First Harbor loan made at 1.25 is held to 1.15 after, and the agency tests nothing
         assert_eq!(p("harbor").min_dscr, 1.25);
         assert_eq!(playerloans::coverage_test(s, &p("harbor"), 1.25, 1.25).0, 1.15);

@@ -369,7 +369,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
                   [<Gloss term="amortization">Amortization</Gloss>, p.ioM >= p.termM ? "Interest-only" : `${p.ioM ? `${termWord(p.ioM)} IO, then ` : ""}${p.amortYears} yr`],
                   ["Loan size", min && max ? `${usd(min)} to ${usd(max)}` : min ? `Min ${usd(min)}` : max ? `Max ${usd(max)}` : "Any"],
                   onIncome(p) && [<Gloss term="debt yield">Debt yield</Gloss>, `Min ${pc(p.debtYield, 1)}`],
-                  onIncome(p) && ["At closing", `DSCR min ${p.minDSCR.toFixed(2)}x, LTV max ${pc(p.maxLTV, 0)}`],
+                  onIncome(p) && ["At closing", `DSCR min ${p.minDSCR.toFixed(2)}x, LTV max ${pc(p.maxLTV - 0.03, 0)}`],   // (every lender writes 3 points under its covenant: playerquote.rs)
                   onIncome(p) && [<Gloss term="covenant">Covenants after closing</Gloss>, [
                     l.kind === "conduit" ? "Cash sweep 0.25x under closing DSCR, between 1.10x and 1.20x, tested quarterly"
                       : t.keepsDSCR > 0 ? `DSCR min ${t.keepsDSCR.toFixed(2)}x, tested ${t.testM ? "each December" : "quarterly"}` : "",
@@ -435,7 +435,7 @@ function BankFile({ l, back }: { l: Lender; back: () => void }) {
             <thead><tr><th></th><th className="n">{monthsIn === 0 ? "This year" : `Year to date, ${monthsIn} mo`}</th><th className="n">Last year</th></tr></thead>
             <tbody>
               <tr><td>Interest income</td><td className="n">{cur(inc.interest)}</td><td className="n">{prv(prev?.interest)}</td></tr>
-              <tr><td>Interest expense</td><td className="n">{cur(inc.funding, true)}</td><td className="n">{prv(prev?.funding, true)}</td></tr>
+              <tr><td>Interest expense{l.kind === "bank" ? ", net of Treasury bills" : ""}</td><td className="n">{cur(inc.funding, true)}</td><td className="n">{prv(prev?.funding, true)}</td></tr>
               <tr><td>Net charge-offs</td><td className="n">{cur(inc.losses, true)}</td><td className="n">{prv(prev?.losses, true)}</td></tr>
               {inc.others !== undefined && <tr><td>Excess losses, business and consumer loans</td><td className="n">{cur(inc.others, true)}</td><td className="n">{prv(prev?.others, true)}</td></tr>}
               <tr><td>Operating expenses</td><td className="n">{cur(inc.opex, true)}</td><td className="n">{prv(prev?.opex, true)}</td></tr>

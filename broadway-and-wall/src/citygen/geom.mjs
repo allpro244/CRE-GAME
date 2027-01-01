@@ -325,3 +325,85 @@ export function insetRingPerp(ring, d) {
   if (Math.abs(a1) < a0 * 0.15 || Math.sign(a1) !== Math.sign(ringArea(ring))) return null;
   return out;
 }
+
+export function inRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Shortest distance from a point to a ring's boundary. Used to ask whether a
+ * lot edge lies on the block perimeter — which is the same question as "does
+ * this edge face the street, or does it face the building next door".
+ */
+export function distToRing(p, ring) {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const L2 = ex * ex + ey * ey;
+    let t = L2 > 1e-12 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = p[0] - (a[0] + ex * t), dy = p[1] - (a[1] + ey * t);
+    const d = TM.hypot(dx, dy);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * PER-EDGE INSET THAT FOLLOWS THE SHAPE (street plan 5). `erode` clips the
+ * ring by one half-plane per edge, which is exact for a convex lot and
+ * destructive for any other: on an L-shaped or notched lot the half-plane of
+ * an edge beside the inside corner runs straight across the lot and cuts a
+ * whole wing away. Real tax lots are notched all the time (Manhattan: one lot
+ * in six over 5,000 sf), and that is why opening-day buildings stood in one
+ * corner of their lot behind a forecourt nobody built. This moves each edge
+ * in by its own setback and re-joins neighbouring edges where their offset
+ * lines meet — a mitred offset, the same shape smaller. Returns null when the
+ * offset is too deep for the shape (inverted, self-crossing or outside the
+ * lot), and the caller falls back to `erode`.
+ */
+export function offsetEdges(ring, dOf) {
+  const n = ring.length;
+  if (n < 3) return null;
+  const ccw = ringArea(ring) > 0;
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const len = TM.hypot(ex, ey);
+    if (len < 1e-9) return null;
+    const nx = ccw ? -ey / len : ey / len, ny = ccw ? ex / len : -ex / len;   // inward normal
+    const d = typeof dOf === "function" ? dOf(TM.atan2(ey, ex), i) : dOf;
+    lines.push({ p: [a[0] + nx * d, a[1] + ny * d], u: [ex / len, ey / len] });
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const L0 = lines[(i + n - 1) % n], L1 = lines[i];
+    const den = L0.u[0] * L1.u[1] - L0.u[1] * L1.u[0];
+    if (Math.abs(den) < 1e-6) { out.push(L1.p); continue; }          // collinear edges: no corner
+    const t = ((L1.p[0] - L0.p[0]) * L1.u[1] - (L1.p[1] - L0.p[1]) * L1.u[0]) / den;
+    const q = [L0.p[0] + L0.u[0] * t, L0.p[1] + L0.u[1] * t];
+    // a mitre past four times the setback at a needle corner is a spike
+    if (TM.hypot(q[0] - ring[i][0], q[1] - ring[i][1]) > 40) return null;
+    out.push(q);
+  }
+  const a1 = ringArea(out), a0 = ringArea(ring);
+  if (Math.sign(a1) !== Math.sign(a0) || Math.abs(a1) < Math.abs(a0) * 0.05 || Math.abs(a1) > Math.abs(a0)) return null;
+  for (const v of out) if (!inRing(v, ring) && distToRing(v, ring) > 0.05) return null;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    const p1 = out[i], p2 = out[(i + 1) % n], p3 = out[j], p4 = out[(j + 1) % n];
+    const d1 = (p4[0] - p3[0]) * (p1[1] - p3[1]) - (p4[1] - p3[1]) * (p1[0] - p3[0]);
+    const d2 = (p4[0] - p3[0]) * (p2[1] - p3[1]) - (p4[1] - p3[1]) * (p2[0] - p3[0]);
+    const d3 = (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
+    const d4 = (p2[0] - p1[0]) * (p4[1] - p1[1]) - (p2[1] - p1[1]) * (p4[0] - p1[0]);
+    if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return null;
+  }
+  return out;
+}

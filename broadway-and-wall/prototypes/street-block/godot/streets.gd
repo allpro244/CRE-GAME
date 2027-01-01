@@ -2094,7 +2094,8 @@ func _built_at(p: Vector2) -> float:
 		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
 			var m: Dictionary = stood.get(it[3], {})
 			if m.is_empty(): return float(it[2])
-			if Geometry2D.is_point_in_polygon(p, m.quad): return float(m.h)
+			for part in W.mason.parts(m):
+				if Geometry2D.is_point_in_polygon(p, part[0]): return part[1]
 	return 0.0
 
 
@@ -3833,7 +3834,7 @@ var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is 
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = game.get(bbl, {})
 	var m: Dictionary = _stands(bbl)
-	if not m.is_empty() and not W._open_site(d): return [m.quad] + m.yards
+	if not m.is_empty() and not W._open_site(d): return W.mason.parts(m).map(func(p): return p[0]) + m.yards
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
@@ -3841,12 +3842,7 @@ func _lot_footprints(bbl: String) -> Array:
 		for tier in W._tiers_of(d):
 			if tier[1]<0.5: base.append(tier[0])
 		if not base.is_empty(): return base
-		if d.get("fp") is Array and d.fp.size()>=3:
-			return [W._ccw(W._pts(d.fp))]
-		var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
-		var cov: float = clamp(float(d.get("cov", 0.78)), 0.3, 1.0)
-		var off := Geometry2D.offset_polygon(W._ccw(lot), -sqrt(W._area(lot)) * (1.0 - sqrt(cov)) * 0.5)
-		return [off[0]] if off.size() > 0 else [lot]
+		return [W._footing(d, W.lot_ring.get(bbl, PackedVector2Array()))]
 	return _payload_feet.get(bbl, [])
 
 
@@ -3908,7 +3904,7 @@ func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = game.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),_stands(bbl).get("quad")])]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("fill",d.get("cov","-")),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors"),_stands(bbl).get("quad")])]
 
 
 func dress_lot(bbl: String) -> void:

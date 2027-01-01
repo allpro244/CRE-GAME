@@ -67,6 +67,9 @@ const send = (m: object) => {
   if (items && t in worn) { worn[t] = items; wornSubs.forEach((f) => f()); }
 };
 
+/** The program closes (only the Godot shell can: a page in a browser has no such button). */
+export const quitProgram = () => send({ t: "quit" });
+
 // WHAT A BUILDING THAT STANDS WEARS: its works, wear and grade, empty shops, opening bunting, a job in it. The desk copies
 // them from the city (desk_preview.gd _standing), so its picture is as old as the lists the city was last sent.
 type Item = { bbl: string };
@@ -381,7 +384,7 @@ export function startGodotBridge() {
     cachedScheme = cachedSkin = "";
     lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
     try {
-      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed);
+      (city as unknown as { landmarks: unknown }).landmarks = landmarks(c.buildings3d as BuildingVolume[], city.source.origin, c.seed, new Map(city.buildings.filter((b) => b.was || b.fill).map((b) => [b.bbl, b.fill ?? b.ring])));
     } catch (e) { console.warn("godot: landmarks failed", e); }
     send({ t: "city", city });
     finishKey = ""; dynKey = ""; namesKey = "";

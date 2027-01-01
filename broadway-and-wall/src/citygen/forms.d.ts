@@ -20,3 +20,10 @@ declare module "@/citygen/forms.mjs" {
   export function formMetrics(footprint: Ring, tiers: MassingTier[], hM: number): { retained: number; skin: number };
   export function formsFor(o: FormIn & { floors: number; savedForm?: string }): (PlayerForm & { tiers: MassingTier[]; retained: number; skin: number })[];
 }
+// Plain geometry in metres (citygen/geom.mjs).
+declare module "@/citygen/geom.mjs" {
+  export function inRing(p: [number, number], ring: [number, number][]): boolean;
+  export function distToRing(p: [number, number], ring: [number, number][]): number;
+  /** Each side moved in by its own distance, the shape kept: null where that is too deep for it. */
+  export function offsetEdges(ring: [number, number][], d: number | ((angle: number, i: number) => number)): [number, number][] | null;
+}

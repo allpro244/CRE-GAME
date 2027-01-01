@@ -17,7 +17,7 @@ const VIEW: readonly [string, string][] = [
   ["Ctrl K or Cmd K", "Search"],
   ["M", "Map only"],
   ["P", "Photo mode"],
-  ["Esc", "Close"],
+  ["Esc", "Close, or the menu"],
   ["Alt Left", "Back"],
   ["?", "All keys"],
 ];

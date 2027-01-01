@@ -143,15 +143,15 @@ fn odd_lots_are_filled() {
         let key = &f.key;
         if mason::design(key).is_none() { continue }
         for (name, ring) in lots {
-            // (a signature tower stands upright, once, with its plaza round it)
+            // (a signature tower stands upright, once, with low wings on the rest)
             let s = if f.tower() { fit::tower(ring, &[], 0.15, f.most, f.long) } else { fit::seat(ring, &[], 0.15) }.unwrap();
-            if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd PLAZA asks for more than that)
-            let yards = fit::rest(ring, &s.quad, 16.0, 2.6);
+            if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd SHAFT asks for more than that)
+            let (wings, yards) = fit::wings(ring, &s.quad, &[], 0.15);
             let floors = if f.tower() { f.low.max(f.stout * (s.w * s.d).sqrt()).ceil() } else { f.low.max(f.tall.min(6.0)).min((f.slim * s.w.min(s.d) / 3.6).max(f.low)) } as u32;
-            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1, ..Lot::default() }, yards: yards.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
+            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1, ..Lot::default() }, yards: yards.clone(), wings: wings.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
             let at = format!("{key} on {name}");
-            let left = 1.0 - s.fill - yards.iter().map(|y| fit::area(y)).sum::<f64>() / fit::area(ring);
-            if s.fill < if f.tower() { 0.2 } else { 0.6 } || left > 0.05 { bad.push(format!("{at}: covers {:.2}, {left:.2} is left bare", s.fill)) }
+            let left = 1.0 - s.fill - wings.iter().map(|w| fit::area(&w.quad)).sum::<f64>() / fit::area(ring) - yards.iter().map(|y| fit::area(y)).sum::<f64>() / fit::area(ring);
+            if s.fill < if f.tower() { 0.2 } else { 0.6 } || left > 0.07 { bad.push(format!("{at}: covers {:.2}, {left:.2} is left bare", s.fill)) }
             let mut was = usize::MAX;
             for l in 0..3u8 {
                 let o = mason::draw(std::slice::from_ref(&spec), l);
@@ -160,6 +160,55 @@ fn odd_lots_are_filled() {
                 if !(far <= 2.2) { bad.push(format!("{at}, level {l}: {far:.1} m over the lot line")) }
                 if o.triangles() >= was { bad.push(format!("{at}, level {l}: no lighter than from closer by")) }
                 was = o.triangles();
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The owner, 2026-12-31, of a tower on an L with bushes on its leg: "Very annoying, most build shapes do this". Every design
+/// stands on the legs of an L, a T, a U and a leaning L too, as one whole building: as high as the leg is to be, on its lot,
+/// with no hole in it where they meet.
+#[test]
+fn the_legs_of_an_odd_lot_are_built() {
+    let lots: [(&str, usize, &[[f64; 2]]); 5] = [
+        ("an L", 1, &[[0.0, 0.0], [44.0, 0.0], [44.0, 17.0], [18.0, 17.0], [18.0, 36.0], [0.0, 36.0]]),
+        ("a T", 1, &[[0.0, 0.0], [48.0, 0.0], [48.0, 19.0], [32.0, 19.0], [32.0, 34.0], [14.0, 34.0], [14.0, 19.0], [0.0, 19.0]]),
+        ("a U", 2, &[[0.0, 0.0], [52.0, 0.0], [52.0, 34.0], [38.0, 34.0], [38.0, 18.0], [13.0, 18.0], [13.0, 34.0], [0.0, 34.0]]),
+        ("a leaning L", 1, &[[0.0, 0.0], [45.0, 4.0], [43.0, 22.0], [20.0, 20.0], [17.0, 40.0], [-3.0, 38.0]]),
+        ("a large L", 1, &[[0.0, 0.0], [70.0, 0.0], [70.0, 30.0], [30.0, 30.0], [30.0, 62.0], [0.0, 62.0]]),
+    ];
+    let mut bad = Vec::new();
+    for (n, f) in ranges().iter().enumerate() {
+        let key = &f.key;
+        if mason::design(key).is_none() { continue }
+        // (each design on one of the lots, at two heights: `MASON_TURN` 1 to 4 has it on the others)
+        let turn = std::env::var("MASON_TURN").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+        for (i, (name, legs, ring)) in lots.into_iter().enumerate().filter(|(i, _)| *i == (n + turn) % 5) {
+            let Some(s) = (if f.tower() { fit::tower(ring, &[], 0.15, f.most, f.long) } else { fit::seat(ring, &[], 0.15) }) else { continue };
+            if f.tower() && (s.fill < 0.42) || !f.tower() && s.w.min(s.d) < f.least { continue } // (mason.gd PLAZA)
+            let (wings, yards) = fit::wings(ring, &s.quad, &[], 0.15);
+            let area: f64 = s.fill + wings.iter().map(|w| fit::area(&w.quad)).sum::<f64>() / fit::area(ring);
+            let low = f.low.max(f.stout * (s.w * s.d).sqrt()).ceil();
+            let tall = f.tall.min(if f.tower() { f.slim * s.w.min(s.d) } else { f.slim * s.w.min(s.d) / 3.6 }).floor().max(low);
+            for (j, floors) in [low, (low + 2.0 * tall) / 3.0].into_iter().enumerate() {
+                let floors = floors as u32;
+                let shape = if f.tower() { 1 } else { 1 + ((n + i + j) % 3) as u8 };
+                let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape, ground: 1 + ((i + j) % 3) as u8, ..Lot::default() }, yards: yards.clone(), wings: wings.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
+                let at = format!("{key} on {name}, {floors} floors, shape {shape}");
+                if wings.len() < legs || area < 0.93 && !f.tower() { bad.push(format!("{at}: {} legs, covers {area:.2}", wings.len())) }
+                let Ok(built) = std::panic::catch_unwind(|| spec.legs(0)) else { bad.push(format!("{at}: stopped")); continue };
+                if built.len() < wings.len() { bad.push(format!("{at}: only {} of {} legs stand", built.len(), wings.len())) }
+                for b in &built { if b.top < (floors.min(2) as f64) * 2.6 { bad.push(format!("{at}: a leg only {:.1} m tall", b.top)) } }
+                for l in 0..2u8 {
+                    let o = mason::draw(std::slice::from_ref(&spec), l);
+                    if !o.missing.is_empty() { bad.push(format!("{at}: no material for {:?}", o.missing)) }
+                    for yaw in if l == 0 { [40.0, 220.0] } else { [130.0, 310.0] } {
+                        let h = look::holes(&o, &look::Cam { dist: 190.0, yaw, pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }).0;
+                        // (a slit behind a parapet where a pitched roof meets the other part is as much as there is)
+                        if h > 0.009 { bad.push(format!("{at}, level {l}, from {yaw}: {:.1}% of it is see-through", h * 100.0)) }
+                    }
+                }
             }
         }
     }

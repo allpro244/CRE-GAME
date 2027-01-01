@@ -97,6 +97,8 @@ for (const ui of ["classic"]) {
   let setup = false;
   while (Date.now() - t0 < WAIT_MS && !errors.length) {
     if (/Break ground/.test(await text())) { setup = true; break; }
+    // the title page first (New game is the one solid button there)
+    await send("Runtime.evaluate", { expression: `document.querySelector(".title-go")?.click()` });
     await sleep(250);
   }
   if (errors.length) done(1, `page-loads: FAIL (${ui}) — the page threw on load:\n  ${errors.join("\n  ")}`);

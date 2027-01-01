@@ -140,7 +140,7 @@ fn trend(e: &Econ, rec: &ParcelRecord) -> (f64, f64) {
 /// the building (streetloans.rs roll_balloon asks the same desks when it falls due), against what is owed.
 fn short_at_maturity(s: &GameState, h: &Holder, x: &StreetLoan) -> bool {
     let most = streetloans::shop_offers(s, &h.id, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), None, None).iter().fold(0.0, |a, o| max(a, o.principal));
-    x.balance.0 - most > super::privatebuyers::purse(s, &h.id)
+    x.balance.0 - most > super::streetloans::purse(s, &h.id)
 }
 
 /// What a private owner in a hurry has to deal with, and how badly it wants out: 0 to 1 of a fast sale's discount.

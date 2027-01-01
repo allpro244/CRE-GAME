@@ -53,12 +53,6 @@ pub fn closing_months(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec:
     if free(k) { k } else { months }
 }
 
-/// The same for a private owner (privatebuyers.rs): the look over, and a month for the loan its lender would write.
-pub fn owner_closing_months(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRecord, price: f64) -> f64 {
-    let borrows = super::owners::holder_by_id(s, p, who).is_some_and(|h| room::purchase_loan(price * super::streetloans::buyer_advance(s, &h, false)) > 0.0);
-    looks_over(s, rec) + if borrows { 1.0 } else { 0.0 }
-}
-
 /// rivals.ts closingCheque: the equity and the closing costs.
 pub fn closing_cheque(s: &GameState, price: f64, debt: f64) -> f64 { price - debt + super::closingcost::paid(s, price) }
 

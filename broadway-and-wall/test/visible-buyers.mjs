@@ -11,7 +11,7 @@
 //   1. a big book listed as one portfolio is bid on only by living roster
 //      firms, and closing it puts every deed in the winner's book and takes
 //      the cheque out of the winner's account;
-//   2. a marketed single sale's bid list is roster firms only, or owners in town, and the deed
+//   2. a marketed single sale's bid list is roster firms only, and the deed
 //      lands with the bidder taken;
 //   3. no firm can fund a cheque bigger than the street — no bid, not a
 //      phantom one;
@@ -32,10 +32,6 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const M = (x) => `$${(x / 1e6).toFixed(1)}M`;
 const roster = (g) => new Map(E.livingRivals(g).map((r) => [r.id, r]));
-// A PRIVATE OWNER BUYS TOO (#2265), by its own id: one who owns a building in town, or has money put by from one it sold.
-const ownerId = (id) => id?.startsWith("holder:") ? id.slice(7) : null;
-const inTown = (g, id) => !!id && (g.holderSaved?.[id] !== undefined || bbls.some((b) => E.ownerAt(g, parcels, b)?.id === id));
-const known = (g, b) => E.livingRivals(g).some((r) => r.id === b.firmId && r.name === b.name) || inTown(g, ownerId(b.firmId));
 const firmOf = (g, id) => (g.rivals ?? []).find((r) => r.id === id);
 
 // A big book: buy every income building on the opening tape that cash allows.
@@ -74,8 +70,9 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
       const bids = h.holdings[bbl]?.sale?.bids ?? [];
       if (bids.length) {
         singleTested++;
-        check(bids.every((b) => known(h, b)),
-          `seed ${seed}: all ${bids.length} bids on the marketed sale are firms on the list or owners in town (${bids.map((b) => b.name).join(", ")})`);
+        const ros = roster(h);
+        check(bids.every((b) => b.firmId && ros.get(b.firmId)?.name === b.name),
+          `seed ${seed}: all ${bids.length} bids on the marketed sale are roster firms (${bids.map((b) => b.name).join(", ")})`);
         // Signing re-runs each bidder's numbers (acceptBid): a firm that spent
         // its cash elsewhere since it bid withdraws, and the next one is taken.
         let took = E.acceptBid(h, parcels, bbl, 0, bids[0].name);
@@ -87,12 +84,12 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
         if (!took.err) {
           const offer = took.s.holdings[bbl].sale.offer;
           const buyerId = offer.firmId;
-          check(known(h, { firmId: buyerId, name: offer.from }), `the contract names one of them (${offer.from})`);
+          check(!!buyerId && ros.has(buyerId), `the contract names a roster firm (${offer.from})`);
           const closed = closeSale(E, took.s, parcels, bbl);
           check(!closed.err, `the sale closes${closed.err ? ` — ${closed.err}` : ""}`);
           if (!closed.err) {
             check(!closed.s.holdings[bbl], "the deed left your book");
-            check(ownerId(buyerId) ? E.ownerAt(closed.s, parcels, bbl)?.id === ownerId(buyerId) : firmOf(closed.s, buyerId)?.bbls.includes(bbl), `the deed is in ${offer.from}'s book`);
+            check(firmOf(closed.s, buyerId)?.bbls.includes(bbl), `the deed is in ${offer.from}'s book`);
           }
         }
       }
@@ -153,14 +150,14 @@ check(singleTested > 0, `at least one marketed sale drew bids (${singleTested})`
   let g = bigBook(2468);
   let seen = 0, phantom = [];
   const look = (g) => {
-    const ros = new Set(E.livingRivals(g).map((r) => r.name)), firm = (b) => (g.rivals ?? []).some((r) => r.id === b.firmId && r.name === b.name) || inTown(g, ownerId(b.firmId));
+    const ros = new Set(E.livingRivals(g).map((r) => r.name));
     for (const h of Object.values(g.holdings)) {
       const sale = h.sale;
       if (!sale) continue;
-      if (sale.offer) { seen++; if (!ros.has(sale.offer.from) && !(g.rivals ?? []).some((r) => r.id === sale.offer.firmId) && !inTown(g, ownerId(sale.offer.firmId))) phantom.push(sale.offer.from ?? "(no name)"); }
-      for (const b of sale.bids ?? []) { seen++; if (!firm(b)) phantom.push(b.name); }
+      if (sale.offer) { seen++; if (!ros.has(sale.offer.from) && !(g.rivals ?? []).some((r) => r.id === sale.offer.firmId)) phantom.push(sale.offer.from ?? "(no name)"); }
+      for (const b of sale.bids ?? []) { seen++; if (!(g.rivals ?? []).some((r) => r.id === b.firmId && r.name === b.name)) phantom.push(b.name); }
     }
-    for (const b of g.portfolioSale?.bids ?? []) { seen++; if (!firm(b)) phantom.push(b.name); }
+    for (const b of g.portfolioSale?.bids ?? []) { seen++; if (!(g.rivals ?? []).some((r) => r.id === b.firmId && r.name === b.name)) phantom.push(b.name); }
   };
   const ids = Object.keys(g.holdings);
   ids.forEach((bbl, i) => {
@@ -173,7 +170,7 @@ check(singleTested > 0, `at least one marketed sale drew bids (${singleTested})`
     look(g);
   }
   check(seen > 0, `${seen} offers and bids seen over two years`);
-  check(phantom.length === 0, `none from a name that is no firm on the Players list and owns nothing in town${phantom.length ? ` — ${[...new Set(phantom)].join(", ")}` : ""}`);
+  check(phantom.length === 0, `none from a name off the Players list${phantom.length ? ` — ${[...new Set(phantom)].join(", ")}` : ""}`);
 }
 
 // ---- 5. the builders are on the street from day one ------------------------

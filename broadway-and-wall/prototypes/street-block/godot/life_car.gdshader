@@ -3,6 +3,7 @@
 // 0 matte. INSTANCE_CUSTOM.rgb = this car's paint, .a = 1 while it is braking.
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
+#include "res://day_light.gdshaderinc"
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
@@ -11,6 +12,7 @@ varying vec4 vc;
 varying vec3 mp;
 varying vec3 mn;
 varying vec4 ic;
+varying flat float own;      // (drive.gd works out the same for the one that is driven)
 
 // a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
 // swing about the hip over the crank, the two legs half a turn apart
@@ -31,6 +33,7 @@ void vertex() {
 	mp = VERTEX;
 	mn = NORMAL;
 	ic = INSTANCE_CUSTOM;
+	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
 }
 
 void fragment() {
@@ -38,9 +41,16 @@ void fragment() {
 	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
 	bool parked = ic.a < 0.25;
 	float brake = ic.a > 0.75 ? 1.0 : 0.0;
-	vec3 base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+	vec3 base;
+	bool photo = photo_look.x > 0.5;
+	if (photo) {
+		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
+		base = photo_vehicle(vc, ic.rgb, own, brake, mp, mn, pixel, rough, metal, em);
+		coat = 0.0; nudge = vec3(0.0);
+	} else base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
 	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
 	float sn = snow_on(mp, mn, city_snow, parked);
+	if (photo && parked) sn = max(sn, smoothstep(0.5, 0.85, mn.y) * step(0.55, mp.y) * smoothstep(0.35, 0.6, city_snow));      // (whole, where the plain look has it in spots)
 	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
 	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
 	ALBEDO = base;
@@ -51,4 +61,8 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.05;
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
+	if (photo) {
+		IRRADIANCE.rgb *= mix(0.4, 1.0, smoothstep(0.1, 0.75, mp.y));      // (the road and the next car take the light from its sills)
+		if (city_light_here(CAMERA_VISIBLE_LAYERS)) RADIANCE = vec4(car_mirror((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz)) * (1.0 - sn), 1.0);
+	}
 }

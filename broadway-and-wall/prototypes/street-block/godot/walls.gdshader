@@ -54,7 +54,6 @@ global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 #include "res://wall_look.gdshaderinc"
 global uniform vec4 photo_look;
-
 // The photographic look's buildings are clean: a third of the stains that every wall has whatever its state. What the facade's
 // own condition adds (wear) stays whole: it tells the player something.
 #define STAINS (1.0 - 0.7 * photo_look.x)

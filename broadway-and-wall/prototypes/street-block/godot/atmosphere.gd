@@ -917,12 +917,13 @@ func _photo_camera(el: float, dull: float) -> void:
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
 # In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6,
 # the darkest tenth at 11.3. So the camera's meter may open further the nearer it comes: 1.3 stops from the air, 2.0 in a street,
-# no more, or the walls in the sun burn out. Settings without the meter open by up to 0.6, by how much of the sky the place under
-# the camera sees (0.55 on average in Manhattan, Middel 2018).
+# no more, or the walls in the sun burn out. Settings without the meter open by up to 1.75, by how much of the sky the houses hide
+# from the place under the camera (0.45 on average in Manhattan, Middel 2018): that is where Ultra's meter stands in the same streets.
 var _gain := 1.0
 var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
+var _looked_from := Vector3(INF, 0.0, INF)
 func _look_up(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
@@ -933,11 +934,15 @@ func _look_up(delta: float) -> void:
 	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	if cam == null or (meter != null and cam.attributes == meter): return
 	var at := cam.global_position - cam.global_basis.z * minf(view_dist, _eye_off * 2.0)
-	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
+	var eye := cam.global_position
+	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0 or eye.distance_to(_looked_from) > 8.0:
 		var field = world.get("reflection_field")
 		if field == null or field.image == null: return
 		_looked_at = at
-		_sky_to = field.sky_seen(Vector2(at.x, -at.z))
+		_looked_from = eye
+		# (An eye above the roofs looks at roofs in the sun, however narrow the street in the middle of the picture is.)
+		var under := smoothstep(0.0, 0.25, 1.0 - float(field.sky_seen(Vector2(eye.x, -eye.z), maxf(eye.y, 0.0))))
+		_sky_to = lerpf(1.0, field.sky_seen(Vector2(at.x, -at.z)), under)
 	if absf(_sky_to - _sky_seen) < 0.002: return
 	_sky_seen = lerpf(_sky_seen, _sky_to, 1.0 - exp(-1.5 * delta))
 	_open_up()

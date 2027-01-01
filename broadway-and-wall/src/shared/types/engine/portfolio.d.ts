@@ -93,6 +93,12 @@ export declare function portfolioBestAndFinal(s: GameState, parcels: ParcelTable
     err?: string;
     msg?: string;
 };
+/** Turn down the one buyer of a quiet package, by name, and the next has its turn. Not a bid you never asked for, nor one you signed. */
+export declare function declinePortfolioBid(s: GameState, who: string): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
 /** Move the ask. A portfolio that has sat for six months is telling you something. */
 export declare function repricePortfolio(s: GameState, ask: number): {
     s: GameState;
@@ -153,6 +159,12 @@ export interface PortfolioLeg {
     release: number;
     loanPayoff: number;
     toSeller: number;
+    /** An outside partner's part of the proceeds, already out of `toSeller`. */
+    partner: number;
+    /** What the building's lender writes off, already out of `loanPayoff`. */
+    forgiven: number;
+    /** Paid out of `toSeller` to your own fund, for the part of the building it owns (0 on a building that is all yours or all the fund's). */
+    coFund: number;
     /** Paid out of `toSeller`: the building's investors, its tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
     deposits: number;
@@ -199,6 +211,8 @@ export interface PortfolioSettlement {
      * hiding, and it is charged rather than hidden — see `listPortfolio`.
      */
     facilityDue: number;
+    /** Paid out of `toSeller` to your own fund, for its part of buildings you own together. 0 when there are none, and on a package that is all the fund's. */
+    coFund: number;
     /** Paid out of `toSeller`: investors in the buildings, tenants' deposits (to the buyer), brokers' bills still owed. */
     investors: number;
     deposits: number;

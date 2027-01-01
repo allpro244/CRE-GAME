@@ -340,6 +340,19 @@ fn best_and_final(s: &mut GameState, p: &P) -> Outcome {
     said(match &best { Some((px, who)) => format!("Best and final is in. High bid {} from {}.", money(*px), who.trim_end_matches('.')), None => "All bidders withdrew.".into() })
 }
 
+/// The one buyer of a quiet package told no (sales.rs decline_sale_offer, for one building): the next has its turn, and it is back only
+/// at the price it turned down, or with more than it bid.
+fn decline_portfolio_bid(s: &mut GameState, who: &str) -> Outcome {
+    let bid = match bid_of(s, who) { Ok((_, b)) => b, Err(e) => return Outcome::err(e) };
+    if let Some(why) = signed_bar(s) { return Outcome::err(why); }
+    let ps = s.portfolioSale.as_mut().unwrap();
+    if ps.unsolicited == Some(true) { return Outcome::err("This is an unsolicited bid. Decline the whole offer instead."); }
+    if ps.mode != Some(HoldingSaleMode::Quiet) { return Outcome::err("The package is on the market. Set a decline price to turn bids away."); }
+    ps.bids.retain(|b| b.name != bid.name);
+    match bid.refused { Some(at) => crate::month::portfolio::let_go(s, &bid, at.0), None => crate::month::portfolio::turn_away(s, &bid) }
+    said("Bid declined. Still for sale.")
+}
+
 /// Your broker's limits on the package, changed while it is for sale (sell.rs set_sale_instructions, for one building).
 fn set_instructions(s: &mut GameState, ins: &Value) -> Outcome {
     let bar = signed_bar(s);
@@ -874,6 +887,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "repricePortfolio" => reprice_portfolio(s, num(a, 0)),
         "counterPortfolio" => counter_portfolio(s, num(a, 0), &super::text(a, 1)),
         "acceptPortfolioBid" => { let who = super::text(a, 0); lots::with_parcels(|p| sign_portfolio_bid(s, p, &who, false)) }
+        "declinePortfolioBid" => decline_portfolio_bid(s, &super::text(a, 0)),
         "setPortfolioInstructions" => set_instructions(s, arg(a, 0)),
         "counterAllPortfolio" => counter_all(s, num(a, 0)),
         "portfolioBestAndFinal" => lots::with_parcels(|p| best_and_final(s, p)),

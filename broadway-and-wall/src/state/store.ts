@@ -29,7 +29,7 @@ import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/i
 import { fileTaxAppeal } from "@/iface/gen/tax";
 import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/iface/gen/notes";
 import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } from "@/iface/gen/privateCredit";
-import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio, setPortfolioInstructions, counterAllPortfolio, portfolioBestAndFinal } from "@/iface/gen/portfolio";
+import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio, setPortfolioInstructions, counterAllPortfolio, portfolioBestAndFinal, declinePortfolioBid } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
@@ -560,6 +560,8 @@ interface AppState {
   /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
   counterPortfolioBid: (price: number, who: string) => void;
   acceptPortfolio: (who: string) => void;
+  /** Turns down the one buyer of a package offered off market; the next has its turn. */
+  declinePortfolioBid: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -2779,6 +2781,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(r.msg ?? "Package under contract.");
+    void persist(r.s);
+  },
+
+  declinePortfolioBid: async (who) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(declinePortfolioBid, [game, who]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`${who} declined. Still for sale.`);
     void persist(r.s);
   },
 

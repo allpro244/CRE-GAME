@@ -93,19 +93,20 @@ float ridge(vec2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
 float lace(vec2 at, float much, float deep) {
 	much = clamp(much, 0.0, 1.0);
 	vec3 own = 1.0 - smoothstep(vec3(0.8, 0.35, 0.14), vec3(2.4, 1.0, 0.42), vec3(deep));
-	if (much <= 0.01 || own.x <= 0.0) return much;
 	float thick = smoothstep(0.05, 0.40, much);      // (thin foam has no large pieces)
+	float kept = mix(0.45, 1.0, thick);
+	if (much <= 0.01 || own.x <= 0.0) return much * kept;
 	float h = 0.42 * own.x * thick * (ridge(at * 0.38) - 0.65);
 	if (own.y > 0.0) h += 0.38 * own.y * mix(0.6, 1.0, thick) * (ridge(mat2(vec2(0.85, 0.64), vec2(-0.64, 0.85)) * at) - 0.65);
 	if (own.z > 0.0) h += 0.32 * own.z * (ridge(mat2(vec2(1.3, -2.3), vec2(2.3, 1.3)) * at) - 0.65);
-	return mix(much, mix(0.45, 1.0, thick) * smoothstep(-0.48, 0.78, 1.9 * h + 1.15 * (much - 0.36)), own.x);
+	return kept * mix(much, smoothstep(-0.48, 0.78, 1.9 * h + 1.15 * (much - 0.36)), own.x);
 }
 
 // What boats leave. Behind each a band of churned water, white at the stern, then a pale green lace with two brighter edges, last
 // a smooth track; and from its bow a wedge of waves (Kelvin 1887; Rabaud and Moisy 2013). `slope` gets those, `much` is foam,
 // `green` the air under it, `calm` how far the small waves are gone, `lie` where on the water the foam is, along the boat's way
-// and across it: its threads lie more across.
-void wakes(vec2 at, float deep, inout vec2 slope, inout float much, inout float green, inout float calm, inout vec2 lie) {
+// and across it: its threads lie more across. `dx` and `dy` a pixel's two ways on the water.
+void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float much, inout float green, inout float calm, inout vec2 lie) {
 	vec2 q = at - lanes_mid;
 	float r = length(q);
 	float turn = fract(atan(q.y, q.x) / TAU) * float(LANES);
@@ -135,6 +136,7 @@ void wakes(vec2 at, float deep, inout vec2 slope, inout float much, inout float 
 		if (x > whole_lane - b.z - 4.0) x -= whole_lane;
 		float bow = x + b.z;
 		if (bow < 0.0 || bow > 5000.0) continue;
+		vec2 beside = (q * way_here.x - vec2(-q.y, q.x) * way_here.y) / r;
 		// Its waves. At any place two trains meet, one that runs after the boat and one that runs off slantwise, in short fine lines
 		// near its way and longer ones toward the edge, 19.5 degrees off. Of these it makes most those about its own length.
 		float whole = TAU * v * v / 9.81;      // the length of a wave as fast as the boat, metres
@@ -144,7 +146,6 @@ void wakes(vec2 at, float deep, inout vec2 slope, inout float much, inout float 
 			float in_it = clamp(slant, 0.004, 0.35355);
 			float root = sqrt(max(1.0 - 8.0 * in_it * in_it, 0.0));
 			float fade = 0.15 * pow(40.0 / (bow + 40.0), 0.3333) * b.w * (1.0 - smoothstep(500.0, 1200.0, bow)) * exp(-3025.0 * max(slant - 0.35355, 0.0) * max(slant - 0.35355, 0.0));
-			vec2 beside = (q * way_here.x - vec2(-q.y, q.x) * way_here.y) / r;
 			vec2 back = vec2(beside.y, -beside.x) * way;
 			for (float two = -1.0; two < 2.0; two += 2.0) {
 				float lean = (1.0 + two * root) / (4.0 * in_it);
@@ -165,11 +166,16 @@ void wakes(vec2 at, float deep, inout vec2 slope, inout float much, inout float 
 		if (aft < -2.0) continue;
 		float age = max(aft, 0.0) / v;
 		float wide = b.y * (1.9 - 1.0 * exp(-aft / (8.0 * v))) + 0.006 * min(aft, 1200.0);
+		// (never narrower than a pixel is long across it, and fainter by as much: else a wake far off is a row of dashes)
+		float least = 0.6 * length(vec2(dot(dx, beside), dot(dy, beside)));
+		float less = wide / max(wide, least);
+		wide = max(wide, least);
 		float drift = vnoise(at * 0.011);
 		float in_ = abs(off + (drift - 0.5) * 0.05 * min(aft, 900.0)) / wide + (vnoise(at * 0.09) - 0.5) * 0.35 * smoothstep(0.0, 60.0, aft);
 		if (in_ > 1.25) continue;
-		float body = 1.0 - smoothstep(0.65, 1.2, in_);
-		float line = 1.0 - smoothstep(0.0, 0.25 + 0.6 * deep / wide, abs(in_ - 0.9));
+		float body = less * (1.0 - smoothstep(0.65, 1.2, in_));
+		float edge = 0.25 + 0.6 * least / wide;
+		float line = less * (1.0 - smoothstep(0.0, edge, abs(in_ - 0.9))) * 0.25 / edge;
 		lie = vec2(along * 0.6, off * 1.2);
 		float fresh = exp(-age / 8.0);
 		float streaks = 1.0 - smoothstep(0.3, 1.2, deep);
@@ -212,7 +218,11 @@ void fragment() {
 	float green = 0.0;
 	float calm = 0.0;
 	vec2 lie = at;
-	if (still < 0.5 && dist < 5000.0) wakes(at, deep, swell, foam, green, calm, lie);
+	if (still < 0.5 && dist < 9000.0) {
+		wakes(at, dx, dy, deep, swell, foam, green, calm, lie);
+		float near = 1.0 - smoothstep(7000.0, 9000.0, dist);
+		swell *= near; foam *= near; green *= near; calm *= near;
+	}
 
 	// On soft shores broken lines of white water roll in and out; at a wall a thin one laps against the stone.
 	float band = max(sh.r, sh.g * 0.6);      // (a beach's surf is wider than a wall's)
@@ -313,8 +323,9 @@ void fragment() {
 	steep = slope;
 	scatter = rest + 1e-4;
 
-	// The sky goes on with the water where the camera's reach ends, 9 km off: the same light there, to the letter.
-	float far = smoothstep(4000.0, 8300.0, dist) * (1.0 - still);
+	// The sky goes on with the water where the camera's reach ends, 52 km off: the same light there, to the letter. (Not nearer:
+	// that is the clear sky's, and under clouds the sea turned twice as pale from 4 km on.)
+	float far = smoothstep(20000.0, 45000.0, dist) * (1.0 - still);
 	if (far > 0.0) {
 		ALBEDO *= 1.0 - far;
 		open_water *= 1.0 - far;

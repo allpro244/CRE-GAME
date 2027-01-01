@@ -47,14 +47,16 @@ void fragment() {
 	if (photo_look.w > 0.5) {
 		// As photographed: dark olive water one hardly sees into, the sky mirrored in small ripples, and rings that run out from
 		// the jet, broken up by them.
-		vec2 wide = pixel_share*fwidth(wp.xz);
-		float own = 1.0 - smoothstep(0.10, 0.45, max(wide.x, wide.y));
-		vec2 s = 0.085 * ruffle(mat2(vec2(2.2, 1.3), vec2(-1.3, 2.2)) * wp.xz - TIME * vec2(2.1, 1.0));
-		s += 0.095 * ruffle(mat2(vec2(5.1, -1.9), vec2(1.9, 5.1)) * wp.xz + TIME * vec2(1.7, -2.9));
-		s += normalize(d + 1e-4) * sin(r * 11.0 - TIME * 5.0 + 14.0 * (s.x - s.y)) * 0.08 * exp(-r * 0.35);
-		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-own * s.x, 1.0, -own * s.y)), 0.0)).xyz);
+		if (photo_look.x > 0.75) {      // (the lower settings keep the rings above: two noises more are not for them)
+			vec2 wide = pixel_share*fwidth(wp.xz);
+			float own = 1.0 - smoothstep(0.10, 0.45, max(wide.x, wide.y));
+			vec2 s = 0.085 * ruffle(mat2(vec2(2.2, 1.3), vec2(-1.3, 2.2)) * wp.xz - TIME * vec2(2.1, 1.0));
+			s += 0.095 * ruffle(mat2(vec2(5.1, -1.9), vec2(1.9, 5.1)) * wp.xz + TIME * vec2(1.7, -2.9));
+			s += normalize(d + 1e-4) * sin(r * 11.0 - TIME * 5.0 + 14.0 * (s.x - s.y)) * 0.08 * exp(-r * 0.35);
+			NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-own * s.x, 1.0, -own * s.y)), 0.0)).xyz);
+			ROUGHNESS = mix(0.10, 0.04, own);
+		}
 		ALBEDO = vec3(0.030, 0.036, 0.021);
-		ROUGHNESS = mix(0.10, 0.04, own);
 		SPECULAR = 0.3536;      // (a fiftieth, straight down)
 		ALPHA = (1.0 - 0.05 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0))) * exp(-air_lost * length(VERTEX));
 	}

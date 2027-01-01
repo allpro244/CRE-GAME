@@ -66,8 +66,8 @@ static func g3(x: float, y: float, h: float) -> Vector3:
 
 
 static func hsh(x: float, y: float, salt := 0) -> float:
-	# a stable 0..1 from a position
-	var h := int(floor(x * 7.31) * 73856093) ^ int(floor(y * 7.31) * 19349663) ^ (salt * 83492791)
+	# a stable 0..1 from a position (typed throughout, floorf and not floor: two threads may be in it at once, world.gd _aside)
+	var h := int(floorf(x * 7.31) * 73856093.0) ^ int(floorf(y * 7.31) * 19349663.0) ^ (salt * 83492791)
 	h = (h ^ (h >> 13)) * 1274126177
 	h = h ^ (h >> 16)
 	return float(absi(h) % 100000) / 100000.0
@@ -529,18 +529,24 @@ func _lie(mesh: Mesh, under: Node) -> MeshInstance3D:
 
 
 # THE PHOTOGRAPHIC LOOK'S CARRIAGEWAYS (photo_streets.gd): laid the first time it is on, with the town where it is on already,
-# else beside the game on a thread; from then on the one set shows or the other.
+# else at the switch (once; 0.55 s in the Great City on the cloud machine. On a thread it would read the edge roads while the
+# town grows); from then on the one set shows or the other.
 const PhotoStreets := preload("res://photo_streets.gd")
 var _roads = null                # photo_streets.gd, once it has laid them
 var _sheets: Array = []          # its meshes, not stood up yet
-var _sheet_task := -1
 var _photo_shown := false
 
 # For the moving cars (traffic.gd): where they stop, behind the crossings painted here and in this look behind those it adds
-# too; and the kerbs and rows of parked cars that only this look knows.
+# too; and the kerbs and parked cars that only this look knows. (Every car, also in a row the plain look has: the moving cars
+# part a street where a side street meets it, and ask each part for a parked car of its own.)
 func stop_walks() -> Array: return crossings + _roads.added if _photo_shown and _roads != null else crossings
 func more_kerbs() -> Array: return _roads.kerbs if _photo_shown and _roads != null else []
-func more_cars() -> Array: return _roads.rows if _photo_shown and _roads != null else []
+func more_cars() -> Array:
+	var out := []
+	for kind in _spare if _photo_shown else {}:
+		for cell in _spare[kind]:
+			for x in _spare[kind][cell]: out.append([kind, x[0]])
+	return out
 
 
 func _lay_photo_roads() -> void:
@@ -557,11 +563,7 @@ func _lay_photo_roads() -> void:
 func _photo_roads() -> void:
 	var on := PhotoLook.has("tones")
 	if on and photo_mis.is_empty():
-		if _sheets.is_empty():
-			if _sheet_task < 0: _sheet_task = WorkerThreadPool.add_task(_lay_photo_roads)
-			if not WorkerThreadPool.is_task_completed(_sheet_task): return
-			WorkerThreadPool.wait_for_task_completion(_sheet_task)
-			_sheet_task = -1
+		if _sheets.is_empty(): _lay_photo_roads()
 		for m in _sheets: photo_mis.append(_lie(m, self))
 		_sheets = []
 	_photo_shown = on
@@ -990,7 +992,6 @@ func _exit_tree() -> void:
 	if _bank_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_bank_task)
 		_bank_task = -1
-	if _sheet_task >= 0: WorkerThreadPool.wait_for_task_completion(_sheet_task)
 
 
 func _plan_banks(kerbramps: Dictionary) -> void:
@@ -1095,7 +1096,7 @@ func _kerbs(mb, M: Dictionary) -> void:
 # unmarked, larger streets double yellow. The face pass adds dividers.
 # Zebras at the gridded corners, and a stop line before each half the traffic meets first.
 # `plain` gets what the photographic look draws for itself (_photo_roads): the bands of asphalt, the lines and the crossings.
-func _markings(mb, M: Dictionary, plain) -> void:
+func _markings(mb, M: Dictionary, plain = mb) -> void:
 	# A grid block supplies only its own half of a crosswalk. The
 	# opposite block may be a park or meet this street diagonally.
 	# Complete that half to a real curb and share it with the ramps,
@@ -1607,7 +1608,7 @@ func _piers(mb, M: Dictionary) -> void:
 # streets a green bike lane with a white bicycle every 25 m; and the asphalt's history:
 # trench patches cut across the lanes for a utility, and a pothole now and then.
 # `plain` gets what the photographic look draws for itself.
-func _lanes(mb, M: Dictionary, plain) -> void:
+func _lanes(mb, M: Dictionary, plain = mb) -> void:
 	var red: Material = M["buslane"]
 	var green: Material = M["bikelane"]
 	var trench: Material = M["trench"]
@@ -2889,7 +2890,7 @@ func _faces() -> void:
 					else: spare.append([kind, Transform3D(Basis(Vector3.UP, yaw), g3(q.x, q.y, 0.04))])
 				s += clen + 1.0 + 0.6 * hsh(kerb.x + s, kerb.y - s, 22)
 				slot += 1
-			# (only in a row that is there anyway: the moving cars keep clear of those, traffic.gd _read_parked)
+			# (only in a row that is there anyway: a town loaded with the plain look has moving cars that keep clear of those alone)
 			if parked and _later == null:
 				for it in spare:
 					var o: Vector3 = it[1].origin

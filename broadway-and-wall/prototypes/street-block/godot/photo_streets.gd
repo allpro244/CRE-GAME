@@ -274,7 +274,6 @@ func on_walk(q: Vector2, long: float) -> bool:
 # is: cars stand along it as everywhere, and the moving ones are told of both (traffic.gd), which is why only a town loaded
 # with the look on has them.
 var kerbs: Array = []        # [one end, the other, the way to the road, "bus", "bike" or ""]
-var rows: Array = []         # [what kind of car, where], as edge_roads.gd gives its own
 
 func _near(cells: Dictionary, q: Vector2) -> bool: return cells.has(Vector2i((q / 3.0).floor()))
 
@@ -318,7 +317,6 @@ func off_record(known: Array) -> void:
 					q += n * (S.hsh(q.y, q.x, 21) - 0.5) * 0.12
 					# (right-hand traffic: the kerb is on a car's right)
 					var x := Transform3D(Basis(Vector3.UP, S._yaw_of(_left(n)) - PI * 0.5 + (S.hsh(q.x, q.y, 22) - 0.5) * 0.04), S.g3(q.x, q.y, 0.04))
-					rows.append([kind, x])
 					S._spare.get_or_add(kind, {}).get_or_add(Vector2i(floori(x.origin.x / S.CELL), floori(x.origin.z / S.CELL)), []).append([x, Color.WHITE])
 				at += long + 1.0 + 0.6 * fposmod(h * 31.0, 1.0)
 

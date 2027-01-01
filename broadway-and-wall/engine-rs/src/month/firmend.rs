@@ -7,7 +7,7 @@
 //! types.ts deedIrr, fundSize.ts recordReturn / streetReturn, firmRecord.ts
 //! closeRecord, firmLog.ts logFirm / milestone, rivals.ts spinOnEnd / pushLeaver.
 use std::collections::HashMap;
-use crate::fmath::{exp_col, log1p, pow};
+use crate::fmath::{exp, exp_col, log1p, pow};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -21,45 +21,161 @@ pub fn deed_irr(cf: &[f64]) -> Option<f64> {
     let mut i = 1;
     while i < cf.len() { if cf[i] > 0.0 { pos = true; } if cf[i] < 0.0 { neg = true; } i += 2; }
     if !pos || !neg { return None; }
-    let (m0, m1) = (cf[0], cf[cf.len() - 2]);
-    // The money's worth on its first day, or at a loss on its last: the sign is the same, which is all that is read of it, and
-    // no month's factor passes 1. All on the first day, a loss of 99% a month over 153 months was past what a number can hold,
-    // so a building held 13 years or more had no return on its record.
-    let mut worth = vec![0.0; cf.len().div_ceil(2)];
-    let mut npv = |r: f64| {
-        let (lg, on) = (log1p(r), if r < 0.0 { m1 } else { m0 });
-        for (w, x) in worth.iter_mut().zip(cf.chunks(2)) { *w = -(x[0] - on) * lg; }
-        exp_col(&mut worth);
-        cf.chunks(2).zip(&worth).fold(0.0, |v, (x, w)| v + x[1] * w)
+    let mut npv = Npv::of(cf);
+    let irr = match npv.crossing() {
+        Some(at) => at.and_then(|(lo, hi)| npv.halve(lo, hi, true)),
+        None => npv.crossing_walked().and_then(|(lo, hi)| npv.halve(lo, hi, false)),
     };
-    let mut grid: Vec<f64> = (-60..=60).map(|k| { let x = k as f64 / 60.0; if x < 0.0 { -0.99 * x * x } else { 1.0 * x * x } }).collect();
-    grid.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let mut bracket: Option<(f64, f64)> = None;
-    let mut crossings = 0;
-    let mut prev_r = grid[0];
-    let mut prev_f = npv(prev_r);
-    if !prev_f.is_finite() { return None; }
-    for &r in &grid[1..] {
-        if r == prev_r { continue; }
-        let f = npv(r);
-        if !f.is_finite() { return None; }
-        if f == 0.0 || (f > 0.0) != (prev_f > 0.0) { crossings += 1; bracket = Some((prev_r, r)); }
-        prev_r = r; prev_f = f;
+    debug_assert_eq!(irr.map(f64::to_bits), npv.crossing_walked().and_then(|(lo, hi)| npv.halve(lo, hi, false)).map(f64::to_bits), "{cf:?}");
+    irr
+}
+/// The monthly returns a stream's value is read at, from a loss of 99% to 100%, the closest together near nought, with the log
+/// of 1 + each.
+fn rates() -> &'static [(f64, f64)] {
+    static RATES: std::sync::OnceLock<Vec<(f64, f64)>> = std::sync::OnceLock::new();
+    RATES.get_or_init(|| {
+        let mut grid: Vec<f64> = (-60..=60).map(|k| { let x = k as f64 / 60.0; if x < 0.0 { -0.99 * x * x } else { 1.0 * x * x } }).collect();
+        grid.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        grid.into_iter().map(|r| (r, log1p(r))).collect()
+    })
+}
+/// The place of nought in `rates`.
+const NO_RETURN: usize = 60;
+/// A stream's value at one return: what comes in, what goes out, and the two together, added up in the stream's order.
+#[derive(Clone, Copy)]
+struct Worth { inn: f64, out: f64, net: f64 }
+/// A stream of money and what it is worth at a monthly return: at its first day, or at a loss on its last. The sign is the
+/// same, which is all that is read of it, and no month's factor passes 1. (All on the first day, a loss of 99% a month over
+/// 153 months was past what a number can hold, so a building held 13 years or more had no return on its record.)
+/// `late`: the latest day in it. A month's rent is dated at its quarter's end, so a building sold inside a quarter has some
+/// dated after its sale.
+struct Npv<'a> { cf: &'a [f64], first: f64, last: f64, late: f64, worth: Vec<f64> }
+/// Further apart than any rounding of the sums of a stream (some hundreds of months, each within a few bits).
+const APART: f64 = 1.0 + 1e-9;
+impl<'a> Npv<'a> {
+    fn of(cf: &'a [f64]) -> Self { Npv { cf, first: cf[0], last: cf[cf.len() - 2], late: cf.chunks(2).fold(f64::NEG_INFINITY, |t, x| t.max(x[0])), worth: vec![0.0; cf.len().div_ceil(2)] } }
+    /// The day a stream's value at `r` is told on.
+    fn day(&self, r: f64) -> f64 { if r < 0.0 { self.last } else { self.first } }
+    /// Each month's factor, told on the day `on`, left in `worth`.
+    fn factors(&mut self, on: f64, lg: f64) {
+        for (w, x) in self.worth.iter_mut().zip(self.cf.chunks(2)) { *w = -(x[0] - on) * lg; }
+        exp_col(&mut self.worth);
     }
-    if crossings != 1 { return None; }
-    let (mut lo, mut hi) = bracket?;
-    let mut flo = npv(lo);
-    if flo < 0.0 { return None; }
-    let mut i = 0;
-    while i < 200 && hi - lo > 1e-12 {
-        let mid = (lo + hi) / 2.0;
-        let f = npv(mid);
-        if f == 0.0 { lo = mid; hi = mid; break; }
-        if (f > 0.0) == (flo > 0.0) { lo = mid; flo = f; } else { hi = mid; }
-        i += 1;
+    fn at(&mut self, r: f64) -> f64 { self.whole(r, log1p(r)).net }
+    fn whole(&mut self, r: f64, lg: f64) -> Worth {
+        self.factors(self.day(r), lg);
+        self.cf.chunks(2).zip(&self.worth).fold(Worth { inn: 0.0, out: 0.0, net: 0.0 }, |t, (x, w)| {
+            let v = x[1] * w;
+            Worth { inn: t.inn + if v > 0.0 { v } else { 0.0 }, out: t.out - if v < 0.0 { v } else { 0.0 }, net: t.net + v }
+        })
     }
-    let ann = pow(1.0 + (lo + hi) / 2.0, 12.0) - 1.0;
-    if ann.is_finite() { Some(ann) } else { None }
+    /// The two neighbours among `rates` between which the value crosses nought, where it does so once: every rate looked at.
+    fn crossing_walked(&mut self) -> Option<(f64, f64)> {
+        let grid = rates();
+        let mut bracket = None;
+        let mut crossings = 0;
+        let (mut prev_r, mut prev_f) = (grid[0].0, self.whole(grid[0].0, grid[0].1).net);
+        if !prev_f.is_finite() { return None; }
+        for &(r, lg) in &grid[1..] {
+            let f = self.whole(r, lg).net;
+            if !f.is_finite() { return None; }
+            if f == 0.0 || (f > 0.0) != (prev_f > 0.0) { crossings += 1; bracket = Some((prev_r, r)); }
+            prev_r = r; prev_f = f;
+        }
+        bracket.filter(|_| crossings == 1)
+    }
+    /// crossing_walked, looking only at the rates that settle it (None: not to be told this way). What comes in is worth less
+    /// the higher the return (at a loss, told on the latest day, more), and so is what goes out. So where the least that comes
+    /// in between two rates is more than the most that goes out, or the other way round, no rate between them crosses.
+    fn crossing(&mut self) -> Option<Option<(f64, f64)>> {
+        if !self.cf.chunks(2).all(|x| x.len() == 2 && x[1].is_finite() && x[1].abs() < 1e100 && x[0] >= self.first) || !(self.late - self.last <= 12.0) { return None; }
+        let grid = rates();
+        // (what comes in and what goes out moved on from the last day to the latest: `net`, whose sign is read, stays as it is)
+        let on = self.late - self.last;
+        let mut seen = |k: usize| {
+            let (r, lg) = grid[k];
+            let (x, by) = (self.whole(r, lg), if r < 0.0 && on > 0.0 { exp(on * lg) } else { 1.0 });
+            (k, Worth { inn: x.inn * by, out: x.out * by, ..x })
+        };
+        let (a, b, c) = (seen(0), seen(NO_RETURN), seen(grid.len() - 1));
+        // (the stretches still to be told, the lowest on top)
+        let mut left = vec![(b, c), (a, b)];
+        let mut found = None;
+        while let Some(((i, x), (j, y))) = left.pop() {
+            let clear = |least: f64, most: f64| least > 1e-200 && least > most * APART;
+            if clear(x.inn.min(y.inn), x.out.max(y.out)) || clear(x.out.min(y.out), x.inn.max(y.inn)) { continue; }
+            if j - i > 1 {
+                let mid = seen((i + j) / 2);
+                left.push((mid, (j, y))); left.push(((i, x), mid));
+                continue;
+            }
+            if y.net == 0.0 || (y.net > 0.0) != (x.net > 0.0) {
+                if found.is_some() { return Some(None); }
+                found = Some((grid[i].0, grid[j].0));
+            }
+        }
+        Some(found)
+    }
+    /// The return between `lo`, where the stream is worth something, and `hi`, found by halving, a year's.
+    /// `told`: the halvings whose side is known (`sides`) are not worked out.
+    fn halve(&mut self, mut lo: f64, mut hi: f64, told: bool) -> Option<f64> {
+        let mut flo = self.at(lo);
+        if flo < 0.0 { return None; }
+        let (under, over) = if told && flo > 0.0 { self.sides(lo, hi).unwrap_or((f64::NEG_INFINITY, f64::INFINITY)) } else { (f64::NEG_INFINITY, f64::INFINITY) };
+        let mut i = 0;
+        while i < 200 && hi - lo > 1e-12 {
+            let mid = (lo + hi) / 2.0;
+            if mid <= under { lo = mid; }
+            else if mid >= over { hi = mid; }
+            else {
+                let f = self.at(mid);
+                if f == 0.0 { lo = mid; hi = mid; break; }
+                if (f > 0.0) == (flo > 0.0) { lo = mid; flo = f; } else { hi = mid; }
+            }
+            i += 1;
+        }
+        let ann = pow(1.0 + (lo + hi) / 2.0, 12.0) - 1.0;
+        if ann.is_finite() { Some(ann) } else { None }
+    }
+    /// Two returns between `lo` and `hi`, close together: at all up to the first the stream is worth something, at all from the
+    /// second on less than nothing (None: not to be told). Its value only falls between the two where the months that come in
+    /// weigh more in the slope than those that go out, at the ends that favour them least.
+    fn sides(&mut self, lo: f64, hi: f64) -> Option<(f64, f64)> {
+        let on = if lo < 0.0 { self.late } else { self.first };
+        let (months, span) = (self.worth.len() as f64, max(1.0, self.late - self.first));
+        // the value, the size of what is added up in it, and its slope times 1 + r, in and out apart
+        let mut look = |r: f64| {
+            self.factors(on, log1p(r));
+            let (mut net, mut all, mut inn, mut out) = (0.0, 0.0, 0.0, 0.0);
+            for (x, w) in self.cf.chunks(2).zip(&self.worth) {
+                let (v, k) = (x[1] * w, on - x[0]);
+                all += v.abs(); net += v;
+                if v > 0.0 { inn += k * v; } else { out -= k * v; }
+            }
+            (net, all, inn, out)
+        };
+        let (a, b) = (look(lo), look(hi));
+        // told on the latest day k is nought or more and both sides of the slope, inn - out, rise with the return; told on the
+        // first k is nought or less and both come nearer nought
+        let falls = if lo < 0.0 { b.2 * APART < a.3 } else { b.2 < a.3 * APART };
+        if !falls || !(a.0 > 0.0) || !(b.0 < 0.0) { return None; }
+        let (mut u, mut o, mut r, mut wide) = (f64::NEG_INFINITY, f64::INFINITY, lo + (hi - lo) * a.0 / (a.0 - b.0), 4.0);
+        for _ in 0..16 {
+            let x = look(r);
+            // (twice the most that this many months, and the powers of so long a span, round off. What comes in shrinks against
+            // what goes out all the way from `lo` to `hi` where `falls` holds, so past `sure` here is past it further on too)
+            let (sure, slope) = ((months + 3.0 * span * log1p(r).abs() + 50.0) * 2.5e-16 * x.1, (x.3 - x.2) / (1.0 + r));
+            if x.0 > sure { u = max(u, r); } else if x.0 < -sure { o = min(o, r); } else { wide *= 4.0; }
+            if !(slope > 0.0) { break; }
+            let (root, step) = (r + x.0 / slope, wide * sure / slope);
+            if o - u <= max(1e-12, 2.5 * step) { break; }
+            // as near the root as this look can tell: to the side of it that is still the more open
+            let near = (root - r) * (root - r) * span < step;
+            r = if !near { root } else if root - u > o - root { root - step } else { root + step };
+            if !(r > max(lo, u) && r < min(hi, o)) { r = (max(lo, u) + min(hi, o)) / 2.0; }
+        }
+        Some((u, o))
+    }
 }
 
 /// fundSize.ts recordReturn: the firm's return to its partners from the first January row at or after `a`.
@@ -293,4 +409,37 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     }
     if let Some(text) = peak { milestone_in(month, r, text); }
     true
+}
+
+#[cfg(test)]
+mod irr_tests {
+    use super::*;
+    /// The return found by looking only where it is not settled is the one every look gives, on streams of every shape: a
+    /// building bought and sold, calls and payouts mixed, one that lost everything, one held for decades, one sold before its last rent is dated, none at all.
+    #[test]
+    fn the_return_is_the_one_every_look_gives() {
+        let mut seed = 11u64;
+        let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
+        let (mut told, mut some) = (0, 0);
+        for i in 0..6_000 {
+            let n = 2 + (u() * if i % 7 == 0 { 400.0 } else { 90.0 }) as usize;
+            let (gap, cost) = (1.0 + (u() * 6.0).floor(), 1e6 * (1.0 + 50.0 * u()));
+            let (rent, wild, end) = (cost * (u() - 0.3) * 0.02, u() * u(), cost * u() * 3.0 * if i % 11 == 0 { 1e-6 } else { 1.0 });
+            let mut m = (u() * 200.0).floor();
+            let mut cf = vec![m, -round(cost)];
+            for _ in 2..n { m += gap; cf.extend([m, round(rent * gap + cost * wild * (u() - 0.5) * 0.4)]); }
+            // (a sale inside a quarter comes before the day its rent is dated)
+            cf.extend([max(cf[0], m + [1.0, -1.0, -2.0][i % 3]), round(end)]);
+            if i % 13 == 0 { cf[1] = -cf[1]; }
+            let mut npv = Npv::of(&cf);
+            let want = npv.crossing_walked();
+            if let Some(got) = npv.crossing() { told += 1; assert_eq!(got, want, "{cf:?}"); }
+            let Some((lo, hi)) = want else { assert_eq!(deed_irr(&cf), None); continue };
+            some += 1;
+            let every = npv.halve(lo, hi, false);
+            assert_eq!(npv.halve(lo, hi, true).map(f64::to_bits), every.map(f64::to_bits), "{cf:?}");
+            assert_eq!(deed_irr(&cf).map(f64::to_bits), every.map(f64::to_bits));
+        }
+        assert!(told > 5_900 && some > 3_000, "{told} {some}");
+    }
 }

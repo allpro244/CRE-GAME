@@ -1,26 +1,14 @@
 [
  {
-  "name": "cs_st06",
-  "town": "giant",
-  "cut": "427,167,48.7,56,-0.535,12.25,9,clear,63",
-  "pad": 60,
-  "graphics": "ultra",
-  "size": "1600x900",
-  "only": "street.gdshader,car_shade.gdshader,life_car.gdshader,paint.gdshader,paving.gdshader",
-  "asks": [
-   "8|cs_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;cs_play:427,167,40,56,0,12.25,9,clear,72"
-  ]
- },
- {
-  "name": "cs_walk",
+  "name": "ln_last",
   "town": "giant",
   "cut": "280,374,49.1,235,-0.537,15.25,4,clear,63",
   "pad": 60,
   "graphics": "ultra",
   "size": "1600x900",
-  "only": "street.gdshader,car_shade.gdshader,life_car.gdshader,paint.gdshader,paving.gdshader",
   "asks": [
-   "8|cs_walk:280,374,49.1,235,-0.537,15.25,4,clear,63;cs_low:280,374,30,235,-0.2,15.25,4,clear,63"
+   "8|ln_walk:280,374,49.1,235,-0.537,15.25,4,clear,63",
+   "at=low 8|ln_low:280,374,49.1,235,-0.537,15.25,4,clear,63"
   ]
  }
 ]

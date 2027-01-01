@@ -7,7 +7,6 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
-#include "res://car_under.gdshaderinc"
 global uniform float city_snow;
 global uniform float city_wet;
 varying vec4 vc;
@@ -24,17 +23,17 @@ void vertex() {
 	vc = COLOR;
 	vec3 n = NORMAL;
 	VERTEX = no_sign(pedal(VERTEX, n, UV, TIME * 5.0), UV, INSTANCE_CUSTOM.rgb);
-	bool sheet = photo_look.x > 0.75 && under_near(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);      // (the shade under it is car_shade.gdshader's)
+	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
 	// (custom .a up to 0.24: the tone of the road a parked car stands on: streets.gd _tone_of)
 	toned = photo_look.x > 0.75 && INSTANCE_CUSTOM.a > 0.01 && INSTANCE_CUSTOM.a < 0.25 ? 1.0 - smoothstep(0.0, 0.25, max(city_wet, city_snow)) : 0.0;
-	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 || sheet ? vec3(0.0, 0.5, 0.0) : vec3(VERTEX.x + sign(VERTEX.x) * WIDE.x * toned, VERTEX.y, VERTEX.z + sign(VERTEX.z) * WIDE.y * toned);
+	if (is_ground(vc)) VERTEX.xz += sign(VERTEX.xz) * WIDE * spread(toned);
 	mp = VERTEX;
 	mn = n;
 	marks = UV;
 	NORMAL = photo_swell(vc.a, mp, n, UV.x);
 	eye_in = (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) * mat3(MODEL_MATRIX);
 	ic = INSTANCE_CUSTOM;
-	own = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)));
+	own = fract(round(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.731)) * 64.0) / 64.0);      // (in steps, for drive.gd works it out too, a hair apart)
 	ahead = normalize(MODEL_MATRIX[2].xz);
 }
 
@@ -51,7 +50,7 @@ void fragment() {
 		base = photo_vehicle(vc, ic.rgb, own, brake, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
 		coat = 0.0; nudge = vec3(0.0);
 		SPECULAR = coat_of(vc.a, rough);
-		NORMAL = normalize(NORMAL + bent + mat3(VIEW_MATRIX) * pressed(vc.a, mp, mn, marks.x, own, pixel, ahead));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * (bent + pressed(vc.a, mp, mn, marks.x, own, pixel, ahead)));
 		if (mp.y < UNDER) { SPECULAR = road ? 0.5 : 0.0; rough = road ? 0.86 : 1.0; }
 		if (road) base = ic.a * mix(vec3(1.0, 1.0, 1.02), vec3(1.07, 1.0, 0.89), smoothstep(0.08, 0.17, ic.a));      // (street.gdshader's, blue when new, cream when pale)
 		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
@@ -70,7 +69,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		float day = day_on(vc, mp, mn, marks, toned);
+		float day = day_on(vc, mp, mn, marks, spread(toned));
 		if (is_ground(vc)) AO = day;
 		else IRRADIANCE.rgb *= mix(day, 1.0, sn);
 		if (road) {
@@ -79,8 +78,9 @@ void fragment() {
 			RADIANCE = vec4(sky.rgb * day, sky.a);
 		} else if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			// (the engine dims what is mirrored in deep shade, by a guess: taken back)
-			float dim = clamp(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 0.15, 1.0);
+			// (the engine dims what is mirrored in deep shade, by a guess, and metal far less: taken back, as city_lit_for has it)
+			float dim = min(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 1.0);
+			dim = max(max(min(10.0 * (1.0 - rough) * metal * dim, 1.0), dim), 0.15);
 			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead, is_pane(vc.a)) * (1.0 - sn) * step(UNDER, mp.y) / dim, 1.0);
 			EMISSION += IRRADIANCE.rgb * open;      // (the street beyond it, in one tone: so little of it comes through)
 		}

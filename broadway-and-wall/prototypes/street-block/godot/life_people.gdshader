@@ -12,6 +12,7 @@ render_mode cull_back;
 
 global uniform vec4 photo_look;      // (photo_look.gd)
 global uniform float city_wet;
+global uniform float pixel_share;      // (quality.gd)
 global uniform float city_season;
 global uniform float city_snow;      // atmosphere.gd: a dusting on shoulders, hats of snow   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
 uniform sampler2D anim : filter_nearest;
@@ -130,21 +131,20 @@ float vnoise(vec3 p) {
 		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
-// a height field to a bumped normal, from its screen-space slopes (no tangents needed)
-vec3 bump(vec3 n, float h, vec3 pos, float k) {
+// a height field to a bumped normal, from its slopes across the screen (`dh`: how much higher the next pixel lies, and the one below; no tangents needed)
+vec3 bump(vec3 n, vec2 dh, vec3 pos) {
 	vec3 dpx = dFdx(pos); vec3 dpy = dFdy(pos);
-	float dhx = dFdx(h) * k; float dhy = dFdy(h) * k;
 	vec3 r1 = cross(dpy, n); vec3 r2 = cross(n, dpx);
 	float det = dot(dpx, r1);
-	vec3 g = sign(det) * (dhx * r1 + dhy * r2);
-	return normalize(abs(det) * n - g);
+	vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
+	return det == 0.0 ? n : normalize(abs(det) * n - g);
 }
 
-// A PATTERN in one shirt of three: stripes round it, checks, or small flowers, as light on the whole as the plain ones. `away`: metres from the eye;
-// gone before a stripe is as thin as a pixel.
-vec3 printed(vec3 c, vec3 at, float who, float away) {
+// A PATTERN in one shirt of three: stripes round it, checks, or small flowers, as light on the whole as the plain ones. `px`: metres a pixel;
+// gone before a stripe (3.4 cm) is as thin as one.
+vec3 printed(vec3 c, vec3 at, float who, float px) {
 	float k = fract(who * 13.7);
-	float there = smoothstep(28.0, 12.0, away);
+	float there = 1.0 - smoothstep(0.009, 0.021, px);
 	if (k > 0.34 || there == 0.0) return c;
 	vec2 line = smoothstep(vec2(-0.35), vec2(0.35), sin(at.xy * (k < 0.14 ? 92.0 : 64.0)));
 	if (k < 0.14) return c * mix(1.0, 0.55 + 0.9 * line.y, there);
@@ -154,13 +154,14 @@ vec3 printed(vec3 c, vec3 at, float who, float away) {
 }
 
 // CREASES in what somebody wears, by where on the body: long ones down the legs, which bunch over the knee and the shoe, and slanted ones
-// across the back and round the sleeves, drawn together at the belt. 0 deep in one, 1 on its back.
-float creases(vec3 at, float high, float who) {
+// across the back and round the sleeves, drawn together at the belt. 0 deep in one, 1 on its back. The small ones are 2.3 cm apart, and gone
+// before a pixel is (`px`, metres).
+float creases(vec3 at, float high, float who, float px) {
 	float legs = smoothstep(1.02, 0.94, high);
 	float knot = max(smoothstep(0.14, 0.0, abs(high - 0.50)), smoothstep(0.24, 0.06, high));
 	float lean = at.x * mix(6.0, -2.0, legs) * (fract(who * 7.0) < 0.5 ? 1.0 : -1.0);
 	float a = vnoise(vec3(at.x * 21.0, at.y * mix(11.0, 6.0, legs) + lean, at.z * 21.0) + who * 31.0);
-	float b = vnoise(vec3(at.x * 15.0, at.y * 44.0 + lean * 2.0, at.z * 15.0) + who * 57.0);
+	float b = mix(vnoise(vec3(at.x * 15.0, at.y * 44.0 + lean * 2.0, at.z * 15.0) + who * 57.0), 0.5, smoothstep(0.009, 0.020, px));
 	float fold = mix(a, b, mix(0.35, 0.75 * knot + 0.1, legs));
 	return smoothstep(0.12, 0.78, fold);
 }
@@ -175,6 +176,7 @@ vec3 winter_legs(bool trousers, float sd) {
 }
 
 void fragment() {
+	float pixel = pixel_share * length(fwidth(VERTEX)) * 0.7;      // (metres)
 	if (shown < 0.999 && fract(52.9829 * fract(dot(FRAGCOORD.xy, vec2(0.06711, 0.00584)))) > shown) discard;
 	int r = int(region + 0.5);
 	// the trunk's edges run level: the waistband at 0.985 m, the collar at 1.465 m (rest pose)
@@ -188,8 +190,10 @@ void fragment() {
 	vec3 q = rest_p;
 	bool photo = photo_look.x > 0.5;
 	float fold = 0.5;
-	float crisp = photo_look.x > 0.75 && r != 2 && r != 3 && r != 4 && r != 21 && r != 10 ? smoothstep(60.0, 25.0, length(VERTEX)) : 0.0;
-	if (crisp > 0.0) fold = creases(q, rest_y, seed);
+	// (the large ones, a hand apart, go as a pixel grows from 2 to 4.5 cm: 26 to 59 m off on a screen 1920 wide)
+	float crisp = photo_look.x > 0.75 ? 1.0 - smoothstep(0.020, 0.045, pixel) : 0.0;
+	if (crisp > 0.0) fold = creases(q, rest_y, seed, pixel);      // (on skin too: where a sleeve ends its slopes must not)
+	if (r == 2 || r == 3 || r == 4 || r >= 7 && r <= 10 || r == 21) crisp = 0.0;      // (nor the phone, the umbrella and its stick)
 	float ang = atan(q.x, q.z);
 	float lo = vnoise(q * 9.0 + seed * 50.0);              // a slow mottling: wear, light, folds
 	// skin: six tones across the human range (sRGB albedo of real skin, measured ~0.15-0.7)
@@ -262,12 +266,13 @@ void fragment() {
 			float front = smoothstep(0.05, 0.10, -q.z);
 			float shade = 0.55 * exp(-dot(eye, eye)) + 0.35 * exp(-dot(nose, nose)) + 0.45 * exp(-dot(lips, lips)) + 0.16 * smoothstep(0.045, 0.075, f.x);
 			if (!fem && hash(seed * 87.3) < 0.4) c = mix(c, vec3(0.030, 0.023, 0.018), 0.62 * smoothstep(0.02, 0.07, -q.z) * smoothstep(-0.035, -0.058, f.y) * smoothstep(-0.140, -0.120, f.y));
-			c *= (1.0 - shade * front) * mix(1.0, 0.55, smoothstep(-0.108, -0.135, f.y));
+			// (and the throat under the chin, run out above the collar: an open one shows skin to below it)
+			c *= (1.0 - shade * front) * mix(1.0, 0.55, smoothstep(-0.108, -0.135, f.y) * smoothstep(1.45, 1.485, rest_y));
 		}
 		h = vnoise(q * 900.0) * 0.15;
 		rough = 0.52; sh = 0.35;
 		BACKLIGHT = skin * (photo ? 0.08 : 0.25);
-		if (photo && rest_y > 0.92 && rest_y < 1.33 && abs(q.x) < 0.165) {
+		if (photo && rest_y > 0.92 && rest_y < 1.33 && abs(q.x) < 0.170 - 0.150 * (rest_y - 0.97)) {      // (not the inside of a bare arm)
 			// (the running outfit ends below the ribs, and was worn by one in ten: a longer shirt under it)
 			c = (hash(seed * 91.1) < 0.6 ? vec3(0.028, 0.029, 0.032) : vec3(0.36, 0.36, 0.35)) * (0.8 + 0.3 * lo);
 			rough = 0.9; sh = 0.2; BACKLIGHT = vec3(0.0);
@@ -435,7 +440,7 @@ void fragment() {
 			// its brightness): one outfit in many colourways; dark suit jackets stay dark
 			if ((blue_tee && hash(seed * 79.1) > 0.2) || (tlum > 0.14 && hash(seed * 79.1) > 0.3)) {
 				c = top_col * clamp(0.8 + 1.1 * (tlum - 0.3), 0.4, 1.4);
-				if (crisp > 0.0) c = printed(c, q, seed, length(VERTEX));
+				if (crisp > 0.0) c = printed(c, q, seed, pixel);
 			} else if (photo) c = 0.85 * mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.60);      // (the pack's own dyes are poster paint)
 		} else {
 			c = t.rgb;
@@ -494,11 +499,13 @@ void fragment() {
 			c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.70) * vec3(1.0, 0.94, 0.88) * 0.82; rough = 0.62; sh = 0.30;
 		}
 	}
-	if (near > 0.0 && h != 0.0 || crisp > 0.0) {
-		NORMAL = bump(NORMAL, h * 0.0012 * near + fold * 0.014 * crisp, VERTEX, 1.0);
+	float weave = h * 0.0012 * near;
+	if (photo_look.x > 0.75) {
+		// (for every pixel: in a branch that the next one does not take there would be nothing to compare with)
+		NORMAL = bump(NORMAL, vec2(dFdx(weave), dFdy(weave)) + 0.014 * crisp * vec2(dFdx(fold), dFdy(fold)), VERTEX);
 		// (and little light gets into them)
 		c *= mix(1.0, 0.40 + 0.88 * fold, crisp);
-	}
+	} else if (near > 0.0 && h != 0.0) NORMAL = bump(NORMAL, vec2(dFdx(weave), dFdy(weave)), VERTEX);
 	if (city_snow > 0.3 && r != 2) {
 		// falling snow settles a little on what faces the sky: shoulders, hair, the tops of bags
 		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;

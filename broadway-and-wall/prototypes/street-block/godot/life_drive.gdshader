@@ -17,6 +17,7 @@ uniform vec4 tip = vec4(0.0);              // and a mixer's rear ones above that
 uniform vec4 turned = vec4(0.0);           // and how far it has rolled, radians
 uniform vec2 steer = vec2(0.0);            // the front wheels, left and right
 uniform float braking = 0.0;
+uniform float manned = 0.0;                // 1: whoever drives it sits in it, seen through its panes
 uniform float blanket = 0.0;               // 1: the snow of a parked car still on it
 uniform float seat = 0.0;                  // above 0: seen from the driver's seat, this high; the wheels and what hangs below are not drawn
 uniform float shown = 1.0;                 // less than 1: the eye is in the way of it, or looks up past it
@@ -29,7 +30,7 @@ varying flat vec2 ahead;     // the way it points, in the world
 
 void vertex() {
 	vc = COLOR;
-	if (photo_look.x < 0.5 && is_ground(vc)) VERTEX = vec3(0.0, 0.5, 0.0);
+	if (is_ground(vc)) VERTEX = photo_look.x < 0.5 ? vec3(0.0, 0.5, 0.0) : VERTEX + vec3(sign(VERTEX.x) * WIDE.x, 0.0, sign(VERTEX.z) * WIDE.y) * spread(0.0);
 	VERTEX = no_sign(VERTEX, UV, paint);
 	mp = VERTEX;
 	mn = NORMAL;
@@ -68,10 +69,10 @@ void fragment() {
 	bool photo = photo_look.x > 0.5;      // (as life_car.gdshader has it)
 	if (photo) {
 		float pixel = max(pixel_share * length(fwidth(VERTEX)) * 0.7, 0.002);
-		base = photo_vehicle(vc, paint, own, braking, false, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
+		base = photo_vehicle(vc, paint, own, braking, manned > 0.5, mp, mn, marks, normalize(mp - eye_in), pixel, rough, metal, em, open, bent);
 		coat = 0.0; nudge = vec3(0.0);
 		SPECULAR = coat_of(vc.a, rough);
-		NORMAL = normalize(NORMAL + bent + mat3(VIEW_MATRIX) * pressed(vc.a, mp, mn, marks.x, own, pixel, ahead));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * (bent + pressed(vc.a, mp, mn, marks.x, own, pixel, ahead)));
 		if (mp.y < UNDER) { SPECULAR = 0.0; rough = 1.0; }
 		if (is_ground(vc)) base *= road_grain((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pixel);
 	} else base = vehicle(vc, paint, braking, mp, mn, paint.r * 7.0 + paint.g, VERTEX.z > -90.0 ? marks.x : min(marks.x, 1.0) * 10.0, rough, metal, em, coat, nudge);
@@ -88,12 +89,13 @@ void fragment() {
 	NORMAL = normalize(NORMAL + nudge);
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	if (photo) {
-		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, 0.0);
+		if (is_ground(vc)) AO = day_on(vc, mp, mn, marks, spread(0.0));
 		else IRRADIANCE.rgb *= day_on(vc, mp, mn, marks, 0.0);
 		if (city_light_here(CAMERA_VISIBLE_LAYERS)) {
 			vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			// (the engine dims what is mirrored in deep shade, by a guess: taken back)
-			float dim = clamp(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 0.15, 1.0);
+			// (the engine dims what is mirrored in deep shade, by a guess, and metal far less: taken back, as city_lit_for has it)
+			float dim = min(8.0 * dot(IRRADIANCE.rgb, vec3(0.3, 0.59, 0.11)), 1.0);
+			dim = max(max(min(10.0 * (1.0 - rough) * metal * dim, 1.0), dim), 0.15);
 			RADIANCE = vec4(car_mirror(at, normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL)), ahead, is_pane(vc.a)) * (1.0 - sn) * step(UNDER, mp.y) / dim, 1.0);
 			EMISSION += IRRADIANCE.rgb * open;      // (the street beyond it, in one tone: so little of it comes through)
 		}

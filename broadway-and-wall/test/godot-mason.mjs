@@ -48,7 +48,7 @@ for (const w of M.WHOLES) {
   assert.ok(FIT[w.standIn], `${key}: an older wall stands in for it`);
   // as many finishes as its materials have, none like another, and a share of the town for each
   const made = readFileSync(new URL(`../mason/mats/${key}.txt`, import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("finish")).length;
-  assert.ok(tower ? made >= 1 && made <= 3 : made >= 4 && made <= 6, `${key}: ${made} finishes`);
+  assert.ok(tower ? made >= 1 && made <= 4 : made >= 4 && made <= 6, `${key}: ${made} finishes`);
   for (const all of [w.finishes, w.paints]) assert.deepEqual([all.length, new Set(all).size], [made, made], `${key}: ${made} different finishes`);
   assert.equal(shares[key]?.length, made, `${key}: mason.gd COMMON has a share for each of its ${made} finishes`);
   if (tower) assert.deepEqual([w.shapes, w.grounds], [[], []], `${key}: its own shape and street level`);

@@ -56,17 +56,17 @@ fi
 
 say "5/6 export Windows and Linux"
 WRY="$WRY" bash "$HERE/tools/export-shell-godot.sh" "$OUT" >>"$LOG" 2>&1
-[ -s "$OUT/GodotPanelsTest-windows.zip" ] && { [ -n "${QUICK:-}" ] || [ -s "$OUT/linux/GodotPanelsTest.x86_64" ]; } || { say "FAIL: export produced no build (see export-win.log / export-linux.log)"; exit 1; }
+[ -s "$OUT/BroadwayAndWall-windows.zip" ] && { [ -n "${QUICK:-}" ] || [ -s "$OUT/linux/BroadwayAndWall.x86_64" ]; } || { say "FAIL: export produced no build (see export-win.log / export-linux.log)"; exit 1; }
 
 if [ -n "${QUICK:-}" ]; then
   grep -E "SCRIPT ERROR|Parse Error" "$OUT/export-win.log" && { say "FAIL: script errors in the export (export-win.log)"; exit 1; }
-  say "QUICK: no Linux build or smoke test. The Windows build to send: $OUT/GodotPanelsTest-windows.zip"; exit 0
+  say "QUICK: no Linux build or smoke test. The Windows build to send: $OUT/BroadwayAndWall-windows.zip"; exit 0
 fi
 say "6/6 smoke test: the Linux build, headless, the game's default town"
 # the web view's Linux library needs WebKitGTK to load (only for this test; Windows uses WebView2)
 ldconfig -p | grep -q libwebkit2gtk-4.1 || (apt-get install -y -q libwebkit2gtk-4.1-0 || (apt-get update -q && apt-get install -y -q libwebkit2gtk-4.1-0)) >>"$LOG" 2>&1 || true
 N=$(( 200 + RANDOM % 300 )); Xvfb :$N -screen 0 1600x900x24 >/dev/null 2>&1 & XP=$!; sleep 2
-( cd "$OUT/linux" && DISPLAY=:$N timeout 300 ./GodotPanelsTest.x86_64 --resolution 1280x720 -- \
+( cd "$OUT/linux" && DISPLAY=:$N timeout 300 ./BroadwayAndWall.x86_64 --resolution 1280x720 -- \
     --shot="$OUT/smoke.png" --payload-file="$HERE/assets/payload-natural.json" --view=150,-150,600,60,-0.2 --frames=8 ) > "$OUT/smoke.log" 2>&1 || true
 kill $XP 2>/dev/null || true
 # known-harmless lines: no sound card in a container (ALSA, ERR_CANT_OPEN right after it)
@@ -75,5 +75,5 @@ LOAD=$(grep -oE "CITY loaded in [0-9]+ ms" "$OUT/smoke.log" || true)
 echo "$BAD" | sed '/^$/d' | tee -a "$LOG"
 if [ -z "$LOAD" ] || [ -n "$BAD" ] || [ ! -s "$OUT/smoke.png" ]; then say "FAIL: smoke test (see $OUT/smoke.log)"; exit 1; fi
 say "PASS: $LOAD (software rendering; a real GPU is much faster)"
-ls -la "$OUT/GodotPanelsTest-windows.zip" "$OUT/windows" "$OUT/linux" | tee -a "$LOG"
-say "the Windows build to send: $OUT/GodotPanelsTest-windows.zip"
+ls -la "$OUT/BroadwayAndWall-windows.zip" "$OUT/windows" "$OUT/linux" | tee -a "$LOG"
+say "the Windows build to send: $OUT/BroadwayAndWall-windows.zip"

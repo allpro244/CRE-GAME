@@ -30,8 +30,8 @@ const all = files.filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => [f, fs.readF
 const set = new Set(all.flatMap(([f, t]) => [...(f.endsWith(".css") ? bare(t).matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)
   : t.matchAll(/["'`](--[\w-]+)["'`](?:\s+as string)?\]?\s*[:,]/g))].map((m) => m[1])));
 /** What type may be set to: a token, what it stands in, or (a word hidden in a narrow bar) nothing. */
-const TYPE = { "font-size": /^(var\(--fs-[\w-]+\)|inherit|0)$/, "font-weight": /^(var\(--fw(-strong)?\)|inherit)$/, "font-family": /^(var\(--font-ui\)|inherit)$/,
-  font: /^(inherit|(var\(--fw(-strong)?\) )?var\(--fs-[\w-]+\)(\/[\w.]+)? var\(--font-ui\))$/ };
+const TYPE = { "font-size": /^(var\(--fs-[\w-]+\)|inherit|0)$/, "font-weight": /^(var\(--fw(-strong)?\)|inherit)$/, "font-family": /^(var\(--font-(ui|head)\)|inherit)$/,
+  font: /^(inherit|(var\(--fw(-strong)?\) )?var\(--fs-[\w-]+\)(\/[\w.]+)? var\(--font-(ui|head)\))$/ };
 for (const [f, text] of all) {
   const name = path.relative(src, f).replaceAll("\\", "/"), lines = text.split("\n"), t = bare(text);
   const say = (at, what) => { const n = t.slice(0, at).split("\n").length; if (!lines[n - 1].includes("scale-ok:")) bad.push(`src/${name}:${n}  ${what}`); };

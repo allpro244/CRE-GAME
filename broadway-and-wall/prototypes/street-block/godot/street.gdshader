@@ -285,7 +285,8 @@ void fragment() {
 	col = mix(col, coating, coat);
 	rough = mix(rough, 0.6, coat);
 
-	// IRON: covers down the middle of the lanes, some in a collar of concrete or newer asphalt, valves, and grates at the kerb
+	// IRON: covers down the middle of the lanes, some in a collar of concrete or newer asphalt, and valves (the grates at the kerb
+	// are the town's own: streets.gd "drain")
 	cell = floor(at.x / 15.0);
 	for (int k = 0; k < 2 && things > 0.0; k++) {
 		float salt = float(k) * 7.0;
@@ -306,15 +307,6 @@ void fragment() {
 		col = mix(col, IRON * cast * (0.65 + 0.5 * pick(cell, 8.4 + salt, seed)), lid);
 		rough = mix(rough, 0.78, lid);
 	}
-	if (things > 0.0 && !junction) {
-		for (int e = 0; e < 2; e++) {
-			float mid = e == 0 ? own.x : own.y;
-			if (mid < 0.0 || pick(9.0, float(e) + (left ? 2.0 : 0.0), seed) > 0.7) continue;
-			float back = (e == 0 ? 1.0 : -1.0) * (at.x - mid) - 2.6;
-			float grate = within(back, 0.0, 1.1, px.x) * within(in_kerb, 0.06, 0.62, px.y) * things;
-			col = mix(col, mix(IRON * 1.2, vec3(0.008), bars(back, 0.11, 0.06, px.x) * 0.9), grate);
-		}
-	}
 
 	// Close up: the stones in the asphalt, as light and dark and as a rough surface. From a strip of a photograph between two of
 	// its cracks, turned over at either edge.
@@ -326,7 +318,7 @@ void fragment() {
 		vec2 gx = dFdx(st), gy = dFdy(st);
 		const vec3 even = vec3(0.333);
 		float grain = dot(textureGrad(tex_diff, stone, gx, gy).rgb, even) / max(dot(textureLod(tex_diff, stone, 6.0).rgb, even), 0.001);
-		col *= mix(1.0, grain, (0.9 - 0.45 * coat) * close);
+		col *= mix(1.0, clamp(grain, 0.3, 1.9), (0.9 - 0.45 * coat) * close);
 		vec2 tilt = textureGrad(tex_nor, stone, gx, gy).rg * 2.0 - 1.0;
 		lay = normalize(vec3(tilt.x, 1.6 + coat, tilt.y) * vec3(close, 1.0, close));
 	}

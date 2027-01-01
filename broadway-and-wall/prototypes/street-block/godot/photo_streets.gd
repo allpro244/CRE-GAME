@@ -7,6 +7,7 @@
 # The cars, signals and people go by streets.gd's own plan; where that has a crosswalk, it is drawn here in the same place.
 extends RefCounted
 
+const PhotoLook := preload("res://photo_look.gd")
 const MEET := 7.5            # metres: centre lines that end this near each other meet at one junction
 const NARROW := 2.2          # half a carriageway: on less there is nothing to paint
 const UNDER := 0.6           # how far a sheet reaches under the footways (they stand 0.15 m higher and cut it off)
@@ -86,6 +87,9 @@ func plan() -> void:
 		if st.len - st.cuts[0] - st.cuts[1] > 20.0: continue
 		for i: int in st.nodes:
 			if nodes[i].legs.size() > 2 and _main(nodes[i]).st != st: st.tone = _main(nodes[i]).st.tone
+	# (and where a street just stops, its asphalt is that of the open ground it runs out on)
+	for n in nodes:
+		if n.legs.size() == 1: n.legs[0].st.tone = PhotoLook.GROUND.asphalt.x
 	for st in stretches: _walks(st)
 
 
@@ -210,10 +214,14 @@ func _junction(n: Dictionary) -> void:
 	for i in legs.size():
 		var l: Dictionary = legs[i]; var o: Dictionary = legs[(i + 1) % legs.size()]
 		var turn := fposmod(o.out.angle() - l.out.angle(), TAU)
-		if turn > 2.9 or turn < 0.12: continue
+		var outside: bool = legs.size() == 2 and turn > PI + 0.17      # (two streets that end in each other: round the corner's far side)
+		if (turn > 2.9 and not outside) or turn < 0.12: continue
 		var p: Vector2 = l.from + _left(l.out) * l.left; var q: Vector2 = o.from - _left(o.out) * o.right
 		var k: float = l.out.cross(o.out)
 		var x: float = (q - p).cross(o.out) / k; var y: float = (q - p).cross(l.out) / k
+		if outside:
+			if x > -26.0 and x < 0.0 and y > -26.0 and y < 0.0: n.get_or_add("corners", []).append(p + l.out * x)
+			continue
 		if x > -6.0 and x < 26.0: l.cut = maxf(l.cut, x)
 		if y > -6.0 and y < 26.0: o.cut = maxf(o.cut, y)
 		# (the corner between them is round, or cut off: the junction's sheet goes on to where the footways start)
@@ -235,21 +243,25 @@ func _walks(st: Dictionary) -> void:
 	if S.edge != null and S.edge.country.has(p.id): return
 	for e in 2:
 		var node: Dictionary = nodes[st.nodes[e]]
-		if node.has("bend") or node.legs.size() < 3 or S.plan.in_plaza(node.at): continue
+		if S.plan.in_plaza(node.at): continue
+		var meets: bool = node.legs.size() > 2      # (elsewhere only the crossings the town has: people walk there and cars stop)
 		if S.edge != null and S.edge.lonely(node.at, S.edge.country): continue
 		var o: Vector2 = st.a if e == 0 else st.a + st.t * st.len
 		var d: Vector2 = st.t if e == 0 else -st.t
 		var nl := _left(st.t)
 		var x := INF
+		var slant := false
 		var c := Vector2i(((o + d * (st.cuts[e] + 2.0)) / 16.0).floor())
 		for cx in range(c.x - 1, c.x + 2):
 			for cy in range(c.y - 1, c.y + 2):
 				for cr in _crossed.get(Vector2i(cx, cy), []):
 					var to: Vector2 = cr[0] - o
-					if absf(to.cross(d)) < maxf(3.5, p.half * 0.6) and absf(cr[1].dot(d)) < 0.35 and to.dot(d) > -2.0 and to.dot(d) < st.cuts[e] + 10.0:
+					if absf(to.cross(d)) < maxf(3.5, p.half * 0.6) and to.dot(d) > (-2.0 if meets else 2.0) and to.dot(d) < st.cuts[e] + 10.0:
+						# (one too far off square keeps its plain bars, and is the only one there)
+						if absf(cr[1].dot(d)) >= 0.35: slant = true; continue
 						x = minf(x, to.dot(d))
 						_drawn[cr] = true
-		if x == INF and st.len - st.cuts[0] - st.cuts[1] > 16.0:
+		if x == INF and meets and not slant and st.len - st.cuts[0] - st.cuts[1] > 16.0:
 			for back: float in [1.9, 3.3, 4.9, 6.5, 8.1, 11.0, 14.0, 17.0, 20.0, 23.0, 26.0]:
 				# (a wide road's corners are rounder, or cut off by a slip road)
 				if back > 5.0 and (p.half < 5.0 or st.len - st.cuts[0] - st.cuts[1] < 16.0 + 2.0 * back): break

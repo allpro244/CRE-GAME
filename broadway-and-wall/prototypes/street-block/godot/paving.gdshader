@@ -42,7 +42,7 @@ void fragment() {
 	vec2 px = max(pixel_share * fwidth(at), vec2(0.004));
 	float pixel = max(pixel_share * length(fwidth(wp.xz)) * 0.7, 0.004);
 	float n1 = texture(noise, wp.xz / 61.0).r - 0.5;
-	float n2 = texture(noise, wp.xz / 8.3 + 0.37).r - 0.5;
+	float n2 = texture(noise, wp.xz / 8.3 + 0.37 + vec2(2.5, -2.5) * n1).r - 0.5;      // (pushed about by the coarse one: no quilt of 8 m squares)
 	float n3 = texture(noise, vec2(wp.x * 0.23 + wp.z * 0.10, wp.z * 0.23 - wp.x * 0.10)).r - 0.5;      // (4 m a tile and turned: no rows)
 	vec3 col = photo_tone;
 	float rough = 0.88;

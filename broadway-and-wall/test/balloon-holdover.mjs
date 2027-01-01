@@ -191,7 +191,7 @@ console.log("\nD. paying a defaulted loan monthly costs what the notice says\n")
   const L = ltvLoan(g, bbl, 1.4);
   fileOn(g, bbl);
   g.cash = L.monthlyPmt * 8; lineFull(g);
-  const says = Math.round(L.monthlyPmt * 1.15);
+  const says = Math.round(L.monthlyPmt + L.balance * 0.04 / 12);   // four points of default interest
   const on = E.serviceWorkout(g, bbl, true, parcels);
   const { n, b } = month(on.s);
   // the line's own interest is booked beside it: the same month without the monthly payment is what that costs

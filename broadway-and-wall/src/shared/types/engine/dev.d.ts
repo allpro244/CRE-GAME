@@ -196,6 +196,8 @@ export interface DevPlan {
     commitment: number;
     interestReserve: number;
     ratePct: number;
+    /** The lender's price over the ten-year once the building opens (engine month/devdesk.rs construction_spreads). */
+    openSpread: number;
     lender: string;
     points: number;
     pointsCost: number;
@@ -716,6 +718,7 @@ export declare function takeoutRead(econ: {
     stabNoi: number;
     exitYield: number;
     months: number;
+    openSpread: number;
 }, kind: TakeoutKind): {
     ratePct: number;
     stressPct: number;

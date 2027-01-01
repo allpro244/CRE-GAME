@@ -114,9 +114,10 @@ export declare function workoutMood(s: GameState, lenderName: string, bbl?: stri
     feePct: number;
     bumpPct: number;
     paydownPct: number;
-    /** giving `bbl` back today: your tax on the debt cleared, and what its lenders would lose */
+    /** giving `bbl` back today: your tax on the debt cleared, what its lenders would lose, and what you would owe on the loans you guaranteed */
     handBackTax: number;
     handBackLoss: number;
+    handBackOwed: number;
 };
 /** Open a file on a loan that has stopped working. */
 export declare function openWorkout(s: GameState, bbl: string, cause: Workout["cause"], cure: number, junior?: boolean): void;
@@ -189,9 +190,10 @@ export declare function deedInLieu(s: GameState, parcels: ParcelTable, bbl: stri
 };
 export declare function tickWorkouts(s: GameState, parcels: ParcelTable): void;
 
-/** The month a default file comes to a head as things stand: the auction, the end of an extension, or the first month the lender can file (null: it waits while the payments are made). `pays`: cash and credit cover the payment. */
+/** The month a default file comes to a head as things stand: the auction, the end of an extension, or the first month the lender can file (null: it waits while the payments are made). `pays`: cash and credit cover the payment. `monthly`: the payment in default, default interest included. */
 export interface WorkoutHead {
     m: number | null;
     pays: boolean;
+    monthly: number;
 }
 export declare function workoutHead(s: GameState, bbl: string): WorkoutHead | null;

@@ -8,13 +8,27 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 - [x] Borrowers weigh a guarantee and the principal they pay, on your pages and in the town alike (`quote.rs Over`).
 - [x] The agency may lend 40% of what the town lends on apartments in an ordinary year (`aptcap.rs`). It makes 39.7% of new apartment loans, down from 76.1%; 41% in 2024.
 - [ ] The agency is still too cheap: it uses nearly all its limit in two years of three, and the real agencies left about a sixth of theirs in 2024.
-- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`) and hold 24% of what lenders are owed in year 1 and 40% after year 40, against 15 to 16% in life. A yearly budget for them that grows with their own assets would hardly bind: Ashford's book grows about 5% a year. What is missing is that every borrower takes the one cheapest lender (`rivaldebt.rs pick_desk`), where real offers differ loan by loan.
-- [ ] The debt fund makes 21.8% of new loans, up from 17.0%.
-- [ ] A firm's or a private owner's guarantee is never called in a default. Yours is.
+- [ ] The bond lender makes 2.5% of new loans, up from 0.8%; 13% of what is owed in life. Measured again on 2027-01-01, now that local banks write large loans and sell parts of them: 0.0 to 0.9%. Its own price looks right. The two insurers look about 0.2 to 0.3 points too cheap (their source is in `BANKING.md`) and hold 24% of what lenders are owed in year 1 and 40% after year 40, against 15 to 16% in life. A yearly budget for them that grows with their own assets would hardly bind: Ashford's book grows about 5% a year. What is missing is that every borrower takes the one cheapest lender (`rivaldebt.rs pick_desk`), where real offers differ loan by loan.
+- [x] The debt fund made 21.8% of new loans, up from 17.0%. Measured again on 2027-01-01: 6 to 15%.
+- [x] A firm's guarantee is called in a default, as yours is (`maturities.rs shortfall`).
+- [ ] A private owner's guarantee is counted in what a loan costs it and never called.
 - [ ] One failed construction loan can be larger than its lender's capital. Alden lost $701 million in one year and charged builders over 20% for four years, and they still built.
-- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). Measured again on 2027-01-01: 18, 12 of them in `city 21` and none in `town 3`. In the first count Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
+- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). Measured again on 2027-01-01: 14, 10 of them in `city 21` and 1 in `town 3`. In the first count Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
 - [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
 - [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
+
+## Loans that fail (2026-12-31, `broadway-and-wall/BANKING.md`, "Missed payments, default and foreclosure")
+- [x] A competitor's missed payment left its account and was charged again to stop the foreclosure. It stays on its loan now and is paid once (`rivaldebt.rs` `mark_payments`).
+- [x] One late loan on a lot or under $600K stopped every lender in town from filing. Each files on its own worst loan (`auction.rs`).
+- [x] A foreclosure sale of yours or a competitor's asks for bids, and a shortfall is what the building's worth leaves unpaid. It followed the debt and dice (`maturities.rs` `sold_for_debt`, `shortfall`).
+- [x] Handing a building back cleared a loan you guaranteed for nothing. You owe the same shortfall as after a sale, and the button says how much (`auction.rs` `sell_yours`).
+- [x] Default interest is one number, four points over the loan's rate, for you, competitors, private owners and the portfolio loan (`playerloans.rs` `default_interest`).
+- [ ] Loans hardly ever fail: 0.02 to 0.34% are late against 3.1% at real banks, and the best real quarter was 0.6% (BANKING.md, "How often loans fail"). Firms and owners borrow too little for a bad year to reach their lenders (`CAPITAL_LTV`, `ltvTarget`).
+- [ ] A lender's income leaves out the default interest and late payments it collects, and its loss counts the unpaid interest with the loan (`lenders.rs`).
+- [ ] A loan you hold on a competitor's building still ends on your own bid, with no other bidder (`auction.rs`, `playernotes.rs`), and a competitor pays that loan's month twice: to you and in its own books (`playernotes.rs` `service_notes`, `rivalbook.rs`).
+- [x] Two loans signed in one month could use the same capital of a bank, and a loan a bank had sold came back to it. Each lender has one running count, and a loan sold stays sold (`rivaldebt.rs` `moved`, `lenders.rs` `recount`, `paper.rs` `hold_paper`).
+- [ ] A competitor that buys a loan you hold, paid on time, earns nothing on it until it is repaid or the building sells (`notesmonth.rs`).
+- [ ] A private owner's missed interest has no count of what would bring its loan current, and its building is sold at the lender's asking price, not at an auction (`streetloans.rs` `foreclose`).
 
 ## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
 - [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
@@ -99,7 +113,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] An appraisal reads a renewal signed ahead as if it had started, as it did before, so it leaves out up to 6 months of the difference between the two rents (holding.rs, signed_roll), #2147
 - [ ] A building sold while a renewal waits starts that renewal the day it is sold (street.rs, sync_street_rolls), #2147
 - [ ] When creditors have nothing to take, the Open items line still says they will take your buildings (attention.rs, whose change needs the queue), #2148
-- [ ] A foreclosure auction by a loan's own lender still starts at what that lender is owed, so a lone bidder there pays that (maturities.rs courthouse_bid), #2148
+- [x] A foreclosure auction by a loan's own lender started at what that lender is owed, so a lone bidder there paid that. A bidder now pays at least two thirds of the building's worth (maturities.rs sold_for_debt), #2148
 - [ ] A firm building on land it does not own still cannot be bought; the card gives the month the job is due (takeprivate.rs, job_off_its_land), #2149
 - [ ] A firm whose fund is past its last extension can still start a new raise (firmentry.rs, maybe_successor_funds); it is a sponsor's next fund, and stopping it would move the town, #2150
 - [ ] A firm you turn down when it bids on your building is not in "With you" yet, #2150
@@ -116,7 +130,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] Before the game's first month the old wait still applies, because opening land prices are on hold, #2155
 - [ ] A listed company still finds little it would pay for in a Great City, because it wants about 4 points over the base rate and its best bid is 72% to 79% of the asking price; sale prices are on hold, so it now hands the cash back instead of keeping it, #2156
 - [ ] Family firms still pay their owners nothing (payout.rs); no source says how much they take, #2156
-- [ ] A mezzanine loan is still written where the building's income does not cover both loans, as the panel shows before you borrow (actions/debt.rs mezz_quote); an income test would be a new lending rule, #2160
+- [x] A mezzanine loan needs income of 1.10x the payments on both loans, when it is written and each quarter once it is a year old (actions/debt.rs mezz_quote, playerloans.rs test_mezz), #2160
 - [ ] A sale's points still rise in steps (room.rs, own_money_evidence); the page now names the next one. Smoothing it would change competitors' records too, and with them the town, #2161
 - [ ] A yearly vote the investors pass still writes nothing; the Funds page shows the return, the pace and the next vote (fund.rs, tick_fund), #2161
 - [ ] The card for a bid shows the multiple but not the investor record line, for your own buildings as for the fund's (modals.tsx), #2161
@@ -137,7 +151,10 @@ Left by the repairs, each with the pull request that says more:
 - [ ] A letter's deadline still stops the clock twice, once when it comes and once in its last month (attention.rs), #2176
 - [ ] The portfolio facility keeps no count of what its tests took, so its test month always stops the clock, #2176
 - [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
-- [ ] A local bank (First Harbor, Alden, Tidewater) has no parent, so a loan it quotes in January 2000 can still shrink by February; the page says so and why, #2178
+- [x] A local bank (First Harbor, Alden, Tidewater) writes a loan over its limit on one borrower and sells other banks the rest (rivaldebt.rs reach, lead), #2178
+- [ ] A credit line is one bank's, and it shrinks in a month that bank lends its money to others: $5M to $9M for a firm of $30M where the line's own tests allow $12M to $17M (town 5021), and $7.3M to $0.5M after the first month (77101). In life a line is a signed promise the bank keeps capital for, and several banks share a large firm's (`rivaldebt.rs` `line_room_yours`, `desk_room_with_rows`; the same for competitors).
+- [ ] The banks that buy parts of a loan never hold back in a bad year (rivaldebt.rs sells_shares).
+- [ ] The mezzanine loan's rate has no source of its own and looks low: 6.7% and 8.4% on the two a played game was offered: it is built from Cordage's cost of money (pricing.rs fund_capital_charge).
 - [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179
 - [ ] "Fund has $X uninvested, 6 months left" is meant to stop the clock and never does (attention.rs, fund-idle), #2180
 - [ ] With Offer cards off, sales and fund closings still stop the clock, #2180

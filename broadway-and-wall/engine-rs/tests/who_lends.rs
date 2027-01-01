@@ -4,7 +4,7 @@
 
 use engine_rs::actions;
 use engine_rs::month::{aptcap, dealview, heldviews, lenderfile, lenders, pricing, quote, rivaldebt, streetloans, tables as T, with_held};
-use engine_rs::state::types::{GameState, Lender};
+use engine_rs::state::types::{CityLoanStatus, GameState, Lender, StreetLoanStatus};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -174,7 +174,7 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         // no loan past it for a firm, a private owner or you
         let loan = 6e6;
         let firm = |s: &mut GameState| { let who = s.rivals[0].id.clone(); rivaldebt::pick_desk(s, &who, loan, 1.2e7, 9e5, rivaldebt::Ask { klass: Some("multifamily"), read: Some("good").into(), ..Default::default() }, None).unwrap().lender };
-        let room = |s: &GameState| streetloans::room_of(s, AGENCY, "nobody", 0.0, None);
+        let room = |s: &GameState| streetloans::room_of(s, AGENCY, "nobody", None, None);
         let yours = |s: &GameState| engine_rs::month::playerquote::concentration_room_why(s, &p("agencyFixed"), Some("multifamily"), None);
         assert!(aptcap::left(of(s, AGENCY)) == 0.0 && room(s) == 0.0);
         let (_, left, _, held) = yours(s);
@@ -230,4 +230,76 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         most = f64::max(most, used);
     }
     assert!(most > 0.5, "{most}");
+}
+
+/// A bank with next to nothing left writes no loan: with $3 left, First Harbor wrote a loan of $3. And an owner repays what
+/// nobody will lend on again, as a firm does, if it has the money.
+#[cfg_attr(test, test)]
+fn no_loan_is_smaller_than_the_smallest() {
+    town();
+    let owes = 60_000.0;
+    let due = look(|s| {
+        lenders::tick_lenders(s);
+        let (firm, owner) = (s.rivals.iter().find(|r| r.failedM.is_none()).unwrap().id.clone(), "nobody");
+        let room = |s: &GameState| [rivaldebt::desk_rooms(s, &firm, false)[s.lenders.as_ref().unwrap().iter().position(|l| l.name == HARBOR).unwrap()], streetloans::room_of(s, HARBOR, owner, None, None), rivaldebt::reach_you(s, HARBOR, 1e9, None)];
+        for (left, some) in [(3.0, false), (60_000.0, false), (5e6, true)] {
+            let now = { let l = of(s, HARBOR); l.capital.0 / rivaldebt::target_capital(HARBOR) - l.promised.map_or(0.0, |v| v.0) };
+            of_mut(s, HARBOR).book = JsNum(now - left);
+            for (who, r) in ["a firm", "an owner", "you"].iter().zip(room(s)) { assert_eq!(r > 0.0, some, "${left} left, and {r} for {who}"); }
+        }
+        // two owners' loans falling due with a little still owed on a building that earns nothing, each its owner's only one
+        let loans = &s.streetLoans.as_ref().unwrap().0;
+        let due: Vec<(String, String)> = loans.iter().filter(|(_, x)| x.klass != "land" && x.arrearsMs.0 == 0.0 && x.value.0 > 1e6 && loans.iter().filter(|(_, y)| y.holderId == x.holderId).count() == 1)
+            .take(2).map(|(b, x)| (b.to_string(), x.holderId.clone())).collect();
+        assert_eq!(due.len(), 2);
+        if s.month.0 % 3.0 == 0.0 { s.month = JsNum(s.month.0 + 1.0); }
+        for l in s.lenders.as_mut().unwrap().iter_mut() { l.failedM = Some(s.month); }
+        for (i, (bbl, who)) in due.iter().enumerate() {
+            let x = s.streetLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+            (x.balance, x.maturityM, x.extensions) = (JsNum(owes), JsNum(s.month.0), Some(JsNum(2.0)));
+            s.holderCash.as_mut().unwrap().set(who, JsNum(if i == 0 { 5e5 } else { 0.0 }));
+            // (the reserve it keeps: nothing it has goes home this month)
+            let f = s.holderCfads.as_mut().unwrap().get_mut(who).unwrap();
+            (f.cfads, f.cap) = (JsNum(0.0), JsNum(1e6));
+        }
+        due
+    });
+    engine_rs::month::lots::with_parcels(|p| look(|s| {
+        streetloans::tick_street_loans(s, p);
+        let left = |b: &str| s.streetLoans.as_ref().unwrap().get(b).cloned();
+        assert!(left(&due[0].0).is_none(), "an owner with $500,000 left ${owes} unpaid: {:?}", left(&due[0].0).map(|x| (x.lender, x.balance.0, x.balloonM.is_some())));
+        let cash = s.holderCash.as_ref().unwrap().get(&due[0].1).unwrap().0;
+        assert!((4.3e5..4.5e5).contains(&cash), "and has the rest: {cash}");
+        let other = left(&due[1].0).expect("an owner without the money still owes it");
+        assert!(other.balloonM.is_some() && other.balance.0 >= owes * 0.99, "in default: {} of {owes}", other.balance.0);
+    }));
+}
+
+/// The loans the town opens with are their banks' own: a bank's capital is set from all it has lent, and only what is over
+/// its limit on one borrower is with other banks. (First Harbor kept $1.6M of the $122M it had lent the private owners, and
+/// opened with the capital of a bank that size.)
+#[cfg_attr(test, test)]
+fn a_bank_opens_with_the_loans_it_has_made() {
+    town();
+    look(|s| {
+        s.streetLoans = None;
+        for (_, x) in s.cityLoans.as_mut().unwrap().0.iter_mut() { x.share = None; }
+        for l in s.lenders.as_mut().unwrap().iter_mut() { (l.namedOnly, l.failedM, l.capital, l.book) = (None, None, JsNum(2e6), JsNum(2e7)); }
+    });
+    engine_rs::month::lots::with_parcels(|p| look(|s| {
+        streetloans::tick_street_loans(s, p);
+        assert!(s.streetLoans.as_ref().unwrap().0.iter().all(|(_, x)| x.share.is_none()), "nothing is sold on a capital that is not set yet");
+        lenders::tick_lenders(s);
+        for name in [HARBOR, "Alden Savings & Trust"] {
+            let (mut lent, mut kept) = (0.0, 0.0);
+            // (a loan in trouble cannot be sold)
+            let mut by: std::collections::BTreeMap<String, f64> = Default::default();
+            for (_, x) in &s.streetLoans.as_ref().unwrap().0 { if x.lender == name { lent += x.balance.0; let k = rivaldebt::kept(x.balance.0, x.share); kept += k; if x.status == StreetLoanStatus::Current { *by.entry(x.holderId.clone()).or_default() += k; } } }
+            for (_, x) in &s.cityLoans.as_ref().unwrap().0 { if x.lender == name && x.heldBy.is_none() { lent += x.balance.0; let k = rivaldebt::kept(x.balance.0, x.share); kept += k; if x.status == CityLoanStatus::Current { *by.entry(x.obligorId.clone()).or_default() += k; } } }
+            let (l, limit) = (of(s, name), rivaldebt::name_limit(s, of(s, name)));
+            assert!(lent > 2e7 && kept > lent * 0.5, "{name} lent {lent} and keeps {kept}");
+            assert!(l.capital.0 > lent * 0.08, "{name}'s capital, {}, is that of a bank that lent {lent}", l.capital.0);
+            for (who, k) in by { assert!(k <= limit * 1.01, "{name} holds {k} of {who}'s, and its limit is {limit}"); }
+        }
+    }));
 }

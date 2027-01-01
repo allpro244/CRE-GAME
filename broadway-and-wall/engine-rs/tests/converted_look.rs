@@ -137,7 +137,7 @@ fn a_firm_converts(s: &mut GameState) -> Holding {
     s.holdings.remove(LOT);
     lots::with_parcels(|p| {
         let rec = lots::resolve_rec_only(p, s, LOT).unwrap();
-        let plan = devplan::plan_reuse_at(s, p, LOT, 5e5, "multifamily", None).unwrap();
+        let plan = devplan::plan_reuse_at(s, p, LOT, 5e5, "multifamily", None, None).unwrap();
         groundbreak::break_ground(s, p, 0, LOT, &rec, "multifamily", &plan, true, true, None);
     });
     assert_eq!(entry(s)["bldgArea"], 0.0, "the shell counts as standing while the works last");

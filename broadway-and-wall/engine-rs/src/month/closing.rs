@@ -16,8 +16,9 @@ fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&
 fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price): the underwriting a desk writes a buyer's loan on, the
-/// lesser of the price and the appraisal; `of` is the loan for one firm (its own leverage cap).
-pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<StabView>, pub read: quote::Reading<'static>, klass: AssetClass, price: f64 }
+/// lesser of the price and the appraisal; `of` is the loan for one firm (its own leverage cap). `held`: what of the buyer's
+/// money is spoken for before this closing (room.rs contracted_equity), where the sale has asked already.
+pub struct AcqLoan { pub uw: f64, pub noi: f64, pub stab: Option<StabView>, pub read: quote::Reading<'static>, klass: AssetClass, price: f64, pub(super) held: Option<f64> }
 impl AcqLoan {
     pub fn new(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64) -> AcqLoan {
         let read = super::balloon::read_bought(s, rec);
@@ -26,7 +27,7 @@ impl AcqLoan {
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
         let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None, super::appraise::ground_on(s, rec));
-        AcqLoan { uw, noi, stab, read, klass: rec.class, price }
+        AcqLoan { uw, noi, stab, read, klass: rec.class, price, held: None }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
         let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, read: self.read, uses: Some(taken(s, self.price)), standing: true, ..Default::default() };

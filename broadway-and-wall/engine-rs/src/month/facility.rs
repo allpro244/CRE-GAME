@@ -5,7 +5,7 @@
 //! read together, that one can be released, and that a default takes them all (`accelerate`). What each lender offers is in
 //! poolquote.rs.
 use crate::fmath::pow;
-use crate::jsnum::{fixed, max, min, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::credit as cr;
@@ -14,7 +14,6 @@ use super::econ::month_label;
 use super::lots::{self, TownSnap};
 use super::playerloans as pl;
 use super::poolquote::{facility_quotes, FQuote};
-use super::pricing::short_index_of;
 use super::quote as qt;
 use super::streetmonth::DeskViews;
 use super::tables as T;
@@ -90,7 +89,7 @@ pub(crate) fn note_of(f: &Facility) -> Loan {
         prepay: f.prepay, prepayUntilM: f.prepayUntilM, kicker: None, extensions: None, principal: f.drawn, balance: f.balance, ratePct: f.ratePct, spread: f.spread.unwrap_or(JsNum(0.0)),
         ioUntilM: f.ioUntilM, amortYears: f.amortYears, maturityM: f.maturityM, monthlyPmt: f.monthlyPmt, capPremium: None, minDSCR: f.minDSCR, maxLTV: f.maxLTV,
         sweep: f.sweep == Some(true), cleanQs: f.cleanQs.unwrap_or(JsNum(0.0)), dscrFail: f.dscrFail, trap: f.trap, testM: f.testM, breachMs: None, curedPaid: None,
-        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, cap: f.cap.clone(),
+        arrearsMs: f.arrearsMs, pastDue: f.pastDue, fileDue: None, originM: f.originM, holidayUntilM: None, leaseUpRoom: None, holder: Some(f.lender.clone()), holderFirmId: None, share: None, cap: f.cap.clone(),
     }
 }
 /// (what is owed, what paying it off early costs on top)
@@ -102,7 +101,7 @@ pub fn pool_penalty(f: &Facility, amt: f64, month: f64, e: &Econ) -> f64 { prepa
 pub fn ltv_tested(f: &Facility) -> bool { f.prepay.is_none() || pl::product_row(&f.productId).1 }
 /// The month a foreclosure sells the buildings.
 pub fn sale_month(f: &Facility) -> Option<f64> { f.accelM.map(|m| super::sale::next_july_after(m.0, FORECLOSE_M)) }
-/// What brings a loan in default for missed payments back: they, and once it has filed the default interest since.
+/// What brings a loan in default for missed payments back: they, and the default interest since.
 pub fn behind(f: &Facility) -> f64 { or(f.pastDue, 0.0) }
 
 /// The player's standing limit on a renewal, where the facility's new rate is over it (balloon.rs over_limit).
@@ -290,7 +289,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
     let arrears = s.facility.as_ref().unwrap().accelWhy == Some(FacilityAccelWhy::Arrears);
     if sale_month(s.facility.as_ref().unwrap()).is_some_and(|m| q < m) {
         let f = fac(s);
-        let add = round((f.balance.0 * (f.ratePct.0 + pl::DEFAULT_RATE_OVER)) / 100.0 / 12.0);
+        let add = pl::filed_interest(f.balance.0, f.ratePct.0);
         f.balance = JsNum(f.balance.0 + add);
         f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add));
         let pmt = f.monthlyPmt.0;
@@ -487,6 +486,14 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     } else {
         out += cr::fund_cash_need(s, dv, p, snap, pmt, true);
         out += catch_up(s, dv, p, snap);
+    }
+    // three months behind, or past its date and not renewed: default interest, added to what is owed (playerloans.rs)
+    {
+        let f = fac(s);
+        let late = f.defaultM.is_some() || or(f.arrearsMs, 0.0) >= T::DEFAULT_DPD_M;
+        let add = if late || f.noticedM.is_some() { pl::default_interest(f.balance.0) } else { 0.0 };
+        f.balance = JsNum(f.balance.0 + add);
+        if late { f.pastDue = Some(JsNum(or(f.pastDue, 0.0) + add)); }
     }
     let (late, owed, lender, n) = { let f = s.facility.as_ref().unwrap(); (or(f.arrearsMs, 0.0), behind(f), f.lender.clone(), f.bbls.len()) };
     if missed && late < T::DEFAULT_DPD_M {

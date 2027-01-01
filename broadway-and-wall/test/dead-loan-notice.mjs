@@ -26,7 +26,7 @@ s.bankFcls = [gone, paid, late].map((x) => ({ bbl: x.bbl, lender: x.lender, firm
 const firm = (g, x) => g.rivals.find((r) => r.id === x.obligorId);
 Object.assign(firm(s, gone), { failedM: s.month - 1, endReason: "failed" }); delete s.cityLoans[gone.bbl];
 firm(s, paid).cash = 50e6; delete s.cityLoans[paid.bbl];
-Object.assign(firm(s, late), { cash: 0, stressMs: 5 }); s.cityLoans[late.bbl].arrearsMs = 5;
+Object.assign(firm(s, late), { cash: 0, stressMs: 5 }); Object.assign(s.cityLoans[late.bbl], { arrearsMs: 5, pastDue: Math.round(late.balance * 0.03) });
 E.touched(s); E.checkpoint(s);
 const r = E.rs.state_step_held("tickAuction");
 assert.ok(!String(r).startsWith("error"), r);

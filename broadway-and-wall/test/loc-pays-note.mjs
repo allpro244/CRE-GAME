@@ -126,6 +126,8 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   // The room also falls by more than the hole each month (the limit reads net
   // worth, which the overdraft and the coupon both take), so an eighth of the
   // opening room a month keeps room in hand through month four.
+  // The banks' books are their own from the first month on, and a line is no larger than its bank can lend, so it is read then.
+  g = E.advanceMonth(g, parcels, bbls);
   // Read at a zero balance: the account opens flush, which reads as room the
   // overdraft below takes straight back.
   const hole = Math.min(300_000, Math.round(E.locAvailable({ ...g, cash: 0 }, parcels) / 8));

@@ -31,7 +31,7 @@ fn loans_on<'a>(s: &'a GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) 
     for (_, h) in s.holdings.0.iter() {
         if let Some(ln) = h.loan.val().filter(|l| l.balance.0 > 0.0) {
             let holder = ln.holder.as_deref().or_else(|| T::get(T::PRODUCT_LENDER, &ln.product));
-            if let Some(holder) = holder.filter(|x| !x.is_empty()) { out.push((holder, klass_of(&h.bbl), ln.balance.0)); }
+            if let Some(holder) = holder.filter(|x| !x.is_empty()) { out.push((holder, klass_of(&h.bbl), ln.balance.0 * or(ln.share, 1.0))); }
         }
         if let Some(mz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0) {
             out.push((mz.holder.as_deref().unwrap_or("Cordage Debt Partners"), klass_of(&h.bbl), mz.balance.0));
@@ -40,7 +40,7 @@ fn loans_on<'a>(s: &'a GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) 
     if let Some(f) = s.facility.as_ref().filter(|f| f.balance.0 > 0.0) { out.push((&f.lender, None, f.balance.0)); }
     for (_, d) in s.developments.0.iter() {
         if !(d.loanBalance.0 > 0.0) { continue; }
-        out.push((d.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), d.loanBalance.0));
+        out.push((d.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), d.loanBalance.0 * or(d.share, 1.0)));
     }
     if let Some(line) = line_lender(s).map(|l| l.name.as_str()).filter(|n| !n.is_empty()) {
         if s.loc.balance.0 > 0.0 { out.push((line, None, s.loc.balance.0)); }
@@ -69,7 +69,7 @@ fn loans_on<'a>(s: &'a GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) 
             }
         }
         if !truthy(&j.firmId) || !(or(j.debt, 0.0) > 0.0) { continue; }
-        out.push((j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), or(j.debt, 0.0)));
+        out.push((j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), Some("construction"), or(j.debt, 0.0) * or(j.share, 1.0)));
     }
     out
 }
@@ -100,7 +100,7 @@ fn roll_histories(s: &mut GameState) {
         match of.iter_mut().find(|x| x.0 == lender) { Some(x) => x.1 += v, None => of.push((lender.to_string(), v)) }
     };
     for (_, x) in s.cityLoans.iter().flat_map(|l| &l.0) { add(&x.obligorId, x.heldBy.as_deref().filter(|h| !h.is_empty()).unwrap_or(&x.lender), x.balance.0 * or(x.share, 1.0)); }
-    for j in s.cityJobs.iter().flatten() { if let Some(f) = j.firmId.as_deref().filter(|f| !f.is_empty()) { add(f, j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), or(j.debt, 0.0)); } }
+    for j in s.cityJobs.iter().flatten() { if let Some(f) = j.firmId.as_deref().filter(|f| !f.is_empty()) { add(f, j.lender.as_deref().unwrap_or(T::CONSTRUCTION_LENDER), or(j.debt, 0.0) * or(j.share, 1.0)); } }
     for r in &s.rivals { if let Some(b) = r.lineBank.as_deref() { add(&r.id, b, or(r.lineBal, 0.0)); } }
     for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()) {
         let of: Vec<(&str, f64)> = owed.get(&r.id).map_or(Vec::new(), |o| o.iter().map(|(l, v)| (l.as_str(), *v)).collect());
@@ -121,8 +121,14 @@ pub fn tick_ledger(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     let mut loans = s.cityLoans.take().unwrap();
     let gone: Vec<String> = loans.0.iter().filter(|(bbl, x)| owner.get(bbl.as_str()).copied() != Some(x.obligorId.as_str())).map(|(b, _)| b.clone()).collect();
     for bbl in &gone { loans.remove(bbl); }
-    let sold: FxSet<&str> = s.notes.iter().flatten().map(|n| n.bbl.as_str()).chain(s.rivalNotes.iter().flatten().map(|x| x.bbl.as_str())).collect();
-    for (bbl, x) in loans.0.iter_mut() { x.heldBy = if sold.contains(bbl.as_str()) { paper_held_by(s, bbl) } else { None }; }
+    // (a firm that bought a loan holds that one, and not the next owner's of the same building. One whose buyer has let it go
+    // is held by investors out of town: it does not come back to the bank that sold it, which has had its money)
+    if let Some(ns) = s.rivalNotes.as_mut() { ns.retain(|n| loans.get(&n.bbl).is_some_and(|x| x.heldBy.is_some())); }
+    for (bbl, x) in loans.0.iter_mut() {
+        if x.heldBy.is_none() { continue; }
+        x.heldBy = paper_held_by(s, bbl);
+        if x.heldBy.is_none() { x.share = Some(JsNum(0.0)); }
+    }
     s.cityLoans = Some(loans);
     // Sum in loan-book order, look up in roster order. A paydown can
     // change or remove mortgage rows, so discard the index on that path.

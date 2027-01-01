@@ -692,7 +692,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let head = match (p, snap.as_mut(), dv.as_mut()) {
             (Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::comes_to_a_head(s, dv, p, sn, &w.bbl),
             _ => None,
-        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false });
+        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false, monthly: 0.0 });
         let left = head.m.map_or(f64::INFINITY, |m| max(0.0, m - month));
         // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE: the row said "within 1 month" for seven months running
         let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());
@@ -827,7 +827,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if crate::month::credit::fund_purse(s, Some(h)) { continue; }
             monthly += loan_pmt(&h.loan) + mezz_pmt(h);
         }
-        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
+        monthly += s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * crate::month::pricing::loc_rate(s)) / 100.0 / 12.0;
         // (debt service draws the line when cash is out, so what is free on it is cover: a firm that had just paid $324K down on
         // it, with $2.4M free, was stopped for being short)
         let free = match (p, snap.as_mut(), dv.as_mut()) { (Some(p), Some(sn), Some(dv)) => max(0.0, crate::month::credit::loc_available(s, dv, p, sn)), _ => parked_on_line(s) };

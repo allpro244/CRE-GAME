@@ -307,7 +307,7 @@ impl Pricer<'_> {
         let use_: &'static str = if ds.on.use_ == "retail" && retail_wants_mixed(s, site) { "mixed" } else { ds.on.use_ };
         let plate = city_coverage(use_);
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max));
+        let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max), Some(&self.r.id));
         let mut u = uw(land_ov, spec)?;
         // the sum its start will be held to (breakplans.rs), on the same plan
         let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch);

@@ -1962,7 +1962,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           sub={d.contract === "gmp" ? "Contractor pays price increases and most changes. You pay subcontractor failures."
             : `You pay changes and price increases${d.pricesMoved ? `, ${signed(d.pricesMoved)} to date` : ""}.`} />
         {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `failed in ${monthLabel(d.repudiatedM!)}` : undefined} />}
-        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `max ${(tk.strike + MINI_PERM_SPREAD).toFixed(2)}%`}
+        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `max ${(tk.strike + (d.openSpread ?? MINI_PERM_SPREAD)).toFixed(2)}%`}
           sub={!tk ? "Floats with the market." : tk.kind === "fixed" ? undefined : `Rate cap to ${monthLabel(tk.expiresM)}.`} />}
       </div>
       <div className="pf-job-g">

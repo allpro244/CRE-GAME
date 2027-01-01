@@ -18,6 +18,7 @@ const LENS := 72.0            # the city camera's angle of view, which the dista
 const Layers := preload("res://layers.gd")
 const LongFrames := preload("res://long_frames.gd")
 const FAC := preload("res://facades.gd")
+const Bushes := preload("res://bushes.gd")
 const PhotoLook := preload("res://photo_look.gd")
 
 var lib: Object = null
@@ -52,6 +53,7 @@ func begin(for_world: Node3D, city: Node3D = null) -> void:
 		var k: PackedVector3Array = lib.kinds()
 		k.resize(128)
 		paint.set_shader_parameter("kinds", k)
+		Bushes.begin(k)
 	else: print("MASON is not in this build (addons/mason): the older walls and roofs are drawn")
 
 
@@ -1467,6 +1469,7 @@ func _draw_block(key: String, level: int, gen: int, list: Array) -> void:
 		var to := fine if s.fine else mesh
 		to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s.arrays)
 		to.surface_set_material(to.get_surface_count() - 1, paint if s.fam == "" else world.wall_mats.get(s.fam, world.wall_mat))
+		if level == NEAR and s.fam == "": Bushes.add(fine, s.arrays)
 	_lock.lock()
 	_done.append([key, level, gen, mesh, fine if fine.get_surface_count() > 0 else null])
 	_lock.unlock()

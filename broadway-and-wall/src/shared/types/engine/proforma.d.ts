@@ -210,7 +210,6 @@ export type ConstructionDesk = {
     points: number;
     scale: number;
     cap: number;
-    holdShare?: number;
     fund?: boolean;
 };
 export declare function constructionDesks(): ConstructionDesk[];

@@ -173,7 +173,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
   // by deed: the cheapest quote for the whole balance at a desk with room to carry it, to this owner and read on this
   // building's own leases and condition (a building nobody has read was quoted more than its bank would lend on it)
   const expect = E.reading(s2, () => Object.fromEntries(loans.slice(0, 40).map((x) => [x.bbl, E.ownerQuotes(s2, x.bbl)
-    .find((c) => c.principal >= x.balance * 0.98 && E.deskHasRoom(s2, c.lender, x.holderId, x.balance, new Map(), c.lender === x.lender ? x.balance : 0))?.lender])));
+    .find((c) => c.principal >= x.balance * 0.98 && E.deskHasRoom(s2, c.lender, x.holderId, x.balance, x.bbl))?.lender])));
   for (const x of loans.slice(0, 40)) {
     if (!expect[x.bbl]) continue;
     x.maturityM = s2.month + 1;

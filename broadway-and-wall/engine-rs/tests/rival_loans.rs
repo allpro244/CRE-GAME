@@ -29,7 +29,9 @@ fn a_new_building_does_not_wipe_out_the_loan_on_its_lot() {
         let owed = |s: &GameState| s.cityLoans.as_ref().unwrap().get(&bbl).unwrap().balance.0;
         for (value, noi, what) in [(20.0 * land, 2.0 * land, "a lender's new loan"), (land, 1.0, "the construction lender's own")] {
             let mut t = s.clone();
-            rivaldebt::takeout_row(&mut t, i, &bbl, land, T::CONSTRUCTION_LENDER, value, noi, rivaldebt::Ask { klass: Some("office"), ..Default::default() });
+            let mut job = s.cityJobs.as_ref().unwrap()[0].clone();
+            (job.lender, job.share, job.openSpread) = (Some(T::CONSTRUCTION_LENDER.into()), None, None);
+            rivaldebt::takeout_row(&mut t, i, &bbl, land, &job, value, noi, rivaldebt::Ask { klass: Some("office"), ..Default::default() });
             let wrote = t.cityLoans.as_ref().unwrap().get(&bbl).unwrap().product.is_some();
             assert_eq!(wrote, value > 2.0 * land, "{what}: not the case meant");
             assert!((owed(&t) - 2.0 * land).abs() <= 1.0, "{what}: ${land:.0} was owed on the lot and ${land:.0} on the building, and ${:.0} is owed now", owed(&t));

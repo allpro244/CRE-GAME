@@ -13,7 +13,6 @@ use super::facility::{pool_due, stack_payoff, FACILITY_MIN_ASSETS};
 use super::lots::{self, TownSnap};
 use super::playerquote::{self as pq, Backing, Kind};
 use super::quote::{self as qt, Contest, Product};
-use super::rivaldebt;
 use super::streetmonth::DeskViews;
 use super::tables as T;
 
@@ -122,7 +121,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let (bal, pen) = stack_payoff(h, month, &s.econ);
         payoff += bal;
         penalties += pen;
-        owed.extend(super::playerloans::owed_on(h));
+        owed.extend(super::playerloans::owed_on(s, h).map(|o| (o.0, o.1)));
     }
     if let Some(f) = &s.facility {
         let (bal, pen) = pool_due(f, month, &s.econ);
@@ -131,12 +130,12 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         owed.push((f.lender.clone(), f.balance.0));
     }
     let kinds: Vec<Kind> = pool.kinds.iter().map(|k| Kind { klass: Some(k.0.as_str()), condition: Some(k.1), w: k.2 }).collect();
-    let of = Backing { kinds: &kinds, spread: pool.spread };
+    let of = Backing { kinds: &kinds, spread: pool.spread, parts: false };
     let quality = pool.quality();
     let s: &GameState = s;
     let quotes: Vec<(Product, pq::PlayerQuote, f64, Option<String>)> = POOL_SHEETS.iter().filter_map(|id| qt::product_by_id(id)).map(|pr| {
         let back = owed.iter().filter(|o| o.0 == pr.lender).fold(0.0, |a, o| a + o.1);
-        let q = pq::quote_on(s, &pr, pool.lend, pool.noi, &of, None, Some(guarantor), Some(pool.value), Some((pr.lender, back)));
+        let q = pq::quote_on(s, &pr, pool.lend, pool.noi, &of, None, Some(guarantor), Some(pool.value), Some((pr.lender, back, back)));
         let base = round(q.principal * pool.hair).floor();
         let base = if base >= balloon::least_loan(s, &pr) { base } else { 0.0 };
         let why = no_offer(s, &pr, &pool, &q, base);

@@ -117,7 +117,7 @@ fn giving_a_building_back_is_taxed_as_a_sale_for_its_debt() {
     let (c1, p1) = look(|s| (s.cash.0, s.taxesPaid.0));
     assert_eq!(p1 - paid, 325_000.0);
     assert_eq!(cash - c1, 325_000.0);
-    assert_eq!(look(|s| s.sponsor.events.last().unwrap().lost.as_ref().unwrap().get("First Harbor Bank").unwrap().0), 800_000.0);
+    assert_eq!(look(|s| s.sponsor.events.last().unwrap().lost.as_ref().unwrap().get("First Harbor Bank").unwrap().0), 500_000.0 + look(|s| 2.5e6 - engine_rs::month::sale::auction_net(2.5e6, s)));
 }
 
 #[cfg_attr(test, test)]

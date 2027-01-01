@@ -3731,7 +3731,7 @@ void fragment() {
 			// (green glass is blue-green here: a white shade behind that of the MetLife tower on Bryant Park has 0.36 of its green in
 			// red and 1.09 of it in blue, and a third of the light of a white wall beside it)
 			green = clamp(5.0*(tint.g-tint.r),0.0,1.0)*step(tint.b,tint.g);
-			tint = mix(tint,vec3(tint.r*(1.0-0.35*(tint.g-tint.r)),tint.gg),green);
+			tint = mix(tint,vec3(tint.r*(1.0-0.35*(tint.g-tint.r)),tint.g,min(1.07*tint.g,1.0)),green);
 			through = mix(vec3(lum(tint)),tint,0.8+0.1*green)*min((0.82-0.08*green)*glass_optics[finish].z,0.81);
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
 		}
@@ -3787,7 +3787,7 @@ void fragment() {
 		if (R.panel>0.004) {
 			// (before a floor of offices: a grey board behind the same glass, a third as bright as a white shade there)
 			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : twice*mix(vec3(0.30),c.frame,0.25));
-			paint.b = mix(paint.b,max(paint.b,paint.g),green);
+			paint.b = mix(paint.b,max(paint.b,1.17*paint.g),green);
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(hash(p.id+77.0)-0.5));
 			behind += paint*inward*R.panel;
 		}

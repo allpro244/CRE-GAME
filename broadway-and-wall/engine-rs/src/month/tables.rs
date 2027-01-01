@@ -250,6 +250,7 @@ pub const MORTGAGE_SPREAD: f64 = 0.017;
 pub const NEW_BUYER_MULT: f64 = 1.559980649514857;
 pub const ASFR: &'static [f64] = &[12.7, 55.4, 91.0, 95.1, 54.5, 12.5, 1.1];
 pub const REF_HOME_SF: f64 = 2200.0;
+pub const REF_HOME_PRICE: f64 = 420_000.0;
 pub const HOME_DOWN: f64 = 0.1;
 pub const TFP_SD: f64 = 0.005;
 pub const TFP_TAU_M: f64 = 240.0;
